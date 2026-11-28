@@ -109,7 +109,9 @@ const Schedule = Tool.make("schedule", {
   }),
   success: Schema.Struct({ subscription: AgentSubscription }),
   failure: GlassToolFailure,
-}).annotateMerge(acting.pipe(Context.merge(forThreadsAndTheGlobalChat)))
+})
+  .annotate(Tool.Strict, true)
+  .annotateMerge(acting.pipe(Context.merge(forThreadsAndTheGlobalChat)))
 
 const ListSubscriptions = Tool.make("list_subscriptions", {
   description:
