@@ -1,21 +1,27 @@
-import type { Subscription } from "@glass/contracts"
-import { DateTime } from "effect"
+import { isSchedule, type Subscription } from "@glass/contracts"
+import { Duration, Match } from "effect"
 import { firstLine } from "./firstLine"
+import { shortDate } from "./shortDate"
 
-const dueText = (at: DateTime.Utc) =>
-  `Due ${DateTime.toDate(at).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  })}`
+const repeatsText = ({ subject }: Subscription) =>
+  isSchedule(subject)
+    ? Match.valueTags(subject.when, {
+        Once: () => [],
+        Every: ({ interval }) => [`Every ${Duration.format(interval)}`],
+        Cron: ({ line }) => [`Cron ${line}`],
+      })
+    : []
 
-export const scheduleText = ({ note, nextDue }: Subscription) => {
-  const label = firstLine(note)
+export const scheduleText = (subscription: Subscription) => {
+  const label = firstLine(subscription.note)
+  const { nextDue } = subscription
 
   return {
     label,
     endLabel: `End the Schedule ${label}`,
-    due: nextDue === undefined ? [] : [dueText(nextDue)],
+    details: [
+      ...repeatsText(subscription),
+      ...(nextDue === undefined ? [] : [`Due ${shortDate(nextDue)}`]),
+    ],
   }
 }

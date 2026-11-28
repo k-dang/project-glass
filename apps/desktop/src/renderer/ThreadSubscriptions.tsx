@@ -1,11 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import {
-  eventKindWords,
-  referenceText,
-  type ScheduleSubject,
-  type Subscription,
-} from "@glass/contracts"
-import { Duration, Match, Option } from "effect"
+import { eventKindWords, referenceText, type Subscription } from "@glass/contracts"
+import { Match, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { AlarmClock, BellRing, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -13,43 +8,35 @@ import { scheduleText } from "./scheduleText"
 import { endSubscriptionAtom, subscriptionsAtom } from "./threadsArea"
 
 interface Shown {
+  readonly subscription: Subscription
   readonly label: string
   readonly detail: string
   readonly endLabel: string
   readonly icon: typeof BellRing
 }
 
-const repeatsText = (when: ScheduleSubject["when"]) =>
-  Match.valueTags(when, {
-    Once: () => [],
-    Every: ({ interval }) => [`Every ${Duration.format(interval)}`],
-    Cron: ({ line }) => [`Cron ${line}`],
-  })
-
-const shownAs = (subscription: Subscription): Shown | null =>
+const shownAs = (subscription: Subscription): ReadonlyArray<Shown> =>
   Match.valueTags(subscription.subject, {
     PullRequest: ({ pullRequest }) => {
       const label = referenceText(pullRequest)
 
-      return {
-        label,
-        detail: subscription.kinds.map((kind) => eventKindWords[kind]).join(", "),
-        endLabel: `End the Subscription to ${label}`,
-        icon: BellRing,
-      }
+      return [
+        {
+          subscription,
+          label,
+          detail: subscription.kinds.map((kind) => eventKindWords[kind]).join(", "),
+          endLabel: `End the Subscription to ${label}`,
+          icon: BellRing,
+        },
+      ]
     },
-    Schedule: ({ when }) => {
-      const { label, endLabel, due } = scheduleText(subscription)
+    Schedule: () => {
+      const { label, endLabel, details } = scheduleText(subscription)
 
-      return {
-        label,
-        detail: [...repeatsText(when), ...due].join(" · "),
-        endLabel,
-        icon: AlarmClock,
-      }
+      return [{ subscription, label, detail: details.join(" · "), endLabel, icon: AlarmClock }]
     },
-    Thread: () => null,
-    AgentReview: () => null,
+    Thread: () => [],
+    AgentReview: () => [],
   })
 
 export function ThreadSubscriptions(props: { threadId: string }) {
@@ -59,11 +46,7 @@ export function ThreadSubscriptions(props: { threadId: string }) {
 
   const end = useAtomSet(endSubscriptionAtom(props.threadId))
 
-  const shown = (subscriptions ?? []).flatMap((subscription) => {
-    const row = shownAs(subscription)
-
-    return row === null ? [] : [{ subscription, ...row }]
-  })
+  const shown = (subscriptions ?? []).flatMap(shownAs)
 
   if (shown.length === 0) return null
 

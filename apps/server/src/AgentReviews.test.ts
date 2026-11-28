@@ -37,7 +37,7 @@ const answer = {
   lowAttention: [],
 }
 
-const deadline = 90_000
+const deadline = 60_000
 
 type BackendClient = Effect.Success<ReturnType<typeof startBackend>>["client"]
 

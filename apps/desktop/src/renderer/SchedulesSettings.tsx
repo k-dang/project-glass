@@ -19,14 +19,14 @@ const subscriberName = (subscriber: ScheduleSubscriber) =>
 
 function ScheduleRow({ schedule: { subscription, subscriber } }: { schedule: ListedSchedule }) {
   const end = useAtomSet(endSubscriptionAtom(subscription.subscriber))
-  const { label, endLabel, due } = scheduleText(subscription)
+  const { label, endLabel, details } = scheduleText(subscription)
 
   return (
     <li className="flex items-center justify-between gap-6 py-3">
       <span className="min-w-0">
         <span className="block truncate">{label}</span>
         <span className="mt-1 block text-muted-foreground">
-          {[subscriberName(subscriber), ...due].join(" · ")}
+          {[subscriberName(subscriber), ...details].join(" · ")}
         </span>
       </span>
       <Button

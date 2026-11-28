@@ -5,7 +5,7 @@ import { GlobalChat } from "./GlobalChat"
 import { Subscriptions, type SubscriptionState } from "./Subscriptions"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
-import { delivered, type Pending, pendingFor, tells } from "./updateDelivery"
+import { cursorsOf, delivered, type Pending, pendingFor, tells } from "./updateDelivery"
 import { recordUnit } from "./wideEvents"
 
 const RUN_AT_ONCE = 3
@@ -29,13 +29,7 @@ export const pendingOf = Effect.fnUntraced(function* (
   lastMessageTurn: string | null,
 ) {
   const events = yield* eventLog
-    .after(
-      states.map(({ source, subjectKey, deliveredThrough }) => ({
-        source,
-        subject: subjectKey,
-        after: deliveredThrough,
-      })),
-    )
+    .after(cursorsOf(states))
     .pipe(Effect.mapError(({ message }) => new ThreadError({ message })))
 
   return states.map((state) => pendingFor(state, events, lastMessageTurn))

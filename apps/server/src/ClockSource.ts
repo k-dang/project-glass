@@ -1,8 +1,9 @@
 import { isRepeating, isSchedule, ScheduleDueEvent, type ScheduleSubject } from "@glass/contracts"
-import { Clock, DateTime, Duration, Effect, Layer, Option } from "effect"
+import { Clock, DateTime, Duration, Effect, Layer, Option, Stream } from "effect"
 import { EventLog, type NewEvent } from "./EventLog"
 import { firstDueAfter, LATE_AFTER, latestDueBy, SKIPPED_AFTER } from "./scheduleTimes"
 import { Subscriptions, type SubscriptionState } from "./Subscriptions"
+import { cursorsOf } from "./updateDelivery"
 
 const LONGEST_WAIT = Duration.minutes(1)
 
@@ -63,14 +64,10 @@ export const ClockSource = Layer.effectDiscard(
       function* (now: DateTime.Utc) {
         const states = yield* subscriptions.about("clock")
 
+        if (states.length === 0) return Option.none()
+
         const waiting = new Set(
-          (yield* eventLog.after(
-            states.map(({ source, subjectKey, deliveredThrough }) => ({
-              source,
-              subject: subjectKey,
-              after: deliveredThrough,
-            })),
-          )).map(({ subject }) => subject),
+          (yield* eventLog.after(cursorsOf(states))).map(({ subject }) => subject),
         )
 
         const checks = states.flatMap((state) =>
@@ -90,28 +87,36 @@ export const ClockSource = Layer.effectDiscard(
           { discard: true },
         )
 
-        return checks.flatMap(({ upcoming }) => upcoming)
+        return Option.some(
+          checks
+            .flatMap(({ upcoming }) => upcoming)
+            .reduce(
+              (soonest, at) => DateTime.min(soonest, at),
+              DateTime.addDuration(now, LONGEST_WAIT),
+            ),
+        )
       },
       Effect.catch((cause) =>
         Effect.logWarning("Couldn't report the Schedules that came due", cause).pipe(
-          Effect.as<ReadonlyArray<DateTime.Utc>>([]),
+          Effect.andThen(DateTime.now),
+          Effect.map((now) => Option.some(DateTime.addDuration(now, LONGEST_WAIT))),
         ),
       ),
     )
 
-    yield* Effect.gen(function* () {
-      const now = yield* DateTime.now
-
-      const upcoming = yield* report(now).pipe(
+    const checkWhileScheduled = Effect.gen(function* () {
+      const checkAgainAt = yield* DateTime.now.pipe(
+        Effect.flatMap(report),
         Effect.withSpan("ClockSource.report", { root: true }),
       )
 
-      yield* waitUntil(
-        upcoming.reduce(
-          (soonest, at) => DateTime.min(soonest, at),
-          DateTime.addDuration(now, LONGEST_WAIT),
-        ),
-      )
-    }).pipe(Effect.forever, Effect.forkScoped)
+      yield* Option.match(checkAgainAt, { onNone: () => Effect.never, onSome: waitUntil })
+    }).pipe(Effect.forever)
+
+    yield* subscriptions.changes.pipe(
+      Stream.switchMap(() => Stream.fromEffect(checkWhileScheduled)),
+      Stream.runDrain,
+      Effect.forkScoped,
+    )
   }),
 )

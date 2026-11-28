@@ -17,6 +17,13 @@ export interface Pending {
   readonly updatesInARow: number
 }
 
+export const cursorsOf = (states: ReadonlyArray<SubscriptionState>) =>
+  states.map(({ source, subjectKey, deliveredThrough }) => ({
+    source,
+    subject: subjectKey,
+    after: deliveredThrough,
+  }))
+
 const endsWhenDue = (subject: SubscriptionSubject) =>
   isSchedule(subject) && !isRepeating(subject.when)
 

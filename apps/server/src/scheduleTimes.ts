@@ -65,7 +65,7 @@ export const cronComesTooSoon = (cron: Cron.Cron) => {
   )
 }
 
-export interface Scheduled {
+interface Scheduled {
   readonly id: string
   readonly subject: SubscriptionSubject
   readonly subjectKey: string

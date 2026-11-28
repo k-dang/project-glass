@@ -11,7 +11,7 @@ import { isolatedHome, startBackend } from "../test/harness"
 import { type ScriptedSettings, scriptedAgentRunners } from "../test/scriptedAgentRunners"
 import { Deadlines } from "./ServerConfig"
 
-const deadline = 90_000
+const deadline = 60_000
 
 const fixture = Effect.fnUntraced(function* (
   settings: ScriptedSettings = {

@@ -15,6 +15,7 @@ import {
   ReviewFeedbackEvent,
   ScheduleDueEvent,
   ScheduleSubject,
+  type ScheduleWhen,
   Subscription,
   TextPart,
   TranscriptSnapshot,
@@ -66,7 +67,7 @@ beforeEach(() => {
   vi.stubEnv("TZ", "America/Los_Angeles")
 })
 
-const repeating = (id: string, when: ScheduleSubject["when"], note: string, nextDue: string) =>
+const repeating = (id: string, when: ScheduleWhen, note: string, nextDue: string) =>
   new Subscription({
     id,
     subscriber: thread.id,

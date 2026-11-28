@@ -12,7 +12,7 @@ import { Threads } from "./Threads"
 
 const byNextDue = Order.mapInput(
   DateTime.Order,
-  ({ nextDue }: { readonly nextDue: DateTime.Utc }) => nextDue,
+  ({ subscription }: ListedSchedule) => subscription.nextDue!,
 )
 
 const sameList = Schema.toEquivalence(Schema.Array(ListedSchedule))
@@ -45,15 +45,12 @@ export class ScheduleList extends Context.Service<
           return states
             .flatMap((state) => {
               const subscriber = subscriberOf.get(state.subscriber)
-              const subscription = subscriptionOf(state)
-              const { nextDue } = subscription
 
-              return nextDue !== undefined && subscriber !== undefined
-                ? [{ listed: new ListedSchedule({ subscription, subscriber }), nextDue }]
-                : []
+              return subscriber === undefined
+                ? []
+                : [new ListedSchedule({ subscription: subscriptionOf(state), subscriber })]
             })
             .toSorted(byNextDue)
-            .map(({ listed }) => listed)
         }),
         Stream.changesWith(sameList),
       )

@@ -31,13 +31,15 @@ export const EverySchedule = Schema.TaggedStruct("Every", { interval: Schema.Dur
 
 export const CronSchedule = Schema.TaggedStruct("Cron", { line: Schema.String })
 
-export const RepeatingSchedule = Schema.Union([EverySchedule, CronSchedule])
+export const ScheduleWhen = Schema.Union([OnceSchedule, EverySchedule, CronSchedule])
 
-export type RepeatingSchedule = typeof RepeatingSchedule.Type
+export type ScheduleWhen = typeof ScheduleWhen.Type
+
+export type RepeatingSchedule = Exclude<ScheduleWhen, { readonly _tag: "Once" }>
 
 export const ScheduleSubject = Schema.TaggedStruct("Schedule", {
   id: Schema.String,
-  when: Schema.Union([OnceSchedule, EverySchedule, CronSchedule]),
+  when: ScheduleWhen,
 })
 
 export type ScheduleSubject = typeof ScheduleSubject.Type
@@ -58,7 +60,7 @@ export type SubscriptionSubject = typeof SubscriptionSubject.Type
 export const isSchedule = (subject: SubscriptionSubject): subject is ScheduleSubject =>
   Predicate.isTagged(subject, "Schedule")
 
-export const isRepeating = (when: ScheduleSubject["when"]): when is RepeatingSchedule =>
+export const isRepeating = (when: ScheduleWhen): when is RepeatingSchedule =>
   !Predicate.isTagged(when, "Once")
 
 export const subjectSource = (subject: SubscriptionSubject): EventSource =>
