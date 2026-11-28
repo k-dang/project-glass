@@ -1,18 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { eventKindWords, referenceText, type Subscription } from "@glass/contracts"
-import { DateTime, Match, Option } from "effect"
+import { Match, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { AlarmClock, BellRing, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { dueText } from "./dueText"
 import { firstLine } from "./firstLine"
 import { endSubscriptionAtom, subscriptionsAtom } from "./threadsArea"
-
-const dueFormat = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-})
 
 interface Shown {
   readonly label: string
@@ -38,7 +32,7 @@ const shownAs = ({ subject, kinds, note }: Subscription): Shown | null =>
 
       return {
         label,
-        detail: `Due ${dueFormat.format(DateTime.toDate(when.at))}`,
+        detail: dueText(when.at),
         endLabel: `End the Schedule ${label}`,
         icon: AlarmClock,
       }

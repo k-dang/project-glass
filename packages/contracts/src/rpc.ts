@@ -100,7 +100,7 @@ import {
   SkillPackUpdate,
 } from "./skillPack"
 import { StorageError, StorageItem } from "./storage"
-import { Subscription } from "./subscription"
+import { ListedSchedule, Subscription } from "./subscription"
 import { ToDo, ToDoError, ToDoImageSize, ToDoImageUploads, ToDoTitle } from "./toDo"
 import { TourFailure, TourState } from "./tour"
 
@@ -419,6 +419,11 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("EndSubscription", {
     payload: { threadId: Schema.String, subscriptionId: Schema.String },
     error: ThreadError,
+  }),
+  Rpc.make("WatchSchedules", {
+    success: Schema.Array(ListedSchedule),
+    error: ThreadError,
+    stream: true,
   }),
   Rpc.make("WatchInbox", { success: InboxItems, stream: true }),
   Rpc.make("MarkTurnSeen", {

@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { ScheduleDueEvent, type Turn } from "@glass/contracts"
+import { ScheduleDueEvent, type Turn, WakesGlobalChat, WakesThread } from "@glass/contracts"
 import { type Clock, DateTime, Duration, Effect, Option, Predicate, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { vi } from "vite-plus/test"
@@ -266,5 +266,79 @@ it.live(
       assert.deepStrictEqual(events.filter(Predicate.isTagged("ScheduleDue")), [
         due("2026-11-28T17:20:00Z", false),
       ])
+    }),
+)
+
+it.live(
+  "Settings watches every Schedule with whom it wakes and when it is next due, as they are added, delivered, ended, and removed with their Thread",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* scheduledFixture
+      const soon = yield* f.start(scheduleCall({ note: "Check CI\nThen fix it", in: "20 minutes" }))
+      yield* f.transcript(soon.id, settled(1))
+      const later = yield* f.start(scheduleCall({ note: "Look again", in: "2 hours" }))
+      yield* f.transcript(later.id, settled(1))
+      yield* sendGlobal(f.client, scheduleCall({ note: "Go through my PRs", in: "1 hour" }))
+      yield* globalTurns(f.client, settled(1))
+
+      const schedulesWhen = (count: number) =>
+        f.client.WatchSchedules().pipe(
+          Stream.filter((schedules) => schedules.length === count),
+          Stream.runHead,
+          Effect.map(Option.getOrThrow),
+          Effect.map((schedules) =>
+            schedules.map(({ subscription, wakes, nextDue }) => ({
+              note: subscription.note,
+              wakes,
+              nextDue: DateTime.formatIso(nextDue),
+            })),
+          ),
+        )
+
+      const added = yield* schedulesWhen(3)
+
+      yield* f.clock.adjust("20 minutes")
+      yield* f.transcript(soon.id, settled(2))
+      const delivered = yield* schedulesWhen(2)
+
+      const globalSchedule = (yield* f.client.WatchSchedules().pipe(Stream.runHead))
+        .pipe(Option.getOrThrow)
+        .find(({ wakes }) => Predicate.isTagged(wakes, "GlobalChat"))!.subscription
+
+      yield* f.client.EndSubscription({
+        threadId: globalSchedule.subscriber,
+        subscriptionId: globalSchedule.id,
+      })
+      const ended = yield* schedulesWhen(1)
+
+      yield* f.client.RemoveThread({ threadId: later.id })
+      const removed = yield* schedulesWhen(0)
+
+      assert.deepStrictEqual(added, [
+        {
+          note: "Check CI\nThen fix it",
+          wakes: WakesThread.make({ name: soon.name }),
+          nextDue: "2026-11-28T17:20:00.000Z",
+        },
+        {
+          note: "Go through my PRs",
+          wakes: WakesGlobalChat.make({}),
+          nextDue: "2026-11-28T18:00:00.000Z",
+        },
+        {
+          note: "Look again",
+          wakes: WakesThread.make({ name: later.name }),
+          nextDue: "2026-11-28T19:00:00.000Z",
+        },
+      ])
+      assert.deepStrictEqual(
+        delivered.map(({ note }) => note),
+        ["Go through my PRs", "Look again"],
+      )
+      assert.deepStrictEqual(
+        ended.map(({ note }) => note),
+        ["Look again"],
+      )
+      assert.deepStrictEqual(removed, [])
     }),
 )

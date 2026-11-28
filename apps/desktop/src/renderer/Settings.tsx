@@ -7,6 +7,7 @@ import { ProblemAlert } from "./ProblemAlert"
 import { describeSource, problemOf } from "./problems"
 import { SettingsSection } from "./SettingsSection"
 import { OutsideAgentsSettings } from "./OutsideAgentsSettings"
+import { SchedulesSettings } from "./SchedulesSettings"
 import { SkillPacksSettings } from "./SkillPacks"
 import { StorageSettings } from "./StorageSettings"
 
@@ -49,6 +50,7 @@ export function Settings() {
       </SettingsSection>
       <FollowedRepositoriesSettings />
       <OutsideAgentsSettings />
+      <SchedulesSettings />
       <AppearanceSettings />
       <AgentSettings />
       <SkillPacksSettings />
