@@ -259,7 +259,7 @@ export class Subscriptions extends Context.Service<
           RETURNING id
         `.pipe(Effect.catch(storageFailure))
 
-        yield* cursors.drop([subscriptionId])
+        if (ended.length > 0) yield* cursors.drop([subscriptionId])
         yield* wrote
 
         return ended.length > 0

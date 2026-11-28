@@ -11,7 +11,7 @@ import {
   ScheduleSubject,
   Subscription,
 } from "@glass/contracts"
-import { Context, DateTime, Duration, Effect, Match, Option, Result, Schema } from "effect"
+import { Context, Cron, DateTime, Duration, Effect, Match, Option, Result, Schema } from "effect"
 import { randomUUID } from "node:crypto"
 import { localTime } from "../localTime"
 import { cronComesTooSoon, parseCron, SHORTEST_GAP, SKIPPED_AFTER } from "../scheduleTimes"
@@ -169,15 +169,23 @@ const cronLine = Effect.fnUntraced(function* (line: string) {
   if (Result.isFailure(parsed))
     return yield* refuse(`${line} isn't a cron line: ${parsed.failure.message}`)
 
-  return cronComesTooSoon(parsed.success)
-    ? yield* refuse(
-        `${line} could come due less than ${SHORTEST_GAP_WORDS} after its previous time; a Schedule may come due at most every ${SHORTEST_GAP_WORDS}.`,
-      )
+  if (cronComesTooSoon(parsed.success))
+    return yield* refuse(
+      `${line} could come due less than ${SHORTEST_GAP_WORDS} after its previous time; a Schedule may come due at most every ${SHORTEST_GAP_WORDS}.`,
+    )
+
+  return Result.isFailure(Result.try(() => Cron.next(parsed.success)))
+    ? yield* refuse(`${line} never comes due.`)
     : CronSchedule.make({ line: line.trim() })
 })
 
 const scheduleWhen = Effect.fnUntraced(function* (when: typeof ScheduleTimeInput.Type) {
   const now = yield* DateTime.now
+
+  const length = "in" in when ? when.in : "every" in when ? when.every : Duration.zero
+
+  if (Option.isNone(DateTime.make(DateTime.toEpochMillis(now) + Duration.toMillis(length))))
+    return yield* refuse("That length of time is too long for a Schedule.")
 
   if ("in" in when)
     return Duration.isGreaterThan(when.in, Duration.zero)

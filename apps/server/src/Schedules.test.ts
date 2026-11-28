@@ -518,7 +518,7 @@ it.live("a cron line stays at its local time across a daylight-saving change", (
 )
 
 it.live(
-  "refuses an every under five minutes, a cron line that doesn't parse, one that comes due too often, and two kinds of time at once",
+  "refuses an every under five minutes, a cron line that doesn't parse, one that comes due too often or never, one too far off, and two kinds of time at once",
   () =>
     Effect.gen(function* () {
       const f = yield* scheduledFixture
@@ -550,15 +550,24 @@ it.live(
         { note: "Check", when: { in: "20 minutes", every: "1 hour" } },
       ])
 
+      const neverDue = yield* refused([
+        { note: "Check", when: { cron: "0 9 31 2 *" } },
+        { note: "Check", when: { every: "Infinity" } },
+        { note: "Check", when: { in: "1000000000 days" } },
+      ])
+
       assert.deepStrictEqual(
-        [...unparsed, ...tooOften].map(({ status }) => status),
-        ["failed", "failed", "failed", "failed", "failed", "failed"],
+        [...unparsed, ...tooOften, ...neverDue].map(({ status }) => status),
+        Array.from({ length: 9 }, () => "failed" as const),
       )
       assert.include(unparsed[0]!.text, "at least 5 minutes")
       assert.include(unparsed[1]!.text, "isn't a cron line")
       assert.include(unparsed[2]!.text, "five fields")
 
       for (const { text } of tooOften.slice(0, 2)) assert.include(text, "less than 5 minutes after")
+      assert.include(neverDue[0]!.text, "never comes due")
+
+      for (const { text } of neverDue.slice(1)) assert.include(text, "too long")
     }),
 )
 
