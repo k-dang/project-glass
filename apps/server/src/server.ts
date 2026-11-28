@@ -65,6 +65,7 @@ import { AgentRunners } from "./agentRunners"
 import { BranchNames } from "./BranchNames"
 import { Tours } from "./Tours"
 import { Transcripts } from "./Transcripts"
+import { ScheduleList } from "./ScheduleList"
 import { Subscriptions } from "./Subscriptions"
 import { Updates } from "./Updates"
 
@@ -150,7 +151,11 @@ const services = (
         ),
       ),
       Layer.provide(SettledThreads.layer.pipe(Layer.provideMerge(ThreadPullRequests.layer))),
-      Layer.provideMerge(StartedWork.layer.pipe(Layer.provideMerge(Subscriptions.layer))),
+      Layer.provideMerge(
+        Layer.merge(StartedWork.layer, ScheduleList.layer).pipe(
+          Layer.provideMerge(Subscriptions.layer),
+        ),
+      ),
       Layer.provide(PullRequestLists.layer),
       Layer.provide(PullRequestMirror.layer),
       Layer.provide(ToDos.layer),

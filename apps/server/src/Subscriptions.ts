@@ -71,7 +71,7 @@ export interface AskedIn {
   readonly turnId: string | null
 }
 
-const subscriptionOf = ({
+export const subscriptionOf = ({
   id,
   subscriber,
   source,

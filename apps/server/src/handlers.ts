@@ -25,6 +25,7 @@ import { engineSettingsOf, SettingsStore, withEngineSettings } from "./SettingsS
 import { Sandboxes } from "./Sandboxes"
 import { SavedPlaces } from "./SavedPlaces"
 import { SettledThreads } from "./SettledThreads"
+import { ScheduleList } from "./ScheduleList"
 import { Subscriptions } from "./Subscriptions"
 import { LocalSkills } from "./LocalSkills"
 import { SkillPacks } from "./SkillPacks"
@@ -58,6 +59,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const threadPullRequests = yield* ThreadPullRequests
     const settledThreads = yield* SettledThreads
     const subscriptions = yield* Subscriptions
+    const scheduleList = yield* ScheduleList
     const outsideQuestions = yield* OutsideQuestions
     const checkIns = yield* CheckIns
     const outsideAgents = yield* OutsideAgents
@@ -211,6 +213,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchSubscriptions: ({ threadId }) => subscriptions.watch(threadId),
       EndSubscription: ({ threadId, subscriptionId }) =>
         subscriptions.end(threadId, subscriptionId).pipe(Effect.asVoid),
+      WatchSchedules: () => scheduleList.watch,
       BringBackThread: ({ threadId }) => threads.bringBack(threadId),
       WatchInbox: () => inbox.watch(),
       MarkTurnSeen: ({ threadId, endedAt }) => threads.markTurnSeen(threadId, endedAt),

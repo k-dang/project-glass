@@ -88,3 +88,17 @@ export class Subscription extends Schema.Class<Subscription>("Subscription")({
     description: "When a Schedule next comes due.",
   }),
 }) {}
+
+export const WakesThread = Schema.TaggedStruct("Thread", { name: Schema.String })
+
+export const WakesGlobalChat = Schema.TaggedStruct("GlobalChat", {})
+
+export const ScheduleWakes = Schema.Union([WakesThread, WakesGlobalChat])
+
+export type ScheduleWakes = typeof ScheduleWakes.Type
+
+export class ListedSchedule extends Schema.Class<ListedSchedule>("ListedSchedule")({
+  subscription: Subscription,
+  wakes: ScheduleWakes,
+  nextDue: Schema.DateTimeUtcFromString,
+}) {}
