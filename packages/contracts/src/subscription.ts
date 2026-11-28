@@ -25,6 +25,15 @@ export const AgentReviewSubject = Schema.TaggedStruct("AgentReview", {
   pullRequest: PullRequestRef,
 })
 
+export const OnceSchedule = Schema.TaggedStruct("Once", { at: Schema.DateTimeUtcFromString })
+
+export const ScheduleSubject = Schema.TaggedStruct("Schedule", {
+  id: Schema.String,
+  when: Schema.Union([OnceSchedule]),
+})
+
+export type ScheduleSubject = typeof ScheduleSubject.Type
+
 export const StartedWorkSubject = Schema.Union([ThreadSubject, AgentReviewSubject])
 
 export type StartedWorkSubject = typeof StartedWorkSubject.Type
@@ -33,6 +42,7 @@ export const SubscriptionSubject = Schema.Union([
   PullRequestSubject,
   ThreadSubject,
   AgentReviewSubject,
+  ScheduleSubject,
 ])
 
 export type SubscriptionSubject = typeof SubscriptionSubject.Type
@@ -42,6 +52,7 @@ export const subjectSource = (subject: SubscriptionSubject): EventSource =>
     PullRequest: () => "github" as const,
     Thread: () => "glass" as const,
     AgentReview: () => "glass" as const,
+    Schedule: () => "clock" as const,
   })
 
 export const subjectKey = (subject: SubscriptionSubject) =>
@@ -49,6 +60,7 @@ export const subjectKey = (subject: SubscriptionSubject) =>
     PullRequest: ({ pullRequest }) => referenceKey(pullRequest),
     Thread: ({ threadId }) => threadId,
     AgentReview: ({ pullRequest }) => referenceKey(pullRequest),
+    Schedule: ({ id }) => id,
   })
 
 export const startedWorkKinds = (subject: StartedWorkSubject): ReadonlyArray<EventKind> =>

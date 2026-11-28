@@ -7,7 +7,7 @@ import {
   RPC_PATH,
   TOKEN_PARAM,
 } from "@glass/contracts"
-import { Clock, ConfigProvider, Context, Effect, Layer, Option } from "effect"
+import { ConfigProvider, Context, Effect, Layer, Option } from "effect"
 import { HttpServer } from "effect/http"
 import { Socket } from "effect/socket"
 import { mkdtemp, realpath } from "node:fs/promises"
@@ -25,8 +25,6 @@ import { AgentCommands } from "../src/SettingsStore"
 import { startFakeGitHub } from "./fakeGitHub"
 import { removeGlassHome } from "./glassHome"
 import { VIEWER } from "./fakePullRequest"
-
-const withRealTimeHeartbeat = Effect.provideService(Clock.Clock, Clock.Clock.defaultValue())
 
 export const LAUNCH_TOKEN = "test-launch-token"
 
@@ -102,7 +100,6 @@ export const startBackend = Effect.fnUntraced(function* (
 
   const client = yield* connectRpcClient(GlassRpcs, rpcUrl).pipe(
     Effect.provideService(Socket.WebSocketConstructor, webSocketConstructor),
-    withRealTimeHeartbeat,
   )
 
   // WARNING: Effect drops a connecting WebSocket's error listener, which ws then throws uncaught, so connect before returning.

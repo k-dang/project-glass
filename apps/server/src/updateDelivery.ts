@@ -1,4 +1,5 @@
-import { finalEventKinds, type LoggedEvent } from "@glass/contracts"
+import { finalEventKinds, type LoggedEvent, type SubscriptionSubject } from "@glass/contracts"
+import { Predicate } from "effect"
 import type { SubjectEvent } from "./EventLog"
 import type { Delivered, SubscriptionState } from "./Subscriptions"
 
@@ -10,6 +11,9 @@ export interface Pending {
   readonly wakes: boolean
   readonly updatesInARow: number
 }
+
+const endsWhenDue = (subject: SubscriptionSubject) =>
+  Predicate.isTagged(subject, "Schedule") && Predicate.isTagged(subject.when, "Once")
 
 export const pendingFor = (
   state: SubscriptionState,
@@ -49,6 +53,6 @@ export const delivered = (pending: Pending, lastMessageTurn: string | null): Del
     deliveredThrough: last.id,
     updatesInARow: told ? pending.updatesInARow + 1 : state.updatesInARow,
     afterMessage: told ? lastMessageTurn : state.afterMessage,
-    ends: events.some(({ event }) => finalEventKinds.has(event._tag)),
+    ends: endsWhenDue(state.subject) || events.some(({ event }) => finalEventKinds.has(event._tag)),
   }
 }

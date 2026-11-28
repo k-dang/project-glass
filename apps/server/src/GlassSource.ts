@@ -82,6 +82,7 @@ export const GlassSource = Layer.effectDiscard(
               AgentReview: ({ pullRequest }) =>
                 earliest(ofReviews, subjectKey, { subject: pullRequest, since }),
               PullRequest: () => undefined,
+              Schedule: () => undefined,
             }),
           )
 

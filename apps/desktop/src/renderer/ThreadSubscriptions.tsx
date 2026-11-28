@@ -1,10 +1,51 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import { eventKindWords, referenceText } from "@glass/contracts"
-import { Option, Predicate } from "effect"
+import { eventKindWords, referenceText, type Subscription } from "@glass/contracts"
+import { DateTime, Match, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { BellRing, X } from "lucide-react"
+import { AlarmClock, BellRing, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { firstLine } from "./firstLine"
 import { endSubscriptionAtom, subscriptionsAtom } from "./threadsArea"
+
+const dueFormat = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+})
+
+interface Shown {
+  readonly label: string
+  readonly detail: string
+  readonly endLabel: string
+  readonly icon: typeof BellRing
+}
+
+const shownAs = ({ subject, kinds, note }: Subscription): Shown | null =>
+  Match.valueTags(subject, {
+    PullRequest: ({ pullRequest }) => {
+      const label = referenceText(pullRequest)
+
+      return {
+        label,
+        detail: kinds.map((kind) => eventKindWords[kind]).join(", "),
+        endLabel: `End the Subscription to ${label}`,
+        icon: BellRing,
+      }
+    },
+    Schedule: ({ when }) => {
+      const label = firstLine(note)
+
+      return {
+        label,
+        detail: `Due ${dueFormat.format(DateTime.toDate(when.at))}`,
+        endLabel: `End the Schedule ${label}`,
+        icon: AlarmClock,
+      }
+    },
+    Thread: () => null,
+    AgentReview: () => null,
+  })
 
 export function ThreadSubscriptions(props: { threadId: string }) {
   const subscriptions = Option.getOrUndefined(
@@ -13,41 +54,35 @@ export function ThreadSubscriptions(props: { threadId: string }) {
 
   const end = useAtomSet(endSubscriptionAtom(props.threadId))
 
-  const toPullRequests = (subscriptions ?? []).flatMap((subscription) =>
-    Predicate.isTagged(subscription.subject, "PullRequest")
-      ? [{ subscription, pullRequest: subscription.subject.pullRequest }]
-      : [],
-  )
+  const shown = (subscriptions ?? []).flatMap((subscription) => {
+    const as = shownAs(subscription)
 
-  if (toPullRequests.length === 0) return null
+    return as === null ? [] : [{ subscription, ...as }]
+  })
+
+  if (shown.length === 0) return null
 
   return (
     <>
       <div className="-mx-1 my-1 border-t" />
       <ul aria-label="Subscriptions">
-        {toPullRequests.map(({ subscription, pullRequest }) => {
-          const label = referenceText(pullRequest)
-
-          return (
-            <li key={subscription.id} className="flex items-start gap-2 px-2 py-1 text-xs">
-              <BellRing aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate">{label}</div>
-                <div className="text-muted-foreground">
-                  {subscription.kinds.map((kind) => eventKindWords[kind]).join(", ")}
-                </div>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`End the Subscription to ${label}`}
-                onClick={() => end(subscription.id)}
-              >
-                <X aria-hidden />
-              </Button>
-            </li>
-          )
-        })}
+        {shown.map(({ subscription, label, detail, endLabel, icon: Icon }) => (
+          <li key={subscription.id} className="flex items-start gap-2 px-2 py-1 text-xs">
+            <Icon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate">{label}</div>
+              <div className="text-muted-foreground">{detail}</div>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={endLabel}
+              onClick={() => end(subscription.id)}
+            >
+              <X aria-hidden />
+            </Button>
+          </li>
+        ))}
       </ul>
     </>
   )

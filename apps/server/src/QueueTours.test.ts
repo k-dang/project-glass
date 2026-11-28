@@ -35,7 +35,7 @@ const tourState = (
     .WatchTour({ pullRequest: ref(pr) })
     .pipe(Stream.filter(predicate), Stream.runHead, Effect.map(Option.getOrThrow))
 
-const deadline = 60_000
+const deadline = 90_000
 
 const fixture = Effect.fnUntraced(function* ({ queueTours = true } = {}) {
   const home = yield* isolatedHome

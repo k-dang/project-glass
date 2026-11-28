@@ -14,7 +14,7 @@ import {
   localPlace,
   type Turn,
 } from "@glass/contracts"
-import { Effect, Exit, Option, Predicate, Schema, Scope, Stream } from "effect"
+import { Clock, Effect, Exit, Option, Predicate, Schema, Scope, Stream } from "effect"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -36,10 +36,12 @@ export const threadsFixtureWith = ({
   agentHostBundle = scriptedHost,
   agentRunners,
   git = false,
+  clock,
 }: {
   readonly agentHostBundle?: string
   readonly agentRunners?: Parameters<typeof startBackend>[2]
   readonly git?: boolean
+  readonly clock?: Clock.Clock
 } = {}) =>
   Effect.gen(function* () {
     const github = yield* startFakeGitHub({ git })
@@ -70,13 +72,15 @@ export const threadsFixtureWith = ({
     const serverScope = yield* Scope.make()
     yield* Effect.addFinalizer((exit) => Scope.close(serverScope, exit))
 
-    const { client, baseUrl, mcpCredentials } = yield* startBackend(env, home, agentRunners).pipe(
+    const launchBackend = startBackend(env, home, agentRunners).pipe(
+      clock === undefined ? (backend) => backend : Effect.provideService(Clock.Clock, clock),
+    )
+
+    const { client, baseUrl, mcpCredentials } = yield* launchBackend.pipe(
       Effect.provideService(Scope.Scope, serverScope),
     )
 
     const quit = Scope.close(serverScope, Exit.void)
-
-    const launchBackend = startBackend(env, home, agentRunners)
 
     const launch = launchBackend.pipe(Effect.map((backend) => backend.client))
 

@@ -34,6 +34,7 @@ import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
 import { BackgroundToolCalls, callStatus, toolCallsOf, TurnParts } from "./TurnParts"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
+import { firstLine } from "./firstLine"
 import { plural } from "./plural"
 
 export function Transcript(props: {
@@ -134,14 +135,16 @@ const eventText = (event: Event) =>
     ThreadWaiting: () => "is waiting on you",
     AgentReviewFinished: () => "finished",
     AgentReviewFailed: () => "failed",
+    ScheduleDue: ({ late }) => (late ? "came due late" : "came due"),
   })
 
-const subjectText = ({ subject, events }: UpdatedSubscription) =>
+const subjectText = ({ subject, note, events }: UpdatedSubscription) =>
   Match.valueTags(subject, {
     PullRequest: ({ pullRequest }) => referenceText(pullRequest),
     AgentReview: ({ pullRequest }) => `Agent review on ${referenceText(pullRequest)}`,
     Thread: () =>
       events.flatMap(({ event }) => ("name" in event ? [event.name] : [])).at(-1) ?? "A Thread",
+    Schedule: () => firstLine(note),
   })
 
 function UpdateMessage(props: { subscriptions: ReadonlyArray<UpdatedSubscription> }) {

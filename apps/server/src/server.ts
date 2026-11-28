@@ -27,6 +27,7 @@ import { Changes } from "./Changes"
 import { CheckIns } from "./CheckIns"
 import { Git } from "./git"
 import { GitHubAuth } from "./github/GitHubAuth"
+import { ClockSource } from "./ClockSource"
 import { GitHubSource } from "./GitHubSource"
 import { GlassSource } from "./GlassSource"
 import { GitHubClient } from "./github/GitHubClient"
@@ -133,7 +134,14 @@ const services = (
   mcpTools: McpToolsLayer,
   agentCommands: AgentCommandsLayer,
 ) =>
-  Layer.mergeAll(GlassRpcHandlers, mcpTools, GlassSource, CompleteToDosOnMerge, Updates)
+  Layer.mergeAll(
+    GlassRpcHandlers,
+    mcpTools,
+    GlassSource,
+    ClockSource,
+    CompleteToDosOnMerge,
+    Updates,
+  )
     .pipe(
       Layer.provide(
         Inbox.layer.pipe(

@@ -16,6 +16,7 @@ import {
   type UpdatedSubscription,
 } from "@glass/contracts"
 import { DateTime, Match, Predicate } from "effect"
+import { localTime } from "./localTime"
 
 const blockTags = [
   "glass_to_dos",
@@ -98,6 +99,11 @@ const eventLines = (event: Event): ReadonlyArray<string> =>
     ],
     AgentReviewFinished: () => ["The Agent review is written."],
     AgentReviewFailed: ({ reason }) => [`The Agent review failed: ${withoutBlockTags(reason)}`],
+    ScheduleDue: ({ dueAt, late }) => [
+      late
+        ? `The Schedule came due at ${localTime(dueAt)}, but Glass noticed it late, as Glass was closed or the device slept. Judge whether what the user asked for still makes sense now.`
+        : `The Schedule came due at ${localTime(dueAt)}.`,
+    ],
   })
 
 const subjectText = (subject: SubscriptionSubject) =>
@@ -106,12 +112,17 @@ const subjectText = (subject: SubscriptionSubject) =>
     Thread: ({ threadId }) => `the Thread you started, id ${threadId}`,
     AgentReview: ({ pullRequest }) =>
       `the Agent review you started on ${referenceText(pullRequest)}`,
+    Schedule: ({ id }) => `the Schedule you added, id ${id}`,
   })
 
 const noteIntro = (subject: SubscriptionSubject) =>
-  Predicate.isTagged(subject, "PullRequest")
-    ? "The note you left with this Subscription:"
-    : "The user's message that asked for this work:"
+  Match.valueTags(subject, {
+    PullRequest: () => "The note you left with this Subscription:",
+    Thread: () => "The user's message that asked for this work:",
+    AgentReview: () => "The user's message that asked for this work:",
+    Schedule: () =>
+      "What the user asked you to do at this time, in your words when they set the Schedule. Do it now, as you would have for their message:",
+  })
 
 const eventEntry = ({ event, occurredAt }: LoggedEvent) =>
   [
@@ -128,11 +139,19 @@ const subscriptionEntry = ({ subject, note, events }: UpdatedSubscription) =>
     closing("subscription"),
   ].join("\n")
 
+const updateIntro = (subscriptions: Update["subscriptions"]) =>
+  [
+    "Glass has an Update: Events happened that you have a Subscription to. The user sent no message.",
+    ...(subscriptions.some(({ subject }) => Predicate.isTagged(subject, "PullRequest"))
+      ? [
+          "Events are listed oldest first, and a later one can undo an earlier one, such as checks passing after they failed.",
+        ]
+      : []),
+    "If nothing needs doing now, say so in one line.",
+  ].join(" ")
+
 const updateBlock = ({ subscriptions }: Update) =>
-  block("glass_update", [
-    "Glass has an Update: Events happened that you have a Subscription to. The user sent no message. Events are listed oldest first, and a later one can undo an earlier one, such as checks passing after they failed. If nothing needs doing now, say so in one line.",
-    ...subscriptions.map(subscriptionEntry),
-  ])
+  block("glass_update", [updateIntro(subscriptions), ...subscriptions.map(subscriptionEntry)])
 
 const viewingBlock = (context: CapturedContext) =>
   block("glass_context", [`The user sent this while viewing ${viewing(context)}.`])

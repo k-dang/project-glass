@@ -6,10 +6,13 @@ import {
   type Event,
   LoggedEvent,
   MergeConflictEvent,
+  OnceSchedule,
   PullRequestMergedEvent,
   PullRequestRef,
   PullRequestSubject,
   ReviewFeedbackEvent,
+  ScheduleDueEvent,
+  ScheduleSubject,
   Subscription,
   TextPart,
   TranscriptSnapshot,
@@ -18,7 +21,7 @@ import {
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream, SubscriptionRef } from "effect"
-import { expect, it } from "vite-plus/test"
+import { beforeEach, expect, it, vi } from "vite-plus/test"
 import { thread } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 
@@ -44,8 +47,26 @@ const dependency = new Subscription({
   note: "Go on once it merges",
 })
 
+const schedule = new Subscription({
+  id: "schedule",
+  subscriber: thread.id,
+  source: "clock",
+  subject: ScheduleSubject.make({
+    id: "schedule-1",
+    when: OnceSchedule.make({ at: DateTime.makeUnsafe("2026-11-28T17:20:00Z") }),
+  }),
+  kinds: ["ScheduleDue"],
+  note: "Check whether CI is through\nThen tell me what failed",
+})
+
+beforeEach(() => {
+  vi.stubEnv("TZ", "America/Los_Angeles")
+})
+
 const mountSubscribed = () => {
-  const subscriptions = Effect.runSync(SubscriptionRef.make([ownSubscription, dependency]))
+  const subscriptions = Effect.runSync(
+    SubscriptionRef.make([ownSubscription, dependency, schedule]),
+  )
 
   return mount({
     WatchTranscript: () =>
@@ -67,7 +88,7 @@ const shownSubscriptions = async () => {
     .map((item) => item.textContent)
 }
 
-it("shows a Thread's Subscriptions in its details, each with its PR and the kinds it asks for", async () => {
+it("shows a Thread's Subscriptions in its details: each PR with the kinds it asks for, and each Schedule with its note's first line and when it is due", async () => {
   const user = mountSubscribed()
 
   await user.click(await screen.findByRole("button", { name: "Details" }))
@@ -75,7 +96,21 @@ it("shows a Thread's Subscriptions in its details, each with its PR and the kind
   expect(await shownSubscriptions()).toEqual([
     "glass-demo/greeter#264failing checks, review feedback, changes requested, a merge conflict",
     "glass-demo/greeter#7merged",
+    expect.stringMatching(/^Check whether CI is throughDue Nov 28, 9:20\b/),
   ])
+})
+
+it("ends a Schedule from the Thread's details", async () => {
+  const user = mountSubscribed()
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+
+  await user.click(
+    await screen.findByRole("button", {
+      name: "End the Schedule Check whether CI is through",
+    }),
+  )
+
+  await waitFor(async () => expect(await shownSubscriptions()).toHaveLength(2))
 })
 
 it("ends a Subscription from the Thread's details", async () => {
@@ -86,7 +121,7 @@ it("ends a Subscription from the Thread's details", async () => {
     await screen.findByRole("button", { name: "End the Subscription to glass-demo/greeter#7" }),
   )
 
-  await waitFor(async () => expect(await shownSubscriptions()).toHaveLength(1))
+  await waitFor(async () => expect(await shownSubscriptions()).toHaveLength(2))
   expect((await shownSubscriptions())[0]).toContain("glass-demo/greeter#264")
 })
 
@@ -174,4 +209,53 @@ it("shows an Update as a Turn Glass started, listing each PR and its Events", as
     "glass-demo/greeter#7: merged",
   ])
   expect(screen.queryByText("Rename this.")).toBeNull()
+})
+
+it("shows a Schedule's Update with its note's first line and whether it came due late", async () => {
+  const at = DateTime.makeUnsafe("2026-11-28T17:20:00Z")
+
+  mount({
+    WatchTranscript: () =>
+      Stream.make(
+        TranscriptSnapshot.make({
+          turns: [
+            {
+              id: "update-1",
+              message: "",
+              images: [],
+              context: Update.make({
+                subscriptions: [
+                  {
+                    subscriptionId: schedule.id,
+                    subject: schedule.subject,
+                    note: schedule.note,
+                    events: [
+                      new LoggedEvent({
+                        id: 1,
+                        source: "clock",
+                        occurredAt: at,
+                        event: ScheduleDueEvent.make({ dueAt: at, late: true }),
+                      }),
+                    ],
+                  },
+                ],
+              }),
+              feedback: [],
+              sentAt: at,
+              ended: { at, ending: TurnDone.make({}) },
+              parts: [TextPart.make({ text: "CI is through." })],
+            },
+          ],
+          queued: [],
+          status: null,
+        }),
+      ),
+  })
+
+  await screen.findByText("CI is through.")
+  const update = within(screen.getByRole("list", { name: "Update from Glass" }))
+
+  expect(update.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "Check whether CI is through: came due late",
+  ])
 })
