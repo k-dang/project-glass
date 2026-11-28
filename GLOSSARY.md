@@ -163,12 +163,12 @@ _Avoid_: History, audit log, event log, telemetry
 
 **Event**:
 Something that happened which the user didn't do in Glass and which Glass noticed, such as a PR's
-checks failing, a reviewer commenting, or a Thread the Global chat started finishing.
+checks failing, a Thread the Global chat started finishing, or a Schedule coming due.
 _Avoid_: Activity (what the user did), notification, trigger
 
 **Source**:
-Somewhere Events come from: GitHub, or Glass itself for the work the Global chat and Threads
-start.
+Somewhere Events come from: GitHub, Glass itself for the work the Global chat and Threads start,
+or the clock that brings Schedules due.
 _Avoid_: Integration, feed, provider (a Sandbox provider makes Sandboxes)
 
 **Subscription**:
@@ -186,6 +186,11 @@ _Avoid_: Notification, wake-up
 An Update carrying the Events on a PR a Thread or the Global chat has a Subscription to, such as
 checks failing, review feedback, changes requested, a merge conflict, or the PR merging.
 _Avoid_: Babysitting, PR watch
+
+**Schedule**:
+A Subscription to a set time, once or repeating, which a Thread's agent or the Global chat adds
+for itself with a note on what to do then.
+_Avoid_: Scheduled task (a To-do is not a task), reminder, timer, cron job, wake-up
 
 ### Planning
 
