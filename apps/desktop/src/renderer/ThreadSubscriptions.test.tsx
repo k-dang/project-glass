@@ -3,6 +3,8 @@ import {
   ChangesRequestedEvent,
   ChecksFailedEvent,
   ChecksPassedEvent,
+  CronSchedule,
+  EverySchedule,
   type Event,
   LoggedEvent,
   MergeConflictEvent,
@@ -20,7 +22,7 @@ import {
   Update,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
-import { DateTime, Effect, Stream, SubscriptionRef } from "effect"
+import { DateTime, Duration, Effect, Stream, SubscriptionRef } from "effect"
 import { beforeEach, expect, it, vi } from "vite-plus/test"
 import { thread } from "../../test/thread"
 import { mount } from "../../test/threadApp"
@@ -57,16 +59,28 @@ const schedule = new Subscription({
   }),
   kinds: ["ScheduleDue"],
   note: "Check whether CI is through\nThen tell me what failed",
+  nextDue: DateTime.makeUnsafe("2026-11-28T17:20:00Z"),
 })
 
 beforeEach(() => {
   vi.stubEnv("TZ", "America/Los_Angeles")
 })
 
-const mountSubscribed = () => {
-  const subscriptions = Effect.runSync(
-    SubscriptionRef.make([ownSubscription, dependency, schedule]),
-  )
+const repeating = (id: string, when: ScheduleSubject["when"], note: string, nextDue: string) =>
+  new Subscription({
+    id,
+    subscriber: thread.id,
+    source: "clock",
+    subject: ScheduleSubject.make({ id: `${id}-schedule`, when }),
+    kinds: ["ScheduleDue"],
+    note,
+    nextDue: DateTime.makeUnsafe(nextDue),
+  })
+
+const mountSubscribed = (
+  shown: ReadonlyArray<Subscription> = [ownSubscription, dependency, schedule],
+) => {
+  const subscriptions = Effect.runSync(SubscriptionRef.make(shown))
 
   return mount({
     WatchTranscript: () =>
@@ -97,6 +111,30 @@ it("shows a Thread's Subscriptions in its details: each PR with the kinds it ask
     "glass-demo/greeter#264failing checks, review feedback, changes requested, a merge conflict",
     "glass-demo/greeter#7merged",
     expect.stringMatching(/^Check whether CI is throughDue Nov 28, 9:20\b/),
+  ])
+})
+
+it("shows how each repeating Schedule repeats and when it is next due", async () => {
+  const user = mountSubscribed([
+    repeating(
+      "every",
+      EverySchedule.make({ interval: Duration.minutes(90) }),
+      "Check the deploy",
+      "2026-11-28T18:30:00Z",
+    ),
+    repeating(
+      "cron",
+      CronSchedule.make({ line: "0 9 * * 1-5" }),
+      "Go through my PRs",
+      "2026-11-30T17:00:00Z",
+    ),
+  ])
+
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+
+  expect(await shownSubscriptions()).toEqual([
+    expect.stringMatching(/^Check the deployEvery 1h 30m · Due Nov 28, 10:30\b/),
+    expect.stringMatching(/^Go through my PRsCron 0 9 \* \* 1-5 · Due Nov 30, 9:00\b/),
   ])
 })
 

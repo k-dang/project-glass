@@ -265,10 +265,11 @@ export const SubscriptionToolHandlers = SubscriptionTools.toLayer(
             subscriptions.list(subscriber).pipe(Effect.mapError(explained)),
           ),
           Effect.map((listed) => ({
-            subscriptions: listed.map(({ nextDue, ...subscription }) => ({
-              ...subscription,
-              ...(nextDue === undefined ? {} : { nextDue: localTime(nextDue) }),
-            })),
+            subscriptions: listed.map(({ nextDue, ...subscription }) =>
+              nextDue === undefined
+                ? subscription
+                : { ...subscription, nextDue: localTime(nextDue) },
+            ),
           })),
         ),
       end_subscription: ({ subscriptionId }) =>

@@ -79,16 +79,13 @@ export const subscriptionOf = ({
   kinds,
   note,
   countsFrom,
-}: SubscriptionState) =>
-  new Subscription({
-    id,
-    subscriber,
-    source,
-    subject,
-    kinds,
-    note,
-    ...(Predicate.isTagged(subject, "Schedule") ? { nextDue: nextDue(subject, countsFrom) } : {}),
-  })
+}: SubscriptionState) => {
+  const fields = { id, subscriber, source, subject, kinds, note }
+
+  return Predicate.isTagged(subject, "Schedule")
+    ? new Subscription({ ...fields, nextDue: nextDue(subject, countsFrom) })
+    : new Subscription(fields)
+}
 
 export interface Delivered {
   readonly subscriptionId: string
@@ -304,14 +301,11 @@ export class Subscriptions extends Context.Service<
                   new ThreadError({ message: "A Subscription ended before it was told." }),
                 ),
           ),
-          Effect.andThen(
-            DateTime.now.pipe(
-              Effect.flatMap((now) =>
-                countOn(
-                  delivered.flatMap(({ subscriptionId, ends }) => (ends ? [] : [subscriptionId])),
-                  now,
-                ),
-              ),
+          Effect.andThen(DateTime.now),
+          Effect.flatMap((now) =>
+            countOn(
+              delivered.flatMap(({ subscriptionId, ends }) => (ends ? [] : [subscriptionId])),
+              now,
             ),
           ),
           Effect.andThen(delivered.length > 0 ? wrote : Effect.void),

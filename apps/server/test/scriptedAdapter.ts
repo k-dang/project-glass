@@ -237,7 +237,7 @@ export const scriptedAdapter = (gates: string): HarnessAdapter => {
               const { ended, name, args = "{}" } = scripted.groups!
 
               const told = Predicate.isTagged(context, "Update")
-                ? args.replaceAll("$subscriptionId", context.subscriptions[0]!.subscriptionId)
+                ? args.replaceAll("$subscriptionId", context.subscriptions[0].subscriptionId)
                 : args
 
               yield* called(turnId, ended === undefined ? glass : yield* earlierStart, name!, told)

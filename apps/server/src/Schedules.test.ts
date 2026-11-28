@@ -330,6 +330,7 @@ it.live("four Updates of a repeating Schedule with no message from the user all 
       yield* f.clock.adjust("5 minutes")
       yield* f.transcript(thread.id, settled(count))
     }
+
     const turns = yield* f.transcript(thread.id, settled(5))
 
     assert.deepStrictEqual(
@@ -350,12 +351,14 @@ it.live(
     Effect.gen(function* () {
       const f = yield* scheduledFixture
       const end = JSON.stringify({ subscriptionId: "$subscriptionId" })
+
       const thread = yield* f.start(
         scheduleCall({
           note: `Check the deploy\non-update:end_subscription ${end}`,
           cron: "*/30 * * * *",
         }),
       )
+
       const [scheduled] = yield* f.transcript(thread.id, settled(1))
       const [subscription] = yield* subscriptionsWhen(f, thread.id, 1)
       yield* f.send(thread.id, glassCall("list_subscriptions", {}))
@@ -408,7 +411,7 @@ it.live(
 const nextDues = (subscriptions: ReadonlyArray<Subscription>) =>
   subscriptions
     .map(({ note, nextDue }) => [note, nextDue && DateTime.formatIso(nextDue)])
-    .sort(([a], [b]) => a!.localeCompare(b!))
+    .toSorted(([a], [b]) => a!.localeCompare(b!))
 
 it.live(
   "after a restart, an every Schedule counts on from the start, and a cron Schedule looks back only at a time after it was added",
@@ -422,16 +425,18 @@ it.live(
 
       yield* f.quit
       yield* f.clock.setTime(epoch("2026-11-28T17:40:00Z"))
+
       const { listed, hourly, every } = yield* Effect.gen(function* () {
         const relaunched = yield* f.launch
-        const listed = yield* subscriptionsWhen(f, thread.id, 2, relaunched)
+        const afterStart = yield* subscriptionsWhen(f, thread.id, 2, relaunched)
         yield* f.clock.adjust("20 minutes")
-        const [, , hourly] = yield* f.transcript(thread.id, settled(3), relaunched)
+        const [, , first] = yield* f.transcript(thread.id, settled(3), relaunched)
         yield* f.clock.adjust("10 minutes")
-        const [, , , every] = yield* f.transcript(thread.id, settled(4), relaunched)
+        const [, , , second] = yield* f.transcript(thread.id, settled(4), relaunched)
 
-        return { listed, hourly, every }
+        return { listed: afterStart, hourly: first, every: second }
       }).pipe(Effect.scoped)
+
       yield* f.clock.setTime(epoch("2026-11-28T19:05:00Z"))
       const again = yield* f.launch
       const [, , , , lookedBack] = yield* f.transcript(thread.id, settled(5), again)
@@ -481,10 +486,12 @@ it.live(
       const refused = (calls: ReadonlyArray<Schema.JsonObject>) =>
         Effect.gen(function* () {
           const thread = yield* f.start(scheduleCall(calls[0]!))
+
           for (const [index, args] of calls.slice(1).entries()) {
             yield* f.transcript(thread.id, settled(index + 1))
             yield* f.send(thread.id, scheduleCall(args))
           }
+
           const turns = yield* f.transcript(thread.id, settled(calls.length))
           yield* subscriptionsWhen(f, thread.id, 0)
 
@@ -496,6 +503,7 @@ it.live(
         { note: "Check", cron: "61 9 * * *" },
         { note: "Check", cron: "0 0 9 * * *" },
       ])
+
       const tooOften = yield* refused([
         { note: "Check", cron: "*/4 * * * *" },
         { note: "Check", cron: "0,57 * * * *" },
@@ -508,6 +516,7 @@ it.live(
       assert.include(unparsed[0]!.text, "at least 5 minutes")
       assert.include(unparsed[1]!.text, "isn't a cron line")
       assert.include(unparsed[2]!.text, "five fields")
+
       for (const { text } of tooOften) assert.include(text, "less than 5 minutes after")
     }),
 )

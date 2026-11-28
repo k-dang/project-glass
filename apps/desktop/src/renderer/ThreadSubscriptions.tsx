@@ -1,6 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import { eventKindWords, referenceText, type Subscription } from "@glass/contracts"
-import { Match, Option } from "effect"
+import {
+  eventKindWords,
+  referenceText,
+  type ScheduleSubject,
+  type Subscription,
+} from "@glass/contracts"
+import { Duration, Match, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { AlarmClock, BellRing, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -15,7 +20,14 @@ interface Shown {
   readonly icon: typeof BellRing
 }
 
-const shownAs = ({ subject, kinds, note }: Subscription): Shown | null =>
+const repeatsText = (when: ScheduleSubject["when"]) =>
+  Match.valueTags(when, {
+    Once: () => [],
+    Every: ({ interval }) => [`Every ${Duration.format(interval)}`],
+    Cron: ({ line }) => [`Cron ${line}`],
+  })
+
+const shownAs = ({ subject, kinds, note, nextDue }: Subscription): Shown | null =>
   Match.valueTags(subject, {
     PullRequest: ({ pullRequest }) => {
       const label = referenceText(pullRequest)
@@ -32,7 +44,9 @@ const shownAs = ({ subject, kinds, note }: Subscription): Shown | null =>
 
       return {
         label,
-        detail: dueText(when.at),
+        detail: [...repeatsText(when), ...(nextDue === undefined ? [] : [dueText(nextDue)])].join(
+          " · ",
+        ),
         endLabel: `End the Schedule ${label}`,
         icon: AlarmClock,
       }

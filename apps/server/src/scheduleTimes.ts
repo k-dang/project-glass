@@ -50,7 +50,7 @@ const allOf = (values: ReadonlySet<number>, count: number) =>
   values.size === 0 ? Array.from({ length: count }, (_, value) => value) : [...values]
 
 export const cronComesTooSoon = (cron: Cron.Cron) => {
-  const minutes = allOf(cron.minutes, 60).sort((a, b) => a - b)
+  const minutes = allOf(cron.minutes, 60).toSorted((a, b) => a - b)
   const hours = new Set(allOf(cron.hours, 24))
   const gaps = minutes.slice(1).map((minute, index) => minute - minutes[index]!)
   const hourAfterHour = [...hours].some((hour) => hours.has((hour + 1) % 24))
