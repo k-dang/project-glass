@@ -9,10 +9,21 @@ import {
   subjectSource,
   ThreadError,
 } from "@glass/contracts"
-import { Context, DateTime, Effect, Layer, Schema, Stream, SubscriptionRef } from "effect"
+import {
+  Context,
+  DateTime,
+  Effect,
+  Layer,
+  Predicate,
+  Ref,
+  Schema,
+  Stream,
+  SubscriptionRef,
+} from "effect"
 import { SqlClient, type SqlError, type Statement } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import { EventLog } from "./EventLog"
+import { nextDue } from "./scheduleTimes"
 import { Transcripts } from "./Transcripts"
 
 export interface NewSubscription<E> {
@@ -43,7 +54,9 @@ const StoredSubscription = Schema.Struct({
   createdAt: Schema.DateTimeUtcFromString,
 })
 
-export type SubscriptionState = typeof StoredSubscription.Type
+export interface SubscriptionState extends Schema.Schema.Type<typeof StoredSubscription> {
+  readonly countsFrom: DateTime.Utc
+}
 
 const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredSubscription))
 
@@ -58,14 +71,24 @@ export interface AskedIn {
   readonly turnId: string | null
 }
 
-export const subscriptionOf = ({
+const subscriptionOf = ({
   id,
   subscriber,
   source,
   subject,
   kinds,
   note,
-}: SubscriptionState) => new Subscription({ id, subscriber, source, subject, kinds, note })
+  countsFrom,
+}: SubscriptionState) =>
+  new Subscription({
+    id,
+    subscriber,
+    source,
+    subject,
+    kinds,
+    note,
+    ...(Predicate.isTagged(subject, "Schedule") ? { nextDue: nextDue(subject, countsFrom) } : {}),
+  })
 
 export interface Delivered {
   readonly subscriptionId: string
@@ -115,6 +138,7 @@ export class Subscriptions extends Context.Service<
       source: EventSource,
     ) => Effect.Effect<ReadonlyArray<SubscriptionState>, ThreadError>
     readonly deliver: (delivered: ReadonlyArray<Delivered>) => Effect.Effect<void, ThreadError>
+    readonly countOn: (subscriptionId: string, at: DateTime.Utc) => Effect.Effect<void>
   }
 >()("@glass/server/Subscriptions") {
   static readonly layer = Layer.effect(
@@ -124,8 +148,25 @@ export class Subscriptions extends Context.Service<
       const transcripts = yield* Transcripts
       const eventLog = yield* EventLog
       const writes = yield* SubscriptionRef.make(0)
+      const startedAt = yield* DateTime.now
+      const countedOn = yield* Ref.make<ReadonlyMap<string, DateTime.Utc>>(new Map())
 
       const wrote = SubscriptionRef.update(writes, (count) => count + 1)
+
+      const countsFrom = (
+        counted: ReadonlyMap<string, DateTime.Utc>,
+        { id, subject, createdAt }: typeof StoredSubscription.Type,
+      ) =>
+        counted.get(id) ??
+        (Predicate.isTagged(subject, "Schedule") && Predicate.isTagged(subject.when, "Every")
+          ? DateTime.max(createdAt, startedAt)
+          : createdAt)
+
+      const countOn = (subscriptionIds: ReadonlyArray<string>, at: DateTime.Utc) =>
+        Ref.update(
+          countedOn,
+          (counted) => new Map([...counted, ...subscriptionIds.map((id) => [id, at] as const)]),
+        )
 
       const stored = (matching: Statement.Fragment) =>
         sql`
@@ -133,7 +174,17 @@ export class Subscriptions extends Context.Service<
             note, delivered_through AS deliveredThrough, updates_in_a_row AS updatesInARow,
             after_message AS afterMessage, created_at AS createdAt
           FROM subscription WHERE ${matching} ORDER BY created_at, id
-        `.pipe(Effect.flatMap(decodeStored), Effect.catch(storageFailure))
+        `.pipe(
+          Effect.flatMap(decodeStored),
+          Effect.catch(storageFailure),
+          Effect.flatMap((found) =>
+            Ref.get(countedOn).pipe(
+              Effect.map((counted) =>
+                found.map((row) => ({ ...row, countsFrom: countsFrom(counted, row) })),
+              ),
+            ),
+          ),
+        )
 
       const list = (subscriber: string) =>
         stored(sql`subscriber = ${subscriber}`).pipe(
@@ -154,6 +205,7 @@ export class Subscriptions extends Context.Service<
         const subject = yield* input.subject
         const source = subjectSource(subject)
         const deliveredThrough = yield* eventLog.latestId.pipe(Effect.catch(storageFailure))
+        const createdAt = yield* DateTime.now
 
         const [{ id }] = yield* sql`
           INSERT INTO subscription ${sql.insert({
@@ -165,7 +217,7 @@ export class Subscriptions extends Context.Service<
             kinds: encodeKinds(input.kinds),
             note: input.note,
             delivered_through: deliveredThrough,
-            created_at: DateTime.formatIso(yield* DateTime.now),
+            created_at: DateTime.formatIso(createdAt),
           })}
           ON CONFLICT (subscriber, source, subject_key)
           DO UPDATE SET kinds = excluded.kinds, note = excluded.note,
@@ -175,13 +227,19 @@ export class Subscriptions extends Context.Service<
 
         yield* wrote
 
-        return new Subscription({
+        return subscriptionOf({
           id,
           subscriber,
           source,
           subject,
+          subjectKey: subjectKey(subject),
           kinds: input.kinds,
           note: input.note,
+          deliveredThrough,
+          updatesInARow: 0,
+          afterMessage: null,
+          createdAt,
+          countsFrom: createdAt,
         })
       })
 
@@ -246,6 +304,16 @@ export class Subscriptions extends Context.Service<
                   new ThreadError({ message: "A Subscription ended before it was told." }),
                 ),
           ),
+          Effect.andThen(
+            DateTime.now.pipe(
+              Effect.flatMap((now) =>
+                countOn(
+                  delivered.flatMap(({ subscriptionId, ends }) => (ends ? [] : [subscriptionId])),
+                  now,
+                ),
+              ),
+            ),
+          ),
           Effect.andThen(delivered.length > 0 ? wrote : Effect.void),
         )
 
@@ -255,6 +323,7 @@ export class Subscriptions extends Context.Service<
         list,
         end,
         deliver,
+        countOn: (subscriptionId, at) => countOn([subscriptionId], at).pipe(Effect.andThen(wrote)),
         watch: (subscriber) =>
           SubscriptionRef.changes(writes).pipe(
             Stream.mapEffect(() => list(subscriber)),

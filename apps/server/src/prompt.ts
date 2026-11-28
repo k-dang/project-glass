@@ -131,11 +131,19 @@ const eventEntry = ({ event, occurredAt }: LoggedEvent) =>
     closing("event"),
   ].join("\n")
 
-const subscriptionEntry = ({ subject, note, events }: UpdatedSubscription) =>
+const repeatsText = (subject: SubscriptionSubject, subscriptionId: string) =>
+  Predicate.isTagged(subject, "Schedule") && !Predicate.isTagged(subject.when, "Once")
+    ? [
+        `This Schedule repeats until you or the user end it. Once the work it is for is done, end it with end_subscription, giving subscriptionId ${subscriptionId}.`,
+      ]
+    : []
+
+const subscriptionEntry = ({ subscriptionId, subject, note, events }: UpdatedSubscription) =>
   [
     opening("subscription", `subject="${attribute(subjectText(subject))}"`),
     ...events.map(eventEntry),
     ...(note === "" ? [] : [noteIntro(subject), withoutBlockTags(note)]),
+    ...repeatsText(subject, subscriptionId),
     closing("subscription"),
   ].join("\n")
 

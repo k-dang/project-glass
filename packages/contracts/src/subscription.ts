@@ -27,9 +27,17 @@ export const AgentReviewSubject = Schema.TaggedStruct("AgentReview", {
 
 export const OnceSchedule = Schema.TaggedStruct("Once", { at: Schema.DateTimeUtcFromString })
 
+export const EverySchedule = Schema.TaggedStruct("Every", { interval: Schema.DurationFromMillis })
+
+export const CronSchedule = Schema.TaggedStruct("Cron", { line: Schema.String })
+
+export const RepeatingSchedule = Schema.Union([EverySchedule, CronSchedule])
+
+export type RepeatingSchedule = typeof RepeatingSchedule.Type
+
 export const ScheduleSubject = Schema.TaggedStruct("Schedule", {
   id: Schema.String,
-  when: Schema.Union([OnceSchedule]),
+  when: Schema.Union([OnceSchedule, EverySchedule, CronSchedule]),
 })
 
 export type ScheduleSubject = typeof ScheduleSubject.Type
@@ -76,4 +84,7 @@ export class Subscription extends Schema.Class<Subscription>("Subscription")({
   subject: SubscriptionSubject.annotate({ description: "What it is about." }),
   kinds: Schema.Array(EventKind),
   note: Schema.String,
+  nextDue: Schema.optionalKey(Schema.DateTimeUtcFromString).annotate({
+    description: "When a Schedule next comes due.",
+  }),
 }) {}

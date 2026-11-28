@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { ScheduleDueEvent, type Turn } from "@glass/contracts"
+import { ScheduleDueEvent, type Subscription, type Turn } from "@glass/contracts"
 import { type Clock, DateTime, Duration, Effect, Option, Predicate, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { vi } from "vite-plus/test"
@@ -46,15 +46,18 @@ const sleepingDevice = (timers: TestClock.TestClock) => {
   return { clock, sleep }
 }
 
-const scheduledFixture = Effect.gen(function* () {
-  vi.stubEnv("TZ", "America/Los_Angeles")
-  const clock = yield* TestClock.make()
-  yield* clock.setTime(epoch(NOW))
-  const device = sleepingDevice(clock)
-  const f = yield* threadsFixtureWith({ clock: device.clock })
+const scheduledFixtureAt = (now: string) =>
+  Effect.gen(function* () {
+    vi.stubEnv("TZ", "America/Los_Angeles")
+    const clock = yield* TestClock.make()
+    yield* clock.setTime(epoch(now))
+    const device = sleepingDevice(clock)
+    const f = yield* threadsFixtureWith({ clock: device.clock })
 
-  return { ...f, clock, sleepDevice: device.sleep }
-})
+    return { ...f, clock, sleepDevice: device.sleep }
+  })
+
+const scheduledFixture = scheduledFixtureAt(NOW)
 
 const scheduleTold = (turn: Turn | undefined) =>
   Predicate.isTagged(turn?.context, "Update")
@@ -72,8 +75,8 @@ const updateText = (turn: Turn | undefined) =>
 
 type Fixture = Effect.Success<typeof scheduledFixture>
 
-const subscriptionsWhen = (f: Fixture, threadId: string, count: number) =>
-  f.client.WatchSubscriptions({ threadId }).pipe(
+const subscriptionsWhen = (f: Fixture, threadId: string, count: number, backend = f.client) =>
+  backend.WatchSubscriptions({ threadId }).pipe(
     Stream.filter((subscriptions) => subscriptions.length === count),
     Stream.runHead,
     Effect.map(Option.getOrThrow),
@@ -128,7 +131,10 @@ it.live(
 
       assert.include(calledBy(scheduled).text, "2026-11-28T10:00:00.000-08:00")
       assert.deepStrictEqual(scheduleTold(update), [
-        { note: "Look at the PR again", events: [due("2026-11-28T18:00:00Z", true)] },
+        {
+          note: "Look at the PR again",
+          events: [due("2026-11-28T18:00:00Z", true)],
+        },
       ])
       assert.deepStrictEqual(update?.sentAt, DateTime.makeUnsafe("2026-11-28T21:30:00Z"))
       assert.include(updateText(update), "late")
@@ -196,7 +202,10 @@ it.live("refuses an at that has passed, an in that isn't positive, and a call fr
     const again = JSON.stringify({ note: "Again", in: "5 minutes" })
     yield* f.send(
       thread.id,
-      scheduleCall({ note: `Check CI\non-update:schedule ${again}`, in: "20 minutes" }),
+      scheduleCall({
+        note: `Check CI\non-update:schedule ${again}`,
+        in: "20 minutes",
+      }),
     )
     yield* f.transcript(thread.id, settled(3))
 
@@ -228,7 +237,10 @@ it.live("a Schedule set in the Global chat wakes it after Start fresh", () =>
     assert.include(calledBy(listed).text, "Go through my PRs")
     assert.include(calledBy(listed).text, "2026-11-28T18:00:00.000Z")
     assert.deepStrictEqual(scheduleTold(update), [
-      { note: "Go through my PRs", events: [due("2026-11-28T18:00:00Z", false)] },
+      {
+        note: "Go through my PRs",
+        events: [due("2026-11-28T18:00:00Z", false)],
+      },
     ])
   }),
 )
@@ -266,5 +278,230 @@ it.live(
       assert.deepStrictEqual(events.filter(Predicate.isTagged("ScheduleDue")), [
         due("2026-11-28T17:20:00Z", false),
       ])
+    }),
+)
+
+it.live(
+  "an every Schedule while the Thread is busy gives one Update after the Turn, then counts on from it",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* scheduledFixture
+      const thread = yield* f.start(scheduleCall({ note: "Check the deploy", every: "10 minutes" }))
+      const [scheduled] = yield* f.transcript(thread.id, settled(1))
+      yield* f.send(thread.id, "hold:busy")
+      yield* f.transcript(thread.id, holding)
+
+      yield* f.clock.adjust("25 minutes")
+      yield* f.release("busy")
+      const [, , first] = yield* f.transcript(thread.id, settled(3))
+      yield* f.clock.adjust("10 minutes")
+      const [, , , second] = yield* f.transcript(thread.id, settled(4))
+
+      assert.strictEqual(calledBy(scheduled).status, "done")
+      assert.include(calledBy(scheduled).text, "2026-11-28T09:10:00.000-08:00")
+      assert.deepStrictEqual(scheduleTold(first), [
+        {
+          note: "Check the deploy",
+          events: [due("2026-11-28T17:10:00Z", false)],
+        },
+      ])
+      assert.deepStrictEqual(scheduleTold(second), [
+        {
+          note: "Check the deploy",
+          events: [due("2026-11-28T17:35:00Z", false)],
+        },
+      ])
+    }),
+)
+
+it.live("four Updates of a repeating Schedule with no message from the user all arrive", () =>
+  Effect.gen(function* () {
+    const f = yield* scheduledFixture
+    const thread = yield* f.start(scheduleCall({ note: "Check the deploy", every: "5 minutes" }))
+    yield* f.transcript(thread.id, settled(1))
+
+    for (const count of [2, 3, 4, 5]) {
+      yield* f.clock.adjust("5 minutes")
+      yield* f.transcript(thread.id, settled(count))
+    }
+    const turns = yield* f.transcript(thread.id, settled(5))
+
+    assert.deepStrictEqual(
+      turns.slice(1).map((turn) => scheduleTold(turn)?.[0]?.events),
+      [
+        [due("2026-11-28T17:05:00Z", false)],
+        [due("2026-11-28T17:10:00Z", false)],
+        [due("2026-11-28T17:15:00Z", false)],
+        [due("2026-11-28T17:20:00Z", false)],
+      ],
+    )
+  }),
+)
+
+it.live(
+  "a repeating Schedule's Update names it and how to end it, and the agent can end it from there",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* scheduledFixture
+      const end = JSON.stringify({ subscriptionId: "$subscriptionId" })
+      const thread = yield* f.start(
+        scheduleCall({
+          note: `Check the deploy\non-update:end_subscription ${end}`,
+          cron: "*/30 * * * *",
+        }),
+      )
+      const [scheduled] = yield* f.transcript(thread.id, settled(1))
+      const [subscription] = yield* subscriptionsWhen(f, thread.id, 1)
+      yield* f.send(thread.id, glassCall("list_subscriptions", {}))
+      const [, listed] = yield* f.transcript(thread.id, settled(2))
+
+      yield* f.clock.adjust("30 minutes")
+      const [, , update] = yield* f.transcript(thread.id, settled(3))
+      yield* subscriptionsWhen(f, thread.id, 0)
+
+      assert.include(calledBy(scheduled).text, "2026-11-28T09:30:00.000-08:00")
+      assert.include(calledBy(listed).text, '"when":{"_tag":"Cron","line":"*/30 * * * *"}')
+      assert.include(calledBy(listed).text, '"nextDue":"2026-11-28T09:30:00.000-08:00"')
+      assert.include(updateText(update), subscription!.id)
+      assert.include(updateText(update), "end_subscription")
+      assert.strictEqual(calledBy(update).status, "done")
+    }),
+)
+
+it.live(
+  "a cron time noticed within ten minutes runs, marked late, and one noticed later is skipped for the next",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* scheduledFixture
+      const thread = yield* f.start(scheduleCall({ note: "Go through my PRs", cron: "0 * * * *" }))
+      yield* f.transcript(thread.id, settled(1))
+
+      yield* f.sleepDevice("64 minutes")
+      yield* f.clock.adjust("1 minute")
+      const [, late] = yield* f.transcript(thread.id, settled(2))
+      yield* f.sleepDevice("69 minutes")
+      yield* f.clock.adjust("1 minute")
+      yield* f.clock.adjust("45 minutes")
+      const [, , next] = yield* f.transcript(thread.id, settled(3))
+
+      assert.deepStrictEqual(scheduleTold(late), [
+        {
+          note: "Go through my PRs",
+          events: [due("2026-11-28T18:00:00Z", true)],
+        },
+      ])
+      assert.deepStrictEqual(scheduleTold(next), [
+        {
+          note: "Go through my PRs",
+          events: [due("2026-11-28T20:00:00Z", false)],
+        },
+      ])
+    }),
+)
+
+const nextDues = (subscriptions: ReadonlyArray<Subscription>) =>
+  subscriptions
+    .map(({ note, nextDue }) => [note, nextDue && DateTime.formatIso(nextDue)])
+    .sort(([a], [b]) => a!.localeCompare(b!))
+
+it.live(
+  "after a restart, an every Schedule counts on from the start, and a cron Schedule looks back only at a time after it was added",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* scheduledFixture
+      const thread = yield* f.start(scheduleCall({ note: "Every", every: "30 minutes" }))
+      yield* f.transcript(thread.id, settled(1))
+      yield* f.send(thread.id, scheduleCall({ note: "Hourly", cron: "0 * * * *" }))
+      yield* f.transcript(thread.id, settled(2))
+
+      yield* f.quit
+      yield* f.clock.setTime(epoch("2026-11-28T17:40:00Z"))
+      const { listed, hourly, every } = yield* Effect.gen(function* () {
+        const relaunched = yield* f.launch
+        const listed = yield* subscriptionsWhen(f, thread.id, 2, relaunched)
+        yield* f.clock.adjust("20 minutes")
+        const [, , hourly] = yield* f.transcript(thread.id, settled(3), relaunched)
+        yield* f.clock.adjust("10 minutes")
+        const [, , , every] = yield* f.transcript(thread.id, settled(4), relaunched)
+
+        return { listed, hourly, every }
+      }).pipe(Effect.scoped)
+      yield* f.clock.setTime(epoch("2026-11-28T19:05:00Z"))
+      const again = yield* f.launch
+      const [, , , , lookedBack] = yield* f.transcript(thread.id, settled(5), again)
+
+      assert.deepStrictEqual(nextDues(listed), [
+        ["Every", "2026-11-28T18:10:00.000Z"],
+        ["Hourly", "2026-11-28T18:00:00.000Z"],
+      ])
+      assert.deepStrictEqual(scheduleTold(hourly), [
+        { note: "Hourly", events: [due("2026-11-28T18:00:00Z", false)] },
+      ])
+      assert.deepStrictEqual(scheduleTold(every), [
+        { note: "Every", events: [due("2026-11-28T18:10:00Z", false)] },
+      ])
+      assert.deepStrictEqual(scheduleTold(lookedBack), [
+        { note: "Hourly", events: [due("2026-11-28T19:00:00Z", true)] },
+      ])
+    }),
+)
+
+it.live("a cron line stays at its local time across a daylight-saving change", () =>
+  Effect.gen(function* () {
+    const f = yield* scheduledFixtureAt("2026-10-31T17:00:00Z")
+    const thread = yield* f.start(scheduleCall({ note: "Morning routine", cron: "0 9 * * *" }))
+    const [scheduled] = yield* f.transcript(thread.id, settled(1))
+
+    yield* f.sleepDevice("1435 minutes")
+    yield* f.clock.adjust("5 minutes")
+    const [, update] = yield* f.transcript(thread.id, settled(2))
+
+    assert.include(calledBy(scheduled).text, "2026-11-01T09:00:00.000-08:00")
+    assert.deepStrictEqual(scheduleTold(update), [
+      {
+        note: "Morning routine",
+        events: [due("2026-11-01T17:00:00Z", false)],
+      },
+    ])
+  }),
+)
+
+it.live(
+  "refuses an every under five minutes, a cron line that doesn't parse, and one that comes due too often",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* scheduledFixture
+
+      const refused = (calls: ReadonlyArray<Schema.JsonObject>) =>
+        Effect.gen(function* () {
+          const thread = yield* f.start(scheduleCall(calls[0]!))
+          for (const [index, args] of calls.slice(1).entries()) {
+            yield* f.transcript(thread.id, settled(index + 1))
+            yield* f.send(thread.id, scheduleCall(args))
+          }
+          const turns = yield* f.transcript(thread.id, settled(calls.length))
+          yield* subscriptionsWhen(f, thread.id, 0)
+
+          return turns.map((turn) => calledBy(turn))
+        })
+
+      const unparsed = yield* refused([
+        { note: "Check", every: "4 minutes" },
+        { note: "Check", cron: "61 9 * * *" },
+        { note: "Check", cron: "0 0 9 * * *" },
+      ])
+      const tooOften = yield* refused([
+        { note: "Check", cron: "*/4 * * * *" },
+        { note: "Check", cron: "0,57 * * * *" },
+      ])
+
+      assert.deepStrictEqual(
+        [...unparsed, ...tooOften].map(({ status }) => status),
+        ["failed", "failed", "failed", "failed", "failed"],
+      )
+      assert.include(unparsed[0]!.text, "at least 5 minutes")
+      assert.include(unparsed[1]!.text, "isn't a cron line")
+      assert.include(unparsed[2]!.text, "five fields")
+      for (const { text } of tooOften) assert.include(text, "less than 5 minutes after")
     }),
 )

@@ -1,11 +1,10 @@
-import { ScheduleDueEvent } from "@glass/contracts"
-import { Clock, DateTime, Duration, Effect, Layer, Predicate } from "effect"
+import { ScheduleDueEvent, type ScheduleSubject } from "@glass/contracts"
+import { Clock, DateTime, Duration, Effect, Layer, Option, Predicate } from "effect"
 import { EventLog, type NewEvent } from "./EventLog"
-import { Subscriptions } from "./Subscriptions"
+import { firstDueAfter, LATE_AFTER, latestDueBy, SKIPPED_AFTER } from "./scheduleTimes"
+import { Subscriptions, type SubscriptionState } from "./Subscriptions"
 
 const LONGEST_WAIT = Duration.minutes(1)
-
-const LATE_AFTER = Duration.minutes(1)
 
 const waitUntil = (wakeAt: DateTime.Utc) =>
   Clock.clockWith((clock) =>
@@ -16,6 +15,45 @@ const waitUntil = (wakeAt: DateTime.Utc) =>
     ),
   )
 
+const cameDue = (id: string, dueAt: DateTime.Utc, now: DateTime.Utc): NewEvent => ({
+  event: ScheduleDueEvent.make({
+    dueAt,
+    late: Duration.isGreaterThan(DateTime.distance(dueAt, now), LATE_AFTER),
+  }),
+  subject: id,
+  once: `${id}@${DateTime.formatIso(dueAt)}`,
+})
+
+interface Looked {
+  readonly due: ReadonlyArray<NewEvent>
+  readonly countOn: ReadonlyArray<{ readonly subscriptionId: string; readonly at: DateTime.Utc }>
+  readonly upcoming: ReadonlyArray<DateTime.Utc>
+}
+
+const lookAt = (
+  { id: subscriptionId, countsFrom }: SubscriptionState,
+  { id, when }: ScheduleSubject,
+  now: DateTime.Utc,
+): Looked => {
+  if (Predicate.isTagged(when, "Once"))
+    return DateTime.isLessThanOrEqualTo(when.at, now)
+      ? { due: [cameDue(id, when.at, now)], countOn: [], upcoming: [] }
+      : { due: [], countOn: [], upcoming: [when.at] }
+
+  const latest = latestDueBy(when, countsFrom, now)
+
+  if (Option.isNone(latest))
+    return { due: [], countOn: [], upcoming: [firstDueAfter(when, countsFrom)] }
+
+  return Duration.isGreaterThan(DateTime.distance(latest.value, now), SKIPPED_AFTER)
+    ? {
+        due: [],
+        countOn: [{ subscriptionId, at: latest.value }],
+        upcoming: [firstDueAfter(when, latest.value)],
+      }
+    : { due: [cameDue(id, latest.value, now)], countOn: [], upcoming: [] }
+}
+
 export const ClockSource = Layer.effectDiscard(
   Effect.gen(function* () {
     const subscriptions = yield* Subscriptions
@@ -23,31 +61,36 @@ export const ClockSource = Layer.effectDiscard(
 
     const report = Effect.fnUntraced(
       function* (now: DateTime.Utc) {
-        const schedules = (yield* subscriptions.about("clock")).flatMap(({ subject }) =>
-          Predicate.isTagged(subject, "Schedule") ? [subject] : [],
+        const states = yield* subscriptions.about("clock")
+
+        const waiting = new Set(
+          (yield* eventLog.after(
+            states.map(({ source, subjectKey, deliveredThrough }) => ({
+              source,
+              subject: subjectKey,
+              after: deliveredThrough,
+            })),
+          )).map(({ subject }) => subject),
+        )
+
+        const looked = states.flatMap((state) =>
+          Predicate.isTagged(state.subject, "Schedule") && !waiting.has(state.subjectKey)
+            ? [lookAt(state, state.subject, now)]
+            : [],
         )
 
         yield* eventLog.record(
           "clock",
-          schedules.flatMap(({ id, when: { at } }): ReadonlyArray<NewEvent> =>
-            DateTime.isLessThanOrEqualTo(at, now)
-              ? [
-                  {
-                    event: ScheduleDueEvent.make({
-                      dueAt: at,
-                      late: Duration.isGreaterThan(DateTime.distance(at, now), LATE_AFTER),
-                    }),
-                    subject: id,
-                    once: `${id}@${DateTime.formatIso(at)}`,
-                  },
-                ]
-              : [],
-          ),
+          looked.flatMap(({ due }) => due),
         )
 
-        return schedules
-          .map(({ when: { at } }) => at)
-          .filter((at) => DateTime.isGreaterThan(at, now))
+        yield* Effect.forEach(
+          looked.flatMap(({ countOn }) => countOn),
+          ({ subscriptionId, at }) => subscriptions.countOn(subscriptionId, at),
+          { discard: true },
+        )
+
+        return looked.flatMap(({ upcoming }) => upcoming)
       },
       Effect.catch((cause) =>
         Effect.logWarning("Couldn't report the Schedules that came due", cause).pipe(

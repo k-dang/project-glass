@@ -36,7 +36,8 @@ export const pendingFor = (
   }
 }
 
-export const gaveUp = ({ updatesInARow }: Pending) => updatesInARow >= GIVES_UP_AFTER
+export const gaveUp = ({ state, updatesInARow }: Pending) =>
+  !Predicate.isTagged(state.subject, "Schedule") && updatesInARow >= GIVES_UP_AFTER
 
 export const tells = (pending: Pending) => pending.wakes && !gaveUp(pending)
 

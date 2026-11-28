@@ -236,7 +236,11 @@ export const scriptedAdapter = (gates: string): HarnessAdapter => {
             if (scripted !== null && glass !== null) {
               const { ended, name, args = "{}" } = scripted.groups!
 
-              yield* called(turnId, ended === undefined ? glass : yield* earlierStart, name!, args)
+              const told = Predicate.isTagged(context, "Update")
+                ? args.replaceAll("$subscriptionId", context.subscriptions[0]!.subscriptionId)
+                : args
+
+              yield* called(turnId, ended === undefined ? glass : yield* earlierStart, name!, told)
             }
 
             const hold = scriptedHold.exec(script)?.[1]
