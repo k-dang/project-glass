@@ -14,7 +14,7 @@ import {
 import { Context, DateTime, Duration, Effect, Match, Option, Result, Schema } from "effect"
 import { randomUUID } from "node:crypto"
 import { localTime } from "../localTime"
-import { cronComesTooSoon, parseCron, SHORTEST_GAP } from "../scheduleTimes"
+import { cronComesTooSoon, parseCron, SHORTEST_GAP, SKIPPED_AFTER } from "../scheduleTimes"
 import { Tool, Toolkit } from "effect/ai"
 import { GitHubSource } from "../GitHubSource"
 import { Subscriptions } from "../Subscriptions"
@@ -26,6 +26,8 @@ import { forThreadsAndTheGlobalChat } from "./toolAudience"
 const MAX_NOTE_CHARS = 2_000
 
 const SHORTEST_GAP_WORDS = `${Duration.toMinutes(SHORTEST_GAP)} minutes`
+
+const SKIPPED_AFTER_WORDS = `${Duration.toMinutes(SKIPPED_AFTER)} minutes`
 
 const kindList = PullRequestEventKind.literals
   .map((kind) => `${kind}: ${eventKindWords[kind]}`)
@@ -61,7 +63,7 @@ const LocalDateTime = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/),
 )
 
-const ScheduleWhen = Schema.Union([
+const ScheduleTimeInput = Schema.Union([
   Schema.Struct({
     at: LocalDateTime.annotate({
       description:
@@ -99,13 +101,13 @@ const forAgent = ({ nextDue, ...subscription }: Subscription) =>
   nextDue === undefined ? subscription : { ...subscription, nextDue: localTime(nextDue) }
 
 const Schedule = Tool.make("schedule", {
-  description: `Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as "in 20 minutes, check this again", "look at this PR tomorrow at nine", or "every weekday at nine, go through my open PRs". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To wait on a PR's checks, review feedback, merging, or closing, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than ten minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.`,
+  description: `Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as "in 20 minutes, check this again", "look at this PR tomorrow at nine", or "every weekday at nine, go through my open PRs". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To wait on a PR's checks, review feedback, merging, or closing, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than ${SKIPPED_AFTER_WORDS} late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.`,
   parameters: Schema.Struct({
     note: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_NOTE_CHARS)).annotate({
       description:
         "In your own words, what the user asked you to do then. Glass gives it back to you as their request when the Schedule comes due.",
     }),
-    when: ScheduleWhen,
+    when: ScheduleTimeInput,
   }),
   success: Schema.Struct({ subscription: AgentSubscription }),
   failure: GlassToolFailure,
@@ -174,7 +176,7 @@ const cronLine = Effect.fnUntraced(function* (line: string) {
     : CronSchedule.make({ line: line.trim() })
 })
 
-const scheduleWhen = Effect.fnUntraced(function* (when: typeof ScheduleWhen.Type) {
+const scheduleWhen = Effect.fnUntraced(function* (when: typeof ScheduleTimeInput.Type) {
   const now = yield* DateTime.now
 
   if ("in" in when)

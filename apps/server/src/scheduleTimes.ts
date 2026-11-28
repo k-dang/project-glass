@@ -1,12 +1,5 @@
-import {
-  isRepeating,
-  isSchedule,
-  type RepeatingSchedule,
-  type ScheduleSubject,
-  type SubscriptionSubject,
-} from "@glass/contracts"
-import { Cron, DateTime, Duration, Effect, Match, Option, Predicate, Ref, Result } from "effect"
-import { EventLog } from "./EventLog"
+import { isRepeating, type RepeatingSchedule, type ScheduleSubject } from "@glass/contracts"
+import { Cron, DateTime, Duration, Match, Option, Result } from "effect"
 
 export const SHORTEST_GAP = Duration.minutes(5)
 
@@ -64,61 +57,3 @@ export const cronComesTooSoon = (cron: Cron.Cron) => {
     (hourAfterHour && 60 - minutes.at(-1)! + minutes[0]! < shortest)
   )
 }
-
-interface Scheduled {
-  readonly id: string
-  readonly subject: SubscriptionSubject
-  readonly subjectKey: string
-  readonly createdAt: DateTime.Utc
-}
-
-const lastDueOf = (eventLog: EventLog["Service"], subjectKey: string) =>
-  eventLog.list({ limit: 1, about: { source: "clock", subjects: [subjectKey] } }).pipe(
-    Effect.map(({ events }) =>
-      Option.fromUndefinedOr(events[0]?.event).pipe(
-        Option.flatMap((event) =>
-          Predicate.isTagged(event, "ScheduleDue") ? Option.some(event.dueAt) : Option.none(),
-        ),
-      ),
-    ),
-    Effect.catch((cause) =>
-      Effect.logWarning("Couldn't read when a Schedule last came due", cause).pipe(
-        Effect.as(Option.none<DateTime.Utc>()),
-      ),
-    ),
-  )
-
-export const dueAfterTimes = Effect.fnUntraced(function* (existing: ReadonlyArray<Scheduled>) {
-  const eventLog = yield* EventLog
-  const startedAt = yield* DateTime.now
-
-  const seeded = yield* Effect.forEach(existing, ({ id, subject, subjectKey, createdAt }) =>
-    !isSchedule(subject)
-      ? Effect.succeed([])
-      : Match.valueTags(subject.when, {
-          Once: () => Effect.succeed([]),
-          Every: () => Effect.succeed([[id, DateTime.max(createdAt, startedAt)] as const]),
-          Cron: () =>
-            lastDueOf(eventLog, subjectKey).pipe(
-              Effect.map((lastDue) => Option.toArray(lastDue).map((at) => [id, at] as const)),
-            ),
-        }),
-  )
-
-  const moved = yield* Ref.make<ReadonlyMap<string, DateTime.Utc>>(new Map(seeded.flat()))
-
-  return {
-    dueAfterOf: Ref.get(moved).pipe(
-      Effect.map(
-        (dueAfter) =>
-          ({ id, createdAt }: Pick<Scheduled, "id" | "createdAt">) =>
-            dueAfter.get(id) ?? createdAt,
-      ),
-    ),
-    moveDueAfter: (subscriptionIds: ReadonlyArray<string>, at: DateTime.Utc) =>
-      Ref.update(
-        moved,
-        (dueAfter) => new Map([...dueAfter, ...subscriptionIds.map((id) => [id, at] as const)]),
-      ),
-  }
-})

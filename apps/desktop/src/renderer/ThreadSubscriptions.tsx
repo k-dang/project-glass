@@ -30,8 +30,12 @@ const shownAs = (subscription: Subscription): ReadonlyArray<Shown> =>
         },
       ]
     },
-    Schedule: () => {
-      const { label, endLabel, details } = scheduleText(subscription)
+    Schedule: (schedule) => {
+      const { label, endLabel, details } = scheduleText(
+        schedule,
+        subscription.note,
+        subscription.nextDue,
+      )
 
       return [{ subscription, label, detail: details.join(" · "), endLabel, icon: AlarmClock }]
     },

@@ -17,11 +17,12 @@ the subscriber was busy arrive as both Events, and the agent judges what is left
 
 A Source only reports Events with a schema and checks what a Subscription may be about. Delivery,
 who may subscribe, giving up after three Updates in a row, and running three at once know nothing
-about where Events come from, except that a Schedule's Updates never give up (ADR 0021). GitHub reports Events only for PRs a Subscription covers, by comparing
-each read of the PR mirror with the one before; the first read for a Subscription reports what
-already stands. A subscriber to a PR Glass already reads hears what stands in the reply to its
-subscribing instead, since that read reported it before the Subscription began. The mirror is
-already polled, and a desktop app has no public address for webhooks.
+about where Events come from, except that a Schedule's Updates never give up (ADR 0021). GitHub
+reports Events only for PRs a Subscription covers, by comparing each read of the PR mirror with the
+one before; the first read for a Subscription reports what already stands. A subscriber to a PR
+Glass already reads hears what stands in the reply to its subscribing instead, since that read
+reported it before the Subscription began. The mirror is already polled, and a desktop app has no
+public address for webhooks.
 
 ## Considered options
 

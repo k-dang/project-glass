@@ -4,7 +4,6 @@ import {
   OnceSchedule,
   ScheduleSubject,
   GlobalChatSubscriber,
-  Subscription,
   ThreadSubscriber,
 } from "@glass/contracts"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -22,48 +21,35 @@ beforeEach(() => {
   vi.stubEnv("TZ", "America/Los_Angeles")
 })
 
-const listed = (
-  id: string,
-  subscriberId: string,
-  note: string,
-  at: string,
-  subscriber: ListedSchedule["subscriber"],
-) =>
+const listed = (id: string, note: string, at: string, subscriber: ListedSchedule["subscriber"]) =>
   new ListedSchedule({
-    subscription: new Subscription({
-      id,
-      subscriber: subscriberId,
-      source: "clock",
-      subject: ScheduleSubject.make({
-        id: `schedule-${id}`,
-        when: OnceSchedule.make({ at: DateTime.makeUnsafe(at) }),
-      }),
-      kinds: ["ScheduleDue"],
-      note,
-      nextDue: DateTime.makeUnsafe(at),
-    }),
+    id,
     subscriber,
+    schedule: ScheduleSubject.make({
+      id: `schedule-${id}`,
+      when: OnceSchedule.make({ at: DateTime.makeUnsafe(at) }),
+    }),
+    note,
+    nextDue: DateTime.makeUnsafe(at),
   })
 
 const checkCi = listed(
   "ci",
-  "thread-1",
   "Check whether CI is through\nThen tell me what failed",
   "2026-11-28T17:20:00Z",
-  ThreadSubscriber.make({ name: "agent/fix-greeting" }),
+  ThreadSubscriber.make({ id: "thread-1", name: "agent/fix-greeting" }),
 )
 
 const goThroughPrs = listed(
   "prs",
-  "global-chat",
   "Go through my open PRs",
   "2026-11-29T17:00:00Z",
-  GlobalChatSubscriber.make({}),
+  GlobalChatSubscriber.make({ id: "global-chat" }),
 )
 
 const mountSettings = (schedules: ReadonlyArray<ListedSchedule>) => {
   const watched = Effect.runSync(SubscriptionRef.make(schedules))
-  const ended: Array<{ threadId: string; subscriptionId: string }> = []
+  const ended: Array<{ subscriber: string; subscriptionId: string }> = []
 
   render(
     <RegistryProvider
@@ -76,7 +62,7 @@ const mountSettings = (schedules: ReadonlyArray<ListedSchedule>) => {
               Effect.sync(() => ended.push(payload)).pipe(
                 Effect.andThen(
                   SubscriptionRef.update(watched, (all) =>
-                    all.filter(({ subscription }) => subscription.id !== payload.subscriptionId),
+                    all.filter(({ id }) => id !== payload.subscriptionId),
                   ),
                 ),
               ),
@@ -113,7 +99,7 @@ it("ends a Schedule from Settings, given its subscriber", async () => {
   )
 
   await waitFor(async () => expect(await shownSchedules()).toHaveLength(1))
-  expect(ended).toEqual([{ threadId: "global-chat", subscriptionId: "prs" }])
+  expect(ended).toEqual([{ subscriber: "global-chat", subscriptionId: "prs" }])
 })
 
 it("shows nothing to end when there are no Schedules", async () => {

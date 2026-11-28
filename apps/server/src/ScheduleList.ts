@@ -7,13 +7,11 @@ import {
 } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Order, Schema, Stream } from "effect"
 import { GlobalChat } from "./GlobalChat"
-import { Subscriptions, subscriptionOf } from "./Subscriptions"
+import { nextDue } from "./scheduleTimes"
+import { isScheduleState, type ScheduleState, Subscriptions } from "./Subscriptions"
 import { Threads } from "./Threads"
 
-const byNextDue = Order.mapInput(
-  DateTime.Order,
-  ({ subscription }: ListedSchedule) => subscription.nextDue!,
-)
+const byNextDue = Order.mapInput(DateTime.Order, (listed: ListedSchedule) => listed.nextDue)
 
 const sameList = Schema.toEquivalence(Schema.Array(ListedSchedule))
 
@@ -35,22 +33,30 @@ export class ScheduleList extends Context.Service<
       const watch = Stream.zipLatest(schedules, threads.watch()).pipe(
         Stream.map(([states, current]) => {
           const subscriberOf = new Map<string, ScheduleSubscriber>([
-            [globalChat.id, GlobalChatSubscriber.make({})],
+            [globalChat.id, GlobalChatSubscriber.make({ id: globalChat.id })],
             ...current.map(({ id, name }): [string, ScheduleSubscriber] => [
               id,
-              ThreadSubscriber.make({ name }),
+              ThreadSubscriber.make({ id, name }),
             ]),
           ])
 
-          return states
-            .flatMap((state) => {
-              const subscriber = subscriberOf.get(state.subscriber)
+          const listed = (state: ScheduleState) => {
+            const subscriber = subscriberOf.get(state.subscriber)
 
-              return subscriber === undefined
-                ? []
-                : [new ListedSchedule({ subscription: subscriptionOf(state), subscriber })]
-            })
-            .toSorted(byNextDue)
+            return subscriber === undefined
+              ? []
+              : [
+                  new ListedSchedule({
+                    id: state.id,
+                    subscriber,
+                    schedule: state.subject,
+                    note: state.note,
+                    nextDue: nextDue(state.subject, state.dueAfter),
+                  }),
+                ]
+          }
+
+          return states.filter(isScheduleState).flatMap(listed).toSorted(byNextDue)
         }),
         Stream.changesWith(sameList),
       )

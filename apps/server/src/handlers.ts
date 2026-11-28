@@ -210,9 +210,9 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       HandBackBrowser: ({ threadId }) => browserPages.handBack(threadId).pipe(Effect.asVoid),
       WatchThreadPullRequests: () => threadPullRequests.watch(),
       WatchSettledThreads: () => settledThreads.watch(),
-      WatchSubscriptions: ({ threadId }) => subscriptions.watch(threadId),
-      EndSubscription: ({ threadId, subscriptionId }) =>
-        subscriptions.end(threadId, subscriptionId).pipe(Effect.asVoid),
+      WatchSubscriptions: ({ subscriber }) => subscriptions.watch(subscriber),
+      EndSubscription: ({ subscriber, subscriptionId }) =>
+        subscriptions.end(subscriber, subscriptionId).pipe(Effect.asVoid),
       WatchSchedules: () => scheduleList.watch,
       BringBackThread: ({ threadId }) => threads.bringBack(threadId),
       WatchInbox: () => inbox.watch(),

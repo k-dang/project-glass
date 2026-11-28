@@ -411,13 +411,13 @@ export class GlassRpcs extends RpcGroup.make(
     stream: true,
   }),
   Rpc.make("WatchSubscriptions", {
-    payload: { threadId: Schema.String },
+    payload: { subscriber: Schema.String },
     success: Schema.Array(Subscription),
     error: ThreadError,
     stream: true,
   }),
   Rpc.make("EndSubscription", {
-    payload: { threadId: Schema.String, subscriptionId: Schema.String },
+    payload: { subscriber: Schema.String, subscriptionId: Schema.String },
     error: ThreadError,
   }),
   Rpc.make("WatchSchedules", {

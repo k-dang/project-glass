@@ -17,23 +17,28 @@ const schedulesAtom = backendRuntime.atom(
 const subscriberName = (subscriber: ScheduleSubscriber) =>
   Match.valueTags(subscriber, { Thread: ({ name }) => name, GlobalChat: () => "Global chat" })
 
-function ScheduleRow({ schedule: { subscription, subscriber } }: { schedule: ListedSchedule }) {
-  const end = useAtomSet(endSubscriptionAtom(subscription.subscriber))
-  const { label, endLabel, details } = scheduleText(subscription)
+function ScheduleRow({ schedule }: { schedule: ListedSchedule }) {
+  const end = useAtomSet(endSubscriptionAtom(schedule.subscriber.id))
+
+  const { label, endLabel, details } = scheduleText(
+    schedule.schedule,
+    schedule.note,
+    schedule.nextDue,
+  )
 
   return (
     <li className="flex items-center justify-between gap-6 py-3">
       <span className="min-w-0">
         <span className="block truncate">{label}</span>
         <span className="mt-1 block text-muted-foreground">
-          {[subscriberName(subscriber), ...details].join(" · ")}
+          {[subscriberName(schedule.subscriber), ...details].join(" · ")}
         </span>
       </span>
       <Button
         type="button"
         variant="outline"
         aria-label={endLabel}
-        onClick={() => end(subscription.id)}
+        onClick={() => end(schedule.id)}
       >
         End
       </Button>
@@ -58,7 +63,7 @@ export function SchedulesSettings() {
           ) : (
             <ul aria-label="Schedules" className="divide-y text-sm">
               {listed.map((schedule) => (
-                <ScheduleRow key={schedule.subscription.id} schedule={schedule} />
+                <ScheduleRow key={schedule.id} schedule={schedule} />
               ))}
             </ul>
           ),

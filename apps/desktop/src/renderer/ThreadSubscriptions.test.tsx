@@ -86,9 +86,9 @@ const mountSubscribed = (
   return mount({
     WatchTranscript: () =>
       Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    WatchSubscriptions: ({ threadId }) =>
+    WatchSubscriptions: ({ subscriber }) =>
       SubscriptionRef.changes(subscriptions).pipe(
-        Stream.map((all) => all.filter((subscription) => subscription.subscriber === threadId)),
+        Stream.map((all) => all.filter((subscription) => subscription.subscriber === subscriber)),
       ),
     EndSubscription: ({ subscriptionId }) =>
       SubscriptionRef.update(subscriptions, (all) => all.filter(({ id }) => id !== subscriptionId)),

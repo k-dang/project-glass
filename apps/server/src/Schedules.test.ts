@@ -1,12 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import {
-  GlobalChatSubscriber,
-  ScheduleDueEvent,
-  subjectKey,
-  type Subscription,
-  ThreadSubscriber,
-  type Turn,
-} from "@glass/contracts"
+import { ScheduleDueEvent, subjectKey, type Subscription, type Turn } from "@glass/contracts"
 import { type Clock, DateTime, Duration, Effect, Option, Predicate, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { vi } from "vite-plus/test"
@@ -83,7 +76,7 @@ const updateText = (turn: Turn | undefined) =>
 type Fixture = Effect.Success<typeof scheduledFixture>
 
 const subscriptionsWhen = (f: Fixture, threadId: string, count: number, backend = f.client) =>
-  backend.WatchSubscriptions({ threadId }).pipe(
+  backend.WatchSubscriptions({ subscriber: threadId }).pipe(
     Stream.filter((subscriptions) => subscriptions.length === count),
     Stream.runHead,
     Effect.map(Option.getOrThrow),
@@ -594,10 +587,10 @@ it.live(
           Stream.runHead,
           Effect.map(Option.getOrThrow),
           Effect.map((schedules) =>
-            schedules.map(({ subscription, subscriber }) => ({
-              note: subscription.note,
-              subscriber,
-              nextDue: subscription.nextDue && DateTime.formatIso(subscription.nextDue),
+            schedules.map(({ note, subscriber, nextDue }) => ({
+              note,
+              subscriber: Predicate.isTagged(subscriber, "Thread") ? subscriber.id : "Global chat",
+              nextDue: DateTime.formatIso(nextDue),
             })),
           ),
         )
@@ -610,10 +603,10 @@ it.live(
 
       const globalSchedule = (yield* f.client.WatchSchedules().pipe(Stream.runHead))
         .pipe(Option.getOrThrow)
-        .find(({ subscriber }) => Predicate.isTagged(subscriber, "GlobalChat"))!.subscription
+        .find(({ subscriber }) => Predicate.isTagged(subscriber, "GlobalChat"))!
 
       yield* f.client.EndSubscription({
-        threadId: globalSchedule.subscriber,
+        subscriber: globalSchedule.subscriber.id,
         subscriptionId: globalSchedule.id,
       })
       const ended = yield* schedulesWhen(1)
@@ -624,17 +617,17 @@ it.live(
       assert.deepStrictEqual(added, [
         {
           note: "Check CI\nThen fix it",
-          subscriber: ThreadSubscriber.make({ name: soon.name }),
+          subscriber: soon.id,
           nextDue: "2026-11-28T17:20:00.000Z",
         },
         {
           note: "Go through my PRs",
-          subscriber: GlobalChatSubscriber.make({}),
+          subscriber: "Global chat",
           nextDue: "2026-11-28T18:00:00.000Z",
         },
         {
           note: "Look again",
-          subscriber: ThreadSubscriber.make({ name: later.name }),
+          subscriber: later.id,
           nextDue: "2026-11-28T19:00:00.000Z",
         },
       ])

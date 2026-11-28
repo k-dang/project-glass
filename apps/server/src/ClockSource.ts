@@ -1,8 +1,9 @@
-import { isRepeating, isSchedule, ScheduleDueEvent, type ScheduleSubject } from "@glass/contracts"
-import { Clock, DateTime, Duration, Effect, Layer, Option, Stream } from "effect"
+import { isRepeating, ScheduleDueEvent } from "@glass/contracts"
+import { Clock, Data, DateTime, Duration, Effect, Layer, Option, Stream } from "effect"
 import { EventLog, type NewEvent } from "./EventLog"
+import type { DueAfterMove } from "./scheduleCursors"
 import { firstDueAfter, LATE_AFTER, latestDueBy, SKIPPED_AFTER } from "./scheduleTimes"
-import { Subscriptions, type SubscriptionState } from "./Subscriptions"
+import { isScheduleState, type ScheduleState, Subscriptions } from "./Subscriptions"
 import { cursorsOf } from "./updateDelivery"
 
 const LONGEST_WAIT = Duration.minutes(1)
@@ -16,43 +17,44 @@ const waitUntil = (wakeAt: DateTime.Utc) =>
     ),
   )
 
-const cameDue = (id: string, dueAt: DateTime.Utc, now: DateTime.Utc): NewEvent => ({
-  event: ScheduleDueEvent.make({
-    dueAt,
-    late: Duration.isGreaterThan(DateTime.distance(dueAt, now), LATE_AFTER),
-  }),
-  subject: id,
-  once: `${id}@${DateTime.formatIso(dueAt)}`,
-})
+type Check = Data.TaggedEnum<{
+  Due: { readonly event: NewEvent }
+  Skipped: { readonly move: DueAfterMove; readonly next: DateTime.Utc }
+  Waiting: { readonly next: DateTime.Utc }
+}>
 
-interface ScheduleCheck {
-  readonly due: ReadonlyArray<NewEvent>
-  readonly skipped: ReadonlyArray<{ readonly subscriptionId: string; readonly at: DateTime.Utc }>
-  readonly upcoming: ReadonlyArray<DateTime.Utc>
-}
+const { Due, Skipped, Waiting, $is, $match } = Data.taggedEnum<Check>()
 
-const checkSchedule = (
-  { id: subscriptionId, dueAfter }: SubscriptionState,
-  { id, when }: ScheduleSubject,
-  now: DateTime.Utc,
-): ScheduleCheck => {
+const cameDue = ({ subjectKey }: ScheduleState, dueAt: DateTime.Utc, now: DateTime.Utc) =>
+  Due({
+    event: {
+      event: ScheduleDueEvent.make({
+        dueAt,
+        late: Duration.isGreaterThan(DateTime.distance(dueAt, now), LATE_AFTER),
+      }),
+      subject: subjectKey,
+      once: `${subjectKey}@${DateTime.formatIso(dueAt)}`,
+    },
+  })
+
+const checkSchedule = (state: ScheduleState, now: DateTime.Utc): Check => {
+  const { when } = state.subject
+
   if (!isRepeating(when))
     return DateTime.isLessThanOrEqualTo(when.at, now)
-      ? { due: [cameDue(id, when.at, now)], skipped: [], upcoming: [] }
-      : { due: [], skipped: [], upcoming: [when.at] }
+      ? cameDue(state, when.at, now)
+      : Waiting({ next: when.at })
 
-  const latest = latestDueBy(when, dueAfter, now)
+  const latest = latestDueBy(when, state.dueAfter, now)
 
-  if (Option.isNone(latest))
-    return { due: [], skipped: [], upcoming: [firstDueAfter(when, dueAfter)] }
+  if (Option.isNone(latest)) return Waiting({ next: firstDueAfter(when, state.dueAfter) })
 
   return Duration.isGreaterThan(DateTime.distance(latest.value, now), SKIPPED_AFTER)
-    ? {
-        due: [],
-        skipped: [{ subscriptionId, at: latest.value }],
-        upcoming: [firstDueAfter(when, latest.value)],
-      }
-    : { due: [cameDue(id, latest.value, now)], skipped: [], upcoming: [] }
+    ? Skipped({
+        move: { subscriptionId: state.id, at: latest.value },
+        next: firstDueAfter(when, latest.value),
+      })
+    : cameDue(state, latest.value, now)
 }
 
 export const ClockSource = Layer.effectDiscard(
@@ -70,26 +72,27 @@ export const ClockSource = Layer.effectDiscard(
           (yield* eventLog.after(cursorsOf(states))).map(({ subject }) => subject),
         )
 
-        const checks = states.flatMap((state) =>
-          isSchedule(state.subject) && !waiting.has(state.subjectKey)
-            ? [checkSchedule(state, state.subject, now)]
-            : [],
-        )
+        const checks = states
+          .filter(isScheduleState)
+          .filter(({ subjectKey }) => !waiting.has(subjectKey))
+          .map((state) => checkSchedule(state, now))
 
         yield* eventLog.record(
           "clock",
-          checks.flatMap(({ due }) => due),
+          checks.filter($is("Due")).map(({ event }) => event),
         )
 
-        yield* Effect.forEach(
-          checks.flatMap(({ skipped }) => skipped),
-          ({ subscriptionId, at }) => subscriptions.moveDueAfter(subscriptionId, at),
-          { discard: true },
-        )
+        yield* subscriptions.moveDueAfter(checks.filter($is("Skipped")).map(({ move }) => move))
 
         return Option.some(
           checks
-            .flatMap(({ upcoming }) => upcoming)
+            .flatMap(
+              $match({
+                Due: () => [],
+                Skipped: ({ next }) => [next],
+                Waiting: ({ next }) => [next],
+              }),
+            )
             .reduce(
               (soonest, at) => DateTime.min(soonest, at),
               DateTime.addDuration(now, LONGEST_WAIT),
@@ -107,6 +110,7 @@ export const ClockSource = Layer.effectDiscard(
     const checkWhileScheduled = Effect.gen(function* () {
       const checkAgainAt = yield* DateTime.now.pipe(
         Effect.flatMap(report),
+        Effect.uninterruptible,
         Effect.withSpan("ClockSource.report", { root: true }),
       )
 

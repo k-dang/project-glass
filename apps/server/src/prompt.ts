@@ -3,7 +3,6 @@ import {
   type FeedbackNote,
   isLineNote,
   isRepeating,
-  isSchedule,
   isPageNote,
   referenceText,
   type LineNote,
@@ -108,22 +107,35 @@ const eventLines = (event: Event): ReadonlyArray<string> =>
     ],
   })
 
-const subjectText = (subject: SubscriptionSubject) =>
-  Match.valueTags(subject, {
-    PullRequest: ({ pullRequest }) => `PR ${referenceText(pullRequest)}`,
-    Thread: ({ threadId }) => `the Thread you started, id ${threadId}`,
-    AgentReview: ({ pullRequest }) =>
-      `the Agent review you started on ${referenceText(pullRequest)}`,
-    Schedule: () => "the Schedule you added",
-  })
+const STARTED_WORK_NOTE = "The user's message that asked for this work:"
 
-const noteIntro = (subject: SubscriptionSubject) =>
+const subjectWords = (subject: SubscriptionSubject, subscriptionId: string) =>
   Match.valueTags(subject, {
-    PullRequest: () => "The note you left with this Subscription:",
-    Thread: () => "The user's message that asked for this work:",
-    AgentReview: () => "The user's message that asked for this work:",
-    Schedule: () =>
-      "What the user asked you to do at this time, in your words when they set the Schedule. Do it now, as you would have for their message:",
+    PullRequest: ({ pullRequest }) => ({
+      label: `PR ${referenceText(pullRequest)}`,
+      noteIntro: "The note you left with this Subscription:",
+      trailer: [],
+    }),
+    Thread: ({ threadId }) => ({
+      label: `the Thread you started, id ${threadId}`,
+      noteIntro: STARTED_WORK_NOTE,
+      trailer: [],
+    }),
+    AgentReview: ({ pullRequest }) => ({
+      label: `the Agent review you started on ${referenceText(pullRequest)}`,
+      noteIntro: STARTED_WORK_NOTE,
+      trailer: [],
+    }),
+    Schedule: ({ when }) => ({
+      label: "the Schedule you added",
+      noteIntro:
+        "What the user asked you to do at this time, in your words when they set the Schedule. Do it now, as you would have for their message:",
+      trailer: isRepeating(when)
+        ? [
+            `This Schedule repeats until you or the user end it. Once the work it is for is done, end it with end_subscription, giving subscriptionId ${subscriptionId}.`,
+          ]
+        : [],
+    }),
   })
 
 const eventEntry = ({ event, occurredAt }: LoggedEvent) =>
@@ -133,21 +145,17 @@ const eventEntry = ({ event, occurredAt }: LoggedEvent) =>
     closing("event"),
   ].join("\n")
 
-const repeatsText = (subject: SubscriptionSubject, subscriptionId: string) =>
-  isSchedule(subject) && isRepeating(subject.when)
-    ? [
-        `This Schedule repeats until you or the user end it. Once the work it is for is done, end it with end_subscription, giving subscriptionId ${subscriptionId}.`,
-      ]
-    : []
+const subscriptionEntry = ({ subscriptionId, subject, note, events }: UpdatedSubscription) => {
+  const { label, noteIntro, trailer } = subjectWords(subject, subscriptionId)
 
-const subscriptionEntry = ({ subscriptionId, subject, note, events }: UpdatedSubscription) =>
-  [
-    opening("subscription", `subject="${attribute(subjectText(subject))}"`),
+  return [
+    opening("subscription", `subject="${attribute(label)}"`),
     ...events.map(eventEntry),
-    ...(note === "" ? [] : [noteIntro(subject), withoutBlockTags(note)]),
-    ...repeatsText(subject, subscriptionId),
+    ...(note === "" ? [] : [noteIntro, withoutBlockTags(note)]),
+    ...trailer,
     closing("subscription"),
   ].join("\n")
+}
 
 const updateIntro = (subscriptions: Update["subscriptions"]) =>
   [

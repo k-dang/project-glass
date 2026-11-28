@@ -2,6 +2,7 @@ import {
   EventKind,
   EventSource,
   isSchedule,
+  type ScheduleSubject,
   type StartedWorkSubject,
   startedWorkKinds,
   Subscription,
@@ -14,7 +15,8 @@ import { Context, DateTime, Effect, Layer, Schema, Stream, SubscriptionRef } fro
 import { SqlClient, type SqlError, type Statement } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import { EventLog } from "./EventLog"
-import { dueAfterTimes, nextDue } from "./scheduleTimes"
+import { type DueAfterMove, scheduleCursors } from "./scheduleCursors"
+import { nextDue } from "./scheduleTimes"
 import { Transcripts } from "./Transcripts"
 
 export interface NewSubscription<E> {
@@ -48,6 +50,13 @@ const StoredSubscription = Schema.Struct({
 export interface SubscriptionState extends Schema.Schema.Type<typeof StoredSubscription> {
   readonly dueAfter: DateTime.Utc
 }
+
+export interface ScheduleState extends SubscriptionState {
+  readonly subject: ScheduleSubject
+}
+
+export const isScheduleState = (state: SubscriptionState): state is ScheduleState =>
+  isSchedule(state.subject)
 
 const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredSubscription))
 
@@ -129,7 +138,7 @@ export class Subscriptions extends Context.Service<
       source: EventSource,
     ) => Effect.Effect<ReadonlyArray<SubscriptionState>, ThreadError>
     readonly deliver: (delivered: ReadonlyArray<Delivered>) => Effect.Effect<void, ThreadError>
-    readonly moveDueAfter: (subscriptionId: string, at: DateTime.Utc) => Effect.Effect<void>
+    readonly moveDueAfter: (moves: ReadonlyArray<DueAfterMove>) => Effect.Effect<void>
   }
 >()("@glass/server/Subscriptions") {
   static readonly layer = Layer.effect(
@@ -150,14 +159,14 @@ export class Subscriptions extends Context.Service<
           FROM subscription WHERE ${matching} ORDER BY created_at, id
         `.pipe(Effect.flatMap(decodeStored), Effect.catch(storageFailure))
 
-      const { dueAfterOf, moveDueAfter } = yield* dueAfterTimes(
-        yield* storedRows(sql`source = ${"clock"}`).pipe(
+      const cursors = yield* scheduleCursors(
+        (yield* storedRows(sql`source = ${"clock"}`).pipe(
           Effect.catch(() => Effect.succeed<ReadonlyArray<typeof StoredSubscription.Type>>([])),
-        ),
+        )).flatMap((row) => (isSchedule(row.subject) ? [{ ...row, subject: row.subject }] : [])),
       )
 
       const stored = (matching: Statement.Fragment) =>
-        Effect.zipWith(storedRows(matching), dueAfterOf, (found, dueAfter) =>
+        Effect.zipWith(storedRows(matching), cursors.dueAfterOf, (found, dueAfter) =>
           found.map((row) => ({ ...row, dueAfter: dueAfter(row) })),
         )
 
@@ -199,6 +208,8 @@ export class Subscriptions extends Context.Service<
             delivered_through = excluded.delivered_through
           RETURNING id
         `.pipe(Effect.flatMap(decodeSaved), Effect.catch(storageFailure))
+
+        if (isSchedule(subject)) yield* cursors.add(id, subject, createdAt)
 
         yield* wrote
 
@@ -248,16 +259,26 @@ export class Subscriptions extends Context.Service<
           RETURNING id
         `.pipe(Effect.catch(storageFailure))
 
+        yield* cursors.drop([subscriptionId])
         yield* wrote
 
         return ended.length > 0
       })
 
       const deliver = (delivered: ReadonlyArray<Delivered>) =>
-        Effect.forEach(delivered, (one) =>
-          one.ends
-            ? sql`DELETE FROM subscription WHERE id = ${one.subscriptionId} RETURNING id`
-            : sql`
+        DateTime.now.pipe(
+          Effect.flatMap((now) =>
+            cursors.move(
+              delivered.flatMap(({ subscriptionId, ends }) =>
+                ends ? [] : [{ subscriptionId, at: now }],
+              ),
+            ),
+          ),
+          Effect.andThen(
+            Effect.forEach(delivered, (one) =>
+              one.ends
+                ? sql`DELETE FROM subscription WHERE id = ${one.subscriptionId} RETURNING id`
+                : sql`
                 UPDATE subscription
                 SET delivered_through = ${one.deliveredThrough},
                   updates_in_a_row = ${one.updatesInARow},
@@ -265,7 +286,8 @@ export class Subscriptions extends Context.Service<
                 WHERE id = ${one.subscriptionId}
                 RETURNING id
               `,
-        ).pipe(
+            ),
+          ),
           Effect.catch(storageFailure),
           Effect.flatMap((rows) =>
             rows.every((row) => row.length > 0)
@@ -274,11 +296,9 @@ export class Subscriptions extends Context.Service<
                   new ThreadError({ message: "A Subscription ended before it was told." }),
                 ),
           ),
-          Effect.andThen(DateTime.now),
-          Effect.flatMap((now) =>
-            moveDueAfter(
-              delivered.flatMap(({ subscriptionId, ends }) => (ends ? [] : [subscriptionId])),
-              now,
+          Effect.andThen(
+            cursors.drop(
+              delivered.flatMap(({ subscriptionId, ends }) => (ends ? [subscriptionId] : [])),
             ),
           ),
           Effect.andThen(delivered.length > 0 ? wrote : Effect.void),
@@ -290,8 +310,8 @@ export class Subscriptions extends Context.Service<
         list,
         end,
         deliver,
-        moveDueAfter: (subscriptionId, at) =>
-          moveDueAfter([subscriptionId], at).pipe(Effect.andThen(wrote)),
+        moveDueAfter: (moves) =>
+          moves.length === 0 ? Effect.void : cursors.move(moves).pipe(Effect.andThen(wrote)),
         watch: (subscriber) =>
           SubscriptionRef.changes(writes).pipe(
             Stream.mapEffect(() => list(subscriber)),

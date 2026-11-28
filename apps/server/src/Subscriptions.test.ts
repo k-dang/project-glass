@@ -26,7 +26,7 @@ const subscriptionsOf = (
   until: (subscriptions: ReadonlyArray<Subscription>) => boolean,
 ) =>
   f.client
-    .WatchSubscriptions({ threadId })
+    .WatchSubscriptions({ subscriber: threadId })
     .pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
 
 const covered = (subscriptions: ReadonlyArray<Subscription>) =>
@@ -181,7 +181,7 @@ it.live("ends a Subscription the user ends from the Thread", () =>
     const thread = yield* f.start(subscribe("Keep it green", greeter(7)))
     const [subscription] = yield* subscriptionsOf(f, thread.id, (all) => all.length > 0)
 
-    yield* f.client.EndSubscription({ threadId: thread.id, subscriptionId: subscription!.id })
+    yield* f.client.EndSubscription({ subscriber: thread.id, subscriptionId: subscription!.id })
 
     assert.deepStrictEqual(yield* subscriptionsOf(f, thread.id, (all) => all.length === 0), [])
   }),

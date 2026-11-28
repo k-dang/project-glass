@@ -97,15 +97,21 @@ export class Subscription extends Schema.Class<Subscription>("Subscription")({
   }),
 }) {}
 
-export const ThreadSubscriber = Schema.TaggedStruct("Thread", { name: Schema.String })
+export const ThreadSubscriber = Schema.TaggedStruct("Thread", {
+  id: Schema.String,
+  name: Schema.String,
+})
 
-export const GlobalChatSubscriber = Schema.TaggedStruct("GlobalChat", {})
+export const GlobalChatSubscriber = Schema.TaggedStruct("GlobalChat", { id: Schema.String })
 
 export const ScheduleSubscriber = Schema.Union([ThreadSubscriber, GlobalChatSubscriber])
 
 export type ScheduleSubscriber = typeof ScheduleSubscriber.Type
 
 export class ListedSchedule extends Schema.Class<ListedSchedule>("ListedSchedule")({
-  subscription: Subscription,
+  id: Schema.String,
   subscriber: ScheduleSubscriber,
+  schedule: ScheduleSubject,
+  note: Schema.String,
+  nextDue: Schema.DateTimeUtcFromString,
 }) {}
