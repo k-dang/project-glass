@@ -9,8 +9,7 @@ import { Duration, Match, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { AlarmClock, BellRing, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { dueText } from "./dueText"
-import { firstLine } from "./firstLine"
+import { scheduleText } from "./scheduleText"
 import { endSubscriptionAtom, subscriptionsAtom } from "./threadsArea"
 
 interface Shown {
@@ -27,27 +26,25 @@ const repeatsText = (when: ScheduleSubject["when"]) =>
     Cron: ({ line }) => [`Cron ${line}`],
   })
 
-const shownAs = ({ subject, kinds, note, nextDue }: Subscription): Shown | null =>
-  Match.valueTags(subject, {
+const shownAs = (subscription: Subscription): Shown | null =>
+  Match.valueTags(subscription.subject, {
     PullRequest: ({ pullRequest }) => {
       const label = referenceText(pullRequest)
 
       return {
         label,
-        detail: kinds.map((kind) => eventKindWords[kind]).join(", "),
+        detail: subscription.kinds.map((kind) => eventKindWords[kind]).join(", "),
         endLabel: `End the Subscription to ${label}`,
         icon: BellRing,
       }
     },
     Schedule: ({ when }) => {
-      const label = firstLine(note)
+      const { label, endLabel, due } = scheduleText(subscription)
 
       return {
         label,
-        detail: [...repeatsText(when), ...(nextDue === undefined ? [] : [dueText(nextDue)])].join(
-          " · ",
-        ),
-        endLabel: `End the Schedule ${label}`,
+        detail: [...repeatsText(when), ...due].join(" · "),
+        endLabel,
         icon: AlarmClock,
       }
     },
@@ -63,9 +60,9 @@ export function ThreadSubscriptions(props: { threadId: string }) {
   const end = useAtomSet(endSubscriptionAtom(props.threadId))
 
   const shown = (subscriptions ?? []).flatMap((subscription) => {
-    const as = shownAs(subscription)
+    const row = shownAs(subscription)
 
-    return as === null ? [] : [{ subscription, ...as }]
+    return row === null ? [] : [{ subscription, ...row }]
   })
 
   if (shown.length === 0) return null

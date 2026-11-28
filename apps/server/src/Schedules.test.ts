@@ -1,10 +1,11 @@
 import { assert, it } from "@effect/vitest"
 import {
+  GlobalChatSubscriber,
   ScheduleDueEvent,
+  subjectKey,
   type Subscription,
+  ThreadSubscriber,
   type Turn,
-  WakesGlobalChat,
-  WakesThread,
 } from "@glass/contracts"
 import { type Clock, DateTime, Duration, Effect, Option, Predicate, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -95,7 +96,7 @@ it.live(
       const f = yield* scheduledFixture
 
       const thread = yield* f.start(
-        scheduleCall({ note: "Check whether CI is through", in: "20 minutes" }),
+        scheduleCall({ note: "Check whether CI is through", when: { in: "20 minutes" } }),
       )
 
       const [scheduled] = yield* f.transcript(thread.id, settled(1))
@@ -125,7 +126,7 @@ it.live(
       const f = yield* scheduledFixture
 
       const thread = yield* f.start(
-        scheduleCall({ note: "Look at the PR again", at: "2026-11-28T10:00" }),
+        scheduleCall({ note: "Look at the PR again", when: { at: "2026-11-28T10:00" } }),
       )
 
       const [scheduled] = yield* f.transcript(thread.id, settled(1))
@@ -153,7 +154,11 @@ it.live(
   () =>
     Effect.gen(function* () {
       const f = yield* scheduledFixture
-      const thread = yield* f.start(scheduleCall({ note: "Look again", at: "2026-11-28T10:00" }))
+
+      const thread = yield* f.start(
+        scheduleCall({ note: "Look again", when: { at: "2026-11-28T10:00" } }),
+      )
+
       yield* f.transcript(thread.id, settled(1))
       yield* subscriptionsWhen(f, thread.id, 1)
 
@@ -171,7 +176,7 @@ it.live(
 it.live("a restart right after a Schedule comes due tells it once", () =>
   Effect.gen(function* () {
     const f = yield* scheduledFixture
-    const thread = yield* f.start(scheduleCall({ note: "Look again", in: "20 minutes" }))
+    const thread = yield* f.start(scheduleCall({ note: "Look again", when: { in: "20 minutes" } }))
     yield* f.transcript(thread.id, settled(1))
     yield* f.send(thread.id, "hold:busy")
     yield* f.transcript(thread.id, holding)
@@ -201,16 +206,20 @@ it.live("a restart right after a Schedule comes due tells it once", () =>
 it.live("refuses an at that has passed, an in that isn't positive, and a call from an Update", () =>
   Effect.gen(function* () {
     const f = yield* scheduledFixture
-    const thread = yield* f.start(scheduleCall({ note: "Look again", at: "2026-11-28T08:59" }))
+
+    const thread = yield* f.start(
+      scheduleCall({ note: "Look again", when: { at: "2026-11-28T08:59" } }),
+    )
+
     const [passed] = yield* f.transcript(thread.id, settled(1))
-    yield* f.send(thread.id, scheduleCall({ note: "Look again", in: "0 minutes" }))
+    yield* f.send(thread.id, scheduleCall({ note: "Look again", when: { in: "0 minutes" } }))
     const [, empty] = yield* f.transcript(thread.id, settled(2))
-    const again = JSON.stringify({ note: "Again", in: "5 minutes" })
+    const again = JSON.stringify({ note: "Again", when: { in: "5 minutes" } })
     yield* f.send(
       thread.id,
       scheduleCall({
         note: `Check CI\non-update:schedule ${again}`,
-        in: "20 minutes",
+        when: { in: "20 minutes" },
       }),
     )
     yield* f.transcript(thread.id, settled(3))
@@ -227,10 +236,10 @@ it.live("refuses an at that has passed, an in that isn't positive, and a call fr
   }),
 )
 
-it.live("a Schedule set in the Global chat wakes it after Start fresh", () =>
+it.live("a Schedule set in the Global chat starts an Update there after Start fresh", () =>
   Effect.gen(function* () {
     const f = yield* scheduledFixture
-    yield* sendGlobal(f.client, scheduleCall({ note: "Go through my PRs", in: "1 hour" }))
+    yield* sendGlobal(f.client, scheduleCall({ note: "Go through my PRs", when: { in: "1 hour" } }))
     const [scheduled] = yield* globalTurns(f.client, settled(1))
     yield* sendGlobal(f.client, glassCall("list_subscriptions", {}))
     const [, listed] = yield* globalTurns(f.client, settled(2))
@@ -254,7 +263,11 @@ it.live("a Schedule set in the Global chat wakes it after Start fresh", () =>
 it.live("a Sandbox Thread's Schedule starts an Update in the Sandbox", () =>
   Effect.gen(function* () {
     const f = yield* scheduledFixture
-    const thread = yield* f.startSandbox(scheduleCall({ note: "Look again", in: "20 minutes" }))
+
+    const thread = yield* f.startSandbox(
+      scheduleCall({ note: "Look again", when: { in: "20 minutes" } }),
+    )
+
     yield* f.transcript(thread.id, settled(1))
 
     yield* f.clock.adjust("20 minutes")
@@ -271,9 +284,9 @@ it.live(
   () =>
     Effect.gen(function* () {
       const f = yield* scheduledFixture
-      const removed = yield* f.start(scheduleCall({ note: "Gone", in: "20 minutes" }))
+      const removed = yield* f.start(scheduleCall({ note: "Gone", when: { in: "20 minutes" } }))
       yield* f.transcript(removed.id, settled(1))
-      const kept = yield* f.start(scheduleCall({ note: "Kept", in: "20 minutes" }))
+      const kept = yield* f.start(scheduleCall({ note: "Kept", when: { in: "20 minutes" } }))
       yield* f.transcript(kept.id, settled(1))
       yield* f.client.RemoveThread({ threadId: removed.id })
 
@@ -292,7 +305,11 @@ it.live(
   () =>
     Effect.gen(function* () {
       const f = yield* scheduledFixture
-      const thread = yield* f.start(scheduleCall({ note: "Check the deploy", every: "10 minutes" }))
+
+      const thread = yield* f.start(
+        scheduleCall({ note: "Check the deploy", when: { every: "10 minutes" } }),
+      )
+
       const [scheduled] = yield* f.transcript(thread.id, settled(1))
       yield* f.send(thread.id, "hold:busy")
       yield* f.transcript(thread.id, holding)
@@ -323,7 +340,11 @@ it.live(
 it.live("four Updates of a repeating Schedule with no message from the user all arrive", () =>
   Effect.gen(function* () {
     const f = yield* scheduledFixture
-    const thread = yield* f.start(scheduleCall({ note: "Check the deploy", every: "5 minutes" }))
+
+    const thread = yield* f.start(
+      scheduleCall({ note: "Check the deploy", when: { every: "5 minutes" } }),
+    )
+
     yield* f.transcript(thread.id, settled(1))
 
     for (const count of [2, 3, 4, 5]) {
@@ -355,7 +376,7 @@ it.live(
       const thread = yield* f.start(
         scheduleCall({
           note: `Check the deploy\non-update:end_subscription ${end}`,
-          cron: "*/30 * * * *",
+          when: { cron: "*/30 * * * *" },
         }),
       )
 
@@ -372,6 +393,7 @@ it.live(
       assert.include(calledBy(listed).text, '"when":{"_tag":"Cron","line":"*/30 * * * *"}')
       assert.include(calledBy(listed).text, '"nextDue":"2026-11-28T09:30:00.000-08:00"')
       assert.include(updateText(update), subscription!.id)
+      assert.notInclude(updateText(update), subjectKey(subscription!.subject))
       assert.include(updateText(update), "end_subscription")
       assert.strictEqual(calledBy(update).status, "done")
     }),
@@ -382,7 +404,11 @@ it.live(
   () =>
     Effect.gen(function* () {
       const f = yield* scheduledFixture
-      const thread = yield* f.start(scheduleCall({ note: "Go through my PRs", cron: "0 * * * *" }))
+
+      const thread = yield* f.start(
+        scheduleCall({ note: "Go through my PRs", when: { cron: "0 * * * *" } }),
+      )
+
       yield* f.transcript(thread.id, settled(1))
 
       yield* f.sleepDevice("64 minutes")
@@ -418,9 +444,9 @@ it.live(
   () =>
     Effect.gen(function* () {
       const f = yield* scheduledFixture
-      const thread = yield* f.start(scheduleCall({ note: "Every", every: "30 minutes" }))
+      const thread = yield* f.start(scheduleCall({ note: "Every", when: { every: "30 minutes" } }))
       yield* f.transcript(thread.id, settled(1))
-      yield* f.send(thread.id, scheduleCall({ note: "Hourly", cron: "0 * * * *" }))
+      yield* f.send(thread.id, scheduleCall({ note: "Hourly", when: { cron: "0 * * * *" } }))
       yield* f.transcript(thread.id, settled(2))
 
       yield* f.quit
@@ -457,10 +483,31 @@ it.live(
     }),
 )
 
+it.live("after a restart, a cron Schedule that came due just before lists its next time", () =>
+  Effect.gen(function* () {
+    const f = yield* scheduledFixture
+    const thread = yield* f.start(scheduleCall({ note: "Hourly", when: { cron: "0 * * * *" } }))
+    yield* f.transcript(thread.id, settled(1))
+    yield* f.clock.adjust("60 minutes")
+    yield* f.transcript(thread.id, settled(2))
+
+    yield* f.quit
+    yield* f.clock.setTime(epoch("2026-11-28T18:05:00Z"))
+    const relaunched = yield* f.launch
+    const listed = yield* subscriptionsWhen(f, thread.id, 1, relaunched)
+
+    assert.deepStrictEqual(nextDues(listed), [["Hourly", "2026-11-28T19:00:00.000Z"]])
+  }),
+)
+
 it.live("a cron line stays at its local time across a daylight-saving change", () =>
   Effect.gen(function* () {
     const f = yield* scheduledFixtureAt("2026-10-31T17:00:00Z")
-    const thread = yield* f.start(scheduleCall({ note: "Morning routine", cron: "0 9 * * *" }))
+
+    const thread = yield* f.start(
+      scheduleCall({ note: "Morning routine", when: { cron: "0 9 * * *" } }),
+    )
+
     const [scheduled] = yield* f.transcript(thread.id, settled(1))
 
     yield* f.sleepDevice("1435 minutes")
@@ -499,14 +546,14 @@ it.live(
         })
 
       const unparsed = yield* refused([
-        { note: "Check", every: "4 minutes" },
-        { note: "Check", cron: "61 9 * * *" },
-        { note: "Check", cron: "0 0 9 * * *" },
+        { note: "Check", when: { every: "4 minutes" } },
+        { note: "Check", when: { cron: "61 9 * * *" } },
+        { note: "Check", when: { cron: "0 0 9 * * *" } },
       ])
 
       const tooOften = yield* refused([
-        { note: "Check", cron: "*/4 * * * *" },
-        { note: "Check", cron: "0,57 * * * *" },
+        { note: "Check", when: { cron: "*/4 * * * *" } },
+        { note: "Check", when: { cron: "0,57 * * * *" } },
       ])
 
       assert.deepStrictEqual(
@@ -522,15 +569,22 @@ it.live(
 )
 
 it.live(
-  "Settings watches every Schedule with whom it wakes and when it is next due, as they are added, delivered, ended, and removed with their Thread",
+  "Settings watches every Schedule with its subscriber and when it is next due, as they are added, delivered, ended, and removed with their Thread",
   () =>
     Effect.gen(function* () {
       const f = yield* scheduledFixture
-      const soon = yield* f.start(scheduleCall({ note: "Check CI\nThen fix it", in: "20 minutes" }))
+
+      const soon = yield* f.start(
+        scheduleCall({ note: "Check CI\nThen fix it", when: { in: "20 minutes" } }),
+      )
+
       yield* f.transcript(soon.id, settled(1))
-      const later = yield* f.start(scheduleCall({ note: "Look again", in: "2 hours" }))
+      const later = yield* f.start(scheduleCall({ note: "Look again", when: { in: "2 hours" } }))
       yield* f.transcript(later.id, settled(1))
-      yield* sendGlobal(f.client, scheduleCall({ note: "Go through my PRs", in: "1 hour" }))
+      yield* sendGlobal(
+        f.client,
+        scheduleCall({ note: "Go through my PRs", when: { in: "1 hour" } }),
+      )
       yield* globalTurns(f.client, settled(1))
 
       const schedulesWhen = (count: number) =>
@@ -539,10 +593,10 @@ it.live(
           Stream.runHead,
           Effect.map(Option.getOrThrow),
           Effect.map((schedules) =>
-            schedules.map(({ subscription, wakes, nextDue }) => ({
+            schedules.map(({ subscription, subscriber }) => ({
               note: subscription.note,
-              wakes,
-              nextDue: DateTime.formatIso(nextDue),
+              subscriber,
+              nextDue: subscription.nextDue && DateTime.formatIso(subscription.nextDue),
             })),
           ),
         )
@@ -555,7 +609,7 @@ it.live(
 
       const globalSchedule = (yield* f.client.WatchSchedules().pipe(Stream.runHead))
         .pipe(Option.getOrThrow)
-        .find(({ wakes }) => Predicate.isTagged(wakes, "GlobalChat"))!.subscription
+        .find(({ subscriber }) => Predicate.isTagged(subscriber, "GlobalChat"))!.subscription
 
       yield* f.client.EndSubscription({
         threadId: globalSchedule.subscriber,
@@ -569,17 +623,17 @@ it.live(
       assert.deepStrictEqual(added, [
         {
           note: "Check CI\nThen fix it",
-          wakes: WakesThread.make({ name: soon.name }),
+          subscriber: ThreadSubscriber.make({ name: soon.name }),
           nextDue: "2026-11-28T17:20:00.000Z",
         },
         {
           note: "Go through my PRs",
-          wakes: WakesGlobalChat.make({}),
+          subscriber: GlobalChatSubscriber.make({}),
           nextDue: "2026-11-28T18:00:00.000Z",
         },
         {
           note: "Look again",
-          wakes: WakesThread.make({ name: later.name }),
+          subscriber: ThreadSubscriber.make({ name: later.name }),
           nextDue: "2026-11-28T19:00:00.000Z",
         },
       ])

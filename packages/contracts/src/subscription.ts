@@ -1,4 +1,4 @@
-import { Match, Schema } from "effect"
+import { Match, Predicate, Schema } from "effect"
 import {
   agentReviewEventKinds,
   EventKind,
@@ -55,6 +55,12 @@ export const SubscriptionSubject = Schema.Union([
 
 export type SubscriptionSubject = typeof SubscriptionSubject.Type
 
+export const isSchedule = (subject: SubscriptionSubject): subject is ScheduleSubject =>
+  Predicate.isTagged(subject, "Schedule")
+
+export const isRepeating = (when: ScheduleSubject["when"]): when is RepeatingSchedule =>
+  !Predicate.isTagged(when, "Once")
+
 export const subjectSource = (subject: SubscriptionSubject): EventSource =>
   Match.valueTags(subject, {
     PullRequest: () => "github" as const,
@@ -89,16 +95,15 @@ export class Subscription extends Schema.Class<Subscription>("Subscription")({
   }),
 }) {}
 
-export const WakesThread = Schema.TaggedStruct("Thread", { name: Schema.String })
+export const ThreadSubscriber = Schema.TaggedStruct("Thread", { name: Schema.String })
 
-export const WakesGlobalChat = Schema.TaggedStruct("GlobalChat", {})
+export const GlobalChatSubscriber = Schema.TaggedStruct("GlobalChat", {})
 
-export const ScheduleWakes = Schema.Union([WakesThread, WakesGlobalChat])
+export const ScheduleSubscriber = Schema.Union([ThreadSubscriber, GlobalChatSubscriber])
 
-export type ScheduleWakes = typeof ScheduleWakes.Type
+export type ScheduleSubscriber = typeof ScheduleSubscriber.Type
 
 export class ListedSchedule extends Schema.Class<ListedSchedule>("ListedSchedule")({
   subscription: Subscription,
-  wakes: ScheduleWakes,
-  nextDue: Schema.DateTimeUtcFromString,
+  subscriber: ScheduleSubscriber,
 }) {}

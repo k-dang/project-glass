@@ -3,9 +3,9 @@ import {
   ListedSchedule,
   OnceSchedule,
   ScheduleSubject,
+  GlobalChatSubscriber,
   Subscription,
-  WakesGlobalChat,
-  WakesThread,
+  ThreadSubscriber,
 } from "@glass/contracts"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -24,15 +24,15 @@ beforeEach(() => {
 
 const listed = (
   id: string,
-  subscriber: string,
+  subscriberId: string,
   note: string,
   at: string,
-  wakes: ListedSchedule["wakes"],
+  subscriber: ListedSchedule["subscriber"],
 ) =>
   new ListedSchedule({
     subscription: new Subscription({
       id,
-      subscriber,
+      subscriber: subscriberId,
       source: "clock",
       subject: ScheduleSubject.make({
         id: `schedule-${id}`,
@@ -40,9 +40,9 @@ const listed = (
       }),
       kinds: ["ScheduleDue"],
       note,
+      nextDue: DateTime.makeUnsafe(at),
     }),
-    wakes,
-    nextDue: DateTime.makeUnsafe(at),
+    subscriber,
   })
 
 const checkCi = listed(
@@ -50,7 +50,7 @@ const checkCi = listed(
   "thread-1",
   "Check whether CI is through\nThen tell me what failed",
   "2026-11-28T17:20:00Z",
-  WakesThread.make({ name: "agent/fix-greeting" }),
+  ThreadSubscriber.make({ name: "agent/fix-greeting" }),
 )
 
 const goThroughPrs = listed(
@@ -58,7 +58,7 @@ const goThroughPrs = listed(
   "global-chat",
   "Go through my open PRs",
   "2026-11-29T17:00:00Z",
-  WakesGlobalChat.make({}),
+  GlobalChatSubscriber.make({}),
 )
 
 const mountSettings = (schedules: ReadonlyArray<ListedSchedule>) => {
@@ -96,7 +96,7 @@ const shownSchedules = async () =>
     .getAllByRole("listitem")
     .map((item) => item.textContent)
 
-it("lists every Schedule with its note's first line, whom it wakes, and when it is next due", async () => {
+it("lists every Schedule with its note's first line, its subscriber, and when it is next due", async () => {
   mountSettings([checkCi, goThroughPrs])
 
   expect(await shownSchedules()).toEqual([

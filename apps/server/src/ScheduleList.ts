@@ -1,16 +1,19 @@
 import {
+  GlobalChatSubscriber,
   ListedSchedule,
-  type ScheduleWakes,
+  type ScheduleSubscriber,
   type ThreadError,
-  WakesGlobalChat,
-  WakesThread,
+  ThreadSubscriber,
 } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Order, Schema, Stream } from "effect"
 import { GlobalChat } from "./GlobalChat"
 import { Subscriptions, subscriptionOf } from "./Subscriptions"
 import { Threads } from "./Threads"
 
-const byNextDue = Order.mapInput(DateTime.Order, ({ nextDue }: ListedSchedule) => nextDue)
+const byNextDue = Order.mapInput(
+  DateTime.Order,
+  ({ nextDue }: { readonly nextDue: DateTime.Utc }) => nextDue,
+)
 
 const sameList = Schema.toEquivalence(Schema.Array(ListedSchedule))
 
@@ -31,25 +34,26 @@ export class ScheduleList extends Context.Service<
 
       const watch = Stream.zipLatest(schedules, threads.watch()).pipe(
         Stream.map(([states, current]) => {
-          const wakesOf = new Map<string, ScheduleWakes>([
-            [globalChat.id, WakesGlobalChat.make({})],
-            ...current.map(({ id, name }): [string, ScheduleWakes] => [
+          const subscriberOf = new Map<string, ScheduleSubscriber>([
+            [globalChat.id, GlobalChatSubscriber.make({})],
+            ...current.map(({ id, name }): [string, ScheduleSubscriber] => [
               id,
-              WakesThread.make({ name }),
+              ThreadSubscriber.make({ name }),
             ]),
           ])
 
           return states
             .flatMap((state) => {
-              const wakes = wakesOf.get(state.subscriber)
-
+              const subscriber = subscriberOf.get(state.subscriber)
               const subscription = subscriptionOf(state)
+              const { nextDue } = subscription
 
-              return subscription.nextDue !== undefined && wakes !== undefined
-                ? [new ListedSchedule({ subscription, wakes, nextDue: subscription.nextDue })]
+              return nextDue !== undefined && subscriber !== undefined
+                ? [{ listed: new ListedSchedule({ subscription, subscriber }), nextDue }]
                 : []
             })
             .toSorted(byNextDue)
+            .map(({ listed }) => listed)
         }),
         Stream.changesWith(sameList),
       )

@@ -1,6 +1,7 @@
 import {
   EventKind,
   EventSource,
+  isSchedule,
   type StartedWorkSubject,
   startedWorkKinds,
   Subscription,
@@ -9,21 +10,11 @@ import {
   subjectSource,
   ThreadError,
 } from "@glass/contracts"
-import {
-  Context,
-  DateTime,
-  Effect,
-  Layer,
-  Predicate,
-  Ref,
-  Schema,
-  Stream,
-  SubscriptionRef,
-} from "effect"
+import { Context, DateTime, Effect, Layer, Schema, Stream, SubscriptionRef } from "effect"
 import { SqlClient, type SqlError, type Statement } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import { EventLog } from "./EventLog"
-import { nextDue } from "./scheduleTimes"
+import { dueAfterTimes, nextDue } from "./scheduleTimes"
 import { Transcripts } from "./Transcripts"
 
 export interface NewSubscription<E> {
@@ -55,7 +46,7 @@ const StoredSubscription = Schema.Struct({
 })
 
 export interface SubscriptionState extends Schema.Schema.Type<typeof StoredSubscription> {
-  readonly countsFrom: DateTime.Utc
+  readonly dueAfter: DateTime.Utc
 }
 
 const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredSubscription))
@@ -78,12 +69,15 @@ export const subscriptionOf = ({
   subject,
   kinds,
   note,
-  countsFrom,
-}: SubscriptionState) => {
+  dueAfter,
+}: Pick<
+  SubscriptionState,
+  "id" | "subscriber" | "source" | "subject" | "kinds" | "note" | "dueAfter"
+>) => {
   const fields = { id, subscriber, source, subject, kinds, note }
 
-  return Predicate.isTagged(subject, "Schedule")
-    ? new Subscription({ ...fields, nextDue: nextDue(subject, countsFrom) })
+  return isSchedule(subject)
+    ? new Subscription({ ...fields, nextDue: nextDue(subject, dueAfter) })
     : new Subscription(fields)
 }
 
@@ -135,7 +129,7 @@ export class Subscriptions extends Context.Service<
       source: EventSource,
     ) => Effect.Effect<ReadonlyArray<SubscriptionState>, ThreadError>
     readonly deliver: (delivered: ReadonlyArray<Delivered>) => Effect.Effect<void, ThreadError>
-    readonly countOn: (subscriptionId: string, at: DateTime.Utc) => Effect.Effect<void>
+    readonly moveDueAfter: (subscriptionId: string, at: DateTime.Utc) => Effect.Effect<void>
   }
 >()("@glass/server/Subscriptions") {
   static readonly layer = Layer.effect(
@@ -145,42 +139,26 @@ export class Subscriptions extends Context.Service<
       const transcripts = yield* Transcripts
       const eventLog = yield* EventLog
       const writes = yield* SubscriptionRef.make(0)
-      const startedAt = yield* DateTime.now
-      const countedOn = yield* Ref.make<ReadonlyMap<string, DateTime.Utc>>(new Map())
 
       const wrote = SubscriptionRef.update(writes, (count) => count + 1)
 
-      const countsFrom = (
-        counted: ReadonlyMap<string, DateTime.Utc>,
-        { id, subject, createdAt }: typeof StoredSubscription.Type,
-      ) =>
-        counted.get(id) ??
-        (Predicate.isTagged(subject, "Schedule") && Predicate.isTagged(subject.when, "Every")
-          ? DateTime.max(createdAt, startedAt)
-          : createdAt)
-
-      const countOn = (subscriptionIds: ReadonlyArray<string>, at: DateTime.Utc) =>
-        Ref.update(
-          countedOn,
-          (counted) => new Map([...counted, ...subscriptionIds.map((id) => [id, at] as const)]),
-        )
-
-      const stored = (matching: Statement.Fragment) =>
+      const storedRows = (matching: Statement.Fragment) =>
         sql`
           SELECT id, subscriber, source, subject, subject_key AS subjectKey, kinds,
             note, delivered_through AS deliveredThrough, updates_in_a_row AS updatesInARow,
             after_message AS afterMessage, created_at AS createdAt
           FROM subscription WHERE ${matching} ORDER BY created_at, id
-        `.pipe(
-          Effect.flatMap(decodeStored),
-          Effect.catch(storageFailure),
-          Effect.flatMap((found) =>
-            Ref.get(countedOn).pipe(
-              Effect.map((counted) =>
-                found.map((row) => ({ ...row, countsFrom: countsFrom(counted, row) })),
-              ),
-            ),
-          ),
+        `.pipe(Effect.flatMap(decodeStored), Effect.catch(storageFailure))
+
+      const { dueAfterOf, moveDueAfter } = yield* dueAfterTimes(
+        yield* storedRows(sql`source = ${"clock"}`).pipe(
+          Effect.catch(() => Effect.succeed<ReadonlyArray<typeof StoredSubscription.Type>>([])),
+        ),
+      )
+
+      const stored = (matching: Statement.Fragment) =>
+        Effect.zipWith(storedRows(matching), dueAfterOf, (found, dueAfter) =>
+          found.map((row) => ({ ...row, dueAfter: dueAfter(row) })),
         )
 
       const list = (subscriber: string) =>
@@ -229,14 +207,9 @@ export class Subscriptions extends Context.Service<
           subscriber,
           source,
           subject,
-          subjectKey: subjectKey(subject),
           kinds: input.kinds,
           note: input.note,
-          deliveredThrough,
-          updatesInARow: 0,
-          afterMessage: null,
-          createdAt,
-          countsFrom: createdAt,
+          dueAfter: createdAt,
         })
       })
 
@@ -303,7 +276,7 @@ export class Subscriptions extends Context.Service<
           ),
           Effect.andThen(DateTime.now),
           Effect.flatMap((now) =>
-            countOn(
+            moveDueAfter(
               delivered.flatMap(({ subscriptionId, ends }) => (ends ? [] : [subscriptionId])),
               now,
             ),
@@ -317,7 +290,8 @@ export class Subscriptions extends Context.Service<
         list,
         end,
         deliver,
-        countOn: (subscriptionId, at) => countOn([subscriptionId], at).pipe(Effect.andThen(wrote)),
+        moveDueAfter: (subscriptionId, at) =>
+          moveDueAfter([subscriptionId], at).pipe(Effect.andThen(wrote)),
         watch: (subscriber) =>
           SubscriptionRef.changes(writes).pipe(
             Stream.mapEffect(() => list(subscriber)),

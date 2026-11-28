@@ -1,13 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import type { ListedSchedule, ScheduleWakes } from "@glass/contracts"
+import type { ListedSchedule, ScheduleSubscriber } from "@glass/contracts"
 import { Match, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Button } from "@/components/ui/button"
 import { Backend, backendRuntime } from "./backend"
-import { dueText } from "./dueText"
-import { firstLine } from "./firstLine"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem } from "./problems"
+import { scheduleText } from "./scheduleText"
 import { SettingsSection } from "./SettingsSection"
 import { endSubscriptionAtom } from "./threadsArea"
 
@@ -15,25 +14,25 @@ const schedulesAtom = backendRuntime.atom(
   Stream.unwrap(Backend.useSync((backend) => backend.WatchSchedules())),
 )
 
-const wakesName = (wakes: ScheduleWakes) =>
-  Match.valueTags(wakes, { Thread: ({ name }) => name, GlobalChat: () => "Global chat" })
+const subscriberName = (subscriber: ScheduleSubscriber) =>
+  Match.valueTags(subscriber, { Thread: ({ name }) => name, GlobalChat: () => "Global chat" })
 
-function ScheduleRow({ schedule: { subscription, wakes, nextDue } }: { schedule: ListedSchedule }) {
+function ScheduleRow({ schedule: { subscription, subscriber } }: { schedule: ListedSchedule }) {
   const end = useAtomSet(endSubscriptionAtom(subscription.subscriber))
-  const label = firstLine(subscription.note)
+  const { label, endLabel, due } = scheduleText(subscription)
 
   return (
     <li className="flex items-center justify-between gap-6 py-3">
       <span className="min-w-0">
         <span className="block truncate">{label}</span>
         <span className="mt-1 block text-muted-foreground">
-          {wakesName(wakes)} · {dueText(nextDue)}
+          {[subscriberName(subscriber), ...due].join(" · ")}
         </span>
       </span>
       <Button
         type="button"
         variant="outline"
-        aria-label={`End the Schedule ${label}`}
+        aria-label={endLabel}
         onClick={() => end(subscription.id)}
       >
         End
@@ -48,7 +47,7 @@ export function SchedulesSettings() {
   return (
     <SettingsSection
       title="Schedules"
-      description="The set times agents asked Glass to wake a Thread or the Global chat. Ending one cancels it."
+      description="The set times a Thread's agent or the Global chat added for itself, each with a note on what to do then. Ending one cancels it."
     >
       {AsyncResult.builder(schedules)
         .onInitial(() => <p className="text-sm text-muted-foreground">Loading Schedules…</p>)

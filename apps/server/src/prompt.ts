@@ -2,6 +2,8 @@ import {
   type CapturedContext,
   type FeedbackNote,
   isLineNote,
+  isRepeating,
+  isSchedule,
   isPageNote,
   referenceText,
   type LineNote,
@@ -112,7 +114,7 @@ const subjectText = (subject: SubscriptionSubject) =>
     Thread: ({ threadId }) => `the Thread you started, id ${threadId}`,
     AgentReview: ({ pullRequest }) =>
       `the Agent review you started on ${referenceText(pullRequest)}`,
-    Schedule: ({ id }) => `the Schedule you added, id ${id}`,
+    Schedule: () => "the Schedule you added",
   })
 
 const noteIntro = (subject: SubscriptionSubject) =>
@@ -132,7 +134,7 @@ const eventEntry = ({ event, occurredAt }: LoggedEvent) =>
   ].join("\n")
 
 const repeatsText = (subject: SubscriptionSubject, subscriptionId: string) =>
-  Predicate.isTagged(subject, "Schedule") && !Predicate.isTagged(subject.when, "Once")
+  isSchedule(subject) && isRepeating(subject.when)
     ? [
         `This Schedule repeats until you or the user end it. Once the work it is for is done, end it with end_subscription, giving subscriptionId ${subscriptionId}.`,
       ]

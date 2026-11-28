@@ -1,5 +1,5 @@
-import { ScheduleDueEvent, type ScheduleSubject } from "@glass/contracts"
-import { Clock, DateTime, Duration, Effect, Layer, Option, Predicate } from "effect"
+import { isRepeating, isSchedule, ScheduleDueEvent, type ScheduleSubject } from "@glass/contracts"
+import { Clock, DateTime, Duration, Effect, Layer, Option } from "effect"
 import { EventLog, type NewEvent } from "./EventLog"
 import { firstDueAfter, LATE_AFTER, latestDueBy, SKIPPED_AFTER } from "./scheduleTimes"
 import { Subscriptions, type SubscriptionState } from "./Subscriptions"
@@ -24,34 +24,34 @@ const cameDue = (id: string, dueAt: DateTime.Utc, now: DateTime.Utc): NewEvent =
   once: `${id}@${DateTime.formatIso(dueAt)}`,
 })
 
-interface Looked {
+interface ScheduleCheck {
   readonly due: ReadonlyArray<NewEvent>
-  readonly countOn: ReadonlyArray<{ readonly subscriptionId: string; readonly at: DateTime.Utc }>
+  readonly skipped: ReadonlyArray<{ readonly subscriptionId: string; readonly at: DateTime.Utc }>
   readonly upcoming: ReadonlyArray<DateTime.Utc>
 }
 
-const lookAt = (
-  { id: subscriptionId, countsFrom }: SubscriptionState,
+const checkSchedule = (
+  { id: subscriptionId, dueAfter }: SubscriptionState,
   { id, when }: ScheduleSubject,
   now: DateTime.Utc,
-): Looked => {
-  if (Predicate.isTagged(when, "Once"))
+): ScheduleCheck => {
+  if (!isRepeating(when))
     return DateTime.isLessThanOrEqualTo(when.at, now)
-      ? { due: [cameDue(id, when.at, now)], countOn: [], upcoming: [] }
-      : { due: [], countOn: [], upcoming: [when.at] }
+      ? { due: [cameDue(id, when.at, now)], skipped: [], upcoming: [] }
+      : { due: [], skipped: [], upcoming: [when.at] }
 
-  const latest = latestDueBy(when, countsFrom, now)
+  const latest = latestDueBy(when, dueAfter, now)
 
   if (Option.isNone(latest))
-    return { due: [], countOn: [], upcoming: [firstDueAfter(when, countsFrom)] }
+    return { due: [], skipped: [], upcoming: [firstDueAfter(when, dueAfter)] }
 
   return Duration.isGreaterThan(DateTime.distance(latest.value, now), SKIPPED_AFTER)
     ? {
         due: [],
-        countOn: [{ subscriptionId, at: latest.value }],
+        skipped: [{ subscriptionId, at: latest.value }],
         upcoming: [firstDueAfter(when, latest.value)],
       }
-    : { due: [cameDue(id, latest.value, now)], countOn: [], upcoming: [] }
+    : { due: [cameDue(id, latest.value, now)], skipped: [], upcoming: [] }
 }
 
 export const ClockSource = Layer.effectDiscard(
@@ -73,24 +73,24 @@ export const ClockSource = Layer.effectDiscard(
           )).map(({ subject }) => subject),
         )
 
-        const looked = states.flatMap((state) =>
-          Predicate.isTagged(state.subject, "Schedule") && !waiting.has(state.subjectKey)
-            ? [lookAt(state, state.subject, now)]
+        const checks = states.flatMap((state) =>
+          isSchedule(state.subject) && !waiting.has(state.subjectKey)
+            ? [checkSchedule(state, state.subject, now)]
             : [],
         )
 
         yield* eventLog.record(
           "clock",
-          looked.flatMap(({ due }) => due),
+          checks.flatMap(({ due }) => due),
         )
 
         yield* Effect.forEach(
-          looked.flatMap(({ countOn }) => countOn),
-          ({ subscriptionId, at }) => subscriptions.countOn(subscriptionId, at),
+          checks.flatMap(({ skipped }) => skipped),
+          ({ subscriptionId, at }) => subscriptions.moveDueAfter(subscriptionId, at),
           { discard: true },
         )
 
-        return looked.flatMap(({ upcoming }) => upcoming)
+        return checks.flatMap(({ upcoming }) => upcoming)
       },
       Effect.catch((cause) =>
         Effect.logWarning("Couldn't report the Schedules that came due", cause).pipe(

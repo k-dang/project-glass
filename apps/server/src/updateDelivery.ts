@@ -1,5 +1,10 @@
-import { finalEventKinds, type LoggedEvent, type SubscriptionSubject } from "@glass/contracts"
-import { Predicate } from "effect"
+import {
+  finalEventKinds,
+  isRepeating,
+  isSchedule,
+  type LoggedEvent,
+  type SubscriptionSubject,
+} from "@glass/contracts"
 import type { SubjectEvent } from "./EventLog"
 import type { Delivered, SubscriptionState } from "./Subscriptions"
 
@@ -13,7 +18,7 @@ export interface Pending {
 }
 
 const endsWhenDue = (subject: SubscriptionSubject) =>
-  Predicate.isTagged(subject, "Schedule") && Predicate.isTagged(subject.when, "Once")
+  isSchedule(subject) && !isRepeating(subject.when)
 
 export const pendingFor = (
   state: SubscriptionState,
@@ -37,7 +42,7 @@ export const pendingFor = (
 }
 
 export const gaveUp = ({ state, updatesInARow }: Pending) =>
-  !Predicate.isTagged(state.subject, "Schedule") && updatesInARow >= GIVES_UP_AFTER
+  !isSchedule(state.subject) && updatesInARow >= GIVES_UP_AFTER
 
 export const tells = (pending: Pending) => pending.wakes && !gaveUp(pending)
 
