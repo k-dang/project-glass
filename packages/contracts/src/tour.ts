@@ -5,10 +5,15 @@ import { DiffSide } from "./comment"
 import { Revision } from "./revision"
 
 export const TourCodeTarget = Schema.Struct({
-  path: Schema.NonEmptyString,
-  side: DiffSide,
+  path: Schema.NonEmptyString.annotate({ description: "Relative to the checkout root." }),
+  side: DiffSide.annotate({
+    description: `"new" for the PR's head, or "old" for lines only in its base.`,
+  }),
   startLine: Schema.Int.check(Schema.isGreaterThan(0)),
   endLine: Schema.Int.check(Schema.isGreaterThan(0)),
+}).annotate({
+  description:
+    "A small range of lines within one hunk of the PR's diff, startLine to endLine inclusive, numbered as the hunk headers number them.",
 })
 
 export type TourCodeTarget = typeof TourCodeTarget.Type

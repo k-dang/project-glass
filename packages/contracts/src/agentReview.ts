@@ -38,17 +38,31 @@ export const RiskKind = Schema.Literals([
 export type RiskKind = typeof RiskKind.Type
 
 export const Hotspot = Schema.Struct({
-  title: Schema.String,
-  kind: RiskKind,
-  place: Schema.NullOr(TourCodeTarget),
-  why: Schema.String,
-  evidence: Schema.String,
-  check: Schema.String,
+  title: Schema.String.annotate({ description: "A short name for the risk." }),
+  kind: RiskKind.annotate({
+    description:
+      "data-access: queries or loading data, such as an N+1 or access in a loop. migration: schema or data migrations, such as one that locks a table. auth: authentication, authorization, or trusting caller input. concurrency: shared state, ordering, races, or state kept per process. public-contract: APIs, config, formats, or signatures others depend on.",
+  }),
+  place: Schema.NullOr(TourCodeTarget).annotate({
+    description:
+      "The lines the risk is about, or null when no range of the diff fits. Glass drops a range outside the diff.",
+  }),
+  why: Schema.String.annotate({
+    description:
+      "What is wrong or risky and why it matters in this PR, and whether it is blocking (must change before merging) or should fix (worth changing, not a reason to hold the PR).",
+  }),
+  evidence: Schema.String.annotate({
+    description: "The code it rests on, quoted or named exactly, never a generic smell.",
+  }),
+  check: Schema.String.annotate({ description: "What the reviewer should verify." }),
 })
 
 export type Hotspot = typeof Hotspot.Type
 
-export const LowAttentionFile = Schema.Struct({ path: Schema.String, reason: Schema.String })
+export const LowAttentionFile = Schema.Struct({
+  path: Schema.String.annotate({ description: "Relative to the checkout root." }),
+  reason: Schema.String.annotate({ description: "Why it needs little attention, in a few words." }),
+})
 
 export type LowAttentionFile = typeof LowAttentionFile.Type
 
