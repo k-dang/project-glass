@@ -3,7 +3,6 @@ import {
   type FeedbackNote,
   isLineNote,
   isRepeating,
-  isSchedule,
   isPageNote,
   referenceText,
   type LineNote,
@@ -17,7 +16,7 @@ import {
   type Update,
   type UpdatedSubscription,
 } from "@glass/contracts"
-import { DateTime, Match, Predicate } from "effect"
+import { DateTime, Match } from "effect"
 import { localTime } from "./localTime"
 
 const blockTags = [
@@ -158,21 +157,8 @@ const subscriptionEntry = ({ subscriptionId, subject, note, events }: UpdatedSub
   ].join("\n")
 }
 
-const updateIntro = (subscriptions: Update["subscriptions"]) =>
-  [
-    "Glass has an Update: Events happened that you have a Subscription to. The user sent no message.",
-    ...(subscriptions.some(({ subject }) => Predicate.isTagged(subject, "PullRequest"))
-      ? [
-          "Events are listed oldest first, and a later one can undo an earlier one, such as checks passing after they failed.",
-        ]
-      : []),
-    ...(subscriptions.some(({ subject }) => !isSchedule(subject))
-      ? ["If nothing needs doing now, say so in one line."]
-      : []),
-  ].join(" ")
-
 const updateBlock = ({ subscriptions }: Update) =>
-  block("glass_update", [updateIntro(subscriptions), ...subscriptions.map(subscriptionEntry)])
+  block("glass_update", subscriptions.map(subscriptionEntry))
 
 const viewingBlock = (context: CapturedContext) =>
   block("glass_context", [`The user sent this while viewing ${viewing(context)}.`])
