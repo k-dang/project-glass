@@ -17,10 +17,13 @@ export const submitReviewDescription =
 
 export const submitReviewParameters = toolParameters({
   markdown: [AgentReviewAnswer.fields.markdown, "The review in Markdown."],
-  hotspots: [AgentReviewAnswer.fields.hotspots, "The hotspots, most important first."],
+  hotspots: [
+    AgentReviewAnswer.fields.hotspots,
+    "The places the reviewer should read most closely, most important first.",
+  ],
   lowAttention: [
     AgentReviewAnswer.fields.lowAttention,
-    "The changed files that need little attention.",
+    "The changed files that need little attention, such as generated code, wiring, renames, version bumps, and docs that only describe the change. Leave out every file a hotspot is about.",
   ],
 })
 

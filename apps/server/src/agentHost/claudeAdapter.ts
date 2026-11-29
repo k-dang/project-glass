@@ -156,6 +156,9 @@ interface RoleSetup {
   readonly addedServers?: Record<string, McpServerConfig>
 }
 
+// WARNING: Claude Code's own schedulers fire outside Glass, where the user can't see or end them, so a Thread with Glass's tools schedules with Glass's schedule tool alone.
+const claudeSchedulers = ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"]
+
 const workSetup = (tools: GlassToolsAccess | undefined): RoleSetup => {
   const glass = createSdkMcpServer({
     name: GLASS_MCP_SERVER,
@@ -171,6 +174,7 @@ const workSetup = (tools: GlassToolsAccess | undefined): RoleSetup => {
   return {
     options: {
       systemPrompt: { type: "preset", preset: "claude_code", append: workInstructions },
+      disallowedTools: claudeSchedulers,
     },
     addedServers: {
       [GLASS_MCP_SERVER]: glass,
