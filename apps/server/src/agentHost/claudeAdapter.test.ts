@@ -96,12 +96,24 @@ it.live(
         started.map((options) => ({
           mcpServers: options.mcpServers,
           systemPrompt: options.systemPrompt,
+          disallowedTools: options.disallowedTools,
         })),
         [
-          { mcpServers: undefined, systemPrompt: { type: "preset", preset: "claude_code" } },
+          {
+            mcpServers: undefined,
+            systemPrompt: { type: "preset", preset: "claude_code" },
+            disallowedTools: undefined,
+          },
           {
             mcpServers: undefined,
             systemPrompt: { type: "preset", preset: "claude_code", append: workInstructions },
+            disallowedTools: [
+              "CronCreate",
+              "CronDelete",
+              "CronList",
+              "ScheduleWakeup",
+              "RemoteTrigger",
+            ],
           },
         ],
       )
