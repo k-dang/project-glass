@@ -1,5 +1,4 @@
 export function average(xs: number[]): number {
-  let sum = 0;
-  for (let i = 0; i <= xs.length; i++) sum += xs[i];
-  return sum / xs.length;
+  if (xs.length === 0) throw new Error("average of an empty array");
+  return xs.reduce((a, b) => a + b, 0) / xs.length;
 }
