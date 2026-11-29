@@ -75,7 +75,6 @@ import { PI_DIFF_LINES } from "./piReviewTools"
 import { SUBMIT_REVIEW_TOOL } from "./submitReviewTool"
 import { runTurns } from "./turnLoop"
 import { redelivery, SessionEntries } from "./piRedelivery"
-import piDrawDiagramSource from "virtual:pi-draw-diagram"
 import piReviewToolsSource from "virtual:pi-review-tools"
 
 const thinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
@@ -227,7 +226,6 @@ const roleFlags = (
     Match.tagsExhaustive({
       Work: () =>
         writtenFiles(folder, [
-          extension("draw-diagram.mjs", piDrawDiagramSource),
           extension("subagent-status.js", piSubagentStatusExtension),
           ...(glassTools === undefined
             ? []

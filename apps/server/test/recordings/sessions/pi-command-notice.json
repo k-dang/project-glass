@@ -9,8 +9,6 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/draw-diagram.mjs",
-        "--extension",
         "<folder>.pi/subagent-status.js"
       ],
       "cwd": "<folder>",
@@ -92,7 +90,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-27T07-00-26-280Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-31-351Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -111,7 +109,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "8489735a-4a7b-4cdc-96b0-66fcb14d5de1",
+            "id": "28bf3287-87f5-4e81-8e40-77cac881135c",
             "method": "notify",
             "message": "All systems go",
             "notifyType": "info"

@@ -69,7 +69,7 @@ it.live("reports a failed SDK handshake as a host error and closes the query", (
 )
 
 it.live(
-  "adds a Work Thread's MCP servers only after Claude Code starts, keeping the Glass tools bearer off its command line",
+  "adds a Work Thread's Glass tools server only after Claude Code starts, keeping its bearer off the command line",
   () =>
     Effect.gen(function* () {
       const started: Array<Options> = []
@@ -87,7 +87,6 @@ it.live(
         })
       }
 
-      yield* startWork(query).pipe(Effect.scoped)
       yield* startWork(query, {
         glassTools: { url: "http://127.0.0.1:9/mcp", bearer: Redacted.make("bearer") },
       }).pipe(Effect.scoped)
@@ -99,11 +98,6 @@ it.live(
           disallowedTools: options.disallowedTools,
         })),
         [
-          {
-            mcpServers: undefined,
-            systemPrompt: { type: "preset", preset: "claude_code" },
-            disallowedTools: undefined,
-          },
           {
             mcpServers: undefined,
             systemPrompt: { type: "preset", preset: "claude_code", append: workInstructions },
@@ -118,16 +112,15 @@ it.live(
         ],
       )
 
-      assert.deepStrictEqual(
-        added.map((servers) => Object.keys(servers)),
-        [["glass"], ["glass", "glass_tools"]],
-      )
-
-      assert.deepStrictEqual(added[1]?.["glass_tools"], {
-        type: "http",
-        url: "http://127.0.0.1:9/mcp",
-        headers: { authorization: "Bearer bearer" },
-      })
+      assert.deepStrictEqual(added, [
+        {
+          glass_tools: {
+            type: "http",
+            url: "http://127.0.0.1:9/mcp",
+            headers: { authorization: "Bearer bearer" },
+          },
+        },
+      ])
     }),
 )
 

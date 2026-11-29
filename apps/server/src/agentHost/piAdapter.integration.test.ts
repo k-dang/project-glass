@@ -783,7 +783,7 @@ it.live("keeps pi's extensions when a stopped Thread is started again straight a
     assert.equal(yield* start, "started")
     yield* Fiber.join(stopping)
 
-    for (const extension of ["draw-diagram.mjs", "subagent-status.js", "glass-tools.js"])
+    for (const extension of ["subagent-status.js", "glass-tools.js"])
       assert.isTrue(existsSync(join(`${f.folder}.pi`, extension)), extension)
   }).pipe(Effect.scoped),
 )

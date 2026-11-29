@@ -18,8 +18,6 @@ export * from "./connection"
 
 export * from "./desktop"
 
-export * from "./diagram"
-
 export * from "./diagnostics"
 
 export * from "./visualization"

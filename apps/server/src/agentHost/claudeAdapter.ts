@@ -25,7 +25,6 @@ import {
   type RequestAnswer,
   RequestNotWaiting,
   type RequestPart,
-  DRAW_DIAGRAM_TOOL,
   SUGGEST_DRAFT_TOOL,
   withContextOf,
 } from "@glass/contracts"
@@ -73,7 +72,6 @@ import {
   submitReviewDescription,
   submitReviewParameters,
 } from "./submitReviewTool"
-import { drawDiagram, drawDiagramDescription, drawDiagramParameters } from "./drawDiagramTool"
 import { GLASS_MCP_SERVER, GLASS_TOOLS_MCP_SERVER, permissionRequest, ToolInput } from "./toolCalls"
 import { runTurns } from "./turnLoop"
 import { workInstructions } from "./workRole"
@@ -123,8 +121,6 @@ const suggestDraftInput = claudeToolInput(suggestDraftParameters)
 
 const submitReviewInput = claudeToolInput(submitReviewParameters)
 
-const drawDiagramInput = claudeToolInput(drawDiagramParameters)
-
 const toolResult = ({ accepted, text }: ToolReply) =>
   Promise.resolve({ content: [{ type: "text" as const, text }], isError: !accepted })
 
@@ -152,40 +148,29 @@ const reviewOptions = (brief: ReviewBrief): Options => ({
 
 interface RoleSetup {
   readonly options: Options
-  // WARNING: The SDK puts startup mcpServers on Claude Code's command line, and setMcpServers drops each in-process server it isn't given, so Work adds all of its servers after start.
+  // WARNING: The SDK puts startup mcpServers on Claude Code's command line, so Work adds its server after start to keep the bearer off it.
   readonly addedServers?: Record<string, McpServerConfig>
 }
 
 // WARNING: Claude Code's own schedulers fire outside Glass, where the user can't see or end them, so a Thread with Glass's tools schedules with Glass's schedule tool alone.
 const claudeSchedulers = ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"]
 
-const workSetup = (tools: GlassToolsAccess | undefined): RoleSetup => {
-  const glass = createSdkMcpServer({
-    name: GLASS_MCP_SERVER,
-    tools: [
-      tool(DRAW_DIAGRAM_TOOL, drawDiagramDescription, drawDiagramInput, (input) =>
-        toolResult(drawDiagram(input)),
-      ),
-    ],
-  })
-
-  if (tools === undefined) return { options: {}, addedServers: { [GLASS_MCP_SERVER]: glass } }
-
-  return {
-    options: {
-      systemPrompt: { type: "preset", preset: "claude_code", append: workInstructions },
-      disallowedTools: claudeSchedulers,
-    },
-    addedServers: {
-      [GLASS_MCP_SERVER]: glass,
-      [GLASS_TOOLS_MCP_SERVER]: {
-        type: "http",
-        url: tools.url,
-        headers: { authorization: `Bearer ${Redacted.value(tools.bearer)}` },
-      },
-    },
-  }
-}
+const workSetup = (tools: GlassToolsAccess | undefined): RoleSetup =>
+  tools === undefined
+    ? { options: {} }
+    : {
+        options: {
+          systemPrompt: { type: "preset", preset: "claude_code", append: workInstructions },
+          disallowedTools: claudeSchedulers,
+        },
+        addedServers: {
+          [GLASS_TOOLS_MCP_SERVER]: {
+            type: "http",
+            url: tools.url,
+            headers: { authorization: `Bearer ${Redacted.value(tools.bearer)}` },
+          },
+        },
+      }
 
 const roleSetup = (role: RepositoryRole, glassTools: GlassToolsAccess | undefined): RoleSetup =>
   Match.value(role).pipe(

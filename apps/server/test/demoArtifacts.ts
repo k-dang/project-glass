@@ -1,7 +1,6 @@
-import { type Diagram, DRAW_DIAGRAM_TOOL } from "@glass/contracts"
 import { readFileSync } from "node:fs"
 import { MAX_FILE_BYTES } from "../src/agentHost/FolderFiles"
-import { bash, lines, scriptedThread, type Tool, write } from "./demoScript"
+import { bash, lines, scriptedThread, write } from "./demoScript"
 
 // WARNING: Climbs to test/ so it resolves both from this source and from the bundled dist-fake/fakeBackend.mjs.
 const sketch = new URL("../test/demoSketch.png", import.meta.url)
@@ -60,11 +59,6 @@ const messageFlow = [
   "  C -->|streams reply| A",
 ]
 
-const drawFlow = (kind: Diagram["kind"], mermaid: string): Tool => ({
-  name: DRAW_DIAGRAM_TOOL,
-  arguments: { title: "Message flow", kind, mermaid },
-})
-
 export const artifactsThread = scriptedThread({
   name: "demo/artifacts",
   images: () => [{ mediaType: "image/png", data: readFileSync(sketch).toString("base64") }],
@@ -73,7 +67,7 @@ export const artifactsThread = scriptedThread({
       "Here's a sketch of the poller's requests per Connection. Write the rate-limit plan up as a page, notes and a chart, and diagram the message flow.",
       [
         {
-          thinking: "I'll write each file, then draw the flow beside the Thread.",
+          thinking: "I'll write each file, then draw the flow in my reply.",
           tools: [
             write("plan.html", page),
             write("notes.md", notes),
@@ -91,7 +85,6 @@ export const artifactsThread = scriptedThread({
             ),
           ],
         },
-        { tools: [drawFlow("existing", messageFlow.join("\n"))] },
         {
           text: lines(
             "Start with [the plan](plan.html): open it to leave Feedback notes on any part of the page.",
@@ -103,33 +96,13 @@ export const artifactsThread = scriptedThread({
             "",
             "![Requests per minute](chart.svg)",
             "",
-            "The message flow is beside the Thread, and here it is inline:",
+            "Here's the message flow:",
             "",
             "```mermaid",
             ...messageFlow,
             "```",
           ),
         },
-      ],
-    ],
-    [
-      "Add a queue to it.",
-      [
-        {
-          tools: [
-            drawFlow("proposed", [...messageFlow, "  B --> Q[[Queue]]", "  Q --> C"].join("\n")),
-          ],
-        },
-        { text: "The proposed flow, with the queue, is beside the Thread." },
-      ],
-    ],
-    [
-      "Show the retry path too.",
-      [
-        {
-          tools: [drawFlow("existing", "flowchart LR\n  A -->> [[")],
-        },
-        { text: "That version didn't draw, so the proposed one stays." },
       ],
     ],
   ],

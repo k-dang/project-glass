@@ -8,7 +8,6 @@ import {
   InboxThread,
   ThreadPullRequest,
   type ThreadPullRequestState,
-  DRAW_DIAGRAM_TOOL,
   AnswerQuestion,
   DenyRequest,
   Merge,
@@ -783,58 +782,11 @@ it("tells the user the Thread's PR merged, in its header and its row in the list
   ).toBeTruthy()
 })
 
-const diagramTranscript = () =>
-  Stream.make(
-    TranscriptSnapshot.make({
-      queued: [],
-      status: null,
-      turns: [
-        {
-          id: "turn-1",
-          message: "Draw a diagram",
-          images: [],
-          context: null,
-          feedback: [],
-          sentAt,
-          ended: { at: sentAt, ending: TurnDone.make({}) },
-          parts: [
-            ToolCallPart.make({
-              toolCallId: "draw-1",
-              name: DRAW_DIAGRAM_TOOL,
-              inputSummary: "Component map",
-              input: JSON.stringify({
-                title: "Component map",
-                kind: "existing",
-                mermaid: "flowchart LR\n  A --> B",
-              }),
-              output: null,
-              status: "done",
-              parentToolCallId: null,
-            }),
-          ],
-        },
-      ],
-    }),
-  )
-
-it("opens a Diagram from the Thread's details, without scrolling back to its card", async () => {
-  const user = mount({
-    WatchTranscript: diagramTranscript,
-  })
-
-  await user.click(await screen.findByRole("button", { name: "Details" }))
-  await user.click(await screen.findByRole("button", { name: "Component map" }))
-
-  const pane = await screen.findByRole("complementary", { name: "Diagram" })
-  expect(within(pane).getByText("Component map")).toBeTruthy()
-})
-
 it("keeps a Thread as the user left it when they come back to it from another Thread or a New Thread", async () => {
   const other = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
 
   const user = mount({
     WatchThreads: () => Stream.make([thread, other]),
-    WatchTranscript: diagramTranscript,
   })
 
   await user.type(
@@ -842,20 +794,20 @@ it("keeps a Thread as the user left it when they come back to it from another Th
     "Half",
   )
   await user.click(screen.getByRole("button", { name: "Details" }))
-  await user.click(await screen.findByRole("button", { name: "Component map" }))
-  await screen.findByRole("complementary", { name: "Diagram" })
+  await user.click(await screen.findByRole("button", { name: "Changes" }))
+  await screen.findByRole("complementary", { name: "Changes" })
 
   await user.click(screen.getByRole("link", { name: other.name }))
   await screen.findByRole("heading", { name: other.name })
-  expect(screen.queryByRole("complementary", { name: "Diagram" })).toBeNull()
+  expect(screen.queryByRole("complementary", { name: "Changes" })).toBeNull()
 
   await user.click(screen.getByRole("link", { name: thread.name }))
-  expect(await screen.findByRole("complementary", { name: "Diagram" })).toBeTruthy()
+  expect(await screen.findByRole("complementary", { name: "Changes" })).toBeTruthy()
 
   await user.click(screen.getByRole("link", { name: "New Thread" }))
   await screen.findByRole("region", { name: "New Thread" })
   await user.click(screen.getByRole("link", { name: thread.name }))
-  expect(await screen.findByRole("complementary", { name: "Diagram" })).toBeTruthy()
+  expect(await screen.findByRole("complementary", { name: "Changes" })).toBeTruthy()
 
   const composer = screen.getByRole("textbox", { name: "Message" })
   await user.type(composer.firstElementChild!, " a thought")
