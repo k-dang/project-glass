@@ -3,6 +3,7 @@ import {
   type FeedbackNote,
   isLineNote,
   isRepeating,
+  isSchedule,
   isPageNote,
   referenceText,
   type LineNote,
@@ -165,7 +166,9 @@ const updateIntro = (subscriptions: Update["subscriptions"]) =>
           "Events are listed oldest first, and a later one can undo an earlier one, such as checks passing after they failed.",
         ]
       : []),
-    "If nothing needs doing now, say so in one line.",
+    ...(subscriptions.some(({ subject }) => !isSchedule(subject))
+      ? ["If nothing needs doing now, say so in one line."]
+      : []),
   ].join(" ")
 
 const updateBlock = ({ subscriptions }: Update) =>

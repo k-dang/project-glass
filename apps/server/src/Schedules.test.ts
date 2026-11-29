@@ -109,6 +109,7 @@ it.live(
       ])
       assert.include(updateText(update), "2026-11-28T09:20:00.000-08:00")
       assert.include(updateText(update), "Check whether CI is through")
+      assert.notInclude(updateText(update), "If nothing needs doing now")
     }),
 )
 
