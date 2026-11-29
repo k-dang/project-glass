@@ -34,7 +34,6 @@ import {
   Globe,
   PanelRightClose,
   PanelRightOpen,
-  Workflow,
   X,
 } from "lucide-react"
 import {
@@ -53,7 +52,7 @@ import { Button } from "@/components/ui/button"
 import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
 import { Transcript } from "./Transcript"
-import { BackgroundToolCalls, ToolCallView } from "./TurnParts"
+import { BackgroundToolCalls } from "./TurnParts"
 import { sentFrom } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
 import { ChangesPane } from "./ThreadChanges"
@@ -95,7 +94,6 @@ import { type Problem, problemText, settledProblem, streamProblem } from "./prob
 import { rememberPlace } from "./savedPlace"
 import { type Action, useActions } from "./actions"
 import { useComposerFeedback } from "./useComposerFeedback"
-import { DiagramPane, useDiagrams } from "./ThreadDiagrams"
 import { BrowserLinks, type BrowserOpening, BrowserPane } from "./BrowserPane"
 import { browserPolicyOf, threadFileAddress } from "./browserAddress"
 import { useAgentHoldsBrowserPage } from "./browserPages"
@@ -107,7 +105,6 @@ import { useWindowFocused } from "./useWindowFocused"
 type SidePane =
   | { kind: "picker" }
   | { kind: "changes"; wide: boolean }
-  | { kind: "diagram"; title: string }
   | { kind: "file"; path: string }
   | { kind: "browser"; opening: BrowserOpening }
   | { kind: "pullRequest"; pullRequest: PullRequestRef }
@@ -202,10 +199,7 @@ const OpenThread = memo(function OpenThread(props: { thread: Thread }) {
   useMountWatch("OpenThread", thread.id)
 
   const [pane, setPane] = useState<SidePane>(null)
-  const openDiagram = useCallback((title: string) => setPane({ kind: "diagram", title }), [setPane])
   const closePane = useCallback(() => setPane(null), [setPane])
-  const diagrams = useDiagrams(turns, Option.isSome(loaded), openDiagram)
-  const openedDiagram = pane?.kind === "diagram" ? diagrams.diagrams.get(pane.title) : undefined
 
   const openBrowser = useCallback(
     (address: string | null) =>
@@ -271,12 +265,6 @@ const OpenThread = memo(function OpenThread(props: { thread: Thread }) {
             open: () => openPullRequestPane(pullRequest.ref),
           },
         ]),
-    ...diagrams.titles.map((title) => ({
-      id: `diagram:${title}`,
-      label: title,
-      icon: Workflow,
-      open: () => openDiagram(title),
-    })),
   ]
 
   useActions([
@@ -346,13 +334,11 @@ const OpenThread = memo(function OpenThread(props: { thread: Thread }) {
           <TranscriptProblem />
           <div className="flex min-h-0 flex-1">
             <div hidden={chatHidden} className="flex min-h-0 min-w-0 flex-1">
-              <ToolCallView value={diagrams.cardOf}>
-                <FileLinks value={fileLinks}>
-                  <BrowserLinks value={browserLinks}>
-                    <ThreadChat thread={thread} place="thread" />
-                  </BrowserLinks>
-                </FileLinks>
-              </ToolCallView>
+              <FileLinks value={fileLinks}>
+                <BrowserLinks value={browserLinks}>
+                  <ThreadChat thread={thread} place="thread" />
+                </BrowserLinks>
+              </FileLinks>
             </div>
             {pane?.kind === "picker" && <PanePicker choices={paneChoices} onClose={closePane} />}
             {pane?.kind === "changes" && (
@@ -367,9 +353,6 @@ const OpenThread = memo(function OpenThread(props: { thread: Thread }) {
                 }
                 onClose={closePane}
               />
-            )}
-            {openedDiagram !== undefined && (
-              <DiagramPane diagram={openedDiagram} onClose={closePane} />
             )}
             {pane?.kind === "file" && (
               <FilePane

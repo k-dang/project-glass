@@ -278,11 +278,6 @@ A short line about what a Thread's agent has going besides its Turn, such as a b
 subagent or command, which the user can stop from that line.
 _Avoid_: Extension status, widget, banner
 
-**Diagram**:
-A named Mermaid picture a Thread's agent draws beside the Thread when the user asks for
-one.
-_Avoid_: Artifact, chart, whiteboard
-
 **Visualization**:
 An HTML page a Thread's agent or the Global chat shows inline in its reply, such as a chart, table,
 or mockup, kept as it was when shown.

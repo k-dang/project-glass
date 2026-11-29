@@ -15,7 +15,7 @@ Open a Thread whose agent named an `.html` file in inline code, and click that p
 
 ## Driving it with glass-verify
 
-1. `node $V launch --backend fake`, doctor. Open Threads, then `click --role link --name demo/artifacts`. `wait --text "proposed one stays"`.
+1. `node $V launch --backend fake`, doctor. Open Threads, then `click --role link --name demo/artifacts`. `wait --text "Done in"`, so the Turn has ended and its file paths are buttons.
 2. `click --role button --name "the plan"`, `wait --text "pick an element"`. Screenshot.
 3. Click `Pick element`, `wait --text "Click part of the page"`. Move the mouse over the table's `5` cell and click it (see Gotchas), then `wait --text "Add feedback"`. Snapshot: `form "Add Feedback note"` names `Table cell · Token bucket × Refill / min`.
 4. `type --role textbox --name "Feedback on the selected part of the page" --text "Make this ten"`, `press --key Enter --meta`, `wait --text "attached to this message"`. Screenshot: pin 1 on the cell.

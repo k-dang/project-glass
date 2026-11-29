@@ -7,7 +7,7 @@ import {
   lastUserText,
 } from "./fakeModelProvider"
 
-export interface Tool {
+interface Tool {
   readonly name: string
   readonly arguments: Schema.JsonObject
 }

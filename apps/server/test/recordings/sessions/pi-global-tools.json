@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-27T07-00-41-494Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-53-015Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795762841664,
+              "timestamp": 1795977473196,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -660,7 +660,7 @@
                 },
                 {
                   "name": "mcp__glass__list_recent_events",
-                  "description": "Lists recent Events, newest first: what happened to the subjects of Subscriptions that the user didn't do in Glass, such as a PR's checks failing or passing, review feedback waiting, changes requested, a merge conflict appearing or clearing, and the PR merging or closing. Glass keeps Events for 30 days.",
+                  "description": "Lists recent Events, newest first: what happened to the subjects of Subscriptions that the user didn't do in Glass, such as a PR's checks failing or passing, review feedback waiting, changes requested, a merge conflict appearing or clearing, the PR merging or closing, and a Schedule coming due. Glass keeps Events for 30 days.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -717,7 +717,7 @@
                 },
                 {
                   "name": "mcp__glass__show_visualization",
-                  "description": "Shows a finished HTML page, such as a chart, diagram, table, or mockup, inline in your Thread above your reply. Pass exactly one of html or path. Use it when a picture answers better than text, such as data with a trend or comparison, or when the user asks to see something. Don't describe or restate the page in your reply. The page shows inline at the reply's width, on the transcript's own background, with an 8px gutter. Leave html and body with no background, border, banner title, or side padding. A box that needs its own background gets 16px padding and var(--radius) corners. Let content set the height: vh units are refused, and height:100% on html or body loops. Give charts fixed pixel heights. Use the theme's CSS variables, not fixed colors: --background, --foreground, --card, --card-foreground, --popover, --popover-foreground, --primary, --primary-foreground, --secondary, --secondary-foreground, --muted, --muted-foreground, --accent, --accent-foreground, --destructive, --border, --input, --ring, --added, --modified, --deleted, --radius, --font-ui, --font-code, and --chart-1 to --chart-5. Inline <style> and <script>. Scripts, styles, and images may load from https, but the page can't make requests. Local images given as absolute paths in the Thread's folder are inlined.",
+                  "description": "Shows a finished HTML page, such as a chart, table, or mockup, inline in your Thread above your reply. Pass exactly one of html or path. Use it when a picture answers better than text, such as data with a trend or comparison, or when the user asks to see something. For a diagram, write a Mermaid code block in your reply instead; Glass draws it. Don't describe or restate the page in your reply. The page shows inline at the reply's width, on the transcript's own background, with an 8px gutter. Leave html and body with no background, border, banner title, or side padding. A box that needs its own background gets 16px padding and var(--radius) corners. Let content set the height: vh units are refused, and height:100% on html or body loops. Give charts fixed pixel heights. Use the theme's CSS variables, not fixed colors: --background, --foreground, --card, --card-foreground, --popover, --popover-foreground, --primary, --primary-foreground, --secondary, --secondary-foreground, --muted, --muted-foreground, --accent, --accent-foreground, --destructive, --border, --input, --ring, --added, --modified, --deleted, --radius, --font-ui, --font-code, and --chart-1 to --chart-5. Inline <style> and <script>. Scripts, styles, and images may load from https, but the page can't make requests. Local images given as absolute paths in the Thread's folder are inlined.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -751,6 +751,170 @@
                       }
                     },
                     "required": ["title"],
+                    "additionalProperties": true
+                  }
+                },
+                {
+                  "name": "mcp__glass__subscribe",
+                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after a PR, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with every new Event since the last one, if at least one is of a kind you asked for. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "subject": {
+                        "type": "object",
+                        "properties": {
+                          "_tag": {
+                            "type": "string",
+                            "enum": ["PullRequest"]
+                          },
+                          "pullRequest": {
+                            "$ref": "#/$defs/PullRequestRefEncoded"
+                          }
+                        },
+                        "required": ["_tag", "pullRequest"],
+                        "additionalProperties": true,
+                        "description": "What to subscribe to, such as {\"_tag\":\"PullRequest\",\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"hello-world\",\"number\":6}}."
+                      },
+                      "kinds": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ChecksFailed",
+                                "ChecksPassed",
+                                "ReviewFeedback",
+                                "ChangesRequested",
+                                "MergeConflict",
+                                "MergeConflictCleared",
+                                "PullRequestMerged",
+                                "PullRequestClosed"
+                              ]
+                            },
+                            "minItems": 1,
+                            "uniqueItems": true,
+                            "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. Defaults to ChecksFailed, ReviewFeedback, ChangesRequested, MergeConflict."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "note": {
+                        "type": "string",
+                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                        "minLength": 1,
+                        "maxLength": 2000,
+                        "description": "In your own words, what the user asked you to do about it. Glass gives it back to you with what happened."
+                      }
+                    },
+                    "required": ["subject", "note"],
+                    "additionalProperties": true,
+                    "$defs": {
+                      "PullRequestRefEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "owner": {
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "exclusiveMinimum": 0
+                          }
+                        },
+                        "required": ["owner", "repo", "number"],
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                },
+                {
+                  "name": "mcp__glass__schedule",
+                  "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To wait on a PR's checks, review feedback, merging, or closing, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "note": {
+                        "type": "string",
+                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                        "minLength": 1,
+                        "maxLength": 2000,
+                        "description": "In your own words, what the user asked you to do then. Glass gives it back to you as their request when the Schedule comes due."
+                      },
+                      "when": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "at": {
+                                "type": "string",
+                                "description": "When it comes due, as a local date and time without an offset, such as 2026-11-29T09:00, read in the device's time zone."
+                              }
+                            },
+                            "required": ["at"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["in"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "every": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["every"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "cron": {
+                                "type": "string",
+                                "description": "A cron line of five fields (minute, hour, day of month, month, day of week) read in the device's time zone, such as \"0 9 * * 1-5\" for weekdays at nine. It may not come due less than 5 minutes after its previous time."
+                              }
+                            },
+                            "required": ["cron"],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "When it comes due: an object with exactly one of at, in, every, or cron, such as {\"in\": \"20 minutes\"}."
+                      }
+                    },
+                    "required": ["note", "when"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "mcp__glass__list_subscriptions",
+                  "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and the note you left. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
+                  "parameters": {
+                    "type": "object",
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "mcp__glass__end_subscription",
+                  "description": "Ends one of your Subscriptions, so Glass stops telling you about that subject, or ends a Schedule before it comes due. Use it when the user asks you to stop looking after it, or to cancel a Schedule.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "subscriptionId": "<redacted>"
+                    },
+                    "required": ["subscriptionId"],
                     "additionalProperties": true
                   }
                 },
@@ -773,7 +937,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795762841664,
+              "timestamp": 1795977473196,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -1328,7 +1492,7 @@
                 },
                 {
                   "name": "mcp__glass__list_recent_events",
-                  "description": "Lists recent Events, newest first: what happened to the subjects of Subscriptions that the user didn't do in Glass, such as a PR's checks failing or passing, review feedback waiting, changes requested, a merge conflict appearing or clearing, and the PR merging or closing. Glass keeps Events for 30 days.",
+                  "description": "Lists recent Events, newest first: what happened to the subjects of Subscriptions that the user didn't do in Glass, such as a PR's checks failing or passing, review feedback waiting, changes requested, a merge conflict appearing or clearing, the PR merging or closing, and a Schedule coming due. Glass keeps Events for 30 days.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1385,7 +1549,7 @@
                 },
                 {
                   "name": "mcp__glass__show_visualization",
-                  "description": "Shows a finished HTML page, such as a chart, diagram, table, or mockup, inline in your Thread above your reply. Pass exactly one of html or path. Use it when a picture answers better than text, such as data with a trend or comparison, or when the user asks to see something. Don't describe or restate the page in your reply. The page shows inline at the reply's width, on the transcript's own background, with an 8px gutter. Leave html and body with no background, border, banner title, or side padding. A box that needs its own background gets 16px padding and var(--radius) corners. Let content set the height: vh units are refused, and height:100% on html or body loops. Give charts fixed pixel heights. Use the theme's CSS variables, not fixed colors: --background, --foreground, --card, --card-foreground, --popover, --popover-foreground, --primary, --primary-foreground, --secondary, --secondary-foreground, --muted, --muted-foreground, --accent, --accent-foreground, --destructive, --border, --input, --ring, --added, --modified, --deleted, --radius, --font-ui, --font-code, and --chart-1 to --chart-5. Inline <style> and <script>. Scripts, styles, and images may load from https, but the page can't make requests. Local images given as absolute paths in the Thread's folder are inlined.",
+                  "description": "Shows a finished HTML page, such as a chart, table, or mockup, inline in your Thread above your reply. Pass exactly one of html or path. Use it when a picture answers better than text, such as data with a trend or comparison, or when the user asks to see something. For a diagram, write a Mermaid code block in your reply instead; Glass draws it. Don't describe or restate the page in your reply. The page shows inline at the reply's width, on the transcript's own background, with an 8px gutter. Leave html and body with no background, border, banner title, or side padding. A box that needs its own background gets 16px padding and var(--radius) corners. Let content set the height: vh units are refused, and height:100% on html or body loops. Give charts fixed pixel heights. Use the theme's CSS variables, not fixed colors: --background, --foreground, --card, --card-foreground, --popover, --popover-foreground, --primary, --primary-foreground, --secondary, --secondary-foreground, --muted, --muted-foreground, --accent, --accent-foreground, --destructive, --border, --input, --ring, --added, --modified, --deleted, --radius, --font-ui, --font-code, and --chart-1 to --chart-5. Inline <style> and <script>. Scripts, styles, and images may load from https, but the page can't make requests. Local images given as absolute paths in the Thread's folder are inlined.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1419,6 +1583,170 @@
                       }
                     },
                     "required": ["title"],
+                    "additionalProperties": true
+                  }
+                },
+                {
+                  "name": "mcp__glass__subscribe",
+                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after a PR, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with every new Event since the last one, if at least one is of a kind you asked for. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "subject": {
+                        "type": "object",
+                        "properties": {
+                          "_tag": {
+                            "type": "string",
+                            "enum": ["PullRequest"]
+                          },
+                          "pullRequest": {
+                            "$ref": "#/$defs/PullRequestRefEncoded"
+                          }
+                        },
+                        "required": ["_tag", "pullRequest"],
+                        "additionalProperties": true,
+                        "description": "What to subscribe to, such as {\"_tag\":\"PullRequest\",\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"hello-world\",\"number\":6}}."
+                      },
+                      "kinds": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ChecksFailed",
+                                "ChecksPassed",
+                                "ReviewFeedback",
+                                "ChangesRequested",
+                                "MergeConflict",
+                                "MergeConflictCleared",
+                                "PullRequestMerged",
+                                "PullRequestClosed"
+                              ]
+                            },
+                            "minItems": 1,
+                            "uniqueItems": true,
+                            "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. Defaults to ChecksFailed, ReviewFeedback, ChangesRequested, MergeConflict."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "note": {
+                        "type": "string",
+                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                        "minLength": 1,
+                        "maxLength": 2000,
+                        "description": "In your own words, what the user asked you to do about it. Glass gives it back to you with what happened."
+                      }
+                    },
+                    "required": ["subject", "note"],
+                    "additionalProperties": true,
+                    "$defs": {
+                      "PullRequestRefEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "owner": {
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "exclusiveMinimum": 0
+                          }
+                        },
+                        "required": ["owner", "repo", "number"],
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                },
+                {
+                  "name": "mcp__glass__schedule",
+                  "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To wait on a PR's checks, review feedback, merging, or closing, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "note": {
+                        "type": "string",
+                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                        "minLength": 1,
+                        "maxLength": 2000,
+                        "description": "In your own words, what the user asked you to do then. Glass gives it back to you as their request when the Schedule comes due."
+                      },
+                      "when": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "at": {
+                                "type": "string",
+                                "description": "When it comes due, as a local date and time without an offset, such as 2026-11-29T09:00, read in the device's time zone."
+                              }
+                            },
+                            "required": ["at"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["in"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "every": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["every"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "cron": {
+                                "type": "string",
+                                "description": "A cron line of five fields (minute, hour, day of month, month, day of week) read in the device's time zone, such as \"0 9 * * 1-5\" for weekdays at nine. It may not come due less than 5 minutes after its previous time."
+                              }
+                            },
+                            "required": ["cron"],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "When it comes due: an object with exactly one of at, in, every, or cron, such as {\"in\": \"20 minutes\"}."
+                      }
+                    },
+                    "required": ["note", "when"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "mcp__glass__list_subscriptions",
+                  "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and the note you left. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
+                  "parameters": {
+                    "type": "object",
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "mcp__glass__end_subscription",
+                  "description": "Ends one of your Subscriptions, so Glass stops telling you about that subject, or ends a Schedule before it comes due. Use it when the user asks you to stop looking after it, or to cancel a Schedule.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "subscriptionId": "<redacted>"
+                    },
+                    "required": ["subscriptionId"],
                     "additionalProperties": true
                   }
                 },
@@ -1445,7 +1773,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1795762841662
+              "timestamp": 1795977473194
             }
           }
         },
@@ -1460,7 +1788,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1795762841662
+              "timestamp": 1795977473194
             }
           }
         },
@@ -1488,7 +1816,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795762841688
+              "timestamp": 1795977473222
             }
           }
         },
@@ -1601,10 +1929,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795762841688,
+              "timestamp": 1795977473222,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 9,
+              "durationMs": 13,
               "thinkingLevel": "off"
             }
           }
@@ -1631,7 +1959,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 3
+            "durationMs": 4
           }
         },
         {
@@ -1648,8 +1976,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 3,
-              "timestamp": 1795762841702
+              "durationMs": 4,
+              "timestamp": 1795977473242
             }
           }
         },
@@ -1667,8 +1995,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 3,
-              "timestamp": 1795762841702
+              "durationMs": 4,
+              "timestamp": 1795977473242
             }
           }
         },
@@ -1703,10 +2031,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795762841688,
+              "timestamp": 1795977473222,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 9,
+              "durationMs": 13,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -1721,8 +2049,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 3,
-                "timestamp": 1795762841702
+                "durationMs": 4,
+                "timestamp": 1795977473242
               }
             ]
           }
@@ -1756,7 +2084,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795762841705
+              "timestamp": 1795977473245
             }
           }
         },
@@ -1860,7 +2188,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1795762841705,
+              "timestamp": 1795977473245,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -1897,7 +2225,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1795762841705,
+              "timestamp": 1795977473245,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -1914,7 +2242,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1795762841664,
+                "timestamp": 1795977473196,
                 "toolsAdded": [
                   {
                     "name": "ask_user",
@@ -2469,7 +2797,7 @@
                   },
                   {
                     "name": "mcp__glass__list_recent_events",
-                    "description": "Lists recent Events, newest first: what happened to the subjects of Subscriptions that the user didn't do in Glass, such as a PR's checks failing or passing, review feedback waiting, changes requested, a merge conflict appearing or clearing, and the PR merging or closing. Glass keeps Events for 30 days.",
+                    "description": "Lists recent Events, newest first: what happened to the subjects of Subscriptions that the user didn't do in Glass, such as a PR's checks failing or passing, review feedback waiting, changes requested, a merge conflict appearing or clearing, the PR merging or closing, and a Schedule coming due. Glass keeps Events for 30 days.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -2526,7 +2854,7 @@
                   },
                   {
                     "name": "mcp__glass__show_visualization",
-                    "description": "Shows a finished HTML page, such as a chart, diagram, table, or mockup, inline in your Thread above your reply. Pass exactly one of html or path. Use it when a picture answers better than text, such as data with a trend or comparison, or when the user asks to see something. Don't describe or restate the page in your reply. The page shows inline at the reply's width, on the transcript's own background, with an 8px gutter. Leave html and body with no background, border, banner title, or side padding. A box that needs its own background gets 16px padding and var(--radius) corners. Let content set the height: vh units are refused, and height:100% on html or body loops. Give charts fixed pixel heights. Use the theme's CSS variables, not fixed colors: --background, --foreground, --card, --card-foreground, --popover, --popover-foreground, --primary, --primary-foreground, --secondary, --secondary-foreground, --muted, --muted-foreground, --accent, --accent-foreground, --destructive, --border, --input, --ring, --added, --modified, --deleted, --radius, --font-ui, --font-code, and --chart-1 to --chart-5. Inline <style> and <script>. Scripts, styles, and images may load from https, but the page can't make requests. Local images given as absolute paths in the Thread's folder are inlined.",
+                    "description": "Shows a finished HTML page, such as a chart, table, or mockup, inline in your Thread above your reply. Pass exactly one of html or path. Use it when a picture answers better than text, such as data with a trend or comparison, or when the user asks to see something. For a diagram, write a Mermaid code block in your reply instead; Glass draws it. Don't describe or restate the page in your reply. The page shows inline at the reply's width, on the transcript's own background, with an 8px gutter. Leave html and body with no background, border, banner title, or side padding. A box that needs its own background gets 16px padding and var(--radius) corners. Let content set the height: vh units are refused, and height:100% on html or body loops. Give charts fixed pixel heights. Use the theme's CSS variables, not fixed colors: --background, --foreground, --card, --card-foreground, --popover, --popover-foreground, --primary, --primary-foreground, --secondary, --secondary-foreground, --muted, --muted-foreground, --accent, --accent-foreground, --destructive, --border, --input, --ring, --added, --modified, --deleted, --radius, --font-ui, --font-code, and --chart-1 to --chart-5. Inline <style> and <script>. Scripts, styles, and images may load from https, but the page can't make requests. Local images given as absolute paths in the Thread's folder are inlined.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -2564,6 +2892,170 @@
                     }
                   },
                   {
+                    "name": "mcp__glass__subscribe",
+                    "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after a PR, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with every new Event since the last one, if at least one is of a kind you asked for. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "subject": {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": ["PullRequest"]
+                            },
+                            "pullRequest": {
+                              "$ref": "#/$defs/PullRequestRefEncoded"
+                            }
+                          },
+                          "required": ["_tag", "pullRequest"],
+                          "additionalProperties": true,
+                          "description": "What to subscribe to, such as {\"_tag\":\"PullRequest\",\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"hello-world\",\"number\":6}}."
+                        },
+                        "kinds": {
+                          "anyOf": [
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "ChecksFailed",
+                                  "ChecksPassed",
+                                  "ReviewFeedback",
+                                  "ChangesRequested",
+                                  "MergeConflict",
+                                  "MergeConflictCleared",
+                                  "PullRequestMerged",
+                                  "PullRequestClosed"
+                                ]
+                              },
+                              "minItems": 1,
+                              "uniqueItems": true,
+                              "description": "The kinds of Event that start an Update. ChecksFailed: failing checks, ChecksPassed: passing checks, ReviewFeedback: review feedback, ChangesRequested: changes requested, MergeConflict: a merge conflict, MergeConflictCleared: a merge conflict cleared, PullRequestMerged: merged, PullRequestClosed: closed. Defaults to ChecksFailed, ReviewFeedback, ChangesRequested, MergeConflict."
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "note": {
+                          "type": "string",
+                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                          "minLength": 1,
+                          "maxLength": 2000,
+                          "description": "In your own words, what the user asked you to do about it. Glass gives it back to you with what happened."
+                        }
+                      },
+                      "required": ["subject", "note"],
+                      "additionalProperties": true,
+                      "$defs": {
+                        "PullRequestRefEncoded": {
+                          "type": "object",
+                          "properties": {
+                            "owner": {
+                              "type": "string"
+                            },
+                            "repo": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "integer",
+                              "maximum": 2147483647,
+                              "exclusiveMinimum": 0
+                            }
+                          },
+                          "required": ["owner", "repo", "number"],
+                          "additionalProperties": true
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "name": "mcp__glass__schedule",
+                    "description": "Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as \"in 20 minutes, check this again\", \"look at this PR tomorrow at nine\", or \"every weekday at nine, go through my open PRs\". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To wait on a PR's checks, review feedback, merging, or closing, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than 10 minutes late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "note": {
+                          "type": "string",
+                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                          "minLength": 1,
+                          "maxLength": 2000,
+                          "description": "In your own words, what the user asked you to do then. Glass gives it back to you as their request when the Schedule comes due."
+                        },
+                        "when": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string",
+                                  "description": "When it comes due, as a local date and time without an offset, such as 2026-11-29T09:00, read in the device's time zone."
+                                }
+                              },
+                              "required": ["at"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "in": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["in"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "every": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["every"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "cron": {
+                                  "type": "string",
+                                  "description": "A cron line of five fields (minute, hour, day of month, month, day of week) read in the device's time zone, such as \"0 9 * * 1-5\" for weekdays at nine. It may not come due less than 5 minutes after its previous time."
+                                }
+                              },
+                              "required": ["cron"],
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "When it comes due: an object with exactly one of at, in, every, or cron, such as {\"in\": \"20 minutes\"}."
+                        }
+                      },
+                      "required": ["note", "when"],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "name": "mcp__glass__list_subscriptions",
+                    "description": "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and the note you left. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
+                    "parameters": {
+                      "type": "object",
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "name": "mcp__glass__end_subscription",
+                    "description": "Ends one of your Subscriptions, so Glass stops telling you about that subject, or ends a Schedule before it comes due. Use it when the user asks you to stop looking after it, or to cancel a Schedule.",
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "subscriptionId": "<redacted>"
+                      },
+                      "required": ["subscriptionId"],
+                      "additionalProperties": true
+                    }
+                  },
+                  {
                     "name": "mcp__glass__wait_for_release",
                     "description": "Waits until Glass releases it. Call it only when the user asks you to.",
                     "parameters": {
@@ -2581,7 +3073,7 @@
                     "text": "What are my To-dos?"
                   }
                 ],
-                "timestamp": 1795762841662
+                "timestamp": 1795977473194
               },
               {
                 "role": "assistant",
@@ -2611,10 +3103,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795762841688,
+                "timestamp": 1795977473222,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 9,
+                "durationMs": 13,
                 "thinkingLevel": "off"
               },
               {
@@ -2628,8 +3120,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 3,
-                "timestamp": 1795762841702
+                "durationMs": 4,
+                "timestamp": 1795977473242
               },
               {
                 "role": "assistant",
@@ -2657,7 +3149,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1795762841705,
+                "timestamp": 1795977473245,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 2,
@@ -2708,7 +3200,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-27T07-00-41-494Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-53-015Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,
@@ -2756,7 +3248,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1795762841711
+              "timestamp": 1795977473252
             }
           }
         },
@@ -2771,7 +3263,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1795762841711
+              "timestamp": 1795977473252
             }
           }
         },
@@ -2799,7 +3291,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795762841714
+              "timestamp": 1795977473255
             }
           }
         },
@@ -2932,7 +3424,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795762841714,
+              "timestamp": 1795977473255,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 2,
@@ -2973,7 +3465,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 22
+            "durationMs": 23
           }
         },
         {
@@ -2991,8 +3483,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 22,
-              "timestamp": 1795762841741
+              "durationMs": 23,
+              "timestamp": 1795977473283
             }
           }
         },
@@ -3011,8 +3503,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 22,
-              "timestamp": 1795762841741
+              "durationMs": 23,
+              "timestamp": 1795977473283
             }
           }
         },
@@ -3057,7 +3549,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795762841714,
+              "timestamp": 1795977473255,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 2,
@@ -3076,8 +3568,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 22,
-                "timestamp": 1795762841741
+                "durationMs": 23,
+                "timestamp": 1795977473283
               }
             ]
           }
@@ -3111,7 +3603,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795762841743
+              "timestamp": 1795977473286
             }
           }
         },
@@ -3215,7 +3707,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1795762841743,
+              "timestamp": 1795977473286,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -3252,7 +3744,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1795762841743,
+              "timestamp": 1795977473286,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -3273,7 +3765,7 @@
                     "text": "Read acme/api#42 at a stale Revision."
                   }
                 ],
-                "timestamp": 1795762841711
+                "timestamp": 1795977473252
               },
               {
                 "role": "assistant",
@@ -3313,7 +3805,7 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795762841714,
+                "timestamp": 1795977473255,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
                 "durationMs": 2,
@@ -3331,8 +3823,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 22,
-                "timestamp": 1795762841741
+                "durationMs": 23,
+                "timestamp": 1795977473283
               },
               {
                 "role": "assistant",
@@ -3360,7 +3852,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1795762841743,
+                "timestamp": 1795977473286,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 2,
@@ -3411,7 +3903,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-27T07-00-41-494Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-53-015Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 9,

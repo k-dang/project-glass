@@ -13,10 +13,7 @@ const node = {
   deps: { onlyBundle: false, neverBundle: unbundled },
 } as const
 
-const piExtensions = new Map([
-  ["virtual:pi-draw-diagram", "src/agentHost/piDrawDiagram.ts"],
-  ["virtual:pi-review-tools", "src/agentHost/piReviewTools.ts"],
-])
+const piExtensions = new Map([["virtual:pi-review-tools", "src/agentHost/piReviewTools.ts"]])
 
 const piExtensionSources = {
   name: "pi-extension-sources",

@@ -12,13 +12,13 @@
         "--permission-prompt-tool=stdio",
         "--allow-dangerously-skip-permissions",
         "--include-partial-messages",
-        "--plugin-dir-no-mcp=<folder>.skills-818ac7cd-c614-43fc-afce-3a379ca01926/team"
+        "--plugin-dir-no-mcp=<folder>.skills-9225a975-5c65-4d5a-9966-497eede12ee8/team"
       ],
       "cwd": "<folder>",
       "frames": [
         {
           "out": {
-            "request_id": "cibkz2btdc",
+            "request_id": "u4riele5ro",
             "type": "control_request",
             "request": {
               "subtype": "initialize"
@@ -30,7 +30,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "cibkz2btdc",
+              "request_id": "u4riele5ro",
               "response": {
                 "commands": [
                   {
@@ -216,6 +216,11 @@
                   {
                     "name": "prototype",
                     "description": "Build a throwaway prototype to answer a design question. Use when the user wants to sanity-check whether a state model or logic feels right, or explore what a UI should look like. (project)",
+                    "argumentHint": ""
+                  },
+                  {
+                    "name": "redline",
+                    "description": "Human review loop for an HTML page you wrote. Use when the user should review, annotate, or answer questions on a page (plan, report, mockup, explainer) before you continue. (project)",
                     "argumentHint": ""
                   },
                   {

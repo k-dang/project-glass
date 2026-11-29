@@ -17,7 +17,7 @@
       "frames": [
         {
           "out": {
-            "request_id": "y55jilwhob",
+            "request_id": "z1o3h4h6qv",
             "type": "control_request",
             "request": {
               "subtype": "initialize"
@@ -29,7 +29,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "y55jilwhob",
+              "request_id": "z1o3h4h6qv",
               "response": {
                 "commands": [
                   {
@@ -220,6 +220,11 @@
                   {
                     "name": "prototype",
                     "description": "Build a throwaway prototype to answer a design question. Use when the user wants to sanity-check whether a state model or logic feels right, or explore what a UI should look like. (project)",
+                    "argumentHint": ""
+                  },
+                  {
+                    "name": "redline",
+                    "description": "Human review loop for an HTML page you wrote. Use when the user should review, annotate, or answer questions on a page (plan, report, mockup, explainer) before you continue. (project)",
                     "argumentHint": ""
                   },
                   {

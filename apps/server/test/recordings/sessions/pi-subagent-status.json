@@ -9,8 +9,6 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/draw-diagram.mjs",
-        "--extension",
         "<folder>.pi/subagent-status.js"
       ],
       "cwd": "<folder>",
@@ -50,7 +48,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-27T07-00-22-008Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-31-890Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -69,7 +67,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "d7ba34ed-a0e6-4edb-afdd-339e2347495e",
+            "id": "28658ae9-4ea9-4625-bedc-2e5b0e9fadcf",
             "method": "setStatus",
             "statusKey": "glass-subagents",
             "statusText": "Running a subagent: Explore: Trace composer to harness"
@@ -97,7 +95,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "3b6c124e-e09f-4371-9f28-5332982050a3",
+            "id": "a3c7a268-878b-4b4e-8e8b-8b7780d5a171",
             "method": "setStatus",
             "statusKey": "glass-subagents"
           }

@@ -9,8 +9,6 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/draw-diagram.mjs",
-        "--extension",
         "<folder>.pi/subagent-status.js"
       ],
       "cwd": "<folder>",
@@ -92,7 +90,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-27T07-01-05-097Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-11-627Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -136,7 +134,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795762865309,
+              "timestamp": 1795977431866,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -242,30 +240,6 @@
                   "constrainedSampling": {
                     "type": "json_schema",
                     "strict": "prefer"
-                  }
-                },
-                {
-                  "name": "draw_diagram",
-                  "description": "Draw a Diagram beside the Thread in Mermaid, or redraw one. Call it only when the user asks for a diagram or accepts your offer of one, never on your own. Calling it with a Diagram's title again replaces that Diagram, so keep the title when the user asks for changes and pick a new one only for a new Diagram.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "title": {
-                        "type": "string",
-                        "description": "A short name for the Diagram, shown above it. The same title redraws that Diagram."
-                      },
-                      "kind": {
-                        "type": "string",
-                        "enum": ["existing", "proposed", "uncertain"],
-                        "description": "What the Diagram shows: \"existing\" for how things work now, \"proposed\" for a design that doesn't exist yet, or \"uncertain\" when it rests on inferences you couldn't confirm."
-                      },
-                      "mermaid": {
-                        "type": "string",
-                        "description": "The diagram in Mermaid syntax, such as a flowchart or sequence diagram. Glass draws no links or images."
-                      }
-                    },
-                    "required": ["title", "kind", "mermaid"],
-                    "additionalProperties": false
                   }
                 }
               ]
@@ -279,7 +253,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795762865309,
+              "timestamp": 1795977431866,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -385,30 +359,6 @@
                   "constrainedSampling": {
                     "type": "json_schema",
                     "strict": "prefer"
-                  }
-                },
-                {
-                  "name": "draw_diagram",
-                  "description": "Draw a Diagram beside the Thread in Mermaid, or redraw one. Call it only when the user asks for a diagram or accepts your offer of one, never on your own. Calling it with a Diagram's title again replaces that Diagram, so keep the title when the user asks for changes and pick a new one only for a new Diagram.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "title": {
-                        "type": "string",
-                        "description": "A short name for the Diagram, shown above it. The same title redraws that Diagram."
-                      },
-                      "kind": {
-                        "type": "string",
-                        "enum": ["existing", "proposed", "uncertain"],
-                        "description": "What the Diagram shows: \"existing\" for how things work now, \"proposed\" for a design that doesn't exist yet, or \"uncertain\" when it rests on inferences you couldn't confirm."
-                      },
-                      "mermaid": {
-                        "type": "string",
-                        "description": "The diagram in Mermaid syntax, such as a flowchart or sequence diagram. Glass draws no links or images."
-                      }
-                    },
-                    "required": ["title", "kind", "mermaid"],
-                    "additionalProperties": false
                   }
                 }
               ]
@@ -426,7 +376,7 @@
                   "text": "Remember the word lantern. Reply with exactly: Noted."
                 }
               ],
-              "timestamp": 1795762865308
+              "timestamp": 1795977431865
             }
           }
         },
@@ -441,7 +391,7 @@
                   "text": "Remember the word lantern. Reply with exactly: Noted."
                 }
               ],
-              "timestamp": 1795762865308
+              "timestamp": 1795977431865
             }
           }
         },
@@ -469,7 +419,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795762865340,
+              "timestamp": 1795977431940,
               "providerThinkingLevel": "medium"
             }
           }
@@ -583,11 +533,11 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795762865340,
+              "timestamp": 1795977431940,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChT16iPx3nwUNRXJVy9bb",
+              "responseId": "msg_011ChXhoNWB9Lo6uVRgnQhRo",
               "rawStopReason": "end_turn",
-              "durationMs": 599,
+              "durationMs": 1259,
               "thinkingLevel": "medium"
             }
           }
@@ -624,11 +574,11 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795762865340,
+              "timestamp": 1795977431940,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChT16iPx3nwUNRXJVy9bb",
+              "responseId": "msg_011ChXhoNWB9Lo6uVRgnQhRo",
               "rawStopReason": "end_turn",
-              "durationMs": 599,
+              "durationMs": 1259,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -642,7 +592,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1795762865309,
+                "timestamp": 1795977431866,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -749,30 +699,6 @@
                       "type": "json_schema",
                       "strict": "prefer"
                     }
-                  },
-                  {
-                    "name": "draw_diagram",
-                    "description": "Draw a Diagram beside the Thread in Mermaid, or redraw one. Call it only when the user asks for a diagram or accepts your offer of one, never on your own. Calling it with a Diagram's title again replaces that Diagram, so keep the title when the user asks for changes and pick a new one only for a new Diagram.",
-                    "parameters": {
-                      "type": "object",
-                      "properties": {
-                        "title": {
-                          "type": "string",
-                          "description": "A short name for the Diagram, shown above it. The same title redraws that Diagram."
-                        },
-                        "kind": {
-                          "type": "string",
-                          "enum": ["existing", "proposed", "uncertain"],
-                          "description": "What the Diagram shows: \"existing\" for how things work now, \"proposed\" for a design that doesn't exist yet, or \"uncertain\" when it rests on inferences you couldn't confirm."
-                        },
-                        "mermaid": {
-                          "type": "string",
-                          "description": "The diagram in Mermaid syntax, such as a flowchart or sequence diagram. Glass draws no links or images."
-                        }
-                      },
-                      "required": ["title", "kind", "mermaid"],
-                      "additionalProperties": false
-                    }
                   }
                 ]
               },
@@ -784,7 +710,7 @@
                     "text": "Remember the word lantern. Reply with exactly: Noted."
                   }
                 ],
-                "timestamp": 1795762865308
+                "timestamp": 1795977431865
               },
               {
                 "role": "assistant",
@@ -815,11 +741,11 @@
                   "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1795762865340,
+                "timestamp": 1795977431940,
                 "providerThinkingLevel": "medium",
-                "responseId": "msg_011ChT16iPx3nwUNRXJVy9bb",
+                "responseId": "msg_011ChXhoNWB9Lo6uVRgnQhRo",
                 "rawStopReason": "end_turn",
-                "durationMs": 599,
+                "durationMs": 1259,
                 "thinkingLevel": "medium"
               }
             ],
@@ -909,7 +835,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-27T07-01-05-097Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-11-627Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 3,
@@ -957,7 +883,7 @@
                   "text": "Which word did I ask you to remember? Reply with only that word, in lowercase."
                 }
               ],
-              "timestamp": 1795762865942
+              "timestamp": 1795977433203
             }
           }
         },
@@ -972,7 +898,7 @@
                   "text": "Which word did I ask you to remember? Reply with only that word, in lowercase."
                 }
               ],
-              "timestamp": 1795762865942
+              "timestamp": 1795977433203
             }
           }
         },
@@ -1000,7 +926,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795762865944,
+              "timestamp": 1795977433206,
               "providerThinkingLevel": "medium"
             }
           }
@@ -1114,11 +1040,11 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795762865944,
+              "timestamp": 1795977433206,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChT16kqnzRT3ZMwqGKoqY",
+              "responseId": "msg_011ChXhoTjTTTVnuBh7pdoKq",
               "rawStopReason": "end_turn",
-              "durationMs": 790,
+              "durationMs": 1166,
               "thinkingLevel": "medium"
             }
           }
@@ -1155,11 +1081,11 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795762865944,
+              "timestamp": 1795977433206,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChT16kqnzRT3ZMwqGKoqY",
+              "responseId": "msg_011ChXhoTjTTTVnuBh7pdoKq",
               "rawStopReason": "end_turn",
-              "durationMs": 790,
+              "durationMs": 1166,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -1177,7 +1103,7 @@
                     "text": "Which word did I ask you to remember? Reply with only that word, in lowercase."
                   }
                 ],
-                "timestamp": 1795762865942
+                "timestamp": 1795977433203
               },
               {
                 "role": "assistant",
@@ -1208,11 +1134,11 @@
                   "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1795762865944,
+                "timestamp": 1795977433206,
                 "providerThinkingLevel": "medium",
-                "responseId": "msg_011ChT16kqnzRT3ZMwqGKoqY",
+                "responseId": "msg_011ChXhoTjTTTVnuBh7pdoKq",
                 "rawStopReason": "end_turn",
-                "durationMs": 790,
+                "durationMs": 1166,
                 "thinkingLevel": "medium"
               }
             ],
@@ -1302,7 +1228,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-27T07-01-05-097Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-11-627Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

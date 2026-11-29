@@ -9,8 +9,6 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/draw-diagram.mjs",
-        "--extension",
         "<folder>.pi/subagent-status.js"
       ],
       "cwd": "<folder>",
@@ -24,7 +22,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "ab0daa6e-9135-4fdc-9626-1514a38044ab",
+            "id": "87e0f17b-782c-4fa4-9aa5-a15aa9cf80f1",
             "method": "setStatus",
             "statusKey": "mode",
             "statusText": "\u001b[33mPlan mode\u001b[39m"
@@ -59,7 +57,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-27T07-00-46-028Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-43-577Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -78,7 +76,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "bd3b3f68-6bd6-43f4-b8f5-753cca7b4f3c",
+            "id": "a94d08c3-ebbe-4ef2-83a4-f683f3c5e852",
             "method": "setStatus",
             "statusKey": "mode"
           }

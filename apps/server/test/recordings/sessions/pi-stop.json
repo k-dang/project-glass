@@ -9,8 +9,6 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/draw-diagram.mjs",
-        "--extension",
         "<folder>.pi/subagent-status.js"
       ],
       "cwd": "<folder>",
@@ -92,7 +90,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-27T07-00-32-216Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-53-660Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -136,7 +134,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795762832441,
+              "timestamp": 1795977473877,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -242,30 +240,6 @@
                   "constrainedSampling": {
                     "type": "json_schema",
                     "strict": "prefer"
-                  }
-                },
-                {
-                  "name": "draw_diagram",
-                  "description": "Draw a Diagram beside the Thread in Mermaid, or redraw one. Call it only when the user asks for a diagram or accepts your offer of one, never on your own. Calling it with a Diagram's title again replaces that Diagram, so keep the title when the user asks for changes and pick a new one only for a new Diagram.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "title": {
-                        "type": "string",
-                        "description": "A short name for the Diagram, shown above it. The same title redraws that Diagram."
-                      },
-                      "kind": {
-                        "type": "string",
-                        "enum": ["existing", "proposed", "uncertain"],
-                        "description": "What the Diagram shows: \"existing\" for how things work now, \"proposed\" for a design that doesn't exist yet, or \"uncertain\" when it rests on inferences you couldn't confirm."
-                      },
-                      "mermaid": {
-                        "type": "string",
-                        "description": "The diagram in Mermaid syntax, such as a flowchart or sequence diagram. Glass draws no links or images."
-                      }
-                    },
-                    "required": ["title", "kind", "mermaid"],
-                    "additionalProperties": false
                   }
                 }
               ]
@@ -279,7 +253,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795762832441,
+              "timestamp": 1795977473877,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -385,30 +359,6 @@
                   "constrainedSampling": {
                     "type": "json_schema",
                     "strict": "prefer"
-                  }
-                },
-                {
-                  "name": "draw_diagram",
-                  "description": "Draw a Diagram beside the Thread in Mermaid, or redraw one. Call it only when the user asks for a diagram or accepts your offer of one, never on your own. Calling it with a Diagram's title again replaces that Diagram, so keep the title when the user asks for changes and pick a new one only for a new Diagram.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
-                      "title": {
-                        "type": "string",
-                        "description": "A short name for the Diagram, shown above it. The same title redraws that Diagram."
-                      },
-                      "kind": {
-                        "type": "string",
-                        "enum": ["existing", "proposed", "uncertain"],
-                        "description": "What the Diagram shows: \"existing\" for how things work now, \"proposed\" for a design that doesn't exist yet, or \"uncertain\" when it rests on inferences you couldn't confirm."
-                      },
-                      "mermaid": {
-                        "type": "string",
-                        "description": "The diagram in Mermaid syntax, such as a flowchart or sequence diagram. Glass draws no links or images."
-                      }
-                    },
-                    "required": ["title", "kind", "mermaid"],
-                    "additionalProperties": false
                   }
                 }
               ]
@@ -426,7 +376,7 @@
                   "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
                 }
               ],
-              "timestamp": 1795762832440
+              "timestamp": 1795977473875
             }
           }
         },
@@ -441,7 +391,7 @@
                   "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
                 }
               ],
-              "timestamp": 1795762832440
+              "timestamp": 1795977473875
             }
           }
         },
@@ -469,7 +419,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795762832477,
+              "timestamp": 1795977473908,
               "providerThinkingLevel": "medium"
             }
           }
@@ -496,7 +446,7 @@
             "assistantMessageEvent": {
               "type": "toolcall_start",
               "contentIndex": 0,
-              "id": "toolu_011sXjXYho2fVbB9hEujjX8U",
+              "id": "toolu_01FM6YUAuuKjQpQnfFKwayZk",
               "toolName": "bash"
             }
           }
@@ -629,7 +579,7 @@
               "contentIndex": 0,
               "toolCall": {
                 "type": "toolCall",
-                "id": "toolu_011sXjXYho2fVbB9hEujjX8U",
+                "id": "toolu_01FM6YUAuuKjQpQnfFKwayZk",
                 "name": "bash",
                 "arguments": {
                   "command": "echo hi",
@@ -647,7 +597,7 @@
               "content": [
                 {
                   "type": "toolCall",
-                  "id": "toolu_011sXjXYho2fVbB9hEujjX8U",
+                  "id": "toolu_01FM6YUAuuKjQpQnfFKwayZk",
                   "name": "bash",
                   "arguments": {
                     "command": "echo hi",
@@ -676,11 +626,11 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1795762832477,
+              "timestamp": 1795977473908,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChT14HtFkkt9YWgtE9HS6",
+              "responseId": "msg_011ChXhrTsy1wTio6mbGSqXx",
               "rawStopReason": "tool_use",
-              "durationMs": 1742,
+              "durationMs": 1612,
               "thinkingLevel": "medium"
             }
           }
@@ -688,7 +638,7 @@
         {
           "in": {
             "type": "tool_execution_start",
-            "toolCallId": "toolu_011sXjXYho2fVbB9hEujjX8U",
+            "toolCallId": "toolu_01FM6YUAuuKjQpQnfFKwayZk",
             "toolName": "bash",
             "args": {
               "command": "echo hi",
@@ -699,7 +649,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "159753ad-8b9e-4040-a490-fd962177bea3",
+            "id": "db6c5b0c-4251-42d0-b462-993da7b1bf30",
             "method": "confirm",
             "title": "Run it?",
             "message": "bash"
@@ -759,7 +709,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "159753ad-8b9e-4040-a490-fd962177bea3",
+            "id": "db6c5b0c-4251-42d0-b462-993da7b1bf30",
             "cancelled": true
           }
         },
@@ -772,7 +722,7 @@
         {
           "in": {
             "type": "tool_execution_end",
-            "toolCallId": "toolu_011sXjXYho2fVbB9hEujjX8U",
+            "toolCallId": "toolu_01FM6YUAuuKjQpQnfFKwayZk",
             "toolName": "bash",
             "result": {
               "content": [
@@ -791,7 +741,7 @@
             "type": "message_start",
             "message": {
               "role": "toolResult",
-              "toolCallId": "toolu_011sXjXYho2fVbB9hEujjX8U",
+              "toolCallId": "toolu_01FM6YUAuuKjQpQnfFKwayZk",
               "toolName": "bash",
               "content": [
                 {
@@ -801,7 +751,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1795762834224
+              "timestamp": 1795977475525
             }
           }
         },
@@ -810,7 +760,7 @@
             "type": "message_end",
             "message": {
               "role": "toolResult",
-              "toolCallId": "toolu_011sXjXYho2fVbB9hEujjX8U",
+              "toolCallId": "toolu_01FM6YUAuuKjQpQnfFKwayZk",
               "toolName": "bash",
               "content": [
                 {
@@ -820,7 +770,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1795762834224
+              "timestamp": 1795977475525
             }
           }
         },
@@ -832,7 +782,7 @@
               "content": [
                 {
                   "type": "toolCall",
-                  "id": "toolu_011sXjXYho2fVbB9hEujjX8U",
+                  "id": "toolu_01FM6YUAuuKjQpQnfFKwayZk",
                   "name": "bash",
                   "arguments": {
                     "command": "echo hi",
@@ -861,17 +811,17 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1795762832477,
+              "timestamp": 1795977473908,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChT14HtFkkt9YWgtE9HS6",
+              "responseId": "msg_011ChXhrTsy1wTio6mbGSqXx",
               "rawStopReason": "tool_use",
-              "durationMs": 1742,
+              "durationMs": 1612,
               "thinkingLevel": "medium"
             },
             "toolResults": [
               {
                 "role": "toolResult",
-                "toolCallId": "toolu_011sXjXYho2fVbB9hEujjX8U",
+                "toolCallId": "toolu_01FM6YUAuuKjQpQnfFKwayZk",
                 "toolName": "bash",
                 "content": [
                   {
@@ -881,7 +831,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1795762834224
+                "timestamp": 1795977475525
               }
             ]
           }
@@ -915,7 +865,7 @@
                 }
               },
               "stopReason": "aborted",
-              "timestamp": 1795762834227,
+              "timestamp": 1795977475528,
               "providerThinkingLevel": "medium",
               "errorMessage": "Request aborted",
               "durationMs": 3,
@@ -947,7 +897,7 @@
                 }
               },
               "stopReason": "aborted",
-              "timestamp": 1795762834227,
+              "timestamp": 1795977475528,
               "providerThinkingLevel": "medium",
               "errorMessage": "Request aborted",
               "durationMs": 3,
@@ -979,7 +929,7 @@
                 }
               },
               "stopReason": "aborted",
-              "timestamp": 1795762834227,
+              "timestamp": 1795977475528,
               "providerThinkingLevel": "medium",
               "errorMessage": "Request aborted",
               "durationMs": 3,
@@ -996,7 +946,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1795762832441,
+                "timestamp": 1795977473877,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -1103,30 +1053,6 @@
                       "type": "json_schema",
                       "strict": "prefer"
                     }
-                  },
-                  {
-                    "name": "draw_diagram",
-                    "description": "Draw a Diagram beside the Thread in Mermaid, or redraw one. Call it only when the user asks for a diagram or accepts your offer of one, never on your own. Calling it with a Diagram's title again replaces that Diagram, so keep the title when the user asks for changes and pick a new one only for a new Diagram.",
-                    "parameters": {
-                      "type": "object",
-                      "properties": {
-                        "title": {
-                          "type": "string",
-                          "description": "A short name for the Diagram, shown above it. The same title redraws that Diagram."
-                        },
-                        "kind": {
-                          "type": "string",
-                          "enum": ["existing", "proposed", "uncertain"],
-                          "description": "What the Diagram shows: \"existing\" for how things work now, \"proposed\" for a design that doesn't exist yet, or \"uncertain\" when it rests on inferences you couldn't confirm."
-                        },
-                        "mermaid": {
-                          "type": "string",
-                          "description": "The diagram in Mermaid syntax, such as a flowchart or sequence diagram. Glass draws no links or images."
-                        }
-                      },
-                      "required": ["title", "kind", "mermaid"],
-                      "additionalProperties": false
-                    }
                   }
                 ]
               },
@@ -1138,14 +1064,14 @@
                     "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
                   }
                 ],
-                "timestamp": 1795762832440
+                "timestamp": 1795977473875
               },
               {
                 "role": "assistant",
                 "content": [
                   {
                     "type": "toolCall",
-                    "id": "toolu_011sXjXYho2fVbB9hEujjX8U",
+                    "id": "toolu_01FM6YUAuuKjQpQnfFKwayZk",
                     "name": "bash",
                     "arguments": {
                       "command": "echo hi",
@@ -1174,16 +1100,16 @@
                   "reasoning": 0
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795762832477,
+                "timestamp": 1795977473908,
                 "providerThinkingLevel": "medium",
-                "responseId": "msg_011ChT14HtFkkt9YWgtE9HS6",
+                "responseId": "msg_011ChXhrTsy1wTio6mbGSqXx",
                 "rawStopReason": "tool_use",
-                "durationMs": 1742,
+                "durationMs": 1612,
                 "thinkingLevel": "medium"
               },
               {
                 "role": "toolResult",
-                "toolCallId": "toolu_011sXjXYho2fVbB9hEujjX8U",
+                "toolCallId": "toolu_01FM6YUAuuKjQpQnfFKwayZk",
                 "toolName": "bash",
                 "content": [
                   {
@@ -1193,7 +1119,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1795762834224
+                "timestamp": 1795977475525
               },
               {
                 "role": "assistant",
@@ -1216,7 +1142,7 @@
                   }
                 },
                 "stopReason": "aborted",
-                "timestamp": 1795762834227,
+                "timestamp": 1795977475528,
                 "providerThinkingLevel": "medium",
                 "errorMessage": "Request aborted",
                 "durationMs": 3,
@@ -1317,7 +1243,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-27T07-00-32-216Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-53-660Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

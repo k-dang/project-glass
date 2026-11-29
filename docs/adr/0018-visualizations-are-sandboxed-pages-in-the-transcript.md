@@ -22,8 +22,8 @@ hands link clicks to Glass.
 
 ## Considered options
 
-- **A host tool like `draw_diagram`, with the HTML in the tool call**: nothing to store, but a page
-  from a file would change or vanish with the file, and local images would have no place to live.
+- **A host tool with the HTML in the tool call**: nothing to store, but a page from a file would
+  change or vanish with the file, and local images would have no place to live.
 - **The Browser pane**: it already shows a Thread's HTML files, but beside the Thread rather than in
   the reply, one page at a time, and the page there is live rather than as shown.
 - **A `srcdoc` or `blob:` frame**: no scheme to serve it, but such a frame inherits the window's
