@@ -27,6 +27,7 @@ import { Changes } from "./Changes"
 import { CheckIns } from "./CheckIns"
 import { Git } from "./git"
 import { GitHubAuth } from "./github/GitHubAuth"
+import { ClockSource } from "./ClockSource"
 import { GitHubSource } from "./GitHubSource"
 import { GlassSource } from "./GlassSource"
 import { GitHubClient } from "./github/GitHubClient"
@@ -64,6 +65,7 @@ import { AgentRunners } from "./agentRunners"
 import { BranchNames } from "./BranchNames"
 import { Tours } from "./Tours"
 import { Transcripts } from "./Transcripts"
+import { ScheduleList } from "./ScheduleList"
 import { Subscriptions } from "./Subscriptions"
 import { Updates } from "./Updates"
 
@@ -133,7 +135,14 @@ const services = (
   mcpTools: McpToolsLayer,
   agentCommands: AgentCommandsLayer,
 ) =>
-  Layer.mergeAll(GlassRpcHandlers, mcpTools, GlassSource, CompleteToDosOnMerge, Updates)
+  Layer.mergeAll(
+    GlassRpcHandlers,
+    mcpTools,
+    GlassSource,
+    ClockSource,
+    CompleteToDosOnMerge,
+    Updates,
+  )
     .pipe(
       Layer.provide(
         Inbox.layer.pipe(
@@ -142,7 +151,11 @@ const services = (
         ),
       ),
       Layer.provide(SettledThreads.layer.pipe(Layer.provideMerge(ThreadPullRequests.layer))),
-      Layer.provideMerge(StartedWork.layer.pipe(Layer.provideMerge(Subscriptions.layer))),
+      Layer.provideMerge(
+        Layer.merge(StartedWork.layer, ScheduleList.layer).pipe(
+          Layer.provideMerge(Subscriptions.layer),
+        ),
+      ),
       Layer.provide(PullRequestLists.layer),
       Layer.provide(PullRequestMirror.layer),
       Layer.provide(ToDos.layer),

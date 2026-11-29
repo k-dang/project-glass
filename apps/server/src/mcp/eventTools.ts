@@ -7,7 +7,7 @@ import { GlassToolFailure, readOnly } from "./glassTools"
 const MAX_EVENTS = 100
 
 const ListRecentEvents = Tool.make("list_recent_events", {
-  description: `Lists recent Events, newest first: what happened to the subjects of Subscriptions that the user didn't do in Glass, such as a PR's checks failing or passing, review feedback waiting, changes requested, a merge conflict appearing or clearing, and the PR merging or closing. Glass keeps Events for ${Duration.toDays(KEPT_FOR)} days.`,
+  description: `Lists recent Events, newest first: what happened to the subjects of Subscriptions that the user didn't do in Glass, such as a PR's checks failing or passing, review feedback waiting, changes requested, a merge conflict appearing or clearing, the PR merging or closing, and a Schedule coming due. Glass keeps Events for ${Duration.toDays(KEPT_FOR)} days.`,
   parameters: Schema.Struct({
     limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_EVENTS })).annotate({
       description: `How many Events to list, at most ${MAX_EVENTS}.`,

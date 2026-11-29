@@ -51,7 +51,7 @@ const greeter = (number: number) =>
   new PullRequestRef({ owner: "glass-demo", repo: "greeter", number })
 
 const subscriptionsLeft = (f: Fixture, threadId: string, count: number) =>
-  f.client.WatchSubscriptions({ threadId }).pipe(
+  f.client.WatchSubscriptions({ subscriber: threadId }).pipe(
     Stream.filter((subscriptions) => subscriptions.length === count),
     Stream.runHead,
     Effect.map(Option.getOrThrow),

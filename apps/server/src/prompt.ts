@@ -2,6 +2,7 @@ import {
   type CapturedContext,
   type FeedbackNote,
   isLineNote,
+  isRepeating,
   isPageNote,
   referenceText,
   type LineNote,
@@ -15,7 +16,8 @@ import {
   type Update,
   type UpdatedSubscription,
 } from "@glass/contracts"
-import { DateTime, Match, Predicate } from "effect"
+import { DateTime, Match } from "effect"
+import { localTime } from "./localTime"
 
 const blockTags = [
   "glass_to_dos",
@@ -98,20 +100,43 @@ const eventLines = (event: Event): ReadonlyArray<string> =>
     ],
     AgentReviewFinished: () => ["The Agent review is written."],
     AgentReviewFailed: ({ reason }) => [`The Agent review failed: ${withoutBlockTags(reason)}`],
+    ScheduleDue: ({ dueAt, late }) => [
+      late
+        ? `The Schedule came due at ${localTime(dueAt)}, but Glass noticed it late, as Glass was closed or the device slept. Judge whether what the user asked for still makes sense now.`
+        : `The Schedule came due at ${localTime(dueAt)}.`,
+    ],
   })
 
-const subjectText = (subject: SubscriptionSubject) =>
+const STARTED_WORK_NOTE = "The user's message that asked for this work:"
+
+const subjectWords = (subject: SubscriptionSubject, subscriptionId: string) =>
   Match.valueTags(subject, {
-    PullRequest: ({ pullRequest }) => `PR ${referenceText(pullRequest)}`,
-    Thread: ({ threadId }) => `the Thread you started, id ${threadId}`,
-    AgentReview: ({ pullRequest }) =>
-      `the Agent review you started on ${referenceText(pullRequest)}`,
+    PullRequest: ({ pullRequest }) => ({
+      label: `PR ${referenceText(pullRequest)}`,
+      noteIntro: "The note you left with this Subscription:",
+      trailer: [],
+    }),
+    Thread: ({ threadId }) => ({
+      label: `the Thread you started, id ${threadId}`,
+      noteIntro: STARTED_WORK_NOTE,
+      trailer: [],
+    }),
+    AgentReview: ({ pullRequest }) => ({
+      label: `the Agent review you started on ${referenceText(pullRequest)}`,
+      noteIntro: STARTED_WORK_NOTE,
+      trailer: [],
+    }),
+    Schedule: ({ when }) => ({
+      label: "the Schedule you added",
+      noteIntro:
+        "What the user asked you to do at this time, in your words when they set the Schedule. Do it now, as you would have for their message:",
+      trailer: isRepeating(when)
+        ? [
+            `This Schedule repeats until you or the user end it. Once the work it is for is done, end it with end_subscription, giving subscriptionId ${subscriptionId}.`,
+          ]
+        : [],
+    }),
   })
-
-const noteIntro = (subject: SubscriptionSubject) =>
-  Predicate.isTagged(subject, "PullRequest")
-    ? "The note you left with this Subscription:"
-    : "The user's message that asked for this work:"
 
 const eventEntry = ({ event, occurredAt }: LoggedEvent) =>
   [
@@ -120,19 +145,20 @@ const eventEntry = ({ event, occurredAt }: LoggedEvent) =>
     closing("event"),
   ].join("\n")
 
-const subscriptionEntry = ({ subject, note, events }: UpdatedSubscription) =>
-  [
-    opening("subscription", `subject="${attribute(subjectText(subject))}"`),
+const subscriptionEntry = ({ subscriptionId, subject, note, events }: UpdatedSubscription) => {
+  const { label, noteIntro, trailer } = subjectWords(subject, subscriptionId)
+
+  return [
+    opening("subscription", `subject="${attribute(label)}"`),
     ...events.map(eventEntry),
-    ...(note === "" ? [] : [noteIntro(subject), withoutBlockTags(note)]),
+    ...(note === "" ? [] : [noteIntro, withoutBlockTags(note)]),
+    ...trailer,
     closing("subscription"),
   ].join("\n")
+}
 
 const updateBlock = ({ subscriptions }: Update) =>
-  block("glass_update", [
-    "Glass has an Update: Events happened that you have a Subscription to. The user sent no message. Events are listed oldest first, and a later one can undo an earlier one, such as checks passing after they failed. If nothing needs doing now, say so in one line.",
-    ...subscriptions.map(subscriptionEntry),
-  ])
+  block("glass_update", subscriptions.map(subscriptionEntry))
 
 const viewingBlock = (context: CapturedContext) =>
   block("glass_context", [`The user sent this while viewing ${viewing(context)}.`])

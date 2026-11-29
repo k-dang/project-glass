@@ -9,7 +9,7 @@ import {
   StartFreshRefused,
   type Turn,
 } from "@glass/contracts"
-import { Cause, Data, DateTime, Option, Predicate } from "effect"
+import { Cause, Data, Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ArrowLeft, History, SquarePen, X } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
@@ -37,6 +37,7 @@ import {
 } from "./globalChat"
 import { ModelPicker } from "./ModelPicker"
 import { ProblemAlert } from "./ProblemAlert"
+import { shortDate } from "./shortDate"
 import { describeError, settledProblem, streamProblem } from "./problems"
 import { useWindowFocused } from "./useWindowFocused"
 
@@ -265,14 +266,6 @@ function GlobalChat(props: { onShowEnded: () => void }) {
     </>
   )
 }
-
-const shortDate = (at: DateTime.Utc) =>
-  DateTime.toDate(at).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  })
 
 const spanOf = ({ startedAt, endedAt }: EndedGlobalChatSession) =>
   `${shortDate(startedAt)} – ${shortDate(endedAt)}`

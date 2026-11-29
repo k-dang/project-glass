@@ -5,7 +5,7 @@ export class EventLogError extends Schema.TaggedError<EventLogError>()("EventLog
   message: Schema.String,
 }) {}
 
-export const EventSource = Schema.Literals(["github", "glass"])
+export const EventSource = Schema.Literals(["github", "glass", "clock"])
 
 export type EventSource = typeof EventSource.Type
 
@@ -100,6 +100,11 @@ export const AgentReviewFailedEvent = Schema.TaggedStruct("AgentReviewFailed", {
   reason: Schema.String,
 })
 
+export const ScheduleDueEvent = Schema.TaggedStruct("ScheduleDue", {
+  dueAt: Schema.DateTimeUtcFromString,
+  late: Schema.Boolean,
+})
+
 export const Event = Schema.Union([
   ChecksFailedEvent,
   ChecksPassedEvent,
@@ -114,6 +119,7 @@ export const Event = Schema.Union([
   ThreadWaitingEvent,
   AgentReviewFinishedEvent,
   AgentReviewFailedEvent,
+  ScheduleDueEvent,
 ])
 
 export type Event = typeof Event.Type
@@ -144,10 +150,13 @@ export const agentReviewEventKinds = [
   "AgentReviewFailed",
 ] as const satisfies ReadonlyArray<EventKind>
 
+export const scheduleEventKinds = ["ScheduleDue"] as const satisfies ReadonlyArray<EventKind>
+
 export const EventKind = Schema.Literals([
   ...PullRequestEventKind.literals,
   ...threadEventKinds,
   ...agentReviewEventKinds,
+  ...scheduleEventKinds,
 ] satisfies ReadonlyArray<EventKind>)
 
 export const eventKindWords: Record<EventKind, string> = {
@@ -164,6 +173,7 @@ export const eventKindWords: Record<EventKind, string> = {
   ThreadWaiting: "waiting on the user",
   AgentReviewFinished: "written",
   AgentReviewFailed: "failed",
+  ScheduleDue: "due",
 }
 
 export const finalEventKinds: ReadonlySet<EventKind> = new Set([

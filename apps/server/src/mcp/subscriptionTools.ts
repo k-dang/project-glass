@@ -2,11 +2,19 @@ import {
   defaultSubscriptionKinds,
   Event,
   eventKindWords,
+  CronSchedule,
+  EverySchedule,
+  OnceSchedule,
   PullRequestEventKind,
   PullRequestSubject,
+  scheduleEventKinds,
+  ScheduleSubject,
   Subscription,
 } from "@glass/contracts"
-import { Context, Effect, Match, Schema } from "effect"
+import { Context, Cron, DateTime, Duration, Effect, Match, Option, Result, Schema } from "effect"
+import { randomUUID } from "node:crypto"
+import { localTime } from "../localTime"
+import { cronComesTooSoon, parseCron, SHORTEST_GAP, SKIPPED_AFTER } from "../scheduleTimes"
 import { Tool, Toolkit } from "effect/ai"
 import { GitHubSource } from "../GitHubSource"
 import { Subscriptions } from "../Subscriptions"
@@ -17,12 +25,16 @@ import { forThreadsAndTheGlobalChat } from "./toolAudience"
 
 const MAX_NOTE_CHARS = 2_000
 
+const SHORTEST_GAP_WORDS = `${Duration.toMinutes(SHORTEST_GAP)} minutes`
+
+const SKIPPED_AFTER_WORDS = `${Duration.toMinutes(SKIPPED_AFTER)} minutes`
+
 const kindList = PullRequestEventKind.literals
   .map((kind) => `${kind}: ${eventKindWords[kind]}`)
   .join(", ")
 
 const Subscribe = Tool.make("subscribe", {
-  description: `Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself. Use it when the user asks you to look after a PR, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with every new Event since the last one, if at least one is of a kind you asked for. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.`,
+  description: `Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after a PR, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with every new Event since the last one, if at least one is of a kind you asked for. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.`,
   parameters: Schema.Struct({
     subject: PullRequestSubject.annotate({
       description:
@@ -47,16 +59,72 @@ const Subscribe = Tool.make("subscribe", {
   failure: GlassToolFailure,
 }).annotateMerge(acting.pipe(Context.merge(forThreadsAndTheGlobalChat)))
 
+const LocalDateTime = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/),
+)
+
+const ScheduleTimeInput = Schema.Union([
+  Schema.Struct({
+    at: LocalDateTime.annotate({
+      description:
+        "When it comes due, as a local date and time without an offset, such as 2026-11-29T09:00, read in the device's time zone.",
+    }),
+  }),
+  Schema.Struct({
+    in: Schema.DurationFromString.annotate({
+      description: 'How long from now it comes due, such as "20 minutes" or "2 hours".',
+    }),
+  }),
+  Schema.Struct({
+    every: Schema.DurationFromString.annotate({
+      description: `How often it comes due, at least every ${SHORTEST_GAP_WORDS}, such as "30 minutes" or "1 day". It first comes due that long from now.`,
+    }),
+  }),
+  Schema.Struct({
+    cron: Schema.String.annotate({
+      description: `A cron line of five fields (minute, hour, day of month, month, day of week) read in the device's time zone, such as "0 9 * * 1-5" for weekdays at nine. It may not come due less than ${SHORTEST_GAP_WORDS} after its previous time.`,
+    }),
+  }),
+]).annotate({
+  description:
+    'When it comes due: an object with exactly one of at, in, every, or cron, such as {"in": "20 minutes"}.',
+})
+
+const AgentSubscription = Schema.Struct({
+  ...Subscription.fields,
+  nextDue: Schema.optionalKey(Schema.String).annotate({
+    description: "When a Schedule next comes due, in local time with the offset.",
+  }),
+})
+
+const forAgent = ({ nextDue, ...subscription }: Subscription) =>
+  nextDue === undefined ? subscription : { ...subscription, nextDue: localTime(nextDue) }
+
+const Schedule = Tool.make("schedule", {
+  description: `Adds a Schedule: a Subscription to a set time, so Glass sends you an Update then, giving back your note as what the user asked for, and you do it as you would have for their message. Use it when the user asks you to do something later or as a routine, such as "in 20 minutes, check this again", "look at this PR tomorrow at nine", or "every weekday at nine, go through my open PRs". Say when with exactly one of at, in, every, or cron. A Schedule set with at or in ends after its Update. One set with every or cron repeats until you or the user end it: it doesn't come due again while its Update waits for you, an every Schedule counts on from when its last Update started, and each Update names it so you can end it with end_subscription once the work is done. To wait on a PR's checks, review feedback, merging, or closing, subscribe to the PR instead: Glass tells you when that happens, so there's no need to keep looking. Glass keeps time only while it runs, so a time that passes while Glass is closed or the device sleeps comes due once Glass notices, marked late, except that a repeating Schedule's time Glass notices more than ${SKIPPED_AFTER_WORDS} late is skipped. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.`,
+  parameters: Schema.Struct({
+    note: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_NOTE_CHARS)).annotate({
+      description:
+        "In your own words, what the user asked you to do then. Glass gives it back to you as their request when the Schedule comes due.",
+    }),
+    when: ScheduleTimeInput,
+  }),
+  success: Schema.Struct({ subscription: AgentSubscription }),
+  failure: GlassToolFailure,
+})
+  .annotate(Tool.Strict, true)
+  .annotateMerge(acting.pipe(Context.merge(forThreadsAndTheGlobalChat)))
+
 const ListSubscriptions = Tool.make("list_subscriptions", {
   description:
-    "Lists your Subscriptions: what each is about, which kinds of Event start an Update, and the note you left.",
-  success: Schema.Struct({ subscriptions: Schema.Array(Subscription) }),
+    "Lists your Subscriptions, Schedules among them: what each is about, which kinds of Event start an Update, and the note you left. A Schedule's subject says when or how often it comes due, and nextDue when it next does.",
+  success: Schema.Struct({ subscriptions: Schema.Array(AgentSubscription) }),
   failure: GlassToolFailure,
 }).annotateMerge(readOnly.pipe(Context.merge(forThreadsAndTheGlobalChat)))
 
 const EndSubscription = Tool.make("end_subscription", {
   description:
-    "Ends one of your Subscriptions, so Glass stops telling you about that subject. Use it when the user asks you to stop looking after it.",
+    "Ends one of your Subscriptions, so Glass stops telling you about that subject, or ends a Schedule before it comes due. Use it when the user asks you to stop looking after it, or to cancel a Schedule.",
   parameters: Schema.Struct({
     subscriptionId: Schema.String.annotate({
       description: "The Subscription's id, from list_subscriptions.",
@@ -66,7 +134,73 @@ const EndSubscription = Tool.make("end_subscription", {
   failure: GlassToolFailure,
 }).annotateMerge(acting.pipe(Context.merge(forThreadsAndTheGlobalChat)))
 
-export const SubscriptionTools = Toolkit.make(Subscribe, ListSubscriptions, EndSubscription)
+export const SubscriptionTools = Toolkit.make(
+  Subscribe,
+  Schedule,
+  ListSubscriptions,
+  EndSubscription,
+)
+
+const refuse = (message: string) => Effect.fail(new GlassToolFailure({ message }))
+
+const onceAt = Effect.fnUntraced(function* (at: string, now: DateTime.Utc) {
+  const zoned = DateTime.makeZoned(at, {
+    timeZone: DateTime.zoneMakeLocal(),
+    adjustForTimeZone: true,
+  })
+
+  if (Option.isNone(zoned)) return yield* refuse(`${at} isn't a date and time.`)
+
+  const due = DateTime.toUtc(zoned.value)
+
+  return DateTime.isGreaterThan(due, now)
+    ? OnceSchedule.make({ at: due })
+    : yield* refuse(
+        `${localTime(due)} has passed; it is ${localTime(now)} now. Check the date the user meant.`,
+      )
+})
+
+const cronLine = Effect.fnUntraced(function* (line: string) {
+  if (line.trim().split(/\s+/).length !== 5)
+    return yield* refuse(`${line} isn't a cron line of five fields.`)
+
+  const parsed = parseCron(line)
+
+  if (Result.isFailure(parsed))
+    return yield* refuse(`${line} isn't a cron line: ${parsed.failure.message}`)
+
+  if (cronComesTooSoon(parsed.success))
+    return yield* refuse(
+      `${line} could come due less than ${SHORTEST_GAP_WORDS} after its previous time; a Schedule may come due at most every ${SHORTEST_GAP_WORDS}.`,
+    )
+
+  return Result.isFailure(Result.try(() => Cron.next(parsed.success)))
+    ? yield* refuse(`${line} never comes due.`)
+    : CronSchedule.make({ line: line.trim() })
+})
+
+const scheduleWhen = Effect.fnUntraced(function* (when: typeof ScheduleTimeInput.Type) {
+  const now = yield* DateTime.now
+
+  const length = "in" in when ? when.in : "every" in when ? when.every : Duration.zero
+
+  if (Option.isNone(DateTime.make(DateTime.toEpochMillis(now) + Duration.toMillis(length))))
+    return yield* refuse("That length of time is too long for a Schedule.")
+
+  if ("in" in when)
+    return Duration.isGreaterThan(when.in, Duration.zero)
+      ? OnceSchedule.make({ at: DateTime.addDuration(now, when.in) })
+      : yield* refuse("in must be longer than zero.")
+
+  if ("every" in when)
+    return Duration.isGreaterThanOrEqualTo(when.every, SHORTEST_GAP)
+      ? EverySchedule.make({ interval: when.every })
+      : yield* refuse(`every must be at least ${SHORTEST_GAP_WORDS}.`)
+
+  if ("cron" in when) return yield* cronLine(when.cron)
+
+  return yield* onceAt(when.at, now)
+})
 
 export const SubscriptionToolHandlers = SubscriptionTools.toLayer(
   Effect.gen(function* () {
@@ -100,6 +234,21 @@ export const SubscriptionToolHandlers = SubscriptionTools.toLayer(
     )
 
     return SubscriptionTools.of({
+      schedule: ({ note, when: given }) =>
+        Effect.gen(function* () {
+          const { subscriber, askedIn } = yield* calling
+          const when = yield* scheduleWhen(given)
+
+          const subscription = yield* subscriptions
+            .subscribe(subscriber, askedIn, {
+              subject: Effect.succeed(ScheduleSubject.make({ id: randomUUID(), when })),
+              kinds: scheduleEventKinds,
+              note,
+            })
+            .pipe(Effect.mapError(explained))
+
+          return { subscription: forAgent(subscription) }
+        }),
       subscribe: ({ subject, kinds, note }) =>
         calling.pipe(
           Effect.flatMap(({ subscriber, askedIn }) =>
@@ -122,7 +271,7 @@ export const SubscriptionToolHandlers = SubscriptionTools.toLayer(
           Effect.flatMap(({ subscriber }) =>
             subscriptions.list(subscriber).pipe(Effect.mapError(explained)),
           ),
-          Effect.map((listed) => ({ subscriptions: listed })),
+          Effect.map((listed) => ({ subscriptions: listed.map(forAgent) })),
         ),
       end_subscription: ({ subscriptionId }) =>
         Effect.gen(function* () {

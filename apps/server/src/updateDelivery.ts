@@ -1,4 +1,10 @@
-import { finalEventKinds, type LoggedEvent } from "@glass/contracts"
+import {
+  finalEventKinds,
+  isRepeating,
+  isSchedule,
+  type LoggedEvent,
+  type SubscriptionSubject,
+} from "@glass/contracts"
 import type { SubjectEvent } from "./EventLog"
 import type { Delivered, SubscriptionState } from "./Subscriptions"
 
@@ -10,6 +16,16 @@ export interface Pending {
   readonly wakes: boolean
   readonly updatesInARow: number
 }
+
+export const cursorsOf = (states: ReadonlyArray<SubscriptionState>) =>
+  states.map(({ source, subjectKey, deliveredThrough }) => ({
+    source,
+    subject: subjectKey,
+    after: deliveredThrough,
+  }))
+
+const endsWhenDue = (subject: SubscriptionSubject) =>
+  isSchedule(subject) && !isRepeating(subject.when)
 
 export const pendingFor = (
   state: SubscriptionState,
@@ -32,7 +48,8 @@ export const pendingFor = (
   }
 }
 
-export const gaveUp = ({ updatesInARow }: Pending) => updatesInARow >= GIVES_UP_AFTER
+export const gaveUp = ({ state, updatesInARow }: Pending) =>
+  !isSchedule(state.subject) && updatesInARow >= GIVES_UP_AFTER
 
 export const tells = (pending: Pending) => pending.wakes && !gaveUp(pending)
 
@@ -49,6 +66,6 @@ export const delivered = (pending: Pending, lastMessageTurn: string | null): Del
     deliveredThrough: last.id,
     updatesInARow: told ? pending.updatesInARow + 1 : state.updatesInARow,
     afterMessage: told ? lastMessageTurn : state.afterMessage,
-    ends: events.some(({ event }) => finalEventKinds.has(event._tag)),
+    ends: endsWhenDue(state.subject) || events.some(({ event }) => finalEventKinds.has(event._tag)),
   }
 }

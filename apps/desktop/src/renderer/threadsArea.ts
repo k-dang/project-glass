@@ -548,14 +548,14 @@ export const groupThreads = (threads: ReadonlyArray<Thread>) =>
     return [{ machine, threads: [...byRepository.values()].flat() }]
   })
 
-export const subscriptionsAtom = Atom.family((threadId: string) =>
+export const subscriptionsAtom = Atom.family((subscriber: string) =>
   backendRuntime.atom(
-    Stream.unwrap(Backend.useSync((backend) => backend.WatchSubscriptions({ threadId }))),
+    Stream.unwrap(Backend.useSync((backend) => backend.WatchSubscriptions({ subscriber }))),
   ),
 )
 
-export const endSubscriptionAtom = Atom.family((threadId: string) =>
+export const endSubscriptionAtom = Atom.family((subscriber: string) =>
   backendRuntime.fn((subscriptionId: string) =>
-    Backend.use((backend) => backend.EndSubscription({ threadId, subscriptionId })),
+    Backend.use((backend) => backend.EndSubscription({ subscriber, subscriptionId })),
   ),
 )
