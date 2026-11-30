@@ -3,7 +3,7 @@ import {
   type AgentReview,
   emptyTranscript,
   type SuggestedDraft,
-  splitLead,
+  splitOpening,
   acceptedSuggestedDraftOf,
   type ToolCallPart,
 } from "@glass/contracts"
@@ -47,11 +47,11 @@ export function AgentReviewMarkdown(props: { markdown: string; className?: strin
 }
 
 function ReviewBody(props: { review: AgentReview; links: HotspotLinks; outdated: boolean }) {
-  const { lead, rest } = splitLead(props.review.markdown)
+  const { opening, rest } = splitOpening(props.review.markdown)
 
   return (
     <>
-      <AgentReviewMarkdown markdown={lead} />
+      <AgentReviewMarkdown markdown={opening} />
       <HotspotPoints
         hotspots={rankHotspots(props.review.hotspots)}
         links={props.links}

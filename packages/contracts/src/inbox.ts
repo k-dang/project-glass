@@ -32,7 +32,7 @@ type ThreadReason = typeof ThreadReason.Type
 
 export const AgentReviewFinished = Schema.TaggedStruct("AgentReviewFinished", {
   writtenAt: Schema.DateTimeUtcFromString,
-  lead: Schema.String,
+  opening: Schema.String,
 })
 
 export const ChangesRequested = Schema.TaggedStruct("ChangesRequested", {})

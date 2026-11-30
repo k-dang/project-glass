@@ -392,7 +392,7 @@ function PullRequestDetail(
       {review === undefined ? null : (
         <section aria-label="Agent review" className="rounded-lg border bg-card px-4 py-3">
           <AgentReviewMarkdown
-            markdown={review.lead}
+            markdown={review.opening}
             className="line-clamp-3 text-muted-foreground [&_strong]:text-foreground"
           />
         </section>

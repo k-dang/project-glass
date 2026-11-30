@@ -1,4 +1,4 @@
-import { splitLead } from "@glass/contracts"
+import { splitOpening } from "@glass/contracts"
 import { Clock, LoaderCircle, ScanSearch } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -99,7 +99,7 @@ export function AgentReviewCard(props: {
         <AgentReviewStatus controls={controls} />
         {review !== null && (
           <>
-            <AgentReviewMarkdown markdown={splitLead(review.markdown).lead} />
+            <AgentReviewMarkdown markdown={splitOpening(review.markdown).opening} />
             <HotspotSummary
               hotspots={rankHotspots(review.hotspots)}
               onSelect={props.onReadHotspot}
