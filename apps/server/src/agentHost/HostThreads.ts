@@ -305,7 +305,7 @@ export class HostThreads extends Context.Service<
               thread.applied = settings
             }
 
-            return yield* thread.session.startTurn(turnId, message)
+            return yield* thread.session.startTurn(turnId, message).pipe(Effect.uninterruptible)
           }),
           steer: (threadId, message) =>
             find(threadId).pipe(Effect.flatMap(({ session }) => session.steer(message))),

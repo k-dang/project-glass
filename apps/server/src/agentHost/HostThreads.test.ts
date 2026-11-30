@@ -416,7 +416,11 @@ const budgeted = (faked: HarnessSession) =>
 
     const startSession = ({ report, turnChanged }: SessionStart) =>
       Deferred.succeed(reporting, reportingTurns(report, turnChanged)).pipe(
-        Effect.as({ ...faked, startTurn: (turnId: string) => turnChanged(turnId) }),
+        Effect.as({
+          ...faked,
+          startTurn: (turnId: string, sent: DeliveredTurn) =>
+            turnChanged(turnId).pipe(Effect.andThen(faked.startTurn(turnId, sent))),
+        }),
       )
 
     const adapter: PiHarnessAdapter = {
@@ -641,5 +645,46 @@ it.live("keeps the harness's own Turn running when it refuses Glass's Turn", () 
       yield* SubscriptionRef.get(threads.runningTurns),
       new Map([["a", Option.getOrThrow(own)]]),
     )
+  }).pipe(Effect.scoped),
+)
+
+it.effect("finishes starting a Turn that Glass stops waiting for", () =>
+  Effect.gen(function* () {
+    const entered = yield* Deferred.make<void>()
+    const delivering = yield* Deferred.make<void>()
+    let delivered = false
+
+    const { threads } = yield* budgeted({
+      ...session(yield* Deferred.make<void>()),
+      startTurn: () =>
+        Deferred.succeed(entered, undefined).pipe(
+          Effect.andThen(Deferred.await(delivering)),
+          Effect.andThen(
+            Effect.sync(() => {
+              delivered = true
+            }),
+          ),
+        ),
+    })
+
+    const starting = yield* threads
+      .startTurn(
+        "a",
+        "turn-1",
+        { message: "Go", images: [], context: null, prompt: "Go" },
+        { model: null, effort: null, permissionMode: null },
+      )
+      .pipe(Effect.forkChild)
+
+    yield* Deferred.await(entered)
+
+    const interrupting = yield* Fiber.interrupt(starting).pipe(
+      Effect.forkChild({ startImmediately: true }),
+    )
+
+    yield* Deferred.succeed(delivering, undefined)
+    yield* Fiber.join(interrupting)
+
+    assert.isTrue(delivered)
   }).pipe(Effect.scoped),
 )

@@ -131,20 +131,12 @@ export const runTurns = Effect.fnUntraced(function* <
 
   const onLoop = Effect.fnUntraced(function* <A>(step: Effect.Effect<A, HostThreadError>) {
     const reply = yield* Deferred.make<A, HostThreadError>()
-    let wanted = true
 
-    const queued = Effect.suspend(() =>
-      wanted ? Deferred.into(step, reply) : Effect.succeed(false),
-    ).pipe(Effect.asVoid)
+    if (!(yield* Queue.offer(steps, Deferred.into(step, reply).pipe(Effect.asVoid))))
+      return yield* stoppedError()
 
-    return yield* Queue.offer(steps, queued).pipe(
-      Effect.flatMap((offered) => (offered ? Deferred.await(reply) : Effect.fail(stoppedError()))),
+    return yield* Deferred.await(reply).pipe(
       Effect.raceFirst(Fiber.await(loop).pipe(Effect.andThen(Effect.fail(stoppedError())))),
-      Effect.onInterrupt(() =>
-        Effect.sync(() => {
-          wanted = false
-        }),
-      ),
     )
   })
 

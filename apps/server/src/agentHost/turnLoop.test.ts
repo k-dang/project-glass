@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import { type AgentEvent, type TurnEnd, TurnStopped } from "@glass/contracts"
-import { Deferred, Effect, Fiber, Predicate, Stream } from "effect"
+import { Deferred, Effect, Predicate, Stream } from "effect"
 import { Input, machine } from "./piTurn"
 import { runTurns } from "./turnLoop"
 
@@ -79,45 +79,5 @@ it.effect("opens a Turn with no message for a run the harness starts with no Tur
       .pipe(Effect.flip)
 
     assert.equal(refused.message, "The Thread is still working on a Turn.")
-  }).pipe(Effect.scoped),
-)
-
-it.live("skips a Turn whose start was cancelled while it waited for the loop", () =>
-  Effect.gen(function* () {
-    const changing = yield* Deferred.make<void>()
-    const release = yield* Deferred.make<void>()
-    const running: Array<string | null> = []
-
-    const turns = yield* runTurns({
-      harness: "pi",
-      machine,
-      events: Stream.never,
-      report: () => Effect.void,
-      turnChanged: (turnId) =>
-        Effect.sync(() => running.push(turnId)).pipe(
-          Effect.andThen(
-            turnId === "turn-1"
-              ? Deferred.succeed(changing, undefined).pipe(Effect.andThen(Deferred.await(release)))
-              : Effect.void,
-          ),
-        ),
-    })
-
-    const message = { message: "Build it", images: [], context: null }
-    const first = yield* turns.begin("turn-1", message).pipe(Effect.forkChild)
-    yield* Deferred.await(changing)
-    yield* turns.offer(Input.Refused({ turnId: "turn-1" }))
-
-    const cancelled = yield* turns
-      .begin("turn-2", message)
-      .pipe(Effect.forkChild({ startImmediately: true }))
-
-    yield* Fiber.interrupt(cancelled)
-    yield* Deferred.succeed(release, undefined)
-    yield* Fiber.join(first)
-
-    yield* turns.begin("turn-3", message)
-
-    assert.deepStrictEqual(running, ["turn-1", null, "turn-3"])
   }).pipe(Effect.scoped),
 )
