@@ -172,7 +172,7 @@ function OutdatedNote() {
 
 function ReviewThread(props: {
   threadId: string
-  lead: ReactNode
+  above: ReactNode
   outdated: boolean
   drafts: DraftStore
   show: ShowNote
@@ -221,9 +221,9 @@ function ReviewThread(props: {
           earlierTurns={earlierTurns}
           onShowEarlier={loadEarlier}
           status={status}
-          lead={
+          above={
             <>
-              {props.lead}
+              {props.above}
               <FollowUpsMarker />
             </>
           }
@@ -260,7 +260,7 @@ export function AgentReviewPanel(props: {
     <ReviewThread
       key={review.threadId}
       threadId={review.threadId}
-      lead={markdown}
+      above={markdown}
       outdated={outdated}
       drafts={props.drafts}
       show={props.show}

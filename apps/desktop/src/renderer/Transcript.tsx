@@ -42,7 +42,7 @@ export function Transcript(props: {
   earlierTurns: number
   onShowEarlier: (before: string) => void
   status: string | null
-  lead?: ReactNode
+  above?: ReactNode
   latestOnly?: boolean
 }) {
   const [revealed, setRevealed] = useState(!props.latestOnly)
@@ -77,7 +77,7 @@ export function Transcript(props: {
         <MessageScroller className="min-h-0 flex-1">
           <MessageScrollerViewport className="px-6 py-4">
             <MessageScrollerContent className={cn(threadColumn, "w-full")}>
-              {props.lead}
+              {props.above}
               {collapsed ? (
                 <div className="text-center">
                   <Button variant="ghost" size="sm" onClick={() => setRevealed(true)}>
