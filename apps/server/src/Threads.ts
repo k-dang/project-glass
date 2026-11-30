@@ -444,8 +444,8 @@ export class Threads extends Context.Service<
           }),
         )
 
-        yield* placement.useBranch(row, branch)
-        yield* saveBranch(threadId, { name: branch, branch })
+        const used = yield* placement.useBranch(row, branch)
+        yield* saveBranch(threadId, { name: branch, branch: used })
       })
 
       const naming = yield* threadBranchNaming(claimBranch)

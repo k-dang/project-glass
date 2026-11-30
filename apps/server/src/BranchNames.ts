@@ -12,7 +12,11 @@ Answer with one short branch name for the request: a type prefix (feat, fix, ref
 
 export const BranchAnswer = Schema.Struct({ branch: Schema.String })
 
-export const placeholderBranch = () => `agent/${randomUUID().slice(0, 8)}`
+const PLACEHOLDER_PREFIX = "agent/"
+
+export const placeholderBranch = () => `${PLACEHOLDER_PREFIX}${randomUUID().slice(0, 8)}`
+
+export const isPlaceholderBranch = (branch: string) => branch.startsWith(PLACEHOLDER_PREFIX)
 
 export const firstFreeBranch = (branch: string, taken: ReadonlyArray<string>) =>
   Option.fromUndefinedOr(

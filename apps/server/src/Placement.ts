@@ -78,5 +78,5 @@ export interface Placement extends ThreadHosting {
     repository: FollowedRepository,
     prefix: string,
   ) => Effect.Effect<ReadonlyArray<string>, ThreadError>
-  readonly useBranch: (placed: PlacedThread, branch: string) => Effect.Effect<void, ThreadError>
+  readonly useBranch: (placed: PlacedThread, branch: string) => Effect.Effect<string, ThreadError>
 }

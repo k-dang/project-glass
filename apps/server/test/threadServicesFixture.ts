@@ -220,7 +220,7 @@ export const threadServicesFixture = Effect.gen(function* () {
             return { branch: name, folder: name, discard: Effect.void }
           }),
         takenBranches: () => Effect.succeed([]),
-        useBranch: () => Effect.void,
+        useBranch: (_placed, branch) => Effect.succeed(branch),
         prepareHost: () => Effect.succeed(client),
         hostIfPrepared: () => Effect.succeedSome(client),
         connectedHost: () => Effect.succeedSome(client),
