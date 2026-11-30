@@ -2,30 +2,38 @@
 
 Any Thread can start other Threads, and Glass records who started what, so Glass could have shown
 every Thread that started another as a Lead. Instead a Thread is a Lead only when the user or the
-Global chat starts it as one. A Lead works differently from the start: its role prompt tells it to
-split the work, give each Worker a Brief with Goals, rule on each Worker's work with a Verdict, and
-tell the user only about work it would sign off on. That behaviour comes from the prompt a Thread
-begins with, so the role can't be added to a Thread that is already going, and a Thread that starts
-one helper does not become a Lead.
+Global chat starts it as one. A Lead is kept for one area of the user's work: it has a name, a mark
+and a Mandate, it files an Issue for each piece of work it takes on, and it keeps Notes. All of
+that begins with the Thread, so the role can't be added to a Thread that is already going, and a
+Thread that starts one helper does not become a Lead.
 
-Every Thread a Lead starts is its Worker, and a Worker is never a Lead. One level keeps it clear
-whose Verdict the user is reading.
+The Threads a Lead starts are ordinary Threads with no name of their own. Glass knows which Lead
+started each and which Issue it works on, and a Thread a Lead started is never a Lead.
 
-A Lead gets no powers a Thread lacks. It starts Workers and Agent reviews under the rule every
-Thread follows, never work that asks the user less than it does, so a Lead with a Permission mode
-can't start an Agent review and leaves that to the user. A Verdict rests on the Goals, not on an
-Agent review.
+A Lead says where each Issue stands, and Glass derives nothing: no list of conditions for done, and
+no recorded ruling on a Thread's work. What "done" means is the Lead's judgement, stated in its own
+words when it tells the user an Issue needs them.
+
+A Lead gets no powers a Thread lacks. It starts Threads and Agent reviews under the rule every
+Thread follows, never work that asks the user less than it does, and nothing stops it from changing
+code itself.
+
+A Lead's Notes are text files Glass stores and serves through its tools, not a folder on this
+device, because a Thread in a Sandbox can't see this device's disk.
 
 ## Considered options
 
 - **Any Thread that started a Thread is a Lead**: nothing to store, but the role would appear on
-  Threads that never got the prompt, with Briefs and Verdicts nobody wrote.
-- **Turning a Thread into a Lead later**: its earlier Turns ran without the role prompt, and the
-  Threads it had already started have no Briefs.
-- **Workers that are Leads too**: a tree of Verdicts, where "ready for review" from a Worker's own
-  Lead says nothing about the Lead above it.
-- **Glass starting an Agent review on every Revision of a Worker's PR**: any Lead could then rely
-  on one, at the cost of a review for each Revision, including those the Lead sends back. Most
-  work doesn't need one, and some Workers have no PR.
-- **Letting a Lead start Agent reviews whatever its Permission mode**: an exception to the rule for
-  one role, for something the user can start from the PR workspace.
+  Threads with no Mandate, no Issues and no Notes.
+- **Turning a Thread into a Lead later**: its earlier Turns ran without the Mandate, and the Threads
+  it had already started belong to no Issue.
+- **A Lead for one piece of work that ends when the work does**: where this started. The user would
+  explain an area again for every task, and nothing learned would carry over.
+- **A Brief with Goals, and a Verdict the Lead records against each Revision**: Glass could show
+  what was checked and clear "ready" when the work changed. It made every piece of work fit one
+  shape, most of it around PRs, and asked the Lead to keep records in step that its own message
+  already states.
+- **Notes as a folder on disk, or a git repository per Lead**: simple for Threads on this device,
+  out of reach for Threads in a Sandbox.
+- **A Lead that can't change code**: it would need enforcement Glass doesn't have, for something a
+  prompt can ask for later.

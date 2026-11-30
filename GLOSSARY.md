@@ -219,9 +219,8 @@ _Avoid_: Linked PR, agent PR
 
 **Settled**:
 A Thread whose PR merged after the user last wrote to it, with no Turn running or waiting on
-the user. A Worker with no PR is Settled once its Verdict is ready for review and the user has
-opened it, and a Lead once every one of its Workers is. Glass lists it apart from the Threads
-still going, and it stops being Settled when the user writes to it again or brings it back.
+the user. A Thread a Lead started that has no PR is Settled once its Issue is done. A Lead is never
+Settled. Glass lists it apart from the Threads still going, and it stops being Settled when the user writes to it again or brings it back.
 _Avoid_: Archived, done, finished, closed
 
 **Global chat**:
@@ -241,33 +240,29 @@ or needs the user's input.
 _Avoid_: Global chat update, notification, event, wake-up
 
 **Lead**:
-A Thread started to get a larger piece of work done through other Threads: it splits the work,
-starts a Worker for each piece, gives a Verdict on each Worker's work, and tells the user only
-about the work it would sign off on. A Thread is a Lead from its start, by the user's choice or the Global chat's.
+A Thread the user keeps for one area of their work, such as a repository or a product surface,
+with a name and a mark of its own. It takes what the user asks for within its Mandate, files an
+Issue for each piece, starts Threads to do the work, and tells the user only what needs them. A
+Thread is a Lead from its start, by the user's choice or the Global chat's, and stays until the
+user retires it.
 _Avoid_: Captain, orchestrator, manager, parent Thread
 
-**Worker**:
-A Thread a Lead started to do one piece of its work. Its result is whatever its Brief's Goals ask
-for: often a PR, sometimes a finding or a document. A Worker belongs to one Lead and is never a
-Lead itself.
-_Avoid_: Crew, subagent, child Thread, helper
+**Mandate**:
+The user's statement of what a Lead covers, which the Lead reads at the start of every Turn. It
+is the first of the Lead's Notes.
+_Avoid_: Scope, role, system prompt, instructions
 
-**Brief**:
-What a Lead gives a Worker when it starts it: the user's intent in their own words, a spec of the
-piece of work, and its Goals.
-_Avoid_: Task, ticket, prompt, assignment
+**Issue**:
+A piece of work a Lead has taken on, with a title and a description in plain words, which one or
+more Threads the Lead started work on. The Lead says where it stands: in progress, needs the user
+with what for, or done. It is Glass's own record, not a GitHub issue.
+_Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
 
-**Goal**:
-One thing in a Brief that must be true for the Worker's piece to be done. The Lead confirms each
-Goal against the Worker's work, with the evidence it found.
-_Avoid_: Done when, condition, acceptance criteria, check, requirement
-
-**Verdict**:
-A Lead's ruling on a Worker's work as it stood at one point, the PR's Revision or the Worker's
-last Turn: ready for review, or sent back with the reason. Work that changes after a Verdict has
-none until the Lead rules again. Ready for review is a Lead vouching for the work, not Needs
-review, which is GitHub asking the user.
-_Avoid_: Sign-off, approval, status, verified
+**Notes**:
+The text files Glass keeps for a Lead, which the Lead and the Threads it started read and write
+through Glass's tools and the user can read and edit: the Mandate, standing rules, and what the
+Threads report.
+_Avoid_: Drive, memory, shared workspace, files (the File pane shows a Thread's folder)
 
 **Agent harness**:
 Claude Code or pi, the harness that runs an agent and decides which models and Efforts it offers.
