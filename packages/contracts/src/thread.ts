@@ -149,7 +149,7 @@ export const LeadMark = Schema.Literals([
 
 export type LeadMark = typeof LeadMark.Type
 
-export const Mandate = Schema.Trimmed.check(Schema.isNonEmpty())
+const Mandate = Schema.Trimmed.check(Schema.isNonEmpty())
 
 export const Lead = Schema.Struct({ mark: LeadMark, mandate: Mandate })
 

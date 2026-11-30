@@ -223,7 +223,7 @@ function ChoosePlace(
     permissionMode: null,
   }
 
-  const choices: Choices = {
+  const choices: Omit<Choices, keyof SetupProps> = {
     providers,
     where,
     onPlaceChange: setChosenPlace,
@@ -236,9 +236,6 @@ function ChoosePlace(
     },
     bases,
     setBase: (context, branch) => setBases((current) => ({ ...current, [context]: branch })),
-    repository: props.repository,
-    onRepositoryChange: props.onRepositoryChange,
-    children: props.children,
     newest,
   }
 
@@ -262,7 +259,15 @@ function ChoosePlace(
         props.checkouts.map((linked) => (
           <PrefetchBranches key={repositoryKey(linked.repository)} checkout={linked} />
         ))}
-      <Chosen key={props.resetKey} {...choices} repositories={repositories} />
+      <Chosen
+        key={props.resetKey}
+        repository={props.repository}
+        onRepositoryChange={props.onRepositoryChange}
+        {...choices}
+        repositories={repositories}
+      >
+        {props.children}
+      </Chosen>
     </>
   )
 }

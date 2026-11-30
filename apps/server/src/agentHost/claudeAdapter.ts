@@ -71,8 +71,6 @@ import {
   submitReviewParameters,
 } from "./submitReviewTool"
 import { GLASS_MCP_SERVER, GLASS_TOOLS_MCP_SERVER, permissionRequest, ToolInput } from "./toolCalls"
-import { leadInstructions } from "./leadInstructions"
-import { threadInstructions } from "./threadInstructions"
 import { runTurns } from "./turnLoop"
 
 const QUESTION_TOOL = "AskUserQuestion"
@@ -134,15 +132,12 @@ interface Setup {
 // WARNING: Claude Code's own schedulers fire outside Glass, where the user can't see or end them, so a Thread schedules with Glass's schedule tool alone.
 const claudeSchedulers = ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"]
 
-const threadSetup = (tools: GlassToolsAccess, lead: boolean): Setup => ({
+const threadSetup = (tools: GlassToolsAccess, instructions: string): Setup => ({
   options: {
     systemPrompt: {
       type: "preset",
       preset: "claude_code",
-      append: lead
-        ? `${threadInstructions}
-${leadInstructions}`
-        : threadInstructions,
+      append: instructions,
     },
     disallowedTools: claudeSchedulers,
   },
@@ -600,7 +595,8 @@ export const claudeAdapter = (command: string, sdk: ClaudeSdk = liveSdk): Harnes
       Effect.scoped,
     ),
 
-  start: (options) => startSession(sdk, command, options, threadSetup(options.tools, options.lead)),
+  start: (options) =>
+    startSession(sdk, command, options, threadSetup(options.tools, options.instructions)),
 
   startReview: (options) => startSession(sdk, command, options, reviewSetup(options.review)),
 })

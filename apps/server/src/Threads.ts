@@ -128,7 +128,8 @@ const couldNotSave = (cause: SqlError.SqlError) =>
   )
 
 type Purpose = Data.TaggedEnum<{
-  Work: { readonly packs: ReadonlyArray<string>; readonly first: MessageInput | null }
+  Work: { readonly packs: ReadonlyArray<string>; readonly first: MessageInput }
+  Lead: { readonly packs: ReadonlyArray<string> }
   Review: {
     readonly brief: ReviewBrief
     readonly reviewed: ReviewedRevision
@@ -621,14 +622,16 @@ export class Threads extends Context.Service<
                 Work: ({ packs, first }) => ({
                   packs,
                   columns: { review_brief: null, reviewed_revision: null },
-                  linked:
-                    first === null
-                      ? Effect.void
-                      : toDos.linkThread(id, mentionedToDoIds(first.message)),
-                  startFirst:
-                    first === null
-                      ? Effect.void
-                      : Effect.asVoid(transcripts.startOrQueue(id, { ...first, context: null })),
+                  linked: toDos.linkThread(id, mentionedToDoIds(first.message)),
+                  startFirst: Effect.asVoid(
+                    transcripts.startOrQueue(id, { ...first, context: null }),
+                  ),
+                }),
+                Lead: ({ packs }) => ({
+                  packs,
+                  columns: { review_brief: null, reviewed_revision: null },
+                  linked: Effect.void,
+                  startFirst: Effect.void,
                 }),
                 Review: ({ brief, reviewed, first }) => ({
                   packs: [],
@@ -744,7 +747,7 @@ export class Threads extends Context.Service<
         opening: Opening,
       ) {
         const { repository, baseBranch, harness, model, effort, place } = input
-        const { lead, first, startedByLead } = opening
+        const { lead, startedByLead } = opening
         const request = opening.lead === null ? opening.first.message : opening.lead.mandate
         const placement = yield* placementRunning(place, harness)
 
@@ -773,7 +776,9 @@ export class Threads extends Context.Service<
 
         const created = yield* insert(
           { thread, folder, forReview: false },
-          Purpose.Work({ packs: input.skillPacks, first }),
+          opening.lead === null
+            ? Purpose.Work({ packs: input.skillPacks, first: opening.first })
+            : Purpose.Lead({ packs: input.skillPacks }),
         ).pipe(Effect.onError(() => discard.pipe(Effect.andThen(naming.release(thread.id)))))
 
         yield* naming.name(thread.id, request)

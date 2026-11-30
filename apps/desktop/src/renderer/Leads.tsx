@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type InboxThread,
+  type Lead,
   LeadMark,
   type RequestPart,
   type Thread,
@@ -52,7 +53,11 @@ interface Look {
   readonly tone: string
 }
 
-export const leadMarks: Record<LeadMark, Look> = {
+export type LeadThread = Thread & { readonly lead: Lead }
+
+export const isLead = (thread: Thread): thread is LeadThread => thread.lead !== null
+
+const leadMarks: Record<LeadMark, Look> = {
   compass: { label: "Compass", icon: Compass, tone: "bg-violet-500" },
   anchor: { label: "Anchor", icon: Anchor, tone: "bg-teal-500" },
   flame: { label: "Flame", icon: Flame, tone: "bg-orange-500" },
@@ -80,7 +85,7 @@ export function Mark(props: { mark: LeadMark; className?: string | undefined }) 
   )
 }
 
-export type Standing = "waiting" | "working" | "merged" | "pullRequest" | "finished"
+type Standing = "waiting" | "working" | "merged" | "pullRequest" | "finished"
 
 export const standingLooks: Record<Standing, Look> = {
   waiting: { label: "Waiting on you", icon: CircleHelp, tone: warningTone },
@@ -184,12 +189,10 @@ export function MarkPicker(props: {
   )
 }
 
-export function LeadTitle(props: { thread: Thread }) {
+export function LeadTitle(props: { thread: LeadThread }) {
   const { thread } = props
   const { lead } = thread
   const change = useAtomSet(changeLeadAtom(thread.id))
-
-  if (lead === null) return null
 
   return (
     <h1 className="flex min-w-0 items-center gap-2">
@@ -206,10 +209,8 @@ export function LeadTitle(props: { thread: Thread }) {
   )
 }
 
-export function StartedByLead(props: { lead: Thread }) {
+export function StartedByLead(props: { lead: LeadThread }) {
   const { lead } = props
-
-  if (lead.lead === null) return null
 
   return (
     <Link
@@ -223,7 +224,7 @@ export function StartedByLead(props: { lead: Thread }) {
   )
 }
 
-export const overviewWidthAtom = Atom.make(352).pipe(Atom.keepAlive)
+const overviewWidthAtom = Atom.make(352).pipe(Atom.keepAlive)
 
 function Group(props: { label: string; count: number; children: ReactNode }) {
   if (props.count === 0) return null
@@ -303,16 +304,13 @@ function PullRequestLine(props: { pullRequest: ThreadPullRequest }) {
   )
 }
 
-function Mandate(props: { thread: Thread }) {
+function Mandate(props: { thread: LeadThread }) {
   const { thread } = props
+  const { lead } = thread
   const saved = useAtomValue(changeLeadAtom(thread.id))
   const change = useAtomSet(changeLeadAtom(thread.id), { mode: "promiseExit" })
   const [draft, setDraft] = useState<string | null>(null)
   const problem = settledProblem(saved)
-
-  if (thread.lead === null) return null
-
-  const { lead } = thread
 
   const save = async () => {
     if (draft === null || draft.trim() === "") return
@@ -399,7 +397,7 @@ function Retire(props: { thread: Thread }) {
   )
 }
 
-export function LeadOverview(props: { lead: Thread; onClose: () => void }) {
+export function LeadOverview(props: { lead: LeadThread; onClose: () => void }) {
   const { lead } = props
   const listed = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
   const standingOf = useAtomValue(standingsAtom)

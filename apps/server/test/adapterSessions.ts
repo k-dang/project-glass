@@ -1,4 +1,5 @@
 import { getSessionInfo, query } from "@anthropic-ai/claude-agent-sdk"
+import { threadInstructions } from "../src/agentHost/threadInstructions"
 import { GlobalChatCaller } from "../src/mcp/McpCredentials"
 import {
   type AgentEvent,
@@ -97,7 +98,8 @@ interface Starter<Adapter extends HarnessAdapter> {
 
 const threadStart = (tools: GlassToolsAccess): Starter<HarnessAdapter> => ({
   tools,
-  open: (adapter) => (options) => adapter.start({ ...options, tools, lead: false }),
+  open: (adapter) => (options) =>
+    adapter.start({ ...options, tools, instructions: threadInstructions }),
 })
 
 export const reviewStart = (review: ReviewBrief): Starter<HarnessAdapter> => ({

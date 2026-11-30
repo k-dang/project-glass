@@ -7,6 +7,8 @@ import {
   TurnFailed,
   TurnStopped,
 } from "@glass/contracts"
+import { leadInstructions } from "./leadInstructions"
+import { threadInstructions } from "./threadInstructions"
 import {
   Context,
   Deferred,
@@ -263,7 +265,14 @@ export class HostThreads extends Context.Service<
 
               const tools = yield* glassTools.access(threadId, runningTurn(threadId))
 
-              return yield* adapter.start({ ...options, tools, lead })
+              return yield* adapter.start({
+                ...options,
+                tools,
+                instructions: lead
+                  ? `${threadInstructions}
+${leadInstructions}`
+                  : threadInstructions,
+              })
             }),
           )
         })

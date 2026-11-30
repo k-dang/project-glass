@@ -59,7 +59,7 @@ import { threadColumn } from "./threadColumn"
 import { ChangesPane } from "./ThreadChanges"
 import { ThreadDetailsAction, ThreadFrame } from "./ThreadFrame"
 import { ThreadName } from "./ThreadName"
-import { LeadOverview, LeadTitle, StartedByLead } from "./Leads"
+import { isLead, LeadOverview, type LeadThread, LeadTitle, StartedByLead } from "./Leads"
 import { PullRequestPanes, useThreadPullRequest } from "./ThreadPullRequest"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
 import { PullRequestPane } from "./PullRequestPane"
@@ -171,6 +171,7 @@ export function ThreadViews(props: { threadId: string | null }) {
         .toSorted()
         .flatMap((id) => {
           const thread = listed.find((listedThread) => listedThread.id === id)
+          const starter = listed.find((listedThread) => listedThread.id === thread?.startedByLead)
 
           return thread === undefined
             ? []
@@ -180,7 +181,7 @@ export function ThreadViews(props: { threadId: string | null }) {
                   <Activity mode={id === threadId ? "visible" : "hidden"}>
                     <OpenThread
                       thread={thread}
-                      startedBy={listed.find(({ id: leadId }) => leadId === thread.startedByLead)}
+                      startedBy={starter !== undefined && isLead(starter) ? starter : undefined}
                     />
                   </Activity>
                 </Fragment>,
@@ -198,7 +199,7 @@ function KeepTranscript(props: { threadId: string }) {
 
 const OpenThread = memo(function OpenThread(props: {
   thread: Thread
-  startedBy: Thread | undefined
+  startedBy: LeadThread | undefined
 }) {
   const { thread, startedBy } = props
   const atoms = useMemo(() => threadAtoms(thread.id), [thread.id])
@@ -329,15 +330,15 @@ const OpenThread = memo(function OpenThread(props: {
         <ThreadFrame
           label={thread.name}
           heading={
-            thread.lead === null ? (
+            isLead(thread) ? (
+              <LeadTitle thread={thread} />
+            ) : (
               <>
                 <h1 className="truncate font-medium">
                   <ThreadName name={thread.name} />
                 </h1>
                 {startedBy !== undefined && <StartedByLead lead={startedBy} />}
               </>
-            ) : (
-              <LeadTitle thread={thread} />
             )
           }
           pinnable={pane === null}
@@ -368,7 +369,9 @@ const OpenThread = memo(function OpenThread(props: {
               </FileLinks>
             </div>
             {pane?.kind === "picker" && <PanePicker choices={paneChoices} onClose={closePane} />}
-            {pane?.kind === "overview" && <LeadOverview lead={thread} onClose={closePane} />}
+            {pane?.kind === "overview" && isLead(thread) && (
+              <LeadOverview lead={thread} onClose={closePane} />
+            )}
             {pane?.kind === "changes" && (
               <ChangesPane
                 thread={thread}

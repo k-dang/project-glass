@@ -19,12 +19,9 @@ import { DateTime, Exit, Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
   ChevronRight,
-  CircleDashed,
-  CircleHelp,
   FolderGit2,
   GitBranch,
   LoaderCircle,
-  type LucideIcon,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -70,7 +67,7 @@ import { threadsInInboxAtom } from "./inboxArea"
 import { ThreadPullRequestBadge, useThreadPullRequest } from "./ThreadPullRequest"
 import { useMinuteClock } from "./Inbox"
 import { ago } from "./PullRequestRow"
-import { turnEndingLooks, warningTone } from "./status"
+import { turnEndingLooks } from "./status"
 import { harnessNames } from "./harnesses"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { ThreadName } from "./ThreadName"
@@ -81,7 +78,7 @@ import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
 import { ShellPanelSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
-import { Mark, StandingIcon, standingLooks, standingsAtom, waitingRequests } from "./Leads"
+import { isLead, type LeadThread, Mark, StandingIcon, standingLooks, standingsAtom } from "./Leads"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
 import { shortcutLabel } from "./shortcutLabel"
 
@@ -91,19 +88,7 @@ const noThreads: ReadonlySet<string> = new Set()
 
 const noUnseenTurns: ReadonlyMap<string, TurnEnd> = new Map()
 
-interface Marker {
-  readonly label: string
-  readonly icon: LucideIcon
-  readonly tone: string
-}
-
-const workingMarker: Marker = {
-  label: "Working",
-  icon: CircleDashed,
-  tone: "text-sky-600 dark:text-sky-400",
-}
-
-const waitingMarker: Marker = { label: "Waiting on you", icon: CircleHelp, tone: warningTone }
+const { working: workingMarker, waiting: waitingMarker } = standingLooks
 
 const expiryFormat = new Intl.DateTimeFormat(undefined, {
   weekday: "short",
@@ -299,7 +284,7 @@ function ThreadNav(props: {
 
   const going = shown.filter(({ id }) => !settledIds.has(id))
   const settled = shown.filter(({ id }) => settledIds.has(id))
-  const leads = going.filter(({ lead }) => lead !== null)
+  const leads = going.filter(isLead)
   const leadIds = new Set(leads.map(({ id }) => id))
 
   const ofLead = ({ startedByLead }: Thread) => startedByLead !== null && leadIds.has(startedByLead)
@@ -539,16 +524,16 @@ function useRemoval(thread: Thread) {
 const lineRow =
   "flex w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:focus-visible:ring-0"
 
-function LeadRow(props: { lead: Thread; started: ReadonlyArray<Thread>; now: Date }) {
+function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now: Date }) {
   const { lead, started } = props
   const arrival = useArrival<HTMLLIElement>(true)
   const [folded, setFolded] = useAtom(foldedLeadsAtom)
-  const waiting = useAtomValue(threadsInInboxAtom)
+  const standingOf = useAtomValue(standingsAtom)
   const open = !folded.has(lead.id)
   const nestedId = useId()
   const needsYouId = useId()
 
-  const needsYou = started.filter(({ id }) => waitingRequests(waiting.get(id)).length > 0).length
+  const needsYou = started.filter(({ id }) => standingOf(id) === "waiting").length
 
   const fold = () =>
     setFolded((current) => {
@@ -558,8 +543,6 @@ function LeadRow(props: { lead: Thread; started: ReadonlyArray<Thread>; now: Dat
 
       return next
     })
-
-  if (lead.lead === null) return null
 
   return (
     <li ref={arrival} data-shift-key={lead.id}>
