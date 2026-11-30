@@ -172,7 +172,7 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
   )
 
   const open = (thread: string) =>
-    start({ folder, thread, skills: [], report }).pipe(
+    start({ folder, thread, skills: [], report, turnChanged: () => Effect.void }).pipe(
       Effect.map((session: HarnessSession) => ({
         session,
         configure: (settings: Partial<TurnSettings>) =>

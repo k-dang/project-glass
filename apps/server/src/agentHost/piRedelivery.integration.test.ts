@@ -65,6 +65,7 @@ const fixture = Effect.gen(function* () {
           thread,
           skills: [],
           tools,
+          turnChanged: () => Effect.void,
           report: (event) =>
             Effect.sync(() => events.push(event)).pipe(
               Effect.andThen(
@@ -258,6 +259,7 @@ it.live(
         thread: randomUUID(),
         skills: [],
         tools: unusedTools,
+        turnChanged: () => Effect.void,
         report: (event) =>
           Effect.sync(() => {
             events.push(event)
