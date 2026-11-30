@@ -19,7 +19,7 @@ Open a Thread and press Ctrl+D (⌘D on macOS), then D, to open the Changes pane
 2. Snapshot and screenshot `chat-before`. `type --role textbox --name Message --text "Write a note"`, `press --key Enter`, then `wait --text "hello from the agent"`. Snapshot the transcript and confirm the latest bash tool is marked Done before opening Changes. This exact demo message makes the real pi CLI write notes.txt using the shared E2E command fixture, with no model call.
 3. `click --role button --name "Changes"` in the floating Details, `wait --text "hello from the agent"`. Snapshot and screenshot `thread-changes`: `complementary "Changes"` sits beside the Chat.
 4. Send `Write another` in Message, beside the pane. `wait --text "a second note"` in the transcript, snapshot and confirm the latest bash tool is Done.
-5. `wait --text "worked since you opened these changes"`. Snapshot and screenshot `held-changes`: more.txt is absent. `click --role button --name "Show latest"`, `wait --text "a second note"`, then snapshot and screenshot `latest-changes`. Both files appear. Stop.
+5. `wait --text "changed files since you opened these changes"`. Snapshot and screenshot `held-changes`: more.txt is absent. `click --role button --name "Show latest"`, `wait --text "a second note"`, then snapshot and screenshot `latest-changes`. Both files appear. Stop.
 
 Feedback notes, from step 3's Changes:
 

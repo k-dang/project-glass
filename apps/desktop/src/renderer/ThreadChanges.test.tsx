@@ -59,7 +59,7 @@ const savedNotes = (...initial: ReadonlyArray<FeedbackNote>) => {
 
 const changes = (id: string) => new ThreadChanges({ id, files: [changedFile("greet.ts")] })
 
-const openChanges = async (handlers: Parameters<typeof testLayer>[0]) => {
+const mountThread = (handlers: Parameters<typeof testLayer>[0]) => {
   const backend = testLayer({
     GetConnection: () =>
       Effect.succeed(new GitHubConnection({ login: "kevin", tokenSource: "gh" })),
@@ -76,7 +76,11 @@ const openChanges = async (handlers: Parameters<typeof testLayer>[0]) => {
     </RegistryProvider>,
   )
 
-  const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
+  return userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
+}
+
+const openChanges = async (handlers: Parameters<typeof testLayer>[0]) => {
+  const user = mountThread(handlers)
   await user.click(await screen.findByRole("textbox", { name: "Message" }))
   await user.keyboard("{Control>}d{/Control}")
   await screen.findByRole("complementary", { name: "Pane picker" })
@@ -161,10 +165,11 @@ it("keeps what the user wrote when a Feedback note can't be saved, until a retry
   expect(within(region).queryByText("Disk is full.")).toBeNull()
 })
 
-it("keeps the displayed Changes and their notes when Show latest fails, until a retry reads the latest", async () => {
+it("keeps the displayed Changes and their notes when reading the latest fails, then offers the latest once a retry reads it", async () => {
   const turnEnded = Deferred.makeUnsafe<void>()
 
   const reads: Array<Effect.Effect<ThreadChanges, ThreadError>> = [
+    Effect.succeed(changes("read-1")),
     Effect.succeed(changes("read-1")),
     Effect.fail(new ThreadError({ message: "The Sandbox didn't answer." })),
     Effect.succeed(changes("read-2")),
@@ -206,12 +211,12 @@ it("keeps the displayed Changes and their notes when Show latest fails, until a 
   })
 
   Deferred.doneUnsafe(turnEnded, Exit.void)
-  await user.click(await within(region).findByRole("button", { name: "Show latest" }))
 
   expect(await within(region).findByText("The Sandbox didn't answer.")).toBeTruthy()
   expect(listed.isConnected).toBe(true)
 
   await user.click(within(region).getByRole("button", { name: "Retry" }))
+  await user.click(await within(region).findByRole("button", { name: "Show latest" }))
   await waitFor(() => expect(within(region).queryByText("Rename B")).toBeNull())
 })
 
@@ -416,4 +421,79 @@ it("selects lines with Shift+Arrow keys and starts a Feedback note on them with 
   await user.click(within(region).getByRole("button", { name: "Add note" }))
 
   expect(await within(region).findByText("Rename A")).toBeTruthy()
+})
+
+it("counts the Thread's changed lines on its Changes action, again each time a Turn ends", async () => {
+  const turnEnded = Deferred.makeUnsafe<void>()
+
+  const reads = [
+    new ThreadChanges({ id: "read-1", files: [changedFile("greet.ts")] }),
+    new ThreadChanges({
+      id: "read-2",
+      files: [changedFile("greet.ts"), changedFile("farewell.ts")],
+    }),
+  ]
+
+  const user = mountThread({
+    WatchTranscript: () =>
+      Stream.concat(
+        Stream.make(
+          TranscriptSnapshot.make({
+            turns: [
+              {
+                id: "t",
+                message: "Work",
+                images: [],
+                context: null,
+                feedback: [],
+                sentAt,
+                ended: null,
+                parts: [],
+              },
+            ],
+            queued: [],
+            status: null,
+          }),
+        ),
+        Stream.fromEffect(Deferred.await(turnEnded)).pipe(
+          Stream.as(
+            TurnEnded.make({ turnId: "t", ended: { at: sentAt, ending: TurnDone.make({}) } }),
+          ),
+        ),
+      ),
+    GetThreadChanges: () => Effect.sync(() => reads.shift()!),
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  expect(
+    await screen.findByRole("button", { name: "Changes 1 line added, 1 line removed" }),
+  ).toBeTruthy()
+
+  Deferred.doneUnsafe(turnEnded, Exit.void)
+  expect(
+    await screen.findByRole("button", { name: "Changes 2 lines added, 2 lines removed" }),
+  ).toBeTruthy()
+})
+
+it("reads the Changes again when the user opens them, though the count already read them", async () => {
+  const reads = [
+    new ThreadChanges({ id: "read-1", files: [changedFile("greet.ts")] }),
+    new ThreadChanges({
+      id: "read-2",
+      files: [changedFile("greet.ts"), changedFile("farewell.ts")],
+    }),
+  ]
+
+  const user = mountThread({
+    WatchTranscript: idle,
+    GetThreadChanges: () => Effect.sync(() => reads.shift()!),
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  await user.click(
+    await screen.findByRole("button", { name: "Changes 1 line added, 1 line removed" }),
+  )
+
+  const region = await screen.findByRole("complementary", { name: "Changes" })
+  expect(await within(region).findByText("2 files changed")).toBeTruthy()
 })

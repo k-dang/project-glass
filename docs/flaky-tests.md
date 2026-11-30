@@ -4,5 +4,6 @@ A flaky test fails in a run, then passes on rerun with no code change. Every tes
 
 When a test flakes, add 1 to its sightings and update the last-seen date, or add a row with 1 for a test not listed yet. Keep the table sorted by sightings, highest first. Delete a test's row once it is fixed and unskipped, or deleted.
 
-| Sightings | Last seen | Test | Notes |
-| --------- | --------- | ---- | ----- |
+| Sightings | Last seen  | Test                                                                                                                             | Notes                                                                                                                                                                       |
+| --------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1         | 2026-11-30 | `apps/desktop/e2e/sandboxThread.test.ts` › removes a Sandbox Thread after pi has run, deleting its Sandbox and stopping its host | Failed once in a full e2e run on Windows, error not kept; passed in 17 reruns. Suspect: a diff read the Thread's Details start as the Turn ends, racing the Sandbox delete. |
