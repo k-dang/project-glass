@@ -288,7 +288,8 @@ const startReviewing = Effect.gen(function* () {
   const gates = join(home, "gates")
   mkdirSync(gates)
   vi.stubEnv("GLASS_SCRIPTED_GATES", gates)
-  yield* scriptedReviews(gates).script({ submit: [answer] })
+  const reviews = scriptedReviews(gates)
+  yield* reviews.script({ submit: [answer] })
 
   const backend = yield* startBackend(
     {
@@ -302,16 +303,16 @@ const startReviewing = Effect.gen(function* () {
 
   const { call } = yield* connectMcp(backend.baseUrl, yield* backend.mcpCredentials.issue(caller))
 
-  return { ...backend, ...seedGreeting(github, backend.client), call }
+  return { ...backend, ...seedGreeting(github, backend.client), reviews, call }
 })
 
 const decodeReview = Schema.decodeUnknownSync(AgentReviewState)
 
 describe("Glass's Agent review tools over MCP", () => {
-  // Flaky: failed in a full server run, passed on rerun with the same seed and alone
-  it.live.skip("starts an Agent review, then reads it once written", () =>
+  it.live("starts an Agent review, then reads it once written", () =>
     Effect.gen(function* () {
       const f = yield* startReviewing
+      yield* f.reviews.hold
 
       const started = yield* f.call("start_agent_review", {
         pullRequest: f.pullRequest,
@@ -320,6 +321,7 @@ describe("Glass's Agent review tools over MCP", () => {
 
       assert.isFalse(started.isError, toolText(started))
       assert.equal(decodeReview(started.structuredContent).job.status, "reviewing")
+      yield* f.reviews.release({ submit: [answer] })
       yield* f.review(({ review }) => review !== null)
 
       const read = yield* f.call("read_agent_review", { pullRequest: f.pullRequest })
