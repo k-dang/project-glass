@@ -17,6 +17,7 @@ import { Effect, Predicate } from "effect"
 import { join } from "node:path"
 import {
   claudeSession,
+  greetPack,
   writeGreetPack,
   assertReviewAnswers,
   reviewAnswers,
@@ -29,6 +30,7 @@ import {
   writeGreetSkill,
 } from "../../test/adapterSessions"
 import { settled } from "../../test/threadsFixture"
+import { skillCommands } from "../skillCommands"
 
 const threadId = "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
 
@@ -80,10 +82,7 @@ it.live("lists a sent Skill pack's skills as `/pack:skill`", () =>
 
     const commands = yield* f.adapter.commands(f.folder, yield* writeGreetPack(f.folder))
 
-    assert.deepStrictEqual(
-      commands.find(({ name }) => name === "team:greet"),
-      { name: "team:greet", description: "(team) Greets the team by name." },
-    )
+    assert.includeDeepMembers([...commands], [...skillCommands("claude-code", [greetPack])])
   }).pipe(Effect.scoped),
 )
 

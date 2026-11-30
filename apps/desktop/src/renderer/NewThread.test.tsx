@@ -223,6 +223,36 @@ it("starts a Thread with the Skill packs picked, and picks the same ones next ti
   )
 })
 
+it("offers the skills of the Skill packs picked as commands, before the Thread starts", async () => {
+  localStorage.setItem("glass.newConversation.skillPacks", JSON.stringify(["team"]))
+
+  const asked: Array<ReadonlyArray<string>> = []
+
+  const user = mount(
+    {
+      ...newThreadHandlers([], []),
+      ListSkillPacks: () => Effect.succeed([pack("team", "ae5650fbbbb", ["architect"])]),
+      ListNewThreadCommands: ({ skillPacks }) =>
+        Effect.sync(() => {
+          asked.push(skillPacks)
+
+          return skillPacks.includes("team")
+            ? [{ name: "team:architect", description: "Shape a design." }]
+            : []
+        }),
+    },
+    "/threads/new",
+  )
+
+  const message = await within(await findDraft()).findByRole("textbox", { name: "Message" })
+  await user.type(message, "/team")
+
+  const choices = await screen.findByRole("listbox", { name: "Commands" })
+
+  expect(within(choices).getByRole("option").textContent).toBe("/team:architectShape a design.")
+  expect(asked).toContainEqual(["team"])
+})
+
 it("waits for the Skill packs to load before starting a Thread with the remembered ones", async () => {
   const created: Array<NewThread> = []
   const listed = Deferred.makeUnsafe<void>()

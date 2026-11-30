@@ -156,11 +156,11 @@ export class LocalPlacement extends Context.Service<
             Effect.flatMap((client) => client.ListModels({ harness })),
             Effect.mapError(asThreadError),
           ),
-        commands: Effect.fnUntraced(function* (harness, repository) {
+        commands: Effect.fnUntraced(function* (harness, repository, skills) {
           const { path } = yield* checkouts.get(repository)
 
           return yield* host.client.pipe(
-            Effect.flatMap((client) => client.ListCommands({ harness, folder: path, skills: [] })),
+            Effect.flatMap((client) => client.ListCommands({ harness, folder: path, skills })),
             Effect.mapError(asThreadError),
           )
         }),

@@ -335,7 +335,10 @@ function Draft(props: DraftChoices & { repositories: ReadonlyArray<Choosable> })
   const commands = useAtomValue(
     repository === undefined
       ? unlisted
-      : newThreadCommandsAtom(props.choice.harness, placeKey(where.place), repository),
+      : newThreadCommandsAtom(props.choice.harness, placeKey(where.place), repository, {
+          skillPacks: skills.chosen,
+          localSkills: skills.sendsLocalSkills,
+        }),
   )
 
   const files = useAtomValue(

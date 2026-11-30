@@ -286,7 +286,7 @@ export const writeGreetSkill = (skills: string) =>
 export const writeGreetPack = (folder: string) =>
   writeSentSkills(folder, [greetPack]).pipe(Effect.provide(NodeServices.layer))
 
-const greetPack: SkillSource = {
+export const greetPack: SkillSource = {
   name: "team",
   skills: [
     {
