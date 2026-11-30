@@ -659,6 +659,13 @@ export const MessageDelivery = Schema.Literals(["started", "queued"])
 
 export type MessageDelivery = typeof MessageDelivery.Type
 
+export const ChosenSkills = Schema.Struct({
+  skillPacks: Schema.Array(Schema.String),
+  localSkills: Schema.Boolean,
+})
+
+export type ChosenSkills = typeof ChosenSkills.Type
+
 export const NewThread = Schema.Struct({
   repository: FollowedRepository,
   baseBranch: Schema.String,
@@ -666,8 +673,7 @@ export const NewThread = Schema.Struct({
   ...ModelChoice.fields,
   permissionMode: Schema.NullOr(PermissionMode),
   place: ThreadPlace,
-  skillPacks: Schema.Array(Schema.String),
-  localSkills: Schema.Boolean,
+  ...ChosenSkills.fields,
   ...MessageInput.fields,
 })
 

@@ -7,6 +7,9 @@ import {
   type ThreadFile,
   type AgentCommand,
   AgentModels,
+  type ChosenSkills,
+  type LocalSkillsError,
+  type SkillPackError,
   type ConnectionError,
   ThreadNotFound,
   type ThreadPlace,
@@ -76,7 +79,7 @@ import {
 } from "./Placement"
 import { Sandboxes } from "./Sandboxes"
 import { LocalPlacement } from "./LocalPlacement"
-import { ReviewBrief } from "./agentHost/protocol"
+import { ReviewBrief, type SkillSource } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
 import { SkillPacks } from "./SkillPacks"
 import { ToDos } from "./ToDos"
@@ -155,6 +158,9 @@ export interface FinishedThread {
   readonly update: boolean
 }
 
+const sendsLocalSkills = (place: ThreadPlace, picked: boolean) =>
+  Predicate.isTagged(place, "sandbox") && picked
+
 export class Threads extends Context.Service<
   Threads,
   {
@@ -189,6 +195,7 @@ export class Threads extends Context.Service<
       harness: AgentHarness,
       place: ThreadPlace,
       repository: FollowedRepository,
+      chosen: ChosenSkills,
     ) => Effect.Effect<ReadonlyArray<AgentCommand>, InvalidLocalCheckout | ThreadError>
     readonly commands: (
       threadId: string,
@@ -479,21 +486,43 @@ export class Threads extends Context.Service<
         sandboxes.status(thread.id).pipe(Effect.map((sandbox) => threadWith(thread, { sandbox })))
 
       // WARNING: pi keeps the first skill of a name, so Local skills go first to win over a pack's.
-      const skillsOf = (thread: Thread) =>
+      const sentSkills = <E>(
+        harness: AgentHarness,
+        local: boolean,
+        packs: Effect.Effect<ReadonlyArray<SkillSource>, SkillPackError>,
+        failed: (
+          cause: SkillPackError | LocalSkillsError,
+        ) => Effect.Effect<ReadonlyArray<SkillSource>, E>,
+      ) =>
         Effect.all(
           [
-            thread.localSkills
-              ? localSkills.source(thread.harness).pipe(
-                  Effect.map(Option.toArray),
-                  Effect.mapError(({ message }) => new ThreadError({ message })),
-                )
+            local
+              ? localSkills.source(harness).pipe(Effect.map(Option.toArray), Effect.catch(failed))
               : Effect.succeed([]),
-            skillPacks
-              .threadSkills(thread.id)
-              .pipe(Effect.mapError(({ message }) => new ThreadError({ message }))),
+            packs.pipe(Effect.catch(failed)),
           ],
           { concurrency: "unbounded" },
-        ).pipe(Effect.map(([local, packs]) => [...local, ...packs]))
+        ).pipe(Effect.map(([found, sent]) => [...found, ...sent]))
+
+      const skillsOf = (thread: Thread) =>
+        sentSkills(
+          thread.harness,
+          thread.localSkills,
+          skillPacks.threadSkills(thread.id),
+          ({ message }) => Effect.fail(new ThreadError({ message })),
+        )
+
+      const chosenSkills = (harness: AgentHarness, place: ThreadPlace, chosen: ChosenSkills) =>
+        sentSkills(
+          harness,
+          sendsLocalSkills(place, chosen.localSkills),
+          skillPacks.currentSkills(chosen.skillPacks),
+          (cause) =>
+            Effect.logWarning(
+              "Couldn't read the skills a new Thread's commands would include",
+              cause,
+            ).pipe(Effect.as([])),
+        )
 
       const threadOf = (row: PlacedThread): ClaimedThread => {
         const hosting = hostingOf(row)
@@ -703,7 +732,7 @@ export class Threads extends Context.Service<
           effort,
           permissionMode,
           skillPacks: [],
-          localSkills: Predicate.isTagged(place, "sandbox") && input.localSkills,
+          localSkills: sendsLocalSkills(place, input.localSkills),
           createdAt: yield* DateTime.now,
           sandbox: null,
         })
@@ -1093,9 +1122,13 @@ export class Threads extends Context.Service<
           placementRunning(place, harness).pipe(
             Effect.flatMap((placement) => placement.models(harness)),
           ),
-        newThreadCommands: (harness, place, repository) =>
+        newThreadCommands: (harness, place, repository, chosen) =>
           placementRunning(place, harness).pipe(
-            Effect.flatMap((placement) => placement.commands(harness, repository)),
+            Effect.flatMap((placement) =>
+              chosenSkills(harness, place, chosen).pipe(
+                Effect.flatMap((skills) => placement.commands(harness, repository, skills)),
+              ),
+            ),
           ),
         newThreadDefaultBranch: (place, repository) =>
           placementFor(place).defaultBranch(repository),

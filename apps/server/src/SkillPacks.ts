@@ -80,7 +80,7 @@ const decodeFiles = Schema.decodeUnknownEffect(
 
 const decodeId = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })))
 
-const decodeThreadPins = Schema.decodeUnknownEffect(
+const decodePins = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ name: Schema.String, pin_id: Schema.Int })),
 )
 
@@ -179,6 +179,9 @@ export class SkillPacks extends Context.Service<
     >
     readonly threadSkills: (
       threadId: string,
+    ) => Effect.Effect<ReadonlyArray<SkillSource>, SkillPackError>
+    readonly currentSkills: (
+      names: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyArray<SkillSource>, SkillPackError>
   }
 >()("@glass/server/SkillPacks") {
@@ -596,10 +599,23 @@ export class SkillPacks extends Context.Service<
           return yield* sql`
             SELECT name, pin_id FROM thread_skill_pack WHERE thread_id = ${threadId} ORDER BY name
           `.pipe(
-            Effect.flatMap(decodeThreadPins),
+            Effect.flatMap(decodePins),
             Effect.flatMap((pins) =>
               Effect.forEach(pins, ({ name, pin_id }) => sentSkills(name, pin_id)),
             ),
+            Effect.catch(storageFailure),
+          )
+        }),
+
+        currentSkills: Effect.fn("SkillPacks.currentSkills")(function* (names) {
+          return yield* sql`
+            SELECT name, pin_id FROM skill_pack WHERE ${sql.in("name", names)} ORDER BY name
+          `.pipe(
+            Effect.flatMap(decodePins),
+            Effect.flatMap((pins) =>
+              Effect.forEach(pins, ({ name, pin_id }) => sentSkills(name, pin_id)),
+            ),
+            sql.withTransaction,
             Effect.catch(storageFailure),
           )
         }),
