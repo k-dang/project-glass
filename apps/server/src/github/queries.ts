@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { GitHubAuthor } from "./author"
 import { AddedDraft, DraftState } from "./drafts"
 import { ReviewThreadResolution } from "./comments"
-import { ReactionMutationPayload } from "./reactions"
+import { GitHubReactionGroups, REACTION_GROUPS, ReactionMutationPayload } from "./reactions"
 import { AddedReply } from "./replies"
 import { MergingRepositoryFields } from "./merging"
 import { PULL_REQUEST_STATUS_FIELDS, PullRequestStatusFields } from "./pullRequestStatus"
@@ -52,6 +52,7 @@ export const PULL_REQUEST_QUERY = `query PullRequest($owner: String!, $name: Str
       headRefOid
       updatedAt
       bodyHTML
+      ${REACTION_GROUPS}
       viewerDidAuthor
       ${PULL_REQUEST_STATUS_FIELDS}
     }
@@ -145,6 +146,7 @@ const PullRequestData = Schema.Struct({
           headRefOid: Schema.String,
           updatedAt: Schema.DateTimeUtcFromString,
           bodyHTML: Schema.String,
+          reactionGroups: Schema.NullOr(GitHubReactionGroups),
           viewerDidAuthor: Schema.Boolean,
         }),
       ),

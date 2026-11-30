@@ -1,5 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
-import { CommentNotFound, PublishedComment, PullRequestRef, ReactionGroup } from "@glass/contracts"
+import {
+  PublishedComment,
+  PullRequestRef,
+  ReactionGroup,
+  ReactionSubjectNotFound,
+} from "@glass/contracts"
 import { Effect } from "effect"
 import { startSignedInBackend } from "../../test/harness"
 import { VIEWER } from "../../test/fakePullRequest"
@@ -37,14 +42,19 @@ describe("Reactions", () => {
         new ReactionGroup({ reaction: "thumbs-up", count: 1, reacted: false }),
       ])
 
-      const added = yield* client.SetReaction({ commentId, reaction: "thumbs-up", reacted: true })
+      const added = yield* client.SetReaction({
+        subjectId: commentId,
+        reaction: "thumbs-up",
+        reacted: true,
+      })
+
       const both = [new ReactionGroup({ reaction: "thumbs-up", count: 2, reacted: true })]
 
       assert.deepStrictEqual(added, both)
       assert.deepStrictEqual(yield* open, both)
 
       assert.deepStrictEqual(
-        yield* client.SetReaction({ commentId, reaction: "thumbs-up", reacted: false }),
+        yield* client.SetReaction({ subjectId: commentId, reaction: "thumbs-up", reacted: false }),
         [new ReactionGroup({ reaction: "thumbs-up", count: 1, reacted: false })],
       )
       assert.isFalse(pr.reactions.get(commentId)?.get("THUMBS_UP")?.has(VIEWER.login))
@@ -57,7 +67,7 @@ describe("Reactions", () => {
       const pr = github.seedPullRequest({ base, head, changedFiles })
       const comment = pr.addComment({ author: "hubot", bodyHtml: "<p>Ship it</p>" })
 
-      yield* client.SetReaction({ commentId: comment.id, reaction: "rocket", reacted: true })
+      yield* client.SetReaction({ subjectId: comment.id, reaction: "rocket", reacted: true })
 
       const { timeline } = yield* client.LoadPullRequest({ pullRequest: new PullRequestRef(pr) })
 
@@ -67,15 +77,33 @@ describe("Reactions", () => {
     }),
   )
 
-  it.live("fails a comment that's gone", () =>
+  it.live("reacts to the PR's description", () =>
+    Effect.gen(function* () {
+      const { github, client } = yield* startSignedInBackend
+      const pr = github.seedPullRequest({ base, head, changedFiles })
+      pr.react(pr.id, "HEART", "hubot")
+
+      yield* client.SetReaction({ subjectId: pr.id, reaction: "heart", reacted: true })
+
+      const { pullRequest } = yield* client.LoadPullRequest({
+        pullRequest: new PullRequestRef(pr),
+      })
+
+      assert.deepStrictEqual(pullRequest.descriptionReactions, [
+        new ReactionGroup({ reaction: "heart", count: 2, reacted: true }),
+      ])
+    }),
+  )
+
+  it.live("fails a subject that's gone", () =>
     Effect.gen(function* () {
       const { client } = yield* startSignedInBackend
 
       assert.deepStrictEqual(
         yield* client
-          .SetReaction({ commentId: "IC_gone", reaction: "heart", reacted: true })
+          .SetReaction({ subjectId: "IC_gone", reaction: "heart", reacted: true })
           .pipe(Effect.flip),
-        new CommentNotFound({ id: "IC_gone" }),
+        new ReactionSubjectNotFound({ id: "IC_gone" }),
       )
     }),
   )

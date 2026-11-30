@@ -115,6 +115,7 @@ const prNode = (pr: FakePullRequest) => ({
   state: pr.state,
   isDraft: pr.isDraft,
   bodyHTML: pr.bodyHtml,
+  reactionGroups: reactionGroups(pr, pr.id),
   body: pr.body,
   viewerDidAuthor: pr.author === VIEWER.login,
   reviewDecision: pr.reviewDecision,
@@ -301,8 +302,8 @@ const GraphQLDocument = Schema.Struct({ operationName: Schema.String, query: Sch
 
 export type FakeGraphQLRequest = typeof GraphQLRequest.Type
 
-const reactionGroups = (pr: FakePullRequest | undefined, commentId: string) =>
-  [...(pr?.reactions.get(commentId) ?? [])].map(([content, logins]) => ({
+const reactionGroups = (pr: FakePullRequest | undefined, subjectId: string) =>
+  [...(pr?.reactions.get(subjectId) ?? [])].map(([content, logins]) => ({
     content,
     reactors: { totalCount: logins.size },
     viewerHasReacted: logins.has(VIEWER.login),

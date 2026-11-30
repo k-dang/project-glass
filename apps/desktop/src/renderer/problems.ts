@@ -133,9 +133,9 @@ export const describeError = (error: BackendError): Problem =>
         title: "GitHub didn't merge the pull request",
         detail: gitHubReason(message),
       }),
-      CommentNotFound: () => ({
-        title: "This comment is gone from GitHub",
-        detail: "It was deleted. Reload to see the Review thread as it is now.",
+      ReactionSubjectNotFound: () => ({
+        title: "What you reacted to is gone from GitHub",
+        detail: "It was deleted. Reload to see the pull request as it is now.",
         fixedByReload: true,
       }),
       ReviewThreadNotFound: () => ({

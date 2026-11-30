@@ -61,6 +61,7 @@ const workspace = new PullRequestWorkspace({
     headBranch: "greeting",
     state: "open",
     descriptionHtml: "",
+    descriptionReactions: [],
     viewerIsAuthor: false,
     approval: null,
     reviewers: [],

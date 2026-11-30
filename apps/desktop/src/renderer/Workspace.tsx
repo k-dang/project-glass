@@ -56,7 +56,7 @@ import { useStartThread } from "./threadsArea"
 import { CopyMenu } from "./CopyMenu"
 import { OutdatedReviewThreads } from "./ReviewThreads"
 import { Timeline } from "./Timeline"
-import { DescriptionBody } from "./GitHubHtml"
+import { PullRequestDescription } from "./PullRequestDescription"
 import { DraftList, showDraft } from "./Drafts"
 import { NotesList } from "./Notes"
 import { ProblemAlert } from "./ProblemAlert"
@@ -559,7 +559,7 @@ export function Workspace(props: {
                   onRead={() => setReviewOpen(true)}
                   onReadHotspot={showInReview}
                 />
-                <Description html={pullRequest.descriptionHtml} />
+                <Description pullRequest={pullRequest} reactions={reactions} />
                 <DraftList store={drafts} onShow={(draft) => showDraft(show, draft)} />
                 <Timeline items={timeline} reactions={reactions} />
                 <OutdatedReviewThreads
@@ -804,11 +804,11 @@ function Branch(props: { name: string }) {
   )
 }
 
-function Description(props: { html: string }) {
+function Description(props: { pullRequest: PullRequest; reactions: Reactions }) {
   return (
     <Card render={<section />}>
       <CardContent>
-        <DescriptionBody html={props.html} />
+        <PullRequestDescription pullRequest={props.pullRequest} reactions={props.reactions} />
       </CardContent>
     </Card>
   )

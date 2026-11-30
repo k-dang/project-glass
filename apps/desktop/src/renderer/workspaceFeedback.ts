@@ -15,8 +15,8 @@ export interface ReactionChange {
 }
 
 export const createReactions = (registry: AtomRegistry.AtomRegistry) =>
-  createKeyedWrites(registry, (commentId, change: ReactionChange) =>
-    Backend.use((backend) => backend.SetReaction({ commentId, ...change })),
+  createKeyedWrites(registry, (subjectId, change: ReactionChange) =>
+    Backend.use((backend) => backend.SetReaction({ subjectId, ...change })),
   )
 
 export type Reactions = ReturnType<typeof createReactions>

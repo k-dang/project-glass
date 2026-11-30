@@ -347,7 +347,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: ReviewThreadResolutionError,
   }),
   Rpc.make("SetReaction", {
-    payload: { commentId: Schema.String, reaction: Reaction, reacted: Schema.Boolean },
+    payload: { subjectId: Schema.String, reaction: Reaction, reacted: Schema.Boolean },
     success: Schema.Array(ReactionGroup),
     error: ReactionError,
   }),

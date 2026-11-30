@@ -460,21 +460,22 @@ export class FakePullRequest {
     return { comment, pending: false }
   }
 
-  react(commentId: string, content: FakeReactionContent, login: string, reacted = true): boolean {
-    const comments = [
-      ...this.comments,
-      ...this.reviewThreads.flatMap((reviewThread) => reviewThread.comments),
+  react(subjectId: string, content: FakeReactionContent, login: string, reacted = true): boolean {
+    const subjectIds = [
+      this.id,
+      ...this.comments.map((comment) => comment.id),
+      ...this.reviewThreads.flatMap((reviewThread) => reviewThread.comments.map(({ id }) => id)),
     ]
 
-    if (!comments.some((comment) => comment.id === commentId)) return false
+    if (!subjectIds.includes(subjectId)) return false
 
-    const groups = this.reactions.get(commentId) ?? new Map<FakeReactionContent, Set<string>>()
+    const groups = this.reactions.get(subjectId) ?? new Map<FakeReactionContent, Set<string>>()
     const logins = groups.get(content) ?? new Set<string>()
 
     if (reacted) logins.add(login)
     else logins.delete(login)
 
-    this.reactions.set(commentId, groups.set(content, logins))
+    this.reactions.set(subjectId, groups.set(content, logins))
 
     return true
   }
