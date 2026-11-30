@@ -59,6 +59,7 @@ const hostThatStarts = (
   record: (turnId: string) => Effect.Effect<void, HostThreadError>,
 ): ThreadHost => ({
   StartThread: unused("StartThread"),
+  StartGlobalChat: unused("StartGlobalChat"),
   StartTurn: ({ turnId }) => record(turnId),
   AnswerRequest: unused("AnswerRequest"),
   Steer: unused("Steer"),
@@ -71,6 +72,7 @@ const scriptedHost = (
   dispatched: Array<{ threadId: string; turnId: string }>,
 ): ThreadHost => ({
   StartThread: unused("StartThread"),
+  StartGlobalChat: unused("StartGlobalChat"),
   StartTurn: ({ threadId, turnId }) =>
     (script.startTurn?.(turnId) ?? Effect.void).pipe(
       Effect.tap(() =>

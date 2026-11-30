@@ -39,6 +39,7 @@ type HostCall<Name extends keyof HostClient> = (
 
 export interface ThreadHost {
   readonly StartThread: HostCall<"StartThread">
+  readonly StartGlobalChat: HostCall<"StartGlobalChat">
   readonly StartTurn: HostCall<"StartTurn">
   readonly AnswerRequest: HostCall<"AnswerRequest">
   readonly Steer: HostCall<"Steer">

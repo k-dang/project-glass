@@ -168,7 +168,9 @@ const fixture = Effect.fnUntraced(function* (
   const runningThread = eventually(
     reviewThreads.pipe(
       Effect.flatMap((threads) =>
-        threads.length === 0 ? Effect.fail("No Review Thread yet") : Effect.succeed(threads[0]!.id),
+        threads.length === 0
+          ? Effect.fail("The Agent review has no Thread yet")
+          : Effect.succeed(threads[0]!.id),
       ),
     ),
   )
@@ -219,7 +221,7 @@ const hotspot = (title: string) => ({
   check: `Check ${title}`,
 })
 
-it.live("starts a hidden Review Thread whose first Turn carries the review prompt", () =>
+it.live("runs an Agent review in a hidden Thread whose first Turn carries the review prompt", () =>
   Effect.gen(function* () {
     const f = yield* fixture()
     yield* f.start
@@ -390,7 +392,7 @@ it.live("stops a running review and removes its Thread when Glass quits", () =>
   }),
 )
 
-it.live("removes the Review Threads and checkouts no Agent review keeps when Glass starts", () =>
+it.live("removes the Threads and checkouts no Agent review keeps when Glass starts", () =>
   Effect.gen(function* () {
     const f = yield* fixture()
     yield* f.start

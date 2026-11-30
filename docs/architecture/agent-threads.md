@@ -32,39 +32,41 @@ starts over (ADR 0012).
 
 ## How agents reach Glass's tools
 
-![Outside agents and the Global chat call the backend's MCP endpoint; Work Threads call their host's MCP endpoint, which relays to the backend](glass-tools.svg)
+![Outside agents and the Global chat call the backend's MCP endpoint; Threads call their host's MCP endpoint, which relays to the backend](glass-tools.svg)
 
 The backend defines Glass's tools once. It answers them on two paths:
 
 - **Directly**: the backend's own MCP endpoint serves the Global chat, with a credential of its own,
   and Outside agents, with an OAuth token.
-- **Through the host**: every Work Thread calls the MCP endpoint its host serves on loopback. The
-  host defines no tools of its own there. It forwards each call over the WebSocket connection Glass
-  already holds to it, so a Sandbox opens no new way into this device (ADR 0015).
+- **Through the host**: every Thread calls the MCP endpoint its host serves on loopback, except an
+  Agent review's. The host defines no tools of its own there. It forwards each call over the
+  WebSocket connection Glass already holds to it, so a Sandbox opens no new way into this device
+  (ADR 0015).
 
 ## One relayed call
 
 ![Sequence of one Glass tool call from the agent harness through the agent host to the backend and back](tool-call-sequence.svg)
 
 The backend never takes the host's word for which Thread is calling. A call on a Sandbox host's
-connection may act only as that Sandbox's Thread. A call on the local host's connection must name a local Work
-Thread.
+connection may act only as that Sandbox's Thread. A call on the local host's connection must name a
+local Thread that isn't running an Agent review.
 
-## What each kind of Thread gets
+## What each kind of agent gets
 
-![Harness, tools, skills and instructions for Work Threads, Review Threads and the Global chat](thread-capabilities.svg)
+![Harness, tools, skills and instructions for Threads, Agent reviews' Threads and the Global chat](thread-capabilities.svg)
 
-`StartThread` names the harness, folder, role and skills. The host writes Local skills and Skill
+`StartThread` names the harness, folder and skills, and an Agent review's brief when the Thread runs
+one; `StartGlobalChat` starts the Global chat. The host writes Local skills and Skill
 packs into a folder beside the Thread's folder. Claude Code loads them as plugins, and pi loads them with
 `--skill`. Tools that need nothing from the backend, `submit_review`, `suggest_draft` and `ask_user`,
 are defined in the host and answered there.
 
-## Review Threads
+## Agent reviews' Threads
 
-An Agent review runs as the first Turn of its Review Thread (ADR 0010). The agent hands the review
+An Agent review runs as the first Turn of its Thread (ADR 0010). The agent hands the review
 in with `submit_review`, which the host checks against the review's schema; the backend reads the
 call it accepted from the saved Turn once the Turn ends. Until the review is saved, the review in
 progress owns the Thread and removes it if it ends unsaved; at launch, the backend removes every
-Review Thread and checkout no saved review keeps. The Thread's checkout of the Revision is
+Agent review's Thread and checkout no saved review keeps. The Thread's checkout of the Revision is
 dropped when that Turn ends, and the Thread's review hosting checks the Revision out again at the
 same path before its next Turn starts, since both harnesses find a session by its folder.

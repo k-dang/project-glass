@@ -33,7 +33,6 @@ import {
   Deferred,
   Effect,
   FiberSet,
-  Match,
   Option,
   Predicate,
   Queue,
@@ -46,7 +45,7 @@ import { randomUUID } from "node:crypto"
 import { homedir } from "node:os"
 import { sdkExecutable } from "../processes"
 import { claudeTools } from "../agentTools"
-import type { HarnessAdapter, HostRepositoryRole } from "./adapter"
+import type { HarnessAdapter, HarnessSession, SessionStart } from "./adapter"
 import {
   backgroundActivity,
   noBackgroundTasks,
@@ -72,8 +71,8 @@ import {
   submitReviewParameters,
 } from "./submitReviewTool"
 import { GLASS_MCP_SERVER, GLASS_TOOLS_MCP_SERVER, permissionRequest, ToolInput } from "./toolCalls"
+import { threadInstructions } from "./threadInstructions"
 import { runTurns } from "./turnLoop"
-import { workInstructions } from "./workRole"
 
 const QUESTION_TOOL = "AskUserQuestion"
 
@@ -123,40 +122,20 @@ const submitReviewInput = claudeToolInput(submitReviewParameters)
 const toolResult = ({ accepted, text }: ToolReply) =>
   Promise.resolve({ content: [{ type: "text" as const, text }], isError: !accepted })
 
-const reviewTools = claudeTools.review
-
-const reviewOptions = (brief: ReviewBrief): Options => ({
-  systemPrompt: { type: "preset", preset: "claude_code", append: brief.instructions },
-  tools: [...reviewTools],
-  settingSources: [],
-  strictMcpConfig: true,
-  mcpServers: {
-    [GLASS_MCP_SERVER]: createSdkMcpServer({
-      name: GLASS_MCP_SERVER,
-      tools: [
-        tool(SUBMIT_REVIEW_TOOL, submitReviewDescription, submitReviewInput, (input) =>
-          toolResult(submitReview(input)),
-        ),
-        tool(SUGGEST_DRAFT_TOOL, suggestDraftDescription, suggestDraftInput, (input) =>
-          toolResult(suggestDraft(brief.diffLines)(input)),
-        ),
-      ],
-    }),
-  },
-})
-
-interface RoleSetup {
+interface Setup {
   readonly options: Options
-  // WARNING: The SDK puts startup mcpServers on Claude Code's command line, so Work adds its server after start to keep the bearer off it.
+  // WARNING: The SDK puts startup mcpServers on Claude Code's command line, so a Thread adds Glass's tools after start to keep the bearer off it.
   readonly addedServers?: Record<string, McpServerConfig>
+  // WARNING: Approve these here, not in allowedTools: Claude Code skips canUseTool for allowedTools.
+  readonly approvedTools: ReadonlyArray<string>
 }
 
-// WARNING: Claude Code's own schedulers fire outside Glass, where the user can't see or end them, so a Work Thread schedules with Glass's schedule tool alone.
+// WARNING: Claude Code's own schedulers fire outside Glass, where the user can't see or end them, so a Thread schedules with Glass's schedule tool alone.
 const claudeSchedulers = ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"]
 
-const workSetup = (tools: GlassToolsAccess): RoleSetup => ({
+const threadSetup = (tools: GlassToolsAccess): Setup => ({
   options: {
-    systemPrompt: { type: "preset", preset: "claude_code", append: workInstructions },
+    systemPrompt: { type: "preset", preset: "claude_code", append: threadInstructions },
     disallowedTools: claudeSchedulers,
   },
   addedServers: {
@@ -166,30 +145,36 @@ const workSetup = (tools: GlassToolsAccess): RoleSetup => ({
       headers: { authorization: `Bearer ${Redacted.value(tools.bearer)}` },
     },
   },
+  approvedTools: [],
 })
 
-const roleSetup = (role: HostRepositoryRole): RoleSetup =>
-  Match.value(role).pipe(
-    Match.tagsExhaustive({
-      Work: ({ tools }) => workSetup(tools),
-      Review: ({ brief }) => ({ options: reviewOptions(brief) }),
-    }),
-  )
+const reviewSetup = (brief: ReviewBrief): Setup => ({
+  options: {
+    systemPrompt: { type: "preset", preset: "claude_code", append: brief.instructions },
+    tools: [...claudeTools.review],
+    settingSources: [],
+    strictMcpConfig: true,
+    mcpServers: {
+      [GLASS_MCP_SERVER]: createSdkMcpServer({
+        name: GLASS_MCP_SERVER,
+        tools: [
+          tool(SUBMIT_REVIEW_TOOL, submitReviewDescription, submitReviewInput, (input) =>
+            toolResult(submitReview(input)),
+          ),
+          tool(SUGGEST_DRAFT_TOOL, suggestDraftDescription, suggestDraftInput, (input) =>
+            toolResult(suggestDraft(brief.diffLines)(input)),
+          ),
+        ],
+      }),
+    },
+  },
+  approvedTools: claudeTools.review,
+})
 
 // WARNING: A folder's own config may name an MCP server anything, even one whose tool names start like Glass's, so trust only where Claude Code says a server came from.
 const isGlassServer = (server: McpServerProvenance | undefined) =>
   (server?.source === "sdk" && server.name === GLASS_MCP_SERVER) ||
   (server?.source === "dynamic" && server.name === GLASS_TOOLS_MCP_SERVER)
-
-// WARNING: Approve these here, not in allowedTools: Claude Code skips canUseTool for allowedTools.
-const approvedIn = (role: HostRepositoryRole) => {
-  const builtIn: ReadonlyArray<string> = Match.value(role).pipe(
-    Match.tagsExhaustive({ Work: () => [], Review: () => reviewTools }),
-  )
-
-  return (toolName: string, server: McpServerProvenance | undefined) =>
-    isGlassServer(server) || builtIn.includes(toolName)
-}
 
 const pluginOptions = (skills: ReadonlyArray<WrittenSkills>): Options =>
   skills.length === 0
@@ -208,7 +193,7 @@ const startClaude = (
   folder: string,
   prompt: AsyncIterable<SDKUserMessage>,
   canUseTool: CanUseTool,
-  { options, addedServers }: RoleSetup,
+  { options, addedServers }: Pick<Setup, "options" | "addedServers">,
 ): Effect.Effect<
   {
     readonly session: ClaudeQuery
@@ -399,10 +384,181 @@ const handshake = (sdk: ClaudeSdk, command: string, folder: string, options: Opt
     { options },
   ).pipe(Effect.map(({ initialized }) => initialized))
 
-export const claudeAdapter = (
+const startSession = Effect.fnUntraced(function* (
+  sdk: ClaudeSdk,
   command: string,
-  sdk: ClaudeSdk = liveSdk,
-): HarnessAdapter<HostRepositoryRole> => ({
+  { folder, thread, skills, report }: SessionStart,
+  setup: Setup,
+) {
+  const prompts = yield* Queue.unbounded<SDKUserMessage>()
+  const requests = yield* Queue.unbounded<Input>()
+  const waiting = new Map<string, Asked>()
+  const runPromise = yield* FiberSet.makeRuntimePromise()
+
+  const ask = (toolName: string, input: ToolInput, requestId: string) =>
+    Effect.gen(function* () {
+      const part = requestOf(requestId, toolName, input)
+      const answered = yield* Deferred.make<PermissionResult>()
+      waiting.set(requestId, { part, input, answered })
+      yield* Queue.offer(requests, Input.Asked({ part }))
+
+      return yield* Deferred.await(answered)
+    }).pipe(
+      Effect.onInterrupt(() => Queue.offer(requests, Input.Expired({ requestId }))),
+      Effect.ensuring(Effect.sync(() => waiting.delete(requestId))),
+    )
+
+  // WARNING: Claude Code refuses to resume a session it hasn't saved, and to start one it has.
+  const saved = yield* Effect.tryPromise(() => sdk.getSessionInfo(thread, { dir: folder })).pipe(
+    Effect.tapError((cause) => Effect.logWarning("Couldn't look up a Claude Code session", cause)),
+    Effect.mapError(
+      () =>
+        new HostThreadError({
+          message: "Glass couldn't look up this Thread's Claude Code session. Try again.",
+        }),
+    ),
+  )
+
+  const canUseTool: CanUseTool = (toolName, input, { toolUseID, signal, mcpServer }) =>
+    isGlassServer(mcpServer) || setup.approvedTools.includes(toolName)
+      ? Promise.resolve({ behavior: "allow", updatedInput: input })
+      : runPromise(
+          ask(
+            toolName,
+            Option.getOrElse(decodeToolInput(input), () => ({})),
+            toolUseID,
+          ),
+          { signal },
+        )
+
+  const { session } = yield* startClaude(
+    sdk,
+    command,
+    folder,
+    Stream.toAsyncIterable(Stream.fromQueue(prompts)),
+    canUseTool,
+    {
+      ...setup,
+      options: {
+        ...(saved === undefined ? { sessionId: thread } : { resume: thread }),
+        ...setup.options,
+        ...pluginOptions(skills),
+      },
+    },
+  )
+
+  let background = noBackgroundTasks
+  let shown = backgroundActivity(background)
+
+  const show = (activity: AgentStatusesChanged) =>
+    Effect.suspend(() => {
+      if (sameActivity(activity, shown)) return Effect.void
+
+      shown = activity
+
+      return report(activity)
+    })
+
+  const follow = (message: SDKMessage) =>
+    Effect.flatMap(DateTime.now, (now) => {
+      const tracked = trackBackgroundTasks(background, message, now)
+      background = tracked.tasks
+
+      const inputs = [
+        Input.Message({ message }),
+        ...(tracked.ended === null ? [] : [Input.BackgroundWorkEnded(tracked.ended)]),
+      ]
+
+      return show(backgroundActivity(background)).pipe(Effect.as(inputs))
+    })
+
+  const turns = yield* runTurns({
+    harness: "Claude Code",
+    machine,
+    events: Stream.fromAsyncIterable(session, (cause) => cause).pipe(
+      Stream.tap((message) =>
+        isFailure(message)
+          ? Effect.logWarning("Claude Code ended a Turn with an error", message)
+          : Effect.void,
+      ),
+      Stream.mapEffect(follow),
+      Stream.flattenIterable,
+      Stream.ensuring(show(backgroundActivity(noBackgroundTasks))),
+      Stream.merge(Stream.fromQueue(requests), { haltStrategy: "left" }),
+    ),
+    report,
+  })
+
+  return {
+    closed: turns.closed,
+    stopped: turns.stopped,
+    configure: Effect.fnUntraced(function* ({ model, effort, permissionMode }) {
+      const effortLevel = yield* Schema.decodeUnknownEffect(EffortLevel)(effort).pipe(
+        Effect.mapError(() => couldNotSwitch("Claude Code", "effort")),
+      )
+
+      yield* control("model", () => session.setModel(model ?? undefined))
+      yield* control("effort", () => session.applyFlagSettings({ effortLevel }))
+
+      if (permissionMode !== null)
+        yield* control("Permission mode", () => session.setPermissionMode(permissionMode))
+    }),
+    startTurn: Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
+      yield* turns.begin(turnId, withContextOf(sent))
+
+      return yield* Queue.offer(prompts, { ...userMessage(sent), uuid: randomUUID() }).pipe(
+        Effect.asVoid,
+      )
+    }),
+    steer: Effect.fnUntraced(function* (sent: DeliveredMessage) {
+      const uuid = randomUUID()
+
+      if (!(yield* turns.steer({ ...sent, id: uuid }))) return yield* notRunning
+
+      // WARNING: Claude Code folds a priority next message into the running Turn between tool rounds.
+      return yield* Queue.offer(prompts, { ...userMessage(sent), uuid, priority: "next" }).pipe(
+        Effect.asVoid,
+      )
+    }),
+    stopTurn: (turnId, ending) =>
+      Effect.gen(function* () {
+        const steers = yield* turns.stop(turnId, ending)
+
+        if (steers === null) return null
+
+        const cancelled = yield* interruptAll(session)
+
+        const returned = yield* Effect.filter(steers, ({ id }) =>
+          cancelled.includes(id) ? turns.dropSteer(id) : Effect.succeed(false),
+        )
+
+        return returned.map(withContextOf)
+      }),
+    stopBackgroundTask: (taskId) =>
+      Effect.tryPromise(() => session.stopTask(taskId)).pipe(
+        Effect.tapError((cause) =>
+          Effect.logWarning("Claude Code refused to stop a background task", cause),
+        ),
+        Effect.mapError(
+          () => new HostThreadError({ message: "Claude Code couldn't stop that task. Try again." }),
+        ),
+      ),
+    answer: Effect.fnUntraced(function* (requestId: string, answer: RequestAnswer) {
+      const asked = waiting.get(requestId)
+
+      if (asked === undefined) return yield* new RequestNotWaiting()
+
+      const settled = yield* settleWith(asked.part, answer)
+      waiting.delete(requestId)
+      yield* Queue.offer(requests, Input.Answered({ requestId, answer }))
+      yield* Deferred.succeed(asked.answered, permissionResult(settled, asked.input))
+
+      return undefined
+    }),
+  } satisfies HarnessSession
+})
+
+export const claudeAdapter = (command: string, sdk: ClaudeSdk = liveSdk): HarnessAdapter => ({
   models: Effect.gen(function* () {
     const initialized = yield* handshake(sdk, command, homedir())
 
@@ -436,179 +592,7 @@ export const claudeAdapter = (
       Effect.scoped,
     ),
 
-  start: Effect.fnUntraced(function* ({ folder, thread, role, skills, report }) {
-    const prompts = yield* Queue.unbounded<SDKUserMessage>()
-    const requests = yield* Queue.unbounded<Input>()
-    const waiting = new Map<string, Asked>()
-    const runPromise = yield* FiberSet.makeRuntimePromise()
+  start: (options) => startSession(sdk, command, options, threadSetup(options.tools)),
 
-    const ask = (toolName: string, input: ToolInput, requestId: string) =>
-      Effect.gen(function* () {
-        const part = requestOf(requestId, toolName, input)
-        const answered = yield* Deferred.make<PermissionResult>()
-        waiting.set(requestId, { part, input, answered })
-        yield* Queue.offer(requests, Input.Asked({ part }))
-
-        return yield* Deferred.await(answered)
-      }).pipe(
-        Effect.onInterrupt(() => Queue.offer(requests, Input.Expired({ requestId }))),
-        Effect.ensuring(Effect.sync(() => waiting.delete(requestId))),
-      )
-
-    // WARNING: Claude Code refuses to resume a session it hasn't saved, and to start one it has.
-    const saved = yield* Effect.tryPromise(() => sdk.getSessionInfo(thread, { dir: folder })).pipe(
-      Effect.tapError((cause) =>
-        Effect.logWarning("Couldn't look up a Claude Code session", cause),
-      ),
-      Effect.mapError(
-        () =>
-          new HostThreadError({
-            message: "Glass couldn't look up this Thread's Claude Code session. Try again.",
-          }),
-      ),
-    )
-
-    const approved = approvedIn(role)
-
-    const canUseTool: CanUseTool = (toolName, input, { toolUseID, signal, mcpServer }) =>
-      approved(toolName, mcpServer)
-        ? Promise.resolve({ behavior: "allow", updatedInput: input })
-        : runPromise(
-            ask(
-              toolName,
-              Option.getOrElse(decodeToolInput(input), () => ({})),
-              toolUseID,
-            ),
-            { signal },
-          )
-
-    const setup = roleSetup(role)
-
-    const { session } = yield* startClaude(
-      sdk,
-      command,
-      folder,
-      Stream.toAsyncIterable(Stream.fromQueue(prompts)),
-      canUseTool,
-      {
-        ...setup,
-        options: {
-          ...(saved === undefined ? { sessionId: thread } : { resume: thread }),
-          ...setup.options,
-          ...pluginOptions(skills),
-        },
-      },
-    )
-
-    let background = noBackgroundTasks
-    let shown = backgroundActivity(background)
-
-    const show = (activity: AgentStatusesChanged) =>
-      Effect.suspend(() => {
-        if (sameActivity(activity, shown)) return Effect.void
-
-        shown = activity
-
-        return report(activity)
-      })
-
-    const follow = (message: SDKMessage) =>
-      Effect.flatMap(DateTime.now, (now) => {
-        const tracked = trackBackgroundTasks(background, message, now)
-        background = tracked.tasks
-
-        const inputs = [
-          Input.Message({ message }),
-          ...(tracked.ended === null ? [] : [Input.BackgroundWorkEnded(tracked.ended)]),
-        ]
-
-        return show(backgroundActivity(background)).pipe(Effect.as(inputs))
-      })
-
-    const turns = yield* runTurns({
-      harness: "Claude Code",
-      machine,
-      events: Stream.fromAsyncIterable(session, (cause) => cause).pipe(
-        Stream.tap((message) =>
-          isFailure(message)
-            ? Effect.logWarning("Claude Code ended a Turn with an error", message)
-            : Effect.void,
-        ),
-        Stream.mapEffect(follow),
-        Stream.flattenIterable,
-        Stream.ensuring(show(backgroundActivity(noBackgroundTasks))),
-        Stream.merge(Stream.fromQueue(requests), { haltStrategy: "left" }),
-      ),
-      report,
-    })
-
-    return {
-      closed: turns.closed,
-      stopped: turns.stopped,
-      configure: Effect.fnUntraced(function* ({ model, effort, permissionMode }) {
-        const effortLevel = yield* Schema.decodeUnknownEffect(EffortLevel)(effort).pipe(
-          Effect.mapError(() => couldNotSwitch("Claude Code", "effort")),
-        )
-
-        yield* control("model", () => session.setModel(model ?? undefined))
-        yield* control("effort", () => session.applyFlagSettings({ effortLevel }))
-
-        if (permissionMode !== null)
-          yield* control("Permission mode", () => session.setPermissionMode(permissionMode))
-      }),
-      startTurn: Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
-        yield* turns.begin(turnId, withContextOf(sent))
-
-        return yield* Queue.offer(prompts, { ...userMessage(sent), uuid: randomUUID() }).pipe(
-          Effect.asVoid,
-        )
-      }),
-      steer: Effect.fnUntraced(function* (sent: DeliveredMessage) {
-        const uuid = randomUUID()
-
-        if (!(yield* turns.steer({ ...sent, id: uuid }))) return yield* notRunning
-
-        // WARNING: Claude Code folds a priority next message into the running Turn between tool rounds.
-        return yield* Queue.offer(prompts, { ...userMessage(sent), uuid, priority: "next" }).pipe(
-          Effect.asVoid,
-        )
-      }),
-      stopTurn: (turnId, ending) =>
-        Effect.gen(function* () {
-          const steers = yield* turns.stop(turnId, ending)
-
-          if (steers === null) return null
-
-          const cancelled = yield* interruptAll(session)
-
-          const returned = yield* Effect.filter(steers, ({ id }) =>
-            cancelled.includes(id) ? turns.dropSteer(id) : Effect.succeed(false),
-          )
-
-          return returned.map(withContextOf)
-        }),
-      stopBackgroundTask: (taskId) =>
-        Effect.tryPromise(() => session.stopTask(taskId)).pipe(
-          Effect.tapError((cause) =>
-            Effect.logWarning("Claude Code refused to stop a background task", cause),
-          ),
-          Effect.mapError(
-            () =>
-              new HostThreadError({ message: "Claude Code couldn't stop that task. Try again." }),
-          ),
-        ),
-      answer: Effect.fnUntraced(function* (requestId: string, answer: RequestAnswer) {
-        const asked = waiting.get(requestId)
-
-        if (asked === undefined) return yield* new RequestNotWaiting()
-
-        const settled = yield* settleWith(asked.part, answer)
-        waiting.delete(requestId)
-        yield* Queue.offer(requests, Input.Answered({ requestId, answer }))
-        yield* Deferred.succeed(asked.answered, permissionResult(settled, asked.input))
-
-        return undefined
-      }),
-    }
-  }),
+  startReview: (options) => startSession(sdk, command, options, reviewSetup(options.review)),
 })
