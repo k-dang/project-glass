@@ -37,6 +37,13 @@
       "skillPath": "skills/find-animation-opportunities/SKILL.md",
       "computedHash": ""
     },
+    "formal-verification": {
+      "source": "mattzcarey/everystate",
+      "commit": "68d7036b405b72bfd71b0f4d45f7a3c41982c61b",
+      "sourceType": "github",
+      "skillPath": "skills/formal-verification/SKILL.md",
+      "computedHash": "4ac7cf74f82aa01ff106a0ddbaf4e26d63a64e47dc98f455be1fb80e8b2d045b"
+    },
     "improve-animations": {
       "source": "emilkowalski/skill",
       "sourceType": "github",
