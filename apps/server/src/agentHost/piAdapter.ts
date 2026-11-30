@@ -289,7 +289,7 @@ export const piAdapter = (command: string) =>
       )
 
     const startSession = Effect.fnUntraced(function* (
-      { folder, thread, report }: SessionStart,
+      { folder, thread, report, turnChanged }: SessionStart,
       setup: PiSetup,
     ) {
       const retriesDelivery = ({ context }: TurnMessage) =>
@@ -385,6 +385,7 @@ export const piAdapter = (command: string) =>
         },
         events: Stream.fromQueue(inbox),
         report,
+        turnChanged,
         run: (piCommand, offer) =>
           Command.$match(piCommand, {
             CheckIdle: ({ generation }) =>

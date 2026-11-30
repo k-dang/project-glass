@@ -8,14 +8,29 @@ import {
   TurnEnded,
   TurnStarted,
 } from "@glass/contracts"
-import { Context, DateTime, Deferred, Effect, Fiber, Layer, Queue, Stream } from "effect"
+import {
+  Context,
+  DateTime,
+  Deferred,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  Predicate,
+  Queue,
+  Stream,
+  SubscriptionRef,
+} from "effect"
 import { eventually } from "../../test/eventually"
+import { reportingTurns } from "../../test/reportingTurns"
 import type { HarnessSession, PiHarnessAdapter, SessionStart } from "./adapter"
 import { HostThreads, overBudget } from "./HostThreads"
 import { HostGlassTools } from "./HostGlassTools"
 import { Journal, JournalBudget } from "./Journal"
 import { HostThreadError, type ThreadStart, type HostEvent, type StartOutcome } from "./protocol"
-import type { StopEnding } from "./turnLoop"
+import type { DeliveredTurn } from "./deliveredMessage"
+import { Input, machine } from "./piTurn"
+import { runTurns, type StopEnding } from "./turnLoop"
 
 const startupFailed = new HostThreadError({
   message: "The Thread's Agent harness did not start.",
@@ -395,14 +410,18 @@ const BUDGET = 1_000
 const wrote = (turnId: string, chars: number) =>
   PartSet.make({ turnId, index: 0, part: TextPart.make({ text: "a".repeat(chars) }) })
 
-const budgeted = (
-  sessionFor: (report: (event: HostEvent) => Effect.Effect<void>) => HarnessSession,
-) =>
+const budgeted = (faked: HarnessSession) =>
   Effect.gen(function* () {
     const reporting = yield* Deferred.make<(event: HostEvent) => Effect.Effect<void>>()
 
-    const startSession = ({ report }: SessionStart) =>
-      Deferred.succeed(reporting, report).pipe(Effect.as(sessionFor(report)))
+    const startSession = ({ report, turnChanged }: SessionStart) =>
+      Deferred.succeed(reporting, reportingTurns(report, turnChanged)).pipe(
+        Effect.as({
+          ...faked,
+          startTurn: (turnId: string, sent: DeliveredTurn) =>
+            turnChanged(turnId).pipe(Effect.andThen(faked.startTurn(turnId, sent))),
+        }),
+      )
 
     const adapter: PiHarnessAdapter = {
       models: Effect.die("This test does not list models"),
@@ -443,14 +462,14 @@ it.effect("stops a Turn once the journal passes its budget, keeping everything i
     const started = (turnId: string) =>
       TurnStarted.make({ turnId, message: "", images: [], context: null, feedback: [], sentAt: at })
 
-    const { journal, report } = yield* budgeted(() => ({
+    const { journal, report } = yield* budgeted({
       ...session(exit),
       stopTurn: (_turnId, ending) =>
         Effect.sync(() => stops++).pipe(
           Effect.andThen(Deferred.succeed(stopping, ending)),
           Effect.as([]),
         ),
-    }))
+    })
 
     yield* report(started("turn-1"))
     yield* report(wrote("turn-1", BUDGET * 2))
@@ -485,7 +504,7 @@ it.effect("keeps to the budget for a later Turn after going over it while idle",
     const exit = yield* Deferred.make<void>()
     const stopped: Array<string> = []
 
-    const { threads, report } = yield* budgeted(() => ({
+    const { threads, report } = yield* budgeted({
       ...session(exit),
       stopTurn: (turnId) =>
         Effect.sync(() => {
@@ -493,7 +512,7 @@ it.effect("keeps to the budget for a later Turn after going over it while idle",
 
           return []
         }),
-    }))
+    })
 
     yield* report(AgentStatusesChanged.make({ agentStatuses: ["a".repeat(BUDGET * 2)] }))
     yield* threads.startTurn(
@@ -563,4 +582,109 @@ it.live("starts an exited Thread again only after its old Agent harness is clean
     assert.equal(yield* Fiber.join(restarting), "started")
     assert.equal(host.peak(), 1)
   }),
+)
+
+it.live("keeps the harness's own Turn running when it refuses Glass's Turn", () =>
+  Effect.gen(function* () {
+    const inbox = yield* Queue.unbounded<Input>()
+
+    const startSession = ({ report, turnChanged }: SessionStart) =>
+      Effect.gen(function* () {
+        const turns = yield* runTurns({
+          harness: "pi",
+          machine,
+          events: Stream.fromQueue(inbox),
+          report,
+          turnChanged,
+        })
+
+        return {
+          ...session(yield* Deferred.make<void>()),
+          startTurn: (turnId: string, sent: DeliveredTurn) => turns.begin(turnId, sent),
+        }
+      })
+
+    const adapter: PiHarnessAdapter = {
+      models: Effect.die("This test does not list models"),
+      commands: () => Effect.die("This test does not list commands"),
+      start: startSession,
+      startReview: startSession,
+      startGlobalChat: startSession,
+    }
+
+    const context = yield* Layer.build(
+      HostThreads.make({ "claude-code": adapter, pi: adapter }).pipe(
+        Layer.provideMerge(HostGlassTools.layer),
+        Layer.provideMerge(Journal.layer),
+        Layer.provide(NodeFileSystem.layer),
+      ),
+    )
+
+    const threads = yield* HostThreads.pipe(Effect.provideContext(context))
+    yield* Context.get(context, HostGlassTools).listening(0)
+    yield* threads.start(request("a"))
+    yield* Queue.offer(inbox, Input.Event({ event: { type: "agent_start" } }))
+
+    const own = yield* SubscriptionRef.changes(threads.runningTurns).pipe(
+      Stream.map((turns) => turns.get("a")),
+      Stream.filter(Predicate.isNotUndefined),
+      Stream.runHead,
+    )
+
+    const refused = yield* threads
+      .startTurn(
+        "a",
+        "turn-1",
+        { message: "Go", images: [], context: null, prompt: "Go" },
+        { model: null, effort: null, permissionMode: null },
+      )
+      .pipe(Effect.flip)
+
+    assert.equal(refused.message, "The Thread is still working on a Turn.")
+    assert.deepStrictEqual(
+      yield* SubscriptionRef.get(threads.runningTurns),
+      new Map([["a", Option.getOrThrow(own)]]),
+    )
+  }).pipe(Effect.scoped),
+)
+
+it.effect("finishes starting a Turn that Glass stops waiting for", () =>
+  Effect.gen(function* () {
+    const entered = yield* Deferred.make<void>()
+    const delivering = yield* Deferred.make<void>()
+    let delivered = false
+
+    const { threads } = yield* budgeted({
+      ...session(yield* Deferred.make<void>()),
+      startTurn: () =>
+        Deferred.succeed(entered, undefined).pipe(
+          Effect.andThen(Deferred.await(delivering)),
+          Effect.andThen(
+            Effect.sync(() => {
+              delivered = true
+            }),
+          ),
+        ),
+    })
+
+    const starting = yield* threads
+      .startTurn(
+        "a",
+        "turn-1",
+        { message: "Go", images: [], context: null, prompt: "Go" },
+        { model: null, effort: null, permissionMode: null },
+      )
+      .pipe(Effect.forkChild)
+
+    yield* Deferred.await(entered)
+
+    const interrupting = yield* Fiber.interrupt(starting).pipe(
+      Effect.forkChild({ startImmediately: true }),
+    )
+
+    yield* Deferred.succeed(delivering, undefined)
+    yield* Fiber.join(interrupting)
+
+    assert.isTrue(delivered)
+  }).pipe(Effect.scoped),
 )

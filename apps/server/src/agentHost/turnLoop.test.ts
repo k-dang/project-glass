@@ -16,6 +16,7 @@ it.live(
         harness: "pi",
         machine,
         events: Stream.never,
+        turnChanged: () => Effect.void,
         report: (event) =>
           Predicate.isTagged(event, "TurnEnded")
             ? Deferred.succeed(ended, event.ended).pipe(Effect.asVoid)
@@ -45,6 +46,7 @@ it.effect("stops only the Turn it names", () =>
       machine,
       events: Stream.never,
       report: () => Effect.void,
+      turnChanged: () => Effect.void,
     })
 
     yield* turns.begin("turn-1", { message: "Build it", images: [], context: null })
@@ -65,6 +67,7 @@ it.effect("opens a Turn with no message for a run the harness starts with no Tur
         Stream.concat(Stream.never),
       ),
       report: (event) => Deferred.succeed(reported, event).pipe(Effect.asVoid),
+      turnChanged: () => Effect.void,
     })
 
     const started = yield* Deferred.await(reported)

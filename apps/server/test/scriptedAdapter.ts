@@ -109,7 +109,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
   )
 
   const open = (
-    { folder, thread, skills, report }: SessionStart,
+    { folder, thread, skills, report, turnChanged }: SessionStart,
     review: ReviewBrief | null,
     glass: GlassToolsAccess | null,
   ) =>
@@ -143,6 +143,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
         Effect.gen(function* () {
           turn = null
           yield* report(TurnEnded.make({ turnId, ended: { at: yield* DateTime.now, ending } }))
+          yield* turnChanged(null)
         })
 
       const runReview = (turnId: string, prompt: string) =>
@@ -190,6 +191,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
 
       const begin = (turnId: string, work: Effect.Effect<void>) =>
         Effect.gen(function* () {
+          yield* turnChanged(turnId)
           const fiber = yield* work.pipe(Effect.forkIn(scope))
           turn = { id: turnId, fiber, steers: [], index: 0, waiting: null }
         })
