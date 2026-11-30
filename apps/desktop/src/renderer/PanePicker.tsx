@@ -1,5 +1,6 @@
 import { cn } from "cn"
 import type { LucideIcon } from "lucide-react"
+import type { ReactNode } from "react"
 import { Kbd } from "@/components/ui/kbd"
 import { SidePanel, threadPaneWidthAtom } from "./SidePanel"
 import { actionRow } from "./ThreadFrame"
@@ -10,6 +11,7 @@ export interface PaneChoice {
   readonly label: string
   readonly icon: LucideIcon
   readonly key?: string
+  readonly detail?: ReactNode
   readonly open: () => void
 }
 
@@ -28,7 +30,7 @@ export function PanePicker(props: { choices: ReadonlyArray<PaneChoice>; onClose:
       onClose={props.onClose}
     >
       <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-3">
-        {props.choices.map(({ id, label, icon: Icon, key, open }, index) => (
+        {props.choices.map(({ id, label, icon: Icon, key, detail, open }, index) => (
           <li key={id}>
             <button
               ref={index === 0 ? focusOnMount : undefined}
@@ -42,6 +44,7 @@ export function PanePicker(props: { choices: ReadonlyArray<PaneChoice>; onClose:
             >
               <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">{label}</span>
+              {detail}
               {key !== undefined && <Kbd>{key.toUpperCase()}</Kbd>}
             </button>
           </li>

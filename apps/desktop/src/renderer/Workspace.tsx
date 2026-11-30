@@ -39,6 +39,7 @@ import { FilePanelTabsList, FilePanelTabTrigger } from "./FilePanelTabs"
 import type { ActivityRecorder } from "./activity"
 import { AgentWork } from "./AgentWork"
 import { AgentReviewCard } from "./AgentReviewCard"
+import { lineCountsOf } from "./LineCounts"
 import { AgentReviewPanel, AgentReviewSidePanel } from "./AgentReviewPanel"
 import { BackToPullRequests } from "./BackToPullRequests"
 import { annotationSides, type CollapseChoices, layOut, type ShowNote } from "./changesView"
@@ -391,8 +392,7 @@ export function Workspace(props: {
     },
   ])
 
-  const additions = files.reduce((sum, file) => sum + file.additions, 0)
-  const deletions = files.reduce((sum, file) => sum + file.deletions, 0)
+  const { additions, deletions } = lineCountsOf(files)
   const filePanelLabel = filePanelOpen ? "Hide file panel" : "Show file panel"
   const noteCount = lineReviewThreads.length + draftCount
 

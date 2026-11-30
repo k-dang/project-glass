@@ -15,7 +15,7 @@ import { DescriptionBody } from "./GitHubHtml"
 import { MergePullRequest } from "./MergePullRequest"
 import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
-import { LineCounts } from "./LineCounts"
+import { LineCounts, lineCountsOf } from "./LineCounts"
 import { useLiveStatus } from "./liveStatus"
 import { plural } from "./plural"
 import { InlineStatusChips, PullRequestStateIcon } from "./PullRequestStatus"
@@ -140,10 +140,7 @@ function LoadedPullRequest(props: {
           <span className="ml-auto flex shrink-0 items-center gap-2 tabular-nums">
             <FileDiff aria-hidden className="size-3.5" />
             {plural(files.length, "file")}
-            <LineCounts
-              additions={files.reduce((sum, file) => sum + file.additions, 0)}
-              deletions={files.reduce((sum, file) => sum + file.deletions, 0)}
-            />
+            <LineCounts {...lineCountsOf(files)} />
           </span>
         </div>
       </div>

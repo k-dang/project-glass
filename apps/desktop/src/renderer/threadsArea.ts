@@ -130,7 +130,12 @@ export const loadEarlierTurnsAtom = Atom.family((threadId: string) =>
   ),
 )
 
-export const threadChangesAtom = Atom.family((threadId: string) =>
+export class ThreadChangesKey extends Data.Class<{
+  readonly threadId: string
+  readonly lastEnded: string | null
+}> {}
+
+export const threadChangesAtom = Atom.family(({ threadId }: ThreadChangesKey) =>
   backendRuntime.atom(Backend.use((backend) => backend.GetThreadChanges({ threadId }))),
 )
 
