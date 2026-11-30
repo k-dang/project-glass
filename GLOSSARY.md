@@ -243,8 +243,8 @@ _Avoid_: Global chat update, notification, event, wake-up
 A Thread the user keeps for one area of their work, such as a repository or a product surface,
 with a name and a mark of its own. It takes what the user asks for within its Mandate, files an
 Issue for each piece, starts Threads to do the work, and tells the user only what needs them. A
-Thread is a Lead from its start, by the user's choice or the Global chat's, and stays until the
-user retires it.
+Thread is a Lead from its start, by the user's choice alone, and stays until the user retires
+it.
 _Avoid_: Captain, orchestrator, manager, parent Thread
 
 **Mandate**:
