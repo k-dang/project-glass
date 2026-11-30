@@ -102,7 +102,7 @@ export class Queue extends Context.Service<
       const tours = yield* Tours
       const agentReviews = yield* AgentReviews
       const settings = yield* SettingsStore
-      const workToggleLock = yield* Semaphore.make(1)
+      const lock = yield* Semaphore.make(1)
       const now = DateTime.now.pipe(Effect.map(DateTime.formatIso))
       const writes = yield* SubscriptionRef.make(0)
 
@@ -185,7 +185,6 @@ export class Queue extends Context.Service<
           }
         }).pipe(
           Effect.catch((cause) => Effect.logWarning("Couldn't start work for the Queue", cause)),
-          workToggleLock.withPermits(1),
         )
 
       const cancelWork = (ref: PullRequestRef) =>
@@ -252,59 +251,63 @@ export class Queue extends Context.Service<
         `
       })
 
-      const add = Effect.fn("Queue.add")(function* (references: ReadonlyArray<PullRequestRef>) {
-        const requested = [...new Map(references.map((ref) => [referenceKey(ref), ref])).values()]
-        const queued = new Set((yield* read).map(keyOf))
-        const alreadyQueued = requested.filter((ref) => queued.has(referenceKey(ref)))
-        const unqueued = requested.filter((ref) => !queued.has(referenceKey(ref)))
-        const found = unqueued.length === 0 ? [] : yield* github.queuedPullRequests(unqueued)
-        const added: Array<LookedUpPullRequest> = []
-        const notFound: Array<PullRequestRef> = []
+      const add = Effect.fn("Queue.add")(
+        function* (references: ReadonlyArray<PullRequestRef>) {
+          const requested = [...new Map(references.map((ref) => [referenceKey(ref), ref])).values()]
+          const queued = new Set((yield* read).map(keyOf))
+          const alreadyQueued = requested.filter((ref) => queued.has(referenceKey(ref)))
+          const unqueued = requested.filter((ref) => !queued.has(referenceKey(ref)))
+          const found = unqueued.length === 0 ? [] : yield* github.queuedPullRequests(unqueued)
+          const added: Array<LookedUpPullRequest> = []
+          const notFound: Array<PullRequestRef> = []
 
-        for (const [index, ref] of unqueued.entries()) {
-          const pullRequest = found[index] ?? null
+          for (const [index, ref] of unqueued.entries()) {
+            const pullRequest = found[index] ?? null
 
-          if (pullRequest === null) notFound.push(ref)
-          else if (queued.has(referenceKey(pullRequest.summary.ref))) alreadyQueued.push(ref)
-          else {
-            queued.add(referenceKey(pullRequest.summary.ref))
-            added.push(pullRequest)
+            if (pullRequest === null) notFound.push(ref)
+            else if (queued.has(referenceKey(pullRequest.summary.ref))) alreadyQueued.push(ref)
+            else {
+              queued.add(referenceKey(pullRequest.summary.ref))
+              added.push(pullRequest)
+            }
           }
-        }
 
-        yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const queuedAt = yield* nextQueuedAt
+          yield* sql
+            .withTransaction(
+              Effect.gen(function* () {
+                const queuedAt = yield* nextQueuedAt
 
-              yield* Effect.forEach(
-                added,
-                (pullRequest, index) =>
-                  insert(DateTime.add(queuedAt, { milliseconds: index }), pullRequest, {
-                    openedAt: null,
-                    missing: false,
-                  }),
-                { discard: true },
-              )
-            }),
+                yield* Effect.forEach(
+                  added,
+                  (pullRequest, index) =>
+                    insert(DateTime.add(queuedAt, { milliseconds: index }), pullRequest, {
+                      openedAt: null,
+                      missing: false,
+                    }),
+                  { discard: true },
+                )
+              }),
+            )
+            .pipe(logSaveFailure, Effect.mapError(saveFailed))
+
+          yield* startWork(
+            added.map(({ summary, state, revision }) => ({
+              pullRequest: summary,
+              state,
+              revision,
+              problem: null,
+            })),
           )
-          .pipe(logSaveFailure, Effect.mapError(saveFailed))
 
-        yield* startWork(
-          added.map(({ summary, state, revision }) => ({
-            pullRequest: summary,
-            state,
-            revision,
-            problem: null,
-          })),
-        )
-
-        return new QueueAddition({
-          added: added.map(({ summary }) => summary.ref),
-          alreadyQueued,
-          notFound,
-        })
-      }, announce)
+          return new QueueAddition({
+            added: added.map(({ summary }) => summary.ref),
+            alreadyQueued,
+            notFound,
+          })
+        },
+        lock.withPermits(1),
+        announce,
+      )
 
       const refresh = Effect.fn("Queue.refresh")(function* () {
         const before = yield* read
@@ -324,36 +327,44 @@ export class Queue extends Context.Service<
           .pipe(logSaveFailure, Effect.mapError(saveFailed))
       }, announce)
 
-      const remove = Effect.fn("Queue.remove")(function* (reference: PullRequestRef) {
-        const key = referenceKey(reference)
-        const removed = (yield* read).find((queued) => keyOf(queued) === key) ?? null
+      const remove = Effect.fn("Queue.remove")(
+        function* (reference: PullRequestRef) {
+          const key = referenceKey(reference)
+          const removed = (yield* read).find((queued) => keyOf(queued) === key) ?? null
 
-        yield* sql`DELETE FROM queued_pull_request WHERE reference_key = ${key}`.pipe(
-          logSaveFailure,
-          Effect.mapError(saveFailed),
-        )
+          yield* sql`DELETE FROM queued_pull_request WHERE reference_key = ${key}`.pipe(
+            logSaveFailure,
+            Effect.mapError(saveFailed),
+          )
 
-        if (removed !== null) yield* cancelWork(removed.pullRequest.ref)
+          if (removed !== null) yield* cancelWork(removed.pullRequest.ref)
 
-        return removed
-      }, announce)
+          return removed
+        },
+        lock.withPermits(1),
+        announce,
+      )
 
-      const restore = Effect.fn("Queue.restore")(function* (queued: QueuedPullRequest) {
-        const openedAt = queued.openedSinceQueued ? yield* now : null
+      const restore = Effect.fn("Queue.restore")(
+        function* (queued: QueuedPullRequest) {
+          const openedAt = queued.openedSinceQueued ? yield* now : null
 
-        yield* insert(
-          queued.queuedAt,
-          {
-            id: queued.id,
-            summary: queued.pullRequest,
-            state: queued.state,
-            revision: queued.revision,
-          },
-          { openedAt, missing: queued.problem !== null },
-        ).pipe(logSaveFailure, Effect.mapError(saveFailed))
+          yield* insert(
+            queued.queuedAt,
+            {
+              id: queued.id,
+              summary: queued.pullRequest,
+              state: queued.state,
+              revision: queued.revision,
+            },
+            { openedAt, missing: queued.problem !== null },
+          ).pipe(logSaveFailure, Effect.mapError(saveFailed))
 
-        yield* startWork([queued])
-      }, announce)
+          yield* startWork([queued])
+        },
+        lock.withPermits(1),
+        announce,
+      )
 
       const opened = Effect.fn("Queue.opened")(
         function* (reference: PullRequestRef) {
@@ -381,6 +392,7 @@ export class Queue extends Context.Service<
             { discard: true },
           )
         },
+        lock.withPermits(1),
         Effect.catch((cause) =>
           Effect.logWarning("Couldn't take a reviewed PR out of the Queue", cause),
         ),
@@ -394,7 +406,7 @@ export class Queue extends Context.Service<
         yield* settings.update((current) => withQueueWork(current, feature, on))
 
         if (!on) yield* work[feature].cancelBackground()
-      }, workToggleLock.withPermits(1))
+      }, lock.withPermits(1))
 
       return Queue.of({
         saved: () => read,
