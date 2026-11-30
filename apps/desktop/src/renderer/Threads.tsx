@@ -118,7 +118,7 @@ const sandboxLine = ({ reach, expiresAt }: SandboxStatus) => {
 }
 
 const threadLink =
-  "flex flex-col gap-0.5 rounded-lg px-2 py-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent"
+  "flex flex-col gap-0.5 rounded-lg px-2 py-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:focus-visible:ring-0"
 
 const panelId = "threads-panel"
 
