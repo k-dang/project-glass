@@ -916,15 +916,16 @@ it("lists a Sandbox Thread under Sandboxes, and shows the step its Sandbox is at
   const list = await screen.findByRole("navigation", { name: "Threads list" })
   const sections = within(list).getAllByRole("region")
   expect(sections.map((section) => section.getAttribute("aria-label"))).toEqual([
+    "Leads",
     "Local",
     "Sandboxes",
   ])
   expect(
-    within(sections[0]!)
+    within(sections[1]!)
       .getAllByRole("link")
       .map((link) => link.getAttribute("aria-label")),
   ).toEqual([thread.name, later.name, onLamp.name])
-  expect(within(sections[1]!).getByRole("link", { name: inSandbox.name })).toBeTruthy()
+  expect(within(sections[2]!).getByRole("link", { name: inSandbox.name })).toBeTruthy()
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
   expect(await within(transcript).findByText("Cloning the repository…")).toBeTruthy()

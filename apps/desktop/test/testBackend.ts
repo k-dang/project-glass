@@ -174,6 +174,7 @@ export const testLayer = (handlers: Partial<Handlers>) =>
         GetThreadFile: unused,
         ListSandboxProviders: () => Effect.succeed([]),
         CreateThread: unused,
+        CreateLead: unused,
         ChangeLead: unused,
         RetireLead: unused,
         SendMessage: unused,

@@ -152,7 +152,6 @@ it("starts a Thread from its first message, on the repository's default branch",
         place: localPlace,
         skillPacks: [],
         localSkills: false,
-        lead: null,
         message: "Fix the bug",
         images: [],
       },
@@ -1003,7 +1002,6 @@ it("watches a created Thread's transcript while waiting for it to be listed", as
 
     const creating = createThread(registry, {
       ...threadFields,
-      lead: null,
       message: "Say hello",
       images: [],
     })
@@ -1146,32 +1144,4 @@ it("keeps the same draft, glow and all, when switching between Local and a Sandb
   await select("Local")
   await baseBranchShows("main")
   expect(screen.getByRole("heading", { name: "What should we work on?" })).toBe(heading)
-})
-
-it("starts a Lead with a name and a Mandate, and sends nothing until both are written", async () => {
-  const created: Array<NewThread> = []
-  const user = mount(newThreadHandlers(created, []), "/threads/new")
-  const draft = await findDraft()
-
-  await user.click(within(draft).getByRole("checkbox", { name: "Start as a Lead" }))
-  const lead = within(draft).getByRole("group", { name: "Lead" })
-  await user.type(within(lead).getByRole("textbox", { name: "Lead name" }), "Greeter")
-  await user.type(within(draft).getByRole("textbox", { name: "Message" }), "Look around")
-
-  expect(within(draft).getByRole("button", { name: "Send" })).toHaveProperty("disabled", true)
-
-  await user.type(
-    within(lead).getByRole("textbox", { name: "Mandate" }),
-    "The greeting and its tests.",
-  )
-  await send(user)
-
-  await waitFor(() =>
-    expect(created).toMatchObject([
-      {
-        message: "Look around",
-        lead: { name: "Greeter", mandate: "The greeting and its tests." },
-      },
-    ]),
-  )
 })

@@ -12,6 +12,7 @@ import {
   type Lead,
   type MessageInput,
   type ModelChoice,
+  type NewLead,
   type NewThread,
   type FeedbackNote,
   type PermissionMode,
@@ -381,10 +382,13 @@ export const answerRequestAtom = Atom.family((request: ThreadRequest) =>
   ),
 )
 
-export const createThread = (registry: AtomRegistry.AtomRegistry, input: NewThread) =>
+const listedOnceCreated = <E>(
+  registry: AtomRegistry.AtomRegistry,
+  create: Effect.Effect<Thread, E, Backend>,
+) =>
   backendRuntimeOf(registry).runPromiseExit(
     Effect.gen(function* () {
-      const created = yield* Backend.use((backend) => backend.CreateThread(input))
+      const created = yield* create
 
       yield* Effect.all(
         [
@@ -400,6 +404,18 @@ export const createThread = (registry: AtomRegistry.AtomRegistry, input: NewThre
 
       return created
     }),
+  )
+
+export const createThread = (registry: AtomRegistry.AtomRegistry, input: NewThread) =>
+  listedOnceCreated(
+    registry,
+    Backend.use((backend) => backend.CreateThread(input)),
+  )
+
+export const createLead = (registry: AtomRegistry.AtomRegistry, input: NewLead) =>
+  listedOnceCreated(
+    registry,
+    Backend.use((backend) => backend.CreateLead(input)),
   )
 
 export const sendMessageAtom = Atom.family((threadId: string) =>

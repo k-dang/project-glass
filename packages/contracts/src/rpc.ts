@@ -23,6 +23,7 @@ import {
   MessageInputWithContext,
   Lead,
   ModelChoice,
+  NewLead,
   NewThread,
   NoPermissionModes,
   PermissionMode,
@@ -540,6 +541,11 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("ListSandboxProviders", { success: Schema.Array(SandboxProviderInfo) }),
   Rpc.make("CreateThread", {
     payload: NewThread,
+    success: Thread,
+    error: Schema.Union([InvalidLocalCheckout, ThreadError]),
+  }),
+  Rpc.make("CreateLead", {
+    payload: NewLead,
     success: Thread,
     error: Schema.Union([InvalidLocalCheckout, ThreadError]),
   }),

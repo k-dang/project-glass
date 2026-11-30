@@ -27,6 +27,7 @@ import {
   type LucideIcon,
   PanelLeftClose,
   PanelLeftOpen,
+  Plus,
   SquarePen,
   Trash2,
   Undo2,
@@ -81,6 +82,7 @@ import { useActions } from "./actions"
 import { ShellPanelSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
 import { Mark, StandingIcon, standingLooks, standingsAtom, waitingRequests } from "./Leads"
+import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
 import { shortcutLabel } from "./shortcutLabel"
 
 const groupNames: Record<PlaceTag, string> = { ...placeNames, sandbox: "Sandboxes" }
@@ -133,6 +135,8 @@ export function ThreadsLayout() {
 
   const panelSlot = useShellSlotHost(ShellPanelSlot)
 
+  const setNewLeadOpen = useAtomSet(newLeadOpenAtom)
+
   const togglePanel = () => {
     if (panelOpen && document.getElementById(panelId)?.contains(document.activeElement))
       Array.from(document.querySelectorAll<HTMLElement>(`#${panelToggleId}`))
@@ -150,6 +154,13 @@ export function ThreadsLayout() {
       icon: panelOpen ? PanelLeftClose : PanelLeftOpen,
       shortcut: { key: "b", mod: true, allowInEditable: true },
       run: togglePanel,
+    },
+    {
+      id: "new-lead",
+      title: "New Lead",
+      group: "Thread",
+      icon: Plus,
+      run: () => setNewLeadOpen(true),
     },
   ])
 
@@ -177,6 +188,7 @@ export function ThreadsLayout() {
         <ThreadViews threadId={threadId} />
         <Outlet />
       </div>
+      <NewLeadDialog />
     </main>
   )
 }
@@ -296,34 +308,36 @@ function ThreadNav(props: {
 
   return (
     <ListMounted value={mounted}>
-      {shown.length === 0 ? (
-        <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
-      ) : (
-        <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
+      <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
+        <section aria-label="Leads" className="flex flex-col gap-1">
+          <div className="flex items-center justify-between">
+            <GroupHeading name="Leads" />
+            <NewLeadButton />
+          </div>
           {leads.length > 0 && (
-            <section aria-label="Leads" className="flex flex-col gap-1">
-              <GroupHeading name="Leads" />
-              <ul className="flex flex-col gap-0.5">
-                {leads.map((lead) => (
-                  <LeadRow
-                    key={lead.id}
-                    lead={lead}
-                    started={going.filter(({ startedByLead }) => startedByLead === lead.id)}
-                    now={now}
-                  />
-                ))}
-              </ul>
-            </section>
+            <ul className="flex flex-col gap-0.5">
+              {leads.map((lead) => (
+                <LeadRow
+                  key={lead.id}
+                  lead={lead}
+                  started={going.filter(({ startedByLead }) => startedByLead === lead.id)}
+                  now={now}
+                />
+              ))}
+            </ul>
           )}
-          {groupThreads(ordinary).map(({ machine, threads: onMachine }) => (
-            <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
-              <GroupHeading name={groupNames[machine]} />
-              <ThreadRows threads={onMachine} now={now} settled={false} />
-            </section>
-          ))}
-          {settled.length > 0 && <SettledSection threads={settled} now={now} />}
-        </nav>
-      )}
+        </section>
+        {shown.length === 0 && (
+          <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
+        )}
+        {groupThreads(ordinary).map(({ machine, threads: onMachine }) => (
+          <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
+            <GroupHeading name={groupNames[machine]} />
+            <ThreadRows threads={onMachine} now={now} settled={false} />
+          </section>
+        ))}
+        {settled.length > 0 && <SettledSection threads={settled} now={now} />}
+      </nav>
     </ListMounted>
   )
 }

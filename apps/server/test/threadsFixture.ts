@@ -121,7 +121,7 @@ export const threadsFixtureWith = ({
     const start = (
       message = "Say hello",
       harness: Pick<NewThread, "harness" | "model" | "effort"> &
-        Partial<Pick<NewThread, "permissionMode" | "skillPacks" | "localSkills" | "lead">> = {
+        Partial<Pick<NewThread, "permissionMode" | "skillPacks" | "localSkills">> = {
         harness: "pi",
         model: null,
         effort: null,
@@ -139,8 +139,27 @@ export const threadsFixtureWith = ({
             place: localPlace,
             skillPacks: [],
             localSkills: false,
-            lead: null,
             ...harness,
+          }),
+        ),
+      )
+
+    const startLead = (mandate: string) =>
+      client.LinkLocalCheckout({ path: clone.checkout }).pipe(
+        Effect.andThen(
+          client.CreateLead({
+            repository,
+            baseBranch: "main",
+            harness: "pi",
+            model: null,
+            effort: null,
+            permissionMode: null,
+            place: localPlace,
+            skillPacks: [],
+            localSkills: false,
+            name: "Greeter",
+            mark: "compass",
+            mandate,
           }),
         ),
       )
@@ -163,7 +182,6 @@ export const threadsFixtureWith = ({
         place: SandboxPlace.make({ providerId: "fake" }),
         skillPacks: [],
         localSkills: false,
-        lead: null,
         ...harness,
       })
 
@@ -215,6 +233,7 @@ export const threadsFixtureWith = ({
       send,
       answering,
       start,
+      startLead,
       startSandbox,
       sandboxes,
       worktree: (name: string) =>

@@ -555,13 +555,6 @@ describe("An Agent review started by a Thread", () => {
   )
 })
 
-const asLead = (mandate: string) => ({
-  harness: "pi" as const,
-  model: null,
-  effort: null,
-  lead: { name: "Greeter", mandate },
-})
-
 const promptOf = (turn: Turn | undefined) =>
   turn?.parts
     .flatMap((part) => (Predicate.isTagged(part, "Text") ? [part.text] : []))
@@ -571,7 +564,9 @@ describe("A Lead", () => {
   it.live("reads its Mandate at the start of every Turn, an edited one from the next", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
-      const lead = yield* f.start("Say hello", asLead("The greeting and its tests."))
+      const lead = yield* f.startLead("The greeting and its tests.")
+      assert.deepStrictEqual(yield* f.transcript(lead.id, settled(0)), [])
+      yield* f.send(lead.id, "Say hello")
       yield* f.transcript(lead.id, settled(1))
 
       yield* f.client.ChangeLead({
@@ -596,10 +591,8 @@ describe("A Lead", () => {
       const f = yield* threadsFixture
       const nested = glassCall("create_thread", onThisDevice("Say hi"))
 
-      const lead = yield* f.start(
-        glassCall("create_thread", onThisDevice(nested)),
-        asLead("The greeting."),
-      )
+      const lead = yield* f.startLead("The greeting.")
+      yield* f.send(lead.id, glassCall("create_thread", onThisDevice(nested)))
 
       const [created] = callsIn(yield* f.transcript(lead.id, callsSettled(1)))
       const child = createdIn(created)
@@ -637,10 +630,8 @@ describe("A Lead", () => {
     Effect.gen(function* () {
       const f = yield* threadsFixture
 
-      const lead = yield* f.start(
-        glassCall("create_thread", onThisDevice("Say hi")),
-        asLead("The greeting."),
-      )
+      const lead = yield* f.startLead("The greeting.")
+      yield* f.send(lead.id, glassCall("create_thread", onThisDevice("Say hi")))
 
       const child = createdIn(callsIn(yield* f.transcript(lead.id, callsSettled(1)))[0])
 

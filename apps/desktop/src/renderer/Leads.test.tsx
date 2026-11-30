@@ -3,6 +3,8 @@ import {
   AnswerQuestion,
   InboxThread,
   type Lead,
+  LocalCheckout,
+  type NewLead,
   PullRequestOpen,
   PullRequestRef,
   QuestionPart,
@@ -119,6 +121,58 @@ it("lists Leads apart, each with its mark, name and Threads waiting on you, its 
   expect(within(leads).getByRole("list", { name: "Threads of Desktop" })).toBeTruthy()
 })
 
+it("starts a Lead from its own dialog once it has a name and a Mandate, sending no message", async () => {
+  const created: Array<NewLead> = []
+  const threads = Effect.runSync(SubscriptionRef.make<ReadonlyArray<Thread>>([lead]))
+
+  const started = new Thread({
+    ...threadFields,
+    id: "lead-2",
+    name: "Greeter",
+    lead: { mark: "anchor", mandate: "The greeting and its tests." },
+  })
+
+  const user = mount(
+    {
+      ...leadHandlers,
+      WatchThreads: () => SubscriptionRef.changes(threads),
+      ListLocalCheckouts: () =>
+        Effect.succeed([
+          new LocalCheckout({ repository: threadFields.repository, path: "/src/greeter" }),
+        ]),
+      GetNewThreadDefaultBranch: () => Effect.succeed("main"),
+      ListNewThreadBranches: () => Effect.succeed(["main"]),
+      CreateLead: (input) =>
+        Effect.sync(() => created.push(input)).pipe(
+          Effect.andThen(SubscriptionRef.update(threads, (all) => [...all, started])),
+          Effect.as(started),
+        ),
+    },
+    "/threads",
+  )
+
+  await user.click(await screen.findByRole("button", { name: "New Lead" }))
+  const dialog = await screen.findByRole("dialog", { name: "New Lead" })
+  const start = await within(dialog).findByRole("button", { name: "Start Lead" })
+
+  await user.type(within(dialog).getByRole("textbox", { name: "Lead name" }), "Greeter")
+  expect(start).toHaveProperty("disabled", true)
+
+  await user.type(
+    within(dialog).getByRole("textbox", { name: "Mandate" }),
+    "The greeting and its tests.",
+  )
+  await waitFor(() => expect(start).toHaveProperty("disabled", false))
+  await user.click(start)
+
+  await screen.findByRole("button", { name: "Change Greeter's mark" })
+  expect(screen.queryByRole("dialog", { name: "New Lead" })).toBeNull()
+  expect(created).toMatchObject([
+    { name: "Greeter", mark: "anchor", mandate: "The greeting and its tests.", baseBranch: "main" },
+  ])
+  expect(created[0]).not.toHaveProperty("message")
+})
+
 it("opens a Lead beside its Overview, answering its Thread's Question there and opening a PR in the PR workspace", async () => {
   const answers: Array<{ threadId: string; answer: RequestAnswer }> = []
 
@@ -199,7 +253,7 @@ it("edits a Lead's Mandate, changes its mark, and retires it", async () => {
   await user.click(within(overview).getByRole("button", { name: "Retire Desktop" }))
   await user.click(await screen.findByRole("button", { name: "Retire Lead" }))
 
-  await waitFor(() => expect(screen.queryByRole("region", { name: "Leads" })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Desktop" })).toBeNull())
   expect(retired).toEqual([lead.id])
   expect(window.location.hash).not.toContain(lead.id)
 })

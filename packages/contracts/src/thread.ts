@@ -682,11 +682,7 @@ export const MessageDelivery = Schema.Literals(["started", "queued"])
 
 export type MessageDelivery = typeof MessageDelivery.Type
 
-export const NewLead = Schema.Struct({ name: MessageText, mandate: Mandate })
-
-export type NewLead = typeof NewLead.Type
-
-export const NewThread = Schema.Struct({
+const threadSetupFields = {
   repository: FollowedRepository,
   baseBranch: Schema.String,
   harness: AgentHarness,
@@ -695,9 +691,17 @@ export const NewThread = Schema.Struct({
   place: ThreadPlace,
   skillPacks: Schema.Array(Schema.String),
   localSkills: Schema.Boolean,
-  lead: Schema.NullOr(NewLead),
-  ...MessageInput.fields,
+}
+
+export const NewThread = Schema.Struct({ ...threadSetupFields, ...MessageInput.fields })
+
+export const NewLead = Schema.Struct({
+  ...threadSetupFields,
+  name: MessageText,
+  ...Lead.fields,
 })
+
+export type NewLead = typeof NewLead.Type
 
 export type NewThread = typeof NewThread.Type
 

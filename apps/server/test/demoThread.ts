@@ -247,7 +247,6 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     harness: NewThread["harness"],
     message: string,
     images: ReadonlyArray<Image> = [],
-    lead: NewLead | null = null,
   ) =>
     named(
       name,
@@ -264,7 +263,6 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         images,
         skillPacks: [],
         localSkills: false,
-        lead,
       }),
     )
 
@@ -286,15 +284,36 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     })}`
 
   const startedBy = Effect.fnUntraced(function* (
-    name: string,
+    { name, mark, branch }: Pick<NewLead, "name" | "mark"> & { readonly branch: string },
     mandate: string,
     asked: ReadonlyArray<Asked>,
   ) {
     yield* Effect.forEach(asked, (one) => named(one.name, one.message, Effect.void))
 
-    const lead = yield* thread(name, "pi", asked.map(createThread).join("\n"), [], {
-      name,
+    const lead = yield* named(
+      branch,
       mandate,
+      client.CreateLead({
+        repository: linked.repository,
+        baseBranch: "main",
+        harness: "pi",
+        model: null,
+        effort: null,
+        permissionMode: null,
+        place: localPlace,
+        skillPacks: [],
+        localSkills: false,
+        name,
+        mark,
+        mandate,
+      }),
+    )
+
+    yield* client.SendMessage({
+      threadId: lead.id,
+      message: asked.map(createThread).join("\n"),
+      images: [],
+      feedback: [],
     })
 
     yield* client.WatchThreads().pipe(
@@ -323,7 +342,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   yield* Effect.forEach(scriptedThreads, scripted, { discard: true })
   yield* thread("demo/uncommitted-note", "pi", "Write a note")
   yield* startedBy(
-    "Greeter",
+    { name: "Greeter", mark: "compass", branch: "demo/greeter" },
     "The greeter repository: its README, its CI and its dependencies. Releases stay with me.",
     [
       { name: "demo/lead-keeps-working", message: keepWorkingPrompt },
@@ -339,9 +358,11 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         : [{ name: `demo/${settledBranch(merged)}`, message: merged.title }]),
     ],
   )
-  yield* startedBy("Docs", "The docs folder: keep it accurate and short.", [
-    { name: "demo/lead-another-note", message: "Write another" },
-  ])
+  yield* startedBy(
+    { name: "Docs", mark: "leaf", branch: "demo/docs" },
+    "The docs folder: keep it accurate and short.",
+    [{ name: "demo/lead-another-note", message: "Write another" }],
+  )
   yield* Effect.forEach(settled, (pr) => thread(`demo/${settledBranch(pr)}`, "pi", pr.title), {
     discard: true,
   })

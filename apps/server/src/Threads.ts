@@ -20,7 +20,6 @@ import {
   FollowedRepository,
   type InvalidLocalCheckout,
   type Lead,
-  LeadMark,
   type MessageDelivery,
   type MessageInput,
   type ModelChoice,
@@ -129,9 +128,27 @@ const couldNotSave = (cause: SqlError.SqlError) =>
   )
 
 type Purpose = Data.TaggedEnum<{
-  Work: { readonly packs: ReadonlyArray<string> }
-  Review: { readonly brief: ReviewBrief; readonly reviewed: ReviewedRevision }
+  Work: { readonly packs: ReadonlyArray<string>; readonly first: MessageInput | null }
+  Review: {
+    readonly brief: ReviewBrief
+    readonly reviewed: ReviewedRevision
+    readonly first: MessageInput
+  }
 }>
+
+type Opening =
+  | {
+      readonly lead: Pick<NewLead, "name" | "mark" | "mandate">
+      readonly first: null
+      readonly startedByLead: null
+    }
+  | {
+      readonly lead: null
+      readonly first: MessageInput
+      readonly startedByLead: string | null
+    }
+
+type ThreadSetup = Omit<NewThread, "permissionMode" | "message" | "images">
 
 const Purpose = Data.taggedEnum<Purpose>()
 
@@ -222,9 +239,12 @@ export class Threads extends Context.Service<
     ) => Effect.Effect<ThreadFile, ThreadNotFound | ThreadError>
     readonly placeOf: (threadId: string) => Effect.Effect<ThreadPlace, ThreadNotFound>
     readonly create: (input: NewThread) => Effect.Effect<Thread, InvalidLocalCheckout | ThreadError>
+    readonly createLead: (
+      input: NewLead,
+    ) => Effect.Effect<Thread, InvalidLocalCheckout | ThreadError>
     readonly createFrom: (
       parentId: string,
-      input: Omit<NewThread, "permissionMode" | "lead">,
+      input: Omit<NewThread, "permissionMode">,
     ) => Effect.Effect<Thread, ThreadNotFound | InvalidLocalCheckout | ThreadError>
     readonly changeLead: (
       threadId: string,
@@ -587,7 +607,7 @@ export class Threads extends Context.Service<
         return true
       })
 
-      const insert = (placed: PlacedThread, first: MessageInput, purpose: Purpose) => {
+      const insert = (placed: PlacedThread, purpose: Purpose) => {
         const { id, place, repository } = placed.thread
 
         const forget = SubscriptionRef.update(rows, (current) =>
@@ -598,13 +618,19 @@ export class Threads extends Context.Service<
           .withPermits(1)(
             Effect.gen(function* () {
               const purposed = Purpose.$match(purpose, {
-                Work: ({ packs }) => ({
+                Work: ({ packs, first }) => ({
                   packs,
                   columns: { review_brief: null, reviewed_revision: null },
-                  linked: toDos.linkThread(id, mentionedToDoIds(first.message)),
-                  startFirst: transcripts.startOrQueue(id, { ...first, context: null }),
+                  linked:
+                    first === null
+                      ? Effect.void
+                      : toDos.linkThread(id, mentionedToDoIds(first.message)),
+                  startFirst:
+                    first === null
+                      ? Effect.void
+                      : Effect.asVoid(transcripts.startOrQueue(id, { ...first, context: null })),
                 }),
-                Review: ({ brief, reviewed }) => ({
+                Review: ({ brief, reviewed, first }) => ({
                   packs: [],
                   columns: reviewColumns(brief, reviewed),
                   linked: Effect.void,
@@ -696,8 +722,11 @@ export class Threads extends Context.Service<
 
         return yield* insert(
           { thread, folder: input.checkout, forReview: true },
-          { message: input.message, images: [] },
-          Purpose.Review({ brief: input.review, reviewed: { pullRequest, revision } }),
+          Purpose.Review({
+            brief: input.review,
+            reviewed: { pullRequest, revision },
+            first: { message: input.message, images: [] },
+          }),
         )
       })
 
@@ -709,27 +738,14 @@ export class Threads extends Context.Service<
         yield* turns.whileIdle(threadId, review.dropCheckout(row))
       })
 
-      const freeMark = Effect.gen(function* () {
-        const used = (yield* SubscriptionRef.get(rows)).flatMap(({ thread }) =>
-          thread.lead === null ? [] : [thread.lead.mark],
-        )
-
-        return (
-          LeadMark.literals.find((mark) => !used.includes(mark)) ??
-          LeadMark.literals[used.length % LeadMark.literals.length]!
-        )
-      })
-
       const createWith = Effect.fnUntraced(function* (
-        input: Omit<NewThread, "permissionMode" | "lead">,
+        input: ThreadSetup,
         permissionMode: PermissionMode | null,
-        {
-          lead,
-          startedByLead,
-        }: { readonly lead: NewLead | null; readonly startedByLead: string | null },
+        opening: Opening,
       ) {
         const { repository, baseBranch, harness, model, effort, place } = input
-        const { message, images } = input
+        const { lead, first, startedByLead } = opening
+        const request = opening.lead === null ? opening.first.message : opening.lead.mandate
         const placement = yield* placementRunning(place, harness)
 
         const { branch, folder, discard } = yield* placement.place(repository, baseBranch)
@@ -749,7 +765,7 @@ export class Threads extends Context.Service<
           localSkills: Predicate.isTagged(place, "sandbox") && input.localSkills,
           createdAt: yield* DateTime.now,
           sandbox: null,
-          lead: lead === null ? null : { mark: yield* freeMark, mandate: lead.mandate },
+          lead: lead === null ? null : { mark: lead.mark, mandate: lead.mandate },
           startedByLead,
         })
 
@@ -757,11 +773,10 @@ export class Threads extends Context.Service<
 
         const created = yield* insert(
           { thread, folder, forReview: false },
-          { message, images },
-          Purpose.Work({ packs: input.skillPacks }),
+          Purpose.Work({ packs: input.skillPacks, first }),
         ).pipe(Effect.onError(() => discard.pipe(Effect.andThen(naming.release(thread.id)))))
 
-        yield* naming.name(thread.id, message)
+        yield* naming.name(thread.id, request)
 
         yield* activityLog.record(
           ThreadStarted.make({
@@ -770,7 +785,7 @@ export class Threads extends Context.Service<
             repository,
             machine: place._tag,
             harness: thread.harness,
-            message,
+            message: request,
           }),
         )
 
@@ -781,13 +796,21 @@ export class Threads extends Context.Service<
         return yield* createWith(
           input,
           startingPermissionMode(input.place, input.harness, input.permissionMode),
-          { lead: input.lead, startedByLead: null },
+          { lead: null, first: input, startedByLead: null },
+        )
+      })
+
+      const createLead = Effect.fn("Threads.createLead")(function* (input: NewLead) {
+        return yield* createWith(
+          input,
+          startingPermissionMode(input.place, input.harness, input.permissionMode),
+          { lead: input, first: null, startedByLead: null },
         )
       })
 
       const createFrom = Effect.fn("Threads.createFrom")(function* (
         parentId: string,
-        input: Omit<NewThread, "permissionMode" | "lead">,
+        input: Omit<NewThread, "permissionMode">,
       ) {
         const parent = (yield* find(parentId)).thread
 
@@ -810,6 +833,7 @@ export class Threads extends Context.Service<
 
         return yield* createWith(input, permissionMode, {
           lead: null,
+          first: input,
           startedByLead: parent.lead === null ? null : parent.id,
         })
       })
@@ -1217,6 +1241,7 @@ export class Threads extends Context.Service<
         file,
         placeOf,
         create,
+        createLead,
         createFrom,
         changeLead,
         retire,

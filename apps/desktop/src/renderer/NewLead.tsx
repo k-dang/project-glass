@@ -1,0 +1,208 @@
+import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
+import { LeadMark } from "@glass/contracts"
+import { useNavigate } from "@tanstack/react-router"
+import { Exit, Option } from "effect"
+import { AsyncResult, Atom } from "effect/reactivity"
+import { Plus } from "lucide-react"
+import { useContext, useState } from "react"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Suggestion, Suggestions } from "@/components/ui/suggestion"
+import { Textarea } from "@/components/ui/textarea"
+import { TooltipHint } from "@/components/ui/tooltip"
+import { MarkPicker } from "./Leads"
+import { ProblemAlert } from "./ProblemAlert"
+import { type Problem, problemOf } from "./problems"
+import { type Setup, ThreadSetup } from "./ThreadSetup"
+import { createLead, threadsAtom } from "./threadsArea"
+
+export const newLeadOpenAtom = Atom.make(false)
+
+interface Example {
+  readonly label: string
+  readonly name: string
+  readonly mandate: string
+}
+
+const examplesFor = (repo: string): ReadonlyArray<Example> => [
+  {
+    label: "One repository and its CI",
+    name: repo,
+    mandate: `The ${repo} repository: its README, its CI and its dependencies. Take on what I ask for there and fix what you find broken. Releases stay with me.`,
+  },
+  {
+    label: "A product surface",
+    name: "Settings",
+    mandate:
+      "The Settings screens and their tests. Take on what I ask for there. Leave storage and anything outside Settings to me.",
+  },
+  {
+    label: "Research and write-ups",
+    name: "Research",
+    mandate:
+      "Questions I want answered from primary sources, written up as notes. Start Threads to read and report; never change code.",
+  },
+]
+
+export function NewLeadButton() {
+  const setOpen = useAtomSet(newLeadOpenAtom)
+
+  return (
+    <TooltipHint content="New Lead" side="bottom">
+      <Button variant="ghost" size="icon-xs" aria-label="New Lead" onClick={() => setOpen(true)}>
+        <Plus aria-hidden />
+      </Button>
+    </TooltipHint>
+  )
+}
+
+export function NewLeadDialog() {
+  const [open, setOpen] = useAtom(newLeadOpenAtom)
+  const [repository, setRepository] = useState<string>()
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>New Lead</DialogTitle>
+          <DialogDescription>
+            A Thread you keep for one area of your work. It starts Threads for what you ask and
+            tells you only what needs you.
+          </DialogDescription>
+        </DialogHeader>
+        <ThreadSetup repository={repository} onRepositoryChange={setRepository}>
+          {(setup) => <Fields setup={setup} onClose={() => setOpen(false)} />}
+        </ThreadSetup>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Fields(props: { setup: Setup; onClose: () => void }) {
+  const { setup } = props
+  const navigate = useNavigate()
+  const registry = useContext(RegistryContext)
+  const [name, setName] = useState("")
+  const [mandate, setMandate] = useState("")
+  const [chosenMark, setChosenMark] = useState<LeadMark | null>(null)
+  const [starting, setStarting] = useState(false)
+  const [failed, setFailed] = useState<Problem | null>(null)
+
+  const used = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => []).flatMap(
+    ({ lead }) => (lead === null ? [] : [lead.mark]),
+  )
+
+  const mark =
+    chosenMark ?? LeadMark.literals.find((free) => !used.includes(free)) ?? LeadMark.literals[0]
+
+  const start = async () => {
+    if (setup.input === null) return
+
+    setFailed(null)
+    setStarting(true)
+
+    const exit = await createLead(registry, {
+      ...setup.input,
+      name: name.trim(),
+      mark,
+      mandate: mandate.trim(),
+    })
+
+    if (Exit.isFailure(exit)) {
+      setStarting(false)
+      setFailed(problemOf(exit.cause))
+
+      return
+    }
+
+    props.onClose()
+    void navigate({ to: "/threads/$threadId", params: { threadId: exit.value.id } })
+  }
+
+  const problem = failed ?? setup.problem
+
+  return (
+    <>
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2.5">
+          <MarkPicker
+            mark={mark}
+            label="Choose a mark"
+            onChange={setChosenMark}
+            className="size-9 [&>svg]:size-5"
+          />
+          <Input
+            aria-label="Lead name"
+            placeholder="Name it after its area, such as Settings"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </div>
+        <Label className="flex flex-col items-stretch gap-1.5">
+          Mandate
+          <Textarea
+            aria-label="Mandate"
+            className="min-h-24 font-normal"
+            placeholder="What this Lead looks after, and what it leaves to you"
+            value={mandate}
+            onChange={(event) => setMandate(event.target.value)}
+          />
+        </Label>
+        {setup.repository !== undefined && (
+          <Suggestions className="gap-1.5">
+            {examplesFor(setup.repository.repo).map((example) => (
+              <Suggestion
+                key={example.label}
+                className="h-6 text-xs"
+                onClick={() => {
+                  setMandate(example.mandate)
+
+                  if (name.trim() === "") setName(example.name)
+                }}
+              >
+                {example.label}
+              </Suggestion>
+            ))}
+          </Suggestions>
+        )}
+      </div>
+      <fieldset aria-label="Where it works" className="flex flex-col gap-2 border-t pt-3">
+        <h3 className="text-sm font-medium">Where it works</h3>
+        <div className="-mx-2 flex min-w-0 flex-wrap items-center gap-1 [&>button]:min-w-0">
+          {setup.chips}
+          {setup.pickers}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          The Threads it starts ask you no less than it does.
+        </p>
+      </fieldset>
+      {problem !== null && <ProblemAlert problem={problem} />}
+      <DialogFooter>
+        <Button variant="outline" onClick={props.onClose}>
+          Cancel
+        </Button>
+        <Button
+          disabled={
+            starting ||
+            setup.blocked ||
+            setup.input === null ||
+            name.trim() === "" ||
+            mandate.trim() === ""
+          }
+          onClick={() => void start()}
+        >
+          Start Lead
+        </Button>
+      </DialogFooter>
+    </>
+  )
+}

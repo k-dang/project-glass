@@ -63,7 +63,7 @@ export const leadMarks: Record<LeadMark, Look> = {
   bird: { label: "Bird", icon: Bird, tone: "bg-amber-500" },
 }
 
-export function Mark(props: { mark: LeadMark; className?: string }) {
+export function Mark(props: { mark: LeadMark; className?: string | undefined }) {
   const { icon: Icon, tone } = leadMarks[props.mark]
 
   return (
@@ -140,14 +140,13 @@ export function StandingIcon(props: { standing: Standing; className?: string }) 
   )
 }
 
-export function MarkPicker(props: { thread: Thread }) {
-  const { thread } = props
-  const change = useAtomSet(changeLeadAtom(thread.id))
+export function MarkPicker(props: {
+  mark: LeadMark
+  label: string
+  onChange: (mark: LeadMark) => void
+  className?: string
+}) {
   const [open, setOpen] = useState(false)
-
-  if (thread.lead === null) return null
-
-  const { lead } = thread
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -155,12 +154,12 @@ export function MarkPicker(props: { thread: Thread }) {
         render={
           <button
             type="button"
-            aria-label={`Change ${thread.name}'s mark`}
+            aria-label={props.label}
             className="shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         }
       >
-        <Mark mark={lead.mark} />
+        <Mark mark={props.mark} className={props.className} />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-2">
         <fieldset aria-label="Marks" className="grid grid-cols-4 gap-1">
@@ -169,11 +168,11 @@ export function MarkPicker(props: { thread: Thread }) {
               key={mark}
               type="button"
               aria-label={leadMarks[mark].label}
-              aria-pressed={mark === lead.mark}
+              aria-pressed={mark === props.mark}
               className="rounded-md p-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent"
               onClick={() => {
                 setOpen(false)
-                change({ ...lead, mark })
+                props.onChange(mark)
               }}
             >
               <Mark mark={mark} className="size-6" />
@@ -187,13 +186,21 @@ export function MarkPicker(props: { thread: Thread }) {
 
 export function LeadTitle(props: { thread: Thread }) {
   const { thread } = props
+  const { lead } = thread
+  const change = useAtomSet(changeLeadAtom(thread.id))
+
+  if (lead === null) return null
 
   return (
     <h1 className="flex min-w-0 items-center gap-2">
-      <MarkPicker thread={thread} />
+      <MarkPicker
+        mark={lead.mark}
+        label={`Change ${thread.name}'s mark`}
+        onChange={(mark) => change({ ...lead, mark })}
+      />
       <span className="shrink-0 font-medium">{thread.name}</span>
-      <span className="truncate text-xs text-muted-foreground" title={thread.lead?.mandate}>
-        {thread.lead?.mandate}
+      <span className="truncate text-xs text-muted-foreground" title={lead.mandate}>
+        {lead.mandate}
       </span>
     </h1>
   )
