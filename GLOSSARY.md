@@ -219,8 +219,9 @@ _Avoid_: Linked PR, agent PR
 
 **Settled**:
 A Thread whose PR merged after the user last wrote to it, with no Turn running or waiting on
-the user. Glass lists it apart from the Threads still going, and it stops being Settled when
-the user writes to it again or brings it back.
+the user. A Worker with no PR is Settled once its Verdict is ready for review and the user has
+opened it, and a Lead once every one of its Workers is. Glass lists it apart from the Threads
+still going, and it stops being Settled when the user writes to it again or brings it back.
 _Avoid_: Archived, done, finished, closed
 
 **Global chat**:
@@ -238,6 +239,35 @@ _Avoid_: Past chat, Past conversation, history, archived chat
 An Update carrying the Events of work the Global chat or a Thread started: it finished, failed,
 or needs the user's input.
 _Avoid_: Global chat update, notification, event, wake-up
+
+**Lead**:
+A Thread started to get a larger piece of work done through other Threads: it splits the work,
+starts a Worker for each piece, gives a Verdict on each Worker's work, and tells the user only
+about the work it would sign off on. A Thread is a Lead from its start, by the user's choice or the Global chat's.
+_Avoid_: Captain, orchestrator, manager, parent Thread
+
+**Worker**:
+A Thread a Lead started to do one piece of its work. Its result is whatever its Brief's Goals ask
+for: often a PR, sometimes a finding or a document. A Worker belongs to one Lead and is never a
+Lead itself.
+_Avoid_: Crew, subagent, child Thread, helper
+
+**Brief**:
+What a Lead gives a Worker when it starts it: the user's intent in their own words, a spec of the
+piece of work, and its Goals.
+_Avoid_: Task, ticket, prompt, assignment
+
+**Goal**:
+One thing in a Brief that must be true for the Worker's piece to be done. The Lead confirms each
+Goal against the Worker's work, with the evidence it found.
+_Avoid_: Done when, condition, acceptance criteria, check, requirement
+
+**Verdict**:
+A Lead's ruling on a Worker's work as it stood at one point, the PR's Revision or the Worker's
+last Turn: ready for review, or sent back with the reason. Work that changes after a Verdict has
+none until the Lead rules again. Ready for review is a Lead vouching for the work, not Needs
+review, which is GitHub asking the user.
+_Avoid_: Sign-off, approval, status, verified
 
 **Agent harness**:
 Claude Code or pi, the harness that runs an agent and decides which models and Efforts it offers.
