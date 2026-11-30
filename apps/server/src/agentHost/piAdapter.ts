@@ -52,7 +52,7 @@ import {
   dialogMethods,
   dialogQuestion,
   Input,
-  leftover,
+  clearedSteers,
   machine,
   stoppedReason,
 } from "./piTurn"
@@ -386,6 +386,27 @@ export const piAdapter = (command: string) =>
         events: Stream.fromQueue(inbox),
         report,
         turnChanged,
+        cancel: Effect.fnUntraced(function* (held) {
+          const cleared = yield* rpc.request({ type: "clear_queue" }, ClearedQueue).pipe(
+            Effect.tapError((error) => Effect.logWarning("pi didn't clear its queue", error)),
+            Effect.orElseSucceed(() => ({ steering: [], followUp: [] })),
+          )
+
+          // WARNING: An open dialog blocks its extension, and with it pi's run, until it's answered (pi docs/rpc-extension-ui.md).
+          const open = Array.from(dialogs.keys())
+          dialogs.clear()
+          yield* Effect.forEach(
+            open,
+            (id) => rpc.send({ type: "extension_ui_response", id, cancelled: true }),
+            { discard: true },
+          ).pipe(Effect.ignore)
+
+          yield* rpc
+            .request({ type: "abort" }, Schema.Unknown)
+            .pipe(Effect.ignore({ log: "Warn", message: "pi didn't abort" }), Effect.forkIn(scope))
+
+          return clearedSteers(held, cleared)
+        }),
         run: (piCommand, offer) =>
           Command.$match(piCommand, {
             CheckIdle: ({ generation }) =>
@@ -547,35 +568,8 @@ export const piAdapter = (command: string) =>
         }),
         stopBackgroundTask: () =>
           Effect.fail(new HostThreadError({ message: "pi has no background tasks to stop." })),
-        stopTurn: (turnId, ending) =>
-          Effect.gen(function* () {
-            const steers = yield* turns.stop(turnId, ending)
-
-            if (steers === null) return null
-
-            const cleared = yield* rpc.request({ type: "clear_queue" }, ClearedQueue).pipe(
-              Effect.tapError((error) => Effect.logWarning("pi didn't clear its queue", error)),
-              Effect.orElseSucceed(() => ({ steering: [], followUp: [] })),
-            )
-
-            // WARNING: An open dialog blocks its extension, and with it pi's run, until it's answered (pi docs/rpc-extension-ui.md).
-            const open = Array.from(dialogs.keys())
-            dialogs.clear()
-            yield* Effect.forEach(
-              open,
-              (id) => rpc.send({ type: "extension_ui_response", id, cancelled: true }),
-              { discard: true },
-            ).pipe(Effect.ignore)
-
-            yield* rpc
-              .request({ type: "abort" }, Schema.Unknown)
-              .pipe(
-                Effect.ignore({ log: "Warn", message: "pi didn't abort" }),
-                Effect.forkIn(scope),
-              )
-
-            return leftover(steers, cleared)
-          }),
+        stopTurn: turns.stop,
+        stopOverBudget: turns.stopOverBudget,
       } satisfies HarnessSession
     })
 

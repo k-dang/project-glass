@@ -23,7 +23,7 @@ import {
 import { Data, type DateTime, Option, Schema } from "effect"
 import { saysSignInFailed } from "../agentFailure"
 import { answeredEvent, expiredEvent } from "./requests"
-import type { Steer, Steering, TurnMachine } from "./turnLoop"
+import type { Steer, Steering, StopEnding, TurnMachine } from "./turnLoop"
 import { runningToolCall, ToolInput, toolOutput } from "./toolCalls"
 
 export type Input = Data.TaggedEnum<{
@@ -61,7 +61,6 @@ export const beginTurn = (turnId: string, sent: TurnMessage, at: DateTime.Utc): 
   partByBlock: new Map(),
   toolCalls: new Map(),
   steers: [],
-  stopping: null,
   stamping: "unknown",
   earlierRunFailure: null,
 })
@@ -150,7 +149,12 @@ const endedToolCall = (input: Input) =>
     ? [ToolCallStatusSet.make({ toolCallId: input.toolCallId, status: input.work.outcome })]
     : []
 
-export const step = (current: TurnState | null, input: Input, now: DateTime.Utc): Step => {
+export const step = (
+  current: TurnState | null,
+  input: Input,
+  now: DateTime.Utc,
+  stopping: StopEnding | null = null,
+): Step => {
   if (current === null) return { state: null, events: endedToolCall(input) }
 
   let state: TurnState = current
@@ -221,10 +225,10 @@ export const step = (current: TurnState | null, input: Input, now: DateTime.Utc)
   }
 
   const onResult = (result: SDKResultMessage) => {
-    if (state.stopping !== null) {
+    if (stopping !== null) {
       showSteers(state.steers)
 
-      return end(state.stopping)
+      return end(stopping)
     }
 
     const ending = endingOf(result)

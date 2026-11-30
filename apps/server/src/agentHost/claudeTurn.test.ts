@@ -14,6 +14,7 @@ import {
 import { DateTime, Predicate } from "effect"
 import type { ToolInput } from "./toolCalls"
 import { beginTurn, Input, machine, step, stoppedReason, type TurnState } from "./claudeTurn"
+import type { StopEnding } from "./turnLoop"
 
 const now = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
@@ -57,12 +58,16 @@ const result = (failed: boolean) =>
     result: failed ? "overloaded" : "done",
   })
 
-const run = (messages: ReadonlyArray<SDKMessage>, from: TurnState | null = holding) => {
+const run = (
+  messages: ReadonlyArray<SDKMessage>,
+  from: TurnState | null = holding,
+  stopping: StopEnding | null = null,
+) => {
   let state = from
   const events = []
 
   for (const message of messages) {
-    const next = step(state, Input.Message({ message }), now)
+    const next = step(state, Input.Message({ message }), now, stopping)
     state = next.state
     events.push(...next.events)
   }
@@ -123,7 +128,7 @@ it("ends with the run when Claude Code doesn't stamp its replies, showing the St
 
 it("ends a Turn the user stopped as stopped, however Claude Code finishes it", () => {
   assert.equal(
-    tag(run([runStart([]), result(true)], { ...fresh, stopping: TurnStopped.make({}) }).ending),
+    tag(run([runStart([]), result(true)], fresh, TurnStopped.make({})).ending),
     "Stopped",
   )
 })

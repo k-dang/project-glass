@@ -7,7 +7,6 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk"
-import { TurnStopped } from "@glass/contracts"
 import { type Cause, Deferred, Effect, Fiber, Predicate, Queue, Redacted, Stream } from "effect"
 import { eventually } from "../../test/eventually"
 import { claudeAdapter, type ClaudeQuery } from "./claudeAdapter"
@@ -262,7 +261,7 @@ it.live(
       yield* turn.steer("Use tabs")
       turn.cancelled.push(yield* turn.steer("Use spaces"))
 
-      const returned = yield* turn.session.stopTurn("turn-1", TurnStopped.make({}))
+      const returned = yield* turn.session.stopTurn("turn-1")
       assert.deepStrictEqual(
         returned?.map(({ message }) => message),
         ["Use spaces"],
@@ -276,7 +275,7 @@ it.live("refuses a Steer once its Turn is stopping, so Glass queues it instead",
   Effect.gen(function* () {
     const turn = yield* stoppableTurn()
 
-    yield* turn.session.stopTurn("turn-1", TurnStopped.make({}))
+    yield* turn.session.stopTurn("turn-1")
     const refused = yield* turn.steer("Use tabs").pipe(Effect.flip)
 
     assert.equal(refused._tag, "HostThreadError")
@@ -293,9 +292,7 @@ it.live(
       turn.cancelled.push(yield* turn.steer("Use spaces"))
       const release = turn.holdReceipt()
 
-      const stopping = yield* turn.session
-        .stopTurn("turn-1", TurnStopped.make({}))
-        .pipe(Effect.forkChild)
+      const stopping = yield* turn.session.stopTurn("turn-1").pipe(Effect.forkChild)
 
       const events = yield* turn.exit
       yield* release

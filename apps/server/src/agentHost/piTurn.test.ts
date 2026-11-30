@@ -2,7 +2,16 @@ import { assert, it } from "@effect/vitest"
 import { SteerPart, TextPart, TurnDone, TurnEnded, TurnFailed, TurnStopped } from "@glass/contracts"
 import { DateTime, Predicate } from "effect"
 import type { PiEvent } from "./piRpc"
-import { beginTurn, Command, Input, leftover, step, stoppedReason, type TurnState } from "./piTurn"
+import {
+  beginTurn,
+  clearedSteers,
+  Command,
+  Input,
+  step,
+  stoppedReason,
+  type TurnState,
+} from "./piTurn"
+import type { StopEnding } from "./turnLoop"
 
 const now = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
@@ -10,13 +19,17 @@ const started = beginTurn("turn-1", { message: "Say hello", images: [], context:
 
 const retrying = beginTurn("turn-1", { message: "", images: [], context: null }, now, true)
 
-const run = (inputs: ReadonlyArray<Input | PiEvent>, from: TurnState | null = started) => {
+const run = (
+  inputs: ReadonlyArray<Input | PiEvent>,
+  from: TurnState | null = started,
+  stopping: StopEnding | null = null,
+) => {
   let state = from
   const events = []
   const commands = []
 
   for (const input of inputs) {
-    const next = step(state, "type" in input ? Input.Event({ event: input }) : input, now)
+    const next = step(state, "type" in input ? Input.Event({ event: input }) : input, now, stopping)
     state = next.state
     events.push(...next.events)
     commands.push(...next.commands)
@@ -192,40 +205,41 @@ it("goes on with the Steers pi went idle holding, sending each prompt again and 
   ])
   assert.deepStrictEqual(resumed.state?.steers, [])
 
-  const stopping = run([Input.Idle({ idle: true, generation: 1 })], {
-    ...holding,
-    generation: 1,
-    stopping: TurnStopped.make({}),
-  })
+  const stopping = run(
+    [Input.Idle({ idle: true, generation: 1 })],
+    { ...holding, generation: 1 },
+    TurnStopped.make({}),
+  )
 
   assert.deepInclude(stopping.events.at(-1), { ended: { at: now, ending: TurnStopped.make({}) } })
 })
 
-const image = { mediaType: "image/png", data: "AA==" } as const
+const tabs = { message: "/tabs", images: [], context: null, prompt: "/tabs", id: "steer-2" }
 
-const tabs = { message: "/tabs", images: [image], context: null, prompt: "/tabs", id: "steer-2" }
-
-it("gives back the Steers pi held as the user wrote them, and its follow-ups as its text", () => {
+it("hands back the Steers pi cleared, and its follow-ups as its text", () => {
   const lint = { message: "Run lint", images: [], context: null, prompt: "Run lint", id: "steer-1" }
 
   assert.deepStrictEqual(
-    leftover([lint, tabs], {
+    clearedSteers([lint, tabs], {
       steering: ["Use tabs, not spaces"],
       followUp: ["Then run the tests"],
     }),
-    [
-      { message: "/tabs", images: [image], context: null },
-      { message: "Then run the tests", images: [], context: null },
-    ],
+    {
+      steers: ["steer-2"],
+      others: [{ message: "Then run the tests", images: [], context: null }],
+    },
   )
 })
 
-it("gives back an extension's own Steer, queued before the user's, as pi's text", () => {
+it("hands back an extension's own Steer, queued before the user's, as pi's text", () => {
   assert.deepStrictEqual(
-    leftover([tabs], { steering: ["From an extension", "Use tabs, not spaces"], followUp: [] }),
-    [
-      { message: "/tabs", images: [image], context: null },
-      { message: "From an extension", images: [], context: null },
-    ],
+    clearedSteers([tabs], {
+      steering: ["From an extension", "Use tabs, not spaces"],
+      followUp: [],
+    }),
+    {
+      steers: ["steer-2"],
+      others: [{ message: "From an extension", images: [], context: null }],
+    },
   )
 })

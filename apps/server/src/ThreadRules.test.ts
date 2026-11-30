@@ -17,7 +17,7 @@ import {
 import { DateTime, Effect } from "effect"
 import { threadServicesFixture } from "../test/threadServicesFixture"
 import { eventually } from "../test/eventually"
-import { overBudget } from "./agentHost/HostThreads"
+import { overBudget } from "./agentHost/turnLoop"
 import { JournalBudget } from "./agentHost/Journal"
 
 type Fixture = Effect.Success<typeof threadServicesFixture>

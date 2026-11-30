@@ -22,6 +22,7 @@ import {
   Exit,
   Layer,
   Option,
+  Predicate,
   Queue,
   Scope,
   Stream,
@@ -113,6 +114,17 @@ export const threadServicesFixture = Effect.gen(function* () {
       const exited = yield* Deferred.make<void>()
       exits.set(thread, exited)
       let settings: TurnSettings = { model: null, effort: null, permissionMode: null }
+      let overBudgetLeft: ReadonlyArray<MessageWithContext> | null = null
+
+      const withOverBudgetLeft = (event: HostEvent) => {
+        const left = overBudgetLeft
+
+        if (!Predicate.isTagged(event, "TurnEnded") || left === null) return report(event)
+
+        overBudgetLeft = null
+
+        return report(left.length === 0 ? event : { ...event, steersNotTakenIn: left })
+      }
 
       return {
         configure: (next) =>
@@ -127,7 +139,7 @@ export const threadServicesFixture = Effect.gen(function* () {
                 turnId,
                 input,
                 settings,
-                emit: reportingTurns(report, turnChanged),
+                emit: reportingTurns(withOverBudgetLeft, turnChanged),
               }),
             ),
             Effect.asVoid,
@@ -146,6 +158,12 @@ export const threadServicesFixture = Effect.gen(function* () {
 
             return leftOnStop
           }),
+        stopOverBudget: Effect.sync(() => {
+          if (overBudgetLeft !== null) return
+
+          stops.push(thread)
+          overBudgetLeft = leftOnStop
+        }),
         answer: (requestId, answer) =>
           Effect.suspend(() => {
             answers.push({ requestId, answer })
