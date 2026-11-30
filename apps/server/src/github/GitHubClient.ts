@@ -1,7 +1,7 @@
 import {
   BinaryFile,
   type ChangedFile,
-  CommentNotFound,
+  ReactionSubjectNotFound,
   type ConnectionError,
   ReviewThreadNotFound,
   Draft,
@@ -386,10 +386,10 @@ export class GitHubClient extends Context.Service<
       resolved: boolean,
     ) => Effect.Effect<boolean, ReviewThreadNotFound | ConnectionError>
     readonly setReaction: (
-      commentId: string,
+      subjectId: string,
       reaction: Reaction,
       reacted: boolean,
-    ) => Effect.Effect<ReadonlyArray<ReactionGroup>, CommentNotFound | ConnectionError>
+    ) => Effect.Effect<ReadonlyArray<ReactionGroup>, ReactionSubjectNotFound | ConnectionError>
   }
 >()("@glass/server/github/GitHubClient") {
   static readonly layerNoDeps = Layer.effect(
@@ -652,6 +652,7 @@ export class GitHubClient extends Context.Service<
             baseBranch: pr.baseRefName,
             headBranch: pr.headRefName,
             descriptionHtml: pr.bodyHTML,
+            descriptionReactions: toReactionGroups(pr.reactionGroups ?? []),
             viewerIsAuthor: pr.viewerDidAuthor,
             ...toPullRequestStatus(pr),
           }),
@@ -1393,7 +1394,7 @@ export class GitHubClient extends Context.Service<
       })
 
       const setReaction = Effect.fn("GitHubClient.setReaction")(function* (
-        commentId: string,
+        subjectId: string,
         reaction: Reaction,
         reacted: boolean,
       ) {
@@ -1402,17 +1403,17 @@ export class GitHubClient extends Context.Service<
         const data = yield* graphql({
           name,
           query,
-          variables: { subjectId: commentId, content: reactionContents[reaction] },
+          variables: { subjectId, content: reactionContents[reaction] },
           response: ReactionMutationResponse,
           domainError: ({ type }) =>
-            type === "NOT_FOUND" ? new CommentNotFound({ id: commentId }) : undefined,
+            type === "NOT_FOUND" ? new ReactionSubjectNotFound({ id: subjectId }) : undefined,
         })
 
         const groups = data[field]?.subject?.reactionGroups
 
         if (groups == null) {
           return yield* unavailable("GitHub didn't update the Reaction. Try again in a moment.")({
-            message: `GraphQL ${name} returned no reactions for ${commentId}`,
+            message: `GraphQL ${name} returned no reactions for ${subjectId}`,
           })
         }
 

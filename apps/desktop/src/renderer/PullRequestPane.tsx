@@ -11,7 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TooltipHint } from "@/components/ui/tooltip"
 import { defaultDisplay, DiffView, useOpenedFiles, type ViewHandle } from "./ChangedFilesView"
 import { layOut, noneCollapsedWhenSuggested } from "./changesView"
-import { DescriptionBody } from "./GitHubHtml"
+import { PullRequestDescription } from "./PullRequestDescription"
 import { MergePullRequest } from "./MergePullRequest"
 import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
@@ -156,7 +156,7 @@ function LoadedPullRequest(props: {
           value="summary"
           className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4"
         >
-          <DescriptionBody html={pullRequest.descriptionHtml} />
+          <PullRequestDescription pullRequest={pullRequest} reactions={props.reactions} />
           <Timeline items={timeline} reactions={props.reactions} />
         </TabsContent>
         <TabsContent value="code" className="flex min-h-0 min-w-0 flex-col">

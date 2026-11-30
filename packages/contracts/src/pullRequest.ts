@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { ConnectionError } from "./connection"
-import { LineReviewThread, OutdatedReviewThread, TimelineItem } from "./comment"
+import { LineReviewThread, OutdatedReviewThread, ReactionGroup, TimelineItem } from "./comment"
 import { Draft } from "./draft"
 import { MergeAction, MergeUnderWay } from "./merge"
 import { Revision } from "./revision"
@@ -70,6 +70,7 @@ export class PullRequest extends Schema.Class<PullRequest>("PullRequest")({
   baseBranch: Schema.String,
   headBranch: Schema.String,
   descriptionHtml: Schema.String,
+  descriptionReactions: Schema.Array(ReactionGroup),
   viewerIsAuthor: Schema.Boolean,
   ...PullRequestStatus.fields,
 }) {}

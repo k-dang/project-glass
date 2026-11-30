@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { RegistryContext } from "@effect/atom-react"
-import { GitHubUnavailable, PublishedComment, ReactionGroup } from "@glass/contracts"
+import { GitHubUnavailable, ReactionGroup } from "@glass/contracts"
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { DateTime, Effect } from "effect"
+import { Effect } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
-import { CommentReactions } from "./Reactions"
+import { ReactionsRow } from "./Reactions"
 import { createReactions, type ReactionChange } from "./workspaceFeedback"
 import { type Held, hold, next, testRegistry } from "../../test/testBackend"
 
@@ -19,25 +19,21 @@ afterEach(() => {
 
 const renderReactions = () => {
   const calls: Array<
-    Held<ReactionChange & { commentId: string }, ReadonlyArray<ReactionGroup>, GitHubUnavailable>
+    Held<ReactionChange & { subjectId: string }, ReadonlyArray<ReactionGroup>, GitHubUnavailable>
   > = []
 
   const registry = testRegistry({ SetReaction: hold(calls) })
 
   registries.push(registry)
 
-  const comment = new PublishedComment({
-    id: "C1",
-    author: "hubot",
-    avatarUrl: null,
-    bodyHtml: "<p>Why there?</p>",
-    createdAt: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
-    reactions: [new ReactionGroup({ reaction: "thumbs-up", count: 1, reacted: false })],
-  })
-
   render(
     <RegistryContext.Provider value={registry}>
-      <CommentReactions store={createReactions(registry)} comment={comment} />
+      <ReactionsRow
+        store={createReactions(registry)}
+        subjectId="C1"
+        reactions={[new ReactionGroup({ reaction: "thumbs-up", count: 1, reacted: false })]}
+        subjectName="hubot's comment"
+      />
     </RegistryContext.Provider>,
   )
 
@@ -51,7 +47,7 @@ it("adds to a Reaction someone gave, and shows GitHub's count once it confirms",
   await user.click(screen.getByRole("button", { name: "thumbs up: 1" }))
   const call = await next(calls)
 
-  expect(call.payload).toEqual({ commentId: "C1", reaction: "thumbs-up", reacted: true })
+  expect(call.payload).toEqual({ subjectId: "C1", reaction: "thumbs-up", reacted: true })
   expect(screen.getByRole("button", { name: "thumbs up: 1" })).toHaveProperty("disabled", true)
   call.answer(
     Effect.succeed([new ReactionGroup({ reaction: "thumbs-up", count: 2, reacted: true })]),
@@ -68,7 +64,7 @@ it("picks a new Reaction, and retries one GitHub refused", async () => {
   await user.click(await screen.findByRole("button", { name: "rocket" }))
   const failed = await next(calls)
 
-  expect(failed.payload).toEqual({ commentId: "C1", reaction: "rocket", reacted: true })
+  expect(failed.payload).toEqual({ subjectId: "C1", reaction: "rocket", reacted: true })
   failed.answer(Effect.fail(new GitHubUnavailable({ message: "Offline" })))
 
   await screen.findByText(/Couldn't add your rocket/)

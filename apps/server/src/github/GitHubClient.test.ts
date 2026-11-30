@@ -142,6 +142,7 @@ describe("LoadPullRequest", () => {
             headBranch: "greeting",
             state: "open",
             descriptionHtml: "<p>Says <strong>hello</strong>.</p>",
+            descriptionReactions: [],
             viewerIsAuthor: false,
             approval: null,
             reviewers: [],
