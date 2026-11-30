@@ -46,7 +46,7 @@ import { randomUUID } from "node:crypto"
 import { homedir } from "node:os"
 import { sdkExecutable } from "../processes"
 import { claudeTools } from "../agentTools"
-import type { HarnessAdapter } from "./adapter"
+import type { HarnessAdapter, HostRepositoryRole } from "./adapter"
 import {
   backgroundActivity,
   noBackgroundTasks,
@@ -55,7 +55,6 @@ import {
 import { Input, isFailure, machine } from "./claudeTurn"
 import { agentImages, type DeliveredMessage, type DeliveredTurn } from "./deliveredMessage"
 import {
-  type RepositoryRole,
   couldNotSwitch,
   type GlassToolsAccess,
   HostThreadError,
@@ -152,30 +151,27 @@ interface RoleSetup {
   readonly addedServers?: Record<string, McpServerConfig>
 }
 
-// WARNING: Claude Code's own schedulers fire outside Glass, where the user can't see or end them, so a Thread with Glass's tools schedules with Glass's schedule tool alone.
+// WARNING: Claude Code's own schedulers fire outside Glass, where the user can't see or end them, so a Work Thread schedules with Glass's schedule tool alone.
 const claudeSchedulers = ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"]
 
-const workSetup = (tools: GlassToolsAccess | undefined): RoleSetup =>
-  tools === undefined
-    ? { options: {} }
-    : {
-        options: {
-          systemPrompt: { type: "preset", preset: "claude_code", append: workInstructions },
-          disallowedTools: claudeSchedulers,
-        },
-        addedServers: {
-          [GLASS_TOOLS_MCP_SERVER]: {
-            type: "http",
-            url: tools.url,
-            headers: { authorization: `Bearer ${Redacted.value(tools.bearer)}` },
-          },
-        },
-      }
+const workSetup = (tools: GlassToolsAccess): RoleSetup => ({
+  options: {
+    systemPrompt: { type: "preset", preset: "claude_code", append: workInstructions },
+    disallowedTools: claudeSchedulers,
+  },
+  addedServers: {
+    [GLASS_TOOLS_MCP_SERVER]: {
+      type: "http",
+      url: tools.url,
+      headers: { authorization: `Bearer ${Redacted.value(tools.bearer)}` },
+    },
+  },
+})
 
-const roleSetup = (role: RepositoryRole, glassTools: GlassToolsAccess | undefined): RoleSetup =>
+const roleSetup = (role: HostRepositoryRole): RoleSetup =>
   Match.value(role).pipe(
     Match.tagsExhaustive({
-      Work: () => workSetup(glassTools),
+      Work: ({ tools }) => workSetup(tools),
       Review: ({ brief }) => ({ options: reviewOptions(brief) }),
     }),
   )
@@ -186,7 +182,7 @@ const isGlassServer = (server: McpServerProvenance | undefined) =>
   (server?.source === "dynamic" && server.name === GLASS_TOOLS_MCP_SERVER)
 
 // WARNING: Approve these here, not in allowedTools: Claude Code skips canUseTool for allowedTools.
-const approvedIn = (role: RepositoryRole) => {
+const approvedIn = (role: HostRepositoryRole) => {
   const builtIn: ReadonlyArray<string> = Match.value(role).pipe(
     Match.tagsExhaustive({ Work: () => [], Review: () => reviewTools }),
   )
@@ -406,7 +402,7 @@ const handshake = (sdk: ClaudeSdk, command: string, folder: string, options: Opt
 export const claudeAdapter = (
   command: string,
   sdk: ClaudeSdk = liveSdk,
-): HarnessAdapter<RepositoryRole> => ({
+): HarnessAdapter<HostRepositoryRole> => ({
   models: Effect.gen(function* () {
     const initialized = yield* handshake(sdk, command, homedir())
 
@@ -440,7 +436,7 @@ export const claudeAdapter = (
       Effect.scoped,
     ),
 
-  start: Effect.fnUntraced(function* ({ folder, thread, role, glassTools, skills, report }) {
+  start: Effect.fnUntraced(function* ({ folder, thread, role, skills, report }) {
     const prompts = yield* Queue.unbounded<SDKUserMessage>()
     const requests = yield* Queue.unbounded<Input>()
     const waiting = new Map<string, Asked>()
@@ -486,7 +482,7 @@ export const claudeAdapter = (
             { signal },
           )
 
-    const setup = roleSetup(role, glassTools)
+    const setup = roleSetup(role)
 
     const { session } = yield* startClaude(
       sdk,

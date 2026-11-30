@@ -593,6 +593,7 @@ it.live(
   () =>
     Effect.gen(function* () {
       const f = yield* piSession("pi-review", {
+        role: ReviewRole.make({ brief: reviewBrief }),
         fake: {
           reply: ({ messages }) => [
             reviewReplies[messages.filter(({ role }) => role === "tool").length] ?? {
@@ -609,7 +610,7 @@ it.live(
         join(f.folder, ".pi", "settings.json"),
         JSON.stringify({ sessionDir: checkoutSessions }),
       )
-      const session = yield* f.open(threadId, ReviewRole.make({ brief: reviewBrief }))
+      const session = yield* f.open(threadId)
 
       yield* session.send("Draft comments on greet.ts.")
       const [turn] = yield* f.until(settled(1))
@@ -668,9 +669,13 @@ const globalReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => 
 it.live("asks a Question as the Global chat", () =>
   Effect.gen(function* () {
     const glass = yield* glassToolsBackend(threadId)
-    const f = yield* piSession("pi-global", { fake: { reply: globalReply }, places: glass.places })
 
-    const session = yield* f.open(threadId, glass.role)
+    const f = yield* piSession("pi-global", {
+      fake: { reply: globalReply },
+      role: glass.role,
+    })
+
+    const session = yield* f.open(threadId)
 
     yield* session.send("Ask me which greeting I prefer.")
     const question = yield* f.request
@@ -698,10 +703,10 @@ it.live("reads Glass through its tools as the Global chat, explaining a failed r
 
     const f = yield* piSession("pi-global-tools", {
       fake: { reply: globalReply },
-      places: glass.places,
+      role: glass.role,
     })
 
-    const session = yield* f.open(threadId, glass.role)
+    const session = yield* f.open(threadId)
 
     yield* session.send("What are my To-dos?")
     const [read] = yield* f.until(settled(1))
@@ -727,10 +732,10 @@ it.live("stops the Global chat's Turn while a Glass tool runs, cancelling the ca
 
     const f = yield* piSession("pi-global-tool-stop", {
       fake: { reply: globalReply },
-      places: glass.places,
+      role: glass.role,
     })
 
-    const session = yield* f.open(threadId, glass.role)
+    const session = yield* f.open(threadId)
 
     const turnId = yield* session.send("Wait for release.")
 

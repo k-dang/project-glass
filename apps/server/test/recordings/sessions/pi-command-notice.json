@@ -9,7 +9,11 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/subagent-status.js"
+        "<folder>.pi/subagent-status.js",
+        "--extension",
+        "<folder>.pi/glass-tools.js",
+        "--append-system-prompt",
+        "<folder>.pi/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -90,7 +94,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-31-351Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-12-21-855Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -109,7 +113,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "28bf3287-87f5-4e81-8e40-77cac881135c",
+            "id": "246f377e-ce87-4588-987e-096a4e163e87",
             "method": "notify",
             "message": "All systems go",
             "notifyType": "info"

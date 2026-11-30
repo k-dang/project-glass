@@ -9,7 +9,11 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/subagent-status.js"
+        "<folder>.pi/subagent-status.js",
+        "--extension",
+        "<folder>.pi/glass-tools.js",
+        "--append-system-prompt",
+        "<folder>.pi/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -90,7 +94,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-28-712Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-12-01-120Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -230,7 +234,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795977448897,
+              "timestamp": 1795979521346,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -349,7 +353,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795977448897,
+              "timestamp": 1795979521346,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -472,7 +476,7 @@
                   "text": "Reply with exactly: FIRST"
                 }
               ],
-              "timestamp": 1795977448896
+              "timestamp": 1795979521345
             }
           }
         },
@@ -487,7 +491,7 @@
                   "text": "Reply with exactly: FIRST"
                 }
               ],
-              "timestamp": 1795977448896
+              "timestamp": 1795979521345
             }
           }
         },
@@ -515,7 +519,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795977448937,
+              "timestamp": 1795979521383,
               "providerThinkingLevel": "high"
             }
           }
@@ -629,11 +633,11 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795977448937,
+              "timestamp": 1795979521383,
               "providerThinkingLevel": "high",
-              "responseId": "msg_011ChXhpd5oPbwxFyfcoeTVs",
+              "responseId": "msg_011ChXkTPgArBT4Kx9mv9jJH",
               "rawStopReason": "end_turn",
-              "durationMs": 1184,
+              "durationMs": 2058,
               "thinkingLevel": "high"
             }
           }
@@ -670,11 +674,11 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795977448937,
+              "timestamp": 1795979521383,
               "providerThinkingLevel": "high",
-              "responseId": "msg_011ChXhpd5oPbwxFyfcoeTVs",
+              "responseId": "msg_011ChXkTPgArBT4Kx9mv9jJH",
               "rawStopReason": "end_turn",
-              "durationMs": 1184,
+              "durationMs": 2058,
               "thinkingLevel": "high"
             },
             "toolResults": []
@@ -688,7 +692,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1795977448897,
+                "timestamp": 1795979521346,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -806,7 +810,7 @@
                     "text": "Reply with exactly: FIRST"
                   }
                 ],
-                "timestamp": 1795977448896
+                "timestamp": 1795979521345
               },
               {
                 "role": "assistant",
@@ -837,11 +841,11 @@
                   "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1795977448937,
+                "timestamp": 1795979521383,
                 "providerThinkingLevel": "high",
-                "responseId": "msg_011ChXhpd5oPbwxFyfcoeTVs",
+                "responseId": "msg_011ChXkTPgArBT4Kx9mv9jJH",
                 "rawStopReason": "end_turn",
-                "durationMs": 1184,
+                "durationMs": 2058,
                 "thinkingLevel": "high"
               }
             ],
@@ -931,7 +935,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-28-712Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-12-01-120Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 3,
@@ -1075,7 +1079,7 @@
                   "text": "Reply with exactly: SECOND"
                 }
               ],
-              "timestamp": 1795977450128
+              "timestamp": 1795979523446
             }
           }
         },
@@ -1090,7 +1094,7 @@
                   "text": "Reply with exactly: SECOND"
                 }
               ],
-              "timestamp": 1795977450128
+              "timestamp": 1795979523446
             }
           }
         },
@@ -1118,7 +1122,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795977450130,
+              "timestamp": 1795979523449,
               "providerThinkingLevel": "medium"
             }
           }
@@ -1232,11 +1236,11 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795977450130,
+              "timestamp": 1795979523449,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXhpi7ureKhGtnyVC6Xb",
+              "responseId": "msg_011ChXkTYSWkdGhaiu7Y3zmK",
               "rawStopReason": "end_turn",
-              "durationMs": 847,
+              "durationMs": 1036,
               "thinkingLevel": "medium"
             }
           }
@@ -1273,11 +1277,11 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795977450130,
+              "timestamp": 1795979523449,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXhpi7ureKhGtnyVC6Xb",
+              "responseId": "msg_011ChXkTYSWkdGhaiu7Y3zmK",
               "rawStopReason": "end_turn",
-              "durationMs": 847,
+              "durationMs": 1036,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -1295,7 +1299,7 @@
                     "text": "Reply with exactly: SECOND"
                   }
                 ],
-                "timestamp": 1795977450128
+                "timestamp": 1795979523446
               },
               {
                 "role": "assistant",
@@ -1326,11 +1330,11 @@
                   "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1795977450130,
+                "timestamp": 1795979523449,
                 "providerThinkingLevel": "medium",
-                "responseId": "msg_011ChXhpi7ureKhGtnyVC6Xb",
+                "responseId": "msg_011ChXkTYSWkdGhaiu7Y3zmK",
                 "rawStopReason": "end_turn",
-                "durationMs": 847,
+                "durationMs": 1036,
                 "thinkingLevel": "medium"
               }
             ],
@@ -1420,7 +1424,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-28-712Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-12-01-120Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

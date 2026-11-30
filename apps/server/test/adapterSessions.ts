@@ -14,8 +14,9 @@ import {
   type Turn,
   TurnStarted,
 } from "@glass/contracts"
-import { NodeServices } from "@effect/platform-node"
+import { NodeHttpServer, NodeServices } from "@effect/platform-node"
 import {
+  Context,
   DateTime,
   Deferred,
   Effect,
@@ -28,18 +29,27 @@ import {
   SubscriptionRef,
 } from "effect"
 import { McpServer, Tool, Toolkit } from "effect/ai"
+import { HttpRouter, HttpServer } from "effect/http"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { createServer } from "node:http"
 import { join } from "node:path"
 import { assert, vi } from "vite-plus/test"
-import type { HarnessAdapter, HarnessSession } from "../src/agentHost/adapter"
+import type {
+  HarnessAdapter,
+  HarnessSession,
+  HostRepositoryRole,
+  HostRole,
+  HostWorkRole,
+} from "../src/agentHost/adapter"
 import { claudeAdapter, type ClaudeSdk } from "../src/agentHost/claudeAdapter"
 import { piAdapter } from "../src/agentHost/piAdapter"
 import { AgentRunners } from "../src/agentRunners"
+import { glassMcpHttp, MCP_PATH } from "../src/mcp/mcpHttp"
 import { GlassMcpTools } from "../src/mcp/server"
 import {
-  type ThreadRole,
   GlobalRole,
   type HostEvent,
+  newHostToken,
   type ReviewBrief,
   type SkillSource,
   type TurnSettings,
@@ -77,16 +87,15 @@ export const lastTextOf = (turn: Turn | undefined) => {
 export const waiting = (turns: ReadonlyArray<Turn>) =>
   turns.at(-1)?.parts.findLast((part): part is RequestPart => isWaiting(part))
 
-type Work = typeof WorkRole.Type
-
 const replayedTranscripts = process.env["GLASS_REPLAYED_TRANSCRIPTS"]
 
-const drive = Effect.fnUntraced(function* <Role extends ThreadRole>(
+const drive = Effect.fnUntraced(function* <Role extends HostRole>(
   scenario: string,
   harness: AgentHarness,
-  adapter: HarnessAdapter<Role | Work>,
+  adapter: HarnessAdapter<Role>,
   tape: ReturnType<typeof sessionTape>,
   folder: string,
+  role: Role,
   defaults: Partial<TurnSettings> = {},
 ) {
   yield* Effect.addFinalizer(() => tape.finish)
@@ -141,13 +150,12 @@ const drive = Effect.fnUntraced(function* <Role extends ThreadRole>(
     Effect.map((current) => waiting(current)!),
   )
 
-  const open = (thread: string, role: Role | Work = WorkRole.make({})) =>
+  const open = (thread: string) =>
     adapter
       .start({
         folder,
         thread,
         role,
-        glassTools: Predicate.isTagged(role, "Global") ? role.tools : undefined,
         skills: [],
         report,
       })
@@ -293,6 +301,33 @@ const WaitForRelease = Tool.make("wait_for_release", {
 
 const ReleaseTools = Toolkit.make(WaitForRelease)
 
+const glassToolsPlaces = (role: HostRole) =>
+  "tools" in role
+    ? {
+        "<glass-tools-url>": role.tools.url,
+        "<glass-tools-bearer>": Redacted.value(role.tools.bearer),
+      }
+    : {}
+
+const emptyWork = Effect.gen(function* () {
+  const context = yield* Layer.build(
+    HttpRouter.serve(glassMcpHttp().pipe(Layer.orDie), {
+      disableLogger: true,
+      disableListenLog: true,
+    }).pipe(Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" }))),
+  )
+
+  const { address } = Context.get(context, HttpServer.HttpServer)
+
+  return {
+    ...WorkRole.make({}),
+    tools: {
+      url: `${HttpServer.formatAddress(address)}${MCP_PATH}`,
+      bearer: Redacted.make(newHostToken()),
+    },
+  } satisfies HostWorkRole
+})
+
 export const glassToolsBackend = Effect.fnUntraced(function* (sessionId: string) {
   const github = yield* startFakeGitHub()
 
@@ -317,7 +352,7 @@ export const glassToolsBackend = Effect.fnUntraced(function* (sessionId: string)
   const waitStarted = yield* Deferred.make<void>()
   const waitInterrupted = yield* Deferred.make<void>()
 
-  const tools = Layer.merge(
+  const backendTools = Layer.merge(
     GlassMcpTools,
     McpServer.toolkit(ReleaseTools).pipe(
       Layer.provide(
@@ -340,7 +375,7 @@ export const glassToolsBackend = Effect.fnUntraced(function* (sessionId: string)
     { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url },
     yield* isolatedHome,
     AgentRunners.layer,
-    tools,
+    backendTools,
   )
 
   for (const [name, value] of homes) vi.stubEnv(name, value)
@@ -355,15 +390,22 @@ export const glassToolsBackend = Effect.fnUntraced(function* (sessionId: string)
 
   return {
     role: GlobalRole.make({ tools: { url, bearer } }),
-    places: { "<glass-tools-url>": url, "<glass-tools-bearer>": Redacted.value(bearer) },
     waitStarted: Deferred.await(waitStarted),
     waitInterrupted: Deferred.await(waitInterrupted),
   }
 })
 
-export const claudeSession = Effect.fnUntraced(function* (scenario: string) {
+export const claudeSession = Effect.fnUntraced(function* (
+  scenario: string,
+  { role }: { readonly role?: HostRepositoryRole } = {},
+) {
   const folder = yield* isolatedHome
-  const tape = sessionTape(scenario, pinnedClaudeProgram(), { "<folder>": folder })
+  const opened = role ?? (yield* emptyWork)
+
+  const tape = sessionTape(scenario, pinnedClaudeProgram(), {
+    "<folder>": folder,
+    ...glassToolsPlaces(opened),
+  })
 
   if (recordingSessions)
     for (const [name, value] of Object.entries(claudeLoginEnvironment(folder)))
@@ -376,9 +418,15 @@ export const claudeSession = Effect.fnUntraced(function* (scenario: string) {
       tape.sessionInfo(id, options?.dir, () => getSessionInfo(id, options)),
   }
 
-  return yield* drive(scenario, "claude-code", claudeAdapter(pinnedClaude(), sdk), tape, folder, {
-    model: "haiku",
-  })
+  return yield* drive(
+    scenario,
+    "claude-code",
+    claudeAdapter(pinnedClaude(), sdk),
+    tape,
+    folder,
+    opened,
+    { model: "haiku" },
+  )
 })
 
 const PROVIDER_CREDENTIAL = /^(AWS|GOOGLE|GCLOUD|AZURE|ANTHROPIC)_|_(API_KEY|TOKEN)$/
@@ -427,14 +475,15 @@ interface PiSessionOptions {
   readonly piSettings?: PiSettings
   readonly fake?: FakeModelSettings
   readonly apiKey?: string
-  readonly places?: Readonly<Record<string, string>>
+  readonly role?: HostRole
 }
 
 export const piSession = Effect.fnUntraced(function* (
   scenario: string,
-  { piSettings = { retry: { enabled: false } }, fake, apiKey, places = {} }: PiSessionOptions = {},
+  { piSettings = { retry: { enabled: false } }, fake, apiKey, role }: PiSessionOptions = {},
 ) {
   const home = yield* isolatedHome
+  const opened = role ?? (yield* emptyWork)
   const folder = join(home, "work")
   mkdirSync(folder)
 
@@ -457,7 +506,7 @@ export const piSession = Effect.fnUntraced(function* (
     "<pi-home>": home,
     "<pi-model>": PI_MODEL,
     "<pi-provider>": PI_PROVIDER,
-    ...places,
+    ...glassToolsPlaces(opened),
   })
 
   const adapter = yield* piAdapter(bundledPi).pipe(
@@ -472,5 +521,5 @@ export const piSession = Effect.fnUntraced(function* (
       writeFileSync(join(extensions, name), source)
     })
 
-  return { ...(yield* drive(scenario, "pi", adapter, tape, folder)), home, extension }
+  return { ...(yield* drive(scenario, "pi", adapter, tape, folder, opened)), home, extension }
 })

@@ -64,7 +64,6 @@ const fixture = Effect.gen(function* () {
           folder: home,
           thread,
           role,
-          glassTools: role.tools,
           skills: [],
           report: (event) =>
             Effect.sync(() => events.push(event)).pipe(
@@ -258,7 +257,6 @@ it.live(
         folder: home,
         thread: randomUUID(),
         role: GlobalRole.make({ tools: unusedTools }),
-        glassTools: unusedTools,
         skills: [],
         report: (event) =>
           Effect.sync(() => {

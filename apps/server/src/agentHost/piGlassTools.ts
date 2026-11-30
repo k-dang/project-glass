@@ -10,9 +10,9 @@ export const PI_GLASS_TOOLS = `${GLASS_MCP_PREFIX}*`
 
 export const PI_CLIENT_NAME = "glass-pi"
 
-export const piGlassToolsEnvironment = (access?: GlassToolsAccess) => ({
-  [URL_VARIABLE]: access?.url ?? "",
-  [BEARER_VARIABLE]: access === undefined ? "" : Redacted.value(access.bearer),
+export const piGlassToolsEnvironment = (access: GlassToolsAccess) => ({
+  [URL_VARIABLE]: access.url,
+  [BEARER_VARIABLE]: Redacted.value(access.bearer),
 })
 
 export const piGlassToolsExtension = `

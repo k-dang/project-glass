@@ -34,7 +34,7 @@ import { randomUUID } from "node:crypto"
 import { stripVTControlCharacters } from "node:util"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import type { HarnessAdapter } from "./adapter"
+import type { HarnessAdapter, HostRole } from "./adapter"
 import { agentImages, type DeliveredMessage, type DeliveredTurn } from "./deliveredMessage"
 import {
   AvailableCommands,
@@ -57,15 +57,9 @@ import {
   stoppedReason,
 } from "./piTurn"
 import { globalInstructions, PI_QUESTION_TOOL, piQuestionExtension } from "./globalRole"
-import { PI_GLASS_TOOLS, piGlassToolsExtension } from "./piGlassTools"
+import { PI_GLASS_TOOLS, piGlassToolsEnvironment, piGlassToolsExtension } from "./piGlassTools"
 import { workInstructions } from "./workRole"
-import {
-  type ThreadRole,
-  couldNotSwitch,
-  type GlassToolsAccess,
-  HostThreadError,
-  notRunning,
-} from "./protocol"
+import { couldNotSwitch, HostThreadError, notRunning } from "./protocol"
 import { settleWith } from "./requests"
 import { scopedFolder } from "./scopedFolder"
 import type { WrittenSkills } from "./sentSkills"
@@ -213,24 +207,23 @@ const lockedDownFlags = (
 const skillFlags = (skills: ReadonlyArray<WrittenSkills>) =>
   skills.flatMap((plugin) => plugin.skills.flatMap((skill) => ["--skill", skill]))
 
-const retriesDelivery = (role: ThreadRole, { context }: TurnMessage) =>
+const retriesDelivery = (role: HostRole, { context }: TurnMessage) =>
   Predicate.isTagged(role, "Global") && Predicate.isTagged(context, "Update")
 
-const roleFlags = (
-  folder: string,
-  role: ThreadRole,
-  glassTools: GlassToolsAccess | undefined,
-  skills: ReadonlyArray<WrittenSkills>,
-) =>
+const roleFlags = (folder: string, role: HostRole, skills: ReadonlyArray<WrittenSkills>) =>
   Match.value(role).pipe(
     Match.tagsExhaustive({
-      Work: () =>
+      Work: ({ tools }) =>
         writtenFiles(folder, [
           extension("subagent-status.js", piSubagentStatusExtension),
-          ...(glassTools === undefined
-            ? []
-            : [extension("glass-tools.js", piGlassToolsExtension), instructions(workInstructions)]),
-        ]).pipe(Effect.map((flags) => [...skillFlags(skills), ...flags])),
+          extension("glass-tools.js", piGlassToolsExtension),
+          instructions(workInstructions),
+        ]).pipe(
+          Effect.map((flags) => ({
+            flags: [...skillFlags(skills), ...flags],
+            env: piGlassToolsEnvironment(tools),
+          })),
+        ),
       Review: ({ brief }) =>
         lockedDownFlags(
           folder,
@@ -242,13 +235,12 @@ const roleFlags = (
             instructions(brief.instructions),
           ],
         ).pipe(
-          Effect.map((flags) => [
-            "--session-dir",
-            join(getAgentDir(), "sessions", "glass-reviews"),
-            ...flags,
-          ]),
+          Effect.map((flags) => ({
+            flags: ["--session-dir", join(getAgentDir(), "sessions", "glass-reviews"), ...flags],
+            env: {},
+          })),
         ),
-      Global: () =>
+      Global: ({ tools }) =>
         lockedDownFlags(
           folder,
           [PI_QUESTION_TOOL, PI_GLASS_TOOLS],
@@ -257,7 +249,7 @@ const roleFlags = (
             extension("glass-tools.js", piGlassToolsExtension),
             instructions(globalInstructions),
           ],
-        ),
+        ).pipe(Effect.map((flags) => ({ flags, env: piGlassToolsEnvironment(tools) }))),
     }),
   )
 
@@ -275,10 +267,10 @@ export const piAdapter = (command: string) =>
       folder: string,
       thread?: string,
       flags?: ReadonlyArray<string>,
-      tools?: GlassToolsAccess,
+      env?: Record<string, string>,
       deliver?: (event: PiEvent) => Effect.Effect<void>,
     ) =>
-      startPiRpc(command, folder, thread, flags, tools, deliver).pipe(
+      startPiRpc(command, folder, thread, flags, env, deliver).pipe(
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       )
 
@@ -324,10 +316,10 @@ export const piAdapter = (command: string) =>
           }))
         }).pipe(Effect.scoped),
 
-      start: Effect.fnUntraced(function* ({ folder, thread, role, glassTools, skills, report }) {
+      start: Effect.fnUntraced(function* ({ folder, thread, role, skills, report }) {
         const scope = yield* Scope.Scope
 
-        const flags = yield* roleFlags(folder, role, glassTools, skills).pipe(
+        const { flags, env } = yield* roleFlags(folder, role, skills).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.tapError((error) => Effect.logWarning("Couldn't prepare pi's tools", error)),
           Effect.mapError(
@@ -380,7 +372,7 @@ export const piAdapter = (command: string) =>
           return showStatuses
         }
 
-        const rpc = yield* startPi(folder, thread, flags, glassTools, (event) =>
+        const rpc = yield* startPi(folder, thread, flags, env, (event) =>
           trackDialog(event).pipe(
             Effect.andThen(trackStatus(event)),
             Effect.andThen(logProviderError(event)),

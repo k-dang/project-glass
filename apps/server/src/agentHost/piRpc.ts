@@ -1,8 +1,7 @@
 import { Deferred, Duration, Effect, Option, Predicate, Queue, Schema, Scope, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { launchCommand } from "../processes"
-import { piGlassToolsEnvironment } from "./piGlassTools"
-import { type GlassToolsAccess, HostThreadError } from "./protocol"
+import { HostThreadError } from "./protocol"
 import { ToolInput } from "./toolCalls"
 
 const PI_STALE_LOCK_WAIT = Duration.seconds(30)
@@ -180,7 +179,7 @@ export const startPiRpc = Effect.fnUntraced(function* (
   folder: string,
   thread?: string,
   flags: ReadonlyArray<string> = [],
-  tools?: GlassToolsAccess,
+  env: Record<string, string> = {},
   deliver: (event: PiEvent) => Effect.Effect<void> = () => Effect.void,
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
@@ -193,7 +192,7 @@ export const startPiRpc = Effect.fnUntraced(function* (
         ["--mode", "rpc", ...(thread === undefined ? [] : ["--session-id", thread]), ...flags],
         {
           cwd: folder,
-          env: piGlassToolsEnvironment(tools),
+          env,
           extendEnv: true,
           forceKillAfter: "1 second",
         },

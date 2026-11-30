@@ -19,14 +19,13 @@ import {
   Scope,
   SubscriptionRef,
 } from "effect"
-import type { HarnessAdapter, HarnessSession } from "./adapter"
+import type { HarnessAdapter, HarnessSession, HostRepositoryRole } from "./adapter"
 import type { DeliveredMessage, DeliveredTurn } from "./deliveredMessage"
 import { HostGlassTools } from "./HostGlassTools"
 import { keyedLock } from "../keyedLock"
 import { Journal } from "./Journal"
 import { writeSentSkills } from "./sentSkills"
 import {
-  type RepositoryRole,
   type ThreadStart,
   type StartOutcome,
   HostThreadError,
@@ -35,10 +34,11 @@ import {
   type SkillSource,
   type SteersNotTakenIn,
   type TurnSettings,
+  type WorkRole,
 } from "./protocol"
 
 export interface Harnesses {
-  readonly "claude-code": HarnessAdapter<RepositoryRole>
+  readonly "claude-code": HarnessAdapter<HostRepositoryRole>
   readonly pi: HarnessAdapter
 }
 
@@ -210,28 +210,30 @@ export class HostThreads extends Context.Service<
             const started = Effect.gen(function* () {
               const skills = yield* written(folder, starting.skills)
 
-              const tools = yield* Match.value(starting.role).pipe(
-                Match.tagsExhaustive({
-                  Global: (role) => Effect.succeed(role.tools),
-                  Work: () => glassTools.access(threadId, runningTurn(threadId)),
-                  Review: () => Effect.succeed(undefined),
-                }),
-              )
+              const withTools = (work: WorkRole) =>
+                glassTools
+                  .access(threadId, runningTurn(threadId))
+                  .pipe(Effect.map((tools) => ({ ...work, tools })))
 
               return yield* starting.harness === "pi"
                 ? adapters.pi.start({
                     folder,
                     thread: threadId,
-                    role: starting.role,
-                    glassTools: tools,
+                    role: yield* Match.valueTags(starting.role, {
+                      Work: withTools,
+                      Review: Effect.succeed,
+                      Global: Effect.succeed,
+                    }),
                     skills,
                     report,
                   })
                 : adapters["claude-code"].start({
                     folder,
                     thread: threadId,
-                    role: starting.role,
-                    glassTools: tools,
+                    role: yield* Match.valueTags(starting.role, {
+                      Work: withTools,
+                      Review: Effect.succeed,
+                    }),
                     skills,
                     report,
                   })
