@@ -177,9 +177,11 @@ function Fields(props: { setup: Setup; onClose: () => void }) {
       </div>
       <fieldset aria-label="Where it works" className="flex flex-col gap-2 border-t pt-3">
         <h3 className="text-sm font-medium">Where it works</h3>
-        <div className="-mx-2 flex min-w-0 flex-wrap items-center gap-1 [&>button]:min-w-0">
-          {setup.chips}
-          {setup.pickers}
+        <div className="-mx-2 flex flex-col gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-1 [&>button]:min-w-0">
+            {setup.chips}
+          </div>
+          <div className="flex min-w-0 items-center gap-1">{setup.pickers}</div>
         </div>
         <p className="text-xs text-muted-foreground">
           The Threads it starts ask you no less than it does.
