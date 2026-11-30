@@ -167,9 +167,7 @@ it("shows the Thread under Local and its Turn's parts as they stream", async () 
   expect(within(transcript).queryByRole("button", { name: "Thinking" })).toBeNull()
 
   const user = userEvent.setup()
-  await user.click(
-    within(transcript).getByRole("button", { name: "Worked · 1 tool call, 1 thought" }),
-  )
+  await user.click(within(transcript).getByRole("button", { name: "1 tool call, 1 thought" }))
   const thinking = await within(transcript).findByRole("button", { name: "Thinking" })
   expect(thinking.getAttribute("aria-expanded")).toBe("false")
 
@@ -1004,7 +1002,7 @@ it("nests a subagent's tool calls under the tool call that started it", async ()
   expect(await within(transcript).findByRole("button", { name: "Done: Bash bash-1" })).toBeTruthy()
 })
 
-it("folds a run of steps into one line naming the tool call still running", async () => {
+it("folds a run of steps into one line that only counts them while a tool call runs", async () => {
   mount({
     WatchTranscript: () =>
       Stream.make(
@@ -1035,7 +1033,7 @@ it("folds a run of steps into one line naming the tool call still running", asyn
   const transcript = await screen.findByRole("region", { name: "Transcript" })
   expect(
     await within(transcript).findByRole("button", {
-      name: "Running Bash · 3 tool calls, 1 thought, 1 failed",
+      name: "3 tool calls, 1 thought, 1 failed",
     }),
   ).toBeTruthy()
   expect(within(transcript).queryByRole("button", { name: "Done: Read read-1" })).toBeNull()
@@ -1068,7 +1066,7 @@ it("shows a replied Turn still running while its background work runs", async ()
   const transcript = await screen.findByRole("region", { name: "Transcript" })
   expect(
     await within(transcript).findByRole("button", {
-      name: "Worked · 1 tool call, 1 thought, 1 in the background",
+      name: "1 tool call, 1 thought, 1 in the background",
     }),
   ).toBeTruthy()
   expect(

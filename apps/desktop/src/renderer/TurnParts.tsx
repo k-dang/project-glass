@@ -166,9 +166,8 @@ const countWhere = <A,>(items: ReadonlyArray<A>, matches: (item: A) => boolean) 
 
 const stepsTitle = (parts: ReadonlyArray<TurnPart>, inBackground: ReadonlySet<string>) => {
   const calls = toolCallsOf(parts)
-  const running = calls.find((call) => call.status === "running")
 
-  const summary = [
+  return [
     counted(calls.length, "tool call"),
     counted(parts.length - calls.length, "thought"),
     counted(
@@ -184,8 +183,6 @@ const stepsTitle = (parts: ReadonlyArray<TurnPart>, inBackground: ReadonlySet<st
   ]
     .filter(Predicate.isString)
     .join(", ")
-
-  return `${running === undefined ? "Worked" : `Running ${running.name}`} · ${summary}`
 }
 
 const subagentsTitle = (parts: ReadonlyArray<TurnPart>, inBackground: ReadonlySet<string>) => {
@@ -213,7 +210,7 @@ const partGroups: Record<
     readonly running: (call: typeof ToolCallPart.Type, inBackground: ReadonlySet<string>) => boolean
   }
 > = {
-  steps: { icon: <Layers />, title: stepsTitle, running: (call) => call.status === "running" },
+  steps: { icon: <Layers />, title: stepsTitle, running: () => false },
   subagents: {
     icon: <Bot />,
     title: subagentsTitle,
