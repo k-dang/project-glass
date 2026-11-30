@@ -781,6 +781,7 @@ it.live("keeps pi's extensions when a stopped Thread is started again straight a
       folder: f.folder,
       review: null,
       skills: [],
+      lead: false,
     })
 
     assert.equal(yield* start, "started")

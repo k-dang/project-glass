@@ -33,12 +33,12 @@ Read at 2026-11-28: docs.capy.ai (`/llms.txt`, `/llms-full.txt`, `/captains.md`)
   (Threads). A Captain has one project and "takes crew threads from that project only" (Captains).
 - The four ways to split work, from [Background work](https://docs.capy.ai/async-work):
 
-  | | Starts with | Runs on | Reports back |
-  | --- | --- | --- | --- |
-  | Side chat | A full copy of this conversation | This thread's machine | No |
-  | Fork | A full copy or a summary | A fresh machine | No |
-  | Subagent | Only the prompt the agent writes | This machine or a fresh one | To its starter |
-  | Crew thread | Only the Captain's brief | Its own machine | To the Captain |
+  |             | Starts with                      | Runs on                     | Reports back   |
+  | ----------- | -------------------------------- | --------------------------- | -------------- |
+  | Side chat   | A full copy of this conversation | This thread's machine       | No             |
+  | Fork        | A full copy or a summary         | A fresh machine             | No             |
+  | Subagent    | Only the prompt the agent writes | This machine or a fresh one | To its starter |
+  | Crew thread | Only the Captain's brief         | Its own machine             | To the Captain |
 
 - **Subagents** stay inside one thread, up to three levels deep, and return a final summary to the
   parent. A plain thread can also create "sibling threads", but "a coordinating agent has to

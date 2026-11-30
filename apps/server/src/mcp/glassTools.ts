@@ -673,7 +673,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
           const thread = yield* recordedFor(
             Option.isSome(parent)
               ? threads.createFrom(parent.value, created)
-              : threads.create({ ...created, permissionMode: null }),
+              : threads.create({ ...created, permissionMode: null, lead: null }),
             (starter, since, { id }) => startedWork.linkThread(starter, id, since),
           )
 

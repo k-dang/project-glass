@@ -33,6 +33,7 @@ import subscriptions from "./migrations/0032_subscriptions"
 import unpromptedTurns from "./migrations/0033_unprompted_turns"
 import subscriptionSubscriber from "./migrations/0034_subscription_subscriber"
 import startedWorkEvents from "./migrations/0035_started_work_events"
+import leads from "./migrations/0036_leads"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -69,6 +70,7 @@ const migrations = {
   "0033_unprompted_turns": unpromptedTurns,
   "0034_subscription_subscriber": subscriptionSubscriber,
   "0035_started_work_events": startedWorkEvents,
+  "0036_leads": leads,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

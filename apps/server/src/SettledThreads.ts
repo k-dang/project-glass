@@ -41,10 +41,20 @@ export class SettledThreads extends Context.Service<
             transcripts.running,
             transcripts.waiting,
             threads.keptGoing,
+            threads.watch().pipe(
+              Stream.map(
+                (listed) => new Set(listed.flatMap(({ id, lead }) => (lead === null ? [] : [id]))),
+              ),
+              Stream.orDie,
+            ),
           ).pipe(
-            Stream.map(([listed, running, waiting, keptGoing]) =>
+            Stream.map(([listed, running, waiting, keptGoing, leads]) =>
               listed
-                .filter((pullRequest) => isSettled(pullRequest, running, waiting, keptGoing))
+                .filter(
+                  (pullRequest) =>
+                    !leads.has(pullRequest.threadId) &&
+                    isSettled(pullRequest, running, waiting, keptGoing),
+                )
                 .map(({ threadId }) => threadId),
             ),
             Stream.changesWith(sameIds),

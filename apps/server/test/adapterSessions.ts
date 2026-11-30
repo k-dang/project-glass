@@ -97,7 +97,7 @@ interface Starter<Adapter extends HarnessAdapter> {
 
 const threadStart = (tools: GlassToolsAccess): Starter<HarnessAdapter> => ({
   tools,
-  open: (adapter) => (options) => adapter.start({ ...options, tools }),
+  open: (adapter) => (options) => adapter.start({ ...options, tools, lead: false }),
 })
 
 export const reviewStart = (review: ReviewBrief): Starter<HarnessAdapter> => ({

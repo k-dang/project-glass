@@ -73,6 +73,7 @@ import { piSubagentStatusExtension } from "./piSubagentStatus"
 import { PI_DIFF_LINES } from "./piReviewTools"
 import { PI_QUESTION_TOOL, piQuestionExtension } from "./piQuestionTool"
 import { SUBMIT_REVIEW_TOOL } from "./submitReviewTool"
+import { leadInstructions } from "./leadInstructions"
 import { threadInstructions } from "./threadInstructions"
 import { runTurns } from "./turnLoop"
 import { redelivery, SessionEntries } from "./piRedelivery"
@@ -218,11 +219,17 @@ const threadFlags = (
   folder: string,
   tools: GlassToolsAccess,
   skills: ReadonlyArray<WrittenSkills>,
+  lead: boolean,
 ) =>
   writtenFiles(folder, [
     extension("subagent-status.js", piSubagentStatusExtension),
     extension("glass-tools.js", piGlassToolsExtension),
-    instructions(threadInstructions),
+    instructions(
+      lead
+        ? `${threadInstructions}
+${leadInstructions}`
+        : threadInstructions,
+    ),
   ]).pipe(
     Effect.map((flags) => ({
       flags: [...skillFlags(skills), ...flags],
@@ -622,7 +629,7 @@ export const piAdapter = (command: string) =>
 
       start: (options) =>
         startSession(options, {
-          launch: threadFlags(options.folder, options.tools, options.skills),
+          launch: threadFlags(options.folder, options.tools, options.skills, options.lead),
           retriesUpdates: false,
         }),
 

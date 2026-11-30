@@ -169,6 +169,7 @@ it.live("offers a Sandbox only the Agent harnesses its provider runs", () =>
       .create({
         repository: new FollowedRepository({ owner: "glass-test", repo: "greeter" }),
         baseBranch: "main",
+        lead: null,
         message: "Start",
         images: [],
         harness: "claude-code",

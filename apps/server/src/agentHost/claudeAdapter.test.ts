@@ -40,6 +40,7 @@ const startThread = (
     folder: "checkout",
     thread: "new",
     tools,
+    lead: false,
     skills: [],
     report,
   })
@@ -210,6 +211,7 @@ const stoppableTurn = Effect.fnUntraced(function* () {
     folder: "checkout",
     thread: "new",
     tools,
+    lead: false,
     skills: [],
     report: (event) =>
       Effect.sync(() => events.push(event)).pipe(

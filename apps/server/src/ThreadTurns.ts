@@ -28,7 +28,7 @@ import type { TurnSettings } from "./agentHost/protocol"
 import { boundHostCall } from "./hostControl"
 import { keyedLock } from "./keyedLock"
 import { type HostCallError, type HostClient, hostFailure } from "./Placement"
-import { prompt } from "./prompt"
+import { type LeadMandate, prompt } from "./prompt"
 import { ToDos } from "./ToDos"
 import { encodeImages, type IdleTurn, StoredMessage, Transcripts } from "./Transcripts"
 import { annotateUnit } from "./wideEvents"
@@ -51,6 +51,7 @@ export interface ClaimedThread {
   readonly id: string
   readonly ensureStarted: (client: ThreadHost) => Effect.Effect<void, HostCallError>
   readonly settings: TurnSettings
+  readonly mandate: LeadMandate | null
   readonly prepareHost: Effect.Effect<ThreadHost, ThreadError>
   readonly connectedHost: Effect.Effect<Option.Option<ThreadHost>>
 }
@@ -146,6 +147,7 @@ export class ThreadTurns extends Context.Service<
       const delivered = Effect.fnUntraced(function* <Context extends TurnContext>(
         sent: SentMessage & { readonly context: Context | null },
         feedback: ReadonlyArray<FeedbackNote> = [],
+        mandate: LeadMandate | null = null,
       ) {
         if (Predicate.isTagged(sent.context, "AgentReview"))
           return { ...withContextOf(sent), mentionedImages: [], prompt: sent.message }
@@ -191,6 +193,7 @@ export class ThreadTurns extends Context.Service<
             mentioned.map(({ toDo }) => toDo),
             sent.context,
             feedback,
+            mandate,
           ),
         }
       })
@@ -200,7 +203,7 @@ export class ThreadTurns extends Context.Service<
           const client = yield* thread.prepareHost
 
           const [, message] = yield* Effect.all(
-            [thread.ensureStarted(client), delivered(sent, sent.feedback)],
+            [thread.ensureStarted(client), delivered(sent, sent.feedback, thread.mandate)],
             { concurrency: "unbounded" },
           )
 

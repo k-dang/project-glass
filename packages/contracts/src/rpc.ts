@@ -21,6 +21,7 @@ import {
   LocalCheckout,
   MessageInput,
   MessageInputWithContext,
+  Lead,
   ModelChoice,
   NewThread,
   NoPermissionModes,
@@ -589,6 +590,15 @@ export class GlassRpcs extends RpcGroup.make(
     payload: { threadId: Schema.String, permissionMode: PermissionMode },
     success: Thread,
     error: Schema.Union([ThreadNotFound, NoPermissionModes, ThreadError]),
+  }),
+  Rpc.make("ChangeLead", {
+    payload: { threadId: Schema.String, lead: Lead },
+    success: Thread,
+    error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
+  Rpc.make("RetireLead", {
+    payload: { threadId: Schema.String },
+    error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
   Rpc.make("AnswerRequest", {
     payload: { threadId: Schema.String, requestId: Schema.String, answer: RequestAnswer },

@@ -258,6 +258,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         images,
         skillPacks: [],
         localSkills: false,
+        lead: null,
       }),
     )
 

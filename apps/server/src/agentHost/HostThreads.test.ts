@@ -56,6 +56,7 @@ const request = (threadId: string): ThreadStart => ({
   harness: "pi",
   folder: threadId,
   review: null,
+  lead: false,
   skills: [],
 })
 

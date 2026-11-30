@@ -32,6 +32,7 @@ import {
   FileDiff,
   GitPullRequest,
   Globe,
+  LayoutList,
   PanelRightClose,
   PanelRightOpen,
   X,
@@ -58,6 +59,7 @@ import { threadColumn } from "./threadColumn"
 import { ChangesPane } from "./ThreadChanges"
 import { ThreadDetailsAction, ThreadFrame } from "./ThreadFrame"
 import { ThreadName } from "./ThreadName"
+import { LeadOverview, LeadTitle, StartedByLead } from "./Leads"
 import { PullRequestPanes, useThreadPullRequest } from "./ThreadPullRequest"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
 import { PullRequestPane } from "./PullRequestPane"
@@ -108,6 +110,7 @@ type SidePane =
   | { kind: "file"; path: string }
   | { kind: "browser"; opening: BrowserOpening }
   | { kind: "pullRequest"; pullRequest: PullRequestRef }
+  | { kind: "overview" }
   | null
 
 const SAVE_DELAY_MS = 400
@@ -175,7 +178,10 @@ export function ThreadViews(props: { threadId: string | null }) {
                 <Fragment key={id}>
                   <KeepTranscript threadId={id} />
                   <Activity mode={id === threadId ? "visible" : "hidden"}>
-                    <OpenThread thread={thread} />
+                    <OpenThread
+                      thread={thread}
+                      startedBy={listed.find(({ id: leadId }) => leadId === thread.startedByLead)}
+                    />
                   </Activity>
                 </Fragment>,
               ]
@@ -190,15 +196,18 @@ function KeepTranscript(props: { threadId: string }) {
   return null
 }
 
-const OpenThread = memo(function OpenThread(props: { thread: Thread }) {
-  const { thread } = props
+const OpenThread = memo(function OpenThread(props: {
+  thread: Thread
+  startedBy: Thread | undefined
+}) {
+  const { thread, startedBy } = props
   const atoms = useMemo(() => threadAtoms(thread.id), [thread.id])
   const loaded = AsyncResult.value(useAtomValue(atoms.transcript))
   const { turns } = Option.getOrElse(loaded, () => emptyTranscript)
 
   useMountWatch("OpenThread", thread.id)
 
-  const [pane, setPane] = useState<SidePane>(null)
+  const [pane, setPane] = useState<SidePane>(thread.lead === null ? null : { kind: "overview" })
   const closePane = useCallback(() => setPane(null), [setPane])
 
   const openBrowser = useCallback(
@@ -252,6 +261,17 @@ const OpenThread = memo(function OpenThread(props: { thread: Thread }) {
   const registry = useContext(RegistryContext)
 
   const paneChoices: ReadonlyArray<PaneChoice> = [
+    ...(thread.lead === null
+      ? []
+      : [
+          {
+            id: "overview",
+            label: "Overview",
+            icon: LayoutList,
+            key: "o",
+            open: () => setPane({ kind: "overview" }),
+          },
+        ]),
     { id: "changes", label: "Changes", icon: FileDiff, key: "d", open: openChanges },
     { id: "browser", label: "Browser", icon: Globe, key: "b", open: () => openBrowser(null) },
     ...(pullRequest === undefined
@@ -309,9 +329,16 @@ const OpenThread = memo(function OpenThread(props: { thread: Thread }) {
         <ThreadFrame
           label={thread.name}
           heading={
-            <h1 className="truncate font-medium">
-              <ThreadName name={thread.name} />
-            </h1>
+            thread.lead === null ? (
+              <>
+                <h1 className="truncate font-medium">
+                  <ThreadName name={thread.name} />
+                </h1>
+                {startedBy !== undefined && <StartedByLead lead={startedBy} />}
+              </>
+            ) : (
+              <LeadTitle thread={thread} />
+            )
           }
           pinnable={pane === null}
           details={{
@@ -341,6 +368,7 @@ const OpenThread = memo(function OpenThread(props: { thread: Thread }) {
               </FileLinks>
             </div>
             {pane?.kind === "picker" && <PanePicker choices={paneChoices} onClose={closePane} />}
+            {pane?.kind === "overview" && <LeadOverview lead={thread} onClose={closePane} />}
             {pane?.kind === "changes" && (
               <ChangesPane
                 thread={thread}

@@ -21,9 +21,12 @@ import { useNavigate, useRouter } from "@tanstack/react-router"
 import { Exit, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { FolderGit2, FolderPlus, GitBranch, LoaderCircle } from "lucide-react"
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
 import { MessageGroup } from "@/components/ui/message"
+import { Textarea } from "@/components/ui/textarea"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
 import {
   threadsAtom,
@@ -49,7 +52,7 @@ import { DitherGlow } from "./DitherGlow"
 import { ThreadFrame } from "./ThreadFrame"
 import { UserMessage } from "./UserMessage"
 import type { BackendError } from "./backend"
-import { ChipSelect } from "./chips"
+import { chip, ChipSelect } from "./chips"
 import { repositoriesAtom } from "./FollowedRepositories"
 import { MessageBox } from "./MessageBox"
 import { ModelPicker } from "./ModelPicker"
@@ -396,9 +399,18 @@ function Draft(props: DraftChoices & { repositories: ReadonlyArray<Choosable> })
 
   const [failed, setFailed] = useState<Problem | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const [lead, setLead] = useState<{ readonly name: string; readonly mandate: string } | null>(null)
+  const leadToggleId = useId()
+  const leadUnnamed = lead !== null && (lead.name.trim() === "" || lead.mandate.trim() === "")
 
   const send = async (message: MessageInput) => {
-    if (repository === undefined || key === undefined || baseBranch === null || awaitingModels)
+    if (
+      repository === undefined ||
+      key === undefined ||
+      baseBranch === null ||
+      awaitingModels ||
+      leadUnnamed
+    )
       return false
 
     setFailed(null)
@@ -414,6 +426,7 @@ function Draft(props: DraftChoices & { repositories: ReadonlyArray<Choosable> })
       place: where.place,
       skillPacks: skills.chosen,
       localSkills: skills.sendsLocalSkills,
+      lead: lead === null ? null : { name: lead.name.trim(), mandate: lead.mandate.trim() },
       ...choice,
       ...message,
     })
@@ -437,7 +450,7 @@ function Draft(props: DraftChoices & { repositories: ReadonlyArray<Choosable> })
       className="[&_[data-slot=input-group]]:bg-card [&_[data-slot=input-group]]:[view-transition-name:new-thread-composer]"
       heading={
         <h1 ref={heading} className="truncate font-medium">
-          {starting === null ? "New Thread" : "Starting Thread…"}
+          {starting === null ? (lead === null ? "New Thread" : "New Lead") : "Starting Thread…"}
         </h1>
       }
       details={null}
@@ -446,8 +459,35 @@ function Draft(props: DraftChoices & { repositories: ReadonlyArray<Choosable> })
         <>
           <DitherGlow className="absolute inset-0 -z-10" />
           <div className="flex flex-1 flex-col items-center justify-end gap-2 px-6 pb-4 text-center">
-            <h2 className="text-2xl font-semibold tracking-tight">What should we work on?</h2>
-            <p className="max-w-md text-sm text-muted-foreground">{where.describe(key)}</p>
+            <h2 className="text-2xl font-semibold tracking-tight">
+              {lead === null ? "What should we work on?" : "What should this Lead look after?"}
+            </h2>
+            <p className="max-w-md text-sm text-muted-foreground">
+              {lead === null
+                ? where.describe(key)
+                : "It starts Threads for the work you give it and tells you what needs you. They ask you no less than it does."}
+            </p>
+            {lead !== null && (
+              <fieldset
+                aria-label="Lead"
+                className="mt-2 flex w-full max-w-xl flex-col gap-2 text-left"
+              >
+                <Input
+                  aria-label="Lead name"
+                  placeholder="Name, such as the area it looks after"
+                  value={lead.name}
+                  onChange={(event) => setLead({ ...lead, name: event.target.value })}
+                  className="bg-card"
+                />
+                <Textarea
+                  aria-label="Mandate"
+                  placeholder="Its Mandate: what it covers, and what it leaves to you"
+                  value={lead.mandate}
+                  onChange={(event) => setLead({ ...lead, mandate: event.target.value })}
+                  className="min-h-20 bg-card"
+                />
+              </fieldset>
+            )}
           </div>
         </>
       ) : (
@@ -471,9 +511,10 @@ function Draft(props: DraftChoices & { repositories: ReadonlyArray<Choosable> })
         composed={composed}
         setComposed={(update) => setWritten(update(composed))}
         label="Message"
-        placeholder="What should the agent do?"
+        placeholder={lead === null ? "What should the agent do?" : "What should the Lead do first?"}
         blocked={
           starting !== null ||
+          leadUnnamed ||
           baseBranch === null ||
           awaitingModels ||
           !AsyncResult.isSuccess(skills.listed)
@@ -580,6 +621,17 @@ function Draft(props: DraftChoices & { repositories: ReadonlyArray<Choosable> })
               />
             )}
             <SharedSkillNames shared={skills.shared} />
+            <label
+              htmlFor={leadToggleId}
+              className={cn(chip, "flex cursor-pointer items-center rounded-md")}
+            >
+              <Checkbox
+                id={leadToggleId}
+                checked={lead !== null}
+                onCheckedChange={(checked) => setLead(checked ? { name: "", mandate: "" } : null)}
+              />
+              Start as a Lead
+            </label>
           </div>
         )}
       </MessageBox>

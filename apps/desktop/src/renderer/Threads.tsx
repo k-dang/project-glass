@@ -44,12 +44,14 @@ import {
   useState,
 } from "react"
 import { createPortal } from "react-dom"
+import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Kbd } from "@/components/ui/kbd"
 import { TooltipHint } from "@/components/ui/tooltip"
 import {
   bringBackThreadAtom,
+  foldedLeadsAtom,
   threadsAtom,
   threadsPanelOpenAtom,
   groupThreads,
@@ -78,6 +80,7 @@ import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
 import { ShellPanelSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
+import { Mark, StandingIcon, standingLooks, standingsAtom, waitingRequests } from "./Leads"
 import { shortcutLabel } from "./shortcutLabel"
 
 const groupNames: Record<PlaceTag, string> = { ...placeNames, sandbox: "Sandboxes" }
@@ -284,6 +287,12 @@ function ThreadNav(props: {
 
   const going = shown.filter(({ id }) => !settledIds.has(id))
   const settled = shown.filter(({ id }) => settledIds.has(id))
+  const leads = going.filter(({ lead }) => lead !== null)
+  const leadIds = new Set(leads.map(({ id }) => id))
+
+  const ofLead = ({ startedByLead }: Thread) => startedByLead !== null && leadIds.has(startedByLead)
+
+  const ordinary = going.filter((thread) => thread.lead === null && !ofLead(thread))
 
   return (
     <ListMounted value={mounted}>
@@ -291,7 +300,22 @@ function ThreadNav(props: {
         <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
       ) : (
         <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
-          {groupThreads(going).map(({ machine, threads: onMachine }) => (
+          {leads.length > 0 && (
+            <section aria-label="Leads" className="flex flex-col gap-1">
+              <GroupHeading name="Leads" />
+              <ul className="flex flex-col gap-0.5">
+                {leads.map((lead) => (
+                  <LeadRow
+                    key={lead.id}
+                    lead={lead}
+                    started={going.filter(({ startedByLead }) => startedByLead === lead.id)}
+                    now={now}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
+          {groupThreads(ordinary).map(({ machine, threads: onMachine }) => (
             <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
               <GroupHeading name={groupNames[machine]} />
               <ThreadRows threads={onMachine} now={now} settled={false} />
@@ -437,9 +461,7 @@ function BringBackButton(props: { thread: Thread }) {
   )
 }
 
-function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
-  const { thread } = props
-  const arrival = useArrival<HTMLLIElement>(!props.settled)
+function useRemoval(thread: Thread) {
   const navigate = useNavigate()
   const open = useParams({ strict: false }).threadId === thread.id
   const registry = useContext(RegistryContext)
@@ -448,7 +470,174 @@ function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
 
   const [confirming, setConfirming] = useState<"some" | "unchecked" | null>(null)
 
+  const removeNow = () => {
+    setConfirming(null)
+
+    if (open) void navigate({ to: "/threads" })
+
+    void removeThread(registry, thread)
+  }
+
+  const start = async () => {
+    const exit = await checkWarnings()
+
+    if (Exit.isFailure(exit)) return
+
+    const { uncommittedChanges } = exit.value
+
+    if (uncommittedChanges === "none") removeNow()
+    else setConfirming(uncommittedChanges)
+  }
+
   const problem = settledProblem(warnings)
+
+  return {
+    button: (
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label={`Remove ${thread.name}`}
+        disabled={warnings.waiting}
+        onClick={() => void start()}
+        className={rowAction}
+      >
+        <Trash2 aria-hidden />
+      </Button>
+    ),
+    problem: problem !== null && (
+      <p role="alert" className="px-2 pt-0.5 text-xs text-destructive">
+        {problem.detail}
+      </p>
+    ),
+    dialog: (
+      <ConfirmationDialog
+        open={confirming !== null}
+        title={`Remove ${thread.name}?`}
+        description={confirming === null ? "" : removalWarning(thread, confirming)}
+        confirmLabel="Remove Thread"
+        onConfirm={removeNow}
+        onCancel={() => setConfirming(null)}
+      />
+    ),
+  }
+}
+
+const lineRow =
+  "flex w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:focus-visible:ring-0"
+
+function LeadRow(props: { lead: Thread; started: ReadonlyArray<Thread>; now: Date }) {
+  const { lead, started } = props
+  const arrival = useArrival<HTMLLIElement>(true)
+  const [folded, setFolded] = useAtom(foldedLeadsAtom)
+  const waiting = useAtomValue(threadsInInboxAtom)
+  const open = !folded.has(lead.id)
+  const nestedId = useId()
+  const needsYouId = useId()
+
+  const needsYou = started.filter(({ id }) => waitingRequests(waiting.get(id)).length > 0).length
+
+  const fold = () =>
+    setFolded((current) => {
+      const next = new Set(current)
+
+      if (!next.delete(lead.id)) next.add(lead.id)
+
+      return next
+    })
+
+  if (lead.lead === null) return null
+
+  return (
+    <li ref={arrival} data-shift-key={lead.id}>
+      <div className="relative">
+        <Link
+          to="/threads/$threadId"
+          params={{ threadId: lead.id }}
+          aria-label={lead.name}
+          aria-describedby={needsYou === 0 ? undefined : needsYouId}
+          className={cn(lineRow, "pl-6")}
+        >
+          <Mark mark={lead.lead.mark} />
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold">{lead.name}</span>
+          {needsYou > 0 && (
+            <Badge aria-hidden className="h-4 min-w-4 rounded-full px-1 text-[10px] tabular-nums">
+              {needsYou}
+            </Badge>
+          )}
+          <span id={needsYouId} className="sr-only">
+            {needsYou} waiting on you
+          </span>
+        </Link>
+        {started.length > 0 && (
+          <button
+            type="button"
+            aria-label={open ? `Hide Threads of ${lead.name}` : `Show Threads of ${lead.name}`}
+            aria-expanded={open}
+            aria-controls={nestedId}
+            className="absolute top-2 left-1 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={fold}
+          >
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                "size-4 transition-transform duration-200 ease-out motion-reduce:transition-none",
+                open && "rotate-90",
+              )}
+            />
+          </button>
+        )}
+      </div>
+      {started.length > 0 && (
+        <ul
+          id={nestedId}
+          hidden={!open}
+          aria-label={`Threads of ${lead.name}`}
+          className="ml-3 flex flex-col gap-0.5 border-l pl-1"
+        >
+          {started.map((thread) => (
+            <StartedRow key={thread.id} thread={thread} now={props.now} />
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+function StartedRow(props: { thread: Thread; now: Date }) {
+  const { thread } = props
+  const standing = useAtomValue(standingsAtom)(thread.id)
+  const removal = useRemoval(thread)
+  const standingId = useId()
+
+  return (
+    <li className="group/row relative">
+      <Link
+        to="/threads/$threadId"
+        params={{ threadId: thread.id }}
+        aria-label={thread.name}
+        aria-describedby={standingId}
+        className={cn(lineRow, "pr-7")}
+      >
+        <StandingIcon standing={standing} />
+        <span id={standingId} className="sr-only">
+          {standingLooks[standing].label}
+        </span>
+        <ThreadName name={thread.name} className="min-w-0 flex-1 truncate text-sm" />
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums group-hover/row:opacity-0">
+          {ago(DateTime.toDateUtc(thread.createdAt), props.now)}
+        </span>
+      </Link>
+      <div className="absolute top-1 right-1">{removal.button}</div>
+      {removal.problem}
+      {removal.dialog}
+    </li>
+  )
+}
+
+function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
+  const { thread } = props
+  const arrival = useArrival<HTMLLIElement>(!props.settled)
+  const removal = useRemoval(thread)
   const repositoryId = useId()
   const markerId = useId()
 
@@ -483,25 +672,6 @@ function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
       : showsWorking
         ? workingMarker
         : null
-
-  const removeNow = () => {
-    setConfirming(null)
-
-    if (open) void navigate({ to: "/threads" })
-
-    void removeThread(registry, thread)
-  }
-
-  const start = async () => {
-    const exit = await checkWarnings()
-
-    if (Exit.isFailure(exit)) return
-
-    const { uncommittedChanges } = exit.value
-
-    if (uncommittedChanges === "none") removeNow()
-    else setConfirming(uncommittedChanges)
-  }
 
   return (
     <li ref={arrival} data-shift-key={thread.id} className="group/row relative">
@@ -584,30 +754,10 @@ function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
       </Link>
       <div className="absolute right-1 bottom-1 flex gap-0.5">
         {props.settled && <BringBackButton thread={thread} />}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={`Remove ${thread.name}`}
-          disabled={warnings.waiting}
-          onClick={() => void start()}
-          className={rowAction}
-        >
-          <Trash2 aria-hidden />
-        </Button>
+        {removal.button}
       </div>
-      {problem !== null && (
-        <p role="alert" className="px-2 pt-0.5 text-xs text-destructive">
-          {problem.detail}
-        </p>
-      )}
-      <ConfirmationDialog
-        open={confirming !== null}
-        title={`Remove ${thread.name}?`}
-        description={confirming === null ? "" : removalWarning(thread, confirming)}
-        confirmLabel="Remove Thread"
-        onConfirm={removeNow}
-        onCancel={() => setConfirming(null)}
-      />
+      {removal.problem}
+      {removal.dialog}
     </li>
   )
 }

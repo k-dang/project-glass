@@ -246,6 +246,7 @@ export class HostThreads extends Context.Service<
           folder,
           review,
           skills,
+          lead,
         }: ThreadStart) {
           return yield* open(threadId, (report) =>
             Effect.gen(function* () {
@@ -262,7 +263,7 @@ export class HostThreads extends Context.Service<
 
               const tools = yield* glassTools.access(threadId, runningTurn(threadId))
 
-              return yield* adapter.start({ ...options, tools })
+              return yield* adapter.start({ ...options, tools, lead })
             }),
           )
         })

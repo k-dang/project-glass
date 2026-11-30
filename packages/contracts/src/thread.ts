@@ -136,6 +136,25 @@ export class SandboxStatus extends Schema.Class<SandboxStatus>("SandboxStatus")(
 
 export const ThreadSkillPack = Schema.Struct({ name: Schema.String, commit: Schema.String })
 
+export const LeadMark = Schema.Literals([
+  "compass",
+  "anchor",
+  "flame",
+  "leaf",
+  "mountain",
+  "rocket",
+  "gem",
+  "bird",
+])
+
+export type LeadMark = typeof LeadMark.Type
+
+export const Mandate = Schema.Trimmed.check(Schema.isNonEmpty())
+
+export const Lead = Schema.Struct({ mark: LeadMark, mandate: Mandate })
+
+export type Lead = typeof Lead.Type
+
 export type ThreadSkillPack = typeof ThreadSkillPack.Type
 
 export class Thread extends Schema.Class<Thread>("Thread")({
@@ -153,6 +172,10 @@ export class Thread extends Schema.Class<Thread>("Thread")({
   createdAt: Schema.DateTimeUtcFromString,
   sandbox: Schema.NullOr(SandboxStatus),
   forReview: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
+  lead: Schema.NullOr(Lead).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
+  startedByLead: Schema.NullOr(Schema.String).pipe(
+    Schema.withConstructorDefault(Effect.succeed(null)),
+  ),
 }) {}
 
 export const ImageMediaType = Schema.Literals([
@@ -659,6 +682,10 @@ export const MessageDelivery = Schema.Literals(["started", "queued"])
 
 export type MessageDelivery = typeof MessageDelivery.Type
 
+export const NewLead = Schema.Struct({ name: MessageText, mandate: Mandate })
+
+export type NewLead = typeof NewLead.Type
+
 export const NewThread = Schema.Struct({
   repository: FollowedRepository,
   baseBranch: Schema.String,
@@ -668,6 +695,7 @@ export const NewThread = Schema.Struct({
   place: ThreadPlace,
   skillPacks: Schema.Array(Schema.String),
   localSkills: Schema.Boolean,
+  lead: Schema.NullOr(NewLead),
   ...MessageInput.fields,
 })
 

@@ -9,6 +9,7 @@ import {
   applyTranscriptUpdate,
   emptyTranscript,
   type FollowedRepository,
+  type Lead,
   type MessageInput,
   type ModelChoice,
   type NewThread,
@@ -38,6 +39,10 @@ export const threadsPanelOpenAtom = Atom.make(true)
 export const threadDetailsPinnedAtom = Atom.make(true).pipe(Atom.keepAlive)
 
 export const settledOpenAtom = Atom.make(false).pipe(Atom.keepAlive)
+
+export const foldedLeadsAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(
+  Atom.keepAlive,
+)
 
 export const placeKey = (place: ThreadPlace) =>
   Predicate.isTagged(place, "sandbox") ? `sandbox:${place.providerId}` : place._tag
@@ -342,6 +347,16 @@ export const permissionModeNames: Record<PermissionMode, string> = {
   auto: "Auto",
   bypassPermissions: "Bypass",
 }
+
+export const changeLeadAtom = Atom.family((threadId: string) =>
+  backendRuntime.fn((lead: Lead) =>
+    Backend.use((backend) => backend.ChangeLead({ threadId, lead })),
+  ),
+)
+
+export const retireLeadAtom = Atom.family((threadId: string) =>
+  backendRuntime.fn(() => Backend.use((backend) => backend.RetireLead({ threadId }))),
+)
 
 export const changePermissionModeAtom = Atom.family((threadId: string) =>
   backendRuntime.fn((permissionMode: PermissionMode) =>

@@ -121,7 +121,7 @@ export const threadsFixtureWith = ({
     const start = (
       message = "Say hello",
       harness: Pick<NewThread, "harness" | "model" | "effort"> &
-        Partial<Pick<NewThread, "permissionMode" | "skillPacks" | "localSkills">> = {
+        Partial<Pick<NewThread, "permissionMode" | "skillPacks" | "localSkills" | "lead">> = {
         harness: "pi",
         model: null,
         effort: null,
@@ -139,6 +139,7 @@ export const threadsFixtureWith = ({
             place: localPlace,
             skillPacks: [],
             localSkills: false,
+            lead: null,
             ...harness,
           }),
         ),
@@ -162,6 +163,7 @@ export const threadsFixtureWith = ({
         place: SandboxPlace.make({ providerId: "fake" }),
         skillPacks: [],
         localSkills: false,
+        lead: null,
         ...harness,
       })
 

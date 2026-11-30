@@ -554,3 +554,108 @@ describe("An Agent review started by a Thread", () => {
       }),
   )
 })
+
+const asLead = (mandate: string) => ({
+  harness: "pi" as const,
+  model: null,
+  effort: null,
+  lead: { name: "Greeter", mandate },
+})
+
+const promptOf = (turn: Turn | undefined) =>
+  turn?.parts
+    .flatMap((part) => (Predicate.isTagged(part, "Text") ? [part.text] : []))
+    .find((text) => text.includes("<glass_mandate>")) ?? ""
+
+describe("A Lead", () => {
+  it.live("reads its Mandate at the start of every Turn, an edited one from the next", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const lead = yield* f.start("Say hello", asLead("The greeting and its tests."))
+      yield* f.transcript(lead.id, settled(1))
+
+      yield* f.client.ChangeLead({
+        threadId: lead.id,
+        lead: { mark: "anchor", mandate: "Only the greeting's wording." },
+      })
+      yield* f.send(lead.id, "Again")
+      const [first, second] = yield* f.transcript(lead.id, settled(2))
+
+      assert.include(promptOf(first), "The greeting and its tests.")
+      assert.include(promptOf(second), "Only the greeting's wording.")
+      assert.notInclude(promptOf(second), "The greeting and its tests.")
+      assert.deepStrictEqual(
+        (yield* f.threads).map((listed) => [listed.name, listed.lead?.mark]),
+        [["Greeter", "anchor"]],
+      )
+    }),
+  )
+
+  it.live("names itself on the Threads it creates, but not on the Threads they create", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const nested = glassCall("create_thread", onThisDevice("Say hi"))
+
+      const lead = yield* f.start(
+        glassCall("create_thread", onThisDevice(nested)),
+        asLead("The greeting."),
+      )
+
+      const [created] = callsIn(yield* f.transcript(lead.id, callsSettled(1)))
+      const child = createdIn(created)
+      const [made] = callsIn(yield* f.transcript(child.id, callsSettled(1)))
+      const grandchild = createdIn(made)
+      const relaunched = yield* f.restart
+
+      const listed = yield* relaunched
+        .WatchThreads()
+        .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+
+      const startedBy = new Map(listed.map(({ id, startedByLead }) => [id, startedByLead]))
+      assert.equal(startedBy.get(child.id), lead.id)
+      assert.isNull(startedBy.get(grandchild.id))
+      assert.isNull(child.lead)
+    }),
+  )
+
+  it.live("can't be started by a tool, though asked to", () =>
+    Effect.gen(function* () {
+      const f = yield* startGlass
+      yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
+
+      const result = yield* f.call("create_thread", {
+        ...onThisDevice("Look after the greeting"),
+        lead: { name: "Greeter", mandate: "The greeting." },
+      })
+
+      assert.isFalse(result.isError, toolText(result))
+      assert.isNull(decodeCreated(result.structuredContent).thread.lead)
+    }),
+  )
+
+  it.live("leaves the list once retired, ending its Subscriptions, while its Threads stay", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+
+      const lead = yield* f.start(
+        glassCall("create_thread", onThisDevice("Say hi")),
+        asLead("The greeting."),
+      )
+
+      const child = createdIn(callsIn(yield* f.transcript(lead.id, callsSettled(1)))[0])
+
+      const subscriptions = f.client
+        .WatchSubscriptions({ subscriber: lead.id })
+        .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+
+      assert.lengthOf(yield* subscriptions, 1)
+      yield* f.client.RetireLead({ threadId: lead.id })
+
+      assert.deepStrictEqual(yield* subscriptions, [])
+      assert.deepStrictEqual(
+        (yield* f.threads).map(({ id, startedByLead }) => [id, startedByLead]),
+        [[child.id, null]],
+      )
+    }),
+  )
+})
