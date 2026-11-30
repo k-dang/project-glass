@@ -1,13 +1,14 @@
 import {
   GlassRpcs,
   type Image,
+  type NewLead,
   type NewThread,
   type PullRequestRef,
   RPC_PATH,
   localPlace,
   TOKEN_PARAM,
 } from "@glass/contracts"
-import { Effect, Schema } from "effect"
+import { Effect, Schema, Stream } from "effect"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -123,12 +124,16 @@ const reviewReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | u
 
 const scriptedThreads = [longThread, artifactsThread]
 
+const readsUpdate = (input: FakeModelRequest) => lastUserText(input).includes("<glass_update>")
+
 const demoReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => {
   if (isGlobalChat(input)) return globalChatReply(input)
 
   const review = reviewReply(input)
 
   if (review !== undefined) return review
+
+  if (readsUpdate(input)) return [{ text: "Read what Glass told me. Nothing needs you yet." }]
 
   const glassTool = glassToolReply(input)
 
@@ -242,6 +247,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     harness: NewThread["harness"],
     message: string,
     images: ReadonlyArray<Image> = [],
+    lead: NewLead | null = null,
   ) =>
     named(
       name,
@@ -258,9 +264,49 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         images,
         skillPacks: [],
         localSkills: false,
-        lead: null,
+        lead,
       }),
     )
+
+  interface Asked {
+    readonly name: string
+    readonly message: string
+    readonly harness?: NewThread["harness"]
+  }
+
+  const createThread = ({ message, harness = "pi" }: Asked) =>
+    `call:create_thread ${JSON.stringify({
+      repository: linked.repository,
+      baseBranch: "main",
+      place: localPlace,
+      harness,
+      model: null,
+      effort: null,
+      message,
+    })}`
+
+  const startedBy = Effect.fnUntraced(function* (
+    name: string,
+    mandate: string,
+    asked: ReadonlyArray<Asked>,
+  ) {
+    yield* Effect.forEach(asked, (one) => named(one.name, one.message, Effect.void))
+
+    const lead = yield* thread(name, "pi", asked.map(createThread).join("\n"), [], {
+      name,
+      mandate,
+    })
+
+    yield* client.WatchThreads().pipe(
+      Stream.filter(
+        (threads) =>
+          threads.filter(({ startedByLead }) => startedByLead === lead.id).length === asked.length,
+      ),
+      Stream.runHead,
+    )
+  })
+
+  const [merged, ...settled] = settledPullRequests
 
   const scripted = ({ name, images, opening, followUps }: ScriptedThread) =>
     thread(name, "pi", opening, images()).pipe(
@@ -276,12 +322,29 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   yield* thread("demo/look-around", "pi", "Show me around this repository.")
   yield* Effect.forEach(scriptedThreads, scripted, { discard: true })
   yield* thread("demo/uncommitted-note", "pi", "Write a note")
-  yield* thread("demo/linked-pr", "pi", "Pick up the README typo PR")
-  yield* Effect.forEach(
-    settledPullRequests,
-    (pr) => thread(`demo/${settledBranch(pr)}`, "pi", pr.title),
-    { discard: true },
+  yield* startedBy(
+    "Greeter",
+    "The greeter repository: its README, its CI and its dependencies. Releases stay with me.",
+    [
+      { name: "demo/lead-keeps-working", message: keepWorkingPrompt },
+      {
+        name: "demo/lead-asks",
+        message: "Ask me which part of the code to look at first.",
+        harness: "claude-code",
+      },
+      { name: "demo/lead-looks-around", message: "Show me around the greeter." },
+      { name: "demo/lead-readme-typo", message: "Pick up the README typo PR" },
+      ...(merged === undefined
+        ? []
+        : [{ name: `demo/${settledBranch(merged)}`, message: merged.title }]),
+    ],
   )
+  yield* startedBy("Docs", "The docs folder: keep it accurate and short.", [
+    { name: "demo/lead-another-note", message: "Write another" },
+  ])
+  yield* Effect.forEach(settled, (pr) => thread(`demo/${settledBranch(pr)}`, "pi", pr.title), {
+    discard: true,
+  })
   yield* thread("demo/keeps-working", "pi", keepWorkingPrompt)
   yield* thread("demo/claude-permission", "claude-code", "Run `pnpm test` and tell me what fails.")
   yield* thread(
