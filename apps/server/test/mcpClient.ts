@@ -35,7 +35,9 @@ export const mcpPost = (
   } = {},
 ) =>
   Effect.promise(async (): Promise<McpResponse> => {
+    // WARNING: The backend shares this process, so a test blocking it for over 6s, as with gitIn, lets the server drop a kept-alive socket just as fetch reuses it (ECONNRESET).
     const headers = new Headers({
+      connection: "close",
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
       ...options.headers,

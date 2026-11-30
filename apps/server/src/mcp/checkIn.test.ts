@@ -179,8 +179,7 @@ describe("check_in", () => {
     }),
   )
 
-  // Flaky: fetch to the MCP server failed with ECONNRESET in a full server run, passed on rerun
-  it.live.skip("returns NoChanges without asking the user when nothing changed", () =>
+  it.live("returns NoChanges without asking the user when nothing changed", () =>
     Effect.gen(function* () {
       const { mcp } = yield* start
       const folder = yield* repositoryWithWork
