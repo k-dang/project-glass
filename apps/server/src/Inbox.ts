@@ -6,7 +6,7 @@ import {
   ChangesRequested,
   ChecksFailing,
   finishedReview,
-  splitLead,
+  splitOpening,
   InboxGlobalChat,
   canRunQueueWork,
   type InboxItem,
@@ -274,7 +274,7 @@ export class Inbox extends Context.Service<
                   reasons: [
                     AgentReviewFinished.make({
                       writtenAt: review.writtenAt,
-                      lead: splitLead(review.markdown).lead,
+                      opening: splitOpening(review.markdown).opening,
                     }),
                   ],
                   triedBy: [],

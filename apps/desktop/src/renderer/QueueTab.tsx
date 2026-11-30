@@ -136,7 +136,7 @@ function QueueRow(props: {
             </span>
           )
         }
-        lead={<QueueWorkStatus queued={props.queued} />}
+        afterStatus={<QueueWorkStatus queued={props.queued} />}
       />
       <Button
         variant="ghost"

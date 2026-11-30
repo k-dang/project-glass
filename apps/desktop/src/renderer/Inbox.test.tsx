@@ -126,7 +126,7 @@ const finished = (pullRequest: PullRequestSummary, writtenAt: DateTime.Utc) =>
     reasons: [
       AgentReviewFinished.make({
         writtenAt,
-        lead: "**The retry loses the upload's checksum.** It retries the whole upload on a 503.",
+        opening: "**The retry loses the upload's checksum.** It retries the whole upload on a 503.",
       }),
     ],
     triedBy: [],

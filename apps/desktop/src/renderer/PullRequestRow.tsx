@@ -49,7 +49,7 @@ export function PullRequestRow(props: {
   state?: PullRequestState
   dimmed: boolean
   marker?: ReactNode
-  lead?: ReactNode
+  afterStatus?: ReactNode
   notRefreshed?: Problem | undefined
   now: Date
   repository?: string
@@ -96,7 +96,7 @@ export function PullRequestRow(props: {
             {finished?.label ?? `Checks ${checks.label.toLowerCase()}`}
           </TooltipContent>
         </Tooltip>
-        {props.lead}
+        {props.afterStatus}
       </span>
       <span className="flex min-w-0 items-center gap-2.5 overflow-hidden">
         <span className={cn("min-w-0 truncate font-medium", props.dimmed && "opacity-55")}>

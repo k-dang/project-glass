@@ -534,7 +534,7 @@ it.live(
       assert.deepStrictEqual(reasonsOf(listed, pr), ["AgentReviewFinished", "ChecksFailing"])
       assert.deepStrictEqual(
         (itemOf(listed, pr)?.reasons ?? []).flatMap((reason) =>
-          Predicate.isTagged(reason, "AgentReviewFinished") ? [reason.lead] : [],
+          Predicate.isTagged(reason, "AgentReviewFinished") ? [reason.opening] : [],
         ),
         [answer.markdown],
       )
