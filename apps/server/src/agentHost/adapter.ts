@@ -3,22 +3,14 @@ import type { Effect, Scope } from "effect"
 import type { DeliveredMessage, DeliveredTurn } from "./deliveredMessage"
 import type {
   GlassToolsAccess,
-  GlobalRole,
   HostThreadError,
   HostEvent,
-  ReviewRole,
+  ReviewBrief,
   SteersNotTakenIn,
   TurnSettings,
-  WorkRole,
 } from "./protocol"
 import type { WrittenSkills } from "./sentSkills"
 import type { StopEnding } from "./turnLoop"
-
-export type HostWorkRole = WorkRole & { readonly tools: GlassToolsAccess }
-
-export type HostRepositoryRole = HostWorkRole | ReviewRole
-
-export type HostRole = HostRepositoryRole | GlobalRole
 
 export interface HarnessSession {
   readonly configure: (settings: TurnSettings) => Effect.Effect<void, HostThreadError>
@@ -37,17 +29,27 @@ export interface HarnessSession {
   readonly stopped: Effect.Effect<boolean>
 }
 
-export interface HarnessAdapter<Role extends HostRole = HostRole> {
+export interface SessionStart {
+  readonly folder: string
+  readonly thread: string
+  readonly skills: ReadonlyArray<WrittenSkills>
+  readonly report: (event: HostEvent) => Effect.Effect<void>
+}
+
+export type StartedSession = Effect.Effect<HarnessSession, HostThreadError, Scope.Scope>
+
+export interface HarnessAdapter {
   readonly models: Effect.Effect<AgentModels, HostThreadError>
   readonly commands: (
     folder: string,
     skills: ReadonlyArray<WrittenSkills>,
   ) => Effect.Effect<ReadonlyArray<AgentCommand>, HostThreadError>
-  readonly start: (options: {
-    readonly folder: string
-    readonly thread: string
-    readonly role: Role
-    readonly skills: ReadonlyArray<WrittenSkills>
-    readonly report: (event: HostEvent) => Effect.Effect<void>
-  }) => Effect.Effect<HarnessSession, HostThreadError, Scope.Scope>
+  readonly start: (options: SessionStart & { readonly tools: GlassToolsAccess }) => StartedSession
+  readonly startReview: (options: SessionStart & { readonly review: ReviewBrief }) => StartedSession
+}
+
+export interface PiHarnessAdapter extends HarnessAdapter {
+  readonly startGlobalChat: (
+    options: SessionStart & { readonly tools: GlassToolsAccess },
+  ) => StartedSession
 }

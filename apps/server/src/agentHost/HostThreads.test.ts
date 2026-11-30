@@ -10,17 +10,11 @@ import {
 } from "@glass/contracts"
 import { Context, DateTime, Deferred, Effect, Fiber, Layer, Queue, Stream } from "effect"
 import { eventually } from "../../test/eventually"
-import type { HarnessAdapter, HarnessSession } from "./adapter"
+import type { HarnessSession, PiHarnessAdapter, SessionStart } from "./adapter"
 import { HostThreads, overBudget } from "./HostThreads"
 import { HostGlassTools } from "./HostGlassTools"
 import { Journal, JournalBudget } from "./Journal"
-import {
-  HostThreadError,
-  WorkRole,
-  type ThreadStart,
-  type HostEvent,
-  type StartOutcome,
-} from "./protocol"
+import { HostThreadError, type ThreadStart, type HostEvent, type StartOutcome } from "./protocol"
 import type { StopEnding } from "./turnLoop"
 
 const startupFailed = new HostThreadError({
@@ -61,7 +55,7 @@ const request = (threadId: string): ThreadStart => ({
   threadId,
   harness: "pi",
   folder: threadId,
-  role: WorkRole.make({}),
+  review: null,
   skills: [],
 })
 
@@ -82,37 +76,41 @@ const hosted = Effect.gen(function* () {
   let live = 0
   let peak = 0
 
+  const startSession = () =>
+    Effect.gen(function* () {
+      const next = yield* Queue.take(pending)
+
+      opened += 1
+      live += 1
+      peak = Math.max(peak, live)
+
+      yield* Effect.addFinalizer(() =>
+        Deferred.succeed(next.cleaning, undefined).pipe(
+          Effect.andThen(Deferred.await(next.finishCleanup)),
+          Effect.andThen(
+            Effect.sync(() => {
+              live -= 1
+            }),
+          ),
+          Effect.andThen(Deferred.succeed(next.closed, undefined)),
+          Effect.asVoid,
+        ),
+      )
+      yield* Deferred.succeed(next.entered, undefined)
+      yield* Deferred.await(next.release)
+
+      if (next.failure !== undefined) return yield* Effect.fail(next.failure)
+
+      return session(next.exit)
+    })
+
   const adapter = {
     models: Effect.die("This test does not list models"),
     commands: () => Effect.die("This test does not list commands"),
-    start: () =>
-      Effect.gen(function* () {
-        const next = yield* Queue.take(pending)
-
-        opened += 1
-        live += 1
-        peak = Math.max(peak, live)
-
-        yield* Effect.addFinalizer(() =>
-          Deferred.succeed(next.cleaning, undefined).pipe(
-            Effect.andThen(Deferred.await(next.finishCleanup)),
-            Effect.andThen(
-              Effect.sync(() => {
-                live -= 1
-              }),
-            ),
-            Effect.andThen(Deferred.succeed(next.closed, undefined)),
-            Effect.asVoid,
-          ),
-        )
-        yield* Deferred.succeed(next.entered, undefined)
-        yield* Deferred.await(next.release)
-
-        if (next.failure !== undefined) return yield* Effect.fail(next.failure)
-
-        return session(next.exit)
-      }),
-  } satisfies HarnessAdapter
+    start: startSession,
+    startReview: startSession,
+    startGlobalChat: startSession,
+  } satisfies PiHarnessAdapter
 
   const context = yield* Layer.build(
     HostThreads.make({ "claude-code": adapter, pi: adapter }).pipe(
@@ -403,11 +401,15 @@ const budgeted = (
   Effect.gen(function* () {
     const reporting = yield* Deferred.make<(event: HostEvent) => Effect.Effect<void>>()
 
-    const adapter: HarnessAdapter = {
+    const startSession = ({ report }: SessionStart) =>
+      Deferred.succeed(reporting, report).pipe(Effect.as(sessionFor(report)))
+
+    const adapter: PiHarnessAdapter = {
       models: Effect.die("This test does not list models"),
       commands: () => Effect.die("This test does not list commands"),
-      start: ({ report }) =>
-        Deferred.succeed(reporting, report).pipe(Effect.as(sessionFor(report))),
+      start: startSession,
+      startReview: startSession,
+      startGlobalChat: startSession,
     }
 
     const context = yield* Layer.build(

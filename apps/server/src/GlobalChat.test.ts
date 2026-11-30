@@ -317,6 +317,7 @@ const stallableHost = (calls: {
             ListModels: () => Effect.die("This test does not call ListModels"),
             ListCommands: () => Effect.die("This test does not call ListCommands"),
             StartThread: () => Effect.succeed("started" as const),
+            StartGlobalChat: () => Effect.succeed("started" as const),
             StartTurn: () => calls.startTurn(),
             AnswerRequest: () => Effect.die("This test does not call AnswerRequest"),
             Steer: () => Effect.die("This test does not call Steer"),

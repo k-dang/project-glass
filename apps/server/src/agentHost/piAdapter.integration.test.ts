@@ -21,6 +21,7 @@ import {
   assertReviewAnswers,
   reviewAnswers,
   reviewBrief,
+  reviewStart,
   reviewDrafts,
   assertSuggestedDrafts,
   run,
@@ -28,6 +29,7 @@ import {
   writeGreeter,
   writeGreetSkill,
   glassToolsBackend,
+  globalChatStart,
   lastTextOf,
   runningTool,
 } from "../../test/adapterSessions"
@@ -45,7 +47,7 @@ import { FolderFiles } from "./FolderFiles"
 import { HostThreads } from "./HostThreads"
 import { HostGlassTools } from "./HostGlassTools"
 import { Journal } from "./Journal"
-import { newHostToken, ReviewRole, WorkRole } from "./protocol"
+import { newHostToken } from "./protocol"
 import { hostServer } from "./server"
 
 const threadId = "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d"
@@ -593,7 +595,7 @@ it.live(
   () =>
     Effect.gen(function* () {
       const f = yield* piSession("pi-review", {
-        role: ReviewRole.make({ brief: reviewBrief }),
+        start: reviewStart(reviewBrief),
         fake: {
           reply: ({ messages }) => [
             reviewReplies[messages.filter(({ role }) => role === "tool").length] ?? {
@@ -672,7 +674,7 @@ it.live("asks a Question as the Global chat", () =>
 
     const f = yield* piSession("pi-global", {
       fake: { reply: globalReply },
-      role: glass.role,
+      start: globalChatStart(glass.tools),
     })
 
     const session = yield* f.open(threadId)
@@ -703,7 +705,7 @@ it.live("reads Glass through its tools as the Global chat, explaining a failed r
 
     const f = yield* piSession("pi-global-tools", {
       fake: { reply: globalReply },
-      role: glass.role,
+      start: globalChatStart(glass.tools),
     })
 
     const session = yield* f.open(threadId)
@@ -732,7 +734,7 @@ it.live("stops the Global chat's Turn while a Glass tool runs, cancelling the ca
 
     const f = yield* piSession("pi-global-tool-stop", {
       fake: { reply: globalReply },
-      role: glass.role,
+      start: globalChatStart(glass.tools),
     })
 
     const session = yield* f.open(threadId)
@@ -777,7 +779,7 @@ it.live("keeps pi's extensions when a stopped Thread is started again straight a
       threadId,
       harness: "pi",
       folder: f.folder,
-      role: WorkRole.make({}),
+      review: null,
       skills: [],
     })
 

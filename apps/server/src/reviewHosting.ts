@@ -55,7 +55,7 @@ export const reviewThreadHosting = (services: {
     sql`SELECT review_brief AS brief, reviewed_revision AS reviewed FROM thread WHERE id = ${threadId}`.pipe(
       Effect.flatMap(decodeReview),
       Effect.tapError((cause) =>
-        Effect.logWarning("Couldn't read a Review Thread's review", cause),
+        Effect.logWarning("Couldn't read the Agent review a Thread runs", cause),
       ),
       Effect.mapError(storageFailure),
       Effect.flatMap(([found]) =>
@@ -65,7 +65,7 @@ export const reviewThreadHosting = (services: {
       ),
     )
 
-  // WARNING: Both harnesses find a session by its folder, so a Review Thread whose checkout was dropped gets it back at the same path.
+  // WARNING: Both harnesses find a session by its folder, so an Agent review's Thread whose checkout was dropped gets it back at the same path.
   const checkedOut = ({ thread, folder }: PlacedThread) =>
     checkoutLock.withLock(
       thread.id,

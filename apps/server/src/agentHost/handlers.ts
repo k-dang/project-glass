@@ -19,6 +19,7 @@ export const AgentHostHandlers = AgentHostRpcs.toLayer(
       ListModels: ({ harness }) => threads.models(harness),
       ListCommands: ({ harness, folder, skills }) => threads.commands(harness, folder, skills),
       StartThread: (start) => threads.start(start),
+      StartGlobalChat: (start) => threads.startGlobalChat(start),
       StartTurn: ({ threadId, turnId, model, effort, permissionMode, ...message }) =>
         threads.startTurn(threadId, turnId, message, { model, effort, permissionMode }),
       Steer: ({ threadId, ...message }) => threads.steer(threadId, message),

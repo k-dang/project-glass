@@ -11,8 +11,8 @@ import { TurnStopped } from "@glass/contracts"
 import { type Cause, Deferred, Effect, Fiber, Predicate, Queue, Redacted, Stream } from "effect"
 import { eventually } from "../../test/eventually"
 import { claudeAdapter, type ClaudeQuery } from "./claudeAdapter"
-import { type HostEvent, WorkRole } from "./protocol"
-import { workInstructions } from "./workRole"
+import type { HostEvent } from "./protocol"
+import { threadInstructions } from "./threadInstructions"
 
 const idleQuery = (overrides: Partial<ClaudeQuery> = {}): ClaudeQuery => ({
   [Symbol.asyncIterator]: () => Stream.toAsyncIterable(Stream.never)[Symbol.asyncIterator](),
@@ -27,12 +27,9 @@ const idleQuery = (overrides: Partial<ClaudeQuery> = {}): ClaudeQuery => ({
   ...overrides,
 })
 
-const work = {
-  ...WorkRole.make({}),
-  tools: { url: "http://127.0.0.1:9/mcp", bearer: Redacted.make("bearer") },
-}
+const tools = { url: "http://127.0.0.1:9/mcp", bearer: Redacted.make("bearer") }
 
-const startWork = (
+const startThread = (
   query: (options: Options | undefined) => ClaudeQuery,
   { report = () => Effect.void }: { report?: (event: HostEvent) => Effect.Effect<void> } = {},
 ) =>
@@ -42,7 +39,7 @@ const startWork = (
   }).start({
     folder: "checkout",
     thread: "new",
-    role: work,
+    tools,
     skills: [],
     report,
   })
@@ -53,7 +50,7 @@ it.live("reports a failed SDK handshake as a host error and closes the query", (
   Effect.gen(function* () {
     let closed = false
 
-    const failed = yield* startWork(() =>
+    const failed = yield* startThread(() =>
       idleQuery({
         initializationResult: async () => {
           throw new Error("Handshake failed")
@@ -70,7 +67,7 @@ it.live("reports a failed SDK handshake as a host error and closes the query", (
 )
 
 it.live(
-  "adds a Work Thread's Glass tools server only after Claude Code starts, keeping its bearer off the command line",
+  "adds a Thread's Glass tools server only after Claude Code starts, keeping its bearer off the command line",
   () =>
     Effect.gen(function* () {
       const started: Array<Options> = []
@@ -88,7 +85,7 @@ it.live(
         })
       }
 
-      yield* startWork(query).pipe(Effect.scoped)
+      yield* startThread(query).pipe(Effect.scoped)
 
       assert.deepStrictEqual(
         started.map((options) => ({
@@ -99,7 +96,7 @@ it.live(
         [
           {
             mcpServers: undefined,
-            systemPrompt: { type: "preset", preset: "claude_code", append: workInstructions },
+            systemPrompt: { type: "preset", preset: "claude_code", append: threadInstructions },
             disallowedTools: [
               "CronCreate",
               "CronDelete",
@@ -115,7 +112,7 @@ it.live(
         {
           glass_tools: {
             type: "http",
-            url: work.tools.url,
+            url: tools.url,
             headers: { authorization: "Bearer bearer" },
           },
         },
@@ -129,7 +126,7 @@ it.live("approves without asking only the tools of Glass's own MCP servers", () 
     const asked: Array<string> = []
     const approved: Array<string> = []
 
-    const session = yield* startWork(
+    const session = yield* startThread(
       (options) => {
         if (options?.canUseTool !== undefined) given.push(options.canUseTool)
 
@@ -212,7 +209,7 @@ const stoppableTurn = Effect.fnUntraced(function* () {
   }).start({
     folder: "checkout",
     thread: "new",
-    role: work,
+    tools,
     skills: [],
     report: (event) =>
       Effect.sync(() => events.push(event)).pipe(

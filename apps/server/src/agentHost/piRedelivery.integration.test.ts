@@ -13,7 +13,7 @@ import { fakeModelProvider, lastUserText } from "../../test/fakeModelProvider"
 import { isolatedHome, stubHome } from "../../test/harness"
 import { piAdapter } from "./piAdapter"
 import { redelivery, SessionEntries } from "./piRedelivery"
-import { GlobalRole, type HostEvent } from "./protocol"
+import type { HostEvent } from "./protocol"
 
 const sent = {
   message: "",
@@ -49,7 +49,7 @@ const fixture = Effect.gen(function* () {
   const model = yield* fakeModelProvider(home, { output: "The work finished. Want to review it?" })
   stubHome(home)
   vi.stubEnv("PI_OFFLINE", "1")
-  const { role } = yield* glassToolsBackend("redelivered")
+  const { tools } = yield* glassToolsBackend("redelivered")
   const adapter = yield* piAdapter(bundledPi)
 
   const open = (thread: string) =>
@@ -60,11 +60,11 @@ const fixture = Effect.gen(function* () {
       const events: Array<HostEvent> = []
 
       const session = yield* adapter
-        .start({
+        .startGlobalChat({
           folder: home,
           thread,
-          role,
           skills: [],
+          tools,
           report: (event) =>
             Effect.sync(() => events.push(event)).pipe(
               Effect.andThen(
@@ -253,11 +253,11 @@ it.live(
       const adapter = yield* piAdapter(command)
       const events: Array<HostEvent> = []
 
-      const session = yield* adapter.start({
+      const session = yield* adapter.startGlobalChat({
         folder: home,
         thread: randomUUID(),
-        role: GlobalRole.make({ tools: unusedTools }),
         skills: [],
+        tools: unusedTools,
         report: (event) =>
           Effect.sync(() => {
             events.push(event)

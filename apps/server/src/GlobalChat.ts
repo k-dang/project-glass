@@ -29,7 +29,6 @@ import {
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import { join } from "node:path"
-import { GlobalRole } from "./agentHost/protocol"
 import { LocalAgentHost } from "./LocalAgentHost"
 import { GlobalChatCaller, McpCredentials } from "./mcp/McpCredentials"
 import { type ClaimedThread, type ThreadHost, ThreadTurns, type StartIdle } from "./ThreadTurns"
@@ -164,13 +163,7 @@ export class GlobalChat extends Context.Service<
             )
 
             yield* credentials.startWith(lifetime, callerOf(sessionId), (tools) =>
-              client.StartThread({
-                threadId: sessionId,
-                harness: "pi",
-                folder,
-                role: GlobalRole.make({ tools }),
-                skills: [],
-              }),
+              client.StartGlobalChat({ threadId: sessionId, folder, tools }),
             )
           }),
         )

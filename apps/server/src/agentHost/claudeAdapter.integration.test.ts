@@ -22,13 +22,13 @@ import {
   reviewAnswers,
   reviewBrief,
   reviewDrafts,
+  reviewStart,
   assertSuggestedDrafts,
   run,
   writeGreeter,
   writeGreetSkill,
 } from "../../test/adapterSessions"
 import { settled } from "../../test/threadsFixture"
-import { ReviewRole } from "./protocol"
 
 const threadId = "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
 
@@ -356,9 +356,7 @@ it.live(
   "runs commands in its checkout, hands in its review, and proposes Suggested drafts as an Agent review's Thread",
   () =>
     Effect.gen(function* () {
-      const f = yield* claudeSession("claude-review", {
-        role: ReviewRole.make({ brief: reviewBrief }),
-      })
+      const f = yield* claudeSession("claude-review", { start: reviewStart(reviewBrief) })
 
       yield* writeGreeter(f.folder)
       const session = yield* f.open(threadId)

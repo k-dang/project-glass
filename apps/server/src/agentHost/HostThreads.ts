@@ -14,18 +14,24 @@ import {
   Exit,
   FileSystem,
   Layer,
-  Match,
   Predicate,
   Scope,
   SubscriptionRef,
 } from "effect"
-import type { HarnessAdapter, HarnessSession, HostRepositoryRole } from "./adapter"
+import type {
+  HarnessAdapter,
+  HarnessSession,
+  PiHarnessAdapter,
+  SessionStart,
+  StartedSession,
+} from "./adapter"
 import type { DeliveredMessage, DeliveredTurn } from "./deliveredMessage"
 import { HostGlassTools } from "./HostGlassTools"
 import { keyedLock } from "../keyedLock"
 import { Journal } from "./Journal"
 import { writeSentSkills } from "./sentSkills"
 import {
+  type GlobalChatStart,
   type ThreadStart,
   type StartOutcome,
   HostThreadError,
@@ -34,12 +40,11 @@ import {
   type SkillSource,
   type SteersNotTakenIn,
   type TurnSettings,
-  type WorkRole,
 } from "./protocol"
 
 export interface Harnesses {
-  readonly "claude-code": HarnessAdapter<HostRepositoryRole>
-  readonly pi: HarnessAdapter
+  readonly "claude-code": HarnessAdapter
+  readonly pi: PiHarnessAdapter
 }
 
 interface Running {
@@ -71,6 +76,9 @@ export class HostThreads extends Context.Service<
       skills: ReadonlyArray<SkillSource>,
     ) => Effect.Effect<ReadonlyArray<AgentCommand>, HostThreadError>
     readonly start: (start: ThreadStart) => Effect.Effect<StartOutcome, HostThreadError>
+    readonly startGlobalChat: (
+      start: GlobalChatStart,
+    ) => Effect.Effect<StartOutcome, HostThreadError>
     readonly startTurn: (
       threadId: string,
       turnId: string,
@@ -139,9 +147,11 @@ export class HostThreads extends Context.Service<
             )
           })
 
-        const start = Effect.fn("HostThreads.start")(
-          function* (starting: ThreadStart) {
-            const { threadId, folder } = starting
+        const open = Effect.fnUntraced(
+          function* (
+            threadId: string,
+            startSession: (report: SessionStart["report"]) => StartedSession,
+          ) {
             const current = running.get(threadId)
 
             if (current !== undefined) {
@@ -207,39 +217,7 @@ export class HostThreads extends Context.Service<
               )
             })
 
-            const started = Effect.gen(function* () {
-              const skills = yield* written(folder, starting.skills)
-
-              const withTools = (work: WorkRole) =>
-                glassTools
-                  .access(threadId, runningTurn(threadId))
-                  .pipe(Effect.map((tools) => ({ ...work, tools })))
-
-              return yield* starting.harness === "pi"
-                ? adapters.pi.start({
-                    folder,
-                    thread: threadId,
-                    role: yield* Match.valueTags(starting.role, {
-                      Work: withTools,
-                      Review: Effect.succeed,
-                      Global: Effect.succeed,
-                    }),
-                    skills,
-                    report,
-                  })
-                : adapters["claude-code"].start({
-                    folder,
-                    thread: threadId,
-                    role: yield* Match.valueTags(starting.role, {
-                      Work: withTools,
-                      Review: Effect.succeed,
-                    }),
-                    skills,
-                    report,
-                  })
-            })
-
-            const session = yield* started.pipe(
+            const session = yield* startSession(report).pipe(
               Scope.provide(scope),
               Effect.onError(() => Scope.close(scope, Exit.void)),
             )
@@ -259,8 +237,45 @@ export class HostThreads extends Context.Service<
 
             return "started" as const
           },
-          (effect, starting) => withThread(starting.threadId, effect),
+          (effect, threadId) => withThread(threadId, effect),
         )
+
+        const start = Effect.fn("HostThreads.start")(function* ({
+          threadId,
+          harness,
+          folder,
+          review,
+          skills,
+        }: ThreadStart) {
+          return yield* open(threadId, (report) =>
+            Effect.gen(function* () {
+              const adapter = adapters[harness]
+
+              const options = {
+                folder,
+                thread: threadId,
+                skills: yield* written(folder, skills),
+                report,
+              }
+
+              if (review !== null) return yield* adapter.startReview({ ...options, review })
+
+              const tools = yield* glassTools.access(threadId, runningTurn(threadId))
+
+              return yield* adapter.start({ ...options, tools })
+            }),
+          )
+        })
+
+        const startGlobalChat = Effect.fn("HostThreads.startGlobalChat")(function* ({
+          threadId,
+          folder,
+          tools,
+        }: GlobalChatStart) {
+          return yield* open(threadId, (report) =>
+            adapters.pi.startGlobalChat({ folder, thread: threadId, skills: [], tools, report }),
+          )
+        })
 
         const find = (threadId: string) =>
           Effect.suspend(() => {
@@ -283,6 +298,7 @@ export class HostThreads extends Context.Service<
               Effect.scoped,
             ),
           start,
+          startGlobalChat,
           startTurn: Effect.fnUntraced(function* (threadId, turnId, message, settings) {
             const thread = yield* find(threadId)
 

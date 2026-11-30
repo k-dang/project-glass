@@ -64,7 +64,7 @@ import { ActivityLog } from "./ActivityLog"
 import { firstFreeBranch } from "./BranchNames"
 import { threadBranchNaming } from "./threadBranchNaming"
 import { threadWith, decodeStored, sandboxProviderOf, toRow } from "./threadRows"
-import { type ClaimedThread, type ThreadHost, ThreadTurns } from "./ThreadTurns"
+import { type ClaimedThread, ThreadTurns } from "./ThreadTurns"
 import { threadNotes, FeedbackNotes } from "./FeedbackNotes"
 import {
   asThreadError,
@@ -76,7 +76,7 @@ import {
 } from "./Placement"
 import { Sandboxes } from "./Sandboxes"
 import { LocalPlacement } from "./LocalPlacement"
-import { type RepositoryRole, ReviewBrief, ReviewRole, WorkRole } from "./agentHost/protocol"
+import { ReviewBrief } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
 import { SkillPacks } from "./SkillPacks"
 import { ToDos } from "./ToDos"
@@ -499,28 +499,24 @@ export class Threads extends Context.Service<
         const hosting = hostingOf(row)
         const { id, harness, model, effort, permissionMode } = row.thread
 
-        const startAs = (client: ThreadHost, role: RepositoryRole) =>
-          skillsOf(row.thread).pipe(
-            Effect.flatMap((skills) =>
-              client.StartThread({
-                threadId: id,
-                harness,
-                folder: row.folder,
-                role,
-                skills,
-              }),
-            ),
-          )
-
         return {
           id,
           ensureStarted: (client) =>
-            (row.forReview
-              ? review
-                  .brief(id)
-                  .pipe(Effect.flatMap((brief) => startAs(client, ReviewRole.make({ brief }))))
-              : startAs(client, WorkRole.make({}))
-            ).pipe(Effect.asVoid),
+            Effect.all(
+              [row.forReview ? review.brief(id) : Effect.succeed(null), skillsOf(row.thread)],
+              { concurrency: "unbounded" },
+            ).pipe(
+              Effect.flatMap(([brief, skills]) =>
+                client.StartThread({
+                  threadId: id,
+                  harness,
+                  folder: row.folder,
+                  review: brief,
+                  skills,
+                }),
+              ),
+              Effect.asVoid,
+            ),
           settings: { model, effort, permissionMode },
           prepareHost: prepareHostOf(id).pipe(
             Effect.catchTag("ThreadNotFound", () =>

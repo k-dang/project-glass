@@ -21,10 +21,10 @@ import { DateTime, Deferred, Effect, Fiber, Predicate, Schema, Scope } from "eff
 import { randomUUID } from "node:crypto"
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
-import type { HarnessAdapter, HarnessSession } from "../src/agentHost/adapter"
+import type { HarnessSession, PiHarnessAdapter, SessionStart } from "../src/agentHost/adapter"
 import type { DeliveredTurn } from "../src/agentHost/deliveredMessage"
 import { PI_CLIENT_NAME } from "../src/agentHost/piGlassTools"
-import { GlassToolsAccess, notRunning } from "../src/agentHost/protocol"
+import { GlassToolsAccess, notRunning, type ReviewBrief } from "../src/agentHost/protocol"
 import type { WrittenSkills } from "../src/agentHost/sentSkills"
 import { MCP_PATH } from "../src/mcp/mcpHttp"
 import { filesIn } from "./filesIn"
@@ -98,7 +98,7 @@ const skillCommands = (written: ReadonlyArray<WrittenSkills>) =>
     skills.map((skill) => ({ name: `${basename(plugin)}:${basename(skill)}`, description: "" })),
   )
 
-export const scriptedAdapter = (gates: string): HarnessAdapter => {
+export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
   const currentStart = join(gates, "global-start.json")
   const previousStart = join(gates, "previous-global-start.json")
 
@@ -108,6 +108,298 @@ export const scriptedAdapter = (gates: string): HarnessAdapter => {
       : Effect.die("The Global chat has no earlier start"),
   )
 
+  const open = (
+    { folder, thread, skills, report }: SessionStart,
+    review: ReviewBrief | null,
+    glass: GlassToolsAccess | null,
+  ) =>
+    Effect.gen(function* () {
+      const scope = yield* Scope.Scope
+
+      let turn: {
+        readonly id: string
+        readonly fiber: Fiber.Fiber<void>
+        steers: Array<MessageWithContext>
+        index: number
+        waiting: Waiting | null
+      } | null = null
+
+      const part = (turnId: string, set: typeof PartSet.Type.part) =>
+        Effect.suspend(() => {
+          const index = turn!.index++
+
+          return report(PartSet.make({ turnId, index, part: set })).pipe(Effect.as(index))
+        })
+
+      const waitFor = (turnId: string, request: RequestPart) =>
+        Effect.gen(function* () {
+          const answered = yield* Deferred.make<void>()
+          const index = yield* part(turnId, request)
+          turn!.waiting = { part: request, index, answered }
+          yield* Deferred.await(answered)
+        })
+
+      const end = (turnId: string, ending: TurnEnding) =>
+        Effect.gen(function* () {
+          turn = null
+          yield* report(TurnEnded.make({ turnId, ended: { at: yield* DateTime.now, ending } }))
+        })
+
+      const runReview = (turnId: string, prompt: string) =>
+        Effect.gen(function* () {
+          writeFileSync(join(gates, reviewPrompt(thread)), prompt)
+          const { hold } = reviewScript(gates)
+
+          yield* part(turnId, TextPart.make({ text: readdirSync(folder).toSorted().join(",") }))
+
+          if (hold !== undefined) {
+            yield* part(turnId, TextPart.make({ text: "Holding." }))
+            yield* Effect.promise((signal) => whenExists(join(gates, hold), signal))
+          }
+
+          const script = reviewScript(gates)
+
+          for (const answer of script.submit ?? []) {
+            const { accepted, text } = submitReview(answer)
+
+            yield* part(
+              turnId,
+              ToolCallPart.make({
+                toolCallId: randomUUID(),
+                name: SUBMIT_REVIEW_TOOL,
+                inputSummary: "",
+                input: JSON.stringify(answer),
+                output: text,
+                status: accepted ? "done" : "failed",
+                parentToolCallId: null,
+              }),
+            )
+          }
+
+          yield* end(
+            turnId,
+            script.fail === undefined
+              ? TurnDone.make({})
+              : TurnFailed.make({ reason: script.fail }),
+          )
+        }).pipe(
+          Effect.onInterrupt(() =>
+            Effect.sync(() => writeFileSync(join(gates, reviewStopped(thread)), "")),
+          ),
+        )
+
+      const begin = (turnId: string, work: Effect.Effect<void>) =>
+        Effect.gen(function* () {
+          const fiber = yield* work.pipe(Effect.forkIn(scope))
+          turn = { id: turnId, fiber, steers: [], index: 0, waiting: null }
+        })
+
+      const called = (turnId: string, access: GlassToolsAccess, name: string, args: string) =>
+        Effect.gen(function* () {
+          const { output, done } = yield* callGlass(access, name, decodeArgs(args))
+
+          yield* part(
+            turnId,
+            ToolCallPart.make({
+              toolCallId: randomUUID(),
+              name,
+              inputSummary: "",
+              input: args,
+              output,
+              status: done ? "done" : "failed",
+              parentToolCallId: null,
+            }),
+          )
+        })
+
+      const run = (turnId: string, { message, prompt, context }: DeliveredTurn) =>
+        Effect.gen(function* () {
+          const update = Predicate.isTagged(context, "Update")
+
+          const scripted = update ? scriptedUpdateCall.exec(prompt) : scriptedCall.exec(message)
+
+          const script = update
+            ? Array.from(prompt.matchAll(scriptedDuringUpdate), ([, line]) => line).join("\n")
+            : message
+
+          if (scripted !== null && glass !== null) {
+            const { ended, name, args = "{}" } = scripted.groups!
+
+            const argsWithIds = Predicate.isTagged(context, "Update")
+              ? args.replaceAll("$subscriptionId", context.subscriptions[0].subscriptionId)
+              : args
+
+            yield* called(
+              turnId,
+              ended === undefined ? glass : yield* earlierStart,
+              name!,
+              argsWithIds,
+            )
+          }
+
+          const hold = scriptedHold.exec(script)?.[1]
+
+          if (hold !== undefined) {
+            yield* part(turnId, TextPart.make({ text: "Holding." }))
+            yield* Effect.promise((signal) => whenExists(join(gates, hold), signal))
+
+            for (const steer of turn!.steers.splice(0)) {
+              yield* part(turnId, SteerPart.make(withContextOf(steer)))
+              yield* part(turnId, TextPart.make({ text: `Reply to: ${steer.message}` }))
+            }
+          }
+
+          const suggestion = /^suggest (new|old):(\S+):(\d+) (.+)$/.exec(message)
+
+          if (suggestion !== null && review !== null) {
+            const [, side, path, line, body] = suggestion
+
+            const draft = {
+              path: path!,
+              side: side === "old" ? ("old" as const) : ("new" as const),
+              line: Number(line),
+              body: body!,
+            }
+
+            const { accepted, text } = placeSuggestedDraft(review.diffLines, draft)
+
+            yield* part(
+              turnId,
+              ToolCallPart.make({
+                toolCallId: randomUUID(),
+                name: SUGGEST_DRAFT_TOOL,
+                inputSummary: path!,
+                input: JSON.stringify(draft),
+                output: text,
+                status: accepted ? "done" : "failed",
+                parentToolCallId: null,
+              }),
+            )
+          }
+
+          if (message === "show the skills") {
+            const [first] = skills
+            const written = first === undefined ? [] : filesIn(dirname(first.plugin))
+
+            yield* part(turnId, TextPart.make({ text: written.join(",") }))
+          }
+
+          if (message === "show the session") yield* part(turnId, TextPart.make({ text: thread }))
+
+          if (message === "show the review" && review !== null) {
+            yield* part(turnId, TextPart.make({ text: review.instructions }))
+            yield* part(turnId, TextPart.make({ text: readdirSync(folder).toSorted().join(",") }))
+          }
+
+          if (/ask permission/i.test(script)) {
+            yield* waitFor(
+              turnId,
+              PermissionRequestPart.make({
+                requestId: randomUUID(),
+                toolName: "Bash",
+                inputSummary: "touch notes.txt",
+                input: JSON.stringify({ command: "touch notes.txt" }),
+                status: "waiting",
+                reason: null,
+              }),
+            )
+          }
+
+          if (/ask a question/i.test(script)) {
+            yield* waitFor(
+              turnId,
+              QuestionPart.make({
+                requestId: randomUUID(),
+                questions: [
+                  {
+                    header: null,
+                    question: "Which files should change?",
+                    detail: null,
+                    options: [{ label: "Only source files", description: null }],
+                    multiSelect: false,
+                    freeText: true,
+                  },
+                ],
+                status: "waiting",
+                answers: null,
+              }),
+            )
+          }
+
+          if (prompt.includes("<glass_feedback>") || Predicate.isTagged(context, "Update"))
+            yield* part(turnId, TextPart.make({ text: prompt }))
+
+          yield* part(turnId, TextPart.make({ text: `Reply to: ${message}` }))
+          yield* end(turnId, TurnDone.make({}))
+
+          const unprompted = scriptedUnprompted.exec(message)
+
+          if (unprompted !== null && glass !== null) {
+            const { name, args = "{}" } = unprompted.groups!
+            const id = randomUUID()
+
+            yield* begin(
+              id,
+              Effect.gen(function* () {
+                yield* report(
+                  TurnStarted.make({
+                    turnId: id,
+                    message: "",
+                    images: [],
+                    context: null,
+                    feedback: [],
+                    sentAt: yield* DateTime.now,
+                  }),
+                )
+                yield* called(id, glass, name!, args)
+                yield* end(id, TurnDone.make({}))
+              }),
+            )
+          }
+        })
+
+      return {
+        configure: () => Effect.void,
+        startTurn: (turnId, message) =>
+          begin(
+            turnId,
+            review !== null && Predicate.isTagged(message.context, "AgentReview")
+              ? runReview(turnId, message.prompt)
+              : run(turnId, message),
+          ),
+        steer: (message) =>
+          turn === null ? notRunning : Effect.sync(() => void turn!.steers.push(message)),
+        stopBackgroundTask: () => Effect.void,
+        stopTurn: (turnId, ending) =>
+          Effect.gen(function* () {
+            if (turn === null || turn.id !== turnId) return null
+
+            const { id, fiber, steers } = turn
+
+            yield* Fiber.interrupt(fiber)
+            yield* end(id, ending)
+
+            return steers
+          }),
+        answer: (requestId, answer) =>
+          Effect.gen(function* () {
+            const waiting = turn?.waiting
+
+            if (waiting == null || waiting.part.requestId !== requestId)
+              return yield* new RequestNotWaiting()
+
+            const settled = yield* settleWith(waiting.part, answer)
+            turn!.waiting = null
+            yield* report(PartSet.make({ turnId: turn!.id, index: waiting.index, part: settled }))
+            yield* Deferred.succeed(waiting.answered, undefined)
+
+            return undefined
+          }),
+        closed: Effect.never,
+        stopped: Effect.succeed(false),
+      } satisfies HarnessSession
+    })
+
   return {
     models: Effect.succeed(
       new AgentModels({
@@ -116,299 +408,14 @@ export const scriptedAdapter = (gates: string): HarnessAdapter => {
       }),
     ),
     commands: (_folder, skills) => Effect.succeed(skillCommands(skills)),
-    start: ({ folder, thread, role, skills, report }) =>
-      Effect.gen(function* () {
-        const review = Predicate.isTagged(role, "Review") ? role.brief : null
-        const glass = "tools" in role ? role.tools : null
-        const scope = yield* Scope.Scope
+    start: (options) => open(options, null, options.tools),
+    startReview: (options) => open(options, options.review, null),
+    startGlobalChat: (options) =>
+      Effect.suspend(() => {
+        if (existsSync(currentStart)) renameSync(currentStart, previousStart)
+        writeFileSync(currentStart, encodeAccess(options.tools))
 
-        if (Predicate.isTagged(role, "Global")) {
-          if (existsSync(currentStart)) renameSync(currentStart, previousStart)
-          writeFileSync(currentStart, encodeAccess(role.tools))
-        }
-
-        let turn: {
-          readonly id: string
-          readonly fiber: Fiber.Fiber<void>
-          steers: Array<MessageWithContext>
-          index: number
-          waiting: Waiting | null
-        } | null = null
-
-        const part = (turnId: string, set: typeof PartSet.Type.part) =>
-          Effect.suspend(() => {
-            const index = turn!.index++
-
-            return report(PartSet.make({ turnId, index, part: set })).pipe(Effect.as(index))
-          })
-
-        const waitFor = (turnId: string, request: RequestPart) =>
-          Effect.gen(function* () {
-            const answered = yield* Deferred.make<void>()
-            const index = yield* part(turnId, request)
-            turn!.waiting = { part: request, index, answered }
-            yield* Deferred.await(answered)
-          })
-
-        const end = (turnId: string, ending: TurnEnding) =>
-          Effect.gen(function* () {
-            turn = null
-            yield* report(TurnEnded.make({ turnId, ended: { at: yield* DateTime.now, ending } }))
-          })
-
-        const runReview = (turnId: string, prompt: string) =>
-          Effect.gen(function* () {
-            writeFileSync(join(gates, reviewPrompt(thread)), prompt)
-            const { hold } = reviewScript(gates)
-
-            yield* part(turnId, TextPart.make({ text: readdirSync(folder).toSorted().join(",") }))
-
-            if (hold !== undefined) {
-              yield* part(turnId, TextPart.make({ text: "Holding." }))
-              yield* Effect.promise((signal) => whenExists(join(gates, hold), signal))
-            }
-
-            const script = reviewScript(gates)
-
-            for (const answer of script.submit ?? []) {
-              const { accepted, text } = submitReview(answer)
-
-              yield* part(
-                turnId,
-                ToolCallPart.make({
-                  toolCallId: randomUUID(),
-                  name: SUBMIT_REVIEW_TOOL,
-                  inputSummary: "",
-                  input: JSON.stringify(answer),
-                  output: text,
-                  status: accepted ? "done" : "failed",
-                  parentToolCallId: null,
-                }),
-              )
-            }
-
-            yield* end(
-              turnId,
-              script.fail === undefined
-                ? TurnDone.make({})
-                : TurnFailed.make({ reason: script.fail }),
-            )
-          }).pipe(
-            Effect.onInterrupt(() =>
-              Effect.sync(() => writeFileSync(join(gates, reviewStopped(thread)), "")),
-            ),
-          )
-
-        const begin = (turnId: string, work: Effect.Effect<void>) =>
-          Effect.gen(function* () {
-            const fiber = yield* work.pipe(Effect.forkIn(scope))
-            turn = { id: turnId, fiber, steers: [], index: 0, waiting: null }
-          })
-
-        const called = (turnId: string, access: GlassToolsAccess, name: string, args: string) =>
-          Effect.gen(function* () {
-            const { output, done } = yield* callGlass(access, name, decodeArgs(args))
-
-            yield* part(
-              turnId,
-              ToolCallPart.make({
-                toolCallId: randomUUID(),
-                name,
-                inputSummary: "",
-                input: args,
-                output,
-                status: done ? "done" : "failed",
-                parentToolCallId: null,
-              }),
-            )
-          })
-
-        const run = (turnId: string, { message, prompt, context }: DeliveredTurn) =>
-          Effect.gen(function* () {
-            const update = Predicate.isTagged(context, "Update")
-
-            const scripted = update ? scriptedUpdateCall.exec(prompt) : scriptedCall.exec(message)
-
-            const script = update
-              ? Array.from(prompt.matchAll(scriptedDuringUpdate), ([, line]) => line).join("\n")
-              : message
-
-            if (scripted !== null && glass !== null) {
-              const { ended, name, args = "{}" } = scripted.groups!
-
-              const argsWithIds = Predicate.isTagged(context, "Update")
-                ? args.replaceAll("$subscriptionId", context.subscriptions[0].subscriptionId)
-                : args
-
-              yield* called(
-                turnId,
-                ended === undefined ? glass : yield* earlierStart,
-                name!,
-                argsWithIds,
-              )
-            }
-
-            const hold = scriptedHold.exec(script)?.[1]
-
-            if (hold !== undefined) {
-              yield* part(turnId, TextPart.make({ text: "Holding." }))
-              yield* Effect.promise((signal) => whenExists(join(gates, hold), signal))
-
-              for (const steer of turn!.steers.splice(0)) {
-                yield* part(turnId, SteerPart.make(withContextOf(steer)))
-                yield* part(turnId, TextPart.make({ text: `Reply to: ${steer.message}` }))
-              }
-            }
-
-            const suggestion = /^suggest (new|old):(\S+):(\d+) (.+)$/.exec(message)
-
-            if (suggestion !== null && review !== null) {
-              const [, side, path, line, body] = suggestion
-
-              const draft = {
-                path: path!,
-                side: side === "old" ? ("old" as const) : ("new" as const),
-                line: Number(line),
-                body: body!,
-              }
-
-              const { accepted, text } = placeSuggestedDraft(review.diffLines, draft)
-
-              yield* part(
-                turnId,
-                ToolCallPart.make({
-                  toolCallId: randomUUID(),
-                  name: SUGGEST_DRAFT_TOOL,
-                  inputSummary: path!,
-                  input: JSON.stringify(draft),
-                  output: text,
-                  status: accepted ? "done" : "failed",
-                  parentToolCallId: null,
-                }),
-              )
-            }
-
-            if (message === "show the skills") {
-              const [first] = skills
-              const written = first === undefined ? [] : filesIn(dirname(first.plugin))
-
-              yield* part(turnId, TextPart.make({ text: written.join(",") }))
-            }
-
-            if (message === "show the session") yield* part(turnId, TextPart.make({ text: thread }))
-
-            if (message === "show the review" && review !== null) {
-              yield* part(turnId, TextPart.make({ text: review.instructions }))
-              yield* part(turnId, TextPart.make({ text: readdirSync(folder).toSorted().join(",") }))
-            }
-
-            if (/ask permission/i.test(script)) {
-              yield* waitFor(
-                turnId,
-                PermissionRequestPart.make({
-                  requestId: randomUUID(),
-                  toolName: "Bash",
-                  inputSummary: "touch notes.txt",
-                  input: JSON.stringify({ command: "touch notes.txt" }),
-                  status: "waiting",
-                  reason: null,
-                }),
-              )
-            }
-
-            if (/ask a question/i.test(script)) {
-              yield* waitFor(
-                turnId,
-                QuestionPart.make({
-                  requestId: randomUUID(),
-                  questions: [
-                    {
-                      header: null,
-                      question: "Which files should change?",
-                      detail: null,
-                      options: [{ label: "Only source files", description: null }],
-                      multiSelect: false,
-                      freeText: true,
-                    },
-                  ],
-                  status: "waiting",
-                  answers: null,
-                }),
-              )
-            }
-
-            if (prompt.includes("<glass_feedback>") || Predicate.isTagged(context, "Update"))
-              yield* part(turnId, TextPart.make({ text: prompt }))
-
-            yield* part(turnId, TextPart.make({ text: `Reply to: ${message}` }))
-            yield* end(turnId, TurnDone.make({}))
-
-            const unprompted = scriptedUnprompted.exec(message)
-
-            if (unprompted !== null && glass !== null) {
-              const { name, args = "{}" } = unprompted.groups!
-              const id = randomUUID()
-
-              yield* begin(
-                id,
-                Effect.gen(function* () {
-                  yield* report(
-                    TurnStarted.make({
-                      turnId: id,
-                      message: "",
-                      images: [],
-                      context: null,
-                      feedback: [],
-                      sentAt: yield* DateTime.now,
-                    }),
-                  )
-                  yield* called(id, glass, name!, args)
-                  yield* end(id, TurnDone.make({}))
-                }),
-              )
-            }
-          })
-
-        return {
-          configure: () => Effect.void,
-          startTurn: (turnId, message) =>
-            begin(
-              turnId,
-              review !== null && Predicate.isTagged(message.context, "AgentReview")
-                ? runReview(turnId, message.prompt)
-                : run(turnId, message),
-            ),
-          steer: (message) =>
-            turn === null ? notRunning : Effect.sync(() => void turn!.steers.push(message)),
-          stopBackgroundTask: () => Effect.void,
-          stopTurn: (turnId, ending) =>
-            Effect.gen(function* () {
-              if (turn === null || turn.id !== turnId) return null
-
-              const { id, fiber, steers } = turn
-
-              yield* Fiber.interrupt(fiber)
-              yield* end(id, ending)
-
-              return steers
-            }),
-          answer: (requestId, answer) =>
-            Effect.gen(function* () {
-              const waiting = turn?.waiting
-
-              if (waiting == null || waiting.part.requestId !== requestId)
-                return yield* new RequestNotWaiting()
-
-              const settled = yield* settleWith(waiting.part, answer)
-              turn!.waiting = null
-              yield* report(PartSet.make({ turnId: turn!.id, index: waiting.index, part: settled }))
-              yield* Deferred.succeed(waiting.answered, undefined)
-
-              return undefined
-            }),
-          closed: Effect.never,
-          stopped: Effect.succeed(false),
-        } satisfies HarnessSession
+        return open(options, null, options.tools)
       }),
   }
 }

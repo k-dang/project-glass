@@ -27,7 +27,7 @@ import {
   Stream,
 } from "effect"
 import { RpcTest } from "effect/rpc"
-import type { HarnessAdapter, HarnessSession } from "../src/agentHost/adapter"
+import type { HarnessSession, PiHarnessAdapter, SessionStart } from "../src/agentHost/adapter"
 import type { DeliveredTurn } from "../src/agentHost/deliveredMessage"
 import { Changes } from "../src/Changes"
 import { FolderFiles } from "../src/agentHost/FolderFiles"
@@ -103,56 +103,60 @@ export const threadServicesFixture = Effect.gen(function* () {
   let takenBranches: ReadonlyArray<string> = []
   const models = Effect.succeed(new AgentModels({ defaultModel: null, models: [] }))
 
-  const adapter: HarnessAdapter = {
+  const startSession = ({ thread, report }: SessionStart) =>
+    Effect.gen(function* () {
+      starts.push(thread)
+
+      if (starting !== null) yield* Deferred.await(starting)
+
+      const exited = yield* Deferred.make<void>()
+      exits.set(thread, exited)
+      let settings: TurnSettings = { model: null, effort: null, permissionMode: null }
+
+      return {
+        configure: (next) =>
+          Effect.sync(() => {
+            settings = next
+          }),
+        startTurn: (turnId, input) =>
+          Queue.offer(started, {
+            threadId: thread,
+            turnId,
+            input,
+            settings,
+            emit: report,
+          }).pipe(Effect.asVoid),
+        steer: ({ message }) =>
+          Effect.sync(() => {
+            steers.push({ threadId: thread, message })
+          }),
+        stopBackgroundTask: (taskId) =>
+          Effect.sync(() => {
+            taskStops.push({ threadId: thread, taskId })
+          }),
+        stopTurn: () =>
+          Effect.sync(() => {
+            stops.push(thread)
+
+            return leftOnStop
+          }),
+        answer: (requestId, answer) =>
+          Effect.suspend(() => {
+            answers.push({ requestId, answer })
+
+            return nextAnswer
+          }),
+        closed: Deferred.await(exited),
+        stopped: Deferred.isDone(exited),
+      } satisfies HarnessSession
+    })
+
+  const adapter: PiHarnessAdapter = {
     models,
     commands: (folder) => Effect.succeed([{ name: "greet", description: folder }]),
-    start: ({ thread, report }) =>
-      Effect.gen(function* () {
-        starts.push(thread)
-
-        if (starting !== null) yield* Deferred.await(starting)
-
-        const exited = yield* Deferred.make<void>()
-        exits.set(thread, exited)
-        let settings: TurnSettings = { model: null, effort: null, permissionMode: null }
-
-        return {
-          configure: (next) =>
-            Effect.sync(() => {
-              settings = next
-            }),
-          startTurn: (turnId, input) =>
-            Queue.offer(started, {
-              threadId: thread,
-              turnId,
-              input,
-              settings,
-              emit: report,
-            }).pipe(Effect.asVoid),
-          steer: ({ message }) =>
-            Effect.sync(() => {
-              steers.push({ threadId: thread, message })
-            }),
-          stopBackgroundTask: (taskId) =>
-            Effect.sync(() => {
-              taskStops.push({ threadId: thread, taskId })
-            }),
-          stopTurn: () =>
-            Effect.sync(() => {
-              stops.push(thread)
-
-              return leftOnStop
-            }),
-          answer: (requestId, answer) =>
-            Effect.suspend(() => {
-              answers.push({ requestId, answer })
-
-              return nextAnswer
-            }),
-          closed: Deferred.await(exited),
-          stopped: Deferred.isDone(exited),
-        } satisfies HarnessSession
-      }),
+    start: startSession,
+    startReview: startSession,
+    startGlobalChat: startSession,
   }
 
   const changes = Changes.of({

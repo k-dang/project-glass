@@ -37,9 +37,9 @@ import { assert, vi } from "vite-plus/test"
 import type {
   HarnessAdapter,
   HarnessSession,
-  HostRepositoryRole,
-  HostRole,
-  HostWorkRole,
+  PiHarnessAdapter,
+  SessionStart,
+  StartedSession,
 } from "../src/agentHost/adapter"
 import { claudeAdapter, type ClaudeSdk } from "../src/agentHost/claudeAdapter"
 import { piAdapter } from "../src/agentHost/piAdapter"
@@ -47,13 +47,12 @@ import { AgentRunners } from "../src/agentRunners"
 import { glassMcpHttp, MCP_PATH } from "../src/mcp/mcpHttp"
 import { GlassMcpTools } from "../src/mcp/server"
 import {
-  GlobalRole,
+  type GlassToolsAccess,
   type HostEvent,
   newHostToken,
   type ReviewBrief,
   type SkillSource,
   type TurnSettings,
-  WorkRole,
 } from "../src/agentHost/protocol"
 import { bundledPi, bundledPiProgram } from "./demoThread"
 import { type FakeModelSettings, fakeModelProvider } from "./fakeModelProvider"
@@ -89,13 +88,35 @@ export const waiting = (turns: ReadonlyArray<Turn>) =>
 
 const replayedTranscripts = process.env["GLASS_REPLAYED_TRANSCRIPTS"]
 
-const drive = Effect.fnUntraced(function* <Role extends HostRole>(
+type StartSession = (options: SessionStart) => StartedSession
+
+interface Starter<Adapter extends HarnessAdapter> {
+  readonly tools: GlassToolsAccess | null
+  readonly open: (adapter: Adapter) => StartSession
+}
+
+const threadStart = (tools: GlassToolsAccess): Starter<HarnessAdapter> => ({
+  tools,
+  open: (adapter) => (options) => adapter.start({ ...options, tools }),
+})
+
+export const reviewStart = (review: ReviewBrief): Starter<HarnessAdapter> => ({
+  tools: null,
+  open: (adapter) => (options) => adapter.startReview({ ...options, review }),
+})
+
+export const globalChatStart = (tools: GlassToolsAccess): Starter<PiHarnessAdapter> => ({
+  tools,
+  open: (adapter) => (options) => adapter.startGlobalChat({ ...options, tools }),
+})
+
+const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
   scenario: string,
   harness: AgentHarness,
-  adapter: HarnessAdapter<Role>,
+  adapter: Adapter,
+  start: StartSession,
   tape: ReturnType<typeof sessionTape>,
   folder: string,
-  role: Role,
   defaults: Partial<TurnSettings> = {},
 ) {
   yield* Effect.addFinalizer(() => tape.finish)
@@ -151,41 +172,33 @@ const drive = Effect.fnUntraced(function* <Role extends HostRole>(
   )
 
   const open = (thread: string) =>
-    adapter
-      .start({
-        folder,
-        thread,
-        role,
-        skills: [],
-        report,
-      })
-      .pipe(
-        Effect.map((session: HarnessSession) => ({
-          session,
-          configure: (settings: Partial<TurnSettings>) =>
-            session.configure({
-              model: null,
-              effort: null,
-              permissionMode: null,
-              ...defaults,
-              ...settings,
-            }),
-          send: (message: string, images: ReadonlyArray<Image> = []) =>
-            Effect.gen(function* () {
-              const turnId = `turn-${++nextTurn}`
-              const sentAt = yield* DateTime.now
-              yield* report(
-                TurnStarted.make({ turnId, message, images, context: null, feedback: [], sentAt }),
-              )
-              yield* session.startTurn(turnId, { message, images, context: null, prompt: message })
+    start({ folder, thread, skills: [], report }).pipe(
+      Effect.map((session: HarnessSession) => ({
+        session,
+        configure: (settings: Partial<TurnSettings>) =>
+          session.configure({
+            model: null,
+            effort: null,
+            permissionMode: null,
+            ...defaults,
+            ...settings,
+          }),
+        send: (message: string, images: ReadonlyArray<Image> = []) =>
+          Effect.gen(function* () {
+            const turnId = `turn-${++nextTurn}`
+            const sentAt = yield* DateTime.now
+            yield* report(
+              TurnStarted.make({ turnId, message, images, context: null, feedback: [], sentAt }),
+            )
+            yield* session.startTurn(turnId, { message, images, context: null, prompt: message })
 
-              return turnId
-            }),
-          steer: (message: string, images: ReadonlyArray<Image> = []) =>
-            session.steer({ message, images, context: null, prompt: message }),
-          answer: (requestId: string, answer: RequestAnswer) => session.answer(requestId, answer),
-        })),
-      )
+            return turnId
+          }),
+        steer: (message: string, images: ReadonlyArray<Image> = []) =>
+          session.steer({ message, images, context: null, prompt: message }),
+        answer: (requestId: string, answer: RequestAnswer) => session.answer(requestId, answer),
+      })),
+    )
 
   return {
     adapter,
@@ -301,15 +314,15 @@ const WaitForRelease = Tool.make("wait_for_release", {
 
 const ReleaseTools = Toolkit.make(WaitForRelease)
 
-const glassToolsPlaces = (role: HostRole) =>
-  "tools" in role
-    ? {
-        "<glass-tools-url>": role.tools.url,
-        "<glass-tools-bearer>": Redacted.value(role.tools.bearer),
+const glassToolsPlaces = (tools: GlassToolsAccess | null) =>
+  tools === null
+    ? {}
+    : {
+        "<glass-tools-url>": tools.url,
+        "<glass-tools-bearer>": Redacted.value(tools.bearer),
       }
-    : {}
 
-const emptyWork = Effect.gen(function* () {
+const emptyThreadStart = Effect.gen(function* () {
   const context = yield* Layer.build(
     HttpRouter.serve(glassMcpHttp().pipe(Layer.orDie), {
       disableLogger: true,
@@ -319,13 +332,10 @@ const emptyWork = Effect.gen(function* () {
 
   const { address } = Context.get(context, HttpServer.HttpServer)
 
-  return {
-    ...WorkRole.make({}),
-    tools: {
-      url: `${HttpServer.formatAddress(address)}${MCP_PATH}`,
-      bearer: Redacted.make(newHostToken()),
-    },
-  } satisfies HostWorkRole
+  return threadStart({
+    url: `${HttpServer.formatAddress(address)}${MCP_PATH}`,
+    bearer: Redacted.make(newHostToken()),
+  })
 })
 
 export const glassToolsBackend = Effect.fnUntraced(function* (sessionId: string) {
@@ -389,7 +399,7 @@ export const glassToolsBackend = Effect.fnUntraced(function* (sessionId: string)
   )
 
   return {
-    role: GlobalRole.make({ tools: { url, bearer } }),
+    tools: { url, bearer },
     waitStarted: Deferred.await(waitStarted),
     waitInterrupted: Deferred.await(waitInterrupted),
   }
@@ -397,14 +407,14 @@ export const glassToolsBackend = Effect.fnUntraced(function* (sessionId: string)
 
 export const claudeSession = Effect.fnUntraced(function* (
   scenario: string,
-  { role }: { readonly role?: HostRepositoryRole } = {},
+  { start }: { readonly start?: Starter<HarnessAdapter> } = {},
 ) {
   const folder = yield* isolatedHome
-  const opened = role ?? (yield* emptyWork)
+  const starter = start ?? (yield* emptyThreadStart)
 
   const tape = sessionTape(scenario, pinnedClaudeProgram(), {
     "<folder>": folder,
-    ...glassToolsPlaces(opened),
+    ...glassToolsPlaces(starter.tools),
   })
 
   if (recordingSessions)
@@ -418,15 +428,11 @@ export const claudeSession = Effect.fnUntraced(function* (
       tape.sessionInfo(id, options?.dir, () => getSessionInfo(id, options)),
   }
 
-  return yield* drive(
-    scenario,
-    "claude-code",
-    claudeAdapter(pinnedClaude(), sdk),
-    tape,
-    folder,
-    opened,
-    { model: "haiku" },
-  )
+  const adapter = claudeAdapter(pinnedClaude(), sdk)
+
+  return yield* drive(scenario, "claude-code", adapter, starter.open(adapter), tape, folder, {
+    model: "haiku",
+  })
 })
 
 const PROVIDER_CREDENTIAL = /^(AWS|GOOGLE|GCLOUD|AZURE|ANTHROPIC)_|_(API_KEY|TOKEN)$/
@@ -475,15 +481,17 @@ interface PiSessionOptions {
   readonly piSettings?: PiSettings
   readonly fake?: FakeModelSettings
   readonly apiKey?: string
-  readonly role?: HostRole
+  readonly start?: Starter<PiHarnessAdapter>
 }
 
 export const piSession = Effect.fnUntraced(function* (
   scenario: string,
-  { piSettings = { retry: { enabled: false } }, fake, apiKey, role }: PiSessionOptions = {},
+  { piSettings = { retry: { enabled: false } }, fake, apiKey, start }: PiSessionOptions = {},
 ) {
   const home = yield* isolatedHome
-  const opened = role ?? (yield* emptyWork)
+
+  const starter = start ?? (yield* emptyThreadStart)
+
   const folder = join(home, "work")
   mkdirSync(folder)
 
@@ -506,7 +514,7 @@ export const piSession = Effect.fnUntraced(function* (
     "<pi-home>": home,
     "<pi-model>": PI_MODEL,
     "<pi-provider>": PI_PROVIDER,
-    ...glassToolsPlaces(opened),
+    ...glassToolsPlaces(starter.tools),
   })
 
   const adapter = yield* piAdapter(bundledPi).pipe(
@@ -521,5 +529,9 @@ export const piSession = Effect.fnUntraced(function* (
       writeFileSync(join(extensions, name), source)
     })
 
-  return { ...(yield* drive(scenario, "pi", adapter, tape, folder, opened)), home, extension }
+  return {
+    ...(yield* drive(scenario, "pi", adapter, starter.open(adapter), tape, folder)),
+    home,
+    extension,
+  }
 })

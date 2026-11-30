@@ -55,8 +55,8 @@ export const JournalEntry = Schema.Struct({
 
 export type JournalEntry = typeof JournalEntry.Type
 
-// WARNING: Raise HOST_PROTOCOL when an AgentHostRpcs change breaks talking to a previous host, or a previous host must not keep running; Sandboxes keep hosts running across upgrades.
-export const HOST_PROTOCOL = 6
+// WARNING: Raise HOST_PROTOCOL when an AgentHostRpcs change breaks talking to a previous host, or a previous host must not keep running; Sandboxes keep hosts running across upgrades. Replacing those hosts cuts off their Turns, which is fine.
+export const HOST_PROTOCOL = 7
 
 // WARNING: Glass asks hosts of every version for Hello, so its shape must never change.
 export const Hello = Rpc.make("Hello", {
@@ -133,44 +133,27 @@ export const GlassToolsAccess = Schema.Struct({
 
 export type GlassToolsAccess = typeof GlassToolsAccess.Type
 
-export const WorkRole = Schema.TaggedStruct("Work", {})
-
-export type WorkRole = typeof WorkRole.Type
-
-export const ReviewRole = Schema.TaggedStruct("Review", { brief: ReviewBrief })
-
-export type ReviewRole = typeof ReviewRole.Type
-
-export const GlobalRole = Schema.TaggedStruct("Global", { tools: GlassToolsAccess })
-
-export type GlobalRole = typeof GlobalRole.Type
-
-export const RepositoryRole = Schema.Union([WorkRole, ReviewRole])
-
-export type RepositoryRole = typeof RepositoryRole.Type
-
 export const StartOutcome = Schema.Literals(["started", "alreadyRunning"])
 
 export type StartOutcome = typeof StartOutcome.Type
 
-export const ThreadStart = Schema.Union([
-  Schema.Struct({
-    threadId: Schema.String,
-    harness: AgentHarness,
-    folder: HostFolder,
-    role: RepositoryRole,
-    skills: Schema.Array(SkillSource),
-  }),
-  Schema.Struct({
-    threadId: Schema.String,
-    harness: Schema.Literal("pi"),
-    folder: HostFolder,
-    role: GlobalRole,
-    skills: Schema.Array(SkillSource),
-  }),
-])
+export const ThreadStart = Schema.Struct({
+  threadId: Schema.String,
+  harness: AgentHarness,
+  folder: HostFolder,
+  review: Schema.NullOr(ReviewBrief),
+  skills: Schema.Array(SkillSource),
+})
 
 export type ThreadStart = typeof ThreadStart.Type
+
+export const GlobalChatStart = Schema.Struct({
+  threadId: Schema.String,
+  folder: HostFolder,
+  tools: GlassToolsAccess,
+})
+
+export type GlobalChatStart = typeof GlobalChatStart.Type
 
 export const RelayedToolCall = Schema.Struct({
   callId: Schema.String,
@@ -203,6 +186,11 @@ export class AgentHostRpcs extends RpcGroup.make(
   }),
   Rpc.make("StartThread", {
     payload: ThreadStart,
+    success: StartOutcome,
+    error: HostThreadError,
+  }),
+  Rpc.make("StartGlobalChat", {
+    payload: GlobalChatStart,
     success: StartOutcome,
     error: HostThreadError,
   }),
