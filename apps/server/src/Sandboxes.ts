@@ -823,7 +823,7 @@ export class Sandboxes extends Context.Service<
                 () => new ThreadError({ message: `Couldn't check whether ${prefix} is taken.` }),
               ),
             ),
-          useBranch: () => Effect.void,
+          useBranch: (_placed, branch) => Effect.succeed(branch),
           prepareHost: (placed) =>
             connect(placed.thread.id, placed).pipe(
               Effect.catchTag("SandboxGone", () =>

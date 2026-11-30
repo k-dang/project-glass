@@ -6,10 +6,11 @@ import {
   PullRequestRef,
   SandboxPlace,
   TextPatch,
+  type Thread,
   localPlace,
   toDoMention,
 } from "@glass/contracts"
-import { Effect, Fiber, Option, Predicate, Stream } from "effect"
+import { Deferred, Effect, Fiber, Layer, Option, Predicate, Schema, Stream } from "effect"
 import { existsSync } from "node:fs"
 import { mkdir, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
@@ -21,6 +22,7 @@ import {
   scriptedHost,
   settled,
 } from "../test/threadsFixture"
+import { AgentRunners } from "./agentRunners"
 import { eventually } from "../test/eventually"
 import { fakeAgentRunners } from "../test/fakeAgentRunners"
 import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
@@ -631,6 +633,49 @@ it.live("names a Local Thread past a branch pushed since its checkout last fetch
       ),
     )
     yield* f.release("first")
+  }),
+)
+
+it.live("keeps the branch a Local Thread's agent switched to before its name arrived", () =>
+  Effect.gen(function* () {
+    const named = yield* Deferred.make<void>()
+
+    const f = yield* threadsFixtureWith({
+      agentRunners: Layer.succeed(
+        AgentRunners,
+        AgentRunners.of({
+          select: ({ harness }) =>
+            Effect.succeed({
+              identity: { harness, model: "fake/synthetic" },
+              run: (task) =>
+                Deferred.await(named).pipe(
+                  Effect.andThen(
+                    Schema.decodeUnknownEffect(task.answer)({ branch: "fix/greeting" }),
+                  ),
+                  Effect.orDie,
+                ),
+            }),
+        }),
+      ),
+    })
+
+    const listed = (until: (found: Thread) => boolean) =>
+      f.client.WatchThreads().pipe(
+        Stream.map((threads) => threads.find(({ id }) => id === thread.id)),
+        Stream.filter((found): found is Thread => found !== undefined && until(found)),
+        Stream.runHead,
+        Effect.map(Option.getOrThrow),
+      )
+
+    const thread = yield* f.start("hold:first")
+    yield* f.transcript(thread.id, holding)
+    gitIn(f.worktree(thread.name), "switch", "--quiet", "-c", "feature/greeting")
+    yield* f.release("first")
+    yield* listed(({ branch }) => branch === "feature/greeting")
+    yield* Deferred.succeed(named, undefined)
+
+    assert.equal((yield* listed(({ name }) => name === "fix/greeting")).branch, "feature/greeting")
+    assert.equal(gitIn(f.worktree(thread.name), "branch", "--show-current"), "feature/greeting")
   }),
 )
 
