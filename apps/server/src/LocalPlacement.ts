@@ -130,11 +130,23 @@ export class LocalPlacement extends Context.Service<
           onNone: () => placed.folder,
         })
 
-        yield* (
-          (yield* worktreeExists(placed))
-            ? git.run(cwd, ["worktree", "remove", "--force", placed.folder])
-            : git.run(cwd, ["worktree", "prune"]).pipe(Effect.ignore)
-        ).pipe(gitFailure(`Couldn't remove ${placed.thread.name}'s worktree. Try again.`))
+        const message = `Couldn't remove ${placed.thread.name}'s worktree. Try again.`
+
+        const linked = yield* fs
+          .exists(join(placed.folder, ".git"))
+          .pipe(Effect.orElseSucceed(() => false))
+
+        if (linked) {
+          yield* git
+            .run(cwd, ["worktree", "remove", "--force", placed.folder])
+            .pipe(gitFailure(message))
+        } else {
+          yield* fs.remove(placed.folder, { recursive: true, force: true }).pipe(
+            Effect.tapError((cause) => Effect.logWarning(message, cause)),
+            Effect.mapError(() => new ThreadError({ message })),
+          )
+          yield* git.run(cwd, ["worktree", "prune"]).pipe(Effect.ignore)
+        }
       })
 
       return LocalPlacement.of({

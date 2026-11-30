@@ -11,7 +11,7 @@ import {
 } from "@glass/contracts"
 import { Effect, Fiber, Option, Predicate, Stream } from "effect"
 import { existsSync } from "node:fs"
-import { mkdir, rename, symlink, writeFile } from "node:fs/promises"
+import { mkdir, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import {
   threadsFixture,
@@ -176,6 +176,21 @@ it.live(
 
       assert.equal(gone._tag, "ThreadNotFound")
     }),
+)
+
+it.live("removes a Thread whose worktree an earlier removal left half deleted", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const thread = yield* f.start()
+    const worktree = f.worktree(thread.name)
+    yield* f.transcript(thread.id, settled(1))
+    yield* Effect.promise(() => rm(join(worktree, ".git")))
+
+    yield* f.client.RemoveThread({ threadId: thread.id })
+
+    assert.isFalse(existsSync(worktree))
+    assert.notInclude(gitIn(f.clone.checkout, "worktree", "list"), thread.name)
+  }),
 )
 
 it.live(
