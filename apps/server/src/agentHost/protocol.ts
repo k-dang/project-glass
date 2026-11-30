@@ -135,15 +135,19 @@ export type GlassToolsAccess = typeof GlassToolsAccess.Type
 
 export const WorkRole = Schema.TaggedStruct("Work", {})
 
+export type WorkRole = typeof WorkRole.Type
+
 export const ReviewRole = Schema.TaggedStruct("Review", { brief: ReviewBrief })
 
+export type ReviewRole = typeof ReviewRole.Type
+
 export const GlobalRole = Schema.TaggedStruct("Global", { tools: GlassToolsAccess })
+
+export type GlobalRole = typeof GlobalRole.Type
 
 export const RepositoryRole = Schema.Union([WorkRole, ReviewRole])
 
 export type RepositoryRole = typeof RepositoryRole.Type
-
-export type ThreadRole = RepositoryRole | typeof GlobalRole.Type
 
 export const StartOutcome = Schema.Literals(["started", "alreadyRunning"])
 

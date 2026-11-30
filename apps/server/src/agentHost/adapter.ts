@@ -2,15 +2,23 @@ import type { AgentCommand, AgentModels, RequestAnswer, RequestNotWaiting } from
 import type { Effect, Scope } from "effect"
 import type { DeliveredMessage, DeliveredTurn } from "./deliveredMessage"
 import type {
-  ThreadRole,
   GlassToolsAccess,
+  GlobalRole,
   HostThreadError,
   HostEvent,
+  ReviewRole,
   SteersNotTakenIn,
   TurnSettings,
+  WorkRole,
 } from "./protocol"
 import type { WrittenSkills } from "./sentSkills"
 import type { StopEnding } from "./turnLoop"
+
+export type HostWorkRole = WorkRole & { readonly tools: GlassToolsAccess }
+
+export type HostRepositoryRole = HostWorkRole | ReviewRole
+
+export type HostRole = HostRepositoryRole | GlobalRole
 
 export interface HarnessSession {
   readonly configure: (settings: TurnSettings) => Effect.Effect<void, HostThreadError>
@@ -29,7 +37,7 @@ export interface HarnessSession {
   readonly stopped: Effect.Effect<boolean>
 }
 
-export interface HarnessAdapter<Role extends ThreadRole = ThreadRole> {
+export interface HarnessAdapter<Role extends HostRole = HostRole> {
   readonly models: Effect.Effect<AgentModels, HostThreadError>
   readonly commands: (
     folder: string,
@@ -39,7 +47,6 @@ export interface HarnessAdapter<Role extends ThreadRole = ThreadRole> {
     readonly folder: string
     readonly thread: string
     readonly role: Role
-    readonly glassTools: GlassToolsAccess | undefined
     readonly skills: ReadonlyArray<WrittenSkills>
     readonly report: (event: HostEvent) => Effect.Effect<void>
   }) => Effect.Effect<HarnessSession, HostThreadError, Scope.Scope>

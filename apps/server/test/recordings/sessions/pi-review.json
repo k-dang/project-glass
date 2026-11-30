@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/glass-reviews/2026-11-29T18-37-32-460Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/glass-reviews/2026-11-29T19-11-53-560Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795977452578,
+              "timestamp": 1795979513655,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -248,7 +248,8 @@
                           "type": "object",
                           "properties": {
                             "title": {
-                              "type": "string"
+                              "type": "string",
+                              "description": "A short name for the risk."
                             },
                             "kind": {
                               "type": "string",
@@ -258,7 +259,8 @@
                                 "auth",
                                 "concurrency",
                                 "public-contract"
-                              ]
+                              ],
+                              "description": "data-access: queries or loading data, such as an N+1 or access in a loop. migration: schema or data migrations, such as one that locks a table. auth: authentication, authorization, or trusting caller input. concurrency: shared state, ordering, races, or state kept per process. public-contract: APIs, config, formats, or signatures others depend on."
                             },
                             "place": {
                               "anyOf": [
@@ -267,11 +269,13 @@
                                   "properties": {
                                     "path": {
                                       "type": "string",
-                                      "minLength": 1
+                                      "minLength": 1,
+                                      "description": "Relative to the checkout root."
                                     },
                                     "side": {
                                       "type": "string",
-                                      "enum": ["old", "new"]
+                                      "enum": ["old", "new"],
+                                      "description": "\"new\" for the PR's head, or \"old\" for lines only in its base."
                                     },
                                     "startLine": {
                                       "type": "integer",
@@ -285,27 +289,32 @@
                                     }
                                   },
                                   "required": ["path", "side", "startLine", "endLine"],
-                                  "additionalProperties": true
+                                  "additionalProperties": true,
+                                  "description": "A small range of lines within one hunk of the PR's diff, startLine to endLine inclusive, numbered as the hunk headers number them."
                                 },
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "description": "The lines the risk is about, or null when no range of the diff fits. Glass drops a range outside the diff."
                             },
                             "why": {
-                              "type": "string"
+                              "type": "string",
+                              "description": "What is wrong or risky and why it matters in this PR, and whether it is blocking (must change before merging) or should fix (worth changing, not a reason to hold the PR)."
                             },
                             "evidence": {
-                              "type": "string"
+                              "type": "string",
+                              "description": "The code it rests on, quoted or named exactly, never a generic smell."
                             },
                             "check": {
-                              "type": "string"
+                              "type": "string",
+                              "description": "What the reviewer should verify."
                             }
                           },
                           "required": ["title", "kind", "place", "why", "evidence", "check"],
                           "additionalProperties": true
                         },
-                        "description": "The hotspots, most important first."
+                        "description": "The places the reviewer should read most closely, most important first."
                       },
                       "lowAttention": {
                         "type": "array",
@@ -313,16 +322,18 @@
                           "type": "object",
                           "properties": {
                             "path": {
-                              "type": "string"
+                              "type": "string",
+                              "description": "Relative to the checkout root."
                             },
                             "reason": {
-                              "type": "string"
+                              "type": "string",
+                              "description": "Why it needs little attention, in a few words."
                             }
                           },
                           "required": ["path", "reason"],
                           "additionalProperties": true
                         },
-                        "description": "The changed files that need little attention."
+                        "description": "The changed files that need little attention, such as generated code, wiring, renames, version bumps, and docs that only describe the change. Leave out every file a hotspot is about."
                       }
                     },
                     "required": ["markdown", "hotspots", "lowAttention"],
@@ -370,7 +381,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795977452578,
+              "timestamp": 1795979513655,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -513,7 +524,8 @@
                           "type": "object",
                           "properties": {
                             "title": {
-                              "type": "string"
+                              "type": "string",
+                              "description": "A short name for the risk."
                             },
                             "kind": {
                               "type": "string",
@@ -523,7 +535,8 @@
                                 "auth",
                                 "concurrency",
                                 "public-contract"
-                              ]
+                              ],
+                              "description": "data-access: queries or loading data, such as an N+1 or access in a loop. migration: schema or data migrations, such as one that locks a table. auth: authentication, authorization, or trusting caller input. concurrency: shared state, ordering, races, or state kept per process. public-contract: APIs, config, formats, or signatures others depend on."
                             },
                             "place": {
                               "anyOf": [
@@ -532,11 +545,13 @@
                                   "properties": {
                                     "path": {
                                       "type": "string",
-                                      "minLength": 1
+                                      "minLength": 1,
+                                      "description": "Relative to the checkout root."
                                     },
                                     "side": {
                                       "type": "string",
-                                      "enum": ["old", "new"]
+                                      "enum": ["old", "new"],
+                                      "description": "\"new\" for the PR's head, or \"old\" for lines only in its base."
                                     },
                                     "startLine": {
                                       "type": "integer",
@@ -550,27 +565,32 @@
                                     }
                                   },
                                   "required": ["path", "side", "startLine", "endLine"],
-                                  "additionalProperties": true
+                                  "additionalProperties": true,
+                                  "description": "A small range of lines within one hunk of the PR's diff, startLine to endLine inclusive, numbered as the hunk headers number them."
                                 },
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "description": "The lines the risk is about, or null when no range of the diff fits. Glass drops a range outside the diff."
                             },
                             "why": {
-                              "type": "string"
+                              "type": "string",
+                              "description": "What is wrong or risky and why it matters in this PR, and whether it is blocking (must change before merging) or should fix (worth changing, not a reason to hold the PR)."
                             },
                             "evidence": {
-                              "type": "string"
+                              "type": "string",
+                              "description": "The code it rests on, quoted or named exactly, never a generic smell."
                             },
                             "check": {
-                              "type": "string"
+                              "type": "string",
+                              "description": "What the reviewer should verify."
                             }
                           },
                           "required": ["title", "kind", "place", "why", "evidence", "check"],
                           "additionalProperties": true
                         },
-                        "description": "The hotspots, most important first."
+                        "description": "The places the reviewer should read most closely, most important first."
                       },
                       "lowAttention": {
                         "type": "array",
@@ -578,16 +598,18 @@
                           "type": "object",
                           "properties": {
                             "path": {
-                              "type": "string"
+                              "type": "string",
+                              "description": "Relative to the checkout root."
                             },
                             "reason": {
-                              "type": "string"
+                              "type": "string",
+                              "description": "Why it needs little attention, in a few words."
                             }
                           },
                           "required": ["path", "reason"],
                           "additionalProperties": true
                         },
-                        "description": "The changed files that need little attention."
+                        "description": "The changed files that need little attention, such as generated code, wiring, renames, version bumps, and docs that only describe the change. Leave out every file a hotspot is about."
                       }
                     },
                     "required": ["markdown", "hotspots", "lowAttention"],
@@ -639,7 +661,7 @@
                   "text": "Draft comments on greet.ts."
                 }
               ],
-              "timestamp": 1795977452577
+              "timestamp": 1795979513654
             }
           }
         },
@@ -654,7 +676,7 @@
                   "text": "Draft comments on greet.ts."
                 }
               ],
-              "timestamp": 1795977452577
+              "timestamp": 1795979513654
             }
           }
         },
@@ -682,7 +704,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795977452607
+              "timestamp": 1795979513678
             }
           }
         },
@@ -799,10 +821,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977452607,
+              "timestamp": 1795979513678,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 22,
+              "durationMs": 18,
               "thinkingLevel": "off"
             }
           }
@@ -865,11 +887,11 @@
                 "output": "hi\nhello name\nbye\n",
                 "truncated": false,
                 "exit_code": 0,
-                "wall_time_seconds": 0
+                "wall_time_seconds": 0.1
               }
             },
             "isError": false,
-            "durationMs": 50
+            "durationMs": 57
           }
         },
         {
@@ -886,8 +908,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 50,
-              "timestamp": 1795977452682
+              "durationMs": 57,
+              "timestamp": 1795979513756
             }
           }
         },
@@ -905,8 +927,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 50,
-              "timestamp": 1795977452682
+              "durationMs": 57,
+              "timestamp": 1795979513756
             }
           }
         },
@@ -943,10 +965,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977452607,
+              "timestamp": 1795979513678,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 22,
+              "durationMs": 18,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -961,8 +983,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 50,
-                "timestamp": 1795977452682
+                "durationMs": 57,
+                "timestamp": 1795979513756
               }
             ]
           }
@@ -996,7 +1018,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795977452686
+              "timestamp": 1795979513759
             }
           }
         },
@@ -1117,7 +1139,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977452686,
+              "timestamp": 1795979513759,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 3,
@@ -1152,7 +1174,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 2
+            "durationMs": 1
           }
         },
         {
@@ -1170,8 +1192,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 2,
-              "timestamp": 1795977452693
+              "durationMs": 1,
+              "timestamp": 1795979513764
             }
           }
         },
@@ -1190,8 +1212,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 2,
-              "timestamp": 1795977452693
+              "durationMs": 1,
+              "timestamp": 1795979513764
             }
           }
         },
@@ -1230,7 +1252,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977452686,
+              "timestamp": 1795979513759,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 3,
@@ -1249,8 +1271,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 2,
-                "timestamp": 1795977452693
+                "durationMs": 1,
+                "timestamp": 1795979513764
               }
             ]
           }
@@ -1284,7 +1306,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795977452695
+              "timestamp": 1795979513767
             }
           }
         },
@@ -1405,10 +1427,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977452695,
+              "timestamp": 1795979513767,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 4,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -1457,7 +1479,7 @@
               ],
               "isError": false,
               "durationMs": 0,
-              "timestamp": 1795977452700
+              "timestamp": 1795979513771
             }
           }
         },
@@ -1476,7 +1498,7 @@
               ],
               "isError": false,
               "durationMs": 0,
-              "timestamp": 1795977452700
+              "timestamp": 1795979513771
             }
           }
         },
@@ -1515,10 +1537,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977452695,
+              "timestamp": 1795979513767,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 4,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -1534,7 +1556,7 @@
                 ],
                 "isError": false,
                 "durationMs": 0,
-                "timestamp": 1795977452700
+                "timestamp": 1795979513771
               }
             ]
           }
@@ -1568,7 +1590,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795977452703
+              "timestamp": 1795979513773
             }
           }
         },
@@ -1691,10 +1713,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977452703,
+              "timestamp": 1795979513773,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 3,
+              "durationMs": 2,
               "thinkingLevel": "off"
             }
           }
@@ -1744,7 +1766,7 @@
               ],
               "isError": false,
               "durationMs": 1,
-              "timestamp": 1795977452708
+              "timestamp": 1795979513776
             }
           }
         },
@@ -1763,7 +1785,7 @@
               ],
               "isError": false,
               "durationMs": 1,
-              "timestamp": 1795977452708
+              "timestamp": 1795979513776
             }
           }
         },
@@ -1803,10 +1825,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977452703,
+              "timestamp": 1795979513773,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 3,
+              "durationMs": 2,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -1822,7 +1844,7 @@
                 ],
                 "isError": false,
                 "durationMs": 1,
-                "timestamp": 1795977452708
+                "timestamp": 1795979513776
               }
             ]
           }
@@ -1856,7 +1878,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795977452710
+              "timestamp": 1795979513778
             }
           }
         },
@@ -1979,10 +2001,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977452710,
+              "timestamp": 1795979513778,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -2034,7 +2056,7 @@
               "details": {},
               "isError": true,
               "durationMs": 0,
-              "timestamp": 1795977452714
+              "timestamp": 1795979513782
             }
           }
         },
@@ -2054,7 +2076,7 @@
               "details": {},
               "isError": true,
               "durationMs": 0,
-              "timestamp": 1795977452714
+              "timestamp": 1795979513782
             }
           }
         },
@@ -2094,10 +2116,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977452710,
+              "timestamp": 1795979513778,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2114,7 +2136,7 @@
                 "details": {},
                 "isError": true,
                 "durationMs": 0,
-                "timestamp": 1795977452714
+                "timestamp": 1795979513782
               }
             ]
           }
@@ -2148,7 +2170,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795977452715
+              "timestamp": 1795979513784
             }
           }
         },
@@ -2271,7 +2293,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977452715,
+              "timestamp": 1795979513784,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 2,
@@ -2326,7 +2348,7 @@
               "details": {},
               "isError": true,
               "durationMs": 0,
-              "timestamp": 1795977452718
+              "timestamp": 1795979513786
             }
           }
         },
@@ -2346,7 +2368,7 @@
               "details": {},
               "isError": true,
               "durationMs": 0,
-              "timestamp": 1795977452718
+              "timestamp": 1795979513786
             }
           }
         },
@@ -2386,7 +2408,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977452715,
+              "timestamp": 1795979513784,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 2,
@@ -2406,7 +2428,7 @@
                 "details": {},
                 "isError": true,
                 "durationMs": 0,
-                "timestamp": 1795977452718
+                "timestamp": 1795979513786
               }
             ]
           }
@@ -2440,7 +2462,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795977452721
+              "timestamp": 1795979513788
             }
           }
         },
@@ -2544,7 +2566,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1795977452721,
+              "timestamp": 1795979513788,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -2581,7 +2603,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1795977452721,
+              "timestamp": 1795979513788,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -2598,7 +2620,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1795977452578,
+                "timestamp": 1795979513655,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -2741,7 +2763,8 @@
                             "type": "object",
                             "properties": {
                               "title": {
-                                "type": "string"
+                                "type": "string",
+                                "description": "A short name for the risk."
                               },
                               "kind": {
                                 "type": "string",
@@ -2751,7 +2774,8 @@
                                   "auth",
                                   "concurrency",
                                   "public-contract"
-                                ]
+                                ],
+                                "description": "data-access: queries or loading data, such as an N+1 or access in a loop. migration: schema or data migrations, such as one that locks a table. auth: authentication, authorization, or trusting caller input. concurrency: shared state, ordering, races, or state kept per process. public-contract: APIs, config, formats, or signatures others depend on."
                               },
                               "place": {
                                 "anyOf": [
@@ -2760,11 +2784,13 @@
                                     "properties": {
                                       "path": {
                                         "type": "string",
-                                        "minLength": 1
+                                        "minLength": 1,
+                                        "description": "Relative to the checkout root."
                                       },
                                       "side": {
                                         "type": "string",
-                                        "enum": ["old", "new"]
+                                        "enum": ["old", "new"],
+                                        "description": "\"new\" for the PR's head, or \"old\" for lines only in its base."
                                       },
                                       "startLine": {
                                         "type": "integer",
@@ -2778,27 +2804,32 @@
                                       }
                                     },
                                     "required": ["path", "side", "startLine", "endLine"],
-                                    "additionalProperties": true
+                                    "additionalProperties": true,
+                                    "description": "A small range of lines within one hunk of the PR's diff, startLine to endLine inclusive, numbered as the hunk headers number them."
                                   },
                                   {
                                     "type": "null"
                                   }
-                                ]
+                                ],
+                                "description": "The lines the risk is about, or null when no range of the diff fits. Glass drops a range outside the diff."
                               },
                               "why": {
-                                "type": "string"
+                                "type": "string",
+                                "description": "What is wrong or risky and why it matters in this PR, and whether it is blocking (must change before merging) or should fix (worth changing, not a reason to hold the PR)."
                               },
                               "evidence": {
-                                "type": "string"
+                                "type": "string",
+                                "description": "The code it rests on, quoted or named exactly, never a generic smell."
                               },
                               "check": {
-                                "type": "string"
+                                "type": "string",
+                                "description": "What the reviewer should verify."
                               }
                             },
                             "required": ["title", "kind", "place", "why", "evidence", "check"],
                             "additionalProperties": true
                           },
-                          "description": "The hotspots, most important first."
+                          "description": "The places the reviewer should read most closely, most important first."
                         },
                         "lowAttention": {
                           "type": "array",
@@ -2806,16 +2837,18 @@
                             "type": "object",
                             "properties": {
                               "path": {
-                                "type": "string"
+                                "type": "string",
+                                "description": "Relative to the checkout root."
                               },
                               "reason": {
-                                "type": "string"
+                                "type": "string",
+                                "description": "Why it needs little attention, in a few words."
                               }
                             },
                             "required": ["path", "reason"],
                             "additionalProperties": true
                           },
-                          "description": "The changed files that need little attention."
+                          "description": "The changed files that need little attention, such as generated code, wiring, renames, version bumps, and docs that only describe the change. Leave out every file a hotspot is about."
                         }
                       },
                       "required": ["markdown", "hotspots", "lowAttention"],
@@ -2862,7 +2895,7 @@
                     "text": "Draft comments on greet.ts."
                   }
                 ],
-                "timestamp": 1795977452577
+                "timestamp": 1795979513654
               },
               {
                 "role": "assistant",
@@ -2894,10 +2927,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795977452607,
+                "timestamp": 1795979513678,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 22,
+                "durationMs": 18,
                 "thinkingLevel": "off"
               },
               {
@@ -2911,8 +2944,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 50,
-                "timestamp": 1795977452682
+                "durationMs": 57,
+                "timestamp": 1795979513756
               },
               {
                 "role": "assistant",
@@ -2946,7 +2979,7 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795977452686,
+                "timestamp": 1795979513759,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
                 "durationMs": 3,
@@ -2964,8 +2997,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 2,
-                "timestamp": 1795977452693
+                "durationMs": 1,
+                "timestamp": 1795979513764
               },
               {
                 "role": "assistant",
@@ -2999,10 +3032,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795977452695,
+                "timestamp": 1795979513767,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 4,
+                "durationMs": 3,
                 "thinkingLevel": "off"
               },
               {
@@ -3017,7 +3050,7 @@
                 ],
                 "isError": false,
                 "durationMs": 0,
-                "timestamp": 1795977452700
+                "timestamp": 1795979513771
               },
               {
                 "role": "assistant",
@@ -3052,10 +3085,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795977452703,
+                "timestamp": 1795979513773,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 3,
+                "durationMs": 2,
                 "thinkingLevel": "off"
               },
               {
@@ -3070,7 +3103,7 @@
                 ],
                 "isError": false,
                 "durationMs": 1,
-                "timestamp": 1795977452708
+                "timestamp": 1795979513776
               },
               {
                 "role": "assistant",
@@ -3105,10 +3138,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795977452710,
+                "timestamp": 1795979513778,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 2,
+                "durationMs": 3,
                 "thinkingLevel": "off"
               },
               {
@@ -3124,7 +3157,7 @@
                 "details": {},
                 "isError": true,
                 "durationMs": 0,
-                "timestamp": 1795977452714
+                "timestamp": 1795979513782
               },
               {
                 "role": "assistant",
@@ -3159,7 +3192,7 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795977452715,
+                "timestamp": 1795979513784,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
                 "durationMs": 2,
@@ -3178,7 +3211,7 @@
                 "details": {},
                 "isError": true,
                 "durationMs": 0,
-                "timestamp": 1795977452718
+                "timestamp": 1795979513786
               },
               {
                 "role": "assistant",
@@ -3206,7 +3239,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1795977452721,
+                "timestamp": 1795979513788,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 2,
@@ -3257,7 +3290,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/glass-reviews/2026-11-29T18-37-32-460Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/glass-reviews/2026-11-29T19-11-53-560Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 15,

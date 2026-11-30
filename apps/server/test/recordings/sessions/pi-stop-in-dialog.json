@@ -9,7 +9,11 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/subagent-status.js"
+        "<folder>.pi/subagent-status.js",
+        "--extension",
+        "<folder>.pi/glass-tools.js",
+        "--append-system-prompt",
+        "<folder>.pi/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -90,7 +94,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-50-261Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-11-51-122Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -134,7 +138,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795977470453,
+              "timestamp": 1795979511346,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -253,7 +257,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795977470453,
+              "timestamp": 1795979511346,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -376,7 +380,7 @@
                   "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
                 }
               ],
-              "timestamp": 1795977470452
+              "timestamp": 1795979511344
             }
           }
         },
@@ -391,7 +395,7 @@
                   "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
                 }
               ],
-              "timestamp": 1795977470452
+              "timestamp": 1795979511344
             }
           }
         },
@@ -419,7 +423,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795977470484,
+              "timestamp": 1795979511373,
               "providerThinkingLevel": "medium"
             }
           }
@@ -446,7 +450,7 @@
             "assistantMessageEvent": {
               "type": "toolcall_start",
               "contentIndex": 0,
-              "id": "toolu_01X2hK91TjMU14Hy5EPM82io",
+              "id": "toolu_013ZCW9L5759naUaKJYzVT2q",
               "toolName": "bash"
             }
           }
@@ -579,7 +583,7 @@
               "contentIndex": 0,
               "toolCall": {
                 "type": "toolCall",
-                "id": "toolu_01X2hK91TjMU14Hy5EPM82io",
+                "id": "toolu_013ZCW9L5759naUaKJYzVT2q",
                 "name": "bash",
                 "arguments": {
                   "command": "echo hi",
@@ -597,7 +601,7 @@
               "content": [
                 {
                   "type": "toolCall",
-                  "id": "toolu_01X2hK91TjMU14Hy5EPM82io",
+                  "id": "toolu_013ZCW9L5759naUaKJYzVT2q",
                   "name": "bash",
                   "arguments": {
                     "command": "echo hi",
@@ -626,11 +630,11 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977470484,
+              "timestamp": 1795979511373,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXhrDDuZ9tRJNFXammEq",
+              "responseId": "msg_011ChXkSeugUDAQf5JTzV5Er",
               "rawStopReason": "tool_use",
-              "durationMs": 1282,
+              "durationMs": 1034,
               "thinkingLevel": "medium"
             }
           }
@@ -638,7 +642,7 @@
         {
           "in": {
             "type": "tool_execution_start",
-            "toolCallId": "toolu_01X2hK91TjMU14Hy5EPM82io",
+            "toolCallId": "toolu_013ZCW9L5759naUaKJYzVT2q",
             "toolName": "bash",
             "args": {
               "command": "echo hi",
@@ -649,7 +653,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "a46dcde8-1e03-4d4a-b657-4867abc7a10e",
+            "id": "c8b95bb3-69d2-4f08-aa8c-52061fc1b5f6",
             "method": "confirm",
             "title": "Run it?",
             "message": "bash"
@@ -683,7 +687,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "a46dcde8-1e03-4d4a-b657-4867abc7a10e",
+            "id": "c8b95bb3-69d2-4f08-aa8c-52061fc1b5f6",
             "cancelled": true
           }
         },
@@ -696,7 +700,7 @@
         {
           "in": {
             "type": "tool_execution_end",
-            "toolCallId": "toolu_01X2hK91TjMU14Hy5EPM82io",
+            "toolCallId": "toolu_013ZCW9L5759naUaKJYzVT2q",
             "toolName": "bash",
             "result": {
               "content": [
@@ -715,7 +719,7 @@
             "type": "message_start",
             "message": {
               "role": "toolResult",
-              "toolCallId": "toolu_01X2hK91TjMU14Hy5EPM82io",
+              "toolCallId": "toolu_013ZCW9L5759naUaKJYzVT2q",
               "toolName": "bash",
               "content": [
                 {
@@ -725,7 +729,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1795977471769
+              "timestamp": 1795979512411
             }
           }
         },
@@ -734,7 +738,7 @@
             "type": "message_end",
             "message": {
               "role": "toolResult",
-              "toolCallId": "toolu_01X2hK91TjMU14Hy5EPM82io",
+              "toolCallId": "toolu_013ZCW9L5759naUaKJYzVT2q",
               "toolName": "bash",
               "content": [
                 {
@@ -744,7 +748,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1795977471769
+              "timestamp": 1795979512411
             }
           }
         },
@@ -756,7 +760,7 @@
               "content": [
                 {
                   "type": "toolCall",
-                  "id": "toolu_01X2hK91TjMU14Hy5EPM82io",
+                  "id": "toolu_013ZCW9L5759naUaKJYzVT2q",
                   "name": "bash",
                   "arguments": {
                     "command": "echo hi",
@@ -785,17 +789,17 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977470484,
+              "timestamp": 1795979511373,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXhrDDuZ9tRJNFXammEq",
+              "responseId": "msg_011ChXkSeugUDAQf5JTzV5Er",
               "rawStopReason": "tool_use",
-              "durationMs": 1282,
+              "durationMs": 1034,
               "thinkingLevel": "medium"
             },
             "toolResults": [
               {
                 "role": "toolResult",
-                "toolCallId": "toolu_01X2hK91TjMU14Hy5EPM82io",
+                "toolCallId": "toolu_013ZCW9L5759naUaKJYzVT2q",
                 "toolName": "bash",
                 "content": [
                   {
@@ -805,7 +809,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1795977471769
+                "timestamp": 1795979512411
               }
             ]
           }
@@ -839,7 +843,7 @@
                 }
               },
               "stopReason": "aborted",
-              "timestamp": 1795977471772,
+              "timestamp": 1795979512414,
               "providerThinkingLevel": "medium",
               "errorMessage": "Request aborted",
               "durationMs": 3,
@@ -871,7 +875,7 @@
                 }
               },
               "stopReason": "aborted",
-              "timestamp": 1795977471772,
+              "timestamp": 1795979512414,
               "providerThinkingLevel": "medium",
               "errorMessage": "Request aborted",
               "durationMs": 3,
@@ -903,7 +907,7 @@
                 }
               },
               "stopReason": "aborted",
-              "timestamp": 1795977471772,
+              "timestamp": 1795979512414,
               "providerThinkingLevel": "medium",
               "errorMessage": "Request aborted",
               "durationMs": 3,
@@ -920,7 +924,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1795977470453,
+                "timestamp": 1795979511346,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -1038,14 +1042,14 @@
                     "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
                   }
                 ],
-                "timestamp": 1795977470452
+                "timestamp": 1795979511344
               },
               {
                 "role": "assistant",
                 "content": [
                   {
                     "type": "toolCall",
-                    "id": "toolu_01X2hK91TjMU14Hy5EPM82io",
+                    "id": "toolu_013ZCW9L5759naUaKJYzVT2q",
                     "name": "bash",
                     "arguments": {
                       "command": "echo hi",
@@ -1074,16 +1078,16 @@
                   "reasoning": 0
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795977470484,
+                "timestamp": 1795979511373,
                 "providerThinkingLevel": "medium",
-                "responseId": "msg_011ChXhrDDuZ9tRJNFXammEq",
+                "responseId": "msg_011ChXkSeugUDAQf5JTzV5Er",
                 "rawStopReason": "tool_use",
-                "durationMs": 1282,
+                "durationMs": 1034,
                 "thinkingLevel": "medium"
               },
               {
                 "role": "toolResult",
-                "toolCallId": "toolu_01X2hK91TjMU14Hy5EPM82io",
+                "toolCallId": "toolu_013ZCW9L5759naUaKJYzVT2q",
                 "toolName": "bash",
                 "content": [
                   {
@@ -1093,7 +1097,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1795977471769
+                "timestamp": 1795979512411
               },
               {
                 "role": "assistant",
@@ -1116,7 +1120,7 @@
                   }
                 },
                 "stopReason": "aborted",
-                "timestamp": 1795977471772,
+                "timestamp": 1795979512414,
                 "providerThinkingLevel": "medium",
                 "errorMessage": "Request aborted",
                 "durationMs": 3,
@@ -1217,7 +1221,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-50-261Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-11-51-122Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

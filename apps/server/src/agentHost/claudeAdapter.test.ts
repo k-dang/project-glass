@@ -11,7 +11,7 @@ import { TurnStopped } from "@glass/contracts"
 import { type Cause, Deferred, Effect, Fiber, Predicate, Queue, Redacted, Stream } from "effect"
 import { eventually } from "../../test/eventually"
 import { claudeAdapter, type ClaudeQuery } from "./claudeAdapter"
-import { type GlassToolsAccess, type HostEvent, WorkRole } from "./protocol"
+import { type HostEvent, WorkRole } from "./protocol"
 import { workInstructions } from "./workRole"
 
 const idleQuery = (overrides: Partial<ClaudeQuery> = {}): ClaudeQuery => ({
@@ -27,12 +27,14 @@ const idleQuery = (overrides: Partial<ClaudeQuery> = {}): ClaudeQuery => ({
   ...overrides,
 })
 
+const work = {
+  ...WorkRole.make({}),
+  tools: { url: "http://127.0.0.1:9/mcp", bearer: Redacted.make("bearer") },
+}
+
 const startWork = (
   query: (options: Options | undefined) => ClaudeQuery,
-  {
-    glassTools,
-    report = () => Effect.void,
-  }: { glassTools?: GlassToolsAccess; report?: (event: HostEvent) => Effect.Effect<void> } = {},
+  { report = () => Effect.void }: { report?: (event: HostEvent) => Effect.Effect<void> } = {},
 ) =>
   claudeAdapter("claude-test", {
     query: ({ options }) => query(options),
@@ -40,8 +42,7 @@ const startWork = (
   }).start({
     folder: "checkout",
     thread: "new",
-    role: WorkRole.make({}),
-    glassTools,
+    role: work,
     skills: [],
     report,
   })
@@ -87,9 +88,7 @@ it.live(
         })
       }
 
-      yield* startWork(query, {
-        glassTools: { url: "http://127.0.0.1:9/mcp", bearer: Redacted.make("bearer") },
-      }).pipe(Effect.scoped)
+      yield* startWork(query).pipe(Effect.scoped)
 
       assert.deepStrictEqual(
         started.map((options) => ({
@@ -116,7 +115,7 @@ it.live(
         {
           glass_tools: {
             type: "http",
-            url: "http://127.0.0.1:9/mcp",
+            url: work.tools.url,
             headers: { authorization: "Bearer bearer" },
           },
         },
@@ -213,8 +212,7 @@ const stoppableTurn = Effect.fnUntraced(function* () {
   }).start({
     folder: "checkout",
     thread: "new",
-    role: WorkRole.make({}),
-    glassTools: undefined,
+    role: work,
     skills: [],
     report: (event) =>
       Effect.sync(() => events.push(event)).pipe(

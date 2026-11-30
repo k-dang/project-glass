@@ -9,7 +9,11 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/subagent-status.js"
+        "<folder>.pi/subagent-status.js",
+        "--extension",
+        "<folder>.pi/glass-tools.js",
+        "--append-system-prompt",
+        "<folder>.pi/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -90,7 +94,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-41-659Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-11-50-396Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -134,7 +138,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795977461834,
+              "timestamp": 1795979510616,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -253,7 +257,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795977461834,
+              "timestamp": 1795979510616,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -376,7 +380,7 @@
                   "text": "Say hello"
                 }
               ],
-              "timestamp": 1795977461833
+              "timestamp": 1795979510615
             }
           }
         },
@@ -391,7 +395,7 @@
                   "text": "Say hello"
                 }
               ],
-              "timestamp": 1795977461833
+              "timestamp": 1795979510615
             }
           }
         },
@@ -419,10 +423,10 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1795977461855,
+              "timestamp": 1795979510636,
               "providerThinkingLevel": "medium",
-              "errorMessage": "401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"},\"request_id\":\"req_011ChXhqa7Vq5KwhoWefnudp\"}",
-              "durationMs": 89,
+              "errorMessage": "401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"},\"request_id\":\"req_011ChXkSbVHmAkBfPNRS8rPQ\"}",
+              "durationMs": 86,
               "thinkingLevel": "medium"
             }
           }
@@ -451,10 +455,10 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1795977461855,
+              "timestamp": 1795979510636,
               "providerThinkingLevel": "medium",
-              "errorMessage": "401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"},\"request_id\":\"req_011ChXhqa7Vq5KwhoWefnudp\"}",
-              "durationMs": 89,
+              "errorMessage": "401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"},\"request_id\":\"req_011ChXkSbVHmAkBfPNRS8rPQ\"}",
+              "durationMs": 86,
               "thinkingLevel": "medium"
             }
           }
@@ -483,10 +487,10 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1795977461855,
+              "timestamp": 1795979510636,
               "providerThinkingLevel": "medium",
-              "errorMessage": "401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"},\"request_id\":\"req_011ChXhqa7Vq5KwhoWefnudp\"}",
-              "durationMs": 89,
+              "errorMessage": "401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"},\"request_id\":\"req_011ChXkSbVHmAkBfPNRS8rPQ\"}",
+              "durationMs": 86,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -500,7 +504,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1795977461834,
+                "timestamp": 1795979510616,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -618,7 +622,7 @@
                     "text": "Say hello"
                   }
                 ],
-                "timestamp": 1795977461833
+                "timestamp": 1795979510615
               },
               {
                 "role": "assistant",
@@ -641,10 +645,10 @@
                   }
                 },
                 "stopReason": "error",
-                "timestamp": 1795977461855,
+                "timestamp": 1795979510636,
                 "providerThinkingLevel": "medium",
-                "errorMessage": "401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"},\"request_id\":\"req_011ChXhqa7Vq5KwhoWefnudp\"}",
-                "durationMs": 89,
+                "errorMessage": "401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"},\"request_id\":\"req_011ChXkSbVHmAkBfPNRS8rPQ\"}",
+                "durationMs": 86,
                 "thinkingLevel": "medium"
               }
             ],
@@ -734,7 +738,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-41-659Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-11-50-396Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 3,

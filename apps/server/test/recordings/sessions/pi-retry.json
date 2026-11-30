@@ -9,7 +9,11 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/subagent-status.js"
+        "<folder>.pi/subagent-status.js",
+        "--extension",
+        "<folder>.pi/glass-tools.js",
+        "--append-system-prompt",
+        "<folder>.pi/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -48,7 +52,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-24-485Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-12-05-555Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -92,7 +96,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795977444656,
+              "timestamp": 1795979525785,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -211,7 +215,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795977444656,
+              "timestamp": 1795979525785,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -334,7 +338,7 @@
                   "text": "Say hello"
                 }
               ],
-              "timestamp": 1795977444655
+              "timestamp": 1795979525783
             }
           }
         },
@@ -349,7 +353,7 @@
                   "text": "Say hello"
                 }
               ],
-              "timestamp": 1795977444655
+              "timestamp": 1795979525783
             }
           }
         },
@@ -377,9 +381,9 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1795977444687,
+              "timestamp": 1795979525819,
               "errorMessage": "500: {\"message\":\"overloaded\"}",
-              "durationMs": 21,
+              "durationMs": 7,
               "thinkingLevel": "off"
             }
           }
@@ -408,9 +412,9 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1795977444687,
+              "timestamp": 1795979525819,
               "errorMessage": "500: {\"message\":\"overloaded\"}",
-              "durationMs": 21,
+              "durationMs": 7,
               "thinkingLevel": "off"
             }
           }
@@ -439,9 +443,9 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1795977444687,
+              "timestamp": 1795979525819,
               "errorMessage": "500: {\"message\":\"overloaded\"}",
-              "durationMs": 21,
+              "durationMs": 7,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -455,7 +459,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1795977444656,
+                "timestamp": 1795979525785,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -573,7 +577,7 @@
                     "text": "Say hello"
                   }
                 ],
-                "timestamp": 1795977444655
+                "timestamp": 1795979525783
               },
               {
                 "role": "assistant",
@@ -596,9 +600,9 @@
                   }
                 },
                 "stopReason": "error",
-                "timestamp": 1795977444687,
+                "timestamp": 1795979525819,
                 "errorMessage": "500: {\"message\":\"overloaded\"}",
-                "durationMs": 21,
+                "durationMs": 7,
                 "thinkingLevel": "off"
               }
             ],
@@ -619,10 +623,10 @@
             "type": "entry_appended",
             "entry": {
               "type": "context_edit",
-              "id": "0f1f0c38",
-              "parentId": "2498e8a6",
-              "timestamp": "2026-11-29T18:37:24.711Z",
-              "targetId": "2498e8a6",
+              "id": "48790cda",
+              "parentId": "3b5c8163",
+              "timestamp": "2026-11-29T19:12:05.830Z",
+              "targetId": "3b5c8163",
               "replacement": null
             }
           }
@@ -661,7 +665,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795977444773
+              "timestamp": 1795979525887
             }
           }
         },
@@ -765,10 +769,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1795977444773,
+              "timestamp": 1795979525887,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 7,
+              "durationMs": 4,
               "thinkingLevel": "off"
             }
           }
@@ -809,10 +813,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1795977444773,
+              "timestamp": 1795979525887,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 7,
+              "durationMs": 4,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -848,10 +852,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1795977444773,
+                "timestamp": 1795979525887,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 7,
+                "durationMs": 4,
                 "thinkingLevel": "off"
               }
             ],
@@ -899,7 +903,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-24-485Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-12-05-555Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 3,

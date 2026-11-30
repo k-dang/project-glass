@@ -356,9 +356,12 @@ it.live(
   "runs commands in its checkout, hands in its review, and proposes Suggested drafts as an Agent review's Thread",
   () =>
     Effect.gen(function* () {
-      const f = yield* claudeSession("claude-review")
+      const f = yield* claudeSession("claude-review", {
+        role: ReviewRole.make({ brief: reviewBrief }),
+      })
+
       yield* writeGreeter(f.folder)
-      const session = yield* f.open(threadId, ReviewRole.make({ brief: reviewBrief }))
+      const session = yield* f.open(threadId)
 
       yield* session.send(
         "Run `cat greet.ts` with the Bash tool. Then call the submit_review tool once for each of these answers, one call after the other, even when Glass refuses one: " +

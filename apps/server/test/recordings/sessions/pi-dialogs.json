@@ -9,7 +9,11 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/subagent-status.js"
+        "<folder>.pi/subagent-status.js",
+        "--extension",
+        "<folder>.pi/glass-tools.js",
+        "--append-system-prompt",
+        "<folder>.pi/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -90,7 +94,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-44-078Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-11-42-283Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -134,7 +138,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795977464270,
+              "timestamp": 1795979502524,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -253,7 +257,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795977464270,
+              "timestamp": 1795979502524,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -376,7 +380,7 @@
                   "text": "Use the bash tool to run exactly `echo hi` once. If it is blocked, don't try again; reply with exactly: Blocked."
                 }
               ],
-              "timestamp": 1795977464268
+              "timestamp": 1795979502523
             }
           }
         },
@@ -391,7 +395,7 @@
                   "text": "Use the bash tool to run exactly `echo hi` once. If it is blocked, don't try again; reply with exactly: Blocked."
                 }
               ],
-              "timestamp": 1795977464268
+              "timestamp": 1795979502523
             }
           }
         },
@@ -419,7 +423,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795977464305,
+              "timestamp": 1795979502560,
               "providerThinkingLevel": "medium"
             }
           }
@@ -446,7 +450,7 @@
             "assistantMessageEvent": {
               "type": "toolcall_start",
               "contentIndex": 0,
-              "id": "toolu_01JjRjDuprhy1EdA9x5WzXpy",
+              "id": "toolu_018TQJnKC5cw9idGizd4SKnG",
               "toolName": "bash"
             }
           }
@@ -579,7 +583,7 @@
               "contentIndex": 0,
               "toolCall": {
                 "type": "toolCall",
-                "id": "toolu_01JjRjDuprhy1EdA9x5WzXpy",
+                "id": "toolu_018TQJnKC5cw9idGizd4SKnG",
                 "name": "bash",
                 "arguments": {
                   "command": "echo hi",
@@ -597,7 +601,7 @@
               "content": [
                 {
                   "type": "toolCall",
-                  "id": "toolu_01JjRjDuprhy1EdA9x5WzXpy",
+                  "id": "toolu_018TQJnKC5cw9idGizd4SKnG",
                   "name": "bash",
                   "arguments": {
                     "command": "echo hi",
@@ -626,11 +630,11 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977464305,
+              "timestamp": 1795979502560,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXhqkpRXWhp7HzWRwhxS",
+              "responseId": "msg_011ChXkS1DY8jSGxdaLbsGDn",
               "rawStopReason": "tool_use",
-              "durationMs": 1778,
+              "durationMs": 2541,
               "thinkingLevel": "medium"
             }
           }
@@ -638,7 +642,7 @@
         {
           "in": {
             "type": "tool_execution_start",
-            "toolCallId": "toolu_01JjRjDuprhy1EdA9x5WzXpy",
+            "toolCallId": "toolu_018TQJnKC5cw9idGizd4SKnG",
             "toolName": "bash",
             "args": {
               "command": "echo hi",
@@ -649,7 +653,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "86b4b924-6b2d-4594-9e4a-456c4b5bbc79",
+            "id": "cd05fa8e-9d25-4448-966b-d21c86983218",
             "method": "select",
             "title": "Which greeting?",
             "options": ["Hi", "Hello"]
@@ -658,14 +662,14 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "86b4b924-6b2d-4594-9e4a-456c4b5bbc79",
+            "id": "cd05fa8e-9d25-4448-966b-d21c86983218",
             "value": "Hello"
           }
         },
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "49fff785-1f14-4f20-9e68-a6ab27f2b5ff",
+            "id": "bceece69-c48f-4738-b1d4-d39be65d108b",
             "method": "input",
             "title": "Who to greet?",
             "placeholder": "a name"
@@ -674,14 +678,14 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "49fff785-1f14-4f20-9e68-a6ab27f2b5ff",
+            "id": "bceece69-c48f-4738-b1d4-d39be65d108b",
             "value": "Ada"
           }
         },
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "54c0b082-750e-4deb-8011-d7484cfc7bb3",
+            "id": "09df9c93-c849-4e95-8d42-8002d542f274",
             "method": "confirm",
             "title": "Greet them?",
             "message": "It prints to the terminal."
@@ -690,14 +694,14 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "54c0b082-750e-4deb-8011-d7484cfc7bb3",
+            "id": "09df9c93-c849-4e95-8d42-8002d542f274",
             "confirmed": true
           }
         },
         {
           "in": {
             "type": "tool_execution_end",
-            "toolCallId": "toolu_01JjRjDuprhy1EdA9x5WzXpy",
+            "toolCallId": "toolu_018TQJnKC5cw9idGizd4SKnG",
             "toolName": "bash",
             "result": {
               "content": [
@@ -716,7 +720,7 @@
             "type": "message_start",
             "message": {
               "role": "toolResult",
-              "toolCallId": "toolu_01JjRjDuprhy1EdA9x5WzXpy",
+              "toolCallId": "toolu_018TQJnKC5cw9idGizd4SKnG",
               "toolName": "bash",
               "content": [
                 {
@@ -726,7 +730,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1795977466087
+              "timestamp": 1795979505107
             }
           }
         },
@@ -735,7 +739,7 @@
             "type": "message_end",
             "message": {
               "role": "toolResult",
-              "toolCallId": "toolu_01JjRjDuprhy1EdA9x5WzXpy",
+              "toolCallId": "toolu_018TQJnKC5cw9idGizd4SKnG",
               "toolName": "bash",
               "content": [
                 {
@@ -745,7 +749,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1795977466087
+              "timestamp": 1795979505107
             }
           }
         },
@@ -757,7 +761,7 @@
               "content": [
                 {
                   "type": "toolCall",
-                  "id": "toolu_01JjRjDuprhy1EdA9x5WzXpy",
+                  "id": "toolu_018TQJnKC5cw9idGizd4SKnG",
                   "name": "bash",
                   "arguments": {
                     "command": "echo hi",
@@ -786,17 +790,17 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1795977464305,
+              "timestamp": 1795979502560,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXhqkpRXWhp7HzWRwhxS",
+              "responseId": "msg_011ChXkS1DY8jSGxdaLbsGDn",
               "rawStopReason": "tool_use",
-              "durationMs": 1778,
+              "durationMs": 2541,
               "thinkingLevel": "medium"
             },
             "toolResults": [
               {
                 "role": "toolResult",
-                "toolCallId": "toolu_01JjRjDuprhy1EdA9x5WzXpy",
+                "toolCallId": "toolu_018TQJnKC5cw9idGizd4SKnG",
                 "toolName": "bash",
                 "content": [
                   {
@@ -806,7 +810,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1795977466087
+                "timestamp": 1795979505107
               }
             ]
           }
@@ -840,7 +844,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795977466090,
+              "timestamp": 1795979505111,
               "providerThinkingLevel": "medium"
             }
           }
@@ -892,7 +896,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "The tool came"
+              "delta": "The"
             }
           }
         },
@@ -918,7 +922,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " back with an error-w"
+              "delta": " tool came"
             }
           }
         },
@@ -944,7 +948,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "rapped output re"
+              "delta": " back with an error,"
             }
           }
         },
@@ -970,7 +974,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "ading \"Hello Ada"
+              "delta": " y"
             }
           }
         },
@@ -996,7 +1000,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " true,\" which do"
+              "delta": "et its"
             }
           }
         },
@@ -1022,7 +1026,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "esn't say"
+              "delta": " output re"
             }
           }
         },
@@ -1048,7 +1052,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " anything was"
+              "delta": "ads \"Hello Ada"
             }
           }
         },
@@ -1074,7 +1078,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " blocked, so I'm"
+              "delta": " true,\" which is odd. It"
             }
           }
         },
@@ -1100,7 +1104,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " tre"
+              "delta": "'s plain output"
             }
           }
         },
@@ -1126,7 +1130,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "ating this"
+              "delta": " rather than an instruction,"
             }
           }
         },
@@ -1152,7 +1156,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " as a normal result"
+              "delta": " so I'll just"
             }
           }
         },
@@ -1178,7 +1182,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "."
+              "delta": " note"
             }
           }
         },
@@ -1204,7 +1208,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " The user's r"
+              "delta": " it and"
             }
           }
         },
@@ -1230,7 +1234,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "ule was"
+              "delta": " move on. The user asked me"
             }
           }
         },
@@ -1282,7 +1286,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "\" only if blocked, so"
+              "delta": ".\""
             }
           }
         },
@@ -1308,7 +1312,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " I need"
+              "delta": " if the call was blocked,"
             }
           }
         },
@@ -1334,7 +1338,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " to dec"
+              "delta": " but the result"
             }
           }
         },
@@ -1360,7 +1364,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "ide whether this counts as a"
+              "delta": " do"
             }
           }
         },
@@ -1386,7 +1390,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " block or"
+              "delta": "esn't say that"
             }
           }
         },
@@ -1412,7 +1416,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " just"
+              "delta": ", so"
             }
           }
         },
@@ -1438,7 +1442,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " an"
+              "delta": " I'm we"
             }
           }
         },
@@ -1464,7 +1468,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " odd success"
+              "delta": "ighing whether that"
             }
           }
         },
@@ -1490,7 +1494,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " message"
+              "delta": " condition applies here"
             }
           }
         },
@@ -1568,7 +1572,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "The output"
+              "delta": "Bl"
             }
           }
         },
@@ -1594,7 +1598,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " was"
+              "delta": "ocked? The tool returned"
             }
           }
         },
@@ -1620,7 +1624,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " flagged as an error but"
+              "delta": " an error, but the output, \""
             }
           }
         },
@@ -1646,7 +1650,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " still reads as"
+              "delta": "Hello Ada true,\""
             }
           }
         },
@@ -1672,7 +1676,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " a normal result"
+              "delta": " doesn't read"
             }
           }
         },
@@ -1698,7 +1702,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": ", with n"
+              "delta": " like a block message, so I'"
             }
           }
         },
@@ -1724,7 +1728,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "othing sa"
+              "delta": "m weighing whether the user"
             }
           }
         },
@@ -1750,7 +1754,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "ying it was blocked. I"
+              "delta": "'s cond"
             }
           }
         },
@@ -1776,7 +1780,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "'ll report it as"
+              "delta": "ition act"
             }
           }
         },
@@ -1802,7 +1806,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " it"
+              "delta": "ually appl"
             }
           }
         },
@@ -1828,7 +1832,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " st"
+              "delta": "ies. I'"
             }
           }
         },
@@ -1854,7 +1858,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "ands and sk"
+              "delta": "ll report"
             }
           }
         },
@@ -1880,7 +1884,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "ip any"
+              "delta": " what happened without in"
             }
           }
         },
@@ -1906,7 +1910,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " retry"
+              "delta": "venting a block"
             }
           }
         },
@@ -1932,7 +1936,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "."
+              "delta": " and without retrying."
             }
           }
         },
@@ -1984,7 +1988,7 @@
             "assistantMessageEvent": {
               "type": "thinking_end",
               "contentIndex": 0,
-              "content": "The tool came back with an error-wrapped output reading \"Hello Ada true,\" which doesn't say anything was blocked, so I'm treating this as a normal result. The user's rule was to reply \"Blocked\" only if blocked, so I need to decide whether this counts as a block or just an odd success message.\n\nThe output was flagged as an error but still reads as a normal result, with nothing saying it was blocked. I'll report it as it stands and skip any retry.\n\n"
+              "content": "The tool came back with an error, yet its output reads \"Hello Ada true,\" which is odd. It's plain output rather than an instruction, so I'll just note it and move on. The user asked me to reply \"Blocked.\" if the call was blocked, but the result doesn't say that, so I'm weighing whether that condition applies here.\n\nBlocked? The tool returned an error, but the output, \"Hello Ada true,\" doesn't read like a block message, so I'm weighing whether the user's condition actually applies. I'll report what happened without inventing a block and without retrying.\n\n"
             }
           }
         },
@@ -2061,7 +2065,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": " ran once,"
+              "delta": " ran once."
             }
           }
         },
@@ -2087,7 +2091,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": " but the tool returned an error"
+              "delta": " The tool retur"
             }
           }
         },
@@ -2113,7 +2117,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": " w"
+              "delta": "ned an error with the output"
             }
           }
         },
@@ -2139,7 +2143,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": "rapper around"
+              "delta": " `Hello Ada true"
             }
           }
         },
@@ -2165,7 +2169,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": " the output `"
+              "delta": "`."
             }
           }
         },
@@ -2191,7 +2195,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": "Hello Ada true`"
+              "delta": " That"
             }
           }
         },
@@ -2217,7 +2221,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": ", which do"
+              "delta": " doesn't read"
             }
           }
         },
@@ -2243,7 +2247,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": "esn't match `echo h"
+              "delta": " as a block"
             }
           }
         },
@@ -2269,7 +2273,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": "i`. I didn't ret"
+              "delta": ", so I didn't retry"
             }
           }
         },
@@ -2295,7 +2299,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": "ry."
+              "delta": "."
             }
           }
         },
@@ -2321,7 +2325,7 @@
             "assistantMessageEvent": {
               "type": "text_end",
               "contentIndex": 1,
-              "content": "The command ran once, but the tool returned an error wrapper around the output `Hello Ada true`, which doesn't match `echo hi`. I didn't retry."
+              "content": "The command ran once. The tool returned an error with the output `Hello Ada true`. That doesn't read as a block, so I didn't retry."
             }
           }
         },
@@ -2333,12 +2337,12 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "The tool came back with an error-wrapped output reading \"Hello Ada true,\" which doesn't say anything was blocked, so I'm treating this as a normal result. The user's rule was to reply \"Blocked\" only if blocked, so I need to decide whether this counts as a block or just an odd success message.\n\nThe output was flagged as an error but still reads as a normal result, with nothing saying it was blocked. I'll report it as it stands and skip any retry.\n\n",
-                  "thinkingSignature": "CAQS0QgKEAgUGAI4AUIIdGhpbmtpbmcSDGQBFNwcwYOW2wB54BoMAVAN2FuWGm6yGI3qIjATDtKaSr/Kq0mlNrbT6aE/PKjfCDbVTbYRperkuGzJq8JciSWYmMyogLfNGE3H4egq7gfFV66/g8eAf3YqgOs4wCTviVLFCHylxxGt5AQbuhabEs1Su+2MSOClwcGBjtQhbJpbPLa33Y5nu+ohFqhrhHj8YsSHXVHyOpmeLkvTDIbcFFJQsOUhyW9V+Y9TVYPunkKlxxucp7Dwjp6g3BYWL3kGuaJIgU/cjxg/G2gbRWvyZwaYHl21szBHLrS3AZUg87mI5QVkAMdeDkbB7F/S30pa5AaCTL0qA/wOFjNSy+3aVX6kp9BWEYFtunxAVCLxUVrp1rHPxFyTNqQW2M2JSkMc3dYMl1tqBAzgNtbPWBCEhIq+fDNn8riL8CV19Z94fUYkbLJ0gIYgECM/bRFj+nQj65ei+DR/d0EajApjacLA39yn2a8Hv4AWJ3Urf9omRwbcNc8y5ywr7hEGI8l0AsWOo5SlLrOoAd6XEWhsYf0z8pR3upnfLXC/X65DwS/mYTmQHDTuQprd6q77HvtA5Fb54QnJka4cWDeeVVyt9cormGIIGfYfHNl8YSZfqUey3KQ96GYHE/8U1tgoHf7bhzjPQOkpcB8PAOL4PUyv19Wx4ql6MoBm/ceHYqbvjpuMgbgX8ShBKSoBq/CCQ2FdJL/z4c5NaoJ7VchqJtmytai+lznsdAn18XlKgaO30vX3DRTKEE4wly6adlk4EJWX2yfWBPHbJvaoLSjQ3yN3FQvFlIbOd3ElsZy6BfVRqsITjHbQLo/BjReqZCdCesg6z++rXPmRft6ioANTvB1MmsS65u3TM2ZfDU3hXwnFJ4rT7mkrYStLTJFGUEZOBBMHFbtyMzCmxIAGcb2ReccKeWfoL4Z83gqzU+x9sQSkXBXui1mw1XRG4ZABiBtOJmhlOlkNjW7JVJHYJIdyp4EbbPLK3T2T4TgkhVRCz4GVySY7BI0kBYHuKvRsmGTWf0YupRV2OMxMh0ZbuaHvfiqmzTCqT07tTKe8tf4MIalqTUgS6Tu6kiRmGvbrfpmjmgEeryX6bRSrbdB/gzhIEupcZdyxiZ61M2gYliCRkUrX+XLRcYF5i/IiJwlg7qjiEm4INbmHTiLAg5X5G5vEnH1xCLKWGIZx+6m4W2BQ8DwlpRvr3f/0A0DkdtOLGfXAUWFULYSJeWM6Vvv6MXWbE6vPmJ5CHBnEfPw0XR2fZxc49ZNUbHjqGCcJxd854Cu+8+dhJ6cPlWH0blwrUOtEJq/AMT+MCAUOanP76IUVT8Sd769ixPiSsZ9NmcGUPUMh1VjSyVeNEF5P+5D00GJ4x+dUkov+/wFWRmXloOvHCWoVeQQtoDWqWnIMTYF/9GtDQNeG62aMcR0MhRJPCfhtTsvHICQ69eoSztLpGMXp8o9c8XxRGAE="
+                  "thinking": "The tool came back with an error, yet its output reads \"Hello Ada true,\" which is odd. It's plain output rather than an instruction, so I'll just note it and move on. The user asked me to reply \"Blocked.\" if the call was blocked, but the result doesn't say that, so I'm weighing whether that condition applies here.\n\nBlocked? The tool returned an error, but the output, \"Hello Ada true,\" doesn't read like a block message, so I'm weighing whether the user's condition actually applies. I'll report what happened without inventing a block and without retrying.\n\n",
+                  "thinkingSignature": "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"
                 },
                 {
                   "type": "text",
-                  "text": "The command ran once, but the tool returned an error wrapper around the output `Hello Ada true`, which doesn't match `echo hi`. I didn't retry."
+                  "text": "The command ran once. The tool returned an error with the output `Hello Ada true`. That doesn't read as a block, so I didn't retry."
                 }
               ],
               "api": "<pi-provider>-messages",
@@ -2362,11 +2366,11 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795977466090,
+              "timestamp": 1795979505111,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXhqtKN1G7gRsKwFcJSC",
+              "responseId": "msg_011ChXkSC2AmxjWPtptP52jN",
               "rawStopReason": "end_turn",
-              "durationMs": 3829,
+              "durationMs": 3721,
               "thinkingLevel": "medium"
             }
           }
@@ -2379,12 +2383,12 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "The tool came back with an error-wrapped output reading \"Hello Ada true,\" which doesn't say anything was blocked, so I'm treating this as a normal result. The user's rule was to reply \"Blocked\" only if blocked, so I need to decide whether this counts as a block or just an odd success message.\n\nThe output was flagged as an error but still reads as a normal result, with nothing saying it was blocked. I'll report it as it stands and skip any retry.\n\n",
-                  "thinkingSignature": "CAQS0QgKEAgUGAI4AUIIdGhpbmtpbmcSDGQBFNwcwYOW2wB54BoMAVAN2FuWGm6yGI3qIjATDtKaSr/Kq0mlNrbT6aE/PKjfCDbVTbYRperkuGzJq8JciSWYmMyogLfNGE3H4egq7gfFV66/g8eAf3YqgOs4wCTviVLFCHylxxGt5AQbuhabEs1Su+2MSOClwcGBjtQhbJpbPLa33Y5nu+ohFqhrhHj8YsSHXVHyOpmeLkvTDIbcFFJQsOUhyW9V+Y9TVYPunkKlxxucp7Dwjp6g3BYWL3kGuaJIgU/cjxg/G2gbRWvyZwaYHl21szBHLrS3AZUg87mI5QVkAMdeDkbB7F/S30pa5AaCTL0qA/wOFjNSy+3aVX6kp9BWEYFtunxAVCLxUVrp1rHPxFyTNqQW2M2JSkMc3dYMl1tqBAzgNtbPWBCEhIq+fDNn8riL8CV19Z94fUYkbLJ0gIYgECM/bRFj+nQj65ei+DR/d0EajApjacLA39yn2a8Hv4AWJ3Urf9omRwbcNc8y5ywr7hEGI8l0AsWOo5SlLrOoAd6XEWhsYf0z8pR3upnfLXC/X65DwS/mYTmQHDTuQprd6q77HvtA5Fb54QnJka4cWDeeVVyt9cormGIIGfYfHNl8YSZfqUey3KQ96GYHE/8U1tgoHf7bhzjPQOkpcB8PAOL4PUyv19Wx4ql6MoBm/ceHYqbvjpuMgbgX8ShBKSoBq/CCQ2FdJL/z4c5NaoJ7VchqJtmytai+lznsdAn18XlKgaO30vX3DRTKEE4wly6adlk4EJWX2yfWBPHbJvaoLSjQ3yN3FQvFlIbOd3ElsZy6BfVRqsITjHbQLo/BjReqZCdCesg6z++rXPmRft6ioANTvB1MmsS65u3TM2ZfDU3hXwnFJ4rT7mkrYStLTJFGUEZOBBMHFbtyMzCmxIAGcb2ReccKeWfoL4Z83gqzU+x9sQSkXBXui1mw1XRG4ZABiBtOJmhlOlkNjW7JVJHYJIdyp4EbbPLK3T2T4TgkhVRCz4GVySY7BI0kBYHuKvRsmGTWf0YupRV2OMxMh0ZbuaHvfiqmzTCqT07tTKe8tf4MIalqTUgS6Tu6kiRmGvbrfpmjmgEeryX6bRSrbdB/gzhIEupcZdyxiZ61M2gYliCRkUrX+XLRcYF5i/IiJwlg7qjiEm4INbmHTiLAg5X5G5vEnH1xCLKWGIZx+6m4W2BQ8DwlpRvr3f/0A0DkdtOLGfXAUWFULYSJeWM6Vvv6MXWbE6vPmJ5CHBnEfPw0XR2fZxc49ZNUbHjqGCcJxd854Cu+8+dhJ6cPlWH0blwrUOtEJq/AMT+MCAUOanP76IUVT8Sd769ixPiSsZ9NmcGUPUMh1VjSyVeNEF5P+5D00GJ4x+dUkov+/wFWRmXloOvHCWoVeQQtoDWqWnIMTYF/9GtDQNeG62aMcR0MhRJPCfhtTsvHICQ69eoSztLpGMXp8o9c8XxRGAE="
+                  "thinking": "The tool came back with an error, yet its output reads \"Hello Ada true,\" which is odd. It's plain output rather than an instruction, so I'll just note it and move on. The user asked me to reply \"Blocked.\" if the call was blocked, but the result doesn't say that, so I'm weighing whether that condition applies here.\n\nBlocked? The tool returned an error, but the output, \"Hello Ada true,\" doesn't read like a block message, so I'm weighing whether the user's condition actually applies. I'll report what happened without inventing a block and without retrying.\n\n",
+                  "thinkingSignature": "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"
                 },
                 {
                   "type": "text",
-                  "text": "The command ran once, but the tool returned an error wrapper around the output `Hello Ada true`, which doesn't match `echo hi`. I didn't retry."
+                  "text": "The command ran once. The tool returned an error with the output `Hello Ada true`. That doesn't read as a block, so I didn't retry."
                 }
               ],
               "api": "<pi-provider>-messages",
@@ -2408,11 +2412,11 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795977466090,
+              "timestamp": 1795979505111,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXhqtKN1G7gRsKwFcJSC",
+              "responseId": "msg_011ChXkSC2AmxjWPtptP52jN",
               "rawStopReason": "end_turn",
-              "durationMs": 3829,
+              "durationMs": 3721,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -2426,7 +2430,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1795977464270,
+                "timestamp": 1795979502524,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -2544,14 +2548,14 @@
                     "text": "Use the bash tool to run exactly `echo hi` once. If it is blocked, don't try again; reply with exactly: Blocked."
                   }
                 ],
-                "timestamp": 1795977464268
+                "timestamp": 1795979502523
               },
               {
                 "role": "assistant",
                 "content": [
                   {
                     "type": "toolCall",
-                    "id": "toolu_01JjRjDuprhy1EdA9x5WzXpy",
+                    "id": "toolu_018TQJnKC5cw9idGizd4SKnG",
                     "name": "bash",
                     "arguments": {
                       "command": "echo hi",
@@ -2580,16 +2584,16 @@
                   "reasoning": 0
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795977464305,
+                "timestamp": 1795979502560,
                 "providerThinkingLevel": "medium",
-                "responseId": "msg_011ChXhqkpRXWhp7HzWRwhxS",
+                "responseId": "msg_011ChXkS1DY8jSGxdaLbsGDn",
                 "rawStopReason": "tool_use",
-                "durationMs": 1778,
+                "durationMs": 2541,
                 "thinkingLevel": "medium"
               },
               {
                 "role": "toolResult",
-                "toolCallId": "toolu_01JjRjDuprhy1EdA9x5WzXpy",
+                "toolCallId": "toolu_018TQJnKC5cw9idGizd4SKnG",
                 "toolName": "bash",
                 "content": [
                   {
@@ -2599,19 +2603,19 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1795977466087
+                "timestamp": 1795979505107
               },
               {
                 "role": "assistant",
                 "content": [
                   {
                     "type": "thinking",
-                    "thinking": "The tool came back with an error-wrapped output reading \"Hello Ada true,\" which doesn't say anything was blocked, so I'm treating this as a normal result. The user's rule was to reply \"Blocked\" only if blocked, so I need to decide whether this counts as a block or just an odd success message.\n\nThe output was flagged as an error but still reads as a normal result, with nothing saying it was blocked. I'll report it as it stands and skip any retry.\n\n",
-                    "thinkingSignature": "CAQS0QgKEAgUGAI4AUIIdGhpbmtpbmcSDGQBFNwcwYOW2wB54BoMAVAN2FuWGm6yGI3qIjATDtKaSr/Kq0mlNrbT6aE/PKjfCDbVTbYRperkuGzJq8JciSWYmMyogLfNGE3H4egq7gfFV66/g8eAf3YqgOs4wCTviVLFCHylxxGt5AQbuhabEs1Su+2MSOClwcGBjtQhbJpbPLa33Y5nu+ohFqhrhHj8YsSHXVHyOpmeLkvTDIbcFFJQsOUhyW9V+Y9TVYPunkKlxxucp7Dwjp6g3BYWL3kGuaJIgU/cjxg/G2gbRWvyZwaYHl21szBHLrS3AZUg87mI5QVkAMdeDkbB7F/S30pa5AaCTL0qA/wOFjNSy+3aVX6kp9BWEYFtunxAVCLxUVrp1rHPxFyTNqQW2M2JSkMc3dYMl1tqBAzgNtbPWBCEhIq+fDNn8riL8CV19Z94fUYkbLJ0gIYgECM/bRFj+nQj65ei+DR/d0EajApjacLA39yn2a8Hv4AWJ3Urf9omRwbcNc8y5ywr7hEGI8l0AsWOo5SlLrOoAd6XEWhsYf0z8pR3upnfLXC/X65DwS/mYTmQHDTuQprd6q77HvtA5Fb54QnJka4cWDeeVVyt9cormGIIGfYfHNl8YSZfqUey3KQ96GYHE/8U1tgoHf7bhzjPQOkpcB8PAOL4PUyv19Wx4ql6MoBm/ceHYqbvjpuMgbgX8ShBKSoBq/CCQ2FdJL/z4c5NaoJ7VchqJtmytai+lznsdAn18XlKgaO30vX3DRTKEE4wly6adlk4EJWX2yfWBPHbJvaoLSjQ3yN3FQvFlIbOd3ElsZy6BfVRqsITjHbQLo/BjReqZCdCesg6z++rXPmRft6ioANTvB1MmsS65u3TM2ZfDU3hXwnFJ4rT7mkrYStLTJFGUEZOBBMHFbtyMzCmxIAGcb2ReccKeWfoL4Z83gqzU+x9sQSkXBXui1mw1XRG4ZABiBtOJmhlOlkNjW7JVJHYJIdyp4EbbPLK3T2T4TgkhVRCz4GVySY7BI0kBYHuKvRsmGTWf0YupRV2OMxMh0ZbuaHvfiqmzTCqT07tTKe8tf4MIalqTUgS6Tu6kiRmGvbrfpmjmgEeryX6bRSrbdB/gzhIEupcZdyxiZ61M2gYliCRkUrX+XLRcYF5i/IiJwlg7qjiEm4INbmHTiLAg5X5G5vEnH1xCLKWGIZx+6m4W2BQ8DwlpRvr3f/0A0DkdtOLGfXAUWFULYSJeWM6Vvv6MXWbE6vPmJ5CHBnEfPw0XR2fZxc49ZNUbHjqGCcJxd854Cu+8+dhJ6cPlWH0blwrUOtEJq/AMT+MCAUOanP76IUVT8Sd769ixPiSsZ9NmcGUPUMh1VjSyVeNEF5P+5D00GJ4x+dUkov+/wFWRmXloOvHCWoVeQQtoDWqWnIMTYF/9GtDQNeG62aMcR0MhRJPCfhtTsvHICQ69eoSztLpGMXp8o9c8XxRGAE="
+                    "thinking": "The tool came back with an error, yet its output reads \"Hello Ada true,\" which is odd. It's plain output rather than an instruction, so I'll just note it and move on. The user asked me to reply \"Blocked.\" if the call was blocked, but the result doesn't say that, so I'm weighing whether that condition applies here.\n\nBlocked? The tool returned an error, but the output, \"Hello Ada true,\" doesn't read like a block message, so I'm weighing whether the user's condition actually applies. I'll report what happened without inventing a block and without retrying.\n\n",
+                    "thinkingSignature": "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"
                   },
                   {
                     "type": "text",
-                    "text": "The command ran once, but the tool returned an error wrapper around the output `Hello Ada true`, which doesn't match `echo hi`. I didn't retry."
+                    "text": "The command ran once. The tool returned an error with the output `Hello Ada true`. That doesn't read as a block, so I didn't retry."
                   }
                 ],
                 "api": "<pi-provider>-messages",
@@ -2635,11 +2639,11 @@
                   "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1795977466090,
+                "timestamp": 1795979505111,
                 "providerThinkingLevel": "medium",
-                "responseId": "msg_011ChXhqtKN1G7gRsKwFcJSC",
+                "responseId": "msg_011ChXkSC2AmxjWPtptP52jN",
                 "rawStopReason": "end_turn",
-                "durationMs": 3829,
+                "durationMs": 3721,
                 "thinkingLevel": "medium"
               }
             ],
@@ -2729,7 +2733,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T18-37-44-078Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-11-42-283Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,
