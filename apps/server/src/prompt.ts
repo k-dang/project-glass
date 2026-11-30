@@ -254,9 +254,15 @@ const mandateBlock = ({ name, mandate }: LeadMandate) =>
 export const prompt = (
   message: string,
   toDos: ReadonlyArray<ToDo>,
-  context: TurnContext | null = null,
-  feedback: ReadonlyArray<FeedbackNote> = [],
-  mandate: LeadMandate | null = null,
+  {
+    context = null,
+    feedback = [],
+    mandate = null,
+  }: {
+    readonly context?: TurnContext | null
+    readonly feedback?: ReadonlyArray<FeedbackNote>
+    readonly mandate?: LeadMandate | null
+  } = {},
 ) => {
   const marked = replaceMentions(message, (mentioned) =>
     mentioned.kind === "toDo"

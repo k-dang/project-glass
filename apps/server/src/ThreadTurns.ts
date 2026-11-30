@@ -146,8 +146,8 @@ export class ThreadTurns extends Context.Service<
 
       const delivered = Effect.fnUntraced(function* <Context extends TurnContext>(
         sent: SentMessage & { readonly context: Context | null },
-        feedback: ReadonlyArray<FeedbackNote> = [],
-        mandate: LeadMandate | null = null,
+        feedback: ReadonlyArray<FeedbackNote>,
+        mandate: LeadMandate | null,
       ) {
         if (Predicate.isTagged(sent.context, "AgentReview"))
           return { ...withContextOf(sent), mentionedImages: [], prompt: sent.message }
@@ -191,9 +191,7 @@ export class ThreadTurns extends Context.Service<
           prompt: prompt(
             sent.message,
             mentioned.map(({ toDo }) => toDo),
-            sent.context,
-            feedback,
-            mandate,
+            { context: sent.context, feedback, mandate },
           ),
         }
       })
@@ -339,7 +337,7 @@ export class ThreadTurns extends Context.Service<
 
           if (Option.isNone(running)) return false
 
-          const message = yield* delivered(sent)
+          const message = yield* delivered(sent, [], null)
 
           return yield* boundHostCall(running.value.Steer({ threadId, ...message })).pipe(
             Effect.as(true),

@@ -1,6 +1,5 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
-  type InboxThread,
   type Lead,
   LeadMark,
   type RequestPart,
@@ -9,25 +8,21 @@ import {
 } from "@glass/contracts"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Exit, Match, Option, Predicate } from "effect"
+import { Exit, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import {
   Anchor,
   Archive,
   Bird,
-  CircleCheck,
-  CircleDashed,
-  CircleHelp,
   Compass,
   Flame,
   Gem,
-  GitPullRequest,
   Leaf,
   type LucideIcon,
   Mountain,
   Rocket,
 } from "lucide-react"
-import { type ReactNode, useMemo, useState } from "react"
+import { type ReactNode, useContext, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
@@ -36,16 +31,18 @@ import { threadsInInboxAtom } from "./inboxArea"
 import { settledProblem } from "./problems"
 import { RequestCard } from "./RequestCard"
 import { SidePanel } from "./SidePanel"
-import { checksLabels, mergedLabel, StatusIcon, warningTone } from "./status"
+import {
+  type Standing,
+  StandingIcon,
+  standingLooks,
+  standingsAtom,
+  noPullRequests,
+  waitingRequests,
+} from "./standing"
+import { checksLabels, StatusIcon } from "./status"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { useThreadPullRequest } from "./ThreadPullRequest"
-import {
-  changeLeadAtom,
-  retireLeadAtom,
-  threadPullRequestsAtom,
-  threadsAtom,
-  workingThreadsAtom,
-} from "./threadsArea"
+import { changeLeadAtom, removeThread, threadPullRequestsAtom, threadsAtom } from "./threadsArea"
 
 interface Look {
   readonly label: string
@@ -82,66 +79,6 @@ export function Mark(props: { mark: LeadMark; className?: string | undefined }) 
     >
       <Icon className="size-3" />
     </span>
-  )
-}
-
-type Standing = "waiting" | "working" | "merged" | "pullRequest" | "finished"
-
-export const standingLooks: Record<Standing, Look> = {
-  waiting: { label: "Waiting on you", icon: CircleHelp, tone: warningTone },
-  working: { label: "Working", icon: CircleDashed, tone: "text-sky-600 dark:text-sky-400" },
-  merged: { ...mergedLabel, label: "Merged" },
-  pullRequest: { label: "PR open", icon: GitPullRequest, tone: "text-added" },
-  finished: { label: "Finished", icon: CircleCheck, tone: "text-muted-foreground" },
-}
-
-const noIds: ReadonlySet<string> = new Set()
-
-const noPullRequests: ReadonlyMap<string, ThreadPullRequest> = new Map()
-
-export const waitingRequests = (waiting: InboxThread | undefined): ReadonlyArray<RequestPart> =>
-  waiting?.reasons.flatMap((reason) =>
-    Predicate.isTagged(reason, "WaitingRequests") ? reason.requests : [],
-  ) ?? []
-
-export const standingsAtom = Atom.make((get) => {
-  const waiting = get(threadsInInboxAtom)
-  const working = Option.getOrElse(AsyncResult.value(get(workingThreadsAtom)), () => noIds)
-
-  const pullRequests = Option.getOrElse(
-    AsyncResult.value(get(threadPullRequestsAtom)),
-    () => noPullRequests,
-  )
-
-  return (threadId: string): Standing => {
-    if (waitingRequests(waiting.get(threadId)).length > 0) return "waiting"
-
-    if (working.has(threadId)) return "working"
-
-    const state = pullRequests.get(threadId)?.state
-
-    return Match.value(state).pipe(
-      Match.when(Predicate.isTagged("Merged"), () => "merged" as const),
-      Match.when(Predicate.isTagged("Open"), () => "pullRequest" as const),
-      Match.orElse(() => "finished" as const),
-    )
-  }
-})
-
-export function StandingIcon(props: { standing: Standing; className?: string }) {
-  const { icon: Icon, tone } = standingLooks[props.standing]
-
-  return (
-    <Icon
-      aria-hidden
-      className={cn(
-        "size-3.5 shrink-0",
-        tone,
-        props.standing === "working" &&
-          "animate-spin [animation-duration:2.5s] motion-reduce:animate-none",
-        props.className,
-      )}
-    />
   )
 }
 
@@ -366,13 +303,13 @@ function Mandate(props: { thread: LeadThread }) {
 function Retire(props: { thread: Thread }) {
   const { thread } = props
   const navigate = useNavigate()
-  const retire = useAtomSet(retireLeadAtom(thread.id), { mode: "promiseExit" })
+  const registry = useContext(RegistryContext)
   const [confirming, setConfirming] = useState(false)
 
-  const retireNow = async () => {
+  const retireNow = () => {
     setConfirming(false)
-
-    if (Exit.isSuccess(await retire())) void navigate({ to: "/threads" })
+    void navigate({ to: "/threads" })
+    void removeThread(registry, thread)
   }
 
   return (
@@ -388,9 +325,9 @@ function Retire(props: { thread: Thread }) {
       <ConfirmationDialog
         open={confirming}
         title={`Retire ${thread.name}?`}
-        description="It leaves the Threads list and stops hearing about its Threads and PRs. Glass keeps its transcript, and the Threads it started stay as they are."
+        description="Glass removes its transcript and its copy of the repository, with any work there that isn't pushed. The Threads it started stay as they are."
         confirmLabel="Retire Lead"
-        onConfirm={() => void retireNow()}
+        onConfirm={retireNow}
         onCancel={() => setConfirming(false)}
       />
     </>
@@ -408,7 +345,7 @@ export function LeadOverview(props: { lead: LeadThread; onClose: () => void }) {
     () => noPullRequests,
   )
 
-  const started = listed.filter(({ startedByLead }) => startedByLead === lead.id)
+  const started = listed.filter(({ startedBy }) => startedBy === lead.id)
 
   const asking = started.flatMap((thread) => {
     const requests = waitingRequests(waiting.get(thread.id))

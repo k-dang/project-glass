@@ -173,9 +173,7 @@ export class Thread extends Schema.Class<Thread>("Thread")({
   sandbox: Schema.NullOr(SandboxStatus),
   forReview: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
   lead: Schema.NullOr(Lead).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
-  startedByLead: Schema.NullOr(Schema.String).pipe(
-    Schema.withConstructorDefault(Effect.succeed(null)),
-  ),
+  startedBy: Schema.NullOr(Schema.String).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
 }) {}
 
 export const ImageMediaType = Schema.Literals([

@@ -176,7 +176,6 @@ export const testLayer = (handlers: Partial<Handlers>) =>
         CreateThread: unused,
         CreateLead: unused,
         ChangeLead: unused,
-        RetireLead: unused,
         SendMessage: unused,
         GetThreadChanges: unused,
         ListFeedbackNotes: () => Effect.succeed([]),

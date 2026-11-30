@@ -28,7 +28,7 @@ const StoredThread = Schema.Struct({
   forReview: Schema.BooleanFromBit,
   leadMark: Schema.NullOr(LeadMark),
   leadMandate: Schema.NullOr(Schema.String),
-  startedByLead: Schema.NullOr(Schema.String),
+  startedBy: Schema.NullOr(Schema.String),
 })
 
 export const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredThread))

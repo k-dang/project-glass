@@ -60,10 +60,8 @@ import {
   settledThreadsAtom,
   settledOpenAtom,
   unseenTurnsAtom,
-  workingThreadsAtom,
 } from "./threadsArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
-import { threadsInInboxAtom } from "./inboxArea"
 import { ThreadPullRequestBadge, useThreadPullRequest } from "./ThreadPullRequest"
 import { useMinuteClock } from "./Inbox"
 import { ago } from "./PullRequestRow"
@@ -78,7 +76,8 @@ import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
 import { ShellPanelSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
-import { isLead, type LeadThread, Mark, StandingIcon, standingLooks, standingsAtom } from "./Leads"
+import { isLead, type LeadThread, Mark } from "./Leads"
+import { StandingIcon, standingLooks, standingsAtom } from "./standing"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
 import { shortcutLabel } from "./shortcutLabel"
 
@@ -287,7 +286,7 @@ function ThreadNav(props: {
   const leads = going.filter(isLead)
   const leadIds = new Set(leads.map(({ id }) => id))
 
-  const ofLead = ({ startedByLead }: Thread) => startedByLead !== null && leadIds.has(startedByLead)
+  const ofLead = ({ startedBy }: Thread) => startedBy !== null && leadIds.has(startedBy)
 
   const ordinary = going.filter((thread) => thread.lead === null && !ofLead(thread))
 
@@ -305,7 +304,7 @@ function ThreadNav(props: {
                 <LeadRow
                   key={lead.id}
                   lead={lead}
-                  started={going.filter(({ startedByLead }) => startedByLead === lead.id)}
+                  started={going.filter(({ startedBy }) => startedBy === lead.id)}
                   now={now}
                 />
               ))}
@@ -645,22 +644,15 @@ function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
   const pullRequestId = useId()
   const pullRequest = useThreadPullRequest(thread.id)
 
-  const waiting =
-    useAtomValue(threadsInInboxAtom)
-      .get(thread.id)
-      ?.reasons.some(Predicate.isTagged("WaitingRequests")) ?? false
-
-  const working = Option.getOrElse(
-    AsyncResult.value(useAtomValue(workingThreadsAtom)),
-    () => noThreads,
-  ).has(thread.id)
+  const standing = useAtomValue(standingsAtom)(thread.id)
+  const waiting = standing === "waiting"
 
   const unseen = Option.getOrElse(
     AsyncResult.value(useAtomValue(unseenTurnsAtom)),
     () => noUnseenTurns,
   ).get(thread.id)
 
-  const showsWorking = !waiting && unseen === undefined && working
+  const showsWorking = unseen === undefined && standing === "working"
 
   const marker = waiting
     ? waitingMarker

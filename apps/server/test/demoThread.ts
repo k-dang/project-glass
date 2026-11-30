@@ -319,7 +319,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     yield* client.WatchThreads().pipe(
       Stream.filter(
         (threads) =>
-          threads.filter(({ startedByLead }) => startedByLead === lead.id).length === asked.length,
+          threads.filter((started) => started.startedBy === lead.id).length === asked.length,
       ),
       Stream.runHead,
     )

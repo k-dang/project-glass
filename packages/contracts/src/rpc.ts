@@ -602,10 +602,6 @@ export class GlassRpcs extends RpcGroup.make(
     success: Thread,
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
-  Rpc.make("RetireLead", {
-    payload: { threadId: Schema.String },
-    error: Schema.Union([ThreadNotFound, ThreadError]),
-  }),
   Rpc.make("AnswerRequest", {
     payload: { threadId: Schema.String, requestId: Schema.String, answer: RequestAnswer },
     error: Schema.Union([ThreadNotFound, RequestNotWaiting, ThreadError]),

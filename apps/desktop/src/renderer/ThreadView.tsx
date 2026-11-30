@@ -171,7 +171,7 @@ export function ThreadViews(props: { threadId: string | null }) {
         .toSorted()
         .flatMap((id) => {
           const thread = listed.find((listedThread) => listedThread.id === id)
-          const starter = listed.find((listedThread) => listedThread.id === thread?.startedByLead)
+          const starter = listed.find((listedThread) => listedThread.id === thread?.startedBy)
 
           return thread === undefined
             ? []

@@ -128,26 +128,13 @@ const couldNotSave = (cause: SqlError.SqlError) =>
   )
 
 type Purpose = Data.TaggedEnum<{
-  Work: { readonly packs: ReadonlyArray<string>; readonly first: MessageInput }
-  Lead: { readonly packs: ReadonlyArray<string> }
+  Work: { readonly packs: ReadonlyArray<string>; readonly first: MessageInput | null }
   Review: {
     readonly brief: ReviewBrief
     readonly reviewed: ReviewedRevision
     readonly first: MessageInput
   }
 }>
-
-type Opening =
-  | {
-      readonly lead: Pick<NewLead, "name" | "mark" | "mandate">
-      readonly first: null
-      readonly startedByLead: null
-    }
-  | {
-      readonly lead: null
-      readonly first: MessageInput
-      readonly startedByLead: string | null
-    }
 
 type ThreadSetup = Omit<NewThread, "permissionMode" | "message" | "images">
 
@@ -251,7 +238,6 @@ export class Threads extends Context.Service<
       threadId: string,
       lead: Lead,
     ) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
-    readonly retire: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly createForReview: (input: NewReviewThread) => Effect.Effect<Thread, ThreadError>
     readonly reviewThreads: Effect.Effect<
       ReadonlyArray<{ readonly id: string; readonly folder: string }>
@@ -357,14 +343,8 @@ export class Threads extends Context.Service<
           t.base_branch AS baseBranch, t.branch, t.harness, t.model, t.effort,
           t.permission_mode AS permissionMode, t.local_skills AS localSkills, t.folder,
           t.created_at AS createdAt, t.review_brief IS NOT NULL AS forReview,
-          l.mark AS leadMark, l.mandate AS leadMandate,
-          (
-            SELECT s.started_by FROM started_thread s
-            JOIN lead starter ON starter.thread_id = s.started_by AND starter.retired_at IS NULL
-            WHERE s.thread_id = t.id AND s.started_at <= t.created_at
-          ) AS startedByLead
+          t.started_by AS startedBy, l.mark AS leadMark, l.mandate AS leadMandate
         FROM thread t LEFT JOIN lead l ON l.thread_id = t.id
-        WHERE l.retired_at IS NULL
         ORDER BY t.created_at DESC
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
 
@@ -622,16 +602,14 @@ export class Threads extends Context.Service<
                 Work: ({ packs, first }) => ({
                   packs,
                   columns: { review_brief: null, reviewed_revision: null },
-                  linked: toDos.linkThread(id, mentionedToDoIds(first.message)),
-                  startFirst: Effect.asVoid(
-                    transcripts.startOrQueue(id, { ...first, context: null }),
-                  ),
-                }),
-                Lead: ({ packs }) => ({
-                  packs,
-                  columns: { review_brief: null, reviewed_revision: null },
-                  linked: Effect.void,
-                  startFirst: Effect.void,
+                  linked:
+                    first === null
+                      ? Effect.void
+                      : toDos.linkThread(id, mentionedToDoIds(first.message)),
+                  startFirst:
+                    first === null
+                      ? Effect.void
+                      : Effect.asVoid(transcripts.startOrQueue(id, { ...first, context: null })),
                 }),
                 Review: ({ brief, reviewed, first }) => ({
                   packs: [],
@@ -666,6 +644,7 @@ export class Threads extends Context.Service<
                 folder: placed.folder,
                 created_at: DateTime.formatIso(thread.createdAt),
                 kept_going_at: DateTime.formatIso(thread.createdAt),
+                started_by: thread.startedBy,
                 ...purposed.columns,
               })}`
 
@@ -744,11 +723,19 @@ export class Threads extends Context.Service<
       const createWith = Effect.fnUntraced(function* (
         input: ThreadSetup,
         permissionMode: PermissionMode | null,
-        opening: Opening,
+        {
+          first,
+          lead,
+          startedBy,
+          about,
+        }: {
+          readonly first: MessageInput | null
+          readonly lead: Pick<NewLead, "name" | "mark" | "mandate"> | null
+          readonly startedBy: string | null
+          readonly about: string
+        },
       ) {
         const { repository, baseBranch, harness, model, effort, place } = input
-        const { lead, startedByLead } = opening
-        const request = opening.lead === null ? opening.first.message : opening.lead.mandate
         const placement = yield* placementRunning(place, harness)
 
         const { branch, folder, discard } = yield* placement.place(repository, baseBranch)
@@ -769,19 +756,17 @@ export class Threads extends Context.Service<
           createdAt: yield* DateTime.now,
           sandbox: null,
           lead: lead === null ? null : { mark: lead.mark, mandate: lead.mandate },
-          startedByLead,
+          startedBy,
         })
 
         yield* naming.hold(thread.id)
 
         const created = yield* insert(
           { thread, folder, forReview: false },
-          opening.lead === null
-            ? Purpose.Work({ packs: input.skillPacks, first: opening.first })
-            : Purpose.Lead({ packs: input.skillPacks }),
+          Purpose.Work({ packs: input.skillPacks, first }),
         ).pipe(Effect.onError(() => discard.pipe(Effect.andThen(naming.release(thread.id)))))
 
-        yield* naming.name(thread.id, request)
+        yield* naming.name(thread.id, about)
 
         yield* activityLog.record(
           ThreadStarted.make({
@@ -790,7 +775,7 @@ export class Threads extends Context.Service<
             repository,
             machine: place._tag,
             harness: thread.harness,
-            message: request,
+            message: about,
           }),
         )
 
@@ -801,7 +786,7 @@ export class Threads extends Context.Service<
         return yield* createWith(
           input,
           startingPermissionMode(input.place, input.harness, input.permissionMode),
-          { lead: null, first: input, startedByLead: null },
+          { first: input, lead: null, startedBy: null, about: input.message },
         )
       })
 
@@ -809,7 +794,7 @@ export class Threads extends Context.Service<
         return yield* createWith(
           input,
           startingPermissionMode(input.place, input.harness, input.permissionMode),
-          { lead: input, first: null, startedByLead: null },
+          { first: null, lead: input, startedBy: null, about: input.mandate },
         )
       })
 
@@ -837,9 +822,10 @@ export class Threads extends Context.Service<
         )
 
         return yield* createWith(input, permissionMode, {
-          lead: null,
           first: input,
-          startedByLead: parent.lead === null ? null : parent.id,
+          lead: null,
+          startedBy: parent.id,
+          about: input.message,
         })
       })
 
@@ -1068,37 +1054,6 @@ export class Threads extends Context.Service<
         )
       })
 
-      const retire = Effect.fn("Threads.retire")(function* (threadId: string) {
-        const row = yield* findLead(threadId)
-
-        yield* turns.stop(threadOf(row))
-
-        yield* lock.withPermits(1)(
-          Effect.gen(function* () {
-            const retiredAt = DateTime.formatIso(yield* DateTime.now)
-
-            yield* Effect.gen(function* () {
-              yield* sql`UPDATE lead SET retired_at = ${retiredAt} WHERE thread_id = ${threadId}`
-              yield* sql`DELETE FROM subscription WHERE subscriber = ${threadId}`
-            }).pipe(
-              sql.withTransaction,
-              Effect.tapError((cause) => Effect.logWarning("Couldn't retire a Lead", cause)),
-              Effect.mapError(storageFailure),
-            )
-
-            yield* SubscriptionRef.update(rows, (current) =>
-              current.flatMap((kept) => {
-                if (kept.thread.id === threadId) return []
-
-                return kept.thread.startedByLead === threadId
-                  ? [{ ...kept, thread: threadWith(kept.thread, { startedByLead: null }) }]
-                  : [kept]
-              }),
-            )
-          }),
-        )
-      })
-
       const changePermissionMode = Effect.fn("Threads.changePermissionMode")(function* (
         threadId: string,
         permissionMode: PermissionMode,
@@ -1174,6 +1129,7 @@ export class Threads extends Context.Service<
               WHERE subscriber = ${threadId} OR (source = 'glass' AND subject_key = ${threadId})
             `
             yield* toDos.unlinkThread(threadId)
+            yield* sql`DELETE FROM lead WHERE thread_id = ${threadId}`
             yield* sql`DELETE FROM thread WHERE id = ${threadId}`
           }).pipe(sql.withTransaction, Effect.mapError(storageFailure))
 
@@ -1249,7 +1205,6 @@ export class Threads extends Context.Service<
         createLead,
         createFrom,
         changeLead,
-        retire,
         createForReview,
         reviewThreads: SubscriptionRef.get(rows).pipe(
           Effect.map((current) =>

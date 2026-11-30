@@ -586,7 +586,7 @@ describe("A Lead", () => {
     }),
   )
 
-  it.live("names itself on the Threads it creates, but not on the Threads they create", () =>
+  it.live("is named as the starter of the Threads it creates, as they are of their own", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
       const nested = glassCall("create_thread", onThisDevice("Say hi"))
@@ -604,9 +604,9 @@ describe("A Lead", () => {
         .WatchThreads()
         .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
-      const startedBy = new Map(listed.map(({ id, startedByLead }) => [id, startedByLead]))
-      assert.equal(startedBy.get(child.id), lead.id)
-      assert.isNull(startedBy.get(grandchild.id))
+      const starters = new Map(listed.map(({ id, startedBy }) => [id, startedBy]))
+      assert.equal(starters.get(child.id), lead.id)
+      assert.equal(starters.get(grandchild.id), child.id)
       assert.isNull(child.lead)
     }),
   )
@@ -626,7 +626,7 @@ describe("A Lead", () => {
     }),
   )
 
-  it.live("leaves the list once retired, ending its Subscriptions, while its Threads stay", () =>
+  it.live("ends its Subscriptions once retired, while its Threads stay", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
 
@@ -640,12 +640,12 @@ describe("A Lead", () => {
         .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
       assert.lengthOf(yield* subscriptions, 1)
-      yield* f.client.RetireLead({ threadId: lead.id })
+      yield* f.client.RemoveThread({ threadId: lead.id })
 
       assert.deepStrictEqual(yield* subscriptions, [])
       assert.deepStrictEqual(
-        (yield* f.threads).map(({ id, startedByLead }) => [id, startedByLead]),
-        [[child.id, null]],
+        (yield* f.threads).map(({ id, startedBy }) => [id, startedBy]),
+        [[child.id, lead.id]],
       )
     }),
   )

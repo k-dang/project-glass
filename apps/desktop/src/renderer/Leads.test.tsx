@@ -31,14 +31,14 @@ const asking = new Thread({
   ...threadFields,
   id: "asking-1",
   name: "agent/schedule-note",
-  startedByLead: lead.id,
+  startedBy: lead.id,
 })
 
 const working = new Thread({
   ...threadFields,
   id: "working-1",
   name: "agent/schedule-list",
-  startedByLead: lead.id,
+  startedBy: lead.id,
 })
 
 const ordinary = new Thread({ ...threadFields, id: "ordinary-1", name: "agent/flaky-drag" })
@@ -220,7 +220,7 @@ it("edits a Lead's Mandate, changes its mark, and retires it", async () => {
       WatchTranscript: () =>
         Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
       ChangeLead: ({ threadId, lead: changed }) => change(threadId, changed),
-      RetireLead: ({ threadId }) =>
+      RemoveThread: ({ threadId }) =>
         Effect.sync(() => void retired.push(threadId)).pipe(
           Effect.andThen(
             SubscriptionRef.update(threads, (current) =>

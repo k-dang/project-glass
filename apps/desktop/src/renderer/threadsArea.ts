@@ -355,10 +355,6 @@ export const changeLeadAtom = Atom.family((threadId: string) =>
   ),
 )
 
-export const retireLeadAtom = Atom.family((threadId: string) =>
-  backendRuntime.fn(() => Backend.use((backend) => backend.RetireLead({ threadId }))),
-)
-
 export const changePermissionModeAtom = Atom.family((threadId: string) =>
   backendRuntime.fn((permissionMode: PermissionMode) =>
     Backend.use((backend) => backend.ChangePermissionMode({ threadId, permissionMode })),

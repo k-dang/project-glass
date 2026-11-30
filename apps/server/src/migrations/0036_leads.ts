@@ -8,8 +8,8 @@ export default Effect.gen(function* () {
     CREATE TABLE lead (
       thread_id TEXT PRIMARY KEY,
       mark TEXT NOT NULL,
-      mandate TEXT NOT NULL,
-      retired_at TEXT
+      mandate TEXT NOT NULL
     )
   `
+  yield* sql`ALTER TABLE thread ADD COLUMN started_by TEXT`
 })
