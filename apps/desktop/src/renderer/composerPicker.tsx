@@ -82,6 +82,12 @@ export function usePicker<T>(editor: Editor, source: PickerSource<T> | null) {
   const highlighted = highlight.caret === caret ? highlight.index : 0
   const [dismissedThroughTrigger, setDismissedThroughTrigger] = useState<string | null>(null)
 
+  if (
+    dismissedThroughTrigger !== null &&
+    (source === null || source.typed(caret, editor.state.doc) === undefined)
+  )
+    setDismissedThroughTrigger(null)
+
   const open =
     source === null ? null : opened(editor, caret, source, dismissedThroughTrigger, highlighted)
 

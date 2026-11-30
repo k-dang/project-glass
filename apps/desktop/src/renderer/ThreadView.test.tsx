@@ -1928,6 +1928,27 @@ it("keeps the To-do choices closed after Escape, so Enter sends the @ as written
   expect(sent).toEqual(["Ping @f"])
 })
 
+it("offers the commands again for a / typed after an earlier / was dismissed", async () => {
+  const user = mount({
+    ListThreadCommands: () =>
+      Effect.succeed([{ name: "greet", description: "Greets the user by name." }]),
+    WatchTranscript: () =>
+      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(composer, "/")
+  await screen.findByRole("listbox", { name: "Commands" })
+  await user.keyboard("{Escape}")
+  expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
+  await user.keyboard("g")
+  expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
+
+  await user.keyboard("{Backspace}{Backspace}/")
+
+  expect(await screen.findByRole("listbox", { name: "Commands" })).toBeTruthy()
+})
+
 it("offers the harness's commands after a leading /, and only there", async () => {
   const sent: Array<string> = []
 
