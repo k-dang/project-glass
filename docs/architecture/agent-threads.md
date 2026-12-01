@@ -79,4 +79,4 @@ deletes its transcript and other rows in one transaction, stops its Turn again f
 before the first stop, and deletes the row. Each step can run again, so the saved flag is the whole
 state: a removal that fails is listed under "Couldn't remove" until you retry it, and one Glass
 quit in the middle of runs again at the next launch, once the local agent host is reattached. A
-Thread is never listed again half removed. The `verify-thread-removal` skill model-checks this.
+Thread is never listed again half removed.

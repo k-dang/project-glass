@@ -1,3 +1,0 @@
-{
-  "NoTurnOutlivesCrash": "When the local agent host takes a Turn after the removal's second stop, and Glass quits before that delivery sees the Turn's rows are gone, the host keeps running the Turn for a Thread Glass no longer has."
-}
