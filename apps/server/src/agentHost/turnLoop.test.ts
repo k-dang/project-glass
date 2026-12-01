@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { type TurnEnd, TurnStopped } from "@glass/contracts"
+import { SteerPart, type TurnEnd, TurnStopped } from "@glass/contracts"
 import { Deferred, Effect, Fiber, Predicate, Stream } from "effect"
 import { Input, machine } from "./piTurn"
 import type { HostEvent } from "./protocol"
@@ -86,34 +86,54 @@ it.effect("hands back the cancelled Steers it still holds, once per Turn", () =>
   }).pipe(Effect.scoped),
 )
 
-it.effect("finishes cancelling a stop whose caller stops waiting", () =>
-  Effect.gen(function* () {
-    const cancelling = yield* Deferred.make<void>()
-    const release = yield* Deferred.make<void>()
-    const cancelled = yield* Deferred.make<void>()
+it.effect(
+  "finishes cancelling a stop whose caller stops waiting, and keeps its Steers in the Turn",
+  () =>
+    Effect.gen(function* () {
+      const cancelling = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const cancelled = yield* Deferred.make<void>()
+      const ended = yield* Deferred.make<void>()
+      const reported: Array<HostEvent> = []
 
-    const turns = yield* runTurns({
-      harness: "pi",
-      machine,
-      events: Stream.never,
-      report: () => kept,
-      turnChanged: () => Effect.void,
-      cancel: () =>
-        Deferred.succeed(cancelling, undefined).pipe(
-          Effect.andThen(Deferred.await(release)),
-          Effect.andThen(Deferred.succeed(cancelled, undefined)),
-          Effect.as({ steers: [], others: [] }),
-        ),
-    })
+      const turns = yield* runTurns({
+        harness: "pi",
+        machine,
+        events: Stream.never,
+        report: (event) =>
+          Effect.sync(() => reported.push(event)).pipe(
+            Effect.andThen(
+              Predicate.isTagged(event, "TurnEnded")
+                ? Deferred.succeed(ended, undefined)
+                : Effect.void,
+            ),
+            Effect.as(false),
+          ),
+        turnChanged: () => Effect.void,
+        cancel: () =>
+          Deferred.succeed(cancelling, undefined).pipe(
+            Effect.andThen(Deferred.await(release)),
+            Effect.andThen(Deferred.succeed(cancelled, undefined)),
+            Effect.as({ steers: ["a"], others: [] }),
+          ),
+      })
 
-    yield* turns.begin("turn-1", message)
-    const stopping = yield* Effect.forkChild(turns.stop("turn-1"))
-    yield* Deferred.await(cancelling)
-    yield* Fiber.interrupt(stopping)
-    yield* Deferred.succeed(release, undefined)
+      yield* turns.begin("turn-1", message)
+      yield* turns.steer(steer("a"))
+      const stopping = yield* Effect.forkChild(turns.stop("turn-1"))
+      yield* Deferred.await(cancelling)
+      yield* Fiber.interrupt(stopping)
+      yield* Deferred.succeed(release, undefined)
+      yield* Deferred.await(cancelled)
 
-    yield* Deferred.await(cancelled)
-  }).pipe(Effect.scoped),
+      yield* turns.offer(Input.Accepted({ turnId: "turn-1", handled: true }))
+      yield* Deferred.await(ended)
+
+      assert.deepInclude(
+        reported.flatMap((event) => (Predicate.isTagged(event, "PartSet") ? [event.part] : [])),
+        SteerPart.make({ message: "a", images: [], context: null }),
+      )
+    }).pipe(Effect.scoped),
 )
 
 it.effect(

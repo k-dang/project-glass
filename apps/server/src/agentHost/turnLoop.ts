@@ -62,8 +62,7 @@ export const runTurns = Effect.fnUntraced(function* <
 
   const stoppedError = () => new HostThreadError({ message: machine.stoppedReason })
 
-  const handBack = Effect.fnUntraced(function* (held: ReadonlyArray<Steer>) {
-    const cancelled = yield* cancel(held)
+  const handBack = (cancelled: Cancelled) => {
     const dropped = commit(Happening.Drop({ ids: cancelled.steers }))
 
     return [
@@ -72,7 +71,7 @@ export const runTurns = Effect.fnUntraced(function* <
         .map(withContextOf),
       ...cancelled.others,
     ]
-  })
+  }
 
   const stopWith = (turnId: string, stop: Stop) => {
     const stopping = commit(Happening.Stop({ turnId, stop }))
@@ -90,7 +89,8 @@ export const runTurns = Effect.fnUntraced(function* <
 
     return held === null
       ? Effect.void
-      : handBack(held).pipe(
+      : cancel(held).pipe(
+          Effect.map(handBack),
           Effect.onExit((exit) => Deferred.done(handedBack, exit)),
           Effect.forkIn(scope),
           Effect.asVoid,
@@ -190,7 +190,13 @@ export const runTurns = Effect.fnUntraced(function* <
         const held = stopWith(turnId, { by: "you" })
 
         if (held !== null)
-          return handBack(held).pipe(Effect.forkIn(scope), Effect.flatMap(Fiber.join))
+          return Effect.uninterruptibleMask((restore) =>
+            cancel(held).pipe(
+              Effect.forkIn(scope),
+              Effect.flatMap((cancelling) => restore(Fiber.join(cancelling))),
+              Effect.map(handBack),
+            ),
+          )
 
         return Effect.succeed(runningTurnOf(phase) === turnId ? [] : null)
       }),
