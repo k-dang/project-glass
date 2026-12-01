@@ -192,11 +192,17 @@ const failingPrompt = "Upgrade every dependency"
 
 export const startDemoClaude = Effect.fnUntraced(function* (directory: string) {
   const { url, respond } = yield* startFakeAnthropic
-  yield* respond((request) =>
-    lastUserWords(request).includes(failingPrompt)
-      ? { type: "error", message: "The demo model refused this prompt." }
-      : replyTo(request),
-  )
+  yield* respond((request) => {
+    const words = lastUserWords(request)
+
+    return words.includes(failingPrompt)
+      ? {
+          type: "error",
+          message: "The demo model refused this prompt.",
+          afterMs: words.includes("slowly") ? 5_000 : 0,
+        }
+      : replyTo(request)
+  })
   const environment = fakeAnthropicEnvironment(directory, url)
   Object.assign(process.env, environment)
 

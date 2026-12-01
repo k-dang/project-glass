@@ -731,6 +731,25 @@ hold:lead`,
     }),
   )
 
+  it.live("lists a Permission request from a Thread a Lead started", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const lead = yield* f.startLead("The greeting.")
+      const fromLead = callsFrom(f, lead.id)
+      yield* fromLead(filing("Greet in French"))
+      const asking = createdBy((yield* fromLead(creating("Say hi"))).text)
+      yield* f.transcript(asking.id, settled(1))
+
+      yield* f.send(asking.id, "Please ask permission")
+
+      const listed = yield* inboxWhen(f.client, (items) => requestsOf(items, asking.id).length > 0)
+      assert.deepStrictEqual(
+        requestsOf(listed, asking.id).map(({ _tag }) => _tag),
+        ["PermissionRequest"],
+      )
+    }),
+  )
+
   it.live("leaves out a Lead's own finished Turn, but lists its failed Turn and its Question", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
