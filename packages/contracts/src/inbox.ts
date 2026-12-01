@@ -1,7 +1,8 @@
 import { Match, Predicate, Schema } from "effect"
 import { CheckIn } from "./checkIn"
+import { IssueDescription, IssueNeedsYou, IssueTitle } from "./issue"
 import { OutsideAgentRequest } from "./outsideAgent"
-import { Thread, PermissionRequestPart, QuestionPart, TurnEnd } from "./thread"
+import { LeadMark, Thread, PermissionRequestPart, QuestionPart, TurnEnd } from "./thread"
 import { Check } from "./pullRequest"
 import { PullRequestSummary } from "./pullRequestList"
 
@@ -76,6 +77,21 @@ export const InboxPullRequest = Schema.TaggedStruct("PullRequest", {
 
 export type InboxPullRequest = typeof InboxPullRequest.Type
 
+export const IssueLead = Schema.Struct({ id: Schema.String, name: Schema.String, mark: LeadMark })
+
+export type IssueLead = typeof IssueLead.Type
+
+export const InboxIssue = Schema.TaggedStruct("Issue", {
+  lead: IssueLead,
+  number: Schema.Int,
+  title: IssueTitle,
+  description: IssueDescription,
+  needs: IssueNeedsYou.fields.what,
+  since: Schema.DateTimeUtcFromString,
+})
+
+export type InboxIssue = typeof InboxIssue.Type
+
 export const OutsideQuestion = Schema.TaggedStruct("OutsideQuestion", {
   id: Schema.String,
   question: Schema.String,
@@ -125,6 +141,7 @@ export type AskUserResult = typeof AskUserResult.Type
 
 export const InboxItem = Schema.Union([
   InboxThread,
+  InboxIssue,
   InboxPullRequest,
   OutsideQuestion,
   CheckIn,
@@ -138,7 +155,7 @@ export const InboxItems = Schema.Array(InboxItem)
 
 export type InboxItems = typeof InboxItems.Type
 
-export const inboxGroups = ["stopped", "reviews", "mine", "finished"] as const
+export const inboxGroups = ["stopped", "issues", "reviews", "mine", "finished"] as const
 
 export type InboxGroup = (typeof inboxGroups)[number]
 
@@ -148,6 +165,7 @@ export const inboxGroupOf = (item: InboxItem): InboxGroup =>
     CheckIn: () => "stopped" as const,
     OutsideAgentRequest: () => "stopped" as const,
     GlobalChat: () => "stopped" as const,
+    Issue: () => "issues" as const,
     Thread: ({ reasons }) =>
       reasons.some(Predicate.isTagged("WaitingRequests"))
         ? ("stopped" as const)

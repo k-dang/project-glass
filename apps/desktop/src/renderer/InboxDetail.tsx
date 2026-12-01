@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type CheckIn,
+  type InboxIssue,
   type InboxThread,
   type InboxGlobalChat,
   type InboxItem,
@@ -16,8 +17,8 @@ import {
 } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { DateTime, Match } from "effect"
-import { Atom } from "effect/reactivity"
+import { DateTime, Match, Option } from "effect"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { type ReactNode, useId, useMemo, useState } from "react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -31,6 +32,8 @@ import { Backend, backendRuntime } from "./backend"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { ThreadChat, TranscriptProblem } from "./ThreadView"
 import { globalChat, globalChatOpenAtom } from "./globalChat"
+import { IssueThreads } from "./Leads"
+import { leadPaneAtom, threadsAtom } from "./threadsArea"
 import {
   contextOf,
   failingChecksOf,
@@ -60,6 +63,7 @@ export function InboxDetail(
 
   return Match.valueTags(props.item, {
     Thread: (item) => <ThreadDetail item={item} now={now} actions={actions} />,
+    Issue: (item) => <IssueDetail item={item} now={now} actions={actions} />,
     OutsideQuestion: (item) => (
       <OutsideQuestionDetail key={item.id} item={item} now={now} actions={actions} />
     ),
@@ -325,6 +329,35 @@ function ThreadDetail(props: DetailProps<InboxThread>) {
         />
       </article>
     </ThreadAtomsContext>
+  )
+}
+
+function IssueDetail(props: DetailProps<InboxIssue>) {
+  const { lead, number, description } = props.item
+  const showIssue = useAtomSet(leadPaneAtom(lead.id))
+  const listed = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
+
+  return (
+    <DetailShell
+      actions={props.actions}
+      buttons={
+        <Link
+          to="/threads/$threadId"
+          params={{ threadId: lead.id }}
+          className={buttonVariants()}
+          onClick={() => showIssue({ tab: "issues", shownIssue: number })}
+        >
+          Open {lead.name} at this Issue
+        </Link>
+      }
+    >
+      <DetailHeader item={props.item} now={props.now} />
+      <p className="text-sm whitespace-pre-wrap text-pretty break-words">{description}</p>
+      <IssueThreads
+        number={number}
+        threads={listed.filter(({ startedBy, issue }) => startedBy === lead.id && issue === number)}
+      />
+    </DetailShell>
   )
 }
 

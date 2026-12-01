@@ -331,7 +331,6 @@ function IssueRow(props: {
 }) {
   const { issue, shown = false } = props
   const look = issueLooks[issue.standing._tag]
-  const standingOf = useAtomValue(standingsAtom)
   const row = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -371,16 +370,31 @@ function IssueRow(props: {
           {issue.description}
         </p>
       )}
-      {props.threads.length > 0 && (
-        <ul aria-label={`Threads of Issue ${issue.number}`} className="flex flex-col pl-4">
-          {props.threads.map((thread) => (
-            <li key={thread.id}>
-              <ThreadLine thread={thread} standing={standingOf(thread.id)} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <IssueThreads number={issue.number} threads={props.threads} className="pl-4" />
     </article>
+  )
+}
+
+export function IssueThreads(props: {
+  number: number
+  threads: ReadonlyArray<Thread>
+  className?: string
+}) {
+  const standingOf = useAtomValue(standingsAtom)
+
+  if (props.threads.length === 0) return null
+
+  return (
+    <ul
+      aria-label={`Threads of Issue ${props.number}`}
+      className={cn("flex flex-col", props.className)}
+    >
+      {props.threads.map((thread) => (
+        <li key={thread.id}>
+          <ThreadLine thread={thread} standing={standingOf(thread.id)} />
+        </li>
+      ))}
+    </ul>
   )
 }
 

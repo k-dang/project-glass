@@ -70,6 +70,8 @@ const scriptedDuringUpdate = /^during-update:(.+)$/gm
 
 const scriptedHold = /^hold:(\S+)/m
 
+const scriptedFailure = /^fail:(.+)$/m
+
 const decodeArgs = Schema.decodeSync(Schema.fromJsonString(Schema.JsonObject))
 
 export const REVIEW_SCRIPT = "review.json"
@@ -338,7 +340,13 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
             yield* part(turnId, TextPart.make({ text: prompt }))
 
           yield* part(turnId, TextPart.make({ text: `Reply to: ${message}` }))
-          yield* end(turnId, TurnDone.make({}))
+
+          const failure = scriptedFailure.exec(script)?.[1]
+
+          yield* end(
+            turnId,
+            failure === undefined ? TurnDone.make({}) : TurnFailed.make({ reason: failure }),
+          )
 
           const unprompted = scriptedUnprompted.exec(message)
 

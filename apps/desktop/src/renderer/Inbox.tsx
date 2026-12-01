@@ -245,6 +245,7 @@ function useInboxActions(selected: InboxItem | null): ReadonlyArray<InboxAction>
 
       return seen === null ? null : () => markTurnSeen(seen)
     },
+    Issue: () => null,
     OutsideQuestion: () => null,
     CheckIn: () => null,
     OutsideAgentRequest: () => null,

@@ -1,10 +1,15 @@
-import { assert, it } from "@effect/vitest"
+import { assert, describe, it } from "@effect/vitest"
 import {
   AllowRequest,
   AnswerQuestion,
   type AgentReviewState,
   isWaiting,
   type InboxItems,
+  IssueDone,
+  IssueInProgress,
+  IssueNeedsYou,
+  type IssueStanding,
+  localPlace,
   PullRequestRef,
   Revision,
 } from "@glass/contracts"
@@ -14,7 +19,16 @@ import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { vi } from "vite-plus/test"
-import { threadsFixture, holding, settled } from "../test/threadsFixture"
+import {
+  callsIn,
+  callsSettled,
+  createdIn,
+  glassCall,
+  holding,
+  repository,
+  settled,
+  threadsFixture,
+} from "../test/threadsFixture"
 import { watchDeadlines } from "../test/deadlines"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestSeed, VIEWER } from "../test/fakePullRequest"
@@ -623,3 +637,142 @@ it.live(
       yield* inboxWhen(f.client, (items) => titles(items).length === 0)
     }),
 )
+
+type Fixture = Effect.Success<typeof threadsFixture>
+
+const callsFrom = (f: Fixture, threadId: string) => {
+  let made = 0
+
+  return Effect.fnUntraced(function* (call: string) {
+    made += 1
+    yield* f.send(threadId, call)
+
+    return callsIn(yield* f.transcript(threadId, callsSettled(made))).at(-1)
+  })
+}
+
+const filing = (title: string) =>
+  glassCall("file_issue", { title, description: `${title}, as the user asked.` })
+
+const sayStands = (number: number, standing: IssueStanding) =>
+  glassCall("say_where_issue_stands", { number, standing })
+
+const forIssue = (message: string) =>
+  glassCall("create_thread", {
+    repository: { owner: repository.owner, repo: repository.repo },
+    baseBranch: "main",
+    place: localPlace,
+    harness: "pi",
+    model: null,
+    effort: null,
+    message,
+    issue: 1,
+  })
+
+const issuesListed = (items: InboxItems) =>
+  items
+    .flatMap((item) => (Predicate.isTagged(item, "Issue") ? [item] : []))
+    .map(({ lead, number, title, needs }) => ({ lead: lead.id, number, title, needs }))
+
+const answerQuestion = (f: Fixture, threadId: string, items: InboxItems) => {
+  const [question] = requestsOf(items, threadId)
+  assert.strictEqual(question?._tag, "Question")
+
+  return f.client.AnswerRequest({
+    threadId,
+    requestId: question?.requestId ?? "",
+    answer: AnswerQuestion.make({ answers: [{ chosen: [], text: "Only source files" }] }),
+  })
+}
+
+describe("Leads in the Inbox", () => {
+  it.live(
+    "lists each Issue that needs the user across Leads, until its Lead says it is in progress or done",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* threadsFixture
+        const greeting = yield* f.startLead("The greeting.")
+        const docs = yield* f.startLead("The docs.")
+        const fromGreeting = callsFrom(f, greeting.id)
+        const fromDocs = callsFrom(f, docs.id)
+        yield* fromGreeting(filing("Greet in French"))
+        yield* fromGreeting(sayStands(1, IssueNeedsYou.make({ what: "merge #7" })))
+        yield* fromDocs(filing("Document the greeting"))
+        yield* fromDocs(sayStands(1, IssueNeedsYou.make({ what: "Ready for review" })))
+
+        const listed = yield* inboxWhen(f.client, (items) => issuesListed(items).length === 2)
+
+        assert.sameDeepMembers(issuesListed(listed), [
+          { lead: greeting.id, number: 1, title: "Greet in French", needs: "merge #7" },
+          { lead: docs.id, number: 1, title: "Document the greeting", needs: "Ready for review" },
+        ])
+
+        yield* fromGreeting(sayStands(1, IssueInProgress.make({})))
+
+        yield* inboxWhen(
+          f.client,
+          (items) =>
+            issuesListed(items)
+              .map(({ lead }) => lead)
+              .join() === docs.id,
+        )
+
+        yield* fromDocs(sayStands(1, IssueDone.make({})))
+
+        yield* inboxWhen(f.client, (items) => issuesListed(items).length === 0)
+      }),
+  )
+
+  it.live("leaves out what a Lead's Threads finish or fail, but lists their Questions", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const lead = yield* f.startLead("The greeting.")
+      const fromLead = callsFrom(f, lead.id)
+      yield* fromLead(filing("Greet in French"))
+      const asking = createdIn(yield* fromLead(forIssue("Say hi")))
+      yield* f.transcript(asking.id, settled(1))
+      yield* f.send(
+        lead.id,
+        `${forIssue("fail:No such folder")}
+hold:lead`,
+      )
+      const failing = createdIn(callsIn(yield* f.transcript(lead.id, holding)).at(-1))
+
+      yield* f.send(asking.id, "Please ask a question")
+
+      const waiting = yield* inboxWhen(f.client, (items) => requestsOf(items, asking.id).length > 0)
+
+      yield* answerQuestion(f, asking.id, waiting)
+      yield* f.transcript(asking.id, settled(2))
+      yield* f.transcript(failing.id, settled(1))
+      const ordinary = yield* f.start()
+
+      const listed = yield* inboxWhen(f.client, onlyFinished(ordinary.id))
+
+      assert.isUndefined(threadItem(listed, asking.id))
+      assert.isUndefined(threadItem(listed, failing.id))
+      yield* f.release("lead")
+    }),
+  )
+
+  it.live("leaves out a Lead's own finished Turn, but lists its failed Turn and its Question", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const lead = yield* f.startLead("The greeting.")
+      yield* f.send(lead.id, "Please ask a question")
+
+      const waiting = yield* inboxWhen(f.client, (items) => requestsOf(items, lead.id).length > 0)
+
+      yield* answerQuestion(f, lead.id, waiting)
+      yield* f.transcript(lead.id, settled(1))
+      const ordinary = yield* f.start()
+      const finished = yield* inboxWhen(f.client, onlyFinished(ordinary.id))
+      assert.isUndefined(threadItem(finished, lead.id))
+
+      yield* f.send(lead.id, "fail:The model is gone")
+
+      const failed = yield* inboxWhen(f.client, onlyFinished(lead.id))
+      assert.strictEqual(finishedOf(failed, lead.id)?.ended.ending._tag, "Failed")
+    }),
+  )
+})
