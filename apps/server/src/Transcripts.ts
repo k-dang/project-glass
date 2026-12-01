@@ -997,6 +997,21 @@ export class Transcripts extends Context.Service<
         )
       }
 
+      const afterStep = Effect.fnUntraced(function* (
+        threadId: string,
+        { cleared, deliver }: WrittenStep,
+      ) {
+        if (cleared)
+          yield* withThread(threadId, refreshWaiting(threadId)).pipe(
+            Effect.mapError(storageFailure),
+          )
+
+        if (deliver === null) return
+
+        yield* setStatus(threadId, null)
+        yield* PubSub.publish(redelivered, deliver)
+      })
+
       const advance = (threadId: string, turnId: string, event: TurnEvent) =>
         settle(
           threadId,
@@ -1004,18 +1019,7 @@ export class Transcripts extends Context.Service<
             Effect.map((written) => [written, written?.events ?? []] as const),
           ),
         ).pipe(
-          Effect.tap((written) =>
-            written?.cleared === true
-              ? withThread(threadId, refreshWaiting(threadId)).pipe(Effect.mapError(storageFailure))
-              : Effect.void,
-          ),
-          Effect.tap((written) =>
-            written?.deliver == null
-              ? Effect.void
-              : setStatus(threadId, null).pipe(
-                  Effect.andThen(PubSub.publish(redelivered, written.deliver)),
-                ),
-          ),
+          Effect.tap((written) => (written === null ? Effect.void : afterStep(threadId, written))),
           Effect.map((written) => written?.change ?? null),
         )
 
