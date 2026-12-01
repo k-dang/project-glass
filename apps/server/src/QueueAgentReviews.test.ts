@@ -97,7 +97,7 @@ const fixture = Effect.fnUntraced(function* () {
 const status = (wanted: AgentReviewState["job"]["status"]) => (state: AgentReviewState) =>
   state.job.status === wanted
 
-const done = (state: AgentReviewState) => state.review !== null && state.job.status === "idle"
+const done = (state: AgentReviewState) => state.review !== null && state.job.status === "finished"
 
 it.live(
   "runs no Agent review for the Queue until turned on, then two at a time for PRs added after",
@@ -145,9 +145,9 @@ it.live(
 
       yield* f.client.SetQueueWork({ feature: "agentReviews", enabled: false })
 
-      yield* f.reviewState(running, status("idle"))
-      yield* f.reviewState(alsoRunning, status("idle"))
-      yield* f.reviewState(waiting, status("idle"))
+      yield* f.reviewState(running, status("cancelled"))
+      yield* f.reviewState(alsoRunning, status("cancelled"))
+      yield* f.reviewState(waiting, status("cancelled"))
       yield* f.reviewState(opened, status("reviewing"))
       yield* f.reviewed([opened])
       yield* f.tourState(running, (state) => state.job.status === "writing")
@@ -165,7 +165,7 @@ it.live("cancels the Agent review of a PR leaving the Queue and starts the next 
 
     yield* f.client.RemoveFromQueue({ reference: ref(removed) })
 
-    yield* f.reviewState(removed, status("idle"))
+    yield* f.reviewState(removed, status("cancelled"))
     const threads = yield* f.reviewed([running, next])
     const started = threads.find(({ name }) => name.endsWith(`#${next.number}`))!
 

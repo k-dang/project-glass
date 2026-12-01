@@ -1,4 +1,4 @@
-import type { TourState } from "@glass/contracts"
+import { jobBusy, jobFailure, type TourState } from "@glass/contracts"
 import { cn } from "cn"
 import { Equal } from "effect"
 import {
@@ -100,7 +100,7 @@ export function StartReading(props: { onStart: () => void }) {
 
 const finishedWriting = (before: TourState | null, after: TourState | null) =>
   before?.job.status === "writing" &&
-  after?.job.status === "idle" &&
+  after?.job.status === "finished" &&
   after.tour !== null &&
   (before.tour === null || !Equal.equals(before.tour.writtenAt, after.tour.writtenAt))
 
@@ -162,6 +162,7 @@ export function TourSidebar(props: {
     )
 
   const { job } = latest
+  const failure = jobFailure(job)
   const { reading } = props
 
   return (
@@ -178,7 +179,7 @@ export function TourSidebar(props: {
           action={{ label: "Try again", run: commandFailure.retry }}
         />
       )}
-      {reading === null && job.status === "idle" && (
+      {reading === null && !jobBusy(job) && failure === null && (
         <div className="space-y-4 px-1 py-3">
           <p className="leading-relaxed text-muted-foreground">
             A Tour orders this PR's files into Chapters and explains what each group does and why,
@@ -237,14 +238,14 @@ export function TourSidebar(props: {
           </Button>
         </div>
       )}
-      {job.status === "failed" && (
+      {failure !== null && (
         <Alert variant="destructive" className="my-3">
           <AlertTitle>Couldn't write the Tour.</AlertTitle>
           <AlertDescription className="space-y-3">
-            {job.reason.runner !== null && (
+            {job.status === "failed" && job.reason.runner !== null && (
               <p className="text-xs break-all">{runnerLabel(job.reason.runner)}</p>
             )}
-            <p className="break-words">{job.reason.message}</p>
+            <p className="break-words">{failure}</p>
             <Button variant="outline" size="sm" onClick={tour.write} disabled={pending}>
               Try again
             </Button>

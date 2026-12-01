@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
   type AgentReviewState,
-  finishedReview,
+  jobFailure,
   type QueuedPullRequest,
   type Revision,
   type TourState,
@@ -65,21 +65,21 @@ const tourStatus = ({ tour, job }: TourState, revision: Revision | null) => {
 
   if (job.status === "writing") return running("Writing Tour")
 
-  if (job.status === "failed") return failed("Tour failed", job.reason.message)
+  const failure = jobFailure(job)
+
+  if (failure !== null) return failed("Tour failed", failure)
 
   return tour === null ? null : writtenStatus("Tour", Route, tour.revision, revision)
 }
 
-const agentReviewStatus = (state: AgentReviewState, revision: Revision | null) => {
-  const { job } = state
-
+const agentReviewStatus = ({ review, job }: AgentReviewState, revision: Revision | null) => {
   if (job.status === "waiting") return waiting("Agent review waiting")
 
   if (job.status === "reviewing") return running("Agent reviewing")
 
-  if (job.status === "failed") return failed("Agent review failed", job.reason.message)
+  const failure = jobFailure(job)
 
-  const review = finishedReview(state)
+  if (failure !== null) return failed("Agent review failed", failure)
 
   return review === null
     ? null

@@ -123,7 +123,7 @@ it.live("writes a saved Tour from the requested Revision's PR material and check
     assert.equal(state.tour?.intent, answer.intent)
     assert.deepStrictEqual(state.tour?.chapters, answer.chapters)
     assert.deepStrictEqual(state.tour?.revision, f.revision)
-    assert.equal(state.job.status, "idle")
+    assert.equal(state.job.status, "finished")
     const [run] = f.runners.runs
     assert.strictEqual(run?.task.instructions, tourInstructions)
     assert.includeMembers([...run!.files], ["greet.ts", "README.md"])
@@ -155,7 +155,7 @@ it.live(
 
       yield* f.write
       const saved = yield* f.state(completed)
-      assert.equal(saved.job.status, "idle")
+      assert.equal(saved.job.status, "finished")
       assert.deepStrictEqual(saved.tour?.chapters, answer.chapters)
       assert.deepStrictEqual((yield* f.restart).tour, saved.tour)
     }),
@@ -251,7 +251,12 @@ it.live(
       assert.deepStrictEqual(failed.tour, saved.tour)
       assert.equal(failed.job.status, "failed")
 
-      assert.deepStrictEqual(yield* f.restart, { tour: saved.tour, job: { status: "idle" } })
+      const restarted = yield* f.restart
+      assert.deepStrictEqual(restarted.tour, saved.tour)
+      assert.equal(
+        restarted.job.status === "failed" && restarted.job.reason.reason,
+        "unusable-output",
+      )
     }),
 )
 
@@ -477,21 +482,26 @@ it.live("uses the selected runner and never falls back after failure", () =>
   }),
 )
 
-it.live("cancels a readiness check and loses only the running job on a backend restart", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture({ reply: { answer }, ready: "hang" })
-    yield* f.write
-    yield* f.runners.selected(1)
-    yield* f.client.CancelTour({ pullRequest: f.ref })
-    assert.deepStrictEqual(yield* f.state(completed), { tour: null, job: { status: "idle" } })
-    yield* f.runners.interrupted(1)
+it.live(
+  "cancels a readiness check and reports a job running at a backend restart interrupted",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture({ reply: { answer }, ready: "hang" })
+      yield* f.write
+      yield* f.runners.selected(1)
+      yield* f.client.CancelTour({ pullRequest: f.ref })
+      assert.deepStrictEqual(yield* f.state(completed), {
+        tour: null,
+        job: { status: "cancelled" },
+      })
+      yield* f.runners.interrupted(1)
 
-    yield* f.runners.configure({ reply: "hold" })
-    yield* f.write
-    yield* f.state((state) => state.job.status === "writing" && state.job.runner !== null)
+      yield* f.runners.configure({ reply: "hold" })
+      yield* f.write
+      yield* f.state((state) => state.job.status === "writing" && state.job.runner !== null)
 
-    assert.deepStrictEqual(yield* f.restart, { tour: null, job: { status: "idle" } })
-  }),
+      assert.deepStrictEqual(yield* f.restart, { tour: null, job: { status: "interrupted" } })
+    }),
 )
 
 it.live(
@@ -545,10 +555,13 @@ it.live(
       assert.isTrue(
         streamed.some((state) => state.job.status === "writing" && state.job.runner !== null),
       )
-      assert.deepStrictEqual(rewritten.job, { status: "idle" })
+      assert.deepStrictEqual(rewritten.job, { status: "finished" })
       assert.deepStrictEqual(rewritten.tour?.revision, requested)
       assert.isAbove(rewritten.tour!.writtenAt.epochMilliseconds, saved.writtenAt.epochMilliseconds)
 
-      assert.deepStrictEqual(yield* f.restart, { tour: rewritten.tour, job: { status: "idle" } })
+      assert.deepStrictEqual(yield* f.restart, {
+        tour: rewritten.tour,
+        job: { status: "finished" },
+      })
     }),
 )

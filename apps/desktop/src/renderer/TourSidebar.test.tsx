@@ -171,7 +171,7 @@ it("restores the intent and ordered Chapters using safe inline formatting", asyn
       ],
       everythingElse: [],
     },
-    job: { status: "idle" },
+    job: { status: "finished" },
   })
 
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
@@ -201,7 +201,7 @@ it("receives the saved Tour while reviewing another sidebar tab", async () => {
       chapters: [{ title: "Greeting", explanation: "What changed.", files: [] }],
       everythingElse: [],
     },
-    job: { status: "idle" },
+    job: { status: "finished" },
   })
   await f.user.click(screen.getByRole("tab", { name: "Tour" }))
   const sidebar = await screen.findByRole("region", { name: "Saved Tour" })

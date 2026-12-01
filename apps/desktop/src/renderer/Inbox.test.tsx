@@ -787,7 +787,7 @@ const loadedWorkspace = () =>
 
 const reviewHandlers: Partial<Handlers> = {
   HasPullRequestChanged: () => Effect.succeed(false),
-  WatchAgentReview: () => Stream.make({ review: reviewOf(revision), job: { status: "idle" } }),
+  WatchAgentReview: () => Stream.make({ review: reviewOf(revision), job: { status: "finished" } }),
 }
 
 it("opens the Agent review when the pull request is still loading", async () => {

@@ -286,7 +286,7 @@ it("restores a later Chapter and file when the saved Tour arrives after the work
           tourChapter("First Chapter", ["first.ts"]),
           tourChapter("Later Chapter", ["second.ts", "third.ts"]),
         ]),
-        job: { status: "idle" },
+        job: { status: "finished" },
       }),
     ),
   )
@@ -347,7 +347,7 @@ it("keeps tracking the Tour after Reload removes the selected file", async () =>
           tourChapter("First Chapter", ["first.ts"]),
           tourChapter("Later Chapter", ["second.ts", "third.ts"]),
         ]),
-        job: { status: "idle" },
+        job: { status: "finished" },
       }),
     SavePlace: ({ destination: value }) => {
       writes.push(value)

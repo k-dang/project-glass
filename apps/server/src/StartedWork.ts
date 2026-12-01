@@ -2,7 +2,6 @@ import {
   AgentReviewSubject,
   type AgentReviewFailure,
   type AgentReviewState,
-  finishedReview,
   PullRequestRef,
   Thread,
   ThreadError,
@@ -17,9 +16,15 @@ import { Subscriptions } from "./Subscriptions"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
 
-const StartedState = Schema.Literals(["running", "waiting", "finished", "failed"]).annotate({
+const StartedState = Schema.Literals([
+  "running",
+  "waiting",
+  "finished",
+  "failed",
+  "cancelled",
+]).annotate({
   description:
-    "running: still working. waiting: waits for the user to answer a Question or Permission request. finished: done, or stopped by the user. failed: ended in an error, or Glass quit while it worked.",
+    "running: still working. waiting: waits for the user to answer a Question or Permission request. finished: done, or a Thread's Turn stopped by the user. failed: ended in an error, or Glass quit while it worked. cancelled: an Agent review cancelled before it finished.",
 })
 
 type StartedState = typeof StartedState.Type
@@ -98,10 +103,15 @@ const threadState = (ended: TurnEnd | undefined, waiting: boolean): StartedState
   return ended === undefined ? "running" : endingState(ended.ending)
 }
 
-const reviewState = (state: AgentReviewState): StartedState => {
-  if (state.job.status === "waiting" || state.job.status === "reviewing") return "running"
-
-  return finishedReview(state) === null ? "failed" : "finished"
+const reviewStates: Record<AgentReviewState["job"]["status"], StartedState> = {
+  idle: "failed",
+  waiting: "running",
+  reviewing: "running",
+  finished: "finished",
+  done: "finished",
+  failed: "failed",
+  cancelled: "cancelled",
+  interrupted: "failed",
 }
 
 const saved = (what: string) => (statement: Effect.Effect<unknown, unknown>) =>
@@ -234,7 +244,7 @@ export class StartedWork extends Context.Service<
                   Effect.map((state) =>
                     StartedAgentReview.make({
                       pullRequest: pullRequestOf(row),
-                      state: reviewState(state),
+                      state: reviewStates[state.job.status],
                       askedWith: row.asked_with,
                       startedAt: row.started_at,
                     }),

@@ -51,7 +51,7 @@ const toggles = (...paths: Array<string>) =>
   )
 
 const mount = (saved: Tour | null = tour) =>
-  mountTourWorkspace({ files, initial: { tour: saved, job: { status: "idle" } } })
+  mountTourWorkspace({ files, initial: { tour: saved, job: { status: "finished" } } })
 
 it("reads Changes in Tour order, with Chapter explanations beside continuous diffs", async () => {
   const f = mount()
@@ -212,7 +212,7 @@ it("collapses a saved viewed Chapter to one row until reopened", async () => {
   const f = mountTourWorkspace({
     files,
     viewedPaths: ["greet.ts", "greet.test.ts"],
-    initial: { tour, job: { status: "idle" } },
+    initial: { tour, job: { status: "finished" } },
   })
 
   await openTourOrder(f.user)

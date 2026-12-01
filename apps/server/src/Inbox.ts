@@ -5,7 +5,6 @@ import {
   AwaitingReply,
   ChangesRequested,
   ChecksFailing,
-  finishedReview,
   splitOpening,
   InboxGlobalChat,
   canRunQueueWork,
@@ -264,10 +263,8 @@ export class Inbox extends Context.Service<
 
       const finishedReviewOf = (pullRequest: PullRequestSummary) =>
         agentReviews.watch(pullRequest.ref).pipe(
-          Stream.map((state): WaitingPullRequest | null => {
-            const review = finishedReview(state)
-
-            return review === null || review.done || review.includedInStartedWorkUpdate
+          Stream.map(({ review, job }): WaitingPullRequest | null =>
+            review === null || job.status !== "finished"
               ? null
               : {
                   pullRequest,
@@ -279,8 +276,8 @@ export class Inbox extends Context.Service<
                   ],
                   triedBy: [],
                   since: review.writtenAt,
-                }
-          }),
+                },
+          ),
           Stream.catch((cause) =>
             Stream.fromEffect(
               Effect.logWarning("Couldn't read a queued PR's Agent review", cause).pipe(
