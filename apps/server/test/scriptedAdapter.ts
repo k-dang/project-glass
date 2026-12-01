@@ -332,6 +332,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
           if (
             prompt.includes("<glass_feedback>") ||
             prompt.includes("<glass_mandate>") ||
+            prompt.includes("<glass_notes>") ||
             Predicate.isTagged(context, "Update")
           )
             yield* part(turnId, TextPart.make({ text: prompt }))

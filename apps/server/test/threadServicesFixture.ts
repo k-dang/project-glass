@@ -46,6 +46,7 @@ import { BranchNames } from "../src/BranchNames"
 import { Threads } from "../src/Threads"
 import { ThreadTurns } from "../src/ThreadTurns"
 import { FeedbackNotes } from "../src/FeedbackNotes"
+import { LeadNotes } from "../src/LeadNotes"
 import { followJournal, greet } from "../src/hostJournal"
 import { migrationLoader } from "../src/Migrations"
 import { Plugins } from "../src/Plugins"
@@ -277,6 +278,7 @@ export const threadServicesFixture = Effect.gen(function* () {
           ),
           Layer.provide(ThreadTurns.layer),
           Layer.provide(FeedbackNotes.layer),
+          Layer.provide(LeadNotes.layer),
           Layer.provideMerge(Transcripts.layer),
           Layer.provide(Layer.succeed(LocalPlacement, placement)),
           Layer.provideMerge(ToDos.layer),

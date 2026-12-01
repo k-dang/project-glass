@@ -59,7 +59,7 @@ import { threadColumn } from "./threadColumn"
 import { ChangesPane, ThreadLineCounts, useRereadChanges } from "./ThreadChanges"
 import { ThreadDetailsAction, ThreadFrame } from "./ThreadFrame"
 import { ThreadName } from "./ThreadName"
-import { isLead, LeadOverview, type LeadThread, LeadTitle, StartedByLead } from "./Leads"
+import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead } from "./Leads"
 import { PullRequestPanes, useThreadPullRequest } from "./ThreadPullRequest"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
 import { PullRequestPane } from "./PullRequestPane"
@@ -383,7 +383,7 @@ const OpenThread = memo(function OpenThread(props: {
             </div>
             {pane?.kind === "picker" && <PanePicker choices={paneChoices} onClose={closePane} />}
             {pane?.kind === "overview" && isLead(thread) && (
-              <LeadOverview lead={thread} onClose={closePane} />
+              <LeadPane lead={thread} onClose={closePane} />
             )}
             {pane?.kind === "changes" && (
               <ChangesPane

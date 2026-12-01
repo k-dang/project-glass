@@ -149,9 +149,7 @@ export const LeadMark = Schema.Literals([
 
 export type LeadMark = typeof LeadMark.Type
 
-const Mandate = Schema.Trimmed.check(Schema.isNonEmpty())
-
-export const Lead = Schema.Struct({ mark: LeadMark, mandate: Mandate })
+export const Lead = Schema.Struct({ mark: LeadMark })
 
 export type Lead = typeof Lead.Type
 
@@ -703,6 +701,7 @@ export const NewLead = Schema.Struct({
   ...threadSetupFields,
   name: MessageText,
   ...Lead.fields,
+  mandate: Schema.Trimmed.check(Schema.isNonEmpty()),
 })
 
 export type NewLead = typeof NewLead.Type

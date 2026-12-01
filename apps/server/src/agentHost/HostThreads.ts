@@ -5,7 +5,7 @@ import {
   type RequestAnswer,
   RequestNotWaiting,
 } from "@glass/contracts"
-import { leadInstructions } from "./leadInstructions"
+import { leadInstructions, leadNotesInstructions } from "./leadInstructions"
 import { threadInstructions } from "./threadInstructions"
 import { Context, Effect, Exit, FileSystem, Layer, Scope, SubscriptionRef } from "effect"
 import type {
@@ -200,7 +200,8 @@ export class HostThreads extends Context.Service<
                 tools,
                 instructions: lead
                   ? `${threadInstructions}
-${leadInstructions}`
+${leadInstructions}
+${leadNotesInstructions}`
                   : threadInstructions,
               })
             }),

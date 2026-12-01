@@ -27,7 +27,6 @@ const StoredThread = Schema.Struct({
   createdAt: Thread.fields.createdAt,
   forReview: Schema.BooleanFromBit,
   leadMark: Schema.NullOr(LeadMark),
-  leadMandate: Schema.NullOr(Schema.String),
   startedBy: Schema.NullOr(Schema.String),
 })
 
@@ -41,7 +40,6 @@ export const toRow = (
     sandboxProvider,
     forReview,
     leadMark,
-    leadMandate,
     ...thread
   }: typeof StoredThread.Type,
   skillPacks: ReadonlyArray<ThreadSkillPack>,
@@ -49,8 +47,7 @@ export const toRow = (
   thread: new Thread({
     ...thread,
     forReview,
-    lead:
-      leadMark === null || leadMandate === null ? null : { mark: leadMark, mandate: leadMandate },
+    lead: leadMark === null ? null : { mark: leadMark },
     skillPacks,
     place:
       sandboxProvider === null ? localPlace : SandboxPlace.make({ providerId: sandboxProvider }),

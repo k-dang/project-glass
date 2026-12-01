@@ -177,6 +177,8 @@ export const testLayer = (handlers: Partial<Handlers>) =>
         CreateThread: unused,
         CreateLead: unused,
         ChangeLead: unused,
+        WatchNotes: () => Stream.make([]),
+        WriteNote: unused,
         SendMessage: unused,
         GetThreadChanges: () => Effect.succeed(new ThreadChanges({ id: "unchanged", files: [] })),
         ListFeedbackNotes: () => Effect.succeed([]),

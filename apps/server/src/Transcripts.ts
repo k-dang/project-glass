@@ -300,6 +300,7 @@ export class Transcripts extends Context.Service<
     ) => Effect.Effect<void, ThreadError>
     readonly askedToStop: (turnId: string) => Effect.Effect<void, ThreadError>
     readonly runningTurn: (threadId: string) => Effect.Effect<string | null, ThreadError>
+    readonly firstTurn: (threadId: string) => Effect.Effect<string | null, ThreadError>
     readonly idle: (threadId: string) => Effect.Effect<boolean, ThreadError>
     readonly startIfIdle: (
       threadId: string,
@@ -1033,6 +1034,14 @@ export class Transcripts extends Context.Service<
             ),
           ),
         runningTurn: (threadId) => withStorageFailure("read a running Turn", runningTurn(threadId)),
+        firstTurn: (threadId) =>
+          withStorageFailure(
+            "read a Thread's first Turn",
+            sql`SELECT id FROM thread_turn WHERE thread_id = ${threadId} ORDER BY rowid LIMIT 1`.pipe(
+              Effect.flatMap(decodeTurnIds),
+              Effect.map(([turn]) => turn?.id ?? null),
+            ),
+          ),
         idle: (threadId) =>
           withStorageFailure(
             "read whether a Thread is idle",

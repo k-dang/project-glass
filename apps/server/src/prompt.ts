@@ -16,7 +16,7 @@ import {
   type Update,
   type UpdatedSubscription,
 } from "@glass/contracts"
-import { DateTime, Match } from "effect"
+import { Data, DateTime, Match } from "effect"
 import { localTime } from "./localTime"
 
 const blockTags = [
@@ -32,6 +32,7 @@ const blockTags = [
   "review_thread",
   "review_comment",
   "glass_mandate",
+  "glass_notes",
 ] as const
 
 type BlockTag = (typeof blockTags)[number]
@@ -240,16 +241,29 @@ const feedbackIntro = (feedback: ReadonlyArray<FeedbackNote>) => {
 const block = (tag: BlockTag, lines: ReadonlyArray<string>) =>
   [opening(tag), ...lines, closing(tag)].join("\n")
 
-export interface LeadMandate {
-  readonly name: string
-  readonly mandate: string
-}
+export type LeadPrompt = Data.TaggedEnum<{
+  Mandate: { readonly name: string; readonly mandate: string }
+  StartedBy: { readonly lead: string; readonly rules: string }
+}>
 
-const mandateBlock = ({ name, mandate }: LeadMandate) =>
+export const LeadPrompt = Data.taggedEnum<LeadPrompt>()
+
+const mandateBlock = ({ name, mandate }: { readonly name: string; readonly mandate: string }) =>
   block("glass_mandate", [
     `You are the Lead "${withoutBlockTags(name)}". The user's Mandate says what you cover, and may have changed since your last Turn:`,
     withoutBlockTags(mandate),
   ])
+
+const startedByBlock = ({ lead, rules }: { readonly lead: string; readonly rules: string }) =>
+  block("glass_notes", [
+    `The Lead "${withoutBlockTags(lead)}" started you. It keeps Notes, text files Glass stores that it and the Threads it started share: list_notes lists them, read_note reads one, and write_note writes one. Read the Notes that bear on your task before you begin, and when you finish, leave your report in a Note if the Lead asked for one. The Mandate Note says what the Lead covers; only the user changes it.`,
+    rules.trim() === ""
+      ? "The Lead has no Rules yet."
+      : `The Lead's Rules, which you follow:\n${withoutBlockTags(rules.trim())}`,
+  ])
+
+const leadBlock = (lead: LeadPrompt) =>
+  LeadPrompt.$match(lead, { Mandate: mandateBlock, StartedBy: startedByBlock })
 
 export const prompt = (
   message: string,
@@ -257,11 +271,11 @@ export const prompt = (
   {
     context = null,
     feedback = [],
-    mandate = null,
+    lead = null,
   }: {
     readonly context?: TurnContext | null
     readonly feedback?: ReadonlyArray<FeedbackNote>
-    readonly mandate?: LeadMandate | null
+    readonly lead?: LeadPrompt | null
   } = {},
 ) => {
   const marked = replaceMentions(message, (mentioned) =>
@@ -285,7 +299,7 @@ export const prompt = (
           }`,
           ...toDos.map(entry),
         ]),
-    mandate === null ? null : mandateBlock(mandate),
+    lead === null ? null : leadBlock(lead),
   ]
 
   return [marked === "" ? null : marked, ...blocks].filter((part) => part !== null).join("\n\n")

@@ -40,6 +40,8 @@ export * from "./followedRepository"
 
 export * from "./inbox"
 
+export * from "./leadNote"
+
 export * from "./outsideAgent"
 
 export * from "./merge"

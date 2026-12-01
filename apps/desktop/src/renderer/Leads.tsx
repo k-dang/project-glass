@@ -2,13 +2,14 @@ import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type Lead,
   LeadMark,
+  MANDATE_NOTE,
   type RequestPart,
   type Thread,
   type ThreadPullRequest,
 } from "@glass/contracts"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Exit, Option, Predicate } from "effect"
+import { Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import {
   Anchor,
@@ -25,10 +26,10 @@ import {
 import { type ReactNode, useContext, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Textarea } from "@/components/ui/textarea"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { threadsInInboxAtom } from "./inboxArea"
-import { settledProblem } from "./problems"
+import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { RequestCard } from "./RequestCard"
 import { SidePanel } from "./SidePanel"
 import {
@@ -130,6 +131,7 @@ export function LeadTitle(props: { thread: LeadThread }) {
   const { thread } = props
   const { lead } = thread
   const change = useAtomSet(changeLeadAtom(thread.id))
+  const mandate = useLeadNotes(thread.id).find(({ name }) => name === MANDATE_NOTE)?.text ?? ""
 
   return (
     <h1 className="flex min-w-0 items-center gap-2">
@@ -139,8 +141,8 @@ export function LeadTitle(props: { thread: LeadThread }) {
         onChange={(mark) => change({ ...lead, mark })}
       />
       <span className="shrink-0 font-medium">{thread.name}</span>
-      <span className="truncate text-xs text-muted-foreground" title={lead.mandate}>
-        {lead.mandate}
+      <span className="truncate text-xs text-muted-foreground" title={mandate}>
+        {mandate}
       </span>
     </h1>
   )
@@ -161,7 +163,7 @@ export function StartedByLead(props: { lead: LeadThread }) {
   )
 }
 
-const overviewWidthAtom = Atom.make(352).pipe(Atom.keepAlive)
+const leadPaneWidthAtom = Atom.make(352).pipe(Atom.keepAlive)
 
 function Group(props: { label: string; count: number; children: ReactNode }) {
   if (props.count === 0) return null
@@ -241,65 +243,6 @@ function PullRequestLine(props: { pullRequest: ThreadPullRequest }) {
   )
 }
 
-function Mandate(props: { thread: LeadThread }) {
-  const { thread } = props
-  const { lead } = thread
-  const saved = useAtomValue(changeLeadAtom(thread.id))
-  const change = useAtomSet(changeLeadAtom(thread.id), { mode: "promiseExit" })
-  const [draft, setDraft] = useState<string | null>(null)
-  const problem = settledProblem(saved)
-
-  const save = async () => {
-    if (draft === null || draft.trim() === "") return
-
-    if (Exit.isSuccess(await change({ ...lead, mandate: draft.trim() }))) setDraft(null)
-  }
-
-  return (
-    <section aria-label="Mandate" className="flex flex-col gap-2 px-2">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium">Mandate</h3>
-        {draft === null && (
-          <Button size="sm" variant="ghost" onClick={() => setDraft(lead.mandate)}>
-            Edit
-          </Button>
-        )}
-      </div>
-      {draft === null ? (
-        <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
-          {lead.mandate}
-        </p>
-      ) : (
-        <>
-          <Textarea
-            aria-label="Mandate"
-            className="min-h-24 text-sm"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              disabled={saved.waiting || draft.trim() === ""}
-              onClick={() => void save()}
-            >
-              Save
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
-              Cancel
-            </Button>
-          </div>
-        </>
-      )}
-      {problem !== null && (
-        <p role="alert" className="text-xs text-destructive">
-          {problem.detail}
-        </p>
-      )}
-    </section>
-  )
-}
-
 function Retire(props: { thread: Thread }) {
   const { thread } = props
   const navigate = useNavigate()
@@ -334,7 +277,7 @@ function Retire(props: { thread: Thread }) {
   )
 }
 
-export function LeadOverview(props: { lead: LeadThread; onClose: () => void }) {
+function Overview(props: { lead: LeadThread }) {
   const { lead } = props
   const listed = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
   const standingOf = useAtomValue(standingsAtom)
@@ -362,44 +305,80 @@ export function LeadOverview(props: { lead: LeadThread; onClose: () => void }) {
   })
 
   return (
+    <div className="flex flex-col gap-4">
+      <Group label="Needs you" count={asking.length}>
+        {asking.map(({ thread, requests }) => (
+          <Asking key={thread.id} thread={thread} requests={requests} />
+        ))}
+      </Group>
+      <Group label="Threads" count={started.length}>
+        <ul className="flex flex-col">
+          {started.map((thread) => (
+            <li key={thread.id}>
+              <ThreadLine thread={thread} standing={standingOf(thread.id)} />
+            </li>
+          ))}
+        </ul>
+      </Group>
+      <Group label="Pull requests" count={open.length}>
+        <ul className="flex flex-col">
+          {open.map((pullRequest) => (
+            <li key={pullRequest.threadId}>
+              <PullRequestLine pullRequest={pullRequest} />
+            </li>
+          ))}
+        </ul>
+      </Group>
+      {started.length === 0 && (
+        <p className="px-2 text-sm text-muted-foreground">
+          No Threads yet. Message {lead.name} with what you want done.
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function LeadPane(props: { lead: LeadThread; onClose: () => void }) {
+  const { lead } = props
+  const notes = useLeadNotes(lead.id)
+
+  const tabs = [
+    { value: "overview", label: "Overview", count: null, content: <Overview lead={lead} /> },
+    {
+      value: "notes",
+      label: "Notes",
+      count: notes.length,
+      content: <LeadNotes lead={lead} notes={notes} />,
+    },
+  ]
+
+  return (
     <SidePanel
-      name="Overview"
-      heading="Overview"
-      width={overviewWidthAtom}
+      name="Lead pane"
+      heading={lead.name}
+      width={leadPaneWidthAtom}
       actions={<Retire thread={lead} />}
       onClose={props.onClose}
     >
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-3 pb-16">
-        <Mandate thread={lead} />
-        <Group label="Needs you" count={asking.length}>
-          {asking.map(({ thread, requests }) => (
-            <Asking key={thread.id} thread={thread} requests={requests} />
-          ))}
-        </Group>
-        <Group label="Threads" count={started.length}>
-          <ul className="flex flex-col">
-            {started.map((thread) => (
-              <li key={thread.id}>
-                <ThreadLine thread={thread} standing={standingOf(thread.id)} />
-              </li>
+      <Tabs defaultValue="overview" className="min-h-0 flex-1 gap-0">
+        <div className="shrink-0 border-b px-3 py-1.5">
+          <TabsList aria-label={`${lead.name}'s work`}>
+            {tabs.map(({ value, label, count }) => (
+              <TabsTrigger key={value} value={value}>
+                {label}
+                {count !== null && (
+                  <span className="text-muted-foreground tabular-nums">{count}</span>
+                )}
+              </TabsTrigger>
             ))}
-          </ul>
-        </Group>
-        <Group label="Pull requests" count={open.length}>
-          <ul className="flex flex-col">
-            {open.map((pullRequest) => (
-              <li key={pullRequest.threadId}>
-                <PullRequestLine pullRequest={pullRequest} />
-              </li>
-            ))}
-          </ul>
-        </Group>
-        {started.length === 0 && (
-          <p className="px-2 text-sm text-muted-foreground">
-            No Threads yet. Message {lead.name} with what you want done.
-          </p>
-        )}
-      </div>
+          </TabsList>
+        </div>
+        {tabs.map(({ value, content }) => (
+          <TabsContent key={value} value={value} className="min-h-0 overflow-y-auto p-3 pb-16">
+            {content}
+          </TabsContent>
+        ))}
+      </Tabs>
     </SidePanel>
   )
 }

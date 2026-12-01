@@ -2,6 +2,7 @@ import {
   GlassRpcs,
   type Image,
   type NewLead,
+  RULES_NOTE,
   type NewThread,
   type PullRequestRef,
   RPC_PATH,
@@ -123,6 +124,9 @@ const reviewReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | u
 }
 
 const scriptedThreads = [longThread, artifactsThread]
+
+const writeNote = (name: string, text: string) =>
+  `call:write_note ${JSON.stringify({ name, text })}`
 
 const readsUpdate = (input: FakeModelRequest) => lastUserText(input).includes("<glass_update>")
 
@@ -287,6 +291,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     { name, mark, branch }: Pick<NewLead, "name" | "mark"> & { readonly branch: string },
     mandate: string,
     asked: ReadonlyArray<Asked>,
+    rules: string,
   ) {
     yield* Effect.forEach(asked, (one) => named(one.name, one.message, Effect.void))
 
@@ -309,6 +314,8 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       }),
     )
 
+    yield* client.WriteNote({ threadId: lead.id, name: RULES_NOTE, text: rules })
+
     yield* client.SendMessage({
       threadId: lead.id,
       message: asked.map(createThread).join("\n"),
@@ -323,6 +330,8 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       ),
       Stream.runHead,
     )
+
+    return lead
   })
 
   const [merged, ...settled] = settledPullRequests
@@ -341,7 +350,8 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   yield* thread("demo/look-around", "pi", "Show me around this repository.")
   yield* Effect.forEach(scriptedThreads, scripted, { discard: true })
   yield* thread("demo/uncommitted-note", "pi", "Write a note")
-  yield* startedBy(
+
+  const greeter = yield* startedBy(
     { name: "Greeter", mark: "compass", branch: "demo/greeter" },
     "The greeter repository: its README, its CI and its dependencies. Releases stay with me.",
     [
@@ -356,12 +366,31 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       ...(merged === undefined
         ? []
         : [{ name: `demo/${settledBranch(merged)}`, message: merged.title }]),
+      {
+        name: "demo/lead-reports",
+        message: writeNote(
+          "readme-typo.md",
+          "The README typo is in the second paragraph: 'recieve'. The fix is one word, on its own branch.",
+        ),
+      },
     ],
+    "- Keep each PR to one change.\n- Run the tests before you open a PR.\n- Leave your report in a Note named after your work.",
   )
+
+  yield* client.SendMessage({
+    threadId: greeter.id,
+    message: writeNote(
+      "greeter.md",
+      "What I know about the greeter: one entry point, greet.ts, and a README that drifts from it. CI runs the tests on every push.",
+    ),
+    images: [],
+    feedback: [],
+  })
   yield* startedBy(
     { name: "Docs", mark: "leaf", branch: "demo/docs" },
     "The docs folder: keep it accurate and short.",
     [{ name: "demo/lead-another-note", message: "Write another" }],
+    "- Plain words; no marketing.",
   )
   yield* Effect.forEach(settled, (pr) => thread(`demo/${settledBranch(pr)}`, "pi", pr.title), {
     discard: true,

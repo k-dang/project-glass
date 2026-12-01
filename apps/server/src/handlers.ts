@@ -10,6 +10,7 @@ import { GitHubClient } from "./github/GitHubClient"
 import { GlobalChat } from "./GlobalChat"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { FollowedRepositories } from "./FollowedRepositories"
+import { LeadNotes } from "./LeadNotes"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { Inbox } from "./Inbox"
 import { OutsideAgents } from "./OutsideAgents"
@@ -48,6 +49,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const settings = yield* SettingsStore
     const savedPlaces = yield* SavedPlaces
     const threads = yield* Threads
+    const leadNotes = yield* LeadNotes
     const browserPages = yield* BrowserPages
     const globalChat = yield* GlobalChat
     const sandboxes = yield* Sandboxes
@@ -264,6 +266,9 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       SaveFeedbackNote: ({ threadId, note }) => threads.saveFeedbackNote(threadId, note),
       RemoveFeedbackNote: ({ threadId, noteId }) => threads.removeFeedbackNote(threadId, noteId),
       ChangeLead: ({ threadId, lead }) => threads.changeLead(threadId, lead),
+      WatchNotes: ({ threadId }) => leadNotes.watch(threadId),
+      WriteNote: ({ threadId, name, text }) =>
+        leadNotes.write(threadId, { name, text, writer: null }),
       GetRemovalWarnings: ({ threadId }) => threads.removalWarnings(threadId),
       RemoveThread: ({ threadId }) => threads.remove(threadId),
       ReportRendererEvents: ({ events }) => reportRendererEvents(events),
