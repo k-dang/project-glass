@@ -27,7 +27,7 @@ Expect `Result: ok`: every rule holds, the finding below still breaks, and every
 
 ## Coverage
 
-Synced with the code at commit `SYNC_COMMIT`. Before you trust a result, run `git diff SYNC_COMMIT -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `963a19c6d040dd4390074930222bf95bb27b1b46`. Before you trust a result, run `git diff 963a19c6 -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
