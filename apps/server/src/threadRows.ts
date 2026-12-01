@@ -34,6 +34,7 @@ const StoredThread = Schema.Struct({
   leadMark: Schema.NullOr(LeadMark),
   leadMandate: Schema.NullOr(Schema.String),
   startedBy: Schema.NullOr(Schema.String),
+  removing: Schema.BooleanFromBit,
   branchNaming: BranchNamingJson,
 })
 
@@ -50,7 +51,7 @@ export const toRow = (
     leadMandate,
     branchNaming,
     ...thread
-  }: typeof StoredThread.Type,
+  }: Omit<typeof StoredThread.Type, "removing">,
   skillPacks: ReadonlyArray<ThreadSkillPack>,
 ): ThreadRow => ({
   thread: new Thread({
