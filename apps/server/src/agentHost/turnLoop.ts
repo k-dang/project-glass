@@ -189,7 +189,8 @@ export const runTurns = Effect.fnUntraced(function* <
       Effect.suspend(() => {
         const held = stopWith(turnId, { by: "you" })
 
-        if (held !== null) return handBack(held)
+        if (held !== null)
+          return handBack(held).pipe(Effect.forkIn(scope), Effect.flatMap(Fiber.join))
 
         return Effect.succeed(runningTurnOf(phase) === turnId ? [] : null)
       }),

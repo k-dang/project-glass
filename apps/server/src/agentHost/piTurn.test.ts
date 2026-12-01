@@ -212,6 +212,10 @@ it("goes on with the Steers pi went idle holding, sending each prompt again and 
   )
 
   assert.deepInclude(stopping.events.at(-1), { ended: { at: now, ending: TurnStopped.make({}) } })
+  assert.deepInclude(
+    stopping.events.flatMap((event) => (Predicate.isTagged(event, "PartSet") ? [event.part] : [])),
+    SteerPart.make({ message: "Use tabs", images: [], context: null }),
+  )
 })
 
 const tabs = { message: "/tabs", images: [], context: null, prompt: "/tabs", id: "steer-2" }

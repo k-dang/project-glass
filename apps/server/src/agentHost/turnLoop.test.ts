@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import { type TurnEnd, TurnStopped } from "@glass/contracts"
-import { Deferred, Effect, Predicate, Stream } from "effect"
+import { Deferred, Effect, Fiber, Predicate, Stream } from "effect"
 import { Input, machine } from "./piTurn"
 import type { HostEvent } from "./protocol"
 import { runTurns } from "./turnLoop"
@@ -83,6 +83,36 @@ it.effect("hands back the cancelled Steers it still holds, once per Turn", () =>
     assert.deepStrictEqual(yield* turns.stop("turn-1"), [])
     assert.isFalse(yield* turns.steer(steer("c")))
     assert.equal(cancels, 1)
+  }).pipe(Effect.scoped),
+)
+
+it.effect("finishes cancelling a stop whose caller stops waiting", () =>
+  Effect.gen(function* () {
+    const cancelling = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    const cancelled = yield* Deferred.make<void>()
+
+    const turns = yield* runTurns({
+      harness: "pi",
+      machine,
+      events: Stream.never,
+      report: () => kept,
+      turnChanged: () => Effect.void,
+      cancel: () =>
+        Deferred.succeed(cancelling, undefined).pipe(
+          Effect.andThen(Deferred.await(release)),
+          Effect.andThen(Deferred.succeed(cancelled, undefined)),
+          Effect.as({ steers: [], others: [] }),
+        ),
+    })
+
+    yield* turns.begin("turn-1", message)
+    const stopping = yield* Effect.forkChild(turns.stop("turn-1"))
+    yield* Deferred.await(cancelling)
+    yield* Fiber.interrupt(stopping)
+    yield* Deferred.succeed(release, undefined)
+
+    yield* Deferred.await(cancelled)
   }).pipe(Effect.scoped),
 )
 
