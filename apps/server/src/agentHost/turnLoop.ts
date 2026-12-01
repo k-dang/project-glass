@@ -186,20 +186,19 @@ export const runTurns = Effect.fnUntraced(function* <
       }),
     dropSteer: (id: string) => Effect.sync(() => void commit(Happening.Drop({ ids: [id] }))),
     stop: (turnId: string) =>
-      Effect.suspend(() => {
-        const held = stopWith(turnId, { by: "you" })
+      Effect.uninterruptibleMask((restore) =>
+        Effect.suspend(() => {
+          const held = stopWith(turnId, { by: "you" })
 
-        if (held !== null)
-          return Effect.uninterruptibleMask((restore) =>
-            cancel(held).pipe(
-              Effect.forkIn(scope),
-              Effect.flatMap((cancelling) => restore(Fiber.join(cancelling))),
-              Effect.map(handBack),
-            ),
+          if (held === null) return Effect.succeed(runningTurnOf(phase) === turnId ? [] : null)
+
+          return cancel(held).pipe(
+            Effect.forkIn(scope),
+            Effect.flatMap((cancelling) => restore(Fiber.join(cancelling))),
+            Effect.map(handBack),
           )
-
-        return Effect.succeed(runningTurnOf(phase) === turnId ? [] : null)
-      }),
+        }),
+      ),
     offer,
     begin: (turnId: string, message: TurnMessage) => onLoop(open(turnId, message)),
   }
