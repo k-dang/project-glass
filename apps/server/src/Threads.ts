@@ -19,6 +19,7 @@ import {
   ThreadChanges,
   ThreadStarted,
   ChangedFile,
+  FailedRemoval,
   type FeedbackNote,
   FollowedRepository,
   type InvalidLocalCheckout,
@@ -59,6 +60,7 @@ import {
   Layer,
   Option,
   Predicate,
+  Result,
   Schema,
   Semaphore,
   Stream,
@@ -72,6 +74,7 @@ import { ActivityLog } from "./ActivityLog"
 import { firstFreeBranch } from "./BranchNames"
 import { threadBranchNaming } from "./threadBranchNaming"
 import { threadWith, decodeStored, sandboxProviderOf, toRow } from "./threadRows"
+import { threadRemovals } from "./threadRemoval"
 import { type ClaimedThread, ThreadTurns } from "./ThreadTurns"
 import { LeadNotes } from "./LeadNotes"
 import { threadNotes, FeedbackNotes } from "./FeedbackNotes"
@@ -90,12 +93,7 @@ import { LocalSkills } from "./LocalSkills"
 import { SkillPacks } from "./SkillPacks"
 import { ToDos } from "./ToDos"
 import { Transcripts, type WaitingRequest } from "./Transcripts"
-import {
-  reviewThreadHosting,
-  reviewColumns,
-  type ReviewedRevision,
-  stopOnHost,
-} from "./reviewHosting"
+import { reviewThreadHosting, reviewColumns, type ReviewedRevision } from "./reviewHosting"
 import { annotateUnit } from "./wideEvents"
 
 const changesOf = (files: ReadonlyArray<ChangedFile>) =>
@@ -187,6 +185,7 @@ export class Threads extends Context.Service<
     readonly watchFinished: () => Stream.Stream<ReadonlyArray<FinishedThread>>
     readonly watchUnseenTurns: () => Stream.Stream<ReadonlyArray<UnseenTurn>>
     readonly watchWorking: () => Stream.Stream<ReadonlyArray<string>>
+    readonly watchFailedRemovals: () => Stream.Stream<ReadonlyArray<FailedRemoval>>
     readonly keptGoing: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
     readonly bringBack: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly markTurnSeen: (
@@ -361,16 +360,20 @@ export class Threads extends Context.Service<
           t.base_branch AS baseBranch, t.branch, t.harness, t.model, t.effort,
           t.permission_mode AS permissionMode, t.local_skills AS localSkills, t.folder,
           t.created_at AS createdAt, t.review_brief IS NOT NULL AS forReview,
-          t.started_by AS startedBy, l.mark AS leadMark
+          t.started_by AS startedBy, l.mark AS leadMark, t.removing
         FROM thread t LEFT JOIN lead l ON l.thread_id = t.id
         ORDER BY t.created_at DESC
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
 
       const packsOfThreads = yield* skillPacks.threadPacks.pipe(Effect.orDie)
 
-      const rows = yield* SubscriptionRef.make<ReadonlyArray<PlacedThread>>(
-        stored.map((thread) => toRow(thread, packsOfThreads.get(thread.id) ?? [])),
-      )
+      const [active, removing] = Arr.partition(stored, ({ removing: saved, ...thread }) => {
+        const row = toRow(thread, packsOfThreads.get(thread.id) ?? [])
+
+        return saved ? Result.fail(row) : Result.succeed(row)
+      })
+
+      const rows = yield* SubscriptionRef.make<ReadonlyArray<PlacedThread>>(active)
 
       const keptGoing = yield* SubscriptionRef.make<ReadonlyMap<string, DateTime.Utc>>(
         new Map(
@@ -603,7 +606,9 @@ export class Threads extends Context.Service<
           concurrency: "unbounded",
         }).pipe(
           Effect.map(([inSandboxes, onThisDevice]) =>
-            stored.flatMap(({ id }) => (inSandboxes.has(id) || onThisDevice.has(id) ? [] : [id])),
+            active.flatMap(({ thread: { id } }) =>
+              inSandboxes.has(id) || onThisDevice.has(id) ? [] : [id],
+            ),
           ),
         ),
       })
@@ -1154,24 +1159,15 @@ export class Threads extends Context.Service<
           )
       })
 
-      const remove = Effect.fn("Threads.remove")(function* (threadId: string) {
-        const row = yield* lock.withPermits(1)(
-          find(threadId).pipe(
-            Effect.tap(() =>
-              SubscriptionRef.update(rows, (current) =>
-                current.filter(({ thread }) => thread.id !== threadId),
-              ),
-            ),
-          ),
-        )
-
-        yield* Effect.gen(function* () {
-          const hosting = hostingOf(row)
-
-          yield* stopOnHost(hosting, row)
-          yield* hosting.remove(row)
-
-          yield* Effect.gen(function* () {
+      const removals = yield* threadRemovals({
+        sql,
+        lock,
+        rows,
+        saved: removing,
+        find,
+        hostingOf,
+        forget: (threadId) =>
+          Effect.gen(function* () {
             yield* transcripts.remove(threadId)
             yield* turns.removeUnsent(threadId)
             yield* notes.removeAll(threadNotes(threadId))
@@ -1184,20 +1180,12 @@ export class Threads extends Context.Service<
             yield* toDos.unlinkThread(threadId)
             yield* leadNotes.forget(threadId)
             yield* sql`DELETE FROM lead WHERE thread_id = ${threadId}`
-            yield* sql`DELETE FROM thread WHERE id = ${threadId}`
-          }).pipe(sql.withTransaction, Effect.mapError(storageFailure))
+          }).pipe(sql.withTransaction, Effect.mapError(storageFailure)),
+        storageFailure,
+      })
 
-          // WARNING: The host can start a Turn delivered before the first stop, so stop it again once its Turns are gone.
-          yield* stopOnHost(hosting, row)
-        }).pipe(
-          Effect.tapError(() =>
-            SubscriptionRef.update(rows, (current) =>
-              [...current, row].toSorted((a, b) =>
-                DateTime.Order(b.thread.createdAt, a.thread.createdAt),
-              ),
-            ),
-          ),
-        )
+      const remove = Effect.fn("Threads.remove")(function* (threadId: string) {
+        yield* removals.remove(threadId)
       })
 
       const placed = Stream.zipLatest(SubscriptionRef.changes(rows), sandboxes.statuses).pipe(
@@ -1225,6 +1213,8 @@ export class Threads extends Context.Service<
             }),
           ),
         )
+
+      yield* removals.resume
 
       return Threads.of({
         keptGoing: SubscriptionRef.changes(keptGoing),
@@ -1322,6 +1312,7 @@ export class Threads extends Context.Service<
               current.flatMap(({ thread }) => (running.has(thread.id) ? [thread.id] : [])),
             ),
           ),
+        watchFailedRemovals: removals.watchFailed,
         markTurnSeen: transcripts.markSeen,
         followBranch,
         whenIdle: turns.whenIdle,

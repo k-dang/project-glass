@@ -6,6 +6,7 @@ import {
   useAtomValue,
 } from "@effect/atom-react"
 import {
+  type FailedRemoval,
   type Thread,
   isGone,
   isOutOfReach,
@@ -49,6 +50,7 @@ import { Kbd } from "@/components/ui/kbd"
 import { TooltipHint } from "@/components/ui/tooltip"
 import {
   bringBackThreadAtom,
+  failedRemovalsAtom,
   foldedLeadsAtom,
   threadsAtom,
   threadsPanelOpenAtom,
@@ -86,6 +88,8 @@ const groupNames: Record<PlaceTag, string> = { ...placeNames, sandbox: "Sandboxe
 const noThreads: ReadonlySet<string> = new Set()
 
 const noUnseenTurns: ReadonlyMap<string, TurnEnd> = new Map()
+
+const noFailedRemovals: ReadonlyArray<FailedRemoval> = []
 
 const { working: workingMarker, waiting: waitingMarker } = standingLooks
 
@@ -237,6 +241,11 @@ function ThreadList() {
     () => noThreads,
   )
 
+  const failed = Option.getOrElse(
+    AsyncResult.value(useAtomValue(failedRemovalsAtom)),
+    () => noFailedRemovals,
+  )
+
   return AsyncResult.builder(threads)
     .onInitial(() => (
       <output className="px-2 text-sm text-muted-foreground">Loading Threads…</output>
@@ -244,7 +253,9 @@ function ThreadList() {
     .onFailure((cause) => (
       <ProblemAlert problem={streamProblem(cause)} action={{ label: "Retry", run: retry }} />
     ))
-    .onSuccess((list) => <ThreadNav list={list} settledIds={settledIds} now={now} />)
+    .onSuccess((list) => (
+      <ThreadNav list={list} failed={failed} settledIds={settledIds} now={now} />
+    ))
     .render()
 }
 
@@ -264,6 +275,7 @@ function useArrival<E extends HTMLElement>(animates: boolean) {
 
 function ThreadNav(props: {
   list: ReadonlyArray<Thread>
+  failed: ReadonlyArray<FailedRemoval>
   settledIds: ReadonlySet<string>
   now: Date
 }) {
@@ -294,6 +306,7 @@ function ThreadNav(props: {
   return (
     <ListMounted value={mounted}>
       <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
+        <FailedRemovals failed={props.failed} />
         <section aria-label="Leads" className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
             <GroupHeading name="Leads" />
@@ -348,6 +361,45 @@ function ThreadRows(props: { threads: ReadonlyArray<Thread>; now: Date; settled:
         <ThreadRow key={thread.id} thread={thread} now={props.now} settled={props.settled} />
       ))}
     </ul>
+  )
+}
+
+function FailedRemovals(props: { failed: ReadonlyArray<FailedRemoval> }) {
+  const registry = useContext(RegistryContext)
+
+  if (props.failed.length === 0) return null
+
+  return (
+    <section aria-label="Couldn't remove" className="flex flex-col gap-1">
+      <GroupHeading name="Couldn't remove" />
+      <ul className="flex flex-col gap-0.5">
+        {props.failed.map(({ thread, reason }) => (
+          <li
+            key={thread.id}
+            data-shift-key={thread.id}
+            className="flex items-start gap-1 rounded-lg px-2 py-2"
+          >
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <ThreadName
+                name={thread.name}
+                className="truncate text-sm font-semibold text-muted-foreground"
+              />
+              <span className="text-xs text-destructive">{reason}</span>
+            </span>
+            <TooltipHint content="Remove again">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Remove ${thread.name} again`}
+                onClick={() => void removeThread(registry, thread)}
+              >
+                <Trash2 aria-hidden />
+              </Button>
+            </TooltipHint>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

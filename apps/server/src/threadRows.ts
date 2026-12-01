@@ -28,6 +28,7 @@ const StoredThread = Schema.Struct({
   forReview: Schema.BooleanFromBit,
   leadMark: Schema.NullOr(LeadMark),
   startedBy: Schema.NullOr(Schema.String),
+  removing: Schema.BooleanFromBit,
 })
 
 export const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredThread))
@@ -41,7 +42,7 @@ export const toRow = (
     forReview,
     leadMark,
     ...thread
-  }: typeof StoredThread.Type,
+  }: Omit<typeof StoredThread.Type, "removing">,
   skillPacks: ReadonlyArray<ThreadSkillPack>,
 ): PlacedThread => ({
   thread: new Thread({

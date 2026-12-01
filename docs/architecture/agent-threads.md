@@ -70,3 +70,13 @@ progress owns the Thread and removes it if it ends unsaved; at launch, the backe
 Agent review's Thread and checkout no saved review keeps. The Thread's checkout of the Revision is
 dropped when that Turn ends, and the Thread's review hosting checks the Revision out again at the
 same path before its next Turn starts, since both harnesses find a session by its folder.
+
+## Removing a Thread
+
+Removing a Thread saves `removing` on its row before anything is torn down, and the Thread leaves
+the list. Glass then stops its Turn on the host, deletes its worktree, Sandbox or review checkout,
+deletes its transcript and other rows in one transaction, stops its Turn again for one delivered
+before the first stop, and deletes the row. Each step can run again, so the saved flag is the whole
+state: a removal that fails is listed under "Couldn't remove" until you retry it, and one Glass
+quit in the middle of runs again at the next launch, once the local agent host is reattached. A
+Thread is never listed again half removed.

@@ -734,6 +734,11 @@ export class RemovalWarnings extends Schema.Class<RemovalWarnings>("RemovalWarni
   uncommittedChanges: Schema.Literals(["none", "some", "unchecked"]),
 }) {}
 
+export class FailedRemoval extends Schema.Class<FailedRemoval>("FailedRemoval")({
+  thread: Thread,
+  reason: Schema.String,
+}) {}
+
 export class InvalidLocalCheckout extends Schema.TaggedError<InvalidLocalCheckout>()(
   "InvalidLocalCheckout",
   { message: Schema.String },

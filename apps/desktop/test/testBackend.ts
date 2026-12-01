@@ -145,6 +145,7 @@ export const testLayer = (handlers: Partial<Handlers>) =>
         RemoveToDoImage: unused,
         ReadToDoImage: unused,
         WatchThreads: () => Stream.make([]),
+        WatchFailedRemovals: () => Stream.make([]),
         WatchWorkingThreads: () => Stream.make([]),
         WatchUnseenTurns: () => Stream.make([]),
         WatchBrowserPageRequests: () => Stream.never,
