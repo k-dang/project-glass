@@ -17,6 +17,8 @@ import { join } from "node:path"
 import { vi } from "vite-plus/test"
 import {
   calledBy,
+  callsIn,
+  callsSettled,
   glassCall,
   threadsFixture,
   threadsFixtureWith,
@@ -394,12 +396,6 @@ const reviewingFromThreads = Effect.gen(function* () {
 
   return { ...f, review, startReview }
 })
-
-const callsIn = (turns: ReadonlyArray<Turn>) =>
-  turns.filter(({ message }) => message.startsWith("call:"))
-
-const callsSettled = (count: number) => (turns: ReadonlyArray<Turn>) =>
-  callsIn(turns).length === count && turns.every(({ ended }) => ended !== null)
 
 const createdIn = (turn: Turn | undefined) => decodeCreated(JSON.parse(calledBy(turn).text)).thread
 

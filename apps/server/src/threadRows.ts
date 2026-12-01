@@ -30,6 +30,7 @@ const StoredThread = Schema.Struct({
   leadMandate: Schema.NullOr(Schema.String),
   startedBy: Schema.NullOr(Schema.String),
   removing: Schema.BooleanFromBit,
+  issue: Schema.NullOr(Schema.Int),
 })
 
 export const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredThread))

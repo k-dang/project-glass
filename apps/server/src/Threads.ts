@@ -88,6 +88,7 @@ import { ReviewBrief, type SkillSource } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
 import { SkillPacks } from "./SkillPacks"
 import { ToDos } from "./ToDos"
+import { Issues } from "./Issues"
 import { Transcripts, type WaitingRequest } from "./Transcripts"
 import { reviewThreadHosting, reviewColumns, type ReviewedRevision } from "./reviewHosting"
 import { annotateUnit } from "./wideEvents"
@@ -239,6 +240,7 @@ export class Threads extends Context.Service<
     readonly createFrom: (
       parentId: string,
       input: Omit<NewThread, "permissionMode">,
+      issue: number | null,
     ) => Effect.Effect<Thread, ThreadNotFound | InvalidLocalCheckout | ThreadError>
     readonly changeLead: (
       threadId: string,
@@ -339,6 +341,7 @@ export class Threads extends Context.Service<
       const notes = yield* FeedbackNotes
       const skillPacks = yield* SkillPacks
       const toDos = yield* ToDos
+      const issues = yield* Issues
       const localSkills = yield* LocalSkills
       const fs = yield* FileSystem.FileSystem
       const checkouts = yield* Checkouts
@@ -349,7 +352,8 @@ export class Threads extends Context.Service<
           t.base_branch AS baseBranch, t.branch, t.harness, t.model, t.effort,
           t.permission_mode AS permissionMode, t.local_skills AS localSkills, t.folder,
           t.created_at AS createdAt, t.review_brief IS NOT NULL AS forReview,
-          t.started_by AS startedBy, l.mark AS leadMark, l.mandate AS leadMandate, t.removing
+          t.started_by AS startedBy, t.issue, l.mark AS leadMark, l.mandate AS leadMandate,
+          t.removing
         FROM thread t LEFT JOIN lead l ON l.thread_id = t.id
         ORDER BY t.created_at DESC
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
@@ -679,6 +683,7 @@ export class Threads extends Context.Service<
                 created_at: DateTime.formatIso(thread.createdAt),
                 kept_going_at: DateTime.formatIso(thread.createdAt),
                 started_by: thread.startedBy,
+                issue: thread.issue,
                 ...purposed.columns,
               })}`
 
@@ -761,11 +766,13 @@ export class Threads extends Context.Service<
           first,
           lead,
           startedBy,
+          issue = null,
           about,
         }: {
           readonly first: MessageInput | null
           readonly lead: Pick<NewLead, "name" | "mark" | "mandate"> | null
           readonly startedBy: string | null
+          readonly issue?: number | null
           readonly about: string
         },
       ) {
@@ -791,6 +798,7 @@ export class Threads extends Context.Service<
           sandbox: null,
           lead: lead === null ? null : { mark: lead.mark, mandate: lead.mandate },
           startedBy,
+          issue,
         })
 
         yield* naming.hold(thread.id)
@@ -835,8 +843,22 @@ export class Threads extends Context.Service<
       const createFrom = Effect.fn("Threads.createFrom")(function* (
         parentId: string,
         input: Omit<NewThread, "permissionMode">,
+        issue: number | null,
       ) {
         const parent = (yield* find(parentId)).thread
+
+        if (parent.lead === null && issue !== null)
+          return yield* new ThreadError({
+            message: "Only a Lead creates a Thread for an Issue, so leave the issue out.",
+          })
+
+        if (parent.lead !== null && issue === null)
+          return yield* new ThreadError({
+            message:
+              "Name the Issue this Thread works on. File one with file_issue first if it has none.",
+          })
+
+        if (issue !== null) yield* issues.find(parent.id, issue)
 
         const permissionMode = startingPermissionMode(
           input.place,
@@ -859,6 +881,7 @@ export class Threads extends Context.Service<
           first: input,
           lead: null,
           startedBy: parent.id,
+          issue,
           about: input.message,
         })
       })
@@ -1154,6 +1177,7 @@ export class Threads extends Context.Service<
               WHERE subscriber = ${threadId} OR (source = 'glass' AND subject_key = ${threadId})
             `
             yield* toDos.unlinkThread(threadId)
+            yield* issues.removeOf(threadId)
             yield* sql`DELETE FROM lead WHERE thread_id = ${threadId}`
           }).pipe(sql.withTransaction, Effect.mapError(storageFailure)),
         storageFailure,

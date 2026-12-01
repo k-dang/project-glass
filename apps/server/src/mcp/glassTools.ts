@@ -256,6 +256,12 @@ const CreateThread = Tool.make("create_thread", {
       description: "One of the model's Efforts, or null for its default.",
     }),
     message: MessageText.annotate({ description: "The Thread's first message: its task." }),
+    issue: Schema.optional(
+      Schema.Int.annotate({
+        description:
+          "For a Lead: the number of the Issue the Thread works on, which a Lead names for every Thread it creates. Leave it out otherwise.",
+      }),
+    ),
   }),
   success: Schema.Struct({ thread: Thread }),
   failure: GlassToolFailure,
@@ -663,16 +669,21 @@ export const GlassToolHandlers = GlassTools.toLayer(
           },
           { concurrency: "unbounded" },
         ).pipe(Effect.mapError(explained)),
-      create_thread: (input) =>
+      create_thread: ({ issue, ...input }) =>
         Effect.gen(function* () {
           yield* refuseUnofferedModel(input)
 
           const created = { ...input, skillPacks: [], localSkills: false, images: [] }
           const parent = yield* callingThreadId
 
+          if (Option.isNone(parent) && issue !== undefined)
+            return yield* new ThreadError({
+              message: "Only a Lead creates a Thread for an Issue, so leave the issue out.",
+            })
+
           const thread = yield* recordedFor(
             Option.isSome(parent)
-              ? threads.createFrom(parent.value, created)
+              ? threads.createFrom(parent.value, created, issue ?? null)
               : threads.create({ ...created, permissionMode: null }),
             (starter, since, { id }) => startedWork.linkThread(starter, id, since),
           )

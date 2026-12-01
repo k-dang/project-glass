@@ -59,6 +59,7 @@ import { ServerConfig } from "../src/ServerConfig"
 import { GitHubClient } from "../src/github/GitHubClient"
 import { LocalPlacement } from "../src/LocalPlacement"
 import { ToDos } from "../src/ToDos"
+import { Issues } from "../src/Issues"
 import { Transcripts } from "../src/Transcripts"
 import { isolatedHome } from "./harness"
 import { inProcessSandboxes } from "./inProcessSandboxes"
@@ -281,6 +282,7 @@ export const threadServicesFixture = Effect.gen(function* () {
           Layer.provideMerge(Transcripts.layer),
           Layer.provide(Layer.succeed(LocalPlacement, placement)),
           Layer.provideMerge(ToDos.layer),
+          Layer.provide(Issues.layer),
           Layer.provide(
             ServerConfig.layer.pipe(
               Layer.provide(

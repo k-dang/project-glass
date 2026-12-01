@@ -297,6 +297,12 @@ export const lastSettled = (message: string) => (turns: ReadonlyArray<Turn>) =>
 export const glassCall = (name: string, args: Schema.JsonObject) =>
   `call:${name} ${JSON.stringify(args)}`
 
+export const callsIn = (turns: ReadonlyArray<Turn>) =>
+  turns.filter(({ message }) => message.startsWith("call:"))
+
+export const callsSettled = (count: number) => (turns: ReadonlyArray<Turn>) =>
+  callsIn(turns).length === count && turns.every(({ ended }) => ended !== null)
+
 export const glassCalls = (turn: Turn | undefined) =>
   turn?.parts.flatMap((part) =>
     Predicate.isTagged(part, "ToolCall") ? [{ status: part.status, output: part.output }] : [],
