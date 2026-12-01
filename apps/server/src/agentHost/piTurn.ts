@@ -14,7 +14,6 @@ import {
   type TurnEnding,
   TurnFailed,
   type TurnPart,
-  type MessageWithContext,
   type TurnMessage,
   withContextOf,
 } from "@glass/contracts"
@@ -22,7 +21,8 @@ import { Data, type DateTime, Predicate } from "effect"
 import type { AssistantUpdate, ClearedQueue, PiEvent, ToolResult } from "./piRpc"
 import { saysSignInFailed } from "../agentFailure"
 import { answeredEvent, expiredEvent } from "./requests"
-import type { Steer, Steering, TurnMachine } from "./turnLoop"
+import type { Cancelled } from "./turnLoop"
+import type { Steer, Steering, StopEnding, TurnMachine } from "./turnPhase"
 import { runningToolCall, type ToolInput, toolOutput } from "./toolCalls"
 
 export type Input = Data.TaggedEnum<{
@@ -105,7 +105,6 @@ export const beginTurn = (
   generation: 0,
   steers: [],
   promptTakenIn: false,
-  stopping: null,
   retriesDelivery,
 })
 
@@ -122,7 +121,12 @@ const failureReason = (providerError: string) =>
 const emptyBlock = (type: string): TurnPart =>
   type.startsWith("text") ? TextPart.make({ text: "" }) : ThinkingPart.make({ text: "" })
 
-export const step = (current: TurnState | null, input: Input, now: DateTime.Utc): Step => {
+export const step = (
+  current: TurnState | null,
+  input: Input,
+  now: DateTime.Utc,
+  stopping: StopEnding | null,
+): Step => {
   let state = current
   const events: Array<AgentEvent> = []
   const commands: Array<Command> = []
@@ -157,14 +161,20 @@ export const step = (current: TurnState | null, input: Input, now: DateTime.Utc)
   }
 
   const end = (turn: TurnState, ending: TurnEnding) => {
-    for (const event of endTurnEvents(turn.turn.id, turn.turn.parts, { at: now, ending }))
+    const held = turn.steers.map((steer) => SteerPart.make(withContextOf(steer)))
+    held.forEach((part, offset) => setPart(turn, turn.turn.parts.length + offset, part))
+
+    for (const event of endTurnEvents(turn.turn.id, [...turn.turn.parts, ...held], {
+      at: now,
+      ending,
+    }))
       emit(event)
     state = null
   }
 
-  const finish = (turn: TurnState, ending: TurnEnding) => end(turn, turn.stopping ?? ending)
+  const finish = (turn: TurnState, ending: TurnEnding) => end(turn, stopping ?? ending)
 
-  const recoversOnNextHost = (turn: TurnState) => turn.retriesDelivery && turn.stopping === null
+  const recoversOnNextHost = (turn: TurnState) => turn.retriesDelivery && stopping === null
 
   const loseDelivery = (turn: TurnState, ending: TurnEnding) => {
     if (recoversOnNextHost(turn)) state = null
@@ -275,12 +285,12 @@ export const step = (current: TurnState | null, input: Input, now: DateTime.Utc)
     },
     Refused: ({ turnId }) => {
       if (state?.turn.id === turnId)
-        loseDelivery(state, state.stopping ?? TurnFailed.make({ reason: refusedReason }))
+        loseDelivery(state, stopping ?? TurnFailed.make({ reason: refusedReason }))
     },
     Idle: ({ idle, generation }) => {
       if (state === null || !idle || generation !== state.generation) return
 
-      if (state.steers.length > 0 && state.stopping === null) {
+      if (state.steers.length > 0 && stopping === null) {
         commands.push(Command.Resume({ turnId: state.turn.id, steers: state.steers }))
 
         return
@@ -304,21 +314,21 @@ export const step = (current: TurnState | null, input: Input, now: DateTime.Utc)
   return { state, events, commands }
 }
 
-export const leftover = (
-  steers: ReadonlyArray<Steer>,
+export const clearedSteers = (
+  held: ReadonlyArray<Steer>,
   cleared: typeof ClearedQueue.Type,
-): ReadonlyArray<MessageWithContext> => {
-  const ours = steers.slice(Math.max(0, steers.length - cleared.steering.length))
+): Cancelled => {
+  const ours = held.slice(Math.max(0, held.length - cleared.steering.length))
 
   const others = [
     ...cleared.steering.slice(0, cleared.steering.length - ours.length),
     ...cleared.followUp,
   ]
 
-  return [
-    ...ours.map(withContextOf),
-    ...others.map((message) => ({ message, images: [], context: null })),
-  ]
+  return {
+    steers: ours.map(({ id }) => id),
+    others: others.map((message) => ({ message, images: [], context: null })),
+  }
 }
 
 export const machine: TurnMachine<TurnState, Input, Command> = {

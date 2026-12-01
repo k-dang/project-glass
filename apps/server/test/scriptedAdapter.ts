@@ -15,6 +15,7 @@ import {
   TurnStarted,
   type TurnEnding,
   TurnFailed,
+  TurnStopped,
   withContextOf,
 } from "@glass/contracts"
 import { DateTime, Deferred, Effect, Fiber, Predicate, Schema, Scope } from "effect"
@@ -372,14 +373,14 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
         steer: (message) =>
           turn === null ? notRunning : Effect.sync(() => void turn!.steers.push(message)),
         stopBackgroundTask: () => Effect.void,
-        stopTurn: (turnId, ending) =>
+        stopTurn: (turnId) =>
           Effect.gen(function* () {
             if (turn === null || turn.id !== turnId) return null
 
             const { id, fiber, steers } = turn
 
             yield* Fiber.interrupt(fiber)
-            yield* end(id, ending)
+            yield* end(id, TurnStopped.make({}))
 
             return steers
           }),

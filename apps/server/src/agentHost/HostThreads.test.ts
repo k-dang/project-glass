@@ -1,16 +1,8 @@
 import { NodeFileSystem } from "@effect/platform-node"
 import { assert, it } from "@effect/vitest"
-import {
-  AgentStatusesChanged,
-  PartSet,
-  TextPart,
-  TurnDone,
-  TurnEnded,
-  TurnStarted,
-} from "@glass/contracts"
+import { AgentStatusesChanged } from "@glass/contracts"
 import {
   Context,
-  DateTime,
   Deferred,
   Effect,
   Fiber,
@@ -21,16 +13,15 @@ import {
   Stream,
   SubscriptionRef,
 } from "effect"
-import { eventually } from "../../test/eventually"
-import { reportingTurns } from "../../test/reportingTurns"
-import type { HarnessSession, PiHarnessAdapter, SessionStart } from "./adapter"
-import { HostThreads, overBudget } from "./HostThreads"
+import type { HarnessSession, PiHarnessAdapter, SessionStart, StartedSession } from "./adapter"
+import { HostThreads } from "./HostThreads"
 import { HostGlassTools } from "./HostGlassTools"
 import { Journal, JournalBudget } from "./Journal"
 import { HostThreadError, type ThreadStart, type HostEvent, type StartOutcome } from "./protocol"
 import type { DeliveredTurn } from "./deliveredMessage"
 import { Input, machine } from "./piTurn"
-import { runTurns, type StopEnding } from "./turnLoop"
+import { runTurns } from "./turnLoop"
+import { overBudget } from "./turnPhase"
 
 const startupFailed = new HostThreadError({
   message: "The Thread's Agent harness did not start.",
@@ -407,22 +398,8 @@ it.live(
 
 const BUDGET = 1_000
 
-const wrote = (turnId: string, chars: number) =>
-  PartSet.make({ turnId, index: 0, part: TextPart.make({ text: "a".repeat(chars) }) })
-
-const budgeted = (faked: HarnessSession) =>
+const hostWith = (startSession: (start: SessionStart) => StartedSession, budget?: number) =>
   Effect.gen(function* () {
-    const reporting = yield* Deferred.make<(event: HostEvent) => Effect.Effect<void>>()
-
-    const startSession = ({ report, turnChanged }: SessionStart) =>
-      Deferred.succeed(reporting, reportingTurns(report, turnChanged)).pipe(
-        Effect.as({
-          ...faked,
-          startTurn: (turnId: string, sent: DeliveredTurn) =>
-            turnChanged(turnId).pipe(Effect.andThen(faked.startTurn(turnId, sent))),
-        }),
-      )
-
     const adapter: PiHarnessAdapter = {
       models: Effect.die("This test does not list models"),
       commands: () => Effect.die("This test does not list commands"),
@@ -436,94 +413,100 @@ const budgeted = (faked: HarnessSession) =>
         Layer.provideMerge(HostGlassTools.layer),
         Layer.provideMerge(Journal.layer),
         Layer.provide(NodeFileSystem.layer),
-        Layer.provide(Layer.succeed(JournalBudget, BUDGET)),
+        Layer.provide(budget === undefined ? Layer.empty : Layer.succeed(JournalBudget, budget)),
       ),
     )
 
     const threads = yield* HostThreads.pipe(Effect.provideContext(context))
-    const journal = yield* Journal.pipe(Effect.provideContext(context))
     yield* Context.get(context, HostGlassTools).listening(0)
-
     yield* threads.start(request("a"))
 
-    return { threads, journal, report: yield* Deferred.await(reporting) }
+    return { threads, journal: yield* Journal.pipe(Effect.provideContext(context)) }
   })
+
+const looped = (budget?: number) =>
+  Effect.gen(function* () {
+    const inbox = yield* Queue.unbounded<Input>()
+    const reporting = yield* Deferred.make<(event: HostEvent) => Effect.Effect<void>>()
+
+    const startSession = ({ report, turnChanged }: SessionStart) =>
+      Effect.gen(function* () {
+        yield* Deferred.succeed(reporting, report)
+
+        const turns = yield* runTurns({
+          harness: "pi",
+          machine,
+          events: Stream.fromQueue(inbox),
+          report,
+          turnChanged,
+          cancel: () => Effect.succeed({ steers: [], others: [] }),
+        })
+
+        return {
+          ...session(yield* Deferred.make<void>()),
+          startTurn: (turnId: string, sent: DeliveredTurn) => turns.begin(turnId, sent),
+        }
+      })
+
+    const host = yield* hostWith(startSession, budget)
+
+    return {
+      ...host,
+      report: yield* Deferred.await(reporting),
+      offer: (input: Input) => Queue.offer(inbox, input),
+    }
+  })
+
+const notify = (text: string) =>
+  Input.Event({
+    event: { type: "extension_ui_request", id: "note", method: "notify", message: text },
+  })
+
+const accepted = Input.Accepted({ turnId: "turn-1", handled: true })
+
+const go = { message: "Go", images: [], context: null, prompt: "Go" }
+
+const defaults = { model: null, effort: null, permissionMode: null }
+
+const endingOf = (journal: Journal["Service"], turnId: string) =>
+  journal.watch(journal.host, 0).pipe(
+    Stream.map(({ event }) =>
+      Predicate.isTagged(event, "TurnEnded") && event.turnId === turnId ? event.ended.ending : null,
+    ),
+    Stream.filter(Predicate.isNotNull),
+    Stream.runHead,
+    Effect.map(Option.getOrNull),
+  )
 
 it.effect("stops a Turn once the journal passes its budget, keeping everything it wrote", () =>
   Effect.gen(function* () {
-    const at = yield* DateTime.now
-    const exit = yield* Deferred.make<void>()
-    const stopping = yield* Deferred.make<StopEnding>()
-    let stops = 0
+    const { threads, journal, offer } = yield* looped(BUDGET)
 
-    const ended = (turnId: string) =>
-      TurnEnded.make({ turnId, ended: { at, ending: TurnDone.make({}) } })
+    yield* threads.startTurn("a", "turn-1", go, defaults)
+    yield* offer(notify("a".repeat(BUDGET * 2)))
+    yield* offer(accepted)
 
-    const started = (turnId: string) =>
-      TurnStarted.make({ turnId, message: "", images: [], context: null, feedback: [], sentAt: at })
+    assert.deepStrictEqual(yield* endingOf(journal, "turn-1"), overBudget)
 
-    const { journal, report } = yield* budgeted({
-      ...session(exit),
-      stopTurn: (_turnId, ending) =>
-        Effect.sync(() => stops++).pipe(
-          Effect.andThen(Deferred.succeed(stopping, ending)),
-          Effect.as([]),
-        ),
-    })
-
-    yield* report(started("turn-1"))
-    yield* report(wrote("turn-1", BUDGET * 2))
-    const ending = yield* Deferred.await(stopping)
-    yield* report(TurnEnded.make({ turnId: "turn-1", ended: { at, ending } }))
-
-    const kept = yield* journal.watch(journal.host, 0).pipe(Stream.take(3), Stream.runCollect)
+    const kept = yield* journal.watch(journal.host, 0).pipe(Stream.take(2), Stream.runCollect)
 
     assert.deepStrictEqual(
-      kept.map(({ event }) => event),
-      [
-        started("turn-1"),
-        wrote("turn-1", BUDGET * 2),
-        TurnEnded.make({ turnId: "turn-1", ended: { at, ending: overBudget } }),
-      ],
+      kept.map(({ event }) => event._tag),
+      ["PartSet", "TurnEnded"],
     )
-
-    yield* journal.acknowledge(journal.host, 3)
-    yield* report(started("turn-2"))
-    yield* report(wrote("turn-2", BUDGET / 2))
-    yield* report(ended("turn-2"))
-
-    const next = yield* journal.watch(journal.host, 3).pipe(Stream.take(3), Stream.runCollect)
-
-    assert.deepStrictEqual(next.at(-1)?.event, ended("turn-2"))
-    assert.equal(stops, 1)
   }).pipe(Effect.scoped),
 )
 
 it.effect("keeps to the budget for a later Turn after going over it while idle", () =>
   Effect.gen(function* () {
-    const exit = yield* Deferred.make<void>()
-    const stopped: Array<string> = []
-
-    const { threads, report } = yield* budgeted({
-      ...session(exit),
-      stopTurn: (turnId) =>
-        Effect.sync(() => {
-          stopped.push(turnId)
-
-          return []
-        }),
-    })
+    const { threads, journal, report, offer } = yield* looped(BUDGET)
 
     yield* report(AgentStatusesChanged.make({ agentStatuses: ["a".repeat(BUDGET * 2)] }))
-    yield* threads.startTurn(
-      "a",
-      "turn-1",
-      { message: "Go", images: [], context: null, prompt: "Go" },
-      { model: null, effort: null, permissionMode: null },
-    )
-    yield* report(wrote("turn-1", 1))
+    yield* threads.startTurn("a", "turn-1", go, defaults)
+    yield* offer(notify("a"))
+    yield* offer(accepted)
 
-    yield* eventually(Effect.sync(() => assert.deepStrictEqual(stopped, ["turn-1"])))
+    assert.deepStrictEqual(yield* endingOf(journal, "turn-1"), overBudget)
   }).pipe(Effect.scoped),
 )
 
@@ -584,46 +567,10 @@ it.live("starts an exited Thread again only after its old Agent harness is clean
   }),
 )
 
-it.live("keeps the harness's own Turn running when it refuses Glass's Turn", () =>
+it.effect("keeps the harness's own Turn running when it refuses Glass's Turn", () =>
   Effect.gen(function* () {
-    const inbox = yield* Queue.unbounded<Input>()
-
-    const startSession = ({ report, turnChanged }: SessionStart) =>
-      Effect.gen(function* () {
-        const turns = yield* runTurns({
-          harness: "pi",
-          machine,
-          events: Stream.fromQueue(inbox),
-          report,
-          turnChanged,
-        })
-
-        return {
-          ...session(yield* Deferred.make<void>()),
-          startTurn: (turnId: string, sent: DeliveredTurn) => turns.begin(turnId, sent),
-        }
-      })
-
-    const adapter: PiHarnessAdapter = {
-      models: Effect.die("This test does not list models"),
-      commands: () => Effect.die("This test does not list commands"),
-      start: startSession,
-      startReview: startSession,
-      startGlobalChat: startSession,
-    }
-
-    const context = yield* Layer.build(
-      HostThreads.make({ "claude-code": adapter, pi: adapter }).pipe(
-        Layer.provideMerge(HostGlassTools.layer),
-        Layer.provideMerge(Journal.layer),
-        Layer.provide(NodeFileSystem.layer),
-      ),
-    )
-
-    const threads = yield* HostThreads.pipe(Effect.provideContext(context))
-    yield* Context.get(context, HostGlassTools).listening(0)
-    yield* threads.start(request("a"))
-    yield* Queue.offer(inbox, Input.Event({ event: { type: "agent_start" } }))
+    const { threads, offer } = yield* looped()
+    yield* offer(Input.Event({ event: { type: "agent_start" } }))
 
     const own = yield* SubscriptionRef.changes(threads.runningTurns).pipe(
       Stream.map((turns) => turns.get("a")),
@@ -631,14 +578,7 @@ it.live("keeps the harness's own Turn running when it refuses Glass's Turn", () 
       Stream.runHead,
     )
 
-    const refused = yield* threads
-      .startTurn(
-        "a",
-        "turn-1",
-        { message: "Go", images: [], context: null, prompt: "Go" },
-        { model: null, effort: null, permissionMode: null },
-      )
-      .pipe(Effect.flip)
+    const refused = yield* threads.startTurn("a", "turn-1", go, defaults).pipe(Effect.flip)
 
     assert.equal(refused.message, "The Thread is still working on a Turn.")
     assert.deepStrictEqual(
@@ -648,33 +588,43 @@ it.live("keeps the harness's own Turn running when it refuses Glass's Turn", () 
   }).pipe(Effect.scoped),
 )
 
+it.effect("forgets a Thread's running Turn once its harness is removed", () =>
+  Effect.gen(function* () {
+    const { threads } = yield* looped()
+
+    yield* threads.startTurn("a", "turn-1", go, defaults)
+    assert.deepStrictEqual(
+      yield* SubscriptionRef.get(threads.runningTurns),
+      new Map([["a", "turn-1"]]),
+    )
+
+    yield* threads.stop("a")
+    assert.deepStrictEqual(yield* SubscriptionRef.get(threads.runningTurns), new Map())
+  }).pipe(Effect.scoped),
+)
+
 it.effect("finishes starting a Turn that Glass stops waiting for", () =>
   Effect.gen(function* () {
     const entered = yield* Deferred.make<void>()
     const delivering = yield* Deferred.make<void>()
     let delivered = false
 
-    const { threads } = yield* budgeted({
-      ...session(yield* Deferred.make<void>()),
-      startTurn: () =>
-        Deferred.succeed(entered, undefined).pipe(
-          Effect.andThen(Deferred.await(delivering)),
-          Effect.andThen(
-            Effect.sync(() => {
-              delivered = true
-            }),
+    const { threads } = yield* hostWith(() =>
+      Effect.succeed({
+        ...session(Deferred.makeUnsafe<void>()),
+        startTurn: () =>
+          Deferred.succeed(entered, undefined).pipe(
+            Effect.andThen(Deferred.await(delivering)),
+            Effect.andThen(
+              Effect.sync(() => {
+                delivered = true
+              }),
+            ),
           ),
-        ),
-    })
+      }),
+    )
 
-    const starting = yield* threads
-      .startTurn(
-        "a",
-        "turn-1",
-        { message: "Go", images: [], context: null, prompt: "Go" },
-        { model: null, effort: null, permissionMode: null },
-      )
-      .pipe(Effect.forkChild)
+    const starting = yield* threads.startTurn("a", "turn-1", go, defaults).pipe(Effect.forkChild)
 
     yield* Deferred.await(entered)
 

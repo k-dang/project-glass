@@ -73,6 +73,7 @@ const fixture = Effect.gen(function* () {
                   ? Deferred.succeed(ended, undefined)
                   : Effect.void,
               ),
+              Effect.as(false),
             ),
         })
         .pipe(Scope.provide(scope))
@@ -263,6 +264,8 @@ it.live(
         report: (event) =>
           Effect.sync(() => {
             events.push(event)
+
+            return false
           }),
       })
 
