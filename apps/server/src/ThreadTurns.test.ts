@@ -6,8 +6,6 @@ import {
   ThreadFinishedEvent,
   ThreadSubject,
   TurnDone,
-  TurnCutOff,
-  TurnInterrupted,
   TurnEnded,
   PartSet,
   TextPart,
@@ -28,10 +26,12 @@ import {
   Scope,
   Stream,
 } from "effect"
+import { RpcClientError } from "effect/rpc"
+import { Socket } from "effect/socket"
 import { TestClock } from "effect/testing"
 import { eventually } from "../test/eventually"
 import { withWatchedClock } from "../test/deadlines"
-import { type ClaimedThread, type ThreadHost, ThreadTurns } from "./ThreadTurns"
+import { type ClaimedThread, type Served, type ThreadHost, ThreadTurns } from "./ThreadTurns"
 import { HOST_CONTROL_DEADLINE, HOST_DIDNT_ANSWER } from "./hostControl"
 import { migrationLoader } from "./Migrations"
 import { ToDos } from "./ToDos"
@@ -56,14 +56,14 @@ class OpenTurn {
 const unused = (method: string) => () => Effect.die(`This test does not call ${method}`)
 
 const hostThatStarts = (
-  record: (turnId: string) => Effect.Effect<void, HostThreadError>,
+  record: (turnId: string) => Effect.Effect<void, HostThreadError | RpcClientError.RpcClientError>,
 ): ThreadHost => ({
   StartThread: unused("StartThread"),
   StartGlobalChat: unused("StartGlobalChat"),
   StartTurn: ({ turnId }) => record(turnId),
   AnswerRequest: unused("AnswerRequest"),
   Steer: unused("Steer"),
-  StopTurn: unused("StopTurn"),
+  StopTurn: () => Effect.succeed(null),
   StopBackgroundTask: unused("StopBackgroundTask"),
 })
 
@@ -132,12 +132,24 @@ const retriedTurn = {
   message: "",
   images: [],
   context: retriedUpdate,
-  retriesDelivery: true,
+  redelivers: true,
 }
+
+const redeliveredOnRestart = Effect.gen(function* () {
+  const transcripts = yield* Transcripts
+  const started = yield* transcripts.subscribeStarted
+
+  yield* transcripts.advanceThreads(["agent-1"], { type: "glassRestarted" })
+
+  return yield* started.pipe(Stream.take(1), Stream.runCollect)
+}).pipe(Effect.scoped)
 
 const harness = (
   ensureStarted: ClaimedThread["ensureStarted"],
-  startTurn: (turnId: string) => Effect.Effect<void, HostThreadError> = () => Effect.void,
+  startTurn: (
+    turnId: string,
+  ) => Effect.Effect<void, HostThreadError | RpcClientError.RpcClientError> = () => Effect.void,
+  restarted: Served["restarted"] = Effect.succeed({ kept: [], gone: ["agent-1"] }),
 ) =>
   Effect.gen(function* () {
     const turns = yield* ThreadTurns
@@ -162,7 +174,7 @@ const harness = (
       .serve({
         claim: () => Effect.succeed(Option.some(thread)),
         lost: Stream.empty,
-        interrupted: Effect.succeed(["agent-1"]),
+        restarted,
       })
       .pipe(
         Effect.provide(
@@ -211,7 +223,7 @@ const scripted = (scripts: { readonly [id: string]: Script }) =>
             return thread === undefined ? Option.none() : Option.some(thread)
           }),
         lost: Stream.empty,
-        interrupted: Effect.succeed(Object.keys(scripts)),
+        restarted: Effect.succeed({ kept: [], gone: Object.keys(scripts) }),
       })
       .pipe(
         Effect.provide(
@@ -268,6 +280,23 @@ it.live("ends a Turn stopped before its harness starts without ever dispatching 
 
     const { turns } = yield* h.transcript
     assert.deepStrictEqual(turns[0]?.ended?.ending, TurnStopped.make({}))
+  }).pipe(Effect.provide(layer)),
+)
+
+it.live("delivers a Turn that starts while Glass resumes its agent hosts", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+
+    const h = yield* harness(
+      () => Effect.void,
+      undefined,
+      transcripts
+        .startOrQueue("agent-1", sent("Build it"))
+        .pipe(Effect.orDie, Effect.as({ kept: ["agent-1"], gone: [] })),
+    )
+
+    assert.deepStrictEqual(yield* h.delivered(1), ["dispatched"])
+    assert.isNull((yield* h.transcript).turns[0]?.ended)
   }).pipe(Effect.provide(layer)),
 )
 
@@ -353,8 +382,7 @@ it.live(
       assert.equal(waiting.turns[0]?.ended, null)
       assert.equal(waiting.status, reason)
       assert.lengthOf(waiting.queued, 1)
-      yield* transcripts.endRunning(TurnCutOff.make({}), ["agent-1"])
-      yield* transcripts.endRunning(TurnInterrupted.make({}), ["agent-1"])
+      yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
       assert.equal((yield* first.transcript).turns[0]?.ended, null)
       yield* Scope.close(firstScope, Exit.void)
 
@@ -367,6 +395,95 @@ it.live(
     }).pipe(Effect.provide(layer)),
 )
 
+it.live("ignores a hand-over's late refusal once its Turn was delivered again", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+    const entered = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    let calls = 0
+
+    const h = yield* harness(
+      () => Effect.void,
+      () =>
+        ++calls === 1
+          ? Deferred.succeed(entered, undefined).pipe(
+              Effect.andThen(Deferred.await(release)),
+              Effect.andThen(Effect.fail(new HostThreadError({ message: "pi refused the Turn" }))),
+            )
+          : Effect.void,
+    )
+
+    yield* transcripts.startIfIdle("agent-1", retriedTurn, () => Effect.void)
+    yield* Deferred.await(entered)
+    yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
+    assert.deepStrictEqual(yield* h.delivered(1), ["dispatched"])
+
+    yield* Deferred.succeed(release, undefined)
+
+    assert.deepStrictEqual(yield* h.delivered(2), ["dispatched", "superseded"])
+    assert.isNull((yield* h.transcript).status)
+  }).pipe(Effect.provide(layer)),
+)
+
+it.live("shows no failure from a hand-over its Turn's lost host undid", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+    const entered = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    const retry = yield* Deferred.make<void>()
+    let calls = 0
+    let starts = 0
+
+    const h = yield* harness(
+      () => (++starts === 1 ? Effect.void : Deferred.await(retry)),
+      () =>
+        ++calls === 1
+          ? Deferred.succeed(entered, undefined).pipe(
+              Effect.andThen(Deferred.await(release)),
+              Effect.andThen(Effect.fail(new HostThreadError({ message: "pi refused the Turn" }))),
+            )
+          : Effect.void,
+    )
+
+    yield* transcripts.startIfIdle("agent-1", retriedTurn, () => Effect.void)
+    yield* Deferred.await(entered)
+    yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
+    yield* Deferred.succeed(release, undefined)
+    assert.deepStrictEqual(yield* h.delivered(1), ["superseded"])
+    assert.isNull((yield* h.transcript).status)
+
+    yield* Deferred.succeed(retry, undefined)
+
+    assert.deepStrictEqual(yield* h.delivered(2), ["superseded", "dispatched"])
+    assert.isNull((yield* h.transcript).status)
+  }).pipe(Effect.provide(layer)),
+)
+
+it.live("clears a lost hand-over's failure when its Turn is delivered again", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+    let calls = 0
+
+    const lost = new RpcClientError.RpcClientError({
+      reason: new Socket.SocketCloseError({ code: 1001, closeReason: "The host went away" }),
+    })
+
+    const h = yield* harness(
+      () => Effect.void,
+      () => (++calls === 1 ? Effect.fail(lost) : Effect.void),
+    )
+
+    yield* transcripts.startIfIdle("agent-1", retriedTurn, () => Effect.void)
+    assert.deepStrictEqual(yield* h.delivered(1), ["pending"])
+    assert.isNotNull((yield* h.transcript).status)
+
+    yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
+
+    assert.deepStrictEqual(yield* h.delivered(2), ["pending", "dispatched"])
+    assert.isNull((yield* h.transcript).status)
+  }).pipe(Effect.provide(layer)),
+)
+
 it.live("fails a Turn started when idle that doesn't retry delivery once the host refuses it", () =>
   Effect.gen(function* () {
     const reason = "pi refused the Turn"
@@ -377,14 +494,34 @@ it.live("fails a Turn started when idle that doesn't retry delivery once the hos
     )
 
     yield* h.turns.whenIdle("agent-1", (start) =>
-      start({ ...retriedTurn, retriesDelivery: false }, () => Effect.void),
+      start({ ...retriedTurn, redelivers: false }, () => Effect.void),
     )
 
     assert.deepStrictEqual(yield* h.delivered(1), ["failed"])
     const { turns, status } = yield* h.transcript
     assert.deepStrictEqual(turns[0]?.ended?.ending, TurnFailed.make({ reason }))
     assert.isNull(status)
-    assert.lengthOf(yield* (yield* Transcripts).retryDeliveries(["agent-1"]), 0)
+  }).pipe(Effect.provide(layer)),
+)
+
+it.live("fails a Turn whose hand-over never left Glass, rather than cutting it off", () =>
+  Effect.gen(function* () {
+    const unsent = new RpcClientError.RpcClientError({
+      reason: new Socket.SocketOpenError({ kind: "Unknown", cause: "The connection closed" }),
+    })
+
+    const h = yield* harness(
+      () => Effect.void,
+      () => Effect.fail(unsent),
+    )
+
+    yield* h.turns.send("agent-1", sent("Build it"))
+
+    assert.deepStrictEqual(yield* h.delivered(1), ["failed"])
+    assert.deepStrictEqual(
+      (yield* h.transcript).turns[0]?.ended?.ending,
+      TurnFailed.make({ reason: "Glass lost the process that runs Threads. Try again." }),
+    )
   }).pipe(Effect.provide(layer)),
 )
 
@@ -739,11 +876,13 @@ it.effect("stops a Turn when StopTurn never answers, then accepts the next messa
       const entered = yield* Deferred.make<void>()
       const release = yield* Deferred.make<void>()
       const nextAccepted = yield* Deferred.make<void>()
+      const handedOver = yield* Deferred.make<void>()
       const transcripts = yield* Transcripts
 
       const desk = yield* scripted({
         "agent-a": {
           running: true,
+          started: handedOver,
           startTurn: () =>
             Effect.gen(function* () {
               const { turns } = yield* transcripts.read("agent-a").pipe(Effect.orDie)
@@ -762,6 +901,7 @@ it.effect("stops a Turn when StopTurn never answers, then accepts the next messa
       assert.isDefined(thread)
 
       assert.equal(yield* desk.turns.send("agent-a", sent("Working")), "started")
+      yield* Deferred.await(handedOver)
       const stopping = yield* Effect.forkChild(desk.turns.stop(thread))
       yield* Deferred.await(entered)
       yield* deadlineSet
@@ -821,8 +961,8 @@ it.effect("leaves a Turn that retries delivery pending when StartTurn never answ
       assert.equal(waiting.status, HOST_DIDNT_ANSWER)
       assert.equal(waiting.turns[0]?.context?._tag, "Update")
 
-      const retryable = yield* desk.transcripts.retryDeliveries(["agent-1"])
-      assert.lengthOf(retryable, 1)
+      const [redelivered] = yield* redeliveredOnRestart
+      assert.equal(redelivered?.turnId, update.id)
     }),
   ).pipe(Effect.provide(layer)),
 )
@@ -862,7 +1002,6 @@ it.effect(
 
       const stopped = yield* desk.transcripts.read("agent-1")
       assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
-      assert.lengthOf(yield* desk.transcripts.retryDeliveries(["agent-1"]), 0)
     }).pipe(Effect.provide(layer)),
 )
 
@@ -896,7 +1035,6 @@ it.effect(
 
       const stopped = yield* desk.transcripts.read("agent-1")
       assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
-      assert.lengthOf(yield* desk.transcripts.retryDeliveries(["agent-1"]), 0)
     }).pipe(Effect.provide(layer)),
 )
 
@@ -948,23 +1086,21 @@ it.effect(
 
         const stopped = yield* transcripts.read("agent-1")
         assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
-        assert.lengthOf(yield* transcripts.retryDeliveries(["agent-1"]), 0)
       }).pipe(Effect.provide(glassRun))
     }).pipe(Effect.provide(database)),
 )
 
 it.effect(
-  "ends a Turn that retries delivery when the agent host is replaced after the user stops it",
+  "ends a Turn that retries delivery as Stopped when its agent host goes away after the user stops it",
   () =>
     Effect.gen(function* () {
       const transcripts = yield* Transcripts
 
       yield* stopRetriedTurn
-      yield* transcripts.endRunning(TurnCutOff.make({}), ["agent-1"])
+      yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
 
-      const cutOff = yield* transcripts.read("agent-1")
-      assert.deepStrictEqual(cutOff.turns[0]?.ended?.ending, TurnCutOff.make({}))
-      assert.lengthOf(yield* transcripts.retryDeliveries(["agent-1"]), 0)
+      const stopped = yield* transcripts.read("agent-1")
+      assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
     }).pipe(Effect.provide(layer)),
 )
 
@@ -1003,7 +1139,6 @@ it.effect(
 
         const stopped = yield* desk.transcripts.read("agent-1")
         assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
-        assert.lengthOf(yield* desk.transcripts.retryDeliveries(["agent-1"]), 0)
       }),
     ).pipe(Effect.provide(layer)),
 )

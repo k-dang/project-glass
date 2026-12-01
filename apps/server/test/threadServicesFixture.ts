@@ -93,6 +93,7 @@ export const threadServicesFixture = Effect.gen(function* () {
   const starts: Array<string> = []
   const exits = new Map<string, Deferred.Deferred<void>>()
   let starting: Deferred.Deferred<void> | null = null
+  let accepting: Deferred.Deferred<void> | null = null
 
   let readingSkills: {
     readonly reached: Deferred.Deferred<void>
@@ -132,6 +133,11 @@ export const threadServicesFixture = Effect.gen(function* () {
                 emit: reportingTurns(report, turnChanged),
               }),
             ),
+            Effect.andThen(
+              Effect.suspend(() =>
+                accepting === null ? Effect.void : Effect.interruptible(Deferred.await(accepting)),
+              ),
+            ),
             Effect.asVoid,
           ),
         steer: ({ message }) =>
@@ -167,6 +173,8 @@ export const threadServicesFixture = Effect.gen(function* () {
     startGlobalChat: startSession,
   }
 
+  const checkedOut = new Map<string, string>()
+
   const changes = Changes.of({
     since: (folder, baseRef) =>
       Effect.sync(() => {
@@ -175,8 +183,15 @@ export const threadServicesFixture = Effect.gen(function* () {
         return changed
       }),
     uncommitted: () => Effect.sync(() => uncommitted),
-    branch: (folder) => Effect.succeed(folder),
-    useBranch: () => Effect.void,
+    branch: (folder) => Effect.sync(() => checkedOut.get(folder) ?? folder),
+    useBranch: (folder, from, branch) =>
+      Effect.sync(() => {
+        const current = checkedOut.get(folder) ?? folder
+
+        if (current === from) checkedOut.set(folder, branch)
+
+        return checkedOut.get(folder) ?? folder
+      }),
     files: () => Effect.succeed([]),
   })
 
@@ -222,7 +237,6 @@ export const threadServicesFixture = Effect.gen(function* () {
             return { branch: name, folder: name, discard: Effect.void }
           }),
         takenBranches: () => Effect.succeed([]),
-        useBranch: (_placed, branch) => Effect.succeed(branch),
         prepareHost: () => Effect.succeed(client),
         hostIfPrepared: () => Effect.succeedSome(client),
         connectedHost: () => Effect.succeedSome(client),
@@ -388,6 +402,11 @@ export const threadServicesFixture = Effect.gen(function* () {
         release: Deferred.succeed(held.done, undefined).pipe(Effect.asVoid),
       }
     }),
+    holdAcceptance: Deferred.make<void>().pipe(
+      Effect.map((gate) => {
+        accepting = gate
+      }),
+    ),
     releaseStart: Effect.suspend(() =>
       starting === null ? Effect.void : Deferred.succeed(starting, undefined).pipe(Effect.asVoid),
     ),

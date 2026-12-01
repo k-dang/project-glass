@@ -23,6 +23,9 @@ export const hostFailure = (
 
 export type HostCallError = RpcClientError.RpcClientError | HostThreadError | ThreadError
 
+export const neverSent = (error: HostCallError) =>
+  Predicate.isTagged(error, "RpcClientError") && Predicate.isTagged(error.reason, "SocketOpenError")
+
 export const asThreadError = (error: HostCallError) =>
   new ThreadError({ message: hostFailure(error) })
 
@@ -78,5 +81,4 @@ export interface Placement extends ThreadHosting {
     repository: FollowedRepository,
     prefix: string,
   ) => Effect.Effect<ReadonlyArray<string>, ThreadError>
-  readonly useBranch: (placed: PlacedThread, branch: string) => Effect.Effect<string, ThreadError>
 }

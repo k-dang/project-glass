@@ -225,7 +225,10 @@ export class GlobalChat extends Context.Service<
             ),
           ),
         lost: (yield* host.subscribeStopped).pipe(Stream.mapEffect(() => currentSessions)),
-        interrupted: dropSessionHoldingStaleCredential.pipe(Effect.andThen(currentSessions)),
+        restarted: dropSessionHoldingStaleCredential.pipe(
+          Effect.andThen(currentSessions),
+          Effect.map((gone) => ({ kept: [], gone })),
+        ),
       })
 
       const changeModel = Effect.fn("GlobalChat.changeModel")(function* (choice: ModelChoice) {

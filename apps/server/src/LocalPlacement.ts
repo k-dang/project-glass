@@ -2,8 +2,8 @@ import { AgentHarness, ThreadError, type FollowedRepository } from "@glass/contr
 import { Context, Effect, FileSystem, Layer, Option, Stream } from "effect"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
-import { isPlaceholderBranch, placeholderBranch } from "./BranchNames"
-import { Git, type GitFailed, renameBranch } from "./git"
+import { placeholderBranch } from "./BranchNames"
+import { Git, type GitFailed } from "./git"
 import { type CarriedOn, LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { asThreadError, type Placement, type PlacedThread, type SubscribeLost } from "./Placement"
@@ -106,18 +106,6 @@ export class LocalPlacement extends Context.Service<
         return `${local}\n${remote}`.split("\n").map((line) => line.replace(/^.*refs\/heads\//, ""))
       })
 
-      // WARNING: `git branch -m` and `branch -D` rewrite .git/config, which fails on Windows while any other git process reads it.
-      const useBranch = ({ thread, folder }: PlacedThread, branch: string) =>
-        git.run(folder, ["branch", "--show-current"]).pipe(
-          Effect.flatMap((current) =>
-            current === "" || isPlaceholderBranch(current)
-              ? renameBranch(git, folder, thread.branch, branch).pipe(Effect.as(branch))
-              : Effect.succeed(current),
-          ),
-          gitFailure(`Couldn't rename the Thread's branch to ${branch}.`),
-          Effect.withSpan("LocalPlacement.useBranch"),
-        )
-
       const baseRef = Effect.fn("LocalPlacement.baseRef")(function* ({ thread }: PlacedThread) {
         const checkout = yield* checkoutOf(thread.repository)
 
@@ -175,7 +163,6 @@ export class LocalPlacement extends Context.Service<
         }),
         place,
         takenBranches,
-        useBranch,
         prepareHost: ({ thread }) =>
           host.client.pipe(Effect.tap(() => Effect.sync(() => void hosted.add(thread.id)))),
         connectedHost: () => host.running,

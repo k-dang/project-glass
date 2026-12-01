@@ -1,5 +1,6 @@
 import {
   LeadMark,
+  repositoryKey,
   Thread,
   type ThreadPlace,
   type ThreadSkillPack,
@@ -9,6 +10,11 @@ import {
 } from "@glass/contracts"
 import { Predicate, Schema } from "effect"
 import type { PlacedThread } from "./Placement"
+import { type BranchNaming, BranchNamingJson } from "./threadBranchNaming"
+
+export interface ThreadRow extends PlacedThread {
+  readonly branchNaming: BranchNaming
+}
 
 const StoredThread = Schema.Struct({
   id: Thread.fields.id,
@@ -29,6 +35,7 @@ const StoredThread = Schema.Struct({
   leadMark: Schema.NullOr(LeadMark),
   startedBy: Schema.NullOr(Schema.String),
   removing: Schema.BooleanFromBit,
+  branchNaming: BranchNamingJson,
 })
 
 export const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredThread))
@@ -41,10 +48,11 @@ export const toRow = (
     sandboxProvider,
     forReview,
     leadMark,
+    branchNaming,
     ...thread
   }: Omit<typeof StoredThread.Type, "removing">,
   skillPacks: ReadonlyArray<ThreadSkillPack>,
-): PlacedThread => ({
+): ThreadRow => ({
   thread: new Thread({
     ...thread,
     forReview,
@@ -57,7 +65,19 @@ export const toRow = (
   }),
   folder,
   forReview,
+  branchNaming,
 })
+
+export const branchesHeldBesides = (thread: Thread, rows: ReadonlyArray<ThreadRow>) =>
+  rows.flatMap(({ thread: other, branchNaming }) =>
+    other.id !== thread.id && repositoryKey(other.repository) === repositoryKey(thread.repository)
+      ? [
+          other.name,
+          ...(other.branch === null ? [] : [other.branch]),
+          ...(Predicate.isTagged(branchNaming, "Renaming") ? [branchNaming.branch] : []),
+        ]
+      : [],
+  )
 
 export const threadWith = (thread: Thread, change: Partial<typeof Thread.Type>) =>
   // oxlint-disable-next-line typescript/no-misused-spread -- The fields go straight back into Thread.

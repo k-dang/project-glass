@@ -11,7 +11,6 @@ import {
   ToolCallStatusSet,
   type Transcript,
   type TranscriptUpdate,
-  TurnCutOff,
   TurnDone,
   TurnEnded,
   TurnFailed,
@@ -44,7 +43,7 @@ it.live(
       })
       const turnId = yield* transcripts.runningTurn("agent-1")
 
-      yield* transcripts.endRunning(TurnStopped.make({}), ["agent-1"])
+      yield* transcripts.advance("agent-1", turnId ?? "", { type: "stop" })
       yield* transcripts.save("agent-1", [
         TurnEnded.make({
           turnId: turnId ?? "",
@@ -127,7 +126,7 @@ it.live("shows a Thread's Agent statuses until Glass loses the Thread", () =>
     ])
     assert.deepStrictEqual((yield* transcripts.read("agent-1")).agentStatuses, ["Plan mode"])
 
-    yield* transcripts.endRunning(TurnCutOff.make({}), ["agent-1"])
+    yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
     assert.deepStrictEqual((yield* transcripts.read("agent-1")).agentStatuses, [])
   }).pipe(Effect.provide(transcriptsLayer)),
 )
@@ -207,8 +206,10 @@ it.effect("records a cut-off Turn again when its real end arrives", () =>
     yield* transcripts.startOrQueue("agent-1", { message: "Build it", images: [], context: null })
     const turnId = (yield* transcripts.runningTurn("agent-1")) ?? ""
 
+    yield* transcripts.advance("agent-1", turnId, { type: "handOver" })
+
     yield* Effect.gen(function* () {
-      yield* transcripts.endRunning(TurnCutOff.make({}), ["agent-1"])
+      yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
       yield* transcripts.save("agent-1", [
         TurnEnded.make({ turnId, ended: { at: yield* DateTime.now, ending: TurnDone.make({}) } }),
       ])
@@ -328,6 +329,35 @@ const textOf = (transcript: Transcript, turnId: string) =>
     ?.parts.flatMap((part) => (Predicate.isTagged(part, "Text") ? [part.text] : []))
     .join("")
 
+it.effect("shows a watch a Turn sent again without the parts of its lost attempt", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+
+    yield* transcripts.startIfIdle(
+      "agent-1",
+      { message: "Tell it", images: [], context: null, redelivers: true },
+      () => Effect.void,
+    )
+    const turnId = yield* transcripts.runningTurn("agent-1")
+    assert.isNotNull(turnId)
+    yield* transcripts.advance("agent-1", turnId, { type: "handOver" })
+    yield* transcripts.save("agent-1", [
+      PartSet.make({ turnId, index: 0, part: TextPart.make({ text: "First try" }) }),
+    ])
+
+    const pull = yield* Stream.toPull(transcripts.watch("agent-1"))
+    let transcript = (yield* pull).reduce(applyTranscriptUpdate, emptyTranscript)
+    assert.equal(textOf(transcript, turnId), "First try")
+
+    yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
+
+    while (textOf(transcript, turnId) !== "")
+      transcript = (yield* pull).reduce(applyTranscriptUpdate, transcript)
+
+    assert.isNull(transcript.turns.find(({ id }) => id === turnId)?.ended)
+  }).pipe(Effect.scoped, Effect.provide(transcriptsLayer)),
+)
+
 it.effect(
   "hands earlier Turns to a watch in order with its events, so a Turn changed while unloaded changes once",
   () =>
@@ -346,7 +376,7 @@ it.effect(
         }),
         PartSet.make({ turnId: "cut-off", index: 0, part: TextPart.make({ text: "Hel" }) }),
       ])
-      yield* transcripts.endRunning(TurnCutOff.make({}), ["agent-1"])
+      yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
       yield* addEndedTurns("agent-1", turnIds(1, RECENT_TURNS))
 
       const pull = yield* Stream.toPull(transcripts.watch("agent-1"))

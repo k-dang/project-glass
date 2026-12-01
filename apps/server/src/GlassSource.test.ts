@@ -10,6 +10,7 @@ import {
   type Turn,
   TurnDone,
   TurnFailed,
+  TurnInterrupted,
   Update,
 } from "@glass/contracts"
 import { DateTime, Effect, Option, Predicate, Stream } from "effect"
@@ -216,7 +217,7 @@ it.live("tells the new Session about work started before Start fresh", () =>
   }),
 )
 
-it("marks finished work seen only once an Update that told it ends without failing", () => {
+it("marks finished work seen only once an Update that told it reached the agent", () => {
   const at = DateTime.makeUnsafe("2026-11-27T12:00:00Z")
   const finished = ThreadFinishedEvent.make({ threadId: "started", name: "Started", endedAt: at })
   const waiting = ThreadWaitingEvent.make({ threadId: "asking", name: "Asking", requestId: "r1" })
@@ -240,5 +241,6 @@ it("marks finished work seen only once an Update that told it ends without faili
     toldIn({ update, ended: { at, ending: TurnFailed.make({ reason: "Gone" }) } }),
     [],
   )
+  assert.deepStrictEqual(toldIn({ update, ended: { at, ending: TurnInterrupted.make({}) } }), [])
   assert.deepStrictEqual(toldIn(null), [])
 })

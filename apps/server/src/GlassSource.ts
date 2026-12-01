@@ -55,7 +55,9 @@ const isTold = (event: Event): event is ToldEvent =>
   Predicate.isTagged(event, "AgentReviewFinished")
 
 export const toldIn = (last: EndedUpdate | null): ReadonlyArray<ToldEvent> =>
-  last === null || Predicate.isTagged(last.ended.ending, "Failed")
+  last === null ||
+  Predicate.isTagged(last.ended.ending, "Failed") ||
+  Predicate.isTagged(last.ended.ending, "Interrupted")
     ? []
     : last.update.subscriptions.flatMap(({ events }) =>
         events.flatMap(({ event }) => (isTold(event) ? [event] : [])),

@@ -1,11 +1,11 @@
 ---
 name: verify-update-delivery
-description: Model-check how a Thread or the Global chat is sent Updates - only when idle, each Event once, none lost, giving up after three in a row, three at a time, across a Glass restart, an Update to the Global chat delivered again after one - and how told started work is marked seen (subscription.delivered_through, updates_in_a_row, after_message, retries_delivery, RUN_AT_ONCE, GIVES_UP_AFTER, turn_seen_at). Use when a change touches Updates, updateDelivery, deliver or follow in Subscriptions, EventLog.after, GlassSource, lastMessageTurn, lastEndedUpdate, runningUpdates, startedByMessage or startIfIdle in Transcripts, or thread_turn.unprompted.
+description: Model-check how a Thread or the Global chat is sent Updates - only when idle, each Event once, none lost, giving up after three in a row, three at a time, across a Glass restart, an Update to the Global chat delivered again after one - and how told started work is marked seen (subscription.delivered_through, updates_in_a_row, after_message, redelivers, RUN_AT_ONCE, GIVES_UP_AFTER, turn_seen_at). Use when a change touches Updates, updateDelivery, deliver or follow in Subscriptions, EventLog.after, GlassSource, lastMessageTurn, lastEndedUpdate, runningUpdates, startedByMessage or startIfIdle in Transcripts, or thread_turn.unprompted.
 ---
 
 # Verify Update delivery
 
-A subscriber, a Thread or the Global chat, is sent an Update when the Event log has Events about a Subscription's subject past its cursor (`delivered_through`) and at least one is of a kind it asked for. The Update carries every such Event, and the cursor moves past them in the transaction that starts the Turn. Each Subscription also keeps how many Updates in a row it got (`updates_in_a_row`) and the last Turn a message reached when it got the last one (`after_message`). An Update to the Global chat retries delivery (`retries_delivery`), so a restart delivers it again rather than ending it. Once a Turn ends, Glass marks the started work its subscriber's last Update told seen.
+A subscriber, a Thread or the Global chat, is sent an Update when the Event log has Events about a Subscription's subject past its cursor (`delivered_through`) and at least one is of a kind it asked for. The Update carries every such Event, and the cursor moves past them in the transaction that starts the Turn. Each Subscription also keeps how many Updates in a row it got (`updates_in_a_row`) and the last Turn a message reached when it got the last one (`after_message`). An Update to the Global chat redelivers (`thread_turn.redelivers`), so a restart or a lost host delivers it again rather than ending it. Once a Turn ends, Glass marks the started work its subscriber's last Update told seen.
 
 Two models check this:
 
@@ -37,7 +37,7 @@ Expect `Result: ok` from each: every rule holds and every mutant is caught. The 
 
 ## Coverage
 
-Synced with the code at commit `759ca168`. Before you trust a result, run `git diff 759ca168 -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `7adf7118`. Before you trust a result, run `git diff 7adf7118 -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
@@ -51,11 +51,11 @@ Synced with the code at commit `759ca168`. Before you trust a result, run `git d
 | `SendMessage`, `QueueMessage`, `QueuedMessageStarts`, `TurnEnds`, `StoppedQueueStarts` | `stepThread` in `apps/server/src/threadState.ts` |
 | `Steer` | The Steer part the Agent harness reports, which `lastMessageTurn` reads |
 | `HarnessStartsTurn` | `TurnStarted` from the Agent harness in `writeApplied` in `Transcripts.ts`, saved with `unprompted = 1` |
-| `GlassRestarts` in `Updates.tla` | Nothing but the wait order lives in memory (`waiting` in `Updates.ts`). A local Thread's Turn is interrupted in `serve` in `ThreadTurns.ts`; a Sandbox Thread's Turn keeps running; an Update with `retriesDelivery`, which `sendUpdate` sets for the Global chat, is sent again by `retryDeliveries` in `Transcripts.ts` and recovered in `apps/server/src/agentHost/piRedelivery.ts` |
-| `EndTurn` in `SeenMarks.tla` | How a Turn ends: see the `verify-turn-lifecycle` skill. `settleUndelivered` in `Transcripts.ts` fails an Update that never reached the agent |
+| `GlassRestarts` in `Updates.tla` | Nothing but the wait order lives in memory (`waiting` in `Updates.ts`). A Turn whose agent host Glass didn't keep ends in `serve` in `ThreadTurns.ts`; a Turn on a kept host keeps running; an Update with `redelivers`, which `sendUpdate` sets for the Global chat, is sent again by `advance` in `Transcripts.ts` when Glass restarts or its agent host goes away and recovered in `apps/server/src/agentHost/piRedelivery.ts` |
+| `EndTurn` in `SeenMarks.tla` | How a Turn ends: see the `verify-turn-lifecycle` skill. `settleUndelivered` in `ThreadTurns.ts` fails an Update the agent host refused, and a restart interrupts one Glass never handed over (`stepTurn` in `apps/server/src/turnState.ts`) |
 | `MarkTold` | `markToldBy` and `toldIn` in `GlassSource.ts`, reading `lastEndedUpdate` in `Transcripts.ts` after each `subscribeEnded`; `markSeen` in `Transcripts.ts` and `markIncludedInStartedWorkUpdate` in `apps/server/src/AgentReviews.ts` |
 
-Each mutant in `model/mutants.json` and `seen-marks/mutants.json` is one way to break this code: skipping the idle check, moving the cursor after the Turn starts, moving it past waking Events while the subscriber waits its turn or has given up, ignoring the limit or counting running Updates in memory, never counting, counting a Turn the Agent harness started as a message, keeping the count in memory, ignoring messages, not retrying the Global chat's Update, marking a waiting Thread seen, marking after an Update that failed, and marking from the Update still running.
+Each mutant in `model/mutants.json` and `seen-marks/mutants.json` is one way to break this code: skipping the idle check, moving the cursor after the Turn starts, moving it past waking Events while the subscriber waits its turn or has given up, ignoring the limit or counting running Updates in memory, never counting, counting a Turn the Agent harness started as a message, keeping the count in memory, ignoring messages, not retrying the Global chat's Update, marking a waiting Thread seen, marking after an Update that failed or was interrupted, and marking from the Update still running.
 
 ## When a change touches this code
 
@@ -68,4 +68,4 @@ Each mutant in `model/mutants.json` and `seen-marks/mutants.json` is one way to 
 
 `Updates.tla` bounds: 2 subscribers, the Global chat one of them, 1 Update at once (the code runs 3), giving up after 2 (the code gives up after 3), 3 Events per Subscription, 2 messages, Steers or harness Turns, 1 restart. `SeenMarks.tla` bounds: 1 subscriber, 3 Events, 2 other Turns, 1 restart.
 
-Left out: which Events a read of the mirror records (tested in `apps/server/src/Events.test.ts`), which Events the glass Source records (tested in `apps/server/src/GlassSource.test.ts`), the order in which waiting subscribers start (tested in `apps/server/src/Updates.test.ts`), what the Inbox shows, a Subscription ending on its PR merging or closing or its Agent review ending, several Subscriptions in one Update, and a canceled Queued message.
+An Update whose hand-over to the agent host was lost ends Cut off and counts as heard, though the agent may never have got it: Glass can't tell. Left out: which Events a read of the mirror records (tested in `apps/server/src/Events.test.ts`), which Events the glass Source records (tested in `apps/server/src/GlassSource.test.ts`), the order in which waiting subscribers start (tested in `apps/server/src/Updates.test.ts`), what the Inbox shows, a Subscription ending on its PR merging or closing or its Agent review ending, several Subscriptions in one Update, and a canceled Queued message.

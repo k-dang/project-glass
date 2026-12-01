@@ -136,7 +136,7 @@ it.live("shows each step of making a Sandbox, then runs the first message in it"
   }),
 )
 
-it.live("makes each Sandbox before its branch is named, then names it for the first message", () =>
+it.live("makes each Sandbox before its branch is named, then renames its branch", () =>
   Effect.gen(function* () {
     const f = yield* threadServicesFixture
     const named = yield* Deferred.make<void>()
@@ -151,19 +151,24 @@ it.live("makes each Sandbox before its branch is named, then names it for the fi
     )
     yield* Deferred.succeed(named, undefined)
 
-    const started = [yield* f.started, yield* f.started].map(({ threadId }) => threadId)
-    assert.sameMembers(started, [first.id, second.id])
-
-    assert.sameMembers(
-      [f.sandboxes.branches.get(first.id), f.sandboxes.branches.get(second.id)],
-      ["fix/greeting-2", "fix/greeting-3"],
+    yield* eventually(
+      Effect.sync(() =>
+        assert.sameMembers(
+          [f.sandboxes.branches.get(first.id), f.sandboxes.branches.get(second.id)],
+          ["fix/greeting-2", "fix/greeting-3"],
+        ),
+      ),
     )
 
-    const listed = yield* f.threads.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+    const listed = yield* f.threads.watch().pipe(
+      Stream.filter((threads) => threads.every(({ name, branch }) => name === branch)),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+    )
 
     assert.sameMembers(
-      listed.map(({ name, branch }) => `${name} ${branch}`),
-      ["fix/greeting-2 fix/greeting-2", "fix/greeting-3 fix/greeting-3"],
+      listed.map(({ name }) => name),
+      ["fix/greeting-2", "fix/greeting-3"],
     )
   }),
 )
@@ -836,6 +841,46 @@ it.effect(
 
       assert.deepStrictEqual(cutOff?.ended?.ending, TurnCutOff.make({}))
       assert.deepStrictEqual(texts(cutOff), ["one"])
+    }),
+)
+
+it.effect(
+  "cuts off a Turn its Sandbox's agent host accepted when the host changed before Glass heard back",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadServicesFixture
+      const thread = yield* createSandboxed(f)
+      yield* end(yield* f.started)
+      yield* f.transcript(thread.id, settled(1))
+
+      yield* f.holdAcceptance
+      yield* f.threads.send(thread.id, say("Again"))
+      yield* f.started
+
+      yield* f.sandboxes.restartHost(thread.id)
+      const [, cutOff] = (yield* afterRetries(f, thread.id, settled(2))).turns
+
+      assert.deepStrictEqual(cutOff?.ended?.ending, TurnCutOff.make({}))
+    }),
+)
+
+it.effect(
+  "cuts off a Turn its Sandbox's agent host accepted when Glass quit before hearing back and the host changed",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadServicesFixture
+      const thread = yield* createSandboxed(f)
+      yield* end(yield* f.started)
+      yield* f.transcript(thread.id, settled(1))
+
+      yield* f.holdAcceptance
+      yield* f.threads.send(thread.id, say("Again"))
+      yield* f.started
+
+      const { threads } = yield* f.restartAfter(f.sandboxes.restartHost(thread.id))
+      const [, cutOff] = (yield* f.transcript(thread.id, settled(2), threads)).turns
+
+      assert.deepStrictEqual(cutOff?.ended?.ending, TurnCutOff.make({}))
     }),
 )
 
