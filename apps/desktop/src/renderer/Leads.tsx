@@ -12,13 +12,10 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { DateTime, Exit, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import type { Link as MarkdownLink, Nodes, Root } from "mdast"
 import {
   Anchor,
   Archive,
   Bird,
-  CircleCheck,
-  CircleDashed,
   CircleDot,
   Compass,
   Flame,
@@ -28,16 +25,7 @@ import {
   Mountain,
   Rocket,
 } from "lucide-react"
-import {
-  createContext,
-  type ReactNode,
-  use,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -46,6 +34,7 @@ import { ConfirmationDialog } from "./ConfirmationDialog"
 import { useMinuteClock } from "./Inbox"
 import { threadsInInboxAtom } from "./inboxArea"
 import { ago } from "./PullRequestRow"
+import { daysBetween } from "./recency"
 import { settledProblem } from "./problems"
 import { RequestCard } from "./RequestCard"
 import { SidePanel } from "./SidePanel"
@@ -62,7 +51,7 @@ import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { useThreadPullRequest } from "./ThreadPullRequest"
 import {
   changeLeadAtom,
-  issuesAtom,
+  leadIssuesAtom,
   leadPaneAtom,
   removeThread,
   threadPullRequestsAtom,
@@ -363,85 +352,14 @@ function Retire(props: { thread: Thread }) {
 
 const issueLooks: Record<IssueStanding["_tag"], Look> = {
   NeedsYou: { label: "Needs you", icon: CircleDot, tone: warningTone },
-  InProgress: {
-    label: "In progress",
-    icon: CircleDashed,
-    tone: "text-sky-600 dark:text-sky-400",
-  },
-  Done: { label: "Done", icon: CircleCheck, tone: "text-muted-foreground" },
+  InProgress: { ...standingLooks.working, label: "In progress" },
+  Done: { ...standingLooks.finished, label: "Done" },
 }
 
-const DONE_SHOWN_FOR = 7 * 24 * 60 * 60 * 1000
-
-const noIssues: ReadonlyArray<Issue> = []
-
-export const useLeadIssues = (leadId: string) => {
-  const all = Option.getOrElse(AsyncResult.value(useAtomValue(issuesAtom)), () => noIssues)
-
-  return useMemo(
-    () =>
-      all
-        .filter((issue) => issue.leadId === leadId)
-        .toSorted((a, b) => DateTime.Order(b.changedAt, a.changedAt)),
-    [all, leadId],
-  )
-}
+export const useLeadIssues = (leadId: string) => useAtomValue(leadIssuesAtom(leadId))
 
 export const needsYou = (issues: ReadonlyArray<Issue>) =>
   issues.filter(({ standing }) => Predicate.isTagged(standing, "NeedsYou"))
-
-export const IssueLinks = createContext<((number: number) => void) | null>(null)
-
-const LEAD_LINK = /^glass:\/\/(issue|thread)\/([^/?#\s]+)$/
-
-const LEAD_PATH = /^\/glass-lead\/(issue|thread)\/(.+)$/
-
-const linksIn = (node: Nodes): ReadonlyArray<MarkdownLink> =>
-  node.type === "link" ? [node] : "children" in node ? node.children.flatMap(linksIn) : []
-
-export const remarkLeadLinks = () => (tree: Root) => {
-  for (const link of linksIn(tree)) {
-    const [, kind, ref] = LEAD_LINK.exec(link.url) ?? []
-
-    if (kind !== undefined && ref !== undefined) link.url = `/glass-lead/${kind}/${ref}`
-  }
-}
-
-export const leadLinkOf = (href: string | undefined) => {
-  const [, kind, ref = ""] = (href === undefined ? null : LEAD_PATH.exec(href)) ?? []
-
-  if (kind === "thread") return { kind, threadId: decodeURIComponent(ref) } as const
-
-  return kind === "issue" && /^\d+$/.test(ref) ? ({ kind, number: Number(ref) } as const) : null
-}
-
-export function LeadLink(props: {
-  link: NonNullable<ReturnType<typeof leadLinkOf>>
-  className: string
-  children: ReactNode
-}) {
-  const { link } = props
-  const openIssue = use(IssueLinks)
-
-  if (link.kind === "thread")
-    return (
-      <Link
-        to="/threads/$threadId"
-        params={{ threadId: link.threadId }}
-        className={props.className}
-      >
-        {props.children}
-      </Link>
-    )
-
-  if (openIssue === null) return props.children
-
-  return (
-    <button type="button" className={props.className} onClick={() => openIssue(link.number)}>
-      {props.children}
-    </button>
-  )
-}
 
 function IssueRow(props: {
   issue: Issue
@@ -513,12 +431,18 @@ interface LeadWork {
   readonly now: Date
 }
 
-const threadsOf = (started: ReadonlyArray<Thread>, issue: Issue) =>
-  started.filter((thread) => thread.issue === issue.number)
+const noThreads: ReadonlyArray<Thread> = []
+
+const threadsOf = (started: ReadonlyArray<Thread>) => {
+  const byIssue = Map.groupBy(started, ({ issue }) => issue)
+
+  return (issue: Issue) => byIssue.get(issue.number) ?? noThreads
+}
 
 function Overview(props: LeadWork) {
   const { lead, issues, started, now } = props
   const waiting = useAtomValue(threadsInInboxAtom)
+  const working = threadsOf(started)
 
   const pullRequests = Option.getOrElse(
     AsyncResult.value(useAtomValue(threadPullRequestsAtom)),
@@ -544,8 +468,7 @@ function Overview(props: LeadWork) {
 
   const done = issues.filter(
     ({ standing, changedAt }) =>
-      Predicate.isTagged(standing, "Done") &&
-      now.getTime() - DateTime.toEpochMillis(changedAt) < DONE_SHOWN_FOR,
+      Predicate.isTagged(standing, "Done") && daysBetween(DateTime.toDateUtc(changedAt), now) < 7,
   )
 
   const row = (issue: Issue, threads: ReadonlyArray<Thread>) => (
@@ -556,13 +479,13 @@ function Overview(props: LeadWork) {
     <>
       <Mandate thread={lead} />
       <Group label="Needs you" count={asked.length + asking.length}>
-        {asked.map((issue) => row(issue, threadsOf(started, issue)))}
+        {asked.map((issue) => row(issue, working(issue)))}
         {asking.map(({ thread, requests }) => (
           <Asking key={thread.id} thread={thread} requests={requests} />
         ))}
       </Group>
       <Group label="In progress" count={going.length}>
-        {going.map((issue) => row(issue, threadsOf(started, issue)))}
+        {going.map((issue) => row(issue, working(issue)))}
       </Group>
       <Group label="Pull requests" count={open.length}>
         <ul className="flex flex-col">
@@ -574,7 +497,7 @@ function Overview(props: LeadWork) {
         </ul>
       </Group>
       <Group label="Done" count={done.length}>
-        {done.map((issue) => row(issue, []))}
+        {done.map((issue) => row(issue, noThreads))}
       </Group>
       {issues.length === 0 && started.length === 0 && (
         <p className="px-2 text-sm text-muted-foreground">
@@ -587,6 +510,7 @@ function Overview(props: LeadWork) {
 
 function IssuesTab(props: LeadWork) {
   const { lead, issues, started, now, shownIssue } = props
+  const working = threadsOf(started)
 
   if (issues.length === 0)
     return (
@@ -601,7 +525,7 @@ function IssuesTab(props: LeadWork) {
         <li key={issue.number} className="py-1">
           <IssueRow
             issue={issue}
-            threads={threadsOf(started, issue)}
+            threads={working(issue)}
             now={now}
             described
             shown={issue.number === shownIssue}

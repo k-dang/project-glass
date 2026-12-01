@@ -1,10 +1,16 @@
-import { Issue, IssueDescription, IssueStanding, IssueTitle } from "@glass/contracts"
-import { Context, Effect, Option, Predicate, Schema, Stream } from "effect"
+import {
+  Issue,
+  IssueDescription,
+  IssueStanding,
+  IssueTitle,
+  type ThreadError,
+} from "@glass/contracts"
+import { Context, Effect, Option, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { Issues } from "../Issues"
 import { Threads } from "../Threads"
 import { acting, explained, GlassToolFailure } from "./glassTools"
-import { McpCaller } from "./McpCredentials"
+import { callingThreadId } from "./McpCredentials"
 import { forThreadsAndTheGlobalChat } from "./toolAudience"
 
 const IssueNumber = Schema.Int.annotate({
@@ -64,48 +70,33 @@ export const IssueToolHandlers = IssueTools.toLayer(
     const issues = yield* Issues
     const threads = yield* Threads
 
-    const callingLead = Effect.gen(function* () {
-      const caller = yield* McpCaller.current
+    const callingLead = callingThreadId.pipe(
+      Effect.flatMap(
+        Option.match({
+          onNone: () => Effect.fail(notALead),
+          onSome: (threadId) =>
+            threads.findLead(threadId).pipe(
+              Effect.as(threadId),
+              Effect.mapError(() => notALead),
+            ),
+        }),
+      ),
+    )
 
-      if (!Predicate.isTagged(caller, "Thread")) return yield* notALead
-
-      const listed = yield* threads
-        .watch()
-        .pipe(Stream.runHead, Effect.map(Option.getOrElse(() => [])), Effect.mapError(explained))
-
-      const thread = listed.find(({ id }) => id === caller.threadId)
-
-      if (thread === undefined || thread.lead === null) return yield* notALead
-
-      return thread.id
-    })
+    const asLead = (work: (leadId: string) => Effect.Effect<Issue, ThreadError>) =>
+      callingLead.pipe(
+        Effect.flatMap((leadId) => work(leadId).pipe(Effect.mapError(explained))),
+        Effect.map((issue) => ({ issue })),
+      )
 
     return IssueTools.of({
-      file_issue: (filed) =>
-        callingLead.pipe(
-          Effect.flatMap((leadId) => issues.file(leadId, filed).pipe(Effect.mapError(explained))),
-          Effect.map((issue) => ({ issue })),
-        ),
+      file_issue: (filed) => asLead((leadId) => issues.file(leadId, filed)),
       change_issue: ({ number, title, description }) =>
-        Effect.gen(function* () {
-          const leadId = yield* callingLead
-
-          if (title === undefined && description === undefined)
-            return yield* new GlassToolFailure({ message: "Pass a title or a description." })
-
-          const issue = yield* issues
-            .change(leadId, number, { title, description })
-            .pipe(Effect.mapError(explained))
-
-          return { issue }
-        }),
+        title === undefined && description === undefined
+          ? Effect.fail(new GlassToolFailure({ message: "Pass a title or a description." }))
+          : asLead((leadId) => issues.change(leadId, number, { title, description })),
       say_where_issue_stands: ({ number, standing }) =>
-        callingLead.pipe(
-          Effect.flatMap((leadId) =>
-            issues.change(leadId, number, { standing }).pipe(Effect.mapError(explained)),
-          ),
-          Effect.map((issue) => ({ issue })),
-        ),
+        asLead((leadId) => issues.change(leadId, number, { standing })),
     })
   }),
 )

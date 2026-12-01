@@ -3,49 +3,35 @@ import { Context, DateTime, Effect, Layer, Predicate, Schema, Stream } from "eff
 import { Issues } from "./Issues"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
-import { Transcripts, type WaitingByThread } from "./Transcripts"
+import { Transcripts } from "./Transcripts"
 
 const sameIds = Schema.toEquivalence(Schema.Array(Schema.String))
 
-interface Quiet {
-  readonly running: ReadonlySet<string>
-  readonly waiting: WaitingByThread
-  readonly keptGoing: ReadonlyMap<string, DateTime.Utc>
-}
+const issueKey = (leadId: string | null, number: number | null) => `${leadId}/${number}`
 
-const quietSince = (threadId: string, at: DateTime.Utc, { running, waiting, keptGoing }: Quiet) => {
-  if (running.has(threadId) || waiting.has(threadId)) return false
-
-  const lastKeptGoing = keptGoing.get(threadId)
-
-  return lastKeptGoing === undefined || DateTime.isGreaterThan(at, lastKeptGoing)
-}
-
-const mergedAndQuiet = (
-  { threadId, state }: ThreadPullRequest,
-  leads: ReadonlySet<string>,
-  quiet: Quiet,
-) =>
-  !leads.has(threadId) &&
-  Predicate.isTagged(state, "Merged") &&
-  quietSince(threadId, state.mergedAt, quiet)
-
-const issueDoneAndQuiet = (
-  { id, startedBy, issue }: Thread,
-  done: ReadonlyMap<string, DateTime.Utc>,
-  quiet: Quiet,
-) => {
-  const doneAt = done.get(`${startedBy}/${issue}`)
-
-  return doneAt !== undefined && quietSince(id, doneAt, quiet)
-}
-
-const doneIssues = (issues: ReadonlyArray<Issue>) =>
+const doneIssues = (issues: ReadonlyArray<Issue>): ReadonlyMap<string, DateTime.Utc> =>
   new Map(
     issues.flatMap(({ leadId, number, standing, changedAt }) =>
-      Predicate.isTagged(standing, "Done") ? [[`${leadId}/${number}`, changedAt] as const] : [],
+      Predicate.isTagged(standing, "Done") ? [[issueKey(leadId, number), changedAt] as const] : [],
     ),
   )
+
+const byThread = (listed: ReadonlyArray<ThreadPullRequest>) =>
+  new Map(listed.map((pullRequest) => [pullRequest.threadId, pullRequest.state] as const))
+
+const settledAt = (
+  { lead, startedBy, issue, id }: Thread,
+  pullRequests: ReturnType<typeof byThread>,
+  done: ReadonlyMap<string, DateTime.Utc>,
+) => {
+  if (lead !== null) return undefined
+
+  const state = pullRequests.get(id)
+
+  if (state === undefined) return done.get(issueKey(startedBy, issue))
+
+  return Predicate.isTagged(state, "Merged") ? state.mergedAt : undefined
+}
 
 export class SettledThreads extends Context.Service<
   SettledThreads,
@@ -64,31 +50,26 @@ export class SettledThreads extends Context.Service<
       return SettledThreads.of({
         watch: () =>
           Stream.zipLatestAll(
-            pullRequests.watch(),
+            threads.watch().pipe(Stream.orDie),
+            pullRequests.watch().pipe(Stream.map(byThread)),
+            issues.watch().pipe(Stream.map(doneIssues)),
             transcripts.running,
             transcripts.waiting,
             threads.keptGoing,
-            threads.watch().pipe(Stream.orDie),
-            issues.watch(),
           ).pipe(
-            Stream.map(([listed, running, waiting, keptGoing, all, filed]) => {
-              const quiet = { running, waiting, keptGoing }
-              const leads = new Set(all.flatMap(({ id, lead }) => (lead === null ? [] : [id])))
-              const withPullRequest = new Set(listed.map(({ threadId }) => threadId))
-              const done = doneIssues(filed)
+            Stream.map(([all, merged, done, running, waiting, keptGoing]) =>
+              all.flatMap((thread) => {
+                const at = settledAt(thread, merged, done)
 
-              return [
-                ...listed
-                  .filter((pullRequest) => mergedAndQuiet(pullRequest, leads, quiet))
-                  .map(({ threadId }) => threadId),
-                ...all
-                  .filter(
-                    (thread) =>
-                      !withPullRequest.has(thread.id) && issueDoneAndQuiet(thread, done, quiet),
-                  )
-                  .map(({ id }) => id),
-              ]
-            }),
+                if (at === undefined || running.has(thread.id) || waiting.has(thread.id)) return []
+
+                const lastKeptGoing = keptGoing.get(thread.id)
+
+                return lastKeptGoing === undefined || DateTime.isGreaterThan(at, lastKeptGoing)
+                  ? [thread.id]
+                  : []
+              }),
+            ),
             Stream.changesWith(sameIds),
           ),
       })

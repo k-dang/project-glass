@@ -5,7 +5,6 @@ import {
   IssueInProgress,
   IssueNeedsYou,
   localPlace,
-  Thread,
   type ThreadPullRequest,
 } from "@glass/contracts"
 import { Effect, Option, Predicate, Schema, Stream } from "effect"
@@ -14,6 +13,7 @@ import {
   calledBy,
   callsIn,
   callsSettled,
+  createdBy,
   glassCall,
   holding,
   repository,
@@ -36,10 +36,6 @@ const thisDevice = (message: string) => ({
 const forIssue = (message: string, issue: number) => ({ ...thisDevice(message), issue })
 
 const decodeIssue = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ issue: Issue })))
-
-const decodeCreated = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ thread: Thread })),
-)
 
 const callsFrom = (f: Fixture, threadId: string) => {
   let made = 0
@@ -144,7 +140,7 @@ describe("A Lead's Issues", () => {
       const ordinary = yield* f.start(glassCall("create_thread", forIssue("Say hi", 1)))
       const [fromOrdinary] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
 
-      const { thread } = decodeCreated(created.text)
+      const thread = createdBy(created.text)
       assert.deepStrictEqual([thread.startedBy, thread.issue], [lead.id, 1])
       assert.deepStrictEqual(
         [unnamed, unknown, calledBy(fromOrdinary)].map(({ text }) => text),
@@ -168,7 +164,7 @@ describe("A Lead's Issues", () => {
       const fromLead = callsFrom(f, lead.id)
       yield* fromLead(filing("Find where the greeting is built"))
 
-      const { thread } = decodeCreated(
+      const thread = createdBy(
         (yield* fromLead(glassCall("create_thread", forIssue("Say hi", 1)))).text,
       )
 
@@ -192,7 +188,7 @@ describe("A Lead's Issues", () => {
       const fromLead = callsFrom(f, lead.id)
       yield* fromLead(filing("Greet in French"))
 
-      const { thread } = decodeCreated(
+      const thread = createdBy(
         (yield* fromLead(glassCall("create_thread", forIssue("hold:child", 1)))).text,
       )
 

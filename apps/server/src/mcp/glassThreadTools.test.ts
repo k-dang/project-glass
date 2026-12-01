@@ -19,6 +19,7 @@ import {
   calledBy,
   callsIn,
   callsSettled,
+  createdIn,
   glassCall,
   threadsFixture,
   threadsFixtureWith,
@@ -396,8 +397,6 @@ const reviewingFromThreads = Effect.gen(function* () {
 
   return { ...f, review, startReview }
 })
-
-const createdIn = (turn: Turn | undefined) => decodeCreated(JSON.parse(calledBy(turn).text)).thread
 
 describe("Glass's Thread tools called by a Thread", () => {
   it.live("tells a Thread in its own transcript once a Thread its agent created ends", () =>

@@ -1,13 +1,15 @@
 import { Schema } from "effect"
 
+const OneLine = Schema.Trimmed.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(200),
+  Schema.isPattern(/^[^\n]*$/),
+)
+
 export const IssueInProgress = Schema.TaggedStruct("InProgress", {})
 
 export const IssueNeedsYou = Schema.TaggedStruct("NeedsYou", {
-  what: Schema.Trimmed.check(
-    Schema.isNonEmpty(),
-    Schema.isMaxLength(200),
-    Schema.isPattern(/^[^\n]*$/),
-  ).annotate({
+  what: OneLine.annotate({
     description: 'What the Issue needs from the user, in one line, such as "merge #8357".',
   }),
 })
@@ -18,11 +20,7 @@ export const IssueStanding = Schema.Union([IssueInProgress, IssueNeedsYou, Issue
 
 export type IssueStanding = typeof IssueStanding.Type
 
-export const IssueTitle = Schema.Trimmed.check(
-  Schema.isNonEmpty(),
-  Schema.isMaxLength(200),
-  Schema.isPattern(/^[^\n]*$/),
-)
+export const IssueTitle = OneLine
 
 export const IssueDescription = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4_000))
 

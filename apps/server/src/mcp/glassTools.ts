@@ -52,7 +52,7 @@ import { ActivityLog } from "../ActivityLog"
 import { AgentReviews } from "../AgentReviews"
 import { PullRequestMaterial, pullRequestMaterial } from "../agentReviewPrompt"
 import type { FileMaterial } from "../tourPrompt"
-import { Threads } from "../Threads"
+import { notForAnIssue, Threads } from "../Threads"
 import { GitHubClient } from "../github/GitHubClient"
 import { BackgroundGitHubRequest } from "../github/GitHubRequestPolicy"
 import { FollowedRepositories } from "../FollowedRepositories"
@@ -676,10 +676,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
           const created = { ...input, skillPacks: [], localSkills: false, images: [] }
           const parent = yield* callingThreadId
 
-          if (Option.isNone(parent) && issue !== undefined)
-            return yield* new ThreadError({
-              message: "Only a Lead creates a Thread for an Issue, so leave the issue out.",
-            })
+          if (Option.isNone(parent) && issue !== undefined) return yield* notForAnIssue()
 
           const thread = yield* recordedFor(
             Option.isSome(parent)

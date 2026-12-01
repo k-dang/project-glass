@@ -121,6 +121,11 @@ const refuseReach = (
       ? Effect.fail(new ThreadError({ message: refusals.asksLess }))
       : Effect.void
 
+export const notForAnIssue = () =>
+  new ThreadError({
+    message: "Only a Lead creates a Thread for an Issue, so leave the issue out.",
+  })
+
 const storageFailure = () =>
   new ThreadError({ message: "Couldn't read or save your Threads. Try again." })
 
@@ -242,6 +247,7 @@ export class Threads extends Context.Service<
       input: Omit<NewThread, "permissionMode">,
       issue: number | null,
     ) => Effect.Effect<Thread, ThreadNotFound | InvalidLocalCheckout | ThreadError>
+    readonly findLead: (threadId: string) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
     readonly changeLead: (
       threadId: string,
       lead: Lead,
@@ -766,13 +772,13 @@ export class Threads extends Context.Service<
           first,
           lead,
           startedBy,
-          issue = null,
+          issue,
           about,
         }: {
           readonly first: MessageInput | null
           readonly lead: Pick<NewLead, "name" | "mark" | "mandate"> | null
           readonly startedBy: string | null
-          readonly issue?: number | null
+          readonly issue: number | null
           readonly about: string
         },
       ) {
@@ -828,7 +834,7 @@ export class Threads extends Context.Service<
         return yield* createWith(
           input,
           startingPermissionMode(input.place, input.harness, input.permissionMode),
-          { first: input, lead: null, startedBy: null, about: input.message },
+          { first: input, lead: null, startedBy: null, issue: null, about: input.message },
         )
       })
 
@@ -836,7 +842,7 @@ export class Threads extends Context.Service<
         return yield* createWith(
           input,
           startingPermissionMode(input.place, input.harness, input.permissionMode),
-          { first: null, lead: input, startedBy: null, about: input.mandate },
+          { first: null, lead: input, startedBy: null, issue: null, about: input.mandate },
         )
       })
 
@@ -847,10 +853,7 @@ export class Threads extends Context.Service<
       ) {
         const parent = (yield* find(parentId)).thread
 
-        if (parent.lead === null && issue !== null)
-          return yield* new ThreadError({
-            message: "Only a Lead creates a Thread for an Issue, so leave the issue out.",
-          })
+        if (parent.lead === null && issue !== null) return yield* notForAnIssue()
 
         if (parent.lead !== null && issue === null)
           return yield* new ThreadError({
@@ -1091,6 +1094,9 @@ export class Threads extends Context.Service<
         return row
       })
 
+      const publicFindLead = (threadId: string) =>
+        findLead(threadId).pipe(Effect.map(({ thread }) => thread))
+
       const changeLead = Effect.fn("Threads.changeLead")(function* (threadId: string, lead: Lead) {
         return yield* lock.withPermits(1)(
           Effect.gen(function* () {
@@ -1251,6 +1257,7 @@ export class Threads extends Context.Service<
         create,
         createLead,
         createFrom,
+        findLead: publicFindLead,
         changeLead,
         createForReview,
         reviewThreads: SubscriptionRef.get(rows).pipe(

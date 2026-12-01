@@ -50,7 +50,7 @@ import { PullRequestLink } from "./ThreadPullRequest"
 import { BrowserLinks } from "./BrowserPane"
 import { RequestCard } from "./RequestCard"
 import { MermaidDiagram } from "./MermaidDiagram"
-import { LeadLink, leadLinkOf, remarkLeadLinks } from "./Leads"
+import { GlassLink, glassLinkOf, remarkGlassLinks } from "./glassLinks"
 import { FileImage, FileLink, localFilePath, remarkLocalFiles } from "./ThreadFiles"
 import { Visualization } from "./Visualization"
 
@@ -347,13 +347,13 @@ function MarkdownLink(props: ComponentProps<typeof defaultComponents.a>) {
       </a>
     )
 
-  const leadLink = leadLinkOf(href)
+  const glassLink = glassLinkOf(href)
 
-  if (leadLink !== null)
+  if (glassLink !== null)
     return (
-      <LeadLink link={leadLink} className={cn(streamdownLinkClass, props.className)}>
+      <GlassLink link={glassLink} className={cn(streamdownLinkClass, props.className)}>
         {props.children}
-      </LeadLink>
+      </GlassLink>
     )
 
   const pullRequest = href === undefined ? null : parsePullRequestReference(href)
@@ -410,7 +410,7 @@ const markdownComponents: Components = {
   },
 }
 
-const remarkPlugins = [...Object.values(defaultRemarkPlugins), remarkLocalFiles, remarkLeadLinks]
+const remarkPlugins = [...Object.values(defaultRemarkPlugins), remarkLocalFiles, remarkGlassLinks]
 
 function ThreadMarkdown(props: { text: string }) {
   return (

@@ -11,7 +11,6 @@ export default Effect.gen(function* () {
       title TEXT NOT NULL,
       description TEXT NOT NULL,
       standing TEXT NOT NULL,
-      needs TEXT,
       changed_at TEXT NOT NULL,
       PRIMARY KEY (lead_id, number)
     )
