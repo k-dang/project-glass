@@ -12,6 +12,7 @@ import {
   Thread,
   ThreadPullRequest,
   TranscriptSnapshot,
+  TurnDone,
   WaitingRequests,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
@@ -119,6 +120,57 @@ it("lists Leads apart, each with its mark, name and Threads waiting on you, its 
 
   await user.click(within(leads).getByRole("button", { name: "Show Threads of Desktop" }))
   expect(within(leads).getByRole("list", { name: "Threads of Desktop" })).toBeTruthy()
+})
+
+it("marks a Lead by its own Thread's state, counting its own Question as waiting on you", async () => {
+  const busy = new Thread({
+    ...threadFields,
+    id: "lead-working",
+    name: "Server",
+    lead: { mark: "anchor", mandate: "The backend." },
+  })
+
+  const finished = new Thread({
+    ...threadFields,
+    id: "lead-finished",
+    name: "Docs",
+    lead: { mark: "compass", mandate: "The docs." },
+  })
+
+  mount(
+    {
+      ...leadHandlers,
+      WatchThreads: () => Stream.make([lead, asking, busy, finished]),
+      WatchWorkingThreads: () => Stream.make([busy.id]),
+      WatchUnseenTurns: () =>
+        Stream.make([{ threadId: finished.id, ended: { at: since, ending: TurnDone.make({}) } }]),
+      WatchInbox: () =>
+        Stream.make(
+          [lead, asking].map((thread) =>
+            InboxThread.make({
+              thread,
+              reasons: [WaitingRequests.make({ requests: [question] })],
+              since,
+            }),
+          ),
+        ),
+    },
+    "/threads",
+  )
+
+  const leads = await screen.findByRole("region", { name: "Leads" })
+  expect(
+    await within(leads).findByRole("link", {
+      name: "Desktop",
+      description: "Waiting on you 2 waiting on you",
+    }),
+  ).toBeTruthy()
+  expect(
+    await within(leads).findByRole("link", { name: "Server", description: "Working" }),
+  ).toBeTruthy()
+  expect(
+    await within(leads).findByRole("link", { name: "Docs", description: "Finished" }),
+  ).toBeTruthy()
 })
 
 it("keeps a Settled Thread under the Lead that started it, apart from the Settled group", async () => {

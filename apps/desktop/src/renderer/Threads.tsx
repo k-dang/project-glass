@@ -65,7 +65,7 @@ import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { ThreadPullRequestBadge, useThreadPullRequest } from "./ThreadPullRequest"
 import { useMinuteClock } from "./Inbox"
 import { ago } from "./PullRequestRow"
-import { turnEndingLooks } from "./status"
+import { type StatusLabel, turnEndingLooks } from "./status"
 import { harnessNames } from "./harnesses"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { ThreadName } from "./ThreadName"
@@ -524,6 +524,40 @@ function useRemoval(thread: Thread) {
 const lineRow =
   "flex w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:focus-visible:ring-0"
 
+function useThreadMarker(threadId: string) {
+  const standing = useAtomValue(standingsAtom)(threadId)
+
+  const unseen = Option.getOrElse(
+    AsyncResult.value(useAtomValue(unseenTurnsAtom)),
+    () => noUnseenTurns,
+  ).get(threadId)
+
+  const showsWorking = unseen === undefined && standing === "working"
+
+  const marker =
+    standing === "waiting"
+      ? waitingMarker
+      : unseen !== undefined
+        ? turnEndingLooks[unseen.ending._tag]
+        : showsWorking
+          ? workingMarker
+          : null
+
+  return { marker, showsWorking }
+}
+
+function MarkerIcon(props: { marker: StatusLabel; spins: boolean }) {
+  return (
+    <props.marker.icon
+      aria-hidden
+      className={cn(
+        "size-3.5 shrink-0",
+        props.spins && "animate-spin [animation-duration:2.5s] motion-reduce:animate-none",
+      )}
+    />
+  )
+}
+
 function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now: Date }) {
   const { lead, started } = props
   const arrival = useArrival<HTMLLIElement>(true)
@@ -531,9 +565,11 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now:
   const standingOf = useAtomValue(standingsAtom)
   const open = !folded.has(lead.id)
   const nestedId = useId()
+  const markerId = useId()
   const needsYouId = useId()
+  const { marker, showsWorking } = useThreadMarker(lead.id)
 
-  const needsYou = started.filter(({ id }) => standingOf(id) === "waiting").length
+  const needsYou = [lead, ...started].filter(({ id }) => standingOf(id) === "waiting").length
 
   const fold = () =>
     setFolded((current) => {
@@ -551,11 +587,23 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now:
           to="/threads/$threadId"
           params={{ threadId: lead.id }}
           aria-label={lead.name}
-          aria-describedby={needsYou === 0 ? undefined : needsYouId}
+          aria-describedby={
+            [...(marker === null ? [] : [markerId]), ...(needsYou === 0 ? [] : [needsYouId])].join(
+              " ",
+            ) || undefined
+          }
           className={cn(lineRow, "pl-6")}
         >
           <Mark mark={lead.lead.mark} />
           <span className="min-w-0 flex-1 truncate text-sm font-semibold">{lead.name}</span>
+          {marker !== null && (
+            <span key={marker.label} className={cn("flex shrink-0 items-center", marker.tone)}>
+              <MarkerIcon marker={marker} spins={showsWorking} />
+              <span id={markerId} className="sr-only">
+                {marker.label}
+              </span>
+            </span>
+          )}
           {needsYou > 0 && (
             <Badge aria-hidden className="h-4 min-w-4 rounded-full px-1 text-[10px] tabular-nums">
               {needsYou}
@@ -645,23 +693,7 @@ function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
   const pullRequestId = useId()
   const pullRequest = useThreadPullRequest(thread.id)
 
-  const standing = useAtomValue(standingsAtom)(thread.id)
-  const waiting = standing === "waiting"
-
-  const unseen = Option.getOrElse(
-    AsyncResult.value(useAtomValue(unseenTurnsAtom)),
-    () => noUnseenTurns,
-  ).get(thread.id)
-
-  const showsWorking = unseen === undefined && standing === "working"
-
-  const marker = waiting
-    ? waitingMarker
-    : unseen !== undefined
-      ? turnEndingLooks[unseen.ending._tag]
-      : showsWorking
-        ? workingMarker
-        : null
+  const { marker, showsWorking } = useThreadMarker(thread.id)
 
   return (
     <li ref={arrival} data-shift-key={thread.id} className="group/row relative">
@@ -696,14 +728,7 @@ function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
                 marker.tone,
               )}
             >
-              <marker.icon
-                aria-hidden
-                className={cn(
-                  "size-3.5",
-                  showsWorking &&
-                    "animate-spin [animation-duration:2.5s] motion-reduce:animate-none",
-                )}
-              />
+              <MarkerIcon marker={marker} spins={showsWorking} />
               {marker.label}
             </span>
           )}
