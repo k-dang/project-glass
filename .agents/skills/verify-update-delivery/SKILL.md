@@ -37,7 +37,7 @@ Expect `Result: ok` from each: every rule holds and every mutant is caught. The 
 
 ## Coverage
 
-Synced with the code at commit `SYNC_SHORT`. Before you trust a result, run `git diff SYNC_SHORT -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `f1c6fcab`. Before you trust a result, run `git diff f1c6fcab -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
