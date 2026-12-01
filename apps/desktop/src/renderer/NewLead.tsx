@@ -1,5 +1,5 @@
 import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { LeadMark } from "@glass/contracts"
+import { LeadMark, MAX_NOTE_CHARS } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import { Exit, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
@@ -166,6 +166,7 @@ function Fields(props: {
             aria-label="Mandate"
             className="min-h-24 font-normal"
             placeholder="What this Lead looks after, and what it leaves to you"
+            maxLength={MAX_NOTE_CHARS}
             value={mandate}
             onChange={(event) => setMandate(event.target.value)}
           />
