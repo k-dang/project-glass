@@ -37,6 +37,7 @@ it("sets or cancels the next folder pick, refusing what isn't a folder", async (
     assert.throws(() => setFolderPick(pickFile, join(folder, "missing"), false), /does not exist/)
     assert.throws(() => setFolderPick(pickFile, file, false), /is not a folder/)
     assert.throws(() => setFolderPick(pickFile, undefined, false), /a folder or --cancel/)
+    assert.throws(() => setFolderPick(pickFile, "", false), /a folder or --cancel/)
     assert.throws(() => setFolderPick(pickFile, folder, true), /a folder or --cancel/)
     assert.isFalse(existsSync(pickFile))
 
