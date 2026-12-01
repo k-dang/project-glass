@@ -17,12 +17,14 @@ if (process.type === "browser" && pickFile) {
   process.nextTick(() => {
     try {
       const { dialog } = require("electron")
-      const showOpenDialog = dialog.showOpenDialog
-      dialog.showOpenDialog = async (...args) => {
-        if (!args.at(-1)?.properties?.includes("openDirectory")) return showOpenDialog.apply(dialog, args)
+      dialog.showOpenDialog = async () => {
         const path = takePick()
-        console.log(`glass-verify: folder pick ${path === undefined ? "cancelled" : `answered ${path}`}`)
-        return path === undefined ? { canceled: true, filePaths: [] } : { canceled: false, filePaths: [path] }
+        if (path === undefined) {
+          console.log("glass-verify: folder pick cancelled")
+          return { canceled: true, filePaths: [] }
+        }
+        console.log(`glass-verify: folder pick answered ${path}`)
+        return { canceled: false, filePaths: [path] }
       }
       writeFileSync(`${pickFile}.pid`, String(process.pid))
     } catch (error) {
