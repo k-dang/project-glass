@@ -30,7 +30,7 @@ Expect `Result: ok`: every rule holds and every mutant is caught. The full check
 
 ## Coverage
 
-Synced with the code at commit `1f677efc15b4fae32a89dc64d5910f1c5b3a91d8`. Before you trust a result, run `git diff 1f677efc -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `6be8a67b3fbddf50d8d1e18864d8eb4fcf8e8e45`. Before you trust a result, run `git diff 6be8a67b -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
