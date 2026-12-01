@@ -92,6 +92,19 @@ const createSandboxed = (f: Fixture) => f.create(null, "pi", sandbox)
 const removed = (f: Fixture, threadId: string) =>
   eventually(Effect.sync(() => assert.include(f.sandboxes.events, `removed ${threadId}`)))
 
+const failedRemovals = (threads: Fixture["threads"]) =>
+  threads.watchFailedRemovals().pipe(
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+    Effect.map((failed) => failed.map(({ thread, reason }) => ({ threadId: thread.id, reason }))),
+  )
+
+const refusedAsRemoved = (threads: Fixture["threads"], threadId: string) =>
+  threads.unsent(threadId).pipe(
+    Effect.flip,
+    Effect.map(({ _tag }) => assert.equal(_tag, "ThreadNotFound")),
+  )
+
 it.live("shows each step of making a Sandbox, then runs the first message in it", () =>
   Effect.gen(function* () {
     const f = yield* threadServicesFixture
@@ -233,26 +246,52 @@ it.live(
     }),
 )
 
-it.live("keeps a Thread whose Sandbox can't be deleted yet, saying which login that needs", () =>
-  Effect.gen(function* () {
-    const f = yield* threadServicesFixture
-    const thread = yield* createSandboxed(f)
-    yield* end(yield* f.started)
-    yield* f.transcript(thread.id, settled(1))
+it.live(
+  "lists a Thread whose Sandbox can't be deleted yet as not removed, saying which login that needs",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadServicesFixture
+      const thread = yield* createSandboxed(f)
+      yield* end(yield* f.started)
+      yield* f.transcript(thread.id, settled(1))
 
-    f.sandboxes.configure({ missingLogin: { login: "fake-cloud", fix: "fake-cloud login" } })
-    const refused = yield* f.threads.remove(thread.id).pipe(Effect.flip)
-    assert.equal(
-      refused.message,
-      "Fake Sandboxes needs your fake-cloud login. Run fake-cloud login, then try again.",
-    )
-    assert.notInclude(f.sandboxes.events, `removed ${thread.id}`)
-    yield* f.threads.unsent(thread.id)
+      f.sandboxes.configure({ missingLogin: { login: "fake-cloud", fix: "fake-cloud login" } })
+      const refused = yield* f.threads.remove(thread.id).pipe(Effect.flip)
+      assert.equal(
+        refused.message,
+        "Fake Sandboxes needs your fake-cloud login. Run fake-cloud login, then try again.",
+      )
+      assert.notInclude(f.sandboxes.events, `removed ${thread.id}`)
+      assert.deepStrictEqual(yield* failedRemovals(f.threads), [
+        { threadId: thread.id, reason: refused.message },
+      ])
+      yield* refusedAsRemoved(f.threads, thread.id)
 
-    f.sandboxes.configure({})
-    yield* f.threads.remove(thread.id)
-    assert.include(f.sandboxes.events, `removed ${thread.id}`)
-  }),
+      f.sandboxes.configure({})
+      yield* f.threads.remove(thread.id)
+      assert.include(f.sandboxes.events, `removed ${thread.id}`)
+      assert.isEmpty(yield* failedRemovals(f.threads))
+    }),
+)
+
+it.live(
+  "finishes removing a Thread when Glass next starts, after its Sandbox couldn't be deleted",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadServicesFixture
+      const thread = yield* createSandboxed(f)
+      yield* end(yield* f.started)
+      yield* f.transcript(thread.id, settled(1))
+
+      f.sandboxes.configure({ missingLogin: { login: "fake-cloud", fix: "fake-cloud login" } })
+      yield* f.threads.remove(thread.id).pipe(Effect.flip)
+
+      f.sandboxes.configure({})
+      const { threads } = yield* f.restart
+      yield* removed(f, thread.id)
+      yield* refusedAsRemoved(threads, thread.id)
+      assert.isEmpty(yield* threads.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)))
+    }),
 )
 
 it.live("ends a Sandbox's agent host before deleting the Sandbox", () =>
@@ -871,7 +910,7 @@ it.effect(
         assert.equal((yield* Fiber.join(removing)).message, tookTooLong("delete the Sandbox"))
         assert.include(f.sandboxes.events, "abandoned remove")
         assert.notInclude(f.sandboxes.events, `removed ${thread.id}`)
-        yield* f.threads.unsent(thread.id)
+        yield* refusedAsRemoved(f.threads, thread.id)
 
         f.sandboxes.configure({})
         yield* f.threads.remove(thread.id)

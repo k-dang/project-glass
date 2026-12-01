@@ -25,14 +25,23 @@ const StoredThread = Schema.Struct({
   folder: Schema.String,
   createdAt: Thread.fields.createdAt,
   forReview: Schema.BooleanFromBit,
+  removing: Schema.BooleanFromBit,
 })
 
 export const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredThread))
 
 export const toRow = (
-  { owner, repo, folder, sandboxProvider, forReview, ...thread }: typeof StoredThread.Type,
+  {
+    owner,
+    repo,
+    folder,
+    sandboxProvider,
+    forReview,
+    removing,
+    ...thread
+  }: typeof StoredThread.Type,
   skillPacks: ReadonlyArray<ThreadSkillPack>,
-): PlacedThread => ({
+): PlacedThread & { readonly removing: boolean } => ({
   thread: new Thread({
     ...thread,
     forReview,
@@ -44,6 +53,7 @@ export const toRow = (
   }),
   folder,
   forReview,
+  removing,
 })
 
 export const threadWith = (thread: Thread, change: Partial<typeof Thread.Type>) =>

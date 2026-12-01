@@ -1,0 +1,9 @@
+{
+  "RemovingNotSaved": "NeverBackHalfRemoved",
+  "FailureBringsBack": "NeverBackHalfRemoved",
+  "LoadsRemovingAsActive": "NeverBackHalfRemoved",
+  "RowBeforeHosting": "NoOrphanedHosting",
+  "NoResumeAtStart": "RemovalNeverStuck",
+  "RemovalBeforeServe": "NoTurnOnRemovedThread",
+  "NoSecondStop": "NoTurnOnRemovedThread"
+}

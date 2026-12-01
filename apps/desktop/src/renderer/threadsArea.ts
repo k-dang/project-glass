@@ -60,6 +60,10 @@ export const threadsAtom = backendRuntime
   .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchThreads())))
   .pipe(Atom.keepAlive)
 
+export const failedRemovalsAtom = backendRuntime
+  .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchFailedRemovals())))
+  .pipe(Atom.keepAlive)
+
 export const workingThreadsAtom = backendRuntime
   .atom(
     Stream.unwrap(Backend.useSync((backend) => backend.WatchWorkingThreads())).pipe(

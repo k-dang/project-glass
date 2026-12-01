@@ -33,6 +33,7 @@ import {
   PullRequestMerged,
   PullRequestOpen,
   RemovalWarnings,
+  FailedRemoval,
   type ResumableDestination,
   SandboxPlace,
   type SandboxReach,
@@ -646,6 +647,30 @@ it("removes the open Thread from the sidebar after confirming its uncommitted ch
 
   await waitFor(() => expect(removed).toEqual([thread.id]))
   expect(window.location.hash).toBe("#/threads/new")
+})
+
+it("lists a Thread Glass couldn't remove with the reason, and removes it again", async () => {
+  const removed: Array<string> = []
+
+  const user = mount(
+    {
+      WatchThreads: () => Stream.make([]),
+      WatchFailedRemovals: () =>
+        Stream.make([
+          new FailedRemoval({ thread, reason: "Couldn't remove agent/swift-otter's worktree." }),
+        ]),
+      RemoveThread: ({ threadId }) => Effect.sync(() => void removed.push(threadId)),
+    },
+    "/threads",
+  )
+
+  const failed = await screen.findByRole("region", { name: "Couldn't remove" })
+  within(failed).getByText("Couldn't remove agent/swift-otter's worktree.")
+  expect(within(failed).queryByRole("link")).toBeNull()
+
+  await user.click(within(failed).getByRole("button", { name: "Remove agent/swift-otter again" }))
+
+  await waitFor(() => expect(removed).toEqual([thread.id]))
 })
 
 it("shows the Skill packs and commits a Thread was created with, and its Local skills, in its details", async () => {

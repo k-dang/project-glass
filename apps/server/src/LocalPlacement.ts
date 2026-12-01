@@ -128,30 +128,17 @@ export class LocalPlacement extends Context.Service<
 
       const remove = Effect.fn("LocalPlacement.remove")(function* (placed: PlacedThread) {
         hosted.delete(placed.thread.id)
-        const checkout = yield* checkouts.get(placed.thread.repository).pipe(Effect.option)
-
-        const cwd = Option.match(checkout, {
-          onSome: ({ path }) => path,
-          onNone: () => placed.folder,
-        })
-
         const message = `Couldn't remove ${placed.thread.name}'s worktree. Try again.`
 
-        const linked = yield* fs
-          .exists(join(placed.folder, ".git"))
-          .pipe(Effect.orElseSucceed(() => false))
+        yield* fs.remove(placed.folder, { recursive: true, force: true }).pipe(
+          Effect.tapError((cause) => Effect.logWarning(message, cause)),
+          Effect.mapError(() => new ThreadError({ message })),
+        )
 
-        if (linked) {
-          yield* git
-            .run(cwd, ["worktree", "remove", "--force", placed.folder])
-            .pipe(gitFailure(message))
-        } else {
-          yield* fs.remove(placed.folder, { recursive: true, force: true }).pipe(
-            Effect.tapError((cause) => Effect.logWarning(message, cause)),
-            Effect.mapError(() => new ThreadError({ message })),
-          )
-          yield* git.run(cwd, ["worktree", "prune"]).pipe(Effect.ignore)
-        }
+        const checkout = yield* checkouts.get(placed.thread.repository).pipe(Effect.option)
+
+        if (Option.isSome(checkout))
+          yield* git.run(checkout.value.path, ["worktree", "prune"]).pipe(gitFailure(message))
       })
 
       return LocalPlacement.of({

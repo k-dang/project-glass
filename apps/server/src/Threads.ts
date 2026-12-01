@@ -19,6 +19,7 @@ import {
   ThreadChanges,
   ThreadStarted,
   ChangedFile,
+  FailedRemoval,
   type FeedbackNote,
   FollowedRepository,
   type InvalidLocalCheckout,
@@ -46,15 +47,19 @@ import {
 } from "@glass/contracts"
 import {
   Array as Arr,
+  Cause,
   Context,
   Data,
   DateTime,
   Effect,
+  Exit,
+  Fiber,
   FileSystem,
   Layer,
   Option,
   Predicate,
   Schema,
+  Scope,
   Semaphore,
   Stream,
   SubscriptionRef,
@@ -67,6 +72,7 @@ import { ActivityLog } from "./ActivityLog"
 import { firstFreeBranch } from "./BranchNames"
 import { threadBranchNaming } from "./threadBranchNaming"
 import { threadWith, decodeStored, sandboxProviderOf, toRow } from "./threadRows"
+import { Removal, RemovalEvent, removalAfter } from "./threadRemoval"
 import { type ClaimedThread, ThreadTurns } from "./ThreadTurns"
 import { threadNotes, FeedbackNotes } from "./FeedbackNotes"
 import {
@@ -169,6 +175,7 @@ export class Threads extends Context.Service<
     readonly watchFinished: () => Stream.Stream<ReadonlyArray<FinishedThread>>
     readonly watchUnseenTurns: () => Stream.Stream<ReadonlyArray<UnseenTurn>>
     readonly watchWorking: () => Stream.Stream<ReadonlyArray<string>>
+    readonly watchFailedRemovals: () => Stream.Stream<ReadonlyArray<FailedRemoval>>
     readonly keptGoing: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
     readonly bringBack: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly markTurnSeen: (
@@ -328,21 +335,28 @@ export class Threads extends Context.Service<
       const localSkills = yield* LocalSkills
       const fs = yield* FileSystem.FileSystem
       const checkouts = yield* Checkouts
+      const scope = yield* Scope.Scope
       const lock = yield* Semaphore.make(1)
 
       const stored = yield* sql`
         SELECT id, name, sandbox_provider AS sandboxProvider, owner, repo, base_branch AS baseBranch,
           branch, harness, model, effort, permission_mode AS permissionMode, local_skills AS localSkills, folder,
           created_at AS createdAt,
-          review_brief IS NOT NULL AS forReview
+          review_brief IS NOT NULL AS forReview, removing
         FROM thread ORDER BY created_at DESC
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
 
       const packsOfThreads = yield* skillPacks.threadPacks.pipe(Effect.orDie)
 
-      const rows = yield* SubscriptionRef.make<ReadonlyArray<PlacedThread>>(
-        stored.map((thread) => toRow(thread, packsOfThreads.get(thread.id) ?? [])),
-      )
+      const loaded = stored.map((thread) => toRow(thread, packsOfThreads.get(thread.id) ?? []))
+      const active = loaded.flatMap(({ removing, ...row }) => (removing ? [] : [row]))
+      const removing = loaded.flatMap(({ removing: saved, ...row }) => (saved ? [row] : []))
+
+      const rows = yield* SubscriptionRef.make<ReadonlyArray<PlacedThread>>(active)
+
+      const removals = yield* SubscriptionRef.make<
+        ReadonlyMap<string, { readonly row: PlacedThread; readonly removal: Removal }>
+      >(new Map(removing.map((row) => [row.thread.id, { row, removal: Removal.Removing() }])))
 
       const keptGoing = yield* SubscriptionRef.make<ReadonlyMap<string, DateTime.Utc>>(
         new Map(
@@ -567,7 +581,9 @@ export class Threads extends Context.Service<
           concurrency: "unbounded",
         }).pipe(
           Effect.map(([inSandboxes, onThisDevice]) =>
-            stored.flatMap(({ id }) => (inSandboxes.has(id) || onThisDevice.has(id) ? [] : [id])),
+            active.flatMap(({ thread: { id } }) =>
+              inSandboxes.has(id) || onThisDevice.has(id) ? [] : [id],
+            ),
           ),
         ),
       })
@@ -1037,48 +1053,107 @@ export class Threads extends Context.Service<
           )
       })
 
-      const remove = Effect.fn("Threads.remove")(function* (threadId: string) {
-        const row = yield* lock.withPermits(1)(
-          find(threadId).pipe(
-            Effect.tap(() =>
-              SubscriptionRef.update(rows, (current) =>
+      const settleRemoval = (threadId: string, event: RemovalEvent) =>
+        SubscriptionRef.update(removals, (all) => {
+          const found = all.get(threadId)
+          const next = found === undefined ? Option.none() : removalAfter(found.removal, event)
+
+          if (found === undefined || Option.isNone(next)) return all
+
+          const left = new Map(all)
+
+          if (Removal.$is("Removed")(next.value)) left.delete(threadId)
+          else left.set(threadId, { row: found.row, removal: next.value })
+
+          return left
+        })
+
+      const beginRemoval = (threadId: string) =>
+        lock.withPermits(1)(
+          Effect.gen(function* () {
+            const activeRow = (yield* SubscriptionRef.get(rows)).find(
+              ({ thread }) => thread.id === threadId,
+            )
+
+            const known = (yield* SubscriptionRef.get(removals)).get(threadId)
+            const row = activeRow ?? known?.row
+
+            const next = removalAfter(
+              activeRow === undefined ? (known?.removal ?? Removal.Removed()) : Removal.Active(),
+              RemovalEvent.Remove(),
+            )
+
+            if (row === undefined || Option.isNone(next))
+              return yield* new ThreadNotFound({ threadId })
+
+            yield* annotateThread(row.thread)
+
+            if (activeRow !== undefined) {
+              yield* sql`UPDATE thread SET removing = 1 WHERE id = ${threadId}`.pipe(
+                Effect.catchTag("SqlError", couldNotSave),
+              )
+              yield* SubscriptionRef.update(rows, (current) =>
                 current.filter(({ thread }) => thread.id !== threadId),
-              ),
-            ),
-          ),
+              )
+            }
+
+            yield* SubscriptionRef.update(removals, (all) =>
+              new Map(all).set(threadId, { row, removal: next.value }),
+            )
+
+            return row
+          }),
         )
+
+      const tearDown = Effect.fnUntraced(function* (row: PlacedThread) {
+        const threadId = row.thread.id
+        const hosting = hostingOf(row)
+
+        yield* stopOnHost(hosting, row)
+        yield* hosting.remove(row)
 
         yield* Effect.gen(function* () {
-          const hosting = hostingOf(row)
+          yield* transcripts.remove(threadId)
+          yield* turns.removeUnsent(threadId)
+          yield* notes.removeAll(threadNotes(threadId))
+          yield* skillPacks.releaseThread(threadId)
+          yield* sql`DELETE FROM started_thread WHERE thread_id = ${threadId} OR started_by = ${threadId}`
+          yield* sql`DELETE FROM started_agent_review WHERE started_by = ${threadId}`
+          yield* sql`DELETE FROM subscription
+            WHERE subscriber = ${threadId} OR (source = 'glass' AND subject_key = ${threadId})
+          `
+          yield* toDos.unlinkThread(threadId)
+        }).pipe(sql.withTransaction, Effect.mapError(storageFailure))
 
-          yield* stopOnHost(hosting, row)
-          yield* hosting.remove(row)
+        // WARNING: The host can start a Turn delivered before the first stop, so stop it again once its Turns are gone.
+        yield* stopOnHost(hosting, row)
 
-          yield* Effect.gen(function* () {
-            yield* transcripts.remove(threadId)
-            yield* turns.removeUnsent(threadId)
-            yield* notes.removeAll(threadNotes(threadId))
-            yield* skillPacks.releaseThread(threadId)
-            yield* sql`DELETE FROM started_thread WHERE thread_id = ${threadId} OR started_by = ${threadId}`
-            yield* sql`DELETE FROM started_agent_review WHERE started_by = ${threadId}`
-            yield* sql`DELETE FROM subscription
-              WHERE subscriber = ${threadId} OR (source = 'glass' AND subject_key = ${threadId})
-            `
-            yield* toDos.unlinkThread(threadId)
-            yield* sql`DELETE FROM thread WHERE id = ${threadId}`
-          }).pipe(sql.withTransaction, Effect.mapError(storageFailure))
+        yield* sql`DELETE FROM thread WHERE id = ${threadId}`.pipe(Effect.mapError(storageFailure))
+      })
 
-          // WARNING: The host can start a Turn delivered before the first stop, so stop it again once its Turns are gone.
-          yield* stopOnHost(hosting, row)
-        }).pipe(
-          Effect.tapError(() =>
-            SubscriptionRef.update(rows, (current) =>
-              [...current, row].toSorted((a, b) =>
-                DateTime.Order(b.thread.createdAt, a.thread.createdAt),
-              ),
+      const finishRemoval = (row: PlacedThread) =>
+        tearDown(row).pipe(
+          Effect.tapCause((cause) => Effect.logWarning("Couldn't remove a Thread", cause)),
+          Effect.onExit((exit) =>
+            settleRemoval(
+              row.thread.id,
+              Exit.isSuccess(exit)
+                ? RemovalEvent.Finish()
+                : RemovalEvent.Fail({
+                    reason: Cause.findErrorOption(exit.cause).pipe(
+                      Option.match({
+                        onSome: ({ message }) => message,
+                        onNone: () => "Glass stopped before it finished removing this Thread.",
+                      }),
+                    ),
+                  }),
             ),
           ),
+          Effect.forkIn(scope),
         )
+
+      const remove = Effect.fn("Threads.remove")(function* (threadId: string) {
+        yield* Fiber.join(yield* finishRemoval(yield* beginRemoval(threadId)))
       })
 
       const placed = Stream.zipLatest(SubscriptionRef.changes(rows), sandboxes.statuses).pipe(
@@ -1106,6 +1181,8 @@ export class Threads extends Context.Service<
             }),
           ),
         )
+
+      yield* Effect.forEach(removing, finishRemoval, { discard: true })
 
       return Threads.of({
         keptGoing: SubscriptionRef.changes(keptGoing),
@@ -1199,6 +1276,16 @@ export class Threads extends Context.Service<
           Stream.zipLatest(placed, transcripts.running).pipe(
             Stream.map(([current, running]) =>
               current.flatMap(({ thread }) => (running.has(thread.id) ? [thread.id] : [])),
+            ),
+          ),
+        watchFailedRemovals: () =>
+          SubscriptionRef.changes(removals).pipe(
+            Stream.map((all) =>
+              Array.from(all.values()).flatMap(({ row, removal }) =>
+                Removal.$is("Failed")(removal)
+                  ? [new FailedRemoval({ thread: row.thread, reason: removal.reason })]
+                  : [],
+              ),
             ),
           ),
         markTurnSeen: transcripts.markSeen,
