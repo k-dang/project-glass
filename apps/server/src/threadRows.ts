@@ -9,6 +9,11 @@ import {
 } from "@glass/contracts"
 import { Predicate, Schema } from "effect"
 import type { PlacedThread } from "./Placement"
+import { type BranchNaming, BranchNamingJson } from "./threadBranchNaming"
+
+export interface ThreadRow extends PlacedThread {
+  readonly branchNaming: BranchNaming
+}
 
 const StoredThread = Schema.Struct({
   id: Thread.fields.id,
@@ -29,6 +34,7 @@ const StoredThread = Schema.Struct({
   leadMark: Schema.NullOr(LeadMark),
   leadMandate: Schema.NullOr(Schema.String),
   startedBy: Schema.NullOr(Schema.String),
+  branchNaming: BranchNamingJson,
 })
 
 export const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredThread))
@@ -42,10 +48,11 @@ export const toRow = (
     forReview,
     leadMark,
     leadMandate,
+    branchNaming,
     ...thread
   }: typeof StoredThread.Type,
   skillPacks: ReadonlyArray<ThreadSkillPack>,
-): PlacedThread => ({
+): ThreadRow => ({
   thread: new Thread({
     ...thread,
     forReview,
@@ -59,6 +66,7 @@ export const toRow = (
   }),
   folder,
   forReview,
+  branchNaming,
 })
 
 export const threadWith = (thread: Thread, change: Partial<typeof Thread.Type>) =>

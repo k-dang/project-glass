@@ -165,6 +165,8 @@ export const threadServicesFixture = Effect.gen(function* () {
     startGlobalChat: startSession,
   }
 
+  const checkedOut = new Map<string, string>()
+
   const changes = Changes.of({
     since: (folder, baseRef) =>
       Effect.sync(() => {
@@ -173,8 +175,15 @@ export const threadServicesFixture = Effect.gen(function* () {
         return changed
       }),
     uncommitted: () => Effect.sync(() => uncommitted),
-    branch: (folder) => Effect.succeed(folder),
-    useBranch: () => Effect.void,
+    branch: (folder) => Effect.sync(() => checkedOut.get(folder) ?? folder),
+    useBranch: (folder, from, branch) =>
+      Effect.sync(() => {
+        const current = checkedOut.get(folder) ?? folder
+
+        if (current === from) checkedOut.set(folder, branch)
+
+        return checkedOut.get(folder) ?? folder
+      }),
     files: () => Effect.succeed([]),
   })
 
@@ -220,7 +229,6 @@ export const threadServicesFixture = Effect.gen(function* () {
             return { branch: name, folder: name, discard: Effect.void }
           }),
         takenBranches: () => Effect.succeed([]),
-        useBranch: (_placed, branch) => Effect.succeed(branch),
         prepareHost: () => Effect.succeed(client),
         hostIfPrepared: () => Effect.succeedSome(client),
         connectedHost: () => Effect.succeedSome(client),

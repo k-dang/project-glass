@@ -59,16 +59,26 @@ import {
   Schema,
   Semaphore,
   Stream,
+  Struct,
   SubscriptionRef,
 } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import { changesId } from "./Changes"
+import { boundHostCall } from "./hostControl"
+import { keyedLock } from "./keyedLock"
 import { Checkouts } from "./Checkouts"
 import { ActivityLog } from "./ActivityLog"
 import { firstFreeBranch } from "./BranchNames"
-import { threadBranchNaming } from "./threadBranchNaming"
-import { threadWith, decodeStored, sandboxProviderOf, toRow } from "./threadRows"
+import {
+  type BranchChange,
+  type BranchNaming,
+  encodeBranchNaming,
+  Named,
+  Naming,
+  threadBranchNaming,
+} from "./threadBranchNaming"
+import { threadWith, decodeStored, sandboxProviderOf, toRow, type ThreadRow } from "./threadRows"
 import { type ClaimedThread, ThreadTurns } from "./ThreadTurns"
 import { threadNotes, FeedbackNotes } from "./FeedbackNotes"
 import {
@@ -131,7 +141,11 @@ const couldNotSave = (cause: SqlError.SqlError) =>
   )
 
 type Purpose = Data.TaggedEnum<{
-  Work: { readonly packs: ReadonlyArray<string>; readonly first: MessageInput | null }
+  Work: {
+    readonly packs: ReadonlyArray<string>
+    readonly first: MessageInput | null
+    readonly naming: BranchNaming
+  }
   Review: {
     readonly brief: ReviewBrief
     readonly reviewed: ReviewedRevision
@@ -344,20 +358,21 @@ export class Threads extends Context.Service<
       const fs = yield* FileSystem.FileSystem
       const checkouts = yield* Checkouts
       const lock = yield* Semaphore.make(1)
+      const branchLock = keyedLock()
 
       const stored = yield* sql`
         SELECT t.id, t.name, t.sandbox_provider AS sandboxProvider, t.owner, t.repo,
           t.base_branch AS baseBranch, t.branch, t.harness, t.model, t.effort,
           t.permission_mode AS permissionMode, t.local_skills AS localSkills, t.folder,
           t.created_at AS createdAt, t.review_brief IS NOT NULL AS forReview,
-          t.started_by AS startedBy, l.mark AS leadMark, l.mandate AS leadMandate
+          t.started_by AS startedBy, t.branch_naming AS branchNaming, l.mark AS leadMark, l.mandate AS leadMandate
         FROM thread t LEFT JOIN lead l ON l.thread_id = t.id
         ORDER BY t.created_at DESC
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
 
       const packsOfThreads = yield* skillPacks.threadPacks.pipe(Effect.orDie)
 
-      const rows = yield* SubscriptionRef.make<ReadonlyArray<PlacedThread>>(
+      const rows = yield* SubscriptionRef.make<ReadonlyArray<ThreadRow>>(
         stored.map((thread) => toRow(thread, packsOfThreads.get(thread.id) ?? [])),
       )
 
@@ -420,38 +435,39 @@ export class Threads extends Context.Service<
       const hostingOf = (row: PlacedThread): ThreadHosting =>
         row.forReview ? review.hosting : placementFor(row.thread.place)
 
-      const saveBranch = (
-        threadId: string,
-        change: { readonly branch: string | null; readonly name?: string },
-      ) =>
+      const saveBranch = (threadId: string, change: BranchChange, naming?: BranchNaming) =>
         lock.withPermits(1)(
           Effect.gen(function* () {
             const found = yield* find(threadId)
+            const branchNaming = naming ?? found.branchNaming
+            const branch_naming = encodeBranchNaming(branchNaming)
 
-            yield* sql`UPDATE thread SET ${sql.update(change)} WHERE id = ${threadId}`.pipe(
+            yield* sql`UPDATE thread SET ${sql.update({ ...change, branch_naming })} WHERE id = ${threadId}`.pipe(
               Effect.tapError((cause) =>
                 Effect.logWarning("Couldn't save a Thread's branch", cause),
               ),
               Effect.mapError(storageFailure),
             )
-            yield* replace(threadWith(found.thread, change))
+            yield* replaceRow({ ...found, thread: threadWith(found.thread, change), branchNaming })
           }),
         )
 
-      const claimBranch = Effect.fnUntraced(function* (threadId: string, suggested: string) {
-        const row = yield* find(threadId)
-        const { repository } = row.thread
-        const placement = placementFor(row.thread.place)
+      const chooseBranch = Effect.fnUntraced(function* (threadId: string, suggested: string) {
+        const { thread } = yield* find(threadId)
+        const { repository } = thread
 
-        const known = (yield* SubscriptionRef.get(rows)).flatMap(({ thread }) =>
-          thread.branch !== null && repositoryKey(thread.repository) === repositoryKey(repository)
-            ? [thread.branch]
+        const known = (yield* SubscriptionRef.get(rows)).flatMap(({ thread: other }) =>
+          other.id !== threadId && repositoryKey(other.repository) === repositoryKey(repository)
+            ? [other.name, ...(other.branch === null ? [] : [other.branch])]
             : [],
         )
 
-        const taken = [...(yield* placement.takenBranches(repository, suggested)), ...known]
+        const taken = [
+          ...(yield* placementFor(thread.place).takenBranches(repository, suggested)),
+          ...known,
+        ]
 
-        const branch = yield* firstFreeBranch(suggested, taken).pipe(
+        return yield* firstFreeBranch(suggested, taken).pipe(
           Option.match({
             onNone: () =>
               Effect.fail(
@@ -460,45 +476,50 @@ export class Threads extends Context.Service<
             onSome: Effect.succeed,
           }),
         )
-
-        const used = yield* placement.useBranch(row, branch)
-        yield* saveBranch(
-          threadId,
-          row.thread.lead === null ? { name: branch, branch: used } : { branch: used },
-        )
       })
 
-      const naming = yield* threadBranchNaming(claimBranch)
-
-      // WARNING: A Sandbox is made on the branch it had when prepared, so its host takes the name before any Turn.
-      const useNamedBranch = Effect.fnUntraced(function* (row: PlacedThread, client: HostClient) {
-        yield* naming.named(row.thread.id)
-
-        const { thread } = yield* find(row.thread.id)
-
-        if (thread.branch === null || thread.branch === row.thread.branch) return
-
-        yield* client
-          .UseBranch({ folder: row.folder, branch: thread.branch })
-          .pipe(
-            Effect.catch((cause) =>
-              Effect.logWarning("Kept a Sandbox's placeholder branch", cause).pipe(
-                Effect.andThen(saveBranch(thread.id, { branch: row.thread.branch })),
+      const branchNaming = yield* threadBranchNaming({
+        branchLock,
+        current: (threadId) => find(threadId).pipe(Effect.map((row) => row.branchNaming)),
+        choose: chooseBranch,
+        preparedHost: (threadId) =>
+          find(threadId).pipe(
+            Effect.flatMap((row) =>
+              hostingOf(row)
+                .hostIfPrepared(row)
+                .pipe(Effect.map(Option.map((client) => ({ client, folder: row.folder })))),
+            ),
+          ),
+        save: (threadId, { change, naming }) =>
+          find(threadId).pipe(
+            Effect.flatMap(({ thread }) =>
+              saveBranch(
+                threadId,
+                thread.lead === null ? change : Struct.omit(change, ["name"]),
+                naming,
               ),
             ),
-          )
+          ),
       })
+
+      const renameOnPreparedHost = (threadId: string, client: HostClient) =>
+        find(threadId).pipe(
+          Effect.flatMap(({ branchNaming: state, folder }) =>
+            Predicate.isTagged(state, "Renaming")
+              ? branchNaming.rename(threadId, { client, folder })
+              : Effect.void,
+          ),
+          Effect.catch((cause) =>
+            Effect.logWarning("Left a Thread's branch to rename on its next Turn", cause),
+          ),
+        )
 
       const prepareHostOf = (threadId: string) =>
         find(threadId).pipe(
           Effect.flatMap((row) =>
             hostingOf(row)
               .prepareHost(row)
-              .pipe(
-                Effect.tap((client) =>
-                  inSandbox(row.thread.place) ? useNamedBranch(row, client) : Effect.void,
-                ),
-              ),
+              .pipe(Effect.tap((client) => renameOnPreparedHost(threadId, client))),
           ),
         )
 
@@ -594,6 +615,11 @@ export class Threads extends Context.Service<
         ),
       })
 
+      const replaceRow = (replaced: ThreadRow) =>
+        SubscriptionRef.update(rows, (current) =>
+          current.map((row) => (row.thread.id === replaced.thread.id ? replaced : row)),
+        )
+
       const replace = (thread: Thread) =>
         SubscriptionRef.update(rows, (current) =>
           current.map((row) => (row.thread.id === thread.id ? { ...row, thread } : row)),
@@ -608,11 +634,17 @@ export class Threads extends Context.Service<
 
         if (Option.isNone(host)) return false
 
-        const branch = yield* host.value
-          .CurrentBranch({ folder: row.folder })
-          .pipe(Effect.mapError(asThreadError))
+        yield* branchLock.withLock(
+          threadId,
+          Effect.gen(function* () {
+            const branch = yield* boundHostCall(
+              host.value.CurrentBranch({ folder: row.folder }),
+            ).pipe(Effect.mapError(asThreadError))
 
-        if (branch !== row.thread.branch) yield* saveBranch(threadId, { branch })
+            if (branch !== (yield* find(threadId)).thread.branch)
+              yield* saveBranch(threadId, { branch })
+          }),
+        )
 
         return true
       })
@@ -628,8 +660,9 @@ export class Threads extends Context.Service<
           .withPermits(1)(
             Effect.gen(function* () {
               const purposed = Purpose.$match(purpose, {
-                Work: ({ packs, first }) => ({
+                Work: ({ packs, first, naming }) => ({
                   packs,
+                  naming,
                   columns: { review_brief: null, reviewed_revision: null },
                   linked:
                     first === null
@@ -642,6 +675,7 @@ export class Threads extends Context.Service<
                 }),
                 Review: ({ brief, reviewed, first }) => ({
                   packs: [],
+                  naming: Named.make({}),
                   columns: reviewColumns(brief, reviewed),
                   linked: Effect.void,
                   startFirst: transcripts.startIfIdle(
@@ -674,6 +708,7 @@ export class Threads extends Context.Service<
                 created_at: DateTime.formatIso(thread.createdAt),
                 kept_going_at: DateTime.formatIso(thread.createdAt),
                 started_by: thread.startedBy,
+                branch_naming: encodeBranchNaming(purposed.naming),
                 ...purposed.columns,
               })}`
 
@@ -686,7 +721,10 @@ export class Threads extends Context.Service<
 
               yield* purposed.linked
 
-              yield* SubscriptionRef.update(rows, (current) => [{ ...placed, thread }, ...current])
+              yield* SubscriptionRef.update(rows, (current) => [
+                { ...placed, thread, branchNaming: purposed.naming },
+                ...current,
+              ])
               yield* setKeptGoing(id, thread.createdAt)
               yield* purposed.startFirst
 
@@ -788,14 +826,14 @@ export class Threads extends Context.Service<
           startedBy,
         })
 
-        yield* naming.hold(thread.id)
+        const naming = Naming.make({ placeholder: branch, request: about })
 
         const created = yield* insert(
           { thread, folder, forReview: false },
-          Purpose.Work({ packs: input.skillPacks, first }),
-        ).pipe(Effect.onError(() => discard.pipe(Effect.andThen(naming.release(thread.id)))))
+          Purpose.Work({ packs: input.skillPacks, first, naming }),
+        ).pipe(Effect.onError(() => discard))
 
-        yield* naming.name(thread.id, about)
+        yield* branchNaming.name(thread.id)
 
         yield* activityLog.record(
           ThreadStarted.make({
@@ -1200,6 +1238,14 @@ export class Threads extends Context.Service<
             }),
           ),
         )
+
+      yield* Effect.forEach(
+        stored.flatMap(({ id, branchNaming: state }) =>
+          Predicate.isTagged(state, "Named") ? [] : [id],
+        ),
+        branchNaming.name,
+        { discard: true },
+      )
 
       return Threads.of({
         keptGoing: SubscriptionRef.changes(keptGoing),
