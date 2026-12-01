@@ -11,7 +11,7 @@ import {
   RequestNotWaiting,
   TurnDone,
   TurnEnded,
-  TurnInterrupted,
+  TurnCutOff,
   TurnStopped,
   type Transcript,
 } from "@glass/contracts"
@@ -161,7 +161,7 @@ it.live("expires a persisted request when business services restart", () =>
       .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
     assert.ok(Predicate.isTagged(snapshot, "Snapshot"))
-    assert.deepStrictEqual(snapshot.turns[0]?.ended?.ending, TurnInterrupted.make({}))
+    assert.deepStrictEqual(snapshot.turns[0]?.ended?.ending, TurnCutOff.make({}))
     assert.equal(snapshot.turns[0]?.parts.find(isRequestPart)?.status, "expired")
     assert.deepStrictEqual(
       yield* restarted.threads.watchWaiting().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),

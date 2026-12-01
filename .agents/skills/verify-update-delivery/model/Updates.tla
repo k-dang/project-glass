@@ -194,8 +194,8 @@ StoppedQueueStarts(t) ==
     /\ turn[t] = "idle"
     /\ QueuedMessageStarts(t)
 
-\* A local Thread's Turn is interrupted and a Sandbox Thread's keeps running. An Update to the
-\* Global chat, one of the Retries, is delivered again in the same Turn.
+\* A Turn whose agent host Glass didn't keep ends, and one on a kept host keeps running. An Update
+\* to the Global chat, one of the Retries, is delivered again in the same Turn.
 GlassRestarts ==
     /\ restarts < MaxRestarts
     /\ restarts' = restarts + 1

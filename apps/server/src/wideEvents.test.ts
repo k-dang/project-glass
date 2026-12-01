@@ -96,7 +96,7 @@ it.effect("treats root spans as units and their children as part of them", () =>
       Effect.provide(layer),
     )
 
-    yield* Effect.void.pipe(Effect.withSpan("Transcripts.endRunning"), Effect.provide(layer))
+    yield* Effect.void.pipe(Effect.withSpan("Transcripts.advanceThreads"), Effect.provide(layer))
 
     assert.deepStrictEqual(
       lines.map(({ event, outcome }) => ({ event, outcome })),

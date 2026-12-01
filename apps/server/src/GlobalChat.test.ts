@@ -11,7 +11,7 @@ import {
   localPlace,
   TurnDone,
   TurnFailed,
-  TurnInterrupted,
+  TurnCutOff,
   TurnStopped,
   type Turn,
   applyTranscriptUpdate,
@@ -109,7 +109,7 @@ it.live("keeps each message's captured context with its Turn, including once it 
 )
 
 it.live(
-  "restores the transcript, Unsent message, and model after a relaunch, with the running Turn interrupted",
+  "restores the transcript, Unsent message, and model after a relaunch, with the running Turn cut off",
   () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
@@ -131,7 +131,7 @@ it.live(
 
       assert.deepStrictEqual(
         turns.map(({ ended }) => ended?.ending),
-        [TurnInterrupted.make({}), TurnDone.make({})],
+        [TurnCutOff.make({}), TurnDone.make({})],
       )
       assert.deepStrictEqual(turns[0]?.context, onPullRequest)
       assert.deepStrictEqual(lastText(turns[1]), TextPart.make({ text: "Reply to: After" }))

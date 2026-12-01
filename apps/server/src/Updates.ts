@@ -119,7 +119,7 @@ export const Updates = Layer.effectDiscard(
 
           return yield* asUnitOfWork(subscriber, threadId, told, (started) =>
             start(
-              { message: "", images: [], context, retriesDelivery: subscriber === global.id },
+              { message: "", images: [], context, redelivers: subscriber === global.id },
               (turnId) =>
                 subscriptions.deliver(deliveredOf(pending)).pipe(Effect.andThen(started(turnId))),
             ),

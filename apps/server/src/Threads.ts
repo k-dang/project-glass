@@ -614,14 +614,15 @@ export class Threads extends Context.Service<
             Effect.catchTag("ThreadNotFound", () => Effect.succeedNone),
           ),
         lost: Stream.merge(yield* localPlacement.subscribeLost, yield* sandboxes.subscribeLost),
-        interrupted: Effect.all([sandboxes.resume, localPlacement.resume], {
+        restarted: Effect.all([sandboxes.resume, localPlacement.resume], {
           concurrency: "unbounded",
         }).pipe(
-          Effect.map(([inSandboxes, onThisDevice]) =>
-            active.flatMap(({ thread: { id } }) =>
-              inSandboxes.has(id) || onThisDevice.has(id) ? [] : [id],
-            ),
-          ),
+          Effect.map(([inSandboxes, onThisDevice]) => {
+            const ids = active.map(({ thread: { id } }) => id)
+            const keeps = (id: string) => inSandboxes.has(id) || onThisDevice.has(id)
+
+            return { kept: ids.filter(keeps), gone: ids.filter((id) => !keeps(id)) }
+          }),
         ),
       })
 
@@ -690,7 +691,7 @@ export class Threads extends Context.Service<
                   linked: Effect.void,
                   startFirst: transcripts.startIfIdle(
                     id,
-                    { ...first, context: AgentReviewTurn.make({}), retriesDelivery: false },
+                    { ...first, context: AgentReviewTurn.make({}), redelivers: false },
                     () => Effect.void,
                   ),
                 }),
