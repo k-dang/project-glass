@@ -326,3 +326,31 @@ export const calledBy = (turn: Turn | undefined) => {
 }
 
 export const createdIn = (turn: Turn | undefined) => createdBy(calledBy(turn).text)
+
+export type Fixture = Effect.Success<typeof threadsFixture>
+
+export const callsFrom = (f: Fixture, threadId: string) => {
+  let made = 0
+
+  return Effect.fnUntraced(function* (call: string) {
+    made += 1
+    yield* f.send(threadId, call)
+
+    return calledBy(callsIn(yield* f.transcript(threadId, callsSettled(made))).at(-1))
+  })
+}
+
+export const filing = (title: string) =>
+  glassCall("file_issue", { title, description: `${title}, as the user asked.` })
+
+export const thisDevice = (message: string) => ({
+  repository: { owner: repository.owner, repo: repository.repo },
+  baseBranch: "main",
+  place: localPlace,
+  harness: "pi",
+  model: null,
+  effort: null,
+  message,
+})
+
+export const forIssue = (message: string, issue: number) => ({ ...thisDevice(message), issue })

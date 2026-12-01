@@ -3,7 +3,6 @@ import {
   type Issue,
   type IssueStanding,
   type Lead,
-  LeadMark,
   MANDATE_NOTE,
   type Note,
   type RequestPart,
@@ -14,19 +13,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { DateTime, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import {
-  Anchor,
-  Archive,
-  Bird,
-  CircleDot,
-  Compass,
-  Flame,
-  Gem,
-  Leaf,
-  type LucideIcon,
-  Mountain,
-  Rocket,
-} from "lucide-react"
+import { Archive, CircleDot, type LucideIcon } from "lucide-react"
 import {
   type ReactNode,
   useCallback,
@@ -37,10 +24,10 @@ import {
   useState,
 } from "react"
 import { Button } from "@/components/ui/button"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { useMinuteClock } from "./Inbox"
+import { Mark, MarkPicker } from "./leadMark"
 import { threadsInInboxAtom } from "./inboxArea"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { ago } from "./PullRequestRow"
@@ -76,78 +63,6 @@ interface Look {
 export type LeadThread = Thread & { readonly lead: Lead }
 
 export const isLead = (thread: Thread): thread is LeadThread => thread.lead !== null
-
-const leadMarks: Record<LeadMark, Look> = {
-  compass: { label: "Compass", icon: Compass, tone: "bg-violet-500" },
-  anchor: { label: "Anchor", icon: Anchor, tone: "bg-teal-500" },
-  flame: { label: "Flame", icon: Flame, tone: "bg-orange-500" },
-  leaf: { label: "Leaf", icon: Leaf, tone: "bg-emerald-500" },
-  mountain: { label: "Mountain", icon: Mountain, tone: "bg-sky-500" },
-  rocket: { label: "Rocket", icon: Rocket, tone: "bg-rose-500" },
-  gem: { label: "Gem", icon: Gem, tone: "bg-indigo-500" },
-  bird: { label: "Bird", icon: Bird, tone: "bg-amber-500" },
-}
-
-export function Mark(props: { mark: LeadMark; className?: string | undefined }) {
-  const { icon: Icon, tone } = leadMarks[props.mark]
-
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex size-5 shrink-0 items-center justify-center rounded-md text-white",
-        tone,
-        props.className,
-      )}
-    >
-      <Icon className="size-3" />
-    </span>
-  )
-}
-
-export function MarkPicker(props: {
-  mark: LeadMark
-  label: string
-  onChange: (mark: LeadMark) => void
-  className?: string
-}) {
-  const [open, setOpen] = useState(false)
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <button
-            type="button"
-            aria-label={props.label}
-            className="shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        }
-      >
-        <Mark mark={props.mark} className={props.className} />
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-2">
-        <fieldset aria-label="Marks" className="grid grid-cols-4 gap-1">
-          {LeadMark.literals.map((mark) => (
-            <button
-              key={mark}
-              type="button"
-              aria-label={leadMarks[mark].label}
-              aria-pressed={mark === props.mark}
-              className="rounded-md p-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent"
-              onClick={() => {
-                setOpen(false)
-                props.onChange(mark)
-              }}
-            >
-              <Mark mark={mark} className="size-6" />
-            </button>
-          ))}
-        </fieldset>
-      </PopoverContent>
-    </Popover>
-  )
-}
 
 export function LeadTitle(props: { thread: LeadThread }) {
   const { thread } = props
@@ -322,16 +237,9 @@ export const useOpenIssue = (leadId: string, openPane: () => void) => {
 export const needsYou = (issues: ReadonlyArray<Issue>) =>
   issues.filter(({ standing }) => Predicate.isTagged(standing, "NeedsYou"))
 
-function IssueRow(props: {
-  issue: Issue
-  threads: ReadonlyArray<Thread>
-  now: Date
-  described?: boolean
-  shown?: boolean
-}) {
+function IssueRow(props: { issue: Issue; now: Date; described?: boolean; shown?: boolean }) {
   const { issue, shown = false } = props
   const look = issueLooks[issue.standing._tag]
-  const standingOf = useAtomValue(standingsAtom)
   const row = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -371,16 +279,31 @@ function IssueRow(props: {
           {issue.description}
         </p>
       )}
-      {props.threads.length > 0 && (
-        <ul aria-label={`Threads of Issue ${issue.number}`} className="flex flex-col pl-4">
-          {props.threads.map((thread) => (
-            <li key={thread.id}>
-              <ThreadLine thread={thread} standing={standingOf(thread.id)} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <IssueThreads leadId={issue.leadId} number={issue.number} className="pl-4" />
     </article>
+  )
+}
+
+export function IssueThreads(props: { leadId: string; number: number; className?: string }) {
+  const standingOf = useAtomValue(standingsAtom)
+
+  const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => []).filter(
+    ({ startedBy, issue }) => startedBy === props.leadId && issue === props.number,
+  )
+
+  if (threads.length === 0) return null
+
+  return (
+    <ul
+      aria-label={`Threads of Issue ${props.number}`}
+      className={cn("flex flex-col", props.className)}
+    >
+      {threads.map((thread) => (
+        <li key={thread.id}>
+          <ThreadLine thread={thread} standing={standingOf(thread.id)} />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -393,18 +316,9 @@ interface LeadWork {
   readonly now: Date
 }
 
-const noThreads: ReadonlyArray<Thread> = []
-
-const threadsOf = (started: ReadonlyArray<Thread>) => {
-  const byIssue = Map.groupBy(started, ({ issue }) => issue)
-
-  return (issue: Issue) => byIssue.get(issue.number) ?? noThreads
-}
-
 function Overview(props: LeadWork) {
   const { lead, issues, started, now } = props
   const waiting = useAtomValue(threadsInInboxAtom)
-  const working = threadsOf(started)
 
   const pullRequests = Option.getOrElse(
     AsyncResult.value(useAtomValue(threadPullRequestsAtom)),
@@ -433,20 +347,18 @@ function Overview(props: LeadWork) {
       Predicate.isTagged(standing, "Done") && daysBetween(DateTime.toDateUtc(changedAt), now) < 7,
   )
 
-  const row = (issue: Issue, threads: ReadonlyArray<Thread>) => (
-    <IssueRow key={issue.number} issue={issue} threads={threads} now={now} />
-  )
+  const row = (issue: Issue) => <IssueRow key={issue.number} issue={issue} now={now} />
 
   return (
     <>
       <Group label="Needs you" count={asked.length + asking.length}>
-        {asked.map((issue) => row(issue, working(issue)))}
+        {asked.map(row)}
         {asking.map(({ thread, requests }) => (
           <Asking key={thread.id} thread={thread} requests={requests} />
         ))}
       </Group>
       <Group label="In progress" count={going.length}>
-        {going.map((issue) => row(issue, working(issue)))}
+        {going.map(row)}
       </Group>
       <Group label="Pull requests" count={open.length}>
         <ul className="flex flex-col">
@@ -458,7 +370,7 @@ function Overview(props: LeadWork) {
         </ul>
       </Group>
       <Group label="Done" count={done.length}>
-        {done.map((issue) => row(issue, working(issue)))}
+        {done.map(row)}
       </Group>
       {issues.length === 0 && started.length === 0 && (
         <p className="px-2 text-sm text-muted-foreground">
@@ -470,8 +382,7 @@ function Overview(props: LeadWork) {
 }
 
 function IssuesTab(props: LeadWork) {
-  const { lead, issues, started, now, shownIssue } = props
-  const working = threadsOf(started)
+  const { lead, issues, now, shownIssue } = props
 
   if (issues.length === 0)
     return (
@@ -484,13 +395,7 @@ function IssuesTab(props: LeadWork) {
     <ul className="flex flex-col divide-y">
       {issues.map((issue) => (
         <li key={issue.number} className="py-1">
-          <IssueRow
-            issue={issue}
-            threads={working(issue)}
-            now={now}
-            described
-            shown={issue.number === shownIssue}
-          />
+          <IssueRow issue={issue} now={now} described shown={issue.number === shownIssue} />
         </li>
       ))}
     </ul>

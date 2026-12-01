@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type CheckIn,
+  type InboxIssue,
   type InboxThread,
   type InboxGlobalChat,
   type InboxItem,
@@ -14,11 +15,11 @@ import {
   referenceKey,
   referenceText,
 } from "@glass/contracts"
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { DateTime, Match } from "effect"
 import { Atom } from "effect/reactivity"
-import { type ReactNode, useId, useMemo, useState } from "react"
+import { type ReactNode, useCallback, useId, useMemo, useState } from "react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
@@ -31,6 +32,7 @@ import { Backend, backendRuntime } from "./backend"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { ThreadChat, TranscriptProblem } from "./ThreadView"
 import { globalChat, globalChatOpenAtom } from "./globalChat"
+import { IssueThreads, useOpenIssue } from "./Leads"
 import {
   contextOf,
   failingChecksOf,
@@ -60,6 +62,7 @@ export function InboxDetail(
 
   return Match.valueTags(props.item, {
     Thread: (item) => <ThreadDetail item={item} now={now} actions={actions} />,
+    Issue: (item) => <IssueDetail item={item} now={now} actions={actions} />,
     OutsideQuestion: (item) => (
       <OutsideQuestionDetail key={item.id} item={item} now={now} actions={actions} />
     ),
@@ -129,7 +132,7 @@ function DetailHeader(props: { item: InboxItem; now: Date; meta?: string }) {
         </div>
         <p className="flex flex-wrap items-center gap-1.5 text-sm text-pretty text-muted-foreground">
           {props.meta ?? contextOf(props.item)}
-          <Reasons item={props.item} />
+          <Reasons item={props.item} wrap />
         </p>
       </div>
     </header>
@@ -325,6 +328,30 @@ function ThreadDetail(props: DetailProps<InboxThread>) {
         />
       </article>
     </ThreadAtomsContext>
+  )
+}
+
+function IssueDetail(props: DetailProps<InboxIssue>) {
+  const { lead, number, description } = props.item
+  const navigate = useNavigate()
+
+  const openIssue = useOpenIssue(
+    lead.id,
+    useCallback(
+      () => void navigate({ to: "/threads/$threadId", params: { threadId: lead.id } }),
+      [navigate, lead.id],
+    ),
+  )
+
+  return (
+    <DetailShell
+      actions={props.actions}
+      buttons={<Button onClick={() => openIssue(number)}>Open {lead.name} at this Issue</Button>}
+    >
+      <DetailHeader item={props.item} now={props.now} />
+      <p className="text-sm whitespace-pre-wrap text-pretty break-words">{description}</p>
+      <IssueThreads leadId={lead.id} number={number} />
+    </DetailShell>
   )
 }
 

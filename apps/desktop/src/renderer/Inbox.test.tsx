@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  AgentModels,
   Thread,
   InboxThread,
   AgentReviewFinished,
@@ -15,7 +16,11 @@ import {
   LineNote,
   emptyTranscript,
   GitHubConnection,
+  InboxIssue,
   type InboxItems,
+  Issue,
+  type IssueLead,
+  IssueNeedsYou,
   OutsideAgentRequest,
   type OutsideAgentDecision,
   OutsideChoice,
@@ -858,4 +863,130 @@ it("keeps e from jumping to a title starting with E when the selected item has n
   await user.keyboard("e")
 
   expect(waiting.getAttribute("aria-selected")).toBe("true")
+})
+
+const desktopLead = new Thread({
+  ...threadFields,
+  id: "lead-1",
+  name: "Desktop",
+  lead: { mark: "compass" },
+})
+
+const serverLead = new Thread({
+  ...threadFields,
+  id: "lead-2",
+  name: "Server",
+  lead: { mark: "anchor" },
+})
+
+const editingThread = new Thread({
+  ...threadFields,
+  id: "editing-1",
+  name: "agent/schedule-note",
+  startedBy: desktopLead.id,
+  issue: 2,
+})
+
+const issueItem = (
+  lead: IssueLead,
+  number: number,
+  title: string,
+  needs: string,
+  since: DateTime.Utc,
+) =>
+  InboxIssue.make({
+    lead,
+    number,
+    title,
+    description: `${title}, as the user asked.`,
+    needs,
+    since,
+  })
+
+const editingIssue = issueItem(
+  { id: desktopLead.id, name: desktopLead.name, mark: "compass" },
+  2,
+  "Edit a Schedule's note",
+  "Ready for review",
+  ago({ hours: 3 }),
+)
+
+const restartIssue = issueItem(
+  { id: serverLead.id, name: serverLead.name, mark: "anchor" },
+  1,
+  "Keep Schedules across a restart",
+  "merge #8357",
+  ago({ hours: 1 }),
+)
+
+const leadHandlers: Partial<Handlers> = {
+  ListAgentModels: () => Effect.succeed(new AgentModels({ defaultModel: null, models: [] })),
+  WatchThreads: () => Stream.make([desktopLead, serverLead, editingThread]),
+  WatchIssues: () =>
+    Stream.make([
+      new Issue({
+        leadId: desktopLead.id,
+        number: 2,
+        title: editingIssue.title,
+        description: editingIssue.description,
+        standing: IssueNeedsYou.make({ what: editingIssue.needs }),
+        changedAt: editingIssue.since,
+      }),
+    ]),
+}
+
+it("lists the Issues your Leads need you for between what stopped on you and your pull requests", async () => {
+  mount(
+    inboxRef([
+      waitingThread,
+      editingIssue,
+      restartIssue,
+      InboxPullRequest.make({
+        pullRequest: summary(ref, "Trim the log", false, ago({ hours: 1 })),
+        reasons: [ReadyToMerge.make({})],
+        triedBy: [],
+        since: ago({ hours: 1 }),
+      }),
+    ]),
+    leadHandlers,
+  )
+
+  const leads = await screen.findByRole("region", { name: "Your Leads need you" })
+  expect(screen.getAllByRole("listbox").map((group) => group.getAttribute("aria-label"))).toEqual([
+    "Stopped on you",
+    "Your Leads need you",
+    "Your pull requests",
+  ])
+
+  const editing = within(leads).getByRole("option", { name: /Edit a Schedule's note/ })
+  expect(within(editing).getByText("Ready for review")).toBeTruthy()
+  expect(within(editing).getByText("Desktop · Issue 2")).toBeTruthy()
+  const restart = within(leads).getByRole("option", { name: /Keep Schedules across a restart/ })
+  expect(within(restart).getByText("merge #8357")).toBeTruthy()
+  expect(within(restart).getByText("Server · Issue 1")).toBeTruthy()
+})
+
+it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", async () => {
+  const user = mount(inboxRef([editingIssue]), leadHandlers, `/threads/${desktopLead.id}`)
+
+  await user.click(await screen.findByRole("button", { name: "Close the Lead pane" }))
+  await user.click(screen.getByRole("link", { name: "Inbox" }))
+
+  const leads = await screen.findByRole("region", { name: "Your Leads need you" })
+  await user.click(within(leads).getByRole("option", { name: /Edit a Schedule's note/ }))
+
+  const detail = articleOf("Edit a Schedule's note")
+  expect(within(detail).getByText(editingIssue.description)).toBeTruthy()
+  expect(within(detail).getByRole("link", { name: `${editingThread.name}, Finished` })).toBeTruthy()
+
+  await user.click(within(detail).getByRole("button", { name: "Open Desktop at this Issue" }))
+
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${desktopLead.id}`))
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  expect(
+    await within(pane).findByRole("article", {
+      name: "Issue 2: Edit a Schedule's note",
+      current: true,
+    }),
+  ).toBeTruthy()
 })

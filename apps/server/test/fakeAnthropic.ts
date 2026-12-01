@@ -41,7 +41,9 @@ type Answer =
   | { readonly type: "text"; readonly text: string }
   | { readonly type: "tool_use"; readonly name: string; readonly input: Schema.Json }
 
-type Reply = Answer | { readonly type: "error"; readonly message: string }
+type Reply =
+  | Answer
+  | { readonly type: "error"; readonly message: string; readonly afterMs?: number }
 
 const blocks = (message: Message | undefined): ReadonlyArray<Block> =>
   message === undefined
@@ -82,7 +84,7 @@ export const replyTo = (request: FakeAnthropicRequest): Reply => {
   if (onlyCancelledToolResult)
     return { type: "text", text: `The fake model saw: ${textOf(result.content).slice(0, 200)}` }
 
-  const glassCall = /^call:(\S+) (.+)$/.exec(words)
+  const glassCall = /^call:(\S+) (.+)$/.exec(words.split("\n")[0] ?? "")
 
   if (glassCall !== null)
     return {
@@ -218,11 +220,18 @@ export const startFakeAnthropic = Effect.gen(function* () {
       `${new Date().toISOString()} messages ${model} -> ${reply.type === "tool_use" ? reply.name : reply.type}`,
     )
 
-    if (reply.type === "error")
-      return send(response, 400, {
-        type: "error",
-        error: { type: "invalid_request_error", message: reply.message },
-      })
+    if (reply.type === "error") {
+      setTimeout(
+        () =>
+          send(response, 400, {
+            type: "error",
+            error: { type: "invalid_request_error", message: reply.message },
+          }),
+        reply.afterMs ?? 0,
+      )
+
+      return
+    }
 
     return parsed.stream === true
       ? stream(response, model, reply)

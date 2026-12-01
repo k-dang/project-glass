@@ -1,6 +1,9 @@
 import {
   type CheckIn,
   InboxThread,
+  InboxIssue,
+  type Issue,
+  IssueLead,
   AgentReviewFinished,
   AwaitingReply,
   ChangesRequested,
@@ -21,6 +24,7 @@ import {
   inboxGroupOf,
   inboxGroups,
   type EventKind,
+  type Thread,
   type TriedThread,
   TurnFinished,
   WaitingRequests,
@@ -38,6 +42,7 @@ import {
 } from "effect"
 import { AgentReviews } from "./AgentReviews"
 import { CheckIns } from "./CheckIns"
+import { Issues } from "./Issues"
 import { Threads, type FinishedThread, type WaitingThread } from "./Threads"
 import { GlobalChat } from "./GlobalChat"
 import { McpOAuth } from "./mcp/McpOAuth"
@@ -107,7 +112,36 @@ const pullRequestItems = (waiting: ReadonlyArray<WaitingPullRequest>) =>
       }),
   )
 
+const issueItems = (leads: ReadonlyMap<string, IssueLead>, issues: ReadonlyArray<Issue>) =>
+  issues.flatMap(({ leadId, number, title, description, standing, changedAt }) => {
+    const lead = leads.get(leadId)
+
+    return lead === undefined || !Predicate.isTagged(standing, "NeedsYou")
+      ? []
+      : [
+          InboxIssue.make({
+            lead,
+            number,
+            title,
+            description,
+            needs: standing.what,
+            since: changedAt,
+          }),
+        ]
+  })
+
+const leftOut =
+  (leads: ReadonlyMap<string, IssueLead>) =>
+  ({ thread, ended, update }: FinishedThread) =>
+    (thread.startedBy !== null && leads.has(thread.startedBy)) ||
+    ((update || thread.lead !== null) && Predicate.isTagged(ended.ending, "Done"))
+
+const leadsOf = (listed: ReadonlyArray<Thread>): ReadonlyArray<IssueLead> =>
+  listed.flatMap(({ id, name, lead }) => (lead === null ? [] : [{ id, name, mark: lead.mark }]))
+
 interface Waiting {
+  readonly leads: ReadonlyArray<IssueLead>
+  readonly issues: ReadonlyArray<Issue>
   readonly threads: ReadonlyArray<WaitingThread>
   readonly finished: ReadonlyArray<FinishedThread>
   readonly pullRequests: ReadonlyArray<WaitingPullRequest>
@@ -117,15 +151,14 @@ interface Waiting {
   readonly global: ReadonlyArray<WaitingRequest>
 }
 
-const inboxOf = (waiting: Waiting): InboxItems =>
-  Arr.sort(
+const inboxOf = (waiting: Waiting): InboxItems => {
+  const leads = new Map(waiting.leads.map((lead) => [lead.id, lead]))
+
+  return Arr.sort(
     [
       ...waiting.threads.map(waitingItem),
-      ...waiting.finished.flatMap((finished) =>
-        finished.update && Predicate.isTagged(finished.ended.ending, "Done")
-          ? []
-          : [finishedItem(finished)],
-      ),
+      ...issueItems(leads, waiting.issues),
+      ...Arr.filter(waiting.finished, Predicate.not(leftOut(leads))).map(finishedItem),
       ...waiting.questions,
       ...waiting.checkIns,
       ...waiting.outsideAgentRequests,
@@ -134,6 +167,7 @@ const inboxOf = (waiting: Waiting): InboxItems =>
     ],
     order,
   )
+}
 
 const reasonsOf = ({
   attention,
@@ -252,6 +286,7 @@ export class Inbox extends Context.Service<
     Inbox,
     Effect.gen(function* () {
       const threads = yield* Threads
+      const issues = yield* Issues
       const queue = yield* Queue
       const agentReviews = yield* AgentReviews
       const questions = yield* OutsideQuestions
@@ -318,6 +353,14 @@ export class Inbox extends Context.Service<
       return Inbox.of({
         watch: () =>
           Stream.zipLatestAll(
+            threads
+              .watch()
+              .pipe(
+                Stream.orDie,
+                Stream.map(leadsOf),
+                Stream.changesWith(Schema.toEquivalence(Schema.Array(IssueLead))),
+              ),
+            issues.watch(),
             threads.watchWaiting(),
             threads.watchFinished(),
             waitingPullRequests,
@@ -326,16 +369,29 @@ export class Inbox extends Context.Service<
             oauth.watchRequests(),
             globalChat.waiting,
           ).pipe(
-            Stream.map(([waiting, finished, pullRequests, asked, checkingIn, connecting, global]) =>
-              inboxOf({
-                threads: waiting,
+            Stream.map(
+              ([
+                leads,
+                filed,
+                waiting,
                 finished,
                 pullRequests,
-                questions: asked,
-                checkIns: checkingIn,
-                outsideAgentRequests: connecting,
+                asked,
+                checkingIn,
+                connecting,
                 global,
-              }),
+              ]) =>
+                inboxOf({
+                  leads,
+                  issues: filed,
+                  threads: waiting,
+                  finished,
+                  pullRequests,
+                  questions: asked,
+                  checkIns: checkingIn,
+                  outsideAgentRequests: connecting,
+                  global,
+                }),
             ),
             Stream.changesWith(Schema.toEquivalence(InboxItems)),
           ),

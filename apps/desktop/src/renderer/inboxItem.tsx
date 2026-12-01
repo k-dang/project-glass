@@ -25,6 +25,7 @@ import {
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { fileName } from "./fileName"
+import { Mark } from "./leadMark"
 import { ago } from "./PullRequestRow"
 import { turnEndingLooks, warningTone } from "./status"
 
@@ -40,6 +41,7 @@ const toneClass: Record<Tone, string> = {
 
 export const groupLooks: Record<InboxGroup, { readonly label: string; readonly tone: string }> = {
   stopped: { label: "Stopped on you", tone: warningTone },
+  issues: { label: "Your Leads need you", tone: warningTone },
   reviews: { label: "Agent reviews to read", tone: "text-muted-foreground" },
   mine: { label: "Your pull requests", tone: "text-muted-foreground" },
   finished: { label: "Threads that finished", tone: "text-muted-foreground" },
@@ -48,6 +50,7 @@ export const groupLooks: Record<InboxGroup, { readonly label: string; readonly t
 export const inboxItemKey = (item: InboxItem): string =>
   Match.valueTags(item, {
     Thread: ({ thread }) => `thread:${thread.id}`,
+    Issue: ({ lead, number }) => `issue:${lead.id}:${number}`,
     OutsideQuestion: ({ id }) => `ask:${id}`,
     CheckIn: ({ id }) => `check-in:${id}`,
     OutsideAgentRequest: ({ id }) => `outside-agent:${id}`,
@@ -119,6 +122,7 @@ const reasonsOf = (item: InboxItem): ReadonlyArray<Reason> =>
             TurnFinished: ({ ended }) => [turnEndingLooks[ended.ending._tag]],
           }),
         ),
+      Issue: ({ needs }) => [{ label: needs, tone: toneClass.warning }],
       OutsideQuestion: () => [{ label: "Question", tone: toneClass.warning }],
       CheckIn: () => [{ label: "Check-in", tone: toneClass.warning }],
       OutsideAgentRequest: () => [{ label: "Outside agent", tone: toneClass.warning }],
@@ -131,14 +135,19 @@ const reasonsOf = (item: InboxItem): ReadonlyArray<Reason> =>
     (a, b) => a.label === b.label,
   )
 
-export function Reasons(props: { item: InboxItem }) {
+export function Reasons(props: { item: InboxItem; wrap?: boolean }) {
   return reasonsOf(props.item).map((reason) => (
     <Badge
       key={reason.label}
       variant="outline"
-      className={cn("rounded-sm px-1.5 font-normal", reason.tone)}
+      title={reason.label}
+      className={cn(
+        "max-w-full rounded-sm px-1.5 font-normal",
+        props.wrap && "h-auto whitespace-normal",
+        reason.tone,
+      )}
     >
-      {reason.label}
+      <span className={props.wrap ? "wrap-anywhere" : "truncate"}>{reason.label}</span>
     </Badge>
   ))
 }
@@ -146,6 +155,7 @@ export function Reasons(props: { item: InboxItem }) {
 export function ItemIcon(props: { item: InboxItem; className: string }) {
   return Match.valueTags(props.item, {
     Thread: () => <Sparkles className={props.className} aria-hidden />,
+    Issue: ({ lead }) => <Mark mark={lead.mark} className={props.className} />,
     OutsideQuestion: () => <CircleHelp className={props.className} aria-hidden />,
     CheckIn: () => <FileDiff className={props.className} aria-hidden />,
     OutsideAgentRequest: () => <PlugZap className={props.className} aria-hidden />,
@@ -163,6 +173,7 @@ const requestsOf = (item: InboxItem): ReadonlyArray<RequestPart> =>
           TurnFinished: () => [],
         }),
       ),
+    Issue: () => [],
     OutsideQuestion: () => [],
     CheckIn: () => [],
     OutsideAgentRequest: () => [],
@@ -179,6 +190,7 @@ export const firstPermission = (item: InboxItem) =>
 
       return part === undefined ? null : { threadId: waiting.thread.id, requestId: part.requestId }
     },
+    Issue: () => null,
     OutsideQuestion: () => null,
     CheckIn: () => null,
     OutsideAgentRequest: () => null,
@@ -197,6 +209,7 @@ export const summaryParts = (summary: string | null) => {
 export const titleOf = (item: InboxItem) =>
   Match.valueTags(item, {
     Thread: ({ thread }) => thread.name,
+    Issue: ({ title }) => title,
     OutsideQuestion: ({ question }) => question,
     CheckIn: ({ folder, summary }) => summaryParts(summary)?.title ?? fileName(folder),
     OutsideAgentRequest: ({ name }) => `${name} wants to connect`,
@@ -207,6 +220,7 @@ export const titleOf = (item: InboxItem) =>
 export const contextOf = (item: InboxItem) =>
   Match.valueTags(item, {
     Thread: ({ thread }) => `${thread.repository.owner}/${thread.repository.repo}`,
+    Issue: ({ lead, number }) => `${lead.name} · Issue ${number}`,
     OutsideQuestion: ({ askedBy }) => `Asked by ${askedBy}`,
     CheckIn: ({ askedBy, folder }) => `${folder} · Asked by ${askedBy}`,
     OutsideAgentRequest: ({ redirectHost }) => `Sends the approval to ${redirectHost}`,
