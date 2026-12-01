@@ -210,6 +210,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       GetThreadFile: ({ threadId, path }) => threads.file(threadId, path),
       ListSandboxProviders: () => Effect.succeed(sandboxes.providers),
       CreateThread: (input) => threads.create(input),
+      WatchFailedRemovals: () => threads.watchFailedRemovals(),
       CreateLead: (input) => threads.createLead(input),
       WatchWorkingThreads: () => threads.watchWorking(),
       WatchUnseenTurns: () => threads.watchUnseenTurns(),

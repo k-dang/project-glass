@@ -27,6 +27,7 @@ import {
   Stream,
 } from "effect"
 import { RpcTest } from "effect/rpc"
+import { SqlClient } from "effect/sql"
 import type { HarnessSession, PiHarnessAdapter, SessionStart } from "../src/agentHost/adapter"
 import type { DeliveredTurn } from "../src/agentHost/deliveredMessage"
 import { Changes } from "../src/Changes"
@@ -342,6 +343,7 @@ export const threadServicesFixture = Effect.gen(function* () {
 
   return {
     ...running,
+    sql: Context.get(database, SqlClient.SqlClient),
     answers,
     stops,
     taskStops,

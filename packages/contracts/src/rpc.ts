@@ -30,6 +30,7 @@ import {
   PermissionMode,
   QueuedMessageStarted,
   RemovalWarnings,
+  FailedRemoval,
   RequestAnswer,
   RequestNotWaiting,
   RequestWaiting,
@@ -391,6 +392,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: ThreadError,
     stream: true,
   }),
+  Rpc.make("WatchFailedRemovals", { success: Schema.Array(FailedRemoval), stream: true }),
   Rpc.make("WatchWorkingThreads", { success: Schema.Array(Schema.String), stream: true }),
   Rpc.make("WatchUnseenTurns", { success: Schema.Array(UnseenTurn), stream: true }),
   Rpc.make("WatchBrowserPageRequests", {

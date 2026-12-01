@@ -1,5 +1,6 @@
 import { AgentHarness, ThreadError, type FollowedRepository } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option, Stream } from "effect"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import { isPlaceholderBranch, placeholderBranch } from "./BranchNames"
 import { Git, type GitFailed, renameBranch } from "./git"
@@ -128,30 +129,20 @@ export class LocalPlacement extends Context.Service<
 
       const remove = Effect.fn("LocalPlacement.remove")(function* (placed: PlacedThread) {
         hosted.delete(placed.thread.id)
-        const checkout = yield* checkouts.get(placed.thread.repository).pipe(Effect.option)
-
-        const cwd = Option.match(checkout, {
-          onSome: ({ path }) => path,
-          onNone: () => placed.folder,
-        })
-
         const message = `Couldn't remove ${placed.thread.name}'s worktree. Try again.`
 
-        const linked = yield* fs
-          .exists(join(placed.folder, ".git"))
-          .pipe(Effect.orElseSucceed(() => false))
+        // WARNING: Windows keeps a folder busy for a moment after a process in it exits, so retry as git worktree remove does.
+        yield* Effect.tryPromise(() =>
+          rm(placed.folder, { recursive: true, force: true, maxRetries: 10 }),
+        ).pipe(
+          Effect.tapError((cause) => Effect.logWarning(message, cause)),
+          Effect.mapError(() => new ThreadError({ message })),
+        )
 
-        if (linked) {
-          yield* git
-            .run(cwd, ["worktree", "remove", "--force", placed.folder])
-            .pipe(gitFailure(message))
-        } else {
-          yield* fs.remove(placed.folder, { recursive: true, force: true }).pipe(
-            Effect.tapError((cause) => Effect.logWarning(message, cause)),
-            Effect.mapError(() => new ThreadError({ message })),
-          )
-          yield* git.run(cwd, ["worktree", "prune"]).pipe(Effect.ignore)
-        }
+        const checkout = yield* checkouts.get(placed.thread.repository).pipe(Effect.option)
+
+        if (Option.isSome(checkout))
+          yield* git.run(checkout.value.path, ["worktree", "prune"]).pipe(gitFailure(message))
       })
 
       return LocalPlacement.of({
