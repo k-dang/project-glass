@@ -69,11 +69,9 @@ export const IssueToolHandlers = IssueTools.toLayer(
 
       if (!Predicate.isTagged(caller, "Thread")) return yield* notALead
 
-      const listed = yield* threads.watch().pipe(
-        Stream.runHead,
-        Effect.map(Option.getOrElse(() => [])),
-        Effect.mapError(explained),
-      )
+      const listed = yield* threads
+        .watch()
+        .pipe(Stream.runHead, Effect.map(Option.getOrElse(() => [])), Effect.mapError(explained))
 
       const thread = listed.find(({ id }) => id === caller.threadId)
 

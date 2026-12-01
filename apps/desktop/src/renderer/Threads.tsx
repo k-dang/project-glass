@@ -78,7 +78,7 @@ import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
 import { ShellPanelSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
-import { isLead, type LeadThread, Mark } from "./Leads"
+import { isLead, type LeadThread, Mark, needsYou, useLeadIssues } from "./Leads"
 import { StandingIcon, standingLooks, standingsAtom } from "./standing"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
 import { shortcutLabel } from "./shortcutLabel"
@@ -621,7 +621,11 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now:
   const needsYouId = useId()
   const { marker, showsWorking } = useThreadMarker(lead.id)
 
-  const needsYou = [lead, ...started].filter(({ id }) => standingOf(id) === "waiting").length
+  const issues = useLeadIssues(lead.id)
+
+  const needing =
+    needsYou(issues).length +
+    [lead, ...started].filter(({ id }) => standingOf(id) === "waiting").length
 
   const fold = () =>
     setFolded((current) => {
@@ -640,7 +644,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now:
           params={{ threadId: lead.id }}
           aria-label={lead.name}
           aria-describedby={
-            [...(marker === null ? [] : [markerId]), ...(needsYou === 0 ? [] : [needsYouId])].join(
+            [...(marker === null ? [] : [markerId]), ...(needing === 0 ? [] : [needsYouId])].join(
               " ",
             ) || undefined
           }
@@ -656,13 +660,13 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now:
               </span>
             </span>
           )}
-          {needsYou > 0 && (
+          {needing > 0 && (
             <Badge aria-hidden className="h-4 min-w-4 rounded-full px-1 text-[10px] tabular-nums">
-              {needsYou}
+              {needing}
             </Badge>
           )}
           <span id={needsYouId} className="sr-only">
-            {needsYou} waiting on you
+            {needing} waiting on you
           </span>
         </Link>
         {started.length > 0 && (

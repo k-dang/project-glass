@@ -2,6 +2,11 @@
 import {
   AnswerQuestion,
   InboxThread,
+  Issue,
+  IssueDone,
+  IssueInProgress,
+  IssueNeedsYou,
+  type IssueStanding,
   type Lead,
   LocalCheckout,
   type NewLead,
@@ -9,6 +14,7 @@ import {
   PullRequestRef,
   QuestionPart,
   type RequestAnswer,
+  TextPart,
   Thread,
   ThreadPullRequest,
   TranscriptSnapshot,
@@ -33,6 +39,7 @@ const asking = new Thread({
   id: "asking-1",
   name: "agent/schedule-note",
   startedBy: lead.id,
+  issue: 2,
 })
 
 const working = new Thread({
@@ -40,6 +47,7 @@ const working = new Thread({
   id: "working-1",
   name: "agent/schedule-list",
   startedBy: lead.id,
+  issue: 1,
 })
 
 const ordinary = new Thread({ ...threadFields, id: "ordinary-1", name: "agent/flaky-drag" })
@@ -252,8 +260,7 @@ it("opens a Lead beside its Overview, answering its Thread's Question there and 
     `/threads/${lead.id}`,
   )
 
-  const overview = await screen.findByRole("complementary", { name: "Overview" })
-  expect(within(overview).getByRole("region", { name: "Threads" })).toBeTruthy()
+  const overview = await screen.findByRole("complementary", { name: "Lead pane" })
 
   const needsYou = within(overview).getByRole("region", { name: "Needs you" })
   const card = within(needsYou).getByRole("region", { name: "The Thread asks" })
@@ -299,7 +306,7 @@ it("edits a Lead's Mandate, changes its mark, and retires it", async () => {
     `/threads/${lead.id}`,
   )
 
-  const overview = await screen.findByRole("complementary", { name: "Overview" })
+  const overview = await screen.findByRole("complementary", { name: "Lead pane" })
   const mandate = within(overview).getByRole("region", { name: "Mandate" })
   await user.click(within(mandate).getByRole("button", { name: "Edit" }))
   const text = within(mandate).getByRole("textbox", { name: "Mandate" })
@@ -336,5 +343,138 @@ it("names its Lead in a started Thread's title, linking to the Lead", async () =
   await user.click(inTitle!)
 
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${lead.id}`))
-  expect(await screen.findByRole("complementary", { name: "Overview" })).toBeTruthy()
+  expect(await screen.findByRole("complementary", { name: "Lead pane" })).toBeTruthy()
+})
+
+const issueOf = (number: number, title: string, standing: IssueStanding, daysAgo: number) =>
+  new Issue({
+    leadId: lead.id,
+    number,
+    title,
+    description: `${title}, as the user asked.`,
+    standing,
+    changedAt: DateTime.subtract(DateTime.nowUnsafe(), { days: daysAgo }),
+  })
+
+const listing = issueOf(1, "List every Schedule", IssueNeedsYou.make({ what: "merge #512" }), 1)
+
+const editing = issueOf(2, "Edit a Schedule's note", IssueInProgress.make({}), 0)
+
+const restarting = issueOf(3, "Keep Schedules across a restart", IssueDone.make({}), 2)
+
+const naming = issueOf(4, "Name the Schedules", IssueDone.make({}), 30)
+
+const issueNames = (articles: ReadonlyArray<HTMLElement>) =>
+  articles.map((article) => article.getAttribute("aria-label"))
+
+it("groups a Lead's Overview by Issue, leaving out empty groups and saying what an Issue needs from you", async () => {
+  mount(
+    { ...leadHandlers, WatchIssues: () => Stream.make([naming, listing, restarting]) },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const needsYou = await within(pane).findByRole("region", { name: "Needs you" })
+  const listed = within(needsYou).getByRole("article", { name: "Issue 1: List every Schedule" })
+  expect(within(listed).getByText(/merge #512/)).toBeTruthy()
+  expect(within(listed).getByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
+  expect(within(needsYou).getByRole("region", { name: "The Thread asks" })).toBeTruthy()
+
+  expect(within(pane).getByRole("region", { name: "Pull requests" })).toBeTruthy()
+  expect(
+    issueNames(within(within(pane).getByRole("region", { name: "Done" })).getAllByRole("article")),
+  ).toEqual(["Issue 3: Keep Schedules across a restart"])
+  expect(within(pane).queryByRole("region", { name: "In progress" })).toBeNull()
+})
+
+it("lists every Issue in a Lead's Issues tab, newest change first, each with its description and Threads", async () => {
+  const user = mount(
+    { ...leadHandlers, WatchIssues: () => Stream.make([naming, listing, editing, restarting]) },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  await user.click(within(pane).getByRole("tab", { name: "Issues" }))
+
+  const issues = await within(pane).findAllByRole("article")
+  expect(issueNames(issues)).toEqual([
+    "Issue 2: Edit a Schedule's note",
+    "Issue 1: List every Schedule",
+    "Issue 3: Keep Schedules across a restart",
+    "Issue 4: Name the Schedules",
+  ])
+  expect(within(issues[0]!).getByText(editing.description)).toBeTruthy()
+  expect(
+    within(issues[0]!).getByRole("link", { name: `${asking.name}, Waiting on you` }),
+  ).toBeTruthy()
+})
+
+it("counts a Lead's Issues that need you with its Threads waiting on a Question", async () => {
+  mount({ ...leadHandlers, WatchIssues: () => Stream.make([listing, editing]) }, "/threads")
+
+  const leads = await screen.findByRole("region", { name: "Leads" })
+  expect(
+    await within(leads).findByRole("link", { name: "Desktop", description: "2 waiting on you" }),
+  ).toBeTruthy()
+})
+
+it("names the Issue a started Thread works on in its title", async () => {
+  mount({ ...leadHandlers, WatchIssues: () => Stream.make([listing]) }, `/threads/${working.id}`)
+
+  expect(
+    await screen.findByRole("link", { name: "Desktop · Issue 1: List every Schedule" }),
+  ).toBeTruthy()
+})
+
+it("links the Issues and Threads a Lead's message mentions", async () => {
+  const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
+
+  const mentioning = TranscriptSnapshot.make({
+    turns: [
+      {
+        id: "turn-1",
+        message: "Plan the Schedules work",
+        images: [],
+        context: null,
+        feedback: [],
+        sentAt,
+        parts: [
+          TextPart.make({
+            text: "Filed [Issue 2](glass://issue/2) and started [the list Thread](glass://thread/working-1).",
+          }),
+        ],
+        ended: { at: sentAt, ending: TurnDone.make({}) },
+      },
+    ],
+    queued: [],
+    status: null,
+  })
+
+  const user = mount(
+    {
+      ...leadHandlers,
+      WatchIssues: () => Stream.make([listing, editing]),
+      WatchTranscript: ({ threadId }) =>
+        Stream.make(
+          threadId === lead.id
+            ? mentioning
+            : TranscriptSnapshot.make({ turns: [], queued: [], status: null }),
+        ),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  await user.click(await screen.findByRole("button", { name: "Close the Lead pane" }))
+  await user.click(await screen.findByRole("button", { name: "Issue 2" }))
+
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  expect(
+    await within(pane).findByRole("article", {
+      name: "Issue 2: Edit a Schedule's note",
+      current: true,
+    }),
+  ).toBeTruthy()
+
+  await user.click(screen.getByRole("link", { name: "the list Thread" }))
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${working.id}`))
 })

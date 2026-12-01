@@ -46,6 +46,15 @@ export const foldedLeadsAtom = Atom.make<ReadonlySet<string>>(new Set<string>())
   Atom.keepAlive,
 )
 
+export interface LeadPane {
+  readonly tab: string
+  readonly shownIssue: number | null
+}
+
+export const leadPaneAtom = Atom.family((_leadId: string) =>
+  Atom.make<LeadPane>({ tab: "overview", shownIssue: null }).pipe(Atom.keepAlive),
+)
+
 export const placeKey = (place: ThreadPlace) =>
   Predicate.isTagged(place, "sandbox") ? `sandbox:${place.providerId}` : place._tag
 
@@ -95,6 +104,10 @@ export const settledThreadsAtom = backendRuntime
       Stream.map((ids): ReadonlySet<string> => new Set(ids)),
     ),
   )
+  .pipe(Atom.keepAlive)
+
+export const issuesAtom = backendRuntime
+  .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchIssues())))
   .pipe(Atom.keepAlive)
 
 export const bringBackThreadAtom = backendRuntime.fn((threadId: string) =>

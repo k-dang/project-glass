@@ -1,6 +1,10 @@
 import {
   GlassRpcs,
   type Image,
+  IssueDone,
+  IssueInProgress,
+  IssueNeedsYou,
+  type IssueStanding,
   type NewLead,
   type NewThread,
   type PullRequestRef,
@@ -8,7 +12,7 @@ import {
   localPlace,
   TOKEN_PARAM,
 } from "@glass/contracts"
-import { Effect, Schema, Stream } from "effect"
+import { Effect, Predicate, Schema, Stream } from "effect"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -269,10 +273,17 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   interface Asked {
     readonly name: string
     readonly message: string
+    readonly issue: number
     readonly harness?: NewThread["harness"]
   }
 
-  const createThread = ({ message, harness = "pi" }: Asked) =>
+  interface Filed {
+    readonly title: string
+    readonly description: string
+    readonly standing: IssueStanding
+  }
+
+  const createThread = ({ message, issue, harness = "pi" }: Asked) =>
     `call:create_thread ${JSON.stringify({
       repository: linked.repository,
       baseBranch: "main",
@@ -281,11 +292,21 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       model: null,
       effort: null,
       message,
+      issue,
     })}`
+
+  const fileIssue = ({ title, description }: Filed) =>
+    `call:file_issue ${JSON.stringify({ title, description })}`
+
+  const sayWhereIssueStands = ({ standing }: Filed, index: number) =>
+    Predicate.isTagged(standing, "InProgress")
+      ? []
+      : [`call:say_where_issue_stands ${JSON.stringify({ number: index + 1, standing })}`]
 
   const startedBy = Effect.fnUntraced(function* (
     { name, mark, branch }: Pick<NewLead, "name" | "mark"> & { readonly branch: string },
     mandate: string,
+    filed: ReadonlyArray<Filed>,
     asked: ReadonlyArray<Asked>,
   ) {
     yield* Effect.forEach(asked, (one) => named(one.name, one.message, Effect.void))
@@ -311,7 +332,11 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
 
     yield* client.SendMessage({
       threadId: lead.id,
-      message: asked.map(createThread).join("\n"),
+      message: [
+        ...filed.map(fileIssue),
+        ...asked.map(createThread),
+        ...filed.flatMap(sayWhereIssueStands),
+      ].join("\n"),
       images: [],
       feedback: [],
     })
@@ -345,23 +370,59 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     { name: "Greeter", mark: "compass", branch: "demo/greeter" },
     "The greeter repository: its README, its CI and its dependencies. Releases stay with me.",
     [
-      { name: "demo/lead-keeps-working", message: keepWorkingPrompt },
+      {
+        title: "Keep the greeting tests running",
+        description:
+          "The greeting tests stall on a cold start. Find where and keep them running until they pass.",
+        standing: IssueInProgress.make({}),
+      },
+      {
+        title: "Fix the typo in the README",
+        description: "The README says Helo. Pick up the open PR that fixes it.",
+        standing: IssueNeedsYou.make({ what: "review and merge the README fix" }),
+      },
+      {
+        title: "Move CI to Node 22",
+        description: "CI and the engines field still name Node 20.",
+        standing: IssueDone.make({}),
+      },
+      {
+        title: "Map the greeter's code",
+        description: "Write down where the greeting is built and tested, for the next Threads.",
+        standing: IssueDone.make({}),
+      },
+    ],
+    [
+      { name: "demo/lead-keeps-working", message: keepWorkingPrompt, issue: 1 },
       {
         name: "demo/lead-asks",
         message: "Ask me which part of the code to look at first.",
+        issue: 1,
         harness: "claude-code",
       },
-      { name: "demo/lead-looks-around", message: "Show me around the greeter." },
-      { name: "demo/lead-readme-typo", message: "Pick up the README typo PR" },
+      { name: "demo/lead-readme-typo", message: "Pick up the README typo PR", issue: 2 },
       ...(merged === undefined
         ? []
-        : [{ name: `demo/${settledBranch(merged)}`, message: merged.title }]),
+        : [{ name: `demo/${settledBranch(merged)}`, message: merged.title, issue: 3 }]),
+      { name: "demo/lead-looks-around", message: "Show me around the greeter.", issue: 4 },
     ],
   )
   yield* startedBy(
     { name: "Docs", mark: "leaf", branch: "demo/docs" },
     "The docs folder: keep it accurate and short.",
-    [{ name: "demo/lead-another-note", message: "Write another" }],
+    [
+      {
+        title: "Write a note on the release steps",
+        description: "Nothing says how a release is cut.",
+        standing: IssueInProgress.make({}),
+      },
+      {
+        title: "Decide where the notes live",
+        description: "Notes sit in two folders. Pick one before more are written.",
+        standing: IssueNeedsYou.make({ what: "choose docs/ or notes/" }),
+      },
+    ],
+    [{ name: "demo/lead-another-note", message: "Write another", issue: 1 }],
   )
   yield* Effect.forEach(settled, (pr) => thread(`demo/${settledBranch(pr)}`, "pi", pr.title), {
     discard: true,

@@ -1,9 +1,10 @@
-import { Issue, type IssueStanding, ThreadError } from "@glass/contracts"
+import { Issue, IssueInProgress, type IssueStanding, ThreadError } from "@glass/contracts"
 import {
   Context,
   DateTime,
   Effect,
   Layer,
+  Predicate,
   Schema,
   Semaphore,
   Stream,
@@ -32,12 +33,14 @@ const issueOf = ({ standing, needs, ...stored }: typeof StoredIssue.Type) => ({
 
 const standingColumns = (standing: IssueStanding) => ({
   standing: standing._tag,
-  needs: standing._tag === "NeedsYou" ? standing.what : null,
+  needs: Predicate.isTagged(standing, "NeedsYou") ? standing.what : null,
 })
 
 const couldNotSave = (cause: SqlError.SqlError) =>
   Effect.logWarning("Couldn't save an Issue", cause).pipe(
-    Effect.andThen(Effect.fail(new ThreadError({ message: "Couldn't save the Issue. Try again." }))),
+    Effect.andThen(
+      Effect.fail(new ThreadError({ message: "Couldn't save the Issue. Try again." })),
+    ),
   )
 
 export interface IssueChange {
@@ -121,7 +124,7 @@ export class Issues extends Context.Service<
                 number,
                 title,
                 description,
-                standing: { _tag: "InProgress" },
+                standing: IssueInProgress.make({}),
                 changedAt: yield* DateTime.now,
               })
 
@@ -144,7 +147,8 @@ export class Issues extends Context.Service<
               const found = yield* find(leadId, number)
 
               const issue = new Issue({
-                ...found,
+                leadId,
+                number,
                 title: change.title ?? found.title,
                 description: change.description ?? found.description,
                 standing: change.standing ?? found.standing,

@@ -1,5 +1,13 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Issue, localPlace, Thread, type ThreadPullRequest } from "@glass/contracts"
+import {
+  Issue,
+  IssueDone,
+  IssueInProgress,
+  IssueNeedsYou,
+  localPlace,
+  Thread,
+  type ThreadPullRequest,
+} from "@glass/contracts"
 import { Effect, Option, Predicate, Schema, Stream } from "effect"
 import { gitIn } from "../../test/gitRepositories"
 import {
@@ -15,7 +23,7 @@ import {
 
 type Fixture = Effect.Success<typeof threadsFixture>
 
-const thisDevice = (message: string, issue?: number) => ({
+const thisDevice = (message: string) => ({
   repository: { owner: repository.owner, repo: repository.repo },
   baseBranch: "main",
   place: localPlace,
@@ -23,12 +31,11 @@ const thisDevice = (message: string, issue?: number) => ({
   model: null,
   effort: null,
   message,
-  ...(issue === undefined ? {} : { issue }),
 })
 
-const decodeIssue = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ issue: Issue })),
-)
+const forIssue = (message: string, issue: number) => ({ ...thisDevice(message), issue })
+
+const decodeIssue = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ issue: Issue })))
 
 const decodeCreated = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ thread: Thread })),
@@ -49,9 +56,7 @@ const filing = (title: string) =>
   glassCall("file_issue", { title, description: `${title}, as the user asked.` })
 
 const issuesWhere = (f: Fixture, until: (issues: ReadonlyArray<Issue>) => boolean) =>
-  f.client
-    .WatchIssues()
-    .pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
+  f.client.WatchIssues().pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
 
 const settledIds = (f: Fixture, until: (ids: ReadonlyArray<string>) => boolean) =>
   f.client
@@ -69,17 +74,24 @@ describe("A Lead's Issues", () => {
       const filed = yield* fromLead(filing("Greet in French"))
       assert.equal(decodeIssue(filed.text).issue.number, 1)
 
-      yield* fromLead(glassCall("change_issue", { number: 1, description: "Say bonjour, not hello." }),
+      yield* fromLead(
+        glassCall("change_issue", { number: 1, description: "Say bonjour, not hello." }),
       )
-      const stood = yield* fromLead(glassCall("say_where_issue_stands", {
+
+      const stood = yield* fromLead(
+        glassCall("say_where_issue_stands", {
           number: 1,
-          standing: { _tag: "NeedsYou", what: "merge #7" },
+          standing: IssueNeedsYou.make({ what: "merge #7" }),
         }),
       )
+
       assert.equal(stood.status, "done")
 
-      const fromOther = yield* callsFrom(f, other.id)(glassCall("say_where_issue_stands", { number: 1, standing: { _tag: "Done" } }),
-      )
+      const fromOther = yield* callsFrom(
+        f,
+        other.id,
+      )(glassCall("say_where_issue_stands", { number: 1, standing: IssueDone.make({}) }))
+
       const ordinary = yield* f.start(filing("Greet in German"))
       const [fromOrdinary] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
 
@@ -112,7 +124,7 @@ describe("A Lead's Issues", () => {
             number: 1,
             title: "Greet in French",
             description: "Say bonjour, not hello.",
-            standing: { _tag: "NeedsYou", what: "merge #7" },
+            standing: IssueNeedsYou.make({ what: "merge #7" }),
           },
         ],
       )
@@ -124,14 +136,12 @@ describe("A Lead's Issues", () => {
       const f = yield* threadsFixture
       const lead = yield* f.startLead("The greeting.")
       const fromLead = callsFrom(f, lead.id)
-      yield* fromLead( filing("Greet in French"))
+      yield* fromLead(filing("Greet in French"))
 
-      const created = yield* fromLead(glassCall("create_thread", thisDevice("Say bonjour", 1)),
-      )
+      const created = yield* fromLead(glassCall("create_thread", forIssue("Say bonjour", 1)))
       const unnamed = yield* fromLead(glassCall("create_thread", thisDevice("Say hi")))
-      const unknown = yield* fromLead(glassCall("create_thread", thisDevice("Say hi", 2)),
-      )
-      const ordinary = yield* f.start(glassCall("create_thread", thisDevice("Say hi", 1)))
+      const unknown = yield* fromLead(glassCall("create_thread", forIssue("Say hi", 2)))
+      const ordinary = yield* f.start(glassCall("create_thread", forIssue("Say hi", 1)))
       const [fromOrdinary] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
 
       const { thread } = decodeCreated(created.text)
@@ -156,22 +166,21 @@ describe("A Lead's Issues", () => {
       const f = yield* threadsFixture
       const lead = yield* f.startLead("The greeting.")
       const fromLead = callsFrom(f, lead.id)
-      yield* fromLead( filing("Find where the greeting is built"))
+      yield* fromLead(filing("Find where the greeting is built"))
 
       const { thread } = decodeCreated(
-        (yield* fromLead(glassCall("create_thread", thisDevice("Say hi", 1)))).text,
+        (yield* fromLead(glassCall("create_thread", forIssue("Say hi", 1)))).text,
       )
+
       yield* f.transcript(thread.id, settled(1))
 
       assert.notInclude(yield* settledIds(f, () => true), thread.id)
 
-      yield* fromLead(glassCall("say_where_issue_stands", { number: 1, standing: { _tag: "Done" } }),
+      yield* fromLead(
+        glassCall("say_where_issue_stands", { number: 1, standing: IssueDone.make({}) }),
       )
 
-      assert.include(
-        yield* settledIds(f, (ids) => ids.includes(thread.id)),
-        thread.id,
-      )
+      assert.include(yield* settledIds(f, (ids) => ids.includes(thread.id)), thread.id)
     }),
   )
 
@@ -181,11 +190,12 @@ describe("A Lead's Issues", () => {
       yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
       const lead = yield* f.startLead("The greeting.")
       const fromLead = callsFrom(f, lead.id)
-      yield* fromLead( filing("Greet in French"))
+      yield* fromLead(filing("Greet in French"))
 
       const { thread } = decodeCreated(
-        (yield* fromLead(glassCall("create_thread", thisDevice("hold:child", 1)))).text,
+        (yield* fromLead(glassCall("create_thread", forIssue("hold:child", 1)))).text,
       )
+
       yield* f.transcript(thread.id, holding)
       gitIn(f.worktree(thread.name), "switch", "--quiet", "-c", "feature/french")
 
@@ -217,7 +227,7 @@ describe("A Lead's Issues", () => {
       yield* settledIds(f, (ids) => ids.includes(thread.id))
       assert.deepStrictEqual(
         (yield* issuesWhere(f, () => true)).map(({ standing }) => standing),
-        [{ _tag: "InProgress" }],
+        [IssueInProgress.make({})],
       )
     }),
   )
@@ -227,7 +237,7 @@ describe("A Lead's Issues", () => {
       const f = yield* threadsFixture
       const lead = yield* f.startLead("The greeting.")
       const fromLead = callsFrom(f, lead.id)
-      yield* fromLead( filing("Greet in French"))
+      yield* fromLead(filing("Greet in French"))
       yield* issuesWhere(f, (issues) => issues.length === 1)
 
       yield* f.client.RemoveThread({ threadId: lead.id })

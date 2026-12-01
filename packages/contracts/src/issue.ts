@@ -24,10 +24,7 @@ export const IssueTitle = Schema.Trimmed.check(
   Schema.isPattern(/^[^\n]*$/),
 )
 
-export const IssueDescription = Schema.Trimmed.check(
-  Schema.isNonEmpty(),
-  Schema.isMaxLength(4_000),
-)
+export const IssueDescription = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4_000))
 
 export class Issue extends Schema.Class<Issue>("Issue")({
   leadId: Schema.String,
