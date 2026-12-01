@@ -82,6 +82,7 @@ PassOver(t) ==
     /\ UNCHANGED <<log, count, afterNewMessage, turn, queued, unsaved, tracked, bounds, told,
                    toldTwice, cutIn, dropped, streak, sinceMessage>>
 
+\* pendingFor's PassesOver: nothing past the cursor is of a kind the Subscription asked for.
 DecideQuiet(t) ==
     /\ Pending(t) # {}
     /\ ~Wakes(t)
@@ -100,6 +101,8 @@ DecidePassOverWhileWaiting(t) ==
     /\ ~SlotFree
     /\ PassOver(t)
 
+\* pendingFor's Tells, started by sendUpdate with deliver in the same transaction. A Subscription
+\* at the limit is GaveUp instead and keeps its Events.
 StartUpdate(t) ==
     /\ Wakes(t)
     /\ Count(t) < GivesUpAfter

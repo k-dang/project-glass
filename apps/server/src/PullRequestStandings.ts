@@ -4,7 +4,7 @@ import { EventLog } from "./EventLog"
 import { Subscriptions } from "./Subscriptions"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
-import { tells } from "./updateDelivery"
+import { isTelling } from "./updateDelivery"
 import { changed, pendingOf } from "./Updates"
 
 export interface PullRequestStanding {
@@ -48,7 +48,7 @@ export class PullRequestStandings extends Context.Service<
                   kinds: one.state.kinds,
                   thread,
                   state:
-                    beingTold.has(one.state.id) || tells(one) || one.updatesInARow === 0
+                    beingTold.has(one.state.id) || isTelling(one) || one.updatesInARow === 0
                       ? "handling"
                       : "tried",
                 },

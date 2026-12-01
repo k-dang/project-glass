@@ -17,6 +17,7 @@ import { EventLog } from "./EventLog"
 import { migrationLoader } from "./Migrations"
 import { Subscriptions } from "./Subscriptions"
 import { Transcripts } from "./Transcripts"
+import { Continues } from "./updateDelivery"
 
 type Fixture = Effect.Success<typeof threadsFixture>
 
@@ -321,10 +322,14 @@ it.effect("refuses to record an Update for a Subscription the user has ended", (
     const delivered = [
       {
         subscriptionId: id,
-        deliveredThrough: 1,
-        updatesInARow: 1,
-        afterMessage: null,
-        ends: false,
+        next: Continues({
+          progress: {
+            deliveredThrough: 1,
+            updatesInARow: 1,
+            afterMessage: null,
+            dueAfter: DateTime.makeUnsafe("2026-11-20T00:00:00Z"),
+          },
+        }),
       },
     ]
 

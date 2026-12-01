@@ -25,7 +25,9 @@ than waiting until the next due time, so it notices a time that passed while the
 waking. A one-off whose time passed while Glass was closed or the device slept comes due once the
 clock notices, however long ago, marked late. A repeating Schedule catches up only if the clock
 notices soon after its time, and otherwise skips that time and waits for the next, so "weekdays at
-nine" runs when Glass opens at 9:05 but not at three in the afternoon.
+nine" runs when Glass opens at 9:05 but not at three in the afternoon. The time a repeating
+Schedule counts on from is saved with the Subscription, so a restart leaves its next due where it
+was.
 
 ## Considered options
 
