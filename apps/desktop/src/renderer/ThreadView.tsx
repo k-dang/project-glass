@@ -59,7 +59,8 @@ import { threadColumn } from "./threadColumn"
 import { ChangesPane, ThreadLineCounts, useRereadChanges } from "./ThreadChanges"
 import { ThreadDetailsAction, ThreadFrame } from "./ThreadFrame"
 import { ThreadName } from "./ThreadName"
-import { isLead, LeadOverview, type LeadThread, LeadTitle, StartedByLead } from "./Leads"
+import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
+import { IssueLinks } from "./glassLinks"
 import { PullRequestPanes, useThreadPullRequest } from "./ThreadPullRequest"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
 import { PullRequestPane } from "./PullRequestPane"
@@ -257,6 +258,9 @@ const OpenThread = memo(function OpenThread(props: {
 
   const rereadChanges = useRereadChanges(thread.id, turns)
 
+  const openOverview = useCallback(() => setPane({ kind: "overview" }), [setPane])
+  const openIssue = useOpenIssue(thread.id, openOverview)
+
   const openChanges = useCallback(() => {
     rereadChanges()
     setPane({ kind: "changes", wide: false })
@@ -349,7 +353,7 @@ const OpenThread = memo(function OpenThread(props: {
                 <h1 className="truncate font-medium">
                   <ThreadName name={thread.name} />
                 </h1>
-                {startedBy !== undefined && <StartedByLead lead={startedBy} />}
+                {startedBy !== undefined && <StartedByLead lead={startedBy} issue={thread.issue} />}
               </>
             )
           }
@@ -377,13 +381,15 @@ const OpenThread = memo(function OpenThread(props: {
             <div hidden={chatHidden} className="flex min-h-0 min-w-0 flex-1">
               <FileLinks value={fileLinks}>
                 <BrowserLinks value={browserLinks}>
-                  <ThreadChat thread={thread} place="thread" />
+                  <IssueLinks value={isLead(thread) ? openIssue : null}>
+                    <ThreadChat thread={thread} place="thread" />
+                  </IssueLinks>
                 </BrowserLinks>
               </FileLinks>
             </div>
             {pane?.kind === "picker" && <PanePicker choices={paneChoices} onClose={closePane} />}
             {pane?.kind === "overview" && isLead(thread) && (
-              <LeadOverview lead={thread} onClose={closePane} />
+              <LeadPane lead={thread} onClose={closePane} />
             )}
             {pane?.kind === "changes" && (
               <ChangesPane

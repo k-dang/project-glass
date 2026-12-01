@@ -12,6 +12,7 @@ import {
   SandboxPlace,
   type SandboxStatus,
   localPlace,
+  Thread,
   type Turn,
 } from "@glass/contracts"
 import { Clock, Effect, Exit, Option, Predicate, Schema, Scope, Stream } from "effect"
@@ -297,6 +298,12 @@ export const lastSettled = (message: string) => (turns: ReadonlyArray<Turn>) =>
 export const glassCall = (name: string, args: Schema.JsonObject) =>
   `call:${name} ${JSON.stringify(args)}`
 
+export const callsIn = (turns: ReadonlyArray<Turn>) =>
+  turns.filter(({ message }) => message.startsWith("call:"))
+
+export const callsSettled = (count: number) => (turns: ReadonlyArray<Turn>) =>
+  callsIn(turns).length === count && turns.every(({ ended }) => ended !== null)
+
 export const glassCalls = (turn: Turn | undefined) =>
   turn?.parts.flatMap((part) =>
     Predicate.isTagged(part, "ToolCall") ? [{ status: part.status, output: part.output }] : [],
@@ -306,8 +313,16 @@ const decodeResult = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Tuple([Schema.Struct({ text: Schema.String })])),
 )
 
+const decodeCreated = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ thread: Thread })),
+)
+
+export const createdBy = (text: string) => decodeCreated(text).thread
+
 export const calledBy = (turn: Turn | undefined) => {
   const [called] = glassCalls(turn) ?? []
 
   return { status: called?.status, text: decodeResult(called?.output)[0].text }
 }
+
+export const createdIn = (turn: Turn | undefined) => createdBy(calledBy(turn).text)

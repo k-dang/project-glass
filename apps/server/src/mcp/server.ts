@@ -13,6 +13,7 @@ import { AskProgress } from "./AskProgress"
 import { EventToolHandlers, EventTools } from "./eventTools"
 import { GlassToolHandlers, GlassTools } from "./glassTools"
 import { GlassToolRelay } from "./GlassToolRelay"
+import { IssueToolHandlers, IssueTools } from "./issueTools"
 import { BrowserMcpTools } from "./browserTools"
 import { SubscriptionToolHandlers, SubscriptionTools } from "./subscriptionTools"
 import { VisualizationToolHandlers, VisualizationTools } from "./visualizationTools"
@@ -156,4 +157,6 @@ export const GlassMcpTools = Layer.effectDiscard(
   Layer.provide(EventToolHandlers),
   Layer.provide(McpServer.toolkit(GlassTools)),
   Layer.provide(GlassToolHandlers),
+  Layer.provide(McpServer.toolkit(IssueTools)),
+  Layer.provide(IssueToolHandlers),
 )
