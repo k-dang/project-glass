@@ -40,7 +40,6 @@ import {
   Revision,
   localPlace,
   mentionedToDoIds,
-  repositoryKey,
   type Transcript,
   type TranscriptUpdate,
   type TurnEnd,
@@ -80,7 +79,14 @@ import {
   Naming,
   threadBranchNaming,
 } from "./threadBranchNaming"
-import { threadWith, decodeStored, sandboxProviderOf, toRow, type ThreadRow } from "./threadRows"
+import {
+  branchesHeldBesides,
+  threadWith,
+  decodeStored,
+  sandboxProviderOf,
+  toRow,
+  type ThreadRow,
+} from "./threadRows"
 import { threadRemovals } from "./threadRemoval"
 import { type ClaimedThread, ThreadTurns } from "./ThreadTurns"
 import { threadNotes, FeedbackNotes } from "./FeedbackNotes"
@@ -459,15 +465,9 @@ export class Threads extends Context.Service<
         const { thread } = yield* find(threadId)
         const { repository } = thread
 
-        const known = (yield* SubscriptionRef.get(rows)).flatMap(({ thread: other }) =>
-          other.id !== threadId && repositoryKey(other.repository) === repositoryKey(repository)
-            ? [other.name, ...(other.branch === null ? [] : [other.branch])]
-            : [],
-        )
-
         const taken = [
           ...(yield* placementFor(thread.place).takenBranches(repository, suggested)),
-          ...known,
+          ...branchesHeldBesides(thread, yield* SubscriptionRef.get(rows)),
         ]
 
         return yield* firstFreeBranch(suggested, taken).pipe(

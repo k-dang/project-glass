@@ -44,7 +44,7 @@ Synced with the code at commit `f385615a`. Before you trust a result, run `git d
 | Model | Code |
 | --- | --- |
 | `NamerSuggests`, `GiveUp`, `NamerFinishes` | `name`, `suggest` in `apps/server/src/threadBranchNaming.ts`; `BranchNames.suggest` |
-| `NamerChooses`, `Choose` | `suggest` under `choosing`; `chooseBranch` in `apps/server/src/Threads.ts` |
+| `NamerChooses`, `Choose` | `suggest` under `choosing`; `chooseBranch` in `apps/server/src/Threads.ts`, with `branchesHeldBesides` in `apps/server/src/threadRows.ts`, which also counts other Threads' `Renaming` names |
 | `HostReads`, `HostSwitches`, `HostFails`, `HostUnreachable`, `SavesRename` | `rename` in `threadBranchNaming.ts`; `renameOnPreparedHost` in `Threads.ts`; `useBranch` in `apps/server/src/Changes.ts`; `UseBranch` and `CurrentBranch` in `apps/server/src/agentHost/handlers.ts` |
 | `PrepareHost`, `TurnStarts` | `prepareHostOf` in `Threads.ts` |
 | `TurnEnds`, `FollowSaves` | `followBranch` and `saveBranch` under `branchLock` in `Threads.ts`, called from `afterTurn` in `apps/server/src/ThreadPullRequests.ts` |

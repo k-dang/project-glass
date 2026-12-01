@@ -1,5 +1,6 @@
 import {
   LeadMark,
+  repositoryKey,
   Thread,
   type ThreadPlace,
   type ThreadSkillPack,
@@ -69,6 +70,17 @@ export const toRow = (
   forReview,
   branchNaming,
 })
+
+export const branchesHeldBesides = (thread: Thread, rows: ReadonlyArray<ThreadRow>) =>
+  rows.flatMap(({ thread: other, branchNaming }) =>
+    other.id !== thread.id && repositoryKey(other.repository) === repositoryKey(thread.repository)
+      ? [
+          other.name,
+          ...(other.branch === null ? [] : [other.branch]),
+          ...(Predicate.isTagged(branchNaming, "Renaming") ? [branchNaming.branch] : []),
+        ]
+      : [],
+  )
 
 export const threadWith = (thread: Thread, change: Partial<typeof Thread.Type>) =>
   // oxlint-disable-next-line typescript/no-misused-spread -- The fields go straight back into Thread.
