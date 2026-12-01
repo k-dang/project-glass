@@ -26,13 +26,16 @@ interface Progress {
 
 type Job = PullRequestJob<Tour, Progress, TourFailure>
 
-const toState = ({ output, run }: JobState<Tour, Progress, TourFailure>): TourState => {
-  if (run.status === "running") return { tour: output, job: { status: "writing", ...run.progress } }
+const toState = ({ output, lifecycle }: JobState<Tour, Progress, TourFailure>): TourState => {
+  if (lifecycle.status === "running")
+    return { tour: output, job: { status: "writing", ...lifecycle.progress } }
 
-  if (run.status === "failed")
-    return { tour: output, job: { status: "failed", reason: run.failure } }
+  if (lifecycle.status === "failed")
+    return { tour: output, job: { status: "failed", reason: lifecycle.failure } }
 
-  return { tour: output, job: { status: run.status } }
+  if (lifecycle.status === "done") return { tour: output, job: { status: "finished" } }
+
+  return { tour: output, job: { status: lifecycle.status } }
 }
 
 const content = Schema.Struct({
@@ -58,10 +61,6 @@ const storageFailure = () =>
     message: "Couldn't load or save your Tour. Try again.",
     runner: null,
   })
-
-const logStorageFailure = Effect.tapError((cause: unknown) =>
-  Effect.logWarning("Couldn't load or save a Tour", cause),
-)
 
 const fromCheckoutRunFailure = ({ reason, message, runner }: CheckoutRunFailure) =>
   new TourFailure({ reason, message, runner })
@@ -114,7 +113,7 @@ export class Tours extends Context.Service<
         const rows =
           yield* sql`SELECT base, head, written_at, content FROM tours WHERE owner = ${pr.owner} AND repo = ${pr.repo} AND number = ${pr.number}`.pipe(
             Effect.flatMap(Schema.decodeUnknownEffect(stored)),
-            logStorageFailure,
+            Effect.tapError((cause) => Effect.logWarning("Couldn't load a Tour", cause)),
             Effect.mapError(storageFailure),
           )
 
@@ -132,7 +131,14 @@ export class Tours extends Context.Service<
         return tour
       })
 
-      const jobs = yield* pullRequestJobs({ load, toState, backgroundSlots: BACKGROUND_SLOTS })
+      const jobs = yield* pullRequestJobs({
+        subject: "Tour",
+        load,
+        failure: Schema.fromJsonString(TourFailure),
+        storageFailure,
+        toState,
+        backgroundSlots: BACKGROUND_SLOTS,
+      })
 
       const started = Clock.currentTimeMillis.pipe(
         Effect.map((startedAt): Progress => ({ startedAt, runner: null })),
@@ -188,11 +194,8 @@ export class Tours extends Context.Service<
             job,
             sql`INSERT INTO tours (owner, repo, number, base, head, written_at, content)
             VALUES (${pr.owner}, ${pr.repo}, ${pr.number}, ${revision.base}, ${revision.head}, ${DateTime.formatIso(writtenAt)}, ${JSON.stringify(repaired)})
-            ON CONFLICT (owner, repo, number) DO UPDATE SET base = excluded.base, head = excluded.head, written_at = excluded.written_at, content = excluded.content`.pipe(
-              logStorageFailure,
-              Effect.mapError(storageFailure),
-            ),
-            () => tour,
+            ON CONFLICT (owner, repo, number) DO UPDATE SET base = excluded.base, head = excluded.head, written_at = excluded.written_at, content = excluded.content`,
+            tour,
           )
         }).pipe(
           jobs.settle(job, "Tour", (error: Option.Option<TourFailure>, { runner }) =>
@@ -210,11 +213,7 @@ export class Tours extends Context.Service<
         )
 
       const write = Effect.fn("Tours.write")(function* (pr: PullRequestRef, revision: Revision) {
-        const job = yield* jobs.jobFor(pr)
-
-        yield* jobs.begin(job, (replace) =>
-          Effect.flatMap(started, (progress) => replace(progress, work(job, pr, revision))),
-        )
+        yield* jobs.start(pr, started, (job) => work(job, pr, revision))
       })
 
       const writeInBackground = Effect.fn("Tours.writeInBackground")(function* (

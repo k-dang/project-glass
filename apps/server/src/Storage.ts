@@ -45,6 +45,7 @@ const groupOfItem = new Map<string, StorageGroup>([
   ["agent_reviews", "reviews"],
   ["queued_pull_request", "reviews"],
   ["tours", "reviews"],
+  ["pull_request_job", "reviews"],
   ["activity", "activity"],
   ["to_do", "toDos"],
   ["to_do_image", "toDos"],

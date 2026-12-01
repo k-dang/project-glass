@@ -1,0 +1,8 @@
+{
+  "ReportsSavedReview": "ReportsHowItEnded",
+  "LoadKeepsActive": "NoActiveJobWithoutWork",
+  "NoQueueLock": "BackgroundOnlyForQueued",
+  "TurnOffSkipsWaiting": "BackgroundOnlyForQueued",
+  "StartRemovesSavedThread": "ReviewKeepsItsThread",
+  "SweepSkipsCheckouts": "NoStrayThreadsOrCheckouts"
+}

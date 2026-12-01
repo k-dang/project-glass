@@ -26,9 +26,9 @@ const older: Tour = {
   revision: new Revision({ base: "b0", head: "0123456789abcdef" }),
 }
 
-const idle = (tour: Tour): TourState => ({ tour, job: { status: "idle" } })
+const finished = (tour: Tour): TourState => ({ tour, job: { status: "finished" } })
 
-const mount = (tour: Tour) => mountTourWorkspace({ files, initial: idle(tour) })
+const mount = (tour: Tour) => mountTourWorkspace({ files, initial: finished(tour) })
 
 const sidebar = () => screen.getByRole("region", { name: "Saved Tour" })
 
@@ -86,7 +86,7 @@ it("treats a Tour as outdated when only its base differs, and current when both 
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
   expect(await within(sidebar()).findByText("Outdated")).toBeDefined()
 
-  await f.publish(idle({ ...older, revision }))
+  await f.publish(finished({ ...older, revision }))
   await waitFor(() => expect(within(sidebar()).queryByText("Outdated")).toBeNull())
   await f.user.click(within(sidebar()).getByRole("button", { name: "Rewrite" }))
   expect(f.write).toHaveBeenCalledWith({ pullRequest: pullRequestRef, revision }, expect.anything())
@@ -133,7 +133,7 @@ it("keeps the old Tour readable through a rewrite until its replacement arrives"
   expect(f.write).toHaveBeenCalledTimes(2)
 
   await f.publish(
-    idle({
+    finished({
       ...savedTour([tourChapter("Add the welcome", ["new.ts"])], ["greet.ts", "api.ts"]),
       intent: "Welcome newcomers.",
     }),

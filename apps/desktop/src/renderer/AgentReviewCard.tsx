@@ -1,4 +1,4 @@
-import { splitOpening } from "@glass/contracts"
+import { jobFailure, splitOpening } from "@glass/contracts"
 import { Clock, LoaderCircle, ScanSearch } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -16,7 +16,9 @@ export const closedReason = (closedAs: "closed" | "merged") =>
   `Agent reviews are for open PRs, and this one is ${closedAs}.`
 
 export const failureOf = ({ job, commandProblem }: AgentReviewControls) => {
-  if (job?.status === "failed") return job.reason.message
+  const failure = job == null ? null : jobFailure(job)
+
+  if (failure !== null) return failure
 
   return commandProblem === null ? null : `${commandProblem.title}. ${commandProblem.detail}`
 }

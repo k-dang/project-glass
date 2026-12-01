@@ -4,7 +4,7 @@ import { Revision } from "./revision"
 import { CheckoutRunReason } from "./checkoutRun"
 import { DiffSide } from "./comment"
 import { AgentRunnerIdentity } from "./engine"
-import { TourCodeTarget } from "./tour"
+import { TourCodeTarget, type TourState } from "./tour"
 import { PullRequestRef } from "./pullRequest"
 
 export const AgentReviewDone = Schema.Struct({
@@ -73,8 +73,6 @@ export const AgentReview = Schema.Struct({
   hotspots: Schema.Array(Hotspot),
   lowAttention: Schema.Array(LowAttentionFile),
   threadId: Schema.String,
-  done: Schema.Boolean,
-  includedInStartedWorkUpdate: Schema.Boolean,
 })
 
 export type AgentReview = typeof AgentReview.Type
@@ -102,18 +100,15 @@ export const AgentReviewState = Schema.Struct({
       startedAt: Schema.Number,
       runner: Schema.NullOr(AgentRunnerIdentity),
     }),
+    Schema.Struct({ status: Schema.Literal("finished") }),
+    Schema.Struct({ status: Schema.Literal("done") }),
     Schema.Struct({ status: Schema.Literal("failed"), reason: AgentReviewFailure }),
+    Schema.Struct({ status: Schema.Literal("cancelled") }),
+    Schema.Struct({ status: Schema.Literal("interrupted") }),
   ]),
 })
 
 export type AgentReviewState = typeof AgentReviewState.Type
-
-const finishedWhile: Record<AgentReviewState["job"]["status"], boolean> = {
-  idle: true,
-  waiting: false,
-  reviewing: false,
-  failed: false,
-}
 
 export const splitOpening = (markdown: string) => {
   const end = /\n\s*\n/.exec(markdown)
@@ -123,5 +118,11 @@ export const splitOpening = (markdown: string) => {
     : { opening: markdown.slice(0, end.index), rest: markdown.slice(end.index + end[0].length) }
 }
 
+export const jobFailure = (job: AgentReviewState["job"] | TourState["job"]): string | null => {
+  if (job.status === "failed") return job.reason.message
+
+  return job.status === "interrupted" ? "Glass quit before it finished. Try again." : null
+}
+
 export const finishedReview = (state: AgentReviewState): AgentReview | null =>
-  state.review !== null && finishedWhile[state.job.status] ? state.review : null
+  state.job.status === "finished" || state.job.status === "done" ? state.review : null

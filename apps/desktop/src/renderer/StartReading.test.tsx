@@ -16,7 +16,7 @@ const tour = savedTour([
   tourChapter("Expose the greeting", ["api.ts"]),
 ])
 
-const mount = () => mountTourWorkspace({ files, initial: { tour, job: { status: "idle" } } })
+const mount = () => mountTourWorkspace({ files, initial: { tour, job: { status: "finished" } } })
 
 const expectTourOrder = async () => {
   expect(screen.getByRole("tab", { name: "Changes" }).getAttribute("aria-selected")).toBe("true")
@@ -43,7 +43,7 @@ it("announces a Tour that finishes writing, but not a cancelled or failed one", 
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
   await screen.findByRole("region", { name: "Saved Tour" })
 
-  await f.publish({ tour: older, job: { status: "idle" } })
+  await f.publish({ tour: older, job: { status: "cancelled" } })
   expect(screen.queryByText("Tour ready")).toBeNull()
 
   await f.publish({ tour: older, job: writing })
@@ -60,7 +60,7 @@ it("announces a Tour that finishes writing, but not a cancelled or failed one", 
 
   await f.publish({
     tour: { ...tour, writtenAt: DateTime.makeUnsafe("2026-10-23T00:00:00Z") },
-    job: { status: "idle" },
+    job: { status: "finished" },
   })
   const toast = (await screen.findByText("Tour ready")).closest<HTMLElement>("[data-slot=toast]")!
   expect(toast.textContent).toContain("3 Chapters")

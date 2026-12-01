@@ -25,7 +25,7 @@ const beforeAfter = {
 const chapters = [tourChapter("Greet by name", ["greet.ts"]), tourChapter("Expose it", ["api.ts"])]
 
 const mount = (tour: Tour = { ...savedTour(chapters), beforeAfter }) =>
-  mountTourWorkspace({ files, initial: { tour, job: { status: "idle" } } })
+  mountTourWorkspace({ files, initial: { tour, job: { status: "finished" } } })
 
 const startReading = async (f: ReturnType<typeof mount>) => {
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))

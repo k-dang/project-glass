@@ -37,8 +37,8 @@ const tour = savedTour([
 const mount = (reviewed = revision) =>
   mountTourWorkspace({
     files,
-    initial: { tour, job: { status: "idle" } },
-    agentReview: { review: reviewWithHotspots(reviewed), job: { status: "idle" } },
+    initial: { tour, job: { status: "finished" } },
+    agentReview: { review: reviewWithHotspots(reviewed), job: { status: "finished" } },
   })
 
 const sidePanel = () => screen.getByRole("complementary", { name: "Agent review" })

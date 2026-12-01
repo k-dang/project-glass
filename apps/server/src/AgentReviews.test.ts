@@ -210,7 +210,8 @@ const fixture = Effect.fnUntraced(function* (
   }
 })
 
-const reviewed = (state: AgentReviewState) => state.review !== null && state.job.status === "idle"
+const reviewed = (state: AgentReviewState) =>
+  state.review !== null && state.job.status === "finished"
 
 const hotspot = (title: string) => ({
   title,
@@ -249,7 +250,7 @@ it.live("runs an Agent review in a hidden Thread whose first Turn carries the re
     const activity = yield* f.client.ListActivity({ limit: 10 })
     assert.isEmpty(activity.activities)
 
-    assert.deepStrictEqual(yield* f.restart, { review, job: { status: "idle" } })
+    assert.deepStrictEqual(yield* f.restart, { review, job: { status: "finished" } })
   }),
 )
 
@@ -375,21 +376,23 @@ it.live("fails a review whose Turn ends without an accepted answer, removing its
   }),
 )
 
-it.live("stops a running review and removes its Thread when Glass quits", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture()
-    yield* f.reviews.hold
-    yield* f.start
-    const threadId = yield* f.runningThread
-    yield* f.transcript(threadId, holding)
+it.live(
+  "stops a running review and removes its Thread when Glass quits, reporting it interrupted",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      yield* f.reviews.hold
+      yield* f.start
+      const threadId = yield* f.runningThread
+      yield* f.transcript(threadId, holding)
 
-    assert.deepStrictEqual(yield* f.restart, { review: null, job: { status: "idle" } })
-    yield* eventually(
-      Effect.sync(() => assert.isTrue(existsSync(join(f.gates, reviewStopped(threadId))))),
-    )
-    assert.isFalse(existsSync(f.checkout(threadId)))
-    assert.isEmpty(yield* f.reviewThreads)
-  }),
+      assert.deepStrictEqual(yield* f.restart, { review: null, job: { status: "interrupted" } })
+      yield* eventually(
+        Effect.sync(() => assert.isTrue(existsSync(join(f.gates, reviewStopped(threadId))))),
+      )
+      assert.isFalse(existsSync(f.checkout(threadId)))
+      assert.isEmpty(yield* f.reviewThreads)
+    }),
 )
 
 it.live("removes the Threads and checkouts no Agent review keeps when Glass starts", () =>
@@ -445,7 +448,7 @@ it.live("stops a review's Turn when the review is cancelled, keeping the last re
 
     yield* f.client.CancelAgentReview({ pullRequest: f.ref })
 
-    const cancelled = yield* f.state(({ job }) => job.status === "idle")
+    const cancelled = yield* f.state(({ job }) => job.status === "cancelled")
     assert.deepStrictEqual(cancelled.review, first)
     yield* eventually(
       Effect.sync(() => assert.isTrue(existsSync(join(f.gates, reviewStopped(held))))),
@@ -455,7 +458,7 @@ it.live("stops a review's Turn when the review is cancelled, keeping the last re
       (yield* f.reviewThreads).map(({ id }) => id),
       [first.threadId],
     )
-    assert.deepStrictEqual((yield* f.restart).review, first)
+    assert.deepStrictEqual(yield* f.restart, { review: first, job: { status: "cancelled" } })
   }),
 )
 
@@ -550,12 +553,12 @@ it.live("marks only the Agent review it names done, keeping that across restarts
       pullRequest: f.ref,
       writtenAt: DateTime.subtract(writtenAt, { minutes: 1 }),
     })
-    assert.isFalse((yield* f.state(() => true)).review?.done)
+    assert.strictEqual((yield* f.state(() => true)).job.status, "finished")
 
     yield* f.client.MarkAgentReviewDone({ pullRequest: f.ref, writtenAt })
-    const done = (yield* f.state((state) => state.review?.done === true)).review!
+    const { review } = yield* f.state(({ job }) => job.status === "done")
 
-    assert.deepStrictEqual((yield* f.restart).review, done)
+    assert.deepStrictEqual(yield* f.restart, { review, job: { status: "done" } })
   }),
 )
 

@@ -46,20 +46,20 @@ import { Threads } from "./Threads"
 
 const BACKGROUND_SLOTS = 2
 
-type Status = AgentReviewState["job"]
+type Progress = Extract<AgentReviewState["job"], { status: "reviewing" }>
 
-type Progress = Extract<Status, { status: "reviewing" }>
+type Job = PullRequestJob<AgentReview, Progress, AgentReviewFailure>
 
-type Failed = Extract<Status, { status: "failed" }>
+const toState = ({
+  output,
+  lifecycle,
+}: JobState<AgentReview, Progress, AgentReviewFailure>): AgentReviewState => {
+  if (lifecycle.status === "running") return { review: output, job: lifecycle.progress }
 
-type Job = PullRequestJob<AgentReview, Progress, Failed>
+  if (lifecycle.status === "failed")
+    return { review: output, job: { status: "failed", reason: lifecycle.failure } }
 
-const toState = ({ output, run }: JobState<AgentReview, Progress, Failed>): AgentReviewState => {
-  if (run.status === "running") return { review: output, job: run.progress }
-
-  if (run.status === "failed") return { review: output, job: run.failure }
-
-  return { review: output, job: { status: run.status } }
+  return { review: output, job: { status: lifecycle.status } }
 }
 
 const HotspotsJson = Schema.fromJsonString(Schema.Array(Hotspot))
@@ -75,8 +75,6 @@ const stored = Schema.Array(
     hotspots: HotspotsJson,
     low_attention: LowAttentionJson,
     thread_id: Schema.String,
-    done: Schema.BooleanFromBit,
-    included_in_started_work_update: Schema.BooleanFromBit,
   }),
 )
 
@@ -174,10 +172,6 @@ export class AgentReviews extends Context.Service<
       pr: PullRequestRef,
       writtenAt: DateTime.Utc,
     ) => Effect.Effect<void, AgentReviewFailure>
-    readonly markIncludedInStartedWorkUpdate: (
-      pr: PullRequestRef,
-      writtenAt: DateTime.Utc,
-    ) => Effect.Effect<void, AgentReviewFailure>
     readonly cancelBackground: () => Effect.Effect<void>
     readonly watch: (pr: PullRequestRef) => Stream.Stream<AgentReviewState, AgentReviewFailure>
   }
@@ -201,7 +195,7 @@ export class AgentReviews extends Context.Service<
       const load = Effect.fnUntraced(
         function* (pr: PullRequestRef) {
           const rows =
-            yield* sql`SELECT base, head, written_at, markdown, hotspots, low_attention, thread_id, done, included_in_started_work_update FROM agent_reviews WHERE ${where(pr)}`.pipe(
+            yield* sql`SELECT base, head, written_at, markdown, hotspots, low_attention, thread_id FROM agent_reviews WHERE ${where(pr)}`.pipe(
               Effect.flatMap(Schema.decodeUnknownEffect(stored)),
             )
 
@@ -217,8 +211,6 @@ export class AgentReviews extends Context.Service<
                   hotspots: row.hotspots,
                   lowAttention: row.low_attention,
                   threadId: row.thread_id,
-                  done: row.done,
-                  includedInStartedWorkUpdate: row.included_in_started_work_update,
                 })
 
           return review
@@ -227,7 +219,14 @@ export class AgentReviews extends Context.Service<
         Effect.mapError(storageFailure),
       )
 
-      const jobs = yield* pullRequestJobs({ load, toState, backgroundSlots: BACKGROUND_SLOTS })
+      const jobs = yield* pullRequestJobs({
+        subject: "Agent review",
+        load,
+        failure: Schema.fromJsonString(AgentReviewFailure),
+        storageFailure,
+        toState,
+        backgroundSlots: BACKGROUND_SLOTS,
+      })
 
       const removeThread = (threadId: string) =>
         threads.remove(threadId).pipe(
@@ -290,18 +289,16 @@ export class AgentReviews extends Context.Service<
         Effect.gen(function* () {
           const replaced = (yield* SubscriptionRef.get(job.state)).output
 
-          yield* jobs.commit(
+          const saved = yield* jobs.commit(
             job,
-            sql`INSERT INTO agent_reviews (owner, repo, number, base, head, written_at, markdown, hotspots, low_attention, thread_id, done, included_in_started_work_update)
-                VALUES (${pr.owner}, ${pr.repo}, ${pr.number}, ${review.revision.base}, ${review.revision.head}, ${DateTime.formatIso(review.writtenAt)}, ${review.markdown}, ${encodeHotspots(review.hotspots)}, ${encodeLowAttention(review.lowAttention)}, ${review.threadId}, 0, 0)
-                ON CONFLICT (owner, repo, number) DO UPDATE SET base = excluded.base, head = excluded.head, written_at = excluded.written_at, markdown = excluded.markdown, hotspots = excluded.hotspots, low_attention = excluded.low_attention, thread_id = excluded.thread_id, done = 0, included_in_started_work_update = 0`.pipe(
-              logStorageFailure,
-              Effect.mapError(storageFailure),
-            ),
-            () => review,
+            sql`INSERT INTO agent_reviews (owner, repo, number, base, head, written_at, markdown, hotspots, low_attention, thread_id)
+                VALUES (${pr.owner}, ${pr.repo}, ${pr.number}, ${review.revision.base}, ${review.revision.head}, ${DateTime.formatIso(review.writtenAt)}, ${review.markdown}, ${encodeHotspots(review.hotspots)}, ${encodeLowAttention(review.lowAttention)}, ${review.threadId})
+                ON CONFLICT (owner, repo, number) DO UPDATE SET base = excluded.base, head = excluded.head, written_at = excluded.written_at, markdown = excluded.markdown, hotspots = excluded.hotspots, low_attention = excluded.low_attention, thread_id = excluded.thread_id`,
+            review,
           )
 
-          if (replaced !== null) yield* removeThread(replaced.threadId).pipe(Effect.forkIn(scope))
+          if (saved && replaced !== null)
+            yield* removeThread(replaced.threadId).pipe(Effect.forkIn(scope))
         })
 
       const reviewSettings = settings.read().pipe(
@@ -369,8 +366,6 @@ export class AgentReviews extends Context.Service<
             markdown: answer.markdown,
             ...fitToDiff(answer, run.files),
             threadId: run.threadId,
-            done: false,
-            includedInStartedWorkUpdate: false,
           })
 
           yield* threads
@@ -431,13 +426,8 @@ export class AgentReviews extends Context.Service<
             )
           }),
         ).pipe(
-          jobs.settle(
-            job,
-            "AgentReview",
-            (error: Option.Option<AgentReviewFailure>, { runner }): Failed => ({
-              status: "failed",
-              reason: Option.getOrElse(error, () => stoppedRunner(runner)),
-            }),
+          jobs.settle(job, "AgentReview", (error: Option.Option<AgentReviewFailure>, { runner }) =>
+            Option.getOrElse(error, () => stoppedRunner(runner)),
           ),
         )
 
@@ -445,11 +435,7 @@ export class AgentReviews extends Context.Service<
         pr: PullRequestRef,
         revision: Revision,
       ) {
-        const job = yield* jobs.jobFor(pr)
-
-        yield* jobs.begin(job, (replace) =>
-          Effect.flatMap(started, (progress) => replace(progress, work(job, pr, revision))),
-        )
+        yield* jobs.start(pr, started, (job) => work(job, pr, revision))
       })
 
       const startInBackground = Effect.fn("AgentReviews.startInBackground")(function* (
@@ -458,31 +444,6 @@ export class AgentReviews extends Context.Service<
       ) {
         yield* jobs.startInBackground(pr, started, (job) => work(job, pr, revision))
       })
-
-      const mark = (flag: "done" | "includedInStartedWorkUpdate", name: string) =>
-        Effect.fn(name)(function* (pr: PullRequestRef, writtenAt: DateTime.Utc) {
-          const job = yield* jobs.jobFor(pr)
-
-          yield* jobs.amend(job, (review) =>
-            Effect.gen(function* () {
-              if (
-                review === null ||
-                review[flag] ||
-                !DateTime.Equivalence(review.writtenAt, writtenAt)
-              )
-                return review
-
-              const column = flag === "done" ? "done" : "included_in_started_work_update"
-
-              yield* sql`UPDATE agent_reviews SET ${sql(column)} = 1 WHERE ${where(pr)}`.pipe(
-                logStorageFailure,
-                Effect.mapError(storageFailure),
-              )
-
-              return { ...review, [flag]: true }
-            }),
-          )
-        })
 
       yield* unkept.pipe(
         Effect.flatMap((found) => removeAll(found).pipe(Effect.forkIn(scope))),
@@ -495,11 +456,12 @@ export class AgentReviews extends Context.Service<
         start,
         startInBackground,
         cancel: jobs.stop,
-        markDone: mark("done", "AgentReviews.markDone"),
-        markIncludedInStartedWorkUpdate: mark(
-          "includedInStartedWorkUpdate",
-          "AgentReviews.markIncludedInStartedWorkUpdate",
-        ),
+        markDone: Effect.fn("AgentReviews.markDone")(function* (
+          pr: PullRequestRef,
+          writtenAt: DateTime.Utc,
+        ) {
+          yield* jobs.markDone(pr, writtenAt)
+        }),
         cancelBackground: jobs.stopBackground,
         watch: jobs.watch,
       })

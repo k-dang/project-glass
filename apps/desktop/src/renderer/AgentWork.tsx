@@ -1,3 +1,4 @@
+import { jobFailure } from "@glass/contracts"
 import { cn } from "cn"
 import {
   Clock,
@@ -82,7 +83,7 @@ const tourJob = (
     tour.subscriptionProblem?.detail ?? null,
     job?.status === "writing" ? job.startedAt : null,
     job?.status === "waiting",
-    tour.commandFailure?.problem.detail ?? (job?.status === "failed" ? job.reason.message : null),
+    tour.commandFailure?.problem.detail ?? (job === undefined ? null : jobFailure(job)),
   )
 
   return {

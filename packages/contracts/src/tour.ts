@@ -84,7 +84,10 @@ export const TourState = Schema.Struct({
       startedAt: Schema.Number,
       runner: Schema.NullOr(AgentRunnerIdentity),
     }),
+    Schema.Struct({ status: Schema.Literal("finished") }),
     Schema.Struct({ status: Schema.Literal("failed"), reason: TourFailure }),
+    Schema.Struct({ status: Schema.Literal("cancelled") }),
+    Schema.Struct({ status: Schema.Literal("interrupted") }),
   ]),
 })
 

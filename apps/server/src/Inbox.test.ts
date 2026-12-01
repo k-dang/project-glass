@@ -85,7 +85,8 @@ const revisionOf = (pr: FakePullRequest) => new Revision({ base: pr.base.sha, he
 const status = (wanted: AgentReviewState["job"]["status"]) => (state: AgentReviewState) =>
   state.job.status === wanted
 
-const reviewed = (state: AgentReviewState) => state.review !== null && state.job.status === "idle"
+const reviewed = (state: AgentReviewState) =>
+  state.review !== null && state.job.status === "finished"
 
 const reviewsFixture = Effect.fnUntraced(function* (held = false) {
   const github = yield* startFakeGitHub({ git: true })
@@ -602,7 +603,7 @@ it.live("lists the Global chat while its own Question waits, until the user answ
 )
 
 it.live(
-  "drops a queued PR once a Started work update includes the Agent review the Global chat started, leaving it not done",
+  "drops a queued PR once a Started work update includes the Agent review the Global chat started",
   () =>
     Effect.gen(function* () {
       const f = yield* reviewsFixture(true)
@@ -618,12 +619,7 @@ it.live(
       yield* f.reviewState(pr, status("reviewing"))
       yield* f.reviews.release({ submit: [answer] })
 
-      const { review } = yield* f.reviewState(
-        pr,
-        (state) => reviewed(state) && state.review?.includedInStartedWorkUpdate === true,
-      )
-
-      assert.isFalse(review?.done)
+      yield* f.reviewState(pr, status("done"))
       yield* inboxWhen(f.client, (items) => titles(items).length === 0)
     }),
 )
