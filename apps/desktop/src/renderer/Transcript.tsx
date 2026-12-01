@@ -214,7 +214,11 @@ function TurnMessage(props: { turn: Turn }) {
       message={turn.message}
       images={turn.images}
       feedback={turn.feedback}
-      label={sentFrom(turn.context)}
+      label={
+        Predicate.isTagged(turn.context, "StartedByLead")
+          ? `From ${turn.context.lead}`
+          : sentFrom(turn.context)
+      }
     />
   )
 }

@@ -238,12 +238,18 @@ export const BackgroundWorkEnded = Schema.TaggedStruct("BackgroundWorkEnded", {
 
 export const AgentReviewTurn = Schema.TaggedStruct("AgentReview", {})
 
+export const StartedByLead = Schema.TaggedStruct("StartedByLead", {
+  lead: Schema.String,
+  rules: Schema.String,
+})
+
 export const TurnContext = Schema.Union([
   PullRequestContext,
   ThreadContext,
   Update,
   BackgroundWorkEnded,
   AgentReviewTurn,
+  StartedByLead,
 ])
 
 export type TurnContext = typeof TurnContext.Type

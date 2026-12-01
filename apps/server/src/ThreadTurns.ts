@@ -28,7 +28,7 @@ import type { TurnSettings } from "./agentHost/protocol"
 import { boundHostCall } from "./hostControl"
 import { keyedLock } from "./keyedLock"
 import { type HostCallError, type HostClient, hostFailure } from "./Placement"
-import { type LeadPrompt, prompt } from "./prompt"
+import { type LeadMandate, prompt } from "./prompt"
 import { ToDos } from "./ToDos"
 import { encodeImages, type IdleTurn, StoredMessage, Transcripts } from "./Transcripts"
 import { annotateUnit } from "./wideEvents"
@@ -51,7 +51,7 @@ export interface ClaimedThread {
   readonly id: string
   readonly ensureStarted: (client: ThreadHost) => Effect.Effect<void, HostCallError>
   readonly settings: TurnSettings
-  readonly lead: (turnId: string) => Effect.Effect<LeadPrompt | null, ThreadError>
+  readonly mandate: Effect.Effect<LeadMandate | null, ThreadError>
   readonly prepareHost: Effect.Effect<ThreadHost, ThreadError>
   readonly connectedHost: Effect.Effect<Option.Option<ThreadHost>>
 }
@@ -147,7 +147,7 @@ export class ThreadTurns extends Context.Service<
       const delivered = Effect.fnUntraced(function* <Context extends TurnContext>(
         sent: SentMessage & { readonly context: Context | null },
         feedback: ReadonlyArray<FeedbackNote>,
-        lead: LeadPrompt | null,
+        mandate: LeadMandate | null,
       ) {
         if (Predicate.isTagged(sent.context, "AgentReview"))
           return { ...withContextOf(sent), mentionedImages: [], prompt: sent.message }
@@ -191,21 +191,21 @@ export class ThreadTurns extends Context.Service<
           prompt: prompt(
             sent.message,
             mentioned.map(({ toDo }) => toDo),
-            { context: sent.context, feedback, lead },
+            { context: sent.context, feedback, mandate },
           ),
         }
       })
 
-      const prepare = (thread: ClaimedThread, turnId: string, sent: StartedMessage) =>
+      const prepare = (thread: ClaimedThread, sent: StartedMessage) =>
         Effect.gen(function* () {
           const client = yield* thread.prepareHost
 
           const [, message] = yield* Effect.all(
             [
               thread.ensureStarted(client),
-              thread
-                .lead(turnId)
-                .pipe(Effect.flatMap((lead) => delivered(sent, sent.feedback, lead))),
+              thread.mandate.pipe(
+                Effect.flatMap((mandate) => delivered(sent, sent.feedback, mandate)),
+              ),
             ],
             { concurrency: "unbounded" },
           )
@@ -280,7 +280,7 @@ export class ThreadTurns extends Context.Service<
         })
 
       const deliver = (thread: ClaimedThread, turnId: string, sent: StartedMessage) =>
-        prepare(thread, turnId, sent).pipe(
+        prepare(thread, sent).pipe(
           Effect.flatMap((prepared) => dispatch(thread, turnId, prepared)),
           Effect.catch((error) => settleUndelivered(thread, turnId, error)),
           Effect.tap((delivery) =>

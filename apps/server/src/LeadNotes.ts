@@ -102,8 +102,6 @@ export class LeadNotes extends Context.Service<
           ORDER BY CASE name WHEN ${MANDATE_NOTE} THEN 0 WHEN ${RULES_NOTE} THEN 1 ELSE 2 END, name
         `.pipe(Effect.flatMap(decodeNotes), Effect.catch(storageFailure))
 
-      const list = (leadId: string) => notes(leadId)
-
       const insert = (leadId: string, note: Note) =>
         sql`
           INSERT INTO lead_note ${sql.insert({
@@ -166,10 +164,10 @@ export class LeadNotes extends Context.Service<
                 : Effect.succeed(found.leadId),
             ),
           ),
-        list,
+        list: (leadId) => notes(leadId),
         watch: (leadId) =>
           SubscriptionRef.changes(writes).pipe(
-            Stream.mapEffect(() => list(leadId)),
+            Stream.mapEffect(() => notes(leadId)),
             Stream.changesWith(sameNotes),
           ),
         read: (leadId, name) =>

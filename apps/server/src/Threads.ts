@@ -47,6 +47,7 @@ import {
   type TurnEnd,
   UnseenTurn,
   type SentMessage,
+  StartedByLead,
 } from "@glass/contracts"
 import {
   Array as Arr,
@@ -73,7 +74,6 @@ import { threadBranchNaming } from "./threadBranchNaming"
 import { threadWith, decodeStored, sandboxProviderOf, toRow } from "./threadRows"
 import { type ClaimedThread, ThreadTurns } from "./ThreadTurns"
 import { LeadNotes } from "./LeadNotes"
-import { LeadPrompt } from "./prompt"
 import { threadNotes, FeedbackNotes } from "./FeedbackNotes"
 import {
   asThreadError,
@@ -137,7 +137,7 @@ const couldNotSave = (cause: SqlError.SqlError) =>
 type Purpose = Data.TaggedEnum<{
   Work: {
     readonly packs: ReadonlyArray<string>
-    readonly first: MessageInput | null
+    readonly first: FirstMessage | null
     readonly mandate: string | null
   }
   Review: {
@@ -148,6 +148,8 @@ type Purpose = Data.TaggedEnum<{
 }>
 
 type ThreadSetup = Omit<NewThread, "permissionMode" | "message" | "images">
+
+type FirstMessage = MessageInput & { readonly context: typeof StartedByLead.Type | null }
 
 const Purpose = Data.taggedEnum<Purpose>()
 
@@ -558,30 +560,9 @@ export class Threads extends Context.Service<
           .read(leadId, name)
           .pipe(Effect.map(Option.match({ onNone: () => "", onSome: ({ text }) => text })))
 
-      const leadPromptOf = Effect.fnUntraced(function* (thread: Thread, turnId: string) {
-        if (thread.lead !== null)
-          return LeadPrompt.Mandate({
-            name: thread.name,
-            mandate: yield* noteText(thread.id, MANDATE_NOTE),
-          })
-
-        const starter = (yield* SubscriptionRef.get(rows)).find(
-          (row) => row.thread.id === thread.startedBy,
-        )
-
-        if (starter === undefined || starter.thread.lead === null) return null
-
-        if ((yield* transcripts.firstTurn(thread.id)) !== turnId) return null
-
-        return LeadPrompt.StartedBy({
-          lead: starter.thread.name,
-          rules: yield* noteText(starter.thread.id, RULES_NOTE),
-        })
-      })
-
       const threadOf = (row: PlacedThread): ClaimedThread => {
         const hosting = hostingOf(row)
-        const { id, harness, model, effort, permissionMode, lead } = row.thread
+        const { id, name, harness, model, effort, permissionMode, lead } = row.thread
 
         return {
           id,
@@ -603,7 +584,10 @@ export class Threads extends Context.Service<
               Effect.asVoid,
             ),
           settings: { model, effort, permissionMode },
-          lead: (turnId) => leadPromptOf(row.thread, turnId),
+          mandate:
+            lead === null
+              ? Effect.succeed(null)
+              : noteText(id, MANDATE_NOTE).pipe(Effect.map((mandate) => ({ name, mandate }))),
           prepareHost: prepareHostOf(id).pipe(
             Effect.catchTag("ThreadNotFound", () =>
               Effect.fail(new ThreadError({ message: "This Thread was removed." })),
@@ -677,7 +661,11 @@ export class Threads extends Context.Service<
                   startFirst:
                     first === null
                       ? Effect.void
-                      : Effect.asVoid(transcripts.startOrQueue(id, { ...first, context: null })),
+                      : transcripts.startIfIdle(
+                          id,
+                          { ...first, retriesDelivery: false },
+                          () => Effect.void,
+                        ),
                 }),
                 Review: ({ brief, reviewed, first }) => ({
                   packs: [],
@@ -796,7 +784,7 @@ export class Threads extends Context.Service<
           startedBy,
           about,
         }: {
-          readonly first: MessageInput | null
+          readonly first: FirstMessage | null
           readonly lead: Pick<NewLead, "name" | "mark" | "mandate"> | null
           readonly startedBy: string | null
           readonly about: string
@@ -853,7 +841,7 @@ export class Threads extends Context.Service<
         return yield* createWith(
           input,
           startingPermissionMode(input.place, input.harness, input.permissionMode),
-          { first: input, lead: null, startedBy: null, about: input.message },
+          { first: { ...input, context: null }, lead: null, startedBy: null, about: input.message },
         )
       })
 
@@ -888,8 +876,16 @@ export class Threads extends Context.Service<
           },
         )
 
+        const context =
+          parent.lead === null
+            ? null
+            : StartedByLead.make({
+                lead: parent.name,
+                rules: yield* noteText(parent.id, RULES_NOTE),
+              })
+
         return yield* createWith(input, permissionMode, {
-          first: input,
+          first: { ...input, context },
           lead: null,
           startedBy: parent.id,
           about: input.message,

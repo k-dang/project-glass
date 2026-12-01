@@ -16,7 +16,7 @@ import {
   type Update,
   type UpdatedSubscription,
 } from "@glass/contracts"
-import { Data, DateTime, Match } from "effect"
+import { DateTime, Match } from "effect"
 import { localTime } from "./localTime"
 
 const blockTags = [
@@ -170,6 +170,7 @@ const contextBlock = (context: TurnContext) =>
     Update: updateBlock,
     BackgroundWorkEnded: () => null,
     AgentReview: () => null,
+    StartedByLead: startedByBlock,
     PullRequest: viewingBlock,
     Thread: viewingBlock,
   })
@@ -241,14 +242,12 @@ const feedbackIntro = (feedback: ReadonlyArray<FeedbackNote>) => {
 const block = (tag: BlockTag, lines: ReadonlyArray<string>) =>
   [opening(tag), ...lines, closing(tag)].join("\n")
 
-export type LeadPrompt = Data.TaggedEnum<{
-  Mandate: { readonly name: string; readonly mandate: string }
-  StartedBy: { readonly lead: string; readonly rules: string }
-}>
+export interface LeadMandate {
+  readonly name: string
+  readonly mandate: string
+}
 
-export const LeadPrompt = Data.taggedEnum<LeadPrompt>()
-
-const mandateBlock = ({ name, mandate }: { readonly name: string; readonly mandate: string }) =>
+const mandateBlock = ({ name, mandate }: LeadMandate) =>
   block("glass_mandate", [
     `You are the Lead "${withoutBlockTags(name)}". The user's Mandate says what you cover, and may have changed since your last Turn:`,
     withoutBlockTags(mandate),
@@ -262,20 +261,17 @@ const startedByBlock = ({ lead, rules }: { readonly lead: string; readonly rules
       : `The Lead's Rules, which you follow:\n${withoutBlockTags(rules.trim())}`,
   ])
 
-const leadBlock = (lead: LeadPrompt) =>
-  LeadPrompt.$match(lead, { Mandate: mandateBlock, StartedBy: startedByBlock })
-
 export const prompt = (
   message: string,
   toDos: ReadonlyArray<ToDo>,
   {
     context = null,
     feedback = [],
-    lead = null,
+    mandate = null,
   }: {
     readonly context?: TurnContext | null
     readonly feedback?: ReadonlyArray<FeedbackNote>
-    readonly lead?: LeadPrompt | null
+    readonly mandate?: LeadMandate | null
   } = {},
 ) => {
   const marked = replaceMentions(message, (mentioned) =>
@@ -299,7 +295,7 @@ export const prompt = (
           }`,
           ...toDos.map(entry),
         ]),
-    lead === null ? null : leadBlock(lead),
+    mandate === null ? null : mandateBlock(mandate),
   ]
 
   return [marked === "" ? null : marked, ...blocks].filter((part) => part !== null).join("\n\n")

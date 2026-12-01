@@ -33,12 +33,9 @@ function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
   const [draft, setDraft] = useState<string | null>(null)
   const problem = settledProblem(saved)
   const mandate = note.name === MANDATE_NOTE
-  const kept = mandate ? draft?.trim() : draft
 
-  const save = async () => {
-    if (kept === undefined || kept === null || (mandate && kept === "")) return
-
-    if (Exit.isSuccess(await write({ name: note.name, text: kept }))) setDraft(null)
+  const save = async (text: string) => {
+    if (Exit.isSuccess(await write({ name: note.name, text }))) setDraft(null)
   }
 
   return (
@@ -69,8 +66,8 @@ function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
           <>
             <Button
               size="sm"
-              disabled={saved.waiting || (mandate && kept === "")}
-              onClick={() => void save()}
+              disabled={saved.waiting || (mandate && draft.trim() === "")}
+              onClick={() => void save(mandate ? draft.trim() : draft)}
             >
               Save
             </Button>

@@ -14,6 +14,7 @@ import {
   type ConnectionError,
   FollowedRepository,
   type InvalidLocalCheckout,
+  type NoteRefused,
   LocalCheckout,
   MessageDelivery,
   MessageText,
@@ -394,6 +395,7 @@ type ServiceFailure =
   | ThreadNotFound
   | ConnectionError
   | InvalidLocalCheckout
+  | NoteRefused
   | PullRequestAccessDenied
   | PullRequestNotFound
   | QueueError
@@ -426,6 +428,7 @@ export const explained = (error: ServiceFailure) =>
         QueueError: ({ message }) => message,
         SettingsError: ({ message }) => message,
         ToDoError: ({ message }) => message,
+        NoteRefused: ({ message }) => message,
       }),
     ),
   })
