@@ -378,7 +378,7 @@ export class Inbox extends Context.Service<
                 pullRequests,
                 asked,
                 checkingIn,
-                outsideAgentRequests,
+                connecting,
                 global,
               ]) =>
                 inboxOf({
@@ -389,7 +389,7 @@ export class Inbox extends Context.Service<
                   pullRequests,
                   questions: asked,
                   checkIns: checkingIn,
-                  outsideAgentRequests,
+                  outsideAgentRequests: connecting,
                   global,
                 }),
             ),
