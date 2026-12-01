@@ -7,6 +7,7 @@ import {
 } from "@effect/atom-react"
 import {
   type FailedRemoval,
+  type RemovalWarnings,
   type Thread,
   isGone,
   isOutOfReach,
@@ -16,7 +17,7 @@ import {
   type SandboxStatus,
 } from "@glass/contracts"
 import { Link, Outlet, useNavigate, useParams } from "@tanstack/react-router"
-import { DateTime, Exit, Option, Predicate } from "effect"
+import { Data, DateTime, Exit, Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
   ChevronRight,
@@ -57,7 +58,7 @@ import {
   threadsPanelOpenAtom,
   groupThreads,
   placeNames,
-  removalWarningsAtom,
+  checkRemoval,
   removeThread,
   removeSettledThreads,
   settledThreadsAtom,
@@ -74,7 +75,7 @@ import { ConfirmationDialog } from "./ConfirmationDialog"
 import { ThreadName } from "./ThreadName"
 import { fadeIn } from "./fadeIn"
 import { useShift } from "./useShift"
-import { settledProblem, streamProblem } from "./problems"
+import { type Problem, problemOf, streamProblem } from "./problems"
 import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
 import { ShellPanelSlot, useShellSlotHost } from "./shellSlots"
@@ -427,18 +428,17 @@ function SettledSection(props: {
   const registry = useContext(RegistryContext)
   const navigate = useNavigate()
   const openId = useParams({ strict: false }).threadId
-  const [confirming, setConfirming] = useState(false)
-  const [removing, setRemoving] = useState(false)
+  const [removal, setRemoval] = useState<"idle" | "confirming" | "removing">("idle")
+  const removing = removal === "removing"
 
   const removeAll = async () => {
-    setConfirming(false)
-    setRemoving(true)
+    setRemoval("removing")
 
     await removeSettledThreads(registry, props.threads, ({ id }) => {
       if (id === openId) void navigate({ to: "/threads" })
     })
 
-    setRemoving(false)
+    setRemoval("idle")
   }
 
   return (
@@ -465,7 +465,7 @@ function SettledSection(props: {
           size="icon-xs"
           aria-label={removing ? "Removing Settled Threads" : "Remove Settled Threads"}
           disabled={removing}
-          onClick={() => setConfirming(true)}
+          onClick={() => setRemoval("confirming")}
           className={cn(
             "group-hover/settled:opacity-100 focus-visible:opacity-100",
             removing ? "disabled:opacity-100" : "opacity-0",
@@ -482,7 +482,7 @@ function SettledSection(props: {
         <ThreadRows threads={props.threads} leads={props.leads} now={props.now} settled />
       </CollapsibleContent>
       <ConfirmationDialog
-        open={confirming}
+        open={removal === "confirming"}
         title={
           props.threads.length === 1
             ? "Remove 1 Settled Thread?"
@@ -491,13 +491,15 @@ function SettledSection(props: {
         description="Glass removes each one without uncommitted changes, deleting its worktree or Sandbox and its transcript. Branches and their commits stay. Any with uncommitted changes stay listed for you to check."
         confirmLabel="Remove Threads"
         onConfirm={() => void removeAll()}
-        onCancel={() => setConfirming(false)}
+        onCancel={() => setRemoval("idle")}
       />
     </Collapsible>
   )
 }
 
-const removalWarning = (thread: Thread, warning: "some" | "unchecked") => {
+type RemovalWarning = Exclude<RemovalWarnings["uncommittedChanges"], "none">
+
+const removalWarning = (thread: Thread, warning: RemovalWarning) => {
   const inSandbox = Predicate.isTagged(thread.place, "sandbox")
 
   if (warning === "unchecked")
@@ -531,17 +533,25 @@ function BringBackButton(props: { thread: Thread }) {
   )
 }
 
+type Removal = Data.TaggedEnum<{
+  Idle: {}
+  Checking: {}
+  Confirming: { readonly warning: RemovalWarning }
+  CheckFailed: { readonly problem: Problem }
+}>
+
+const Removal = Data.taggedEnum<Removal>()
+
+const notRemoving = Removal.Idle()
+
 function useRemoval(thread: Thread) {
   const navigate = useNavigate()
   const open = useParams({ strict: false }).threadId === thread.id
   const registry = useContext(RegistryContext)
-  const warnings = useAtomValue(removalWarningsAtom(thread.id))
-  const checkWarnings = useAtomSet(removalWarningsAtom(thread.id), { mode: "promiseExit" })
-
-  const [confirming, setConfirming] = useState<"some" | "unchecked" | null>(null)
+  const [removal, setRemoval] = useState<Removal>(notRemoving)
 
   const removeNow = () => {
-    setConfirming(null)
+    setRemoval(notRemoving)
 
     if (open) void navigate({ to: "/threads" })
 
@@ -549,17 +559,16 @@ function useRemoval(thread: Thread) {
   }
 
   const start = async () => {
-    const exit = await checkWarnings()
+    setRemoval(Removal.Checking())
 
-    if (Exit.isFailure(exit)) return
+    const exit = await checkRemoval(registry, thread.id)
 
-    const { uncommittedChanges } = exit.value
-
-    if (uncommittedChanges === "none") removeNow()
-    else setConfirming(uncommittedChanges)
+    if (Exit.isFailure(exit)) setRemoval(Removal.CheckFailed({ problem: problemOf(exit.cause) }))
+    else if (exit.value.uncommittedChanges === "none") removeNow()
+    else setRemoval(Removal.Confirming({ warning: exit.value.uncommittedChanges }))
   }
 
-  const problem = settledProblem(warnings)
+  const confirming = Removal.$is("Confirming")(removal) ? removal : null
 
   return {
     button: (
@@ -567,26 +576,26 @@ function useRemoval(thread: Thread) {
         variant="ghost"
         size="icon-xs"
         aria-label={`Remove ${thread.name}`}
-        disabled={warnings.waiting}
+        disabled={Removal.$is("Checking")(removal)}
         onClick={() => void start()}
         className={rowAction}
       >
         <Trash2 aria-hidden />
       </Button>
     ),
-    problem: problem !== null && (
+    problem: Removal.$is("CheckFailed")(removal) && (
       <p role="alert" className="px-2 pt-0.5 text-xs text-destructive">
-        {problem.detail}
+        {removal.problem.detail}
       </p>
     ),
     dialog: (
       <ConfirmationDialog
         open={confirming !== null}
         title={`Remove ${thread.name}?`}
-        description={confirming === null ? "" : removalWarning(thread, confirming)}
+        description={confirming === null ? "" : removalWarning(thread, confirming.warning)}
         confirmLabel="Remove Thread"
         onConfirm={removeNow}
-        onCancel={() => setConfirming(null)}
+        onCancel={() => setRemoval(notRemoving)}
       />
     ),
   }

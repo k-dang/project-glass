@@ -554,9 +554,10 @@ export const saveUnsent = (
     Backend.use((backend) => backend.SaveUnsentMessage({ threadId, ...composed })),
   )
 
-export const removalWarningsAtom = Atom.family((threadId: string) =>
-  backendRuntime.fn(() => Backend.use((backend) => backend.GetRemovalWarnings({ threadId }))),
-)
+export const checkRemoval = (registry: AtomRegistry.AtomRegistry, threadId: string) =>
+  backendRuntimeOf(registry).runPromiseExit(
+    Backend.use((backend) => backend.GetRemovalWarnings({ threadId })),
+  )
 
 export const removeThread = async (registry: AtomRegistry.AtomRegistry, thread: Thread) => {
   const exit = await backendRuntimeOf(registry).runPromiseExit(
@@ -583,9 +584,7 @@ export const removeSettledThreads = async (
 ) => {
   const checked = await Promise.all(
     settled.map(async (thread) => {
-      const warnings = await backendRuntimeOf(registry).runPromiseExit(
-        Backend.use((backend) => backend.GetRemovalWarnings({ threadId: thread.id })),
-      )
+      const warnings = await checkRemoval(registry, thread.id)
 
       return {
         thread,

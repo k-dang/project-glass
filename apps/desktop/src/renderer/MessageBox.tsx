@@ -165,12 +165,15 @@ export function MessageBox(props: MessageBoxProps) {
   return editor !== null && <ComposerBox {...props} editor={editor} />
 }
 
+type SentBox = "cleared" | "held" | "untouched"
+
 function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const { composed, setComposed, editor } = props
-  const sending = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const [viewer] = useState(createImageViewer)
-  const [awaiting, setAwaiting] = useState(false)
+  const [sending, setSending] = useState<SentBox | null>(null)
+  const awaiting = sending === "held" || sending === "untouched"
+  const blocked = props.blocked || sending !== null
 
   const mentions = useMentionPicker(editor, !props.textOnly, props.files ?? noFiles)
   const commands = useCommandPicker(editor, props.commands ?? noCommands)
@@ -191,44 +194,40 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
 
   const written = (): SentMessage => ({ ...composed, message: toMessage(editor.state.doc.content) })
 
-  const suggest = async (prompt: string) => {
-    if (props.blocked || sending.current) return
+  const deliver = async (
+    box: SentBox,
+    sent: SentMessage,
+    to: (message: MessageInput) => Promise<boolean>,
+  ) => {
+    if (blocked) return
 
-    sending.current = true
-    setAwaiting(true)
+    setSending(box)
+
+    if (box === "cleared") setComposed(() => nothingUnsent)
+
+    let accepted = false
 
     try {
-      await props.send({ message: prompt, images: [] })
+      accepted = await to({ message: sent.message.trim(), images: sent.images })
     } finally {
-      sending.current = false
-      setAwaiting(false)
+      setSending(null)
+
+      if (accepted && box === "held") setComposed(() => nothingUnsent)
+
+      if (!accepted && box === "cleared")
+        setComposed((current) => (isNothingUnsent(current) ? sent : current))
     }
   }
 
-  const submit = async (deliver: (message: MessageInput) => Promise<boolean>) => {
+  const suggest = (prompt: string) =>
+    deliver("untouched", { message: prompt, images: [] }, props.send)
+
+  const submit = (to: (message: MessageInput) => Promise<boolean>) => {
     const sent = written()
-    const message = sent.message.trim()
 
-    if (props.blocked || sending.current || (message === "" && !props.allowEmpty)) return
+    if (sent.message.trim() === "" && !props.allowEmpty) return Promise.resolve()
 
-    if (!props.holdUntilAccepted) {
-      setComposed(() => nothingUnsent)
-
-      if (!(await deliver({ message, images: sent.images })))
-        setComposed((current) => (isNothingUnsent(current) ? sent : current))
-
-      return
-    }
-
-    sending.current = true
-    setAwaiting(true)
-
-    try {
-      if (await deliver({ message, images: sent.images })) setComposed(() => nothingUnsent)
-    } finally {
-      sending.current = false
-      setAwaiting(false)
-    }
+    return deliver(props.holdUntilAccepted ? "held" : "cleared", sent, to)
   }
 
   const addImages = (files: Iterable<File>) =>
@@ -349,7 +348,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
               {props.suggestions.map((suggestion) => (
                 <Suggestion
                   key={suggestion.label}
-                  disabled={props.blocked || awaiting}
+                  disabled={blocked}
                   onClick={() => void suggest(suggestion.prompt)}
                 >
                   {suggestion.label}
@@ -439,11 +438,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
                     size="icon-sm"
                     variant="default"
                     className="rounded-full"
-                    disabled={
-                      props.blocked ||
-                      awaiting ||
-                      (composed.message.trim() === "" && !props.allowEmpty)
-                    }
+                    disabled={blocked || (composed.message.trim() === "" && !props.allowEmpty)}
                     aria-label="Send"
                     aria-busy={awaiting}
                   >

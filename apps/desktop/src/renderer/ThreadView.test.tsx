@@ -35,6 +35,7 @@ import {
   RemovalWarnings,
   FailedRemoval,
   type ResumableDestination,
+  ThreadError,
   SandboxPlace,
   type SandboxReach,
   SandboxStatus,
@@ -427,6 +428,38 @@ it("sends a message with Enter and clears the composer", async () => {
 
   expect(sent).toEqual(["Add a test\nfor it"])
   expect(composer).toHaveProperty("textContent", "")
+})
+
+it("keeps what you typed while a refused message was sending, and puts the message back once the composer is empty", async () => {
+  const answers: Array<Deferred.Deferred<void, ThreadError>> = []
+
+  const user = mount({
+    WatchTranscript: () =>
+      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
+    SendMessage: () =>
+      Effect.suspend(() => {
+        const answer = Deferred.makeUnsafe<void, ThreadError>()
+        answers.push(answer)
+
+        return Deferred.await(answer)
+      }),
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(composer, "First{Enter}")
+  await waitFor(() => expect(answers).toHaveLength(1))
+  await user.type(composer, "Second")
+
+  Deferred.doneUnsafe(answers[0]!, Exit.fail(new ThreadError({ message: "Glass is busy." })))
+  await screen.findByText("Glass is busy.")
+  expect(composer).toHaveProperty("textContent", "Second")
+
+  await user.type(composer, "{Enter}")
+  await waitFor(() => expect(answers).toHaveLength(2))
+  expect(composer).toHaveProperty("textContent", "")
+  Deferred.doneUnsafe(answers[1]!, Exit.fail(new ThreadError({ message: "Still busy." })))
+
+  await waitFor(() => expect(composer).toHaveProperty("textContent", "Second"))
 })
 
 it("picks a pane with Mod+D and a letter, even from the composer, and closes it with Mod+D", async () => {
