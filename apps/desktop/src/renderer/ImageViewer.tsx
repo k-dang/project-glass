@@ -47,7 +47,7 @@ export function ImageViewer(props: { controller: ImageViewerController }) {
   const canvasRef = useRef<ImageCanvasHandle>(null)
 
   return (
-    <Dialog controller={props.controller}>
+    <Dialog controller={props.controller} container={document.body}>
       <DialogBackdrop className="fixed inset-0 isolate z-50 bg-black/10 backdrop-motion supports-backdrop-filter:backdrop-blur-xs" />
       <DialogContent<ImagePreview>
         className="fixed inset-0 z-50 m-auto grid h-[90vh] w-[94vw] grid-rows-[auto_minmax(0,1fr)] gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 popup-motion outline-none"
