@@ -523,8 +523,8 @@ function WaitingNotice(props: { waiting: RequestPart }) {
   const { waiting } = props
 
   const show = () =>
-    document
-      .getElementById(requestElementId(waiting.requestId))
+    Array.from(document.querySelectorAll(`[id="${requestElementId(waiting.requestId)}"]`))
+      .find((card) => card.checkVisibility())
       ?.scrollIntoView({ behavior: "smooth", block: "center" })
 
   return (

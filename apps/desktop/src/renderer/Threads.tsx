@@ -281,14 +281,15 @@ function ThreadNav(props: {
     }
   }, [])
 
-  const going = shown.filter(({ id }) => !settledIds.has(id))
-  const settled = shown.filter(({ id }) => settledIds.has(id))
-  const leads = going.filter(isLead)
+  const leads = shown.filter(isLead)
   const leadIds = new Set(leads.map(({ id }) => id))
 
-  const ofLead = ({ startedBy }: Thread) => startedBy !== null && leadIds.has(startedBy)
+  const apart = shown.filter(
+    ({ lead, startedBy }) => lead === null && (startedBy === null || !leadIds.has(startedBy)),
+  )
 
-  const ordinary = going.filter((thread) => thread.lead === null && !ofLead(thread))
+  const ordinary = apart.filter(({ id }) => !settledIds.has(id))
+  const settled = apart.filter(({ id }) => settledIds.has(id))
 
   return (
     <ListMounted value={mounted}>
@@ -304,7 +305,7 @@ function ThreadNav(props: {
                 <LeadRow
                   key={lead.id}
                   lead={lead}
-                  started={going.filter(({ startedBy }) => startedBy === lead.id)}
+                  started={shown.filter(({ startedBy }) => startedBy === lead.id)}
                   now={now}
                 />
               ))}

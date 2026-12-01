@@ -68,9 +68,10 @@ export function NewLeadButton() {
 export function NewLeadDialog() {
   const [open, setOpen] = useAtom(newLeadOpenAtom)
   const [repository, setRepository] = useState<string>()
+  const [starting, setStarting] = useState(false)
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => !starting && setOpen(next)}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New Lead</DialogTitle>
@@ -80,21 +81,32 @@ export function NewLeadDialog() {
           </DialogDescription>
         </DialogHeader>
         <ThreadSetup repository={repository} onRepositoryChange={setRepository}>
-          {(setup) => <Fields setup={setup} onClose={() => setOpen(false)} />}
+          {(setup) => (
+            <Fields
+              setup={setup}
+              starting={starting}
+              setStarting={setStarting}
+              onClose={() => setOpen(false)}
+            />
+          )}
         </ThreadSetup>
       </DialogContent>
     </Dialog>
   )
 }
 
-function Fields(props: { setup: Setup; onClose: () => void }) {
-  const { setup } = props
+function Fields(props: {
+  setup: Setup
+  starting: boolean
+  setStarting: (starting: boolean) => void
+  onClose: () => void
+}) {
+  const { setup, starting, setStarting } = props
   const navigate = useNavigate()
   const registry = useContext(RegistryContext)
   const [name, setName] = useState("")
   const [mandate, setMandate] = useState("")
   const [chosenMark, setChosenMark] = useState<LeadMark | null>(null)
-  const [starting, setStarting] = useState(false)
   const [failed, setFailed] = useState<Problem | null>(null)
 
   const used = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => []).flatMap(
@@ -117,8 +129,9 @@ function Fields(props: { setup: Setup; onClose: () => void }) {
       mandate: mandate.trim(),
     })
 
+    setStarting(false)
+
     if (Exit.isFailure(exit)) {
-      setStarting(false)
       setFailed(problemOf(exit.cause))
 
       return
@@ -189,7 +202,7 @@ function Fields(props: { setup: Setup; onClose: () => void }) {
       </fieldset>
       {problem !== null && <ProblemAlert problem={problem} />}
       <DialogFooter>
-        <Button variant="outline" onClick={props.onClose}>
+        <Button variant="outline" disabled={starting} onClick={props.onClose}>
           Cancel
         </Button>
         <Button

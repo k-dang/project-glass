@@ -121,6 +121,19 @@ it("lists Leads apart, each with its mark, name and Threads waiting on you, its 
   expect(within(leads).getByRole("list", { name: "Threads of Desktop" })).toBeTruthy()
 })
 
+it("keeps a Settled Thread under the Lead that started it, apart from the Settled group", async () => {
+  mount(
+    { ...leadHandlers, WatchSettledThreads: () => Stream.make([working.id, ordinary.id]) },
+    "/threads",
+  )
+
+  const leads = await screen.findByRole("region", { name: "Leads" })
+  await within(leads).findByRole("link", { name: working.name })
+
+  const settled = await screen.findByRole("region", { name: /Settled/ })
+  expect(within(settled).queryByRole("link", { name: working.name })).toBeNull()
+})
+
 it("starts a Lead from its own dialog once it has a name and a Mandate, sending no message", async () => {
   const created: Array<NewLead> = []
   const threads = Effect.runSync(SubscriptionRef.make<ReadonlyArray<Thread>>([lead]))
