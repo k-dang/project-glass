@@ -28,7 +28,6 @@ import {
   type HostEvent,
   type UnacknowledgedTurn,
   type SkillSource,
-  type SteersNotTakenIn,
   type TurnSettings,
 } from "./protocol"
 
@@ -69,7 +68,7 @@ export class HostThreads extends Context.Service<
       threadId: string,
       message: DeliveredMessage,
     ) => Effect.Effect<void, HostThreadError>
-    readonly stopTurn: (threadId: string, turnId: string) => Effect.Effect<SteersNotTakenIn | null>
+    readonly stopTurn: (threadId: string, turnId: string) => Effect.Effect<boolean>
     readonly stopBackgroundTask: (
       threadId: string,
       taskId: string,
@@ -254,7 +253,7 @@ ${leadNotesInstructions}`
             find(threadId).pipe(Effect.flatMap(({ session }) => session.steer(message))),
           stopTurn: (threadId, turnId) =>
             Effect.suspend(
-              () => running.get(threadId)?.session.stopTurn(turnId) ?? Effect.succeed(null),
+              () => running.get(threadId)?.session.stopTurn(turnId) ?? Effect.succeed(false),
             ),
           stopBackgroundTask: (threadId, taskId) =>
             Effect.suspend(

@@ -283,11 +283,13 @@ it.live("stops a pi Turn, handing back a Steer pi hadn't taken in", () =>
     const turnId = yield* session.send(run("bash", "echo hi", "DONE"))
     yield* f.request
     yield* session.steer("Now, please")
-    const handedBack = yield* session.session.stopTurn(turnId)
+    assert.isTrue(yield* session.session.stopTurn(turnId))
 
     const [turn] = yield* f.until(settled(1))
     assert.deepStrictEqual(turn?.ended?.ending, TurnStopped.make({}))
-    assert.deepStrictEqual(handedBack, [{ message: "Now, please", images: [], context: null }])
+    assert.deepStrictEqual(yield* f.handedBack, [
+      { message: "Now, please", images: [], context: null },
+    ])
   }).pipe(Effect.scoped),
 )
 
@@ -339,9 +341,10 @@ it.live("hands back what pi held when the Turn stops: Steers as written, then pi
     yield* f.request
     yield* session.steer("?quick tabs or spaces?", [pixel])
     yield* session.steer("remind me")
-    const handedBack = yield* session.session.stopTurn(turnId)
+    assert.isTrue(yield* session.session.stopTurn(turnId))
+    yield* f.until(settled(1))
 
-    assert.deepStrictEqual(handedBack, [
+    assert.deepStrictEqual(yield* f.handedBack, [
       { message: "?quick tabs or spaces?", images: [pixel], context: null },
       { message: "Check the tests", images: [], context: null },
     ])

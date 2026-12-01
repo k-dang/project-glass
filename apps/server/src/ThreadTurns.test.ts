@@ -37,14 +37,14 @@ import { migrationLoader } from "./Migrations"
 import { ToDos } from "./ToDos"
 import { Transcripts } from "./Transcripts"
 import { wideEvents } from "./wideEvents"
-import { HostThreadError, notRunning, type SteersNotTakenIn } from "./agentHost/protocol"
+import { HostThreadError, notRunning } from "./agentHost/protocol"
 
 type StopRequest = Parameters<ThreadHost["StopTurn"]>[0]
 
 interface Script {
   readonly startTurn?: (turnId: string) => Effect.Effect<void, HostThreadError>
-  readonly stopTurn?: (request: StopRequest) => Effect.Effect<SteersNotTakenIn | null, ThreadError>
-  readonly steer?: () => Effect.Effect<void, HostThreadError>
+  readonly stopTurn?: (request: StopRequest) => Effect.Effect<boolean, ThreadError>
+  readonly steer?: () => Effect.Effect<void, HostThreadError | RpcClientError.RpcClientError>
   readonly running?: boolean
   readonly started?: Deferred.Deferred<void>
 }
@@ -63,7 +63,7 @@ const hostThatStarts = (
   StartTurn: ({ turnId }) => record(turnId),
   AnswerRequest: unused("AnswerRequest"),
   Steer: unused("Steer"),
-  StopTurn: () => Effect.succeed(null),
+  StopTurn: () => Effect.succeed(false),
   StopBackgroundTask: unused("StopBackgroundTask"),
 })
 
@@ -89,7 +89,7 @@ const scriptedHost = (
     ),
   AnswerRequest: unused("AnswerRequest"),
   Steer: () => (script.steer ?? unused("Steer"))(),
-  StopTurn: (request) => (script.stopTurn?.(request) ?? Effect.succeed(null)).pipe(Effect.orDie),
+  StopTurn: (request) => (script.stopTurn?.(request) ?? Effect.succeed(false)).pipe(Effect.orDie),
   StopBackgroundTask: unused("StopBackgroundTask"),
 })
 
@@ -245,7 +245,7 @@ const stopRunningTurn = (
   transcripts: Transcripts["Service"],
 ) =>
   Effect.gen(function* () {
-    if (running.id === null || request.turnId !== running.id) return null
+    if (running.id === null || request.turnId !== running.id) return false
 
     const turnId = running.id
     running.id = null
@@ -257,7 +257,7 @@ const stopRunningTurn = (
       }),
     ])
 
-    return null
+    return false
   })
 
 const hold = (entered: Deferred.Deferred<void>, release: Deferred.Deferred<void>) => () =>
@@ -565,7 +565,7 @@ it.live("accepts and dispatches another Thread's message while StopTurn is still
       "agent-a": {
         running: true,
         started: heldStarted,
-        stopTurn: () => hold(entered, release)().pipe(Effect.as(null)),
+        stopTurn: () => hold(entered, release)().pipe(Effect.as(false)),
       },
       "agent-b": { started: otherStarted },
     })
@@ -893,7 +893,7 @@ it.effect("stops a Turn when StopTurn never answers, then accepts the next messa
               assert.deepStrictEqual(turns[0]?.ended?.ending, TurnStopped.make({}))
               yield* Deferred.succeed(nextAccepted, undefined)
             }),
-          stopTurn: () => hold(entered, release)().pipe(Effect.as(null)),
+          stopTurn: () => hold(entered, release)().pipe(Effect.as(false)),
         },
       })
 
@@ -933,7 +933,7 @@ it.effect("leaves a Turn that retries delivery pending when StartTurn never answ
         "agent-1": {
           running: true,
           startTurn: hold(entered, release),
-          stopTurn: () => Effect.succeed([]),
+          stopTurn: () => Effect.succeed(true),
         },
       })
 
@@ -989,7 +989,7 @@ it.effect(
         "agent-1": {
           running: true,
           startTurn: () => Deferred.succeed(begun, undefined).pipe(Effect.asVoid),
-          stopTurn: () => Effect.succeed(null),
+          stopTurn: () => Effect.succeed(false),
         },
       })
 
@@ -1015,7 +1015,7 @@ it.effect(
         "agent-1": {
           running: true,
           startTurn: () => Deferred.succeed(begun, undefined).pipe(Effect.asVoid),
-          stopTurn: () => Effect.succeed([]),
+          stopTurn: () => Effect.succeed(true),
         },
       })
 
@@ -1055,7 +1055,7 @@ const stopRetriedTurn = Effect.gen(function* () {
     "agent-1": {
       running: true,
       startTurn: () => Deferred.succeed(begun, undefined).pipe(Effect.asVoid),
-      stopTurn: () => Effect.succeed([]),
+      stopTurn: () => Effect.succeed(true),
     },
   })
 
@@ -1116,7 +1116,7 @@ it.effect(
           "agent-1": {
             running: true,
             startTurn: hold(entered, release),
-            stopTurn: () => Effect.succeed([]),
+            stopTurn: () => Effect.succeed(true),
           },
         })
 
@@ -1181,7 +1181,7 @@ it.effect("fails a timed-out Turn before a waiting Stop can end it as Stopped", 
         "agent-a": {
           running: true,
           startTurn: () => hold(entered, release)().pipe(Effect.onInterrupt(() => askStop)),
-          stopTurn: () => Effect.succeed(null),
+          stopTurn: () => Effect.succeed(false),
         },
       })
 
@@ -1222,7 +1222,7 @@ it.effect("queues a message sent during a stalled StartTurn, and Stop stops that
         "agent-a": {
           running: true,
           startTurn: hold(entered, release),
-          stopTurn: () => Effect.succeed(null),
+          stopTurn: () => Effect.succeed(false),
         },
       })
 
@@ -1286,7 +1286,7 @@ it.effect("tells the host to stop when StartTurn times out so the next message c
           stopTurn: () =>
             Effect.sync(() => {
               stopped = true
-            }).pipe(Effect.as(null)),
+            }).pipe(Effect.as(false)),
         },
       })
 
@@ -1508,7 +1508,7 @@ it.effect("keeps a late reply on a Stopped Turn and one on the next Turn", () =>
     const desk = yield* scripted({
       "agent-a": {
         running: true,
-        stopTurn: () => Effect.succeed(null),
+        stopTurn: () => Effect.succeed(false),
       },
     })
 
@@ -1561,7 +1561,7 @@ it.effect("keeps a part that arrives after StopTurn times out", () =>
         "agent-a": {
           running: true,
           startTurn: () => Deferred.succeed(begun, undefined).pipe(Effect.asVoid),
-          stopTurn: () => hold(stalled, release)().pipe(Effect.as(null)),
+          stopTurn: () => hold(stalled, release)().pipe(Effect.as(false)),
         },
       })
 
@@ -1622,6 +1622,100 @@ it.effect("queues a Steer the host refuses, as it does once the Turn is stopping
     const { queued } = yield* desk.transcripts.read("agent-a")
     assert.deepStrictEqual(
       queued.map(({ message }) => message),
+      ["nudge"],
+    )
+  }).pipe(Effect.provide(layer)),
+)
+
+it.effect("fails a Steer whose reply the connection lost instead of sending it again", () =>
+  Effect.gen(function* () {
+    const desk = yield* scripted({
+      "agent-a": {
+        running: true,
+        steer: () =>
+          Effect.fail(
+            new RpcClientError.RpcClientError({
+              reason: new Socket.SocketCloseError({ code: 1006, closeReason: "Dropped" }),
+            }),
+          ),
+      },
+    })
+
+    const thread = desk.threads.get("agent-a")
+    assert.isDefined(thread)
+
+    yield* desk.turns.send("agent-a", sent("Build it"))
+    const error = yield* desk.turns.steer(thread, sent("nudge")).pipe(Effect.flip)
+
+    const { queued } = yield* desk.transcripts.read("agent-a")
+    assert.deepStrictEqual(queued, [])
+    assert.equal(
+      error.message,
+      "Glass lost touch with the agent while steering, so it may already have your message. If it isn't in the Turn or Queued once the Turn ends, send it again.",
+    )
+  }).pipe(Effect.provide(layer)),
+)
+
+it.effect("queues a Steer that never left Glass", () =>
+  Effect.gen(function* () {
+    const desk = yield* scripted({
+      "agent-a": {
+        running: true,
+        steer: () =>
+          Effect.fail(
+            new RpcClientError.RpcClientError({
+              reason: new Socket.SocketOpenError({ kind: "Unknown", cause: "Refused" }),
+            }),
+          ),
+      },
+    })
+
+    const thread = desk.threads.get("agent-a")
+    assert.isDefined(thread)
+
+    yield* desk.turns.send("agent-a", sent("Build it"))
+    yield* desk.turns.steer(thread, sent("nudge"))
+
+    const { queued } = yield* desk.transcripts.read("agent-a")
+    assert.deepStrictEqual(
+      queued.map(({ message }) => message),
+      ["nudge"],
+    )
+  }).pipe(Effect.provide(layer)),
+)
+
+it.effect("queues the Steers a TurnEnded hands back after Stop found the Turn gone, once", () =>
+  Effect.gen(function* () {
+    const desk = yield* scripted({
+      "agent-a": { running: true, stopTurn: () => Effect.succeed(false) },
+    })
+
+    const thread = desk.threads.get("agent-a")
+    assert.isDefined(thread)
+
+    yield* desk.turns.send("agent-a", sent("Build it"))
+    yield* desk.turns.stop(thread)
+
+    const { turns } = yield* desk.transcripts.read("agent-a")
+    const turn = turns[0]
+    assert.isDefined(turn)
+    assert.deepStrictEqual(turn.ended?.ending, TurnStopped.make({}))
+
+    const late = {
+      ...TurnEnded.make({
+        turnId: turn.id,
+        ended: { at: yield* DateTime.now, ending: TurnFailed.make({ reason: "Over budget" }) },
+      }),
+      steersNotTakenIn: [sent("nudge")],
+    }
+
+    yield* desk.transcripts.save("agent-a", [late])
+    yield* desk.transcripts.save("agent-a", [late])
+
+    const after = yield* desk.transcripts.read("agent-a")
+    assert.deepStrictEqual(after.turns[0]?.ended?.ending, TurnStopped.make({}))
+    assert.deepStrictEqual(
+      after.queued.map(({ message }) => message),
       ["nudge"],
     )
   }).pipe(Effect.provide(layer)),

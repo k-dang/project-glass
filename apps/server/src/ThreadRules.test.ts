@@ -106,11 +106,16 @@ it.live(
       const turn = yield* f.started
       yield* f.threads.send(thread.id, say("Later"))
       yield* f.threads.steer(thread.id, say("Also this"))
-      yield* f.leaveOnStop([{ ...say("Also this"), context: null }])
 
       yield* f.threads.stop(thread.id)
       assert.deepStrictEqual(f.stops, [thread.id])
-      yield* end(turn, TurnStopped.make({}))
+      yield* turn.emit({
+        ...TurnEnded.make({
+          turnId: turn.turnId,
+          ended: { at: yield* DateTime.now, ending: TurnStopped.make({}) },
+        }),
+        steersNotTakenIn: [{ ...say("Also this"), context: null }],
+      })
 
       const stopped = yield* f.transcript(
         thread.id,

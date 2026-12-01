@@ -63,7 +63,7 @@ const message = { message: "Build it", images: [], context: null }
 
 const steer = (id: string): Steer => ({ message: id, images: [], context: null, prompt: id, id })
 
-const byYou: Stop = { by: "you" }
+const byYou: Stop = { by: "you", handedBack: Deferred.makeUnsafe<SteersNotTakenIn>() }
 
 const through = (happenings: ReadonlyArray<Happening<FakeInput>>, from: Phase<FakeState> = idle) =>
   happenings.reduce<Phase<FakeState>>((phase, next) => advance(machine, phase, next).phase, from)

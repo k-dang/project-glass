@@ -291,6 +291,14 @@ const queuedAgain = (inputs: ReadonlyArray<MessageWithContext>): ReadonlyArray<Q
 
 type SavedEvent = Exclude<HostEvent, AgentStatusesChanged>
 
+type SavedTurnEnded = Extract<SavedEvent, { readonly _tag: "TurnEnded" }>
+
+interface Written<A> {
+  readonly decided: A
+  readonly written: ReadonlyArray<SavedEvent>
+  readonly lateEnds?: ReadonlyArray<SavedTurnEnded>
+}
+
 interface WrittenStep {
   readonly change: TurnChange
   readonly events: ReadonlyArray<SavedEvent>
@@ -342,10 +350,6 @@ export class Transcripts extends Context.Service<
       input: MessageWithContext,
       feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
     ) => Effect.Effect<MessageDelivery, ThreadError>
-    readonly prependQueued: (
-      threadId: string,
-      inputs: ReadonlyArray<MessageWithContext>,
-    ) => Effect.Effect<void, ThreadError>
     readonly cancelQueued: (
       threadId: string,
       queuedId: string,
@@ -750,6 +754,13 @@ export class Transcripts extends Context.Service<
           }),
         )
 
+      const firstHostEnd = (turnId: string) =>
+        sql`
+          UPDATE thread_turn SET host_ended = 1
+          WHERE id = ${turnId} AND ended IS NOT NULL AND host_ended = 0
+          RETURNING id
+        `.pipe(Effect.map((rows) => rows.length > 0))
+
       const queued = (threadId: string) =>
         sql`
           SELECT id, message, images, context, feedback FROM thread_queued_message
@@ -927,7 +938,7 @@ export class Transcripts extends Context.Service<
 
       const settle = <A>(
         threadId: string,
-        write: Effect.Effect<readonly [A, ReadonlyArray<SavedEvent>], StorageError>,
+        write: Effect.Effect<Written<A>, StorageError>,
         journal?: SavedThrough,
       ) =>
         changeWith(
@@ -939,12 +950,12 @@ export class Transcripts extends Context.Service<
                 WHERE id = ${threadId}
               `
 
-            const [decided, written] = yield* write
+            const { decided, written, lateEnds = [] } = yield* write
 
             const ended = written.filter((event) => Predicate.isTagged(event, "TurnEnded"))
 
             const next = yield* Effect.forEach(
-              ended,
+              [...ended, ...lateEnds],
               ({ ended: { ending }, steersNotTakenIn = [] }) =>
                 step(threadId, {
                   type: "turnEnded",
@@ -993,9 +1004,25 @@ export class Transcripts extends Context.Service<
 
         return settle(
           threadId,
-          Effect.forEach(joinConsecutiveAppends(events), (event) =>
-            writeApplied(threadId, event),
-          ).pipe(Effect.map((written) => [undefined, written.flat()] as const)),
+          Effect.gen(function* () {
+            const written: Array<SavedEvent> = []
+            const lateEnds: Array<SavedTurnEnded> = []
+
+            for (const event of joinConsecutiveAppends(events)) {
+              const saved = yield* writeApplied(threadId, event)
+              written.push(...saved)
+
+              if (
+                Predicate.isTagged(event, "TurnEnded") &&
+                (yield* firstHostEnd(event.turnId)) &&
+                saved.length === 0 &&
+                (event.steersNotTakenIn ?? []).length > 0
+              )
+                lateEnds.push(event)
+            }
+
+            return { decided: undefined, written, lateEnds }
+          }),
           journal,
         ).pipe(
           Effect.andThen(shown === undefined ? Effect.void : setAgentStatuses(threadId, shown)),
@@ -1025,7 +1052,7 @@ export class Transcripts extends Context.Service<
         settle(
           threadId,
           writeStep(threadId, turnId, event).pipe(
-            Effect.map((written) => [written, written?.events ?? []] as const),
+            Effect.map((written) => ({ decided: written, written: written?.events ?? [] })),
           ),
         ).pipe(
           Effect.tap((written) => (written === null ? Effect.void : afterStep(threadId, written))),
@@ -1303,14 +1330,6 @@ export class Transcripts extends Context.Service<
 
                 return [outcome.type === "started" ? "started" : "queued", updates] as const
               }),
-            ),
-          ),
-        prependQueued: (threadId, inputs) =>
-          withStorageFailure(
-            "put messages back in front of the Queued ones",
-            change(
-              threadId,
-              execute(threadId, [{ type: "prepend", messages: queuedAgain(inputs) }]),
             ),
           ),
         cancelQueued: (threadId, queuedId, restore = () => Effect.void) =>

@@ -94,7 +94,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-11-40-223Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-01T22-43-56-260Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -138,7 +138,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795979500497,
+              "timestamp": 1796165036578,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -257,7 +257,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795979500497,
+              "timestamp": 1796165036578,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -380,7 +380,7 @@
                   "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
                 }
               ],
-              "timestamp": 1795979500496
+              "timestamp": 1796165036577
             }
           }
         },
@@ -395,7 +395,7 @@
                   "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
                 }
               ],
-              "timestamp": 1795979500496
+              "timestamp": 1796165036577
             }
           }
         },
@@ -423,7 +423,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795979500621,
+              "timestamp": 1796165037021,
               "providerThinkingLevel": "medium"
             }
           }
@@ -450,7 +450,7 @@
             "assistantMessageEvent": {
               "type": "toolcall_start",
               "contentIndex": 0,
-              "id": "toolu_01WuDeD3jqaBErokxPPhbmMC",
+              "id": "toolu_019ZriNLNgyotWBWwhv3Ahet",
               "toolName": "bash"
             }
           }
@@ -583,7 +583,7 @@
               "contentIndex": 0,
               "toolCall": {
                 "type": "toolCall",
-                "id": "toolu_01WuDeD3jqaBErokxPPhbmMC",
+                "id": "toolu_019ZriNLNgyotWBWwhv3Ahet",
                 "name": "bash",
                 "arguments": {
                   "command": "echo hi",
@@ -601,7 +601,7 @@
               "content": [
                 {
                   "type": "toolCall",
-                  "id": "toolu_01WuDeD3jqaBErokxPPhbmMC",
+                  "id": "toolu_019ZriNLNgyotWBWwhv3Ahet",
                   "name": "bash",
                   "arguments": {
                     "command": "echo hi",
@@ -630,11 +630,11 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1795979500621,
+              "timestamp": 1796165037021,
               "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXkRrwhuVhtgJYwmz5fC",
+              "responseId": "msg_011ChbpEYgGtjykVscnF3paA",
               "rawStopReason": "tool_use",
-              "durationMs": 1216,
+              "durationMs": 1640,
               "thinkingLevel": "medium"
             }
           }
@@ -642,7 +642,7 @@
         {
           "in": {
             "type": "tool_execution_start",
-            "toolCallId": "toolu_01WuDeD3jqaBErokxPPhbmMC",
+            "toolCallId": "toolu_019ZriNLNgyotWBWwhv3Ahet",
             "toolName": "bash",
             "args": {
               "command": "echo hi",
@@ -653,7 +653,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "5e1ecc68-ace7-4f10-857f-1a55c8535909",
+            "id": "c73c0ea7-5a92-42fe-a33b-c8f724e90f77",
             "method": "confirm",
             "title": "Run it?",
             "message": "bash"
@@ -739,6 +739,547 @@
             "data": {
               "steering": ["Briefly: tabs or spaces?"],
               "followUp": ["Check the tests"]
+            }
+          }
+        },
+        {
+          "out": {
+            "type": "extension_ui_response",
+            "id": "c73c0ea7-5a92-42fe-a33b-c8f724e90f77",
+            "cancelled": true
+          }
+        },
+        {
+          "out": {
+            "type": "abort",
+            "id": "glass-6"
+          }
+        },
+        {
+          "in": {
+            "type": "tool_execution_end",
+            "toolCallId": "toolu_019ZriNLNgyotWBWwhv3Ahet",
+            "toolName": "bash",
+            "result": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Declined"
+                }
+              ],
+              "details": {}
+            },
+            "isError": true
+          }
+        },
+        {
+          "in": {
+            "type": "message_start",
+            "message": {
+              "role": "toolResult",
+              "toolCallId": "toolu_019ZriNLNgyotWBWwhv3Ahet",
+              "toolName": "bash",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Declined"
+                }
+              ],
+              "details": {},
+              "isError": true,
+              "timestamp": 1796165038668
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_end",
+            "message": {
+              "role": "toolResult",
+              "toolCallId": "toolu_019ZriNLNgyotWBWwhv3Ahet",
+              "toolName": "bash",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Declined"
+                }
+              ],
+              "details": {},
+              "isError": true,
+              "timestamp": 1796165038668
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "turn_end",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "toolCall",
+                  "id": "toolu_019ZriNLNgyotWBWwhv3Ahet",
+                  "name": "bash",
+                  "arguments": {
+                    "command": "echo hi",
+                    "timeout": null
+                  }
+                }
+              ],
+              "api": "<pi-provider>-messages",
+              "provider": "<pi-provider>",
+              "model": "<pi-model>",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0,
+                  "totalFromProvider": false
+                },
+                "cacheWrite1h": 0,
+                "reasoning": 0
+              },
+              "stopReason": "toolUse",
+              "timestamp": 1796165037021,
+              "providerThinkingLevel": "medium",
+              "responseId": "msg_011ChbpEYgGtjykVscnF3paA",
+              "rawStopReason": "tool_use",
+              "durationMs": 1640,
+              "thinkingLevel": "medium"
+            },
+            "toolResults": [
+              {
+                "role": "toolResult",
+                "toolCallId": "toolu_019ZriNLNgyotWBWwhv3Ahet",
+                "toolName": "bash",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Declined"
+                  }
+                ],
+                "details": {},
+                "isError": true,
+                "timestamp": 1796165038668
+              }
+            ]
+          }
+        },
+        {
+          "in": {
+            "type": "turn_start"
+          }
+        },
+        {
+          "in": {
+            "type": "message_start",
+            "message": {
+              "role": "assistant",
+              "content": [],
+              "api": "<pi-provider>-messages",
+              "provider": "<pi-provider>",
+              "model": "<pi-model>",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "aborted",
+              "errorMessage": "This operation was aborted",
+              "timestamp": 1796165038671,
+              "durationMs": 1,
+              "thinkingLevel": "medium"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_end",
+            "message": {
+              "role": "assistant",
+              "content": [],
+              "api": "<pi-provider>-messages",
+              "provider": "<pi-provider>",
+              "model": "<pi-model>",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "aborted",
+              "errorMessage": "This operation was aborted",
+              "timestamp": 1796165038671,
+              "durationMs": 1,
+              "thinkingLevel": "medium"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "turn_end",
+            "message": {
+              "role": "assistant",
+              "content": [],
+              "api": "<pi-provider>-messages",
+              "provider": "<pi-provider>",
+              "model": "<pi-model>",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "aborted",
+              "errorMessage": "This operation was aborted",
+              "timestamp": 1796165038671,
+              "durationMs": 1,
+              "thinkingLevel": "medium"
+            },
+            "toolResults": []
+          }
+        },
+        {
+          "in": {
+            "type": "agent_end",
+            "messages": [
+              {
+                "role": "system",
+                "content": "",
+                "sections": "<redacted>",
+                "timestamp": 1796165036578,
+                "toolsAdded": [
+                  {
+                    "name": "read",
+                    "description": "Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+                    "parameters": {
+                      "type": "object",
+                      "required": ["path"],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "Path to the file to read (relative or absolute)"
+                        },
+                        "offset": {
+                          "type": "number",
+                          "description": "Line number to start reading from (1-indexed)"
+                        },
+                        "limit": {
+                          "type": "number",
+                          "description": "Maximum number of lines to read"
+                        }
+                      }
+                    },
+                    "constrainedSampling": {
+                      "type": "json_schema",
+                      "strict": "prefer"
+                    }
+                  },
+                  {
+                    "name": "bash",
+                    "description": "Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+                    "parameters": {
+                      "type": "object",
+                      "required": ["command"],
+                      "properties": {
+                        "command": {
+                          "type": "string",
+                          "description": "Shell command to execute"
+                        },
+                        "timeout": {
+                          "type": "number",
+                          "description": "Timeout in seconds (optional, no default timeout)"
+                        }
+                      }
+                    },
+                    "constrainedSampling": {
+                      "type": "json_schema",
+                      "strict": "prefer"
+                    }
+                  },
+                  {
+                    "name": "edit",
+                    "description": "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.",
+                    "parameters": {
+                      "type": "object",
+                      "required": ["path", "edits"],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "Path to the file to edit (relative or absolute)"
+                        },
+                        "edits": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["oldText", "newText"],
+                            "properties": {
+                              "oldText": {
+                                "type": "string",
+                                "description": "Exact text for one targeted replacement. It must be unique in the original file and must not overlap with any other edits[].oldText in the same call."
+                              },
+                              "newText": {
+                                "type": "string",
+                                "description": "Replacement text for this targeted edit."
+                              }
+                            }
+                          },
+                          "description": "One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead."
+                        }
+                      }
+                    },
+                    "constrainedSampling": {
+                      "type": "json_schema",
+                      "strict": "prefer"
+                    }
+                  },
+                  {
+                    "name": "write",
+                    "description": "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.",
+                    "parameters": {
+                      "type": "object",
+                      "required": ["path", "content"],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "Path to the file to write (relative or absolute)"
+                        },
+                        "content": {
+                          "type": "string",
+                          "description": "Content to write to the file"
+                        }
+                      }
+                    },
+                    "constrainedSampling": {
+                      "type": "json_schema",
+                      "strict": "prefer"
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
+                  }
+                ],
+                "timestamp": 1796165036577
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "toolCall",
+                    "id": "toolu_019ZriNLNgyotWBWwhv3Ahet",
+                    "name": "bash",
+                    "arguments": {
+                      "command": "echo hi",
+                      "timeout": null
+                    }
+                  }
+                ],
+                "api": "<pi-provider>-messages",
+                "provider": "<pi-provider>",
+                "model": "<pi-model>",
+                "usage": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "totalTokens": 0,
+                  "cost": {
+                    "input": 0,
+                    "output": 0,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "total": 0,
+                    "totalFromProvider": false
+                  },
+                  "cacheWrite1h": 0,
+                  "reasoning": 0
+                },
+                "stopReason": "toolUse",
+                "timestamp": 1796165037021,
+                "providerThinkingLevel": "medium",
+                "responseId": "msg_011ChbpEYgGtjykVscnF3paA",
+                "rawStopReason": "tool_use",
+                "durationMs": 1640,
+                "thinkingLevel": "medium"
+              },
+              {
+                "role": "toolResult",
+                "toolCallId": "toolu_019ZriNLNgyotWBWwhv3Ahet",
+                "toolName": "bash",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Declined"
+                  }
+                ],
+                "details": {},
+                "isError": true,
+                "timestamp": 1796165038668
+              },
+              {
+                "role": "assistant",
+                "content": [],
+                "api": "<pi-provider>-messages",
+                "provider": "<pi-provider>",
+                "model": "<pi-model>",
+                "usage": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "totalTokens": 0,
+                  "cost": {
+                    "input": 0,
+                    "output": 0,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "total": 0
+                  }
+                },
+                "stopReason": "aborted",
+                "errorMessage": "This operation was aborted",
+                "timestamp": 1796165038671,
+                "durationMs": 1,
+                "thinkingLevel": "medium"
+              }
+            ],
+            "willRetry": false
+          }
+        },
+        {
+          "in": {
+            "type": "agent_settled",
+            "aborted": true
+          }
+        },
+        {
+          "in": {
+            "id": "glass-6",
+            "type": "response",
+            "command": "abort",
+            "success": true
+          }
+        },
+        {
+          "out": {
+            "type": "get_state",
+            "id": "glass-7"
+          }
+        },
+        {
+          "in": {
+            "id": "glass-7",
+            "type": "response",
+            "command": "get_state",
+            "success": true,
+            "data": {
+              "model": {
+                "id": "<pi-model>",
+                "name": "Claude Haiku 5.5",
+                "api": "<pi-provider>-messages",
+                "provider": "<pi-provider>",
+                "baseUrl": "<redacted>",
+                "reasoning": true,
+                "input": ["text", "image"],
+                "cost": {
+                  "input": 0.1,
+                  "output": 0.5,
+                  "cacheRead": 0.01,
+                  "cacheWrite": 0.125,
+                  "tiers": [
+                    {
+                      "inputTokensAbove": 100000,
+                      "input": 0.5,
+                      "output": 2.5,
+                      "cacheRead": 0.05,
+                      "cacheWrite": 0.625
+                    }
+                  ]
+                },
+                "contextWindow": 1000000,
+                "maxTokens": 128000,
+                "thinkingLevelMap": {
+                  "minimal": null,
+                  "low": "low",
+                  "medium": "medium",
+                  "high": "high",
+                  "xhigh": "xhigh",
+                  "max": "max"
+                },
+                "compat": {
+                  "forceAdaptiveThinking": true,
+                  "supportsTemperature": false,
+                  "supportsMidConvoEffort": true,
+                  "supportsMidConvoSystemMessages": true,
+                  "supportsMidConvoToolChanges": true,
+                  "supportsStrictTools": true
+                },
+                "promptCache": {
+                  "short": 300,
+                  "long": 3600
+                },
+                "inputLimits": {
+                  "maxRequestBytes": 33554432,
+                  "images": {
+                    "maxPerRequest": 600,
+                    "resize": {
+                      "maxWidth": 2000,
+                      "maxHeight": 2000,
+                      "maxBytes": 4718592,
+                      "jpegQuality": 80
+                    }
+                  }
+                },
+                "type": "chat"
+              },
+              "thinkingLevel": "medium",
+              "isStreaming": false,
+              "isCompacting": false,
+              "steeringMode": "one-at-a-time",
+              "followUpMode": "one-at-a-time",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-01T22-43-56-260Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
+              "autoCompactionEnabled": true,
+              "messageCount": 5,
+              "pendingMessageCount": 0
             }
           }
         }

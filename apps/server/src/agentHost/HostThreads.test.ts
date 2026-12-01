@@ -70,7 +70,7 @@ const session = (exit: Deferred.Deferred<void>): HarnessSession => ({
   configure: () => Effect.void,
   startTurn: () => Effect.void,
   steer: () => Effect.void,
-  stopTurn: () => Effect.succeed(null),
+  stopTurn: () => Effect.succeed(false),
   stopBackgroundTask: () => Effect.void,
   answer: () => Effect.void,
   closed: Deferred.await(exit),

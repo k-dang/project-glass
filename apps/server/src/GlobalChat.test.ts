@@ -305,7 +305,7 @@ const holdHost = (entered: Deferred.Deferred<void>, release: Deferred.Deferred<v
 
 const stallableHost = (calls: {
   readonly startTurn: () => Effect.Effect<void>
-  readonly stopTurn: () => Effect.Effect<null>
+  readonly stopTurn: () => Effect.Effect<boolean>
   readonly stopThread?: () => Effect.Effect<void>
 }) =>
   RpcTest.makeClient(AgentHostRpcs).pipe(
@@ -406,7 +406,7 @@ it.effect(
 
       const client = yield* stallableHost({
         startTurn: () => Effect.void,
-        stopTurn: () => Effect.succeed(null),
+        stopTurn: () => Effect.succeed(false),
         stopThread: () => Deferred.succeed(stopped, undefined).pipe(Effect.asVoid),
       })
 
@@ -426,7 +426,7 @@ it.effect("lets Start fresh and mark-seen finish once a stalled StopTurn times o
 
     const client = yield* stallableHost({
       startTurn: () => Deferred.succeed(started, undefined).pipe(Effect.asVoid),
-      stopTurn: () => holdHost(entered, release).pipe(Effect.as(null)),
+      stopTurn: () => holdHost(entered, release).pipe(Effect.as(false)),
     })
 
     const layer = openGlobal(client, yield* Scope.Scope)
@@ -492,7 +492,7 @@ it.effect(
 
       const client = yield* stallableHost({
         startTurn: () => holdHost(entered, release),
-        stopTurn: () => Effect.succeed(null),
+        stopTurn: () => Effect.succeed(false),
       })
 
       const layer = openGlobal(client, yield* Scope.Scope)
@@ -557,7 +557,7 @@ it.effect("finishes Start fresh, mark-seen, and Stop when StopThread never answe
 
     const client = yield* stallableHost({
       startTurn: () => holdHost(started, startRelease),
-      stopTurn: () => Effect.succeed(null),
+      stopTurn: () => Effect.succeed(false),
       stopThread: () => holdHost(stopEntered, stopRelease),
     })
 

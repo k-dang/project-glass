@@ -6,5 +6,7 @@
   "EndSkipsHandBackWait": "ReturnedSteersComeBack",
   "EndHidesStopSteers": "NoSteerLost",
   "ExitHidesSteers": "NoSteerLost",
-  "HandBackInFork": "NoSteerLost"
+  "StopRepliesWithSteers": "StopReplyReachesGlass",
+  "LateEndDropsSteers": "EndedSteersReachQueue",
+  "LostSteerReplyQueues": "SteerQueuedOnlyIfNotTaken"
 }
