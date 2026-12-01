@@ -465,17 +465,17 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     },
     [
       {
-        title: "Write a note on the release steps",
+        title: "Write a guide to the release steps",
         description: "Nothing says how a release is cut.",
         standing: IssueInProgress.make({}),
       },
       {
-        title: "Decide where the notes live",
-        description: "Notes sit in two folders. Pick one before more are written.",
-        standing: IssueNeedsYou.make({ what: "choose docs/ or notes/" }),
+        title: "Decide where the guides live",
+        description: "Guides sit in two folders. Pick one before more are written.",
+        standing: IssueNeedsYou.make({ what: "choose docs/ or guides/" }),
       },
     ],
-    [{ name: "demo/lead-another-note", message: "Write another", issue: 1 }],
+    [{ name: "demo/lead-release-guide", message: "Write another", issue: 1 }],
   )
   yield* Effect.forEach(settled, (pr) => thread(`demo/${settledBranch(pr)}`, "pi", pr.title), {
     discard: true,
