@@ -1,3 +1,0 @@
-{
-  "NeverMovesAgentsBranch": "Changes.useBranch reads the folder's branch and switches it in a second git command, so an agent that switches branches between the two is moved onto Glass's name."
-}

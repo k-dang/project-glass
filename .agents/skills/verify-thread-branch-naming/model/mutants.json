@@ -1,7 +1,0 @@
-{
-  "SwitchRegardless": "KeepsTheBranchItSaw",
-  "KeepPlaceholderWhenRenameFails": "UsableBranch",
-  "FollowUnlocked": "UsableBranch",
-  "ChooseWithoutLock": "UniqueNames",
-  "NamingOnlyInMemory": "EveryThreadNamed"
-}
