@@ -17,6 +17,9 @@ import { join } from "node:path"
 import { vi } from "vite-plus/test"
 import {
   calledBy,
+  callsIn,
+  callsSettled,
+  createdIn,
   glassCall,
   threadsFixture,
   threadsFixtureWith,
@@ -395,14 +398,6 @@ const reviewingFromThreads = Effect.gen(function* () {
   return { ...f, review, startReview }
 })
 
-const callsIn = (turns: ReadonlyArray<Turn>) =>
-  turns.filter(({ message }) => message.startsWith("call:"))
-
-const callsSettled = (count: number) => (turns: ReadonlyArray<Turn>) =>
-  callsIn(turns).length === count && turns.every(({ ended }) => ended !== null)
-
-const createdIn = (turn: Turn | undefined) => decodeCreated(JSON.parse(calledBy(turn).text)).thread
-
 describe("Glass's Thread tools called by a Thread", () => {
   it.live("tells a Thread in its own transcript once a Thread its agent created ends", () =>
     Effect.gen(function* () {
@@ -576,6 +571,11 @@ const promptOf = (turn: Turn | undefined) =>
     .flatMap((part) => (Predicate.isTagged(part, "Text") ? [part.text] : []))
     .find((text) => text.includes("<glass_mandate>")) ?? ""
 
+const fileAnIssue = glassCall("file_issue", {
+  title: "Say hi",
+  description: "Greet the user.",
+})
+
 describe("A Lead", () => {
   it.live("reads its Mandate at the start of every Turn, an edited one from the next", () =>
     Effect.gen(function* () {
@@ -610,9 +610,11 @@ describe("A Lead", () => {
       const nested = glassCall("create_thread", onThisDevice("Say hi"))
 
       const lead = yield* f.startLead("The greeting.")
-      yield* f.send(lead.id, glassCall("create_thread", onThisDevice(nested)))
+      yield* f.send(lead.id, fileAnIssue)
+      yield* f.transcript(lead.id, callsSettled(1))
+      yield* f.send(lead.id, glassCall("create_thread", { ...onThisDevice(nested), issue: 1 }))
 
-      const [created] = callsIn(yield* f.transcript(lead.id, callsSettled(1)))
+      const [, created] = callsIn(yield* f.transcript(lead.id, callsSettled(2)))
       const child = createdIn(created)
       const [made] = callsIn(yield* f.transcript(child.id, callsSettled(1)))
       const grandchild = createdIn(made)
@@ -649,9 +651,11 @@ describe("A Lead", () => {
       const f = yield* threadsFixture
 
       const lead = yield* f.startLead("The greeting.")
-      yield* f.send(lead.id, glassCall("create_thread", onThisDevice("Say hi")))
+      yield* f.send(lead.id, fileAnIssue)
+      yield* f.transcript(lead.id, callsSettled(1))
+      yield* f.send(lead.id, glassCall("create_thread", { ...onThisDevice("Say hi"), issue: 1 }))
 
-      const child = createdIn(callsIn(yield* f.transcript(lead.id, callsSettled(1)))[0])
+      const child = createdIn(callsIn(yield* f.transcript(lead.id, callsSettled(2)))[1])
 
       const subscriptions = f.client
         .WatchSubscriptions({ subscriber: lead.id })

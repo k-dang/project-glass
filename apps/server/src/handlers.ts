@@ -6,6 +6,7 @@ import { Asks } from "./Asks"
 import { BrowserPages } from "./BrowserPages"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
+import { Issues } from "./Issues"
 import { GitHubClient } from "./github/GitHubClient"
 import { GlobalChat } from "./GlobalChat"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
@@ -49,6 +50,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const settings = yield* SettingsStore
     const savedPlaces = yield* SavedPlaces
     const threads = yield* Threads
+    const issues = yield* Issues
     const leadNotes = yield* LeadNotes
     const browserPages = yield* BrowserPages
     const globalChat = yield* GlobalChat
@@ -214,6 +216,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       CreateThread: (input) => threads.create(input),
       WatchFailedRemovals: () => threads.watchFailedRemovals(),
       CreateLead: (input) => threads.createLead(input),
+      WatchIssues: () => issues.watch(),
       WatchWorkingThreads: () => threads.watchWorking(),
       WatchUnseenTurns: () => threads.watchUnseenTurns(),
       WatchBrowserPageRequests: () => browserPages.requests,

@@ -35,6 +35,7 @@ const StoredThread = Schema.Struct({
   leadMark: Schema.NullOr(LeadMark),
   startedBy: Schema.NullOr(Schema.String),
   removing: Schema.BooleanFromBit,
+  issue: Schema.NullOr(Schema.Int),
   branchNaming: BranchNamingJson,
 })
 

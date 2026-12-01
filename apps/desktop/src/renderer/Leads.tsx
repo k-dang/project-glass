@@ -1,20 +1,24 @@
-import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
+  type Issue,
+  type IssueStanding,
   type Lead,
   LeadMark,
   MANDATE_NOTE,
+  type Note,
   type RequestPart,
   type Thread,
   type ThreadPullRequest,
 } from "@glass/contracts"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Option, Predicate } from "effect"
+import { DateTime, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import {
   Anchor,
   Archive,
   Bird,
+  CircleDot,
   Compass,
   Flame,
   Gem,
@@ -23,13 +27,24 @@ import {
   Mountain,
   Rocket,
 } from "lucide-react"
-import { type ReactNode, useContext, useMemo, useState } from "react"
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ConfirmationDialog } from "./ConfirmationDialog"
+import { useMinuteClock } from "./Inbox"
 import { threadsInInboxAtom } from "./inboxArea"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
+import { ago } from "./PullRequestRow"
+import { daysBetween } from "./recency"
 import { RequestCard } from "./RequestCard"
 import { SidePanel } from "./SidePanel"
 import {
@@ -40,10 +55,17 @@ import {
   noPullRequests,
   waitingRequests,
 } from "./standing"
-import { checksLabels, StatusIcon } from "./status"
+import { checksLabels, StatusIcon, warningTone } from "./status"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { useThreadPullRequest } from "./ThreadPullRequest"
-import { changeLeadAtom, removeThread, threadPullRequestsAtom, threadsAtom } from "./threadsArea"
+import {
+  changeLeadAtom,
+  leadIssuesAtom,
+  leadPaneAtom,
+  removeThread,
+  threadPullRequestsAtom,
+  threadsAtom,
+} from "./threadsArea"
 
 interface Look {
   readonly label: string
@@ -148,8 +170,9 @@ export function LeadTitle(props: { thread: LeadThread }) {
   )
 }
 
-export function StartedByLead(props: { lead: LeadThread }) {
+export function StartedByLead(props: { lead: LeadThread; issue: number | null }) {
   const { lead } = props
+  const issue = useAtomValue(leadIssuesAtom(lead.id)).find(({ number }) => number === props.issue)
 
   return (
     <Link
@@ -158,12 +181,13 @@ export function StartedByLead(props: { lead: LeadThread }) {
       className="flex min-w-0 shrink items-center gap-1.5 text-xs text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Mark mark={lead.lead.mark} className="size-4" />
-      <span className="truncate">{lead.name}</span>
+      <span className="truncate">
+        {lead.name}
+        {issue !== undefined && ` · Issue ${issue.number}: ${issue.title}`}
+      </span>
     </Link>
   )
 }
-
-const leadPaneWidthAtom = Atom.make(352).pipe(Atom.keepAlive)
 
 function Group(props: { label: string; count: number; children: ReactNode }) {
   if (props.count === 0) return null
@@ -277,18 +301,115 @@ function Retire(props: { thread: Thread }) {
   )
 }
 
-function Overview(props: { lead: LeadThread }) {
-  const { lead } = props
-  const listed = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
+const issueLooks: Record<IssueStanding["_tag"], Look> = {
+  NeedsYou: { label: "Needs you", icon: CircleDot, tone: warningTone },
+  InProgress: { ...standingLooks.working, label: "In progress" },
+  Done: { ...standingLooks.finished, label: "Done" },
+}
+
+export const useOpenIssue = (leadId: string, openPane: () => void) => {
+  const registry = useContext(RegistryContext)
+
+  return useCallback(
+    (number: number) => {
+      registry.set(leadPaneAtom(leadId), { tab: "issues", shownIssue: number })
+      openPane()
+    },
+    [registry, leadId, openPane],
+  )
+}
+
+export const needsYou = (issues: ReadonlyArray<Issue>) =>
+  issues.filter(({ standing }) => Predicate.isTagged(standing, "NeedsYou"))
+
+function IssueRow(props: {
+  issue: Issue
+  threads: ReadonlyArray<Thread>
+  now: Date
+  described?: boolean
+  shown?: boolean
+}) {
+  const { issue, shown = false } = props
+  const look = issueLooks[issue.standing._tag]
   const standingOf = useAtomValue(standingsAtom)
+  const row = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (shown) row.current?.scrollIntoView({ block: "nearest" })
+  }, [shown])
+
+  return (
+    <article
+      ref={row}
+      aria-label={`Issue ${issue.number}: ${issue.title}`}
+      aria-current={shown || undefined}
+      className="flex flex-col gap-1.5 rounded-md px-2 py-1.5 text-sm aria-[current]:bg-accent"
+    >
+      <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto] gap-x-2">
+        <look.icon aria-hidden className={cn("mt-0.5 size-3.5", look.tone)} />
+        <span
+          className={cn(
+            "font-medium",
+            Predicate.isTagged(issue.standing, "Done") && "text-muted-foreground",
+          )}
+        >
+          {issue.title}
+        </span>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {ago(DateTime.toDateUtc(issue.changedAt), props.now)}
+        </span>
+        <span className="col-start-2 text-xs text-muted-foreground">
+          Issue {issue.number}
+          <span className="sr-only">, {look.label}</span>
+          {Predicate.isTagged(issue.standing, "NeedsYou") && (
+            <span className={cn("font-medium", look.tone)}> · {issue.standing.what}</span>
+          )}
+        </span>
+      </div>
+      {props.described && (
+        <p className="pl-6 text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
+          {issue.description}
+        </p>
+      )}
+      {props.threads.length > 0 && (
+        <ul aria-label={`Threads of Issue ${issue.number}`} className="flex flex-col pl-4">
+          {props.threads.map((thread) => (
+            <li key={thread.id}>
+              <ThreadLine thread={thread} standing={standingOf(thread.id)} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
+  )
+}
+
+interface LeadWork {
+  readonly lead: LeadThread
+  readonly issues: ReadonlyArray<Issue>
+  readonly started: ReadonlyArray<Thread>
+  readonly notes: ReadonlyArray<Note>
+  readonly shownIssue: number | null
+  readonly now: Date
+}
+
+const noThreads: ReadonlyArray<Thread> = []
+
+const threadsOf = (started: ReadonlyArray<Thread>) => {
+  const byIssue = Map.groupBy(started, ({ issue }) => issue)
+
+  return (issue: Issue) => byIssue.get(issue.number) ?? noThreads
+}
+
+function Overview(props: LeadWork) {
+  const { lead, issues, started, now } = props
   const waiting = useAtomValue(threadsInInboxAtom)
+  const working = threadsOf(started)
 
   const pullRequests = Option.getOrElse(
     AsyncResult.value(useAtomValue(threadPullRequestsAtom)),
     () => noPullRequests,
   )
-
-  const started = listed.filter(({ startedBy }) => startedBy === lead.id)
 
   const asking = started.flatMap((thread) => {
     const requests = waitingRequests(waiting.get(thread.id))
@@ -304,21 +425,28 @@ function Overview(props: { lead: LeadThread }) {
       : []
   })
 
+  const asked = needsYou(issues)
+  const going = issues.filter(({ standing }) => Predicate.isTagged(standing, "InProgress"))
+
+  const done = issues.filter(
+    ({ standing, changedAt }) =>
+      Predicate.isTagged(standing, "Done") && daysBetween(DateTime.toDateUtc(changedAt), now) < 7,
+  )
+
+  const row = (issue: Issue, threads: ReadonlyArray<Thread>) => (
+    <IssueRow key={issue.number} issue={issue} threads={threads} now={now} />
+  )
+
   return (
-    <div className="flex flex-col gap-4">
-      <Group label="Needs you" count={asking.length}>
+    <>
+      <Group label="Needs you" count={asked.length + asking.length}>
+        {asked.map((issue) => row(issue, working(issue)))}
         {asking.map(({ thread, requests }) => (
           <Asking key={thread.id} thread={thread} requests={requests} />
         ))}
       </Group>
-      <Group label="Threads" count={started.length}>
-        <ul className="flex flex-col">
-          {started.map((thread) => (
-            <li key={thread.id}>
-              <ThreadLine thread={thread} standing={standingOf(thread.id)} />
-            </li>
-          ))}
-        </ul>
+      <Group label="In progress" count={going.length}>
+        {going.map((issue) => row(issue, working(issue)))}
       </Group>
       <Group label="Pull requests" count={open.length}>
         <ul className="flex flex-col">
@@ -329,53 +457,117 @@ function Overview(props: { lead: LeadThread }) {
           ))}
         </ul>
       </Group>
-      {started.length === 0 && (
+      <Group label="Done" count={done.length}>
+        {done.map((issue) => row(issue, working(issue)))}
+      </Group>
+      {issues.length === 0 && started.length === 0 && (
         <p className="px-2 text-sm text-muted-foreground">
-          No Threads yet. Message {lead.name} with what you want done.
+          No Issues yet. Message {lead.name} with what you want done.
         </p>
       )}
-    </div>
+    </>
   )
 }
 
+function IssuesTab(props: LeadWork) {
+  const { lead, issues, started, now, shownIssue } = props
+  const working = threadsOf(started)
+
+  if (issues.length === 0)
+    return (
+      <p className="px-2 text-sm text-muted-foreground">
+        No Issues yet. {lead.name} files one for each piece of work it takes on.
+      </p>
+    )
+
+  return (
+    <ul className="flex flex-col divide-y">
+      {issues.map((issue) => (
+        <li key={issue.number} className="py-1">
+          <IssueRow
+            issue={issue}
+            threads={working(issue)}
+            now={now}
+            described
+            shown={issue.number === shownIssue}
+          />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function NotesTab(props: LeadWork) {
+  return <LeadNotes lead={props.lead} notes={props.notes} />
+}
+
+const leadTabs: ReadonlyArray<{
+  readonly id: string
+  readonly label: string
+  readonly Content: (props: LeadWork) => ReactNode
+  readonly count?: (work: LeadWork) => number
+}> = [
+  { id: "overview", label: "Overview", Content: Overview },
+  { id: "issues", label: "Issues", Content: IssuesTab },
+  {
+    id: "notes",
+    label: "Notes",
+    Content: NotesTab,
+    count: ({ notes }) => notes.length,
+  },
+]
+
+const leadPaneWidthAtom = Atom.make(352).pipe(Atom.keepAlive)
+
 export function LeadPane(props: { lead: LeadThread; onClose: () => void }) {
   const { lead } = props
+  const listed = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
+  const [pane, setPane] = useAtom(leadPaneAtom(lead.id))
+  const issues = useAtomValue(leadIssuesAtom(lead.id))
   const notes = useLeadNotes(lead.id)
+  const now = useMinuteClock()
 
-  const tabs = [
-    { value: "overview", label: "Overview", count: null, content: <Overview lead={lead} /> },
-    {
-      value: "notes",
-      label: "Notes",
-      count: notes.length,
-      content: <LeadNotes lead={lead} notes={notes} />,
-    },
-  ]
+  const work: LeadWork = {
+    lead,
+    issues,
+    started: listed.filter(({ startedBy }) => startedBy === lead.id),
+    notes,
+    shownIssue: pane.shownIssue,
+    now,
+  }
 
   return (
     <SidePanel
       name="Lead pane"
-      heading={lead.name}
+      heading="Lead"
       width={leadPaneWidthAtom}
       actions={<Retire thread={lead} />}
       onClose={props.onClose}
     >
-      <Tabs defaultValue="overview" className="min-h-0 flex-1 gap-0">
-        <div className="shrink-0 border-b px-3 py-1.5">
+      <Tabs
+        value={pane.tab}
+        onValueChange={(tab: string) => setPane({ tab, shownIssue: null })}
+        className="min-h-0 flex-1 gap-0"
+      >
+        <div className="shrink-0 border-b px-5 py-2">
           <TabsList aria-label={`${lead.name}'s work`}>
-            {tabs.map(({ value, label, count }) => (
-              <TabsTrigger key={value} value={value}>
+            {leadTabs.map(({ id, label, count }) => (
+              <TabsTrigger key={id} value={id}>
                 {label}
-                {count !== null && (
-                  <span className="text-muted-foreground tabular-nums">{count}</span>
+                {count !== undefined && (
+                  <span className="text-muted-foreground tabular-nums">{count(work)}</span>
                 )}
               </TabsTrigger>
             ))}
           </TabsList>
         </div>
-        {tabs.map(({ value, content }) => (
-          <TabsContent key={value} value={value} className="min-h-0 overflow-y-auto p-3 pb-16">
-            {content}
+        {leadTabs.map(({ id, Content }) => (
+          <TabsContent
+            key={id}
+            value={id}
+            className="flex min-h-0 flex-col gap-4 overflow-y-auto p-3 pb-16"
+          >
+            <Content {...work} />
           </TabsContent>
         ))}
       </Tabs>

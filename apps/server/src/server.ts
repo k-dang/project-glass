@@ -19,6 +19,7 @@ import { ThreadFileRoutes } from "./threadFilesHttp"
 import { VisualizationRoutes } from "./visualizationsHttp"
 import { Visualizations } from "./Visualizations"
 import { Threads } from "./Threads"
+import { Issues } from "./Issues"
 import { ThreadTurns } from "./ThreadTurns"
 import { FeedbackNotes } from "./FeedbackNotes"
 import { LeadNotes } from "./LeadNotes"
@@ -125,6 +126,7 @@ const ThreadsLive = followReattachedHost.pipe(
   Layer.provide(LocalAgentHost.layer),
   Layer.provideMerge(Transcripts.layer),
   Layer.provide(ToDos.layer),
+  Layer.provideMerge(Issues.layer),
   Layer.provideMerge(LocalCheckouts.layer),
 )
 

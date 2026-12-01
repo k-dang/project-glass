@@ -1,20 +1,29 @@
 import { assert, describe, it } from "@effect/vitest"
 import {
+  Issue,
   localPlace,
   MAX_NOTE_CHARS,
   Note,
   SandboxPlace,
-  Thread,
   type ThreadPlace,
   type Turn,
 } from "@glass/contracts"
 import { Effect, Option, Predicate, Schema, Stream } from "effect"
 import { MAX_NOTES } from "../LeadNotes"
-import { calledBy, glassCall, repository, settled, threadsFixture } from "../../test/threadsFixture"
+import {
+  calledBy,
+  callsIn,
+  callsSettled,
+  createdBy,
+  glassCall,
+  repository,
+  settled,
+  threadsFixture,
+} from "../../test/threadsFixture"
 
 type Fixture = Effect.Success<typeof threadsFixture>
 
-const asked = (message: string, place: ThreadPlace = localPlace) => ({
+const asked = (message: string, place: ThreadPlace, issue: number) => ({
   repository: { owner: repository.owner, repo: repository.repo },
   baseBranch: "main",
   place,
@@ -22,19 +31,12 @@ const asked = (message: string, place: ThreadPlace = localPlace) => ({
   model: null,
   effort: null,
   message,
+  issue,
 })
 
 const inSandbox = SandboxPlace.make({ providerId: "fake" })
 
-const callsIn = (turns: ReadonlyArray<Turn>) =>
-  turns.filter(({ message }) => message.startsWith("call:"))
-
-const callsSettled = (count: number) => (turns: ReadonlyArray<Turn>) =>
-  callsIn(turns).length === count && turns.every(({ ended }) => ended !== null)
-
-const decodeCreated = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ thread: Thread })),
-)
+const decodeIssue = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ issue: Issue })))
 
 const decodeListed = Schema.decodeUnknownSync(
   Schema.fromJsonString(
@@ -70,8 +72,14 @@ const startFor = Effect.fnUntraced(function* (
   message: string,
   place: ThreadPlace = localPlace,
 ) {
-  const { text } = yield* call(f, leadId, "create_thread", asked(message, place))
-  const { thread } = decodeCreated(text)
+  const filed = yield* call(f, leadId, "file_issue", {
+    title: "Do the work",
+    description: "Work the user asked for.",
+  })
+
+  const { number } = decodeIssue(filed.text).issue
+  const { text } = yield* call(f, leadId, "create_thread", asked(message, place, number))
+  const thread = createdBy(text)
   yield* f.transcript(thread.id, settled(1))
 
   return thread

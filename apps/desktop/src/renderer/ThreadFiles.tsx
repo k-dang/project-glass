@@ -36,7 +36,8 @@ const pathOf = (code: string) => code.trim().replace(/^\.\//, "")
 const looksLikePath = (text: string) =>
   text.length <= 260 && /[./]/.test(text) && !/\s|:\/\//.test(text) && !text.startsWith("-")
 
-const childrenOf = (node: Nodes): ReadonlyArray<Nodes> => ("children" in node ? node.children : [])
+export const childrenOf = (node: Nodes): ReadonlyArray<Nodes> =>
+  "children" in node ? node.children : []
 
 const inlineCodeIn = (node: Nodes): ReadonlyArray<string> =>
   node.type === "inlineCode" ? [node.value] : childrenOf(node).flatMap(inlineCodeIn)

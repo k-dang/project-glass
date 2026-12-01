@@ -9,6 +9,7 @@ import {
   applyTranscriptUpdate,
   emptyTranscript,
   type FollowedRepository,
+  type Issue,
   type Lead,
   type MessageInput,
   type ModelChoice,
@@ -29,7 +30,7 @@ import {
   nothingUnsent,
 } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
-import { Data, Effect, Exit, Option, Predicate, Stream } from "effect"
+import { Data, DateTime, Effect, Exit, Option, Predicate, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { Cloud, Laptop, type LucideIcon } from "lucide-react"
 import { toast } from "@/components/ui/toast"
@@ -44,6 +45,15 @@ export const settledOpenAtom = Atom.make(false).pipe(Atom.keepAlive)
 
 export const foldedLeadsAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(
   Atom.keepAlive,
+)
+
+export interface LeadPane {
+  readonly tab: string
+  readonly shownIssue: number | null
+}
+
+export const leadPaneAtom = Atom.family((_leadId: string) =>
+  Atom.make<LeadPane>({ tab: "overview", shownIssue: null }).pipe(Atom.keepAlive),
 )
 
 export const placeKey = (place: ThreadPlace) =>
@@ -96,6 +106,20 @@ export const settledThreadsAtom = backendRuntime
     ),
   )
   .pipe(Atom.keepAlive)
+
+const issuesAtom = backendRuntime
+  .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchIssues())))
+  .pipe(Atom.keepAlive)
+
+const noIssues: ReadonlyArray<Issue> = []
+
+export const leadIssuesAtom = Atom.family((leadId: string) =>
+  Atom.make((get) =>
+    Option.getOrElse(AsyncResult.value(get(issuesAtom)), () => noIssues)
+      .filter((issue) => issue.leadId === leadId)
+      .toSorted((a, b) => DateTime.Order(b.changedAt, a.changedAt)),
+  ),
+)
 
 export const bringBackThreadAtom = backendRuntime.fn((threadId: string) =>
   Backend.use((backend) => backend.BringBackThread({ threadId })),

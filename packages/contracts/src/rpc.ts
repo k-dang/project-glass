@@ -68,6 +68,7 @@ import {
   TurnSeen,
   UnseenTurn,
 } from "./inbox"
+import { Issue } from "./issue"
 import {
   OutsideAgent,
   OutsideAgentDecision,
@@ -407,6 +408,7 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("TakeOverBrowser", { payload: { threadId: Schema.String } }),
   Rpc.make("HandBackBrowser", { payload: { threadId: Schema.String } }),
   Rpc.make("WatchSettledThreads", { success: Schema.Array(Schema.String), stream: true }),
+  Rpc.make("WatchIssues", { success: Schema.Array(Issue), stream: true }),
   Rpc.make("BringBackThread", {
     payload: { threadId: Schema.String },
     error: Schema.Union([ThreadNotFound, ThreadError]),

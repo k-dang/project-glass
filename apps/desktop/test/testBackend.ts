@@ -154,6 +154,7 @@ export const testLayer = (handlers: Partial<Handlers>) =>
         TakeOverBrowser: unused,
         HandBackBrowser: unused,
         WatchSettledThreads: () => Stream.make([]),
+        WatchIssues: () => Stream.make([]),
         BringBackThread: unused,
         WatchThreadPullRequests: () => Stream.make([]),
         WatchSubscriptions: () => Stream.make([]),

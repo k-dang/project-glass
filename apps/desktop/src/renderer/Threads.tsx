@@ -52,6 +52,7 @@ import {
   bringBackThreadAtom,
   failedRemovalsAtom,
   foldedLeadsAtom,
+  leadIssuesAtom,
   threadsAtom,
   threadsPanelOpenAtom,
   groupThreads,
@@ -78,7 +79,7 @@ import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
 import { ShellPanelSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
-import { isLead, type LeadThread, Mark } from "./Leads"
+import { isLead, type LeadThread, Mark, needsYou } from "./Leads"
 import { StandingIcon, standingLooks, standingsAtom } from "./standing"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
 import { shortcutLabel } from "./shortcutLabel"
@@ -294,10 +295,11 @@ function ThreadNav(props: {
   }, [])
 
   const leads = shown.filter(isLead)
-  const leadIds = new Set(leads.map(({ id }) => id))
+  const leadsById = new Map(leads.map((lead) => [lead.id, lead]))
 
   const apart = shown.filter(
-    ({ lead, startedBy }) => lead === null && (startedBy === null || !leadIds.has(startedBy)),
+    ({ id, lead, startedBy }) =>
+      lead === null && (startedBy === null || !leadsById.has(startedBy) || settledIds.has(id)),
   )
 
   const ordinary = apart.filter(({ id }) => !settledIds.has(id))
@@ -318,7 +320,9 @@ function ThreadNav(props: {
                 <LeadRow
                   key={lead.id}
                   lead={lead}
-                  started={shown.filter(({ startedBy }) => startedBy === lead.id)}
+                  started={shown.filter(
+                    ({ id, startedBy }) => startedBy === lead.id && !settledIds.has(id),
+                  )}
                   now={now}
                 />
               ))}
@@ -331,10 +335,10 @@ function ThreadNav(props: {
         {groupThreads(ordinary).map(({ machine, threads: onMachine }) => (
           <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
             <GroupHeading name={groupNames[machine]} />
-            <ThreadRows threads={onMachine} now={now} settled={false} />
+            <ThreadRows threads={onMachine} leads={leadsById} now={now} settled={false} />
           </section>
         ))}
-        {settled.length > 0 && <SettledSection threads={settled} now={now} />}
+        {settled.length > 0 && <SettledSection threads={settled} leads={leadsById} now={now} />}
       </nav>
     </ListMounted>
   )
@@ -354,11 +358,22 @@ function GroupHeading(props: { name: string }) {
   )
 }
 
-function ThreadRows(props: { threads: ReadonlyArray<Thread>; now: Date; settled: boolean }) {
+function ThreadRows(props: {
+  threads: ReadonlyArray<Thread>
+  now: Date
+  settled: boolean
+  leads: ReadonlyMap<string, LeadThread>
+}) {
   return (
     <ul className="flex flex-col gap-0.5">
       {props.threads.map((thread) => (
-        <ThreadRow key={thread.id} thread={thread} now={props.now} settled={props.settled} />
+        <ThreadRow
+          key={thread.id}
+          thread={thread}
+          now={props.now}
+          settled={props.settled}
+          startedBy={thread.startedBy === null ? undefined : props.leads.get(thread.startedBy)}
+        />
       ))}
     </ul>
   )
@@ -403,7 +418,11 @@ function FailedRemovals(props: { failed: ReadonlyArray<FailedRemoval> }) {
   )
 }
 
-function SettledSection(props: { threads: ReadonlyArray<Thread>; now: Date }) {
+function SettledSection(props: {
+  threads: ReadonlyArray<Thread>
+  leads: ReadonlyMap<string, LeadThread>
+  now: Date
+}) {
   const [open, setOpen] = useAtom(settledOpenAtom)
   const registry = useContext(RegistryContext)
   const navigate = useNavigate()
@@ -460,7 +479,7 @@ function SettledSection(props: { threads: ReadonlyArray<Thread>; now: Date }) {
         </Button>
       </div>
       <CollapsibleContent>
-        <ThreadRows threads={props.threads} now={props.now} settled />
+        <ThreadRows threads={props.threads} leads={props.leads} now={props.now} settled />
       </CollapsibleContent>
       <ConfirmationDialog
         open={confirming}
@@ -621,7 +640,11 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now:
   const needsYouId = useId()
   const { marker, showsWorking } = useThreadMarker(lead.id)
 
-  const needsYou = [lead, ...started].filter(({ id }) => standingOf(id) === "waiting").length
+  const issues = useAtomValue(leadIssuesAtom(lead.id))
+
+  const needing =
+    needsYou(issues).length +
+    [lead, ...started].filter(({ id }) => standingOf(id) === "waiting").length
 
   const fold = () =>
     setFolded((current) => {
@@ -640,7 +663,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now:
           params={{ threadId: lead.id }}
           aria-label={lead.name}
           aria-describedby={
-            [...(marker === null ? [] : [markerId]), ...(needsYou === 0 ? [] : [needsYouId])].join(
+            [...(marker === null ? [] : [markerId]), ...(needing === 0 ? [] : [needsYouId])].join(
               " ",
             ) || undefined
           }
@@ -656,13 +679,13 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now:
               </span>
             </span>
           )}
-          {needsYou > 0 && (
+          {needing > 0 && (
             <Badge aria-hidden className="h-4 min-w-4 rounded-full px-1 text-[10px] tabular-nums">
-              {needsYou}
+              {needing}
             </Badge>
           )}
           <span id={needsYouId} className="sr-only">
-            {needsYou} waiting on you
+            {needing} waiting on you
           </span>
         </Link>
         {started.length > 0 && (
@@ -731,11 +754,17 @@ function StartedRow(props: { thread: Thread; now: Date }) {
   )
 }
 
-function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
-  const { thread } = props
+function ThreadRow(props: {
+  thread: Thread
+  now: Date
+  settled: boolean
+  startedBy: LeadThread | undefined
+}) {
+  const { thread, startedBy } = props
   const arrival = useArrival<HTMLLIElement>(!props.settled)
   const removal = useRemoval(thread)
   const repositoryId = useId()
+  const leadId = useId()
   const markerId = useId()
 
   const { sandbox } = thread
@@ -754,6 +783,7 @@ function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
         params={{ threadId: thread.id }}
         aria-label={thread.name}
         aria-describedby={[
+          ...(startedBy === undefined ? [] : [leadId]),
           repositoryId,
           ...(marker === null ? [] : [markerId]),
           originId,
@@ -763,7 +793,16 @@ function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
         className={cn(threadLink, sandbox !== null && isOutOfReach(sandbox.reach) && "opacity-60")}
       >
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
+          {startedBy === undefined ? (
+            <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
+          ) : (
+            <>
+              <Mark mark={startedBy.lead.mark} className="size-4" />
+              <span id={leadId} className="shrink-0 font-medium">
+                {startedBy.name}
+              </span>
+            </>
+          )}
           <span id={repositoryId} className="min-w-0 flex-1 truncate">
             {repositoryKey(thread.repository)}
           </span>
