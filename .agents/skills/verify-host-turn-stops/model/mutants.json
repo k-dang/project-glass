@@ -1,7 +1,6 @@
 {
-  "StopWhileStopping": "OneStopPerTurn",
+  "NoOverBudgetGate": "OneOverBudgetStopPerTurn",
   "StopReturnsEverySteer": "NoSteerTwice",
-  "ReceiptIgnoresHeld": "NoSteerTwice",
   "EndDropsStopSteers": "ReturnedSteersComeBack",
   "EndHidesStopSteers": "NoSteerLost",
   "ExitHidesSteers": "NoSteerLost"

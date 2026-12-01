@@ -1,17 +1,17 @@
 ---
 name: verify-host-turn-stops
-description: Model-check how the agent host stops a Claude Code Turn, from you or over the journal budget, and what happens to its Steers (the Phase union and advance in turnPhase, settle and stopOverBudget in turnLoop, interruptAll in claudeAdapter). Use when a change touches HostThreads report or stopTurn, turnPhase advance, turnLoop settle, stop, stopOverBudget, handBack or steer, claudeAdapter cancel or steer, claudeTurn onResult, Exited or takeIn, or ThreadTurns stop or trySteer.
+description: Model-check how the agent host stops a Claude Code Turn, from you or over the journal budget, and what happens to its Steers (overBudgetStop in HostThreads, stopping and steers in turnLoop, interruptAll in claudeAdapter). Use when a change touches HostThreads report or stopTurn, turnLoop stop, steer or dropSteer, claudeAdapter stopTurn or steer, claudeTurn onResult, Exited or takeIn, or ThreadTurns stop or trySteer.
 ---
 
 # Verify how the agent host stops a Turn
 
-The agent host stops a running Turn when you press stop, or on its own when the journal is over budget. `turnLoop` keeps a Thread's Turns in one `Phase` union (`Idle`, `Running`, `Stopping`, `Exited`), and `advance` in `turnPhase` is its only transition. When a report finds the journal over budget, the loop stops its own running Turn. Only a `Running` Turn can become `Stopping`, so the first stop of a Turn wins and a later one, from you or over the budget, gets nothing to hand back. A `Stopping` Turn refuses new Steers, so Glass queues them. A stop asks Claude Code to interrupt, and its receipt lists the Steers Claude Code cancelled. One `Drop` takes those the Turn still holds and hands them back: to Glass right away for your stop, or on the `TurnEnded` as `steersNotTakenIn` for an over-budget stop, whose ending waits for its receipt. When the Turn ends, by a result or by Claude Code exiting, it shows every Steer it still holds. [`model/HostTurnStops.tla`](model/HostTurnStops.tla) models one Thread's Turns on the host, its Steers, and both kinds of stop.
+The agent host stops a running Turn when you press stop, or on its own when the journal is over budget. `HostThreads` keeps the over-budget stop in a mutable `let overBudgetStop`. Once a Turn is stopping, `turnLoop` refuses new steers, so Glass queues them. A stop asks Claude Code to interrupt, and its receipt lists the steers Claude Code cancelled. The host hands back those it still holds, and Glass queues them again, either right away for your stop or through `steersNotTakenIn` on the `TurnEnded` for an over-budget stop. When the Turn ends, by a result or by Claude Code exiting, it shows every steer it still holds. [`model/HostTurnStops.tla`](model/HostTurnStops.tla) models one Thread's Turns on the host, its steers, and both kinds of stop.
 
 ## The rules
 
 | Rule | In plain words | Harm if broken |
 | --- | --- | --- |
-| `OneStopPerTurn` | A Turn is stopped at most once, by you or over the budget. | Two stops race to interrupt and hand back the same Turn's steers, and its ending flips between their reasons. |
+| `OneOverBudgetStopPerTurn` | The host sends at most one over-budget stop per Turn. | Several stops race, and their steers come back more than once. |
 | `NoSteerTwice` | No steer is both shown in the Turn and queued again. | The agent gets the same message twice. |
 | `ReturnedSteersComeBack` | Every steer a stop handed back is queued again once the Turn ends. | Your message disappears. |
 | `NoSteerLost` | Every steer in a Turn is shown in it or queued again once the Turn ends. | Your message disappears from the transcript. |
@@ -26,17 +26,16 @@ Expect `Result: ok`: every rule holds and every mutant is caught. [`tools/tla/RE
 
 ## Coverage
 
-Synced with the code at commit `3af014ae9013e281d36827e4f97f08b0c655070a`. Before you trust a result, run `git diff 3af014ae -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `36004428a70b36b190ceba163543adec7771e062`. Before you trust a result, run `git diff 36004428 -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
-| `phase` | `Phase` in `apps/server/src/agentHost/turnPhase.ts` |
-| `AgentStartsTurn`, `AgentEndsTurn` | `advance` (`Begin`, `Take`, `Exit`) in `turnPhase.ts`; `settle` (the over-budget receipt on `TurnEnded`) in `apps/server/src/agentHost/turnLoop.ts`; `onResult`, `Exited` and `end` in `apps/server/src/agentHost/claudeTurn.ts` |
-| `YouSteer` | `trySteer` in `apps/server/src/ThreadTurns.ts`; `advance` (`Steer`, taken only while `Running`) in `turnPhase.ts`; `steer` in `apps/server/src/agentHost/claudeAdapter.ts` |
+| `AgentStartsTurn`, `AgentEndsTurn` | `begin` and `handle` in `apps/server/src/agentHost/turnLoop.ts`; `onResult`, `Exited` and `end` in `apps/server/src/agentHost/claudeTurn.ts`; `report` (clearing `overBudgetStop`) and `withSteersNotTakenIn` in `apps/server/src/agentHost/HostThreads.ts` |
+| `YouSteer` | `trySteer` in `apps/server/src/ThreadTurns.ts`; `steer` in `turnLoop.ts` (refused while stopping) and `apps/server/src/agentHost/claudeAdapter.ts` |
 | `AgentReadsSteer`, `AgentAnswersSteer` | Claude Code taking in a priority prompt; `takeIn` and `showSteers` in `claudeTurn.ts` |
-| `Stop`, `YouStop`, `Cancellable` | `advance` (`Stop`) in `turnPhase.ts`; `stop` in `turnLoop.ts`; `stopTurn` in `apps/server/src/agentHost/HostThreads.ts`; `stop` and `prependQueued` in `ThreadTurns.ts` |
-| `OverBudgetStop`, `JournalFills`, `JournalDrains` | `report` in `HostThreads.ts` (`journal.append`); `settle` and `stopOverBudget` in `turnLoop.ts`; `append` and `acknowledge` in `apps/server/src/agentHost/Journal.ts` |
-| `StopReceipt`, `Held` | `handBack` in `turnLoop.ts`; `advance` (`Drop`) in `turnPhase.ts`; `cancel` (`interruptAll`) in `claudeAdapter.ts` |
+| `Cancellable`, `YouStop`, `StopReceipt`, `Held` | `stopTurn` in `claudeAdapter.ts` (`interruptAll`, then `dropSteer` for each cancelled steer); `stop` and `dropSteer` in `turnLoop.ts`; `stop` and `prependQueued` in `ThreadTurns.ts` |
+| `JournalFills`, `JournalDrains` | `append` and `acknowledge` in `apps/server/src/agentHost/Journal.ts` |
+| `OverBudgetStop` | `report` in `HostThreads.ts` (the `full` check, `overBudgetStop`, the forked `stopTurn(..., overBudget)`) |
 
 ## When a change touches this code
 
@@ -47,4 +46,4 @@ Synced with the code at commit `3af014ae9013e281d36827e4f97f08b0c655070a`. Befor
 
 ## Scope
 
-Bounds: 2 Turns, 2 steers, one Thread. Covers Claude Code only: pi stops and steers through `piTurn.ts` and `piAdapter.ts`, which the model leaves out, though pi shares `turnLoop`'s phases, its refusal while stopping, its hand-back of only the Steers a Turn still holds, and showing those it still holds when the Turn ends. Also left out: late steers that start the next run (`lateSteerStartsNextRun`), background work, Agent status lines (the adapters report them outside the loop, so they never trigger an over-budget stop on their own), and `runningTurns` (`turnChanged`, `retire`, `unacknowledgedTurns`). When a result or an exit comes before a stop's receipt, the Turn shows the steers Claude Code is about to cancel instead of handing them back: nothing is lost or doubled, but the transcript shows a steer the agent never read.
+Bounds: 2 Turns, 2 steers, one Thread. Covers Claude Code only: pi stops and steers through `piTurn.ts` and `piAdapter.ts`, which the model leaves out, though pi shares `turnLoop`'s refusal while stopping. The over-budget stop and its receipt are still one action. Also left out: late steers that start the next run (`lateSteerStartsNextRun`), background work, and the `running` map and `runningTurns` (`retire`, `unacknowledgedTurns`). When a result or an exit comes before a stop's receipt, the Turn shows the steers Claude Code is about to cancel instead of handing them back: nothing is lost or doubled, but the transcript shows a steer the agent never read.

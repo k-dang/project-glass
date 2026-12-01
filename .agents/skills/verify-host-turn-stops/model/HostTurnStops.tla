@@ -5,12 +5,8 @@ CONSTANTS MaxTurns, MaxSteers, Broken
 
 Steers == 1..MaxSteers
 
-Turns == 1..MaxTurns
-
-Stoppers == {"you", "host"}
-
 VARIABLES
-    phase,
+    loop,
     turn,
     inTurn,
     consumed,
@@ -18,21 +14,21 @@ VARIABLES
     returned,
     requeued,
     over,
-    stops,
-    pending,
-    cancelling,
-    carried,
-    journalFull
+    gate,
+    gateSteers,
+    overBudgetStops,
+    journalFull,
+    cancelling
 
-vars == <<phase, turn, inTurn, consumed, shown, returned, requeued, over, stops, pending,
-          cancelling, carried, journalFull>>
+vars == <<loop, turn, inTurn, consumed, shown, returned, requeued, over, gate, gateSteers,
+          overBudgetStops, journalFull, cancelling>>
 
-stopVars == <<stops, pending, cancelling, carried>>
+steerVars == <<inTurn, consumed, shown, returned, requeued, over>>
 
 Mutant(name) == name \in Broken
 
 Init ==
-    /\ phase = "idle"
+    /\ loop = "idle"
     /\ turn = 0
     /\ inTurn = [s \in Steers |-> 0]
     /\ consumed = [s \in Steers |-> FALSE]
@@ -40,18 +36,11 @@ Init ==
     /\ returned = [s \in Steers |-> FALSE]
     /\ requeued = [s \in Steers |-> FALSE]
     /\ over = [s \in Steers |-> FALSE]
-    /\ stops = [t \in Turns |-> 0]
-    /\ pending = [t \in Turns |-> "none"]
-    /\ cancelling = [t \in Turns |-> {}]
-    /\ carried = [t \in Turns |-> {}]
+    /\ gate = 0
+    /\ gateSteers = {}
+    /\ overBudgetStops = 0
     /\ journalFull = FALSE
-
-TypeOK ==
-    /\ phase \in {"idle", "running", "stopping", "exited"}
-    /\ turn \in 0..MaxTurns
-    /\ pending \in [Turns -> {"none"} \cup Stoppers]
-    /\ cancelling \in [Turns -> SUBSET Steers]
-    /\ carried \in [Turns -> SUBSET Steers]
+    /\ cancelling = {}
 
 Current(s) == inTurn[s] = turn /\ turn > 0 /\ ~over[s]
 
@@ -62,103 +51,112 @@ Cancellable ==
     ELSE {s \in InState : ~consumed[s] /\ ~returned[s]}
 
 AgentStartsTurn ==
-    /\ phase = "idle"
+    /\ loop = "idle"
     /\ turn < MaxTurns
-    /\ \A t \in Turns : pending[t] # "host"
-    /\ phase' = "running"
+    /\ loop' = "running"
     /\ turn' = turn + 1
-    /\ UNCHANGED <<inTurn, consumed, shown, returned, requeued, over, stopVars, journalFull>>
+    /\ gate' = 0
+    /\ gateSteers' = {}
+    /\ overBudgetStops' = 0
+    /\ UNCHANGED <<steerVars, journalFull, cancelling>>
 
 YouSteer(s) ==
-    /\ phase = "running"
+    /\ loop = "running"
     /\ inTurn[s] = 0
     /\ inTurn' = [inTurn EXCEPT ![s] = turn]
-    /\ UNCHANGED <<phase, turn, consumed, shown, returned, requeued, over, stopVars, journalFull>>
+    /\ UNCHANGED <<loop, turn, consumed, shown, returned, requeued, over, gate, gateSteers,
+                   overBudgetStops, journalFull, cancelling>>
 
 AgentReadsSteer(s) ==
-    /\ phase \in {"running", "stopping"}
+    /\ loop # "idle"
     /\ Current(s)
     /\ ~consumed[s]
     /\ ~returned[s]
-    /\ s \notin cancelling[turn]
+    /\ s \notin cancelling
     /\ consumed' = [consumed EXCEPT ![s] = TRUE]
-    /\ UNCHANGED <<phase, turn, inTurn, shown, returned, requeued, over, stopVars, journalFull>>
+    /\ UNCHANGED <<loop, turn, inTurn, shown, returned, requeued, over, gate, gateSteers,
+                   overBudgetStops, journalFull, cancelling>>
 
 AgentAnswersSteer(s) ==
-    /\ phase \in {"running", "stopping"}
+    /\ loop # "idle"
     /\ Current(s)
     /\ consumed[s]
     /\ ~shown[s]
     /\ shown' = [shown EXCEPT ![s] = TRUE]
-    /\ UNCHANGED <<phase, turn, inTurn, consumed, returned, requeued, over, stopVars, journalFull>>
+    /\ UNCHANGED <<loop, turn, inTurn, consumed, returned, requeued, over, gate, gateSteers,
+                   overBudgetStops, journalFull, cancelling>>
 
-Stop(by) ==
-    /\ phase = "running" \/ (phase = "stopping" /\ Mutant("StopWhileStopping"))
-    /\ phase' = "stopping"
-    /\ stops' = [stops EXCEPT ![turn] = @ + 1]
-    /\ pending' = [pending EXCEPT ![turn] = by]
-    /\ cancelling' = [cancelling EXCEPT ![turn] = Cancellable]
-    /\ UNCHANGED <<turn, inTurn, consumed, shown, returned, requeued, over, carried>>
+Return(set) == returned' = [s \in Steers |-> returned[s] \/ s \in set]
 
 YouStop ==
-    /\ Stop("you")
-    /\ UNCHANGED journalFull
+    /\ loop # "idle"
+    /\ cancelling = {}
+    /\ loop' = "stopping"
+    /\ cancelling' = Cancellable
+    /\ UNCHANGED <<turn, steerVars, gate, gateSteers, overBudgetStops, journalFull>>
 
-OverBudgetStop ==
-    /\ journalFull
-    /\ Stop("host")
-    /\ UNCHANGED journalFull
+Held == {s \in cancelling : Current(s) /\ ~shown[s]}
 
-Held(t) ==
-    IF Mutant("ReceiptIgnoresHeld") THEN cancelling[t]
-    ELSE {s \in cancelling[t] : Current(s) /\ ~shown[s]}
-
-StopReceipt(t) ==
-    /\ pending[t] # "none"
-    /\ returned' = [s \in Steers |-> returned[s] \/ s \in Held(t)]
-    /\ requeued' = [s \in Steers |-> requeued[s] \/ (pending[t] = "you" /\ s \in Held(t))]
-    /\ carried' = [carried EXCEPT ![t] = IF pending[t] = "host" THEN Held(t) ELSE @]
-    /\ pending' = [pending EXCEPT ![t] = "none"]
-    /\ cancelling' = [cancelling EXCEPT ![t] = {}]
-    /\ UNCHANGED <<phase, turn, inTurn, consumed, shown, over, stops, journalFull>>
+StopReceipt ==
+    /\ cancelling # {}
+    /\ Return(Held)
+    /\ requeued' = [s \in Steers |-> requeued[s] \/ s \in Held]
+    /\ cancelling' = {}
+    /\ UNCHANGED <<loop, turn, inTurn, consumed, shown, over, gate, gateSteers, overBudgetStops,
+                   journalFull>>
 
 JournalFills ==
     /\ ~journalFull
     /\ journalFull' = TRUE
-    /\ UNCHANGED <<phase, turn, inTurn, consumed, shown, returned, requeued, over, stopVars>>
+    /\ UNCHANGED <<loop, turn, steerVars, gate, gateSteers, overBudgetStops, cancelling>>
 
 JournalDrains ==
     /\ journalFull
     /\ journalFull' = FALSE
-    /\ UNCHANGED <<phase, turn, inTurn, consumed, shown, returned, requeued, over, stopVars>>
+    /\ UNCHANGED <<loop, turn, steerVars, gate, gateSteers, overBudgetStops, cancelling>>
+
+OverBudgetStop ==
+    /\ journalFull
+    /\ loop # "idle"
+    /\ gate = 0 \/ Mutant("NoOverBudgetGate")
+    /\ overBudgetStops < 2
+    /\ gate' = turn
+    /\ overBudgetStops' = overBudgetStops + 1
+    /\ loop' = "stopping"
+    /\ gateSteers' = gateSteers \cup (Cancellable \ cancelling)
+    /\ Return(Cancellable \ cancelling)
+    /\ UNCHANGED <<turn, inTurn, consumed, shown, requeued, over, journalFull, cancelling>>
 
 AgentEndsTurn(exits) ==
-    /\ phase \in {"running", "stopping"}
-    /\ phase' = IF exits THEN "exited" ELSE "idle"
-    /\ LET natural == phase = "running"
+    /\ loop # "idle"
+    /\ loop' = "idle"
+    /\ LET natural == loop = "running"
+           carried == IF gate = turn /\ ~Mutant("EndDropsStopSteers") THEN gateSteers ELSE {}
            hidesStopSteers == (~natural /\ Mutant("EndHidesStopSteers"))
                               \/ (exits /\ Mutant("ExitHidesSteers"))
-           ending == IF Mutant("EndDropsStopSteers") THEN {} ELSE carried[turn]
        IN /\ shown' = [s \in Steers |-> shown[s] \/ (s \in InState /\ ~returned[s] /\ ~hidesStopSteers)]
-          /\ requeued' = [s \in Steers |-> requeued[s] \/ s \in ending]
+          /\ requeued' = [s \in Steers |-> requeued[s] \/ s \in carried]
     /\ over' = [s \in Steers |-> over[s] \/ (inTurn[s] = turn /\ turn > 0)]
-    /\ UNCHANGED <<turn, inTurn, consumed, returned, stopVars, journalFull>>
+    /\ gate' = 0
+    /\ gateSteers' = {}
+    /\ UNCHANGED <<turn, inTurn, consumed, returned, overBudgetStops, journalFull, cancelling>>
 
 Next ==
     \/ AgentStartsTurn
     \/ \E s \in Steers : YouSteer(s) \/ AgentReadsSteer(s) \/ AgentAnswersSteer(s)
     \/ YouStop
-    \/ OverBudgetStop
-    \/ \E t \in Turns : StopReceipt(t)
+    \/ StopReceipt
     \/ JournalFills
     \/ JournalDrains
+    \/ OverBudgetStop
     \/ \E exits \in BOOLEAN : AgentEndsTurn(exits)
 
 Spec == Init /\ [][Next]_vars
 
-OneStopPerTurn == \A t \in Turns : stops[t] <= 1
+OneOverBudgetStopPerTurn == overBudgetStops <= 1
 
 NoSteerTwice == \A s \in Steers : ~(shown[s] /\ requeued[s])
+
 
 ReturnedSteersComeBack == \A s \in Steers : over[s] /\ returned[s] => requeued[s]
 
