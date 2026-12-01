@@ -48,7 +48,7 @@ test("keeps one Global chat over every area, answered by pi without a Local chec
   await expect(chat.getByText("Fake reply to: Hello there")).toBeVisible()
 })
 
-test("restores the Global chat after Glass restarts, with its waiting Turn interrupted", async ({
+test("restores the Global chat after Glass restarts, with its waiting Turn cut off", async ({
   window,
   relaunch,
 }) => {
@@ -65,7 +65,7 @@ test("restores the Global chat after Glass restarts, with its waiting Turn inter
   const restored = restarted.getByRole("dialog", { name: "Global chat" })
 
   await expect(restored.getByText("Please ask me something")).toBeVisible()
-  await expect(restored.getByText("Interrupted when Glass quit")).toBeVisible()
+  await expect(restored.getByText(/Cut off after .+ when Glass lost the Thread/)).toBeVisible()
   await expect(restored.getByText("No longer answerable: its Turn ended.")).toBeVisible()
 })
 
