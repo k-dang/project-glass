@@ -721,8 +721,9 @@ function usePersistedComposer(thread: ThreadAtoms) {
   )
 
   const setComposed = useCallback(
-    (update: (current: SentMessage) => SentMessage) => setWritten(update(composed)),
-    [setWritten, composed],
+    (update: (current: SentMessage) => SentMessage) =>
+      setWritten((current) => update(current ?? kept ?? nothingUnsent)),
+    [setWritten, kept],
   )
 
   return [composed, setComposed] as const

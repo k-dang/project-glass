@@ -2,12 +2,13 @@ import { cn } from "cn"
 import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react"
 import { type MessageInput, nothingUnsent, repositoryKey } from "@glass/contracts"
 import { useNavigate, useRouter } from "@tanstack/react-router"
-import { Exit } from "effect"
+import { Data, Exit } from "effect"
 import { Atom } from "effect/reactivity"
 import { LoaderCircle } from "lucide-react"
 import { useContext, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { MessageGroup } from "@/components/ui/message"
+import { toast } from "@/components/ui/toast"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
 import {
   newThreadWrittenAtom,
@@ -62,6 +63,30 @@ function useRevisits() {
   return revisits
 }
 
+type Start = Data.TaggedEnum<{
+  Draft: {}
+  Failed: { readonly problem: Problem }
+  Starting: { readonly sent: MessageInput; readonly key: string; readonly baseBranch: string }
+}>
+
+const Start = Data.taggedEnum<Start>()
+
+const drafting = Start.Draft()
+
+function useLeft() {
+  const left = useRef(false)
+
+  useEffect(() => {
+    left.current = false
+
+    return () => {
+      left.current = true
+    }
+  }, [])
+
+  return left
+}
+
 function Draft(props: { setup: Setup }) {
   const { where, repository, baseBranch, input } = props.setup
   const navigate = useNavigate()
@@ -87,36 +112,39 @@ function Draft(props: { setup: Setup }) {
       : newThreadFilesAtom(placeKey(where.place), repository, baseBranch),
   )
 
-  const [starting, setStarting] = useState<
-    (MessageInput & { readonly key: string; readonly baseBranch: string }) | null
-  >(null)
-
-  const [failed, setFailed] = useState<Problem | null>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
+  const [start, setStart] = useState<Start>(drafting)
+  const left = useLeft()
 
   const send = async (message: MessageInput) => {
     if (input === null) return false
-
-    setFailed(null)
 
     await document.startViewTransition({
       types: ["start-thread"],
       update: () =>
         flushSync(() =>
-          setStarting({
-            ...message,
-            key: repositoryKey(input.repository),
-            baseBranch: input.baseBranch,
-          }),
+          setStart(
+            Start.Starting({
+              sent: message,
+              key: repositoryKey(input.repository),
+              baseBranch: input.baseBranch,
+            }),
+          ),
         ),
     }).updateCallbackDone
 
     const exit = await createThread(registry, { ...input, ...message })
 
     if (Exit.isFailure(exit)) {
-      setStarting(null)
-      setFailed(problemOf(exit.cause))
-    } else if (heading.current !== null)
+      const problem = problemOf(exit.cause)
+
+      if (left.current)
+        toast.add({
+          type: "error",
+          title: "Couldn't start the Thread",
+          description: problem.detail,
+        })
+      else setStart(Start.Failed({ problem }))
+    } else if (!left.current)
       void navigate({
         to: "/threads/$threadId",
         params: { threadId: exit.value.id },
@@ -126,12 +154,14 @@ function Draft(props: { setup: Setup }) {
     return Exit.isSuccess(exit)
   }
 
+  const starting = Start.$is("Starting")(start) ? start : null
+
   return (
     <ThreadFrame
       label="New Thread"
       className="[&_[data-slot=input-group]]:bg-card [&_[data-slot=input-group]]:[view-transition-name:new-thread-composer]"
       heading={
-        <h1 ref={heading} className="truncate font-medium">
+        <h1 className="truncate font-medium">
           {starting === null ? "New Thread" : "Starting Thread…"}
         </h1>
       }
@@ -150,7 +180,7 @@ function Draft(props: { setup: Setup }) {
           <MessageGroup
             className={cn(threadColumn, "gap-4 [view-transition-name:new-thread-start]")}
           >
-            <UserMessage message={starting.message} images={starting.images} />
+            <UserMessage message={starting.sent.message} images={starting.sent.images} />
             <Trace>
               <TraceLine status="running">
                 <TraceIcon>
@@ -164,11 +194,11 @@ function Draft(props: { setup: Setup }) {
       )}
       <MessageBox
         composed={composed}
-        setComposed={(update) => setWritten(update(composed))}
+        setComposed={(update) => setWritten((current) => update(current ?? nothingUnsent))}
         label="Message"
         placeholder="What should the agent do?"
         blocked={starting !== null || props.setup.blocked}
-        problem={failed ?? props.setup.problem}
+        problem={(Start.$is("Failed")(start) ? start.problem : null) ?? props.setup.problem}
         send={send}
         steer={null}
         beam

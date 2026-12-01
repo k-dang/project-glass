@@ -1,5 +1,6 @@
 import { type Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { type Editor, useEditorState } from "@tiptap/react"
+import { Data } from "effect"
 import { type MouseEvent, type ReactNode, useId, useState } from "react"
 import { cn } from "cn"
 import { CHIP } from "./composerDocument"
@@ -41,32 +42,44 @@ interface Open<T> extends Range {
   readonly chosen: T
 }
 
+export type PickerState = Data.TaggedEnum<{
+  Closed: {}
+  Open: { readonly trigger: string; readonly caret: Caret; readonly highlight: number }
+  Dismissed: { readonly trigger: string }
+}>
+
+export const PickerState = Data.taggedEnum<PickerState>()
+
+const closed = PickerState.Closed()
+
+const isOpen = PickerState.$is("Open")
+
+export const seen = (state: PickerState, caret: Caret, trigger: string | null): PickerState => {
+  if (trigger === null) return closed
+
+  if (PickerState.$is("Dismissed")(state) && state.trigger === trigger) return state
+
+  if (isOpen(state) && state.trigger === trigger && sameCaret(caret, state.caret)) return state
+
+  return PickerState.Open({ trigger, caret, highlight: 0 })
+}
+
 const throughTrigger = (editor: Editor, from: number) =>
   editor.state.doc.textBetween(0, from + 1, "\n", CHIP)
 
 const opened = <T,>(
-  editor: Editor,
   caret: Caret,
   source: PickerSource<T>,
-  dismissedThroughTrigger: string | null,
-  highlighted: number,
+  typed: string,
+  { trigger, highlight }: { trigger: string; highlight: number },
 ): Open<T> | null => {
-  const typed = source.typed(caret, editor.state.doc)
-
-  if (typed === undefined) return null
-
-  const from = caret.at - typed.length - 1
-  const trigger = throughTrigger(editor, from)
-
-  if (dismissedThroughTrigger === trigger) return null
-
   const choices = source.choices(typed.toLowerCase()).slice(0, MAX_CHOICES)
-  const active = Math.min(highlighted, choices.length - 1)
+  const active = Math.min(highlight, choices.length - 1)
   const chosen = choices[active]
 
   return chosen === undefined
     ? null
-    : { from, to: caret.at, source, trigger, choices, active, chosen }
+    : { from: caret.at - typed.length - 1, to: caret.at, source, trigger, choices, active, chosen }
 }
 
 export function usePicker<T>(editor: Editor, source: PickerSource<T> | null) {
@@ -78,18 +91,17 @@ export function usePicker<T>(editor: Editor, source: PickerSource<T> | null) {
     equalityFn: sameCaret,
   })
 
-  const [highlight, setHighlight] = useState({ caret, index: 0 })
-  const highlighted = highlight.caret === caret ? highlight.index : 0
-  const [dismissedThroughTrigger, setDismissedThroughTrigger] = useState<string | null>(null)
+  const [stored, setStored] = useState<PickerState>(closed)
+  const typed = source?.typed(caret, editor.state.doc)
+  const trigger = typed === undefined ? null : throughTrigger(editor, caret.at - typed.length - 1)
+  const state = seen(stored, caret, trigger)
 
-  if (
-    dismissedThroughTrigger !== null &&
-    (source === null || source.typed(caret, editor.state.doc) === undefined)
-  )
-    setDismissedThroughTrigger(null)
+  if (state !== stored) setStored(state)
 
   const open =
-    source === null ? null : opened(editor, caret, source, dismissedThroughTrigger, highlighted)
+    isOpen(state) && source !== null && typed !== undefined
+      ? opened(caret, source, typed, state)
+      : null
 
   const choose = (choice: T) => {
     if (open !== null) open.source.insert(editor, open, choice)
@@ -100,11 +112,13 @@ export function usePicker<T>(editor: Editor, source: PickerSource<T> | null) {
 
     const { choices, active, chosen } = open
 
-    if (event.key === "ArrowDown") setHighlight({ caret, index: (active + 1) % choices.length })
-    else if (event.key === "ArrowUp")
-      setHighlight({ caret, index: (active + choices.length - 1) % choices.length })
+    const highlight = (index: number) =>
+      setStored(PickerState.Open({ trigger: open.trigger, caret, highlight: index }))
+
+    if (event.key === "ArrowDown") highlight((active + 1) % choices.length)
+    else if (event.key === "ArrowUp") highlight((active + choices.length - 1) % choices.length)
     else if (event.key === "Enter" || event.key === "Tab") choose(chosen)
-    else if (event.key === "Escape") setDismissedThroughTrigger(open.trigger)
+    else if (event.key === "Escape") setStored(PickerState.Dismissed({ trigger: open.trigger }))
     else return false
 
     event.preventDefault()

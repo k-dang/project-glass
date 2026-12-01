@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import {
   Thread,
+  ThreadError,
   type AgentHarness,
   AgentModels,
   type ThreadPlace,
@@ -504,6 +505,42 @@ it("starts another Thread from New Thread while the first one is still starting"
   await eventually(() => expect(watched).toContain(first.id))
   expect(created).toEqual(["Fix the bug", "Write the docs"])
   expect(window.location.hash).toBe(`#/threads/${thread.id}`)
+})
+
+it("gives a message back to New Thread when its Thread fails to start after you left its draft", async () => {
+  const answer = Deferred.makeUnsafe<Thread, ThreadError>()
+
+  const user = mount(
+    {
+      CreateThread: () => Deferred.await(answer),
+      ListLocalCheckouts: () =>
+        Effect.succeed([
+          new LocalCheckout({ repository: thread.repository, path: "/src/greeter" }),
+        ]),
+      ...branchesAt({}),
+    },
+    "/threads/new",
+  )
+
+  await findDraft()
+  await send(user, "Fix the bug")
+  await user.click(screen.getByRole("link", { name: "New Thread" }))
+  await waitFor(() => expect(within(newThreadDraft()).queryByText("Fix the bug")).toBeNull())
+
+  Deferred.doneUnsafe(answer, Exit.fail(new ThreadError({ message: "No worktree." })))
+
+  const failure = (await screen.findByText("Couldn't start the Thread")).closest<HTMLElement>(
+    "[data-slot=toast]",
+  )!
+
+  expect(failure.textContent).toContain("No worktree.")
+  await waitFor(() =>
+    expect(within(newThreadDraft()).getByRole("textbox", { name: "Message" })).toHaveProperty(
+      "textContent",
+      "Fix the bug",
+    ),
+  )
+  expect(window.location.hash).toBe("#/threads/new")
 })
 
 it("keeps local branch, harness, model, effort, and unsent work when exploring a Sandbox", async () => {
