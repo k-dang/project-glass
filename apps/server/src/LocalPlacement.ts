@@ -1,5 +1,6 @@
 import { AgentHarness, ThreadError, type FollowedRepository } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option, Stream } from "effect"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import { isPlaceholderBranch, placeholderBranch } from "./BranchNames"
 import { Git, type GitFailed, renameBranch } from "./git"
@@ -130,7 +131,10 @@ export class LocalPlacement extends Context.Service<
         hosted.delete(placed.thread.id)
         const message = `Couldn't remove ${placed.thread.name}'s worktree. Try again.`
 
-        yield* fs.remove(placed.folder, { recursive: true, force: true }).pipe(
+        // WARNING: Windows keeps a folder busy for a moment after a process in it exits, so retry as git worktree remove does.
+        yield* Effect.tryPromise(() =>
+          rm(placed.folder, { recursive: true, force: true, maxRetries: 10 }),
+        ).pipe(
           Effect.tapError((cause) => Effect.logWarning(message, cause)),
           Effect.mapError(() => new ThreadError({ message })),
         )

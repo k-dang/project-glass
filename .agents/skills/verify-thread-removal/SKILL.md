@@ -1,11 +1,11 @@
 ---
 name: verify-thread-removal
-description: Model-check how Glass removes a Thread, resumes a removal at its next start, and lets you retry one that failed (thread.removing, removalAfter in threadRemoval, beginRemoval, tearDown and finishRemoval in Threads, the remove of LocalPlacement, Sandboxes and reviewHosting). Use when a change touches Threads.remove, how Threads loads or resumes removing Threads, stopOnHost, a ThreadHosting remove, or the dispatch check in ThreadTurns.
+description: Model-check how Glass removes a Thread, resumes a removal at its next start, and lets you retry one that failed (thread.removing; removalAfter, begin, tearDown, finish and settle in threadRemoval; the remove of LocalPlacement, Sandboxes and reviewHosting). Use when a change touches threadRemoval, Threads.remove, how Threads loads removing Threads, stopOnHost, a ThreadHosting remove, or the dispatch check in ThreadTurns.
 ---
 
 # Verify how Glass removes a Thread
 
-Removing a Thread first saves `removing = 1` on its row, and the Thread leaves the Threads Glass lists. Glass then stops its Turn on the host, deletes its worktree or Sandbox, deletes its transcript and other rows in one transaction, stops its Turn again, and deletes the row. Every step can run again, so a removal that fails shows under "Couldn't remove" until you retry it, and one Glass was stopped in the middle of runs again at its next start, once the local agent host is reattached. [`removalAfter`](../../../apps/server/src/threadRemoval.ts) is the transition function: Active or Failed to Removing, then Removed or Failed. [`model/ThreadRemoval.tla`](model/ThreadRemoval.tla) models one Thread, local or in a Sandbox, with a Turn delivered around its removal, failures at each step, an unreachable Sandbox, and Glass quitting between any two steps.
+Removing a Thread first saves `removing = 1` on its row, and the Thread leaves the Threads Glass lists. Glass then stops its Turn on the host, deletes its worktree or Sandbox, deletes its transcript and other rows in one transaction, stops its Turn again, and deletes the row. Every step can run again, so a removal that fails shows under "Couldn't remove" until you retry it, and one Glass was stopped in the middle of runs again at its next start, once the local agent host is reattached. [`removalAfter`](../../../apps/server/src/threadRemoval.ts) is the transition function: from not removing or Failed to Removing, then to removed or Failed. [`model/ThreadRemoval.tla`](model/ThreadRemoval.tla) models one Thread, local or in a Sandbox, with a Turn delivered around its removal, failures at each step, an unreachable Sandbox, and Glass quitting between any two steps.
 
 ## The rules
 
@@ -31,13 +31,13 @@ Synced with the code at commit `963a19c6d040dd4390074930222bf95bb27b1b46`. Befor
 
 | Model | Code |
 | --- | --- |
-| `YouRemove`, `YouRetry` | `beginRemoval` and `remove` in `apps/server/src/Threads.ts`; `removalAfter` in `apps/server/src/threadRemoval.ts` |
-| `FirstStop`, `SecondStop`, `Reaches` | `stopOnHost` in `apps/server/src/reviewHosting.ts`, called from `tearDown` in `Threads.ts`; `connectedHost` of `LocalPlacement` (`host.running`) and of the Sandbox placement (the followed host) |
+| `YouRemove`, `YouRetry` | `begin`, `removalAfter` and `remove` in `apps/server/src/threadRemoval.ts` |
+| `FirstStop`, `SecondStop`, `Reaches` | `stopOnHost` in `apps/server/src/reviewHosting.ts`, called from `tearDown` in `threadRemoval.ts`; `connectedHost` of `LocalPlacement` (`host.running`) and of the Sandbox placement (the followed host) |
 | `RemoveHosting` | `remove` in `apps/server/src/LocalPlacement.ts` (delete the folder, then `git worktree prune`), in the Sandbox placement of `apps/server/src/Sandboxes.ts` (`deleteSandbox`, then the record), and in `reviewThreadHosting` |
-| `DeleteTurnRows`, `DeleteRow` | The transaction in `tearDown`, then `DELETE FROM thread` |
-| `StepFails` | `finishRemoval` settling `Fail` with the step's message |
+| `DeleteTurnRows`, `DeleteRow` | `forget` (one transaction, passed in by `apps/server/src/Threads.ts`), then `DELETE FROM thread` in `tearDown` |
+| `StepFails` | `finish` settling `Fail` with the step's message (`removalFailure`) |
 | `ClaimTurn`, `SendTurn`, `HostAccepts`, `CheckStillRunning` | `claim` (`find`) in `Threads.ts`; `deliver` and `dispatch` in `apps/server/src/ThreadTurns.ts` (`ownsTurn`, `StartTurn`, then `still` and `stopHost`) |
-| `GlassCrashes`, `GlassStarts`, `GlassServes` | Loading `thread.removing` in the `Threads` layer; `turns.serve` reattaching the local agent host (`localPlacement.resume`) before `finishRemoval` runs for each saved removal |
+| `GlassCrashes`, `GlassStarts`, `GlassServes` | Loading `thread.removing` in the `Threads` layer; `turns.serve` reattaching the local agent host (`localPlacement.resume`) before `resume` in `threadRemoval.ts` runs each saved removal |
 | `SandboxLost`, `SandboxBack` | The Sandbox's agent host going unreachable and back |
 
 ## Finding

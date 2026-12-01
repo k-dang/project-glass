@@ -37,9 +37,8 @@ export const toRow = (
     folder,
     sandboxProvider,
     forReview,
-    removing: _removing,
     ...thread
-  }: typeof StoredThread.Type,
+  }: Omit<typeof StoredThread.Type, "removing">,
   skillPacks: ReadonlyArray<ThreadSkillPack>,
 ): PlacedThread => ({
   thread: new Thread({

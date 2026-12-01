@@ -362,9 +362,7 @@ function FailedRemovals(props: { failed: ReadonlyArray<FailedRemoval> }) {
                 name={thread.name}
                 className="truncate text-sm font-semibold text-muted-foreground"
               />
-              <span role="alert" className="text-xs text-destructive">
-                {reason}
-              </span>
+              <span className="text-xs text-destructive">{reason}</span>
             </span>
             <TooltipHint content="Remove again">
               <Button
