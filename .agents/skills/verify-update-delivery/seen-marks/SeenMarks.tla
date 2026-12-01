@@ -61,28 +61,29 @@ StartOtherTurn ==
     /\ turn' = "other"
     /\ UNCHANGED <<logged, waits, cursor, carried, ended, restarts, seen>>
 
-\* An Update ends Failed only when it never reached the agent. Every other ending, Interrupted by a
-\* restart among them, means the agent got it.
-EndTurn(reached) ==
+\* An Update that never reached the agent ends Failed, or Interrupted when Glass quit before handing
+\* it over. Every other ending, Cut off by a restart among them, means the agent got it.
+EndTurn(reached, missed) ==
     /\ turn # "idle"
     /\ turn' = "idle"
-    /\ lastEnding' = IF turn # "update" THEN "other" ELSE IF reached THEN "reached" ELSE "failed"
+    /\ lastEnding' = IF turn # "update" THEN "other" ELSE IF reached THEN "reached" ELSE missed
     /\ lastTold' = IF turn = "update" THEN carried ELSE {}
     /\ heard' = IF turn = "update" /\ reached THEN heard \cup carried ELSE heard
     /\ UNCHANGED <<logged, waits, cursor, carried, otherTurns, seen>>
 
-TurnEnds == \E reached \in BOOLEAN : EndTurn(reached) /\ UNCHANGED restarts
+TurnEnds == \E reached \in BOOLEAN : EndTurn(reached, "failed") /\ UNCHANGED restarts
 
 GlassRestarts ==
     /\ restarts < MaxRestarts
     /\ restarts' = restarts + 1
-    /\ EndTurn(TRUE)
+    /\ \E reached \in BOOLEAN : EndTurn(reached, "interrupted")
 
 \* After any Turn ends, Glass reads the subscriber's last ended Turn and, when it is an Update that
 \* reached the agent, marks the finished work it told seen.
 MarkTold ==
     /\ \/ lastEnding = "reached"
        \/ Mutant("MarkFailedUpdate") /\ lastEnding = "failed"
+       \/ Mutant("MarkInterruptedUpdate") /\ lastEnding = "interrupted"
        \/ Mutant("MarkRunningUpdate") /\ turn = "update"
     /\ LET told == IF Mutant("MarkRunningUpdate") /\ turn = "update" THEN carried ELSE lastTold
        IN seen' = seen \cup (IF Mutant("MarkWaiting") THEN told ELSE told \ waits)

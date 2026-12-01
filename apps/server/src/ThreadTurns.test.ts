@@ -6,8 +6,6 @@ import {
   ThreadFinishedEvent,
   ThreadSubject,
   TurnDone,
-  TurnCutOff,
-  TurnInterrupted,
   TurnEnded,
   PartSet,
   TextPart,
@@ -132,8 +130,17 @@ const retriedTurn = {
   message: "",
   images: [],
   context: retriedUpdate,
-  retriesDelivery: true,
+  redelivers: true,
 }
+
+const redeliveredOnRestart = Effect.gen(function* () {
+  const transcripts = yield* Transcripts
+
+  return yield* transcripts.advanceThreads(["agent-1"], {
+    type: "glassRestarted",
+    hostKept: false,
+  })
+})
 
 const harness = (
   ensureStarted: ClaimedThread["ensureStarted"],
@@ -162,7 +169,7 @@ const harness = (
       .serve({
         claim: () => Effect.succeed(Option.some(thread)),
         lost: Stream.empty,
-        interrupted: Effect.succeed(["agent-1"]),
+        restarted: Effect.succeed({ kept: [], gone: ["agent-1"] }),
       })
       .pipe(
         Effect.provide(
@@ -211,7 +218,7 @@ const scripted = (scripts: { readonly [id: string]: Script }) =>
             return thread === undefined ? Option.none() : Option.some(thread)
           }),
         lost: Stream.empty,
-        interrupted: Effect.succeed(Object.keys(scripts)),
+        restarted: Effect.succeed({ kept: [], gone: Object.keys(scripts) }),
       })
       .pipe(
         Effect.provide(
@@ -353,8 +360,7 @@ it.live(
       assert.equal(waiting.turns[0]?.ended, null)
       assert.equal(waiting.status, reason)
       assert.lengthOf(waiting.queued, 1)
-      yield* transcripts.endRunning(TurnCutOff.make({}), ["agent-1"])
-      yield* transcripts.endRunning(TurnInterrupted.make({}), ["agent-1"])
+      yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
       assert.equal((yield* first.transcript).turns[0]?.ended, null)
       yield* Scope.close(firstScope, Exit.void)
 
@@ -377,14 +383,14 @@ it.live("fails a Turn started when idle that doesn't retry delivery once the hos
     )
 
     yield* h.turns.whenIdle("agent-1", (start) =>
-      start({ ...retriedTurn, retriesDelivery: false }, () => Effect.void),
+      start({ ...retriedTurn, redelivers: false }, () => Effect.void),
     )
 
     assert.deepStrictEqual(yield* h.delivered(1), ["failed"])
     const { turns, status } = yield* h.transcript
     assert.deepStrictEqual(turns[0]?.ended?.ending, TurnFailed.make({ reason }))
     assert.isNull(status)
-    assert.lengthOf(yield* (yield* Transcripts).retryDeliveries(["agent-1"]), 0)
+    assert.lengthOf(yield* redeliveredOnRestart, 0)
   }).pipe(Effect.provide(layer)),
 )
 
@@ -739,11 +745,13 @@ it.effect("stops a Turn when StopTurn never answers, then accepts the next messa
       const entered = yield* Deferred.make<void>()
       const release = yield* Deferred.make<void>()
       const nextAccepted = yield* Deferred.make<void>()
+      const handedOver = yield* Deferred.make<void>()
       const transcripts = yield* Transcripts
 
       const desk = yield* scripted({
         "agent-a": {
           running: true,
+          started: handedOver,
           startTurn: () =>
             Effect.gen(function* () {
               const { turns } = yield* transcripts.read("agent-a").pipe(Effect.orDie)
@@ -762,6 +770,7 @@ it.effect("stops a Turn when StopTurn never answers, then accepts the next messa
       assert.isDefined(thread)
 
       assert.equal(yield* desk.turns.send("agent-a", sent("Working")), "started")
+      yield* Deferred.await(handedOver)
       const stopping = yield* Effect.forkChild(desk.turns.stop(thread))
       yield* Deferred.await(entered)
       yield* deadlineSet
@@ -821,7 +830,7 @@ it.effect("leaves a Turn that retries delivery pending when StartTurn never answ
       assert.equal(waiting.status, HOST_DIDNT_ANSWER)
       assert.equal(waiting.turns[0]?.context?._tag, "Update")
 
-      const retryable = yield* desk.transcripts.retryDeliveries(["agent-1"])
+      const retryable = yield* redeliveredOnRestart
       assert.lengthOf(retryable, 1)
     }),
   ).pipe(Effect.provide(layer)),
@@ -862,7 +871,7 @@ it.effect(
 
       const stopped = yield* desk.transcripts.read("agent-1")
       assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
-      assert.lengthOf(yield* desk.transcripts.retryDeliveries(["agent-1"]), 0)
+      assert.lengthOf(yield* redeliveredOnRestart, 0)
     }).pipe(Effect.provide(layer)),
 )
 
@@ -896,7 +905,7 @@ it.effect(
 
       const stopped = yield* desk.transcripts.read("agent-1")
       assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
-      assert.lengthOf(yield* desk.transcripts.retryDeliveries(["agent-1"]), 0)
+      assert.lengthOf(yield* redeliveredOnRestart, 0)
     }).pipe(Effect.provide(layer)),
 )
 
@@ -948,23 +957,23 @@ it.effect(
 
         const stopped = yield* transcripts.read("agent-1")
         assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
-        assert.lengthOf(yield* transcripts.retryDeliveries(["agent-1"]), 0)
+        assert.lengthOf(yield* redeliveredOnRestart, 0)
       }).pipe(Effect.provide(glassRun))
     }).pipe(Effect.provide(database)),
 )
 
 it.effect(
-  "ends a Turn that retries delivery when the agent host is replaced after the user stops it",
+  "ends a Turn that retries delivery as Stopped when its agent host goes away after the user stops it",
   () =>
     Effect.gen(function* () {
       const transcripts = yield* Transcripts
 
       yield* stopRetriedTurn
-      yield* transcripts.endRunning(TurnCutOff.make({}), ["agent-1"])
+      yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
 
-      const cutOff = yield* transcripts.read("agent-1")
-      assert.deepStrictEqual(cutOff.turns[0]?.ended?.ending, TurnCutOff.make({}))
-      assert.lengthOf(yield* transcripts.retryDeliveries(["agent-1"]), 0)
+      const stopped = yield* transcripts.read("agent-1")
+      assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
+      assert.lengthOf(yield* redeliveredOnRestart, 0)
     }).pipe(Effect.provide(layer)),
 )
 
@@ -1003,7 +1012,7 @@ it.effect(
 
         const stopped = yield* desk.transcripts.read("agent-1")
         assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
-        assert.lengthOf(yield* desk.transcripts.retryDeliveries(["agent-1"]), 0)
+        assert.lengthOf(yield* redeliveredOnRestart, 0)
       }),
     ).pipe(Effect.provide(layer)),
 )

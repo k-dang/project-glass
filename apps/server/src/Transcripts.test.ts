@@ -11,7 +11,6 @@ import {
   ToolCallStatusSet,
   type Transcript,
   type TranscriptUpdate,
-  TurnCutOff,
   TurnDone,
   TurnEnded,
   TurnFailed,
@@ -44,7 +43,7 @@ it.live(
       })
       const turnId = yield* transcripts.runningTurn("agent-1")
 
-      yield* transcripts.endRunning(TurnStopped.make({}), ["agent-1"])
+      yield* transcripts.advance("agent-1", turnId ?? "", { type: "stop" })
       yield* transcripts.save("agent-1", [
         TurnEnded.make({
           turnId: turnId ?? "",
@@ -127,7 +126,7 @@ it.live("shows a Thread's Agent statuses until Glass loses the Thread", () =>
     ])
     assert.deepStrictEqual((yield* transcripts.read("agent-1")).agentStatuses, ["Plan mode"])
 
-    yield* transcripts.endRunning(TurnCutOff.make({}), ["agent-1"])
+    yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
     assert.deepStrictEqual((yield* transcripts.read("agent-1")).agentStatuses, [])
   }).pipe(Effect.provide(transcriptsLayer)),
 )
@@ -207,8 +206,10 @@ it.effect("records a cut-off Turn again when its real end arrives", () =>
     yield* transcripts.startOrQueue("agent-1", { message: "Build it", images: [], context: null })
     const turnId = (yield* transcripts.runningTurn("agent-1")) ?? ""
 
+    yield* transcripts.advance("agent-1", turnId, { type: "handOver" })
+
     yield* Effect.gen(function* () {
-      yield* transcripts.endRunning(TurnCutOff.make({}), ["agent-1"])
+      yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
       yield* transcripts.save("agent-1", [
         TurnEnded.make({ turnId, ended: { at: yield* DateTime.now, ending: TurnDone.make({}) } }),
       ])
@@ -346,7 +347,7 @@ it.effect(
         }),
         PartSet.make({ turnId: "cut-off", index: 0, part: TextPart.make({ text: "Hel" }) }),
       ])
-      yield* transcripts.endRunning(TurnCutOff.make({}), ["agent-1"])
+      yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
       yield* addEndedTurns("agent-1", turnIds(1, RECENT_TURNS))
 
       const pull = yield* Stream.toPull(transcripts.watch("agent-1"))

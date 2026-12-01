@@ -4,5 +4,6 @@
   "RetriedTurnsCutOff": "RetriedTurnsSurviveLoss",
   "RestartKeepsLostTurns": "OrdinaryTurnsEnd",
   "StopKeepsRetrying": "StoppedTurnsEnd",
+  "RestartInterruptsHandedTurns": "InterruptedNeverHandedOver",
   "FinalEndingsOverwritable": "FinalEndingsStay"
 }

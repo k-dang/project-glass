@@ -1,5 +1,6 @@
 {
   "MarkWaiting": "WaitingStaysUnseen",
   "MarkFailedUpdate": "SeenOnlyOnceHeard",
+  "MarkInterruptedUpdate": "SeenOnlyOnceHeard",
   "MarkRunningUpdate": "SeenOnlyOnceHeard"
 }

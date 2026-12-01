@@ -8,8 +8,6 @@ import {
   SandboxProviderInfo,
   type SandboxReach,
   SandboxStatus,
-  TurnCutOff,
-  TurnInterrupted,
 } from "@glass/contracts"
 import type { SandboxHost, SandboxProvider, SandboxRequest, SandboxState } from "@glass/plugin"
 import {
@@ -89,7 +87,6 @@ const decodeStored = Schema.decodeUnknownEffect(
       sandbox: RecordJson,
       journalHost: Schema.NullOr(Schema.String),
       journalSaved: Schema.Int,
-      journalTurn: Schema.NullOr(Schema.String),
     }),
   ),
 )
@@ -159,20 +156,12 @@ const goneRecord = (record: typeof Building.Type | typeof Ready.Type, now: DateT
 
 interface HostLink {
   position: JournalPosition | null
-  turnOnLostHost: string | null
-  takenTurn: string | null
   readonly connectLock: Semaphore.Semaphore
   readonly recordLock: Semaphore.Semaphore
 }
 
-const newLink = (
-  position: JournalPosition | null,
-  turnOnLostHost: string | null,
-  takenTurn: string | null,
-): HostLink => ({
+const newLink = (position: JournalPosition | null): HostLink => ({
   position,
-  turnOnLostHost,
-  takenTurn,
   connectLock: Semaphore.makeUnsafe(1),
   recordLock: Semaphore.makeUnsafe(1),
 })
@@ -249,7 +238,7 @@ export class Sandboxes extends Context.Service<
 
       const stored = yield* sql`
         SELECT id, sandbox_provider AS provider, sandbox, journal_host AS journalHost,
-          journal_saved AS journalSaved, journal_turn AS journalTurn
+          journal_saved AS journalSaved
         FROM thread WHERE sandbox IS NOT NULL
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
 
@@ -257,19 +246,12 @@ export class Sandboxes extends Context.Service<
         new Map(stored.map(({ id, sandbox }) => [id, { record: sandbox, following: null }])),
       )
 
-      const runningTurn = (threadId: string) =>
-        transcripts.runningTurn(threadId).pipe(Effect.orElseSucceed(() => null))
-
       const links = new Map<string, HostLink>()
 
-      for (const { id, journalHost, journalSaved, journalTurn } of stored)
+      for (const { id, journalHost, journalSaved } of stored)
         links.set(
           id,
-          newLink(
-            journalHost === null ? null : { host: journalHost, saved: journalSaved },
-            yield* runningTurn(id),
-            journalTurn,
-          ),
+          newLink(journalHost === null ? null : { host: journalHost, saved: journalSaved }),
         )
 
       const linkOf = (threadId: string) => {
@@ -277,7 +259,7 @@ export class Sandboxes extends Context.Service<
 
         if (found !== undefined) return found
 
-        const link = newLink(null, null, null)
+        const link = newLink(null)
         links.set(threadId, link)
 
         return link
@@ -387,44 +369,19 @@ export class Sandboxes extends Context.Service<
           return link.position
         }).pipe(Effect.uninterruptible)
 
-      const takeTurn = (threadId: string, turnId: string) =>
-        Effect.suspend(() => {
-          const link = linkOf(threadId)
-
-          if (link.takenTurn === turnId) return Effect.void
-
-          link.takenTurn = turnId
-
-          return sql`UPDATE thread SET journal_turn = ${turnId} WHERE id = ${threadId}`.pipe(
-            Effect.asVoid,
-            Effect.catch((cause) =>
-              Effect.logWarning("Couldn't save which Turn a Sandbox's agent host took", cause),
-            ),
-          )
-        })
-
       const placeLostTurn = (threadId: string, client: HostClient) =>
         Effect.gen(function* () {
-          const link = linkOf(threadId)
-          const lostTurn = link.turnOnLostHost
+          const turn = yield* transcripts.unfinishedTurn(threadId)
 
-          if (lostTurn === null) return
+          if (turn === null || turn.phase === "sent") return
 
           const carried = yield* client.UnacknowledgedTurns()
 
-          if (carried.some((turn) => turn.threadId === threadId && turn.turnId === lostTurn)) {
-            yield* takeTurn(threadId, lostTurn)
-
+          if (carried.some((found) => found.threadId === threadId && found.turnId === turn.id))
             return
-          }
 
           yield* Effect.logWarning("A Thread's Sandbox agent host doesn't have its Turn", threadId)
-          yield* transcripts.endTurn(
-            lostTurn === link.takenTurn ? TurnCutOff.make({}) : TurnInterrupted.make({}),
-            threadId,
-            lostTurn,
-          )
-          link.turnOnLostHost = null
+          yield* transcripts.advance(threadId, turn.id, { type: "notOnHost" })
         })
 
       const refuseIfGone = (threadId: string) =>
@@ -564,8 +521,6 @@ export class Sandboxes extends Context.Service<
 
             if (!Predicate.isTagged(record, "Ready")) return yield* unreachable()
 
-            const link = linkOf(threadId)
-
             if (provider.extend !== undefined)
               yield* extendAhead(threadId, provider.extend).pipe(Effect.forkChild)
 
@@ -625,14 +580,7 @@ export class Sandboxes extends Context.Service<
               const connected: HostClient = {
                 ...client,
                 StartThread: (input, options) => whileOpen(client.StartThread(input, options)),
-                StartTurn: (input, options) =>
-                  whileOpen(client.StartTurn(input, options)).pipe(
-                    Effect.flatMap((started) =>
-                      open
-                        ? takeTurn(threadId, input.turnId).pipe(Effect.as(started))
-                        : Effect.fail(closedConnection()),
-                    ),
-                  ),
+                StartTurn: (input, options) => whileOpen(client.StartTurn(input, options)),
               }
 
               yield* Effect.acquireRelease(
@@ -641,10 +589,6 @@ export class Sandboxes extends Context.Service<
                   Effect.sync(() => {
                     open = false
                   }).pipe(
-                    Effect.andThen(runningTurn(threadId)),
-                    Effect.map((running) => {
-                      link.turnOnLostHost = running === link.takenTurn ? running : null
-                    }),
                     Effect.andThen(
                       recover(threadId, opened, (before) =>
                         before.phase === "reachable" && before.client === connected

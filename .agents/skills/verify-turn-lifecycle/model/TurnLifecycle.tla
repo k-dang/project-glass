@@ -5,249 +5,360 @@ CONSTANTS MaxTurns, MaxQueued, MaxJournal, Broken
 
 Turns == 1..MaxTurns
 NoTurn == 0
-Final == {"Done", "Failed", "Stopped", "Interrupted"}
+Endings == {"Done", "Failed", "Stopped", "CutOff", "Interrupted"}
+Final == Endings \ {"CutOff"}
 HostEndings == {"Done", "Failed", "Stopped"}
+Running == {"sent", "delivered", "stopping"}
 
 VARIABLES
-    ended,
-    retries,
-    stopAsked,
+    phase,
+    redelivers,
     delivering,
+    handing,
+    replying,
     hostTurn,
     journal,
     connected,
     queued,
     started,
-    partOnFailed
+    partOnFailed,
+    interruptedHanded
 
-vars == <<ended, retries, stopAsked, delivering, hostTurn, journal,
-          connected, queued, started, partOnFailed>>
+vars == <<phase, redelivers, delivering, handing, replying,
+          hostTurn, journal, connected, queued, started, partOnFailed, interruptedHanded>>
+
+calls == <<delivering, handing, replying>>
 
 Mutant(name) == name \in Broken
 
-Running == {t \in Turns : ended[t] = "running"}
+Unfinished == {t \in Turns : phase[t] \in Running}
+
+Ev(type) == [type |-> type, ending |-> "none", kept |-> FALSE]
+HostEnded(e) == [type |-> "hostEnded", ending |-> e, kept |-> FALSE]
+Restarted(kept) == [type |-> "glassRestarted", ending |-> "none", kept |-> kept]
+
+\* stepTurn in apps/server/src/turnState.ts.
+NotOnHost(p, r) ==
+    IF p = "sent" THEN p
+    ELSE IF r /\ ~Mutant("RetriedTurnsCutOff") THEN "sent"
+    ELSE "CutOff"
+
+Step(p, r, ev) ==
+    IF p \in Endings
+    THEN IF ev.type = "hostEnded" /\ (p = "CutOff" \/ Mutant("FinalEndingsOverwritable"))
+         THEN ev.ending ELSE p
+    ELSE IF p = "stopping"
+    THEN CASE ev.type \in {"refused", "deliveryLost", "notOnHost"} -> "Stopped"
+           [] ev.type = "glassRestarted" -> IF ev.kept THEN p ELSE "Stopped"
+           [] ev.type = "hostEnded" ->
+                IF ev.ending = "Stopped" /\ r /\ Mutant("StopKeepsRetrying") THEN p ELSE ev.ending
+           [] OTHER -> p
+    ELSE CASE ev.type = "handOver" -> "delivered"
+           [] ev.type = "refused" -> IF r THEN "sent" ELSE "Failed"
+           [] ev.type = "deliveryLost" -> IF r THEN p ELSE "CutOff"
+           [] ev.type = "stop" -> IF p = "sent" THEN "Stopped" ELSE "stopping"
+           [] ev.type = "notOnHost" -> NotOnHost(p, r)
+           [] ev.type = "glassRestarted" ->
+                IF p = "sent" THEN (IF r THEN p ELSE "Interrupted")
+                ELSE IF ev.kept THEN p
+                ELSE IF Mutant("RestartInterruptsHandedTurns") /\ ~r THEN "Interrupted"
+                ELSE NotOnHost(p, r)
+           [] ev.type = "hostEnded" -> IF r /\ ev.ending = "Stopped" THEN p ELSE ev.ending
+           [] OTHER -> p
+
+TakesParts(p) == p # "Failed"
 
 Init ==
-    /\ ended = [t \in Turns |-> "unstarted"]
-    /\ retries = [t \in Turns |-> FALSE]
-    /\ stopAsked = [t \in Turns |-> FALSE]
+    /\ phase = [t \in Turns |-> "unstarted"]
+    /\ redelivers = [t \in Turns |-> FALSE]
     /\ delivering = {}
+    /\ handing = {}
+    /\ replying = {}
     /\ hostTurn = NoTurn
     /\ journal = <<>>
     /\ connected = TRUE
     /\ queued = 0
     /\ started = 0
     /\ partOnFailed = FALSE
+    /\ interruptedHanded = FALSE
 
 CanStart == started < MaxTurns
 
-StartTurn(retried) ==
+\* insertTurn in apps/server/src/Transcripts.ts: a Turn Glass starts is sent.
+StartTurn(r) ==
     LET t == started + 1 IN
-    /\ ended' = [ended EXCEPT ![t] = "running"]
-    /\ retries' = [retries EXCEPT ![t] = retried]
+    /\ phase' = [phase EXCEPT ![t] = "sent"]
+    /\ redelivers' = [redelivers EXCEPT ![t] = r]
     /\ delivering' = delivering \cup {t}
     /\ started' = t
 
-Accepts(t, e) ==
-    /\ \/ ended[t] = "running"
-       \/ ended[t] = "CutOff"
-       \/ Mutant("FinalEndingsOverwritable") /\ ended[t] # "unstarted"
-    /\ e # "Stopped" \/ ~retries[t]
+\* settle in Transcripts.ts: a Turn that ends Done or Failed starts the head Queued message.
+Settle(after, pending) ==
+    IF /\ \E t \in Turns : phase[t] \notin Endings /\ after[t] \in {"Done", "Failed"}
+       /\ \A u \in Turns : after[u] \notin Running
+       /\ queued > 0
+       /\ CanStart
+    THEN /\ phase' = [after EXCEPT ![started + 1] = "sent"]
+         /\ redelivers' = [redelivers EXCEPT ![started + 1] = FALSE]
+         /\ delivering' = pending \cup {started + 1}
+         /\ started' = started + 1
+         /\ queued' = queued - 1
+    ELSE /\ phase' = after
+         /\ delivering' = pending
+         /\ UNCHANGED <<redelivers, started, queued>>
 
-EndWith(t, e, pending) ==
-    IF Accepts(t, e)
-    THEN LET after == [ended EXCEPT ![t] = e] IN
-         IF /\ \A u \in Turns : after[u] # "running"
-            /\ queued > 0
-            /\ e \in {"Done", "Failed"}
-            /\ CanStart
-         THEN /\ ended' = [after EXCEPT ![started + 1] = "running"]
-              /\ retries' = [retries EXCEPT ![started + 1] = FALSE]
-              /\ delivering' = pending \cup {started + 1}
-              /\ started' = started + 1
-              /\ queued' = queued - 1
-         ELSE /\ ended' = after
-              /\ delivering' = pending
-              /\ UNCHANGED <<retries, started, queued>>
-    ELSE /\ delivering' = pending
-         /\ UNCHANGED <<ended, retries, started, queued>>
+Apply(t, ev) == [phase EXCEPT ![t] = Step(phase[t], redelivers[t], ev)]
 
-ApplyEnd(t, e) == EndWith(t, e, delivering)
-
+\* send and sendQueued in apps/server/src/threadState.ts.
 YouSend ==
-    IF Running = {} \/ Mutant("SendIgnoresRunningTurn")
+    IF Unfinished = {} \/ Mutant("SendIgnoresRunningTurn")
     THEN /\ CanStart
          /\ StartTurn(FALSE)
-         /\ UNCHANGED <<stopAsked, hostTurn, journal, connected, queued, partOnFailed>>
+         /\ UNCHANGED <<handing, replying, hostTurn, journal,
+                        connected, queued, partOnFailed, interruptedHanded>>
     ELSE /\ queued < MaxQueued
          /\ queued' = queued + 1
-         /\ UNCHANGED <<ended, retries, stopAsked, delivering, hostTurn, journal,
-                        connected, started, partOnFailed>>
+         /\ UNCHANGED <<phase, redelivers, calls, hostTurn, journal,
+                        connected, started, partOnFailed, interruptedHanded>>
 
+\* startIfIdle with redelivers in apps/server/src/Updates.ts.
 GlobalChatStartsUpdate ==
-    /\ Running = {}
+    /\ Unfinished = {}
     /\ queued = 0
     /\ CanStart
     /\ StartTurn(TRUE)
-    /\ UNCHANGED <<stopAsked, hostTurn, journal, connected, queued, partOnFailed>>
+    /\ UNCHANGED <<handing, replying, hostTurn, journal, connected,
+                   queued, partOnFailed, interruptedHanded>>
 
 YouSendQueued ==
-    /\ Running = {}
+    /\ Unfinished = {}
     /\ queued > 0
     /\ CanStart
     /\ StartTurn(FALSE)
     /\ queued' = queued - 1
-    /\ UNCHANGED <<stopAsked, hostTurn, journal, connected, partOnFailed>>
+    /\ UNCHANGED <<handing, replying, hostTurn, journal, connected,
+                   partOnFailed, interruptedHanded>>
 
-HostTakesTurn(t) ==
+\* deliver in apps/server/src/ThreadTurns.ts: preparing the host fails before the hand-over.
+PrepareFails(t) ==
     /\ t \in delivering
-    /\ connected
-    /\ hostTurn = NoTurn
+    /\ Settle(Apply(t, Ev("refused")), delivering \ {t})
+    /\ UNCHANGED <<handing, replying, hostTurn, journal, connected,
+                   partOnFailed, interruptedHanded>>
+
+\* dispatch in ThreadTurns.ts: handOver is saved before StartTurn is called.
+HandOver(t) ==
+    /\ t \in delivering
     /\ delivering' = delivering \ {t}
-    /\ IF ended[t] = "running"
-       THEN /\ hostTurn' = t
-            /\ UNCHANGED journal
-       ELSE /\ Len(journal) < MaxJournal
-            /\ journal' = Append(journal, [turn |-> t, kind |-> "end", ending |-> "Stopped"])
-            /\ UNCHANGED hostTurn
-    /\ UNCHANGED <<ended, retries, stopAsked, connected, queued, started, partOnFailed>>
+    /\ IF phase[t] = "sent"
+       THEN /\ phase' = Apply(t, Ev("handOver"))
+            /\ handing' = handing \cup {t}
+       ELSE UNCHANGED <<phase, handing>>
+    /\ UNCHANGED <<redelivers, replying, hostTurn, journal, connected,
+                   queued, started, partOnFailed, interruptedHanded>>
 
-HostRefusesTurn(t) ==
-    /\ t \in delivering
-    /\ ~connected \/ hostTurn # NoTurn
-    /\ IF ended[t] = "running" /\ ~retries[t]
-       THEN EndWith(t, "Failed", delivering \ {t})
-       ELSE /\ delivering' = delivering \ {t}
-            /\ UNCHANGED <<ended, retries, started, queued>>
-    /\ UNCHANGED <<stopAsked, hostTurn, journal, connected, partOnFailed>>
-
-DeliveryTimesOut(t) ==
-    /\ t \in delivering
+\* startTurn in apps/server/src/agentHost/HostThreads.ts takes the Turn.
+HostAccepts(t) ==
+    /\ t \in handing
     /\ connected
     /\ hostTurn = NoTurn
-    /\ ended[t] = "running"
     /\ hostTurn' = t
-    /\ IF ~retries[t]
-       THEN EndWith(t, "Failed", delivering \ {t})
-       ELSE /\ delivering' = delivering \ {t}
-            /\ UNCHANGED <<ended, retries, started, queued>>
-    /\ UNCHANGED <<stopAsked, journal, connected, partOnFailed>>
+    /\ handing' = handing \ {t}
+    /\ replying' = replying \cup {t}
+    /\ UNCHANGED <<phase, redelivers, delivering, journal,
+                   connected, queued, started, partOnFailed, interruptedHanded>>
+
+\* The host refuses StartTurn while it works on another Turn; settleUndelivered in ThreadTurns.ts.
+HostRefuses(t) ==
+    /\ t \in handing
+    /\ connected
+    /\ hostTurn # NoTurn
+    /\ handing' = handing \ {t}
+    /\ Settle(Apply(t, Ev("refused")), delivering)
+    /\ UNCHANGED <<replying, hostTurn, journal, connected,
+                   partOnFailed, interruptedHanded>>
+
+\* dispatch: the reply arrives; a Turn that ended meanwhile is stopped on the host.
+GlassGetsReply(t) ==
+    /\ t \in replying
+    /\ connected
+    /\ replying' = replying \ {t}
+    /\ IF phase[t] \in Endings /\ hostTurn = t
+       THEN /\ Len(journal) < MaxJournal
+            /\ hostTurn' = NoTurn
+            /\ journal' = Append(journal, [turn |-> t, kind |-> "end", ending |-> "Stopped"])
+       ELSE UNCHANGED <<hostTurn, journal>>
+    /\ UNCHANGED <<phase, redelivers, delivering, handing,
+                   connected, queued, started, partOnFailed, interruptedHanded>>
+
+\* boundHostCall: the host took the Turn but didn't answer in time.
+DeliveryTimesOut(t) ==
+    /\ t \in replying
+    /\ connected
+    /\ replying' = replying \ {t}
+    /\ Settle(Apply(t, Ev("refused")), delivering)
+    /\ UNCHANGED <<handing, hostTurn, journal, connected,
+                   partOnFailed, interruptedHanded>>
 
 AgentWritesPart ==
     /\ hostTurn # NoTurn
     /\ Len(journal) < MaxJournal
     /\ journal' = Append(journal, [turn |-> hostTurn, kind |-> "part", ending |-> "none"])
-    /\ UNCHANGED <<ended, retries, stopAsked, delivering, hostTurn, connected, queued,
-                   started, partOnFailed>>
+    /\ UNCHANGED <<phase, redelivers, calls, hostTurn, connected, queued,
+                   started, partOnFailed, interruptedHanded>>
 
 AgentEndsTurn(e) ==
     /\ hostTurn # NoTurn
     /\ Len(journal) < MaxJournal
     /\ journal' = Append(journal, [turn |-> hostTurn, kind |-> "end", ending |-> e])
     /\ hostTurn' = NoTurn
-    /\ UNCHANGED <<ended, retries, stopAsked, delivering, connected, queued, started,
-                   partOnFailed>>
+    /\ UNCHANGED <<phase, redelivers, calls, connected, queued, started,
+                   partOnFailed, interruptedHanded>>
 
+\* save and writeApplied in Transcripts.ts.
 GlassSavesJournal ==
     /\ connected
     /\ journal # <<>>
     /\ LET event == Head(journal) IN
        /\ journal' = Tail(journal)
        /\ IF event.kind = "part"
-          THEN /\ IF ended[event.turn] = "Failed" /\ ~Mutant("PartsWrittenAfterFailure")
+          THEN /\ IF ~TakesParts(phase[event.turn]) /\ ~Mutant("PartsWrittenAfterFailure")
                   THEN UNCHANGED partOnFailed
-                  ELSE partOnFailed' = (partOnFailed \/ ended[event.turn] = "Failed")
-               /\ UNCHANGED <<ended, retries, delivering, started, queued>>
-          ELSE /\ ApplyEnd(event.turn, event.ending)
+                  ELSE partOnFailed' = (partOnFailed \/ phase[event.turn] = "Failed")
+               /\ UNCHANGED <<phase, redelivers, delivering, started, queued>>
+          ELSE /\ Settle(Apply(event.turn, HostEnded(event.ending)), delivering)
                /\ UNCHANGED partOnFailed
-    /\ UNCHANGED <<stopAsked, hostTurn, connected>>
+    /\ UNCHANGED <<handing, replying, hostTurn, connected, interruptedHanded>>
 
+\* stop and stopHost in ThreadTurns.ts. StopTurn answers null when the host doesn't have the Turn.
 YouStop ==
-    \E t \in Running :
-        /\ stopAsked' = [stopAsked EXCEPT ![t] = TRUE]
-        /\ retries' = IF Mutant("StopKeepsRetrying") THEN retries
-                      ELSE [retries EXCEPT ![t] = FALSE]
-        /\ IF connected /\ hostTurn = t
+    \E t \in Unfinished :
+        /\ LET asked == Step(phase[t], redelivers[t], Ev("stop")) IN
+           IF asked = "stopping" /\ connected /\ hostTurn = t
            THEN /\ Len(journal) < MaxJournal
                 /\ hostTurn' = NoTurn
                 /\ journal' = Append(journal, [turn |-> t, kind |-> "end", ending |-> "Stopped"])
-                /\ UNCHANGED ended
-           ELSE /\ ended' = [ended EXCEPT ![t] = "Stopped"]
+                /\ phase' = [phase EXCEPT ![t] = asked]
+           ELSE /\ phase' = [phase EXCEPT ![t] =
+                     IF asked = "stopping"
+                     THEN Step(asked, redelivers[t], Ev("notOnHost"))
+                     ELSE asked]
                 /\ UNCHANGED <<hostTurn, journal>>
-        /\ UNCHANGED <<delivering, started, queued, connected, partOnFailed>>
+        /\ UNCHANGED <<redelivers, calls, started, queued, connected, partOnFailed, interruptedHanded>>
 
-CutOffRunning ==
-    [t \in Turns |->
-        IF ended[t] = "running" /\ (~retries[t] \/ Mutant("RetriedTurnsCutOff"))
-        THEN "CutOff" ELSE ended[t]]
-
-GlassLosesHost ==
+\* The connection drops. whileOpen fails the StartTurn calls on it, so their hand-over is lost.
+ConnectionDrops ==
     /\ connected
     /\ connected' = FALSE
-    /\ ended' = CutOffRunning
-    /\ UNCHANGED <<retries, stopAsked, delivering, hostTurn, journal, queued, started,
-                   partOnFailed>>
+    /\ phase' = [t \in Turns |-> IF t \in handing \cup replying
+                                 THEN Step(phase[t], redelivers[t], Ev("deliveryLost"))
+                                 ELSE phase[t]]
+    /\ handing' = {}
+    /\ replying' = {}
+    /\ UNCHANGED <<redelivers, delivering, hostTurn, journal, queued, started, partOnFailed,
+                   interruptedHanded>>
+
+NotOnHostAll ==
+    [t \in Turns |-> IF phase[t] \in Running
+                     THEN Step(phase[t], redelivers[t], Ev("notOnHost"))
+                     ELSE phase[t]]
+
+SentAgain(after) == {t \in Turns : phase[t] \in {"delivered", "stopping"} /\ after[t] = "sent"}
+
+\* serve (the lost stream) in ThreadTurns.ts; advanceThreads with notOnHost in Transcripts.ts.
+GlassCutsOffLostHost ==
+    /\ ~connected
+    /\ phase' = NotOnHostAll
+    /\ delivering' = delivering \cup SentAgain(NotOnHostAll)
+    /\ UNCHANGED <<redelivers, handing, replying, hostTurn,
+                   journal, connected, queued, started, partOnFailed, interruptedHanded>>
+
+Carried(t) ==
+    \/ hostTurn = t
+    \/ \E i \in 1..Len(journal) : journal[i].turn = t /\ journal[i].kind = "end"
+
+\* placeLostTurn in apps/server/src/Sandboxes.ts on the next connection.
+PlaceLost ==
+    [t \in Turns |-> IF phase[t] \in {"delivered", "stopping"} /\ ~Carried(t)
+                     THEN Step(phase[t], redelivers[t], Ev("notOnHost"))
+                     ELSE phase[t]]
 
 GlassReconnects ==
     /\ ~connected
     /\ connected' = TRUE
-    /\ UNCHANGED <<ended, retries, stopAsked, delivering, hostTurn, journal, queued,
-                   started, partOnFailed>>
+    /\ phase' = PlaceLost
+    /\ UNCHANGED <<redelivers, calls, hostTurn, journal, queued, started,
+                   partOnFailed, interruptedHanded>>
 
 AgentHostReplaced ==
     /\ ~connected
     /\ connected' = TRUE
     /\ hostTurn' = NoTurn
     /\ journal' = <<>>
-    /\ ended' = CutOffRunning
-    /\ UNCHANGED <<retries, stopAsked, delivering, queued, started, partOnFailed>>
+    /\ phase' = [t \in Turns |-> IF phase[t] \in {"delivered", "stopping"}
+                                 THEN Step(phase[t], redelivers[t], Ev("notOnHost"))
+                                 ELSE phase[t]]
+    /\ UNCHANGED <<redelivers, calls, queued, started, partOnFailed, interruptedHanded>>
 
-Carried(t) ==
-    \/ hostTurn = t
-    \/ \E i \in 1..Len(journal) : journal[i].turn = t /\ journal[i].kind = "end"
+\* carriedOn in apps/server/src/LocalAgentHost.ts: the host has a Turn, and it is Glass's one.
+HostKept == \E u \in Turns : Carried(u) /\ \A t \in Unfinished : t = u
 
+\* serve with restarted in ThreadTurns.ts; advanceThreads with glassRestarted in Transcripts.ts.
 GlassRestarts ==
-    /\ connected' = TRUE
-    /\ delivering' = {t \in Running : retries[t] /\ ~Carried(t)}
-    /\ ended' = [t \in Turns |->
-                    IF /\ ended[t] = "running"
-                       /\ ~retries[t]
-                       /\ ~Carried(t)
-                       /\ ~Mutant("RestartKeepsLostTurns")
-                    THEN "Interrupted" ELSE ended[t]]
-    /\ UNCHANGED <<retries, stopAsked, hostTurn, journal, queued, started, partOnFailed>>
+    LET kept == HostKept \/ Mutant("RestartKeepsLostTurns")
+        after == [t \in Turns |-> IF phase[t] \in Running
+                                  THEN Step(phase[t], redelivers[t], Restarted(kept))
+                                  ELSE phase[t]]
+    IN /\ connected' = TRUE
+       /\ phase' = after
+       /\ delivering' = {t \in Turns : after[t] = "sent"}
+       /\ handing' = {}
+       /\ replying' = {}
+       /\ interruptedHanded' =
+              (interruptedHanded \/ \E t \in Turns : phase[t] \in {"delivered", "stopping"}
+                                                    /\ after[t] = "Interrupted")
+       /\ UNCHANGED <<redelivers, hostTurn, journal, queued, started, partOnFailed>>
 
 Next ==
     \/ YouSend
     \/ GlobalChatStartsUpdate
     \/ YouSendQueued
-    \/ \E t \in Turns : HostTakesTurn(t)
-    \/ \E t \in Turns : HostRefusesTurn(t)
+    \/ \E t \in Turns : PrepareFails(t)
+    \/ \E t \in Turns : HandOver(t)
+    \/ \E t \in Turns : HostAccepts(t)
+    \/ \E t \in Turns : HostRefuses(t)
+    \/ \E t \in Turns : GlassGetsReply(t)
     \/ \E t \in Turns : DeliveryTimesOut(t)
     \/ AgentWritesPart
     \/ \E e \in HostEndings : AgentEndsTurn(e)
     \/ GlassSavesJournal
     \/ YouStop
-    \/ GlassLosesHost
+    \/ ConnectionDrops
+    \/ GlassCutsOffLostHost
     \/ GlassReconnects
     \/ AgentHostReplaced
     \/ GlassRestarts
 
 Spec == Init /\ [][Next]_vars
 
-OneRunningTurn == Cardinality(Running) <= 1
+OneRunningTurn == Cardinality(Unfinished) <= 1
 
 NoPartsAfterFailure == ~partOnFailed
 
 RetriedTurnsSurviveLoss ==
-    \A t \in Turns : retries[t] => ended[t] \notin {"CutOff", "Interrupted"}
+    \A t \in Turns : redelivers[t] => phase[t] \notin {"CutOff", "Interrupted"}
 
-Owned(t) == hostTurn = t \/ t \in delivering \/ Carried(t)
+Owned(t) ==
+    \/ hostTurn = t
+    \/ t \in delivering \cup handing \cup replying
+    \/ Carried(t)
 
-OrdinaryTurnsEnd == \A t \in Running : ~retries[t] => Owned(t)
+OrdinaryTurnsEnd == \A t \in Unfinished : ~redelivers[t] => Owned(t)
 
-StoppedTurnsEnd == \A t \in Running : stopAsked[t] => Owned(t)
+StoppedTurnsEnd == \A t \in Turns : phase[t] = "stopping" => Owned(t)
+
+InterruptedNeverHandedOver == ~interruptedHanded
 
 FinalEndingsStay ==
-    [][\A t \in Turns : ended[t] \in Final => ended'[t] = ended[t]]_vars
+    [][\A t \in Turns : phase[t] \in Final => phase'[t] = phase[t]]_vars
 ==============================================================================

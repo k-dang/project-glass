@@ -10,7 +10,6 @@ import {
   type Turn,
   TurnCutOff,
   TurnDone,
-  TurnInterrupted,
 } from "@glass/contracts"
 import { Effect, FileSystem, Option, Predicate, Schema, Stream } from "effect"
 import { Socket } from "effect/socket"
@@ -237,38 +236,36 @@ it.live("starts a message Queued behind a Turn that ended while Glass was closed
   }),
 )
 
-it.live(
-  "marks a running Turn interrupted when an updated Glass relaunches, stopping the old host",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const thread = yield* f.start("First")
-      yield* f.transcript(thread.id, settled(1))
+it.live("cuts off a running Turn when an updated Glass relaunches, stopping the old host", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const thread = yield* f.start("First")
+    yield* f.transcript(thread.id, settled(1))
 
-      yield* f.send(thread.id, "hold:never")
-      yield* f.transcript(thread.id, holding)
-      const host = runningHost(f.home)
+    yield* f.send(thread.id, "hold:never")
+    yield* f.transcript(thread.id, holding)
+    const host = runningHost(f.home)
 
-      yield* f.quit
-      yield* recordedHost(f.home).fingerprint("an earlier Glass")
+    yield* f.quit
+    yield* recordedHost(f.home).fingerprint("an earlier Glass")
 
-      const relaunched = yield* f.launch
-      yield* hostExited(host)
+    const relaunched = yield* f.launch
+    yield* hostExited(host)
 
-      yield* relaunched.SendMessage({
-        threadId: thread.id,
-        message: "Third",
-        images: [],
-        feedback: [],
-      })
-      const turns = yield* f.transcript(thread.id, settled(3), relaunched)
+    yield* relaunched.SendMessage({
+      threadId: thread.id,
+      message: "Third",
+      images: [],
+      feedback: [],
+    })
+    const turns = yield* f.transcript(thread.id, settled(3), relaunched)
 
-      assert.deepStrictEqual(
-        turns.map(({ ended }) => ended?.ending),
-        [TurnDone.make({}), TurnInterrupted.make({}), TurnDone.make({})],
-      )
-      assert.deepStrictEqual(lastText(turns[2]), TextPart.make({ text: "Reply to: Third" }))
-    }),
+    assert.deepStrictEqual(
+      turns.map(({ ended }) => ended?.ending),
+      [TurnDone.make({}), TurnCutOff.make({}), TurnDone.make({})],
+    )
+    assert.deepStrictEqual(lastText(turns[2]), TextPart.make({ text: "Reply to: Third" }))
+  }),
 )
 
 it.live("stops the agent host when Glass quits with no Turn running", () =>

@@ -92,6 +92,7 @@ export const threadServicesFixture = Effect.gen(function* () {
   const starts: Array<string> = []
   const exits = new Map<string, Deferred.Deferred<void>>()
   let starting: Deferred.Deferred<void> | null = null
+  let accepting: Deferred.Deferred<void> | null = null
 
   let readingSkills: {
     readonly reached: Deferred.Deferred<void>
@@ -130,6 +131,11 @@ export const threadServicesFixture = Effect.gen(function* () {
                 settings,
                 emit: reportingTurns(report, turnChanged),
               }),
+            ),
+            Effect.andThen(
+              Effect.suspend(() =>
+                accepting === null ? Effect.void : Effect.interruptible(Deferred.await(accepting)),
+              ),
             ),
             Effect.asVoid,
           ),
@@ -394,6 +400,11 @@ export const threadServicesFixture = Effect.gen(function* () {
         release: Deferred.succeed(held.done, undefined).pipe(Effect.asVoid),
       }
     }),
+    holdAcceptance: Deferred.make<void>().pipe(
+      Effect.map((gate) => {
+        accepting = gate
+      }),
+    ),
     releaseStart: Effect.suspend(() =>
       starting === null ? Effect.void : Deferred.succeed(starting, undefined).pipe(Effect.asVoid),
     ),
