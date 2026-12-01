@@ -29,7 +29,7 @@ Expect `Result: ok`: every rule holds and every mutant is caught. [`tools/tla/RE
 
 ## Coverage
 
-Synced with the code at commit `6be8a67b3fbddf50d8d1e18864d8eb4fcf8e8e45`. Before you trust a result, run `git diff 6be8a67b -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `7adf7118914521a50ca007c8b1e93da84c209798`. Before you trust a result, run `git diff 7adf7118 -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code (`apps/server/src/Sandboxes.ts` unless named) |
 | --- | --- |
