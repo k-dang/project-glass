@@ -21,6 +21,7 @@ import { checkoutProcesses } from "./processes.ts"
 import { formatAreas, formatSummary, type MemorySample, startSampler } from "./memory.ts"
 import { githubMode } from "./launch-options.ts"
 import { FAKE_MODES, isFakeMode, serveFakeGitHub } from "./fake-github.ts"
+import { FOLDER_PICK_PRELOAD, folderPickerPid, forgetFolderPicker, setFolderPick } from "./folder-pick.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
 import { removeFolder, stopAgentHost } from "../../../../apps/server/test/glassHome.ts"
 import { VIEWER } from "../../../../apps/server/test/fakePullRequest.ts"
@@ -66,6 +67,8 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          --gc collects garbage before each sample, so DOM
                                          counts and commit show what is retained, not what
                                          the collector has not reached yet
+  choose-folder <folder> | --cancel      answer the next "Choose folder…" pick with <folder>, or
+                                         cancel it; a pick with nothing set is cancelled
   fake-github <ok|401|500|down|busy-500> change what the run's fake GitHub answers
   kill-backend                           kill the backend process, as a crash would
   relaunch                               quit Glass and open it again on the same data
@@ -102,6 +105,7 @@ const runPaths = (id: string) => {
     state,
     stateFile: join(state, "run.json"),
     fakeModeFile: join(state, "fake-github-mode"),
+    folderPick: join(state, "folder-pick"),
     userData: join(state, "user-data"),
     home: join(state, "home"),
     electronLog: join(state, "electron.log"),
@@ -459,11 +463,18 @@ const launch = async (options: {
     env["PATH"] = withoutGhOnPath(env["PATH"] ?? env["Path"] ?? "")
     delete env["Path"]
   }
-  if (options.failBackendStart) {
+  env["VERIFY_GLASS_FOLDER_PICK"] = paths.folderPick
+  const preloads = [
+    FOLDER_PICK_PRELOAD,
+    ...(options.failBackendStart ? [join(import.meta.dirname, "fail-backend-start.cjs")] : []),
+  ]
+  env["NODE_OPTIONS"] = [
+    env["NODE_OPTIONS"] ?? "",
     // NODE_OPTIONS consumes backslash escapes inside quoted paths.
-    const preload = join(import.meta.dirname, "fail-backend-start.cjs").replaceAll("\\", "/")
-    env["NODE_OPTIONS"] = `${env["NODE_OPTIONS"] ?? ""} --require "${preload}"`.trim()
-  }
+    ...preloads.map((preload) => `--require "${preload.replaceAll("\\", "/")}"`),
+  ]
+    .join(" ")
+    .trim()
 
   const run: GlassLaunch = {
     id,
@@ -492,6 +503,7 @@ const startGlass = async ({ backendUrl: _, ...launch }: GlassLaunch & { backendU
   }
 
   const cdpPort = await freePort()
+  forgetFolderPicker(paths.folderPick)
   const electron: string = createRequire(join(desktopDir, "package.json"))("electron")
   const launchedPid = startDetached(
     electron,
@@ -512,6 +524,11 @@ const startGlass = async ({ backendUrl: _, ...launch }: GlassLaunch & { backendU
     if (page) {
       const { endpoint, failure } = await backendState(page, 5000)
       page.close()
+      if (folderPickerPid(paths.folderPick) !== launchedPid) {
+        return fail(
+          `Glass's folder picker could not be replaced, so "Choose folder…" would open a native dialog; see ${paths.electronLog}, then run \`stop --run ${id}\``,
+        )
+      }
       if (failure) {
         if (failBackendStart) {
           console.log(`Ready: run ${id} (CDP port ${cdpPort}, backend failed to start as asked)`)
@@ -571,6 +588,10 @@ const doctor = async (run: RunState) => {
       failure ? `failed (${failure.kind}): ${failure.message}` : (endpoint?.url ?? "not up"),
     )
   }
+  check(
+    pid !== undefined && folderPickerPid(runPaths(run.id).folderPick) === pid,
+    "Folder picker answers choose-folder",
+  )
   if (run.fake !== undefined) {
     check(
       isAlive(run.fake.pid),
@@ -688,6 +709,7 @@ const main = async () => {
       "no-credentials": { type: "boolean", default: false },
       "fail-backend-start": { type: "boolean", default: false },
       "no-build": { type: "boolean", default: false },
+      cancel: { type: "boolean", default: false },
       backend: { type: "string", default: "real" },
       key: { type: "string" },
       meta: { type: "boolean", default: false },
@@ -743,6 +765,8 @@ const main = async () => {
       return stop(run)
     case "relaunch":
       return relaunch(run)
+    case "choose-folder":
+      return console.log(setFolderPick(runPaths(run.id).folderPick, arg, values.cancel))
     case "fake-github": {
       if (run.backend === "fake") fail("this backend owns its fake GitHub; launch with --github fake to control GitHub modes")
       if (run.github !== "fake") fail("this run uses real GitHub; launch with --github fake")
