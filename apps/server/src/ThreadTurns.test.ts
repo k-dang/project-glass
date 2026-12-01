@@ -504,6 +504,27 @@ it.live("fails a Turn started when idle that doesn't retry delivery once the hos
   }).pipe(Effect.provide(layer)),
 )
 
+it.live("fails a Turn whose hand-over never left Glass, rather than cutting it off", () =>
+  Effect.gen(function* () {
+    const unsent = new RpcClientError.RpcClientError({
+      reason: new Socket.SocketOpenError({ kind: "Unknown", cause: "The connection closed" }),
+    })
+
+    const h = yield* harness(
+      () => Effect.void,
+      () => Effect.fail(unsent),
+    )
+
+    yield* h.turns.send("agent-1", sent("Build it"))
+
+    assert.deepStrictEqual(yield* h.delivered(1), ["failed"])
+    assert.deepStrictEqual(
+      (yield* h.transcript).turns[0]?.ended?.ending,
+      TurnFailed.make({ reason: "Glass lost the process that runs Threads. Try again." }),
+    )
+  }).pipe(Effect.provide(layer)),
+)
+
 const acceptsWhileStartIsHeld = (otherId: string) =>
   Effect.gen(function* () {
     const entered = yield* Deferred.make<void>()

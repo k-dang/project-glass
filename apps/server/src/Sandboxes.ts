@@ -96,6 +96,14 @@ const decodeModels = Schema.decodeUnknownEffect(AgentModels)
 const unreachable = () =>
   new ThreadError({ message: "Glass couldn't reach the Thread's Sandbox. Try again." })
 
+const closedBeforeSending = () =>
+  new RpcClientError.RpcClientError({
+    reason: new Socket.SocketOpenError({
+      kind: "Unknown",
+      cause: "Glass had let go of this connection to the agent host",
+    }),
+  })
+
 const closedConnection = () =>
   new RpcClientError.RpcClientError({
     reason: new Socket.SocketCloseError({
@@ -579,7 +587,7 @@ export class Sandboxes extends Context.Service<
                             : Effect.failCause(cause),
                       ),
                     )
-                  : Effect.fail(closedConnection())
+                  : Effect.fail(closedBeforeSending())
 
               const connected: HostClient = {
                 ...client,

@@ -329,6 +329,35 @@ const textOf = (transcript: Transcript, turnId: string) =>
     ?.parts.flatMap((part) => (Predicate.isTagged(part, "Text") ? [part.text] : []))
     .join("")
 
+it.effect("shows a watch a Turn sent again without the parts of its lost attempt", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+
+    yield* transcripts.startIfIdle(
+      "agent-1",
+      { message: "Tell it", images: [], context: null, redelivers: true },
+      () => Effect.void,
+    )
+    const turnId = yield* transcripts.runningTurn("agent-1")
+    assert.isNotNull(turnId)
+    yield* transcripts.advance("agent-1", turnId, { type: "handOver" })
+    yield* transcripts.save("agent-1", [
+      PartSet.make({ turnId, index: 0, part: TextPart.make({ text: "First try" }) }),
+    ])
+
+    const pull = yield* Stream.toPull(transcripts.watch("agent-1"))
+    let transcript = (yield* pull).reduce(applyTranscriptUpdate, emptyTranscript)
+    assert.equal(textOf(transcript, turnId), "First try")
+
+    yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
+
+    while (textOf(transcript, turnId) !== "")
+      transcript = (yield* pull).reduce(applyTranscriptUpdate, transcript)
+
+    assert.isNull(transcript.turns.find(({ id }) => id === turnId)?.ended)
+  }).pipe(Effect.scoped, Effect.provide(transcriptsLayer)),
+)
+
 it.effect(
   "hands earlier Turns to a watch in order with its events, so a Turn changed while unloaded changes once",
   () =>

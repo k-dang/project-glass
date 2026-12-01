@@ -33,7 +33,7 @@ Synced with the code at commit `6be8a67b3fbddf50d8d1e18864d8eb4fcf8e8e45`. Befor
 
 | Model | Code (`apps/server/src/Sandboxes.ts` unless named) |
 | --- | --- |
-| `YouSendMessage`, `PrepareFails` | `startOrQueue` in `apps/server/src/Transcripts.ts`; `deliver` and `settleUndelivered` with `refused` in `apps/server/src/ThreadTurns.ts`, waiting on `connect` |
+| `YouSendMessage`, `PrepareFails` | `startOrQueue` in `apps/server/src/Transcripts.ts`; `deliver` and `settleUndelivered` with `refused` in `apps/server/src/ThreadTurns.ts`, waiting on `connect`; a `StartTurn` on a connection already let go fails before it is sent (`closedBeforeSending`, `neverSent`), so it is refused too |
 | `GlassHandsOver`, `GlassGetsReply` | `dispatch` in `ThreadTurns.ts`: `advance` with `handOver`, then `StartTurn` on the `connected` client in `follow` |
 | `HostTakesTurn` | The agent host accepting `StartTurn` (`apps/server/src/agentHost/handlers.ts`) |
 | `CallFails` | `whileOpen` failing a call on a released connection; `settleUndelivered` with `deliveryLost` in `ThreadTurns.ts` |

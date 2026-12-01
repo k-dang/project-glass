@@ -1002,9 +1002,13 @@ export class Transcripts extends Context.Service<
         { cleared, deliver }: WrittenStep,
       ) {
         if (cleared)
-          yield* withThread(threadId, refreshWaiting(threadId)).pipe(
-            Effect.mapError(storageFailure),
-          )
+          yield* withThread(
+            threadId,
+            Effect.gen(function* () {
+              yield* refreshWaiting(threadId)
+              yield* PubSub.publish(published, { threadId, update: yield* snapshot(threadId) })
+            }),
+          ).pipe(Effect.mapError(storageFailure))
 
         if (deliver === null) return
 

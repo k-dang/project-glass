@@ -22,7 +22,7 @@ import type { DeliveredTurn } from "./agentHost/deliveredMessage"
 import type { TurnSettings } from "./agentHost/protocol"
 import { boundHostCall } from "./hostControl"
 import { keyedLock } from "./keyedLock"
-import { type HostCallError, type HostClient, hostFailure } from "./Placement"
+import { type HostCallError, type HostClient, hostFailure, neverSent } from "./Placement"
 import { type LeadMandate, prompt } from "./prompt"
 import { ToDos } from "./ToDos"
 import {
@@ -294,7 +294,7 @@ export class ThreadTurns extends Context.Service<
                   thread,
                   turnId,
                   started,
-                  Predicate.isTagged(started, "RpcClientError")
+                  Predicate.isTagged(started, "RpcClientError") && !neverSent(started)
                     ? { type: "deliveryLost" }
                     : refused(started),
                   true,
