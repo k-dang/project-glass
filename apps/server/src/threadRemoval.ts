@@ -108,34 +108,6 @@ export const threadRemovals = Effect.fnUntraced(function* (services: {
   const settle = (row: PlacedThread, event: RemovalEvent) =>
     SubscriptionRef.updateSome(held, (all) => Result.getSuccess(heldAfter(all, row, event)))
 
-  const begin = (threadId: string) =>
-    lock.withPermits(1)(
-      Effect.gen(function* () {
-        const active = yield* find(threadId).pipe(Effect.option)
-        const all = yield* SubscriptionRef.get(held)
-        const row = Option.orElse(active, () => Option.fromNullishOr(all.get(threadId)?.row))
-
-        if (Option.isNone(row)) return yield* new ThreadNotFound({ threadId })
-
-        const next = heldAfter(all, row.value, RemovalEvent.Remove())
-
-        if (Result.isFailure(next)) return yield* new ThreadNotFound({ threadId })
-
-        if (Option.isSome(active))
-          yield* save(
-            sql`UPDATE thread SET removing = 1 WHERE id = ${threadId}`,
-            "save that a Thread is being removed",
-          )
-
-        yield* SubscriptionRef.set(held, next.success)
-        yield* SubscriptionRef.update(rows, (current) =>
-          current.filter(({ thread }) => thread.id !== threadId),
-        )
-
-        return row.value
-      }),
-    )
-
   const tearDown = Effect.fnUntraced(function* (row: PlacedThread) {
     const threadId = row.thread.id
     const hosting = hostingOf(row)
@@ -164,9 +136,41 @@ export const threadRemovals = Effect.fnUntraced(function* (services: {
       Effect.forkIn(scope),
     )
 
+  const begin = (threadId: string) =>
+    lock.withPermits(1)(
+      Effect.gen(function* () {
+        const active = yield* find(threadId).pipe(Effect.option)
+
+        const row = yield* SubscriptionRef.modifyEffect(held, (all) =>
+          Effect.gen(function* () {
+            const found = Option.orElse(active, () => Option.fromNullishOr(all.get(threadId)?.row))
+
+            if (Option.isNone(found)) return yield* new ThreadNotFound({ threadId })
+
+            const next = heldAfter(all, found.value, RemovalEvent.Remove())
+
+            if (Result.isFailure(next)) return yield* new ThreadNotFound({ threadId })
+
+            if (Option.isSome(active))
+              yield* save(
+                sql`UPDATE thread SET removing = 1 WHERE id = ${threadId}`,
+                "save that a Thread is being removed",
+              )
+
+            return [found.value, next.success] as const
+          }),
+        )
+
+        yield* SubscriptionRef.update(rows, (current) =>
+          current.filter(({ thread }) => thread.id !== threadId),
+        )
+
+        return yield* finish(row)
+      }).pipe(Effect.uninterruptible),
+    )
+
   return {
-    remove: (threadId: string) =>
-      begin(threadId).pipe(Effect.flatMap(finish), Effect.flatMap(Fiber.join)),
+    remove: (threadId: string) => begin(threadId).pipe(Effect.flatMap(Fiber.join)),
     resume: Effect.forEach(services.saved, finish, { discard: true }),
     watchFailed: () =>
       SubscriptionRef.changes(held).pipe(

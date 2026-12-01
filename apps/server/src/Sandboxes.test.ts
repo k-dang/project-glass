@@ -289,6 +289,11 @@ it.live(
       f.sandboxes.configure({})
       const { threads } = yield* f.restart
       yield* removed(f, thread.id)
+      yield* eventually(
+        f.sql`SELECT id FROM thread WHERE id = ${thread.id}`.pipe(
+          Effect.map((rows) => assert.isEmpty(rows)),
+        ),
+      )
       yield* refusedAsRemoved(threads, thread.id)
       assert.isEmpty(yield* threads.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)))
     }),

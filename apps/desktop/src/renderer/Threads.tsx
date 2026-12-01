@@ -282,7 +282,6 @@ function ThreadNav(props: {
 }) {
   const { settledIds, now } = props
   const shown = props.list.filter((thread) => !thread.forReview)
-  const failed = props.failed.filter(({ thread }) => !thread.forReview)
   const mounted = useRef(false)
   const nav = useRef<HTMLElement>(null)
   useShift(nav)
@@ -300,11 +299,11 @@ function ThreadNav(props: {
 
   return (
     <ListMounted value={mounted}>
-      {shown.length === 0 && failed.length === 0 ? (
+      {shown.length === 0 && props.failed.length === 0 ? (
         <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
       ) : (
         <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
-          <FailedRemovals failed={failed} />
+          <FailedRemovals failed={props.failed} />
           {groupThreads(going).map(({ machine, threads: onMachine }) => (
             <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
               <GroupHeading name={groupNames[machine]} />
