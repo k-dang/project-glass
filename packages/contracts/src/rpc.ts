@@ -56,6 +56,7 @@ import {
 import { CreateDraftError, Draft, UpdateDraftError } from "./draft"
 import { EngineFeature, EngineSettings } from "./engine"
 import { FeedbackNote, LineNote } from "./feedbackNote"
+import { Note, NoteRefused } from "./leadNote"
 import { BrowserControl, BrowserPageAnswer, BrowserPageRequest } from "./browserPage"
 import { CheckInAnswer, CheckInChanges, CheckInError, CheckInNotWaiting } from "./checkIn"
 import { FollowedRepository, InvalidRepositoryInput } from "./followedRepository"
@@ -611,6 +612,17 @@ export class GlassRpcs extends RpcGroup.make(
     payload: { threadId: Schema.String, lead: Lead },
     success: Thread,
     error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
+  Rpc.make("WatchNotes", {
+    payload: { threadId: Schema.String },
+    success: Schema.Array(Note),
+    error: ThreadError,
+    stream: true,
+  }),
+  Rpc.make("WriteNote", {
+    payload: { threadId: Schema.String, name: Schema.String, text: Schema.String },
+    success: Note,
+    error: Schema.Union([NoteRefused, ThreadError]),
   }),
   Rpc.make("AnswerRequest", {
     payload: { threadId: Schema.String, requestId: Schema.String, answer: RequestAnswer },

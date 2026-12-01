@@ -10,6 +10,8 @@ import {
   type Lead,
   LocalCheckout,
   type NewLead,
+  Note,
+  NoteRefused,
   PullRequestOpen,
   PullRequestRef,
   QuestionPart,
@@ -32,7 +34,7 @@ const since = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 const leadOf = (changed: Lead) =>
   new Thread({ ...threadFields, id: "lead-1", name: "Desktop", lead: changed })
 
-const lead = leadOf({ mark: "compass", mandate: "The desktop app: its Areas and Settings." })
+const lead = leadOf({ mark: "compass" })
 
 const asking = new Thread({
   ...threadFields,
@@ -135,14 +137,14 @@ it("marks a Lead by its own Thread's state, counting its own Question as waiting
     ...threadFields,
     id: "lead-working",
     name: "Server",
-    lead: { mark: "anchor", mandate: "The backend." },
+    lead: { mark: "anchor" },
   })
 
   const finished = new Thread({
     ...threadFields,
     id: "lead-finished",
     name: "Docs",
-    lead: { mark: "compass", mandate: "The docs." },
+    lead: { mark: "compass" },
   })
 
   mount(
@@ -223,7 +225,7 @@ it("starts a Lead from its own dialog once it has a name and a Mandate, sending 
     ...threadFields,
     id: "lead-2",
     name: "Greeter",
-    lead: { mark: "anchor", mandate: "The greeting and its tests." },
+    lead: { mark: "anchor" },
   })
 
   const user = mount(
@@ -298,7 +300,7 @@ it("opens a Lead beside its Overview, answering its Thread's Question there and 
   await waitFor(() => expect(window.location.hash).toBe("#/reviews/glass-demo/greeter/512"))
 })
 
-it("edits a Lead's Mandate, changes its mark, and retires it", async () => {
+it("changes a Lead's mark, and retires it", async () => {
   const threads = Effect.runSync(SubscriptionRef.make<ReadonlyArray<Thread>>([lead, ordinary]))
   const retired: Array<string> = []
 
@@ -325,15 +327,7 @@ it("edits a Lead's Mandate, changes its mark, and retires it", async () => {
     `/threads/${lead.id}`,
   )
 
-  const overview = await screen.findByRole("complementary", { name: "Lead pane" })
-  const mandate = within(overview).getByRole("region", { name: "Mandate" })
-  await user.click(within(mandate).getByRole("button", { name: "Edit" }))
-  const text = within(mandate).getByRole("textbox", { name: "Mandate" })
-  await user.clear(text)
-  await user.type(text, "Only Settings.")
-  await user.click(within(mandate).getByRole("button", { name: "Save" }))
-  expect(await within(mandate).findByText("Only Settings.")).toBeTruthy()
-  expect(screen.getByRole("heading", { name: /Desktop/ }).textContent).toContain("Only Settings.")
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
 
   await user.click(screen.getByRole("button", { name: "Change Desktop's mark" }))
   await user.click(await screen.findByRole("button", { name: "Anchor" }))
@@ -343,7 +337,7 @@ it("edits a Lead's Mandate, changes its mark, and retires it", async () => {
   )
   await user.keyboard("{Escape}")
 
-  await user.click(within(overview).getByRole("button", { name: "Retire Desktop" }))
+  await user.click(within(pane).getByRole("button", { name: "Retire Desktop" }))
   await user.click(await screen.findByRole("button", { name: "Retire Lead" }))
 
   await waitFor(() => expect(screen.queryByRole("link", { name: "Desktop" })).toBeNull())
@@ -517,4 +511,111 @@ it("keeps a Lead's Settled Thread under its Issue in the Overview's Done group a
   await user.click(within(pane).getByRole("tab", { name: "Issues" }))
   const issue = await within(pane).findByRole("article", { name: "Issue 1: List every Schedule" })
   expect(within(issue).getByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
+})
+
+const noteOf = (name: string, text: string, changedBy: string | null) =>
+  new Note({ name, text, changedBy, changedAt: since })
+
+it("lists a Lead's Notes, the Mandate and the Rules first with who last changed each, and saves the user's edits", async () => {
+  const notes = Effect.runSync(
+    SubscriptionRef.make<ReadonlyArray<Note>>([
+      noteOf("Mandate", "The desktop app: its Areas and Settings.", null),
+      noteOf("Rules", "Use the glossary's words.", lead.id),
+      noteOf("schedule-list.md", "The list reads Schedules from one stream.", working.id),
+    ]),
+  )
+
+  const written: Array<{ readonly name: string; readonly text: string }> = []
+
+  const user = mount(
+    {
+      ...leadHandlers,
+      WatchNotes: () => SubscriptionRef.changes(notes),
+      WriteNote: ({ name, text }) =>
+        Effect.sync(() => written.push({ name, text })).pipe(
+          Effect.andThen(
+            SubscriptionRef.updateAndGet(notes, (current) =>
+              current.map((note) => (note.name === name ? noteOf(name, text, null) : note)),
+            ),
+          ),
+          Effect.map((current) => current.find((note) => note.name === name)!),
+        ),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  await user.click(within(pane).getByRole("tab", { name: "Notes 3" }))
+  const listed = within(pane).getByRole("list", { name: "Notes" })
+
+  const rows = () =>
+    within(listed)
+      .getAllByRole("button")
+      .map((row) => {
+        const [name, changed] = Array.from(row.children, (child) => child.textContent ?? "")
+
+        return [name, changed?.split(" · ")[0]]
+      })
+
+  expect(rows()).toEqual([
+    ["Mandate", "you"],
+    ["Rules", "Desktop"],
+    ["schedule-list.md", working.name],
+  ])
+
+  await user.click(within(listed).getByRole("button", { name: /^Rules/ }))
+  const rules = within(pane).getByRole("region", { name: "Rules" })
+  await user.click(within(rules).getByRole("button", { name: "Edit" }))
+  await user.type(within(rules).getByRole("textbox", { name: "Text of Rules" }), " Keep PRs small.")
+  await user.click(within(rules).getByRole("button", { name: "Save" }))
+  expect(await within(rules).findByText("Use the glossary's words. Keep PRs small.")).toBeTruthy()
+  expect(rows()[1]).toEqual(["Rules", "you"])
+
+  await user.click(within(listed).getByRole("button", { name: /^Mandate/ }))
+  const mandate = within(pane).getByRole("region", { name: "Mandate" })
+  await user.click(within(mandate).getByRole("button", { name: "Edit" }))
+  const text = within(mandate).getByRole("textbox", { name: "Text of Mandate" })
+  await user.clear(text)
+  expect(within(mandate).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+  await user.type(text, "Only Settings.")
+  await user.click(within(mandate).getByRole("button", { name: "Save" }))
+
+  await waitFor(() =>
+    expect(screen.getByRole("heading", { level: 1, name: /Desktop/ }).textContent).toContain(
+      "Only Settings.",
+    ),
+  )
+  expect(written).toEqual([
+    { name: "Rules", text: "Use the glossary's words. Keep PRs small." },
+    { name: "Mandate", text: "Only Settings." },
+  ])
+})
+
+it("keeps a refused save's reason on the Note it was for", async () => {
+  const user = mount(
+    {
+      ...leadHandlers,
+      WatchNotes: () =>
+        Stream.make([
+          noteOf("Mandate", "The desktop app.", null),
+          noteOf("Rules", "Use the glossary's words.", null),
+        ]),
+      WriteNote: () =>
+        Effect.fail(new NoteRefused({ message: "A Note holds at most 20,000 characters." })),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  await user.click(within(pane).getByRole("tab", { name: "Notes 2" }))
+  await user.click(within(pane).getByRole("button", { name: /^Rules/ }))
+  const rules = within(pane).getByRole("region", { name: "Rules" })
+  await user.click(within(rules).getByRole("button", { name: "Edit" }))
+  await user.click(within(rules).getByRole("button", { name: "Save" }))
+  expect((await within(rules).findByRole("alert")).textContent).toContain("20,000 characters")
+
+  await user.click(within(pane).getByRole("button", { name: /^Mandate/ }))
+  const mandate = within(pane).getByRole("region", { name: "Mandate" })
+  await user.click(within(mandate).getByRole("button", { name: "Edit" }))
+  expect(within(mandate).queryByRole("alert")).toBeNull()
 })

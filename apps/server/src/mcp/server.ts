@@ -14,6 +14,7 @@ import { EventToolHandlers, EventTools } from "./eventTools"
 import { GlassToolHandlers, GlassTools } from "./glassTools"
 import { GlassToolRelay } from "./GlassToolRelay"
 import { IssueToolHandlers, IssueTools } from "./issueTools"
+import { NoteToolHandlers, NoteTools } from "./noteTools"
 import { BrowserMcpTools } from "./browserTools"
 import { SubscriptionToolHandlers, SubscriptionTools } from "./subscriptionTools"
 import { VisualizationToolHandlers, VisualizationTools } from "./visualizationTools"
@@ -153,6 +154,8 @@ export const GlassMcpTools = Layer.effectDiscard(
   Layer.provide(SubscriptionToolHandlers),
   Layer.provide(McpServer.toolkit(VisualizationTools)),
   Layer.provide(VisualizationToolHandlers),
+  Layer.provide(McpServer.toolkit(NoteTools)),
+  Layer.provide(NoteToolHandlers),
   Layer.provide(McpServer.toolkit(EventTools)),
   Layer.provide(EventToolHandlers),
   Layer.provide(McpServer.toolkit(GlassTools)),

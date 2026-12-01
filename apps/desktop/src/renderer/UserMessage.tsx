@@ -1,5 +1,5 @@
 import {
-  type CapturedContext,
+  type MessageContext,
   type FeedbackNote,
   type Image,
   shortSha,
@@ -35,16 +35,17 @@ function AttachedImages(props: { images: ReadonlyArray<Image> }) {
   )
 }
 
-export const contextLabel = (context: CapturedContext) =>
+export const contextLabel = (context: MessageContext) =>
   Match.value(context).pipe(
     Match.tagsExhaustive({
       PullRequest: ({ pullRequest, revision }) =>
         `${referenceText(pullRequest)} at ${shortSha(revision.head)}`,
       Thread: ({ name }) => name,
+      StartedByLead: ({ lead }) => lead,
     }),
   )
 
-export const sentFrom = (context: CapturedContext | null) =>
+export const sentFrom = (context: MessageContext | null) =>
   context === null ? undefined : `From ${contextLabel(context)}`
 
 export function UserMessage(props: {

@@ -152,6 +152,7 @@ export const describeError = (error: BackendError): Problem =>
         title: "Couldn't reach your Threads",
         detail: message,
       }),
+      NoteRefused: ({ message }) => ({ title: "Couldn't save the Note", detail: message }),
       ThreadNotFound: () => ({
         title: "This Thread is gone",
         detail: "It was removed. Pick another Thread or start a new one.",

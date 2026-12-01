@@ -392,6 +392,23 @@ export const changeLeadAtom = Atom.family((threadId: string) =>
   ),
 )
 
+export const leadNotesAtom = Atom.family((leadId: string) =>
+  backendRuntime.atom(
+    Stream.unwrap(Backend.useSync((backend) => backend.WatchNotes({ threadId: leadId }))),
+  ),
+)
+
+export class LeadNote extends Data.Class<{
+  readonly leadId: string
+  readonly name: string
+}> {}
+
+export const writeNoteAtom = Atom.family(({ leadId, name }: LeadNote) =>
+  backendRuntime.fn((text: string) =>
+    Backend.use((backend) => backend.WriteNote({ threadId: leadId, name, text })),
+  ),
+)
+
 export const changePermissionModeAtom = Atom.family((threadId: string) =>
   backendRuntime.fn((permissionMode: PermissionMode) =>
     Backend.use((backend) => backend.ChangePermissionMode({ threadId, permissionMode })),

@@ -42,6 +42,8 @@ export * from "./inbox"
 
 export * from "./issue"
 
+export * from "./leadNote"
+
 export * from "./outsideAgent"
 
 export * from "./merge"

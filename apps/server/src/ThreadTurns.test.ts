@@ -165,7 +165,7 @@ const harness = (
       id: "agent-1",
       ensureStarted,
       settings: { model: null, effort: null, permissionMode: null },
-      mandate: null,
+      mandate: Effect.succeed(null),
       prepareHost: Effect.succeed(client),
       connectedHost: Effect.succeedNone,
     }
@@ -208,7 +208,7 @@ const scripted = (scripts: { readonly [id: string]: Script }) =>
         id,
         ensureStarted: () => Effect.void,
         settings: { model: null, effort: null, permissionMode: null },
-        mandate: null,
+        mandate: Effect.succeed(null),
         prepareHost: Effect.succeed(client),
         connectedHost: script.running ? Effect.succeed(Option.some(client)) : Effect.succeedNone,
       })

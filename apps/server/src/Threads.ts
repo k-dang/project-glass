@@ -24,6 +24,8 @@ import {
   FollowedRepository,
   type InvalidLocalCheckout,
   type Lead,
+  MANDATE_NOTE,
+  RULES_NOTE,
   type MessageDelivery,
   type MessageInput,
   type ModelChoice,
@@ -45,6 +47,7 @@ import {
   type TurnEnd,
   UnseenTurn,
   type SentMessage,
+  StartedByLead,
 } from "@glass/contracts"
 import {
   Array as Arr,
@@ -89,6 +92,7 @@ import {
 } from "./threadRows"
 import { threadRemovals } from "./threadRemoval"
 import { type ClaimedThread, ThreadTurns } from "./ThreadTurns"
+import { LeadNotes } from "./LeadNotes"
 import { threadNotes, FeedbackNotes } from "./FeedbackNotes"
 import {
   asThreadError,
@@ -148,7 +152,8 @@ const couldNotSave = (cause: SqlError.SqlError) =>
 type Purpose = Data.TaggedEnum<{
   Work: {
     readonly packs: ReadonlyArray<string>
-    readonly first: MessageInput | null
+    readonly first: FirstMessage | null
+    readonly lead: (Lead & { readonly mandate: string }) | null
     readonly naming: BranchNaming
   }
   Review: {
@@ -159,6 +164,8 @@ type Purpose = Data.TaggedEnum<{
 }>
 
 type ThreadSetup = Omit<NewThread, "permissionMode" | "message" | "images">
+
+type FirstMessage = MessageInput & { readonly context: typeof StartedByLead.Type | null }
 
 const Purpose = Data.taggedEnum<Purpose>()
 
@@ -360,6 +367,7 @@ export class Threads extends Context.Service<
       const activityLog = yield* ActivityLog
       const turns = yield* ThreadTurns
       const notes = yield* FeedbackNotes
+      const leadNotes = yield* LeadNotes
       const skillPacks = yield* SkillPacks
       const toDos = yield* ToDos
       const issues = yield* Issues
@@ -375,7 +383,7 @@ export class Threads extends Context.Service<
           t.permission_mode AS permissionMode, t.local_skills AS localSkills, t.folder,
           t.created_at AS createdAt, t.review_brief IS NOT NULL AS forReview,
           t.started_by AS startedBy, t.issue, t.branch_naming AS branchNaming,
-          l.mark AS leadMark, l.mandate AS leadMandate, t.removing
+          l.mark AS leadMark, t.removing
         FROM thread t LEFT JOIN lead l ON l.thread_id = t.id
         ORDER BY t.created_at DESC
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
@@ -597,7 +605,10 @@ export class Threads extends Context.Service<
               Effect.asVoid,
             ),
           settings: { model, effort, permissionMode },
-          mandate: lead === null ? null : { name, mandate: lead.mandate },
+          mandate:
+            lead === null
+              ? Effect.succeed(null)
+              : leadNotes.text(id, MANDATE_NOTE).pipe(Effect.map((mandate) => ({ name, mandate }))),
           prepareHost: prepareHostOf(id).pipe(
             Effect.catchTag("ThreadNotFound", () =>
               Effect.fail(new ThreadError({ message: "This Thread was removed." })),
@@ -671,29 +682,31 @@ export class Threads extends Context.Service<
           .withPermits(1)(
             Effect.gen(function* () {
               const purposed = Purpose.$match(purpose, {
-                Work: ({ packs, first, naming }) => ({
+                Work: ({ packs, first, lead, naming }) => ({
                   packs,
                   naming,
+                  startLead:
+                    lead === null
+                      ? Effect.void
+                      : sql`INSERT INTO lead ${sql.insert({ thread_id: id, mark: lead.mark })}`.pipe(
+                          Effect.andThen(
+                            leadNotes.start(id, lead.mandate, placed.thread.createdAt),
+                          ),
+                        ),
                   columns: { review_brief: null, reviewed_revision: null },
                   linked:
                     first === null
                       ? Effect.void
                       : toDos.linkThread(id, mentionedToDoIds(first.message)),
-                  startFirst:
-                    first === null
-                      ? Effect.void
-                      : Effect.asVoid(transcripts.startOrQueue(id, { ...first, context: null })),
+                  firstTurn: first,
                 }),
                 Review: ({ brief, reviewed, first }) => ({
                   packs: [],
                   naming: Named.make({}),
+                  startLead: Effect.void,
                   columns: reviewColumns(brief, reviewed),
                   linked: Effect.void,
-                  startFirst: transcripts.startIfIdle(
-                    id,
-                    { ...first, context: AgentReviewTurn.make({}), redelivers: false },
-                    () => Effect.void,
-                  ),
+                  firstTurn: { ...first, context: AgentReviewTurn.make({}) },
                 }),
               })
 
@@ -724,12 +737,7 @@ export class Threads extends Context.Service<
                 ...purposed.columns,
               })}`
 
-              if (thread.lead !== null)
-                yield* sql`INSERT INTO lead ${sql.insert({
-                  thread_id: id,
-                  mark: thread.lead.mark,
-                  mandate: thread.lead.mandate,
-                })}`
+              yield* purposed.startLead
 
               yield* purposed.linked
 
@@ -738,7 +746,13 @@ export class Threads extends Context.Service<
                 ...current,
               ])
               yield* setKeptGoing(id, thread.createdAt)
-              yield* purposed.startFirst
+
+              if (purposed.firstTurn !== null)
+                yield* transcripts.startIfIdle(
+                  id,
+                  { ...purposed.firstTurn, redelivers: false },
+                  () => Effect.void,
+                )
 
               return thread
             }).pipe(sql.withTransaction),
@@ -809,7 +823,7 @@ export class Threads extends Context.Service<
           issue,
           about,
         }: {
-          readonly first: MessageInput | null
+          readonly first: FirstMessage | null
           readonly lead: Pick<NewLead, "name" | "mark" | "mandate"> | null
           readonly startedBy: string | null
           readonly issue: number | null
@@ -836,7 +850,7 @@ export class Threads extends Context.Service<
           localSkills: sendsLocalSkills(place, input.localSkills),
           createdAt: yield* DateTime.now,
           sandbox: null,
-          lead: lead === null ? null : { mark: lead.mark, mandate: lead.mandate },
+          lead: lead === null ? null : { mark: lead.mark },
           startedBy,
           issue,
         })
@@ -845,7 +859,7 @@ export class Threads extends Context.Service<
 
         const created = yield* insert(
           { thread, folder, forReview: false },
-          Purpose.Work({ packs: input.skillPacks, first, naming }),
+          Purpose.Work({ packs: input.skillPacks, first, lead, naming }),
         ).pipe(Effect.onError(() => discard))
 
         yield* branchNaming.name(thread.id)
@@ -868,7 +882,13 @@ export class Threads extends Context.Service<
         return yield* createWith(
           input,
           startingPermissionMode(input.place, input.harness, input.permissionMode),
-          { first: input, lead: null, startedBy: null, issue: null, about: input.message },
+          {
+            first: { ...input, context: null },
+            lead: null,
+            startedBy: null,
+            issue: null,
+            about: input.message,
+          },
         )
       })
 
@@ -906,8 +926,16 @@ export class Threads extends Context.Service<
           },
         )
 
+        const context =
+          parent.lead === null
+            ? null
+            : StartedByLead.make({
+                lead: parent.name,
+                rules: yield* leadNotes.text(parent.id, RULES_NOTE),
+              })
+
         return yield* createWith(input, permissionMode, {
-          first: input,
+          first: { ...input, context },
           lead: null,
           startedBy: parent.id,
           issue: forIssue,
@@ -1127,8 +1155,7 @@ export class Threads extends Context.Service<
             const thread = threadWith(found, { lead })
 
             yield* sql`
-              UPDATE lead SET mark = ${lead.mark}, mandate = ${lead.mandate}
-              WHERE thread_id = ${threadId}
+              UPDATE lead SET mark = ${lead.mark} WHERE thread_id = ${threadId}
             `.pipe(
               Effect.tapError((cause) => Effect.logWarning("Couldn't save a Lead", cause)),
               Effect.mapError(storageFailure),
@@ -1207,6 +1234,7 @@ export class Threads extends Context.Service<
             `
             yield* toDos.unlinkThread(threadId)
             yield* issues.removeOf(threadId)
+            yield* leadNotes.forget(threadId)
             yield* sql`DELETE FROM lead WHERE thread_id = ${threadId}`
           }).pipe(sql.withTransaction, Effect.mapError(storageFailure)),
         storageFailure,

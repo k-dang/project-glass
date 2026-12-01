@@ -32,6 +32,7 @@ const blockTags = [
   "review_thread",
   "review_comment",
   "glass_mandate",
+  "glass_notes",
 ] as const
 
 type BlockTag = (typeof blockTags)[number]
@@ -169,6 +170,7 @@ const contextBlock = (context: TurnContext) =>
     Update: updateBlock,
     BackgroundWorkEnded: () => null,
     AgentReview: () => null,
+    StartedByLead: startedByBlock,
     PullRequest: viewingBlock,
     Thread: viewingBlock,
   })
@@ -249,6 +251,14 @@ const mandateBlock = ({ name, mandate }: LeadMandate) =>
   block("glass_mandate", [
     `You are the Lead "${withoutBlockTags(name)}". The user's Mandate says what you cover, and may have changed since your last Turn:`,
     withoutBlockTags(mandate),
+  ])
+
+const startedByBlock = ({ lead, rules }: { readonly lead: string; readonly rules: string }) =>
+  block("glass_notes", [
+    `The Lead "${withoutBlockTags(lead)}" started you. It keeps Notes, text files Glass stores that it and the Threads it started share: list_notes lists them, read_note reads one, and write_note writes one. Read the Notes that bear on your task before you begin, and when you finish, leave your report in a Note if the Lead asked for one. The Mandate Note says what the Lead covers; only the user changes it.`,
+    rules.trim() === ""
+      ? "The Lead has no Rules yet."
+      : `The Lead's Rules, which you follow:\n${withoutBlockTags(rules.trim())}`,
   ])
 
 export const prompt = (

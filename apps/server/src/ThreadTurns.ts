@@ -53,7 +53,7 @@ export interface ClaimedThread {
   readonly id: string
   readonly ensureStarted: (client: ThreadHost) => Effect.Effect<void, HostCallError>
   readonly settings: TurnSettings
-  readonly mandate: LeadMandate | null
+  readonly mandate: Effect.Effect<LeadMandate | null, ThreadError>
   readonly prepareHost: Effect.Effect<ThreadHost, ThreadError>
   readonly connectedHost: Effect.Effect<Option.Option<ThreadHost>>
 }
@@ -213,7 +213,12 @@ export class ThreadTurns extends Context.Service<
           const client = yield* thread.prepareHost
 
           const [, message] = yield* Effect.all(
-            [thread.ensureStarted(client), delivered(sent, sent.feedback, thread.mandate)],
+            [
+              thread.ensureStarted(client),
+              thread.mandate.pipe(
+                Effect.flatMap((mandate) => delivered(sent, sent.feedback, mandate)),
+              ),
+            ],
             { concurrency: "unbounded" },
           )
 

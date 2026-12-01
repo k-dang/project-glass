@@ -27,6 +27,7 @@ import {
   type TurnEnding,
   TurnContext,
   CapturedContext,
+  MessageContext,
   EarlierTurns,
   type MessageWithContext,
   TurnPart,
@@ -174,9 +175,13 @@ const decodeMessages = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ message: Schema.String })),
 )
 
-const isCapturedContext = Schema.is(CapturedContext)
+const isMessageContext = Schema.is(MessageContext)
 
-const capturedContextTags: ReadonlyArray<CapturedContext["_tag"]> = ["PullRequest", "Thread"]
+const messageContextTags: ReadonlyArray<MessageContext["_tag"]> = [
+  "PullRequest",
+  "Thread",
+  "StartedByLead",
+]
 
 const decodeContexts = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ context: ContextJson })),
@@ -1208,7 +1213,7 @@ export class Transcripts extends Context.Service<
                   Effect.map(
                     ([turn]) =>
                       turn !== undefined &&
-                      (turn.context === null || isCapturedContext(turn.context)),
+                      (turn.context === null || isMessageContext(turn.context)),
                   ),
                 ),
               ),
@@ -1221,7 +1226,7 @@ export class Transcripts extends Context.Service<
                 (
                   t.unprompted = 0 AND (
                     t.context IS NULL
-                    OR json_extract(t.context, '$._tag') IN ${sql.in(capturedContextTags)}
+                    OR json_extract(t.context, '$._tag') IN ${sql.in(messageContextTags)}
                   )
                 )
                 OR EXISTS (

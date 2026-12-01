@@ -22,6 +22,7 @@ import { Threads } from "./Threads"
 import { Issues } from "./Issues"
 import { ThreadTurns } from "./ThreadTurns"
 import { FeedbackNotes } from "./FeedbackNotes"
+import { LeadNotes } from "./LeadNotes"
 import { DatabaseLive } from "./Database"
 import { reportReady } from "./desktopMain"
 import { Changes } from "./Changes"
@@ -121,6 +122,7 @@ const ThreadsLive = followReattachedHost.pipe(
   Layer.provideMerge(Sandboxes.layer),
   Layer.provide(ThreadTurns.layer),
   Layer.provide(FeedbackNotes.layer),
+  Layer.provideMerge(LeadNotes.layer),
   Layer.provide(LocalAgentHost.layer),
   Layer.provideMerge(Transcripts.layer),
   Layer.provide(ToDos.layer),

@@ -4,13 +4,15 @@ import {
   type IssueStanding,
   type Lead,
   LeadMark,
+  MANDATE_NOTE,
+  type Note,
   type RequestPart,
   type Thread,
   type ThreadPullRequest,
 } from "@glass/contracts"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
-import { DateTime, Exit, Option, Predicate } from "effect"
+import { DateTime, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import {
   Anchor,
@@ -37,13 +39,12 @@ import {
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Textarea } from "@/components/ui/textarea"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { useMinuteClock } from "./Inbox"
 import { threadsInInboxAtom } from "./inboxArea"
+import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { ago } from "./PullRequestRow"
 import { daysBetween } from "./recency"
-import { settledProblem } from "./problems"
 import { RequestCard } from "./RequestCard"
 import { SidePanel } from "./SidePanel"
 import {
@@ -152,6 +153,7 @@ export function LeadTitle(props: { thread: LeadThread }) {
   const { thread } = props
   const { lead } = thread
   const change = useAtomSet(changeLeadAtom(thread.id))
+  const mandate = useLeadNotes(thread.id).find(({ name }) => name === MANDATE_NOTE)?.text ?? ""
 
   return (
     <h1 className="flex min-w-0 items-center gap-2">
@@ -161,8 +163,8 @@ export function LeadTitle(props: { thread: LeadThread }) {
         onChange={(mark) => change({ ...lead, mark })}
       />
       <span className="shrink-0 font-medium">{thread.name}</span>
-      <span className="truncate text-xs text-muted-foreground" title={lead.mandate}>
-        {lead.mandate}
+      <span className="truncate text-xs text-muted-foreground" title={mandate}>
+        {mandate}
       </span>
     </h1>
   )
@@ -262,65 +264,6 @@ function PullRequestLine(props: { pullRequest: ThreadPullRequest }) {
       <span className="min-w-0 flex-1 truncate">{title}</span>
       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">#{ref.number}</span>
     </Link>
-  )
-}
-
-function Mandate(props: { thread: LeadThread }) {
-  const { thread } = props
-  const { lead } = thread
-  const saved = useAtomValue(changeLeadAtom(thread.id))
-  const change = useAtomSet(changeLeadAtom(thread.id), { mode: "promiseExit" })
-  const [draft, setDraft] = useState<string | null>(null)
-  const problem = settledProblem(saved)
-
-  const save = async () => {
-    if (draft === null || draft.trim() === "") return
-
-    if (Exit.isSuccess(await change({ ...lead, mandate: draft.trim() }))) setDraft(null)
-  }
-
-  return (
-    <section aria-label="Mandate" className="flex flex-col gap-2 px-2">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium">Mandate</h3>
-        {draft === null && (
-          <Button size="sm" variant="ghost" onClick={() => setDraft(lead.mandate)}>
-            Edit
-          </Button>
-        )}
-      </div>
-      {draft === null ? (
-        <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
-          {lead.mandate}
-        </p>
-      ) : (
-        <>
-          <Textarea
-            aria-label="Mandate"
-            className="min-h-24 text-sm"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              disabled={saved.waiting || draft.trim() === ""}
-              onClick={() => void save()}
-            >
-              Save
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
-              Cancel
-            </Button>
-          </div>
-        </>
-      )}
-      {problem !== null && (
-        <p role="alert" className="text-xs text-destructive">
-          {problem.detail}
-        </p>
-      )}
-    </section>
   )
 }
 
@@ -445,6 +388,7 @@ interface LeadWork {
   readonly lead: LeadThread
   readonly issues: ReadonlyArray<Issue>
   readonly started: ReadonlyArray<Thread>
+  readonly notes: ReadonlyArray<Note>
   readonly shownIssue: number | null
   readonly now: Date
 }
@@ -495,7 +439,6 @@ function Overview(props: LeadWork) {
 
   return (
     <>
-      <Mandate thread={lead} />
       <Group label="Needs you" count={asked.length + asking.length}>
         {asked.map((issue) => row(issue, working(issue)))}
         {asking.map(({ thread, requests }) => (
@@ -554,13 +497,24 @@ function IssuesTab(props: LeadWork) {
   )
 }
 
+function NotesTab(props: LeadWork) {
+  return <LeadNotes lead={props.lead} notes={props.notes} />
+}
+
 const leadTabs: ReadonlyArray<{
   readonly id: string
   readonly label: string
   readonly Content: (props: LeadWork) => ReactNode
+  readonly count?: (work: LeadWork) => number
 }> = [
   { id: "overview", label: "Overview", Content: Overview },
   { id: "issues", label: "Issues", Content: IssuesTab },
+  {
+    id: "notes",
+    label: "Notes",
+    Content: NotesTab,
+    count: ({ notes }) => notes.length,
+  },
 ]
 
 const leadPaneWidthAtom = Atom.make(352).pipe(Atom.keepAlive)
@@ -570,12 +524,14 @@ export function LeadPane(props: { lead: LeadThread; onClose: () => void }) {
   const listed = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
   const [pane, setPane] = useAtom(leadPaneAtom(lead.id))
   const issues = useAtomValue(leadIssuesAtom(lead.id))
+  const notes = useLeadNotes(lead.id)
   const now = useMinuteClock()
 
   const work: LeadWork = {
     lead,
     issues,
     started: listed.filter(({ startedBy }) => startedBy === lead.id),
+    notes,
     shownIssue: pane.shownIssue,
     now,
   }
@@ -595,9 +551,12 @@ export function LeadPane(props: { lead: LeadThread; onClose: () => void }) {
       >
         <div className="shrink-0 border-b px-5 py-2">
           <TabsList aria-label={`${lead.name}'s work`}>
-            {leadTabs.map(({ id, label }) => (
+            {leadTabs.map(({ id, label, count }) => (
               <TabsTrigger key={id} value={id}>
                 {label}
+                {count !== undefined && (
+                  <span className="text-muted-foreground tabular-nums">{count(work)}</span>
+                )}
               </TabsTrigger>
             ))}
           </TabsList>

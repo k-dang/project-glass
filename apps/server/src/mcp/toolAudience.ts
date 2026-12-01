@@ -17,3 +17,10 @@ export const forThreadsAndTheGlobalChat = Context.make(
   McpSchema.EnabledWhen,
   ({ clientInfo }) => clientInfo !== undefined && agentsGlassRuns.has(clientInfo.name),
 )
+
+const threadRelays = new Set([RELAY_CLIENT_NAME, SANDBOX_RELAY_CLIENT_NAME])
+
+export const forThreads = Context.make(
+  McpSchema.EnabledWhen,
+  ({ clientInfo }) => clientInfo !== undefined && threadRelays.has(clientInfo.name),
+)
