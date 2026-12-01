@@ -22,6 +22,7 @@ import {
   type Steering,
   type Stop,
   type TurnMachine,
+  turnStateOf,
 } from "./turnLoop"
 
 const at = DateTime.makeUnsafe("2026-11-30T12:00:00Z")
@@ -80,9 +81,6 @@ const stop = (turnId: string | null, how: Stop = byYou) => Happening.Stop({ turn
 
 const addSteer = (id: string) => Happening.Steer({ steer: steer(id) })
 
-const stateOf = (phase: Phase<FakeState>) =>
-  Phase.$is("Running")(phase) || Phase.$is("Stopping")(phase) ? phase.state : null
-
 const endingOf = (phase: Phase<FakeState>, happening: Happening<FakeInput>) => {
   const [ended] = advance(machine, phase, happening).events
 
@@ -127,7 +125,7 @@ it("stops only the Turn it names", () => {
 it("takes a Steer only into a running Turn that isn't stopping", () => {
   const steering = through([begin(), addSteer("a")])
 
-  assert.deepStrictEqual(stateOf(steering)?.steers, [steer("a")])
+  assert.deepStrictEqual(turnStateOf(steering)?.steers, [steer("a")])
 
   for (const phase of [idle, through([stop("turn-1")], steering), through([exit])])
     assert.strictEqual(advance(machine, phase, addSteer("b")).phase, phase)
@@ -143,7 +141,7 @@ it("drops only the Steers it names from a stopping Turn", () => {
   ])
 
   assert.ok(Phase.$is("Stopping")(stopping))
-  assert.deepStrictEqual(stateOf(stopping)?.steers, [steer("a")])
+  assert.deepStrictEqual(turnStateOf(stopping)?.steers, [steer("a")])
 })
 
 it("ends the running Turn when the harness exits, and takes nothing after", () => {
@@ -163,14 +161,14 @@ it("opens a Turn for background work that ended while idle, and forgets it when 
   const [opened] = started.events
 
   assert.deepStrictEqual(
-    stateOf(started.phase)?.message.context,
+    turnStateOf(started.phase)?.message.context,
     BackgroundWorkEnded.make({ work: [work] }),
   )
   assert.ok(Predicate.isTagged(opened, "TurnStarted"))
 
   const prompted = through([begin(), take(FakeInput.End()), take(FakeInput.Run())], waiting)
 
-  assert.isNull(stateOf(prompted)?.message.context)
+  assert.isNull(turnStateOf(prompted)?.message.context)
 })
 
 const noCancel = () => Effect.succeed({ steers: [], others: [] })

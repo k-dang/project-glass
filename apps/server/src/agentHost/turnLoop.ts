@@ -104,8 +104,13 @@ export interface Cancelled {
 
 export const idle: Phase<never> = Phase.Idle({ endedWhileIdle: [] })
 
-const turnStateOf = <State>(phase: Phase<State>): State | null =>
-  Phase.$is("Running")(phase) || Phase.$is("Stopping")(phase) ? phase.state : null
+const holdsTurn = <State>(
+  phase: Phase<State>,
+): phase is Extract<Phase<State>, { readonly state: State }> =>
+  Phase.$is("Running")(phase) || Phase.$is("Stopping")(phase)
+
+export const turnStateOf = <State>(phase: Phase<State>): State | null =>
+  holdsTurn(phase) ? phase.state : null
 
 const runningTurnOf = <State extends Steering>(phase: Phase<State>) =>
   turnStateOf(phase)?.turn.id ?? null
@@ -116,7 +121,7 @@ const heldSteersOf = <State extends Steering>(phase: Phase<State>) =>
 const endingOf = (stop: Stop): StopEnding => (stop.by === "you" ? TurnStopped.make({}) : overBudget)
 
 const withState = <State>(phase: Phase<State>, state: State): Phase<State> =>
-  Phase.$is("Running")(phase) || Phase.$is("Stopping")(phase) ? { ...phase, state } : phase
+  holdsTurn(phase) ? { ...phase, state } : phase
 
 const take = <State extends Steering, Input, Command>(
   machine: TurnMachine<State, Input, Command>,
@@ -175,7 +180,6 @@ export const advance = <State extends Steering, Input, Command>(
   happening: Happening<Input>,
 ): Advanced<State, Command> => {
   const unchanged = { phase, events: [], commands: [] }
-  const state = turnStateOf(phase)
 
   const changed = (next: Phase<State>) => ({ ...unchanged, phase: next })
 
@@ -193,14 +197,14 @@ export const advance = <State extends Steering, Input, Command>(
           )
         : unchanged,
     Drop: ({ ids }) =>
-      state === null
-        ? unchanged
-        : changed(
+      holdsTurn(phase)
+        ? changed(
             withState(phase, {
-              ...state,
-              steers: state.steers.filter(({ id }) => !ids.includes(id)),
+              ...phase.state,
+              steers: phase.state.steers.filter(({ id }) => !ids.includes(id)),
             }),
-          ),
+          )
+        : unchanged,
     Stop: ({ turnId, stop }) =>
       Phase.$is("Running")(phase) && (turnId === null || turnId === phase.state.turn.id)
         ? changed(Phase.Stopping({ state: phase.state, stop }))
@@ -241,17 +245,18 @@ export const runTurns = Effect.fnUntraced(function* <
 
   const stoppedError = () => new HostThreadError({ message: machine.stoppedReason })
 
-  const withHandedBack = (before: Phase<State>, event: AgentEvent) =>
-    Phase.$is("Stopping")(before) &&
-    before.stop.by === "overBudget" &&
+  const withHandedBack = (stopping: Phase<State>, event: AgentEvent) =>
+    Phase.$is("Stopping")(stopping) &&
+    stopping.stop.by === "overBudget" &&
     Predicate.isTagged(event, "TurnEnded") &&
-    event.turnId === before.state.turn.id
-      ? Deferred.await(before.stop.handedBack).pipe(
+    event.turnId === stopping.state.turn.id
+      ? Deferred.await(stopping.stop.handedBack).pipe(
           Effect.map((steers): HostEvent =>
             steers.length === 0 ? event : { ...event, steersNotTakenIn: steers },
           ),
+          Effect.flatMap(report),
         )
-      : Effect.succeed<HostEvent>(event)
+      : report(event)
 
   const settle = Effect.fnUntraced(function* ({
     before,
@@ -261,10 +266,8 @@ export const runTurns = Effect.fnUntraced(function* <
   }: ReturnType<typeof commit>) {
     yield* Effect.forEach(
       events,
-      (event) => Effect.flatMap(withHandedBack(before, event), report),
-      {
-        discard: true,
-      },
+      Phase.$is("Stopping")(before) ? (event) => withHandedBack(before, event) : report,
+      { discard: true },
     )
 
     if (runningTurnOf(before) !== runningTurnOf(after)) yield* turnChanged(runningTurnOf(after))
@@ -273,10 +276,13 @@ export const runTurns = Effect.fnUntraced(function* <
       yield* Effect.forEach(commands, (command) => run(command, offer), { discard: true })
   })
 
+  const settleNow = (happening: (at: DateTime.Utc) => Happening<Input>) =>
+    Effect.flatMap(DateTime.now, (at) => settle(commit(happening(at))))
+
   const offer = (input: Input): Effect.Effect<void> =>
     Queue.offer(
       steps,
-      Effect.flatMap(DateTime.now, (at) => settle(commit(Happening.Take({ input, at })))),
+      settleNow((at) => Happening.Take({ input, at })),
     ).pipe(Effect.asVoid)
 
   const onLoop = Effect.fnUntraced(function* <A>(step: Effect.Effect<A, HostThreadError>) {
@@ -303,15 +309,20 @@ export const runTurns = Effect.fnUntraced(function* <
   const handBack = Effect.fnUntraced(function* (held: ReadonlyArray<Steer>) {
     const cancelled = yield* cancel(held)
     const dropped = commit(Happening.Drop({ ids: cancelled.steers }))
-    const kept = heldSteersOf(dropped.phase)
 
     return [
       ...heldSteersOf(dropped.before)
-        .filter((steer) => !kept.includes(steer))
+        .filter(({ id }) => cancelled.steers.includes(id))
         .map(withContextOf),
       ...cancelled.others,
     ]
   })
+
+  const stopWith = (turnId: string | null, stop: Stop) => {
+    const stopping = commit(Happening.Stop({ turnId, stop }))
+
+    return stopping.phase === stopping.before ? null : heldSteersOf(stopping.before)
+  }
 
   yield* options.events.pipe(
     Stream.runForEach(offer),
@@ -319,7 +330,7 @@ export const runTurns = Effect.fnUntraced(function* <
     Effect.andThen(
       Queue.offer(
         steps,
-        Effect.flatMap(DateTime.now, (at) => settle(commit(Happening.Exit({ at })))),
+        settleNow((at) => Happening.Exit({ at })),
       ),
     ),
     Effect.andThen(Queue.end(steps)),
@@ -344,25 +355,25 @@ export const runTurns = Effect.fnUntraced(function* <
     dropSteer: (id: string) => Effect.sync(() => void commit(Happening.Drop({ ids: [id] }))),
     stop: (turnId: string) =>
       Effect.suspend(() => {
-        const stopping = commit(Happening.Stop({ turnId, stop: { by: "you" } }))
+        const held = stopWith(turnId, { by: "you" })
 
-        if (stopping.phase !== stopping.before) return handBack(heldSteersOf(stopping.before))
+        if (held !== null) return handBack(held)
 
-        return Effect.succeed(runningTurnOf(stopping.before) === turnId ? [] : null)
+        return Effect.succeed(runningTurnOf(phase) === turnId ? [] : null)
       }),
-    stopOverBudget: Effect.gen(function* () {
-      const handedBack = yield* Deferred.make<SteersNotTakenIn>()
+    stopOverBudget: Effect.suspend(() => {
+      if (!Phase.$is("Running")(phase)) return Effect.void
 
-      const stopping = commit(
-        Happening.Stop({ turnId: null, stop: { by: "overBudget", handedBack } }),
-      )
+      const handedBack = Deferred.makeUnsafe<SteersNotTakenIn>()
+      const held = stopWith(null, { by: "overBudget", handedBack })
 
-      if (stopping.phase === stopping.before) return
-
-      yield* handBack(heldSteersOf(stopping.before)).pipe(
-        Effect.onExit((exit) => Deferred.done(handedBack, exit)),
-        Effect.forkIn(scope),
-      )
+      return held === null
+        ? Effect.void
+        : handBack(held).pipe(
+            Effect.onExit((exit) => Deferred.done(handedBack, exit)),
+            Effect.forkIn(scope),
+            Effect.asVoid,
+          )
     }),
     offer,
     begin: (turnId: string, message: TurnMessage) => onLoop(open(turnId, message)),

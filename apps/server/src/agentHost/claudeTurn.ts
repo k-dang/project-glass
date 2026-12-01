@@ -153,7 +153,7 @@ export const step = (
   current: TurnState | null,
   input: Input,
   now: DateTime.Utc,
-  stopping: StopEnding | null = null,
+  stopping: StopEnding | null,
 ): Step => {
   if (current === null) return { state: null, events: endedToolCall(input) }
 

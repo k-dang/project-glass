@@ -124,7 +124,7 @@ export const step = (
   current: TurnState | null,
   input: Input,
   now: DateTime.Utc,
-  stopping: StopEnding | null = null,
+  stopping: StopEnding | null,
 ): Step => {
   let state = current
   const events: Array<AgentEvent> = []

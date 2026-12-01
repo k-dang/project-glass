@@ -135,7 +135,6 @@ it.live(
       yield* f.threads.send(thread.id, say("Later"))
       yield* f.threads.steer(thread.id, say("Also this"))
       const left = [{ ...say("Also this"), context: null }]
-      yield* f.leaveOnStop(left)
 
       yield* turn.emit(
         PartSet.make({
@@ -145,7 +144,13 @@ it.live(
         }),
       )
       yield* eventually(Effect.sync(() => assert.deepStrictEqual(f.stops, [thread.id])))
-      yield* end(turn, overBudget)
+      yield* turn.emit({
+        ...TurnEnded.make({
+          turnId: turn.turnId,
+          ended: { at: yield* DateTime.now, ending: overBudget },
+        }),
+        steersNotTakenIn: left,
+      })
 
       const stopped = yield* f.transcript(
         thread.id,

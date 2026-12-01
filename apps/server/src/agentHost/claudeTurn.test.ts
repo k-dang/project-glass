@@ -119,7 +119,7 @@ it("ends with the run when Claude Code doesn't stamp its replies, showing the St
   assert.deepStrictEqual(ending, TurnDone.make({}))
 
   const shown = run([runStart([]), ...text("Built.")])
-  const ended = step(shown.state, Input.Message({ message: result(false) }), now)
+  const ended = step(shown.state, Input.Message({ message: result(false) }), now, null)
   assert.deepInclude(
     ended.events.flatMap((event) => (Predicate.isTagged(event, "PartSet") ? [event.part] : [])),
     SteerPart.make({ message: steer.message, images: [], context: null }),
@@ -141,7 +141,7 @@ it("counts a run Claude Code starts on its own as started once it replies, since
 })
 
 it("fails the running Turn when Claude Code exits", () => {
-  const exited = step(fresh, Input.Exited(), now)
+  const exited = step(fresh, Input.Exited(), now, null)
 
   const last = exited.events.at(-1)
 
@@ -299,7 +299,7 @@ const ended = (outcome: "completed" | "failed") =>
 it("marks the tool call that started background work as failed or stopped, whether a Turn runs or not", () => {
   const marked = [ToolCallStatusSet.make({ toolCallId: "toolu_1", status: "failed" })]
 
-  assert.deepStrictEqual(step(null, ended("failed"), now).events, marked)
-  assert.deepStrictEqual(step(fresh, ended("failed"), now).events, marked)
-  assert.deepStrictEqual(step(null, ended("completed"), now).events, [])
+  assert.deepStrictEqual(step(null, ended("failed"), now, null).events, marked)
+  assert.deepStrictEqual(step(fresh, ended("failed"), now, null).events, marked)
+  assert.deepStrictEqual(step(null, ended("completed"), now, null).events, [])
 })

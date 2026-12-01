@@ -116,9 +116,7 @@ export class HostThreads extends Context.Service<
           Effect.suspend(() => {
             if (thread === undefined) return Effect.void
 
-            if (running.get(threadId) !== thread) return Scope.close(thread.scope, Exit.void)
-
-            running.delete(threadId)
+            if (running.get(threadId) === thread) running.delete(threadId)
 
             return Scope.close(thread.scope, Exit.void)
           })
