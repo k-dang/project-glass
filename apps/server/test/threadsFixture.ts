@@ -327,7 +327,7 @@ export const calledBy = (turn: Turn | undefined) => {
 
 export const createdIn = (turn: Turn | undefined) => createdBy(calledBy(turn).text)
 
-type Fixture = Effect.Success<typeof threadsFixture>
+export type Fixture = Effect.Success<typeof threadsFixture>
 
 export const callsFrom = (f: Fixture, threadId: string) => {
   let made = 0

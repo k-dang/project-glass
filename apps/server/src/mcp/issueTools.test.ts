@@ -15,6 +15,7 @@ import {
   callsSettled,
   createdBy,
   filing,
+  type Fixture,
   forIssue,
   glassCall,
   holding,
@@ -22,8 +23,6 @@ import {
   thisDevice,
   threadsFixture,
 } from "../../test/threadsFixture"
-
-type Fixture = Effect.Success<typeof threadsFixture>
 
 const decodeIssue = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ issue: Issue })))
 

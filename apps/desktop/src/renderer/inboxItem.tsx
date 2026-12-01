@@ -25,7 +25,7 @@ import {
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { fileName } from "./fileName"
-import { Mark } from "./Leads"
+import { Mark } from "./leadMark"
 import { ago } from "./PullRequestRow"
 import { turnEndingLooks, warningTone } from "./status"
 

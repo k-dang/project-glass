@@ -24,6 +24,7 @@ import {
   createdBy,
   createdIn,
   filing,
+  type Fixture,
   forIssue,
   glassCall,
   holding,
@@ -638,8 +639,6 @@ it.live(
       yield* inboxWhen(f.client, (items) => titles(items).length === 0)
     }),
 )
-
-type Fixture = Effect.Success<typeof threadsFixture>
 
 const sayStands = (number: number, standing: IssueStanding) =>
   glassCall("say_where_issue_stands", { number, standing })

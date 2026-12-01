@@ -17,8 +17,8 @@ import {
 } from "@glass/contracts"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
-import { DateTime, Match, Option } from "effect"
-import { AsyncResult, Atom } from "effect/reactivity"
+import { DateTime, Match } from "effect"
+import { Atom } from "effect/reactivity"
 import { type ReactNode, useCallback, useId, useMemo, useState } from "react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -32,8 +32,7 @@ import { Backend, backendRuntime } from "./backend"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { ThreadChat, TranscriptProblem } from "./ThreadView"
 import { globalChat, globalChatOpenAtom } from "./globalChat"
-import { IssueThreads, startedByLead, threadsOf, useOpenIssue } from "./Leads"
-import { threadsAtom } from "./threadsArea"
+import { IssueThreads, useOpenIssue } from "./Leads"
 import {
   contextOf,
   failingChecksOf,
@@ -335,7 +334,6 @@ function ThreadDetail(props: DetailProps<InboxThread>) {
 function IssueDetail(props: DetailProps<InboxIssue>) {
   const { lead, number, description } = props.item
   const navigate = useNavigate()
-  const listed = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
 
   const openIssue = useOpenIssue(
     lead.id,
@@ -352,7 +350,7 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
     >
       <DetailHeader item={props.item} now={props.now} />
       <p className="text-sm whitespace-pre-wrap text-pretty break-words">{description}</p>
-      <IssueThreads number={number} threads={threadsOf(startedByLead(listed, lead.id))(number)} />
+      <IssueThreads leadId={lead.id} number={number} />
     </DetailShell>
   )
 }
