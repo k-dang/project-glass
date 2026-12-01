@@ -14,6 +14,7 @@ import {
 import { DateTime, Predicate } from "effect"
 import type { ToolInput } from "./toolCalls"
 import { beginTurn, Input, machine, step, stoppedReason, type TurnState } from "./claudeTurn"
+import type { StopEnding } from "./turnPhase"
 
 const now = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
@@ -57,12 +58,16 @@ const result = (failed: boolean) =>
     result: failed ? "overloaded" : "done",
   })
 
-const run = (messages: ReadonlyArray<SDKMessage>, from: TurnState | null = holding) => {
+const run = (
+  messages: ReadonlyArray<SDKMessage>,
+  from: TurnState | null = holding,
+  stopping: StopEnding | null = null,
+) => {
   let state = from
   const events = []
 
   for (const message of messages) {
-    const next = step(state, Input.Message({ message }), now)
+    const next = step(state, Input.Message({ message }), now, stopping)
     state = next.state
     events.push(...next.events)
   }
@@ -114,7 +119,7 @@ it("ends with the run when Claude Code doesn't stamp its replies, showing the St
   assert.deepStrictEqual(ending, TurnDone.make({}))
 
   const shown = run([runStart([]), ...text("Built.")])
-  const ended = step(shown.state, Input.Message({ message: result(false) }), now)
+  const ended = step(shown.state, Input.Message({ message: result(false) }), now, null)
   assert.deepInclude(
     ended.events.flatMap((event) => (Predicate.isTagged(event, "PartSet") ? [event.part] : [])),
     SteerPart.make({ message: steer.message, images: [], context: null }),
@@ -123,7 +128,7 @@ it("ends with the run when Claude Code doesn't stamp its replies, showing the St
 
 it("ends a Turn the user stopped as stopped, however Claude Code finishes it", () => {
   assert.equal(
-    tag(run([runStart([]), result(true)], { ...fresh, stopping: TurnStopped.make({}) }).ending),
+    tag(run([runStart([]), result(true)], fresh, TurnStopped.make({})).ending),
     "Stopped",
   )
 })
@@ -136,7 +141,7 @@ it("counts a run Claude Code starts on its own as started once it replies, since
 })
 
 it("fails the running Turn when Claude Code exits", () => {
-  const exited = step(fresh, Input.Exited(), now)
+  const exited = step(fresh, Input.Exited(), now, null)
 
   const last = exited.events.at(-1)
 
@@ -294,7 +299,7 @@ const ended = (outcome: "completed" | "failed") =>
 it("marks the tool call that started background work as failed or stopped, whether a Turn runs or not", () => {
   const marked = [ToolCallStatusSet.make({ toolCallId: "toolu_1", status: "failed" })]
 
-  assert.deepStrictEqual(step(null, ended("failed"), now).events, marked)
-  assert.deepStrictEqual(step(fresh, ended("failed"), now).events, marked)
-  assert.deepStrictEqual(step(null, ended("completed"), now).events, [])
+  assert.deepStrictEqual(step(null, ended("failed"), now, null).events, marked)
+  assert.deepStrictEqual(step(fresh, ended("failed"), now, null).events, marked)
+  assert.deepStrictEqual(step(null, ended("completed"), now, null).events, [])
 })

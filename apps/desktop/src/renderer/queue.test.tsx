@@ -282,7 +282,7 @@ const savedTour = (head: string): TourState => ({
     chapters: [],
     everythingElse: [],
   },
-  job: { status: "idle" },
+  job: { status: "finished" },
 })
 
 it("shows where each queued PR's Tour stands as it changes", async () => {

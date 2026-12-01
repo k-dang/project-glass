@@ -98,6 +98,8 @@ const hasTour = (state: TourState) => state.tour !== null
 
 const idle: TourState = { tour: null, job: { status: "idle" } }
 
+const cancelled: TourState = { tour: null, job: { status: "cancelled" } }
+
 it.live(
   "writes no Tour for the Queue until Tours are turned on, then only for PRs added after",
   () =>
@@ -134,7 +136,7 @@ it.live("turning Tours off cancels the Queue's Tours but not one the user starte
 
     yield* f.client.SetQueueWork({ feature: "tours", enabled: false })
 
-    for (const pr of queued) assert.deepStrictEqual(yield* tourState(f.client, pr), idle)
+    for (const pr of queued) assert.deepStrictEqual(yield* tourState(f.client, pr), cancelled)
 
     yield* f.answer
     assert.isNotNull((yield* tourState(f.client, opened, hasTour)).tour)
@@ -206,7 +208,7 @@ it.live("cancels the Tour of a PR leaving the Queue and starts the next one wait
     assert.isTrue(f.runners.runs.some(({ task }) => task.prompt.includes(removed!.title)))
 
     yield* f.client.RemoveFromQueue({ reference: ref(removed!) })
-    assert.deepStrictEqual(yield* tourState(f.client, removed!), idle)
+    assert.deepStrictEqual(yield* tourState(f.client, removed!), cancelled)
     yield* f.runners.interrupted(1)
     yield* f.runners.ran(3)
 
@@ -217,7 +219,7 @@ it.live("cancels the Tour of a PR leaving the Queue and starts the next one wait
       decision: "approve",
       summary: "",
     })
-    assert.deepStrictEqual(yield* tourState(f.client, reviewed!), idle)
+    assert.deepStrictEqual(yield* tourState(f.client, reviewed!), cancelled)
 
     yield* f.answer
     assert.isNotNull((yield* tourState(f.client, next!, hasTour)).tour)
@@ -249,7 +251,10 @@ it.live(
       yield* client.AddToQueue({ references: [ref(added)] })
 
       assert.isNotNull((yield* tourState(client, added, hasTour)).tour)
-      assert.deepStrictEqual(yield* tourState(client, interrupted), idle)
+      assert.deepStrictEqual(yield* tourState(client, interrupted), {
+        tour: null,
+        job: { status: "interrupted" },
+      })
       assert.deepStrictEqual(yield* tourState(client, written), before)
     }),
 )

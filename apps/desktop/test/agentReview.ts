@@ -26,6 +26,4 @@ export const reviewOf = (revision: Revision): AgentReview => ({
   hotspots: [],
   lowAttention: [],
   threadId: "review-agent",
-  done: false,
-  includedInStartedWorkUpdate: false,
 })

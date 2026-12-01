@@ -7,7 +7,6 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk"
-import { TurnStopped } from "@glass/contracts"
 import { type Cause, Deferred, Effect, Fiber, Predicate, Queue, Redacted, Stream } from "effect"
 import { eventually } from "../../test/eventually"
 import { claudeAdapter, type ClaudeQuery } from "./claudeAdapter"
@@ -31,7 +30,11 @@ const tools = { url: "http://127.0.0.1:9/mcp", bearer: Redacted.make("bearer") }
 
 const startThread = (
   query: (options: Options | undefined) => ClaudeQuery,
-  { report = () => Effect.void }: { report?: (event: HostEvent) => Effect.Effect<void> } = {},
+  {
+    report = () => Effect.succeed(false),
+  }: {
+    report?: (event: HostEvent) => Effect.Effect<boolean>
+  } = {},
 ) =>
   claudeAdapter("claude-test", {
     query: ({ options }) => query(options),
@@ -142,6 +145,8 @@ it.live("approves without asking only the tools of Glass's own MCP servers", () 
               Predicate.isTagged(event.part, "PermissionRequest")
             )
               asked.push(event.part.requestId)
+
+            return false
           }),
       },
     )
@@ -220,6 +225,7 @@ const stoppableTurn = Effect.fnUntraced(function* () {
         Effect.andThen(
           Predicate.isTagged(event, "TurnEnded") ? Deferred.succeed(ended, undefined) : Effect.void,
         ),
+        Effect.as(false),
       ),
   })
 
@@ -264,7 +270,7 @@ it.live(
       yield* turn.steer("Use tabs")
       turn.cancelled.push(yield* turn.steer("Use spaces"))
 
-      const returned = yield* turn.session.stopTurn("turn-1", TurnStopped.make({}))
+      const returned = yield* turn.session.stopTurn("turn-1")
       assert.deepStrictEqual(
         returned?.map(({ message }) => message),
         ["Use spaces"],
@@ -278,7 +284,7 @@ it.live("refuses a Steer once its Turn is stopping, so Glass queues it instead",
   Effect.gen(function* () {
     const turn = yield* stoppableTurn()
 
-    yield* turn.session.stopTurn("turn-1", TurnStopped.make({}))
+    yield* turn.session.stopTurn("turn-1")
     const refused = yield* turn.steer("Use tabs").pipe(Effect.flip)
 
     assert.equal(refused._tag, "HostThreadError")
@@ -295,9 +301,7 @@ it.live(
       turn.cancelled.push(yield* turn.steer("Use spaces"))
       const release = turn.holdReceipt()
 
-      const stopping = yield* turn.session
-        .stopTurn("turn-1", TurnStopped.make({}))
-        .pipe(Effect.forkChild)
+      const stopping = yield* turn.session.stopTurn("turn-1").pipe(Effect.forkChild)
 
       const events = yield* turn.exit
       yield* release

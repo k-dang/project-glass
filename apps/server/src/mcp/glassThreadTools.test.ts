@@ -327,29 +327,45 @@ describe("Glass's Agent review tools over MCP", () => {
       const read = yield* f.call("read_agent_review", { pullRequest: f.pullRequest })
 
       const { review, job } = decodeReview(read.structuredContent)
-      assert.equal(job.status, "idle")
+      assert.equal(job.status, "finished")
       assert.equal(review?.markdown, markdown)
       assert.equal(review?.revision.head, f.revision.head)
     }),
   )
 
-  it.live("lists an Agent review the Thread started once it's written", () =>
-    Effect.gen(function* () {
-      const f = yield* startReviewing
+  it.live(
+    "lists an Agent review the Thread started once it's written, and as cancelled once a re-review is cancelled",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* startReviewing
 
-      yield* f.call("start_agent_review", { pullRequest: f.pullRequest, revision: f.revision })
-      yield* f.review(({ review }) => review !== null)
+        const start = f.call("start_agent_review", {
+          pullRequest: f.pullRequest,
+          revision: f.revision,
+        })
 
-      const listed = yield* f.call("list_started_work")
+        const listed = f
+          .call("list_started_work")
+          .pipe(
+            Effect.map(({ structuredContent }) =>
+              decodeStarted(structuredContent).items.map((item) => [
+                Predicate.isTagged(item, "AgentReview") && item.pullRequest,
+                item.state,
+              ]),
+            ),
+          )
 
-      assert.deepStrictEqual(
-        decodeStarted(listed.structuredContent).items.map((item) => [
-          Predicate.isTagged(item, "AgentReview") && item.pullRequest,
-          item.state,
-        ]),
-        [[new PullRequestRef(f.pullRequest), "finished"]],
-      )
-    }),
+        yield* start
+        yield* f.review(({ review }) => review !== null)
+        assert.deepStrictEqual(yield* listed, [[new PullRequestRef(f.pullRequest), "finished"]])
+
+        yield* f.reviews.hold
+        yield* start
+        yield* f.review(({ job }) => job.status === "reviewing")
+        yield* f.client.CancelAgentReview({ pullRequest: new PullRequestRef(f.pullRequest) })
+        yield* f.review(({ review, job }) => review !== null && job.status === "cancelled")
+        assert.deepStrictEqual(yield* listed, [[new PullRequestRef(f.pullRequest), "cancelled"]])
+      }),
   )
 
   it.live("reads why an Agent review of a stale Revision failed", () =>

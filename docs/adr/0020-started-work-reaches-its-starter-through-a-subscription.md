@@ -11,8 +11,10 @@ an Update like any other, and it moves the same cursor.
 The `glass` Source has two subjects: a Thread and the Agent review of a PR. A Thread reports
 `ThreadFinished`, `ThreadFailed` with the reason, and `ThreadWaiting` when its agent asks a
 Question or a Permission request. A Turn the user stopped reports nothing. An Agent review reports
-`AgentReviewFinished` once the review is written and `AgentReviewFailed` with the reason, and both
-end its Subscription: reviewing again is new work and gets a Subscription of its own. A started
+`AgentReviewFinished` once the review is written and `AgentReviewFailed` with the reason, also when
+Glass quit while it ran, and both end its Subscription: reviewing again is new work and gets a
+Subscription of its own. An Agent review the user cancelled reports nothing, even when an earlier
+review is still saved. A started
 Thread's Subscription lasts as long as the Thread, so its starter also hears about the Turns after
 the first, as it did before. Each Event names the Turn or review it is about, and the log records
 it once, so reading the same Turn end again after a restart adds nothing. Like GitHub, the Source
@@ -34,7 +36,7 @@ lets it try again. That stops the Global chat and a Thread it started from wakin
 nobody there, while a Global chat that started five Threads still hears from each, since each has
 its own Subscription.
 
-Glass still marks a started Thread's Turn seen, and an Agent review included, once an Update that
+Glass still marks a started Thread's Turn seen, and an Agent review done, once an Update that
 told it finished or failed ends without failing, so the Inbox doesn't list what the starter was
 already told. Glass reads which work an Update told from the ended Update itself. Telling that a
 Thread waits marks nothing, and a failed Update leaves the work unseen, which is how its news still

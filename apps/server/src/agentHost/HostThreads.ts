@@ -4,22 +4,10 @@ import {
   type AgentModels,
   type RequestAnswer,
   RequestNotWaiting,
-  TurnFailed,
-  TurnStopped,
 } from "@glass/contracts"
 import { leadInstructions } from "./leadInstructions"
 import { threadInstructions } from "./threadInstructions"
-import {
-  Context,
-  Deferred,
-  Effect,
-  Exit,
-  FileSystem,
-  Layer,
-  Predicate,
-  Scope,
-  SubscriptionRef,
-} from "effect"
+import { Context, Effect, Exit, FileSystem, Layer, Scope, SubscriptionRef } from "effect"
 import type {
   HarnessAdapter,
   HarnessSession,
@@ -54,16 +42,6 @@ interface Running {
   readonly session: HarnessSession
   applied: TurnSettings
 }
-
-interface OverBudgetStop {
-  readonly turnId: string
-  readonly steers: Deferred.Deferred<SteersNotTakenIn | null>
-}
-
-export const overBudget = TurnFailed.make({
-  reason:
-    "The agent wrote more than its host can keep while Glass is away, so the host stopped this Turn. Everything it wrote up to here is kept.",
-})
 
 const sameSettings = (a: TurnSettings, b: TurnSettings) =>
   a.model === b.model && a.effort === b.effort && a.permissionMode === b.permissionMode
@@ -140,13 +118,9 @@ export class HostThreads extends Context.Service<
           Effect.suspend(() => {
             if (thread === undefined) return Effect.void
 
-            if (running.get(threadId) !== thread) return Scope.close(thread.scope, Exit.void)
+            if (running.get(threadId) === thread) running.delete(threadId)
 
-            running.delete(threadId)
-
-            return Scope.close(thread.scope, Exit.void).pipe(
-              Effect.andThen(setTurn(threadId, null)),
-            )
+            return Scope.close(thread.scope, Exit.void)
           })
 
         const open = Effect.fnUntraced(
@@ -163,63 +137,21 @@ export class HostThreads extends Context.Service<
             }
 
             const scope = yield* Scope.fork(hostScope)
-            let overBudgetStop: OverBudgetStop | null = null
 
-            const withSteersNotTakenIn = Effect.fnUntraced(function* (event: HostEvent) {
-              const stop = overBudgetStop
+            yield* Scope.addFinalizer(
+              scope,
+              Effect.suspend(() =>
+                running.get(threadId) === undefined ? setTurn(threadId, null) : Effect.void,
+              ),
+            )
 
-              if (!Predicate.isTagged(event, "TurnEnded") || stop?.turnId !== event.turnId)
-                return event
-
-              const steers = yield* Deferred.await(stop.steers)
-
-              return steers === null || steers.length === 0
-                ? event
-                : { ...event, steersNotTakenIn: steers }
-            })
-
-            const report = Effect.fnUntraced(function* (event: HostEvent) {
-              const full = yield* journal.append(threadId, yield* withSteersNotTakenIn(event))
-
-              if (
-                Predicate.isTagged(event, "TurnStarted") ||
-                Predicate.isTagged(event, "TurnEnded")
-              ) {
-                overBudgetStop = null
-
-                return
-              }
-
-              const thread = running.get(threadId)
-              const turnId = yield* runningTurn(threadId)
-
-              if (!full || overBudgetStop !== null || thread === undefined || turnId === null)
-                return
-
-              const stop: OverBudgetStop = {
-                turnId,
-                steers: yield* Deferred.make<SteersNotTakenIn | null>(),
-              }
-
-              overBudgetStop = stop
-              yield* thread.session.stopTurn(stop.turnId, overBudget).pipe(
-                Effect.tap((steers) =>
-                  Effect.sync(() => {
-                    if (steers === null && overBudgetStop === stop) overBudgetStop = null
-                  }),
-                ),
-                Effect.onExit((exit) => Deferred.done(stop.steers, exit)),
-                Effect.forkIn(scope),
-              )
-            })
+            const report = (event: HostEvent) => journal.append(threadId, event)
 
             const turnChanged = (turnId: string | null) => setTurn(threadId, turnId)
 
             const session = yield* startSession({ report, turnChanged }).pipe(
               Scope.provide(scope),
-              Effect.onError(() =>
-                Scope.close(scope, Exit.void).pipe(Effect.andThen(setTurn(threadId, null))),
-              ),
+              Effect.onError(() => Scope.close(scope, Exit.void)),
             )
 
             const thread: Running = {
@@ -321,9 +253,7 @@ ${leadInstructions}`
             find(threadId).pipe(Effect.flatMap(({ session }) => session.steer(message))),
           stopTurn: (threadId, turnId) =>
             Effect.suspend(
-              () =>
-                running.get(threadId)?.session.stopTurn(turnId, TurnStopped.make({})) ??
-                Effect.succeed(null),
+              () => running.get(threadId)?.session.stopTurn(turnId) ?? Effect.succeed(null),
             ),
           stopBackgroundTask: (threadId, taskId) =>
             Effect.suspend(

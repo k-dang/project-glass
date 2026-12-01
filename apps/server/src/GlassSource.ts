@@ -2,7 +2,8 @@ import {
   AgentReviewFailedEvent,
   AgentReviewFinishedEvent,
   type Event,
-  finishedReview,
+  jobFailure,
+  jobFinished,
   type PullRequestRef,
   ThreadFailedEvent,
   ThreadFinishedEvent,
@@ -154,7 +155,7 @@ export const GlassSource = Layer.effectDiscard(
               .watch(pullRequest)
               .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
-            const written = finishedReview(state)
+            const written = jobFinished(state.job) ? state.review : null
 
             if (written !== null)
               return DateTime.isGreaterThan(written.writtenAt, since)
@@ -170,7 +171,9 @@ export const GlassSource = Layer.effectDiscard(
                   ]
                 : []
 
-            if (state.job.status !== "failed") return []
+            const reason = jobFailure(state.job)
+
+            if (reason === null) return []
 
             const startedAt = (yield* startedWork.agentReviewStartedAt(pullRequest)) ?? since
 
@@ -178,10 +181,7 @@ export const GlassSource = Layer.effectDiscard(
               {
                 subject: key,
                 once: `failed:${key}:${DateTime.formatIso(startedAt)}`,
-                event: AgentReviewFailedEvent.make({
-                  pullRequest,
-                  reason: state.job.reason.message,
-                }),
+                event: AgentReviewFailedEvent.make({ pullRequest, reason }),
               },
             ]
           }).pipe(
@@ -251,7 +251,7 @@ export const GlassSource = Layer.effectDiscard(
           ThreadFinished: ({ threadId, endedAt }) => transcripts.markSeen(threadId, endedAt),
           ThreadFailed: ({ threadId, endedAt }) => transcripts.markSeen(threadId, endedAt),
           AgentReviewFinished: ({ pullRequest, writtenAt }) =>
-            agentReviews.markIncludedInStartedWorkUpdate(pullRequest, writtenAt),
+            agentReviews.markDone(pullRequest, writtenAt),
         }),
       )
 

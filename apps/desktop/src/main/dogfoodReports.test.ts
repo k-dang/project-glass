@@ -59,8 +59,6 @@ it("keeps the logs as they were when captured, and names the report after its no
         hotspots: [],
         lowAttention: [],
         threadId: "review-agent",
-        done: false,
-        includedInStartedWorkUpdate: false,
       },
     },
   })
@@ -85,8 +83,6 @@ it("keeps the logs as they were when captured, and names the report after its no
       hotspots: [],
       lowAttention: [],
       threadId: "review-agent",
-      done: false,
-      includedInStartedWorkUpdate: false,
     },
   })
 })

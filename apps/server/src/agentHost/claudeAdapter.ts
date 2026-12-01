@@ -491,6 +491,7 @@ const startSession = Effect.fnUntraced(function* (
     ),
     report,
     turnChanged,
+    cancel: () => Effect.map(interruptAll(session), (steers) => ({ steers, others: [] })),
   })
 
   return {
@@ -524,20 +525,7 @@ const startSession = Effect.fnUntraced(function* (
         Effect.asVoid,
       )
     }),
-    stopTurn: (turnId, ending) =>
-      Effect.gen(function* () {
-        const steers = yield* turns.stop(turnId, ending)
-
-        if (steers === null) return null
-
-        const cancelled = yield* interruptAll(session)
-
-        const returned = yield* Effect.filter(steers, ({ id }) =>
-          cancelled.includes(id) ? turns.dropSteer(id) : Effect.succeed(false),
-        )
-
-        return returned.map(withContextOf)
-      }),
+    stopTurn: turns.stop,
     stopBackgroundTask: (taskId) =>
       Effect.tryPromise(() => session.stopTask(taskId)).pipe(
         Effect.tapError((cause) =>

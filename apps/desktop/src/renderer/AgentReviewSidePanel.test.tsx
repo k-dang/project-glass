@@ -66,7 +66,7 @@ const followUps: ReadonlyArray<Turn> = [
 it("reads the whole Agent review in a side panel without leaving Overview, until it is closed", async () => {
   const f = mountTourWorkspace({
     files,
-    agentReview: { review: reviewOf(revision), job: { status: "idle" } },
+    agentReview: { review: reviewOf(revision), job: { status: "finished" } },
   })
 
   const card = await screen.findByRole("region", { name: "Agent review" })
@@ -83,7 +83,7 @@ it("reads the whole Agent review in a side panel without leaving Overview, until
 it("opens and closes the Agent review with Mod+D, even from its composer", async () => {
   const f = mountTourWorkspace({
     files,
-    agentReview: { review: reviewOf(revision), job: { status: "idle" } },
+    agentReview: { review: reviewOf(revision), job: { status: "finished" } },
     reviewThreadTurns: followUps,
   })
 
@@ -108,9 +108,9 @@ it("keeps the Tour order and place while reading the Agent review", async () => 
           files: [{ path: "greet.ts", summary: "Builds it." }],
         },
       ]),
-      job: { status: "idle" },
+      job: { status: "finished" },
     },
-    agentReview: { review: reviewOf(revision), job: { status: "idle" } },
+    agentReview: { review: reviewOf(revision), job: { status: "finished" } },
   })
 
   await openTourOrder(f.user)
@@ -137,7 +137,7 @@ it("marks an outdated Agent review and still reads it", async () => {
     files,
     agentReview: {
       review: reviewOf(new Revision({ base: "b0", head: "0123456789abcdef" })),
-      job: { status: "idle" },
+      job: { status: "finished" },
     },
   })
 
@@ -159,7 +159,7 @@ const readFullReview = async (f: ReturnType<typeof mountTourWorkspace>) => {
 it("leaves out the Turn that wrote the Agent review, showing only its Follow-ups", async () => {
   const f = mountTourWorkspace({
     files,
-    agentReview: { review: reviewOf(revision), job: { status: "idle" } },
+    agentReview: { review: reviewOf(revision), job: { status: "finished" } },
     reviewThreadTurns: [reviewTurn, ...followUps],
   })
 
@@ -173,7 +173,7 @@ it("leaves out the Turn that wrote the Agent review, showing only its Follow-ups
 it("recalls only Follow-ups with ↑, never the Turn that wrote the Agent review", async () => {
   const f = mountTourWorkspace({
     files,
-    agentReview: { review: reviewOf(revision), job: { status: "idle" } },
+    agentReview: { review: reviewOf(revision), job: { status: "finished" } },
     reviewThreadTurns: [reviewTurn],
   })
 
@@ -191,7 +191,7 @@ const draftPrComments =
 it("sends Follow-ups and suggestions to the review's Thread", async () => {
   const f = mountTourWorkspace({
     files,
-    agentReview: { review: reviewOf(revision), job: { status: "idle" } },
+    agentReview: { review: reviewOf(revision), job: { status: "finished" } },
     reviewThreadTurns: followUps,
   })
 
@@ -219,7 +219,7 @@ it("sends Follow-ups and suggestions to the review's Thread", async () => {
 it("adds a suggested Draft as the user edited it", async () => {
   const f = mountTourWorkspace({
     files,
-    agentReview: { review: reviewOf(revision), job: { status: "idle" } },
+    agentReview: { review: reviewOf(revision), job: { status: "finished" } },
     reviewThreadTurns: followUps,
   })
 
@@ -252,7 +252,7 @@ it("only reads the Follow-ups of an outdated Agent review", async () => {
     files,
     agentReview: {
       review: reviewOf(new Revision({ base: "b0", head: "0123456789abcdef" })),
-      job: { status: "idle" },
+      job: { status: "finished" },
     },
     reviewThreadTurns: followUps,
   })

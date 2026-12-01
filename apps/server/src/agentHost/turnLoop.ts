@@ -1,13 +1,4 @@
-import {
-  type AgentEvent,
-  type BackgroundWork,
-  BackgroundWorkEnded,
-  type TurnFailed,
-  type TurnMessage,
-  TurnStarted,
-  type TurnStopped,
-} from "@glass/contracts"
-import type { DeliveredMessage } from "./deliveredMessage"
+import { type MessageWithContext, type TurnMessage, withContextOf } from "@glass/contracts"
 import {
   type Cause,
   DateTime,
@@ -19,36 +10,23 @@ import {
   Scope,
   Stream,
 } from "effect"
-import { randomUUID } from "node:crypto"
-import { HostThreadError } from "./protocol"
+import { HostThreadError, type HostEvent, type SteersNotTakenIn } from "./protocol"
+import {
+  advance,
+  Happening,
+  heldSteersOf,
+  idle,
+  Phase,
+  runningTurnOf,
+  type Steer,
+  type Steering,
+  type Stop,
+  type TurnMachine,
+} from "./turnPhase"
 
-export interface Steer extends DeliveredMessage {
-  readonly id: string
-}
-
-export type StopEnding = typeof TurnStopped.Type | typeof TurnFailed.Type
-
-export interface Steering {
-  readonly steers: ReadonlyArray<Steer>
-  readonly stopping: StopEnding | null
-  readonly turn: { readonly id: string }
-}
-
-export interface TurnMachine<State extends Steering, Input, Command> {
-  readonly step: (
-    state: State | null,
-    input: Input,
-    now: DateTime.Utc,
-  ) => {
-    readonly state: State | null
-    readonly events: ReadonlyArray<AgentEvent>
-    readonly commands?: ReadonlyArray<Command>
-  }
-  readonly begin: (turnId: string, message: TurnMessage, at: DateTime.Utc) => State
-  readonly startsRun: (input: Input) => boolean
-  readonly endsBackgroundWork?: (input: Input) => BackgroundWork | null
-  readonly exitInput: Input
-  readonly stoppedReason: string
+export interface Cancelled {
+  readonly steers: ReadonlyArray<string>
+  readonly others: ReadonlyArray<MessageWithContext>
 }
 
 export const runTurns = Effect.fnUntraced(function* <
@@ -60,74 +38,100 @@ export const runTurns = Effect.fnUntraced(function* <
   readonly harness: string
   readonly machine: TurnMachine<State, Input, Command>
   readonly events: Stream.Stream<Input, E>
-  readonly report: (event: AgentEvent) => Effect.Effect<void>
+  readonly report: (event: HostEvent) => Effect.Effect<boolean>
   readonly turnChanged: (turnId: string | null) => Effect.Effect<void>
+  readonly cancel: (held: ReadonlyArray<Steer>) => Effect.Effect<Cancelled>
   readonly run?: (
     command: Command,
     offer: (input: Input) => Effect.Effect<void>,
   ) => Effect.Effect<void>
 }) {
-  const { machine, report, turnChanged, run } = options
+  const { machine, report, turnChanged, cancel, run } = options
   const scope = yield* Scope.Scope
   const steps = yield* Queue.unbounded<Effect.Effect<void>, Cause.Done>()
   const closed = yield* Deferred.make<void>()
-  let state: State | null = null
-  let exited = false
-  let endedWhileIdle: Array<BackgroundWork> = []
+  let phase: Phase<State> = idle
+
+  const commit = (happening: Happening<Input>) => {
+    const before = phase
+    const advanced = advance(machine, before, happening)
+    phase = advanced.phase
+
+    return { before, ...advanced }
+  }
 
   const stoppedError = () => new HostThreadError({ message: machine.stoppedReason })
 
-  const open = Effect.fnUntraced(function* (turnId: string, message: TurnMessage) {
-    const at = yield* DateTime.now
+  const handBack = (cancelled: Cancelled) => {
+    const dropped = commit(Happening.Drop({ ids: cancelled.steers }))
 
-    if (exited) return yield* stoppedError()
+    return [
+      ...heldSteersOf(dropped.before)
+        .filter(({ id }) => cancelled.steers.includes(id))
+        .map(withContextOf),
+      ...cancelled.others,
+    ]
+  }
 
-    if (state !== null)
-      return yield* new HostThreadError({ message: "The Thread is still working on a Turn." })
+  const stopWith = (turnId: string, stop: Stop) => {
+    const stopping = commit(Happening.Stop({ turnId, stop }))
 
-    endedWhileIdle = []
-    state = machine.begin(turnId, message, at)
+    return stopping.phase === stopping.before ? null : heldSteersOf(stopping.before)
+  }
 
-    return yield* turnChanged(turnId)
+  const stopOverBudget = Effect.suspend(() => {
+    const current = phase
+
+    if (!Phase.$is("Running")(current)) return Effect.void
+
+    const handedBack = Deferred.makeUnsafe<SteersNotTakenIn>()
+    stopWith(current.state.turn.id, { by: "overBudget", handedBack })
+
+    return cancel(current.state.steers).pipe(
+      Effect.map(handBack),
+      Effect.onExit((exit) => Deferred.done(handedBack, exit)),
+      Effect.forkIn(scope),
+      Effect.asVoid,
+    )
   })
 
-  const take = Effect.fnUntraced(function* (input: Input) {
-    const now = yield* DateTime.now
+  const settle = Effect.fnUntraced(function* ({
+    before,
+    phase: after,
+    events,
+    commands,
+  }: ReturnType<typeof commit>) {
+    const handedBack =
+      Phase.$is("Stopping")(before) && before.stop.by === "overBudget"
+        ? before.stop.handedBack
+        : null
 
-    const work = state === null ? (machine.endsBackgroundWork?.(input) ?? null) : null
+    const full = yield* Effect.forEach(events, (event) =>
+      handedBack !== null && Predicate.isTagged(event, "TurnEnded")
+        ? Deferred.await(handedBack).pipe(
+            Effect.flatMap((steers) =>
+              report(steers.length === 0 ? event : { ...event, steersNotTakenIn: steers }),
+            ),
+          )
+        : report(event),
+    )
 
-    if (work !== null) endedWhileIdle.push(work)
+    if (full.includes(true)) yield* stopOverBudget
 
-    if (state === null && machine.startsRun(input)) {
-      const [first, ...rest] = endedWhileIdle
-
-      const unprompted = {
-        message: "",
-        images: [],
-        context: first === undefined ? null : BackgroundWorkEnded.make({ work: [first, ...rest] }),
-      }
-
-      const turnId = randomUUID()
-      endedWhileIdle = []
-      state = machine.begin(turnId, unprompted, now)
-      yield* report(TurnStarted.make({ turnId, ...unprompted, feedback: [], sentAt: now }))
-      yield* turnChanged(turnId)
-    }
-
-    const next = machine.step(state, input, now)
-    state = next.state
-    yield* Effect.forEach(next.events, report, { discard: true })
-
-    if (next.events.some((event) => Predicate.isTagged(event, "TurnEnded")))
-      yield* turnChanged(null)
+    if (runningTurnOf(before) !== runningTurnOf(after)) yield* turnChanged(runningTurnOf(after))
 
     if (run !== undefined)
-      yield* Effect.forEach(next.commands ?? [], (command) => run(command, offer), {
-        discard: true,
-      })
+      yield* Effect.forEach(commands, (command) => run(command, offer), { discard: true })
   })
 
-  const offer = (input: Input) => Queue.offer(steps, take(input)).pipe(Effect.asVoid)
+  const settleNow = (happening: (at: DateTime.Utc) => Happening<Input>) =>
+    Effect.flatMap(DateTime.now, (at) => settle(commit(happening(at))))
+
+  const offer = (input: Input): Effect.Effect<void> =>
+    Queue.offer(
+      steps,
+      settleNow((at) => Happening.Take({ input, at })),
+    ).pipe(Effect.asVoid)
 
   const onLoop = Effect.fnUntraced(function* <A>(step: Effect.Effect<A, HostThreadError>) {
     const reply = yield* Deferred.make<A, HostThreadError>()
@@ -140,15 +144,25 @@ export const runTurns = Effect.fnUntraced(function* <
     )
   })
 
+  const open = Effect.fnUntraced(function* (turnId: string, message: TurnMessage) {
+    const begun = commit(Happening.Begin({ turnId, message, at: yield* DateTime.now }))
+
+    if (begun.phase !== begun.before) return yield* settle(begun)
+
+    if (Phase.$is("Exited")(begun.before)) return yield* stoppedError()
+
+    return yield* new HostThreadError({ message: "The Thread is still working on a Turn." })
+  })
+
   yield* options.events.pipe(
     Stream.runForEach(offer),
     Effect.catchCause((cause) => Effect.logWarning(`${options.harness} stopped`, cause)),
     Effect.andThen(
-      Effect.sync(() => {
-        exited = true
-      }),
+      Queue.offer(
+        steps,
+        settleNow((at) => Happening.Exit({ at })),
+      ),
     ),
-    Effect.andThen(offer(machine.exitInput)),
     Effect.andThen(Queue.end(steps)),
     Effect.forkIn(scope),
   )
@@ -161,32 +175,28 @@ export const runTurns = Effect.fnUntraced(function* <
 
   return {
     closed: Deferred.await(closed),
-    stopped: Effect.sync(() => exited),
+    stopped: Effect.sync(() => Phase.$is("Exited")(phase)),
     steer: (steer: Steer) =>
       Effect.sync(() => {
-        if (state === null || state.stopping !== null) return false
-        state = { ...state, steers: [...state.steers, steer] }
+        const steered = commit(Happening.Steer({ steer }))
 
-        return true
+        return steered.phase !== steered.before
       }),
-    dropSteer: (id: string) =>
-      Effect.sync(() => {
-        if (state === null) return false
+    dropSteer: (id: string) => Effect.sync(() => void commit(Happening.Drop({ ids: [id] }))),
+    stop: (turnId: string) =>
+      Effect.uninterruptibleMask((restore) =>
+        Effect.suspend(() => {
+          const held = stopWith(turnId, { by: "you" })
 
-        const kept = state.steers.filter((steer) => steer.id !== id)
-        const dropped = kept.length < state.steers.length
-        state = { ...state, steers: kept }
+          if (held === null) return Effect.succeed(runningTurnOf(phase) === turnId ? [] : null)
 
-        return dropped
-      }),
-    stop: (turnId: string, ending: StopEnding) =>
-      Effect.sync(() => {
-        if (state === null || state.turn.id !== turnId) return null
-
-        state = { ...state, stopping: ending }
-
-        return state.steers
-      }),
+          return cancel(held).pipe(
+            Effect.forkIn(scope),
+            Effect.flatMap((cancelling) => restore(Fiber.join(cancelling))),
+            Effect.map(handBack),
+          )
+        }),
+      ),
     offer,
     begin: (turnId: string, message: TurnMessage) => onLoop(open(turnId, message)),
   }
