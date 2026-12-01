@@ -85,16 +85,14 @@ export const runTurns = Effect.fnUntraced(function* <
     if (!Phase.$is("Running")(current)) return Effect.void
 
     const handedBack = Deferred.makeUnsafe<SteersNotTakenIn>()
-    const held = stopWith(current.state.turn.id, { by: "overBudget", handedBack })
+    stopWith(current.state.turn.id, { by: "overBudget", handedBack })
 
-    return held === null
-      ? Effect.void
-      : cancel(held).pipe(
-          Effect.map(handBack),
-          Effect.onExit((exit) => Deferred.done(handedBack, exit)),
-          Effect.forkIn(scope),
-          Effect.asVoid,
-        )
+    return cancel(current.state.steers).pipe(
+      Effect.map(handBack),
+      Effect.onExit((exit) => Deferred.done(handedBack, exit)),
+      Effect.forkIn(scope),
+      Effect.asVoid,
+    )
   })
 
   const settle = Effect.fnUntraced(function* ({
