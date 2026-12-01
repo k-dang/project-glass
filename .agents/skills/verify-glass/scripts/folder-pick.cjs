@@ -13,16 +13,21 @@ const takePick = () => {
 if (pickFile) {
   // Electron resolves require("electron") only once its own startup has run, after NODE_OPTIONS preloads.
   process.nextTick(() => {
-    const { dialog } = require("electron")
-    dialog.showOpenDialog = async () => {
-      const path = takePick()
-      if (path === undefined) {
-        console.log("glass-verify: folder pick cancelled")
-        return { canceled: true, filePaths: [] }
+    // An uncaught error here leaves Electron running with no window, which launch can't report.
+    try {
+      const { dialog } = require("electron")
+      dialog.showOpenDialog = async () => {
+        const path = takePick()
+        if (path === undefined) {
+          console.log("glass-verify: folder pick cancelled")
+          return { canceled: true, filePaths: [] }
+        }
+        console.log(`glass-verify: folder pick answered ${path}`)
+        return { canceled: false, filePaths: [path] }
       }
-      console.log(`glass-verify: folder pick answered ${path}`)
-      return { canceled: false, filePaths: [path] }
+      writeFileSync(`${pickFile}.pid`, String(process.pid))
+    } catch (error) {
+      console.error("glass-verify: could not replace the folder picker", error)
     }
-    writeFileSync(`${pickFile}.pid`, String(process.pid))
   })
 }
