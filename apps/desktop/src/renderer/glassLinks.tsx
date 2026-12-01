@@ -28,7 +28,7 @@ export type GlassLinkTarget =
 export const glassLinkOf = (href: string | undefined): GlassLinkTarget | null => {
   const [, kind, ref = ""] = (href === undefined ? null : RENDERED.exec(href)) ?? []
 
-  if (kind === "thread") return { kind, threadId: decodeURIComponent(ref) }
+  if (kind === "thread") return { kind, threadId: ref }
 
   return kind === "issue" && /^\d+$/.test(ref) ? { kind, number: Number(ref) } : null
 }
