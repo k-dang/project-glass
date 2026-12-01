@@ -67,7 +67,7 @@ function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
             <Button
               size="sm"
               disabled={saved.waiting || (mandate && draft.trim() === "")}
-              onClick={() => void save(mandate ? draft.trim() : draft)}
+              onClick={() => void save(draft)}
             >
               Save
             </Button>
@@ -96,9 +96,7 @@ export function LeadNotes(props: { lead: Thread; notes: ReadonlyArray<Note> }) {
   const changedBy = ({ changedBy: id }: Note) =>
     id === null
       ? "you"
-      : id === lead.id
-        ? lead.name
-        : (threads.find((thread) => thread.id === id)?.name ?? "a Thread since removed")
+      : (threads.find((thread) => thread.id === id)?.name ?? "a Thread since removed")
 
   return (
     <div className="flex flex-col gap-3">

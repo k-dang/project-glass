@@ -8,6 +8,7 @@ import {
   type Turn,
 } from "@glass/contracts"
 import { Effect, Option, Predicate, Schema, Stream } from "effect"
+import { MAX_NOTE_CHARS, MAX_NOTES } from "../LeadNotes"
 import { calledBy, glassCall, repository, settled, threadsFixture } from "../../test/threadsFixture"
 
 type Fixture = Effect.Success<typeof threadsFixture>
@@ -200,11 +201,11 @@ describe("A Lead's Notes", () => {
 
       const tooLong = yield* call(f, lead.id, "write_note", {
         name: "long.md",
-        text: "a".repeat(20_001),
+        text: "a".repeat(MAX_NOTE_CHARS + 1),
       })
 
       yield* Effect.forEach(
-        Array.from({ length: 48 }, (_, index) => `note-${index}.md`),
+        Array.from({ length: MAX_NOTES - 2 }, (_, index) => `note-${index}.md`),
         (name) => f.client.WriteNote({ threadId: lead.id, name, text: "kept" }),
         { discard: true },
       )

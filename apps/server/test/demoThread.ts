@@ -288,10 +288,17 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     })}`
 
   const startedBy = Effect.fnUntraced(function* (
-    { name, mark, branch }: Pick<NewLead, "name" | "mark"> & { readonly branch: string },
-    mandate: string,
+    {
+      name,
+      mark,
+      mandate,
+      branch,
+      rules,
+    }: Pick<NewLead, "name" | "mark" | "mandate"> & {
+      readonly branch: string
+      readonly rules: string
+    },
     asked: ReadonlyArray<Asked>,
-    rules: string,
   ) {
     yield* Effect.forEach(asked, (one) => named(one.name, one.message, Effect.void))
 
@@ -352,8 +359,15 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   yield* thread("demo/uncommitted-note", "pi", "Write a note")
 
   const greeter = yield* startedBy(
-    { name: "Greeter", mark: "compass", branch: "demo/greeter" },
-    "The greeter repository: its README, its CI and its dependencies. Releases stay with me.",
+    {
+      name: "Greeter",
+      mark: "compass",
+      branch: "demo/greeter",
+      mandate:
+        "The greeter repository: its README, its CI and its dependencies. Releases stay with me.",
+      rules:
+        "- Keep each PR to one change.\n- Run the tests before you open a PR.\n- Leave your report in a Note named after your work.",
+    },
     [
       { name: "demo/lead-keeps-working", message: keepWorkingPrompt },
       {
@@ -374,7 +388,6 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         ),
       },
     ],
-    "- Keep each PR to one change.\n- Run the tests before you open a PR.\n- Leave your report in a Note named after your work.",
   )
 
   yield* client.SendMessage({
@@ -387,10 +400,14 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     feedback: [],
   })
   yield* startedBy(
-    { name: "Docs", mark: "leaf", branch: "demo/docs" },
-    "The docs folder: keep it accurate and short.",
+    {
+      name: "Docs",
+      mark: "leaf",
+      branch: "demo/docs",
+      mandate: "The docs folder: keep it accurate and short.",
+      rules: "- Plain words; no marketing.",
+    },
     [{ name: "demo/lead-another-note", message: "Write another" }],
-    "- Plain words; no marketing.",
   )
   yield* Effect.forEach(settled, (pr) => thread(`demo/${settledBranch(pr)}`, "pi", pr.title), {
     discard: true,

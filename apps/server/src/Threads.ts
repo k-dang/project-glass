@@ -138,7 +138,7 @@ type Purpose = Data.TaggedEnum<{
   Work: {
     readonly packs: ReadonlyArray<string>
     readonly first: FirstMessage | null
-    readonly mandate: string | null
+    readonly lead: (Lead & { readonly mandate: string }) | null
   }
   Review: {
     readonly brief: ReviewBrief
@@ -555,11 +555,6 @@ export class Threads extends Context.Service<
             ).pipe(Effect.as([])),
         )
 
-      const noteText = (leadId: string, name: string) =>
-        leadNotes
-          .read(leadId, name)
-          .pipe(Effect.map(Option.match({ onNone: () => "", onSome: ({ text }) => text })))
-
       const threadOf = (row: PlacedThread): ClaimedThread => {
         const hosting = hostingOf(row)
         const { id, name, harness, model, effort, permissionMode, lead } = row.thread
@@ -587,7 +582,7 @@ export class Threads extends Context.Service<
           mandate:
             lead === null
               ? Effect.succeed(null)
-              : noteText(id, MANDATE_NOTE).pipe(Effect.map((mandate) => ({ name, mandate }))),
+              : leadNotes.text(id, MANDATE_NOTE).pipe(Effect.map((mandate) => ({ name, mandate }))),
           prepareHost: prepareHostOf(id).pipe(
             Effect.catchTag("ThreadNotFound", () =>
               Effect.fail(new ThreadError({ message: "This Thread was removed." })),
@@ -647,36 +642,29 @@ export class Threads extends Context.Service<
           .withPermits(1)(
             Effect.gen(function* () {
               const purposed = Purpose.$match(purpose, {
-                Work: ({ packs, first, mandate }) => ({
+                Work: ({ packs, first, lead }) => ({
                   packs,
-                  startNotes:
-                    mandate === null
+                  startLead:
+                    lead === null
                       ? Effect.void
-                      : leadNotes.start(id, mandate, placed.thread.createdAt),
+                      : sql`INSERT INTO lead ${sql.insert({ thread_id: id, mark: lead.mark })}`.pipe(
+                          Effect.andThen(
+                            leadNotes.start(id, lead.mandate, placed.thread.createdAt),
+                          ),
+                        ),
                   columns: { review_brief: null, reviewed_revision: null },
                   linked:
                     first === null
                       ? Effect.void
                       : toDos.linkThread(id, mentionedToDoIds(first.message)),
-                  startFirst:
-                    first === null
-                      ? Effect.void
-                      : transcripts.startIfIdle(
-                          id,
-                          { ...first, retriesDelivery: false },
-                          () => Effect.void,
-                        ),
+                  firstTurn: first,
                 }),
                 Review: ({ brief, reviewed, first }) => ({
                   packs: [],
-                  startNotes: Effect.void,
+                  startLead: Effect.void,
                   columns: reviewColumns(brief, reviewed),
                   linked: Effect.void,
-                  startFirst: transcripts.startIfIdle(
-                    id,
-                    { ...first, context: AgentReviewTurn.make({}), retriesDelivery: false },
-                    () => Effect.void,
-                  ),
+                  firstTurn: { ...first, context: AgentReviewTurn.make({}) },
                 }),
               })
 
@@ -705,16 +693,19 @@ export class Threads extends Context.Service<
                 ...purposed.columns,
               })}`
 
-              if (thread.lead !== null)
-                yield* sql`INSERT INTO lead ${sql.insert({ thread_id: id, mark: thread.lead.mark })}`
-
-              yield* purposed.startNotes
+              yield* purposed.startLead
 
               yield* purposed.linked
 
               yield* SubscriptionRef.update(rows, (current) => [{ ...placed, thread }, ...current])
               yield* setKeptGoing(id, thread.createdAt)
-              yield* purposed.startFirst
+
+              if (purposed.firstTurn !== null)
+                yield* transcripts.startIfIdle(
+                  id,
+                  { ...purposed.firstTurn, retriesDelivery: false },
+                  () => Effect.void,
+                )
 
               return thread
             }).pipe(sql.withTransaction),
@@ -818,7 +809,7 @@ export class Threads extends Context.Service<
 
         const created = yield* insert(
           { thread, folder, forReview: false },
-          Purpose.Work({ packs: input.skillPacks, first, mandate: lead?.mandate ?? null }),
+          Purpose.Work({ packs: input.skillPacks, first, lead }),
         ).pipe(Effect.onError(() => discard.pipe(Effect.andThen(naming.release(thread.id)))))
 
         yield* naming.name(thread.id, about)
@@ -881,7 +872,7 @@ export class Threads extends Context.Service<
             ? null
             : StartedByLead.make({
                 lead: parent.name,
-                rules: yield* noteText(parent.id, RULES_NOTE),
+                rules: yield* leadNotes.text(parent.id, RULES_NOTE),
               })
 
         return yield* createWith(input, permissionMode, {

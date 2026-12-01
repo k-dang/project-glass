@@ -243,6 +243,10 @@ export const StartedByLead = Schema.TaggedStruct("StartedByLead", {
   rules: Schema.String,
 })
 
+export const MessageContext = Schema.Union([PullRequestContext, ThreadContext, StartedByLead])
+
+export type MessageContext = typeof MessageContext.Type
+
 export const TurnContext = Schema.Union([
   PullRequestContext,
   ThreadContext,

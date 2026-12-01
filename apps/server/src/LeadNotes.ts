@@ -69,10 +69,11 @@ const refuseNote = (name: string, text: string, writer: string | null) => {
 export class LeadNotes extends Context.Service<
   LeadNotes,
   {
-    readonly leadOf: (threadId: string) => Effect.Effect<string, NoteRefused | ThreadError>
+    readonly leadOf: (threadId: string) => Effect.Effect<string, ThreadError>
     readonly list: (leadId: string) => Effect.Effect<ReadonlyArray<Note>, ThreadError>
     readonly watch: (leadId: string) => Stream.Stream<ReadonlyArray<Note>, ThreadError>
     readonly read: (leadId: string, name: string) => Effect.Effect<Option.Option<Note>, ThreadError>
+    readonly text: (leadId: string, name: string) => Effect.Effect<string, ThreadError>
     readonly write: (
       leadId: string,
       note: { readonly name: string; readonly text: string; readonly writer: string | null },
@@ -139,7 +140,12 @@ export class LeadNotes extends Context.Service<
             `A Lead keeps at most ${MAX_NOTES} Notes, and this one has ${room.notes}. Write into one of them instead.`,
           )
 
-        const note = new Note({ name, text, changedBy: writer, changedAt: yield* DateTime.now })
+        const note = new Note({
+          name,
+          text: name === MANDATE_NOTE ? text.trim() : text,
+          changedBy: writer,
+          changedAt: yield* DateTime.now,
+        })
 
         yield* insert(leadId, note).pipe(Effect.catch(storageFailure))
         yield* wrote
@@ -158,8 +164,11 @@ export class LeadNotes extends Context.Service<
             Effect.catch(storageFailure),
             Effect.flatMap(([found]) =>
               found === undefined
-                ? refuse(
-                    "Only a Lead and the Threads it started have Notes, and this Thread is neither.",
+                ? Effect.fail(
+                    new ThreadError({
+                      message:
+                        "Only a Lead and the Threads it started have Notes, and this Thread is neither.",
+                    }),
                   )
                 : Effect.succeed(found.leadId),
             ),
@@ -172,6 +181,8 @@ export class LeadNotes extends Context.Service<
           ),
         read: (leadId, name) =>
           notes(leadId, name).pipe(Effect.map(([found]) => Option.fromUndefinedOr(found))),
+        text: (leadId, name) =>
+          notes(leadId, name).pipe(Effect.map(([found]) => found?.text ?? "")),
         write: (leadId, note) => lock.withPermits(1)(write(leadId, note)),
         start: (leadId, mandate, at) =>
           Effect.forEach(

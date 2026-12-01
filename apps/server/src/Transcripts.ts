@@ -28,6 +28,7 @@ import {
   TurnFailed,
   TurnContext,
   CapturedContext,
+  MessageContext,
   EarlierTurns,
   type MessageWithContext,
   TurnPart,
@@ -166,7 +167,9 @@ const decodeMessages = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ message: Schema.String })),
 )
 
-const messageContextTags: ReadonlyArray<TurnContext["_tag"]> = [
+const isMessageContext = Schema.is(MessageContext)
+
+const messageContextTags: ReadonlyArray<MessageContext["_tag"]> = [
   "PullRequest",
   "Thread",
   "StartedByLead",
@@ -1063,7 +1066,7 @@ export class Transcripts extends Context.Service<
                   Effect.map(
                     ([turn]) =>
                       turn !== undefined &&
-                      (turn.context === null || messageContextTags.includes(turn.context._tag)),
+                      (turn.context === null || isMessageContext(turn.context)),
                   ),
                 ),
               ),
