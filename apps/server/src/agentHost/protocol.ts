@@ -56,7 +56,7 @@ export const JournalEntry = Schema.Struct({
 export type JournalEntry = typeof JournalEntry.Type
 
 // WARNING: Raise HOST_PROTOCOL when an AgentHostRpcs change breaks talking to a previous host, or a previous host must not keep running; Sandboxes keep hosts running across upgrades. Replacing those hosts cuts off their Turns, which is fine.
-export const HOST_PROTOCOL = 8
+export const HOST_PROTOCOL = 9
 
 // WARNING: Glass asks hosts of every version for Hello, so its shape must never change.
 export const Hello = Rpc.make("Hello", {
@@ -252,7 +252,8 @@ export class AgentHostRpcs extends RpcGroup.make(
     error: HostThreadError,
   }),
   Rpc.make("UseBranch", {
-    payload: { folder: HostFolder, branch: Schema.String },
+    payload: { folder: HostFolder, from: Schema.String, branch: Schema.String },
+    success: Schema.NullOr(Schema.String),
     error: HostThreadError,
   }),
   Rpc.make("WatchJournal", {

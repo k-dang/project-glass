@@ -636,27 +636,28 @@ it.live("names a Local Thread past a branch pushed since its checkout last fetch
   }),
 )
 
+const heldNamer = (answer: Effect.Effect<string>) =>
+  Layer.succeed(
+    AgentRunners,
+    AgentRunners.of({
+      select: ({ harness }) =>
+        Effect.succeed({
+          identity: { harness, model: "fake/synthetic" },
+          run: (task) =>
+            answer.pipe(
+              Effect.flatMap((branch) => Schema.decodeUnknownEffect(task.answer)({ branch })),
+              Effect.orDie,
+            ),
+        }),
+    }),
+  )
+
 it.live("keeps the branch a Local Thread's agent switched to before its name arrived", () =>
   Effect.gen(function* () {
     const named = yield* Deferred.make<void>()
 
     const f = yield* threadsFixtureWith({
-      agentRunners: Layer.succeed(
-        AgentRunners,
-        AgentRunners.of({
-          select: ({ harness }) =>
-            Effect.succeed({
-              identity: { harness, model: "fake/synthetic" },
-              run: (task) =>
-                Deferred.await(named).pipe(
-                  Effect.andThen(
-                    Schema.decodeUnknownEffect(task.answer)({ branch: "fix/greeting" }),
-                  ),
-                  Effect.orDie,
-                ),
-            }),
-        }),
-      ),
+      agentRunners: heldNamer(Deferred.await(named).pipe(Effect.as("fix/greeting"))),
     })
 
     const listed = (until: (found: Thread) => boolean) =>
@@ -676,6 +677,33 @@ it.live("keeps the branch a Local Thread's agent switched to before its name arr
 
     assert.equal((yield* listed(({ name }) => name === "fix/greeting")).branch, "feature/greeting")
     assert.equal(gitIn(f.worktree(thread.name), "branch", "--show-current"), "feature/greeting")
+  }),
+)
+
+it.live("names a Local Thread's branch after a restart cut its naming short", () =>
+  Effect.gen(function* () {
+    const asked = yield* Deferred.make<void>()
+
+    let answer: Effect.Effect<string> = Deferred.succeed(asked, undefined).pipe(
+      Effect.andThen(Effect.never),
+    )
+
+    const f = yield* threadsFixtureWith({ agentRunners: heldNamer(Effect.suspend(() => answer)) })
+
+    const thread = yield* f.start()
+    yield* Deferred.await(asked)
+    answer = Effect.succeed("fix/greeting")
+    const client = yield* f.restart
+
+    yield* client.WatchThreads().pipe(
+      Stream.filter((threads) =>
+        threads.some(
+          ({ id, name, branch }) => id === thread.id && name === "fix/greeting" && branch === name,
+        ),
+      ),
+      Stream.runHead,
+    )
+    assert.equal(gitIn(f.worktree(thread.name), "branch", "--show-current"), "fix/greeting")
   }),
 )
 
@@ -771,6 +799,23 @@ it.live("settles a Thread right after its PR is merged from Glass", () =>
       Stream.filter((ids) => ids.includes(thread.id)),
       Stream.runHead,
     )
+  }),
+)
+
+it.live("names a Lead's branch but keeps the Lead's own name", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixtureWith({ agentRunners: fakeAgentRunners(() => "fix/greeting") })
+    const lead = yield* f.startLead("Fix the greeting.")
+
+    const named = yield* f.client.WatchThreads().pipe(
+      Stream.map((threads) => threads.find(({ id }) => id === lead.id)),
+      Stream.filter((found) => found?.branch === "fix/greeting"),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+    )
+
+    assert.equal(named?.name, "Greeter")
+    assert.equal(gitIn(f.worktree(lead.branch!), "branch", "--show-current"), named?.branch)
   }),
 )
 

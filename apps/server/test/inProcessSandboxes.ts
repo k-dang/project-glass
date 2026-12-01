@@ -204,8 +204,12 @@ export const inProcessSandboxes = Effect.fnUntraced(function* (
                 Changes.of({
                   ...changes,
                   branch: () => Effect.sync(() => branches.get(threadId) ?? null),
-                  useBranch: (_folder, branch) =>
-                    Effect.sync(() => void branches.set(threadId, branch)),
+                  useBranch: (_folder, from, branch) =>
+                    Effect.sync(() => {
+                      if (branches.get(threadId) === from) branches.set(threadId, branch)
+
+                      return branches.get(threadId) ?? null
+                    }),
                 }),
               ),
               Layer.provideMerge(host()),

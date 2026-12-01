@@ -68,10 +68,10 @@ interface Held {
   readonly removal: Removal
 }
 
-export const threadRemovals = Effect.fnUntraced(function* (services: {
+export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThread>(services: {
   readonly sql: SqlClient.SqlClient
   readonly lock: Semaphore.Semaphore
-  readonly rows: SubscriptionRef.SubscriptionRef<ReadonlyArray<PlacedThread>>
+  readonly rows: SubscriptionRef.SubscriptionRef<ReadonlyArray<Row>>
   readonly saved: ReadonlyArray<PlacedThread>
   readonly find: (threadId: string) => Effect.Effect<PlacedThread, ThreadNotFound>
   readonly hostingOf: (row: PlacedThread) => ThreadHosting

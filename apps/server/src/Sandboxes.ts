@@ -209,7 +209,6 @@ const notInstalled = (providerId: string): Placement => {
     files: () => Effect.succeed([]),
     place: () => failure,
     takenBranches: () => failure,
-    useBranch: () => failure,
     prepareHost: () => failure,
     hostIfPrepared: () => Effect.succeedNone,
     connectedHost: () => Effect.succeedNone,
@@ -823,7 +822,6 @@ export class Sandboxes extends Context.Service<
                 () => new ThreadError({ message: `Couldn't check whether ${prefix} is taken.` }),
               ),
             ),
-          useBranch: (_placed, branch) => Effect.succeed(branch),
           prepareHost: (placed) =>
             connect(placed.thread.id, placed).pipe(
               Effect.catchTag("SandboxGone", () =>
