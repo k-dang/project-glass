@@ -1,4 +1,4 @@
-import type { PageEvent, PagePart, PageRect, PageState } from "@glass/contracts"
+import type { PageEditor, PageEvent, PagePart, PageRect, PageState } from "@glass/contracts"
 
 const accent = "oklch(0.58 0.19 262)"
 
@@ -39,8 +39,9 @@ export function pageNotes(window: typeof globalThis, { post, onState }: PageChan
   const requestAnimationFrame = (callback: FrameRequestCallback) =>
     window.requestAnimationFrame(callback)
 
-  let state: PageState = { pick: false, notes: [], active: null }
-  let draft: Range | Element | null = null
+  let state: PageState = { notes: [], mode: { type: "reading" } }
+  let picks = 0
+  let draft: { readonly pick: number; readonly anchor: Range | Element } | null = null
   let hover: Element | null = null
   let hoverLabel = ""
   let selected: Range | null = null
@@ -71,8 +72,8 @@ export function pageNotes(window: typeof globalThis, { post, onState }: PageChan
   root.append(style, layer)
   document.documentElement.append(host)
 
-  const picking = document.createElement("style")
-  picking.textContent = "* { cursor: crosshair !important; user-select: none !important; }"
+  const crosshair = document.createElement("style")
+  crosshair.textContent = "* { cursor: crosshair !important; user-select: none !important; }"
 
   const ours = (node: Node | null) => node !== null && (node === host || host.contains(node))
 
@@ -329,12 +330,28 @@ export function pageNotes(window: typeof globalThis, { post, onState }: PageChan
     })
   }
 
-  const activeAnchor = () => {
-    if (state.active?.type === "draft") return draft
+  const shownDraft = () =>
+    state.mode.type === "drafting" && draft?.pick === state.mode.pick ? draft.anchor : null
 
-    if (state.active?.type === "note") return anchors.get(state.active.id) ?? null
+  const active = (): { readonly of: PageEditor; readonly anchor: Range | Element } | null => {
+    const { mode } = state
 
-    return null
+    switch (mode.type) {
+      case "drafting": {
+        const anchor = shownDraft()
+
+        return anchor === null ? null : { of: mode, anchor }
+      }
+
+      case "editing": {
+        const anchor = anchors.get(mode.id) ?? null
+
+        return anchor === null ? null : { of: mode, anchor }
+      }
+
+      default:
+        return null
+    }
   }
 
   const draw = () => {
@@ -360,25 +377,27 @@ export function pageNotes(window: typeof globalThis, { post, onState }: PageChan
 
     state.notes.forEach(({ id, part }, index) => {
       const anchor = anchorOf(id, part)
-      const isActive = state.active?.type === "note" && state.active.id === id
+      const isActive = state.mode.type === "editing" && state.mode.id === id
       const corner = anchor === null ? undefined : measure(anchor, isActive)
 
       if (anchor !== null && corner !== undefined)
         pins.push({ id, number: index + 1, corner, anchor })
     })
 
-    if (state.active?.type === "draft" && draft !== null) measure(draft, true)
+    const drafted = shownDraft()
+
+    if (drafted !== null) measure(drafted, true)
 
     const hovered =
-      state.pick && state.active === null && hover !== null ? hover.getBoundingClientRect() : null
+      state.mode.type === "picking" && hover !== null ? hover.getBoundingClientRect() : null
 
     const selection =
-      !state.pick && state.active === null && selected !== null
+      state.mode.type === "reading" && selected !== null
         ? (boxesOf(selected).at(-1) ?? selected.getBoundingClientRect())
         : null
 
-    const active = activeAnchor()
-    const activeRect = active === null ? null : rectOf(active)
+    const editing = active()
+    const moved = editing === null ? null : { of: editing.of, rect: rectOf(editing.anchor) }
 
     layer.replaceChildren()
 
@@ -395,13 +414,12 @@ export function pageNotes(window: typeof globalThis, { post, onState }: PageChan
 
     if (selection !== null) paintAddButton(selection)
 
-    if (activeRect !== null) post({ type: "rect", rect: activeRect })
+    if (moved !== null) post({ type: "rect", ...moved })
   }
 
   const nothingToDraw = () =>
     state.notes.length === 0 &&
-    !state.pick &&
-    state.active === null &&
+    state.mode.type === "reading" &&
     selected === null &&
     layer.childElementCount === 0
 
@@ -413,11 +431,11 @@ export function pageNotes(window: typeof globalThis, { post, onState }: PageChan
   }
 
   const choose = (anchor: Range | Element, part: PagePart) => {
-    draft = anchor
+    picks += 1
+    draft = { pick: picks, anchor }
     selected = null
     hover = null
-    state = { ...state, active: { type: "draft" } }
-    post({ type: "part", part, rect: rectOf(anchor) })
+    post({ type: "part", pick: picks, part, rect: rectOf(anchor) })
     schedule()
   }
 
@@ -458,12 +476,12 @@ export function pageNotes(window: typeof globalThis, { post, onState }: PageChan
     window.addEventListener(
       type,
       (event) => {
-        if (!state.pick || event.composedPath().includes(host)) return
+        if (state.mode.type !== "picking" || event.composedPath().includes(host)) return
 
         event.preventDefault()
         event.stopImmediatePropagation()
 
-        if (type !== "click" || state.active !== null) return
+        if (type !== "click") return
 
         const element = pickable(event.target)
 
@@ -475,7 +493,7 @@ export function pageNotes(window: typeof globalThis, { post, onState }: PageChan
   window.addEventListener(
     "mousemove",
     (event) => {
-      if (!state.pick || state.active !== null) return
+      if (state.mode.type !== "picking") return
 
       const element = pickable(event.target)
 
@@ -528,14 +546,15 @@ export function pageNotes(window: typeof globalThis, { post, onState }: PageChan
   onState((next) => {
     anchors = new Map([...anchors].filter(([id]) => next.notes.some((note) => note.id === id)))
 
-    if (!next.pick) hover = null
+    const picking = next.mode.type === "picking"
 
-    if (next.pick && !state.pick) {
+    if (!picking) {
+      hover = null
+      crosshair.remove()
+    } else if (state.mode.type !== "picking") {
       window.getSelection()?.removeAllRanges()
-      document.head.append(picking)
+      document.head.append(crosshair)
     }
-
-    if (!next.pick) picking.remove()
 
     state = next
     schedule()

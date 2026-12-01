@@ -3,7 +3,9 @@
 A Thread's agent drives the same page the user sees in its Browser pane, often while the user is
 looking at another Thread. So each Browser pane's page is a `<webview>` kept mounted in one layer
 of the window, outside any Thread's view, and placed over its Thread's pane while that Thread is
-on screen. It stays alive while its Thread is on screen or its agent's Turn is running.
+on screen. It stays alive while its Thread's Browser pane is open or its agent's Turn is running.
+Leaving a Thread closes its Browser pane, which opens again on the agent's page if the agent still
+holds it when the user comes back.
 
 The agent's browser tools are Glass tools answered by the backend (ADR 0015), which drives the page
 with Playwright's `connectOverCDP`. Electron allows one debugger per page, so main holds that

@@ -3,85 +3,77 @@ import {
   PageEvent,
   PageLocation,
   PageNote,
-  type PagePart,
-  PageRect,
+  type PageMode,
+  type PageRect,
   type PageState,
 } from "@glass/contracts"
 import { PAGE_EVENT_CHANNEL, PAGE_STATE_CHANNEL } from "@glass/contracts/desktop"
 import { Option, Schema } from "effect"
-import { useEffect, useEffectEvent, useMemo, useState } from "react"
+import { type Dispatch, useEffect, useEffectEvent, useMemo } from "react"
 import { createPortal } from "react-dom"
-import { useBrowserPageFrame } from "./browserPages"
+import { liveBrowserPage, useBrowserPageFrame } from "./browserPages"
+import {
+  type BrowserPaneEvent,
+  type NoteEditor,
+  noteEditorOf,
+  type PaneNotes,
+} from "./browserPaneState"
 import { FeedbackEditor, pagePartLabel, withText } from "./FeedbackNotes"
 import { useFeedbackNotes, useNoteEditorOpen } from "./useFeedbackNotes"
 
 const decodeEvent = Schema.decodeUnknownOption(PageEvent)
 
-const sameRect = Schema.toEquivalence(PageRect)
-
 const samePage = Schema.toEquivalence(PageLocation)
 
-const sendState = (view: HTMLWebViewElement, state: PageState) =>
-  view.send(PAGE_STATE_CHANNEL, state)
+const reading: PageMode = { type: "reading" }
+
+const picking: PageMode = { type: "picking" }
+
+const sendState = (view: HTMLWebViewElement, notes: PageState["notes"], mode: PageMode) =>
+  void view.send(PAGE_STATE_CHANNEL, { notes, mode } satisfies PageState)
 
 const editorWidth = 320
 
 const gap = 8
 
-interface Editing {
-  readonly part: PagePart
-  readonly note: PageNote | null
-  readonly draft: string
-  readonly rect: PageRect
-}
-
-const activeOf = (editing: boolean, noteId: string | null): PageState["active"] => {
-  if (!editing) return null
-
-  if (noteId === null) return { type: "draft" }
-
-  return { type: "note", id: noteId }
-}
-
 export function PageNotes(props: {
   view: HTMLWebViewElement
   threadId: string
   page: PageLocation
-  pick: boolean
-  loads: number
-  onStopPicking: () => void
+  notes: PaneNotes
+  dispatch: Dispatch<BrowserPaneEvent>
 }) {
-  const { view, threadId, page, pick, loads } = props
+  const { view, threadId, page, notes, dispatch } = props
   const store = useFeedbackNotes(threadId)
-  const [opened, setEditing] = useState<Editing | null>(null)
 
-  const notes = useMemo(
+  const pageNotes = useMemo(
     () => store.notes.filter(isPageNote).filter((note) => samePage(note.page, page)),
     [store.notes, page],
   )
 
-  const openedNoteId = opened?.note?.id ?? null
+  const parts = useMemo(() => pageNotes.map(({ id, part }) => ({ id, part })), [pageNotes])
+  const open = noteEditorOf(notes)
 
-  const editing =
-    openedNoteId !== null && !notes.some(({ id }) => id === openedNoteId) ? null : opened
+  const gone =
+    open?.tag === "editing" && !pageNotes.some(({ id }) => id === open.note.id) ? open.of : null
 
-  const isEditing = editing !== null
-  const editingNoteId = editing?.note?.id ?? null
+  const editor = gone === null ? open : null
+  const mode = editor?.of ?? (notes.tag === "picking" ? picking : reading)
 
-  useNoteEditorOpen(threadId, "page", editingNoteId !== null)
-
-  const state = useMemo(
-    (): PageState => ({
-      pick,
-      notes: notes.map(({ id, part }) => ({ id, part })),
-      active: activeOf(isEditing, editingNoteId),
-    }),
-    [pick, notes, isEditing, editingNoteId],
-  )
+  useNoteEditorOpen(threadId, "page", editor?.tag === "editing")
 
   useEffect(() => {
-    if (loads > 0) void sendState(view, state)
-  }, [view, state, loads])
+    if (gone !== null) dispatch({ type: "closed", of: gone })
+  }, [gone, dispatch])
+
+  useEffect(() => sendState(view, parts, mode), [view, parts, mode])
+
+  useEffect(
+    () => () => {
+      if (liveBrowserPage(threadId) === view) sendState(view, [], reading)
+    },
+    [threadId, view],
+  )
 
   const onMessage = useEffectEvent(
     (message: { readonly channel: string; readonly args: ReadonlyArray<unknown> }) => {
@@ -91,32 +83,28 @@ export function PageNotes(props: {
 
       if (Option.isNone(received)) return
 
-      const value = received.value
+      const event = received.value
 
-      switch (value.type) {
+      switch (event.type) {
+        case "ready":
+          dispatch({ type: "loaded" })
+          sendState(view, parts, reading)
+          break
         case "part":
-          setEditing({ part: value.part, note: null, draft: "", rect: value.rect })
+          dispatch({ type: "chose", pick: event.pick, part: event.part, rect: event.rect })
           break
         case "open": {
-          const note = notes.find(({ id }) => id === value.id)
+          const note = pageNotes.find(({ id }) => id === event.id)
 
-          if (note !== undefined && !isEditing)
-            setEditing({ part: note.part, note, draft: note.text, rect: value.rect })
+          if (note !== undefined) dispatch({ type: "noteOpened", note, rect: event.rect })
           break
         }
 
         case "rect":
-          setEditing(
-            (current) =>
-              current &&
-              (sameRect(current.rect, value.rect) ? current : { ...current, rect: value.rect }),
-          )
+          dispatch({ type: "moved", of: event.of, rect: event.rect })
           break
         case "escape":
-          if (isEditing) setEditing(null)
-          else props.onStopPicking()
-          break
-        case "ready":
+          dispatch({ type: "escaped" })
           break
       }
     },
@@ -137,33 +125,33 @@ export function PageNotes(props: {
 
   const frame = useBrowserPageFrame(threadId)
 
-  const save = async (current: Editing, text: string) => {
+  const save = async (saving: NoteEditor, text: string) => {
     const note =
-      current.note === null
-        ? new PageNote({ id: crypto.randomUUID(), page, part: current.part, text })
-        : withText(current.note, text)
+      saving.tag === "drafting"
+        ? new PageNote({ id: crypto.randomUUID(), page, part: saving.part, text })
+        : withText(saving.note, text)
 
     const problem = await store.save(note)
 
-    if (problem === null) setEditing(null)
+    if (problem === null) dispatch({ type: "closed", of: saving.of })
 
     return problem
   }
 
-  if (editing === null || frame === null) return null
+  if (editor === null || frame === null) return null
 
   return createPortal(
     <div className="pointer-events-none fixed z-20" style={frame}>
-      <div className="pointer-events-auto absolute" style={placement(editing.rect, frame)}>
+      <div className="pointer-events-auto absolute" style={placement(editor.rect, frame)}>
         <FeedbackEditor
-          place={pagePartLabel(editing.part)}
+          place={pagePartLabel(editor.tag === "drafting" ? editor.part : editor.note.part)}
           about="page"
           olderCode={null}
-          saved={editing.note !== null}
-          draft={editing.draft}
-          onDraftChange={(draft) => setEditing({ ...editing, draft })}
-          onSave={(text) => save(editing, text)}
-          onCancel={() => setEditing(null)}
+          saved={editor.tag === "editing"}
+          draft={editor.text}
+          onDraftChange={(text) => dispatch({ type: "typed", text })}
+          onSave={(text) => save(editor, text)}
+          onCancel={() => dispatch({ type: "closed", of: editor.of })}
         />
       </div>
     </div>,

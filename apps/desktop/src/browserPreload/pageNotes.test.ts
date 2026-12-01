@@ -96,11 +96,11 @@ it("turns selected text into a part named by its paragraph, heading, and the wor
   )
 })
 
-it("picks the clicked element while Pick element is on, keeping the click from the page", async () => {
+it("picks each element clicked while Pick element is on, keeping the clicks from the page", async () => {
   const { document, parts, send } = openPage()
   let ownClicks = 0
   document.querySelector("#own")!.addEventListener("click", () => ownClicks++)
-  send({ pick: true, notes: [], active: null })
+  send({ notes: [], mode: { type: "picking" } })
   await eventually(() => expect(document.head.textContent).toContain("crosshair"))
 
   document.querySelector<HappyElement>("tbody td:nth-of-type(2)")!.click()
@@ -114,6 +114,12 @@ it("picks the clicked element while Pick element is on, keeping the click from t
         heading: "Limits",
         excerpt: "5",
       }),
+      PageElement.make({
+        label: "Button “Own button”",
+        selector: "#own",
+        heading: "Limits",
+        excerpt: "Own button",
+      }),
     ]),
   )
   expect(ownClicks).toBe(0)
@@ -122,8 +128,7 @@ it("picks the clicked element while Pick element is on, keeping the click from t
 it("pins each note it finds on the page, numbered in the order they were left", async () => {
   const { overlay, last, send } = openPage()
   send({
-    pick: false,
-    active: null,
+    mode: { type: "reading" },
     notes: [
       { id: "gone", part: { ...limits, excerpt: "ten per minute" } },
       { id: "found", part: limits },
@@ -145,12 +150,12 @@ it("pins each note it finds on the page, numbered in the order they were left", 
 it("keeps highlighting a pick when a notes change crosses it on the way to the renderer", async () => {
   const { document, overlay, last, send } = openPage()
   const notes = [{ id: "saved", part: limits }]
-  send({ pick: true, notes: [], active: null })
+  send({ notes: [], mode: { type: "picking" } })
   await eventually(() => expect(document.head.textContent).toContain("crosshair"))
 
   document.querySelector<HappyElement>("tbody td:nth-of-type(2)")!.click()
-  send({ pick: true, notes, active: null })
-  send({ pick: true, notes, active: { type: "draft" } })
+  send({ notes, mode: { type: "picking" } })
+  send({ notes, mode: { type: "drafting", pick: 1 } })
 
   await eventually(() => {
     expect(overlay().querySelector(".element.draft")).not.toBeNull()

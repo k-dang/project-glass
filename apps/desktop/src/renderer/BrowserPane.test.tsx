@@ -33,9 +33,10 @@ const browserPane = (threadId: string, place: ThreadPlace, address: string) => {
       <BrowserPane
         threadId={threadId}
         policy={browserPolicyOf(place)}
-        opening={{ address, seq: 0 }}
+        address={address}
         lastEnded={null}
         onClose={() => undefined}
+        ref={null}
       />
     </RegistryProvider>,
   )
