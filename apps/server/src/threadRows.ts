@@ -37,11 +37,11 @@ export const toRow = (
     folder,
     sandboxProvider,
     forReview,
-    removing,
+    removing: _removing,
     ...thread
   }: typeof StoredThread.Type,
   skillPacks: ReadonlyArray<ThreadSkillPack>,
-): PlacedThread & { readonly removing: boolean } => ({
+): PlacedThread => ({
   thread: new Thread({
     ...thread,
     forReview,
@@ -53,7 +53,6 @@ export const toRow = (
   }),
   folder,
   forReview,
-  removing,
 })
 
 export const threadWith = (thread: Thread, change: Partial<typeof Thread.Type>) =>

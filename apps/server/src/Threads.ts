@@ -58,6 +58,7 @@ import {
   Layer,
   Option,
   Predicate,
+  Result,
   Schema,
   Scope,
   Semaphore,
@@ -105,6 +106,14 @@ const changesOf = (files: ReadonlyArray<ChangedFile>) =>
   })
 
 const sameUnseenTurns = Schema.toEquivalence(Schema.Array(UnseenTurn))
+
+const sameFailedRemovals = Schema.toEquivalence(Schema.Array(FailedRemoval))
+
+const removalFailure = (cause: Cause.Cause<ThreadError>) =>
+  Option.match(Cause.findErrorOption(cause), {
+    onSome: ({ message }) => message,
+    onNone: () => "Glass stopped before it finished removing this Thread.",
+  })
 
 const decodeKeptGoing = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.String, keptGoingAt: Schema.DateTimeUtcFromString })),
@@ -348,9 +357,11 @@ export class Threads extends Context.Service<
 
       const packsOfThreads = yield* skillPacks.threadPacks.pipe(Effect.orDie)
 
-      const loaded = stored.map((thread) => toRow(thread, packsOfThreads.get(thread.id) ?? []))
-      const active = loaded.flatMap(({ removing, ...row }) => (removing ? [] : [row]))
-      const removing = loaded.flatMap(({ removing: saved, ...row }) => (saved ? [row] : []))
+      const [active, removing] = Arr.partition(stored, (thread) => {
+        const row = toRow(thread, packsOfThreads.get(thread.id) ?? [])
+
+        return thread.removing ? Result.fail(row) : Result.succeed(row)
+      })
 
       const rows = yield* SubscriptionRef.make<ReadonlyArray<PlacedThread>>(active)
 
@@ -1054,18 +1065,20 @@ export class Threads extends Context.Service<
       })
 
       const settleRemoval = (threadId: string, event: RemovalEvent) =>
-        SubscriptionRef.update(removals, (all) => {
+        SubscriptionRef.updateSome(removals, (all) => {
           const found = all.get(threadId)
-          const next = found === undefined ? Option.none() : removalAfter(found.removal, event)
 
-          if (found === undefined || Option.isNone(next)) return all
+          return Option.fromNullishOr(found).pipe(
+            Option.flatMap(({ removal }) => removalAfter(removal, event)),
+            Option.map((removal) => {
+              const left = new Map(all)
 
-          const left = new Map(all)
+              if (found === undefined || Removal.$is("Removed")(removal)) left.delete(threadId)
+              else left.set(threadId, { row: found.row, removal })
 
-          if (Removal.$is("Removed")(next.value)) left.delete(threadId)
-          else left.set(threadId, { row: found.row, removal: next.value })
-
-          return left
+              return left
+            }),
+          )
         })
 
       const beginRemoval = (threadId: string) =>
@@ -1139,14 +1152,7 @@ export class Threads extends Context.Service<
               row.thread.id,
               Exit.isSuccess(exit)
                 ? RemovalEvent.Finish()
-                : RemovalEvent.Fail({
-                    reason: Cause.findErrorOption(exit.cause).pipe(
-                      Option.match({
-                        onSome: ({ message }) => message,
-                        onNone: () => "Glass stopped before it finished removing this Thread.",
-                      }),
-                    ),
-                  }),
+                : RemovalEvent.Fail({ reason: removalFailure(exit.cause) }),
             ),
           ),
           Effect.forkIn(scope),
@@ -1287,6 +1293,7 @@ export class Threads extends Context.Service<
                   : [],
               ),
             ),
+            Stream.changesWith(sameFailedRemovals),
           ),
         markTurnSeen: transcripts.markSeen,
         followBranch,

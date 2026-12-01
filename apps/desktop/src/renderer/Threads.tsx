@@ -304,7 +304,7 @@ function ThreadNav(props: {
         <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
       ) : (
         <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
-          {failed.length > 0 && <FailedRemovals failed={failed} />}
+          <FailedRemovals failed={failed} />
           {groupThreads(going).map(({ machine, threads: onMachine }) => (
             <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
               <GroupHeading name={groupNames[machine]} />
@@ -345,6 +345,8 @@ function ThreadRows(props: { threads: ReadonlyArray<Thread>; now: Date; settled:
 function FailedRemovals(props: { failed: ReadonlyArray<FailedRemoval> }) {
   const registry = useContext(RegistryContext)
 
+  if (props.failed.length === 0) return null
+
   return (
     <section aria-label="Couldn't remove" className="flex flex-col gap-1">
       <GroupHeading name="Couldn't remove" />
@@ -360,7 +362,9 @@ function FailedRemovals(props: { failed: ReadonlyArray<FailedRemoval> }) {
                 name={thread.name}
                 className="truncate text-sm font-semibold text-muted-foreground"
               />
-              <span className="text-xs text-destructive">{reason}</span>
+              <span role="alert" className="text-xs text-destructive">
+                {reason}
+              </span>
             </span>
             <TooltipHint content="Remove again">
               <Button
