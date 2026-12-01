@@ -1,9 +1,13 @@
 import { isRepeating, ScheduleDueEvent } from "@glass/contracts"
 import { Clock, Data, DateTime, Duration, Effect, Layer, Option, Stream } from "effect"
 import { EventLog, type NewEvent } from "./EventLog"
-import type { DueAfterMove } from "./scheduleCursors"
 import { firstDueAfter, LATE_AFTER, latestDueBy, SKIPPED_AFTER } from "./scheduleTimes"
-import { isScheduleState, type ScheduleState, Subscriptions } from "./Subscriptions"
+import {
+  type DueAfterMove,
+  isScheduleState,
+  type ScheduleState,
+  Subscriptions,
+} from "./Subscriptions"
 import { cursorsOf } from "./updateDelivery"
 
 const LONGEST_WAIT = Duration.minutes(1)
