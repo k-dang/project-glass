@@ -30,7 +30,7 @@ Expect `Result: ok`: every rule holds and every mutant is caught. The full check
 
 ## Coverage
 
-Synced with the code at commit `SYNC_FULL`. Before you trust a result, run `git diff SYNC_SHORT -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `185488c9b1b6905729e52994d7418aed52730913`. Before you trust a result, run `git diff 185488c9 -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
