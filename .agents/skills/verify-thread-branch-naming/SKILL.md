@@ -39,7 +39,7 @@ Expect `Result: ok`: every rule holds except the known finding, which must still
 
 ## Coverage
 
-Synced with the code at commit `SYNC_COMMIT`. Before you trust a result, run `git diff SYNC_COMMIT -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `bb34a350`. Before you trust a result, run `git diff bb34a350 -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
