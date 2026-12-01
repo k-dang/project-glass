@@ -25,7 +25,15 @@ import {
   Mountain,
   Rocket,
 } from "lucide-react"
-import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react"
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -162,7 +170,7 @@ export function LeadTitle(props: { thread: LeadThread }) {
 
 export function StartedByLead(props: { lead: LeadThread; issue: number | null }) {
   const { lead } = props
-  const issue = useLeadIssues(lead.id).find(({ number }) => number === props.issue)
+  const issue = useAtomValue(leadIssuesAtom(lead.id)).find(({ number }) => number === props.issue)
 
   return (
     <Link
@@ -356,7 +364,17 @@ const issueLooks: Record<IssueStanding["_tag"], Look> = {
   Done: { ...standingLooks.finished, label: "Done" },
 }
 
-export const useLeadIssues = (leadId: string) => useAtomValue(leadIssuesAtom(leadId))
+export const useOpenIssue = (leadId: string, openPane: () => void) => {
+  const registry = useContext(RegistryContext)
+
+  return useCallback(
+    (number: number) => {
+      registry.set(leadPaneAtom(leadId), { tab: "issues", shownIssue: number })
+      openPane()
+    },
+    [registry, leadId, openPane],
+  )
+}
 
 export const needsYou = (issues: ReadonlyArray<Issue>) =>
   issues.filter(({ standing }) => Predicate.isTagged(standing, "NeedsYou"))
@@ -551,7 +569,7 @@ export function LeadPane(props: { lead: LeadThread; onClose: () => void }) {
   const { lead } = props
   const listed = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
   const [pane, setPane] = useAtom(leadPaneAtom(lead.id))
-  const issues = useLeadIssues(lead.id)
+  const issues = useAtomValue(leadIssuesAtom(lead.id))
   const now = useMinuteClock()
 
   const work: LeadWork = {

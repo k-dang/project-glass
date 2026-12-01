@@ -92,11 +92,9 @@ export const IssueToolHandlers = IssueTools.toLayer(
     return IssueTools.of({
       file_issue: (filed) => asLead((leadId) => issues.file(leadId, filed)),
       change_issue: ({ number, title, description }) =>
-        title === undefined && description === undefined
-          ? Effect.fail(new GlassToolFailure({ message: "Pass a title or a description." }))
-          : asLead((leadId) => issues.change(leadId, number, { title, description })),
+        asLead((leadId) => issues.describe(leadId, number, { title, description })),
       say_where_issue_stands: ({ number, standing }) =>
-        asLead((leadId) => issues.change(leadId, number, { standing })),
+        asLead((leadId) => issues.stand(leadId, number, standing)),
     })
   }),
 )

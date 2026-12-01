@@ -52,7 +52,8 @@ import { ActivityLog } from "../ActivityLog"
 import { AgentReviews } from "../AgentReviews"
 import { PullRequestMaterial, pullRequestMaterial } from "../agentReviewPrompt"
 import type { FileMaterial } from "../tourPrompt"
-import { notForAnIssue, Threads } from "../Threads"
+import { Issues } from "../Issues"
+import { Threads } from "../Threads"
 import { GitHubClient } from "../github/GitHubClient"
 import { BackgroundGitHubRequest } from "../github/GitHubRequestPolicy"
 import { FollowedRepositories } from "../FollowedRepositories"
@@ -543,6 +544,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
     const outsideQuestions = yield* OutsideQuestions
     const checkIns = yield* CheckIns
     const startedWork = yield* StartedWork
+    const issues = yield* Issues
 
     const refuseUnofferedModel = Effect.fnUntraced(function* ({
       harness,
@@ -676,7 +678,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
           const created = { ...input, skillPacks: [], localSkills: false, images: [] }
           const parent = yield* callingThreadId
 
-          if (Option.isNone(parent) && issue !== undefined) return yield* notForAnIssue()
+          if (Option.isNone(parent)) yield* issues.forNewThread(null, issue ?? null)
 
           const thread = yield* recordedFor(
             Option.isSome(parent)

@@ -121,11 +121,6 @@ const refuseReach = (
       ? Effect.fail(new ThreadError({ message: refusals.asksLess }))
       : Effect.void
 
-export const notForAnIssue = () =>
-  new ThreadError({
-    message: "Only a Lead creates a Thread for an Issue, so leave the issue out.",
-  })
-
 const storageFailure = () =>
   new ThreadError({ message: "Couldn't read or save your Threads. Try again." })
 
@@ -853,15 +848,7 @@ export class Threads extends Context.Service<
       ) {
         const parent = (yield* find(parentId)).thread
 
-        if (parent.lead === null && issue !== null) return yield* notForAnIssue()
-
-        if (parent.lead !== null && issue === null)
-          return yield* new ThreadError({
-            message:
-              "Name the Issue this Thread works on. File one with file_issue first if it has none.",
-          })
-
-        if (issue !== null) yield* issues.find(parent.id, issue)
+        const forIssue = yield* issues.forNewThread(parent, issue)
 
         const permissionMode = startingPermissionMode(
           input.place,
@@ -884,7 +871,7 @@ export class Threads extends Context.Service<
           first: input,
           lead: null,
           startedBy: parent.id,
-          issue,
+          issue: forIssue,
           about: input.message,
         })
       })
@@ -1091,16 +1078,13 @@ export class Threads extends Context.Service<
         if (row.thread.lead === null)
           return yield* new ThreadError({ message: "This Thread isn't a Lead." })
 
-        return row
+        return row.thread
       })
-
-      const publicFindLead = (threadId: string) =>
-        findLead(threadId).pipe(Effect.map(({ thread }) => thread))
 
       const changeLead = Effect.fn("Threads.changeLead")(function* (threadId: string, lead: Lead) {
         return yield* lock.withPermits(1)(
           Effect.gen(function* () {
-            const { thread: found } = yield* findLead(threadId)
+            const found = yield* findLead(threadId)
             const thread = threadWith(found, { lead })
 
             yield* sql`
@@ -1257,7 +1241,7 @@ export class Threads extends Context.Service<
         create,
         createLead,
         createFrom,
-        findLead: publicFindLead,
+        findLead,
         changeLead,
         createForReview,
         reviewThreads: SubscriptionRef.get(rows).pipe(

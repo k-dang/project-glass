@@ -1,4 +1,4 @@
-import { Issue, IssueInProgress, IssueStanding, ThreadError } from "@glass/contracts"
+import { Issue, IssueInProgress, IssueStanding, type Thread, ThreadError } from "@glass/contracts"
 import {
   Context,
   DateTime,
@@ -27,10 +27,9 @@ const couldNotSave = (cause: SqlError.SqlError) =>
     ),
   )
 
-export interface IssueChange {
+export interface IssueWording {
   readonly title?: string | undefined
   readonly description?: string | undefined
-  readonly standing?: IssueStanding | undefined
 }
 
 export class Issues extends Context.Service<
@@ -42,11 +41,20 @@ export class Issues extends Context.Service<
       leadId: string,
       filed: Pick<Issue, "title" | "description">,
     ) => Effect.Effect<Issue, ThreadError>
-    readonly change: (
+    readonly describe: (
       leadId: string,
       number: number,
-      change: IssueChange,
+      wording: IssueWording,
     ) => Effect.Effect<Issue, ThreadError>
+    readonly stand: (
+      leadId: string,
+      number: number,
+      standing: IssueStanding,
+    ) => Effect.Effect<Issue, ThreadError>
+    readonly forNewThread: (
+      starter: Thread | null,
+      issue: number | null,
+    ) => Effect.Effect<number | null, ThreadError>
     readonly removeOf: (leadId: string) => Effect.Effect<void, SqlError.SqlError>
   }
 >()("@glass/server/Issues") {
@@ -58,7 +66,7 @@ export class Issues extends Context.Service<
 
       const stored = yield* sql`
         SELECT lead_id AS leadId, number, title, description, standing, changed_at AS changedAt
-        FROM issue ORDER BY changed_at DESC
+        FROM issue
       `.pipe(
         Effect.flatMap(decodeStored),
         Effect.map((rows) => rows.map((row) => new Issue(row))),
@@ -134,20 +142,55 @@ export class Issues extends Context.Service<
             }),
           )
         }, lock.withPermits(1)),
-        change: Effect.fn("Issues.change")(function* (leadId, number, change) {
+        describe: Effect.fn("Issues.describe")(function* (leadId, number, { title, description }) {
+          if (title === undefined && description === undefined)
+            return yield* new ThreadError({ message: "Pass a title or a description." })
+
           const found = yield* find(leadId, number)
 
           return yield* save(
             new Issue({
               leadId,
               number,
-              title: change.title ?? found.title,
-              description: change.description ?? found.description,
-              standing: change.standing ?? found.standing,
+              title: title ?? found.title,
+              description: description ?? found.description,
+              standing: found.standing,
               changedAt: yield* DateTime.now,
             }),
           )
         }, lock.withPermits(1)),
+        stand: Effect.fn("Issues.stand")(function* (leadId, number, standing) {
+          const found = yield* find(leadId, number)
+
+          return yield* save(
+            new Issue({
+              leadId,
+              number,
+              title: found.title,
+              description: found.description,
+              standing,
+              changedAt: yield* DateTime.now,
+            }),
+          )
+        }, lock.withPermits(1)),
+        forNewThread: Effect.fnUntraced(function* (starter, issue) {
+          if (starter === null || starter.lead === null) {
+            if (issue !== null)
+              return yield* new ThreadError({
+                message: "Only a Lead creates a Thread for an Issue, so leave the issue out.",
+              })
+
+            return null
+          }
+
+          if (issue === null)
+            return yield* new ThreadError({
+              message:
+                "Name the Issue this Thread works on. File one with file_issue first if it has none.",
+            })
+
+          return (yield* find(starter.id, issue)).number
+        }),
         removeOf: Effect.fn("Issues.removeOf")(function* (leadId) {
           yield* sql`DELETE FROM issue WHERE lead_id = ${leadId}`
           yield* SubscriptionRef.update(issues, (current) =>

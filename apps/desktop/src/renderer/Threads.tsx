@@ -52,6 +52,7 @@ import {
   bringBackThreadAtom,
   failedRemovalsAtom,
   foldedLeadsAtom,
+  leadIssuesAtom,
   threadsAtom,
   threadsPanelOpenAtom,
   groupThreads,
@@ -78,7 +79,7 @@ import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
 import { ShellPanelSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
-import { isLead, type LeadThread, Mark, needsYou, useLeadIssues } from "./Leads"
+import { isLead, type LeadThread, Mark, needsYou } from "./Leads"
 import { StandingIcon, standingLooks, standingsAtom } from "./standing"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
 import { shortcutLabel } from "./shortcutLabel"
@@ -621,7 +622,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now:
   const needsYouId = useId()
   const { marker, showsWorking } = useThreadMarker(lead.id)
 
-  const issues = useLeadIssues(lead.id)
+  const issues = useAtomValue(leadIssuesAtom(lead.id))
 
   const needing =
     needsYou(issues).length +

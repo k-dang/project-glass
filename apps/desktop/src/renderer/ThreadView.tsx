@@ -59,7 +59,7 @@ import { threadColumn } from "./threadColumn"
 import { ChangesPane, ThreadLineCounts, useRereadChanges } from "./ThreadChanges"
 import { ThreadDetailsAction, ThreadFrame } from "./ThreadFrame"
 import { ThreadName } from "./ThreadName"
-import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead } from "./Leads"
+import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
 import { IssueLinks } from "./glassLinks"
 import { PullRequestPanes, useThreadPullRequest } from "./ThreadPullRequest"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
@@ -83,7 +83,6 @@ import {
   writtenAtom,
   placeKey,
   reachSandboxAtom,
-  leadPaneAtom,
 } from "./threadsArea"
 import { threadAtoms, type ThreadAtoms, ThreadAtomsContext, useThreadAtoms } from "./thread"
 import { MessageText, readableText } from "./Mentions"
@@ -259,15 +258,8 @@ const OpenThread = memo(function OpenThread(props: {
 
   const rereadChanges = useRereadChanges(thread.id, turns)
 
-  const showIssue = useAtomSet(leadPaneAtom(thread.id))
-
-  const openIssue = useCallback(
-    (number: number) => {
-      showIssue({ tab: "issues", shownIssue: number })
-      setPane({ kind: "overview" })
-    },
-    [showIssue, setPane],
-  )
+  const openOverview = useCallback(() => setPane({ kind: "overview" }), [setPane])
+  const openIssue = useOpenIssue(thread.id, openOverview)
 
   const openChanges = useCallback(() => {
     rereadChanges()

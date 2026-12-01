@@ -21,16 +21,20 @@ const rewrite = (node: Nodes) => {
 
 export const remarkGlassLinks = () => (tree: Root) => rewrite(tree)
 
-export const glassLinkOf = (href: string | undefined) => {
+export type GlassLinkTarget =
+  | { readonly kind: "thread"; readonly threadId: string }
+  | { readonly kind: "issue"; readonly number: number }
+
+export const glassLinkOf = (href: string | undefined): GlassLinkTarget | null => {
   const [, kind, ref = ""] = (href === undefined ? null : RENDERED.exec(href)) ?? []
 
-  if (kind === "thread") return { kind, threadId: decodeURIComponent(ref) } as const
+  if (kind === "thread") return { kind, threadId: decodeURIComponent(ref) }
 
-  return kind === "issue" && /^\d+$/.test(ref) ? ({ kind, number: Number(ref) } as const) : null
+  return kind === "issue" && /^\d+$/.test(ref) ? { kind, number: Number(ref) } : null
 }
 
 export function GlassLink(props: {
-  link: NonNullable<ReturnType<typeof glassLinkOf>>
+  link: GlassLinkTarget
   className: string
   children: ReactNode
 }) {
