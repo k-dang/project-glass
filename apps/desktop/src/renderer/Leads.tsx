@@ -515,7 +515,7 @@ function Overview(props: LeadWork) {
         </ul>
       </Group>
       <Group label="Done" count={done.length}>
-        {done.map((issue) => row(issue, noThreads))}
+        {done.map((issue) => row(issue, working(issue)))}
       </Group>
       {issues.length === 0 && started.length === 0 && (
         <p className="px-2 text-sm text-muted-foreground">

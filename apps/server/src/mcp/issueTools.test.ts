@@ -157,7 +157,7 @@ describe("A Lead's Issues", () => {
     }),
   )
 
-  it.live("settle a Thread with no PR once its Issue is done", () =>
+  it.live("settle a Thread with no PR once its Issue is done, until it is brought back", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
       const lead = yield* f.startLead("The greeting.")
@@ -177,6 +177,10 @@ describe("A Lead's Issues", () => {
       )
 
       assert.include(yield* settledIds(f, (ids) => ids.includes(thread.id)), thread.id)
+
+      yield* f.client.BringBackThread({ threadId: thread.id })
+
+      assert.notInclude(yield* settledIds(f, (ids) => !ids.includes(thread.id)), thread.id)
     }),
   )
 

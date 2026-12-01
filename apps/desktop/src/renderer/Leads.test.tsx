@@ -181,19 +181,38 @@ it("marks a Lead by its own Thread's state, counting its own Question as waiting
   ).toBeTruthy()
 })
 
-it("keeps a Settled Thread under the Lead that started it, apart from the Settled group", async () => {
+it("lists a Lead's Settled Thread under Settled with its Lead's mark, and nests it again once brought back", async () => {
+  const settledIds = Effect.runSync(SubscriptionRef.make<ReadonlyArray<string>>([working.id]))
+  const broughtBack: Array<string> = []
+
   const user = mount(
-    { ...leadHandlers, WatchSettledThreads: () => Stream.make([working.id, ordinary.id]) },
+    {
+      ...leadHandlers,
+      WatchSettledThreads: () => SubscriptionRef.changes(settledIds),
+      BringBackThread: ({ threadId }) =>
+        Effect.sync(() => void broughtBack.push(threadId)).pipe(
+          Effect.andThen(
+            SubscriptionRef.update(settledIds, (ids) => ids.filter((id) => id !== threadId)),
+          ),
+        ),
+    },
     "/threads",
   )
 
   const leads = await screen.findByRole("region", { name: "Leads" })
-  await within(leads).findByRole("link", { name: working.name })
+  const nested = await within(leads).findByRole("list", { name: "Threads of Desktop" })
+  expect(within(nested).queryByRole("link", { name: working.name })).toBeNull()
 
   const settled = await screen.findByRole("region", { name: /Settled/ })
   await user.click(within(settled).getByRole("button", { name: /^Settled/ }))
-  await within(settled).findByRole("link", { name: ordinary.name })
-  expect(within(settled).queryByRole("link", { name: working.name })).toBeNull()
+  expect(
+    await within(settled).findByRole("link", { name: working.name, description: /^Desktop / }),
+  ).toBeTruthy()
+
+  await user.click(within(settled).getByRole("button", { name: `Bring back ${working.name}` }))
+
+  expect(await within(nested).findByRole("link", { name: working.name })).toBeTruthy()
+  expect(broughtBack).toEqual([working.id])
 })
 
 it("starts a Lead from its own dialog once it has a name and a Mandate, sending no message", async () => {
@@ -477,4 +496,25 @@ it("links the Issues and Threads a Lead's message mentions", async () => {
 
   await user.click(screen.getByRole("link", { name: "the list Thread" }))
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${working.id}`))
+})
+
+it("keeps a Lead's Settled Thread under its Issue in the Overview's Done group and the Issues tab", async () => {
+  const listed = issueOf(1, "List every Schedule", IssueDone.make({}), 1)
+
+  const user = mount(
+    {
+      ...leadHandlers,
+      WatchIssues: () => Stream.make([listed]),
+      WatchSettledThreads: () => Stream.make([working.id]),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const done = await within(pane).findByRole("region", { name: "Done" })
+  expect(within(done).getByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
+
+  await user.click(within(pane).getByRole("tab", { name: "Issues" }))
+  const issue = await within(pane).findByRole("article", { name: "Issue 1: List every Schedule" })
+  expect(within(issue).getByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
 })
