@@ -41,7 +41,7 @@ Synced with the code at commit `f1c6fcabf94c669389daa40a91b23075fdee0deb`. Befor
 | `Release`, `ConnectionDrops` | The `acquireRelease` release in `follow` that closes the `connected` client |
 | `SandboxRestartsHost` | The provider restarting the agent host; any new `greet` host id |
 | `GlassFindsOtherProtocol`, `GlassStopsOldHost`, `GlassStartsNewHost` | `replacingIfIncompatible`, `afterReplacing`, `updateReady` with `replacingHost`; `replaceHost` in `apps/server/src/sandboxCalls.ts` |
-| `GlassFollowsHost`, `Asked`, `Carried` | `connection` in `follow` (`greet`, clearing `replacingHost`, `placeLostTurn` with `unfinishedTurn`, `UnacknowledgedTurns` and `notOnHost`, `followFrom`) |
+| `GlassFollowsHost`, `Asked`, `Carried` | `connection` in `follow` (`greet`, clearing `replacingHost`, `placeLostTurn` with `UnacknowledgedTurns` and `notOnHost`, which leaves a `sent` Turn alone, `followFrom`) |
 | `GlassCutsOffLostHost` | `change` publishing to `lost`; `serve` (the `lost` stream) in `ThreadTurns.ts`; `advanceThreads` with `notOnHost` in `Transcripts.ts` |
 | `GlassRestarts` | The `links` built from `stored` (`journal_host`); `resume`; `restarted` in `apps/server/src/Threads.ts`; `advanceThreads` with `glassRestarted` |
 

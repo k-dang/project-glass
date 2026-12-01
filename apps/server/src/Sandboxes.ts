@@ -371,17 +371,21 @@ export class Sandboxes extends Context.Service<
 
       const placeLostTurn = (threadId: string, client: HostClient) =>
         Effect.gen(function* () {
-          const turn = yield* transcripts.unfinishedTurn(threadId)
+          const turnId = yield* transcripts.runningTurn(threadId)
 
-          if (turn === null || turn.phase === "sent") return
+          if (turnId === null) return
 
           const carried = yield* client.UnacknowledgedTurns()
 
-          if (carried.some((found) => found.threadId === threadId && found.turnId === turn.id))
-            return
+          if (carried.some((turn) => turn.threadId === threadId && turn.turnId === turnId)) return
 
-          yield* Effect.logWarning("A Thread's Sandbox agent host doesn't have its Turn", threadId)
-          yield* transcripts.advance(threadId, turn.id, { type: "notOnHost" })
+          const step = yield* transcripts.advance(threadId, turnId, { type: "notOnHost" })
+
+          if (step !== null && step.before.phase !== step.after.phase)
+            yield* Effect.logWarning(
+              "A Thread's Sandbox agent host doesn't have its Turn",
+              threadId,
+            )
         })
 
       const refuseIfGone = (threadId: string) =>

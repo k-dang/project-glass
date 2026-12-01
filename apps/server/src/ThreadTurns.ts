@@ -262,8 +262,7 @@ export class ThreadTurns extends Context.Service<
             transcripts.advance(threadId, turnId, { type: "handOver" }),
           )
 
-          if (handed?.before.phase !== "sent" || handed.after.phase !== "delivered")
-            return "superseded" as const satisfies Delivery
+          if (handed?.before.phase !== "sent") return "superseded" as const satisfies Delivery
 
           const started = yield* boundHostCall(
             client.StartTurn({ threadId, turnId, ...message, ...thread.settings }),
@@ -290,14 +289,10 @@ export class ThreadTurns extends Context.Service<
 
       const deliver = (thread: ClaimedThread, turnId: string, sent: StartedMessage) =>
         prepare(thread, sent).pipe(
-          Effect.matchEffect({
-            onFailure: (error) =>
-              Effect.yieldNow.pipe(Effect.andThen(settleUndelivered(thread, turnId, error, false))),
-            onSuccess: (prepared) =>
-              dispatch(thread, turnId, prepared).pipe(
-                Effect.catch((error) => settleUndelivered(thread, turnId, error, false)),
-              ),
-          }),
+          Effect.flatMap((prepared) => dispatch(thread, turnId, prepared)),
+          Effect.catch((error) =>
+            Effect.yieldNow.pipe(Effect.andThen(settleUndelivered(thread, turnId, error, false))),
+          ),
           Effect.tap((delivery) =>
             annotateUnit({ thread_id: thread.id, turn_id: turnId, delivery }),
           ),

@@ -68,7 +68,6 @@ import {
   takesParts,
   type TurnEvent,
   turnPhases,
-  type TurnPhase,
   type TurnState,
 } from "./turnState"
 import { recordUnit } from "./wideEvents"
@@ -225,11 +224,6 @@ const decodePositions = Schema.decodeUnknownEffect(
 
 export const RECENT_TURNS = 20
 
-const changed = (before: TurnState, after: TurnState) =>
-  before.phase === "ended" && after.phase === "ended"
-    ? before.ended !== after.ended
-    : before.phase !== after.phase
-
 interface Published {
   readonly threadId: string
   readonly update: TranscriptUpdate
@@ -281,6 +275,11 @@ const changesRequest = (update: TranscriptUpdate) =>
 
 const sameEnd = Schema.toEquivalence(TurnEnd)
 
+const changed = (before: TurnState, after: TurnState) =>
+  before.phase === "ended" && after.phase === "ended"
+    ? !sameEnd(before.ended, after.ended)
+    : before.phase !== after.phase
+
 const startsOrEndsTurn = (update: TranscriptUpdate) =>
   Predicate.isTagged(update, "TurnStarted") || Predicate.isTagged(update, "TurnEnded")
 
@@ -329,9 +328,6 @@ export class Transcripts extends Context.Service<
       event: TurnEvent,
     ) => Effect.Effect<ReadonlyArray<StartedTurn>, ThreadError>
     readonly runningTurn: (threadId: string) => Effect.Effect<string | null, ThreadError>
-    readonly unfinishedTurn: (
-      threadId: string,
-    ) => Effect.Effect<{ readonly id: string; readonly phase: TurnPhase } | null, ThreadError>
     readonly idle: (threadId: string) => Effect.Effect<boolean, ThreadError>
     readonly startIfIdle: (
       threadId: string,
@@ -461,6 +457,16 @@ export class Transcripts extends Context.Service<
           return next
         })
       })
+
+      const refreshWaiting = (threadId: string) =>
+        waitingParts(threadId).pipe(
+          Effect.flatMap((rows) =>
+            markWaiting(
+              threadId,
+              rows.map(({ part }) => part),
+            ),
+          ),
+        )
 
       const lastEnds = (conditions: ReadonlyArray<string | Statement.Fragment>) =>
         sql`
@@ -603,13 +609,12 @@ export class Transcripts extends Context.Service<
         if (before === null) return null
 
         const after = stepTurn(before, event, yield* DateTime.now)
-        const turnStep: TurnStep = { before, after }
-        const unchanged = { step: turnStep, events: [] }
+        const step: TurnStep = { before, after }
 
-        if (!changed(before, after)) return unchanged
+        if (!changed(before, after)) return { step, events: [] }
 
         const closing =
-          after.phase === "ended" && event.type !== "hostEnded" && before.phase !== "ended"
+          after.phase === "ended" && event.type !== "hostEnded"
             ? endTurnEvents(turnId, yield* turnParts(turnId), after.ended).filter((closed) =>
                 Predicate.isTagged(closed, "PartSet"),
               )
@@ -621,19 +626,33 @@ export class Transcripts extends Context.Service<
 
         if (after.phase === "sent") {
           yield* sql`DELETE FROM thread_turn_part WHERE turn_id = ${turnId}`
-          yield* markWaiting(
-            threadId,
-            (yield* waitingParts(threadId)).map(({ part }) => part),
-          )
+          yield* refreshWaiting(threadId)
         }
-
-        if (after.phase !== "ended") return unchanged
 
         return {
-          step: turnStep,
-          events: [...closing, TurnEnded.make({ turnId, ended: after.ended })],
+          step,
+          events:
+            after.phase === "ended"
+              ? [...closing, TurnEnded.make({ turnId, ended: after.ended })]
+              : [],
         }
       })
+
+      const whenTakesParts = (
+        threadId: string,
+        turnId: string,
+        write: Effect.Effect<ReadonlyArray<SavedEvent>, StorageError>,
+      ) =>
+        stateOfTurn(threadId, turnId).pipe(
+          Effect.flatMap((state) =>
+            state !== null && takesParts(state) ? write : Effect.succeed([]),
+          ),
+        )
+
+      const toolCallPart = (toolCallId: string) => sql`
+        json_extract(part, '$._tag') = 'ToolCall'
+          AND json_extract(part, '$.toolCallId') = ${toolCallId}
+      `
 
       const writeApplied = (threadId: string, event: SavedEvent) =>
         Match.value(event).pipe(
@@ -651,34 +670,29 @@ export class Transcripts extends Context.Service<
                 return [...displaced.flatMap((written) => written?.events ?? []), started]
               }),
             PartSet: ({ turnId, index, part }) =>
-              stateOfTurn(threadId, turnId).pipe(
-                Effect.flatMap((state) =>
-                  state !== null && takesParts(state)
-                    ? setPart(turnId, index, part).pipe(Effect.as([event]))
-                    : Effect.succeed([]),
-                ),
+              whenTakesParts(
+                threadId,
+                turnId,
+                setPart(turnId, index, part).pipe(Effect.as([event])),
               ),
             PartAppended: ({ turnId, index, text }) =>
-              stateOfTurn(threadId, turnId).pipe(
-                Effect.flatMap((state) =>
-                  state !== null && takesParts(state)
-                    ? sql`
-                        UPDATE thread_turn_part
-                        SET part = json_set(part, '$.text', json_extract(part, '$.text') || ${text})
-                        WHERE turn_id = ${turnId} AND position = ${index}
-                        RETURNING turn_id
-                      `.pipe(Effect.map((rows) => (rows.length > 0 ? [event] : [])))
-                    : Effect.succeed([]),
-                ),
+              whenTakesParts(
+                threadId,
+                turnId,
+                sql`
+                  UPDATE thread_turn_part
+                  SET part = json_set(part, '$.text', json_extract(part, '$.text') || ${text})
+                  WHERE turn_id = ${turnId} AND position = ${index}
+                  RETURNING turn_id
+                `.pipe(Effect.map((rows) => (rows.length > 0 ? [event] : []))),
               ),
             ToolCallStatusSet: ({ toolCallId, status }) =>
               Effect.gen(function* () {
                 const owners = (yield* states(
                   threadId,
-                  sql`id IN (
-                    SELECT turn_id FROM thread_turn_part
-                    WHERE json_extract(part, '$._tag') = 'ToolCall'
-                      AND json_extract(part, '$.toolCallId') = ${toolCallId}
+                  sql`EXISTS (
+                    SELECT 1 FROM thread_turn_part
+                    WHERE turn_id = thread_turn.id AND ${toolCallPart(toolCallId)}
                   )`,
                 )).filter((row) => takesParts(stateOf(row)))
 
@@ -686,8 +700,7 @@ export class Transcripts extends Context.Service<
 
                 yield* sql`
                   UPDATE thread_turn_part SET part = json_set(part, '$.status', ${status})
-                  WHERE json_extract(part, '$._tag') = 'ToolCall'
-                    AND json_extract(part, '$.toolCallId') = ${toolCallId}
+                  WHERE ${toolCallPart(toolCallId)}
                     AND ${sql.in(
                       "turn_id",
                       owners.map(({ id }) => id),
@@ -820,11 +833,7 @@ export class Transcripts extends Context.Service<
             const [decided, decidedUpdates, reported = []] = yield* sql.withTransaction(effect)
             const updates: ReadonlyArray<TranscriptUpdate> = [...reported, ...decidedUpdates]
 
-            if (updates.some(changesRequest))
-              yield* markWaiting(
-                threadId,
-                (yield* waitingParts(threadId)).map(({ part }) => part),
-              )
+            if (updates.some(changesRequest)) yield* refreshWaiting(threadId)
 
             if (updates.some(startsOrEndsTurn)) {
               yield* refreshUnseen(threadId)
@@ -1158,17 +1167,6 @@ export class Transcripts extends Context.Service<
             ),
           ),
         runningTurn: (threadId) => withStorageFailure("read a running Turn", runningTurn(threadId)),
-        unfinishedTurn: (threadId) =>
-          withStorageFailure(
-            "read a running Turn",
-            unfinished(threadId).pipe(
-              Effect.map(([turn]) =>
-                turn === undefined || turn.phase === null
-                  ? null
-                  : { id: turn.id, phase: turn.phase },
-              ),
-            ),
-          ),
         idle: (threadId) =>
           withStorageFailure(
             "read whether a Thread is idle",
