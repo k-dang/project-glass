@@ -132,7 +132,7 @@ function DetailHeader(props: { item: InboxItem; now: Date; meta?: string }) {
         </div>
         <p className="flex flex-wrap items-center gap-1.5 text-sm text-pretty text-muted-foreground">
           {props.meta ?? contextOf(props.item)}
-          <Reasons item={props.item} />
+          <Reasons item={props.item} wrap />
         </p>
       </div>
     </header>

@@ -135,15 +135,19 @@ const reasonsOf = (item: InboxItem): ReadonlyArray<Reason> =>
     (a, b) => a.label === b.label,
   )
 
-export function Reasons(props: { item: InboxItem }) {
+export function Reasons(props: { item: InboxItem; wrap?: boolean }) {
   return reasonsOf(props.item).map((reason) => (
     <Badge
       key={reason.label}
       variant="outline"
       title={reason.label}
-      className={cn("max-w-full rounded-sm px-1.5 font-normal", reason.tone)}
+      className={cn(
+        "max-w-full rounded-sm px-1.5 font-normal",
+        props.wrap && "h-auto whitespace-normal",
+        reason.tone,
+      )}
     >
-      <span className="truncate">{reason.label}</span>
+      <span className={props.wrap ? "wrap-anywhere" : "truncate"}>{reason.label}</span>
     </Badge>
   ))
 }
