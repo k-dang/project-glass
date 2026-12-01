@@ -2,7 +2,7 @@ import {
   AgentHarness,
   ThreadError,
   AgentModels,
-  GoneReach,
+  type GoneReach,
   goneExplanation,
   isOutOfReach,
   SandboxProviderInfo,
@@ -52,30 +52,21 @@ import {
 } from "./sandboxCalls"
 import { missedConnection, type Recovery, recoveryReach } from "./reconnecting"
 import { isSandboxGone, SandboxGone } from "./sandboxFailures"
+import {
+  type Building,
+  expiresAtOf,
+  type Gone,
+  type Ready,
+  type RecordEvent,
+  RecordJson,
+  type SandboxRecord,
+  stepRecord,
+} from "./sandboxRecord"
 import { ServerConfig } from "./ServerConfig"
 import { skillCommands } from "./skillCommands"
 import { Transcripts } from "./Transcripts"
 
 const hostPort = 7310
-
-const sandboxFields = { state: Schema.Json, token: Schema.String }
-
-const leaseFields = { ...sandboxFields, expiresAt: Schema.optional(Schema.DateTimeUtcFromString) }
-
-const Building = Schema.TaggedStruct("Building", sandboxFields)
-
-const Ready = Schema.TaggedStruct("Ready", {
-  ...leaseFields,
-  replacingHost: Schema.optional(Schema.Boolean),
-})
-
-const Gone = Schema.TaggedStruct("Gone", { ...leaseFields, reason: GoneReach })
-
-const SandboxRecord = Schema.Union([Building, Ready, Gone])
-
-type SandboxRecord = typeof SandboxRecord.Type
-
-const RecordJson = Schema.fromJsonString(SandboxRecord)
 
 const encodeRecord = Schema.encodeSync(RecordJson)
 
@@ -123,12 +114,19 @@ interface Following {
   readonly fiber: Fiber.Fiber<void>
 }
 
-interface KnownSandbox {
-  readonly record: SandboxRecord | null
-  readonly following: Following | null
-}
+type KnownSandbox =
+  | { readonly record: Building | Ready | null; readonly following: Following | null }
+  | { readonly record: Gone; readonly following: null }
 
 const unknown: KnownSandbox = { record: null, following: null }
+
+const withRecord = (known: KnownSandbox, record: SandboxRecord | null): KnownSandbox =>
+  Predicate.isTagged(record, "Gone")
+    ? { record, following: null }
+    : { record, following: known.following }
+
+const withFollowing = (known: KnownSandbox, following: Following): KnownSandbox =>
+  Predicate.isTagged(known.record, "Gone") ? known : { record: known.record, following }
 
 const reachOf = ({ record, following }: KnownSandbox): SandboxReach =>
   Predicate.isTagged(record, "Gone")
@@ -137,30 +135,11 @@ const reachOf = ({ record, following }: KnownSandbox): SandboxReach =>
       ? "connecting"
       : recoveryReach(following.recovery)
 
-const clientOf = ({ record, following }: KnownSandbox) =>
-  !Predicate.isTagged(record, "Gone") && following?.recovery.phase === "reachable"
-    ? Option.some(following.recovery.client)
-    : Option.none()
-
-const expiresAtOf = (record: SandboxRecord | null) =>
-  record === null || Predicate.isTagged(record, "Building") ? undefined : record.expiresAt
+const clientOf = ({ following }: KnownSandbox) =>
+  following?.recovery.phase === "reachable" ? Option.some(following.recovery.client) : Option.none()
 
 const statusOf = (found: KnownSandbox) =>
   new SandboxStatus({ expiresAt: expiresAtOf(found.record) ?? null, reach: reachOf(found) })
-
-const expiredBy = (record: SandboxRecord, now: DateTime.Utc) => {
-  const expiresAt = expiresAtOf(record)
-
-  return expiresAt !== undefined && DateTime.isLessThanOrEqualTo(expiresAt, now)
-}
-
-const goneRecord = (record: typeof Building.Type | typeof Ready.Type, now: DateTime.Utc) =>
-  Gone.make({
-    state: record.state,
-    token: record.token,
-    expiresAt: expiresAtOf(record),
-    reason: expiredBy(record, now) ? "expired" : "deleted",
-  })
 
 interface HostLink {
   position: JournalPosition | null
@@ -251,7 +230,7 @@ export class Sandboxes extends Context.Service<
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
 
       const known = yield* SubscriptionRef.make<ReadonlyMap<string, KnownSandbox>>(
-        new Map(stored.map(({ id, sandbox }) => [id, { record: sandbox, following: null }])),
+        new Map(stored.map(({ id, sandbox }) => [id, withRecord(unknown, sandbox)])),
       )
 
       const links = new Map<string, HostLink>()
@@ -299,16 +278,13 @@ export class Sandboxes extends Context.Service<
         update: (before: Recovery<HostClient>) => Recovery<HostClient>,
       ) =>
         change(threadId, (before) =>
-          before.following?.opened === opened && !Predicate.isTagged(before.record, "Gone")
-            ? {
-                ...before,
-                following: { ...before.following, recovery: update(before.following.recovery) },
-              }
+          before.following?.opened === opened
+            ? withFollowing(before, {
+                ...before.following,
+                recovery: update(before.following.recovery),
+              })
             : before,
         )
-
-      const setRecord = (threadId: string, record: SandboxRecord | null) =>
-        change(threadId, (before) => ({ ...before, record }))
 
       const persist = (threadId: string, record: SandboxRecord | null) =>
         sql`
@@ -320,44 +296,27 @@ export class Sandboxes extends Context.Service<
           Effect.mapError(storageFailure),
         )
 
-      const save = (threadId: string, record: SandboxRecord | null) =>
-        linkOf(threadId).recordLock.withPermits(1)(
-          Effect.gen(function* () {
-            if (record !== null && Predicate.isTagged((yield* knownOf(threadId)).record, "Gone"))
-              return
-
-            yield* persist(threadId, record)
-            yield* setRecord(threadId, record)
-          }).pipe(Effect.uninterruptible),
-        )
-
-      const updateReady = (
-        threadId: string,
-        update: (ready: typeof Ready.Type) => typeof Ready.Type,
-      ) =>
+      const write = (threadId: string, event: RecordEvent) =>
         Effect.gen(function* () {
           const { record } = yield* knownOf(threadId)
+          const next = stepRecord(record, event)
 
-          if (!Predicate.isTagged(record, "Ready")) return
-
-          const next = update(record)
+          if (next === record) return false
 
           yield* persist(threadId, next)
-          yield* setRecord(threadId, next)
+          yield* change(threadId, (before) => withRecord(before, next))
+
+          if (Predicate.isTagged(next, "Gone"))
+            yield* Effect.logWarning(`A Thread's Sandbox was ${next.reason}`, threadId)
+
+          return true
         }).pipe(linkOf(threadId).recordLock.withPermits(1), Effect.uninterruptible)
 
       const becomeGone = (threadId: string) =>
-        Effect.gen(function* () {
-          const { record } = yield* knownOf(threadId)
-
-          if (record === null || Predicate.isTagged(record, "Gone")) return
-
-          const gone = goneRecord(record, yield* DateTime.now)
-
-          yield* Effect.logWarning(`A Thread's Sandbox was ${gone.reason}`, threadId)
-          yield* persist(threadId, gone).pipe(Effect.ignore)
-          yield* setRecord(threadId, gone)
-        }).pipe(linkOf(threadId).recordLock.withPermits(1), Effect.uninterruptible)
+        DateTime.now.pipe(
+          Effect.flatMap((at) => write(threadId, { type: "gone", at })),
+          Effect.ignore,
+        )
 
       const followFrom = (threadId: string, host: string) =>
         Effect.gen(function* () {
@@ -411,7 +370,7 @@ export class Sandboxes extends Context.Service<
         record: Pick<SandboxRecord, "state" | "token">,
       ) =>
         deleteSandbox(provider, record, "delete the half-built Sandbox").pipe(
-          Effect.andThen(save(threadId, null)),
+          Effect.andThen(write(threadId, { type: "deleted" })),
         )
 
       const hostWith = (token: string): SandboxHost => ({
@@ -456,7 +415,7 @@ export class Sandboxes extends Context.Service<
                 progress: (step) => reports.offer(transcripts.setStatus(thread.id, step)),
                 record: (state) => {
                   recorded = state
-                  reports.offer(save(thread.id, Building.make({ state, token })))
+                  reports.offer(write(thread.id, { type: "recorded", state, token }))
                 },
               }).pipe(Effect.ensuring(reports.caughtUp))
 
@@ -476,7 +435,7 @@ export class Sandboxes extends Context.Service<
                 Effect.catchTag("SandboxGone", () => Effect.fail(hostDidntStart())),
               )
 
-              return yield* save(thread.id, Ready.make({ state: recorded, token }))
+              return yield* write(thread.id, { type: "hostStarted", state: recorded, token })
             }).pipe(
               Effect.onError(() =>
                 recorded === undefined
@@ -496,15 +455,7 @@ export class Sandboxes extends Context.Service<
 
               const expiresAt = yield* extendSandbox(provider, extend, record.state)
 
-              if (
-                record.expiresAt !== undefined &&
-                !DateTime.isGreaterThan(expiresAt, record.expiresAt)
-              )
-                return
-
-              if (!Predicate.isTagged((yield* knownOf(threadId)).record, "Ready")) return
-
-              yield* updateReady(threadId, (ready) => ({ ...ready, expiresAt }))
+              if (!(yield* write(threadId, { type: "extended", expiresAt }))) return
 
               const left =
                 DateTime.toEpochMillis(expiresAt) - DateTime.toEpochMillis(yield* DateTime.now)
@@ -538,8 +489,7 @@ export class Sandboxes extends Context.Service<
 
             const replacingHost = knownOf(threadId).pipe(
               Effect.map(
-                (found) =>
-                  Predicate.isTagged(found.record, "Ready") && found.record.replacingHost === true,
+                (found) => Predicate.isTagged(found.record, "Ready") && found.record.replacingHost,
               ),
             )
 
@@ -551,9 +501,7 @@ export class Sandboxes extends Context.Service<
               // WARNING: Effect's socket client reconnects in the background to whichever host answers, so journal calls name their host.
               const host = yield* greet(client)
               yield* refuseIfGone(threadId)
-
-              if (yield* replacingHost)
-                yield* updateReady(threadId, (ready) => ({ ...ready, replacingHost: false }))
+              yield* write(threadId, { type: "hostAnswered" })
 
               yield* placeLostTurn(threadId, client)
               const position = yield* followFrom(threadId, host)
@@ -628,9 +576,7 @@ export class Sandboxes extends Context.Service<
                   threadId,
                   protocol,
                 ).pipe(
-                  Effect.andThen(
-                    updateReady(threadId, (ready) => ({ ...ready, replacingHost: true })),
-                  ),
+                  Effect.andThen(write(threadId, { type: "replacingHost" })),
                   Effect.andThen(afterReplacing),
                 ),
               ),
@@ -706,9 +652,8 @@ export class Sandboxes extends Context.Service<
                   Effect.forkIn(scope, { uninterruptible: false }),
                 )
 
-                yield* change(threadId, (before) => ({
-                  ...before,
-                  following: {
+                yield* change(threadId, (before) =>
+                  withFollowing(before, {
                     recovery: {
                       phase: "connecting",
                       reach:
@@ -718,8 +663,8 @@ export class Sandboxes extends Context.Service<
                     },
                     opened,
                     fiber,
-                  },
-                }))
+                  }),
+                )
                 yield* Deferred.succeed(ready, undefined)
 
                 return yield* restore(Deferred.await(opened))
@@ -805,11 +750,9 @@ export class Sandboxes extends Context.Service<
 
               const { record } = yield* knownOf(thread.id)
 
-              if (record !== null) {
-                if (!Predicate.isTagged(record, "Gone"))
-                  yield* deleteSandbox(provider, record, "delete the Sandbox")
-
-                yield* save(thread.id, null)
+              if (record !== null && !Predicate.isTagged(record, "Gone")) {
+                yield* deleteSandbox(provider, record, "delete the Sandbox")
+                yield* write(thread.id, { type: "deleted" })
               }
 
               links.delete(thread.id)
@@ -837,8 +780,7 @@ export class Sandboxes extends Context.Service<
         if (Predicate.isTagged(sandbox, "Building") && provider !== undefined)
           yield* discard(provider, id, sandbox).pipe(Effect.ignore, Effect.forkIn(scope))
 
-        if (Predicate.isTagged(sandbox, "Ready") && expiredBy(sandbox, launchedAt))
-          yield* becomeGone(id)
+        yield* write(id, { type: "expired", at: launchedAt }).pipe(Effect.ignore)
       }
 
       const resume = Effect.gen(function* () {

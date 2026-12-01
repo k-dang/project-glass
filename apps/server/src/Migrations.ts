@@ -41,6 +41,7 @@ import threadBranchNaming from "./migrations/0040_thread_branch_naming"
 import turnPhase from "./migrations/0041_turn_phase"
 import issues from "./migrations/0042_issues"
 import leadNotes from "./migrations/0043_lead_notes"
+import sandboxReplacingHost from "./migrations/0044_sandbox_replacing_host"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -85,6 +86,7 @@ const migrations = {
   "0041_turn_phase": turnPhase,
   "0042_issues": issues,
   "0043_lead_notes": leadNotes,
+  "0044_sandbox_replacing_host": sandboxReplacingHost,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

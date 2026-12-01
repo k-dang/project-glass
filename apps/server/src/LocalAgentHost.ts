@@ -35,6 +35,14 @@ import {
 import { AgentHostRpcs, hostPort, type HostReplaced, newHostToken } from "./agentHost/protocol"
 import { writeDataFile } from "./dataFiles"
 import { followHost, greet } from "./hostJournal"
+import {
+  attachedOf,
+  hostedOn,
+  type LocalHostEvent,
+  noHost,
+  pendingFollow,
+  stepLocalHost,
+} from "./localHostState"
 import { GlassToolRelay, ToolCallOrigin } from "./mcp/GlassToolRelay"
 import type { ThreadHost } from "./ThreadTurns"
 import type { HostClient } from "./Placement"
@@ -108,11 +116,17 @@ export class LocalAgentHost extends Context.Service<
   LocalAgentHost,
   {
     readonly client: Effect.Effect<HostClient, ThreadError>
+    readonly clientFor: (threadId: string) => Effect.Effect<HostClient, ThreadError>
+    readonly unhost: (threadId: string) => Effect.Effect<void>
     readonly running: Effect.Effect<Option.Option<HostClient>>
     readonly resume: Effect.Effect<Resumed>
     readonly followReattached: Effect.Effect<void>
     readonly lifetimeOf: (client: ThreadHost) => Effect.Effect<Option.Option<Scope.Scope>>
-    readonly subscribeStopped: Effect.Effect<Stream.Stream<void>, never, Scope.Scope>
+    readonly subscribeStopped: Effect.Effect<
+      Stream.Stream<ReadonlyArray<string>>,
+      never,
+      Scope.Scope
+    >
   }
 >()("@glass/server/LocalAgentHost") {
   static readonly layer = Layer.effect(
@@ -127,10 +141,16 @@ export class LocalAgentHost extends Context.Service<
       const webSocketConstructor = yield* Socket.WebSocketConstructor
       const backendScope = yield* Scope.Scope
       const lock = yield* Semaphore.make(1)
-      const stopped = yield* PubSub.unbounded<void>()
+      const stopped = yield* PubSub.unbounded<ReadonlyArray<string>>()
       const recordPath = hostRecordPath(config.dataDirectory)
-      let current: Attached | null = null
-      let pendingFollow: Effect.Effect<void> | null = null
+      let host = noHost<Attached>()
+
+      const step = (event: LocalHostEvent<Attached>) => {
+        const before = host
+        host = stepLocalHost(before, event)
+
+        return before
+      }
 
       // WARNING: Don't cache: in dev the bundle can be missing or rebuilt under a running backend, and the fingerprint must match the file the host spawns from.
       const fingerprint = fs
@@ -151,16 +171,17 @@ export class LocalAgentHost extends Context.Service<
       const record = (recorded: RecordedHost) =>
         writeDataFile(fs, recordPath, Schema.encodeSync(RecordedHost)(recorded))
 
-      const stop = (scope: Scope.Closeable) =>
+      const stop = (attached: Attached) =>
         lock.withPermits(1)(
           Effect.suspend(() => {
-            if (current?.scope !== scope) return Effect.void
-            current = null
+            const before = step({ type: "stopped", attached })
+
+            if (host === before) return Effect.void
 
             return Effect.logWarning("The agent host stopped").pipe(
               Effect.andThen(forget),
-              Effect.andThen(PubSub.publish(stopped, undefined)),
-              Effect.andThen(Scope.close(scope, Exit.void)),
+              Effect.andThen(PubSub.publish(stopped, hostedOn(before))),
+              Effect.andThen(Scope.close(attached.scope, Exit.void)),
             )
           }),
         )
@@ -181,13 +202,14 @@ export class LocalAgentHost extends Context.Service<
               Scope.provide(connectionScope),
             )
 
-            const host = yield* greet(client)
+            const hostId = yield* greet(client)
 
             const savedRows = yield* sql<{ readonly id: string; readonly saved: number }>`
-              SELECT id, journal_saved AS saved FROM thread WHERE journal_host = ${host}
+              SELECT id, journal_saved AS saved FROM thread WHERE journal_host = ${hostId}
             `.pipe(Effect.orDie)
 
-            const fromOldestKept = { host, saved: 0 }
+            const attached: Attached = { client, scope }
+            const fromOldestKept = { host: hostId, saved: 0 }
             const alreadySaved = new Map(savedRows.map(({ id, saved }) => [id, saved]))
 
             const offered = yield* Deferred.make<void>()
@@ -216,7 +238,7 @@ export class LocalAgentHost extends Context.Service<
               Effect.catch(() =>
                 Scope.close(connectionScope, Exit.void).pipe(
                   Effect.andThen(shutDownHost(recorded)),
-                  Effect.andThen(stop(scope)),
+                  Effect.andThen(stop(attached)),
                 ),
               ),
               Scope.provide(scope),
@@ -225,7 +247,7 @@ export class LocalAgentHost extends Context.Service<
             )
 
             return {
-              attached: { client, scope } satisfies Attached,
+              attached,
               follow,
               offered: Deferred.await(offered),
             }
@@ -354,8 +376,7 @@ export class LocalAgentHost extends Context.Service<
 
             if (Option.isNone(reattached)) return notResumed
 
-            current = reattached.value.attached
-            pendingFollow = reattached.value.follow
+            step({ type: "reattached", ...reattached.value })
 
             return { reattached: true, carriedOn: reattached.value.carriedOn }
           }),
@@ -366,39 +387,48 @@ export class LocalAgentHost extends Context.Service<
           Effect.cached,
         )
 
-      return LocalAgentHost.of({
-        client: resume
-          .pipe(
-            Effect.andThen(
-              lock.withPermits(1)(
-                Effect.gen(function* () {
-                  current ??= yield* launch
+      const clientHosting = (threadId: string | null) =>
+        resume.pipe(
+          Effect.andThen(
+            lock.withPermits(1)(
+              Effect.gen(function* () {
+                let attached = attachedOf(host)
 
-                  return current.client
-                }),
-              ),
+                if (attached === null) {
+                  attached = yield* launch
+                  step({ type: "launched", attached })
+                }
+
+                if (threadId !== null) step({ type: "hosted", threadId })
+
+                return attached.client
+              }),
             ),
-          )
-          .pipe(
-            Effect.tapCause((cause) => Effect.logWarning("Couldn't start the agent host", cause)),
-            Effect.mapError(unavailable),
           ),
-        running: Effect.sync(() => Option.fromNullishOr(current?.client)),
+          Effect.tapCause((cause) => Effect.logWarning("Couldn't start the agent host", cause)),
+          Effect.mapError(unavailable),
+        )
+
+      return LocalAgentHost.of({
+        client: clientHosting(null),
+        clientFor: clientHosting,
+        unhost: (threadId) =>
+          Effect.sync(() => {
+            step({ type: "unhosted", threadId })
+          }),
+        running: Effect.sync(() => Option.fromNullishOr(attachedOf(host)?.client)),
         resume,
         followReattached: resume.pipe(
           Effect.andThen(
-            Effect.suspend(() => {
-              const follow = pendingFollow
-              pendingFollow = null
-
-              return follow ?? Effect.void
-            }),
+            Effect.suspend(() => pendingFollow(step({ type: "followed" })) ?? Effect.void),
           ),
         ),
         lifetimeOf: (client) =>
-          Effect.sync(() =>
-            current?.client === client ? Option.some(current.scope) : Option.none(),
-          ),
+          Effect.sync(() => {
+            const attached = attachedOf(host)
+
+            return attached?.client === client ? Option.some(attached.scope) : Option.none()
+          }),
         subscribeStopped: PubSub.subscribe(stopped).pipe(Effect.map(Stream.fromSubscription)),
       })
     }),

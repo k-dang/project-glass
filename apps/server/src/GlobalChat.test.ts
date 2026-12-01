@@ -349,6 +349,8 @@ const openGlobal = (client: HostClient, scope: Scope.Scope, reattached = false) 
 
   const host = LocalAgentHost.of({
     client: Effect.succeed(client),
+    clientFor: () => Effect.succeed(client),
+    unhost: () => Effect.void,
     running: Effect.succeed(Option.some(client)),
     resume: Effect.succeed({ reattached, carriedOn: new Set<string>() }),
     followReattached: Effect.void,

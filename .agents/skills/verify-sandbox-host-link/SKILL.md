@@ -40,8 +40,8 @@ Synced with the code at commit `4f42048d3d83e97b55465307f59fbd6818106407`. Befor
 | `AgentEndsTurn`, `GlassSavesJournal` | `followJournal` in `apps/server/src/hostJournal.ts`; `save` in `Transcripts.ts` |
 | `Release`, `ConnectionDrops` | The `acquireRelease` release in `follow` that closes the `connected` client |
 | `SandboxRestartsHost` | The provider restarting the agent host; any new `greet` host id |
-| `GlassFindsOtherProtocol`, `GlassStopsOldHost`, `GlassStartsNewHost` | `replacingIfIncompatible`, `afterReplacing`, `updateReady` with `replacingHost`; `replaceHost` in `apps/server/src/sandboxCalls.ts` |
-| `GlassFollowsHost`, `Asked`, `Carried` | `connection` in `follow` (`greet`, clearing `replacingHost`, `placeLostTurn` with `UnacknowledgedTurns` and `notOnHost`, which leaves a `sent` Turn alone, `followFrom`) |
+| `GlassFindsOtherProtocol`, `GlassStopsOldHost`, `GlassStartsNewHost` | `replacingIfIncompatible`, `afterReplacing`, `write` with `replacingHost` (`stepRecord` in `apps/server/src/sandboxRecord.ts`); `replaceHost` in `apps/server/src/sandboxCalls.ts` |
+| `GlassFollowsHost`, `Asked`, `Carried` | `connection` in `follow` (`greet`, `write` with `hostAnswered`, which clears `replacingHost`, `placeLostTurn` with `UnacknowledgedTurns` and `notOnHost`, which leaves a `sent` Turn alone, `followFrom`) |
 | `GlassCutsOffLostHost` | `change` publishing to `lost`; `serve` (the `lost` stream) in `ThreadTurns.ts`; `advanceThreads` with `notOnHost` in `Transcripts.ts` |
 | `GlassRestarts` | The `links` built from `stored` (`journal_host`); `resume`; `restarted` in `apps/server/src/Threads.ts`; `serve` in `apps/server/src/ThreadTurns.ts` calling `advance` with `glassRestarted` on the Turns unfinished before `restarted` |
 

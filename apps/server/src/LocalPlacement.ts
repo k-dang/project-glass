@@ -1,5 +1,5 @@
 import { AgentHarness, ThreadError, type FollowedRepository } from "@glass/contracts"
-import { Context, Effect, FileSystem, Layer, Option, Stream } from "effect"
+import { Context, Effect, FileSystem, Layer, Option } from "effect"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import { placeholderBranch } from "./BranchNames"
@@ -32,7 +32,6 @@ export class LocalPlacement extends Context.Service<
       const git = yield* Git
       const checkouts = yield* LocalCheckouts
       const host = yield* LocalAgentHost
-      const hosted = new Set<string>()
 
       const place = Effect.fn("LocalPlacement.place")(function* (
         repository: FollowedRepository,
@@ -116,7 +115,7 @@ export class LocalPlacement extends Context.Service<
         fs.exists(folder).pipe(Effect.orElseSucceed(() => false))
 
       const remove = Effect.fn("LocalPlacement.remove")(function* (placed: PlacedThread) {
-        hosted.delete(placed.thread.id)
+        yield* host.unhost(placed.thread.id)
         const message = `Couldn't remove ${placed.thread.name}'s worktree. Try again.`
 
         // WARNING: Windows keeps a folder busy for a moment after a process in it exits, so retry as git worktree remove does.
@@ -163,8 +162,7 @@ export class LocalPlacement extends Context.Service<
         }),
         place,
         takenBranches,
-        prepareHost: ({ thread }) =>
-          host.client.pipe(Effect.tap(() => Effect.sync(() => void hosted.add(thread.id)))),
+        prepareHost: ({ thread }) => host.clientFor(thread.id),
         connectedHost: () => host.running,
         hostIfPrepared: (placed) =>
           worktreeExists(placed).pipe(
@@ -174,14 +172,8 @@ export class LocalPlacement extends Context.Service<
           ),
         baseRef,
         remove,
-        subscribeLost: host.subscribeStopped.pipe(Effect.map(Stream.map(() => [...hosted]))),
-        resume: host.resume.pipe(
-          Effect.map(({ carriedOn }) => {
-            for (const threadId of carriedOn) hosted.add(threadId)
-
-            return carriedOn
-          }),
-        ),
+        subscribeLost: host.subscribeStopped,
+        resume: host.resume.pipe(Effect.map(({ carriedOn }) => carriedOn)),
       })
     }),
   )
