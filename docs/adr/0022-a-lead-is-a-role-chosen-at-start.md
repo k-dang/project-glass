@@ -2,10 +2,11 @@
 
 Any Thread can start other Threads, and Glass records who started what, so Glass could have shown
 every Thread that started another as a Lead. Instead a Thread is a Lead only when the user starts
-it as one, from the New Lead dialog in the Threads list; no tool can start one, and it starts with no first message. A Lead is kept for one area of the user's work: it has a name, a mark
-and a Mandate, it files an Issue for each piece of work it takes on, and it keeps Notes. All of
-that begins with the Thread, so the role can't be added to a Thread that is already going, and a
-Thread that starts one helper does not become a Lead.
+it as one, from the New Lead dialog in the Threads list; no tool can start one, and it starts
+with no first message. A Lead is kept for one area of the user's work: it has a name, a mark and a
+Mandate, it files an Issue for each piece of work it takes on, and it keeps Notes. All of that
+begins with the Thread, so the role can't be added to a Thread that is already going, and a Thread
+that starts one helper does not become a Lead.
 
 The Threads a Lead starts are ordinary Threads with no name of their own. Glass knows which Lead
 started each and which Issue it works on. Since no tool starts a Lead, a Thread a Lead started is

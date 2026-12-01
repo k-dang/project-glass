@@ -18,8 +18,8 @@ view offers, jumping to a PR or Thread by name, and starting a Thread from what 
 _Avoid_: Command palette, quick open (a Command is something an Agent harness runs)
 
 **Inbox**:
-The Area listing the Threads, questions, Check-ins, Outside agent requests, and PRs waiting on the
-user now, grouped by why they wait.
+The Area listing the Threads, questions, Check-ins, Outside agent requests, Issues, and PRs waiting
+on the user now, grouped by why they wait.
 _Avoid_: Needs you
 
 ### Resuming work
@@ -220,7 +220,8 @@ _Avoid_: Linked PR, agent PR
 **Settled**:
 A Thread whose PR merged after the user last wrote to it, with no Turn running or waiting on
 the user. A Thread a Lead started that has no PR is Settled once its Issue is done. A Lead is never
-Settled. Glass lists it apart from the Threads still going, and it stops being Settled when the user writes to it again or brings it back.
+Settled. Glass lists it apart from the Threads still going, and it stops being Settled when the
+user writes to it again or brings it back.
 _Avoid_: Archived, done, finished, closed
 
 **Global chat**:
@@ -244,24 +245,24 @@ A Thread the user keeps for one area of their work, such as a repository or a pr
 with a name and a mark of its own. It takes what the user asks for within its Mandate, files an
 Issue for each piece, starts Threads to do the work, and tells the user only what needs them. A
 Thread is a Lead from its start, by the user's choice alone, and stays until the user retires
-it.
+it, which removes it with its Issues and Notes.
 _Avoid_: Captain, orchestrator, manager, parent Thread
 
 **Mandate**:
 The user's statement of what a Lead covers, which the Lead reads at the start of every Turn. It
-is the first of the Lead's Notes.
+is the first of the Lead's Notes, and only the user changes it.
 _Avoid_: Scope, role, system prompt, instructions
 
 **Issue**:
-A piece of work a Lead has taken on, with a title and a description in plain words, which one or
-more Threads the Lead started work on. The Lead says where it stands: in progress, needs the user
-with what for, or done. It is Glass's own record, not a GitHub issue.
+A piece of work a Lead has taken on, with a number, a title and a description in plain words.
+Every Thread the Lead starts works on one of its Issues. The Lead says where each Issue stands: in
+progress, needs the user with what for, or done. It is Glass's own record, not a GitHub issue.
 _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
 
 **Notes**:
 The text files Glass keeps for a Lead, which the Lead and the Threads it started read and write
-through Glass's tools and the user can read and edit: the Mandate, standing rules, and what the
-Threads report.
+through Glass's tools and the user can read and edit: the Mandate, the Rules its Threads get in
+their first message, and what the Lead and its Threads learn and report.
 _Avoid_: Drive, memory, shared workspace, files (the File pane shows a Thread's folder)
 
 **Agent harness**:
