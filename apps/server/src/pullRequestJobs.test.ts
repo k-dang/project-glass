@@ -1,25 +1,13 @@
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { assert, describe, it } from "@effect/vitest"
 import { PullRequestRef } from "@glass/contracts"
-import {
-  DateTime,
-  Deferred,
-  Effect,
-  Exit,
-  Layer,
-  Option,
-  Schema,
-  Scope,
-  Stream,
-  SubscriptionRef,
-} from "effect"
+import { DateTime, Deferred, Effect, Exit, Layer, Option, Schema, Scope, Stream } from "effect"
 import { migrationLoader } from "./Migrations"
 import {
   idle,
   JobEvent,
   type JobState,
   type Lifecycle,
-  type PullRequestJob,
   pullRequestJobs,
   type Stored,
   transition,
@@ -36,8 +24,6 @@ interface Progress {
 }
 
 type State = JobState<Output, Progress, string>
-
-type Job = PullRequestJob<Output, Progress, string>
 
 const outputOf = (label: string, minute = 0): Output => ({
   label,
@@ -156,14 +142,20 @@ const makeJobs = pullRequestJobs({
   backgroundSlots: 1,
 })
 
-const until = (job: Job, status: string) =>
-  SubscriptionRef.changes(job.state).pipe(
+type Jobs = Effect.Success<typeof makeJobs>
+
+const until = (jobs: Jobs, of: PullRequestRef, status: string) =>
+  jobs.watch(of).pipe(
     Stream.filter(({ lifecycle }) => lifecycle.status === status),
     Stream.runHead,
+    Effect.map(Option.getOrThrow),
   )
 
-const statusOf = (job: Job) =>
-  SubscriptionRef.get(job.state).pipe(Effect.map(({ lifecycle }) => lifecycle.status))
+const statusOf = (jobs: Jobs, of: PullRequestRef) =>
+  jobs.watch(of).pipe(
+    Stream.runHead,
+    Effect.map((state) => Option.getOrThrow(state).lifecycle.status),
+  )
 
 const neverUntilInterrupted = Effect.gen(function* () {
   const started = yield* Deferred.make<void>()
@@ -202,11 +194,9 @@ it.live("replaces work that waits to commit while the replacement holds the lock
       (job) => jobs.commit(job, Effect.void, outputOf("second")).pipe(Effect.orDie, Effect.asVoid),
     )
 
-    const job = yield* jobs.jobFor(pr)
     yield* Deferred.await(first)
-    yield* until(job, "finished")
 
-    assert.strictEqual((yield* SubscriptionRef.get(job.state)).output?.label, "second")
+    assert.strictEqual((yield* until(jobs, pr, "finished")).output?.label, "second")
   }).pipe(Effect.scoped, Effect.provide(database)),
 )
 
@@ -234,11 +224,9 @@ it.live("replaces uninterruptible work once it waits to commit behind the replac
       (job) => jobs.commit(job, Effect.void, outputOf("second")).pipe(Effect.orDie, Effect.asVoid),
     )
 
-    const job = yield* jobs.jobFor(pr)
     yield* Deferred.await(first)
-    yield* until(job, "finished")
 
-    assert.strictEqual((yield* SubscriptionRef.get(job.state)).output?.label, "second")
+    assert.strictEqual((yield* until(jobs, pr, "finished")).output?.label, "second")
   }).pipe(Effect.scoped, Effect.provide(database)),
 )
 
@@ -250,22 +238,19 @@ it.live("turning off background work cancels waiting and running background jobs
     const manualWork = yield* neverUntilInterrupted
 
     yield* jobs.startInBackground(prNumbered(2), Effect.succeed(progress), () => runningWork.work)
-    const runningJob = yield* jobs.jobFor(prNumbered(2))
-    yield* until(runningJob, "running")
+    yield* until(jobs, prNumbered(2), "running")
     yield* jobs.startInBackground(prNumbered(3), Effect.succeed(progress), () => waitingWork.work)
-    const waitingJob = yield* jobs.jobFor(prNumbered(3))
-    assert.strictEqual(yield* statusOf(waitingJob), "waiting")
+    assert.strictEqual(yield* statusOf(jobs, prNumbered(3)), "waiting")
     yield* jobs.start(prNumbered(4), Effect.succeed(progress), () => manualWork.work)
-    const manualJob = yield* jobs.jobFor(prNumbered(4))
     yield* Deferred.await(runningWork.started)
     yield* Deferred.await(manualWork.started)
 
     yield* jobs.stopBackground()
     yield* Deferred.await(runningWork.interrupted)
 
-    assert.strictEqual(yield* statusOf(runningJob), "cancelled")
-    assert.strictEqual(yield* statusOf(waitingJob), "cancelled")
-    assert.strictEqual(yield* statusOf(manualJob), "running")
+    assert.strictEqual(yield* statusOf(jobs, prNumbered(2)), "cancelled")
+    assert.strictEqual(yield* statusOf(jobs, prNumbered(3)), "cancelled")
+    assert.strictEqual(yield* statusOf(jobs, prNumbered(4)), "running")
   }).pipe(Effect.scoped, Effect.provide(database)),
 )
 
@@ -287,11 +272,9 @@ it.live("keeps a cancelled job cancelled and a job Glass quit during interrupted
     yield* Deferred.await(quitWork.interrupted)
 
     const restarted = yield* makeJobs
-    const cancelled = yield* restarted.jobFor(prNumbered(2))
-    const quit = yield* restarted.jobFor(prNumbered(3))
 
-    assert.strictEqual(yield* statusOf(cancelled), "cancelled")
-    assert.strictEqual(yield* statusOf(quit), "interrupted")
+    assert.strictEqual(yield* statusOf(restarted, prNumbered(2)), "cancelled")
+    assert.strictEqual(yield* statusOf(restarted, prNumbered(3)), "interrupted")
   }).pipe(Effect.scoped, Effect.provide(database)),
 )
 
@@ -319,8 +302,8 @@ it.live("records an unexpected defect on the job's unit and settles to a safe fa
           }),
         ),
       )
-      const settled = yield* until(yield* jobs.jobFor(pr), "failed")
-      assert.deepStrictEqual(Option.getOrUndefined(settled)?.lifecycle, {
+      const settled = yield* until(jobs, pr, "failed")
+      assert.deepStrictEqual(settled.lifecycle, {
         status: "failed",
         failure: "failed while working",
       })

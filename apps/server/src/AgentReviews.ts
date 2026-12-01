@@ -124,10 +124,6 @@ const failure = (
 const storageFailure = () =>
   failure("storage", "Couldn't load or save your Agent review. Try again.")
 
-const logStorageFailure = Effect.tapError((cause: unknown) =>
-  Effect.logWarning("Couldn't load or save an Agent review", cause),
-)
-
 const fromCheckoutRunFailure = ({ reason, message, runner }: CheckoutRunFailure) =>
   failure(reason, message, runner)
 
@@ -192,32 +188,28 @@ export class AgentReviews extends Context.Service<
       const where = (pr: PullRequestRef) =>
         sql`owner = ${pr.owner} AND repo = ${pr.repo} AND number = ${pr.number}`
 
-      const load = Effect.fnUntraced(
-        function* (pr: PullRequestRef) {
-          const rows =
-            yield* sql`SELECT base, head, written_at, markdown, hotspots, low_attention, thread_id FROM agent_reviews WHERE ${where(pr)}`.pipe(
-              Effect.flatMap(Schema.decodeUnknownEffect(stored)),
-            )
+      const load = Effect.fnUntraced(function* (pr: PullRequestRef) {
+        const rows =
+          yield* sql`SELECT base, head, written_at, markdown, hotspots, low_attention, thread_id FROM agent_reviews WHERE ${where(pr)}`.pipe(
+            Effect.flatMap(Schema.decodeUnknownEffect(stored)),
+          )
 
-          const row = rows[0]
+        const row = rows[0]
 
-          const review =
-            row === undefined
-              ? null
-              : AgentReview.make({
-                  revision: new Revision({ base: row.base, head: row.head }),
-                  writtenAt: row.written_at,
-                  markdown: row.markdown,
-                  hotspots: row.hotspots,
-                  lowAttention: row.low_attention,
-                  threadId: row.thread_id,
-                })
+        const review =
+          row === undefined
+            ? null
+            : AgentReview.make({
+                revision: new Revision({ base: row.base, head: row.head }),
+                writtenAt: row.written_at,
+                markdown: row.markdown,
+                hotspots: row.hotspots,
+                lowAttention: row.low_attention,
+                threadId: row.thread_id,
+              })
 
-          return review
-        },
-        logStorageFailure,
-        Effect.mapError(storageFailure),
-      )
+        return review
+      })
 
       const jobs = yield* pullRequestJobs({
         subject: "Agent review",

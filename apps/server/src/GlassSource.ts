@@ -2,7 +2,6 @@ import {
   AgentReviewFailedEvent,
   AgentReviewFinishedEvent,
   type Event,
-  finishedReview,
   jobFailure,
   type PullRequestRef,
   ThreadFailedEvent,
@@ -155,7 +154,8 @@ export const GlassSource = Layer.effectDiscard(
               .watch(pullRequest)
               .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
-            const written = finishedReview(state)
+            const written =
+              state.job.status === "finished" || state.job.status === "done" ? state.review : null
 
             if (written !== null)
               return DateTime.isGreaterThan(written.writtenAt, since)

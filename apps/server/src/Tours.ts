@@ -113,8 +113,6 @@ export class Tours extends Context.Service<
         const rows =
           yield* sql`SELECT base, head, written_at, content FROM tours WHERE owner = ${pr.owner} AND repo = ${pr.repo} AND number = ${pr.number}`.pipe(
             Effect.flatMap(Schema.decodeUnknownEffect(stored)),
-            Effect.tapError((cause) => Effect.logWarning("Couldn't load a Tour", cause)),
-            Effect.mapError(storageFailure),
           )
 
         const row = rows[0]

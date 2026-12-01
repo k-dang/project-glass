@@ -123,6 +123,3 @@ export const jobFailure = (job: AgentReviewState["job"] | TourState["job"]): str
 
   return job.status === "interrupted" ? "Glass quit before it finished. Try again." : null
 }
-
-export const finishedReview = (state: AgentReviewState): AgentReview | null =>
-  state.job.status === "finished" || state.job.status === "done" ? state.review : null

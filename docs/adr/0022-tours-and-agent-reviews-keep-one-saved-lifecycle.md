@@ -25,8 +25,10 @@ removes the review Threads and checkouts no saved review keeps.
 
 - **Status columns on `agent_reviews` and `tours`**: their output columns would turn nullable for
   a job that has run but written nothing, and the two tables would each carry the same lifecycle.
-- **Lost on restart as failed with a reason**: the failure's reason is a runner, storage, or
-  timeout problem, none of which happened, and the reason would be made up.
+- **Lost on restart as failed with a reason**: a failure records what went wrong in the run and
+  the runner it ran on. Glass quitting stops the run from outside and has no runner, so it would
+  need a fake reason in the saved failure. Readers show it as a failure all the same, with one
+  shared message.
 - **Keeping done and included apart**: both only hide the review from the Inbox, and nothing reads
   either alone.
 - **Saving progress too**: nothing reads it after a restart, since the job is interrupted by then.

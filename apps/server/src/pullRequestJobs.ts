@@ -130,11 +130,12 @@ export interface PullRequestJob<O, P, F> {
   readonly pr: PullRequestRef
   readonly state: SubscriptionRef.SubscriptionRef<JobState<O, P, F>>
   readonly lock: Semaphore.Semaphore
+  fiber: Fiber.Fiber<void> | null
 }
 
 export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P, F, S>(options: {
   readonly subject: keyof typeof kinds
-  readonly load: (pr: PullRequestRef) => Effect.Effect<O | null, F>
+  readonly load: (pr: PullRequestRef) => Effect.Effect<O | null, unknown>
   readonly failure: Schema.Codec<F, string>
   readonly storageFailure: () => F
   readonly toState: (state: JobState<O, P, F>) => S
@@ -143,7 +144,6 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
   const sql = yield* SqlClient.SqlClient
   const scope = yield* Scope.Scope
   const jobs = new Map<string, PullRequestJob<O, P, F>>()
-  const fibers = new Map<string, Fiber.Fiber<void>>()
   const jobsLock = yield* Semaphore.make(1)
   const backgroundSlots = yield* Semaphore.make(options.backgroundSlots)
   const encodeFailure = Schema.encodeEffect(options.failure)
@@ -205,16 +205,19 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
 
     if (existing !== undefined) return existing
 
-    const [output, stored] = yield* Effect.all([options.load(pr), storageFailed(readStored(pr))])
+    const [output, stored] = yield* storageFailed(
+      Effect.all([options.load(pr), readStored(pr)], { concurrency: "unbounded" }),
+    )
+
     const loaded = transition<O, P, F>(idle, JobEvent.Load({ output, stored }))
 
-    if (stored !== null && stored.status !== loaded.lifecycle.status)
-      yield* bestEffort(write(pr, loaded.lifecycle))
+    if (stored !== null && isActive(stored)) yield* bestEffort(write(pr, loaded.lifecycle))
 
     const job: PullRequestJob<O, P, F> = {
       pr,
       state: yield* SubscriptionRef.make(loaded),
       lock: yield* Semaphore.make(1),
+      fiber: null,
     }
 
     jobs.set(key, job)
@@ -257,12 +260,11 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
     )
 
   const stopWork = Effect.fnUntraced(function* (job: PullRequestJob<O, P, F>) {
-    const key = referenceKey(job.pr)
-    const fiber = fibers.get(key)
+    const { fiber } = job
 
-    if (fiber === undefined) return
+    if (fiber === null) return
 
-    fibers.delete(key)
+    job.fiber = null
     yield* Fiber.interrupt(fiber)
   })
 
@@ -270,9 +272,10 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
     job: PullRequestJob<O, P, F>,
     work: Effect.Effect<void>,
   ) {
-    const fiber = yield* work.pipe(Effect.forkIn(scope, { uninterruptible: false }))
-
-    fibers.set(referenceKey(job.pr), fiber)
+    job.fiber = yield* work.pipe(
+      Effect.ensuring(Effect.sync(() => (job.fiber = null))),
+      Effect.forkIn(scope, { uninterruptible: false }),
+    )
   })
 
   const start = Effect.fnUntraced(function* (
@@ -344,20 +347,8 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
     )
 
   const commit = <E>(job: PullRequestJob<O, P, F>, save: Effect.Effect<void, E>, output: O) =>
-    locked(
-      job,
-      Effect.gen(function* () {
-        const after = yield* next(job, JobEvent.Finish({ output }))
-
-        if (after === null) return false
-
-        yield* storageFailed(
-          save.pipe(Effect.andThen(write(job.pr, after.lifecycle)), sql.withTransaction),
-        )
-        yield* SubscriptionRef.set(job.state, after)
-
-        return true
-      }),
+    change(job, JobEvent.Finish({ output }), (saveStatus) =>
+      storageFailed(save.pipe(Effect.andThen(saveStatus), sql.withTransaction)),
     )
 
   const progress = (job: PullRequestJob<O, P, F>, update: (current: P) => P) =>
@@ -409,7 +400,6 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
     )
 
   return {
-    jobFor,
     start,
     startInBackground,
     stop,
