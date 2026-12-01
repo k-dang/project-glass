@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { useMinuteClock } from "./Inbox"
 import { settledProblem } from "./problems"
 import { ago } from "./PullRequestRow"
-import { leadNotesAtom, threadsAtom, writeNoteAtom } from "./threadsArea"
+import { LeadNote, leadNotesAtom, threadsAtom, writeNoteAtom } from "./threadsArea"
 
 export const useLeadNotes = (leadId: string) =>
   Option.getOrElse(AsyncResult.value(useAtomValue(leadNotesAtom(leadId))), () => [])
@@ -28,14 +28,15 @@ const noteRow =
 
 function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
   const { lead, note } = props
-  const saved = useAtomValue(writeNoteAtom(lead.id))
-  const write = useAtomSet(writeNoteAtom(lead.id), { mode: "promiseExit" })
+  const noteAtom = writeNoteAtom(new LeadNote({ leadId: lead.id, name: note.name }))
+  const saved = useAtomValue(noteAtom)
+  const write = useAtomSet(noteAtom, { mode: "promiseExit" })
   const [draft, setDraft] = useState<string | null>(null)
   const problem = settledProblem(saved)
   const mandate = note.name === MANDATE_NOTE
 
   const save = async (text: string) => {
-    if (Exit.isSuccess(await write({ name: note.name, text }))) setDraft(null)
+    if (Exit.isSuccess(await write(text))) setDraft(null)
   }
 
   return (
@@ -78,7 +79,7 @@ function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
           </>
         )}
       </div>
-      {problem !== null && (
+      {draft !== null && problem !== null && (
         <p role="alert" className="text-xs text-destructive">
           {problem.detail}
         </p>

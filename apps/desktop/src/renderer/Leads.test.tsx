@@ -6,6 +6,7 @@ import {
   LocalCheckout,
   type NewLead,
   Note,
+  NoteRefused,
   PullRequestOpen,
   PullRequestRef,
   QuestionPart,
@@ -408,4 +409,33 @@ it("lists a Lead's Notes, the Mandate and the Rules first with who last changed 
     { name: "Rules", text: "Use the glossary's words. Keep PRs small." },
     { name: "Mandate", text: "Only Settings." },
   ])
+})
+
+it("keeps a refused save's reason on the Note it was for", async () => {
+  const user = mount(
+    {
+      ...leadHandlers,
+      WatchNotes: () =>
+        Stream.make([
+          noteOf("Mandate", "The desktop app.", null),
+          noteOf("Rules", "Use the glossary's words.", null),
+        ]),
+      WriteNote: () =>
+        Effect.fail(new NoteRefused({ message: "A Note holds at most 20,000 characters." })),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  await user.click(within(pane).getByRole("tab", { name: "Notes 2" }))
+  await user.click(within(pane).getByRole("button", { name: /^Rules/ }))
+  const rules = within(pane).getByRole("region", { name: "Rules" })
+  await user.click(within(rules).getByRole("button", { name: "Edit" }))
+  await user.click(within(rules).getByRole("button", { name: "Save" }))
+  expect((await within(rules).findByRole("alert")).textContent).toContain("20,000 characters")
+
+  await user.click(within(pane).getByRole("button", { name: /^Mandate/ }))
+  const mandate = within(pane).getByRole("region", { name: "Mandate" })
+  await user.click(within(mandate).getByRole("button", { name: "Edit" }))
+  expect(within(mandate).queryByRole("alert")).toBeNull()
 })

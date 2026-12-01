@@ -374,8 +374,13 @@ export const leadNotesAtom = Atom.family((leadId: string) =>
   ),
 )
 
-export const writeNoteAtom = Atom.family((leadId: string) =>
-  backendRuntime.fn(({ name, text }: { readonly name: string; readonly text: string }) =>
+export class LeadNote extends Data.Class<{
+  readonly leadId: string
+  readonly name: string
+}> {}
+
+export const writeNoteAtom = Atom.family(({ leadId, name }: LeadNote) =>
+  backendRuntime.fn((text: string) =>
     Backend.use((backend) => backend.WriteNote({ threadId: leadId, name, text })),
   ),
 )
