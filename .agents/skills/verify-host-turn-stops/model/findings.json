@@ -1,0 +1,5 @@
+{
+  "StopReplyReachesGlass": "When ThreadTurns.stop stops waiting (boundHostCall's deadline or a dropped connection) after the host's stop has already dropped the cancelled Steers from the Turn, the reply carrying them is discarded, so those Steers are neither shown nor queued again.",
+  "EndedSteersReachQueue": "When you stop a Turn the host already ended over budget, before Glass saves its TurnEnded, stop returns null and notOnHost ends the Turn Stopped; stepEnded then drops the late TurnEnded, and with it the steersNotTakenIn Glass should have queued again.",
+  "SteerQueuedOnlyIfNotTaken": "When a Steer call's reply is lost to a dropped connection after the host took the Steer, trySteer returns false and ThreadTurns.steer sends the message again with startOrQueue, so the agent gets it in the running Turn and again as a new message."
+}

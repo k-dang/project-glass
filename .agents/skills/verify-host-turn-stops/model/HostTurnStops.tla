@@ -6,159 +6,401 @@ CONSTANTS MaxTurns, MaxSteers, Broken
 Steers == 1..MaxSteers
 
 VARIABLES
+    \* turnLoop's phase: "idle", "running", "stopping" or "exited".
     loop,
+    \* Who the Stopping phase's stop is by: "you" or "overBudget".
+    stopBy,
     turn,
+    \* Per steer: the Turn it was steered into, whether Claude Code read it, whether the
+    \* Turn shows it, and whether Glass queued it again.
     inTurn,
     consumed,
     shown,
-    returned,
     requeued,
+    \* Per steer: the Steer call's reply was lost, and ThreadTurns.steer hasn't fallen back yet.
+    steerFailed,
+    \* Per steer: Glass sent it again as a new message after its Steer call failed.
+    queuedAfterSteer,
+    \* Per steer: who a stop's hand-back dropped it from the Turn for: "none", "you" (your
+    \* stop's caller), "overBudget" (the TurnEnded's steersNotTakenIn), or "nobody".
+    handedBy,
+    \* Per steer: its Turn's end is reported.
     over,
-    gate,
-    gateSteers,
-    overBudgetStops,
+    \* The Turn's steers when the stop committed Stopping. Only the HandBackFromStopTime
+    \* mutant reads it.
+    heldAtStop,
+    \* The Turn the last stop interrupted Claude Code for.
+    interruptedTurn,
+    \* The forked cancel: "none", "sent" (interruptAll on its way), or "answered" (Claude Code
+    \* cancelled `cancelled`, the receipt is on its way back).
+    cancel,
+    cancelled,
+    \* stop's caller on the host: "waiting" on the cancel fiber, or "none".
+    handler,
+    \* ThreadTurns.stop in Glass: "none", "waiting" for StopTurn's reply, or "gaveUp".
+    glass,
+    interruptInFlight,
+    reply,
+    replyInFlight,
+    \* What the over-budget stop's handBack returned, and whether handedBack holds it yet.
+    obHanded,
+    obDone,
     journalFull,
-    cancelling
+    \* settle saw a report come back full and hasn't run stopOverBudget yet.
+    fullSeen,
+    \* AgentEndsTurn committed and settle hasn't reported TurnEnded yet.
+    endPending,
+    \* Per steer: the reported TurnEnded carries it in steersNotTakenIn.
+    carriedInEnd,
+    \* The reported TurnEnded is on its way to Glass.
+    endInFlight,
+    \* Glass saved an ending for the Turn.
+    glassEnded
 
-vars == <<loop, turn, inTurn, consumed, shown, returned, requeued, over, gate, gateSteers,
-          overBudgetStops, journalFull, cancelling>>
+vars == <<loop, stopBy, turn, inTurn, consumed, shown, requeued, steerFailed, queuedAfterSteer,
+          handedBy, over,
+          heldAtStop, interruptedTurn, cancel, cancelled, handler, glass, interruptInFlight, reply,
+          replyInFlight, obHanded, obDone, journalFull, fullSeen, endPending, carriedInEnd,
+          endInFlight, glassEnded>>
 
-steerVars == <<inTurn, consumed, shown, returned, requeued, over>>
+steerVars == <<inTurn, consumed, shown, requeued, steerFailed, queuedAfterSteer, handedBy, over>>
+cancelVars == <<cancel, cancelled, interruptedTurn, heldAtStop>>
+callVars == <<handler, glass, interruptInFlight, reply, replyInFlight>>
+budgetVars == <<obHanded, obDone, journalFull, fullSeen>>
+endVars == <<endPending, carriedInEnd, endInFlight, glassEnded>>
 
 Mutant(name) == name \in Broken
 
 Init ==
     /\ loop = "idle"
+    /\ stopBy = "none"
     /\ turn = 0
     /\ inTurn = [s \in Steers |-> 0]
     /\ consumed = [s \in Steers |-> FALSE]
     /\ shown = [s \in Steers |-> FALSE]
-    /\ returned = [s \in Steers |-> FALSE]
     /\ requeued = [s \in Steers |-> FALSE]
+    /\ steerFailed = [s \in Steers |-> FALSE]
+    /\ queuedAfterSteer = [s \in Steers |-> FALSE]
+    /\ handedBy = [s \in Steers |-> "none"]
     /\ over = [s \in Steers |-> FALSE]
-    /\ gate = 0
-    /\ gateSteers = {}
-    /\ overBudgetStops = 0
+    /\ heldAtStop = {}
+    /\ interruptedTurn = 0
+    /\ cancel = "none"
+    /\ cancelled = {}
+    /\ handler = "none"
+    /\ glass = "none"
+    /\ interruptInFlight = FALSE
+    /\ reply = {}
+    /\ replyInFlight = FALSE
+    /\ obHanded = {}
+    /\ obDone = FALSE
     /\ journalFull = FALSE
-    /\ cancelling = {}
+    /\ fullSeen = FALSE
+    /\ endPending = FALSE
+    /\ carriedInEnd = [s \in Steers |-> FALSE]
+    /\ endInFlight = FALSE
+    /\ glassEnded = FALSE
 
 Current(s) == inTurn[s] = turn /\ turn > 0 /\ ~over[s]
 
-InState == {s \in Steers : Current(s) /\ ~shown[s]}
+HoldsTurn == loop \in {"running", "stopping"}
 
-Cancellable ==
-    IF Mutant("StopReturnsEverySteer") THEN InState
-    ELSE {s \in InState : ~consumed[s] /\ ~returned[s]}
+\* heldSteersOf: the steers the Turn's state still holds.
+Held == {s \in Steers : HoldsTurn /\ Current(s) /\ ~shown[s] /\ handedBy[s] = "none"}
 
+\* The loop fiber runs one step at a time: settle finishes before the next input is taken.
+LoopFree == ~fullSeen /\ ~endPending
+
+\* begin in turnLoop, from startTurn. Glass starts no Turn while ThreadTurns.stop waits under
+\* the Thread's lock, nor before it saved the last one's ending. Bound: the last stop's cancel
+\* and its RPC messages are done first.
 AgentStartsTurn ==
     /\ loop = "idle"
     /\ turn < MaxTurns
+    /\ LoopFree
+    /\ turn = 0 \/ glassEnded
+    /\ ~endInFlight
+    /\ glass # "waiting"
+    /\ cancel = "none"
+    /\ ~interruptInFlight
+    /\ ~replyInFlight
     /\ loop' = "running"
+    /\ stopBy' = "none"
     /\ turn' = turn + 1
-    /\ gate' = 0
-    /\ gateSteers' = {}
-    /\ overBudgetStops' = 0
-    /\ UNCHANGED <<steerVars, journalFull, cancelling>>
+    /\ cancelled' = {}
+    /\ heldAtStop' = {}
+    /\ glass' = "none"
+    /\ obHanded' = {}
+    /\ obDone' = FALSE
+    /\ glassEnded' = FALSE
+    /\ UNCHANGED <<steerVars, interruptedTurn, cancel, handler, interruptInFlight, reply,
+                   replyInFlight, journalFull, fullSeen, endPending, carriedInEnd, endInFlight>>
 
-YouSteer(s) ==
+\* trySteer in ThreadTurns calls Steer; steer in turnLoop (refused unless Running) commits it
+\* and claudeAdapter offers it to Claude Code. The reply can be lost to a dropped connection.
+YouSteer(s, lost) ==
     /\ loop = "running"
     /\ inTurn[s] = 0
     /\ inTurn' = [inTurn EXCEPT ![s] = turn]
-    /\ UNCHANGED <<loop, turn, consumed, shown, returned, requeued, over, gate, gateSteers,
-                   overBudgetStops, journalFull, cancelling>>
+    /\ steerFailed' = [steerFailed EXCEPT ![s] = lost]
+    /\ UNCHANGED <<loop, stopBy, turn, consumed, shown, requeued, queuedAfterSteer, handedBy, over,
+                   cancelVars, callVars, budgetVars, endVars>>
 
+\* trySteer returns false, so ThreadTurns.steer sends the message with startOrQueue: queued
+\* while Glass's Turn runs, or a new Turn once it ended, under the Thread's lock that
+\* ThreadTurns.stop holds while it waits. Either way the agent gets it again.
+SteerFallsBack(s) ==
+    /\ steerFailed[s]
+    /\ glass # "waiting"
+    /\ steerFailed' = [steerFailed EXCEPT ![s] = FALSE]
+    /\ queuedAfterSteer' = [queuedAfterSteer EXCEPT ![s] = TRUE]
+    /\ UNCHANGED <<loop, stopBy, turn, inTurn, consumed, shown, requeued, handedBy, over,
+                   cancelVars, callVars, budgetVars, endVars>>
+
+\* Claude Code takes in a priority prompt it hasn't cancelled.
 AgentReadsSteer(s) ==
-    /\ loop # "idle"
+    /\ HoldsTurn
     /\ Current(s)
     /\ ~consumed[s]
-    /\ ~returned[s]
-    /\ s \notin cancelling
+    /\ s \notin cancelled
     /\ consumed' = [consumed EXCEPT ![s] = TRUE]
-    /\ UNCHANGED <<loop, turn, inTurn, shown, returned, requeued, over, gate, gateSteers,
-                   overBudgetStops, journalFull, cancelling>>
+    /\ UNCHANGED <<loop, stopBy, turn, inTurn, shown, requeued, steerFailed, queuedAfterSteer,
+                   handedBy, over, cancelVars, callVars, budgetVars, endVars>>
 
+\* takeIn and showSteers in claudeTurn: a reply stamped with a held steer's uuid.
 AgentAnswersSteer(s) ==
-    /\ loop # "idle"
-    /\ Current(s)
+    /\ LoopFree
+    /\ s \in Held
     /\ consumed[s]
-    /\ ~shown[s]
     /\ shown' = [shown EXCEPT ![s] = TRUE]
-    /\ UNCHANGED <<loop, turn, inTurn, consumed, returned, requeued, over, gate, gateSteers,
-                   overBudgetStops, journalFull, cancelling>>
+    /\ fullSeen' = journalFull
+    /\ UNCHANGED <<loop, stopBy, turn, inTurn, consumed, requeued, steerFailed, queuedAfterSteer,
+                   handedBy, over, cancelVars, callVars, obHanded, obDone, journalFull, endVars>>
 
-Return(set) == returned' = [s \in Steers |-> returned[s] \/ s \in set]
+\* Any other output of a running Turn, reported to a full journal.
+AgentWrites ==
+    /\ HoldsTurn
+    /\ LoopFree
+    /\ journalFull
+    /\ fullSeen' = TRUE
+    /\ UNCHANGED <<loop, stopBy, turn, steerVars, cancelVars, callVars, obHanded, obDone,
+                   journalFull, endVars>>
 
-YouStop ==
-    /\ loop # "idle"
-    /\ cancelling = {}
+\* stopWith committing Stopping and the cancel forked in the same step.
+Interrupt(by) ==
     /\ loop' = "stopping"
-    /\ cancelling' = Cancellable
-    /\ UNCHANGED <<turn, steerVars, gate, gateSteers, overBudgetStops, journalFull>>
+    /\ stopBy' = by
+    /\ heldAtStop' = Held
+    /\ interruptedTurn' = turn
+    /\ cancel' = "sent"
+    /\ UNCHANGED cancelled
 
-Held == {s \in cancelling : Current(s) /\ ~shown[s]}
+\* stop in turnLoop, called by stopTurn in HostThreads from ThreadTurns.stop. Inside
+\* uninterruptibleMask, Stopping and the forked cancel are one step; only the wait is
+\* interruptible.
+YouStop(forks) ==
+    /\ loop = "running"
+    /\ forks \/ Mutant("StopInterruptible")
+    /\ IF forks
+       THEN /\ Interrupt("you")
+            /\ handler' = "waiting"
+            /\ glass' = "waiting"
+       ELSE /\ loop' = "stopping"
+            /\ stopBy' = "you"
+            /\ heldAtStop' = Held
+            /\ handler' = "none"
+            /\ glass' = "gaveUp"
+            /\ UNCHANGED <<interruptedTurn, cancel, cancelled>>
+    /\ UNCHANGED <<turn, steerVars, interruptInFlight, reply, replyInFlight, budgetVars,
+                   endVars>>
 
+\* ThreadTurns.stop on a Turn the host has already ended: stop in turnLoop finds no Turn and
+\* returns null, so notOnHost ends the Turn Stopped in Glass.
+YouStopEndedTurn ==
+    /\ turn > 0
+    /\ ~HoldsTurn
+    /\ ~glassEnded
+    /\ glass # "waiting"
+    /\ glassEnded' = TRUE
+    /\ UNCHANGED <<loop, stopBy, turn, steerVars, cancelVars, callVars, budgetVars, endPending,
+                   carriedInEnd, endInFlight>>
+
+\* boundHostCall's deadline in ThreadTurns.stop, or the connection drops: Glass stops waiting,
+\* the host interrupts the handler, and stopOn's null ends the Turn Stopped (notOnHost).
+GlassGivesUp ==
+    /\ glass = "waiting"
+    /\ glass' = "gaveUp"
+    /\ interruptInFlight' = TRUE
+    /\ glassEnded' = TRUE
+    /\ UNCHANGED <<loop, stopBy, turn, steerVars, cancelVars, handler, reply, replyInFlight,
+                   budgetVars, endPending, carriedInEnd, endInFlight>>
+
+\* The interrupt lands on stop's restore(Fiber.join): handBack never runs.
+HandlerInterrupted ==
+    /\ interruptInFlight
+    /\ interruptInFlight' = FALSE
+    /\ handler' = "none"
+    /\ UNCHANGED <<loop, stopBy, turn, steerVars, cancelVars, glass, reply, replyInFlight,
+                   budgetVars, endVars>>
+
+\* interruptAll in claudeAdapter: Claude Code cancels the priority prompts it hasn't read.
+ClaudeCancels ==
+    /\ cancel = "sent"
+    /\ cancel' = "answered"
+    /\ cancelled' = {s \in Steers : Current(s) /\ ~consumed[s]}
+    /\ UNCHANGED <<loop, stopBy, turn, steerVars, interruptedTurn, heldAtStop, callVars,
+                   budgetVars, endVars>>
+
+\* The cancel's receipt, then handBack in turnLoop: Drop the cancelled steers and return
+\* those the Turn held just before. For your stop it runs in the caller after the join; for an
+\* over-budget stop, in the forked fiber, which completes handedBack in a later step.
 StopReceipt ==
-    /\ cancelling # {}
-    /\ Return(Held)
-    /\ requeued' = [s \in Steers |-> requeued[s] \/ s \in Held]
-    /\ cancelling' = {}
-    /\ UNCHANGED <<loop, turn, inTurn, consumed, shown, over, gate, gateSteers, overBudgetStops,
-                   journalFull>>
+    /\ cancel = "answered"
+    /\ cancel' = "none"
+    /\ LET dropped == IF Mutant("StopReturnsEverySteer") THEN Held ELSE cancelled \cap Held
+           returned == IF Mutant("HandBackFromStopTime") THEN cancelled \cap heldAtStop
+                       ELSE dropped
+           to == IF stopBy = "overBudget" THEN "overBudget"
+                 ELSE IF handler = "waiting" THEN "you"
+                 ELSE IF Mutant("HandBackInFork") THEN "nobody"
+                 ELSE "none"
+       IN /\ handedBy' = [s \in Steers |->
+                             IF s \in dropped /\ to # "none" THEN to ELSE handedBy[s]]
+          /\ IF to = "you"
+             THEN /\ reply' = returned
+                  /\ replyInFlight' = TRUE
+                  /\ handler' = "none"
+             ELSE UNCHANGED <<reply, replyInFlight, handler>>
+          /\ obHanded' = IF to = "overBudget" THEN returned ELSE obHanded
+    /\ UNCHANGED <<loop, stopBy, turn, inTurn, consumed, shown, requeued, steerFailed,
+                   queuedAfterSteer, over, cancelled, interruptedTurn, heldAtStop, glass,
+                   interruptInFlight, obDone, journalFull, fullSeen, endVars>>
 
+\* The forked fiber's onExit: Deferred.done(handedBack).
+HandedBackCompletes ==
+    /\ stopBy = "overBudget"
+    /\ cancel = "none"
+    /\ ~obDone
+    /\ obDone' = TRUE
+    /\ UNCHANGED <<loop, stopBy, turn, steerVars, cancelVars, callVars, obHanded, journalFull,
+                   fullSeen, endVars>>
+
+\* StopTurn's reply: ThreadTurns.stop prepends what came back to the queue, unless it stopped
+\* waiting.
+GlassGetsReply ==
+    /\ replyInFlight
+    /\ replyInFlight' = FALSE
+    /\ IF glass = "waiting"
+       THEN /\ requeued' = [s \in Steers |-> requeued[s] \/ s \in reply]
+            /\ glass' = "none"
+       ELSE UNCHANGED <<requeued, glass>>
+    /\ UNCHANGED <<loop, stopBy, turn, inTurn, consumed, shown, steerFailed, queuedAfterSteer,
+                   handedBy, over, cancelVars, handler, interruptInFlight, reply, budgetVars,
+                   endVars>>
+
+\* append and acknowledge in Journal.
 JournalFills ==
     /\ ~journalFull
     /\ journalFull' = TRUE
-    /\ UNCHANGED <<loop, turn, steerVars, gate, gateSteers, overBudgetStops, cancelling>>
+    /\ UNCHANGED <<loop, stopBy, turn, steerVars, cancelVars, callVars, obHanded, obDone, fullSeen,
+                   endVars>>
 
 JournalDrains ==
     /\ journalFull
     /\ journalFull' = FALSE
-    /\ UNCHANGED <<loop, turn, steerVars, gate, gateSteers, overBudgetStops, cancelling>>
+    /\ UNCHANGED <<loop, stopBy, turn, steerVars, cancelVars, callVars, obHanded, obDone, fullSeen,
+                   endVars>>
 
+\* stopOverBudget in turnLoop, after settle saw a full report: only a Running Turn stops.
 OverBudgetStop ==
-    /\ journalFull
-    /\ loop # "idle"
-    /\ gate = 0 \/ Mutant("NoOverBudgetGate")
-    /\ overBudgetStops < 2
-    /\ gate' = turn
-    /\ overBudgetStops' = overBudgetStops + 1
-    /\ loop' = "stopping"
-    /\ gateSteers' = gateSteers \cup (Cancellable \ cancelling)
-    /\ Return(Cancellable \ cancelling)
-    /\ UNCHANGED <<turn, inTurn, consumed, shown, requeued, over, journalFull, cancelling>>
+    /\ fullSeen
+    /\ fullSeen' = FALSE
+    /\ IF loop = "running"
+       THEN Interrupt("overBudget")
+       ELSE UNCHANGED <<loop, stopBy, cancelVars>>
+    /\ UNCHANGED <<turn, steerVars, callVars, obHanded, obDone, journalFull, endVars>>
 
+\* A result (onResult in claudeTurn) or Claude Code exiting (Exited, then the Exited phase):
+\* the Turn shows every steer it still holds and ends.
 AgentEndsTurn(exits) ==
-    /\ loop # "idle"
-    /\ loop' = "idle"
-    /\ LET natural == loop = "running"
-           carried == IF gate = turn /\ ~Mutant("EndDropsStopSteers") THEN gateSteers ELSE {}
-           hidesStopSteers == (~natural /\ Mutant("EndHidesStopSteers"))
-                              \/ (exits /\ Mutant("ExitHidesSteers"))
-       IN /\ shown' = [s \in Steers |-> shown[s] \/ (s \in InState /\ ~returned[s] /\ ~hidesStopSteers)]
-          /\ requeued' = [s \in Steers |-> requeued[s] \/ s \in carried]
+    /\ HoldsTurn
+    /\ LoopFree
+    /\ LET hides == (loop = "stopping" /\ Mutant("EndHidesStopSteers"))
+                    \/ (exits /\ Mutant("ExitHidesSteers"))
+       IN shown' = [s \in Steers |-> shown[s] \/ (s \in Held /\ ~hides)]
+    /\ loop' = IF exits THEN "exited" ELSE "idle"
+    /\ endPending' = TRUE
+    /\ UNCHANGED <<stopBy, turn, inTurn, consumed, requeued, steerFailed, queuedAfterSteer,
+                   handedBy, over, cancelVars, callVars, budgetVars, carriedInEnd, endInFlight,
+                   glassEnded>>
+
+\* settle reporting TurnEnded: after an over-budget stop it awaits handedBack and carries it as
+\* steersNotTakenIn.
+EndReported ==
+    /\ endPending
+    /\ (stopBy = "overBudget" /\ ~Mutant("EndSkipsHandBackWait")) => obDone
+    /\ endPending' = FALSE
+    /\ carriedInEnd' = [s \in Steers |->
+                           carriedInEnd[s]
+                           \/ (stopBy = "overBudget" /\ obDone /\ s \in obHanded
+                               /\ ~Mutant("EndDropsStopSteers"))]
+    /\ endInFlight' = TRUE
     /\ over' = [s \in Steers |-> over[s] \/ (inTurn[s] = turn /\ turn > 0)]
-    /\ gate' = 0
-    /\ gateSteers' = {}
-    /\ UNCHANGED <<turn, inTurn, consumed, returned, overBudgetStops, journalFull, cancelling>>
+    /\ UNCHANGED <<loop, stopBy, turn, inTurn, consumed, shown, requeued, steerFailed,
+                   queuedAfterSteer, handedBy, cancelVars, callVars, budgetVars, glassEnded>>
+
+\* Glass saves the TurnEnded (writeApplied in Transcripts, hostEnded in stepTurn) and queues its
+\* steersNotTakenIn again, unless the Turn already ended in Glass: stepEnded keeps a Stopped
+\* ending, so the event writes nothing.
+GlassAppliesEnd ==
+    /\ endInFlight
+    /\ endInFlight' = FALSE
+    /\ IF ~glassEnded
+       THEN /\ requeued' = [s \in Steers |->
+                                requeued[s] \/ (carriedInEnd[s] /\ inTurn[s] = turn)]
+            /\ glassEnded' = TRUE
+       ELSE UNCHANGED <<requeued, glassEnded>>
+    /\ UNCHANGED <<loop, stopBy, turn, inTurn, consumed, shown, steerFailed, queuedAfterSteer,
+                   handedBy, over, cancelVars, callVars, budgetVars, endPending, carriedInEnd>>
 
 Next ==
     \/ AgentStartsTurn
-    \/ \E s \in Steers : YouSteer(s) \/ AgentReadsSteer(s) \/ AgentAnswersSteer(s)
-    \/ YouStop
+    \/ \E s \in Steers, lost \in BOOLEAN : YouSteer(s, lost)
+    \/ \E s \in Steers : AgentReadsSteer(s) \/ AgentAnswersSteer(s) \/ SteerFallsBack(s)
+    \/ AgentWrites
+    \/ \E forks \in BOOLEAN : YouStop(forks)
+    \/ YouStopEndedTurn
+    \/ GlassGivesUp
+    \/ HandlerInterrupted
+    \/ ClaudeCancels
     \/ StopReceipt
+    \/ HandedBackCompletes
+    \/ GlassGetsReply
     \/ JournalFills
     \/ JournalDrains
     \/ OverBudgetStop
     \/ \E exits \in BOOLEAN : AgentEndsTurn(exits)
+    \/ EndReported
+    \/ GlassAppliesEnd
 
 Spec == Init /\ [][Next]_vars
 
-OneOverBudgetStopPerTurn == overBudgetStops <= 1
+StoppingTurnIsInterrupted == loop = "stopping" => interruptedTurn = turn
 
-NoSteerTwice == \A s \in Steers : ~(shown[s] /\ requeued[s])
+NoSteerTwice == \A s \in Steers : requeued[s] => ~shown[s] /\ ~consumed[s]
 
+ReturnedSteersComeBack ==
+    \A s \in Steers : over[s] /\ handedBy[s] = "overBudget" => carriedInEnd[s]
 
-ReturnedSteersComeBack == \A s \in Steers : over[s] /\ returned[s] => requeued[s]
+NoSteerLost ==
+    \A s \in Steers : over[s] /\ handedBy[s] \in {"none", "nobody"} => shown[s]
 
-NoSteerLost == \A s \in Steers : over[s] => shown[s] \/ requeued[s]
+StopReplyReachesGlass ==
+    \A s \in Steers : handedBy[s] = "you" /\ ~replyInFlight => requeued[s]
+
+EndedSteersReachQueue ==
+    \A s \in Steers : carriedInEnd[s] /\ ~endInFlight => requeued[s]
+
+SteerQueuedOnlyIfNotTaken ==
+    \A s \in Steers : queuedAfterSteer[s] => ~consumed[s] /\ ~shown[s]
 ==============================================================================

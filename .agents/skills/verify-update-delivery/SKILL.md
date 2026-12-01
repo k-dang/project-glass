@@ -37,7 +37,7 @@ Expect `Result: ok` from each: every rule holds and every mutant is caught. The 
 
 ## Coverage
 
-Synced with the code at commit `7adf7118`. Before you trust a result, run `git diff 7adf7118 -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `4f42048d`. Before you trust a result, run `git diff 4f42048d -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
@@ -53,7 +53,7 @@ Synced with the code at commit `7adf7118`. Before you trust a result, run `git d
 | `HarnessStartsTurn` | `TurnStarted` from the Agent harness in `writeApplied` in `Transcripts.ts`, saved with `unprompted = 1` |
 | `GlassRestarts` in `Updates.tla` | Nothing but the wait order lives in memory (`waiting` in `Updates.ts`). A Turn whose agent host Glass didn't keep ends in `serve` in `ThreadTurns.ts`; a Turn on a kept host keeps running; an Update with `redelivers`, which `sendUpdate` sets for the Global chat, is sent again by `advance` in `Transcripts.ts` when Glass restarts or its agent host goes away and recovered in `apps/server/src/agentHost/piRedelivery.ts` |
 | `EndTurn` in `SeenMarks.tla` | How a Turn ends: see the `verify-turn-lifecycle` skill. `settleUndelivered` in `ThreadTurns.ts` fails an Update the agent host refused, and a restart interrupts one Glass never handed over (`stepTurn` in `apps/server/src/turnState.ts`) |
-| `MarkTold` | `markToldBy` and `toldIn` in `GlassSource.ts`, reading `lastEndedUpdate` in `Transcripts.ts` after each `subscribeEnded`; `markSeen` in `Transcripts.ts` and `markIncludedInStartedWorkUpdate` in `apps/server/src/AgentReviews.ts` |
+| `MarkTold` | `markToldBy` and `toldIn` in `GlassSource.ts`, reading `lastEndedUpdate` in `Transcripts.ts` after each `subscribeEnded`; `markSeen` in `Transcripts.ts` and `markDone` in `apps/server/src/AgentReviews.ts` |
 
 Each mutant in `model/mutants.json` and `seen-marks/mutants.json` is one way to break this code: skipping the idle check, moving the cursor after the Turn starts, moving it past waking Events while the subscriber waits its turn or has given up, ignoring the limit or counting running Updates in memory, never counting, counting a Turn the Agent harness started as a message, keeping the count in memory, ignoring messages, not retrying the Global chat's Update, marking a waiting Thread seen, marking after an Update that failed or was interrupted, and marking from the Update still running.
 
