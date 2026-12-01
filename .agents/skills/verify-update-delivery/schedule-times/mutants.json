@@ -1,6 +1,0 @@
-{
-  "CountFromStart": "NextDueSurvivesRestart",
-  "LookBackToLastDue": "NextDueSurvivesRestart",
-  "CheckWhileWaiting": "OneDueWaits",
-  "CountOnFromDueAt": "NoBacklog"
-}
