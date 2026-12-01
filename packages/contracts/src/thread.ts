@@ -136,6 +136,25 @@ export class SandboxStatus extends Schema.Class<SandboxStatus>("SandboxStatus")(
 
 export const ThreadSkillPack = Schema.Struct({ name: Schema.String, commit: Schema.String })
 
+export const LeadMark = Schema.Literals([
+  "compass",
+  "anchor",
+  "flame",
+  "leaf",
+  "mountain",
+  "rocket",
+  "gem",
+  "bird",
+])
+
+export type LeadMark = typeof LeadMark.Type
+
+const Mandate = Schema.Trimmed.check(Schema.isNonEmpty())
+
+export const Lead = Schema.Struct({ mark: LeadMark, mandate: Mandate })
+
+export type Lead = typeof Lead.Type
+
 export type ThreadSkillPack = typeof ThreadSkillPack.Type
 
 export class Thread extends Schema.Class<Thread>("Thread")({
@@ -153,6 +172,8 @@ export class Thread extends Schema.Class<Thread>("Thread")({
   createdAt: Schema.DateTimeUtcFromString,
   sandbox: Schema.NullOr(SandboxStatus),
   forReview: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
+  lead: Schema.NullOr(Lead).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
+  startedBy: Schema.NullOr(Schema.String).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
 }) {}
 
 export const ImageMediaType = Schema.Literals([
@@ -666,7 +687,7 @@ export const ChosenSkills = Schema.Struct({
 
 export type ChosenSkills = typeof ChosenSkills.Type
 
-export const NewThread = Schema.Struct({
+const threadSetupFields = {
   repository: FollowedRepository,
   baseBranch: Schema.String,
   harness: AgentHarness,
@@ -674,8 +695,17 @@ export const NewThread = Schema.Struct({
   permissionMode: Schema.NullOr(PermissionMode),
   place: ThreadPlace,
   ...ChosenSkills.fields,
-  ...MessageInput.fields,
+}
+
+export const NewThread = Schema.Struct({ ...threadSetupFields, ...MessageInput.fields })
+
+export const NewLead = Schema.Struct({
+  ...threadSetupFields,
+  name: MessageText,
+  ...Lead.fields,
 })
+
+export type NewLead = typeof NewLead.Type
 
 export type NewThread = typeof NewThread.Type
 

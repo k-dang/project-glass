@@ -11,8 +11,9 @@ const isSettled = (
   running: ReadonlySet<string>,
   waiting: WaitingByThread,
   keptGoing: ReadonlyMap<string, DateTime.Utc>,
+  leads: ReadonlySet<string>,
 ) => {
-  if (!Predicate.isTagged(state, "Merged")) return false
+  if (leads.has(threadId) || !Predicate.isTagged(state, "Merged")) return false
 
   if (running.has(threadId) || waiting.has(threadId)) return false
 
@@ -41,10 +42,16 @@ export class SettledThreads extends Context.Service<
             transcripts.running,
             transcripts.waiting,
             threads.keptGoing,
+            threads.watch().pipe(
+              Stream.map(
+                (listed) => new Set(listed.flatMap(({ id, lead }) => (lead === null ? [] : [id]))),
+              ),
+              Stream.orDie,
+            ),
           ).pipe(
-            Stream.map(([listed, running, waiting, keptGoing]) =>
+            Stream.map(([listed, running, waiting, keptGoing, leads]) =>
               listed
-                .filter((pullRequest) => isSettled(pullRequest, running, waiting, keptGoing))
+                .filter((pullRequest) => isSettled(pullRequest, running, waiting, keptGoing, leads))
                 .map(({ threadId }) => threadId),
             ),
             Stream.changesWith(sameIds),

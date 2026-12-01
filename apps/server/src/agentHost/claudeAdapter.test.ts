@@ -43,6 +43,7 @@ const startThread = (
     folder: "checkout",
     thread: "new",
     tools,
+    instructions: threadInstructions,
     skills: [],
     report,
     turnChanged: () => Effect.void,
@@ -216,6 +217,7 @@ const stoppableTurn = Effect.fnUntraced(function* () {
     folder: "checkout",
     thread: "new",
     tools,
+    instructions: threadInstructions,
     skills: [],
     turnChanged: () => Effect.void,
     report: (event) =>
