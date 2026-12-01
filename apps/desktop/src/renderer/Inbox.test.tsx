@@ -19,8 +19,8 @@ import {
   InboxIssue,
   type InboxItems,
   Issue,
+  type IssueLead,
   IssueNeedsYou,
-  type Lead,
   OutsideAgentRequest,
   type OutsideAgentDecision,
   OutsideChoice,
@@ -865,12 +865,19 @@ it("keeps e from jumping to a title starting with E when the selected item has n
   expect(waiting.getAttribute("aria-selected")).toBe("true")
 })
 
-const leadThread = (id: string, name: string, lead: Lead) =>
-  Object.assign(new Thread({ ...threadFields, id, name, lead }), { lead })
+const desktopLead = new Thread({
+  ...threadFields,
+  id: "lead-1",
+  name: "Desktop",
+  lead: { mark: "compass" },
+})
 
-const desktopLead = leadThread("lead-1", "Desktop", { mark: "compass" })
-
-const serverLead = leadThread("lead-2", "Server", { mark: "anchor" })
+const serverLead = new Thread({
+  ...threadFields,
+  id: "lead-2",
+  name: "Server",
+  lead: { mark: "anchor" },
+})
 
 const editingThread = new Thread({
   ...threadFields,
@@ -881,14 +888,14 @@ const editingThread = new Thread({
 })
 
 const issueItem = (
-  lead: typeof desktopLead,
+  lead: IssueLead,
   number: number,
   title: string,
   needs: string,
   since: DateTime.Utc,
 ) =>
   InboxIssue.make({
-    lead: { id: lead.id, name: lead.name, mark: lead.lead.mark },
+    lead,
     number,
     title,
     description: `${title}, as the user asked.`,
@@ -897,7 +904,7 @@ const issueItem = (
   })
 
 const editingIssue = issueItem(
-  desktopLead,
+  { id: desktopLead.id, name: desktopLead.name, mark: "compass" },
   2,
   "Edit a Schedule's note",
   "Ready for review",
@@ -905,7 +912,7 @@ const editingIssue = issueItem(
 )
 
 const restartIssue = issueItem(
-  serverLead,
+  { id: serverLead.id, name: serverLead.name, mark: "anchor" },
   1,
   "Keep Schedules across a restart",
   "merge #8357",
@@ -945,9 +952,11 @@ it("lists the Issues your Leads need you for between what stopped on you and you
   )
 
   const leads = await screen.findByRole("region", { name: "Your Leads need you" })
-  expect(
-    screen.getAllByRole("listbox").map((group) => group.getAttribute("aria-label")),
-  ).toEqual(["Stopped on you", "Your Leads need you", "Your pull requests"])
+  expect(screen.getAllByRole("listbox").map((group) => group.getAttribute("aria-label"))).toEqual([
+    "Stopped on you",
+    "Your Leads need you",
+    "Your pull requests",
+  ])
 
   const editing = within(leads).getByRole("option", { name: /Edit a Schedule's note/ })
   expect(within(editing).getByText("Ready for review")).toBeTruthy()
@@ -968,11 +977,9 @@ it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", a
 
   const detail = articleOf("Edit a Schedule's note")
   expect(within(detail).getByText(editingIssue.description)).toBeTruthy()
-  expect(
-    within(detail).getByRole("link", { name: `${editingThread.name}, Finished` }),
-  ).toBeTruthy()
+  expect(within(detail).getByRole("link", { name: `${editingThread.name}, Finished` })).toBeTruthy()
 
-  await user.click(within(detail).getByRole("link", { name: "Open Desktop at this Issue" }))
+  await user.click(within(detail).getByRole("button", { name: "Open Desktop at this Issue" }))
 
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${desktopLead.id}`))
   const pane = await screen.findByRole("complementary", { name: "Lead pane" })

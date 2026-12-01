@@ -9,7 +9,6 @@ import {
   IssueInProgress,
   IssueNeedsYou,
   type IssueStanding,
-  localPlace,
   PullRequestRef,
   Revision,
 } from "@glass/contracts"
@@ -20,12 +19,14 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { vi } from "vite-plus/test"
 import {
+  callsFrom,
   callsIn,
-  callsSettled,
+  createdBy,
   createdIn,
+  filing,
+  forIssue,
   glassCall,
   holding,
-  repository,
   settled,
   threadsFixture,
 } from "../test/threadsFixture"
@@ -640,34 +641,10 @@ it.live(
 
 type Fixture = Effect.Success<typeof threadsFixture>
 
-const callsFrom = (f: Fixture, threadId: string) => {
-  let made = 0
-
-  return Effect.fnUntraced(function* (call: string) {
-    made += 1
-    yield* f.send(threadId, call)
-
-    return callsIn(yield* f.transcript(threadId, callsSettled(made))).at(-1)
-  })
-}
-
-const filing = (title: string) =>
-  glassCall("file_issue", { title, description: `${title}, as the user asked.` })
-
 const sayStands = (number: number, standing: IssueStanding) =>
   glassCall("say_where_issue_stands", { number, standing })
 
-const forIssue = (message: string) =>
-  glassCall("create_thread", {
-    repository: { owner: repository.owner, repo: repository.repo },
-    baseBranch: "main",
-    place: localPlace,
-    harness: "pi",
-    model: null,
-    effort: null,
-    message,
-    issue: 1,
-  })
+const creating = (message: string) => glassCall("create_thread", forIssue(message, 1))
 
 const issuesListed = (items: InboxItems) =>
   items
@@ -729,11 +706,11 @@ describe("Leads in the Inbox", () => {
       const lead = yield* f.startLead("The greeting.")
       const fromLead = callsFrom(f, lead.id)
       yield* fromLead(filing("Greet in French"))
-      const asking = createdIn(yield* fromLead(forIssue("Say hi")))
+      const asking = createdBy((yield* fromLead(creating("Say hi"))).text)
       yield* f.transcript(asking.id, settled(1))
       yield* f.send(
         lead.id,
-        `${forIssue("fail:No such folder")}
+        `${creating("fail:No such folder")}
 hold:lead`,
       )
       const failing = createdIn(callsIn(yield* f.transcript(lead.id, holding)).at(-1))

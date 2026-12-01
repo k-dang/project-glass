@@ -15,11 +15,11 @@ import {
   referenceKey,
   referenceText,
 } from "@glass/contracts"
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { DateTime, Match, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { type ReactNode, useId, useMemo, useState } from "react"
+import { type ReactNode, useCallback, useId, useMemo, useState } from "react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
@@ -32,8 +32,8 @@ import { Backend, backendRuntime } from "./backend"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { ThreadChat, TranscriptProblem } from "./ThreadView"
 import { globalChat, globalChatOpenAtom } from "./globalChat"
-import { IssueThreads } from "./Leads"
-import { leadPaneAtom, threadsAtom } from "./threadsArea"
+import { IssueThreads, startedByLead, threadsOf, useOpenIssue } from "./Leads"
+import { threadsAtom } from "./threadsArea"
 import {
   contextOf,
   failingChecksOf,
@@ -334,29 +334,25 @@ function ThreadDetail(props: DetailProps<InboxThread>) {
 
 function IssueDetail(props: DetailProps<InboxIssue>) {
   const { lead, number, description } = props.item
-  const showIssue = useAtomSet(leadPaneAtom(lead.id))
+  const navigate = useNavigate()
   const listed = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
+
+  const openIssue = useOpenIssue(
+    lead.id,
+    useCallback(
+      () => void navigate({ to: "/threads/$threadId", params: { threadId: lead.id } }),
+      [navigate, lead.id],
+    ),
+  )
 
   return (
     <DetailShell
       actions={props.actions}
-      buttons={
-        <Link
-          to="/threads/$threadId"
-          params={{ threadId: lead.id }}
-          className={buttonVariants()}
-          onClick={() => showIssue({ tab: "issues", shownIssue: number })}
-        >
-          Open {lead.name} at this Issue
-        </Link>
-      }
+      buttons={<Button onClick={() => openIssue(number)}>Open {lead.name} at this Issue</Button>}
     >
       <DetailHeader item={props.item} now={props.now} />
       <p className="text-sm whitespace-pre-wrap text-pretty break-words">{description}</p>
-      <IssueThreads
-        number={number}
-        threads={listed.filter(({ startedBy, issue }) => startedBy === lead.id && issue === number)}
-      />
+      <IssueThreads number={number} threads={threadsOf(startedByLead(listed, lead.id))(number)} />
     </DetailShell>
   )
 }

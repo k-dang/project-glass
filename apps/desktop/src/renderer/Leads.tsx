@@ -409,10 +409,13 @@ interface LeadWork {
 
 const noThreads: ReadonlyArray<Thread> = []
 
-const threadsOf = (started: ReadonlyArray<Thread>) => {
+export const startedByLead = (listed: ReadonlyArray<Thread>, leadId: string) =>
+  listed.filter(({ startedBy }) => startedBy === leadId)
+
+export const threadsOf = (started: ReadonlyArray<Thread>) => {
   const byIssue = Map.groupBy(started, ({ issue }) => issue)
 
-  return (issue: Issue) => byIssue.get(issue.number) ?? noThreads
+  return (number: number) => byIssue.get(number) ?? noThreads
 }
 
 function Overview(props: LeadWork) {
@@ -454,13 +457,13 @@ function Overview(props: LeadWork) {
   return (
     <>
       <Group label="Needs you" count={asked.length + asking.length}>
-        {asked.map((issue) => row(issue, working(issue)))}
+        {asked.map((issue) => row(issue, working(issue.number)))}
         {asking.map(({ thread, requests }) => (
           <Asking key={thread.id} thread={thread} requests={requests} />
         ))}
       </Group>
       <Group label="In progress" count={going.length}>
-        {going.map((issue) => row(issue, working(issue)))}
+        {going.map((issue) => row(issue, working(issue.number)))}
       </Group>
       <Group label="Pull requests" count={open.length}>
         <ul className="flex flex-col">
@@ -472,7 +475,7 @@ function Overview(props: LeadWork) {
         </ul>
       </Group>
       <Group label="Done" count={done.length}>
-        {done.map((issue) => row(issue, working(issue)))}
+        {done.map((issue) => row(issue, working(issue.number)))}
       </Group>
       {issues.length === 0 && started.length === 0 && (
         <p className="px-2 text-sm text-muted-foreground">
@@ -500,7 +503,7 @@ function IssuesTab(props: LeadWork) {
         <li key={issue.number} className="py-1">
           <IssueRow
             issue={issue}
-            threads={working(issue)}
+            threads={working(issue.number)}
             now={now}
             described
             shown={issue.number === shownIssue}
@@ -544,7 +547,7 @@ export function LeadPane(props: { lead: LeadThread; onClose: () => void }) {
   const work: LeadWork = {
     lead,
     issues,
-    started: listed.filter(({ startedBy }) => startedBy === lead.id),
+    started: startedByLead(listed, lead.id),
     notes,
     shownIssue: pane.shownIssue,
     now,

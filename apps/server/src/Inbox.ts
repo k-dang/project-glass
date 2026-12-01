@@ -3,7 +3,7 @@ import {
   InboxThread,
   InboxIssue,
   type Issue,
-  type IssueLead,
+  IssueLead,
   AgentReviewFinished,
   AwaitingReply,
   ChangesRequested,
@@ -136,8 +136,11 @@ const leftOut =
     (thread.startedBy !== null && leads.has(thread.startedBy)) ||
     ((update || thread.lead !== null) && Predicate.isTagged(ended.ending, "Done"))
 
+const leadsOf = (listed: ReadonlyArray<Thread>): ReadonlyArray<IssueLead> =>
+  listed.flatMap(({ id, name, lead }) => (lead === null ? [] : [{ id, name, mark: lead.mark }]))
+
 interface Waiting {
-  readonly listed: ReadonlyArray<Thread>
+  readonly leads: ReadonlyArray<IssueLead>
   readonly issues: ReadonlyArray<Issue>
   readonly threads: ReadonlyArray<WaitingThread>
   readonly finished: ReadonlyArray<FinishedThread>
@@ -149,11 +152,7 @@ interface Waiting {
 }
 
 const inboxOf = (waiting: Waiting): InboxItems => {
-  const leads = new Map(
-    waiting.listed.flatMap(({ id, name, lead }) =>
-      lead === null ? [] : [[id, { id, name, mark: lead.mark }] as const],
-    ),
-  )
+  const leads = new Map(waiting.leads.map((lead) => [lead.id, lead]))
 
   return Arr.sort(
     [
@@ -354,7 +353,13 @@ export class Inbox extends Context.Service<
       return Inbox.of({
         watch: () =>
           Stream.zipLatestAll(
-            threads.watch().pipe(Stream.orDie),
+            threads
+              .watch()
+              .pipe(
+                Stream.orDie,
+                Stream.map(leadsOf),
+                Stream.changesWith(Schema.toEquivalence(Schema.Array(IssueLead))),
+              ),
             issues.watch(),
             threads.watchWaiting(),
             threads.watchFinished(),
@@ -366,25 +371,25 @@ export class Inbox extends Context.Service<
           ).pipe(
             Stream.map(
               ([
-                listed,
+                leads,
                 filed,
                 waiting,
                 finished,
                 pullRequests,
                 asked,
                 checkingIn,
-                connecting,
+                outsideAgentRequests,
                 global,
               ]) =>
                 inboxOf({
-                  listed,
+                  leads,
                   issues: filed,
                   threads: waiting,
                   finished,
                   pullRequests,
                   questions: asked,
                   checkIns: checkingIn,
-                  outsideAgentRequests: connecting,
+                  outsideAgentRequests,
                   global,
                 }),
             ),

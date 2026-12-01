@@ -4,52 +4,28 @@ import {
   IssueDone,
   IssueInProgress,
   IssueNeedsYou,
-  localPlace,
   type ThreadPullRequest,
 } from "@glass/contracts"
 import { Effect, Option, Predicate, Schema, Stream } from "effect"
 import { gitIn } from "../../test/gitRepositories"
 import {
   calledBy,
+  callsFrom,
   callsIn,
   callsSettled,
   createdBy,
+  filing,
+  forIssue,
   glassCall,
   holding,
-  repository,
   settled,
+  thisDevice,
   threadsFixture,
 } from "../../test/threadsFixture"
 
 type Fixture = Effect.Success<typeof threadsFixture>
 
-const thisDevice = (message: string) => ({
-  repository: { owner: repository.owner, repo: repository.repo },
-  baseBranch: "main",
-  place: localPlace,
-  harness: "pi",
-  model: null,
-  effort: null,
-  message,
-})
-
-const forIssue = (message: string, issue: number) => ({ ...thisDevice(message), issue })
-
 const decodeIssue = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ issue: Issue })))
-
-const callsFrom = (f: Fixture, threadId: string) => {
-  let made = 0
-
-  return Effect.fnUntraced(function* (call: string) {
-    made += 1
-    yield* f.send(threadId, call)
-
-    return calledBy(callsIn(yield* f.transcript(threadId, callsSettled(made))).at(-1))
-  })
-}
-
-const filing = (title: string) =>
-  glassCall("file_issue", { title, description: `${title}, as the user asked.` })
 
 const issuesWhere = (f: Fixture, until: (issues: ReadonlyArray<Issue>) => boolean) =>
   f.client.WatchIssues().pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
