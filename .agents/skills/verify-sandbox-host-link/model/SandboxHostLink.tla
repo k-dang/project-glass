@@ -240,7 +240,7 @@ GlassCutsOffLostHost ==
     /\ EndRunning("CutOff")
     /\ UNCHANGED <<hostVars, replacing, position, following, callVars, started, ranOn>>
 
-\* The links built from stored; resume; serve with restarted and advanceThreads with
+\* The links built from stored; resume; serve with restarted and advance with
 \* glassRestarted, a resumed Sandbox Thread's host kept: a Turn never handed over is interrupted.
 GlassRestarts(newBuild) ==
     /\ following' = None

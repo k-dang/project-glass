@@ -26,10 +26,12 @@ import {
   Scope,
   Stream,
 } from "effect"
+import { RpcClientError } from "effect/rpc"
+import { Socket } from "effect/socket"
 import { TestClock } from "effect/testing"
 import { eventually } from "../test/eventually"
 import { withWatchedClock } from "../test/deadlines"
-import { type ClaimedThread, type ThreadHost, ThreadTurns } from "./ThreadTurns"
+import { type ClaimedThread, type Served, type ThreadHost, ThreadTurns } from "./ThreadTurns"
 import { HOST_CONTROL_DEADLINE, HOST_DIDNT_ANSWER } from "./hostControl"
 import { migrationLoader } from "./Migrations"
 import { ToDos } from "./ToDos"
@@ -54,14 +56,14 @@ class OpenTurn {
 const unused = (method: string) => () => Effect.die(`This test does not call ${method}`)
 
 const hostThatStarts = (
-  record: (turnId: string) => Effect.Effect<void, HostThreadError>,
+  record: (turnId: string) => Effect.Effect<void, HostThreadError | RpcClientError.RpcClientError>,
 ): ThreadHost => ({
   StartThread: unused("StartThread"),
   StartGlobalChat: unused("StartGlobalChat"),
   StartTurn: ({ turnId }) => record(turnId),
   AnswerRequest: unused("AnswerRequest"),
   Steer: unused("Steer"),
-  StopTurn: unused("StopTurn"),
+  StopTurn: () => Effect.succeed(null),
   StopBackgroundTask: unused("StopBackgroundTask"),
 })
 
@@ -144,7 +146,10 @@ const redeliveredOnRestart = Effect.gen(function* () {
 
 const harness = (
   ensureStarted: ClaimedThread["ensureStarted"],
-  startTurn: (turnId: string) => Effect.Effect<void, HostThreadError> = () => Effect.void,
+  startTurn: (
+    turnId: string,
+  ) => Effect.Effect<void, HostThreadError | RpcClientError.RpcClientError> = () => Effect.void,
+  restarted: Served["restarted"] = Effect.succeed({ kept: [], gone: ["agent-1"] }),
 ) =>
   Effect.gen(function* () {
     const turns = yield* ThreadTurns
@@ -169,7 +174,7 @@ const harness = (
       .serve({
         claim: () => Effect.succeed(Option.some(thread)),
         lost: Stream.empty,
-        restarted: Effect.succeed({ kept: [], gone: ["agent-1"] }),
+        restarted,
       })
       .pipe(
         Effect.provide(
@@ -278,6 +283,23 @@ it.live("ends a Turn stopped before its harness starts without ever dispatching 
   }).pipe(Effect.provide(layer)),
 )
 
+it.live("delivers a Turn that starts while Glass resumes its agent hosts", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+
+    const h = yield* harness(
+      () => Effect.void,
+      undefined,
+      transcripts
+        .startOrQueue("agent-1", sent("Build it"))
+        .pipe(Effect.orDie, Effect.as({ kept: ["agent-1"], gone: [] })),
+    )
+
+    assert.deepStrictEqual(yield* h.delivered(1), ["dispatched"])
+    assert.isNull((yield* h.transcript).turns[0]?.ended)
+  }).pipe(Effect.provide(layer)),
+)
+
 it.live("fails a Turn whose harness won't start, then starts the next queued message", () =>
   Effect.gen(function* () {
     let starts = 0
@@ -371,6 +393,95 @@ it.live(
       assert.lengthOf(recovered.turns, 1)
       assert.equal(recovered.turns[0]?.id, savedId)
     }).pipe(Effect.provide(layer)),
+)
+
+it.live("ignores a hand-over's late refusal once its Turn was delivered again", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+    const entered = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    let calls = 0
+
+    const h = yield* harness(
+      () => Effect.void,
+      () =>
+        ++calls === 1
+          ? Deferred.succeed(entered, undefined).pipe(
+              Effect.andThen(Deferred.await(release)),
+              Effect.andThen(Effect.fail(new HostThreadError({ message: "pi refused the Turn" }))),
+            )
+          : Effect.void,
+    )
+
+    yield* transcripts.startIfIdle("agent-1", retriedTurn, () => Effect.void)
+    yield* Deferred.await(entered)
+    yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
+    assert.deepStrictEqual(yield* h.delivered(1), ["dispatched"])
+
+    yield* Deferred.succeed(release, undefined)
+
+    assert.deepStrictEqual(yield* h.delivered(2), ["dispatched", "superseded"])
+    assert.isNull((yield* h.transcript).status)
+  }).pipe(Effect.provide(layer)),
+)
+
+it.live("shows no failure from a hand-over its Turn's lost host undid", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+    const entered = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    const retry = yield* Deferred.make<void>()
+    let calls = 0
+    let starts = 0
+
+    const h = yield* harness(
+      () => (++starts === 1 ? Effect.void : Deferred.await(retry)),
+      () =>
+        ++calls === 1
+          ? Deferred.succeed(entered, undefined).pipe(
+              Effect.andThen(Deferred.await(release)),
+              Effect.andThen(Effect.fail(new HostThreadError({ message: "pi refused the Turn" }))),
+            )
+          : Effect.void,
+    )
+
+    yield* transcripts.startIfIdle("agent-1", retriedTurn, () => Effect.void)
+    yield* Deferred.await(entered)
+    yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
+    yield* Deferred.succeed(release, undefined)
+    assert.deepStrictEqual(yield* h.delivered(1), ["superseded"])
+    assert.isNull((yield* h.transcript).status)
+
+    yield* Deferred.succeed(retry, undefined)
+
+    assert.deepStrictEqual(yield* h.delivered(2), ["superseded", "dispatched"])
+    assert.isNull((yield* h.transcript).status)
+  }).pipe(Effect.provide(layer)),
+)
+
+it.live("clears a lost hand-over's failure when its Turn is delivered again", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+    let calls = 0
+
+    const lost = new RpcClientError.RpcClientError({
+      reason: new Socket.SocketCloseError({ code: 1001, closeReason: "The host went away" }),
+    })
+
+    const h = yield* harness(
+      () => Effect.void,
+      () => (++calls === 1 ? Effect.fail(lost) : Effect.void),
+    )
+
+    yield* transcripts.startIfIdle("agent-1", retriedTurn, () => Effect.void)
+    assert.deepStrictEqual(yield* h.delivered(1), ["pending"])
+    assert.isNotNull((yield* h.transcript).status)
+
+    yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
+
+    assert.deepStrictEqual(yield* h.delivered(2), ["pending", "dispatched"])
+    assert.isNull((yield* h.transcript).status)
+  }).pipe(Effect.provide(layer)),
 )
 
 it.live("fails a Turn started when idle that doesn't retry delivery once the host refuses it", () =>

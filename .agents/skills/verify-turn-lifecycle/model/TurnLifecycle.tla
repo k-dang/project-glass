@@ -311,8 +311,8 @@ AgentHostReplaced ==
 \* carriedOn in apps/server/src/LocalAgentHost.ts: the host has a Turn, and it is Glass's one.
 HostKept == \E u \in Turns : Carried(u) /\ \A t \in Unfinished : t = u
 
-\* serve in ThreadTurns.ts: advanceThreads with glassRestarted for every Thread, then notOnHost for
-\* the Threads whose host is gone.
+\* serve in ThreadTurns.ts: advance with glassRestarted for every Turn unfinished before restarted,
+\* then notOnHost for those whose host is gone.
 GlassRestarts ==
     LET kept == HostKept \/ Mutant("RestartKeepsLostTurns")
         restarted == [t \in Turns |-> IF phase[t] \in Running

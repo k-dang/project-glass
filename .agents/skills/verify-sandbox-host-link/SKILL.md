@@ -43,7 +43,7 @@ Synced with the code at commit `f1c6fcabf94c669389daa40a91b23075fdee0deb`. Befor
 | `GlassFindsOtherProtocol`, `GlassStopsOldHost`, `GlassStartsNewHost` | `replacingIfIncompatible`, `afterReplacing`, `updateReady` with `replacingHost`; `replaceHost` in `apps/server/src/sandboxCalls.ts` |
 | `GlassFollowsHost`, `Asked`, `Carried` | `connection` in `follow` (`greet`, clearing `replacingHost`, `placeLostTurn` with `UnacknowledgedTurns` and `notOnHost`, which leaves a `sent` Turn alone, `followFrom`) |
 | `GlassCutsOffLostHost` | `change` publishing to `lost`; `serve` (the `lost` stream) in `ThreadTurns.ts`; `advanceThreads` with `notOnHost` in `Transcripts.ts` |
-| `GlassRestarts` | The `links` built from `stored` (`journal_host`); `resume`; `restarted` in `apps/server/src/Threads.ts`; `advanceThreads` with `glassRestarted` |
+| `GlassRestarts` | The `links` built from `stored` (`journal_host`); `resume`; `restarted` in `apps/server/src/Threads.ts`; `serve` in `apps/server/src/ThreadTurns.ts` calling `advance` with `glassRestarted` on the Turns unfinished before `restarted` |
 
 ## When a change touches this code
 

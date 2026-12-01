@@ -162,6 +162,10 @@ const decodeEndedTurn = Schema.decodeUnknownEffect(
   ),
 )
 
+const decodeUnfinished = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ threadId: Schema.String, turnId: Schema.String })),
+)
+
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })))
 
 const decodeTurnIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.String })))
@@ -322,6 +326,10 @@ export class Transcripts extends Context.Service<
       turnId: string | null,
     ) => Effect.Effect<boolean, ThreadError>
     readonly lastMessageTurn: (threadId: string) => Effect.Effect<string | null, ThreadError>
+    readonly unfinishedTurns: Effect.Effect<
+      ReadonlyArray<{ readonly threadId: string; readonly turnId: string }>,
+      ThreadError
+    >
     readonly runningUpdates: Effect.Effect<ReadonlyArray<RunningUpdate>, ThreadError>
     readonly lastEndedUpdate: (threadId: string) => Effect.Effect<EndedUpdate | null, ThreadError>
     readonly startOrQueue: (
@@ -1002,7 +1010,11 @@ export class Transcripts extends Context.Service<
               : Effect.void,
           ),
           Effect.tap((written) =>
-            written?.deliver == null ? Effect.void : PubSub.publish(redelivered, written.deliver),
+            written?.deliver == null
+              ? Effect.void
+              : setStatus(threadId, null).pipe(
+                  Effect.andThen(PubSub.publish(redelivered, written.deliver)),
+                ),
           ),
           Effect.map((written) => written?.change ?? null),
         )
@@ -1215,6 +1227,12 @@ export class Transcripts extends Context.Service<
               Effect.map(([turn]) => turn?.id ?? null),
             ),
           ),
+        unfinishedTurns: withStorageFailure(
+          "read the unfinished Turns",
+          sql`SELECT thread_id AS threadId, id AS turnId FROM thread_turn WHERE ended IS NULL`.pipe(
+            Effect.flatMap(decodeUnfinished),
+          ),
+        ),
         runningUpdates: withStorageFailure(
           "read the running Updates",
           sql`SELECT thread_id AS threadId, context FROM thread_turn WHERE ended IS NULL`.pipe(
