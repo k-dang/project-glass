@@ -1,4 +1,11 @@
-import { MANDATE_NOTE, Note, NoteRefused, RULES_NOTE, ThreadError } from "@glass/contracts"
+import {
+  MANDATE_NOTE,
+  MAX_NOTE_CHARS,
+  Note,
+  NoteRefused,
+  RULES_NOTE,
+  ThreadError,
+} from "@glass/contracts"
 import {
   Context,
   DateTime,
@@ -11,8 +18,6 @@ import {
   SubscriptionRef,
 } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
-
-export const MAX_NOTE_CHARS = 20_000
 
 export const MAX_NOTES = 50
 

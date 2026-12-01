@@ -54,6 +54,7 @@ function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
           aria-label={`Text of ${note.name}`}
           className="min-h-40 text-sm"
           value={draft}
+          readOnly={saved.waiting}
           onChange={(event) => setDraft(event.target.value)}
         />
       )}

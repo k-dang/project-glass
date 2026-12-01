@@ -4,6 +4,8 @@ export const MANDATE_NOTE = "Mandate"
 
 export const RULES_NOTE = "Rules"
 
+export const MAX_NOTE_CHARS = 20_000
+
 export class Note extends Schema.Class<Note>("Note")({
   name: Schema.String,
   text: Schema.String,

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import {
   localPlace,
+  MAX_NOTE_CHARS,
   Note,
   SandboxPlace,
   Thread,
@@ -8,7 +9,7 @@ import {
   type Turn,
 } from "@glass/contracts"
 import { Effect, Option, Predicate, Schema, Stream } from "effect"
-import { MAX_NOTE_CHARS, MAX_NOTES } from "../LeadNotes"
+import { MAX_NOTES } from "../LeadNotes"
 import { calledBy, glassCall, repository, settled, threadsFixture } from "../../test/threadsFixture"
 
 type Fixture = Effect.Success<typeof threadsFixture>

@@ -1,7 +1,7 @@
-import { Note } from "@glass/contracts"
+import { MAX_NOTE_CHARS, Note } from "@glass/contracts"
 import { Context, Effect, Option, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
-import { LeadNotes, MAX_NOTE_CHARS, MAX_NOTES } from "../LeadNotes"
+import { LeadNotes, MAX_NOTES } from "../LeadNotes"
 import { acting, explained, GlassToolFailure, readOnly } from "./glassTools"
 import { callingThreadId } from "./McpCredentials"
 import { forThreads } from "./toolAudience"
@@ -46,7 +46,7 @@ const WriteNote = Tool.make("write_note", {
   }),
   success: Schema.Struct({ note: NoteSummary }),
   failure: GlassToolFailure,
-}).annotateMerge(acting.pipe(Context.add(Tool.Idempotent, true), Context.merge(forThreads)))
+}).annotateMerge(acting.pipe(Context.merge(forThreads)))
 
 export const NoteTools = Toolkit.make(ListNotes, ReadNote, WriteNote)
 

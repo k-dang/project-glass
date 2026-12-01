@@ -2,6 +2,7 @@ import { agentHarnesses } from "@glass/plugin"
 import { Effect, Match, Option, Predicate, Schema } from "effect"
 import { FeedbackNote } from "./feedbackNote"
 import { FollowedRepository } from "./followedRepository"
+import { MAX_NOTE_CHARS } from "./leadNote"
 import { BinaryFile, ChangedFile, PullRequestRef } from "./pullRequest"
 import { Update } from "./update"
 import { FileTooLarge, TextFile } from "./repository"
@@ -711,7 +712,7 @@ export const NewLead = Schema.Struct({
   ...threadSetupFields,
   name: MessageText,
   ...Lead.fields,
-  mandate: Schema.Trimmed.check(Schema.isNonEmpty()),
+  mandate: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_NOTE_CHARS)),
 })
 
 export type NewLead = typeof NewLead.Type
