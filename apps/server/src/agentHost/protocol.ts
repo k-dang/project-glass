@@ -252,7 +252,8 @@ export class AgentHostRpcs extends RpcGroup.make(
     error: HostThreadError,
   }),
   Rpc.make("UseBranch", {
-    payload: { folder: HostFolder, branch: Schema.String },
+    payload: { folder: HostFolder, from: Schema.String, branch: Schema.String },
+    success: Schema.NullOr(Schema.String),
     error: HostThreadError,
   }),
   Rpc.make("WatchJournal", {

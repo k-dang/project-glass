@@ -113,7 +113,11 @@ export class Changes extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<ChangedFile>, ChangesFailed>
     readonly uncommitted: (folder: string) => Effect.Effect<boolean, ChangesFailed>
     readonly branch: (folder: string) => Effect.Effect<string | null, ChangesFailed>
-    readonly useBranch: (folder: string, branch: string) => Effect.Effect<void, ChangesFailed>
+    readonly useBranch: (
+      folder: string,
+      from: string,
+      branch: string,
+    ) => Effect.Effect<string | null, ChangesFailed>
     readonly files: (folder: string) => Effect.Effect<ReadonlyArray<string>, ChangesFailed>
   }
 >()("@glass/server/Changes") {
@@ -198,10 +202,12 @@ export class Changes extends Context.Service<
             failed,
           ),
         branch: currentBranch,
-        useBranch: (folder, branch) =>
+        useBranch: (folder, from, branch) =>
           currentBranch(folder).pipe(
             Effect.flatMap((current) =>
-              current === branch ? Effect.void : renameBranch(git, folder, current, branch),
+              current === from
+                ? renameBranch(git, folder, from, branch).pipe(Effect.as(branch))
+                : Effect.succeed(current),
             ),
             failed,
           ),

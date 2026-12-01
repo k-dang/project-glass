@@ -107,11 +107,21 @@ it.effect("moves a folder's work onto a new branch once, and drops the old branc
     const folder = yield* branchWithWork
     const changes = yield* Changes
 
-    yield* changes.useBranch(folder, "fix/notes")
-    yield* changes.useBranch(folder, "fix/notes")
+    assert.equal(yield* changes.useBranch(folder, "work", "fix/notes"), "fix/notes")
+    assert.equal(yield* changes.useBranch(folder, "work", "fix/notes"), "fix/notes")
 
     assert.equal(yield* changes.branch(folder), "fix/notes")
     assert.equal(gitIn(folder, "branch", "--list", "work"), "")
     assert.equal(gitIn(folder, "status", "--porcelain"), "MM notes.md\n?? new.md")
+  }).pipe(Effect.provide(ChangesLive)),
+)
+
+it.effect("leaves a folder on a branch it switched to instead of the one Glass would rename", () =>
+  Effect.gen(function* () {
+    const folder = yield* branchWithWork
+    const changes = yield* Changes
+
+    assert.equal(yield* changes.useBranch(folder, "main", "fix/notes"), "work")
+    assert.equal(gitIn(folder, "branch", "--list", "fix/notes"), "")
   }).pipe(Effect.provide(ChangesLive)),
 )

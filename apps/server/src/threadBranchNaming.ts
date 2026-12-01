@@ -1,50 +1,159 @@
-import { Deferred, Effect, Option, Scope, Semaphore } from "effect"
+import type { Thread, ThreadError, ThreadNotFound } from "@glass/contracts"
+import { Data, Effect, Match, Option, Predicate, Schema, Scope, Semaphore } from "effect"
 import { BranchNames } from "./BranchNames"
+import { boundHostCall } from "./hostControl"
+import type { KeyedLock } from "./keyedLock"
+import { asThreadError, type HostClient } from "./Placement"
 
-export const threadBranchNaming = Effect.fnUntraced(function* <E>(
-  claim: (threadId: string, suggested: string) => Effect.Effect<void, E>,
-) {
+export const Naming = Schema.TaggedStruct("Naming", {
+  placeholder: Schema.String,
+  request: Schema.String,
+})
+
+export const Renaming = Schema.TaggedStruct("Renaming", {
+  placeholder: Schema.String,
+  branch: Schema.String,
+})
+
+export const Named = Schema.TaggedStruct("Named", {})
+
+export const BranchNaming = Schema.Union([Naming, Renaming, Named])
+
+export type BranchNaming = typeof BranchNaming.Type
+
+export const BranchNamingJson = Schema.fromJsonString(BranchNaming)
+
+export const encodeBranchNaming = Schema.encodeSync(BranchNamingJson)
+
+export type NamingEvent = Data.TaggedEnum<{
+  Suggested: { readonly branch: string }
+  NotSuggested: {}
+  CheckedOut: { readonly branch: string | null }
+}>
+
+export const NamingEvent = Data.taggedEnum<NamingEvent>()
+
+export type BranchChange = Partial<Pick<Thread, "name" | "branch">>
+
+export interface NamingStep {
+  readonly naming: BranchNaming
+  readonly change: BranchChange
+}
+
+const step = (naming: BranchNaming, change: BranchChange = {}) =>
+  Option.some<NamingStep>({ naming, change })
+
+export const nextNaming = (state: BranchNaming, event: NamingEvent): Option.Option<NamingStep> =>
+  Match.valueTags(state, {
+    Naming: ({ placeholder }) =>
+      NamingEvent.$match(event, {
+        Suggested: ({ branch }) => step(Renaming.make({ placeholder, branch }), { name: branch }),
+        NotSuggested: () => step(Named.make({})),
+        CheckedOut: () => Option.none(),
+      }),
+    Renaming: () =>
+      NamingEvent.$match(event, {
+        Suggested: () => Option.none(),
+        NotSuggested: () => Option.none(),
+        CheckedOut: ({ branch }) => step(Named.make({}), { branch }),
+      }),
+    Named: () => Option.none(),
+  })
+
+interface HostedFolder {
+  readonly client: HostClient
+  readonly folder: string
+}
+
+type NamingError = ThreadError | ThreadNotFound
+
+export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
+  readonly branchLock: KeyedLock
+  readonly current: (threadId: string) => Effect.Effect<BranchNaming, NamingError>
+  readonly choose: (threadId: string, suggested: string) => Effect.Effect<string, NamingError>
+  readonly preparedHost: (
+    threadId: string,
+  ) => Effect.Effect<Option.Option<HostedFolder>, NamingError>
+  readonly save: (threadId: string, step: NamingStep) => Effect.Effect<void, NamingError>
+}) {
+  const { branchLock, current, choose, preparedHost, save } = dependencies
   const branchNames = yield* BranchNames
   const scope = yield* Scope.Scope
-  const claiming = yield* Semaphore.make(1)
-  const gates = new Map<string, Deferred.Deferred<void>>()
+  const choosing = yield* Semaphore.make(1)
 
-  const release = (threadId: string) =>
-    Effect.suspend(() => {
-      const gate = gates.get(threadId)
-      gates.delete(threadId)
-
-      return gate === undefined ? Effect.void : Deferred.succeed(gate, undefined)
-    })
-
-  return {
-    hold: (threadId: string) =>
-      Deferred.make<void>().pipe(
-        Effect.map((gate) => {
-          gates.set(threadId, gate)
+  const advance = (threadId: string, event: NamingEvent) =>
+    current(threadId).pipe(
+      Effect.flatMap((state) =>
+        Option.match(nextNaming(state, event), {
+          onNone: () => Effect.void,
+          onSome: (next) => save(threadId, next),
         }),
       ),
-    release,
-    name: (threadId: string, request: string) =>
-      branchNames.suggest(request).pipe(
-        Effect.flatMap(
-          Option.match({
-            onNone: () => Effect.void,
-            onSome: (suggested) => claiming.withPermits(1)(claim(threadId, suggested)),
-          }),
-        ),
-        Effect.catchCause((cause) =>
-          Effect.logWarning("Kept a Thread's placeholder branch", cause),
-        ),
-        Effect.ensuring(release(threadId)),
-        Effect.forkIn(scope),
-        Effect.asVoid,
-      ),
-    named: (threadId: string) =>
-      Effect.suspend(() => {
-        const gate = gates.get(threadId)
+    )
 
-        return gate === undefined ? Effect.void : Deferred.await(gate)
+  const rename = (threadId: string, { client, folder }: HostedFolder) =>
+    branchLock.withLock(
+      threadId,
+      Effect.gen(function* () {
+        const state = yield* current(threadId)
+
+        if (!Predicate.isTagged(state, "Renaming")) return
+
+        const checkedOut = yield* boundHostCall(
+          client.UseBranch({ folder, from: state.placeholder, branch: state.branch }),
+        ).pipe(
+          Effect.catchTag("HostThreadError", (cause) =>
+            Effect.logWarning("Couldn't rename a Thread's branch", cause).pipe(
+              Effect.andThen(boundHostCall(client.CurrentBranch({ folder }))),
+            ),
+          ),
+          Effect.mapError(asThreadError),
+        )
+
+        yield* advance(threadId, NamingEvent.CheckedOut({ branch: checkedOut }))
       }),
+    )
+
+  const suggest = Effect.fnUntraced(function* (threadId: string, request: string) {
+    const suggested = yield* branchNames.suggest(request)
+
+    const advanceLocked = (event: NamingEvent) =>
+      branchLock.withLock(threadId, advance(threadId, event))
+
+    yield* Option.match(suggested, {
+      onNone: () => advanceLocked(NamingEvent.NotSuggested()),
+      onSome: (branch) =>
+        choosing.withPermits(1)(
+          choose(threadId, branch).pipe(
+            Effect.map((chosen) => NamingEvent.Suggested({ branch: chosen })),
+            Effect.catch((cause) =>
+              Effect.logWarning("Couldn't choose a Thread's branch name", cause).pipe(
+                Effect.as(NamingEvent.NotSuggested()),
+              ),
+            ),
+            Effect.flatMap(advanceLocked),
+          ),
+        ),
+    })
+  })
+
+  const name = (threadId: string) =>
+    Effect.gen(function* () {
+      const state = yield* current(threadId)
+
+      if (Predicate.isTagged(state, "Naming")) yield* suggest(threadId, state.request)
+
+      const host = yield* preparedHost(threadId)
+
+      if (Option.isSome(host)) yield* rename(threadId, host.value)
+    }).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("Couldn't name a Thread's branch", cause)),
+      Effect.forkIn(scope),
+      Effect.asVoid,
+    )
+
+  return {
+    name,
+    rename,
   }
 })
