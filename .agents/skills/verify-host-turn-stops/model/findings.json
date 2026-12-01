@@ -1,0 +1,3 @@
+{
+  "StopReplyReachesGlass": "When ThreadTurns.stop stops waiting (boundHostCall's deadline or a dropped connection) after the host's stop has already dropped the cancelled Steers from the Turn, the reply carrying them is discarded, so those Steers are neither shown nor queued again."
+}
