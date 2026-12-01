@@ -26,11 +26,11 @@ A running Turn has one phase, saved in `thread_turn.phase`: `sent` (Glass saved 
 node tools/tla/tlc.ts .agents/skills/verify-turn-lifecycle/model/TurnLifecycle.tla --mutants
 ```
 
-Expect `Result: ok`: every rule holds and every mutant is caught. The full check takes about nine minutes. [`tools/tla/README.md`](../../../tools/tla/README.md) explains the output. Read a counterexample, or chart the model, with the `/statechart` skill. It retells each broken rule as its shortest path in plain words.
+Expect `Result: ok`: every rule holds and every mutant is caught. The full check takes about ten minutes. [`tools/tla/README.md`](../../../tools/tla/README.md) explains the output. Read a counterexample, or chart the model, with the `/statechart` skill. It retells each broken rule as its shortest path in plain words.
 
 ## Coverage
 
-Synced with the code at commit `631e46a8258c02d2f8102d13841f364b69919444`. Before you trust a result, run `git diff 631e46a8 -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `1f677efc15b4fae32a89dc64d5910f1c5b3a91d8`. Before you trust a result, run `git diff 1f677efc -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
