@@ -327,7 +327,7 @@ it.effect("refuses to record an Update for a Subscription the user has ended", (
             deliveredThrough: 1,
             updatesInARow: 1,
             afterMessage: null,
-            dueAfter: DateTime.makeUnsafe("2026-11-20T00:00:00Z"),
+            dueAfter: null,
           },
         }),
       },

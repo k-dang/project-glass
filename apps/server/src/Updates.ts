@@ -104,12 +104,13 @@ export const Updates = Layer.effectDiscard(
           )
 
           const told = pending.filter(isTelling)
+          const quiet = pending.filter(Predicate.not(isTelling))
 
           if (!Arr.isReadonlyArrayNonEmpty(told))
-            return yield* subscriptions.deliver(deliveredOf(pending))
+            return yield* subscriptions.deliver(deliveredOf(quiet))
 
           if ((yield* transcripts.runningUpdates).length >= RUN_AT_ONCE) {
-            yield* subscriptions.deliver(deliveredOf(pending.filter(Predicate.not(isTelling))))
+            yield* subscriptions.deliver(deliveredOf(quiet))
 
             return yield* waits
           }

@@ -10,7 +10,6 @@ import {
   PullRequestSubject,
   ScheduleDueEvent,
   ScheduleSubject,
-  isSchedule,
   type SubscriptionSubject,
   subjectKey,
   subjectSource,
@@ -42,22 +41,35 @@ const everyHour = ScheduleSubject.make({
 
 const once = ScheduleSubject.make({ id: "once", when: OnceSchedule.make({ at: NOW }) })
 
-const stateOf = (
-  subject: SubscriptionSubject,
-  overrides: Partial<SubscriptionState> = {},
-): SubscriptionState => ({
+type Overrides = Partial<Pick<SubscriptionState, "updatesInARow" | "kinds">>
+
+const common = {
   id: "subscription",
   subscriber: "thread",
-  source: subjectSource(subject),
-  subject,
-  subjectKey: subjectKey(subject),
-  kinds: isSchedule(subject) ? ["ScheduleDue"] : ["PullRequestMerged"],
   note: "Look after it",
   deliveredThrough: 1,
   updatesInARow: 0,
   afterMessage: "message-turn",
-  dueAfter: isSchedule(subject) ? CREATED : null,
   createdAt: CREATED,
+}
+
+const scheduleState = (subject: ScheduleSubject, overrides: Overrides = {}): SubscriptionState => ({
+  ...common,
+  source: "clock",
+  subject,
+  subjectKey: subjectKey(subject),
+  kinds: ["ScheduleDue"],
+  dueAfter: CREATED,
+  ...overrides,
+})
+
+const pullRequestState = (overrides: Overrides = {}): SubscriptionState => ({
+  ...common,
+  source: "github",
+  subject: onThePullRequest,
+  subjectKey: subjectKey(onThePullRequest),
+  kinds: ["PullRequestMerged"],
+  dueAfter: null,
   ...overrides,
 })
 
@@ -74,7 +86,7 @@ const due = ScheduleDueEvent.make({ dueAt: NOW, late: false })
 
 it("is up to date with nothing past its cursor, its own or another subject's", () => {
   const { standing } = pendingFor(
-    stateOf(onThePullRequest),
+    pullRequestState(),
     [logged(1, onThePullRequest, merged), logged(2, everyHour, due)],
     "message-turn",
     NOW,
@@ -85,7 +97,7 @@ it("is up to date with nothing past its cursor, its own or another subject's", (
 
 it("passes over Events it didn't ask for, keeping its count", () => {
   const { standing } = pendingFor(
-    stateOf(onThePullRequest, { updatesInARow: 2 }),
+    pullRequestState({ updatesInARow: 2 }),
     [logged(2, onThePullRequest, passed), logged(3, onThePullRequest, passed)],
     "message-turn",
     NOW,
@@ -110,7 +122,7 @@ it("tells a waking Event, counting it after the last message and counting on fro
   const dueEvent = logged(2, everyHour, due)
 
   const { standing } = pendingFor(
-    stateOf(everyHour, { updatesInARow: 1 }),
+    scheduleState(everyHour, { updatesInARow: 1 }),
     [dueEvent],
     "message-turn",
     NOW,
@@ -133,7 +145,7 @@ it("tells a waking Event, counting it after the last message and counting on fro
 })
 
 it("gives up at the limit and holds its Events, until a message reaches the subscriber", () => {
-  const atTheLimit = stateOf(onThePullRequest, { updatesInARow: GIVES_UP_AFTER })
+  const atTheLimit = pullRequestState({ updatesInARow: GIVES_UP_AFTER })
   const events = [logged(2, onThePullRequest, merged)]
 
   const gaveUp = pendingFor(atTheLimit, events, "message-turn", NOW)
@@ -147,7 +159,7 @@ it("gives up at the limit and holds its Events, until a message reaches the subs
 
 it("never gives up on a Schedule", () => {
   const { standing } = pendingFor(
-    stateOf(everyHour, { updatesInARow: GIVES_UP_AFTER + 5 }),
+    scheduleState(everyHour, { updatesInARow: GIVES_UP_AFTER + 5 }),
     [logged(2, everyHour, due)],
     "message-turn",
     NOW,
@@ -158,20 +170,20 @@ it("never gives up on a Schedule", () => {
 
 it("ends on a final Event, told or passed over, and a one-off Schedule ends once told", () => {
   const mergedTold = pendingFor(
-    stateOf(onThePullRequest),
+    pullRequestState(),
     [logged(2, onThePullRequest, merged)],
     null,
     NOW,
   )
 
   const mergedPassedOver = pendingFor(
-    stateOf(onThePullRequest, { kinds: ["ChecksFailed"] }),
+    pullRequestState({ kinds: ["ChecksFailed"] }),
     [logged(2, onThePullRequest, merged)],
     null,
     NOW,
   )
 
-  const onceTold = pendingFor(stateOf(once), [logged(2, once, due)], null, NOW)
+  const onceTold = pendingFor(scheduleState(once), [logged(2, once, due)], null, NOW)
 
   assert.deepStrictEqual(
     deliveredOf([mergedTold, mergedPassedOver, onceTold]).map(({ next }) => next),

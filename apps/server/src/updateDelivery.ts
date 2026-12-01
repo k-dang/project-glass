@@ -7,7 +7,7 @@ import {
 } from "@glass/contracts"
 import { Array as Arr, Data, type DateTime, Predicate, Struct } from "effect"
 import type { SubjectEvent } from "./EventLog"
-import type { SubscriptionState } from "./Subscriptions"
+import { isScheduleState, type SubscriptionState } from "./Subscriptions"
 
 export const GIVES_UP_AFTER = 3
 
@@ -86,7 +86,7 @@ const standingOf = (
       }),
     })
 
-  if (!isSchedule(state.subject) && updatesInARow >= GIVES_UP_AFTER) return Standing.GaveUp()
+  if (!isScheduleState(state) && updatesInARow >= GIVES_UP_AFTER) return Standing.GaveUp()
 
   return Tells({
     events: mine,
@@ -94,7 +94,7 @@ const standingOf = (
       deliveredThrough,
       updatesInARow: updatesInARow + 1,
       afterMessage: lastMessageTurn,
-      dueAfter: state.dueAfter === null ? null : now,
+      dueAfter: isScheduleState(state) ? now : null,
     }),
   })
 }

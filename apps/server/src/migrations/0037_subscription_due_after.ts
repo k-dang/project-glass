@@ -17,7 +17,8 @@ export default Effect.gen(function* () {
       updates_in_a_row INTEGER NOT NULL DEFAULT 0,
       after_message TEXT,
       due_after TEXT,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      CHECK ((source = 'clock') = (due_after IS NOT NULL))
     )
   `
   yield* sql`
