@@ -118,7 +118,14 @@ export const splitOpening = (markdown: string) => {
     : { opening: markdown.slice(0, end.index), rest: markdown.slice(end.index + end[0].length) }
 }
 
-export const jobFailure = (job: AgentReviewState["job"] | TourState["job"]): string | null => {
+type Job = AgentReviewState["job"] | TourState["job"]
+
+export const jobBusy = (job: Job) =>
+  job.status === "waiting" || job.status === "reviewing" || job.status === "writing"
+
+export const jobFinished = (job: Job) => job.status === "finished" || job.status === "done"
+
+export const jobFailure = (job: Job): string | null => {
   if (job.status === "failed") return job.reason.message
 
   return job.status === "interrupted" ? "Glass quit before it finished. Try again." : null

@@ -212,7 +212,7 @@ export class AgentReviews extends Context.Service<
       })
 
       const jobs = yield* pullRequestJobs({
-        subject: "Agent review",
+        kind: "agent-review",
         load,
         failure: Schema.fromJsonString(AgentReviewFailure),
         storageFailure,

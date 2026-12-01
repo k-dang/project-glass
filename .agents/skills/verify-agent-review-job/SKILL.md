@@ -31,7 +31,7 @@ Synced with the code at commit `3e76333d2652bac235a8514ce93c24d61f46032c`. Befor
 
 | Model | Code |
 | --- | --- |
-| `YouStart`, `StopFiber` | `start` and `stopWork` with the `Start` event in `apps/server/src/pullRequestJobs.ts`; `start` in `apps/server/src/AgentReviews.ts` |
+| `YouStart`, `StopFiber` | `start`, `apply` and `stopWork` with the `Start` event in `apps/server/src/pullRequestJobs.ts`; `start` in `apps/server/src/AgentReviews.ts` |
 | `QueueAdd`, `QueueStarts`, `QueueStartsLate` | `add` and `startWork` under the Queue lock in `apps/server/src/Queue.ts`; `startInBackground` with the `Queue` event in `pullRequestJobs.ts` |
 | `YouCancel`, `QueueRemove`, `TurnOff`, `TurnOn`, `Cancel` | `stopJob` with the `Cancel` event in `pullRequestJobs.ts`; `remove`, `reviewed`, `cancelWork`, and `setEnabled` in `Queue.ts` |
 | `TakeSlot` | the `TakeSlot` event once `backgroundSlots` gives a permit, in `startInBackground` |
@@ -40,7 +40,7 @@ Synced with the code at commit `3e76333d2652bac235a8514ce93c24d61f46032c`. Befor
 | `Fail` | the `onError` cleanup in `work`, then `settle` with the `Fail` event |
 | `MarkDone` | `markDone` with the `MarkDone` event; `markSeen` in `apps/server/src/GlassSource.ts` |
 | `Quit`, `Restart` | the backend scope closing; `jobFor` with the `Load` event; `unkept` and `removeAll` in `AgentReviews.ts` |
-| `Reported` | `reviewStates` in `apps/server/src/StartedWork.ts`; `finishedReview` and `jobFailure` in `packages/contracts/src/agentReview.ts` |
+| `Reported` | `reviewStates` in `apps/server/src/StartedWork.ts`; `jobFinished` and `jobFailure` in `packages/contracts/src/agentReview.ts` |
 
 ## When a change touches this code
 

@@ -1,4 +1,4 @@
-import { jobFailure, type TourState } from "@glass/contracts"
+import { jobBusy, jobFailure, type TourState } from "@glass/contracts"
 import { cn } from "cn"
 import { Equal } from "effect"
 import {
@@ -179,19 +179,18 @@ export function TourSidebar(props: {
           action={{ label: "Try again", run: commandFailure.retry }}
         />
       )}
-      {reading === null &&
-        (job.status === "idle" || job.status === "finished" || job.status === "cancelled") && (
-          <div className="space-y-4 px-1 py-3">
-            <p className="leading-relaxed text-muted-foreground">
-              A Tour orders this PR's files into Chapters and explains what each group does and why,
-              using the description, the diff, and the code around it.
-            </p>
-            <Button onClick={tour.write} disabled={pending}>
-              <Sparkles data-icon="inline-start" aria-hidden />
-              Write Tour
-            </Button>
-          </div>
-        )}
+      {reading === null && !jobBusy(job) && failure === null && (
+        <div className="space-y-4 px-1 py-3">
+          <p className="leading-relaxed text-muted-foreground">
+            A Tour orders this PR's files into Chapters and explains what each group does and why,
+            using the description, the diff, and the code around it.
+          </p>
+          <Button onClick={tour.write} disabled={pending}>
+            <Sparkles data-icon="inline-start" aria-hidden />
+            Write Tour
+          </Button>
+        </div>
+      )}
       {job.status === "waiting" && (
         <div className="space-y-3 border-b px-1 py-3">
           <div className="flex items-center gap-2">

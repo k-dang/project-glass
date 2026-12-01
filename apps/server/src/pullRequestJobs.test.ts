@@ -2,6 +2,7 @@ import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { assert, describe, it } from "@effect/vitest"
 import { PullRequestRef } from "@glass/contracts"
 import { DateTime, Deferred, Effect, Exit, Layer, Option, Schema, Scope, Stream } from "effect"
+import { SqlClient } from "effect/sql"
 import { migrationLoader } from "./Migrations"
 import {
   idle,
@@ -134,7 +135,7 @@ const database = SqliteMigrator.layer({ loader: migrationLoader }).pipe(
 )
 
 const makeJobs = pullRequestJobs({
-  subject: "Tour",
+  kind: "tour",
   load: (): Effect.Effect<Output | null, string> => Effect.succeed(null),
   failure: Schema.String,
   storageFailure: () => "storage",
@@ -275,6 +276,19 @@ it.live("keeps a cancelled job cancelled and a job Glass quit during interrupted
 
     assert.strictEqual(yield* statusOf(restarted, prNumbered(2)), "cancelled")
     assert.strictEqual(yield* statusOf(restarted, prNumbered(3)), "interrupted")
+  }).pipe(Effect.scoped, Effect.provide(database)),
+)
+
+it.live("loads a saved job it can no longer read as interrupted, so the PR can run again", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`
+      INSERT INTO pull_request_job (kind, owner, repo, number, status, failure)
+      VALUES ('tour', ${pr.owner}, ${pr.repo}, ${pr.number}, 'retired', NULL)
+    `
+    const jobs = yield* makeJobs
+
+    assert.strictEqual(yield* statusOf(jobs, pr), "interrupted")
   }).pipe(Effect.scoped, Effect.provide(database)),
 )
 

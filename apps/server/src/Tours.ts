@@ -130,7 +130,7 @@ export class Tours extends Context.Service<
       })
 
       const jobs = yield* pullRequestJobs({
-        subject: "Tour",
+        kind: "tour",
         load,
         failure: Schema.fromJsonString(TourFailure),
         storageFailure,
