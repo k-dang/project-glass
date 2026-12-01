@@ -1,7 +1,5 @@
 import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
-import { join, resolve } from "node:path"
-
-export const FOLDER_PICK_PRELOAD = join(import.meta.dirname, "folder-pick.cjs")
+import { resolve } from "node:path"
 
 export const folderPickerPid = (pickFile: string) => {
   try {

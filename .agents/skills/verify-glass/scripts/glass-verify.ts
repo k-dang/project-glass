@@ -21,7 +21,7 @@ import { checkoutProcesses } from "./processes.ts"
 import { formatAreas, formatSummary, type MemorySample, startSampler } from "./memory.ts"
 import { githubMode } from "./launch-options.ts"
 import { FAKE_MODES, isFakeMode, serveFakeGitHub } from "./fake-github.ts"
-import { FOLDER_PICK_PRELOAD, folderPickerPid, setFolderPick } from "./folder-pick.ts"
+import { folderPickerPid, setFolderPick } from "./folder-pick.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
 import { removeFolder, stopAgentHost } from "../../../../apps/server/test/glassHome.ts"
 import { VIEWER } from "../../../../apps/server/test/fakePullRequest.ts"
@@ -465,7 +465,7 @@ const launch = async (options: {
   }
   env["VERIFY_GLASS_FOLDER_PICK"] = paths.folderPick
   const preloads = [
-    FOLDER_PICK_PRELOAD,
+    join(import.meta.dirname, "folder-pick.cjs"),
     ...(options.failBackendStart ? [join(import.meta.dirname, "fail-backend-start.cjs")] : []),
   ]
   env["NODE_OPTIONS"] = [
