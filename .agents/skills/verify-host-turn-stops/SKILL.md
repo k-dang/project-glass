@@ -26,7 +26,7 @@ Expect `Result: ok`: every rule holds and every mutant is caught. [`tools/tla/RE
 
 ## Coverage
 
-Synced with the code at commit `f86390ee0c059e37a166e4b8a37cda81eead64f1`. Before you trust a result, run `git diff f86390ee -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `cead9666e7958af63455b191ac4fd6674e5fdb52`. Before you trust a result, run `git diff cead9666 -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
