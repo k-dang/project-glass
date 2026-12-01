@@ -9,7 +9,7 @@ import {
   type TurnEnding,
   TurnEnded,
   TurnFailed,
-  TurnInterrupted,
+  TurnCutOff,
   TurnStopped,
 } from "@glass/contracts"
 import { DateTime, Effect } from "effect"
@@ -76,7 +76,7 @@ it.live(
 )
 
 it.live(
-  "keeps Queued messages when a relaunch interrupts the Turn, to send when the user chooses",
+  "keeps Queued messages when a relaunch cuts off the Turn, to send when the user chooses",
   () =>
     Effect.gen(function* () {
       const f = yield* threadServicesFixture
@@ -86,11 +86,11 @@ it.live(
       yield* f.transcript(thread.id, ({ queued }) => queued.length === 1)
 
       const { threads } = yield* f.restart
-      const interrupted = yield* f.transcript(thread.id, settled(1), threads)
-      assert.deepStrictEqual(interrupted.turns[0]?.ended?.ending, TurnInterrupted.make({}))
-      assert.deepStrictEqual(queuedMessages(interrupted), ["Again"])
+      const cutOff = yield* f.transcript(thread.id, settled(1), threads)
+      assert.deepStrictEqual(cutOff.turns[0]?.ended?.ending, TurnCutOff.make({}))
+      assert.deepStrictEqual(queuedMessages(cutOff), ["Again"])
 
-      yield* threads.sendQueued(thread.id, interrupted.queued[0]?.id ?? "")
+      yield* threads.sendQueued(thread.id, cutOff.queued[0]?.id ?? "")
       const again = yield* f.started
       assert.equal(again.input.message, "Again")
       assert.equal(again.threadId, thread.id)

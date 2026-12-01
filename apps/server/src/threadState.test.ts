@@ -21,7 +21,7 @@ const startsQueued = (id: string): ThreadStep => ({
   outcome: { type: "started" },
   writes: [
     { type: "dequeue", queuedId: id },
-    { type: "startTurn", message: { ...message(id), retriesDelivery: false } },
+    { type: "startTurn", message: { ...message(id), redelivers: false } },
   ],
 })
 
@@ -43,7 +43,7 @@ it("advances the queue head only after Done and Failed", () => {
 })
 
 it("starts an idle-only Turn only after the running Turn and all Queued messages", () => {
-  const idleOnly = { ...message("idleOnly"), retriesDelivery: true }
+  const idleOnly = { ...message("idleOnly"), redelivers: true }
 
   for (const state of [busy, idle])
     assert.deepStrictEqual(stepThread(state, { type: "startIfIdle", message: idleOnly }), {

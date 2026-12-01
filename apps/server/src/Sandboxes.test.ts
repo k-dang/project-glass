@@ -844,6 +844,46 @@ it.effect(
     }),
 )
 
+it.effect(
+  "cuts off a Turn its Sandbox's agent host accepted when the host changed before Glass heard back",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadServicesFixture
+      const thread = yield* createSandboxed(f)
+      yield* end(yield* f.started)
+      yield* f.transcript(thread.id, settled(1))
+
+      yield* f.holdAcceptance
+      yield* f.threads.send(thread.id, say("Again"))
+      yield* f.started
+
+      yield* f.sandboxes.restartHost(thread.id)
+      const [, cutOff] = (yield* afterRetries(f, thread.id, settled(2))).turns
+
+      assert.deepStrictEqual(cutOff?.ended?.ending, TurnCutOff.make({}))
+    }),
+)
+
+it.effect(
+  "cuts off a Turn its Sandbox's agent host accepted when Glass quit before hearing back and the host changed",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadServicesFixture
+      const thread = yield* createSandboxed(f)
+      yield* end(yield* f.started)
+      yield* f.transcript(thread.id, settled(1))
+
+      yield* f.holdAcceptance
+      yield* f.threads.send(thread.id, say("Again"))
+      yield* f.started
+
+      const { threads } = yield* f.restartAfter(f.sandboxes.restartHost(thread.id))
+      const [, cutOff] = (yield* f.transcript(thread.id, settled(2), threads)).turns
+
+      assert.deepStrictEqual(cutOff?.ended?.ending, TurnCutOff.make({}))
+    }),
+)
+
 const tookTooLong = (action: string) =>
   `Fake Sandboxes didn't answer in time, so Glass couldn't ${action}. Try again.`
 

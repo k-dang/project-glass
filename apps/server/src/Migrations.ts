@@ -38,6 +38,7 @@ import subscriptionDueAfter from "./migrations/0037_subscription_due_after"
 import leads from "./migrations/0038_leads"
 import threadRemoving from "./migrations/0039_thread_removing"
 import threadBranchNaming from "./migrations/0040_thread_branch_naming"
+import turnPhase from "./migrations/0041_turn_phase"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -79,6 +80,7 @@ const migrations = {
   "0038_leads": leads,
   "0039_thread_removing": threadRemoving,
   "0040_thread_branch_naming": threadBranchNaming,
+  "0041_turn_phase": turnPhase,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)
