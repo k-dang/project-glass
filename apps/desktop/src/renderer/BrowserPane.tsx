@@ -233,7 +233,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
 
   const web = webAddress(address)
   const file = showsFile ? fileName(page.path) : null
-  const pickable = view !== null && canPick(state)
+  const pickable = view !== null && page !== null && canPick(state)
   const editing = noteEditorOf(notes) !== null
 
   return (

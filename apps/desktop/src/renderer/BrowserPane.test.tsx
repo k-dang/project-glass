@@ -4,7 +4,7 @@ import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it } from "vite-plus/test"
 import { backendLayerAtom } from "./backend"
-import { browserPolicyOf } from "./browserAddress"
+import { browserPolicyOf, threadFileAddress } from "./browserAddress"
 import { holdBrowserPage } from "./browserPages"
 import { BrowserPane } from "./BrowserPane"
 import { testLayer } from "../../test/testBackend"
@@ -77,4 +77,13 @@ it("keeps what you are typing in the address bar while the agent navigates", asy
   await user.click(pickElement())
 
   expect(addressBar().value).toBe("http://localhost:3000/settings")
+})
+
+it("keeps Pick element off on another Thread's file, which takes no Feedback notes", async () => {
+  const address = threadFileAddress("thread-other", "docs/plan.html")
+  browserPane("thread-files", localPlace, address)
+
+  await waitFor(() => expect(addressBar().value).toBe(address))
+
+  expect(pickElement().disabled).toBe(true)
 })
