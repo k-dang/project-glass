@@ -88,6 +88,11 @@ const decodeUnsent = Schema.decodeUnknownEffect(Schema.Array(StoredMessage))
 const unsentFailure = () =>
   new ThreadError({ message: "Couldn't read or save your unsent message. Try again." })
 
+const refused = (error: HostCallError): TurnEvent => ({
+  type: "refused",
+  reason: hostFailure(error),
+})
+
 const stopHost = (thread: ClaimedThread, turnId: string) =>
   thread.connectedHost.pipe(
     Effect.flatMap((running) =>
@@ -223,26 +228,17 @@ export class ThreadTurns extends Context.Service<
         thread: ClaimedThread,
         turnId: string,
         error: HostCallError,
-        handedOver: boolean,
+        event: TurnEvent,
       ) =>
         Effect.gen(function* () {
-          const reason = hostFailure(error)
+          const change = yield* transcripts.advance(thread.id, turnId, event)
 
-          const event: TurnEvent =
-            handedOver && Predicate.isTagged(error, "RpcClientError")
-              ? { type: "deliveryLost" }
-              : { type: "refused", reason }
-
-          const step = yield* transcripts.advance(thread.id, turnId, event)
-
-          if (handedOver) yield* stopHost(thread, turnId)
-
-          if (step === null || step.before.phase === "ended")
+          if (change === null || change.before.phase === "ended")
             return "superseded" as const satisfies Delivery
 
-          if (step.after.phase === "ended") return "failed" as const satisfies Delivery
+          if (change.after.phase === "ended") return "failed" as const satisfies Delivery
 
-          yield* transcripts.setStatus(thread.id, reason)
+          yield* transcripts.setStatus(thread.id, hostFailure(error))
 
           return "pending" as const satisfies Delivery
         }).pipe(
@@ -275,7 +271,14 @@ export class ThreadTurns extends Context.Service<
             threadId,
             Effect.gen(function* () {
               if (started !== "accepted")
-                return yield* settleUndelivered(thread, turnId, started, true)
+                return yield* settleUndelivered(
+                  thread,
+                  turnId,
+                  started,
+                  Predicate.isTagged(started, "RpcClientError")
+                    ? { type: "deliveryLost" }
+                    : refused(started),
+                ).pipe(Effect.tap(() => stopHost(thread, turnId)))
 
               if ((yield* transcripts.runningTurn(threadId)) === turnId)
                 return "dispatched" as const satisfies Delivery
@@ -291,7 +294,9 @@ export class ThreadTurns extends Context.Service<
         prepare(thread, sent).pipe(
           Effect.flatMap((prepared) => dispatch(thread, turnId, prepared)),
           Effect.catch((error) =>
-            Effect.yieldNow.pipe(Effect.andThen(settleUndelivered(thread, turnId, error, false))),
+            Effect.yieldNow.pipe(
+              Effect.andThen(settleUndelivered(thread, turnId, error, refused(error))),
+            ),
           ),
           Effect.tap((delivery) =>
             annotateUnit({ thread_id: thread.id, turn_id: turnId, delivery }),
@@ -322,31 +327,27 @@ export class ThreadTurns extends Context.Service<
             Effect.catch((error) => failTurn(threadId, turnId, error.message)),
           )
 
-        const deliverAll = (turns: ReadonlyArray<StartedTurn>) =>
-          Effect.forEach(turns, deliverStarted, { discard: true })
+        const started = yield* transcripts.subscribeStarted.pipe(Scope.provide(scope))
 
         yield* lost.pipe(
           Stream.runForEach((threadIds) =>
-            transcripts.advanceThreads(threadIds, { type: "notOnHost" }).pipe(
-              Effect.flatMap(deliverAll),
-              Effect.catch((cause) => Effect.logWarning("Couldn't cut off Turns", cause)),
-            ),
+            transcripts
+              .advanceThreads(threadIds, { type: "notOnHost" })
+              .pipe(Effect.catch((cause) => Effect.logWarning("Couldn't cut off Turns", cause))),
           ),
           Effect.forkIn(scope),
         )
 
-        const started = yield* transcripts.subscribeStarted.pipe(Scope.provide(scope))
-
         const { kept, gone } = yield* restarted
 
-        const again = yield* Effect.all([
-          transcripts.advanceThreads(kept, { type: "glassRestarted", hostKept: true }),
-          transcripts.advanceThreads(gone, { type: "glassRestarted", hostKept: false }),
-        ]).pipe(Effect.orDie)
+        yield* transcripts
+          .advanceThreads([...kept, ...gone], { type: "glassRestarted" })
+          .pipe(
+            Effect.andThen(transcripts.advanceThreads(gone, { type: "notOnHost" })),
+            Effect.orDie,
+          )
 
         yield* started.pipe(Stream.runForEach(deliverStarted), Effect.forkIn(scope))
-
-        yield* deliverAll(again.flat())
       })
 
       const refuseWhileWaiting = (threadId: string) =>
@@ -385,9 +386,9 @@ export class ThreadTurns extends Context.Service<
 
             if (runningId === null) return
 
-            const step = yield* transcripts.advance(threadId, runningId, { type: "stop" })
+            const change = yield* transcripts.advance(threadId, runningId, { type: "stop" })
 
-            if (step?.after.phase !== "stopping") return
+            if (change?.after.phase !== "stopping") return
 
             const left = yield* stopHost(thread, runningId)
 

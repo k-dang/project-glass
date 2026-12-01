@@ -1,12 +1,12 @@
 import {
-  type TurnEnd,
-  type TurnEnding,
   TurnCutOff,
+  TurnEnd,
+  type TurnEnding,
   TurnFailed,
   TurnInterrupted,
   TurnStopped,
 } from "@glass/contracts"
-import { type DateTime, Match, Predicate } from "effect"
+import { type DateTime, Match, Predicate, Schema } from "effect"
 
 export const turnPhases = ["sent", "delivered", "stopping"] as const
 
@@ -24,79 +24,145 @@ export interface EndedTurn {
 
 export type TurnState = UnfinishedTurn | EndedTurn
 
+export const TurnStateRow = Schema.Union([
+  Schema.Struct({
+    id: Schema.String,
+    phase: Schema.Literals(turnPhases),
+    redelivers: Schema.BooleanFromBit,
+    ended: Schema.Null,
+  }),
+  Schema.Struct({
+    id: Schema.String,
+    phase: Schema.Null,
+    redelivers: Schema.BooleanFromBit,
+    ended: Schema.fromJsonString(TurnEnd),
+  }),
+])
+
+export const stateOf = (row: typeof TurnStateRow.Type): TurnState =>
+  row.ended === null
+    ? { phase: row.phase, redelivers: row.redelivers }
+    : { phase: "ended", ended: row.ended }
+
 export type TurnEvent =
-  | { readonly type: "handOver" | "deliveryLost" | "stop" | "notOnHost" | "displaced" }
+  | {
+      readonly type:
+        | "handOver"
+        | "deliveryLost"
+        | "stop"
+        | "notOnHost"
+        | "glassRestarted"
+        | "displaced"
+    }
   | { readonly type: "refused"; readonly reason: string }
-  | { readonly type: "glassRestarted"; readonly hostKept: boolean }
   | { readonly type: "hostEnded"; readonly ended: TurnEnd }
+
+export type TurnEffect = "none" | "closeParts" | "clearParts" | "redeliver"
+
+export interface TurnStep {
+  readonly state: TurnState
+  readonly effect: TurnEffect
+}
 
 export const displacedReason = "The agent started a Turn of its own before this one reached it."
 
-const ending =
+const kept = (state: TurnState): TurnStep => ({ state, effect: "none" })
+
+const moved = (state: UnfinishedTurn, phase: TurnPhase): TurnStep => ({
+  state: { ...state, phase },
+  effect: "none",
+})
+
+const sentAgain = (state: UnfinishedTurn, effect: "clearParts" | "redeliver"): TurnStep => ({
+  state: { ...state, phase: "sent" },
+  effect,
+})
+
+const endedBy =
   (at: DateTime.Utc) =>
-  (made: TurnEnding): EndedTurn => ({ phase: "ended", ended: { at, ending: made } })
+  (ending: TurnEnding): TurnStep => ({
+    state: { phase: "ended", ended: { at, ending } },
+    effect: "closeParts",
+  })
 
-const stepEnded = (state: EndedTurn, event: TurnEvent): TurnState =>
+const hostEnded = (ended: TurnEnd): TurnStep => ({
+  state: { phase: "ended", ended },
+  effect: "none",
+})
+
+const runningEndedByHost = (state: UnfinishedTurn, ended: TurnEnd) =>
+  state.redelivers && Predicate.isTagged(ended.ending, "Stopped") ? kept(state) : hostEnded(ended)
+
+const stepEnded = (state: EndedTurn, event: TurnEvent): TurnStep =>
   event.type === "hostEnded" && Predicate.isTagged(state.ended.ending, "CutOff")
-    ? { phase: "ended", ended: event.ended }
-    : state
+    ? hostEnded(event.ended)
+    : kept(state)
 
-const stepStopping = (state: UnfinishedTurn, event: TurnEvent, at: DateTime.Utc): TurnState =>
-  Match.value(event).pipe(
-    Match.withReturnType<TurnState>(),
-    Match.discriminatorsExhaustive("type")({
-      handOver: () => state,
-      stop: () => state,
-      glassRestarted: ({ hostKept }) => (hostKept ? state : ending(at)(TurnStopped.make({}))),
-      refused: () => ending(at)(TurnStopped.make({})),
-      deliveryLost: () => ending(at)(TurnStopped.make({})),
-      notOnHost: () => ending(at)(TurnStopped.make({})),
-      displaced: () => ending(at)(TurnStopped.make({})),
-      hostEnded: ({ ended }) => ({ phase: "ended", ended }),
-    }),
-  )
-
-const stepRunning = (state: UnfinishedTurn, event: TurnEvent, at: DateTime.Utc): TurnState => {
-  const ends = ending(at)
-  const sent = state.phase === "sent"
+const stepSent = (state: UnfinishedTurn, event: TurnEvent, at: DateTime.Utc): TurnStep => {
+  const ends = endedBy(at)
 
   return Match.value(event).pipe(
-    Match.withReturnType<TurnState>(),
+    Match.withReturnType<TurnStep>(),
     Match.discriminatorsExhaustive("type")({
-      handOver: () => ({ ...state, phase: "delivered" }),
-      refused: ({ reason }) =>
-        state.redelivers ? { ...state, phase: "sent" } : ends(TurnFailed.make({ reason })),
-      deliveryLost: () => (state.redelivers ? state : ends(TurnCutOff.make({}))),
-      stop: () => (sent ? ends(TurnStopped.make({})) : { ...state, phase: "stopping" }),
-      notOnHost: () =>
-        sent ? state : state.redelivers ? { ...state, phase: "sent" } : ends(TurnCutOff.make({})),
-      glassRestarted: ({ hostKept }) =>
-        sent
-          ? state.redelivers
-            ? state
-            : ends(TurnInterrupted.make({}))
-          : hostKept
-            ? state
-            : stepRunning(state, { type: "notOnHost" }, at),
-      hostEnded: ({ ended }) =>
-        state.redelivers && Predicate.isTagged(ended.ending, "Stopped")
-          ? state
-          : { phase: "ended", ended },
+      handOver: () => moved(state, "delivered"),
+      refused: ({ reason }) => (state.redelivers ? kept(state) : ends(TurnFailed.make({ reason }))),
+      deliveryLost: () => kept(state),
+      stop: () => ends(TurnStopped.make({})),
+      notOnHost: () => kept(state),
+      glassRestarted: () =>
+        state.redelivers ? sentAgain(state, "redeliver") : ends(TurnInterrupted.make({})),
+      hostEnded: ({ ended }) => runningEndedByHost(state, ended),
       displaced: () => ends(TurnFailed.make({ reason: displacedReason })),
     }),
   )
 }
 
-export const stepTurn = (state: TurnState, event: TurnEvent, at: DateTime.Utc): TurnState =>
+const stepDelivered = (state: UnfinishedTurn, event: TurnEvent, at: DateTime.Utc): TurnStep => {
+  const ends = endedBy(at)
+
+  return Match.value(event).pipe(
+    Match.withReturnType<TurnStep>(),
+    Match.discriminatorsExhaustive("type")({
+      handOver: () => kept(state),
+      refused: ({ reason }) =>
+        state.redelivers ? sentAgain(state, "clearParts") : ends(TurnFailed.make({ reason })),
+      deliveryLost: () => (state.redelivers ? kept(state) : ends(TurnCutOff.make({}))),
+      stop: () => moved(state, "stopping"),
+      notOnHost: () =>
+        state.redelivers ? sentAgain(state, "redeliver") : ends(TurnCutOff.make({})),
+      glassRestarted: () => kept(state),
+      hostEnded: ({ ended }) => runningEndedByHost(state, ended),
+      displaced: () => ends(TurnFailed.make({ reason: displacedReason })),
+    }),
+  )
+}
+
+const stepStopping = (state: UnfinishedTurn, event: TurnEvent, at: DateTime.Utc): TurnStep => {
+  const stopped = () => endedBy(at)(TurnStopped.make({}))
+
+  return Match.value(event).pipe(
+    Match.withReturnType<TurnStep>(),
+    Match.discriminatorsExhaustive("type")({
+      handOver: () => kept(state),
+      stop: () => kept(state),
+      glassRestarted: () => kept(state),
+      refused: stopped,
+      deliveryLost: stopped,
+      notOnHost: stopped,
+      displaced: stopped,
+      hostEnded: ({ ended }) => hostEnded(ended),
+    }),
+  )
+}
+
+export const stepTurn = (state: TurnState, event: TurnEvent, at: DateTime.Utc): TurnStep =>
   Match.value(state).pipe(
-    Match.withReturnType<TurnState>(),
+    Match.withReturnType<TurnStep>(),
     Match.when({ phase: "ended" }, (ended) => stepEnded(ended, event)),
-    Match.when({ phase: "stopping" }, (stopping) => stepStopping(stopping, event, at)),
-    Match.orElse((running) => stepRunning(running, event, at)),
+    Match.when({ phase: "sent" }, (sent) => stepSent(sent, event, at)),
+    Match.when({ phase: "delivered" }, (delivered) => stepDelivered(delivered, event, at)),
+    Match.orElse((stopping) => stepStopping(stopping, event, at)),
   )
 
 export const takesParts = (state: TurnState) =>
   state.phase !== "ended" || !Predicate.isTagged(state.ended.ending, "Failed")
-
-export const needsDelivery = (before: TurnState, after: TurnState, event: TurnEvent) =>
-  after.phase === "sent" && (before.phase !== "sent" || event.type === "glassRestarted")

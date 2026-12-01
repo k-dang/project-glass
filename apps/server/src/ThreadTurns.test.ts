@@ -135,12 +135,12 @@ const retriedTurn = {
 
 const redeliveredOnRestart = Effect.gen(function* () {
   const transcripts = yield* Transcripts
+  const started = yield* transcripts.subscribeStarted
 
-  return yield* transcripts.advanceThreads(["agent-1"], {
-    type: "glassRestarted",
-    hostKept: false,
-  })
-})
+  yield* transcripts.advanceThreads(["agent-1"], { type: "glassRestarted" })
+
+  return yield* started.pipe(Stream.take(1), Stream.runCollect)
+}).pipe(Effect.scoped)
 
 const harness = (
   ensureStarted: ClaimedThread["ensureStarted"],
@@ -390,7 +390,6 @@ it.live("fails a Turn started when idle that doesn't retry delivery once the hos
     const { turns, status } = yield* h.transcript
     assert.deepStrictEqual(turns[0]?.ended?.ending, TurnFailed.make({ reason }))
     assert.isNull(status)
-    assert.lengthOf(yield* redeliveredOnRestart, 0)
   }).pipe(Effect.provide(layer)),
 )
 
@@ -830,8 +829,8 @@ it.effect("leaves a Turn that retries delivery pending when StartTurn never answ
       assert.equal(waiting.status, HOST_DIDNT_ANSWER)
       assert.equal(waiting.turns[0]?.context?._tag, "Update")
 
-      const retryable = yield* redeliveredOnRestart
-      assert.lengthOf(retryable, 1)
+      const [redelivered] = yield* redeliveredOnRestart
+      assert.equal(redelivered?.turnId, update.id)
     }),
   ).pipe(Effect.provide(layer)),
 )
@@ -871,7 +870,6 @@ it.effect(
 
       const stopped = yield* desk.transcripts.read("agent-1")
       assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
-      assert.lengthOf(yield* redeliveredOnRestart, 0)
     }).pipe(Effect.provide(layer)),
 )
 
@@ -905,7 +903,6 @@ it.effect(
 
       const stopped = yield* desk.transcripts.read("agent-1")
       assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
-      assert.lengthOf(yield* redeliveredOnRestart, 0)
     }).pipe(Effect.provide(layer)),
 )
 
@@ -957,7 +954,6 @@ it.effect(
 
         const stopped = yield* transcripts.read("agent-1")
         assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
-        assert.lengthOf(yield* redeliveredOnRestart, 0)
       }).pipe(Effect.provide(glassRun))
     }).pipe(Effect.provide(database)),
 )
@@ -973,7 +969,6 @@ it.effect(
 
       const stopped = yield* transcripts.read("agent-1")
       assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
-      assert.lengthOf(yield* redeliveredOnRestart, 0)
     }).pipe(Effect.provide(layer)),
 )
 
@@ -1012,7 +1007,6 @@ it.effect(
 
         const stopped = yield* desk.transcripts.read("agent-1")
         assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
-        assert.lengthOf(yield* redeliveredOnRestart, 0)
       }),
     ).pipe(Effect.provide(layer)),
 )

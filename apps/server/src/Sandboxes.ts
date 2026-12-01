@@ -379,9 +379,9 @@ export class Sandboxes extends Context.Service<
 
           if (carried.some((turn) => turn.threadId === threadId && turn.turnId === turnId)) return
 
-          const step = yield* transcripts.advance(threadId, turnId, { type: "notOnHost" })
+          const placed = yield* transcripts.advance(threadId, turnId, { type: "notOnHost" })
 
-          if (step !== null && step.before.phase !== step.after.phase)
+          if (placed !== null && placed.before !== placed.after)
             yield* Effect.logWarning(
               "A Thread's Sandbox agent host doesn't have its Turn",
               threadId,
