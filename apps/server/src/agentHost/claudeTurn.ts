@@ -23,7 +23,7 @@ import {
 import { Data, type DateTime, Option, Schema } from "effect"
 import { saysSignInFailed } from "../agentFailure"
 import { answeredEvent, expiredEvent } from "./requests"
-import type { Steer, Steering, StopEnding, TurnMachine } from "./turnLoop"
+import type { Steer, Steering, StopEnding, TurnMachine } from "./turnPhase"
 import { runningToolCall, ToolInput, toolOutput } from "./toolCalls"
 
 export type Input = Data.TaggedEnum<{

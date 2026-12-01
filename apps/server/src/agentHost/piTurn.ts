@@ -21,7 +21,8 @@ import { Data, type DateTime, Predicate } from "effect"
 import type { AssistantUpdate, ClearedQueue, PiEvent, ToolResult } from "./piRpc"
 import { saysSignInFailed } from "../agentFailure"
 import { answeredEvent, expiredEvent } from "./requests"
-import type { Cancelled, Steer, Steering, StopEnding, TurnMachine } from "./turnLoop"
+import type { Cancelled } from "./turnLoop"
+import type { Steer, Steering, StopEnding, TurnMachine } from "./turnPhase"
 import { runningToolCall, type ToolInput, toolOutput } from "./toolCalls"
 
 export type Input = Data.TaggedEnum<{

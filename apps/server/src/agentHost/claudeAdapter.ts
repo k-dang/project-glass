@@ -523,7 +523,6 @@ const startSession = Effect.fnUntraced(function* (
       )
     }),
     stopTurn: turns.stop,
-    stopOverBudget: turns.stopOverBudget,
     stopBackgroundTask: (taskId) =>
       Effect.tryPromise(() => session.stopTask(taskId)).pipe(
         Effect.tapError((cause) =>

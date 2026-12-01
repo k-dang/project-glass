@@ -143,10 +143,7 @@ export class HostThreads extends Context.Service<
               ),
             )
 
-            const report = Effect.fnUntraced(function* (event: HostEvent) {
-              if (yield* journal.append(threadId, event))
-                yield* running.get(threadId)?.session.stopOverBudget ?? Effect.void
-            })
+            const report = (event: HostEvent) => journal.append(threadId, event)
 
             const turnChanged = (turnId: string | null) => setTurn(threadId, turnId)
 

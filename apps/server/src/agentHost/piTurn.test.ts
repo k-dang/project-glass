@@ -11,7 +11,7 @@ import {
   stoppedReason,
   type TurnState,
 } from "./piTurn"
-import type { StopEnding } from "./turnLoop"
+import type { StopEnding } from "./turnPhase"
 
 const now = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 

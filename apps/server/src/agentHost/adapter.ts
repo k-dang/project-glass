@@ -19,7 +19,6 @@ export interface HarnessSession {
   ) => Effect.Effect<void, HostThreadError>
   readonly steer: (message: DeliveredMessage) => Effect.Effect<void, HostThreadError>
   readonly stopTurn: (turnId: string) => Effect.Effect<SteersNotTakenIn | null>
-  readonly stopOverBudget: Effect.Effect<void>
   readonly stopBackgroundTask: (taskId: string) => Effect.Effect<void, HostThreadError>
   readonly answer: (
     requestId: string,
@@ -33,7 +32,7 @@ export interface SessionStart {
   readonly folder: string
   readonly thread: string
   readonly skills: ReadonlyArray<WrittenSkills>
-  readonly report: (event: HostEvent) => Effect.Effect<void>
+  readonly report: (event: HostEvent) => Effect.Effect<boolean>
   readonly turnChanged: (turnId: string | null) => Effect.Effect<void>
 }
 

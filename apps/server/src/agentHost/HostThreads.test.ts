@@ -20,7 +20,8 @@ import { Journal, JournalBudget } from "./Journal"
 import { HostThreadError, type ThreadStart, type HostEvent, type StartOutcome } from "./protocol"
 import type { DeliveredTurn } from "./deliveredMessage"
 import { Input, machine } from "./piTurn"
-import { overBudget, runTurns } from "./turnLoop"
+import { runTurns } from "./turnLoop"
+import { overBudget } from "./turnPhase"
 
 const startupFailed = new HostThreadError({
   message: "The Thread's Agent harness did not start.",
@@ -71,7 +72,6 @@ const session = (exit: Deferred.Deferred<void>): HarnessSession => ({
   stopTurn: () => Effect.succeed(null),
   stopBackgroundTask: () => Effect.void,
   answer: () => Effect.void,
-  stopOverBudget: Effect.void,
   closed: Deferred.await(exit),
   stopped: Deferred.isDone(exit),
 })
@@ -445,7 +445,6 @@ const looped = (budget?: number) =>
         return {
           ...session(yield* Deferred.make<void>()),
           startTurn: (turnId: string, sent: DeliveredTurn) => turns.begin(turnId, sent),
-          stopOverBudget: turns.stopOverBudget,
         }
       })
 

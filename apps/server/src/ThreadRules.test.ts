@@ -3,8 +3,6 @@ import {
   AgentStatusesChanged,
   Image,
   nothingUnsent,
-  PartSet,
-  TextPart,
   toDoMention,
   type Transcript,
   TurnDone,
@@ -17,8 +15,7 @@ import {
 import { DateTime, Effect } from "effect"
 import { threadServicesFixture } from "../test/threadServicesFixture"
 import { eventually } from "../test/eventually"
-import { overBudget } from "./agentHost/turnLoop"
-import { JournalBudget } from "./agentHost/Journal"
+import { overBudget } from "./agentHost/turnPhase"
 
 type Fixture = Effect.Success<typeof threadServicesFixture>
 
@@ -129,21 +126,13 @@ it.live(
   "puts the Steers the harness hadn't taken in before the Queued messages when the host stops a Turn over its budget, once",
   () =>
     Effect.gen(function* () {
-      const f = yield* threadServicesFixture.pipe(Effect.provideService(JournalBudget, 1_000))
+      const f = yield* threadServicesFixture
       const thread = yield* f.create()
       const turn = yield* f.started
       yield* f.threads.send(thread.id, say("Later"))
       yield* f.threads.steer(thread.id, say("Also this"))
       const left = [{ ...say("Also this"), context: null }]
 
-      yield* turn.emit(
-        PartSet.make({
-          turnId: turn.turnId,
-          index: 0,
-          part: TextPart.make({ text: "a".repeat(2_000) }),
-        }),
-      )
-      yield* eventually(Effect.sync(() => assert.deepStrictEqual(f.stops, [thread.id])))
       yield* turn.emit({
         ...TurnEnded.make({
           turnId: turn.turnId,

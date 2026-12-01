@@ -14,7 +14,7 @@ import {
 import { DateTime, Predicate } from "effect"
 import type { ToolInput } from "./toolCalls"
 import { beginTurn, Input, machine, step, stoppedReason, type TurnState } from "./claudeTurn"
-import type { StopEnding } from "./turnLoop"
+import type { StopEnding } from "./turnPhase"
 
 const now = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 

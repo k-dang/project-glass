@@ -149,6 +149,7 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
               ),
             ),
       ),
+      Effect.as(false),
     )
 
   const until = (holds: (current: ReadonlyArray<Turn>) => boolean) =>

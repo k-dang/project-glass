@@ -1,11 +1,11 @@
 ---
 name: verify-host-turn-stops
-description: Model-check how the agent host stops a Claude Code Turn, from you or over the journal budget, and what happens to its Steers (the Phase union and advance in turnLoop, stopOverBudget from HostThreads, interruptAll in claudeAdapter). Use when a change touches HostThreads report or stopTurn, turnLoop advance, stop, stopOverBudget, handBack or steer, claudeAdapter cancel or steer, claudeTurn onResult, Exited or takeIn, or ThreadTurns stop or trySteer.
+description: Model-check how the agent host stops a Claude Code Turn, from you or over the journal budget, and what happens to its Steers (the Phase union and advance in turnPhase, settle and stopOverBudget in turnLoop, interruptAll in claudeAdapter). Use when a change touches HostThreads report or stopTurn, turnPhase advance, turnLoop settle, stop, stopOverBudget, handBack or steer, claudeAdapter cancel or steer, claudeTurn onResult, Exited or takeIn, or ThreadTurns stop or trySteer.
 ---
 
 # Verify how the agent host stops a Turn
 
-The agent host stops a running Turn when you press stop, or on its own when the journal is over budget. `turnLoop` keeps a Thread's Turns in one `Phase` union (`Idle`, `Running`, `Stopping`, `Exited`), and `advance` is its only transition. Only a `Running` Turn can become `Stopping`, so the first stop of a Turn wins and a later one, from you or over the budget, gets nothing to hand back. A `Stopping` Turn refuses new Steers, so Glass queues them. A stop asks Claude Code to interrupt, and its receipt lists the Steers Claude Code cancelled. One `Drop` takes those the Turn still holds and hands them back: to Glass right away for your stop, or on the `TurnEnded` as `steersNotTakenIn` for an over-budget stop, whose ending waits for its receipt. When the Turn ends, by a result or by Claude Code exiting, it shows every Steer it still holds. [`model/HostTurnStops.tla`](model/HostTurnStops.tla) models one Thread's Turns on the host, its Steers, and both kinds of stop.
+The agent host stops a running Turn when you press stop, or on its own when the journal is over budget. `turnLoop` keeps a Thread's Turns in one `Phase` union (`Idle`, `Running`, `Stopping`, `Exited`), and `advance` in `turnPhase` is its only transition. When a report finds the journal over budget, the loop stops its own running Turn. Only a `Running` Turn can become `Stopping`, so the first stop of a Turn wins and a later one, from you or over the budget, gets nothing to hand back. A `Stopping` Turn refuses new Steers, so Glass queues them. A stop asks Claude Code to interrupt, and its receipt lists the Steers Claude Code cancelled. One `Drop` takes those the Turn still holds and hands them back: to Glass right away for your stop, or on the `TurnEnded` as `steersNotTakenIn` for an over-budget stop, whose ending waits for its receipt. When the Turn ends, by a result or by Claude Code exiting, it shows every Steer it still holds. [`model/HostTurnStops.tla`](model/HostTurnStops.tla) models one Thread's Turns on the host, its Steers, and both kinds of stop.
 
 ## The rules
 
@@ -30,13 +30,13 @@ Synced with the code at commit `f86390ee0c059e37a166e4b8a37cda81eead64f1`. Befor
 
 | Model | Code |
 | --- | --- |
-| `phase` | `Phase` in `apps/server/src/agentHost/turnLoop.ts` |
-| `AgentStartsTurn`, `AgentEndsTurn` | `advance` (`Begin`, `Take`, `Exit`) and `settle` (`withHandedBack`) in `turnLoop.ts`; `onResult`, `Exited` and `end` in `apps/server/src/agentHost/claudeTurn.ts` |
-| `YouSteer` | `trySteer` in `apps/server/src/ThreadTurns.ts`; `advance` (`Steer`, taken only while `Running`) in `turnLoop.ts`; `steer` in `apps/server/src/agentHost/claudeAdapter.ts` |
+| `phase` | `Phase` in `apps/server/src/agentHost/turnPhase.ts` |
+| `AgentStartsTurn`, `AgentEndsTurn` | `advance` (`Begin`, `Take`, `Exit`) in `turnPhase.ts`; `settle` (the over-budget receipt on `TurnEnded`) in `apps/server/src/agentHost/turnLoop.ts`; `onResult`, `Exited` and `end` in `apps/server/src/agentHost/claudeTurn.ts` |
+| `YouSteer` | `trySteer` in `apps/server/src/ThreadTurns.ts`; `advance` (`Steer`, taken only while `Running`) in `turnPhase.ts`; `steer` in `apps/server/src/agentHost/claudeAdapter.ts` |
 | `AgentReadsSteer`, `AgentAnswersSteer` | Claude Code taking in a priority prompt; `takeIn` and `showSteers` in `claudeTurn.ts` |
-| `Stop`, `YouStop`, `Cancellable` | `advance` (`Stop`) and `stop` in `turnLoop.ts`; `stopTurn` in `apps/server/src/agentHost/HostThreads.ts`; `stop` and `prependQueued` in `ThreadTurns.ts` |
-| `OverBudgetStop`, `JournalFills`, `JournalDrains` | `report` in `HostThreads.ts` (`journal.append`, then `stopOverBudget`); `stopOverBudget` in `turnLoop.ts`; `append` and `acknowledge` in `apps/server/src/agentHost/Journal.ts` |
-| `StopReceipt`, `Held` | `handBack` and `advance` (`Drop`) in `turnLoop.ts`; `cancel` (`interruptAll`) in `claudeAdapter.ts` |
+| `Stop`, `YouStop`, `Cancellable` | `advance` (`Stop`) in `turnPhase.ts`; `stop` in `turnLoop.ts`; `stopTurn` in `apps/server/src/agentHost/HostThreads.ts`; `stop` and `prependQueued` in `ThreadTurns.ts` |
+| `OverBudgetStop`, `JournalFills`, `JournalDrains` | `report` in `HostThreads.ts` (`journal.append`); `settle` and `stopOverBudget` in `turnLoop.ts`; `append` and `acknowledge` in `apps/server/src/agentHost/Journal.ts` |
+| `StopReceipt`, `Held` | `handBack` in `turnLoop.ts`; `advance` (`Drop`) in `turnPhase.ts`; `cancel` (`interruptAll`) in `claudeAdapter.ts` |
 
 ## When a change touches this code
 
@@ -47,4 +47,4 @@ Synced with the code at commit `f86390ee0c059e37a166e4b8a37cda81eead64f1`. Befor
 
 ## Scope
 
-Bounds: 2 Turns, 2 steers, one Thread. Covers Claude Code only: pi stops and steers through `piTurn.ts` and `piAdapter.ts`, which the model leaves out, though pi shares `turnLoop`'s phases, its refusal while stopping, and its hand-back of only the Steers a Turn still holds. Also left out: late steers that start the next run (`lateSteerStartsNextRun`), background work, and `runningTurns` (`turnChanged`, `retire`, `unacknowledgedTurns`). When a result or an exit comes before a stop's receipt, the Turn shows the steers Claude Code is about to cancel instead of handing them back: nothing is lost or doubled, but the transcript shows a steer the agent never read.
+Bounds: 2 Turns, 2 steers, one Thread. Covers Claude Code only: pi stops and steers through `piTurn.ts` and `piAdapter.ts`, which the model leaves out, though pi shares `turnLoop`'s phases, its refusal while stopping, and its hand-back of only the Steers a Turn still holds. Also left out: late steers that start the next run (`lateSteerStartsNextRun`), background work, Agent status lines (the adapters report them outside the loop, so they never trigger an over-budget stop on their own), and `runningTurns` (`turnChanged`, `retire`, `unacknowledgedTurns`). When a result or an exit comes before a stop's receipt, the Turn shows the steers Claude Code is about to cancel instead of handing them back: nothing is lost or doubled, but the transcript shows a steer the agent never read.

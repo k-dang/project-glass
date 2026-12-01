@@ -3,7 +3,7 @@ import type { HostEvent } from "../src/agentHost/protocol"
 
 export const reportingTurns =
   (
-    report: (event: HostEvent) => Effect.Effect<void>,
+    report: (event: HostEvent) => Effect.Effect<unknown>,
     turnChanged: (turnId: string | null) => Effect.Effect<void>,
   ) =>
   (event: HostEvent) =>

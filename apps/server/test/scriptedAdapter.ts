@@ -384,7 +384,6 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
 
             return steers
           }),
-        stopOverBudget: Effect.void,
         answer: (requestId, answer) =>
           Effect.gen(function* () {
             const waiting = turn?.waiting

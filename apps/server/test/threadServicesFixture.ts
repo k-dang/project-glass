@@ -146,9 +146,6 @@ export const threadServicesFixture = Effect.gen(function* () {
 
             return leftOnStop
           }),
-        stopOverBudget: Effect.sync(() => {
-          stops.push(thread)
-        }),
         answer: (requestId, answer) =>
           Effect.suspend(() => {
             answers.push({ requestId, answer })

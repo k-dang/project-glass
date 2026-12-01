@@ -569,7 +569,6 @@ export const piAdapter = (command: string) =>
         stopBackgroundTask: () =>
           Effect.fail(new HostThreadError({ message: "pi has no background tasks to stop." })),
         stopTurn: turns.stop,
-        stopOverBudget: turns.stopOverBudget,
       } satisfies HarnessSession
     })
 
