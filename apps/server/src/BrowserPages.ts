@@ -6,6 +6,7 @@ import {
 } from "@glass/contracts"
 import {
   Context,
+  Data,
   Deferred,
   Duration,
   Effect,
@@ -75,6 +76,58 @@ interface Connection {
   readonly log: Array<PageLogEntry>
 }
 
+export type PageConnection<C, S> =
+  | { readonly status: "opening"; readonly endpoint: string; readonly settled: S }
+  | { readonly status: "open"; readonly endpoint: string; readonly connection: C }
+
+export type PageConnectionEvent<C, S> = Data.TaggedEnum<{
+  Asked: { readonly endpoint: string; readonly settled: S }
+  Opened: { readonly settled: S; readonly connection: C }
+  Failed: { readonly settled: S }
+  Dropped: { readonly connection: C }
+}>
+
+interface PageConnectionEventDefinition extends Data.TaggedEnum.WithGenerics<2> {
+  readonly taggedEnum: PageConnectionEvent<this["A"], this["B"]>
+}
+
+export const PageConnectionEvent = Data.taggedEnum<PageConnectionEventDefinition>()
+
+export interface PageConnectionStep<C, S> {
+  readonly next: PageConnection<C, S> | undefined
+  readonly close: C | undefined
+}
+
+export const nextPageConnection = <C, S>(
+  current: PageConnection<C, S> | undefined,
+  event: PageConnectionEvent<C, S>,
+): PageConnectionStep<C, S> => {
+  const to = (next: PageConnection<C, S> | undefined, close?: C): PageConnectionStep<C, S> => ({
+    next,
+    close,
+  })
+
+  return PageConnectionEvent.$match(event, {
+    Asked: ({ endpoint, settled }) =>
+      current?.endpoint === endpoint
+        ? to(current)
+        : to(
+            { status: "opening", endpoint, settled },
+            current?.status === "open" ? current.connection : undefined,
+          ),
+    Opened: ({ settled, connection }) =>
+      current?.status === "opening" && current.settled === settled
+        ? to({ status: "open", endpoint: current.endpoint, connection })
+        : to(current, connection),
+    Failed: ({ settled }) =>
+      to(current?.status === "opening" && current.settled === settled ? undefined : current),
+    Dropped: ({ connection }) =>
+      current?.status === "open" && current.connection === connection
+        ? to(undefined, connection)
+        : to(current),
+  })
+}
+
 const ANSWER_TIMEOUT = Duration.seconds(20)
 
 const MAX_LOG = 200
@@ -90,7 +143,7 @@ const failure = (cause: unknown, prefix = "") =>
     message: `${prefix}${cause instanceof Error ? (cause.message.split("\n")[0] ?? cause.message) : String(cause)}`,
   })
 
-const live = ({ browser, page }: Connection) => browser.isConnected() && !page.isClosed()
+const closeQuietly = ({ browser }: Connection) => browser.close().catch(() => undefined)
 
 const logged = (connection: Connection) => {
   const add = (kind: PageLogEntry["kind"], text: string) => {
@@ -200,15 +253,21 @@ export class BrowserPages extends Context.Service<
         cancelled: BrowserPageRefused.make({ message: "Glass is shutting down." }),
       })
 
-      const connections = new Map<
-        string,
-        {
-          readonly endpoint: string
-          readonly ready: Deferred.Deferred<Connection, BrowserUnavailable>
-        }
-      >()
+      const connections = new Map<string, PageConnection<Connection, Deferred.Deferred<void>>>()
 
-      const browsers = new Set<Browser>()
+      const step = (
+        threadId: string,
+        event: PageConnectionEvent<Connection, Deferred.Deferred<void>>,
+      ) => {
+        const { next, close } = nextPageConnection(connections.get(threadId), event)
+
+        if (next === undefined) connections.delete(threadId)
+        else connections.set(threadId, next)
+
+        if (close !== undefined) void closeQuietly(close)
+
+        return { next, closed: close !== undefined }
+      }
 
       const controls = yield* SubscriptionRef.make<ReadonlyMap<string, Control>>(new Map())
 
@@ -251,7 +310,11 @@ export class BrowserPages extends Context.Service<
           .pipe(
             Effect.andThen(
               Effect.promise(() =>
-                Promise.allSettled([...browsers].map((browser) => browser.close())),
+                Promise.all(
+                  [...connections.values()].flatMap((known) =>
+                    known.status === "open" ? [closeQuietly(known.connection)] : [],
+                  ),
+                ),
               ),
             ),
           ),
@@ -271,67 +334,64 @@ export class BrowserPages extends Context.Service<
         )
       }
 
-      const connect = (endpoint: string) =>
+      const connect = (threadId: string, endpoint: string, settled: Deferred.Deferred<void>) =>
         Effect.tryPromise({
-          try: async () => {
+          try: async (signal) => {
             const { chromium } = await import("playwright-core")
             const browser = await chromium.connectOverCDP(endpoint, { timeout: 15_000 })
             const page = browser.contexts().flatMap((context) => context.pages())[0]
 
-            if (page === undefined) {
+            if (page === undefined || signal.aborted) {
               await browser.close()
 
-              throw new Error("The Browser pane has no page.")
+              throw signal.aborted ? signal.reason : new Error("The Browser pane has no page.")
             }
 
-            browsers.add(browser)
-            browser.on("disconnected", () => browsers.delete(browser))
+            const connection: Connection = { browser, page, log: [] }
 
-            const connection = { browser, page, log: [] }
+            if (step(threadId, PageConnectionEvent.Opened({ settled, connection })).closed)
+              return undefined
+
+            const dropped = () => step(threadId, PageConnectionEvent.Dropped({ connection }))
+            browser.on("disconnected", dropped)
+            page.on("close", dropped)
             logged(connection)
 
             return connection
           },
           catch: (cause) => failure(cause, "Glass couldn't reach this Thread's Browser pane: "),
-        })
+        }).pipe(
+          Effect.onExit((exit) => {
+            if (Exit.isFailure(exit)) step(threadId, PageConnectionEvent.Failed({ settled }))
 
-      const connectionTo = (
-        threadId: string,
-        endpoint: string,
-      ): Effect.Effect<Connection, BrowserUnavailable> =>
+            return Deferred.succeed(settled, undefined)
+          }),
+        )
+
+      const connectionTo = (threadId: string, endpoint: string) =>
         Effect.suspend(() => {
-          const known = connections.get(threadId)
+          const settled = Deferred.makeUnsafe<void>()
+          const { next } = step(threadId, PageConnectionEvent.Asked({ endpoint, settled }))
 
-          if (known?.endpoint === endpoint)
-            return Deferred.await(known.ready).pipe(
-              Effect.exit,
-              Effect.flatMap((exit) => {
-                if (Exit.isSuccess(exit) && live(exit.value)) return Effect.succeed(exit.value)
+          if (next?.status === "open") return Effect.succeed(next.connection)
 
-                if (connections.get(threadId) === known) connections.delete(threadId)
+          if (next?.settled === settled) return connect(threadId, endpoint, settled)
 
-                return connectionTo(threadId, endpoint)
-              }),
-            )
-
-          const ready = Deferred.makeUnsafe<Connection, BrowserUnavailable>()
-          const opening = { endpoint, ready }
-          connections.set(threadId, opening)
-
-          return connect(endpoint).pipe(
-            Effect.onExit((exit) => {
-              if (Exit.isFailure(exit) && connections.get(threadId) === opening)
-                connections.delete(threadId)
-
-              return Deferred.done(ready, exit)
-            }),
-          )
+          return Deferred.await(next!.settled).pipe(Effect.as(undefined))
         })
 
       // WARNING: Each call asks the window again, which holds the page for the agent's running Turn even when the connection outlived an earlier Turn.
-      const connected = (threadId: string, restoreLastPage: boolean) =>
+      const connected = (
+        threadId: string,
+        restoreLastPage: boolean,
+      ): Effect.Effect<Connection, BrowserUnavailable> =>
         endpointFor(threadId, restoreLastPage).pipe(
           Effect.flatMap((endpoint) => connectionTo(threadId, endpoint)),
+          Effect.flatMap((connection) =>
+            connection === undefined
+              ? connected(threadId, restoreLastPage)
+              : Effect.succeed(connection),
+          ),
         )
 
       const onPage = <A, E>(

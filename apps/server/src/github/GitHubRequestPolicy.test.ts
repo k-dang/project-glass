@@ -4,6 +4,8 @@ import {
   BackgroundGitHubRequest,
   GitHubRequestPaused,
   GitHubRequestPolicy,
+  nextPause,
+  PauseEvent,
 } from "./GitHubRequestPolicy"
 
 describe("GitHub request policy", () => {
@@ -127,6 +129,33 @@ describe("GitHub request policy", () => {
         yield* policy.run("forbidden", "core", Effect.void)
       }).pipe(Effect.provide(GitHubRequestPolicy.layer)),
   )
+
+  it("backs off further for each limit after a pause expires until a request gets through", () => {
+    const first = nextPause(undefined, PauseEvent.Limited({ now: 0 }))
+
+    const sameCooldown = nextPause(first, PauseEvent.Limited({ now: 30_000 }))
+
+    const second = nextPause(first, PauseEvent.Limited({ now: 60_000 }))
+
+    const asked = nextPause(second, PauseEvent.Limited({ now: 180_000, resetAt: 500_000 }))
+
+    assert.deepStrictEqual(
+      [first, sameCooldown, second, asked],
+      [
+        { attempt: 1, retryAt: 60_000 },
+        { attempt: 1, retryAt: 90_000 },
+        { attempt: 2, retryAt: 180_000 },
+        { attempt: 3, retryAt: 500_000 },
+      ],
+    )
+
+    assert.deepStrictEqual(nextPause(asked, PauseEvent.Limited({ now: 10_000_000 })), {
+      attempt: 4,
+      retryAt: 10_480_000,
+    })
+    assert.strictEqual(nextPause(asked, PauseEvent.Succeeded({ seen: asked })), undefined)
+    assert.strictEqual(nextPause(asked, PauseEvent.Succeeded({ seen: undefined })), asked)
+  })
 
   it.live("an older successful request cannot clear a newer cooldown", () =>
     Effect.gen(function* () {
