@@ -5,11 +5,10 @@ import { Atom, AsyncResult, type AtomRegistry } from "effect/reactivity"
 import { Backend, backendRuntime, backendRuntimeOf } from "./backend"
 import {
   agentHeldThreads,
-  browserPageReady,
-  holdBrowserPage,
+  agentPageOf,
+  askBrowserPage,
   liveBrowserPage,
   releaseBrowserPage,
-  remembered,
 } from "./browserPages"
 import { workingThreadsAtom } from "./threadsArea"
 
@@ -23,10 +22,7 @@ export const browserControlAtom = backendRuntime
 
 export const answerBrowserPageRequests = (registry: AtomRegistry.AtomRegistry) => {
   const runtime = backendRuntimeOf(registry)
-  const answered = new Set<string>()
-  const restorations = new WeakMap<HTMLWebViewElement, Promise<void>>()
-  const relayed = new Map<number, string>()
-  let hearingInput = false
+  const answering = new Set<string>()
 
   const reply = (id: string, answer: BrowserPageAnswer) =>
     void runtime.runPromiseExit(
@@ -34,9 +30,9 @@ export const answerBrowserPageRequests = (registry: AtomRegistry.AtomRegistry) =
     )
 
   const takeOver = (webContentsId: number) => {
-    const threadId = relayed.get(webContentsId)
+    const threadId = agentPageOf(webContentsId)
 
-    if (threadId === undefined || !agentHeldThreads().includes(threadId)) return
+    if (threadId === null) return
 
     const controls = AsyncResult.getOrElse(registry.get(browserControlAtom), () => [])
 
@@ -49,16 +45,15 @@ export const answerBrowserPageRequests = (registry: AtomRegistry.AtomRegistry) =
     void runtime.runPromiseExit(Backend.use((backend) => backend.TakeOverBrowser({ threadId })))
   }
 
-  const relayOf = (threadId: string, view: HTMLWebViewElement) => {
-    const webContentsId = view.getWebContentsId()
-    relayed.set(webContentsId, threadId)
+  let hearing = false
 
-    if (!hearingInput) {
-      hearingInput = true
+  const relayOf = (view: HTMLWebViewElement) => {
+    if (!hearing) {
+      hearing = true
       window.glass.onBrowserUserInput(takeOver)
     }
 
-    return window.glass.browserRelay(webContentsId)
+    return window.glass.browserRelay(view.getWebContentsId())
   }
 
   registry.subscribe(
@@ -66,26 +61,16 @@ export const answerBrowserPageRequests = (registry: AtomRegistry.AtomRegistry) =
     (requests) => {
       if (!AsyncResult.isSuccess(requests)) return
 
-      for (const id of answered)
-        if (!requests.value.some((request) => request.id === id)) answered.delete(id)
+      for (const id of answering)
+        if (!requests.value.some((request) => request.id === id)) answering.delete(id)
 
       for (const { id, threadId, restoreLastPage } of requests.value) {
-        if (answered.has(id)) continue
+        if (answering.has(id)) continue
 
-        answered.add(id)
+        answering.add(id)
 
-        const last = liveBrowserPage(threadId) === null ? remembered(threadId) : null
-        const view = holdBrowserPage(threadId, "agent", BROWSER_PARTITION)
-        const ready = browserPageReady(threadId)
-
-        if (last !== null && restoreLastPage)
-          restorations.set(
-            view,
-            ready.then(() => view.loadURL(last).catch(() => undefined)),
-          )
-
-        void (restoreLastPage ? (restorations.get(view) ?? ready) : ready)
-          .then(() => relayOf(threadId, view))
+        void askBrowserPage(threadId, { id, restoreLastPage }, BROWSER_PARTITION)
+          .then(relayOf)
           .then(
             (endpoint) => reply(id, BrowserPageReady.make({ endpoint })),
             (cause: Error) => reply(id, BrowserPageRefused.make({ message: cause.message })),

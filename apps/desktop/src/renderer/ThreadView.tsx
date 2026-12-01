@@ -97,9 +97,9 @@ import { type Problem, problemText, settledProblem, streamProblem } from "./prob
 import { rememberPlace } from "./savedPlace"
 import { type Action, useActions } from "./actions"
 import { useComposerFeedback } from "./useComposerFeedback"
-import { BrowserLinks, type BrowserOpening, BrowserPane } from "./BrowserPane"
+import { BrowserLinks, BrowserPane, type BrowserPaneHandle } from "./BrowserPane"
 import { browserPolicyOf, threadFileAddress } from "./browserAddress"
-import { useAgentHoldsBrowserPage } from "./browserPages"
+import { whenAgentHolds } from "./browserPages"
 import { FileLinks, FilePane, isHtmlFile, lastEndedOf, useFileLinks } from "./ThreadFiles"
 import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
 import { markTurnSeenAtom } from "./inboxArea"
@@ -109,7 +109,7 @@ type SidePane =
   | { kind: "picker" }
   | { kind: "changes"; wide: boolean }
   | { kind: "file"; path: string }
-  | { kind: "browser"; opening: BrowserOpening }
+  | { kind: "browser"; address: string | null }
   | { kind: "pullRequest"; pullRequest: PullRequestRef }
   | { kind: "overview" }
   | null
@@ -212,32 +212,27 @@ const OpenThread = memo(function OpenThread(props: {
   const [pane, setPane] = useState<SidePane>(thread.lead === null ? null : { kind: "overview" })
   const closePane = useCallback(() => setPane(null), [setPane])
 
-  const openBrowser = useCallback(
-    (address: string | null) =>
-      setPane((current) => ({
-        kind: "browser",
-        opening: { address, seq: current?.kind === "browser" ? current.opening.seq + 1 : 0 },
-      })),
+  const browserPane = useRef<BrowserPaneHandle>(null)
+
+  const showBrowser = useCallback(
+    () =>
+      setPane((current) =>
+        current?.kind === "browser" ? current : { kind: "browser", address: null },
+      ),
     [setPane],
   )
 
-  const agentHoldsPage = useAgentHoldsBrowserPage(thread.id)
-  const [seenAgentHold, setSeenAgentHold] = useState(false)
-
-  // WARNING: BrowserPane's effects would load an old address over its page when shown again, so hiding the Thread closes it, as leaving a Thread always did.
-  useEffect(
-    () => () => {
-      setPane((current) => (current?.kind === "browser" ? null : current))
-      setSeenAgentHold(false)
+  const openBrowser = useCallback(
+    (address: string) => {
+      if (browserPane.current === null) setPane({ kind: "browser", address })
+      else browserPane.current.open(address)
     },
-    [],
+    [setPane],
   )
 
-  if (agentHoldsPage !== seenAgentHold) {
-    setSeenAgentHold(agentHoldsPage)
+  useEffect(() => whenAgentHolds(thread.id, showBrowser), [thread.id, showBrowser])
 
-    if (agentHoldsPage && pane?.kind !== "browser") openBrowser(null)
-  }
+  useEffect(() => () => setPane((current) => (current?.kind === "browser" ? null : current)), [])
 
   const openFile = useCallback(
     (path: string) =>
@@ -290,7 +285,7 @@ const OpenThread = memo(function OpenThread(props: {
       detail: <ThreadLineCounts threadId={thread.id} turns={turns} />,
       open: openChanges,
     },
-    { id: "browser", label: "Browser", icon: Globe, key: "b", open: () => openBrowser(null) },
+    { id: "browser", label: "Browser", icon: Globe, key: "b", open: showBrowser },
     ...(pullRequest === undefined
       ? []
       : [
@@ -417,8 +412,9 @@ const OpenThread = memo(function OpenThread(props: {
                 threadId={thread.id}
                 policy={policy}
                 lastEnded={lastEndedOf(turns)}
-                opening={pane.opening}
+                address={pane.address}
                 onClose={closePane}
+                ref={browserPane}
               />
             )}
             {pane?.kind === "pullRequest" && (

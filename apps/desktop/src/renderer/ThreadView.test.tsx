@@ -2298,6 +2298,7 @@ it("drops an unsaved Feedback note's editor when the page loads again, as its pa
   await waitFor(() => expect(toPage).not.toHaveLength(0))
   fromPage({
     type: "part",
+    pick: 1,
     part: PageText.make({ selector: "body > p", heading: null, excerpt: "five per minute" }),
     rect: { top: 10, left: 10, bottom: 30, right: 200 },
   })
@@ -2443,6 +2444,33 @@ it("shows the agent using the browser, takes it over when the user clicks or typ
   expect(handedBack).toEqual([thread.id])
 })
 
+it("stops picking in the agent's page when the user closes its Browser pane", async () => {
+  vi.stubGlobal("glass", {
+    browserRelay: (webContentsId: number) => Promise.resolve(`ws://relay/${webContentsId}`),
+    onBrowserUserInput: () => undefined,
+  })
+
+  const user = mount({
+    WatchTranscript: () =>
+      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
+    WatchWorkingThreads: () => Stream.make([thread.id]).pipe(Stream.concat(Stream.never)),
+    WatchBrowserPageRequests: () =>
+      Stream.make([pageRequest("open", false)]).pipe(Stream.concat(Stream.never)),
+  })
+
+  await screen.findByRole("complementary", { name: "Browser" })
+  const { page, navigate, toPage } = attachPage()
+  navigate("http://localhost:3000/")
+
+  await user.click(await screen.findByRole("button", { name: "Pick element" }))
+  await waitFor(() => expect(toPage.at(-1)?.mode).toEqual({ type: "picking" }))
+
+  await user.click(screen.getByRole("button", { name: "Close the Browser" }))
+
+  expect(document.querySelector("webview")).toBe(page)
+  expect(toPage.at(-1)).toEqual({ notes: [], mode: { type: "reading" } })
+})
+
 const appLinkTurn = (place: Thread["place"]) => ({
   WatchThreads: () => Stream.make([new Thread({ ...threadFields, place })]),
   WatchTranscript: () =>
@@ -2543,9 +2571,9 @@ it("leaves a Feedback note on the part of a page in the Browser pane the page re
   })
 
   fromPage({ type: "ready" })
-  await waitFor(() => expect(toPage.at(-1)).toEqual({ pick: false, notes: [], active: null }))
+  await waitFor(() => expect(toPage.at(-1)).toEqual({ notes: [], mode: { type: "reading" } }))
 
-  fromPage({ type: "part", part, rect: { top: 10, left: 10, bottom: 30, right: 200 } })
+  fromPage({ type: "part", pick: 1, part, rect: { top: 10, left: 10, bottom: 30, right: 200 } })
 
   await user.type(
     await screen.findByRole("textbox", { name: "Feedback on the selected part of the page" }),
@@ -2559,7 +2587,7 @@ it("leaves a Feedback note on the part of a page in the Browser pane the page re
   expect(within(attached).getByText("Make this ten")).toBeTruthy()
 
   const [note] = unsent
-  expect(toPage.at(-1)).toEqual({ pick: false, notes: [{ id: note?.id, part }], active: null })
+  expect(toPage.at(-1)).toEqual({ notes: [{ id: note?.id, part }], mode: { type: "reading" } })
 
   fromPage({ type: "open", id: note!.id, rect: { top: 10, left: 10, bottom: 30, right: 200 } })
   await screen.findByRole("form", { name: "Edit Feedback note" })
@@ -2571,5 +2599,5 @@ it("leaves a Feedback note on the part of a page in the Browser pane the page re
   await user.type(screen.getByRole("textbox", { name: "Message" }), "{Enter}")
 
   await waitFor(() => expect(sent).toEqual([{ message: "", feedback: [note?.id] }]))
-  await waitFor(() => expect(toPage.at(-1)).toEqual({ pick: false, notes: [], active: null }))
+  await waitFor(() => expect(toPage.at(-1)).toEqual({ notes: [], mode: { type: "reading" } }))
 })

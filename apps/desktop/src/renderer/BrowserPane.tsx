@@ -1,11 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import { PageEvent, type PageLocation } from "@glass/contracts"
-import {
-  BROWSER_PARTITION,
-  PAGE_EVENT_CHANNEL,
-  SANDBOX_BROWSER_PARTITION,
-} from "@glass/contracts/desktop"
-import { Option, Predicate, Schema } from "effect"
+import { BROWSER_PARTITION, SANDBOX_BROWSER_PARTITION } from "@glass/contracts/desktop"
+import { Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
   ArrowLeft,
@@ -22,7 +17,12 @@ import {
   type FormEvent,
   type KeyboardEvent,
   memo,
+  type Ref,
   useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useMemo,
+  useReducer,
   useRef,
   useState,
 } from "react"
@@ -33,12 +33,15 @@ import { Backend, backendRuntime } from "./backend"
 import { browserControlAtom } from "./answerBrowserPageRequests"
 import { addressOf, type BrowserPolicy, pageOf, webAddress } from "./browserAddress"
 import {
-  browserPageReady,
   liveBrowserPage,
+  openBrowserPage,
   remembered,
   showBrowserPage,
+  shownBrowserPage,
+  useBrowserPageStarted,
   usePaneBrowserPage,
 } from "./browserPages"
+import { browserPane, browserPaneOf, canPick, noteEditorOf } from "./browserPaneState"
 import { fileName } from "./fileName"
 import { PageNotes } from "./PageNotes"
 import { SidePanel, threadPaneWidthAtom } from "./SidePanel"
@@ -48,16 +51,9 @@ export const BrowserLinks = createContext<{
   readonly open: (address: string) => void
 } | null>(null)
 
-export interface BrowserOpening {
-  readonly address: string | null
-  readonly seq: number
+export interface BrowserPaneHandle {
+  readonly open: (address: string) => void
 }
-
-const decodeEvent = Schema.decodeUnknownOption(PageEvent)
-
-const isReady = (message: { readonly channel: string; readonly args: ReadonlyArray<unknown> }) =>
-  message.channel === PAGE_EVENT_CHANNEL &&
-  Option.exists(decodeEvent(message.args[0]), ({ type }) => type === "ready")
 
 const handBackBrowserAtom = backendRuntime.fn((threadId: string) =>
   Backend.use((backend) => backend.HandBackBrowser({ threadId })),
@@ -100,85 +96,80 @@ function BrowserControlBar(props: { threadId: string }) {
   )
 }
 
-const pageKey = (page: PageLocation) =>
-  Predicate.isTagged(page, "FilePage") ? `file:${page.path}` : `web:${page.url}`
+function useWhenTurnEnds(lastEnded: string | null, run: () => void) {
+  const seen = useRef(lastEnded)
+  const onEnded = useEffectEvent(run)
+
+  useEffect(() => {
+    if (seen.current === lastEnded) return
+
+    seen.current = lastEnded
+    onEnded()
+  }, [lastEnded])
+}
 
 export const BrowserPane = memo(function BrowserPane(props: {
   threadId: string
   policy: BrowserPolicy
-  opening: BrowserOpening
+  address: string | null
   lastEnded: string | null
   onClose: () => void
+  ref: Ref<BrowserPaneHandle>
 }) {
-  const { threadId, policy } = props
+  const { threadId, policy, address: opening, lastEnded, onClose, ref } = props
 
-  const [start] = useState(
-    () =>
-      props.opening.address ?? (liveBrowserPage(threadId) === null ? remembered(threadId) : null),
+  const [first] = useState(
+    () => opening ?? (liveBrowserPage(threadId) === null ? remembered(threadId) : null),
   )
 
-  const [seenSeq, setSeenSeq] = useState<number | null>(null)
+  const [shown] = useState(() => shownBrowserPage(threadId))
+  const firstAllowed = first !== null && policy.allows(first)
+
+  const [state, dispatch] = useReducer(browserPane, null, () => {
+    const opened = browserPaneOf(first, firstAllowed)
+
+    return shown === null ? opened : browserPane(opened, { type: "navigated", url: shown.url })
+  })
 
   const view = usePaneBrowserPage(
     threadId,
     policy.local ? BROWSER_PARTITION : SANDBOX_BROWSER_PARTITION,
+    firstAllowed ? first : null,
   )
 
-  const [attached, setAttached] = useState(false)
+  const started = useBrowserPageStarted(threadId)
   const slot = useRef<HTMLDivElement>(null)
-  const [requested, setRequested] = useState<{ readonly address: string } | null>(null)
-  const [blocked, setBlocked] = useState<string | null>(null)
-  const [address, setAddress] = useState<string | null>(null)
-  const [barAddress, setBarAddress] = useState(start ?? "")
   const [draft, setDraft] = useState<string | null>(null)
-  const [title, setTitle] = useState("")
-  const [history, setHistory] = useState({ back: false, forward: false })
+  const [title, setTitle] = useState(shown?.title ?? "")
+
+  const [history, setHistory] = useState({
+    back: shown?.back ?? false,
+    forward: shown?.forward ?? false,
+  })
+
   const [loading, setLoading] = useState(false)
-  const [pick, setPick] = useState(false)
-  const [loads, setLoads] = useState(0)
-  const [reloads, setReloads] = useState(0)
   const addressInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (start === null) addressInput.current?.focus()
-  }, [start])
+    if (first === null) addressInput.current?.focus()
+  }, [first])
 
-  const open = (next: string) => {
-    setBarAddress(next)
+  const open = (address: string) => {
+    const allowed = policy.allows(address)
+
     setDraft(null)
+    dispatch({ type: "opened", address, allowed })
 
-    if (policy.allows(next)) {
-      setBlocked(null)
-      setRequested({ address: next })
-    } else {
-      setBlocked(next)
-      setPick(false)
-    }
+    if (allowed) openBrowserPage(threadId, address)
   }
 
-  if (props.opening.seq !== seenSeq) {
-    setSeenSeq(props.opening.seq)
-
-    const next = seenSeq === null ? start : props.opening.address
-
-    if (next !== null) open(next)
-  }
-
-  useEffect(() => {
-    if (attached && requested !== null) void view?.loadURL(requested.address).catch(() => undefined)
-  }, [attached, requested, view])
+  useImperativeHandle(ref, () => ({ open }))
 
   useEffect(() => {
     if (view === null) return undefined
 
-    let cancelled = false
-
     const navigated = (url: string) => {
-      const shown = url === "about:blank" ? null : url
-
-      setAddress(shown)
-      setBarAddress(shown ?? "")
-      setPick(false)
+      dispatch({ type: "navigated", url })
       setHistory({ back: view.canGoBack(), forward: view.canGoForward() })
     }
 
@@ -192,75 +183,47 @@ export const BrowserPane = memo(function BrowserPane(props: {
     const onLoading = () => setLoading(true)
     const onLoaded = () => setLoading(false)
 
-    const onMessage = (message: {
-      readonly channel: string
-      readonly args: ReadonlyArray<unknown>
-    }) => {
-      if (isReady(message)) setLoads((count) => count + 1)
-    }
-
     view.addEventListener("did-navigate", onNavigate)
     view.addEventListener("did-navigate-in-page", onNavigateInPage)
     view.addEventListener("page-title-updated", onTitle)
     view.addEventListener("did-start-loading", onLoading)
     view.addEventListener("did-stop-loading", onLoaded)
-    view.addEventListener("ipc-message", onMessage)
-
-    void browserPageReady(threadId).then(
-      () => {
-        if (cancelled) return
-
-        setAttached(true)
-
-        const url = view.getURL()
-
-        if (url === "about:blank") return
-
-        navigated(url)
-        setTitle(view.getTitle())
-        setLoads((count) => Math.max(count, 1))
-      },
-      () => undefined,
-    )
 
     return () => {
-      cancelled = true
       view.removeEventListener("did-navigate", onNavigate)
       view.removeEventListener("did-navigate-in-page", onNavigateInPage)
       view.removeEventListener("page-title-updated", onTitle)
       view.removeEventListener("did-start-loading", onLoading)
       view.removeEventListener("did-stop-loading", onLoaded)
-      view.removeEventListener("ipc-message", onMessage)
     }
-  }, [view, threadId])
+  }, [view])
 
-  const [seenEnded, setSeenEnded] = useState(props.lastEnded)
-  const page = address === null ? null : pageOf(threadId, address)
+  const { shows, address, notes } = state
+
+  const page = useMemo(
+    () => (address === null ? null : pageOf(threadId, address)),
+    [threadId, address],
+  )
+
   const showsFile = page !== null && Predicate.isTagged(page, "FilePage")
 
-  if (props.lastEnded !== seenEnded) {
-    setSeenEnded(props.lastEnded)
-
-    if (showsFile) setReloads((count) => count + 1)
-  }
-
-  useEffect(() => {
-    if (reloads > 0) view?.reload()
-  }, [reloads, view])
+  useWhenTurnEnds(lastEnded, () => {
+    if (showsFile) view?.reload()
+  })
 
   const go = (event: FormEvent) => {
     event.preventDefault()
 
-    const next = addressOf(draft ?? barAddress)
+    const next = addressOf(draft ?? state.bar)
 
     if (next !== null) open(next)
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && pick) setPick(false)
+    if (event.key === "Escape") dispatch({ type: "pickToggled", on: false })
   }
 
-  const showsPage = blocked === null && !(address === null && requested === null)
+  const showsPage = shows.tag === "page"
 
   useEffect(() => {
     showBrowserPage(threadId, showsPage ? slot.current : null)
@@ -270,14 +233,15 @@ export const BrowserPane = memo(function BrowserPane(props: {
 
   const web = webAddress(address)
   const file = showsFile ? fileName(page.path) : null
-  const canPick = view !== null && page !== null && blocked === null
+  const pickable = view !== null && page !== null && canPick(state)
+  const editing = noteEditorOf(notes) !== null
 
   return (
     <SidePanel
       name="Browser"
       heading={title || file || web?.host || "Browser"}
       width={threadPaneWidthAtom}
-      onClose={props.onClose}
+      onClose={onClose}
       actions={
         <>
           {web !== null && (
@@ -296,7 +260,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
             size="icon-sm"
             aria-label="Open DevTools"
             title="Open DevTools"
-            disabled={!attached}
+            disabled={!started}
             onClick={() => view?.openDevTools()}
           >
             <Bug aria-hidden />
@@ -357,7 +321,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
               }
               spellCheck={false}
               ref={addressInput}
-              value={draft ?? barAddress}
+              value={draft ?? state.bar}
               onChange={(event) => setDraft(event.target.value)}
               onBlur={() => setDraft(null)}
             />
@@ -365,46 +329,42 @@ export const BrowserPane = memo(function BrowserPane(props: {
           <Toggle
             variant="outline"
             size="sm"
-            pressed={pick}
-            disabled={!canPick}
-            onPressedChange={setPick}
+            pressed={notes.tag === "picking"}
+            disabled={!pickable || editing}
+            onPressedChange={(on) => dispatch({ type: "pickToggled", on })}
           >
             <MousePointerClick data-icon="inline-start" aria-hidden />
             Pick element
           </Toggle>
         </div>
         <BrowserControlBar threadId={threadId} />
-        {canPick && (
+        {pickable && (
           <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">
-            {pick
+            {notes.tag === "picking"
               ? "Click part of the page to leave a Feedback note. Esc to stop."
               : "Select text, or pick an element, to leave a Feedback note."}
           </p>
         )}
         <div ref={slot} className="relative min-h-0 flex-1">
-          {view !== null && page !== null && (
+          {view !== null && started && page !== null && (
             <PageNotes
-              key={`${pageKey(page)} ${loads}`}
               view={view}
               threadId={threadId}
               page={page}
-              pick={pick}
-              loads={loads}
-              onStopPicking={() => setPick(false)}
+              notes={notes}
+              dispatch={dispatch}
             />
           )}
-          {blocked !== null ? (
+          {shows.tag === "blocked" && (
             <p className="absolute inset-0 bg-background p-5 text-sm text-muted-foreground">
-              This Thread's apps run in its Sandbox, so {blocked} would open this device's, not the
-              Sandbox's.
+              This Thread's apps run in its Sandbox, so {shows.address} would open this device's,
+              not the Sandbox's.
             </p>
-          ) : (
-            address === null &&
-            requested === null && (
-              <p className="absolute inset-0 bg-background p-5 text-sm text-muted-foreground">
-                Type an address to open a page beside this Thread.
-              </p>
-            )
+          )}
+          {shows.tag === "nothing" && (
+            <p className="absolute inset-0 bg-background p-5 text-sm text-muted-foreground">
+              Type an address to open a page beside this Thread.
+            </p>
           )}
         </div>
       </div>
