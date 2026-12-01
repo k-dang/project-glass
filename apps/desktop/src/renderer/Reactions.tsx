@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
-import { type PublishedComment, Reaction } from "@glass/contracts"
+import { Reaction, type ReactionGroup } from "@glass/contracts"
 import { cn } from "cn"
 import { RotateCw, SmilePlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -18,17 +18,22 @@ const emoji: Record<Reaction, { readonly symbol: string; readonly name: string }
   eyes: { symbol: "👀", name: "eyes" },
 }
 
-export function CommentReactions(props: { store: Reactions; comment: PublishedComment }) {
-  const { store, comment } = props
-  const view = useAtomValue(store.viewAtom(comment.id))
+export function ReactionsRow(props: {
+  store: Reactions
+  subjectId: string
+  reactions: ReadonlyArray<ReactionGroup>
+  subjectName: string
+}) {
+  const { store, subjectId } = props
+  const view = useAtomValue(store.viewAtom(subjectId))
   const locked = useAtomValue(store.lockedAtom)
-  const groups = view.confirmed ?? comment.reactions
+  const groups = view.confirmed ?? props.reactions
   const failed = view.feedback?.type === "failed" ? view.feedback : null
   const disabled = view.feedback?.type === "sending" || locked
   const reacted = new Set(groups.flatMap((group) => (group.reacted ? [group.reaction] : [])))
 
   const toggle = (reaction: Reaction) =>
-    store.set(comment.id, { reaction, reacted: !reacted.has(reaction) })
+    store.set(subjectId, { reaction, reacted: !reacted.has(reaction) })
 
   return (
     <div className="flex flex-col gap-1">
@@ -56,7 +61,7 @@ export function CommentReactions(props: { store: Reactions; comment: PublishedCo
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                aria-label={`React to ${comment.author}'s comment`}
+                aria-label={`React to ${props.subjectName}`}
                 disabled={disabled}
                 className="rounded-full text-muted-foreground"
               />
@@ -90,7 +95,7 @@ export function CommentReactions(props: { store: Reactions; comment: PublishedCo
             variant="ghost"
             size="xs"
             disabled={locked}
-            onClick={() => store.set(comment.id, failed.input)}
+            onClick={() => store.set(subjectId, failed.input)}
           >
             <RotateCw data-icon="inline-start" aria-hidden />
             Retry

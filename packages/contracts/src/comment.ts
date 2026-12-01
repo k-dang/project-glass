@@ -77,8 +77,11 @@ export const ReplyError = Schema.Union([ReviewThreadNotFound, DraftsBlockReply, 
 
 export const ReviewThreadResolutionError = Schema.Union([ReviewThreadNotFound, ConnectionError])
 
-export class CommentNotFound extends Schema.TaggedError<CommentNotFound>()("CommentNotFound", {
-  id: Schema.String,
-}) {}
+export class ReactionSubjectNotFound extends Schema.TaggedError<ReactionSubjectNotFound>()(
+  "ReactionSubjectNotFound",
+  {
+    id: Schema.String,
+  },
+) {}
 
-export const ReactionError = Schema.Union([CommentNotFound, ConnectionError])
+export const ReactionError = Schema.Union([ReactionSubjectNotFound, ConnectionError])

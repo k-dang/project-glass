@@ -30,7 +30,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Label } from "@/components/ui/label"
 import { ChangedFilesView, type ChangedFilesViewProps, type ViewHandle } from "./ChangedFilesView"
 import { annotationSides, type ParsedFile } from "./changesView"
-import { LineCounts } from "./LineCounts"
+import { LineCounts, lineCountsOf } from "./LineCounts"
 import { plural } from "./plural"
 import { allViewed, twoDigits } from "./tourProgress"
 import { hasOverview, type TourChapter, type TourReading } from "./tourReading"
@@ -674,10 +674,7 @@ function ChapterCard(props: {
           </span>
           <span className="flex shrink-0 gap-2.5 font-mono text-[11px] text-muted-foreground">
             {plural(files.length, "file")}
-            <LineCounts
-              additions={files.reduce((sum, { file }) => sum + file.additions, 0)}
-              deletions={files.reduce((sum, { file }) => sum + file.deletions, 0)}
-            />
+            <LineCounts {...lineCountsOf(files.map(({ file }) => file))} />
           </span>
         </button>
       ) : (

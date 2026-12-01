@@ -51,7 +51,9 @@ test("reviews a local Thread's changes in a pane beside its Chat, held still unt
   await message.press("Enter")
   await expect(window.getByText(/^Done in/)).toHaveCount(2)
 
-  await expect(changes.getByRole("note")).toContainText("worked since you opened these changes")
+  await expect(changes.getByRole("note")).toContainText(
+    "changed files since you opened these changes",
+  )
   await expect(changes.getByText("more.txt")).toHaveCount(0)
 
   await changes.getByRole("button", { name: "Show latest" }).click()

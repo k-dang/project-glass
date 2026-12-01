@@ -4,6 +4,7 @@ import {
   AgentHarness,
   type ThreadPlace,
   asksPermission,
+  type ChosenSkills,
   defaultPermissionMode,
   type FollowedRepository,
   type LocalCheckout,
@@ -67,6 +68,7 @@ export interface Setup {
   readonly repository: FollowedRepository | undefined
   readonly baseBranch: string | null
   readonly harness: AgentHarness
+  readonly skills: ChosenSkills
   readonly blocked: boolean
   readonly problem: Problem | null
   readonly input: Omit<NewThread, "message" | "images"> | null
@@ -358,8 +360,11 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
     [where.harnesses, chooseHarness],
   )
 
+  const chosenSkills = { skillPacks: skills.chosen, localSkills: skills.sendsLocalSkills }
+
   return props.children({
     where,
+    skills: chosenSkills,
     repository,
     baseBranch,
     harness: choice.harness,
@@ -377,8 +382,7 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
             repository,
             baseBranch,
             place: where.place,
-            skillPacks: skills.chosen,
-            localSkills: skills.sendsLocalSkills,
+            ...chosenSkills,
             ...choice,
           },
     pickers: (

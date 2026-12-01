@@ -56,7 +56,7 @@ import { Transcript } from "./Transcript"
 import { BackgroundToolCalls } from "./TurnParts"
 import { sentFrom } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
-import { ChangesPane } from "./ThreadChanges"
+import { ChangesPane, ThreadLineCounts, useRereadChanges } from "./ThreadChanges"
 import { ThreadDetailsAction, ThreadFrame } from "./ThreadFrame"
 import { ThreadName } from "./ThreadName"
 import { isLead, LeadOverview, type LeadThread, LeadTitle, StartedByLead } from "./Leads"
@@ -255,7 +255,12 @@ const OpenThread = memo(function OpenThread(props: {
     [setPane],
   )
 
-  const openChanges = useCallback(() => setPane({ kind: "changes", wide: false }), [setPane])
+  const rereadChanges = useRereadChanges(thread.id, turns)
+
+  const openChanges = useCallback(() => {
+    rereadChanges()
+    setPane({ kind: "changes", wide: false })
+  }, [rereadChanges, setPane])
 
   const pullRequest = useThreadPullRequest(thread.id)
 
@@ -273,7 +278,14 @@ const OpenThread = memo(function OpenThread(props: {
             open: () => setPane({ kind: "overview" }),
           },
         ]),
-    { id: "changes", label: "Changes", icon: FileDiff, key: "d", open: openChanges },
+    {
+      id: "changes",
+      label: "Changes",
+      icon: FileDiff,
+      key: "d",
+      detail: <ThreadLineCounts threadId={thread.id} turns={turns} />,
+      open: openChanges,
+    },
     { id: "browser", label: "Browser", icon: Globe, key: "b", open: () => openBrowser(null) },
     ...(pullRequest === undefined
       ? []
@@ -351,10 +363,11 @@ const OpenThread = memo(function OpenThread(props: {
             subscriptions: <ThreadSubscriptions threadId={thread.id} />,
             skillPacks: thread.skillPacks,
             localSkills: thread.localSkills,
-            actions: paneChoices.map(({ id, label, icon: Icon, open }) => (
+            actions: paneChoices.map(({ id, label, icon: Icon, detail, open }) => (
               <ThreadDetailsAction key={id} onNavigate={open}>
                 <Icon aria-hidden className="text-muted-foreground" />
                 <span className="truncate">{label}</span>
+                {detail}
               </ThreadDetailsAction>
             )),
           }}

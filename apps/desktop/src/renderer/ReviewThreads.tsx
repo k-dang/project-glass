@@ -20,7 +20,7 @@ import { GitHubHtml } from "./GitHubHtml"
 import { plural } from "./plural"
 import { submitOnShortcut } from "./submitShortcut"
 import { problemText } from "./problems"
-import { CommentReactions } from "./Reactions"
+import { ReactionsRow } from "./Reactions"
 import { type ReplyStore, usePublishedReplies, useRepliesLocked, useReply } from "./useReplies"
 import type { WriteView } from "./keyedWrites"
 import type { Reactions, Resolutions } from "./workspaceFeedback"
@@ -89,7 +89,12 @@ export function Comment(props: {
       className={props.className}
     >
       <GitHubHtml html={bodyHtml} className="text-sm" />
-      <CommentReactions store={props.reactions} comment={props.comment} />
+      <ReactionsRow
+        store={props.reactions}
+        subjectId={props.comment.id}
+        reactions={props.comment.reactions}
+        subjectName={`${author}'s comment`}
+      />
     </CommentLayout>
   )
 }

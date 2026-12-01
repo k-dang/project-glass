@@ -43,6 +43,7 @@ const startThread = (
     instructions: threadInstructions,
     skills: [],
     report,
+    turnChanged: () => Effect.void,
   })
 
 const delivered = (text: string) => ({ message: text, images: [], context: null, prompt: text })
@@ -213,6 +214,7 @@ const stoppableTurn = Effect.fnUntraced(function* () {
     tools,
     instructions: threadInstructions,
     skills: [],
+    turnChanged: () => Effect.void,
     report: (event) =>
       Effect.sync(() => events.push(event)).pipe(
         Effect.andThen(

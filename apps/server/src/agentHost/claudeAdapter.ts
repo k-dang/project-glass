@@ -390,7 +390,7 @@ const handshake = (sdk: ClaudeSdk, command: string, folder: string, options: Opt
 const startSession = Effect.fnUntraced(function* (
   sdk: ClaudeSdk,
   command: string,
-  { folder, thread, skills, report }: SessionStart,
+  { folder, thread, skills, report, turnChanged }: SessionStart,
   setup: Setup,
 ) {
   const prompts = yield* Queue.unbounded<SDKUserMessage>()
@@ -490,6 +490,7 @@ const startSession = Effect.fnUntraced(function* (
       Stream.merge(Stream.fromQueue(requests), { haltStrategy: "left" }),
     ),
     report,
+    turnChanged,
   })
 
   return {

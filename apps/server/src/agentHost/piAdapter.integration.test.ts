@@ -16,6 +16,7 @@ import { createServer } from "node:http"
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import {
+  greetPack,
   writeGreetPack,
   piSession,
   assertReviewAnswers,
@@ -33,6 +34,7 @@ import {
   lastTextOf,
   runningTool,
 } from "../../test/adapterSessions"
+import { skillCommands } from "../skillCommands"
 import { settled } from "../../test/threadsFixture"
 import {
   type FakeModelDelta,
@@ -395,6 +397,7 @@ it.live("lists a sent Skill pack's skills, keeping the user's own skill of the s
     yield* writeGreetSkill(join(f.home, ".pi", "agent", "skills"))
     const clashing = yield* f.adapter.commands(f.folder, yield* writeGreetPack(f.folder))
 
+    assert.includeDeepMembers([...sentOnly], [...skillCommands("pi", [greetPack])])
     assert.deepStrictEqual(
       [sentOnly, clashing].map((commands) => commands.find(({ name }) => name === "skill:greet")),
       [

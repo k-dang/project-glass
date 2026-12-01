@@ -73,6 +73,7 @@ export const pullRequestFields = {
   headBranch: "greeting",
   state: "open",
   descriptionHtml: "",
+  descriptionReactions: [],
   viewerIsAuthor: false,
   approval: null,
   reviewers: [],

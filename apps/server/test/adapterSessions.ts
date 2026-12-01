@@ -174,7 +174,7 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
   )
 
   const open = (thread: string) =>
-    start({ folder, thread, skills: [], report }).pipe(
+    start({ folder, thread, skills: [], report, turnChanged: () => Effect.void }).pipe(
       Effect.map((session: HarnessSession) => ({
         session,
         configure: (settings: Partial<TurnSettings>) =>
@@ -288,7 +288,7 @@ export const writeGreetSkill = (skills: string) =>
 export const writeGreetPack = (folder: string) =>
   writeSentSkills(folder, [greetPack]).pipe(Effect.provide(NodeServices.layer))
 
-const greetPack: SkillSource = {
+export const greetPack: SkillSource = {
   name: "team",
   skills: [
     {

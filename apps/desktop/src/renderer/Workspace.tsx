@@ -39,6 +39,7 @@ import { FilePanelTabsList, FilePanelTabTrigger } from "./FilePanelTabs"
 import type { ActivityRecorder } from "./activity"
 import { AgentWork } from "./AgentWork"
 import { AgentReviewCard } from "./AgentReviewCard"
+import { lineCountsOf } from "./LineCounts"
 import { AgentReviewPanel, AgentReviewSidePanel } from "./AgentReviewPanel"
 import { BackToPullRequests } from "./BackToPullRequests"
 import { annotationSides, type CollapseChoices, layOut, type ShowNote } from "./changesView"
@@ -55,7 +56,7 @@ import { useStartThread } from "./threadsArea"
 import { CopyMenu } from "./CopyMenu"
 import { OutdatedReviewThreads } from "./ReviewThreads"
 import { Timeline } from "./Timeline"
-import { DescriptionBody } from "./GitHubHtml"
+import { PullRequestDescription } from "./PullRequestDescription"
 import { DraftList, showDraft } from "./Drafts"
 import { NotesList } from "./Notes"
 import { ProblemAlert } from "./ProblemAlert"
@@ -391,8 +392,7 @@ export function Workspace(props: {
     },
   ])
 
-  const additions = files.reduce((sum, file) => sum + file.additions, 0)
-  const deletions = files.reduce((sum, file) => sum + file.deletions, 0)
+  const { additions, deletions } = lineCountsOf(files)
   const filePanelLabel = filePanelOpen ? "Hide file panel" : "Show file panel"
   const noteCount = lineReviewThreads.length + draftCount
 
@@ -559,7 +559,7 @@ export function Workspace(props: {
                   onRead={() => setReviewOpen(true)}
                   onReadHotspot={showInReview}
                 />
-                <Description html={pullRequest.descriptionHtml} />
+                <Description pullRequest={pullRequest} reactions={reactions} />
                 <DraftList store={drafts} onShow={(draft) => showDraft(show, draft)} />
                 <Timeline items={timeline} reactions={reactions} />
                 <OutdatedReviewThreads
@@ -804,11 +804,11 @@ function Branch(props: { name: string }) {
   )
 }
 
-function Description(props: { html: string }) {
+function Description(props: { pullRequest: PullRequest; reactions: Reactions }) {
   return (
     <Card render={<section />}>
       <CardContent>
-        <DescriptionBody html={props.html} />
+        <PullRequestDescription pullRequest={props.pullRequest} reactions={props.reactions} />
       </CardContent>
     </Card>
   )

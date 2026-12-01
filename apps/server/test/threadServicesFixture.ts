@@ -61,6 +61,7 @@ import { ToDos } from "../src/ToDos"
 import { Transcripts } from "../src/Transcripts"
 import { isolatedHome } from "./harness"
 import { inProcessSandboxes } from "./inProcessSandboxes"
+import { reportingTurns } from "./reportingTurns"
 
 interface Started {
   readonly threadId: string
@@ -103,7 +104,7 @@ export const threadServicesFixture = Effect.gen(function* () {
   let takenBranches: ReadonlyArray<string> = []
   const models = Effect.succeed(new AgentModels({ defaultModel: null, models: [] }))
 
-  const startSession = ({ thread, report }: SessionStart) =>
+  const startSession = ({ thread, report, turnChanged }: SessionStart) =>
     Effect.gen(function* () {
       starts.push(thread)
 
@@ -119,13 +120,18 @@ export const threadServicesFixture = Effect.gen(function* () {
             settings = next
           }),
         startTurn: (turnId, input) =>
-          Queue.offer(started, {
-            threadId: thread,
-            turnId,
-            input,
-            settings,
-            emit: report,
-          }).pipe(Effect.asVoid),
+          turnChanged(turnId).pipe(
+            Effect.andThen(
+              Queue.offer(started, {
+                threadId: thread,
+                turnId,
+                input,
+                settings,
+                emit: reportingTurns(report, turnChanged),
+              }),
+            ),
+            Effect.asVoid,
+          ),
         steer: ({ message }) =>
           Effect.sync(() => {
             steers.push({ threadId: thread, message })
@@ -214,7 +220,7 @@ export const threadServicesFixture = Effect.gen(function* () {
             return { branch: name, folder: name, discard: Effect.void }
           }),
         takenBranches: () => Effect.succeed([]),
-        useBranch: () => Effect.void,
+        useBranch: (_placed, branch) => Effect.succeed(branch),
         prepareHost: () => Effect.succeed(client),
         hostIfPrepared: () => Effect.succeedSome(client),
         connectedHost: () => Effect.succeedSome(client),

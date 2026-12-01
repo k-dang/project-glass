@@ -14,6 +14,7 @@ import {
   type ModelChoice,
   type NewLead,
   type NewThread,
+  type ChosenSkills,
   type FeedbackNote,
   type PermissionMode,
   type PlaceTag,
@@ -136,7 +137,12 @@ export const loadEarlierTurnsAtom = Atom.family((threadId: string) =>
   ),
 )
 
-export const threadChangesAtom = Atom.family((threadId: string) =>
+export class ThreadChangesKey extends Data.Class<{
+  readonly threadId: string
+  readonly lastEnded: string | null
+}> {}
+
+export const threadChangesAtom = Atom.family(({ threadId }: ThreadChangesKey) =>
   backendRuntime.atom(Backend.use((backend) => backend.GetThreadChanges({ threadId }))),
 )
 
@@ -232,6 +238,7 @@ class NewThreadOf extends Data.Class<{
   readonly harness: AgentHarness
   readonly place: string
   readonly repository: FollowedRepository
+  readonly skills: ChosenSkills
 }> {}
 
 const COMPOSER_LISTING_IDLE_TTL = "5 minutes"
@@ -256,6 +263,7 @@ const newThreadCommandsFamily = Atom.family((newThread: NewThreadOf) =>
           harness: newThread.harness,
           place: placeOfKey(newThread.place),
           repository: newThread.repository,
+          ...newThread.skills,
         }),
       ),
     ),
@@ -267,7 +275,8 @@ export const newThreadCommandsAtom = (
   harness: AgentHarness,
   place: string,
   repository: FollowedRepository,
-) => newThreadCommandsFamily(new NewThreadOf({ harness, place, repository }))
+  skills: ChosenSkills,
+) => newThreadCommandsFamily(new NewThreadOf({ harness, place, repository, skills }))
 
 const sandboxReachableAtom = Atom.family((threadId: string) =>
   Atom.make((get) =>

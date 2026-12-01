@@ -11,11 +11,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TooltipHint } from "@/components/ui/tooltip"
 import { defaultDisplay, DiffView, useOpenedFiles, type ViewHandle } from "./ChangedFilesView"
 import { layOut, noneCollapsedWhenSuggested } from "./changesView"
-import { DescriptionBody } from "./GitHubHtml"
+import { PullRequestDescription } from "./PullRequestDescription"
 import { MergePullRequest } from "./MergePullRequest"
 import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
-import { LineCounts } from "./LineCounts"
+import { LineCounts, lineCountsOf } from "./LineCounts"
 import { useLiveStatus } from "./liveStatus"
 import { plural } from "./plural"
 import { InlineStatusChips, PullRequestStateIcon } from "./PullRequestStatus"
@@ -140,10 +140,7 @@ function LoadedPullRequest(props: {
           <span className="ml-auto flex shrink-0 items-center gap-2 tabular-nums">
             <FileDiff aria-hidden className="size-3.5" />
             {plural(files.length, "file")}
-            <LineCounts
-              additions={files.reduce((sum, file) => sum + file.additions, 0)}
-              deletions={files.reduce((sum, file) => sum + file.deletions, 0)}
-            />
+            <LineCounts {...lineCountsOf(files)} />
           </span>
         </div>
       </div>
@@ -159,7 +156,7 @@ function LoadedPullRequest(props: {
           value="summary"
           className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4"
         >
-          <DescriptionBody html={pullRequest.descriptionHtml} />
+          <PullRequestDescription pullRequest={pullRequest} reactions={props.reactions} />
           <Timeline items={timeline} reactions={props.reactions} />
         </TabsContent>
         <TabsContent value="code" className="flex min-h-0 min-w-0 flex-col">

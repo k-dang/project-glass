@@ -1,15 +1,23 @@
 import { assert, it } from "@effect/vitest"
-import { type Thread, TextPart } from "@glass/contracts"
+import {
+  type AgentHarness,
+  SandboxPlace,
+  type Thread,
+  TextPart,
+  localPlace,
+} from "@glass/contracts"
 import { Effect, Option, Predicate, Stream } from "effect"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
-import { threadsFixture, settled } from "../test/threadsFixture"
+import { threadsFixture, repository, settled } from "../test/threadsFixture"
 import { ExecutableFile } from "../test/fakeRepositories"
-import { skillFile } from "../test/skillFiles"
+import { skillFile, writeFile } from "../test/skillFiles"
 
 const acmeSkills = { owner: "acme", repo: "skills" }
 
 const teamUrl = "https://github.com/acme/skills/tree/main/skills/team"
+
+const named = (commands: ReadonlyArray<{ name: string }>) => commands.map(({ name }) => name)
 
 const pi = { harness: "pi", model: null, effort: null, skillPacks: ["team"] } as const
 
@@ -52,9 +60,7 @@ it.live(
           )
 
       const commandsOf = (thread: Thread, client = f.client) =>
-        client
-          .ListThreadCommands({ threadId: thread.id })
-          .pipe(Effect.map((commands) => commands.map(({ name }) => name)))
+        client.ListThreadCommands({ threadId: thread.id }).pipe(Effect.map(named))
 
       for (const thread of [local, sandboxed]) {
         assert.deepStrictEqual(thread.skillPacks, [{ name: "team", commit: first }])
@@ -99,4 +105,106 @@ it.live(
       yield* relaunched.RemoveThread({ threadId: sandboxed.id })
       assert.deepStrictEqual(storedPins(f.home), [second])
     }),
+)
+
+it.live(
+  "lists the skills a new Thread would get, from the packs picked and their current commits",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+
+      const first = f.github.pushRepository(acmeSkills, "main", {
+        "skills/team/architect/SKILL.md": skillFile("architect", "Shape a design."),
+      })
+
+      const { source } = yield* f.client.PreviewSkillPack({ url: teamUrl })
+      yield* f.client.AddSkillPack({ source, commit: first, name: "team" })
+      yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
+
+      const commandsFor = (skillPacks: ReadonlyArray<string>) =>
+        f.client
+          .ListNewThreadCommands({
+            harness: "pi",
+            place: localPlace,
+            repository,
+            skillPacks,
+            localSkills: false,
+          })
+          .pipe(Effect.map(named))
+
+      assert.deepStrictEqual(yield* commandsFor([]), [])
+      assert.deepStrictEqual(yield* commandsFor(["team"]), ["team:architect"])
+      assert.deepStrictEqual(yield* commandsFor(["gone"]), [])
+      assert.deepStrictEqual(yield* commandsFor(["gone", "team"]), ["team:architect"])
+
+      const started = yield* f.start("Say hello", pi)
+
+      const second = f.github.pushRepository(acmeSkills, "main", {
+        "skills/team/planner/SKILL.md": skillFile("planner", "Plan the work."),
+      })
+
+      yield* f.client.UpdateSkillPack({ name: "team", commit: second })
+
+      assert.deepStrictEqual(yield* commandsFor(["team"]), ["team:planner"])
+
+      const commandsOf = (thread: Thread) =>
+        f.client.ListThreadCommands({ threadId: thread.id }).pipe(Effect.map(named))
+
+      assert.deepStrictEqual(yield* commandsOf(started), ["team:architect"])
+    }),
+)
+
+it.live("names a Sandbox Thread's skills for its composer, before its Sandbox exists", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+
+    const commit = f.github.pushRepository(acmeSkills, "main", {
+      "skills/team/architect/SKILL.md": skillFile("architect", "Shape a design."),
+    })
+
+    const { source } = yield* f.client.PreviewSkillPack({ url: teamUrl })
+    yield* f.client.AddSkillPack({ source, commit, name: "team" })
+
+    const grilling = skillFile("grilling", "Ask hard questions.")
+
+    for (const folder of [".claude", ".agents"]) {
+      writeFile(join(f.home, folder, "skills", "grilling", "SKILL.md"), grilling)
+    }
+
+    const commandsFor = (harness: AgentHarness, localSkills: boolean) =>
+      f.client.ListNewThreadCommands({
+        harness,
+        place: SandboxPlace.make({ providerId: "fake" }),
+        repository,
+        skillPacks: ["team"],
+        localSkills,
+      })
+
+    assert.deepStrictEqual(yield* commandsFor("claude-code", false), [
+      { name: "team:architect", description: "(team) Shape a design." },
+    ])
+    assert.deepStrictEqual(yield* commandsFor("claude-code", true), [
+      { name: "local:grilling", description: "(local) Ask hard questions." },
+      { name: "team:architect", description: "(team) Shape a design." },
+    ])
+    assert.deepStrictEqual(yield* commandsFor("pi", true), [
+      { name: "skill:grilling", description: "Ask hard questions." },
+      { name: "skill:architect", description: "Shape a design." },
+    ])
+
+    const started = yield* f.startSandbox("Say hello", {
+      harness: "claude-code",
+      model: null,
+      effort: null,
+      skillPacks: ["team"],
+      localSkills: true,
+    })
+
+    yield* f.transcript(started.id, settled(1))
+
+    assert.deepStrictEqual(
+      named(yield* f.client.ListThreadCommands({ threadId: started.id })),
+      named(yield* commandsFor("claude-code", true)),
+    )
+  }),
 )

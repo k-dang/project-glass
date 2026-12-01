@@ -7,6 +7,7 @@ import {
   SavedPlace,
   type ToDo,
   TranscriptSnapshot,
+  ThreadChanges,
 } from "@glass/contracts"
 import {
   type Cause,
@@ -177,7 +178,7 @@ export const testLayer = (handlers: Partial<Handlers>) =>
         CreateLead: unused,
         ChangeLead: unused,
         SendMessage: unused,
-        GetThreadChanges: unused,
+        GetThreadChanges: () => Effect.succeed(new ThreadChanges({ id: "unchanged", files: [] })),
         ListFeedbackNotes: () => Effect.succeed([]),
         SaveFeedbackNote: unused,
         RemoveFeedbackNote: unused,

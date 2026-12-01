@@ -10,7 +10,7 @@ import {
 } from "@glass/contracts"
 import { type Effect, type Option, Predicate, type Scope, type Stream } from "effect"
 import type { RpcClient, RpcClientError } from "effect/rpc"
-import type { AgentHostRpcs, HostThreadError } from "./agentHost/protocol"
+import type { AgentHostRpcs, HostThreadError, SkillSource } from "./agentHost/protocol"
 
 export type HostClient = RpcClient.FromGroup<typeof AgentHostRpcs, RpcClientError.RpcClientError>
 
@@ -58,6 +58,7 @@ export interface Placement extends ThreadHosting {
   readonly commands: (
     harness: AgentHarness,
     repository: FollowedRepository,
+    skills: ReadonlyArray<SkillSource>,
   ) => Effect.Effect<ReadonlyArray<AgentCommand>, InvalidLocalCheckout | ThreadError>
   readonly defaultBranch: (
     repository: FollowedRepository,
@@ -77,5 +78,5 @@ export interface Placement extends ThreadHosting {
     repository: FollowedRepository,
     prefix: string,
   ) => Effect.Effect<ReadonlyArray<string>, ThreadError>
-  readonly useBranch: (placed: PlacedThread, branch: string) => Effect.Effect<void, ThreadError>
+  readonly useBranch: (placed: PlacedThread, branch: string) => Effect.Effect<string, ThreadError>
 }

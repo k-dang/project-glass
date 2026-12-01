@@ -73,7 +73,12 @@ function Draft(props: { setup: Setup }) {
   const commands = useAtomValue(
     repository === undefined
       ? unlisted
-      : newThreadCommandsAtom(props.setup.harness, placeKey(where.place), repository),
+      : newThreadCommandsAtom(
+          props.setup.harness,
+          placeKey(where.place),
+          repository,
+          props.setup.skills,
+        ),
   )
 
   const files = useAtomValue(

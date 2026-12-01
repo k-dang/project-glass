@@ -55,6 +55,7 @@ import {
 import { missedConnection, type Recovery, recoveryReach } from "./reconnecting"
 import { isSandboxGone, SandboxGone } from "./sandboxFailures"
 import { ServerConfig } from "./ServerConfig"
+import { skillCommands } from "./skillCommands"
 import { Transcripts } from "./Transcripts"
 
 const hostPort = 7310
@@ -790,7 +791,8 @@ export class Sandboxes extends Context.Service<
                 ),
               ),
             ),
-          commands: () => Effect.succeed([]),
+          commands: (harness, _repository, skills) =>
+            Effect.succeed(skillCommands(harness, skills)),
           defaultBranch: github.repositoryDefaultBranch,
           branches: (repository) => github.repositoryBranches(repository, ""),
           files: (repository, baseBranch) =>
@@ -821,7 +823,7 @@ export class Sandboxes extends Context.Service<
                 () => new ThreadError({ message: `Couldn't check whether ${prefix} is taken.` }),
               ),
             ),
-          useBranch: () => Effect.void,
+          useBranch: (_placed, branch) => Effect.succeed(branch),
           prepareHost: (placed) =>
             connect(placed.thread.id, placed).pipe(
               Effect.catchTag("SandboxGone", () =>

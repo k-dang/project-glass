@@ -1,7 +1,7 @@
 import { AgentHarness, ThreadError, type FollowedRepository } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option, Stream } from "effect"
 import { join } from "node:path"
-import { placeholderBranch } from "./BranchNames"
+import { isPlaceholderBranch, placeholderBranch } from "./BranchNames"
 import { Git, type GitFailed, renameBranch } from "./git"
 import { type CarriedOn, LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
@@ -107,7 +107,12 @@ export class LocalPlacement extends Context.Service<
 
       // WARNING: `git branch -m` and `branch -D` rewrite .git/config, which fails on Windows while any other git process reads it.
       const useBranch = ({ thread, folder }: PlacedThread, branch: string) =>
-        renameBranch(git, folder, thread.branch, branch).pipe(
+        git.run(folder, ["branch", "--show-current"]).pipe(
+          Effect.flatMap((current) =>
+            current === "" || isPlaceholderBranch(current)
+              ? renameBranch(git, folder, thread.branch, branch).pipe(Effect.as(branch))
+              : Effect.succeed(current),
+          ),
           gitFailure(`Couldn't rename the Thread's branch to ${branch}.`),
           Effect.withSpan("LocalPlacement.useBranch"),
         )
@@ -130,11 +135,23 @@ export class LocalPlacement extends Context.Service<
           onNone: () => placed.folder,
         })
 
-        yield* (
-          (yield* worktreeExists(placed))
-            ? git.run(cwd, ["worktree", "remove", "--force", placed.folder])
-            : git.run(cwd, ["worktree", "prune"]).pipe(Effect.ignore)
-        ).pipe(gitFailure(`Couldn't remove ${placed.thread.name}'s worktree. Try again.`))
+        const message = `Couldn't remove ${placed.thread.name}'s worktree. Try again.`
+
+        const linked = yield* fs
+          .exists(join(placed.folder, ".git"))
+          .pipe(Effect.orElseSucceed(() => false))
+
+        if (linked) {
+          yield* git
+            .run(cwd, ["worktree", "remove", "--force", placed.folder])
+            .pipe(gitFailure(message))
+        } else {
+          yield* fs.remove(placed.folder, { recursive: true, force: true }).pipe(
+            Effect.tapError((cause) => Effect.logWarning(message, cause)),
+            Effect.mapError(() => new ThreadError({ message })),
+          )
+          yield* git.run(cwd, ["worktree", "prune"]).pipe(Effect.ignore)
+        }
       })
 
       return LocalPlacement.of({
@@ -144,11 +161,11 @@ export class LocalPlacement extends Context.Service<
             Effect.flatMap((client) => client.ListModels({ harness })),
             Effect.mapError(asThreadError),
           ),
-        commands: Effect.fnUntraced(function* (harness, repository) {
+        commands: Effect.fnUntraced(function* (harness, repository, skills) {
           const { path } = yield* checkouts.get(repository)
 
           return yield* host.client.pipe(
-            Effect.flatMap((client) => client.ListCommands({ harness, folder: path, skills: [] })),
+            Effect.flatMap((client) => client.ListCommands({ harness, folder: path, skills })),
             Effect.mapError(asThreadError),
           )
         }),

@@ -12,6 +12,7 @@ import {
   AgentHarness,
   ThreadError,
   AgentModels,
+  ChosenSkills,
   ThreadPlace,
   ThreadNotFound,
   EndedGlobalChatSession,
@@ -348,7 +349,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: ReviewThreadResolutionError,
   }),
   Rpc.make("SetReaction", {
-    payload: { commentId: Schema.String, reaction: Reaction, reacted: Schema.Boolean },
+    payload: { subjectId: Schema.String, reaction: Reaction, reacted: Schema.Boolean },
     success: Schema.Array(ReactionGroup),
     error: ReactionError,
   }),
@@ -505,7 +506,12 @@ export class GlassRpcs extends RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("ListNewThreadCommands", {
-    payload: { harness: AgentHarness, place: ThreadPlace, repository: FollowedRepository },
+    payload: {
+      harness: AgentHarness,
+      place: ThreadPlace,
+      repository: FollowedRepository,
+      ...ChosenSkills.fields,
+    },
     success: Schema.Array(AgentCommand),
     error: Schema.Union([InvalidLocalCheckout, ThreadError]),
   }),

@@ -152,7 +152,7 @@ export class HostThreads extends Context.Service<
         const open = Effect.fnUntraced(
           function* (
             threadId: string,
-            startSession: (report: SessionStart["report"]) => StartedSession,
+            startSession: (hooks: Pick<SessionStart, "report" | "turnChanged">) => StartedSession,
           ) {
             const current = running.get(threadId)
 
@@ -180,7 +180,6 @@ export class HostThreads extends Context.Service<
 
             const report = Effect.fnUntraced(function* (event: HostEvent) {
               const full = yield* journal.append(threadId, yield* withSteersNotTakenIn(event))
-              const thread = running.get(threadId)
 
               if (
                 Predicate.isTagged(event, "TurnStarted") ||
@@ -188,15 +187,10 @@ export class HostThreads extends Context.Service<
               ) {
                 overBudgetStop = null
 
-                if (thread !== undefined)
-                  yield* setTurn(
-                    threadId,
-                    Predicate.isTagged(event, "TurnStarted") ? event.turnId : null,
-                  )
-
                 return
               }
 
+              const thread = running.get(threadId)
               const turnId = yield* runningTurn(threadId)
 
               if (!full || overBudgetStop !== null || thread === undefined || turnId === null)
@@ -219,9 +213,13 @@ export class HostThreads extends Context.Service<
               )
             })
 
-            const session = yield* startSession(report).pipe(
+            const turnChanged = (turnId: string | null) => setTurn(threadId, turnId)
+
+            const session = yield* startSession({ report, turnChanged }).pipe(
               Scope.provide(scope),
-              Effect.onError(() => Scope.close(scope, Exit.void)),
+              Effect.onError(() =>
+                Scope.close(scope, Exit.void).pipe(Effect.andThen(setTurn(threadId, null))),
+              ),
             )
 
             const thread: Running = {
@@ -250,7 +248,7 @@ export class HostThreads extends Context.Service<
           skills,
           lead,
         }: ThreadStart) {
-          return yield* open(threadId, (report) =>
+          return yield* open(threadId, (hooks) =>
             Effect.gen(function* () {
               const adapter = adapters[harness]
 
@@ -258,7 +256,7 @@ export class HostThreads extends Context.Service<
                 folder,
                 thread: threadId,
                 skills: yield* written(folder, skills),
-                report,
+                ...hooks,
               }
 
               if (review !== null) return yield* adapter.startReview({ ...options, review })
@@ -282,8 +280,8 @@ ${leadInstructions}`
           folder,
           tools,
         }: GlobalChatStart) {
-          return yield* open(threadId, (report) =>
-            adapters.pi.startGlobalChat({ folder, thread: threadId, skills: [], tools, report }),
+          return yield* open(threadId, (hooks) =>
+            adapters.pi.startGlobalChat({ folder, thread: threadId, skills: [], tools, ...hooks }),
           )
         })
 
@@ -317,9 +315,7 @@ ${leadInstructions}`
               thread.applied = settings
             }
 
-            yield* setTurn(threadId, turnId)
-
-            return yield* thread.session.startTurn(turnId, message)
+            return yield* thread.session.startTurn(turnId, message).pipe(Effect.uninterruptible)
           }),
           steer: (threadId, message) =>
             find(threadId).pipe(Effect.flatMap(({ session }) => session.steer(message))),

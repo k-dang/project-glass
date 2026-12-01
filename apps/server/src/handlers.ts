@@ -156,8 +156,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
           .pipe(Effect.andThen(lists.refreshSoon)),
       SetReviewThreadResolved: ({ reviewThreadId, resolved }) =>
         github.setReviewThreadResolved(reviewThreadId, resolved),
-      SetReaction: ({ commentId, reaction, reacted }) =>
-        github.setReaction(commentId, reaction, reacted),
+      SetReaction: ({ subjectId, reaction, reacted }) =>
+        github.setReaction(subjectId, reaction, reacted),
       RecordActivity: (activity) =>
         activityLog
           .record(activity)
@@ -191,8 +191,17 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ListNewThreadBranches: ({ place, repository }) =>
         threads.newThreadBranches(place, repository),
       ListAgentModels: ({ harness, place }) => threads.models(harness, place),
-      ListNewThreadCommands: ({ harness, place, repository }) =>
-        threads.newThreadCommands(harness, place, repository),
+      ListNewThreadCommands: ({
+        harness,
+        place,
+        repository,
+        skillPacks: packs,
+        localSkills: local,
+      }) =>
+        threads.newThreadCommands(harness, place, repository, {
+          skillPacks: packs,
+          localSkills: local,
+        }),
       ListThreadCommands: ({ threadId }) => threads.commands(threadId),
       ListNewThreadFiles: ({ place, repository, baseBranch }) =>
         threads.newThreadFiles(place, repository, baseBranch),

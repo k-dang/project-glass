@@ -183,6 +183,7 @@ const workspaceOf = (
       headBranch: "feature",
       state: "open",
       descriptionHtml: "",
+      descriptionReactions: [],
       viewerIsAuthor: false,
       approval: null,
       reviewers: [],
