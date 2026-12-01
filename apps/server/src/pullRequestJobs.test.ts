@@ -279,7 +279,7 @@ it.live("keeps a cancelled job cancelled and a job Glass quit during interrupted
   }).pipe(Effect.scoped, Effect.provide(database)),
 )
 
-it.live("loads a saved job it can no longer read as interrupted, so the PR can run again", () =>
+it.live("loads a saved job it can no longer read as idle, so the PR can run again", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     yield* sql`
@@ -288,7 +288,7 @@ it.live("loads a saved job it can no longer read as interrupted, so the PR can r
     `
     const jobs = yield* makeJobs
 
-    assert.strictEqual(yield* statusOf(jobs, pr), "interrupted")
+    assert.strictEqual(yield* statusOf(jobs, pr), "idle")
   }).pipe(Effect.scoped, Effect.provide(database)),
 )
 

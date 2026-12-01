@@ -170,10 +170,9 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
             return Effect.succeed({ status: row.status })
           }),
           Effect.catchTag("SchemaError", (cause) =>
-            Effect.logWarning(
-              `Couldn't read a saved ${kind} job, so it loads as interrupted`,
-              cause,
-            ).pipe(Effect.as<Stored<F>>({ status: "interrupted" })),
+            Effect.logWarning(`Couldn't read a saved ${kind} job, so it loads as idle`, cause).pipe(
+              Effect.as(null),
+            ),
           ),
         ),
       ),
@@ -224,10 +223,7 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
   }, jobsLock.withPermits(1))
 
   const locked = <A, E, R>(job: PullRequestJob<O, P, F>, change: Effect.Effect<A, E, R>) =>
-    Effect.interruptible(job.lock.take(1)).pipe(
-      Effect.andThen(change.pipe(Effect.ensuring(job.lock.release(1)))),
-      Effect.uninterruptible,
-    )
+    Effect.interruptible(job.lock.withPermit(Effect.uninterruptible(change)))
 
   const apply = <E>(
     job: PullRequestJob<O, P, F>,
