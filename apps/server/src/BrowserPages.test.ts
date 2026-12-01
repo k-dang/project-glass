@@ -2,7 +2,7 @@ import { BrowserControl, BrowserPageRefused } from "@glass/contracts"
 import { assert, it } from "@effect/vitest"
 import { Effect, Fiber, Option, Stream } from "effect"
 import { eventually } from "../test/eventually"
-import { BrowserPages } from "./BrowserPages"
+import { BrowserPages, nextPageConnection, PageConnectionEvent } from "./BrowserPages"
 
 const current = <A>(stream: Stream.Stream<A>) =>
   Stream.runHead(stream).pipe(Effect.map(Option.getOrThrow))
@@ -74,3 +74,32 @@ it.effect("stops the agent's acting call that's still running when the user take
     ])
   }).pipe(Effect.provide(BrowserPages.layer)),
 )
+
+it("keeps one connection to a Thread's Browser pane, and closes each one it lets go", () => {
+  const { Asked, Opened, Failed, Dropped } = PageConnectionEvent
+  const step = nextPageConnection<string, string>
+
+  const opening = step(undefined, Asked({ endpoint: "pane-1", settled: "first" }))
+  const waiting = step(opening.next, Asked({ endpoint: "pane-1", settled: "second" }))
+  const opened = step(opening.next, Opened({ settled: "first", connection: "a" }))
+  const replaced = step(opened.next, Asked({ endpoint: "pane-2", settled: "third" }))
+  const late = step(replaced.next, Opened({ settled: "first", connection: "b" }))
+  const failed = step(replaced.next, Failed({ settled: "third" }))
+  const dropped = step(opened.next, Dropped({ connection: "a" }))
+  const droppedOld = step(opened.next, Dropped({ connection: "b" }))
+
+  assert.deepStrictEqual(opening, {
+    next: { status: "opening", endpoint: "pane-1", settled: "first" },
+    close: undefined,
+  })
+  assert.strictEqual(waiting.next, opening.next)
+  assert.deepStrictEqual(opened.next, { status: "open", endpoint: "pane-1", connection: "a" })
+  assert.deepStrictEqual(replaced, {
+    next: { status: "opening", endpoint: "pane-2", settled: "third" },
+    close: "a",
+  })
+  assert.deepStrictEqual(late, { next: replaced.next, close: "b" })
+  assert.deepStrictEqual(failed, { next: undefined, close: undefined })
+  assert.deepStrictEqual(dropped, { next: undefined, close: "a" })
+  assert.deepStrictEqual(droppedOld, { next: opened.next, close: undefined })
+})
