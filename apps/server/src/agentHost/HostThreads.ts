@@ -5,6 +5,8 @@ import {
   type RequestAnswer,
   RequestNotWaiting,
 } from "@glass/contracts"
+import { leadInstructions } from "./leadInstructions"
+import { threadInstructions } from "./threadInstructions"
 import { Context, Effect, Exit, FileSystem, Layer, Scope, SubscriptionRef } from "effect"
 import type {
   HarnessAdapter,
@@ -176,6 +178,7 @@ export class HostThreads extends Context.Service<
           folder,
           review,
           skills,
+          lead,
         }: ThreadStart) {
           return yield* open(threadId, (hooks) =>
             Effect.gen(function* () {
@@ -192,7 +195,14 @@ export class HostThreads extends Context.Service<
 
               const tools = yield* glassTools.access(threadId, runningTurn(threadId))
 
-              return yield* adapter.start({ ...options, tools })
+              return yield* adapter.start({
+                ...options,
+                tools,
+                instructions: lead
+                  ? `${threadInstructions}
+${leadInstructions}`
+                  : threadInstructions,
+              })
             }),
           )
         })

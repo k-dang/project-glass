@@ -1,4 +1,5 @@
 import {
+  LeadMark,
   Thread,
   type ThreadPlace,
   type ThreadSkillPack,
@@ -25,6 +26,9 @@ const StoredThread = Schema.Struct({
   folder: Schema.String,
   createdAt: Thread.fields.createdAt,
   forReview: Schema.BooleanFromBit,
+  leadMark: Schema.NullOr(LeadMark),
+  leadMandate: Schema.NullOr(Schema.String),
+  startedBy: Schema.NullOr(Schema.String),
   removing: Schema.BooleanFromBit,
 })
 
@@ -37,6 +41,8 @@ export const toRow = (
     folder,
     sandboxProvider,
     forReview,
+    leadMark,
+    leadMandate,
     ...thread
   }: Omit<typeof StoredThread.Type, "removing">,
   skillPacks: ReadonlyArray<ThreadSkillPack>,
@@ -44,6 +50,8 @@ export const toRow = (
   thread: new Thread({
     ...thread,
     forReview,
+    lead:
+      leadMark === null || leadMandate === null ? null : { mark: leadMark, mandate: leadMandate },
     skillPacks,
     place:
       sandboxProvider === null ? localPlace : SandboxPlace.make({ providerId: sandboxProvider }),

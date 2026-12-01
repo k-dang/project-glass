@@ -1029,7 +1029,13 @@ it("watches a created Thread's transcript while waiting for it to be listed", as
 
   try {
     let settled = false
-    const creating = createThread(registry, { ...threadFields, message: "Say hello", images: [] })
+
+    const creating = createThread(registry, {
+      ...threadFields,
+      message: "Say hello",
+      images: [],
+    })
+
     void creating.then(() => (settled = true))
 
     await eventually(() => expect(watched).toEqual([thread.id]))

@@ -144,6 +144,26 @@ export const threadsFixtureWith = ({
         ),
       )
 
+    const startLead = (mandate: string) =>
+      client.LinkLocalCheckout({ path: clone.checkout }).pipe(
+        Effect.andThen(
+          client.CreateLead({
+            repository,
+            baseBranch: "main",
+            harness: "pi",
+            model: null,
+            effort: null,
+            permissionMode: null,
+            place: localPlace,
+            skillPacks: [],
+            localSkills: false,
+            name: "Greeter",
+            mark: "compass",
+            mandate,
+          }),
+        ),
+      )
+
     const startSandbox = (
       message = "Say hello",
       harness: Pick<NewThread, "harness" | "model" | "effort"> &
@@ -213,6 +233,7 @@ export const threadsFixtureWith = ({
       send,
       answering,
       start,
+      startLead,
       startSandbox,
       sandboxes,
       worktree: (name: string) =>

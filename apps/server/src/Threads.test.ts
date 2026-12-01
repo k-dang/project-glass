@@ -774,6 +774,67 @@ it.live("settles a Thread right after its PR is merged from Glass", () =>
   }),
 )
 
+it.live("never settles a Lead, though its PR merged", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+
+    const lead = yield* f.startLead("The greeting.")
+    const thread = yield* f.start("hold:thread")
+    yield* f.send(lead.id, "hold:lead")
+
+    const prs = yield* Effect.forEach(
+      [
+        { threadId: lead.id, folder: lead.branch!, gate: "lead", number: 7 },
+        { threadId: thread.id, folder: thread.name, gate: "thread", number: 8 },
+      ],
+      ({ threadId, folder, gate, number }) =>
+        Effect.gen(function* () {
+          yield* f.transcript(threadId, holding)
+          gitIn(f.worktree(folder), "switch", "--quiet", "-c", `feature/${gate}`)
+
+          return f.github.seedPullRequest({
+            owner: "glass-demo",
+            repo: "greeter",
+            number,
+            headBranch: `feature/${gate}`,
+            base: { sha: "b0", files: {} },
+            head: { sha: `h${number}`, files: {} },
+          })
+        }),
+    )
+
+    yield* f.release("lead")
+    yield* f.release("thread")
+    yield* f.transcript(lead.id, settled(1))
+    yield* f.transcript(thread.id, settled(1))
+
+    yield* f.client.WatchThreadPullRequests().pipe(
+      Stream.filter((listed) => listed.length === 2),
+      Stream.runHead,
+    )
+
+    for (const pr of prs) pr.edit({ state: "MERGED" })
+    yield* f.client.ListPullRequests()
+
+    yield* f.client.WatchThreadPullRequests().pipe(
+      Stream.filter(
+        (listed) =>
+          listed.length === 2 && listed.every(({ state }) => Predicate.isTagged(state, "Merged")),
+      ),
+      Stream.runHead,
+    )
+
+    const ids = yield* f.client.WatchSettledThreads().pipe(
+      Stream.filter((listed) => listed.includes(thread.id)),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+    )
+
+    assert.notInclude(ids, lead.id)
+  }),
+)
+
 it.live(
   "settles a Thread once its PR merges, until the user writes, steers, or brings it back",
   () =>

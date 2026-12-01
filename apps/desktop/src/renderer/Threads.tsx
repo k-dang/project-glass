@@ -20,14 +20,12 @@ import { DateTime, Exit, Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
   ChevronRight,
-  CircleDashed,
-  CircleHelp,
   FolderGit2,
   GitBranch,
   LoaderCircle,
-  type LucideIcon,
   PanelLeftClose,
   PanelLeftOpen,
+  Plus,
   SquarePen,
   Trash2,
   Undo2,
@@ -45,6 +43,7 @@ import {
   useState,
 } from "react"
 import { createPortal } from "react-dom"
+import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Kbd } from "@/components/ui/kbd"
@@ -52,6 +51,7 @@ import { TooltipHint } from "@/components/ui/tooltip"
 import {
   bringBackThreadAtom,
   failedRemovalsAtom,
+  foldedLeadsAtom,
   threadsAtom,
   threadsPanelOpenAtom,
   groupThreads,
@@ -62,14 +62,12 @@ import {
   settledThreadsAtom,
   settledOpenAtom,
   unseenTurnsAtom,
-  workingThreadsAtom,
 } from "./threadsArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
-import { threadsInInboxAtom } from "./inboxArea"
 import { ThreadPullRequestBadge, useThreadPullRequest } from "./ThreadPullRequest"
 import { useMinuteClock } from "./Inbox"
 import { ago } from "./PullRequestRow"
-import { turnEndingLooks, warningTone } from "./status"
+import { type StatusLabel, turnEndingLooks } from "./status"
 import { harnessNames } from "./harnesses"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { ThreadName } from "./ThreadName"
@@ -80,6 +78,9 @@ import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
 import { ShellPanelSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
+import { isLead, type LeadThread, Mark } from "./Leads"
+import { StandingIcon, standingLooks, standingsAtom } from "./standing"
+import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
 import { shortcutLabel } from "./shortcutLabel"
 
 const groupNames: Record<PlaceTag, string> = { ...placeNames, sandbox: "Sandboxes" }
@@ -90,19 +91,7 @@ const noUnseenTurns: ReadonlyMap<string, TurnEnd> = new Map()
 
 const noFailedRemovals: ReadonlyArray<FailedRemoval> = []
 
-interface Marker {
-  readonly label: string
-  readonly icon: LucideIcon
-  readonly tone: string
-}
-
-const workingMarker: Marker = {
-  label: "Working",
-  icon: CircleDashed,
-  tone: "text-sky-600 dark:text-sky-400",
-}
-
-const waitingMarker: Marker = { label: "Waiting on you", icon: CircleHelp, tone: warningTone }
+const { working: workingMarker, waiting: waitingMarker } = standingLooks
 
 const expiryFormat = new Intl.DateTimeFormat(undefined, {
   weekday: "short",
@@ -134,6 +123,8 @@ export function ThreadsLayout() {
 
   const panelSlot = useShellSlotHost(ShellPanelSlot)
 
+  const setNewLeadOpen = useAtomSet(newLeadOpenAtom)
+
   const togglePanel = () => {
     if (panelOpen && document.getElementById(panelId)?.contains(document.activeElement))
       Array.from(document.querySelectorAll<HTMLElement>(`#${panelToggleId}`))
@@ -151,6 +142,13 @@ export function ThreadsLayout() {
       icon: panelOpen ? PanelLeftClose : PanelLeftOpen,
       shortcut: { key: "b", mod: true, allowInEditable: true },
       run: togglePanel,
+    },
+    {
+      id: "new-lead",
+      title: "New Lead",
+      group: "Thread",
+      icon: Plus,
+      run: () => setNewLeadOpen(true),
     },
   ])
 
@@ -178,6 +176,7 @@ export function ThreadsLayout() {
         <ThreadViews threadId={threadId} />
         <Outlet />
       </div>
+      <NewLeadDialog />
     </main>
   )
 }
@@ -294,25 +293,49 @@ function ThreadNav(props: {
     }
   }, [])
 
-  const going = shown.filter(({ id }) => !settledIds.has(id))
-  const settled = shown.filter(({ id }) => settledIds.has(id))
+  const leads = shown.filter(isLead)
+  const leadIds = new Set(leads.map(({ id }) => id))
+
+  const apart = shown.filter(
+    ({ lead, startedBy }) => lead === null && (startedBy === null || !leadIds.has(startedBy)),
+  )
+
+  const ordinary = apart.filter(({ id }) => !settledIds.has(id))
+  const settled = apart.filter(({ id }) => settledIds.has(id))
 
   return (
     <ListMounted value={mounted}>
-      {shown.length === 0 && props.failed.length === 0 ? (
-        <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
-      ) : (
-        <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
-          <FailedRemovals failed={props.failed} />
-          {groupThreads(going).map(({ machine, threads: onMachine }) => (
-            <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
-              <GroupHeading name={groupNames[machine]} />
-              <ThreadRows threads={onMachine} now={now} settled={false} />
-            </section>
-          ))}
-          {settled.length > 0 && <SettledSection threads={settled} now={now} />}
-        </nav>
-      )}
+      <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
+        <FailedRemovals failed={props.failed} />
+        <section aria-label="Leads" className="flex flex-col gap-1">
+          <div className="flex items-center justify-between">
+            <GroupHeading name="Leads" />
+            <NewLeadButton />
+          </div>
+          {leads.length > 0 && (
+            <ul className="flex flex-col gap-0.5">
+              {leads.map((lead) => (
+                <LeadRow
+                  key={lead.id}
+                  lead={lead}
+                  started={shown.filter(({ startedBy }) => startedBy === lead.id)}
+                  now={now}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+        {shown.length === 0 && (
+          <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
+        )}
+        {groupThreads(ordinary).map(({ machine, threads: onMachine }) => (
+          <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
+            <GroupHeading name={groupNames[machine]} />
+            <ThreadRows threads={onMachine} now={now} settled={false} />
+          </section>
+        ))}
+        {settled.length > 0 && <SettledSection threads={settled} now={now} />}
+      </nav>
     </ListMounted>
   )
 }
@@ -489,9 +512,7 @@ function BringBackButton(props: { thread: Thread }) {
   )
 }
 
-function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
-  const { thread } = props
-  const arrival = useArrival<HTMLLIElement>(!props.settled)
+function useRemoval(thread: Thread) {
   const navigate = useNavigate()
   const open = useParams({ strict: false }).threadId === thread.id
   const registry = useContext(RegistryContext)
@@ -499,42 +520,6 @@ function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
   const checkWarnings = useAtomSet(removalWarningsAtom(thread.id), { mode: "promiseExit" })
 
   const [confirming, setConfirming] = useState<"some" | "unchecked" | null>(null)
-
-  const problem = settledProblem(warnings)
-  const repositoryId = useId()
-  const markerId = useId()
-
-  const { sandbox } = thread
-  const sandboxText = sandbox === null ? null : sandboxLine(sandbox)
-  const originId = useId()
-  const harnessId = useId()
-  const pullRequestId = useId()
-  const pullRequest = useThreadPullRequest(thread.id)
-
-  const waiting =
-    useAtomValue(threadsInInboxAtom)
-      .get(thread.id)
-      ?.reasons.some(Predicate.isTagged("WaitingRequests")) ?? false
-
-  const working = Option.getOrElse(
-    AsyncResult.value(useAtomValue(workingThreadsAtom)),
-    () => noThreads,
-  ).has(thread.id)
-
-  const unseen = Option.getOrElse(
-    AsyncResult.value(useAtomValue(unseenTurnsAtom)),
-    () => noUnseenTurns,
-  ).get(thread.id)
-
-  const showsWorking = !waiting && unseen === undefined && working
-
-  const marker = waiting
-    ? waitingMarker
-    : unseen !== undefined
-      ? turnEndingLooks[unseen.ending._tag]
-      : showsWorking
-        ? workingMarker
-        : null
 
   const removeNow = () => {
     setConfirming(null)
@@ -554,6 +539,213 @@ function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
     if (uncommittedChanges === "none") removeNow()
     else setConfirming(uncommittedChanges)
   }
+
+  const problem = settledProblem(warnings)
+
+  return {
+    button: (
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label={`Remove ${thread.name}`}
+        disabled={warnings.waiting}
+        onClick={() => void start()}
+        className={rowAction}
+      >
+        <Trash2 aria-hidden />
+      </Button>
+    ),
+    problem: problem !== null && (
+      <p role="alert" className="px-2 pt-0.5 text-xs text-destructive">
+        {problem.detail}
+      </p>
+    ),
+    dialog: (
+      <ConfirmationDialog
+        open={confirming !== null}
+        title={`Remove ${thread.name}?`}
+        description={confirming === null ? "" : removalWarning(thread, confirming)}
+        confirmLabel="Remove Thread"
+        onConfirm={removeNow}
+        onCancel={() => setConfirming(null)}
+      />
+    ),
+  }
+}
+
+const lineRow =
+  "flex w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:focus-visible:ring-0"
+
+function useThreadMarker(threadId: string) {
+  const standing = useAtomValue(standingsAtom)(threadId)
+
+  const unseen = Option.getOrElse(
+    AsyncResult.value(useAtomValue(unseenTurnsAtom)),
+    () => noUnseenTurns,
+  ).get(threadId)
+
+  const showsWorking = unseen === undefined && standing === "working"
+
+  const marker =
+    standing === "waiting"
+      ? waitingMarker
+      : unseen !== undefined
+        ? turnEndingLooks[unseen.ending._tag]
+        : showsWorking
+          ? workingMarker
+          : null
+
+  return { marker, showsWorking }
+}
+
+function MarkerIcon(props: { marker: StatusLabel; spins: boolean }) {
+  return (
+    <props.marker.icon
+      aria-hidden
+      className={cn(
+        "size-3.5 shrink-0",
+        props.spins && "animate-spin [animation-duration:2.5s] motion-reduce:animate-none",
+      )}
+    />
+  )
+}
+
+function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now: Date }) {
+  const { lead, started } = props
+  const arrival = useArrival<HTMLLIElement>(true)
+  const [folded, setFolded] = useAtom(foldedLeadsAtom)
+  const standingOf = useAtomValue(standingsAtom)
+  const open = !folded.has(lead.id)
+  const nestedId = useId()
+  const markerId = useId()
+  const needsYouId = useId()
+  const { marker, showsWorking } = useThreadMarker(lead.id)
+
+  const needsYou = [lead, ...started].filter(({ id }) => standingOf(id) === "waiting").length
+
+  const fold = () =>
+    setFolded((current) => {
+      const next = new Set(current)
+
+      if (!next.delete(lead.id)) next.add(lead.id)
+
+      return next
+    })
+
+  return (
+    <li ref={arrival} data-shift-key={lead.id}>
+      <div className="relative">
+        <Link
+          to="/threads/$threadId"
+          params={{ threadId: lead.id }}
+          aria-label={lead.name}
+          aria-describedby={
+            [...(marker === null ? [] : [markerId]), ...(needsYou === 0 ? [] : [needsYouId])].join(
+              " ",
+            ) || undefined
+          }
+          className={cn(lineRow, "pl-6")}
+        >
+          <Mark mark={lead.lead.mark} />
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold">{lead.name}</span>
+          {marker !== null && (
+            <span key={marker.label} className={cn("flex shrink-0 items-center", marker.tone)}>
+              <MarkerIcon marker={marker} spins={showsWorking} />
+              <span id={markerId} className="sr-only">
+                {marker.label}
+              </span>
+            </span>
+          )}
+          {needsYou > 0 && (
+            <Badge aria-hidden className="h-4 min-w-4 rounded-full px-1 text-[10px] tabular-nums">
+              {needsYou}
+            </Badge>
+          )}
+          <span id={needsYouId} className="sr-only">
+            {needsYou} waiting on you
+          </span>
+        </Link>
+        {started.length > 0 && (
+          <button
+            type="button"
+            aria-label={open ? `Hide Threads of ${lead.name}` : `Show Threads of ${lead.name}`}
+            aria-expanded={open}
+            aria-controls={nestedId}
+            className="absolute top-2 left-1 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={fold}
+          >
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                "size-4 transition-transform duration-200 ease-out motion-reduce:transition-none",
+                open && "rotate-90",
+              )}
+            />
+          </button>
+        )}
+      </div>
+      {started.length > 0 && (
+        <ul
+          id={nestedId}
+          hidden={!open}
+          aria-label={`Threads of ${lead.name}`}
+          className="ml-3 flex flex-col gap-0.5 border-l pl-1"
+        >
+          {started.map((thread) => (
+            <StartedRow key={thread.id} thread={thread} now={props.now} />
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+function StartedRow(props: { thread: Thread; now: Date }) {
+  const { thread } = props
+  const standing = useAtomValue(standingsAtom)(thread.id)
+  const removal = useRemoval(thread)
+  const standingId = useId()
+
+  return (
+    <li className="group/row relative">
+      <Link
+        to="/threads/$threadId"
+        params={{ threadId: thread.id }}
+        aria-label={thread.name}
+        aria-describedby={standingId}
+        className={cn(lineRow, "pr-7")}
+      >
+        <StandingIcon standing={standing} />
+        <span id={standingId} className="sr-only">
+          {standingLooks[standing].label}
+        </span>
+        <ThreadName name={thread.name} className="min-w-0 flex-1 truncate text-sm" />
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums group-hover/row:opacity-0">
+          {ago(DateTime.toDateUtc(thread.createdAt), props.now)}
+        </span>
+      </Link>
+      <div className="absolute top-1 right-1">{removal.button}</div>
+      {removal.problem}
+      {removal.dialog}
+    </li>
+  )
+}
+
+function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
+  const { thread } = props
+  const arrival = useArrival<HTMLLIElement>(!props.settled)
+  const removal = useRemoval(thread)
+  const repositoryId = useId()
+  const markerId = useId()
+
+  const { sandbox } = thread
+  const sandboxText = sandbox === null ? null : sandboxLine(sandbox)
+  const originId = useId()
+  const harnessId = useId()
+  const pullRequestId = useId()
+  const pullRequest = useThreadPullRequest(thread.id)
+
+  const { marker, showsWorking } = useThreadMarker(thread.id)
 
   return (
     <li ref={arrival} data-shift-key={thread.id} className="group/row relative">
@@ -588,14 +780,7 @@ function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
                 marker.tone,
               )}
             >
-              <marker.icon
-                aria-hidden
-                className={cn(
-                  "size-3.5",
-                  showsWorking &&
-                    "animate-spin [animation-duration:2.5s] motion-reduce:animate-none",
-                )}
-              />
+              <MarkerIcon marker={marker} spins={showsWorking} />
               {marker.label}
             </span>
           )}
@@ -636,30 +821,10 @@ function ThreadRow(props: { thread: Thread; now: Date; settled: boolean }) {
       </Link>
       <div className="absolute right-1 bottom-1 flex gap-0.5">
         {props.settled && <BringBackButton thread={thread} />}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={`Remove ${thread.name}`}
-          disabled={warnings.waiting}
-          onClick={() => void start()}
-          className={rowAction}
-        >
-          <Trash2 aria-hidden />
-        </Button>
+        {removal.button}
       </div>
-      {problem !== null && (
-        <p role="alert" className="px-2 pt-0.5 text-xs text-destructive">
-          {problem.detail}
-        </p>
-      )}
-      <ConfirmationDialog
-        open={confirming !== null}
-        title={`Remove ${thread.name}?`}
-        description={confirming === null ? "" : removalWarning(thread, confirming)}
-        confirmLabel="Remove Thread"
-        onConfirm={removeNow}
-        onCancel={() => setConfirming(null)}
-      />
+      {removal.problem}
+      {removal.dialog}
     </li>
   )
 }

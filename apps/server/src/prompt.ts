@@ -31,6 +31,7 @@ const blockTags = [
   "failed_check",
   "review_thread",
   "review_comment",
+  "glass_mandate",
 ] as const
 
 type BlockTag = (typeof blockTags)[number]
@@ -239,11 +240,29 @@ const feedbackIntro = (feedback: ReadonlyArray<FeedbackNote>) => {
 const block = (tag: BlockTag, lines: ReadonlyArray<string>) =>
   [opening(tag), ...lines, closing(tag)].join("\n")
 
+export interface LeadMandate {
+  readonly name: string
+  readonly mandate: string
+}
+
+const mandateBlock = ({ name, mandate }: LeadMandate) =>
+  block("glass_mandate", [
+    `You are the Lead "${withoutBlockTags(name)}". The user's Mandate says what you cover, and may have changed since your last Turn:`,
+    withoutBlockTags(mandate),
+  ])
+
 export const prompt = (
   message: string,
   toDos: ReadonlyArray<ToDo>,
-  context: TurnContext | null = null,
-  feedback: ReadonlyArray<FeedbackNote> = [],
+  {
+    context = null,
+    feedback = [],
+    mandate = null,
+  }: {
+    readonly context?: TurnContext | null
+    readonly feedback?: ReadonlyArray<FeedbackNote>
+    readonly mandate?: LeadMandate | null
+  } = {},
 ) => {
   const marked = replaceMentions(message, (mentioned) =>
     mentioned.kind === "toDo"
@@ -266,6 +285,7 @@ export const prompt = (
           }`,
           ...toDos.map(entry),
         ]),
+    mandate === null ? null : mandateBlock(mandate),
   ]
 
   return [marked === "" ? null : marked, ...blocks].filter((part) => part !== null).join("\n\n")

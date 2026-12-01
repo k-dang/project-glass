@@ -44,7 +44,9 @@ export interface HarnessAdapter {
     folder: string,
     skills: ReadonlyArray<WrittenSkills>,
   ) => Effect.Effect<ReadonlyArray<AgentCommand>, HostThreadError>
-  readonly start: (options: SessionStart & { readonly tools: GlassToolsAccess }) => StartedSession
+  readonly start: (
+    options: SessionStart & { readonly tools: GlassToolsAccess; readonly instructions: string },
+  ) => StartedSession
   readonly startReview: (options: SessionStart & { readonly review: ReviewBrief }) => StartedSession
 }
 

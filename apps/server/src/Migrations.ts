@@ -35,7 +35,8 @@ import subscriptionSubscriber from "./migrations/0034_subscription_subscriber"
 import startedWorkEvents from "./migrations/0035_started_work_events"
 import pullRequestJobs from "./migrations/0036_pull_request_jobs"
 import subscriptionDueAfter from "./migrations/0037_subscription_due_after"
-import threadRemoving from "./migrations/0038_thread_removing"
+import leads from "./migrations/0038_leads"
+import threadRemoving from "./migrations/0039_thread_removing"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -74,7 +75,8 @@ const migrations = {
   "0035_started_work_events": startedWorkEvents,
   "0036_pull_request_jobs": pullRequestJobs,
   "0037_subscription_due_after": subscriptionDueAfter,
-  "0038_thread_removing": threadRemoving,
+  "0038_leads": leads,
+  "0039_thread_removing": threadRemoving,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

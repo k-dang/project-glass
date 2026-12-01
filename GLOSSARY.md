@@ -219,8 +219,8 @@ _Avoid_: Linked PR, agent PR
 
 **Settled**:
 A Thread whose PR merged after the user last wrote to it, with no Turn running or waiting on
-the user. Glass lists it apart from the Threads still going, and it stops being Settled when
-the user writes to it again or brings it back.
+the user. A Thread a Lead started that has no PR is Settled once its Issue is done. A Lead is never
+Settled. Glass lists it apart from the Threads still going, and it stops being Settled when the user writes to it again or brings it back.
 _Avoid_: Archived, done, finished, closed
 
 **Global chat**:
@@ -238,6 +238,31 @@ _Avoid_: Past chat, Past conversation, history, archived chat
 An Update carrying the Events of work the Global chat or a Thread started: it finished, failed,
 or needs the user's input.
 _Avoid_: Global chat update, notification, event, wake-up
+
+**Lead**:
+A Thread the user keeps for one area of their work, such as a repository or a product surface,
+with a name and a mark of its own. It takes what the user asks for within its Mandate, files an
+Issue for each piece, starts Threads to do the work, and tells the user only what needs them. A
+Thread is a Lead from its start, by the user's choice alone, and stays until the user retires
+it.
+_Avoid_: Captain, orchestrator, manager, parent Thread
+
+**Mandate**:
+The user's statement of what a Lead covers, which the Lead reads at the start of every Turn. It
+is the first of the Lead's Notes.
+_Avoid_: Scope, role, system prompt, instructions
+
+**Issue**:
+A piece of work a Lead has taken on, with a title and a description in plain words, which one or
+more Threads the Lead started work on. The Lead says where it stands: in progress, needs the user
+with what for, or done. It is Glass's own record, not a GitHub issue.
+_Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
+
+**Notes**:
+The text files Glass keeps for a Lead, which the Lead and the Threads it started read and write
+through Glass's tools and the user can read and edit: the Mandate, standing rules, and what the
+Threads report.
+_Avoid_: Drive, memory, shared workspace, files (the File pane shows a Thread's folder)
 
 **Agent harness**:
 Claude Code or pi, the harness that runs an agent and decides which models and Efforts it offers.
