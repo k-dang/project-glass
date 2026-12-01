@@ -122,7 +122,7 @@ it("lists Leads apart, each with its mark, name and Threads waiting on you, its 
 })
 
 it("keeps a Settled Thread under the Lead that started it, apart from the Settled group", async () => {
-  mount(
+  const user = mount(
     { ...leadHandlers, WatchSettledThreads: () => Stream.make([working.id, ordinary.id]) },
     "/threads",
   )
@@ -131,6 +131,8 @@ it("keeps a Settled Thread under the Lead that started it, apart from the Settle
   await within(leads).findByRole("link", { name: working.name })
 
   const settled = await screen.findByRole("region", { name: /Settled/ })
+  await user.click(within(settled).getByRole("button", { name: /^Settled/ }))
+  await within(settled).findByRole("link", { name: ordinary.name })
   expect(within(settled).queryByRole("link", { name: working.name })).toBeNull()
 })
 
