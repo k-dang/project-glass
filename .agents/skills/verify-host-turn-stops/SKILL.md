@@ -26,7 +26,7 @@ Expect `Result: ok`: every rule holds and every mutant is caught. [`tools/tla/RE
 
 ## Coverage
 
-Synced with the code at commit `cead9666e7958af63455b191ac4fd6674e5fdb52`. Before you trust a result, run `git diff cead9666 -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `3af014ae9013e281d36827e4f97f08b0c655070a`. Before you trust a result, run `git diff 3af014ae -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
@@ -47,4 +47,4 @@ Synced with the code at commit `cead9666e7958af63455b191ac4fd6674e5fdb52`. Befor
 
 ## Scope
 
-Bounds: 2 Turns, 2 steers, one Thread. Covers Claude Code only: pi stops and steers through `piTurn.ts` and `piAdapter.ts`, which the model leaves out, though pi shares `turnLoop`'s phases, its refusal while stopping, and its hand-back of only the Steers a Turn still holds. Also left out: late steers that start the next run (`lateSteerStartsNextRun`), background work, Agent status lines (the adapters report them outside the loop, so they never trigger an over-budget stop on their own), and `runningTurns` (`turnChanged`, `retire`, `unacknowledgedTurns`). When a result or an exit comes before a stop's receipt, the Turn shows the steers Claude Code is about to cancel instead of handing them back: nothing is lost or doubled, but the transcript shows a steer the agent never read.
+Bounds: 2 Turns, 2 steers, one Thread. Covers Claude Code only: pi stops and steers through `piTurn.ts` and `piAdapter.ts`, which the model leaves out, though pi shares `turnLoop`'s phases, its refusal while stopping, its hand-back of only the Steers a Turn still holds, and showing those it still holds when the Turn ends. Also left out: late steers that start the next run (`lateSteerStartsNextRun`), background work, Agent status lines (the adapters report them outside the loop, so they never trigger an over-budget stop on their own), and `runningTurns` (`turnChanged`, `retire`, `unacknowledgedTurns`). When a result or an exit comes before a stop's receipt, the Turn shows the steers Claude Code is about to cancel instead of handing them back: nothing is lost or doubled, but the transcript shows a steer the agent never read.
