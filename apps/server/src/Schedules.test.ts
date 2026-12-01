@@ -433,45 +433,30 @@ const nextDues = (subscriptions: ReadonlyArray<Subscription>) =>
     .toSorted(([a], [b]) => a!.localeCompare(b!))
 
 it.live(
-  "after a restart, an every Schedule counts on from the start, and a cron Schedule looks back only at a time after it was added",
+  "after a restart, an every Schedule lists the next due it had before, and catches up a time it just missed",
   () =>
     Effect.gen(function* () {
       const f = yield* scheduledFixture
       const thread = yield* f.start(scheduleCall({ note: "Every", when: { every: "30 minutes" } }))
       yield* f.transcript(thread.id, settled(1))
-      yield* f.send(thread.id, scheduleCall({ note: "Hourly", when: { cron: "0 * * * *" } }))
-      yield* f.transcript(thread.id, settled(2))
+      const before = yield* subscriptionsWhen(f, thread.id, 1)
 
       yield* f.quit
-      yield* f.clock.setTime(epoch("2026-11-28T17:40:00Z"))
+      yield* f.clock.setTime(epoch("2026-11-28T17:10:00Z"))
 
-      const { listed, hourly, every } = yield* Effect.gen(function* () {
-        const relaunched = yield* f.launch
-        const afterStart = yield* subscriptionsWhen(f, thread.id, 2, relaunched)
-        yield* f.clock.adjust("20 minutes")
-        const [, , first] = yield* f.transcript(thread.id, settled(3), relaunched)
-        yield* f.clock.adjust("10 minutes")
-        const [, , , second] = yield* f.transcript(thread.id, settled(4), relaunched)
+      const after = yield* f.launch.pipe(
+        Effect.flatMap((relaunched) => subscriptionsWhen(f, thread.id, 1, relaunched)),
+        Effect.scoped,
+      )
 
-        return { listed: afterStart, hourly: first, every: second }
-      }).pipe(Effect.scoped)
-
-      yield* f.clock.setTime(epoch("2026-11-28T19:05:00Z"))
+      yield* f.clock.setTime(epoch("2026-11-28T18:05:00Z"))
       const again = yield* f.launch
-      const [, , , , lookedBack] = yield* f.transcript(thread.id, settled(5), again)
+      const [, caughtUp] = yield* f.transcript(thread.id, settled(2), again)
 
-      assert.deepStrictEqual(nextDues(listed), [
-        ["Every", "2026-11-28T18:10:00.000Z"],
-        ["Hourly", "2026-11-28T18:00:00.000Z"],
-      ])
-      assert.deepStrictEqual(scheduleTold(hourly), [
-        { note: "Hourly", events: [due("2026-11-28T18:00:00Z", false)] },
-      ])
-      assert.deepStrictEqual(scheduleTold(every), [
-        { note: "Every", events: [due("2026-11-28T18:10:00Z", false)] },
-      ])
-      assert.deepStrictEqual(scheduleTold(lookedBack), [
-        { note: "Hourly", events: [due("2026-11-28T19:00:00Z", true)] },
+      assert.deepStrictEqual(nextDues(before), [["Every", "2026-11-28T17:30:00.000Z"]])
+      assert.deepStrictEqual(nextDues(after), nextDues(before))
+      assert.deepStrictEqual(scheduleTold(caughtUp), [
+        { note: "Every", events: [due("2026-11-28T18:00:00Z", true)] },
       ])
     }),
 )

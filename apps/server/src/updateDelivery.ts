@@ -5,16 +5,51 @@ import {
   type LoggedEvent,
   type SubscriptionSubject,
 } from "@glass/contracts"
+import { Array as Arr, Data, type DateTime, Predicate, Struct } from "effect"
 import type { SubjectEvent } from "./EventLog"
-import type { Delivered, SubscriptionState } from "./Subscriptions"
+import { isScheduleState, type SubscriptionState } from "./Subscriptions"
 
 export const GIVES_UP_AFTER = 3
 
+type Progress = Pick<
+  SubscriptionState,
+  "deliveredThrough" | "updatesInARow" | "afterMessage" | "dueAfter"
+>
+
+type Next = Data.TaggedEnum<{
+  Continues: { readonly progress: Progress }
+  Ends: {}
+}>
+
+export const { Continues, Ends } = Data.taggedEnum<Next>()
+
+type Standing = Data.TaggedEnum<{
+  UpToDate: {}
+  PassesOver: { readonly next: Next }
+  Tells: { readonly events: Arr.NonEmptyReadonlyArray<LoggedEvent>; readonly next: Next }
+  GaveUp: {}
+}>
+
+const Standing = Data.taggedEnum<Standing>()
+
+export const { PassesOver, Tells } = Standing
+
 export interface Pending {
   readonly state: SubscriptionState
-  readonly events: ReadonlyArray<LoggedEvent>
-  readonly wakes: boolean
   readonly updatesInARow: number
+  readonly standing: Standing
+}
+
+export interface Telling extends Pending {
+  readonly standing: Extract<Standing, { readonly _tag: "Tells" }>
+}
+
+export const isTelling = (pending: Pending): pending is Telling =>
+  Predicate.isTagged(pending.standing, "Tells")
+
+export interface Delivered {
+  readonly subscriptionId: string
+  readonly next: Next
 }
 
 export const cursorsOf = (states: ReadonlyArray<SubscriptionState>) =>
@@ -27,10 +62,48 @@ export const cursorsOf = (states: ReadonlyArray<SubscriptionState>) =>
 const endsWhenDue = (subject: SubscriptionSubject) =>
   isSchedule(subject) && !isRepeating(subject.when)
 
+const standingOf = (
+  state: SubscriptionState,
+  mine: ReadonlyArray<LoggedEvent>,
+  updatesInARow: number,
+  lastMessageTurn: string | null,
+  now: DateTime.Utc,
+): Standing => {
+  if (!Arr.isReadonlyArrayNonEmpty(mine)) return Standing.UpToDate()
+
+  const ends =
+    endsWhenDue(state.subject) || mine.some(({ event }) => finalEventKinds.has(event._tag))
+
+  const nextWith = (progress: Progress) => (ends ? Ends() : Continues({ progress }))
+
+  const deliveredThrough = Arr.lastNonEmpty(mine).id
+
+  if (!mine.some(({ event }) => state.kinds.includes(event._tag)))
+    return PassesOver({
+      next: nextWith({
+        ...Struct.pick(state, ["updatesInARow", "afterMessage", "dueAfter"]),
+        deliveredThrough,
+      }),
+    })
+
+  if (!isScheduleState(state) && updatesInARow >= GIVES_UP_AFTER) return Standing.GaveUp()
+
+  return Tells({
+    events: mine,
+    next: nextWith({
+      deliveredThrough,
+      updatesInARow: updatesInARow + 1,
+      afterMessage: lastMessageTurn,
+      dueAfter: isScheduleState(state) ? now : null,
+    }),
+  })
+}
+
 export const pendingFor = (
   state: SubscriptionState,
   events: ReadonlyArray<SubjectEvent>,
   lastMessageTurn: string | null,
+  now: DateTime.Utc,
 ): Pending => {
   const mine = events.flatMap(({ subject, logged }) =>
     logged.source === state.source &&
@@ -40,32 +113,21 @@ export const pendingFor = (
       : [],
   )
 
+  const updatesInARow = state.afterMessage === lastMessageTurn ? state.updatesInARow : 0
+
   return {
     state,
-    events: mine,
-    wakes: mine.some(({ event }) => state.kinds.includes(event._tag)),
-    updatesInARow: state.afterMessage === lastMessageTurn ? state.updatesInARow : 0,
+    updatesInARow,
+    standing: standingOf(state, mine, updatesInARow, lastMessageTurn, now),
   }
 }
 
-export const gaveUp = ({ state, updatesInARow }: Pending) =>
-  !isSchedule(state.subject) && updatesInARow >= GIVES_UP_AFTER
-
-export const tells = (pending: Pending) => pending.wakes && !gaveUp(pending)
-
-export const delivered = (pending: Pending, lastMessageTurn: string | null): Delivered | null => {
-  const { state, events } = pending
-  const last = events.at(-1)
-
-  if (last === undefined || (pending.wakes && gaveUp(pending))) return null
-
-  const told = tells(pending)
-
-  return {
-    subscriptionId: state.id,
-    deliveredThrough: last.id,
-    updatesInARow: told ? pending.updatesInARow + 1 : state.updatesInARow,
-    afterMessage: told ? lastMessageTurn : state.afterMessage,
-    ends: endsWhenDue(state.subject) || events.some(({ event }) => finalEventKinds.has(event._tag)),
-  }
-}
+export const deliveredOf = (pending: ReadonlyArray<Pending>): ReadonlyArray<Delivered> =>
+  pending.flatMap(({ state, standing }) =>
+    Standing.$match(standing, {
+      UpToDate: () => [],
+      GaveUp: () => [],
+      PassesOver: ({ next }) => [{ subscriptionId: state.id, next }],
+      Tells: ({ next }) => [{ subscriptionId: state.id, next }],
+    }),
+  )

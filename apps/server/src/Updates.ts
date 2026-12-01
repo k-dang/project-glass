@@ -1,11 +1,11 @@
 import { ThreadError, Update, type UpdatedSubscription } from "@glass/contracts"
-import { Array as Arr, DateTime, Effect, Exit, Layer, Ref, Stream } from "effect"
+import { Array as Arr, DateTime, Effect, Exit, Layer, Predicate, Ref, Stream } from "effect"
 import { EventLog } from "./EventLog"
 import { GlobalChat } from "./GlobalChat"
 import { Subscriptions, type SubscriptionState } from "./Subscriptions"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
-import { cursorsOf, delivered, type Pending, pendingFor, tells } from "./updateDelivery"
+import { cursorsOf, deliveredOf, isTelling, pendingFor, type Telling } from "./updateDelivery"
 import { recordUnit } from "./wideEvents"
 
 const RUN_AT_ONCE = 3
@@ -32,18 +32,22 @@ export const pendingOf = Effect.fnUntraced(function* (
     .after(cursorsOf(states))
     .pipe(Effect.mapError(({ message }) => new ThreadError({ message })))
 
-  return states.map((state) => pendingFor(state, events, lastMessageTurn))
+  const now = yield* DateTime.now
+
+  return states.map((state) => pendingFor(state, events, lastMessageTurn, now))
 })
 
-const updated = ({ state, events }: Pending): ReadonlyArray<UpdatedSubscription> =>
-  Arr.isReadonlyArrayNonEmpty(events)
-    ? [{ subscriptionId: state.id, subject: state.subject, note: state.note, events }]
-    : []
+const updated = ({ state, standing: { events } }: Telling): UpdatedSubscription => ({
+  subscriptionId: state.id,
+  subject: state.subject,
+  note: state.note,
+  events,
+})
 
 const asUnitOfWork = <E, R>(
   subscriber: string,
   threadId: string,
-  told: ReadonlyArray<Pending>,
+  told: ReadonlyArray<Telling>,
   send: (started: (turnId: string) => Effect.Effect<void>) => Effect.Effect<unknown, E, R>,
 ) =>
   Effect.gen(function* () {
@@ -68,7 +72,7 @@ const asUnitOfWork = <E, R>(
               subjects: told.map(({ state }) => state.subjectKey).join(),
               subscription_ids: told.map(({ state }) => state.id).join(),
               kinds: Arr.dedupe(
-                told.flatMap(({ events }) => events.map(({ event }) => event._tag)),
+                told.flatMap(({ standing }) => standing.events.map(({ event }) => event._tag)),
               ).join(),
             },
           })
@@ -99,29 +103,25 @@ export const Updates = Layer.effectDiscard(
             lastMessageTurn,
           )
 
-          const record = (which: ReadonlyArray<Pending>) =>
-            which.flatMap((one) => delivered(one, lastMessageTurn) ?? [])
+          const told = pending.filter(isTelling)
+          const quiet = pending.filter(Predicate.not(isTelling))
 
-          const told = pending.filter(tells)
-          const quiet = pending.filter((one) => !tells(one))
-          const updates = told.flatMap(updated)
-
-          if (!Arr.isReadonlyArrayNonEmpty(updates))
-            return yield* subscriptions.deliver(record(quiet))
+          if (!Arr.isReadonlyArrayNonEmpty(told))
+            return yield* subscriptions.deliver(deliveredOf(quiet))
 
           if ((yield* transcripts.runningUpdates).length >= RUN_AT_ONCE) {
-            yield* subscriptions.deliver(record(quiet))
+            yield* subscriptions.deliver(deliveredOf(quiet))
 
             return yield* waits
           }
 
-          const context = Update.make({ subscriptions: updates })
+          const context = Update.make({ subscriptions: Arr.map(told, updated) })
 
           return yield* asUnitOfWork(subscriber, threadId, told, (started) =>
             start(
               { message: "", images: [], context, retriesDelivery: subscriber === global.id },
               (turnId) =>
-                subscriptions.deliver(record(pending)).pipe(Effect.andThen(started(turnId))),
+                subscriptions.deliver(deliveredOf(pending)).pipe(Effect.andThen(started(turnId))),
             ),
           )
         }),
