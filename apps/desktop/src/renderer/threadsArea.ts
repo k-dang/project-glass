@@ -459,22 +459,31 @@ const listedOnceCreated = <E>(
 export interface StartingThread {
   readonly startId: string
   readonly input: NewThread
+  readonly threadId: string | null
 }
 
 export const startingThreadsAtom = Atom.make<ReadonlyArray<StartingThread>>([]).pipe(Atom.keepAlive)
 
 export const createThread = async (registry: AtomRegistry.AtomRegistry, input: NewThread) => {
-  const starting: StartingThread = { startId: crypto.randomUUID(), input }
+  const startId = crypto.randomUUID()
 
-  registry.update(startingThreadsAtom, (all) => [starting, ...all])
+  registry.update(startingThreadsAtom, (all) => [{ startId, input, threadId: null }, ...all])
 
   try {
     return await listedOnceCreated(
       registry,
-      Backend.use((backend) => backend.CreateThread(input)),
+      Backend.use((backend) => backend.CreateThread(input)).pipe(
+        Effect.tap(({ id }) =>
+          Effect.sync(() =>
+            registry.update(startingThreadsAtom, (all) =>
+              all.map((start) => (start.startId === startId ? { ...start, threadId: id } : start)),
+            ),
+          ),
+        ),
+      ),
     )
   } finally {
-    registry.update(startingThreadsAtom, (all) => all.filter((other) => other !== starting))
+    registry.update(startingThreadsAtom, (all) => all.filter((start) => start.startId !== startId))
   }
 }
 

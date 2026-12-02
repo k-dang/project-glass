@@ -432,6 +432,39 @@ it("shows the first message at once while the Thread starts", async () => {
   expect(list.querySelector("[aria-busy]")).toBeNull()
 })
 
+it("swaps a Thread's starting row for its real row as soon as it's listed", async () => {
+  const loaded = Deferred.makeUnsafe<void>()
+
+  const user = mount(
+    {
+      ...listedOnCreate([], []),
+      ListLocalCheckouts: () =>
+        Effect.succeed([
+          new LocalCheckout({ repository: thread.repository, path: "/src/greeter" }),
+        ]),
+      ...branchesAt({}),
+      WatchTranscript: () =>
+        Stream.fromEffect(
+          Deferred.await(loaded).pipe(
+            Effect.as(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
+          ),
+        ),
+    },
+    "/threads/new",
+  )
+
+  await findDraft()
+  await send(user, "Fix the bug")
+
+  const list = screen.getByRole("navigation", { name: "Threads list" })
+  expect(await within(list).findByRole("link", { name: thread.name })).toBeTruthy()
+  expect(list.querySelector("[aria-busy]")).toBeNull()
+  expect(window.location.hash).toBe("#/threads/new")
+
+  Deferred.doneUnsafe(loaded, Exit.void)
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
+})
+
 it("drops a Thread's starting row from the list when it fails to start", async () => {
   const user = mount(
     {

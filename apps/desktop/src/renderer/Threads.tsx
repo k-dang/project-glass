@@ -286,7 +286,12 @@ function ThreadNav(props: {
 }) {
   const { settledIds, now } = props
   const shown = props.list.filter((thread) => !thread.forReview)
-  const starting = useAtomValue(startingThreadsAtom)
+  const listedIds = new Set(props.list.map(({ id }) => id))
+
+  const starting = useAtomValue(startingThreadsAtom).filter(
+    ({ threadId }) => threadId === null || !listedIds.has(threadId),
+  )
+
   const mounted = useRef(false)
   const nav = useRef<HTMLElement>(null)
   useShift(nav)
@@ -816,7 +821,13 @@ function ThreadRow(props: {
   startedBy: LeadThread | undefined
 }) {
   const { thread, startedBy } = props
-  const arrival = useArrival<HTMLLIElement>(!props.settled)
+
+  const replacesStarting = useAtomValue(startingThreadsAtom).some(
+    ({ threadId }) => threadId === thread.id,
+  )
+
+  const [arrives] = useState(!props.settled && !replacesStarting)
+  const arrival = useArrival<HTMLLIElement>(arrives)
   const removal = useRemoval(thread)
   const repositoryId = useId()
   const leadId = useId()
