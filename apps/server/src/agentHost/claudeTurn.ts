@@ -6,7 +6,7 @@ import {
   endTurnEvents,
   PartAppended,
   PartSet,
-  type RequestAnswer,
+  type HostAnswer,
   type RequestPart,
   SteerPart,
   TextPart,
@@ -29,7 +29,7 @@ import { runningToolCall, ToolInput, toolOutput } from "./toolCalls"
 export type Input = Data.TaggedEnum<{
   Message: { readonly message: SDKMessage }
   Asked: { readonly part: RequestPart }
-  Answered: { readonly requestId: string; readonly answer: RequestAnswer }
+  Answered: { readonly requestId: string; readonly answer: HostAnswer }
   Expired: { readonly requestId: string }
   BackgroundWorkEnded: { readonly work: BackgroundWork; readonly toolCallId: string | null }
   Exited: {}

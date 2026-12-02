@@ -2,7 +2,7 @@ import {
   type AgentCommand,
   type AgentHarness,
   type AgentModels,
-  type RequestAnswer,
+  type HostAnswer,
   RequestNotWaiting,
 } from "@glass/contracts"
 import { leadInstructions, leadNotesInstructions } from "./leadInstructions"
@@ -76,7 +76,7 @@ export class HostThreads extends Context.Service<
     readonly answer: (
       threadId: string,
       requestId: string,
-      answer: RequestAnswer,
+      answer: HostAnswer,
     ) => Effect.Effect<void, RequestNotWaiting | HostThreadError>
     readonly stop: (threadId: string) => Effect.Effect<void>
     readonly runningTurns: SubscriptionRef.SubscriptionRef<ReadonlyMap<string, string>>

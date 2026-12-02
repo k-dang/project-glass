@@ -8,7 +8,7 @@ import {
   type ChangedFile,
   emptyTranscript,
   FollowedRepository,
-  type RequestAnswer,
+  type HostAnswer,
   type Transcript,
   type RequestNotWaiting,
   localPlace,
@@ -83,7 +83,7 @@ export const threadServicesFixture = Effect.gen(function* () {
   )
 
   const started = yield* Queue.unbounded<Started>()
-  const answers: Array<{ readonly requestId: string; readonly answer: RequestAnswer }> = []
+  const answers: Array<{ readonly requestId: string; readonly answer: HostAnswer }> = []
   const stops: Array<string> = []
   const taskStops: Array<{ readonly threadId: string; readonly taskId: string }> = []
   const steers: Array<{ readonly threadId: string; readonly message: string }> = []

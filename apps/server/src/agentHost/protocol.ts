@@ -11,7 +11,7 @@ import {
   NamedPaths,
   PartAppended,
   PartSet,
-  RequestAnswer,
+  HostAnswer,
   RequestNotWaiting,
   ToolCallStatusSet,
   TurnEnded,
@@ -205,7 +205,7 @@ export class AgentHostRpcs extends RpcGroup.make(
     error: HostThreadError,
   }),
   Rpc.make("AnswerRequest", {
-    payload: { threadId: Schema.String, requestId: Schema.String, answer: RequestAnswer },
+    payload: { threadId: Schema.String, requestId: Schema.String, answer: HostAnswer },
     error: Schema.Union([RequestNotWaiting, HostThreadError]),
   }),
   Rpc.make("Steer", {

@@ -5,7 +5,7 @@ import {
   PartAppended,
   PartSet,
   QuestionPart,
-  type RequestAnswer,
+  type HostAnswer,
   SteerPart,
   TextPart,
   ThinkingPart,
@@ -30,7 +30,7 @@ export type Input = Data.TaggedEnum<{
   Accepted: { readonly turnId: string; readonly handled: boolean }
   Refused: { readonly turnId: string }
   Idle: { readonly idle: boolean; readonly generation: number }
-  Answered: { readonly requestId: string; readonly answer: RequestAnswer }
+  Answered: { readonly requestId: string; readonly answer: HostAnswer }
   Expired: { readonly requestId: string }
   SteerHandled: { readonly steer: Steer }
   Exited: {}

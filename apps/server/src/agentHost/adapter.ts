@@ -1,4 +1,4 @@
-import type { AgentCommand, AgentModels, RequestAnswer, RequestNotWaiting } from "@glass/contracts"
+import type { AgentCommand, AgentModels, HostAnswer, RequestNotWaiting } from "@glass/contracts"
 import type { Effect, Scope } from "effect"
 import type { DeliveredMessage, DeliveredTurn } from "./deliveredMessage"
 import type {
@@ -21,7 +21,7 @@ export interface HarnessSession {
   readonly stopBackgroundTask: (taskId: string) => Effect.Effect<void, HostThreadError>
   readonly answer: (
     requestId: string,
-    answer: RequestAnswer,
+    answer: HostAnswer,
   ) => Effect.Effect<void, RequestNotWaiting | HostThreadError>
   readonly closed: Effect.Effect<void>
   readonly stopped: Effect.Effect<boolean>

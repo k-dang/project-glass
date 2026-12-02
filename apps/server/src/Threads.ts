@@ -1,6 +1,6 @@
 import {
   AgentReviewTurn,
-  AnswerQuestion,
+  LeadAnswer,
   answerRequest,
   type QuestionReply,
   Thread,
@@ -1222,7 +1222,7 @@ export class Threads extends Context.Service<
               "That's a Permission request, and only the user allows or denies those, in the Inbox or the Thread. Leave it to them.",
           })
 
-        const given = AnswerQuestion.make({ answers, answeredBy: lead.name })
+        const given = LeadAnswer.make({ answers, lead: lead.name })
 
         if (answerRequest(part, given) === undefined)
           return yield* new ThreadError({

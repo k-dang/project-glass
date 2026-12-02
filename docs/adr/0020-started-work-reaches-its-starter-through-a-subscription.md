@@ -9,19 +9,19 @@ starter hears it through a Subscription Glass makes when the work starts. A Star
 an Update like any other, and it moves the same cursor.
 
 The `glass` Source has two subjects: a Thread and the Agent review of a PR. A Thread reports
-`ThreadFinished`, `ThreadFailed` with the reason, `ThreadAsked` with the Question's text and
-choices when its agent asks a Question, and `ThreadWaiting` when it waits on a Permission request. A Turn the user stopped reports nothing. An Agent review reports
-`AgentReviewFinished` once the review is written and `AgentReviewFailed` with the reason, also when
-Glass quit while it ran, and both end its Subscription: reviewing again is new work and gets a
-Subscription of its own. An Agent review the user cancelled reports nothing, even when an earlier
-review is still saved. A started
-Thread's Subscription lasts as long as the Thread, so its starter also hears about the Turns after
-the first, as it did before. Each Event names the Turn or review it is about, and the log records
-it once, so reading the same Turn end again after a restart adds nothing. Like GitHub, the Source
-reports only on subjects a Subscription covers. The Subscription asks for every kind, except that a
-Lead's leaves out `ThreadWaiting`: a Lead can answer a Thread's Question but never its Permission
-request, which stays the user's in the Inbox, so telling it would spend a Turn repeating the Inbox.
-Its note is the user's message that asked for the work.
+`ThreadFinished`, `ThreadFailed` with the reason, `ThreadAsked` with the Question's text and choices
+when its agent asks a Question, and `ThreadWaiting` when it waits on a Permission request. A Turn
+the user stopped reports nothing. An Agent review reports `AgentReviewFinished` once the review is
+written and `AgentReviewFailed` with the reason, also when Glass quit while it ran, and both end its
+Subscription: reviewing again is new work and gets a Subscription of its own. An Agent review the
+user cancelled reports nothing, even when an earlier review is still saved. A started Thread's
+Subscription lasts as long as the Thread, so its starter also hears about the Turns after the first,
+as it did before. Each Event names the Turn or review it is about, and the log records it once, so
+reading the same Turn end again after a restart adds nothing. Like GitHub, the Source reports only
+on subjects a Subscription covers. The Subscription asks for every kind, except that a Lead's leaves
+out `ThreadWaiting`: a Lead can answer a Thread's Question but never its Permission request, which
+stays the user's in the Inbox, so telling it would spend a Turn repeating the Inbox. Its note is the
+user's message that asked for the work.
 
 A Subscription belongs to its subscriber, a Thread or the Global chat, and Glass tells both the
 same way: it waits until the subscriber is idle and starts the Update as its next Turn, which for

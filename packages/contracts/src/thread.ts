@@ -317,16 +317,14 @@ export const PermissionRequestPart = Schema.TaggedStruct("PermissionRequest", {
   reason: Schema.NullOr(Schema.String),
 })
 
-const AnsweredBy = Schema.optionalKey(
-  Schema.String.annotate({ description: "The Lead that answered; absent when the user did." }),
-)
-
 export const QuestionPart = Schema.TaggedStruct("Question", {
   requestId: Schema.String,
   questions: Schema.Array(AskedQuestion),
   status: Schema.Literals(["waiting", "answered", "expired"]),
   answers: Schema.NullOr(Schema.Array(QuestionReply)),
-  answeredBy: AnsweredBy,
+  answeredBy: Schema.optionalKey(
+    Schema.String.annotate({ description: "The Lead that answered; absent when the user did." }),
+  ),
 })
 
 export const SteerPart = Schema.TaggedStruct("Steer", MessageWithContext.fields)
@@ -360,12 +358,20 @@ export const DenyRequest = Schema.TaggedStruct("Deny", { reason: Schema.NullOr(S
 
 export const AnswerQuestion = Schema.TaggedStruct("Answer", {
   answers: Schema.Array(QuestionReply),
-  answeredBy: AnsweredBy,
 })
 
 export const RequestAnswer = Schema.Union([AllowRequest, DenyRequest, AnswerQuestion])
 
 export type RequestAnswer = typeof RequestAnswer.Type
+
+export const LeadAnswer = Schema.TaggedStruct("LeadAnswer", {
+  answers: Schema.Array(QuestionReply),
+  lead: Schema.String,
+})
+
+export const HostAnswer = Schema.Union([AllowRequest, DenyRequest, AnswerQuestion, LeadAnswer])
+
+export type HostAnswer = typeof HostAnswer.Type
 
 const fits = (asked: AskedQuestion, reply: QuestionReply | undefined) =>
   reply !== undefined &&
@@ -376,13 +382,10 @@ const fits = (asked: AskedQuestion, reply: QuestionReply | undefined) =>
 
 export const expireRequest = (part: RequestPart): RequestPart => ({ ...part, status: "expired" })
 
-export const answerRequest = (
-  part: RequestPart,
-  answer: RequestAnswer,
-): RequestPart | undefined => {
+export const answerRequest = (part: RequestPart, answer: HostAnswer): RequestPart | undefined => {
   if (Predicate.isTagged(part, "Question")) {
     if (
-      !Predicate.isTagged(answer, "Answer") ||
+      !(Predicate.isTagged(answer, "Answer") || Predicate.isTagged(answer, "LeadAnswer")) ||
       answer.answers.length !== part.questions.length ||
       !part.questions.every((asked, index) => fits(asked, answer.answers[index]))
     )
@@ -390,9 +393,9 @@ export const answerRequest = (
 
     const answered = { ...part, status: "answered" as const, answers: answer.answers }
 
-    return answer.answeredBy === undefined
-      ? answered
-      : { ...answered, answeredBy: answer.answeredBy }
+    return Predicate.isTagged(answer, "LeadAnswer")
+      ? { ...answered, answeredBy: answer.lead }
+      : answered
   }
 
   return Match.value(answer).pipe(
@@ -400,6 +403,7 @@ export const answerRequest = (
       Allow: () => ({ ...part, status: "allowed" as const }),
       Deny: ({ reason }) => ({ ...part, status: "denied" as const, reason }),
       Answer: () => undefined,
+      LeadAnswer: () => undefined,
     }),
   )
 }

@@ -9,7 +9,7 @@ import {
   type AgentModel,
   AgentModels,
   AgentStatusesChanged,
-  type RequestAnswer,
+  type HostAnswer,
   RequestNotWaiting,
   type RequestPart,
   SUGGEST_DRAFT_TOOL,
@@ -527,7 +527,7 @@ export const piAdapter = (command: string) =>
         }),
         startTurn: (turnId, sent) =>
           retriesDelivery(sent) ? startRedelivered(turnId, sent) : startMessage(turnId, sent),
-        answer: Effect.fnUntraced(function* (requestId: string, answer: RequestAnswer) {
+        answer: Effect.fnUntraced(function* (requestId: string, answer: HostAnswer) {
           const dialog = dialogs.get(requestId)
 
           if (dialog === undefined) return yield* new RequestNotWaiting()
