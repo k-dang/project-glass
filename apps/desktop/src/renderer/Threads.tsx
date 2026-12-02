@@ -18,7 +18,7 @@ import {
 } from "@glass/contracts"
 import { Link, Outlet, useNavigate, useParams } from "@tanstack/react-router"
 import { Data, DateTime, Exit, Option, Predicate } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import { AsyncResult, Atom } from "effect/reactivity"
 import {
   ChevronRight,
   FolderGit2,
@@ -53,7 +53,9 @@ import {
   bringBackThreadAtom,
   failedRemovalsAtom,
   foldedLeadsAtom,
+  issuesAtom,
   leadIssuesAtom,
+  threadPullRequestsAtom,
   threadsAtom,
   threadsPanelOpenAtom,
   groupThreads,
@@ -64,7 +66,9 @@ import {
   settledThreadsAtom,
   settledOpenAtom,
   unseenTurnsAtom,
+  workingThreadsAtom,
 } from "./threadsArea"
+import { inboxStreamAtom } from "./inboxArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { ThreadPullRequestBadge, useThreadPullRequest } from "./ThreadPullRequest"
 import { useMinuteClock } from "./Inbox"
@@ -234,9 +238,28 @@ function NewThreadLink() {
   )
 }
 
+const rowSources: ReadonlyArray<Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>> = [
+  settledThreadsAtom,
+  failedRemovalsAtom,
+  unseenTurnsAtom,
+  issuesAtom,
+  workingThreadsAtom,
+  threadPullRequestsAtom,
+  inboxStreamAtom,
+]
+
+const rowsLoadedAtom = Atom.make((get) =>
+  rowSources.every((atom) => AsyncResult.isNotInitial(get(atom))),
+)
+
+const loadingThreads = (
+  <output className="px-2 text-sm text-muted-foreground">Loading Threads…</output>
+)
+
 function ThreadList() {
   const threads = useAtomValue(threadsAtom)
   const retry = useAtomRefresh(threadsAtom)
+  const rowsLoaded = useAtomValue(rowsLoadedAtom)
   const now = useMinuteClock()
 
   const settledIds = Option.getOrElse(
@@ -250,15 +273,17 @@ function ThreadList() {
   )
 
   return AsyncResult.builder(threads)
-    .onInitial(() => (
-      <output className="px-2 text-sm text-muted-foreground">Loading Threads…</output>
-    ))
+    .onInitial(() => loadingThreads)
     .onFailure((cause) => (
       <ProblemAlert problem={streamProblem(cause)} action={{ label: "Retry", run: retry }} />
     ))
-    .onSuccess((list) => (
-      <ThreadNav list={list} failed={failed} settledIds={settledIds} now={now} />
-    ))
+    .onSuccess((list) =>
+      rowsLoaded ? (
+        <ThreadNav list={list} failed={failed} settledIds={settledIds} now={now} />
+      ) : (
+        loadingThreads
+      ),
+    )
     .render()
 }
 

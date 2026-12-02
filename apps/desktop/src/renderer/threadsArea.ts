@@ -107,7 +107,7 @@ export const settledThreadsAtom = backendRuntime
   )
   .pipe(Atom.keepAlive)
 
-const issuesAtom = backendRuntime
+export const issuesAtom = backendRuntime
   .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchIssues())))
   .pipe(Atom.keepAlive)
 
