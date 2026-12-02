@@ -34,7 +34,7 @@ None open. Mutants keep the fixed ones shown to fail: `StopRepliesWithSteers` ha
 
 ## Coverage
 
-Synced with the code at commit `185488c9b1b6905729e52994d7418aed52730913`. Before you trust a result, run `git diff 185488c9 -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `5009878ffde64a01bad808fdd375c75954244466`. Before you trust a result, run `git diff 5009878f -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
