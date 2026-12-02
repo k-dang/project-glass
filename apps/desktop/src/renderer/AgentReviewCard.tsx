@@ -7,7 +7,7 @@ import { Item, ItemActions, ItemContent, ItemDescription } from "@/components/ui
 import { AgentReviewMarkdown } from "./AgentReviewPanel"
 import { Elapsed } from "./Elapsed"
 import { HotspotSummary } from "./Hotspots"
-import { OutdatedNote } from "./OutdatedNote"
+import { OutdatedNote } from "./WarningNote"
 import { ProblemAlert } from "./ProblemAlert"
 import { rankHotspots } from "./rankedHotspots"
 import type { AgentReviewControls } from "./useAgentReview"

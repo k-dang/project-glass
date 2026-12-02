@@ -1,12 +1,13 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { MANDATE_NOTE, type Note, RULES_NOTE, type Thread } from "@glass/contracts"
 import { DateTime, Exit, Option } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { useMinuteClock } from "./Inbox"
 import { settledProblem } from "./problems"
+import { WarningNote } from "./WarningNote"
 import { ago } from "./PullRequestRow"
 import { LeadNote, leadNotesAtom, threadsAtom, writeNoteAtom } from "./threadsArea"
 
@@ -26,17 +27,42 @@ const purposeOf = (name: string) => {
 const noteRow =
   "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-current:bg-accent"
 
+interface Editing {
+  readonly base: number
+  readonly draft: string
+}
+
+function ChangedUnderDraft(props: { note: Note; changedBy: string; onKeep: () => void }) {
+  const { note, changedBy, onKeep } = props
+
+  return (
+    <WarningNote
+      action={
+        <Button size="sm" variant="outline" onClick={onKeep}>
+          Keep my draft over it
+        </Button>
+      }
+    >
+      {note.name} changed while you were editing it, by {changedBy}. It now reads:
+      <span className="mt-1 block whitespace-pre-wrap text-foreground">
+        {note.text.trim() === "" ? "Nothing written yet." : note.text}
+      </span>
+    </WarningNote>
+  )
+}
+
 function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
   const { lead, note } = props
   const noteAtom = writeNoteAtom(new LeadNote({ leadId: lead.id, name: note.name }))
   const saved = useAtomValue(noteAtom)
   const write = useAtomSet(noteAtom, { mode: "promiseExit" })
-  const [draft, setDraft] = useState<string | null>(null)
+  const forgetSave = useAtomSet(noteAtom)
+  const [editing, setEditing] = useState<Editing | null>(null)
   const problem = settledProblem(saved)
   const mandate = note.name === MANDATE_NOTE
 
-  const save = async (text: string) => {
-    if (Exit.isSuccess(await write(text))) setDraft(null)
+  const save = async ({ base, draft }: Editing) => {
+    if (Exit.isSuccess(await write({ text: draft, version: base }))) setEditing(null)
   }
 
   return (
@@ -44,7 +70,7 @@ function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
       <p className="text-xs text-muted-foreground">
         {purposeOf(note.name)} Last changed by {props.changedBy}.
       </p>
-      {draft === null ? (
+      {editing === null ? (
         note.text.trim() === "" ? (
           <p className="text-sm text-muted-foreground">Nothing written yet.</p>
         ) : (
@@ -54,32 +80,55 @@ function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
         <Textarea
           aria-label={`Text of ${note.name}`}
           className="min-h-40 text-sm"
-          value={draft}
+          value={editing.draft}
           readOnly={saved.waiting}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => setEditing({ ...editing, draft: event.target.value })}
+        />
+      )}
+      {editing !== null && !saved.waiting && editing.base !== note.version && (
+        <ChangedUnderDraft
+          note={note}
+          changedBy={props.changedBy}
+          onKeep={() => {
+            forgetSave(Atom.Reset)
+            setEditing({ ...editing, base: note.version })
+          }}
         />
       )}
       <div className="flex gap-2">
-        {draft === null ? (
-          <Button size="sm" variant="outline" onClick={() => setDraft(note.text)}>
+        {editing === null ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={saved.waiting}
+            onClick={() => {
+              forgetSave(Atom.Reset)
+              setEditing({ base: note.version, draft: note.text })
+            }}
+          >
             Edit
           </Button>
         ) : (
           <>
             <Button
               size="sm"
-              disabled={saved.waiting || (mandate && draft.trim() === "")}
-              onClick={() => void save(draft)}
+              disabled={saved.waiting || (mandate && editing.draft.trim() === "")}
+              onClick={() => void save(editing)}
             >
               Save
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={saved.waiting}
+              onClick={() => setEditing(null)}
+            >
               Cancel
             </Button>
           </>
         )}
       </div>
-      {draft !== null && problem !== null && (
+      {editing !== null && problem !== null && (
         <p role="alert" className="text-xs text-destructive">
           {problem.detail}
         </p>

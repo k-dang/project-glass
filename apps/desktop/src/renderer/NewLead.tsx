@@ -1,7 +1,7 @@
 import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { LeadMark, MAX_NOTE_CHARS } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
-import { Exit, Option } from "effect"
+import { Data, Exit, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Plus } from "lucide-react"
 import { useContext, useState } from "react"
@@ -26,6 +26,16 @@ import { type Setup, ThreadSetup } from "./ThreadSetup"
 import { createLead, threadsAtom } from "./threadsArea"
 
 export const newLeadOpenAtom = Atom.make(false)
+
+type Start = Data.TaggedEnum<{
+  Draft: {}
+  Starting: {}
+  Failed: { readonly problem: Problem }
+}>
+
+const Start = Data.taggedEnum<Start>()
+
+const drafting = Start.Draft()
 
 interface Example {
   readonly label: string
@@ -68,10 +78,20 @@ export function NewLeadButton() {
 export function NewLeadDialog() {
   const [open, setOpen] = useAtom(newLeadOpenAtom)
   const [repository, setRepository] = useState<string>()
-  const [starting, setStarting] = useState(false)
+  const [start, setStart] = useState<Start>(drafting)
+
+  const close = () => {
+    setOpen(false)
+    setStart(drafting)
+  }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !starting && setOpen(next)}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !Start.$is("Starting")(start)) close()
+      }}
+    >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New Lead</DialogTitle>
@@ -81,14 +101,7 @@ export function NewLeadDialog() {
           </DialogDescription>
         </DialogHeader>
         <ThreadSetup repository={repository} onRepositoryChange={setRepository}>
-          {(setup) => (
-            <Fields
-              setup={setup}
-              starting={starting}
-              setStarting={setStarting}
-              onClose={() => setOpen(false)}
-            />
-          )}
+          {(setup) => <Fields setup={setup} start={start} onStart={setStart} onClose={close} />}
         </ThreadSetup>
       </DialogContent>
     </Dialog>
@@ -97,17 +110,16 @@ export function NewLeadDialog() {
 
 function Fields(props: {
   setup: Setup
-  starting: boolean
-  setStarting: (starting: boolean) => void
+  start: Start
+  onStart: (start: Start) => void
   onClose: () => void
 }) {
-  const { setup, starting, setStarting } = props
+  const { setup, onStart } = props
   const navigate = useNavigate()
   const registry = useContext(RegistryContext)
   const [name, setName] = useState("")
   const [mandate, setMandate] = useState("")
   const [chosenMark, setChosenMark] = useState<LeadMark | null>(null)
-  const [failed, setFailed] = useState<Problem | null>(null)
 
   const used = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => []).flatMap(
     ({ lead }) => (lead === null ? [] : [lead.mark]),
@@ -116,11 +128,10 @@ function Fields(props: {
   const mark =
     chosenMark ?? LeadMark.literals.find((free) => !used.includes(free)) ?? LeadMark.literals[0]
 
-  const start = async () => {
+  const startLead = async () => {
     if (setup.input === null) return
 
-    setFailed(null)
-    setStarting(true)
+    onStart(Start.Starting())
 
     const exit = await createLead(registry, {
       ...setup.input,
@@ -129,10 +140,8 @@ function Fields(props: {
       mandate: mandate.trim(),
     })
 
-    setStarting(false)
-
     if (Exit.isFailure(exit)) {
-      setFailed(problemOf(exit.cause))
+      onStart(Start.Failed({ problem: problemOf(exit.cause) }))
 
       return
     }
@@ -141,7 +150,8 @@ function Fields(props: {
     void navigate({ to: "/threads/$threadId", params: { threadId: exit.value.id } })
   }
 
-  const problem = failed ?? setup.problem
+  const starting = Start.$is("Starting")(props.start)
+  const problem = (Start.$is("Failed")(props.start) ? props.start.problem : null) ?? setup.problem
 
   return (
     <>
@@ -214,7 +224,7 @@ function Fields(props: {
             name.trim() === "" ||
             mandate.trim() === ""
           }
-          onClick={() => void start()}
+          onClick={() => void startLead()}
         >
           Start Lead
         </Button>

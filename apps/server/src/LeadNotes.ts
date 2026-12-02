@@ -2,6 +2,7 @@ import {
   MANDATE_NOTE,
   MAX_NOTE_CHARS,
   Note,
+  NoteChanged,
   NoteRefused,
   RULES_NOTE,
   ThreadError,
@@ -33,7 +34,7 @@ const decodeRoom = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
       isLead: Schema.BooleanFromBit,
-      written: Schema.BooleanFromBit,
+      version: Schema.NullOr(Schema.Int),
       notes: Schema.Int,
     }),
   ),
@@ -71,6 +72,13 @@ const refuseNote = (name: string, text: string, writer: string | null) => {
   return Effect.void
 }
 
+interface NoteWrite {
+  readonly name: string
+  readonly text: string
+  readonly version: number | null
+  readonly writer: string | null
+}
+
 export class LeadNotes extends Context.Service<
   LeadNotes,
   {
@@ -81,8 +89,8 @@ export class LeadNotes extends Context.Service<
     readonly text: (leadId: string, name: string) => Effect.Effect<string, ThreadError>
     readonly write: (
       leadId: string,
-      note: { readonly name: string; readonly text: string; readonly writer: string | null },
-    ) => Effect.Effect<Note, NoteRefused | ThreadError>
+      note: NoteWrite,
+    ) => Effect.Effect<Note, NoteRefused | NoteChanged | ThreadError>
     readonly start: (
       leadId: string,
       mandate: string,
@@ -102,7 +110,7 @@ export class LeadNotes extends Context.Service<
 
       const notes = (leadId: string, name?: string) =>
         sql`
-          SELECT name, text, changed_by AS changedBy, changed_at AS changedAt
+          SELECT name, text, changed_by AS changedBy, changed_at AS changedAt, version
           FROM lead_note
           WHERE lead_id = ${leadId} ${name === undefined ? sql`` : sql`AND name = ${name}`}
           ORDER BY CASE name WHEN ${MANDATE_NOTE} THEN 0 WHEN ${RULES_NOTE} THEN 1 ELSE 2 END, name
@@ -116,31 +124,31 @@ export class LeadNotes extends Context.Service<
             text: note.text,
             changed_by: note.changedBy,
             changed_at: DateTime.formatIso(note.changedAt),
+            version: note.version,
           })}
           ON CONFLICT (lead_id, name) DO UPDATE SET
-            text = excluded.text, changed_by = excluded.changed_by, changed_at = excluded.changed_at
+            text = excluded.text, changed_by = excluded.changed_by,
+            changed_at = excluded.changed_at, version = excluded.version
         `
 
       const write = Effect.fnUntraced(function* (
         leadId: string,
-        {
-          name,
-          text,
-          writer,
-        }: { readonly name: string; readonly text: string; readonly writer: string | null },
+        { name, text, version, writer }: NoteWrite,
       ) {
         yield* refuseNote(name, text, writer)
 
         const [room] = yield* sql`
           SELECT EXISTS (SELECT 1 FROM lead WHERE thread_id = ${leadId}) AS isLead,
-            EXISTS (SELECT 1 FROM lead_note WHERE lead_id = ${leadId} AND name = ${name}) AS written,
+            (SELECT version FROM lead_note WHERE lead_id = ${leadId} AND name = ${name}) AS version,
             (SELECT COUNT(*) FROM lead_note WHERE lead_id = ${leadId}) AS notes
         `.pipe(Effect.flatMap(decodeRoom), Effect.catch(storageFailure))
 
         if (room === undefined || !room.isLead)
           return yield* new ThreadError({ message: "This Thread isn't a Lead." })
 
-        if (!room.written && room.notes >= MAX_NOTES)
+        if (room.version !== version) return yield* new NoteChanged({ name })
+
+        if (version === null && room.notes >= MAX_NOTES)
           return yield* refuse(
             `A Lead keeps at most ${MAX_NOTES} Notes, and this one has ${room.notes}. Write into one of them instead.`,
           )
@@ -150,6 +158,7 @@ export class LeadNotes extends Context.Service<
           text: name === MANDATE_NOTE ? text.trim() : text,
           changedBy: writer,
           changedAt: yield* DateTime.now,
+          version: (room.version ?? 0) + 1,
         })
 
         yield* insert(leadId, note).pipe(Effect.catch(storageFailure))
@@ -192,8 +201,14 @@ export class LeadNotes extends Context.Service<
         start: (leadId, mandate, at) =>
           Effect.forEach(
             [
-              new Note({ name: MANDATE_NOTE, text: mandate, changedBy: null, changedAt: at }),
-              new Note({ name: RULES_NOTE, text: "", changedBy: null, changedAt: at }),
+              new Note({
+                name: MANDATE_NOTE,
+                text: mandate,
+                changedBy: null,
+                changedAt: at,
+                version: 1,
+              }),
+              new Note({ name: RULES_NOTE, text: "", changedBy: null, changedAt: at, version: 1 }),
             ],
             (note) => insert(leadId, note),
             { discard: true },
