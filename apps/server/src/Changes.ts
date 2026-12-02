@@ -8,7 +8,7 @@ import {
   PatchTooLarge,
   TextPatch,
 } from "@glass/contracts"
-import { Context, Effect, FileSystem, Layer, Schema } from "effect"
+import { Cache, Context, Duration, Effect, Exit, FileSystem, Layer, Schema } from "effect"
 import { createHash } from "node:crypto"
 import { join } from "node:path"
 import { Git, renameBranch } from "./git"
@@ -81,6 +81,15 @@ const readSummary = (output: string): ReadonlyArray<Summary> => {
   return files.map((file, index) => ({ ...file, ...counts[index]! }))
 }
 
+const splitDiff = (output: string) => {
+  // WARNING: git's -z ends the raw and numstat records with an empty field before the patch text.
+  const end = output.indexOf("\0\0")
+
+  return end === -1
+    ? { summary: output, patch: "" }
+    : { summary: output.slice(0, end + 1), patch: output.slice(end + 2) }
+}
+
 const changeType = (status: string): ChangeType => {
   if (status.startsWith("A")) return "added"
 
@@ -133,12 +142,18 @@ export class Changes extends Context.Service<
           failed,
         )
 
-      const workingTreeSnapshot = Effect.fnUntraced(function* (folder: string) {
+      const indexPaths = yield* Cache.makeWith(
+        (folder: string) =>
+          git.run(folder, ["rev-parse", "--path-format=absolute", "--git-path", "index"]),
+        {
+          capacity: 1024,
+          timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero),
+        },
+      )
+
+      const diffWorkingTree = Effect.fnUntraced(function* (folder: string, baseRef: string) {
         const [index, scratch] = yield* Effect.all(
-          [
-            git.run(folder, ["rev-parse", "--path-format=absolute", "--git-path", "index"]),
-            fs.makeTempDirectoryScoped(),
-          ],
+          [Cache.get(indexPaths, folder), fs.makeTempDirectoryScoped()],
           { concurrency: "unbounded" },
         )
 
@@ -147,33 +162,28 @@ export class Changes extends Context.Service<
         if (yield* fs.exists(index)) yield* fs.copyFile(index, scratchIndex.GIT_INDEX_FILE)
         yield* git.run(folder, ["add", "--all"], scratchIndex)
 
-        return yield* git.run(folder, ["write-tree"], scratchIndex)
+        return yield* git.runUntrimmed(
+          folder,
+          [
+            "diff",
+            "--cached",
+            "--merge-base",
+            baseRef,
+            ...diffOptions,
+            "--raw",
+            "--numstat",
+            "--patch",
+            "-z",
+            "--",
+          ],
+          scratchIndex,
+        )
       }, Effect.scoped)
 
       return Changes.of({
         since: (folder, baseRef) =>
           Effect.gen(function* () {
-            const [forkPoint, tree] = yield* Effect.all(
-              [git.run(folder, ["merge-base", "HEAD", baseRef]), workingTreeSnapshot(folder)],
-              { concurrency: "unbounded" },
-            )
-
-            const [summary, patch] = yield* Effect.all(
-              [
-                git.runUntrimmed(folder, [
-                  "diff",
-                  ...diffOptions,
-                  "--raw",
-                  "--numstat",
-                  "-z",
-                  forkPoint,
-                  tree,
-                  "--",
-                ]),
-                git.runUntrimmed(folder, ["diff", ...diffOptions, forkPoint, tree, "--"]),
-              ],
-              { concurrency: "unbounded" },
-            )
+            const { summary, patch } = splitDiff(yield* diffWorkingTree(folder, baseRef))
 
             const files = readSummary(summary)
 

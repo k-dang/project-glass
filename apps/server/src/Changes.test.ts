@@ -1,20 +1,19 @@
 import { NodeServices } from "@effect/platform-node"
 import { assert, it } from "@effect/vitest"
-import { ChangedFile, TextPatch } from "@glass/contracts"
+import { BinaryFile, ChangedFile, NoTextChanges, TextPatch } from "@glass/contracts"
 import { Effect, Layer } from "effect"
 import { writeFileSync } from "node:fs"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { gitIn } from "../test/gitRepositories"
-import { overlappingGit } from "../test/overlappingGit"
 import { Git } from "./git"
 import { Changes } from "./Changes"
 
-const changesWith = <R>(git: Layer.Layer<Git, never, R>) =>
-  Changes.layer.pipe(Layer.provide(git), Layer.provideMerge(NodeServices.layer))
-
-const ChangesLive = changesWith(Git.layer)
+const ChangesLive = Changes.layer.pipe(
+  Layer.provide(Git.layer),
+  Layer.provideMerge(NodeServices.layer),
+)
 
 const temporaryFolder = Effect.promise(() => mkdtemp(join(tmpdir(), "glass-changes-")))
 
@@ -43,7 +42,7 @@ const branchWithWork = Effect.gen(function* () {
 })
 
 it.effect(
-  "snapshots the working tree, staged or not, while it finds the fork point, without touching the index",
+  "snapshots the working tree, staged or not, since the fork point, without touching the index",
   () =>
     Effect.gen(function* () {
       const folder = yield* branchWithWork
@@ -71,7 +70,46 @@ it.effect(
         }),
       ])
       assert.equal(index(), before)
-    }).pipe(Effect.provide(changesWith(overlappingGit(["merge-base", "rev-parse"])))),
+    }).pipe(Effect.provide(ChangesLive)),
+)
+
+it.effect("reads a renamed file and a changed binary file, and nothing on a clean branch", () =>
+  Effect.gen(function* () {
+    const folder = yield* temporaryFolder
+
+    gitIn(folder, "init", "--quiet", "--initial-branch=main")
+    writeFileSync(join(folder, "old.md"), "same\n")
+    writeFileSync(join(folder, "logo.bin"), Buffer.from([0, 1]))
+    gitIn(folder, "add", ".")
+    gitIn(folder, "commit", "--quiet", "-m", "Start")
+    gitIn(folder, "switch", "--quiet", "-c", "work")
+
+    const changes = yield* Changes
+
+    assert.deepStrictEqual(yield* changes.since(folder, "main"), [])
+
+    gitIn(folder, "mv", "old.md", "new.md")
+    writeFileSync(join(folder, "logo.bin"), Buffer.from([0, 2]))
+
+    assert.deepStrictEqual(yield* changes.since(folder, "main"), [
+      new ChangedFile({
+        path: "logo.bin",
+        previousPath: null,
+        changeType: "modified",
+        additions: 0,
+        deletions: 0,
+        patch: BinaryFile.make({}),
+      }),
+      new ChangedFile({
+        path: "new.md",
+        previousPath: "old.md",
+        changeType: "renamed",
+        additions: 0,
+        deletions: 0,
+        patch: NoTextChanges.make({}),
+      }),
+    ])
+  }).pipe(Effect.provide(ChangesLive)),
 )
 
 it.effect("lists a file in a merge conflict once", () =>
