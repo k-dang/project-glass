@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { InputGroup, InputGroupAddon } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
 import { Suggestion, Suggestions } from "@/components/ui/suggestion"
 import { Textarea } from "@/components/ui/textarea"
@@ -92,7 +93,7 @@ export function NewLeadDialog() {
         if (!next && !Start.$is("Starting")(start)) close()
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>New Lead</DialogTitle>
           <DialogDescription>
@@ -170,17 +171,28 @@ function Fields(props: {
             onChange={(event) => setName(event.target.value)}
           />
         </div>
-        <Label className="flex flex-col items-stretch gap-1.5">
-          Mandate
-          <Textarea
-            aria-label="Mandate"
-            className="min-h-24 font-normal"
-            placeholder="What this Lead looks after, and what it leaves to you"
-            maxLength={MAX_NOTE_CHARS}
-            value={mandate}
-            onChange={(event) => setMandate(event.target.value)}
-          />
-        </Label>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="new-lead-mandate">Mandate</Label>
+          <InputGroup className="has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-ring/50">
+            <Textarea
+              id="new-lead-mandate"
+              className="min-h-24 border-0 bg-transparent font-normal shadow-none focus-visible:ring-0 dark:bg-transparent"
+              placeholder="What this Lead looks after, and what it leaves to you"
+              maxLength={MAX_NOTE_CHARS}
+              value={mandate}
+              onChange={(event) => setMandate(event.target.value)}
+            />
+            <InputGroupAddon
+              align="block-end"
+              aria-label="Where it works"
+              className="gap-0.5 border-t px-1 pt-1 pb-1 font-normal [&>button]:min-w-0"
+            >
+              {setup.chips}
+              <span className="flex-1" />
+              {setup.pickers}
+            </InputGroupAddon>
+          </InputGroup>
+        </div>
         {setup.repository !== undefined && (
           <Suggestions className="gap-1.5">
             {examplesFor(setup.repository.repo).map((example) => (
@@ -198,19 +210,10 @@ function Fields(props: {
             ))}
           </Suggestions>
         )}
-      </div>
-      <fieldset aria-label="Where it works" className="flex flex-col gap-2 border-t pt-3">
-        <h3 className="text-sm font-medium">Where it works</h3>
-        <div className="-mx-2 flex flex-col gap-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-1 [&>button]:min-w-0">
-            {setup.chips}
-          </div>
-          <div className="flex min-w-0 items-center gap-1">{setup.pickers}</div>
-        </div>
         <p className="text-xs text-muted-foreground">
           The Threads it starts ask you no less than it does.
         </p>
-      </fieldset>
+      </div>
       {problem !== null && <ProblemAlert problem={problem} />}
       <DialogFooter>
         <Button variant="outline" disabled={starting} onClick={props.onClose}>
