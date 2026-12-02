@@ -420,8 +420,37 @@ it("shows the first message at once while the Thread starts", async () => {
   ).toBeTruthy()
   expect(composer).toHaveProperty("textContent", "")
 
+  const list = screen.getByRole("navigation", { name: "Threads list" })
+  const local = within(list).getByRole("region", { name: "Local" })
+  expect(within(local).getByText("Fix the bug").closest("[aria-busy]")?.textContent).toContain(
+    "Starting",
+  )
+
   Deferred.doneUnsafe(started, Exit.void)
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
+  expect(within(local).getByRole("link", { name: thread.name })).toBeTruthy()
+  expect(list.querySelector("[aria-busy]")).toBeNull()
+})
+
+it("drops a Thread's starting row from the list when it fails to start", async () => {
+  const user = mount(
+    {
+      CreateThread: () => Effect.fail(new ThreadError({ message: "No worktree." })),
+      ListLocalCheckouts: () =>
+        Effect.succeed([
+          new LocalCheckout({ repository: thread.repository, path: "/src/greeter" }),
+        ]),
+      ...branchesAt({}),
+    },
+    "/threads/new",
+  )
+
+  await findDraft()
+  await send(user, "Fix the bug")
+
+  expect(await within(newThreadDraft()).findByText("No worktree.")).toBeTruthy()
+  const list = screen.getByRole("navigation", { name: "Threads list" })
+  expect(list.querySelector("[aria-busy]")).toBeNull()
 })
 
 it("stays on the Thread you went to while the one you started was starting", async () => {

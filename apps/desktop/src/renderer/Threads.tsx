@@ -63,6 +63,8 @@ import {
   removeSettledThreads,
   settledThreadsAtom,
   settledOpenAtom,
+  type StartingThread,
+  startingThreadsAtom,
   unseenTurnsAtom,
 } from "./threadsArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
@@ -284,6 +286,7 @@ function ThreadNav(props: {
 }) {
   const { settledIds, now } = props
   const shown = props.list.filter((thread) => !thread.forReview)
+  const starting = useAtomValue(startingThreadsAtom)
   const mounted = useRef(false)
   const nav = useRef<HTMLElement>(null)
   useShift(nav)
@@ -331,15 +334,24 @@ function ThreadNav(props: {
             </ul>
           )}
         </section>
-        {shown.length === 0 && (
+        {shown.length === 0 && starting.length === 0 && (
           <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
         )}
-        {groupThreads(ordinary).map(({ machine, threads: onMachine }) => (
-          <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
-            <GroupHeading name={groupNames[machine]} />
-            <ThreadRows threads={onMachine} leads={leadsById} now={now} settled={false} />
-          </section>
-        ))}
+        {groupThreads(ordinary, starting).map(
+          ({ machine, starting: startingHere, threads: onMachine }) => (
+            <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
+              <GroupHeading name={groupNames[machine]} />
+              {startingHere.length > 0 && (
+                <ul className="flex flex-col gap-0.5">
+                  {startingHere.map((start) => (
+                    <StartingRow key={start.startId} starting={start} />
+                  ))}
+                </ul>
+              )}
+              <ThreadRows threads={onMachine} leads={leadsById} now={now} settled={false} />
+            </section>
+          ),
+        )}
         {settled.length > 0 && <SettledSection threads={settled} leads={leadsById} now={now} />}
       </nav>
     </ListMounted>
@@ -760,6 +772,39 @@ function StartedRow(props: { thread: Thread; now: Date }) {
       <div className="absolute top-1 right-1">{removal.button}</div>
       {removal.problem}
       {removal.dialog}
+    </li>
+  )
+}
+
+function StartingRow(props: { starting: StartingThread }) {
+  const { startId, input } = props.starting
+  const arrival = useArrival<HTMLLIElement>(true)
+
+  return (
+    <li
+      ref={arrival}
+      data-shift-key={`starting:${startId}`}
+      aria-busy
+      className="flex flex-col gap-0.5 rounded-lg px-2 py-2"
+    >
+      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">{repositoryKey(input.repository)}</span>
+        <span className={cn("flex shrink-0 items-center gap-1 font-medium", workingMarker.tone)}>
+          <LoaderCircle
+            aria-hidden
+            className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+          />
+          Starting
+        </span>
+      </span>
+      <span className="truncate text-sm font-semibold text-muted-foreground">{input.message}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <GitBranch aria-hidden className="size-3.5 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">from {input.baseBranch}</span>
+        <AgentHarnessIcon harness={input.harness} className="size-3 shrink-0" />
+        <span className="sr-only">{harnessNames[input.harness]}</span>
+      </span>
     </li>
   )
 }
