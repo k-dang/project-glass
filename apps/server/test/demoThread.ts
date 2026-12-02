@@ -23,7 +23,7 @@ import { connectRpcClient } from "../src/rpcSocket"
 import { artifactsThread } from "./demoArtifacts"
 import { syntheticReview } from "./demoAgentReview"
 import { longThread } from "./demoLongThread"
-import type { ScriptedThread } from "./demoScript"
+import { bash, type ScriptedThread } from "./demoScript"
 import {
   DEMO_REPOSITORY,
   SLOW_QUERY_TITLE,
@@ -37,6 +37,7 @@ import {
   type FakeModelDelta,
   type FakeModelRequest,
   fakeModelProvider,
+  firstUserText,
   lastUserText,
   commandFor,
   runCommands,
@@ -61,6 +62,20 @@ const workingSlowly = ({ messages }: FakeModelRequest) => textOf(messages.at(-1)
 const keepWorkingPrompt = "Keep working until I stop you."
 
 const keepsWorking = (input: FakeModelRequest) => lastUserText(input) === keepWorkingPrompt
+
+const busyPrompt = "Stay busy until I stop you."
+
+const staysBusy = (input: FakeModelRequest) => firstUserText(input).startsWith(busyPrompt)
+
+const busyReply = ({ messages }: FakeModelRequest): ReadonlyArray<FakeModelDelta> => [
+  { thinking: "Checking the next file." },
+  ...`Step ${messages.length}: read the next file, compared it with its tests, and noted what to change before moving on to the one after it.`
+    .split(/(?<= )/)
+    .map((text) => ({ text })),
+  {
+    toolCall: { id: `busy-${messages.length}`, ...bash("echo checked") },
+  },
+]
 
 const reviewsUntilStopped = (input: FakeModelRequest) => {
   const asked = lastUserText(input)
@@ -141,6 +156,8 @@ const demoReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => {
 
   if (review !== undefined) return review
 
+  if (staysBusy(input)) return busyReply(input)
+
   if (readsUpdate(input)) return [{ text: "Read what Glass told me. Nothing needs you yet." }]
 
   const glassTool = glassToolReply(input)
@@ -190,6 +207,16 @@ const demoReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => {
 
 const failingPrompt = "Upgrade every dependency"
 
+const chunkDelay = (input: FakeModelRequest) => {
+  if (staysBusy(input)) return 100
+
+  if (workingSlowly(input) || answersFollowUp(input)) return 300
+
+  if (keepsWorking(input) || reviewsUntilStopped(input)) return 3_600_000
+
+  return 0
+}
+
 export const startDemoClaude = Effect.fnUntraced(function* (directory: string) {
   const { url, respond } = yield* startFakeAnthropic
   yield* respond((request) => {
@@ -212,12 +239,7 @@ export const startDemoClaude = Effect.fnUntraced(function* (directory: string) {
 export const startDemoPi = Effect.fnUntraced(function* (directory: string) {
   yield* fakeModelProvider(directory, {
     reply: demoReply,
-    chunkDelay: (input) =>
-      workingSlowly(input) || answersFollowUp(input)
-        ? 300
-        : keepsWorking(input) || reviewsUntilStopped(input)
-          ? 3_600_000
-          : 0,
+    chunkDelay,
   })
   process.env["PI_CODING_AGENT_DIR"] = join(directory, ".pi", "agent")
 })
@@ -248,6 +270,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   checkout: string,
   reviewed: PullRequestRef,
   named: ReturnType<typeof demoThreadNames>["named"],
+  busy: number,
 ) {
   const client = yield* connectRpcClient(
     GlassRpcs,
@@ -488,6 +511,12 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     "Ask me which part of the code to look at first.",
   )
   yield* thread("demo/claude-fails", "claude-code", `${failingPrompt} to its latest major version.`)
+
+  yield* Effect.forEach(
+    Array.from({ length: busy }, (_, index) => index + 1),
+    (number) => thread(`scale/busy-${number}`, "pi", `${busyPrompt} (${number} of ${busy})`),
+    { discard: true },
+  )
 
   yield* client.SendGlobalMessage({
     message: "Ask me which PR to start with.",

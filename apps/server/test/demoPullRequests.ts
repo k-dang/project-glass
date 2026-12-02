@@ -626,3 +626,44 @@ export const seedDemoPullRequests = (github: FakeGitHub) => {
     number: rateLimit.number,
   })
 }
+
+const scaledCheckRuns: ReadonlyArray<ReadonlyArray<CheckRun>> = [
+  [
+    ["build", "SUCCESS"],
+    ["test", "SUCCESS"],
+  ],
+  [
+    ["build", "SUCCESS"],
+    ["test", "FAILURE"],
+  ],
+  [
+    ["build", "SUCCESS"],
+    ["test", "IN_PROGRESS"],
+  ],
+]
+
+export const seedScaledPullRequests = (github: FakeGitHub, count: number) => {
+  const now = Date.now()
+
+  for (let index = 0; index < count; index++) {
+    const number = index + 1
+    const mine = index % 5 === 0
+    const openedAt = new Date(now - (count - index) * 3_600_000).toISOString()
+
+    seed(
+      github,
+      {
+        ...DEMO_GATEWAY_REPOSITORY,
+        title: `Tune upstream handling, part ${number}`,
+        author: mine ? VIEWER.login : index % 2 === 0 ? "hubot" : "monalisa",
+        body: `Part ${number} of the upstream handling work.`,
+        isDraft: index % 10 === 0,
+        requestedReviewers: mine ? [] : [VIEWER.login],
+        checkRuns: scaledCheckRuns[index % scaledCheckRuns.length]!,
+        createdAt: openedAt,
+        updatedAt: openedAt,
+      },
+      [added(`src/upstream/part-${number}.ts`, [`export const part${number} = ${number}`])],
+    )
+  }
+}
