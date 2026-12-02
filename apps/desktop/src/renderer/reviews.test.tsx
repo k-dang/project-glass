@@ -1465,10 +1465,10 @@ it("switches between the PR lists, opens a PR from each, and Back to PRs returns
 
   const tabs = await screen.findAllByRole("tab")
   expect(tabs.map((tab) => [tab.textContent, tab.getAttribute("aria-selected")])).toEqual([
+    ["Queue", "false"],
     ["Needs review", "true"],
     ["My PRs", "false"],
     ["Reviewing", "false"],
-    ["Queue", "false"],
   ])
 
   await rowFor("Greet the world")

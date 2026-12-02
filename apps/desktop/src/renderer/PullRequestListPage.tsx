@@ -127,12 +127,12 @@ export function PullRequestListPage(props: {
         >
           <div className="border-b">
             <TabsList variant="line" aria-label="PR lists">
+              <QueueTabTrigger />
               {tabs.map(({ list, label }) => (
                 <TabsTrigger key={list} value={list} className="flex-none px-2">
                   {label}
                 </TabsTrigger>
               ))}
-              <QueueTabTrigger />
             </TabsList>
           </div>
           {tabs.map((tab) => (
