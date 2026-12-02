@@ -110,10 +110,16 @@ const endingOf = (thread: number) =>
 
 const TURN_MINUTES = 3
 
+const sentAtOf = (startedAt: DateTime.Utc, turn: number) =>
+  DateTime.add(startedAt, { minutes: turn * TURN_MINUTES })
+
+const endOf = (startedAt: DateTime.Utc, turn: number) =>
+  DateTime.add(sentAtOf(startedAt, turn), { minutes: TURN_MINUTES - 1 })
+
 const transcriptOf = (turns: number, startedAt: DateTime.Utc, lastEnding: TurnEnding) =>
   Array.from({ length: turns }, (_, turn): ReadonlyArray<HostEvent> => {
     const turnId = randomUUID()
-    const sentAt = DateTime.add(startedAt, { minutes: turn * TURN_MINUTES })
+    const sentAt = sentAtOf(startedAt, turn)
 
     return [
       TurnStarted.make({
@@ -147,7 +153,7 @@ const transcriptOf = (turns: number, startedAt: DateTime.Utc, lastEnding: TurnEn
       TurnEnded.make({
         turnId,
         ended: {
-          at: DateTime.add(sentAt, { minutes: TURN_MINUTES - 1 }),
+          at: endOf(startedAt, turn),
           ending: turn === turns - 1 ? lastEnding : TurnDone.make({}),
         },
       }),
@@ -204,7 +210,6 @@ export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, 
         const id = randomUUID()
         const createdAt = DateTime.subtract(now, { hours: scale.threads - thread })
         const { ending, seen } = endingOf(thread)
-        const lastEnd = DateTime.add(createdAt, { minutes: scale.turns * TURN_MINUTES })
 
         yield* sql`INSERT INTO thread ${sql.insert({
           id,
@@ -215,7 +220,7 @@ export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, 
           harness: harnesses[thread % harnesses.length]!,
           folder,
           created_at: DateTime.formatIso(createdAt),
-          turn_seen_at: seen ? DateTime.formatIso(lastEnd) : null,
+          turn_seen_at: seen ? DateTime.formatIso(endOf(createdAt, scale.turns - 1)) : null,
         })}`
 
         const template = saved.get(ending._tag)
