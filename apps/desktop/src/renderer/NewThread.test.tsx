@@ -482,6 +482,12 @@ it("drops a Thread's starting row from the list when it fails to start", async (
   await send(user, "Fix the bug")
 
   expect(await within(newThreadDraft()).findByText("No worktree.")).toBeTruthy()
+  await waitFor(() =>
+    expect(within(newThreadDraft()).getByRole("textbox", { name: "Message" })).toHaveProperty(
+      "textContent",
+      "Fix the bug",
+    ),
+  )
   const list = screen.getByRole("navigation", { name: "Threads list" })
   expect(list.querySelector("[aria-busy]")).toBeNull()
 })
