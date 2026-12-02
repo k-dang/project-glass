@@ -23,8 +23,11 @@ export const hostFailure = (
 
 export type HostCallError = RpcClientError.RpcClientError | HostThreadError | ThreadError
 
-export const neverSent = (error: HostCallError) =>
+const neverSent = (error: HostCallError) =>
   Predicate.isTagged(error, "RpcClientError") && Predicate.isTagged(error.reason, "SocketOpenError")
+
+export const replyLost = (error: HostCallError) =>
+  Predicate.isTagged(error, "RpcClientError") && !neverSent(error)
 
 export const asThreadError = (error: HostCallError) =>
   new ThreadError({ message: hostFailure(error) })

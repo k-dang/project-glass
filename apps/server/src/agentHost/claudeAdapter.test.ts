@@ -236,6 +236,7 @@ const stoppableTurn = Effect.fnUntraced(function* () {
 
   return {
     session,
+    events,
     cancelled,
     steer: (text: string) => session.steer(delivered(text)).pipe(Effect.andThen(sentUuid)),
     holdReceipt: () => {
@@ -254,6 +255,13 @@ const stoppableTurn = Effect.fnUntraced(function* () {
   }
 })
 
+const handedBack = (events: ReadonlyArray<HostEvent>) =>
+  events.flatMap((event) =>
+    Predicate.isTagged(event, "TurnEnded")
+      ? (event.steersNotTakenIn ?? []).map(({ message }) => message)
+      : [],
+  )
+
 const shownSteers = (events: ReadonlyArray<HostEvent>) =>
   events.flatMap((event) =>
     Predicate.isTagged(event, "PartSet") && Predicate.isTagged(event.part, "Steer")
@@ -270,13 +278,11 @@ it.live(
       yield* turn.steer("Use tabs")
       turn.cancelled.push(yield* turn.steer("Use spaces"))
 
-      const returned = yield* turn.session.stopTurn("turn-1")
-      assert.deepStrictEqual(
-        returned?.map(({ message }) => message),
-        ["Use spaces"],
-      )
+      assert.isTrue(yield* turn.session.stopTurn("turn-1"))
 
-      assert.deepStrictEqual(shownSteers(yield* turn.end), ["Use tabs"])
+      const events = yield* turn.end
+      assert.deepStrictEqual(shownSteers(events), ["Use tabs"])
+      assert.deepStrictEqual(handedBack(events), ["Use spaces"])
     }).pipe(Effect.scoped),
 )
 
@@ -303,11 +309,13 @@ it.live(
 
       const stopping = yield* turn.session.stopTurn("turn-1").pipe(Effect.forkChild)
 
-      const events = yield* turn.exit
+      const exiting = yield* turn.exit.pipe(Effect.forkChild)
+      yield* eventually(
+        Effect.sync(() => assert.deepStrictEqual(shownSteers(turn.events), ["Use spaces"])),
+      )
       yield* release
-      const returned = yield* Fiber.join(stopping)
+      assert.isTrue(yield* Fiber.join(stopping))
 
-      assert.deepStrictEqual(shownSteers(events), ["Use spaces"])
-      assert.deepStrictEqual(returned, [])
+      assert.deepStrictEqual(handedBack(yield* Fiber.join(exiting)), [])
     }).pipe(Effect.scoped),
 )

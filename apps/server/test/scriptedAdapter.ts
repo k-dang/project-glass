@@ -142,10 +142,15 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
           yield* Deferred.await(answered)
         })
 
-      const end = (turnId: string, ending: TurnEnding) =>
+      const end = (
+        turnId: string,
+        ending: TurnEnding,
+        steersNotTakenIn: ReadonlyArray<MessageWithContext> = [],
+      ) =>
         Effect.gen(function* () {
           turn = null
-          yield* report(TurnEnded.make({ turnId, ended: { at: yield* DateTime.now, ending } }))
+          const ended = TurnEnded.make({ turnId, ended: { at: yield* DateTime.now, ending } })
+          yield* report(steersNotTakenIn.length === 0 ? ended : { ...ended, steersNotTakenIn })
           yield* turnChanged(null)
         })
 
@@ -388,14 +393,14 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
         stopBackgroundTask: () => Effect.void,
         stopTurn: (turnId) =>
           Effect.gen(function* () {
-            if (turn === null || turn.id !== turnId) return null
+            if (turn === null || turn.id !== turnId) return false
 
             const { id, fiber, steers } = turn
 
             yield* Fiber.interrupt(fiber)
-            yield* end(id, TurnStopped.make({}))
+            yield* end(id, TurnStopped.make({}), steers)
 
-            return steers
+            return true
           }),
         answer: (requestId, answer) =>
           Effect.gen(function* () {

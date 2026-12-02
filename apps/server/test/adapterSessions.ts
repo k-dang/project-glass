@@ -207,6 +207,11 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
     adapter,
     folder,
     events,
+    handedBack: Effect.sync(() =>
+      reported.flatMap((event) =>
+        Predicate.isTagged(event, "TurnEnded") ? (event.steersNotTakenIn ?? []) : [],
+      ),
+    ),
     statuses: SubscriptionRef.get(activity).pipe(Effect.map(({ agentStatuses }) => agentStatuses)),
     until,
     untilActivity,

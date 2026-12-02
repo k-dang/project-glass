@@ -291,11 +291,20 @@ const queuedAgain = (inputs: ReadonlyArray<MessageWithContext>): ReadonlyArray<Q
 
 type SavedEvent = Exclude<HostEvent, AgentStatusesChanged>
 
+type SavedTurnEnded = Extract<SavedEvent, { readonly _tag: "TurnEnded" }>
+
+interface Written<A> {
+  readonly decided: A
+  readonly written: ReadonlyArray<SavedEvent>
+  readonly handedBack?: ReadonlyArray<MessageWithContext>
+}
+
 interface WrittenStep {
   readonly change: TurnChange
   readonly events: ReadonlyArray<SavedEvent>
   readonly cleared: boolean
   readonly deliver: StartedTurn | null
+  readonly handsBackSteers: boolean
 }
 
 export class Transcripts extends Context.Service<
@@ -342,10 +351,6 @@ export class Transcripts extends Context.Service<
       input: MessageWithContext,
       feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
     ) => Effect.Effect<MessageDelivery, ThreadError>
-    readonly prependQueued: (
-      threadId: string,
-      inputs: ReadonlyArray<MessageWithContext>,
-    ) => Effect.Effect<void, ThreadError>
     readonly cancelQueued: (
       threadId: string,
       queuedId: string,
@@ -558,7 +563,7 @@ export class Transcripts extends Context.Service<
 
       const states = (threadId: string, which: Statement.Fragment) =>
         sql`
-          SELECT id, phase, redelivers, ended FROM thread_turn
+          SELECT id, phase, redelivers, ended, host_ended AS hostEnded FROM thread_turn
           WHERE thread_id = ${threadId} AND ${which}
         `.pipe(Effect.flatMap(decodeStates))
 
@@ -613,7 +618,7 @@ export class Transcripts extends Context.Service<
         sql`
           UPDATE thread_turn SET ${sql.update(
             state.phase === "ended"
-              ? { phase: null, ended: encodeEnd(state.ended) }
+              ? { phase: null, ended: encodeEnd(state.ended), host_ended: state.hostEnded ? 1 : 0 }
               : { phase: state.phase, ended: null },
           )}
           WHERE id = ${turnId}
@@ -635,6 +640,7 @@ export class Transcripts extends Context.Service<
           events: [],
           cleared: false,
           deliver: null,
+          handsBackSteers: false,
         }
 
         if (after === before) return unchanged
@@ -649,9 +655,10 @@ export class Transcripts extends Context.Service<
           ...unchanged,
           cleared,
           deliver: effect === "redeliver" ? yield* startedTurn(threadId, turnId) : null,
+          handsBackSteers: effect === "handBackSteers",
         }
 
-        if (after.phase !== "ended") return written
+        if (after.phase !== "ended" || written.handsBackSteers) return written
 
         const events =
           effect === "closeParts"
@@ -681,7 +688,7 @@ export class Transcripts extends Context.Service<
           AND json_extract(part, '$.toolCallId') = ${toolCallId}
       `
 
-      const writeApplied = (threadId: string, event: SavedEvent) =>
+      const writeApplied = (threadId: string, event: Exclude<SavedEvent, SavedTurnEnded>) =>
         Match.value(event).pipe(
           Match.withReturnType<Effect.Effect<ReadonlyArray<SavedEvent>, StorageError>>(),
           Match.tagsExhaustive({
@@ -738,16 +745,15 @@ export class Transcripts extends Context.Service<
 
                 return [event]
               }),
-            TurnEnded: (reported) =>
-              writeStep(threadId, reported.turnId, {
-                type: "hostEnded",
-                ended: reported.ended,
-              }).pipe(
-                Effect.map((written) =>
-                  written !== null && written.events.length > 0 ? [reported] : [],
-                ),
-              ),
           }),
+        )
+
+      const writeEnded = (threadId: string, reported: SavedTurnEnded) =>
+        writeStep(threadId, reported.turnId, { type: "hostEnded", ended: reported.ended }).pipe(
+          Effect.map((written) => ({
+            saved: written !== null && written.events.length > 0 ? [reported] : [],
+            handedBack: written?.handsBackSteers === true ? (reported.steersNotTakenIn ?? []) : [],
+          })),
         )
 
       const queued = (threadId: string) =>
@@ -927,7 +933,7 @@ export class Transcripts extends Context.Service<
 
       const settle = <A>(
         threadId: string,
-        write: Effect.Effect<readonly [A, ReadonlyArray<SavedEvent>], StorageError>,
+        write: Effect.Effect<Written<A>, StorageError>,
         journal?: SavedThrough,
       ) =>
         changeWith(
@@ -939,7 +945,7 @@ export class Transcripts extends Context.Service<
                 WHERE id = ${threadId}
               `
 
-            const [decided, written] = yield* write
+            const { decided, written, handedBack = [] } = yield* write
 
             const ended = written.filter((event) => Predicate.isTagged(event, "TurnEnded"))
 
@@ -953,6 +959,11 @@ export class Transcripts extends Context.Service<
                 }),
             )
 
+            const requeued =
+              handedBack.length === 0
+                ? []
+                : yield* execute(threadId, [{ type: "prepend", messages: queuedAgain(handedBack) }])
+
             const reported = written.map((event) =>
               Predicate.isTagged(event, "TurnEnded")
                 ? TurnEnded.make({ turnId: event.turnId, ended: event.ended })
@@ -961,7 +972,7 @@ export class Transcripts extends Context.Service<
 
             return [
               [decided, ended] as const,
-              next.flatMap(({ updates }) => updates),
+              [...next.flatMap(({ updates }) => updates), ...requeued],
               reported,
             ] as const
           }),
@@ -993,9 +1004,23 @@ export class Transcripts extends Context.Service<
 
         return settle(
           threadId,
-          Effect.forEach(joinConsecutiveAppends(events), (event) =>
-            writeApplied(threadId, event),
-          ).pipe(Effect.map((written) => [undefined, written.flat()] as const)),
+          Effect.gen(function* () {
+            const written: Array<SavedEvent> = []
+            const handedBack: Array<MessageWithContext> = []
+
+            for (const event of joinConsecutiveAppends(events)) {
+              if (!Predicate.isTagged(event, "TurnEnded")) {
+                written.push(...(yield* writeApplied(threadId, event)))
+                continue
+              }
+
+              const ended = yield* writeEnded(threadId, event)
+              written.push(...ended.saved)
+              handedBack.push(...ended.handedBack)
+            }
+
+            return { decided: undefined, written, handedBack }
+          }),
           journal,
         ).pipe(
           Effect.andThen(shown === undefined ? Effect.void : setAgentStatuses(threadId, shown)),
@@ -1025,7 +1050,7 @@ export class Transcripts extends Context.Service<
         settle(
           threadId,
           writeStep(threadId, turnId, event).pipe(
-            Effect.map((written) => [written, written?.events ?? []] as const),
+            Effect.map((written) => ({ decided: written, written: written?.events ?? [] })),
           ),
         ).pipe(
           Effect.tap((written) => (written === null ? Effect.void : afterStep(threadId, written))),
@@ -1303,14 +1328,6 @@ export class Transcripts extends Context.Service<
 
                 return [outcome.type === "started" ? "started" : "queued", updates] as const
               }),
-            ),
-          ),
-        prependQueued: (threadId, inputs) =>
-          withStorageFailure(
-            "put messages back in front of the Queued ones",
-            change(
-              threadId,
-              execute(threadId, [{ type: "prepend", messages: queuedAgain(inputs) }]),
             ),
           ),
         cancelQueued: (threadId, queuedId, restore = () => Effect.void) =>
