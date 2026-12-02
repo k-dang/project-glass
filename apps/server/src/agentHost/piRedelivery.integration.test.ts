@@ -9,7 +9,7 @@ import { join } from "node:path"
 import { vi } from "vite-plus/test"
 import { glassToolsBackend } from "../../test/adapterSessions"
 import { bundledPi } from "../../test/demoThread"
-import { fakeModelProvider, lastUserText } from "../../test/fakeModelProvider"
+import { fakeModelProvider } from "../../test/fakeModelProvider"
 import { isolatedHome, stubHome } from "../../test/harness"
 import { piAdapter } from "./piAdapter"
 import { redelivery, SessionEntries } from "./piRedelivery"
@@ -185,7 +185,7 @@ it.live(
       })
       yield* restored.ended
 
-      assert.lengthOf(f.model.calls, 1)
+      assert.lengthOf(f.model.asked, 1)
       const output = restored.events.findLast((event) => Predicate.isTagged(event, "PartSet"))
       assert.deepInclude(output, {
         part: TextPart.make({ text: "The work finished. Want to review it?" }),
@@ -211,8 +211,8 @@ it.live("finishes and restores an accepted Update without repeating its original
     yield* restored.session.startTurn("update-1", sent)
     yield* restored.ended
 
-    assert.lengthOf(f.model.calls, 1)
-    assert.include(lastUserText(f.model.calls[0]!), "Finish that reply")
+    assert.lengthOf(f.model.asked, 1)
+    assert.include(f.model.asked[0], "Finish that reply")
     const branch = SessionManager.open(saved.getSessionFile()!).getBranch()
 
     const users = branch.flatMap((entry) =>
@@ -226,7 +226,7 @@ it.live("finishes and restores an accepted Update without repeating its original
     const completed = yield* f.open(saved.getSessionId())
     yield* completed.session.startTurn("update-1", sent)
     yield* completed.ended
-    assert.lengthOf(f.model.calls, 1)
+    assert.lengthOf(f.model.asked, 1)
   }).pipe(Effect.provide(NodeServices.layer)),
 )
 

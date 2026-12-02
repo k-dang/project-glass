@@ -151,7 +151,7 @@ export const fakeModelProvider = Effect.fnUntraced(function* (
   piSettings: PiSettings = {},
 ) {
   let settings = initial
-  const calls: Array<typeof request.Type> = []
+  const asked: Array<string> = []
   const received = counter()
   const hung: Array<{ readonly input: FakeModelRequest; readonly res: ServerResponse }> = []
 
@@ -182,11 +182,11 @@ export const fakeModelProvider = Effect.fnUntraced(function* (
 
     for await (const chunk of req) body += chunk
     const input = Schema.decodeUnknownSync(request)(body)
-    calls.push(input)
+    asked.push(lastUserText(input))
     received.add()
     const current = settings
 
-    if (current.failFirst !== undefined && calls.length <= current.failFirst) {
+    if (current.failFirst !== undefined && asked.length <= current.failFirst) {
       res.writeHead(500, { "content-type": "application/json" })
       res.end(JSON.stringify({ error: { message: "overloaded" } }))
 
@@ -261,7 +261,7 @@ export const fakeModelProvider = Effect.fnUntraced(function* (
 
   return {
     url,
-    calls,
+    asked,
     received: received.reached,
     configure: (next: FakeModelSettings) =>
       Effect.sync(() => {
