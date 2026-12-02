@@ -1,5 +1,6 @@
 import { GlassRpcs } from "@glass/contracts"
-import { Effect, Predicate } from "effect"
+import { Clock, Effect, Predicate, Stream } from "effect"
+import type { Rpc } from "effect/rpc"
 import { ActivityLog } from "./ActivityLog"
 import { AgentReviews } from "./AgentReviews"
 import { Asks } from "./Asks"
@@ -34,6 +35,34 @@ import { SkillPacks } from "./SkillPacks"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
 import { Tours } from "./Tours"
+
+export const tracingValues =
+  <P, A, E, R>(watch: (payload: P) => Stream.Stream<A, E, R>) =>
+  (payload: P, { rpc }: { readonly rpc: Rpc.Any }) =>
+    Stream.unwrap(
+      Effect.map(Clock.monotonicTimeNanos, (subscribedAt) => {
+        let nth = 0
+
+        return Stream.mapArrayEffect(watch(payload), (values) =>
+          Effect.gen(function* () {
+            const sinceSubscribeMs = Number((yield* Clock.monotonicTimeNanos) - subscribedAt) / 1e6
+
+            for (const value of values)
+              yield* Effect.withSpan(Effect.void, "stream.value", {
+                attributes: {
+                  rpc: rpc._tag,
+                  nth: nth++,
+                  // WARNING: The RPC layer keeps its encoded payload to itself, so this measures a second, schema-free encoding.
+                  bytes: Buffer.byteLength(JSON.stringify(value)),
+                  since_subscribe_ms: Math.round(sinceSubscribeMs),
+                },
+              })
+
+            return values
+          }),
+        )
+      }),
+    )
 
 export const GlassRpcHandlers = GlassRpcs.toLayer(
   Effect.gen(function* () {
@@ -88,14 +117,14 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       SavePlace: ({ destination }) => savedPlaces.save(destination),
       WriteTour: ({ pullRequest, revision }) => tours.write(pullRequest, revision),
       CancelTour: ({ pullRequest }) => tours.cancel(pullRequest),
-      WatchTour: ({ pullRequest }) => tours.watch(pullRequest),
+      WatchTour: tracingValues(({ pullRequest }) => tours.watch(pullRequest)),
       StartAgentReview: ({ pullRequest, revision }) => agentReviews.start(pullRequest, revision),
       CancelAgentReview: ({ pullRequest }) => agentReviews.cancel(pullRequest),
       MarkAgentReviewDone: ({ pullRequest, writtenAt }) =>
         agentReviews.markDone(pullRequest, writtenAt),
       Ask: ({ pullRequest, revision, place, question }) =>
         asks.ask(pullRequest, revision, place, question),
-      WatchAgentReview: ({ pullRequest }) => agentReviews.watch(pullRequest),
+      WatchAgentReview: tracingValues(({ pullRequest }) => agentReviews.watch(pullRequest)),
       GetReviewPrompt: () => settings.read().pipe(Effect.map(({ reviewPrompt }) => reviewPrompt)),
       SetReviewPrompt: ({ prompt }) =>
         settings
@@ -122,7 +151,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ListLocalSkills: ({ harness }) => localSkills.names(harness),
       ListPullRequests: () =>
         lists.list().pipe(Effect.provideService(BackgroundGitHubRequest, true)),
-      WatchPullRequests: () => lists.watch(),
+      WatchPullRequests: tracingValues(() => lists.watch()),
       ListSavedQueue: () => queue.saved(),
       RefreshQueue: () =>
         queue.refresh().pipe(Effect.provideService(BackgroundGitHubRequest, true)),
@@ -177,7 +206,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ListActivityStamps: ({ since, kinds }) =>
         github.viewer.pipe(Effect.flatMap(({ login }) => activityLog.stamps(login, since, kinds))),
       ListToDos: () => toDos.list(),
-      WatchToDos: () => toDos.watch(),
+      WatchToDos: tracingValues(() => toDos.watch()),
       AddToDo: ({ title, notes, images = [] }) => toDos.add(title, notes, images),
       EditToDo: ({ id, title, notes }) => toDos.edit(id, title, notes),
       SetToDoDone: ({ id, done }) => toDos.setDone(id, done),
@@ -185,8 +214,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       AttachToDoImages: ({ id, images = [] }) => toDos.attach(id, images),
       RemoveToDoImage: ({ id }) => toDos.removeImage(id),
       ReadToDoImage: ({ id, size }) => toDos.readImage(id, size),
-      WatchThreads: () => threads.watch(),
-      WatchTranscript: ({ threadId }) => threads.transcript(threadId),
+      WatchThreads: tracingValues(() => threads.watch()),
+      WatchTranscript: tracingValues(({ threadId }) => threads.transcript(threadId)),
       LoadEarlierTurns: ({ threadId, before }) => threads.loadEarlierTurns(threadId, before),
       ListLocalCheckouts: () => checkouts.list(),
       LinkLocalCheckout: ({ path }) => checkouts.link(path),
@@ -214,24 +243,24 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       GetThreadFile: ({ threadId, path }) => threads.file(threadId, path),
       ListSandboxProviders: () => Effect.succeed(sandboxes.providers),
       CreateThread: (input) => threads.create(input),
-      WatchFailedRemovals: () => threads.watchFailedRemovals(),
+      WatchFailedRemovals: tracingValues(() => threads.watchFailedRemovals()),
       CreateLead: (input) => threads.createLead(input),
-      WatchIssues: () => issues.watch(),
-      WatchWorkingThreads: () => threads.watchWorking(),
-      WatchUnseenTurns: () => threads.watchUnseenTurns(),
-      WatchBrowserPageRequests: () => browserPages.requests,
+      WatchIssues: tracingValues(() => issues.watch()),
+      WatchWorkingThreads: tracingValues(() => threads.watchWorking()),
+      WatchUnseenTurns: tracingValues(() => threads.watchUnseenTurns()),
+      WatchBrowserPageRequests: tracingValues(() => browserPages.requests),
       AnswerBrowserPageRequest: ({ id, answer }) => browserPages.answer(id, answer),
-      WatchBrowserControl: () => browserPages.control,
+      WatchBrowserControl: tracingValues(() => browserPages.control),
       TakeOverBrowser: ({ threadId }) => browserPages.takeOver(threadId),
       HandBackBrowser: ({ threadId }) => browserPages.handBack(threadId).pipe(Effect.asVoid),
-      WatchThreadPullRequests: () => threadPullRequests.watch(),
-      WatchSettledThreads: () => settledThreads.watch(),
-      WatchSubscriptions: ({ subscriber }) => subscriptions.watch(subscriber),
+      WatchThreadPullRequests: tracingValues(() => threadPullRequests.watch()),
+      WatchSettledThreads: tracingValues(() => settledThreads.watch()),
+      WatchSubscriptions: tracingValues(({ subscriber }) => subscriptions.watch(subscriber)),
       EndSubscription: ({ subscriber, subscriptionId }) =>
         subscriptions.end(subscriber, subscriptionId).pipe(Effect.asVoid),
-      WatchSchedules: () => scheduleList.watch,
+      WatchSchedules: tracingValues(() => scheduleList.watch),
       BringBackThread: ({ threadId }) => threads.bringBack(threadId),
-      WatchInbox: () => inbox.watch(),
+      WatchInbox: tracingValues(() => inbox.watch()),
       MarkTurnSeen: ({ threadId, endedAt }) => threads.markTurnSeen(threadId, endedAt),
       AnswerOutsideQuestion: ({ id, answer }) => outsideQuestions.answer(id, answer),
       GetCheckInChanges: ({ checkInId }) => checkIns.changes(checkInId),
@@ -240,7 +269,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       RemoveCheckInNote: ({ checkInId, noteId }) => checkIns.removeNote(checkInId, noteId),
       AnswerCheckIn: ({ checkInId, answer }) => checkIns.answer(checkInId, answer),
       GetMcpEndpoint: () => mcpCredentials.endpoint.pipe(Effect.map((url) => ({ url }))),
-      WatchOutsideAgents: () => outsideAgents.watch(),
+      WatchOutsideAgents: tracingValues(() => outsideAgents.watch()),
       AnswerOutsideAgentRequest: ({ id, decision }) => oauth.answer(id, decision),
       RevokeOutsideAgent: ({ id }) => outsideAgents.revoke(id),
       ChangeThreadModel: ({ threadId, model, effort }) =>
@@ -270,7 +299,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       SaveFeedbackNote: ({ threadId, note }) => threads.saveFeedbackNote(threadId, note),
       RemoveFeedbackNote: ({ threadId, noteId }) => threads.removeFeedbackNote(threadId, noteId),
       ChangeLead: ({ threadId, lead }) => threads.changeLead(threadId, lead),
-      WatchNotes: ({ threadId }) => leadNotes.watch(threadId),
+      WatchNotes: tracingValues(({ threadId }) => leadNotes.watch(threadId)),
       WriteNote: ({ threadId, name, text, version }) =>
         leadNotes.write(threadId, { name, text, version, writer: null }),
       GetRemovalWarnings: ({ threadId }) => threads.removalWarnings(threadId),
@@ -278,7 +307,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ReportRendererEvents: ({ events }) => reportRendererEvents(events),
       GetGlobalChatModel: () => globalChat.model,
       ChangeGlobalChatModel: (choice) => globalChat.changeModel(choice),
-      WatchGlobalTranscript: () => globalChat.transcript,
+      WatchGlobalTranscript: tracingValues(() => globalChat.transcript),
       LoadEarlierGlobalTurns: ({ before }) => globalChat.loadEarlier(before),
       SendGlobalMessage: (input) => globalChat.send(input),
       SteerGlobal: (input) => globalChat.steer(input),
@@ -288,11 +317,11 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       AnswerGlobalRequest: ({ requestId, answer }) => globalChat.answer(requestId, answer),
       GetGlobalUnsentMessage: () => globalChat.unsent,
       SaveGlobalUnsentMessage: (unsent) => globalChat.saveUnsent(unsent),
-      WatchGlobalUnseen: () => globalChat.unseen,
+      WatchGlobalUnseen: tracingValues(() => globalChat.unseen),
       MarkGlobalTurnSeen: ({ endedAt }) => globalChat.markSeen(endedAt),
       StartGlobalChatFresh: () => globalChat.startFresh,
       ListEndedGlobalChatSessions: () => globalChat.endedSessions,
-      WatchGlobalChatSession: ({ id }) => globalChat.watchSession(id),
+      WatchGlobalChatSession: tracingValues(({ id }) => globalChat.watchSession(id)),
       LoadEarlierGlobalChatSessionTurns: ({ id, before }) =>
         globalChat.loadEarlierInSession(id, before),
     })
