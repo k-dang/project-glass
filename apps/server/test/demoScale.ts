@@ -49,7 +49,12 @@ export const parseFakeScale = Effect.fnUntraced(function* (spec: string) {
         message: `GLASS_FAKE_SCALE has an unknown key "${key}". Use ${scaleKeys.join(", ")}, as in ${example}.`,
       })
 
-    if (value === undefined || rest.length > 0 || !/^\d+$/.test(value))
+    if (
+      value === undefined ||
+      rest.length > 0 ||
+      !/^\d+$/.test(value) ||
+      !Number.isSafeInteger(Number(value))
+    )
       return yield* new FakeScaleError({
         message: `GLASS_FAKE_SCALE needs a whole number for ${key}, as in ${key}=3; it got "${entry}".`,
       })
@@ -208,8 +213,12 @@ export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, 
     Effect.gen(function* () {
       for (let thread = 0; thread < scale.threads; thread++) {
         const id = randomUUID()
-        const createdAt = DateTime.subtract(now, { hours: scale.threads - thread })
         const { ending, seen } = endingOf(thread)
+
+        const createdAt = DateTime.subtract(now, {
+          hours: scale.threads - thread,
+          minutes: scale.turns * TURN_MINUTES,
+        })
 
         yield* sql`INSERT INTO thread ${sql.insert({
           id,
