@@ -57,19 +57,26 @@ VARIABLES
     \* The reported TurnEnded is on its way to Glass.
     endInFlight,
     \* Glass saved an ending for the Turn.
-    glassEnded
+    glassEnded,
+    \* stepTurn's hostEnded: Glass saved the host's TurnEnded for the Turn.
+    hostEnded,
+    \* Glass saved the Turn's TurnEnded, so it may read it from the journal again.
+    endSaved,
+    \* Per steer: Glass queued it again a second time.
+    queuedTwice
 
 vars == <<loop, stopBy, turn, inTurn, consumed, shown, requeued, steerFailed, queuedAfterSteer,
           handedBy, over,
           heldAtStop, interruptedTurn, cancel, cancelled, handler, glass, interruptInFlight, reply,
           replyInFlight, handed, handedDone, journalFull, fullSeen, endPending, carriedInEnd,
-          endInFlight, glassEnded>>
+          endInFlight, glassEnded, hostEnded, endSaved, queuedTwice>>
 
 steerVars == <<inTurn, consumed, shown, requeued, steerFailed, queuedAfterSteer, handedBy, over>>
 cancelVars == <<cancel, cancelled, interruptedTurn, heldAtStop>>
 callVars == <<handler, glass, interruptInFlight, reply, replyInFlight>>
 budgetVars == <<handed, handedDone, journalFull, fullSeen>>
 endVars == <<endPending, carriedInEnd, endInFlight, glassEnded>>
+savedVars == <<hostEnded, endSaved, queuedTwice>>
 
 Mutant(name) == name \in Broken
 
@@ -102,6 +109,9 @@ Init ==
     /\ carriedInEnd = [s \in Steers |-> FALSE]
     /\ endInFlight = FALSE
     /\ glassEnded = FALSE
+    /\ hostEnded = FALSE
+    /\ endSaved = FALSE
+    /\ queuedTwice = [s \in Steers |-> FALSE]
 
 Current(s) == inTurn[s] = turn /\ turn > 0 /\ ~over[s]
 
@@ -135,8 +145,11 @@ AgentStartsTurn ==
     /\ handed' = {}
     /\ handedDone' = FALSE
     /\ glassEnded' = FALSE
+    /\ hostEnded' = FALSE
+    /\ endSaved' = FALSE
     /\ UNCHANGED <<steerVars, interruptedTurn, cancel, handler, interruptInFlight, reply,
-                   replyInFlight, journalFull, fullSeen, endPending, carriedInEnd, endInFlight>>
+                   replyInFlight, journalFull, fullSeen, endPending, carriedInEnd, endInFlight,
+                   queuedTwice>>
 
 \* trySteer in ThreadTurns calls Steer; steer in turnLoop (refused unless Running) commits it
 \* and claudeAdapter offers it to Claude Code. The reply can be lost to a dropped connection;
@@ -348,39 +361,62 @@ EndReported ==
     /\ UNCHANGED <<loop, stopBy, turn, inTurn, consumed, shown, requeued, steerFailed,
                    queuedAfterSteer, handedBy, cancelVars, callVars, budgetVars, glassEnded>>
 
-\* Glass saves the TurnEnded (save and writeApplied in Transcripts, hostEnded in stepTurn) and
-\* queues its steersNotTakenIn again. When the Turn already ended in Glass, stepEnded keeps that
-\* ending, and save still queues them, once per Turn (firstHostEnd). The LateEndDropsSteers
-\* mutant drops them instead.
+\* Glass saves the TurnEnded (save and writeEnded in Transcripts, stepTurn) and queues its
+\* steersNotTakenIn again. A Turn still running in Glass takes the host's ending and sets
+\* hostEnded. A Turn Glass already ended keeps its ending, and stepEnded hands the Steers back
+\* only while hostEnded is unset (handBackSteers), then sets it. The LateEndDropsSteers mutant
+\* drops them for a Turn Glass already ended, HostEndUnmarked leaves hostEnded unset when the
+\* Turn takes the host's ending, and HostEndsHandBackAgain ignores hostEnded.
+SaveEnd ==
+    LET handsBack == \/ ~glassEnded
+                     \/ /\ ~hostEnded \/ Mutant("HostEndsHandBackAgain")
+                        /\ ~Mutant("LateEndDropsSteers")
+        back == {s \in Steers : carriedInEnd[s] /\ inTurn[s] = turn}
+    IN /\ IF handsBack
+          THEN /\ requeued' = [s \in Steers |-> requeued[s] \/ s \in back]
+               /\ queuedTwice' = [s \in Steers |-> queuedTwice[s] \/ (requeued[s] /\ s \in back)]
+          ELSE UNCHANGED <<requeued, queuedTwice>>
+       /\ hostEnded' = (hostEnded \/ glassEnded \/ ~Mutant("HostEndUnmarked"))
+       /\ glassEnded' = TRUE
+       /\ endSaved' = TRUE
+
 GlassAppliesEnd ==
     /\ endInFlight
     /\ endInFlight' = FALSE
-    /\ IF ~glassEnded \/ ~Mutant("LateEndDropsSteers")
-       THEN requeued' = [s \in Steers |-> requeued[s] \/ (carriedInEnd[s] /\ inTurn[s] = turn)]
-       ELSE UNCHANGED requeued
-    /\ glassEnded' = TRUE
+    /\ SaveEnd
     /\ UNCHANGED <<loop, stopBy, turn, inTurn, consumed, shown, steerFailed, queuedAfterSteer,
                    handedBy, over, cancelVars, callVars, budgetVars, endPending, carriedInEnd>>
 
+\* Glass reads the Turn's TurnEnded from the journal again and saves it again.
+GlassAppliesEndAgain ==
+    /\ endSaved
+    /\ ~endInFlight
+    /\ SaveEnd
+    /\ UNCHANGED <<loop, stopBy, turn, inTurn, consumed, shown, steerFailed, queuedAfterSteer,
+                   handedBy, over, cancelVars, callVars, budgetVars, endPending, carriedInEnd,
+                   endInFlight>>
+
 Next ==
     \/ AgentStartsTurn
-    \/ \E s \in Steers, lost \in BOOLEAN : YouSteer(s, lost)
-    \/ \E s \in Steers : AgentReadsSteer(s) \/ AgentAnswersSteer(s) \/ SteerFallsBack(s)
-    \/ AgentWrites
-    \/ \E forks \in BOOLEAN : YouStop(forks)
-    \/ YouStopEndedTurn
-    \/ GlassGivesUp
-    \/ HandlerInterrupted
-    \/ ClaudeCancels
-    \/ StopReceipt
-    \/ HandedBackCompletes
-    \/ GlassGetsReply
-    \/ JournalFills
-    \/ JournalDrains
-    \/ OverBudgetStop
-    \/ \E exits \in BOOLEAN : AgentEndsTurn(exits)
-    \/ EndReported
+    \/ /\ \/ \E s \in Steers, lost \in BOOLEAN : YouSteer(s, lost)
+          \/ \E s \in Steers : AgentReadsSteer(s) \/ AgentAnswersSteer(s) \/ SteerFallsBack(s)
+          \/ AgentWrites
+          \/ \E forks \in BOOLEAN : YouStop(forks)
+          \/ YouStopEndedTurn
+          \/ GlassGivesUp
+          \/ HandlerInterrupted
+          \/ ClaudeCancels
+          \/ StopReceipt
+          \/ HandedBackCompletes
+          \/ GlassGetsReply
+          \/ JournalFills
+          \/ JournalDrains
+          \/ OverBudgetStop
+          \/ \E exits \in BOOLEAN : AgentEndsTurn(exits)
+          \/ EndReported
+       /\ UNCHANGED savedVars
     \/ GlassAppliesEnd
+    \/ GlassAppliesEndAgain
 
 Spec == Init /\ [][Next]_vars
 
@@ -399,6 +435,8 @@ StopReplyReachesGlass ==
 
 EndedSteersReachQueue ==
     \A s \in Steers : carriedInEnd[s] /\ ~endInFlight => requeued[s]
+
+SteerQueuedOnce == \A s \in Steers : ~queuedTwice[s]
 
 SteerQueuedOnlyIfNotTaken ==
     \A s \in Steers : queuedAfterSteer[s] => ~consumed[s] /\ ~shown[s]

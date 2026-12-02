@@ -22,7 +22,11 @@ const at = DateTime.makeUnsafe("2026-11-30T12:00:00Z")
 
 const turn = (phase: TurnPhase, redelivers = false): TurnState => ({ phase, redelivers })
 
-const ended = (ending: TurnEnding): TurnState => ({ phase: "ended", ended: { at, ending } })
+const ended = (ending: TurnEnding, hostEnded = false): TurnState => ({
+  phase: "ended",
+  ended: { at, ending },
+  hostEnded,
+})
 
 const hostEnded = (ending: TurnEnding): TurnEvent => ({
   type: "hostEnded",
@@ -124,17 +128,28 @@ const cases: ReadonlyArray<readonly [string, TurnState, TurnEvent, TurnState, Tu
     "takes a host's Stopped once the user asked to stop",
     turn("stopping", true),
     hostEnded(TurnStopped.make({})),
-    ended(TurnStopped.make({})),
+    ended(TurnStopped.make({}), true),
     "none",
   ],
   [
     "replaces Cut off with the host's ending",
     ended(TurnCutOff.make({})),
     hostEnded(TurnDone.make({})),
-    ended(TurnDone.make({})),
+    ended(TurnDone.make({}), true),
     "none",
   ],
-  keeps("keeps a final ending", ended(TurnStopped.make({})), hostEnded(TurnDone.make({}))),
+  [
+    "keeps a final ending and hands back the Steers when the host first ends the Turn",
+    ended(TurnStopped.make({})),
+    hostEnded(TurnDone.make({})),
+    ended(TurnStopped.make({}), true),
+    "handBackSteers",
+  ],
+  keeps(
+    "ignores the host's end again",
+    ended(TurnStopped.make({}), true),
+    hostEnded(TurnDone.make({})),
+  ),
   [
     "fails a Turn the agent's own Turn displaced",
     turn("delivered"),

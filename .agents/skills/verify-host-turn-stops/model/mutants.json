@@ -8,5 +8,7 @@
   "ExitHidesSteers": "NoSteerLost",
   "StopRepliesWithSteers": "StopReplyReachesGlass",
   "LateEndDropsSteers": "EndedSteersReachQueue",
-  "LostSteerReplyQueues": "SteerQueuedOnlyIfNotTaken"
+  "LostSteerReplyQueues": "SteerQueuedOnlyIfNotTaken",
+  "HostEndUnmarked": "SteerQueuedOnce",
+  "HostEndsHandBackAgain": "SteerQueuedOnce"
 }

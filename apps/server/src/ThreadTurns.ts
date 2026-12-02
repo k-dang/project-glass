@@ -22,7 +22,7 @@ import type { DeliveredTurn } from "./agentHost/deliveredMessage"
 import type { TurnSettings } from "./agentHost/protocol"
 import { boundHostCall } from "./hostControl"
 import { keyedLock } from "./keyedLock"
-import { type HostCallError, type HostClient, hostFailure, neverSent } from "./Placement"
+import { type HostCallError, type HostClient, hostFailure, replyLost } from "./Placement"
 import { type LeadMandate, prompt } from "./prompt"
 import { ToDos } from "./ToDos"
 import {
@@ -305,9 +305,7 @@ export class ThreadTurns extends Context.Service<
                   thread,
                   turnId,
                   started,
-                  Predicate.isTagged(started, "RpcClientError") && !neverSent(started)
-                    ? { type: "deliveryLost" }
-                    : refused(started),
+                  replyLost(started) ? { type: "deliveryLost" } : refused(started),
                   true,
                 ).pipe(Effect.tap(() => stopOn(client, threadId, turnId)))
 
@@ -409,12 +407,11 @@ export class ThreadTurns extends Context.Service<
             Effect.as(true),
             Effect.tapError((cause) => Effect.logWarning("Couldn't Steer a Turn", cause)),
             Effect.catch((error) => {
-              if (Predicate.isTagged(error, "HostThreadError") || neverSent(error))
-                return Effect.succeed(false)
+              if (replyLost(error)) return Effect.fail(steerReplyLost())
 
-              return Effect.fail(
-                Predicate.isTagged(error, "ThreadError") ? error : steerReplyLost(),
-              )
+              return Predicate.isTagged(error, "ThreadError")
+                ? Effect.fail(error)
+                : Effect.succeed(false)
             }),
           )
         })

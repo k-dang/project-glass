@@ -296,7 +296,7 @@ type SavedTurnEnded = Extract<SavedEvent, { readonly _tag: "TurnEnded" }>
 interface Written<A> {
   readonly decided: A
   readonly written: ReadonlyArray<SavedEvent>
-  readonly lateEnds?: ReadonlyArray<SavedTurnEnded>
+  readonly handedBack?: ReadonlyArray<MessageWithContext>
 }
 
 interface WrittenStep {
@@ -304,6 +304,7 @@ interface WrittenStep {
   readonly events: ReadonlyArray<SavedEvent>
   readonly cleared: boolean
   readonly deliver: StartedTurn | null
+  readonly handsBackSteers: boolean
 }
 
 export class Transcripts extends Context.Service<
@@ -562,7 +563,7 @@ export class Transcripts extends Context.Service<
 
       const states = (threadId: string, which: Statement.Fragment) =>
         sql`
-          SELECT id, phase, redelivers, ended FROM thread_turn
+          SELECT id, phase, redelivers, ended, host_ended AS hostEnded FROM thread_turn
           WHERE thread_id = ${threadId} AND ${which}
         `.pipe(Effect.flatMap(decodeStates))
 
@@ -617,7 +618,7 @@ export class Transcripts extends Context.Service<
         sql`
           UPDATE thread_turn SET ${sql.update(
             state.phase === "ended"
-              ? { phase: null, ended: encodeEnd(state.ended) }
+              ? { phase: null, ended: encodeEnd(state.ended), host_ended: state.hostEnded ? 1 : 0 }
               : { phase: state.phase, ended: null },
           )}
           WHERE id = ${turnId}
@@ -639,6 +640,7 @@ export class Transcripts extends Context.Service<
           events: [],
           cleared: false,
           deliver: null,
+          handsBackSteers: false,
         }
 
         if (after === before) return unchanged
@@ -653,9 +655,10 @@ export class Transcripts extends Context.Service<
           ...unchanged,
           cleared,
           deliver: effect === "redeliver" ? yield* startedTurn(threadId, turnId) : null,
+          handsBackSteers: effect === "handBackSteers",
         }
 
-        if (after.phase !== "ended") return written
+        if (after.phase !== "ended" || written.handsBackSteers) return written
 
         const events =
           effect === "closeParts"
@@ -685,7 +688,7 @@ export class Transcripts extends Context.Service<
           AND json_extract(part, '$.toolCallId') = ${toolCallId}
       `
 
-      const writeApplied = (threadId: string, event: SavedEvent) =>
+      const writeApplied = (threadId: string, event: Exclude<SavedEvent, SavedTurnEnded>) =>
         Match.value(event).pipe(
           Match.withReturnType<Effect.Effect<ReadonlyArray<SavedEvent>, StorageError>>(),
           Match.tagsExhaustive({
@@ -742,24 +745,16 @@ export class Transcripts extends Context.Service<
 
                 return [event]
               }),
-            TurnEnded: (reported) =>
-              writeStep(threadId, reported.turnId, {
-                type: "hostEnded",
-                ended: reported.ended,
-              }).pipe(
-                Effect.map((written) =>
-                  written !== null && written.events.length > 0 ? [reported] : [],
-                ),
-              ),
           }),
         )
 
-      const firstHostEnd = (turnId: string) =>
-        sql`
-          UPDATE thread_turn SET host_ended = 1
-          WHERE id = ${turnId} AND ended IS NOT NULL AND host_ended = 0
-          RETURNING id
-        `.pipe(Effect.map((rows) => rows.length > 0))
+      const writeEnded = (threadId: string, reported: SavedTurnEnded) =>
+        writeStep(threadId, reported.turnId, { type: "hostEnded", ended: reported.ended }).pipe(
+          Effect.map((written) => ({
+            saved: written !== null && written.events.length > 0 ? [reported] : [],
+            handedBack: written?.handsBackSteers === true ? (reported.steersNotTakenIn ?? []) : [],
+          })),
+        )
 
       const queued = (threadId: string) =>
         sql`
@@ -950,12 +945,12 @@ export class Transcripts extends Context.Service<
                 WHERE id = ${threadId}
               `
 
-            const { decided, written, lateEnds = [] } = yield* write
+            const { decided, written, handedBack = [] } = yield* write
 
             const ended = written.filter((event) => Predicate.isTagged(event, "TurnEnded"))
 
             const next = yield* Effect.forEach(
-              [...ended, ...lateEnds],
+              ended,
               ({ ended: { ending }, steersNotTakenIn = [] }) =>
                 step(threadId, {
                   type: "turnEnded",
@@ -963,6 +958,11 @@ export class Transcripts extends Context.Service<
                   requeued: queuedAgain(steersNotTakenIn),
                 }),
             )
+
+            const requeued =
+              handedBack.length === 0
+                ? []
+                : yield* execute(threadId, [{ type: "prepend", messages: queuedAgain(handedBack) }])
 
             const reported = written.map((event) =>
               Predicate.isTagged(event, "TurnEnded")
@@ -972,7 +972,7 @@ export class Transcripts extends Context.Service<
 
             return [
               [decided, ended] as const,
-              next.flatMap(({ updates }) => updates),
+              [...next.flatMap(({ updates }) => updates), ...requeued],
               reported,
             ] as const
           }),
@@ -1006,22 +1006,20 @@ export class Transcripts extends Context.Service<
           threadId,
           Effect.gen(function* () {
             const written: Array<SavedEvent> = []
-            const lateEnds: Array<SavedTurnEnded> = []
+            const handedBack: Array<MessageWithContext> = []
 
             for (const event of joinConsecutiveAppends(events)) {
-              const saved = yield* writeApplied(threadId, event)
-              written.push(...saved)
+              if (!Predicate.isTagged(event, "TurnEnded")) {
+                written.push(...(yield* writeApplied(threadId, event)))
+                continue
+              }
 
-              if (
-                Predicate.isTagged(event, "TurnEnded") &&
-                (yield* firstHostEnd(event.turnId)) &&
-                saved.length === 0 &&
-                (event.steersNotTakenIn ?? []).length > 0
-              )
-                lateEnds.push(event)
+              const ended = yield* writeEnded(threadId, event)
+              written.push(...ended.saved)
+              handedBack.push(...ended.handedBack)
             }
 
-            return { decided: undefined, written, lateEnds }
+            return { decided: undefined, written, handedBack }
           }),
           journal,
         ).pipe(
