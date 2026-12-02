@@ -105,7 +105,7 @@ const threadState = (ended: TurnEnd | undefined, waiting: boolean): StartedState
   return ended === undefined ? "running" : endingState(ended.ending)
 }
 
-const toldLeads = threadEventKinds.filter((kind) => kind !== "ThreadWaiting")
+const leadThreadKinds = threadEventKinds.filter((kind) => kind !== "ThreadWaiting")
 
 const reviewStates: Record<AgentReviewState["job"]["status"], StartedState> = {
   idle: "failed",
@@ -173,7 +173,9 @@ export class StartedWork extends Context.Service<
       const threadKindsFor = (startedBy: string) =>
         threads
           .findLead(startedBy)
-          .pipe(Effect.match({ onFailure: () => threadEventKinds, onSuccess: () => toldLeads }))
+          .pipe(
+            Effect.match({ onFailure: () => threadEventKinds, onSuccess: () => leadThreadKinds }),
+          )
 
       const reviewNow = (row: ReviewRow) =>
         agentReviews.watch(pullRequestOf(row)).pipe(Stream.runHead, Effect.map(Option.getOrThrow))
