@@ -590,6 +590,7 @@ describe("A Lead", () => {
         threadId: lead.id,
         name: "Mandate",
         text: "Only the greeting's wording.",
+        version: 1,
       })
       yield* f.send(lead.id, "Again")
       const [first, second] = yield* f.transcript(lead.id, settled(2))

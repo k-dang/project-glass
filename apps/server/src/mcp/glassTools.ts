@@ -14,6 +14,7 @@ import {
   type ConnectionError,
   FollowedRepository,
   type InvalidLocalCheckout,
+  type NoteChanged,
   type NoteRefused,
   LocalCheckout,
   MessageDelivery,
@@ -402,6 +403,7 @@ type ServiceFailure =
   | ThreadNotFound
   | ConnectionError
   | InvalidLocalCheckout
+  | NoteChanged
   | NoteRefused
   | PullRequestAccessDenied
   | PullRequestNotFound
@@ -436,6 +438,8 @@ export const explained = (error: ServiceFailure) =>
         SettingsError: ({ message }) => message,
         ToDoError: ({ message }) => message,
         NoteRefused: ({ message }) => message,
+        NoteChanged: ({ name }) =>
+          `"${name}" isn't at the version you wrote from: it changed since you read it. Read it again, then write your change into its text with the version it has now.`,
       }),
     ),
   })

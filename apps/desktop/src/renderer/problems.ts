@@ -153,6 +153,10 @@ export const describeError = (error: BackendError): Problem =>
         detail: message,
       }),
       NoteRefused: ({ message }) => ({ title: "Couldn't save the Note", detail: message }),
+      NoteChanged: ({ name }) => ({
+        title: "Couldn't save the Note",
+        detail: `${name} changed while you were editing it. Review the change, then keep your draft over it to save again.`,
+      }),
       ThreadNotFound: () => ({
         title: "This Thread is gone",
         detail: "It was removed. Pick another Thread or start a new one.",

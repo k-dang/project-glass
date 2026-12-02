@@ -130,7 +130,7 @@ const reviewReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | u
 const scriptedThreads = [longThread, artifactsThread]
 
 const writeNote = (name: string, text: string) =>
-  `call:write_note ${JSON.stringify({ name, text })}`
+  `call:write_note ${JSON.stringify({ name, text, version: null })}`
 
 const readsUpdate = (input: FakeModelRequest) => lastUserText(input).includes("<glass_update>")
 
@@ -348,7 +348,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       }),
     )
 
-    yield* client.WriteNote({ threadId: lead.id, name: RULES_NOTE, text: rules })
+    yield* client.WriteNote({ threadId: lead.id, name: RULES_NOTE, text: rules, version: 1 })
 
     yield* client.SendMessage({
       threadId: lead.id,

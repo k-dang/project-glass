@@ -11,6 +11,7 @@ import {
   LocalCheckout,
   type NewLead,
   Note,
+  NoteChanged,
   NoteRefused,
   PullRequestOpen,
   PullRequestRef,
@@ -18,6 +19,7 @@ import {
   type RequestAnswer,
   TextPart,
   Thread,
+  ThreadError,
   ThreadPullRequest,
   TranscriptSnapshot,
   TurnDone,
@@ -269,6 +271,38 @@ it("starts a Lead from its own dialog once it has a name and a Mandate, sending 
   expect(created[0]).not.toHaveProperty("message")
 })
 
+it("keeps the New Lead dialog open with why a Lead couldn't start, and forgets it once closed", async () => {
+  const user = mount(
+    {
+      ...leadHandlers,
+      ListLocalCheckouts: () =>
+        Effect.succeed([
+          new LocalCheckout({ repository: threadFields.repository, path: "/src/greeter" }),
+        ]),
+      GetNewThreadDefaultBranch: () => Effect.succeed("main"),
+      ListNewThreadBranches: () => Effect.succeed(["main"]),
+      CreateLead: () => Effect.fail(new ThreadError({ message: "The checkout is busy." })),
+    },
+    "/threads",
+  )
+
+  await user.click(await screen.findByRole("button", { name: "New Lead" }))
+  const dialog = await screen.findByRole("dialog", { name: "New Lead" })
+  const start = await within(dialog).findByRole("button", { name: "Start Lead" })
+  await user.type(within(dialog).getByRole("textbox", { name: "Lead name" }), "Greeter")
+  await user.type(within(dialog).getByRole("textbox", { name: "Mandate" }), "The greeting.")
+  await waitFor(() => expect(start).toHaveProperty("disabled", false))
+  await user.click(start)
+
+  expect((await within(dialog).findByRole("alert")).textContent).toContain("The checkout is busy.")
+  expect(start).toHaveProperty("disabled", false)
+
+  await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
+  await user.click(screen.getByRole("button", { name: "New Lead" }))
+  const reopened = await screen.findByRole("dialog", { name: "New Lead" })
+  expect(within(reopened).queryByRole("alert")).toBeNull()
+})
+
 it("opens a Lead beside its Overview, answering its Thread's Question there and opening a PR in the PR workspace", async () => {
   const answers: Array<{ threadId: string; answer: RequestAnswer }> = []
 
@@ -513,8 +547,8 @@ it("keeps a Lead's Settled Thread under its Issue in the Overview's Done group a
   expect(within(issue).getByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
 })
 
-const noteOf = (name: string, text: string, changedBy: string | null) =>
-  new Note({ name, text, changedBy, changedAt: since })
+const noteOf = (name: string, text: string, changedBy: string | null, version = 1) =>
+  new Note({ name, text, changedBy, changedAt: since, version })
 
 it("lists a Lead's Notes, the Mandate and the Rules first with who last changed each, and saves the user's edits", async () => {
   const notes = Effect.runSync(
@@ -531,11 +565,13 @@ it("lists a Lead's Notes, the Mandate and the Rules first with who last changed 
     {
       ...leadHandlers,
       WatchNotes: () => SubscriptionRef.changes(notes),
-      WriteNote: ({ name, text }) =>
+      WriteNote: ({ name, text, version }) =>
         Effect.sync(() => written.push({ name, text })).pipe(
           Effect.andThen(
             SubscriptionRef.updateAndGet(notes, (current) =>
-              current.map((note) => (note.name === name ? noteOf(name, text, null) : note)),
+              current.map((note) =>
+                note.name === name ? noteOf(name, text, null, (version ?? 0) + 1) : note,
+              ),
             ),
           ),
           Effect.map((current) => current.find((note) => note.name === name)!),
@@ -618,4 +654,71 @@ it("keeps a refused save's reason on the Note it was for", async () => {
   const mandate = within(pane).getByRole("region", { name: "Mandate" })
   await user.click(within(mandate).getByRole("button", { name: "Edit" }))
   expect(within(mandate).queryByRole("alert")).toBeNull()
+})
+
+it("shows when a Note changed under the user's draft, and saves the draft only once they keep it over the change", async () => {
+  const notes = Effect.runSync(
+    SubscriptionRef.make<ReadonlyArray<Note>>([
+      noteOf("Mandate", "The desktop app.", null),
+      noteOf("Rules", "Use the glossary's words.", null),
+    ]),
+  )
+
+  const written: Array<number | null> = []
+
+  const user = mount(
+    {
+      ...leadHandlers,
+      WatchNotes: () => SubscriptionRef.changes(notes),
+      WriteNote: ({ name, text, version }) =>
+        Effect.gen(function* () {
+          written.push(version)
+          const current = (yield* SubscriptionRef.get(notes)).find((note) => note.name === name)!
+
+          if (current.version !== version) return yield* new NoteChanged({ name })
+
+          const saved = noteOf(name, text, null, current.version + 1)
+          yield* SubscriptionRef.update(notes, (all) =>
+            all.map((note) => (note.name === name ? saved : note)),
+          )
+
+          return saved
+        }),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  await user.click(within(pane).getByRole("tab", { name: "Notes 2" }))
+  await user.click(within(pane).getByRole("button", { name: /^Rules/ }))
+  const rules = within(pane).getByRole("region", { name: "Rules" })
+  await user.click(within(rules).getByRole("button", { name: "Edit" }))
+  await user.type(within(rules).getByRole("textbox", { name: "Text of Rules" }), " Keep PRs small.")
+
+  Effect.runSync(
+    SubscriptionRef.update(notes, (all) =>
+      all.map((note) =>
+        note.name === "Rules" ? noteOf("Rules", "Never push to main.", working.id, 2) : note,
+      ),
+    ),
+  )
+
+  const changed = await within(rules).findByRole("note")
+  expect(changed.textContent).toContain(
+    `Rules changed while you were editing it, by ${working.name}.`,
+  )
+  expect(changed.textContent).toContain("Never push to main.")
+
+  await user.click(within(rules).getByRole("button", { name: "Save" }))
+  expect((await within(rules).findByRole("alert")).textContent).toContain(
+    "Rules changed while you were editing it. Review the change, then keep your draft over it to save again.",
+  )
+
+  await user.click(within(rules).getByRole("button", { name: "Keep my draft over it" }))
+  expect(within(rules).queryByRole("note")).toBeNull()
+  expect(within(rules).queryByRole("alert")).toBeNull()
+  await user.click(within(rules).getByRole("button", { name: "Save" }))
+
+  expect(await within(rules).findByText("Use the glossary's words. Keep PRs small.")).toBeTruthy()
+  expect(written).toEqual([1, 2])
 })
