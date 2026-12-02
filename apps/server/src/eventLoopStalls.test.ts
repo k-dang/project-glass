@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { Clock, Effect, Layer, Predicate, Tracer } from "effect"
 import { TestClock } from "effect/testing"
-import { EventLoopStalls, LOGGED_STALL_MS, TICK_MS } from "./eventLoopStalls"
+import { EventLoopStalls, LOGGED_STALL_MS, SUSPEND_MS, TICK_MS } from "./eventLoopStalls"
 
 const millis = (ms: number) => BigInt(ms) * 1_000_000n
 
@@ -42,6 +42,8 @@ it.effect("records each stall as a span over the time the event loop was blocked
     blocked += millis(120)
     yield* TestClock.adjust(TICK_MS)
     blocked += millis(LOGGED_STALL_MS)
+    yield* TestClock.adjust(TICK_MS)
+    blocked += millis(SUSPEND_MS)
     yield* TestClock.adjust(TICK_MS)
 
     assert.deepStrictEqual(

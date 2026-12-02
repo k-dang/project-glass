@@ -6,11 +6,15 @@ const STALL_MS = 50
 
 export const LOGGED_STALL_MS = 1000
 
+export const SUSPEND_MS = 60_000
+
 const nanosPerMilli = 1_000_000n
 
 const tickNanos = BigInt(TICK_MS) * nanosPerMilli
 
 const stallNanos = BigInt(STALL_MS) * nanosPerMilli
+
+const suspendNanos = BigInt(SUSPEND_MS) * nanosPerMilli
 
 const watchStalls = Effect.gen(function* () {
   const tracer = yield* Tracer.Tracer
@@ -23,7 +27,8 @@ const watchStalls = Effect.gen(function* () {
     const delay = now - last - tickNanos
     last = now
 
-    if (delay < stallNanos) continue
+    // WARNING: On Windows, process.hrtime keeps counting while the machine sleeps, so a delay this long is a suspend, not a stall.
+    if (delay < stallNanos || delay >= suspendNanos) continue
 
     const endTime = yield* Clock.currentTimeNanos
     const delayMs = Number(delay / nanosPerMilli)
