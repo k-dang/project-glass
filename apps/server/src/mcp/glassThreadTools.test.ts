@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { GlobalChatCaller } from "./McpCredentials"
 import {
+  AllowRequest,
+  AnswerQuestion,
   Thread,
   AgentReviewState,
   isWaiting,
@@ -8,6 +10,7 @@ import {
   PullRequestRef,
   localPlace,
   SandboxPlace,
+  type RequestAnswer,
   TurnDone,
   type Turn,
 } from "@glass/contracts"
@@ -20,6 +23,7 @@ import {
   callsIn,
   callsSettled,
   createdIn,
+  type Fixture,
   glassCall,
   threadsFixture,
   threadsFixtureWith,
@@ -32,6 +36,7 @@ import {
 import { type FakeGitHub, startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
 import { isolatedHome, startBackend } from "../../test/harness"
+import { inboxWhen } from "../../test/inboxWhen"
 import { connectMcp, toolText } from "../../test/mcpClient"
 import { scriptedReviews } from "../../test/scriptedReviews"
 import { StartedItem } from "../StartedWork"
@@ -426,6 +431,24 @@ describe("Glass's Thread tools called by a Thread", () => {
     }),
   )
 
+  it.live("tells a Thread when a Thread its agent created waits on the user", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+
+      const parent = yield* f.start(glassCall("create_thread", onThisDevice("Say hi")))
+
+      yield* f.transcript(parent.id, settled(2))
+      const [child] = (yield* f.threads).filter(({ id }) => id !== parent.id)
+      yield* f.send(child!.id, "Please ask a question")
+
+      const [, , update] = yield* f.transcript(parent.id, settled(3))
+
+      assert.deepStrictEqual(threadEventsTold(update === undefined ? [] : [update]), [
+        [child!.id, "ThreadWaiting"],
+      ])
+    }),
+  )
+
   it.live("gives a Thread it creates its own Permission mode, never one asking less", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
@@ -576,6 +599,25 @@ const fileAnIssue = glassCall("file_issue", {
   description: "Greet the user.",
 })
 
+const waitingIn = (items: InboxItems, threadId: string) =>
+  items.flatMap((item) =>
+    Predicate.isTagged(item, "Thread") && item.thread.id === threadId
+      ? item.reasons.flatMap((reason) =>
+          Predicate.isTagged(reason, "WaitingRequests") ? reason.requests : [],
+        )
+      : [],
+  )
+
+const answerFromInbox = (f: Fixture, threadId: string, reply: RequestAnswer) =>
+  Effect.gen(function* () {
+    const listed = yield* inboxWhen(f.client, (items) => waitingIn(items, threadId).length > 0)
+    const [request] = waitingIn(listed, threadId)
+
+    yield* f.client.AnswerRequest({ threadId, requestId: request!.requestId, answer: reply })
+
+    return request!._tag
+  })
+
 describe("A Lead", () => {
   it.live("reads its Mandate at the start of every Turn, an edited one from the next", () =>
     Effect.gen(function* () {
@@ -645,6 +687,44 @@ describe("A Lead", () => {
       assert.isFalse(result.isError, toolText(result))
       assert.isNull(decodeCreated(result.structuredContent).thread.lead)
     }),
+  )
+
+  it.live(
+    "is told each time a Thread it started finishes, but never that it waits on the user",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* threadsFixture
+        const lead = yield* f.startLead("The greeting.")
+        yield* f.send(lead.id, fileAnIssue)
+        yield* f.transcript(lead.id, callsSettled(1))
+        yield* f.send(lead.id, glassCall("create_thread", { ...onThisDevice("Say hi"), issue: 1 }))
+        const child = createdIn(callsIn(yield* f.transcript(lead.id, callsSettled(2)))[1])
+        yield* f.transcript(lead.id, settled(3))
+
+        yield* f.send(child.id, "Please ask a question")
+
+        const question = yield* answerFromInbox(
+          f,
+          child.id,
+          AnswerQuestion.make({ answers: [{ chosen: [], text: "Only source files" }] }),
+        )
+
+        yield* f.transcript(lead.id, settled(4))
+
+        yield* f.send(child.id, "Please ask permission")
+        const permission = yield* answerFromInbox(f, child.id, AllowRequest.make({}))
+        const turns = yield* f.transcript(lead.id, settled(5))
+
+        assert.deepStrictEqual([question, permission], ["Question", "PermissionRequest"])
+        assert.deepStrictEqual(
+          turns.slice(2).map((update) => threadEventsTold([update]).at(-1)),
+          [
+            [child.id, "ThreadFinished"],
+            [child.id, "ThreadFinished"],
+            [child.id, "ThreadFinished"],
+          ],
+        )
+      }),
   )
 
   it.live("ends its Subscriptions once retired, while its Threads stay", () =>

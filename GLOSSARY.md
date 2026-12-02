@@ -237,7 +237,7 @@ _Avoid_: Past chat, Past conversation, history, archived chat
 
 **Started work update**:
 An Update carrying the Events of work the Global chat or a Thread started: it finished, failed,
-or needs the user's input.
+or, unless the starter is a Lead, needs the user's input.
 _Avoid_: Global chat update, notification, event, wake-up
 
 **Lead**:

@@ -43,6 +43,7 @@ import issues from "./migrations/0042_issues"
 import leadNotes from "./migrations/0043_lead_notes"
 import sandboxReplacingHost from "./migrations/0044_sandbox_replacing_host"
 import leadNoteVersion from "./migrations/0045_lead_note_version"
+import leadThreadKinds from "./migrations/0046_lead_thread_kinds"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -89,6 +90,7 @@ const migrations = {
   "0043_lead_notes": leadNotes,
   "0044_sandbox_replacing_host": sandboxReplacingHost,
   "0045_lead_note_version": leadNoteVersion,
+  "0046_lead_thread_kinds": leadThreadKinds,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

@@ -18,7 +18,9 @@ review is still saved. A started
 Thread's Subscription lasts as long as the Thread, so its starter also hears about the Turns after
 the first, as it did before. Each Event names the Turn or review it is about, and the log records
 it once, so reading the same Turn end again after a restart adds nothing. Like GitHub, the Source
-reports only on subjects a Subscription covers. The Subscription asks for every kind, and its note
+reports only on subjects a Subscription covers. The Subscription asks for every kind, except that a
+Lead's leaves out `ThreadWaiting`: a Lead leaves a Thread's Questions and Permission requests to the
+user, who finds them in the Inbox, so telling it would spend a Turn repeating the Inbox. Its note
 is the user's message that asked for the work.
 
 A Subscription belongs to its subscriber, a Thread or the Global chat, and Glass tells both the
