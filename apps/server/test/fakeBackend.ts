@@ -28,11 +28,13 @@ import {
   DEMO_REPOSITORY,
   seedDemoPullRequests,
   seedMergedPullRequest,
+  seedScaledPullRequests,
   settledPullRequests,
 } from "./demoPullRequests"
 import { startFakeGitHub } from "./fakeGitHub"
 import { VIEWER } from "./fakePullRequest"
 import { fakeAgentRunners } from "./fakeAgentRunners"
+import { fakeScale, seedScaledThreads } from "./demoScale"
 import { seedDemoToDos } from "./demoToDos"
 import { seedTourOverviewPullRequests } from "./demoTourOverviews"
 import { FAKE_PI_MODEL } from "./fakeModelProvider"
@@ -55,9 +57,11 @@ const seedDemoSettings = (dataDirectory: string) => {
 }
 
 const main = Effect.gen(function* () {
+  const scale = yield* fakeScale
   const github = yield* startFakeGitHub({ git: true })
   const reviewed = seedDemoPullRequests(github)
   seedTourOverviewPullRequests(github)
+  seedScaledPullRequests(github, scale.prs)
 
   const claudeDirectory = yield* Effect.acquireRelease(
     Effect.promise(() => mkdtemp(join(tmpdir(), "glass-fake-claude-"))),
@@ -117,6 +121,8 @@ const main = Effect.gen(function* () {
 
     if (replayed !== undefined) yield* seedReplayedThreads(replayed, checkout)
 
+    yield* seedScaledThreads(scale, checkout)
+
     return true
   }).pipe(
     Effect.provide(
@@ -173,6 +179,7 @@ const main = Effect.gen(function* () {
       checkout,
       reviewed,
       threadNames.named,
+      scale.busy,
     ).pipe(
       Effect.catchCause((cause) => Effect.logWarning("Couldn't start the demo Threads", cause)),
     )
