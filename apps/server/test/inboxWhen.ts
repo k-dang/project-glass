@@ -12,3 +12,13 @@ export const pullRequestItem = (items: InboxItems, pullRequest: { readonly url: 
       ? [item]
       : [],
   )[0]
+
+export const threadItem = (items: InboxItems, threadId: string) =>
+  items.flatMap((item) =>
+    Predicate.isTagged(item, "Thread") && item.thread.id === threadId ? [item] : [],
+  )[0]
+
+export const requestsOf = (items: InboxItems, threadId: string) =>
+  threadItem(items, threadId)?.reasons.flatMap((reason) =>
+    Predicate.isTagged(reason, "WaitingRequests") ? reason.requests : [],
+  ) ?? []

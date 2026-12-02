@@ -1,9 +1,8 @@
 import { QuestionReply } from "@glass/contracts"
-import { Context, Effect, Option, Schema } from "effect"
+import { Context, Effect, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { Threads } from "../Threads"
-import { acting, explained, GlassToolFailure } from "./glassTools"
-import { callingThreadId } from "./McpCredentials"
+import { acting, callingLead, explained, GlassToolFailure } from "./glassTools"
 import { forThreads } from "./toolAudience"
 
 const AnswerThreadQuestion = Tool.make("answer_thread_question", {
@@ -25,27 +24,21 @@ const AnswerThreadQuestion = Tool.make("answer_thread_question", {
 
 export const QuestionTools = Toolkit.make(AnswerThreadQuestion)
 
+const notALead = new GlassToolFailure({
+  message: "Only a Lead answers the Questions of the Threads it started, and you aren't one.",
+})
+
 export const QuestionToolHandlers = QuestionTools.toLayer(
   Effect.gen(function* () {
     const threads = yield* Threads
 
     return QuestionTools.of({
       answer_thread_question: ({ threadId, requestId, answers }) =>
-        callingThreadId.pipe(
-          Effect.flatMap(
-            Option.match({
-              onNone: () =>
-                Effect.fail(
-                  new GlassToolFailure({
-                    message:
-                      "Only a Lead answers the Questions of the Threads it started, and you aren't one.",
-                  }),
-                ),
-              onSome: (leadId) =>
-                threads
-                  .answerFrom(leadId, threadId, requestId, answers)
-                  .pipe(Effect.as({ answered: true as const }), Effect.mapError(explained)),
-            }),
+        callingLead(threads, notALead).pipe(
+          Effect.flatMap((lead) =>
+            threads
+              .answerFrom(lead, threadId, requestId, answers)
+              .pipe(Effect.as({ answered: true as const }), Effect.mapError(explained)),
           ),
         ),
     })

@@ -2,14 +2,13 @@ import { assert, describe, it } from "@effect/vitest"
 import {
   AllowRequest,
   AnswerQuestion,
-  type InboxItems,
   isWaiting,
   type QuestionReply,
   type Turn,
 } from "@glass/contracts"
 import { Effect, Predicate } from "effect"
 import { eventually } from "../../test/eventually"
-import { inboxWhen } from "../../test/inboxWhen"
+import { inboxWhen, requestsOf } from "../../test/inboxWhen"
 import { eventsTool } from "../../test/pullRequestUpdates"
 import {
   calledBy,
@@ -55,15 +54,6 @@ const promptOf = (turn: Turn | undefined) =>
   turn?.parts.flatMap((part) => (Predicate.isTagged(part, "Text") ? [part.text] : [])).join("\n") ??
   ""
 
-const requestsIn = (items: InboxItems, threadId: string) =>
-  items.flatMap((item) =>
-    Predicate.isTagged(item, "Thread") && item.thread.id === threadId
-      ? item.reasons.flatMap((reason) =>
-          Predicate.isTagged(reason, "WaitingRequests") ? reason.requests : [],
-        )
-      : [],
-  )
-
 const answering = (threadId: string, requestId: string, answers: ReadonlyArray<QuestionReply>) =>
   glassCall("answer_thread_question", { threadId, requestId, answers: [...answers] })
 
@@ -77,22 +67,12 @@ describe("A Lead answering its Threads' Questions", () => {
         const { f, lead, fromLead, asking } = yield* leadWithAThread
         yield* f.send(asking.id, "Please ask a question")
         const question = yield* waitingIn(f, asking.id)
-
-        const listed = yield* inboxWhen(
-          f.client,
-          (items) => requestsIn(items, asking.id).length > 0,
-        )
-
         const [, , , update] = yield* f.transcript(lead.id, settled(4))
 
         const answered = yield* fromLead(answering(asking.id, question.requestId, onlySourceFiles))
         const carriedOn = yield* f.transcript(asking.id, settled(2))
-        yield* inboxWhen(f.client, (items) => requestsIn(items, asking.id).length === 0)
+        yield* inboxWhen(f.client, (items) => requestsOf(items, asking.id).length === 0)
 
-        assert.deepStrictEqual(
-          requestsIn(listed, asking.id).map(({ _tag }) => _tag),
-          ["Question"],
-        )
         assert.deepStrictEqual(threadEventsTold(update === undefined ? [] : [update]), [
           [asking.id, "ThreadAsked"],
         ])

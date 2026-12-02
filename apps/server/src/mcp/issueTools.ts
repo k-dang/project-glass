@@ -5,12 +5,11 @@ import {
   IssueTitle,
   type ThreadError,
 } from "@glass/contracts"
-import { Context, Effect, Option, Schema } from "effect"
+import { Context, Effect, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { Issues } from "../Issues"
 import { Threads } from "../Threads"
-import { acting, explained, GlassToolFailure } from "./glassTools"
-import { callingThreadId } from "./McpCredentials"
+import { acting, callingLead, explained, GlassToolFailure } from "./glassTools"
 import { forThreadsAndTheGlobalChat } from "./toolAudience"
 
 const IssueNumber = Schema.Int.annotate({
@@ -70,22 +69,9 @@ export const IssueToolHandlers = IssueTools.toLayer(
     const issues = yield* Issues
     const threads = yield* Threads
 
-    const callingLead = callingThreadId.pipe(
-      Effect.flatMap(
-        Option.match({
-          onNone: () => Effect.fail(notALead),
-          onSome: (threadId) =>
-            threads.findLead(threadId).pipe(
-              Effect.as(threadId),
-              Effect.mapError(() => notALead),
-            ),
-        }),
-      ),
-    )
-
     const asLead = (work: (leadId: string) => Effect.Effect<Issue, ThreadError>) =>
-      callingLead.pipe(
-        Effect.flatMap((leadId) => work(leadId).pipe(Effect.mapError(explained))),
+      callingLead(threads, notALead).pipe(
+        Effect.flatMap((lead) => work(lead.id).pipe(Effect.mapError(explained))),
         Effect.map((issue) => ({ issue })),
       )
 

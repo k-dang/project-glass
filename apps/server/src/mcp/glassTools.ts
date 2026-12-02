@@ -415,6 +415,16 @@ type ServiceFailure =
   | StaleRevision
   | ToDoError
 
+export const callingLead = (threads: Threads["Service"], notALead: GlassToolFailure) =>
+  callingThreadId.pipe(
+    Effect.flatMap(
+      Option.match({
+        onNone: () => Effect.fail(notALead),
+        onSome: (threadId) => threads.findLead(threadId).pipe(Effect.mapError(() => notALead)),
+      }),
+    ),
+  )
+
 export const explained = (error: ServiceFailure) =>
   new GlassToolFailure({
     message: Match.value(error).pipe(

@@ -351,7 +351,7 @@ export class Threads extends Context.Service<
       answer: RequestAnswer,
     ) => Effect.Effect<void, ThreadNotFound | RequestNotWaiting | ThreadError>
     readonly answerFrom: (
-      leadId: string,
+      lead: Thread,
       threadId: string,
       requestId: string,
       answers: ReadonlyArray<QuestionReply>,
@@ -1197,24 +1197,14 @@ export class Threads extends Context.Service<
       })
 
       const answerFrom = Effect.fn("Threads.answerFrom")(function* (
-        leadId: string,
+        lead: Thread,
         threadId: string,
         requestId: string,
         answers: ReadonlyArray<QuestionReply>,
       ) {
-        const lead = yield* findLead(leadId).pipe(
-          Effect.mapError(
-            () =>
-              new ThreadError({
-                message:
-                  "Only a Lead answers the Questions of the Threads it started, and you aren't one.",
-              }),
-          ),
-        )
-
         const target = yield* find(threadId)
 
-        if (target.thread.startedBy !== leadId)
+        if (target.thread.startedBy !== lead.id)
           return yield* new ThreadError({
             message:
               "You didn't start that Thread, so you can't answer its Question. Only the user, or the Lead that started it, can.",
