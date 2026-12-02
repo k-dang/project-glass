@@ -14,7 +14,7 @@ import {
 } from "node:fs"
 import { createRequire } from "node:module"
 import { connect, createServer as createNetServer } from "node:net"
-import { basename, delimiter, join } from "node:path"
+import { basename, delimiter, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { Cdp, cdpJson } from "./cdp.ts"
 import { checkoutProcesses } from "./processes.ts"
@@ -22,6 +22,8 @@ import { formatAreas, formatSummary, type MemorySample, startSampler } from "./m
 import { githubMode } from "./launch-options.ts"
 import { FAKE_MODES, isFakeMode, serveFakeGitHub } from "./fake-github.ts"
 import { folderPickerPid, setFolderPick } from "./folder-pick.ts"
+import { serveOtlpReceiver } from "./otlp-receiver.ts"
+import { record, SPAN_EXPORT_DELAY_MS } from "./trace.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
 import { removeFolder, stopAgentHost } from "../../../../apps/server/test/glassHome.ts"
 import { VIEWER } from "../../../../apps/server/test/fakePullRequest.ts"
@@ -35,8 +37,10 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
 
   launch [--github real|fake] [--fake-mode ok|401|500|down|busy-500] [--no-credentials]
          [--real-agents] [--fail-backend-start] [--backend real|fake]
-         [--no-build] [--run <id>]
+         [--scale <spec>] [--no-build] [--run <id>]
                                          build, start an isolated Glass, wait until ready
+                                         every span the backend and agent host end goes to
+                                         evidence/spans.jsonl
                                          GitHub defaults to fake; --github real selects live GitHub
                                          Claude Code and pi are off unless --real-agents, which may
                                          incur model charges
@@ -44,6 +48,8 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          Threads; it brings its own fake GitHub and providers, and
                                          runs Claude Code Threads on the pinned claude against a
                                          fake Anthropic API
+                                         --scale passes <spec> to the fake backend as
+                                         GLASS_FAKE_SCALE, e.g. threads=500,turns=40,busy=3
   doctor                                 read-only health check of the run
   text                                   print the window's visible text
   snapshot <name>                        print the accessibility tree; save evidence/<name>.aria.txt
@@ -67,6 +73,9 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          --gc collects garbage before each sample, so DOM
                                          counts and commit show what is retained, not what
                                          the collector has not reached yet
+  trace [--seconds <n>] [--out <name>]   record the spans that end in the next <n> seconds
+                                         (default 30) to evidence/<name>.jsonl, then report
+                                         SQL, slowest RPCs, stalls, and streams
   choose-folder <folder> | --cancel      answer the next "Choose folder…" pick with <folder>, or
                                          cancel it; a pick with nothing set is cancelled
   fake-github <ok|401|500|down|busy-500> change what the run's fake GitHub answers
@@ -84,11 +93,15 @@ interface RunState {
   readonly github: "real" | "fake"
   readonly backend: "real" | "fake"
   readonly fake?: { readonly pid: number; readonly port: number }
+  readonly otlp: { readonly pid: number; readonly port: number }
   readonly realAgents: boolean
   readonly envChanges: Readonly<Record<string, string | null>>
   readonly cdpPort: number
   backendUrl?: string
 }
+
+const stamped = (prefix: string) =>
+  `${prefix}-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -109,8 +122,10 @@ const runPaths = (id: string) => {
     userData: join(state, "user-data"),
     home: join(state, "home"),
     electronLog: join(state, "electron.log"),
+    otlpLog: join(dir, "evidence", "otlp-receiver.log"),
     backendLog: join(state, "home", ".project-glass", "backend.log"),
     evidence: join(dir, "evidence"),
+    spans: join(dir, "evidence", "spans.jsonl"),
   }
 }
 
@@ -196,7 +211,7 @@ const listProcesses = () => {
   const runOf = new Map(
     liveRuns().flatMap((id) => {
       const run = loadRun(id)
-      return [glassPid(run), run.fake?.pid].flatMap((pid) => (pid === undefined ? [] : [[pid, id] as const]))
+      return [glassPid(run), run.fake?.pid, run.otlp.pid].flatMap((pid) => (pid === undefined ? [] : [[pid, id] as const]))
     }),
   )
   for (const { pid, command } of processes) {
@@ -358,7 +373,7 @@ const startDetached = (
   return child.pid
 }
 
-const startFake = async (command: string, args: Array<string>, readyFile: string, log: string) => {
+const startHelper = async (command: string, args: Array<string>, readyFile: string, log: string) => {
   rmSync(readyFile, { force: true })
   const pid = startDetached(
     process.execPath,
@@ -370,7 +385,7 @@ const startFake = async (command: string, args: Array<string>, readyFile: string
     const deadline = Date.now() + 10_000
     while (!existsSync(readyFile) && isAlive(pid) && Date.now() < deadline) await sleep(100)
     if (!existsSync(readyFile)) {
-      throw new Error(`fake did not start; see ${log}`)
+      throw new Error(`${command.replace(/^__/, "")} did not start; see ${log}`)
     }
     const { port } = Schema.decodeUnknownSync(
       Schema.fromJsonString(Schema.Struct({ port: Schema.Int })),
@@ -396,13 +411,14 @@ const launch = async (options: {
   noCredentials: boolean
   failBackendStart: boolean
   backend: string
+  scale: string | undefined
   noBuild: boolean
 }) => {
   const github = githubMode(options.github, options.backend)
   if (!isFakeMode(options.fakeMode)) fail(`--fake-mode is one of ${FAKE_MODES.join(", ")}`)
   if (options.backend !== "real" && options.backend !== "fake") fail("--backend is real or fake")
   const fakeBackend = options.backend === "fake"
-  const id = options.run ?? `run-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`
+  const id = options.run ?? stamped("run")
   const paths = runPaths(id)
   if (existsSync(paths.stateFile)) fail(`run ${id} is already live; stop it or pick another --run`)
   mkdirSync(paths.home, { recursive: true })
@@ -422,9 +438,22 @@ const launch = async (options: {
     env["GLASS_FAKE_BACKEND"] = "1"
     console.log("Backend: fake, with demo PRs and Threads. Ask a demo pi Thread to work slowly to keep its Turn running.")
   }
+  if (options.scale !== undefined) env["GLASS_FAKE_SCALE"] = options.scale
 
   let fake: RunState["fake"]
+  let otlp: RunState["otlp"] | undefined
   try {
+    otlp = await startHelper(
+      "__otlp-receiver",
+      [paths.spans],
+      join(paths.state, "otlp-receiver-ready.json"),
+      paths.otlpLog,
+    )
+    for (const key of Object.keys(env)) if (key.startsWith("OTEL_")) delete env[key]
+    env["OTEL_TRACES_EXPORTER"] = "otlp"
+    env["OTEL_EXPORTER_OTLP_ENDPOINT"] = `http://127.0.0.1:${otlp.port}`
+    env["OTEL_BSP_SCHEDULE_DELAY"] = String(SPAN_EXPORT_DELAY_MS)
+
     const agentsOff = !options.realAgents && !fakeBackend
     if (!fakeBackend) {
       writeAgentCommands(
@@ -443,7 +472,7 @@ const launch = async (options: {
 
     if (!fakeBackend && github === "fake") {
       writeFileSync(paths.fakeModeFile, options.fakeMode)
-      fake = await startFake(
+      fake = await startHelper(
         "__fake-github",
         [paths.fakeModeFile],
         join(paths.state, "fake-github-ready.json"),
@@ -455,6 +484,7 @@ const launch = async (options: {
     }
   } catch (error) {
     if (fake !== undefined) killTree(fake.pid)
+    if (otlp !== undefined) killTree(otlp.pid)
     return fail(error instanceof Error ? error.message : String(error))
   }
   if (options.noCredentials) {
@@ -481,6 +511,7 @@ const launch = async (options: {
     github: fakeBackend ? "fake" : github,
     backend: options.backend,
     ...(fake === undefined ? {} : { fake }),
+    otlp,
     realAgents: options.realAgents,
     envChanges: Object.fromEntries(
       [...new Set([...Object.keys(env), ...Object.keys(process.env)])].flatMap((key) =>
@@ -591,6 +622,7 @@ const doctor = async (run: RunState) => {
     pid !== undefined && folderPickerPid(runPaths(run.id).folderPick) === pid,
     "Folder picker answers choose-folder",
   )
+  check(isAlive(run.otlp.pid), "Span receiver", `port ${run.otlp.port}`)
   if (run.fake !== undefined) {
     check(
       isAlive(run.fake.pid),
@@ -665,6 +697,7 @@ const stop = async (run: RunState) => {
   ]) {
     if (existsSync(log)) copyFileSync(log, join(paths.evidence, basename(log)))
   }
+  killTree(run.otlp.pid)
   await removeFolder(paths.state)
   console.log(`Stopped run ${run.id}. Evidence kept in ${paths.evidence}`)
 }
@@ -697,6 +730,15 @@ const waitForText = async (run: RunState, text: string, timeout: number) => {
   return fail(`"${text}" did not appear within ${timeout}ms`)
 }
 
+const trace = (run: RunState, seconds: number, out: string | undefined) => {
+  if (!Number.isFinite(seconds) || seconds <= 0) fail("--seconds is a positive number")
+  const spansFile = runPaths(run.id).spans
+  const outFile = join(evidenceDir(run), `${out ?? stamped("trace")}.jsonl`)
+  if (resolve(outFile).toLowerCase() === resolve(spansFile).toLowerCase())
+    fail("--out would overwrite the run's evidence/spans.jsonl")
+  return record({ spansFile, outFile, seconds })
+}
+
 const main = async () => {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -722,6 +764,8 @@ const main = async () => {
       sweep: { type: "boolean", default: false },
       dwell: { type: "string", default: "4" },
       gc: { type: "boolean", default: false },
+      seconds: { type: "string", default: "30" },
+      scale: { type: "string" },
       out: { type: "string" },
       by: { type: "string" },
       x: { type: "string" },
@@ -736,6 +780,11 @@ const main = async () => {
         arg ?? fail("missing mode file"),
         positionals[2] ?? fail("missing ready file"),
       )
+    case "__otlp-receiver":
+      return serveOtlpReceiver(
+        arg ?? fail("missing spans file"),
+        positionals[2] ?? fail("missing ready file"),
+      )
     case "launch":
       return launch({
         github: values.github,
@@ -744,6 +793,7 @@ const main = async () => {
         noCredentials: values["no-credentials"],
         failBackendStart: values["fail-backend-start"],
         backend: values.backend,
+        scale: values.scale,
         noBuild: values["no-build"],
         ...(values.run === undefined ? {} : { run: values.run }),
       })
@@ -774,6 +824,8 @@ const main = async () => {
       return console.log(`Fake GitHub now answers: ${arg}`)
     }
   }
+
+  if (command === "trace") return trace(run, Number(values.seconds), values.out)
 
   if (command === "wait") {
     return waitForText(run, values.text ?? fail("wait needs --text"), Number(values.timeout))
@@ -814,7 +866,7 @@ const main = async () => {
         if (values.sweep && (!Number.isInteger(dwell) || dwell < 1))
           fail("--dwell is a positive integer")
         const name =
-          values.out ?? `memory-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`
+          values.out ?? stamped("memory")
         const file = join(evidenceDir(run), `${name}.jsonl`)
         writeFileSync(file, "")
         const sampler = await startSampler(page, glassPid(run))

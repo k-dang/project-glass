@@ -26,6 +26,7 @@ node $V launch --no-credentials                 # no token env vars, gh hidden f
 node $V launch --github fake --fail-backend-start  # the backend exits as it starts
 node $V launch --backend fake                   # pnpm dev:fake's backend, with demo PRs and Threads;
                                                 # Claude Code runs the pinned claude on a fake Anthropic API
+node $V launch --backend fake --scale threads=500,turns=40,busy=3   # the fake backend's data size; see Performance
 ```
 
 `launch` runs `pnpm build` (skip with `--no-build` when the build is current), starts Electron with `--remote-debugging-port` and its own `--user-data-dir`, and returns once the window is at `glass://app/index.html` and the backend answers `/health`. It prints `Ready: run <id> ...`; pass `--run <id>` to name the run.
@@ -42,7 +43,7 @@ Verify Tours and Agent reviews with `--backend fake`: they read a checkout, and 
 node $V doctor
 ```
 
-Read-only. Checks an Electron process serves the run's CDP port, that port belongs to our Electron (prints its version), the window shows the built renderer, the backend answers `/health` with the run's secret, the folder picker answers `choose-folder`, the helper-owned fake GitHub is up, and the build is newer than every source file. For `--backend fake`, it labels GitHub as backend-owned and Tours as synthetic runners; the fake Anthropic API supplies the pinned real Claude CLI. Exit code 1 on any `FAIL`. Run it first whenever anything looks off; a stale-build `FAIL` means relaunch without `--no-build`.
+Read-only. Checks an Electron process serves the run's CDP port, that port belongs to our Electron (prints its version), the window shows the built renderer, the backend answers `/health` with the run's secret, the folder picker answers `choose-folder`, the helper-owned fake GitHub and the span receiver are up, and the build is newer than every source file. For `--backend fake`, it labels GitHub as backend-owned and Tours as synthetic runners; the fake Anthropic API supplies the pinned real Claude CLI. Exit code 1 on any `FAIL`. Run it first whenever anything looks off; a stale-build `FAIL` means relaunch without `--no-build`.
 
 ## Drive
 
@@ -58,6 +59,7 @@ Read-only. Checks an Electron process serves the run's CDP port, that port belon
 | `scroll --by <pixels> [--x n] [--y n]`           | turns the wheel over the window, for views that load as you scroll                          |
 | `memory [--samples n] [--interval ms] [--gc] [--out n]` | samples renderer, worker, and process memory into `evidence/<out>.jsonl`, then prints deltas |
 | `memory --sweep [--dwell n] [--gc] [--out n]`     | visits each rail area, samples it, and prints one row per area                              |
+| `trace [--seconds n] [--out n]`                  | records the backend's and agent host's spans for n seconds (default 30) into `evidence/<out>.jsonl`, then reports SQL, RPCs, stalls, and streams |
 | `choose-folder <folder>`                         | answers the next "Choose folder…" pick with `<folder>`; see [Linking a Local checkout](#linking-a-local-checkout) |
 | `choose-folder --cancel`                         | makes the next "Choose folder…" pick return as a cancelled dialog                           |
 | `fake-github <mode>`                             | changes the fake GitHub's answer for the next request                                       |
@@ -113,9 +115,30 @@ node $V click --role tab --name Changes      # shell 2, then scroll --by 9000 to
 
 Sampling is read-only, but it attaches a debugger to the window's target, which fails while DevTools is open on that window.
 
+## Performance
+
+Every `launch` starts a local OTLP/HTTP receiver and points the backend at it with the standard `OTEL_*` variables; the backend hands them to the agent host. Every span either process ends lands as a JSON line in `evidence/spans.jsonl`, tagged `glass-backend` or `glass-agent-host` in `service`. `trace` reads those spans for a window while you drive a workload from a second shell, the way `memory` does:
+
+```sh
+node $V launch --backend fake --scale threads=500,turns=40,busy=3
+node $V trace --seconds 20 --out open-thread     # shell 1
+node $V click --role link --name Threads         # shell 2, then open a Thread
+```
+
+`--scale` sets the conditions: the fake backend reads it as `GLASS_FAKE_SCALE` to decide how much data to seed. Measure the same workload at two scales to see what grows with the data.
+
+`evidence/<out>.jsonl` holds every span that ended in the window, then one `{"summary": ...}` line. The report has four sections, each saying so when the window recorded nothing:
+
+- **SQL**: statements grouped by query text, in three top-ten tables: by total time, by maximum time, and by call count. better-sqlite3 is synchronous, so a statement's time is time the backend's only JS thread was blocked. High total with a low maximum is a statement run too often; a high maximum is one slow query.
+- **RPCs**: the 15 slowest RPCs the backend and agent host handled, across both, with when they started relative to the window. A backend RPC that calls the agent host shows twice, once per service. `Watch` subscriptions are left out, since their span lasts until the window unsubscribes.
+- **Stalls**: each `backend.stall` span, the time the backend's event loop was late (`delay_ms`), with the SQL from the same service that overlapped it, longest first. A stall with no SQL beside it is JS work, not the database.
+- **Streams**: `stream.value` spans per subscription RPC: how many subscriptions started, the slowest first value (`since_subscribe_ms` of value 0), then the count, total bytes and largest of the values after it. Large later values on a busy stream mean it resends what didn't change.
+
+Spans reach the receiver within a second of ending, so `trace` waits briefly after the window before reading them. `otlp-receiver.log` in evidence notes any request it could not read.
+
 ## Evidence
 
-Everything lands in `.verify/<id>/evidence/`: your snapshots and screenshots, plus on `stop`, `electron.log` (main-process stdout), `backend.log` (the backend's and Agent host's output), and `fake-github.log` (one line per GitHub request with the mode that answered it).
+Everything lands in `.verify/<id>/evidence/`: your snapshots and screenshots, plus on `stop`, `electron.log` (main-process stdout), `backend.log` (the backend's and Agent host's output), `fake-github.log` (one line per GitHub request with the mode that answered it), and `spans.jsonl` (see [Performance](#performance)).
 
 Proof standards:
 
@@ -134,7 +157,7 @@ node $V list        # runs that still have live state
 node $V ps          # this checkout's node and Electron processes
 ```
 
-`stop` requests app shutdown with CDP `Browser.close` without waiting for a protocol reply. It follows a relaunch in progress and counts Glass as quit once nothing has served the run's CDP port for 2s. After 15s it falls back to killing the tree of whichever process serves that port, and if Glass still runs it fails and keeps the run state. Otherwise it kills the run's fake GitHub and Pi provider, reports whether the backend port closed, copies logs into `evidence/`, and deletes `.verify/<id>/state/`. Evidence survives. Never kill `electron.exe` by name: the user may have their own Glass or another Electron app running. Delete `.verify/<id>/` yourself only once the proof is no longer needed.
+`stop` requests app shutdown with CDP `Browser.close` without waiting for a protocol reply. It follows a relaunch in progress and counts Glass as quit once nothing has served the run's CDP port for 2s. After 15s it falls back to killing the tree of whichever process serves that port, and if Glass still runs it fails and keeps the run state. Otherwise it kills the run's fake GitHub, span receiver and Pi provider, reports whether the backend port closed, copies logs into `evidence/`, and deletes `.verify/<id>/state/`. Evidence survives. Never kill `electron.exe` by name: the user may have their own Glass or another Electron app running. Delete `.verify/<id>/` yourself only once the proof is no longer needed.
 
 If `launch` fails midway, still run `stop --run <id>` so a half-started Electron doesn't linger.
 
