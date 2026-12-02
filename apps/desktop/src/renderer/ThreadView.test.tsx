@@ -309,6 +309,26 @@ it("lists Settled Threads apart from the ones still going, in a section that sta
   await waitFor(() => expect(broughtBack).toEqual([thread.id]))
 })
 
+it("keeps the Threads list loading until it knows which Threads are Settled", async () => {
+  const settledKnown = Deferred.makeUnsafe<void>()
+
+  mount(
+    {
+      WatchSettledThreads: () =>
+        Stream.fromEffect(Deferred.await(settledKnown).pipe(Effect.as([thread.id]))),
+    },
+    "/threads",
+  )
+
+  await screen.findByText("Loading Threads…")
+  expect(screen.queryByRole("link", { name: thread.name })).toBeNull()
+
+  Deferred.doneUnsafe(settledKnown, Exit.void)
+
+  expect(await screen.findByRole("region", { name: "Settled" })).toBeTruthy()
+  expect(screen.queryByRole("region", { name: "Local" })).toBeNull()
+})
+
 it("removes every Settled Thread without uncommitted changes at once", async () => {
   const clean = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
   const removed: Array<string> = []
