@@ -237,7 +237,7 @@ _Avoid_: Past chat, Past conversation, history, archived chat
 
 **Started work update**:
 An Update carrying the Events of work the Global chat or a Thread started: it finished, failed,
-or, unless the starter is a Lead, needs the user's input.
+asks a Question, or, unless the starter is a Lead, waits on a Permission request.
 _Avoid_: Global chat update, notification, event, wake-up
 
 **Lead**:
@@ -359,7 +359,8 @@ edits, auto, or bypass.
 
 **Question**:
 An agent asking the user to choose between options or answer in their own words, waiting until
-they answer.
+they answer. When the Thread asking was started by a Lead, the Lead can answer it instead, and
+whoever answers first wins.
 
 **Outside agent**:
 An agent Glass did not launch that the user has approved to use Glass's MCP tools on this

@@ -3,6 +3,7 @@ import { Effect, Match, Option, Predicate, Schema } from "effect"
 import { FeedbackNote } from "./feedbackNote"
 import { FollowedRepository } from "./followedRepository"
 import { MAX_NOTE_CHARS } from "./leadNote"
+import { AskedQuestion, QuestionReply } from "./question"
 import { BinaryFile, ChangedFile, PullRequestRef } from "./pullRequest"
 import { Update } from "./update"
 import { FileTooLarge, TextFile } from "./repository"
@@ -316,31 +317,16 @@ export const PermissionRequestPart = Schema.TaggedStruct("PermissionRequest", {
   reason: Schema.NullOr(Schema.String),
 })
 
-export const AskedQuestion = Schema.Struct({
-  header: Schema.NullOr(Schema.String),
-  question: Schema.String,
-  detail: Schema.NullOr(Schema.String),
-  options: Schema.Array(
-    Schema.Struct({ label: Schema.String, description: Schema.NullOr(Schema.String) }),
-  ),
-  multiSelect: Schema.Boolean,
-  freeText: Schema.Boolean,
-})
-
-export type AskedQuestion = typeof AskedQuestion.Type
-
-export const QuestionReply = Schema.Struct({
-  chosen: Schema.Array(Schema.String),
-  text: Schema.NullOr(Schema.String),
-})
-
-export type QuestionReply = typeof QuestionReply.Type
+const AnsweredBy = Schema.optionalKey(
+  Schema.String.annotate({ description: "The Lead that answered; absent when the user did." }),
+)
 
 export const QuestionPart = Schema.TaggedStruct("Question", {
   requestId: Schema.String,
   questions: Schema.Array(AskedQuestion),
   status: Schema.Literals(["waiting", "answered", "expired"]),
   answers: Schema.NullOr(Schema.Array(QuestionReply)),
+  answeredBy: AnsweredBy,
 })
 
 export const SteerPart = Schema.TaggedStruct("Steer", MessageWithContext.fields)
@@ -374,6 +360,7 @@ export const DenyRequest = Schema.TaggedStruct("Deny", { reason: Schema.NullOr(S
 
 export const AnswerQuestion = Schema.TaggedStruct("Answer", {
   answers: Schema.Array(QuestionReply),
+  answeredBy: AnsweredBy,
 })
 
 export const RequestAnswer = Schema.Union([AllowRequest, DenyRequest, AnswerQuestion])
@@ -393,12 +380,20 @@ export const answerRequest = (
   part: RequestPart,
   answer: RequestAnswer,
 ): RequestPart | undefined => {
-  if (Predicate.isTagged(part, "Question"))
-    return Predicate.isTagged(answer, "Answer") &&
-      answer.answers.length === part.questions.length &&
-      part.questions.every((asked, index) => fits(asked, answer.answers[index]))
-      ? { ...part, status: "answered", answers: answer.answers }
-      : undefined
+  if (Predicate.isTagged(part, "Question")) {
+    if (
+      !Predicate.isTagged(answer, "Answer") ||
+      answer.answers.length !== part.questions.length ||
+      !part.questions.every((asked, index) => fits(asked, answer.answers[index]))
+    )
+      return undefined
+
+    const answered = { ...part, status: "answered" as const, answers: answer.answers }
+
+    return answer.answeredBy === undefined
+      ? answered
+      : { ...answered, answeredBy: answer.answeredBy }
+  }
 
   return Match.value(answer).pipe(
     Match.tagsExhaustive({

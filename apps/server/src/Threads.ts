@@ -1,5 +1,8 @@
 import {
   AgentReviewTurn,
+  AnswerQuestion,
+  answerRequest,
+  type QuestionReply,
   Thread,
   ThreadBusy,
   type AgentHarness,
@@ -36,7 +39,7 @@ import {
   type QueuedMessageStarted,
   type RequestAnswer,
   NoPermissionModes,
-  type RequestNotWaiting,
+  RequestNotWaiting,
   type RequestWaiting,
   PullRequestRef,
   Revision,
@@ -346,6 +349,12 @@ export class Threads extends Context.Service<
       threadId: string,
       requestId: string,
       answer: RequestAnswer,
+    ) => Effect.Effect<void, ThreadNotFound | RequestNotWaiting | ThreadError>
+    readonly answerFrom: (
+      leadId: string,
+      threadId: string,
+      requestId: string,
+      answers: ReadonlyArray<QuestionReply>,
     ) => Effect.Effect<void, ThreadNotFound | RequestNotWaiting | ThreadError>
     readonly removalWarnings: (
       threadId: string,
@@ -1187,6 +1196,53 @@ export class Threads extends Context.Service<
         return yield* turns.answer(threadOf(yield* find(threadId)), requestId, given)
       })
 
+      const answerFrom = Effect.fn("Threads.answerFrom")(function* (
+        leadId: string,
+        threadId: string,
+        requestId: string,
+        answers: ReadonlyArray<QuestionReply>,
+      ) {
+        const lead = yield* findLead(leadId).pipe(
+          Effect.mapError(
+            () =>
+              new ThreadError({
+                message:
+                  "Only a Lead answers the Questions of the Threads it started, and you aren't one.",
+              }),
+          ),
+        )
+
+        const target = yield* find(threadId)
+
+        if (target.thread.startedBy !== leadId)
+          return yield* new ThreadError({
+            message:
+              "You didn't start that Thread, so you can't answer its Question. Only the user, or the Lead that started it, can.",
+          })
+
+        const part = ((yield* transcripts.waitingNow).get(threadId) ?? []).find(
+          (waiting) => waiting.part.requestId === requestId,
+        )?.part
+
+        if (part === undefined) return yield* new RequestNotWaiting()
+
+        if (Predicate.isTagged(part, "PermissionRequest"))
+          return yield* new ThreadError({
+            message:
+              "That's a Permission request, and only the user allows or denies those, in the Inbox or the Thread. Leave it to them.",
+          })
+
+        const given = AnswerQuestion.make({ answers, answeredBy: lead.name })
+
+        if (answerRequest(part, given) === undefined)
+          return yield* new ThreadError({
+            message:
+              "That answer doesn't fit the Question. Give one reply per question, in order, each either the labels you chose from its options (one, unless it allows several) or your own words where it allows them, not both.",
+          })
+
+        return yield* turns.answer(threadOf(target), requestId, given)
+      })
+
       const removalWarnings = Effect.fn("Threads.removalWarnings")(function* (threadId: string) {
         const row = yield* find(threadId)
 
@@ -1329,6 +1385,7 @@ export class Threads extends Context.Service<
         refuseReviewFrom,
         send,
         sendFrom,
+        answerFrom,
         changes,
         feedbackNotes: (threadId) =>
           find(threadId).pipe(Effect.andThen(notes.list(threadNotes(threadId)))),
