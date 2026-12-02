@@ -185,7 +185,7 @@ function Fields(props: {
             <InputGroupAddon
               align="block-end"
               aria-label="Where it works"
-              className="gap-0.5 border-t px-1 pt-1 pb-1 font-normal [&>button]:min-w-0"
+              className="@container gap-0.5 border-t px-1 pt-1 pb-1 font-normal [&>button]:min-w-0"
             >
               {setup.chips}
               <span className="flex-1" />

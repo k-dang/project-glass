@@ -12,6 +12,8 @@ import {
 export const chip =
   "h-7 w-auto max-w-64 gap-1.5 border-none bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground dark:bg-transparent dark:hover:bg-accent"
 
+export const minorChip = "shrink-[3] @max-lg:shrink-0 @max-lg:[&_[data-slot=select-value]]:hidden"
+
 interface ChipItem<Value extends string> {
   readonly value: Value
   readonly label: string

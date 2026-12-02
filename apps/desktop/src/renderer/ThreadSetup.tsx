@@ -34,7 +34,7 @@ import {
   placeOfKey,
 } from "./threadsArea"
 import type { BackendError } from "./backend"
-import { ChipSelect } from "./chips"
+import { ChipSelect, minorChip } from "./chips"
 import { repositoriesAtom } from "./FollowedRepositories"
 import { ModelPicker } from "./ModelPicker"
 import { PermissionModePicker } from "./PermissionModePicker"
@@ -410,6 +410,7 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
           <ChipSelect
             label="Where the Thread runs"
             icon={<PlaceIcon aria-hidden />}
+            className={minorChip}
             value={placeKey(where.place)}
             items={[
               { value: placeKey(localPlace), label: placeNames["local"] },
@@ -447,6 +448,7 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
           key={branchContext}
           label="Base branch"
           icon={<GitBranch aria-hidden />}
+          className={minorChip}
           value={baseBranch}
           items={(listed ?? (baseBranch === null ? [] : [baseBranch])).map((branch) => ({
             value: branch,
