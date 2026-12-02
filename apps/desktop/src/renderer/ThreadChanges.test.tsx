@@ -90,6 +90,42 @@ const openChanges = async (handlers: Parameters<typeof testLayer>[0]) => {
   return { user, region }
 }
 
+const startNote = async (user: ReturnType<typeof userEvent.setup>, region: HTMLElement) => {
+  await user.click(await within(region).findByRole("button", { name: "Show greet.ts" }))
+  const diff = within(region).getByRole("button", { name: "Hide greet.ts" }).parentElement!
+  fireEvent.keyDown(diff, { key: "ArrowDown", shiftKey: true })
+  fireEvent.keyDown(diff, { key: "Enter" })
+
+  return within(region).findByRole("textbox", { name: "Feedback on selected code" })
+}
+
+const twoFiles = new ThreadChanges({
+  id: "read-2",
+  files: [changedFile("greet.ts"), changedFile("farewell.ts")],
+})
+
+const twoFilesOnce = (reread: Deferred.Deferred<void>) =>
+  Deferred.await(reread).pipe(Effect.as(twoFiles))
+
+const openFromCount = async (rereads: ReadonlyArray<Effect.Effect<ThreadChanges, ThreadError>>) => {
+  const reads = [Effect.succeed(changes("read-1")), ...rereads]
+
+  const user = mountThread({
+    WatchTranscript: idle,
+    GetThreadChanges: () => reads.shift()!,
+    ...savedNotes().handlers,
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  await user.click(
+    await screen.findByRole("button", { name: "Changes 1 line added, 1 line removed" }),
+  )
+
+  const region = await screen.findByRole("complementary", { name: "Changes" })
+
+  return { user, region }
+}
+
 afterEach(() => {
   cleanup()
   window.history.replaceState(null, "", "#/")
@@ -411,12 +447,7 @@ it("selects lines with Shift+Arrow keys and starts a Feedback note on them with 
     ...savedNotes().handlers,
   })
 
-  await user.click(await within(region).findByRole("button", { name: "Show greet.ts" }))
-  const diff = within(region).getByRole("button", { name: "Hide greet.ts" }).parentElement!
-  fireEvent.keyDown(diff, { key: "ArrowDown", shiftKey: true })
-  fireEvent.keyDown(diff, { key: "Enter" })
-
-  const editor = await within(region).findByRole("textbox", { name: "Feedback on selected code" })
+  const editor = await startNote(user, region)
   await user.type(editor, "Rename A")
   await user.click(within(region).getByRole("button", { name: "Add note" }))
 
@@ -475,25 +506,41 @@ it("counts the Thread's changed lines on its Changes action, again each time a T
   ).toBeTruthy()
 })
 
-it("reads the Changes again when the user opens them, though the count already read them", async () => {
-  const reads = [
-    new ThreadChanges({ id: "read-1", files: [changedFile("greet.ts")] }),
-    new ThreadChanges({
-      id: "read-2",
-      files: [changedFile("greet.ts"), changedFile("farewell.ts")],
-    }),
-  ]
+it("shows the Changes the count already read while reading them again, then the latest", async () => {
+  const reread = Deferred.makeUnsafe<void>()
+  const { region } = await openFromCount([twoFilesOnce(reread)])
 
-  const user = mountThread({
-    WatchTranscript: idle,
-    GetThreadChanges: () => Effect.sync(() => reads.shift()!),
-  })
+  expect(await within(region).findByText("1 file changed")).toBeTruthy()
 
-  await user.click(await screen.findByRole("button", { name: "Details" }))
-  await user.click(
-    await screen.findByRole("button", { name: "Changes 1 line added, 1 line removed" }),
-  )
-
-  const region = await screen.findByRole("complementary", { name: "Changes" })
+  Deferred.doneUnsafe(reread, Exit.void)
   expect(await within(region).findByText("2 files changed")).toBeTruthy()
+  expect(within(region).queryByRole("button", { name: "Show latest" })).toBeNull()
+})
+
+it("keeps a Feedback note being written when the reread finds newer Changes, and offers the latest", async () => {
+  const reread = Deferred.makeUnsafe<void>()
+  const { user, region } = await openFromCount([twoFilesOnce(reread)])
+
+  const editor = await startNote(user, region)
+  await user.type(editor, "Rename A")
+
+  Deferred.doneUnsafe(reread, Exit.void)
+  expect(await within(region).findByRole("button", { name: "Show latest" })).toBeTruthy()
+  expect(editor.isConnected).toBe(true)
+  expect(editor).toHaveProperty("value", "Rename A")
+  expect(within(region).getByText("1 file changed")).toBeTruthy()
+})
+
+it("offers the latest Changes instead of swapping them in when the reread on opening failed", async () => {
+  const { user, region } = await openFromCount([
+    Effect.fail(new ThreadError({ message: "The Sandbox didn't answer." })),
+    Effect.succeed(twoFiles),
+  ])
+
+  expect(await within(region).findByText("The Sandbox didn't answer.")).toBeTruthy()
+  expect(within(region).getByText("1 file changed")).toBeTruthy()
+
+  await user.click(within(region).getByRole("button", { name: "Retry" }))
+  expect(await within(region).findByRole("button", { name: "Show latest" })).toBeTruthy()
+  expect(within(region).getByText("1 file changed")).toBeTruthy()
 })

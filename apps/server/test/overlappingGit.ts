@@ -26,7 +26,7 @@ export const overlappingGit = (commands: ReadonlyArray<string>) =>
 
       return Git.of({
         run: (cwd, args, env) => held(args, git.run(cwd, args, env)),
-        runUntrimmed: (cwd, args) => held(args, git.runUntrimmed(cwd, args)),
+        runUntrimmed: (cwd, args, env) => held(args, git.runUntrimmed(cwd, args, env)),
         isolated: git.isolated,
       })
     }),

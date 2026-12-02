@@ -28,6 +28,7 @@ export class Git extends Context.Service<
     readonly runUntrimmed: (
       cwd: string,
       args: ReadonlyArray<string>,
+      env?: Record<string, string>,
     ) => Effect.Effect<string, GitFailed>
     readonly isolated: (
       args: ReadonlyArray<string>,
@@ -72,7 +73,7 @@ export class Git extends Context.Service<
 
       return Git.of({
         run: (cwd, args, env = {}) => userGit(cwd, args, env).pipe(Effect.map((out) => out.trim())),
-        runUntrimmed: (cwd, args) => userGit(cwd, args, {}),
+        runUntrimmed: (cwd, args, env = {}) => userGit(cwd, args, env),
         isolated: (args, env) =>
           git(args, { env: { ...isolatedGitEnv(), ...env }, extendEnv: false }).pipe(
             Effect.map((out) => out.trim()),

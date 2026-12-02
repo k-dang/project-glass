@@ -3,7 +3,7 @@ import { type Thread, ThreadChanges as Changes, type Turn } from "@glass/contrac
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { FileDiff } from "lucide-react"
-import { use, useCallback, useMemo, useState } from "react"
+import { use, useCallback, useEffect, useMemo, useState } from "react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ChangesWithFeedback, LoadProblem, useNoteOpen } from "./ChangesWithFeedback"
@@ -70,10 +70,18 @@ function ThreadChanges(props: {
   const { result: changes, refresh } = useLatestChanges(thread.id, props.turns)
   const notes = useAtomValue(feedbackNotesAtom(thread.id))
   const latest = Option.getOrNull(AsyncResult.value(changes))
+  const fresh = AsyncResult.isSuccess(changes) && !changes.waiting ? changes.value : null
   const [opened, setOpened] = useState<Changes | null>(null)
+  const [rereadLanded, setRereadLanded] = useState(false)
+  const [noteOpen, setNoteOpen] = useState(false)
 
-  if (opened === null && AsyncResult.isSuccess(changes) && !changes.waiting)
-    setOpened(changes.value)
+  if (opened === null && latest !== null) setOpened(latest)
+
+  if (!rereadLanded && !changes.waiting && !AsyncResult.isInitial(changes)) {
+    setRereadLanded(true)
+
+    if (fresh !== null && !noteOpen && fresh.id !== opened?.id) setOpened(fresh)
+  }
 
   const shown = opened ?? (AsyncResult.isFailure(changes) ? "unavailable" : "loading")
 
@@ -106,15 +114,19 @@ function ThreadChanges(props: {
           store={lineNotes}
           sidebar={null}
           wide={props.wide}
-          footer={<ReportNoteOpen threadId={thread.id} />}
+          footer={<ReportNoteOpen threadId={thread.id} onChange={setNoteOpen} />}
         />
       )}
     </div>
   )
 }
 
-function ReportNoteOpen(props: { threadId: string }) {
-  useNoteEditorOpen(props.threadId, "changes", useNoteOpen() === "saved")
+function ReportNoteOpen(props: { threadId: string; onChange: (open: boolean) => void }) {
+  const { onChange } = props
+  const noteOpen = useNoteOpen()
+
+  useNoteEditorOpen(props.threadId, "changes", noteOpen === "saved")
+  useEffect(() => onChange(noteOpen !== "none"), [noteOpen, onChange])
 
   return null
 }
