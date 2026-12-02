@@ -371,6 +371,7 @@ export class Transcripts extends Context.Service<
     readonly isWaiting: (threadId: string) => Effect.Effect<boolean>
     readonly unseen: Stream.Stream<UnseenByThread>
     readonly running: Stream.Stream<ReadonlySet<string>>
+    readonly backgrounded: Stream.Stream<ReadonlySet<string>>
     readonly markSeen: (threadId: string, endedAt: DateTime.Utc) => Effect.Effect<void, ThreadError>
     readonly setStatus: (threadId: string, status: string | null) => Effect.Effect<void>
     readonly remove: (threadId: string) => Effect.Effect<void, ThreadError>
@@ -385,6 +386,19 @@ export class Transcripts extends Context.Service<
       const withThread = keyedLock().withLock
       const statuses = new Map<string, string>()
       const agentStatuses = new Map<string, AgentStatusesChanged>()
+      const backgroundedThreads = yield* SubscriptionRef.make<ReadonlySet<string>>(new Set())
+
+      const setBackgrounded = (threadId: string, isBackgrounded: boolean) =>
+        SubscriptionRef.updateSome(backgroundedThreads, (current) => {
+          if (current.has(threadId) === isBackgrounded) return Option.none()
+
+          const next = new Set(current)
+
+          if (isBackgrounded) next.add(threadId)
+          else next.delete(threadId)
+
+          return Option.some(next)
+        })
 
       const setAgentStatuses = (threadId: string, shown: AgentStatusesChanged) =>
         withThread(
@@ -397,7 +411,9 @@ export class Transcripts extends Context.Service<
             if (cleared) agentStatuses.delete(threadId)
             else agentStatuses.set(threadId, shown)
 
-            return PubSub.publish(published, { threadId, update: shown })
+            return setBackgrounded(threadId, shown.backgroundTasks.length > 0).pipe(
+              Effect.andThen(PubSub.publish(published, { threadId, update: shown })),
+            )
           }),
         )
 
@@ -1419,6 +1435,7 @@ export class Transcripts extends Context.Service<
           SubscriptionRef.get(waiting).pipe(Effect.map((current) => current.has(threadId))),
         unseen: SubscriptionRef.changes(unseen),
         running: SubscriptionRef.changes(runningThreads),
+        backgrounded: SubscriptionRef.changes(backgroundedThreads),
         markSeen: (threadId, endedAt) => {
           const at = DateTime.formatIso(endedAt)
 
@@ -1461,6 +1478,7 @@ export class Transcripts extends Context.Service<
           yield* markWaiting(threadId, [])
           yield* setUnseen(threadId, undefined)
           yield* setRunning(threadId, false)
+          yield* setBackgrounded(threadId, false)
         }, Effect.mapError(storageFailure)),
       })
     }),

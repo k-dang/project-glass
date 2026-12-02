@@ -1371,9 +1371,11 @@ export class Threads extends Context.Service<
             Stream.changesWith(sameUnseenTurns),
           ),
         watchWorking: () =>
-          Stream.zipLatest(placed, transcripts.running).pipe(
-            Stream.map(([current, running]) =>
-              current.flatMap(({ thread }) => (running.has(thread.id) ? [thread.id] : [])),
+          Stream.zipLatestAll(placed, transcripts.running, transcripts.backgrounded).pipe(
+            Stream.map(([current, running, backgrounded]) =>
+              current.flatMap(({ thread }) =>
+                running.has(thread.id) || backgrounded.has(thread.id) ? [thread.id] : [],
+              ),
             ),
           ),
         watchFailedRemovals: removals.watchFailed,
