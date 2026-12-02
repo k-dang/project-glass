@@ -8,6 +8,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DatabaseLive } from "../src/Database"
+import { EventLoopStalls } from "../src/eventLoopStalls"
 import { ASK_TIMEOUT_SECONDS, OutsideQuestions } from "../src/OutsideQuestions"
 import { GlassMcpTools } from "../src/mcp/server"
 import { serve } from "../src/server"
@@ -192,6 +193,7 @@ const main = Effect.gen(function* () {
 
 main.pipe(
   Effect.provide(NodeSocket.layerWebSocketConstructor),
+  Effect.provide(EventLoopStalls),
   Effect.scoped,
   runMain(wideEventsToStdoutAndOtlp("backend").pipe(Layer.provide(FetchHttpClient.layer))),
 )
