@@ -131,6 +131,34 @@ it.live("shows a Thread's Agent statuses until Glass loses the Thread", () =>
   }).pipe(Effect.provide(transcriptsLayer)),
 )
 
+it.live("counts a Thread as backgrounded while its agent has background tasks", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+
+    const backgrounded = (until: (ids: ReadonlySet<string>) => boolean) =>
+      transcripts.backgrounded.pipe(Stream.filter(until), Stream.runHead)
+
+    yield* transcripts.save("agent-1", [
+      AgentStatusesChanged.make({
+        agentStatuses: [],
+        backgroundTasks: [
+          {
+            taskId: "task-1",
+            kind: "command",
+            description: "Install dependencies",
+            toolCallId: null,
+            startedAt: yield* DateTime.now,
+          },
+        ],
+      }),
+    ])
+    yield* backgrounded((ids) => ids.has("agent-1"))
+
+    yield* transcripts.save("agent-1", [AgentStatusesChanged.make({ agentStatuses: [] })])
+    yield* backgrounded((ids) => !ids.has("agent-1"))
+  }).pipe(Effect.provide(transcriptsLayer)),
+)
+
 const TurnUnit = Schema.Struct({
   level: Schema.String,
   event: Schema.String,
