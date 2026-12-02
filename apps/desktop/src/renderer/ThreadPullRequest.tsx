@@ -39,6 +39,8 @@ const statusOf = (state: ThreadPullRequestState): StatusLabel =>
 const pullRequestLabel = ({ ref, state }: ThreadPullRequest) =>
   `PR #${ref.number}, ${statusOf(state).label}`
 
+const capCentered = "[text-box:trim-both_cap_alphabetic]"
+
 export function PullRequestStatusIcon(props: { state: ThreadPullRequestState; className: string }) {
   return <StatusIcon status={statusOf(props.state)} className={props.className} />
 }
@@ -88,8 +90,8 @@ export function ThreadPullRequestLink(props: { pullRequest: ThreadPullRequest })
         "shrink-0 gap-1.5 tabular-nums",
       )}
     >
-      <PullRequestStatusIcon state={pullRequest.state} className="size-3.5" />#
-      {pullRequest.ref.number}
+      <PullRequestStatusIcon state={pullRequest.state} className="size-3.5" />
+      <span className={capCentered}>#{pullRequest.ref.number}</span>
     </PullRequestLink>
   )
 }
@@ -103,7 +105,9 @@ export function ThreadPullRequestBadge(props: { id: string; pullRequest: ThreadP
       className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"
     >
       <PullRequestStatusIcon state={pullRequest.state} className="size-3" />
-      <span aria-hidden>#{pullRequest.ref.number}</span>
+      <span aria-hidden className={capCentered}>
+        #{pullRequest.ref.number}
+      </span>
       <span className="sr-only">{pullRequestLabel(pullRequest)}</span>
     </span>
   )
