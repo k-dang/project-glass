@@ -42,7 +42,7 @@ Verify Tours and Agent reviews with `--backend fake`: they read a checkout, and 
 node $V doctor
 ```
 
-Read-only. Checks an Electron process serves the run's CDP port, that port belongs to our Electron (prints its version), the window shows the built renderer, the backend answers `/health` with the run's secret, the helper-owned fake GitHub is up, and the build is newer than every source file. For `--backend fake`, it labels GitHub as backend-owned and Tours as synthetic runners; the fake Anthropic API supplies the pinned real Claude CLI. Exit code 1 on any `FAIL`. Run it first whenever anything looks off; a stale-build `FAIL` means relaunch without `--no-build`.
+Read-only. Checks an Electron process serves the run's CDP port, that port belongs to our Electron (prints its version), the window shows the built renderer, the backend answers `/health` with the run's secret, the folder picker answers `choose-folder`, the helper-owned fake GitHub is up, and the build is newer than every source file. For `--backend fake`, it labels GitHub as backend-owned and Tours as synthetic runners; the fake Anthropic API supplies the pinned real Claude CLI. Exit code 1 on any `FAIL`. Run it first whenever anything looks off; a stale-build `FAIL` means relaunch without `--no-build`.
 
 ## Drive
 
@@ -58,6 +58,8 @@ Read-only. Checks an Electron process serves the run's CDP port, that port belon
 | `scroll --by <pixels> [--x n] [--y n]`           | turns the wheel over the window, for views that load as you scroll                          |
 | `memory [--samples n] [--interval ms] [--gc] [--out n]` | samples renderer, worker, and process memory into `evidence/<out>.jsonl`, then prints deltas |
 | `memory --sweep [--dwell n] [--gc] [--out n]`     | visits each rail area, samples it, and prints one row per area                              |
+| `choose-folder <folder>`                         | answers the next "Choose folder…" pick with `<folder>`; see [Linking a Local checkout](#linking-a-local-checkout) |
+| `choose-folder --cancel`                         | makes the next "Choose folder…" pick return as a cancelled dialog                           |
 | `fake-github <mode>`                             | changes the fake GitHub's answer for the next request                                       |
 | `kill-backend`                                   | kills the window's current backend process, as a crash would                                |
 | `relaunch`                                       | quits Glass as closing its window would, then opens it again on the same run's data         |
@@ -65,6 +67,19 @@ Read-only. Checks an Electron process serves the run's CDP port, that port belon
 Target elements by accessible role and name from a `snapshot` (e.g. `--role button --name "Try again"`), never by coordinates. Use `wait`, not `sleep`, after any action that triggers an RPC.
 
 For anything not covered, `node $V doctor` prints the CDP port; `http://127.0.0.1:<port>/json/list` gives the page's WebSocket URL for raw CDP.
+
+## Linking a Local checkout
+
+A Local Thread or Lead runs in a Local checkout: a git work tree whose remote (`origin` first, else any) is a GitHub URL for the repository. Glass links the top level of the work tree holding the chosen folder, so any folder inside this checkout, `.verify/` included, links `k-dang/project-glass` unless it is a clone of its own.
+
+The native folder dialog is outside the window, so every `launch` preloads `scripts/folder-pick.cjs` into Electron's main process, replacing `dialog.showOpenDialog`: each pick takes the answer `choose-folder` set and clears it, and with nothing set returns as a cancelled dialog, so no native dialog opens. Electron logs each pick as `glass-verify: folder pick answered <path>` or `... cancelled`. The answer lives in the run's `state/`, so side-by-side runs keep their own; Glass outside a `launch` has no preload and opens its real dialog. If the preload is never loaded or can't replace the picker, `launch` and `doctor` fail on the folder picker; `electron.log` holds any error the preload hit.
+
+1. Make the clone under `.verify/`. With `--github real`, `git clone` the repository. With fake GitHub, make a bare repository with one commit, then clone it under its GitHub URL: `git clone -c url.<bare repo's absolute path>.insteadOf=https://github.com/<owner>/<repo>.git https://github.com/<owner>/<repo>.git <folder>`. On `--backend fake`, clone `octo-org/api-gateway`: it is followed but not linked, and a Thread started in it runs on the synthetic runners.
+2. Open New Thread or New Lead, open the `Repository` combobox, and snapshot: the repository is missing from its options.
+3. `node $V choose-folder <folder>`, then `click --role option --name "Choose folder…"`.
+4. `wait --text "<owner>/<repo>"`: the Repository combobox now shows it. A refused folder shows Glass's own `Glass can't use that folder` alert instead.
+
+This proves everything from the click onward: IPC, the renderer, the backend linking the checkout and validating the folder. The native dialog itself, its look and its parent window, is never shown.
 
 ## Memory
 
