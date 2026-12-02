@@ -36,7 +36,8 @@ import {
 import { type FakeGitHub, startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
 import { isolatedHome, startBackend } from "../../test/harness"
-import { inboxWhen } from "../../test/inboxWhen"
+import { eventually } from "../../test/eventually"
+import { eventsTool } from "../../test/pullRequestUpdates"
 import { connectMcp, toolText } from "../../test/mcpClient"
 import { scriptedReviews } from "../../test/scriptedReviews"
 import { StartedItem } from "../StartedWork"
@@ -599,20 +600,28 @@ const fileAnIssue = glassCall("file_issue", {
   description: "Greet the user.",
 })
 
-const waitingIn = (items: InboxItems, threadId: string) =>
-  items.flatMap((item) =>
-    Predicate.isTagged(item, "Thread") && item.thread.id === threadId
-      ? item.reasons.flatMap((reason) =>
-          Predicate.isTagged(reason, "WaitingRequests") ? reason.requests : [],
-        )
-      : [],
-  )
-
-const answerFromInbox = (f: Fixture, threadId: string, reply: RequestAnswer) =>
+const answerOnceLogged = (f: Fixture, threadId: string, reply: RequestAnswer) =>
   Effect.gen(function* () {
-    const listed = yield* inboxWhen(f.client, (items) => waitingIn(items, threadId).length > 0)
-    const [request] = waitingIn(listed, threadId)
+    const turns = yield* f.transcript(threadId, (all) =>
+      all.some(({ parts }) => parts.some(isWaiting)),
+    )
 
+    const [request] = turns.flatMap(({ parts }) => parts.filter(isWaiting))
+    const { events } = yield* eventsTool(f)
+
+    yield* eventually(
+      events().pipe(
+        Effect.filterOrFail(
+          (found) =>
+            found.some(
+              (event) =>
+                Predicate.isTagged(event, "ThreadWaiting") &&
+                event.requestId === request!.requestId,
+            ),
+          () => "Glass hasn't logged that the Thread waits yet",
+        ),
+      ),
+    )
     yield* f.client.AnswerRequest({ threadId, requestId: request!.requestId, answer: reply })
 
     return request!._tag
@@ -703,7 +712,7 @@ describe("A Lead", () => {
 
         yield* f.send(child.id, "Please ask a question")
 
-        const question = yield* answerFromInbox(
+        const question = yield* answerOnceLogged(
           f,
           child.id,
           AnswerQuestion.make({ answers: [{ chosen: [], text: "Only source files" }] }),
@@ -712,7 +721,7 @@ describe("A Lead", () => {
         yield* f.transcript(lead.id, settled(4))
 
         yield* f.send(child.id, "Please ask permission")
-        const permission = yield* answerFromInbox(f, child.id, AllowRequest.make({}))
+        const permission = yield* answerOnceLogged(f, child.id, AllowRequest.make({}))
         const turns = yield* f.transcript(lead.id, settled(5))
 
         assert.deepStrictEqual([question, permission], ["Question", "PermissionRequest"])

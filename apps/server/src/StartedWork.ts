@@ -170,12 +170,10 @@ export class StartedWork extends Context.Service<
           { concurrency: "unbounded" },
         ).pipe(Effect.mapError(storageFailure))
 
-      const startedByLead = (startedBy: string) =>
-        threads.watch().pipe(
-          Stream.runHead,
-          Effect.map(Option.getOrThrow),
-          Effect.map((listed) => listed.some(({ id, lead }) => id === startedBy && lead !== null)),
-        )
+      const threadKindsFor = (startedBy: string) =>
+        threads
+          .findLead(startedBy)
+          .pipe(Effect.match({ onFailure: () => threadEventKinds, onSuccess: () => toldLeads }))
 
       const reviewNow = (row: ReviewRow) =>
         agentReviews.watch(pullRequestOf(row)).pipe(Stream.runHead, Effect.map(Option.getOrThrow))
@@ -194,7 +192,7 @@ export class StartedWork extends Context.Service<
             yield* subscriptions.follow(
               startedBy,
               ThreadSubject.make({ threadId }),
-              (yield* startedByLead(startedBy)) ? toldLeads : threadEventKinds,
+              yield* threadKindsFor(startedBy),
               askedWith ?? "",
               actedAt,
             )
