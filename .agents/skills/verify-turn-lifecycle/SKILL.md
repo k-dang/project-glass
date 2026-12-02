@@ -30,7 +30,7 @@ Expect `Result: ok`: every rule holds and every mutant is caught. The full check
 
 ## Coverage
 
-Synced with the code at commit `4f42048d3d83e97b55465307f59fbd6818106407`. Before you trust a result, run `git diff 4f42048d -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `5009878ffde64a01bad808fdd375c75954244466`. Before you trust a result, run `git diff 5009878f -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
@@ -55,4 +55,4 @@ Synced with the code at commit `4f42048d3d83e97b55465307f59fbd6818106407`. Befor
 
 ## Scope
 
-Bounds: 3 Turns, 1 queued message, 2 journal entries waiting, one Thread, one agent host at a time. Treated as one step: a Transcripts transaction under the Thread's lock. `ConnectionDrops` fails the `StartTurn` calls on the dropped connection in the same step; the `verify-sandbox-host-link` skill checks a call that fails after Glass reconnects. `GlassRestarts` is one step too, so it leaves out a Turn a resumed agent host's journal starts while Glass restarts; `serve` steps only the Turns unfinished before `restarted` and delivers that one like any new Turn. Left out: Steers and their requeueing, a Turn the agent starts by itself and the Turn it displaces, part contents, Questions and Permission requests, several Threads sharing a host, and the Sandbox's `Gone` record. The `verify-sandbox-host-link` skill covers how a Sandbox Thread's lost Turn ends.
+Bounds: 3 Turns, 1 queued message, 2 journal entries waiting, one Thread, one agent host at a time. Treated as one step: a Transcripts transaction under the Thread's lock. `ConnectionDrops` fails the `StartTurn` calls on the dropped connection in the same step; the `verify-sandbox-host-link` skill checks a call that fails after Glass reconnects. `GlassRestarts` is one step too, so it leaves out a Turn a resumed agent host's journal starts while Glass restarts; `serve` steps only the Turns unfinished before `restarted` and delivers that one like any new Turn. Left out: Steers and their requeueing, with `thread_turn.host_ended` (`hostEnded` and the `handBackSteers` effect of `stepTurn`), which the `verify-host-turn-stops` skill checks, a Turn the agent starts by itself and the Turn it displaces, part contents, Questions and Permission requests, several Threads sharing a host, and the Sandbox's `Gone` record. The `verify-sandbox-host-link` skill covers how a Sandbox Thread's lost Turn ends.

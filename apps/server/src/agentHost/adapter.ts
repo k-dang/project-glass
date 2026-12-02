@@ -6,7 +6,6 @@ import type {
   HostThreadError,
   HostEvent,
   ReviewBrief,
-  SteersNotTakenIn,
   TurnSettings,
 } from "./protocol"
 import type { WrittenSkills } from "./sentSkills"
@@ -18,7 +17,7 @@ export interface HarnessSession {
     message: DeliveredTurn,
   ) => Effect.Effect<void, HostThreadError>
   readonly steer: (message: DeliveredMessage) => Effect.Effect<void, HostThreadError>
-  readonly stopTurn: (turnId: string) => Effect.Effect<SteersNotTakenIn | null>
+  readonly stopTurn: (turnId: string) => Effect.Effect<boolean>
   readonly stopBackgroundTask: (taskId: string) => Effect.Effect<void, HostThreadError>
   readonly answer: (
     requestId: string,

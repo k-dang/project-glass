@@ -46,9 +46,10 @@ export interface TurnMachine<State extends Steering, Input, Command> {
   readonly stoppedReason: string
 }
 
-export type Stop =
-  | { readonly by: "you" }
-  | { readonly by: "overBudget"; readonly handedBack: Deferred.Deferred<SteersNotTakenIn> }
+export interface Stop {
+  readonly by: "you" | "overBudget"
+  readonly handedBack: Deferred.Deferred<SteersNotTakenIn>
+}
 
 export type Phase<State> = Data.TaggedEnum<{
   Idle: { readonly endedWhileIdle: ReadonlyArray<BackgroundWork> }

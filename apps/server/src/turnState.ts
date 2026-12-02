@@ -20,6 +20,7 @@ export interface UnfinishedTurn {
 export interface EndedTurn {
   readonly phase: "ended"
   readonly ended: TurnEnd
+  readonly hostEnded: boolean
 }
 
 export type TurnState = UnfinishedTurn | EndedTurn
@@ -36,13 +37,14 @@ export const TurnStateRow = Schema.Union([
     phase: Schema.Null,
     redelivers: Schema.BooleanFromBit,
     ended: Schema.fromJsonString(TurnEnd),
+    hostEnded: Schema.BooleanFromBit,
   }),
 ])
 
 export const stateOf = (row: typeof TurnStateRow.Type): TurnState =>
   row.ended === null
     ? { phase: row.phase, redelivers: row.redelivers }
-    : { phase: "ended", ended: row.ended }
+    : { phase: "ended", ended: row.ended, hostEnded: row.hostEnded }
 
 export type TurnEvent =
   | {
@@ -57,7 +59,7 @@ export type TurnEvent =
   | { readonly type: "refused"; readonly reason: string }
   | { readonly type: "hostEnded"; readonly ended: TurnEnd }
 
-export type TurnEffect = "none" | "closeParts" | "clearParts" | "redeliver"
+export type TurnEffect = "none" | "closeParts" | "clearParts" | "redeliver" | "handBackSteers"
 
 export interface TurnStep {
   readonly state: TurnState
@@ -81,22 +83,27 @@ const sentAgain = (state: UnfinishedTurn, effect: "clearParts" | "redeliver"): T
 const endedBy =
   (at: DateTime.Utc) =>
   (ending: TurnEnding): TurnStep => ({
-    state: { phase: "ended", ended: { at, ending } },
+    state: { phase: "ended", ended: { at, ending }, hostEnded: false },
     effect: "closeParts",
   })
 
 const hostEnded = (ended: TurnEnd): TurnStep => ({
-  state: { phase: "ended", ended },
+  state: { phase: "ended", ended, hostEnded: true },
   effect: "none",
 })
 
 const runningEndedByHost = (state: UnfinishedTurn, ended: TurnEnd) =>
   state.redelivers && Predicate.isTagged(ended.ending, "Stopped") ? kept(state) : hostEnded(ended)
 
-const stepEnded = (state: EndedTurn, event: TurnEvent): TurnStep =>
-  event.type === "hostEnded" && Predicate.isTagged(state.ended.ending, "CutOff")
-    ? hostEnded(event.ended)
-    : kept(state)
+const stepEnded = (state: EndedTurn, event: TurnEvent): TurnStep => {
+  if (event.type !== "hostEnded") return kept(state)
+
+  if (Predicate.isTagged(state.ended.ending, "CutOff")) return hostEnded(event.ended)
+
+  return state.hostEnded
+    ? kept(state)
+    : { state: { ...state, hostEnded: true }, effect: "handBackSteers" }
+}
 
 const stepSent = (state: UnfinishedTurn, event: TurnEvent, at: DateTime.Utc): TurnStep => {
   const ends = endedBy(at)

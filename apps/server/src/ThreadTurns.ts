@@ -22,7 +22,7 @@ import type { DeliveredTurn } from "./agentHost/deliveredMessage"
 import type { TurnSettings } from "./agentHost/protocol"
 import { boundHostCall } from "./hostControl"
 import { keyedLock } from "./keyedLock"
-import { type HostCallError, type HostClient, hostFailure, neverSent } from "./Placement"
+import { type HostCallError, type HostClient, hostFailure, replyLost } from "./Placement"
 import { type LeadMandate, prompt } from "./prompt"
 import { ToDos } from "./ToDos"
 import {
@@ -93,16 +93,22 @@ const refused = (error: HostCallError): TurnEvent => ({
   reason: hostFailure(error),
 })
 
+const steerReplyLost = () =>
+  new ThreadError({
+    message:
+      "Glass lost touch with the agent while steering, so it may already have your message. If it isn't in the Turn or Queued once the Turn ends, send it again.",
+  })
+
 const stopOn = (client: ThreadHost, threadId: string, turnId: string) =>
   boundHostCall(client.StopTurn({ threadId, turnId })).pipe(
     Effect.tapError((cause) => Effect.logWarning("Couldn't stop a Turn", cause)),
-    Effect.orElseSucceed(() => null),
+    Effect.orElseSucceed(() => false),
   )
 
 const stopHost = (thread: ClaimedThread, turnId: string) =>
   thread.connectedHost.pipe(
     Effect.flatMap((running) =>
-      Option.isNone(running) ? Effect.succeed(null) : stopOn(running.value, thread.id, turnId),
+      Option.isNone(running) ? Effect.succeed(false) : stopOn(running.value, thread.id, turnId),
     ),
   )
 
@@ -299,9 +305,7 @@ export class ThreadTurns extends Context.Service<
                   thread,
                   turnId,
                   started,
-                  Predicate.isTagged(started, "RpcClientError") && !neverSent(started)
-                    ? { type: "deliveryLost" }
-                    : refused(started),
+                  replyLost(started) ? { type: "deliveryLost" } : refused(started),
                   true,
                 ).pipe(Effect.tap(() => stopOn(client, threadId, turnId)))
 
@@ -403,7 +407,9 @@ export class ThreadTurns extends Context.Service<
             Effect.as(true),
             Effect.tapError((cause) => Effect.logWarning("Couldn't Steer a Turn", cause)),
             Effect.catch((error) =>
-              Predicate.isTagged(error, "ThreadError") ? Effect.fail(error) : Effect.succeed(false),
+              replyLost(error) || Predicate.isTagged(error, "ThreadError")
+                ? Effect.fail(steerReplyLost())
+                : Effect.succeed(false),
             ),
           )
         })
@@ -422,11 +428,8 @@ export class ThreadTurns extends Context.Service<
 
             if (change?.after.phase !== "stopping") return
 
-            const left = yield* stopHost(thread, runningId)
-
-            if (left === null)
+            if (!(yield* stopHost(thread, runningId)))
               yield* transcripts.advance(threadId, runningId, { type: "notOnHost" })
-            else if (left.length > 0) yield* transcripts.prependQueued(threadId, left)
           }),
         )
       })

@@ -242,7 +242,7 @@ GlassSavesJournal ==
                /\ UNCHANGED partOnFailed
     /\ UNCHANGED <<handing, replying, held, hostTurn, connected, interruptedHanded>>
 
-\* stop and stopHost in ThreadTurns.ts. StopTurn answers null when the host doesn't have the Turn.
+\* stop and stopHost in ThreadTurns.ts. StopTurn answers false when the host doesn't have the Turn.
 YouStop ==
     \E t \in Unfinished :
         /\ LET asked == Step(phase[t], redelivers[t], Ev("stop")) IN

@@ -9,7 +9,6 @@ import {
   emptyTranscript,
   FollowedRepository,
   type RequestAnswer,
-  type MessageWithContext,
   type Transcript,
   type RequestNotWaiting,
   localPlace,
@@ -101,7 +100,6 @@ export const threadServicesFixture = Effect.gen(function* () {
     readonly done: Deferred.Deferred<void>
   } | null = null
 
-  let leftOnStop: ReadonlyArray<MessageWithContext> = []
   let nextAnswer: Effect.Effect<void, HostThreadError | RequestNotWaiting> = Effect.void
   let nextName = 0
   let suggestion: Effect.Effect<Option.Option<string>> = Effect.succeedNone
@@ -153,7 +151,7 @@ export const threadServicesFixture = Effect.gen(function* () {
           Effect.sync(() => {
             stops.push(thread)
 
-            return leftOnStop
+            return true
           }),
         answer: (requestId, answer) =>
           Effect.suspend(() => {
@@ -418,10 +416,6 @@ export const threadServicesFixture = Effect.gen(function* () {
 
         return exited === undefined ? Effect.void : Deferred.succeed(exited, undefined)
       }).pipe(Effect.asVoid),
-    leaveOnStop: (messages: ReadonlyArray<MessageWithContext>) =>
-      Effect.sync(() => {
-        leftOnStop = messages
-      }),
     transcript,
     create: (
       permissionMode: TurnSettings["permissionMode"] = null,
