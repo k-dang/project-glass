@@ -246,21 +246,31 @@ export const wideEvents = (source: Source, stdout: Sink, stderr?: Sink) => {
   )
 }
 
-export const wideEventsToStdoutAndOtlp = (source: Source) => {
+const alsoToOtlp = (source: Source, stdout: Layer.Layer<never>) => {
   const resource = {
     serviceName: `glass-${source}`,
     attributes: { "service.instance.id": launchId },
   }
 
   return OtlpLogger.layerFromConfig({ resource, mergeWithExisting: true }).pipe(
-    Layer.provideMerge(wideEvents(source, toStdout, toStderr)),
+    Layer.provideMerge(stdout),
     Layer.provide(OtlpTracer.layerFromConfig({ resource })),
-    Layer.provide(OtlpSerialization.layerProtobuf),
+    Layer.provide(OtlpSerialization.layerJson),
   )
 }
 
-export const jsonLogsToStdout = (source: Source) =>
-  Logger.layer([lineLogger(emitter(source, toStdout, toStderr))])
+export const wideEventsToStdoutAndOtlp = (source: Source) =>
+  alsoToOtlp(source, wideEvents(source, toStdout, toStderr))
+
+export const jsonLogsToStdoutAndOtlp = (source: Source) =>
+  alsoToOtlp(
+    source,
+    Layer.mergeAll(
+      Logger.layer([lineLogger(emitter(source, toStdout, toStderr))]),
+      // WARNING: Layer.provide keeps the OTLP tracer from the output, so this layer hands it on.
+      Layer.effect(Tracer.Tracer)(Effect.tracer),
+    ),
+  )
 
 // WARNING: NodeRuntime.runMain's own failure report would use Effect's text logger, so output provides the logger for the main effect.
 export const runMain =

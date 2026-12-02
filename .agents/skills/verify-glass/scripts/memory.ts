@@ -1,6 +1,7 @@
 import { Option, Schema } from "effect"
 import { spawnSync } from "node:child_process"
 import type { Cdp } from "./cdp.ts"
+import { table } from "./table.ts"
 
 const HeapUsage = Schema.Struct({
   usedSize: Schema.Number,
@@ -307,8 +308,6 @@ export const startSampler = async (page: Cdp, rootPid: number | undefined): Prom
 
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
-const pad = (text: string, width: number) => text.padStart(width)
-
 export const formatSummary = (
   samples: ReadonlyArray<MemorySample>,
   file: string,
@@ -372,13 +371,6 @@ export const formatSummary = (
     ]
   })
 
-  const header = ["", "first", "last", "delta", "peak"]
-  const widths = header.map((title, column) =>
-    Math.max(title.length, ...rows.map((row) => row[column]!.length)),
-  )
-  const line = (cells: ReadonlyArray<string>) =>
-    cells.map((cell, column) => pad(cell, widths[column]!)).join("  ")
-
   const layout = samples.map((s) => s.renderer.sincePrevious)
   const layoutTotals = {
     layouts: layout.reduce((sum, delta) => sum + (delta["LayoutCount"] ?? 0), 0),
@@ -391,8 +383,7 @@ export const formatSummary = (
   return [
     `memory: ${samples.length} samples over ${(elapsed / 1000).toFixed(1)}s → ${file}`,
     "",
-    line(header),
-    ...rows.map(line),
+    ...table(["", "first", "last", "delta", "peak"], rows),
     "",
     `work: ${layoutTotals.layouts} layouts, ${layoutTotals.styleRecalcs} style recalcs, ${layoutTotals.scriptMs}ms of script`,
     `window: ${first.at} → ${last.at}`,
@@ -422,17 +413,9 @@ export const formatAreas = (
     ]
   })
 
-  const header = ["area", "heap", "workers", "nodes", "renderer", "total private"]
-  const widths = header.map((title, column) =>
-    Math.max(title.length, ...rows.map((row) => row[column]!.length)),
-  )
-  const line = (cells: ReadonlyArray<string>) =>
-    cells.map((cell, column) => pad(cell, widths[column]!)).join("  ")
-
   return [
     `areas: ${rows.length} over ${(elapsed / 1000).toFixed(1)}s → ${file}`,
     "",
-    line(header),
-    ...rows.map(line),
+    ...table(["area", "heap", "workers", "nodes", "renderer", "total private"], rows),
   ].join("\n")
 }
