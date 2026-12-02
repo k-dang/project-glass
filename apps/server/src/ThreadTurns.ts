@@ -406,13 +406,11 @@ export class ThreadTurns extends Context.Service<
           return yield* boundHostCall(running.value.Steer({ threadId, ...message })).pipe(
             Effect.as(true),
             Effect.tapError((cause) => Effect.logWarning("Couldn't Steer a Turn", cause)),
-            Effect.catch((error) => {
-              if (replyLost(error)) return Effect.fail(steerReplyLost())
-
-              return Predicate.isTagged(error, "ThreadError")
-                ? Effect.fail(error)
-                : Effect.succeed(false)
-            }),
+            Effect.catch((error) =>
+              replyLost(error) || Predicate.isTagged(error, "ThreadError")
+                ? Effect.fail(steerReplyLost())
+                : Effect.succeed(false),
+            ),
           )
         })
 

@@ -39,7 +39,7 @@ Synced with the code at commit `185488c9b1b6905729e52994d7418aed52730913`. Befor
 | Model | Code |
 | --- | --- |
 | `AgentStartsTurn` | `begin` in `apps/server/src/agentHost/turnLoop.ts` and `advance` (`Begin`) in `apps/server/src/agentHost/turnPhase.ts`; `startTurn` in `apps/server/src/agentHost/HostThreads.ts` |
-| `YouSteer`, `SteerFallsBack` | `steer` and `trySteer` in `apps/server/src/ThreadTurns.ts`, which send the message with `startOrQueue` only when it never left Glass or the host refused it, and fail with `steerReplyLost` when its reply is lost (`replyLost` in `apps/server/src/Placement.ts`); `steer` in `turnLoop.ts` (`Steer` only while `Running`) and in `apps/server/src/agentHost/claudeAdapter.ts` |
+| `YouSteer`, `SteerFallsBack` | `steer` and `trySteer` in `apps/server/src/ThreadTurns.ts`, which send the message with `startOrQueue` only when it never left Glass or the host refused it, and fail with `steerReplyLost` when its reply is lost (`replyLost` in `apps/server/src/Placement.ts`) or late (`boundHostCall`); `steer` in `turnLoop.ts` (`Steer` only while `Running`) and in `apps/server/src/agentHost/claudeAdapter.ts` |
 | `AgentReadsSteer`, `AgentAnswersSteer` | Claude Code taking in a priority prompt; `takeIn` and `showSteers` in `apps/server/src/agentHost/claudeTurn.ts` |
 | `AgentWrites`, `OverBudgetStop` | `settle` (the `full` check) and `stopOverBudget` in `turnLoop.ts`; `append` in `apps/server/src/agentHost/Journal.ts` |
 | `YouStop`, `Interrupt` | `stop` and `stopWith` in `turnLoop.ts` (Stopping and the forked `cancel` and `handBack`, uninterruptible), `advance` (`Stop`) in `turnPhase.ts`; `stopTurn` in `HostThreads.ts` and `claudeAdapter.ts` |

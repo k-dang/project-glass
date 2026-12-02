@@ -1498,7 +1498,10 @@ it.effect("fails a Steer the host never acknowledges instead of sending it again
       )
 
       const error = yield* Fiber.join(steered).pipe(Effect.flip)
-      assert.equal(error.message, HOST_DIDNT_ANSWER)
+      assert.equal(
+        error.message,
+        "Glass lost touch with the agent while steering, so it may already have your message. If it isn't in the Turn or Queued once the Turn ends, send it again.",
+      )
     }),
   ).pipe(Effect.provide(layer)),
 )
