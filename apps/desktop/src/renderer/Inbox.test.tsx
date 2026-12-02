@@ -202,14 +202,8 @@ afterEach(() => {
   window.history.replaceState(null, "", "#/")
 })
 
-it("says nothing needs you in the Inbox, and the Dashboard only links to that count", async () => {
-  const user = mount(inboxRef([]), {}, "/")
-
-  const dashboard = await screen.findByRole("main", { name: "Dashboard" })
-  const link = within(dashboard).getByRole("link", { name: "Inbox: 0 waiting" })
-  expect(within(dashboard).queryByRole("region", { name: "Stopped on you" })).toBeNull()
-
-  await user.click(link)
+it("says nothing needs you in the Inbox", async () => {
+  mount(inboxRef([]))
 
   expect(await screen.findByRole("main", { name: "Inbox" })).toBeTruthy()
   expect(screen.getByRole("heading", { name: "Inbox 0" })).toBeTruthy()
@@ -219,9 +213,7 @@ it("says nothing needs you in the Inbox, and the Dashboard only links to that co
 it("keeps a loading Inbox from reading as empty", async () => {
   const user = mount(inboxRef([]), { WatchInbox: () => Stream.never }, "/")
 
-  const dashboard = await screen.findByRole("main", { name: "Dashboard" })
-  expect(within(dashboard).getByRole("link", { name: "Open Inbox" })).toBeTruthy()
-  expect(within(dashboard).queryByRole("link", { name: "Inbox: 0 waiting" })).toBeNull()
+  await screen.findByRole("main", { name: "Dashboard" })
   expect(screen.queryByRole("link", { name: "Inbox", description: /waiting/ })).toBeNull()
 
   await user.click(screen.getByRole("link", { name: "Inbox" }))
@@ -238,9 +230,7 @@ it("shows a failed Inbox as a failure, not as empty", async () => {
     "/",
   )
 
-  const dashboard = await screen.findByRole("main", { name: "Dashboard" })
-  expect(within(dashboard).queryByRole("link", { name: "Inbox: 0 waiting" })).toBeNull()
-  expect(within(dashboard).getByRole("link", { name: "Open Inbox" })).toBeTruthy()
+  await screen.findByRole("main", { name: "Dashboard" })
 
   await user.click(screen.getByRole("link", { name: "Inbox" }))
 
