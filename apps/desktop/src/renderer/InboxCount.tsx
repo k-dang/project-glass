@@ -1,26 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
-import { Link } from "@tanstack/react-router"
 import { Option } from "effect"
 import { inboxCountAtom } from "./inboxArea"
-
-export function InboxSummary() {
-  const label = Option.match(useAtomValue(inboxCountAtom), {
-    onNone: () => "Open Inbox",
-    onSome: (count) => `Inbox: ${count} waiting`,
-  })
-
-  return (
-    <Link
-      to="/inbox"
-      className="flex h-10 items-center justify-between rounded-md border px-3 text-sm outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <span className="font-medium">{label}</span>
-      <span aria-hidden className="text-muted-foreground">
-        →
-      </span>
-    </Link>
-  )
-}
 
 export function InboxHeadingCount() {
   const count = useAtomValue(inboxCountAtom)
