@@ -58,6 +58,8 @@ export * from "./pullRequestUrl"
 
 export * from "./queue"
 
+export * from "./question"
+
 export * from "./repository"
 
 export * from "./review"

@@ -127,7 +127,7 @@ it.live(
         (all) => threadEventsTold(all).length === 1 && all.every(({ ended }) => ended !== null),
       )
 
-      assert.deepStrictEqual(threadEventsTold(waiting), [[thread.id, "ThreadWaiting"]])
+      assert.deepStrictEqual(threadEventsTold(waiting), [[thread.id, "ThreadAsked"]])
 
       yield* f.answering(thread.id, settled(1), () =>
         AnswerQuestion.make({ answers: [{ chosen: [], text: "Only source files" }] }),
@@ -136,7 +136,7 @@ it.live(
       const turns = yield* globalTurns(f.client, (all) => threadEventsTold(all).length === 2)
 
       assert.deepStrictEqual(threadEventsTold(turns), [
-        [thread.id, "ThreadWaiting"],
+        [thread.id, "ThreadAsked"],
         [thread.id, "ThreadFinished"],
       ])
     }),

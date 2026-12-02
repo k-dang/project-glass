@@ -22,7 +22,7 @@ import {
   AgentStatusesChanged,
   QuestionPart,
   type QuestionReply,
-  type RequestAnswer,
+  type HostAnswer,
   RequestNotWaiting,
   type RequestPart,
   SUGGEST_DRAFT_TOOL,
@@ -535,7 +535,7 @@ const startSession = Effect.fnUntraced(function* (
           () => new HostThreadError({ message: "Claude Code couldn't stop that task. Try again." }),
         ),
       ),
-    answer: Effect.fnUntraced(function* (requestId: string, answer: RequestAnswer) {
+    answer: Effect.fnUntraced(function* (requestId: string, answer: HostAnswer) {
       const asked = waiting.get(requestId)
 
       if (asked === undefined) return yield* new RequestNotWaiting()

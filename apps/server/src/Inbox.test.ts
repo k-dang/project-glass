@@ -35,7 +35,7 @@ import { watchDeadlines } from "../test/deadlines"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestSeed, VIEWER } from "../test/fakePullRequest"
 import { isolatedHome, startBackend, startSignedInBackend } from "../test/harness"
-import { inboxWhen } from "../test/inboxWhen"
+import { inboxWhen, requestsOf, threadItem } from "../test/inboxWhen"
 import { scriptedReviews } from "../test/scriptedReviews"
 
 type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]
@@ -50,14 +50,8 @@ const answer = {
 
 const current = (client: Client) => inboxWhen(client, () => true)
 
-const threadItems = (items: InboxItems) =>
-  items.flatMap((item) => (Predicate.isTagged(item, "Thread") ? [item] : []))
-
 const pullRequestItems = (items: InboxItems) =>
   items.flatMap((item) => (Predicate.isTagged(item, "PullRequest") ? [item] : []))
-
-const threadItem = (items: InboxItems, threadId: string) =>
-  threadItems(items).find(({ thread }) => thread.id === threadId)
 
 const titles = (items: InboxItems) =>
   pullRequestItems(items).map(({ pullRequest }) => pullRequest.title)
@@ -77,11 +71,6 @@ const sinceOf = (items: InboxItems, pr: FakePullRequest) => {
 
   return found === undefined ? undefined : DateTime.formatIso(found.since)
 }
-
-const requestsOf = (items: InboxItems, threadId: string) =>
-  threadItem(items, threadId)?.reasons.flatMap((reason) =>
-    Predicate.isTagged(reason, "WaitingRequests") ? reason.requests : [],
-  ) ?? []
 
 const finishedOf = (items: InboxItems, threadId: string) =>
   threadItem(items, threadId)?.reasons.flatMap((reason) =>

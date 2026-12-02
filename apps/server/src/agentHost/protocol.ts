@@ -11,7 +11,7 @@ import {
   NamedPaths,
   PartAppended,
   PartSet,
-  RequestAnswer,
+  HostAnswer,
   RequestNotWaiting,
   ToolCallStatusSet,
   TurnEnded,
@@ -56,7 +56,7 @@ export const JournalEntry = Schema.Struct({
 export type JournalEntry = typeof JournalEntry.Type
 
 // WARNING: Raise HOST_PROTOCOL when an AgentHostRpcs change breaks talking to a previous host, or a previous host must not keep running; Sandboxes keep hosts running across upgrades. Replacing those hosts cuts off their Turns, which is fine.
-export const HOST_PROTOCOL = 11
+export const HOST_PROTOCOL = 12
 
 // WARNING: Glass asks hosts of every version for Hello, so its shape must never change.
 export const Hello = Rpc.make("Hello", {
@@ -205,7 +205,7 @@ export class AgentHostRpcs extends RpcGroup.make(
     error: HostThreadError,
   }),
   Rpc.make("AnswerRequest", {
-    payload: { threadId: Schema.String, requestId: Schema.String, answer: RequestAnswer },
+    payload: { threadId: Schema.String, requestId: Schema.String, answer: HostAnswer },
     error: Schema.Union([RequestNotWaiting, HostThreadError]),
   }),
   Rpc.make("Steer", {

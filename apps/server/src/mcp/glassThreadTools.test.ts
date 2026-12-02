@@ -426,6 +426,24 @@ describe("Glass's Thread tools called by a Thread", () => {
     }),
   )
 
+  it.live("tells a Thread when a Thread its agent created waits on a Permission request", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+
+      const parent = yield* f.start(glassCall("create_thread", onThisDevice("Say hi")))
+
+      yield* f.transcript(parent.id, settled(2))
+      const [child] = (yield* f.threads).filter(({ id }) => id !== parent.id)
+      yield* f.send(child!.id, "Please ask permission")
+
+      const [, , update] = yield* f.transcript(parent.id, settled(3))
+
+      assert.deepStrictEqual(threadEventsTold(update === undefined ? [] : [update]), [
+        [child!.id, "ThreadWaiting"],
+      ])
+    }),
+  )
+
   it.live("gives a Thread it creates its own Permission mode, never one asking less", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture

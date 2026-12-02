@@ -5,7 +5,7 @@ import {
   isRequestPart,
   isWaiting,
   PartSet,
-  type RequestAnswer,
+  type HostAnswer,
   type RequestPart,
   type Turn,
 } from "@glass/contracts"
@@ -24,13 +24,13 @@ const settledEvent = (
   return settled === undefined ? undefined : PartSet.make({ turnId: turn.id, index, part: settled })
 }
 
-export const answeredEvent = (turn: Turn, requestId: string, answer: RequestAnswer) =>
+export const answeredEvent = (turn: Turn, requestId: string, answer: HostAnswer) =>
   settledEvent(turn, requestId, (part) => answerRequest(part, answer))
 
 export const expiredEvent = (turn: Turn, requestId: string) =>
   settledEvent(turn, requestId, expireRequest)
 
-export const settleWith = (part: RequestPart, answer: RequestAnswer) =>
+export const settleWith = (part: RequestPart, answer: HostAnswer) =>
   Effect.suspend(() => {
     const settled = answerRequest(part, answer)
 

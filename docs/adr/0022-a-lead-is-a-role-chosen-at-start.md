@@ -16,9 +16,16 @@ A Lead says where each Issue stands, and Glass derives nothing: no list of condi
 no recorded ruling on a Thread's work. What "done" means is the Lead's judgement, stated in its own
 words when it tells the user an Issue needs them.
 
-A Lead gets no powers a Thread lacks. It starts Threads and Agent reviews under the rule every
-Thread follows, never work that asks the user less than it does, and nothing stops it from changing
-code itself.
+A Lead gets one power a Thread lacks: it can answer a Question that a Thread it started asks.
+Glass wakes it with the Question in an Update, and it answers with a tool when its Mandate, its
+Notes or what the user told it settles the Question, or asks the user in its reply and passes the
+answer on. The Question stays in the Inbox and on the Thread too, and whoever answers first wins.
+The answer reaches the Thread's agent the way the user's does, and Glass records on the Question
+that the Lead answered, so the user sees it. Permission requests stay the user's alone, and Glass
+doesn't tell a Lead of them: an agent allowing another agent's tool call would bypass the
+Permission mode the user chose. Otherwise a Lead starts Threads and Agent reviews under the rule
+every Thread follows, never work that asks the user less than it does, and nothing stops it from
+changing code itself.
 
 A Lead's Notes are text files Glass stores and serves through its tools, not a folder on this
 device, because a Thread in a Sandbox can't see this device's disk.
@@ -37,5 +44,10 @@ device, because a Thread in a Sandbox can't see this device's disk.
   already states.
 - **Notes as a folder on disk, or a git repository per Lead**: simple for Threads on this device,
   out of reach for Threads in a Sandbox.
+- **Leaving every Question to the user**: the user would answer what the Lead already knows, such
+  as a licence its Notes name, and a Question the user answered in the Lead's Thread would still
+  need answering again on the Thread.
+- **A Lead that also answers Permission requests**: one agent would grant another what the user's
+  Permission mode withholds.
 - **A Lead that can't change code**: it would need enforcement Glass doesn't have, for something a
   prompt can ask for later.

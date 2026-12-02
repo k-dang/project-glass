@@ -1614,6 +1614,38 @@ it("answers a Question with an option for one and the user's own words for anoth
   ])
 })
 
+const answeredQuestion = (requestId: string, question: string) =>
+  QuestionPart.make({
+    requestId,
+    questions: [
+      {
+        header: null,
+        question,
+        detail: null,
+        options: options("Tabs", "Spaces"),
+        multiSelect: false,
+        freeText: false,
+      },
+    ],
+    status: "answered",
+    answers: [{ chosen: ["Spaces"], text: null }],
+  })
+
+it("shows whether the user or the Lead that started the Thread answered its Question", async () => {
+  mount({
+    WatchTranscript: () =>
+      waitingTurn([
+        answeredQuestion("ask-1", "Tabs or spaces here?"),
+        { ...answeredQuestion("ask-2", "Tabs or spaces there?"), answeredBy: "Greeter" },
+      ]),
+  })
+
+  const byUser = await screen.findByRole("group", { name: "Tabs or spaces here?" })
+  const byLead = screen.getByRole("group", { name: "Tabs or spaces there?" })
+  expect(within(byUser).getByText("Answered: Spaces")).toBeTruthy()
+  expect(within(byLead).getByText("Answered by Greeter: Spaces")).toBeTruthy()
+})
+
 it("shows a request left when its Turn ended as no longer answerable", async () => {
   mount({
     WatchTranscript: () => waitingTurn([{ ...bashRequest, status: "expired" }]),

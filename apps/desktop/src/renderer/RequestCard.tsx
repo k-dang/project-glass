@@ -189,6 +189,7 @@ function Questions(props: { question: Extract<RequestPart, { readonly _tag: "Que
           typed={typed[index] ?? ""}
           onType={(text) => setTyped((current) => change(current, index, text))}
           reply={question.answers?.[index] ?? null}
+          answeredBy={question.answeredBy}
         />
       ))}
       {question.status === "waiting" && (
@@ -222,6 +223,7 @@ function QuestionView(props: {
   typed: string
   onType: (text: string) => void
   reply: QuestionReply | null
+  answeredBy: string | undefined
 }) {
   const { asked, reply } = props
   const questionId = useId()
@@ -242,7 +244,8 @@ function QuestionView(props: {
       {!props.waiting ? (
         reply !== null && (
           <Outcome icon={<CircleCheck aria-hidden />}>
-            Answered: {reply.text ?? reply.chosen.join(", ")}
+            {props.answeredBy === undefined ? "Answered" : `Answered by ${props.answeredBy}`}:{" "}
+            {reply.text ?? reply.chosen.join(", ")}
           </Outcome>
         )
       ) : (

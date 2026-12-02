@@ -8,7 +8,7 @@ import {
   type MessageDelivery,
   type MessageWithContext,
   nothingUnsent,
-  type RequestAnswer,
+  type HostAnswer,
   type RequestNotWaiting,
   RequestWaiting,
   type SentMessage,
@@ -145,7 +145,7 @@ export class ThreadTurns extends Context.Service<
     readonly answer: (
       thread: ClaimedThread,
       requestId: string,
-      answer: RequestAnswer,
+      answer: HostAnswer,
     ) => Effect.Effect<void, RequestNotWaiting | ThreadError>
     readonly unsent: (threadId: string) => Effect.Effect<SentMessage, ThreadError>
     readonly saveUnsent: (threadId: string, unsent: SentMessage) => Effect.Effect<void, ThreadError>
@@ -453,7 +453,7 @@ export class ThreadTurns extends Context.Service<
       const answer = Effect.fn("ThreadTurns.answer")(function* (
         thread: ClaimedThread,
         requestId: string,
-        given: RequestAnswer,
+        given: HostAnswer,
       ) {
         return yield* thread.prepareHost.pipe(
           Effect.flatMap((client) =>

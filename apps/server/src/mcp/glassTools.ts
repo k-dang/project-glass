@@ -23,6 +23,7 @@ import {
   type PullRequestAccessDenied,
   type PullRequestNotFound,
   type QueueError,
+  type RequestNotWaiting,
   type RequestWaiting,
   SandboxProviderInfo,
   type SettingsError,
@@ -79,6 +80,9 @@ import { ToDos } from "../ToDos"
 export class GlassToolFailure extends Schema.TaggedError<GlassToolFailure>()("GlassToolFailure", {
   message: Schema.String,
 }) {}
+
+const toldOfThreads =
+  "When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress."
 
 const MAX_ACTIVITY = 100
 
@@ -238,8 +242,7 @@ export const acting = Context.make(Tool.Readonly, false).pipe(
 )
 
 const CreateThread = Tool.make("create_thread", {
-  description:
-    "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user, so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, and can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
+  description: `Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. ${toldOfThreads} A Thread that creates one gives it its own Permission mode, and can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.`,
   parameters: Schema.Struct({
     repository: FollowedRepository,
     baseBranch: Schema.String.annotate({
@@ -271,8 +274,7 @@ const CreateThread = Tool.make("create_thread", {
 }).annotateMerge(acting)
 
 const SendThreadMessage = Tool.make("send_thread_message", {
-  description:
-    "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user, so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+  description: `Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({
       description: "The Thread's id, from list_threads.",
@@ -409,9 +411,20 @@ type ServiceFailure =
   | PullRequestNotFound
   | QueueError
   | RequestWaiting
+  | RequestNotWaiting
   | SettingsError
   | StaleRevision
   | ToDoError
+
+export const callingLead = (threads: Threads["Service"], notALead: GlassToolFailure) =>
+  callingThreadId.pipe(
+    Effect.flatMap(
+      Option.match({
+        onNone: () => Effect.fail(notALead),
+        onSome: (threadId) => threads.findLead(threadId).pipe(Effect.mapError(() => notALead)),
+      }),
+    ),
+  )
 
 export const explained = (error: ServiceFailure) =>
   new GlassToolFailure({
@@ -433,7 +446,9 @@ export const explained = (error: ServiceFailure) =>
         ThreadError: ({ message }) => message,
         AgentReviewFailure: ({ message }) => message,
         RequestWaiting: () =>
-          "The Thread's agent is waiting for the user to answer its Question or Permission request, so it took no message. The user answers it in the Thread.",
+          "The Thread's agent is waiting for the user to answer its Question or Permission request, so it took no message. The user answers it in the Inbox or the Thread; the Lead that started the Thread can answer a Question with answer_thread_question.",
+        RequestNotWaiting: () =>
+          "That Question is no longer waiting: the user may have answered it first, or its Turn ended. Read the Thread's transcript to see what happened.",
         QueueError: ({ message }) => message,
         SettingsError: ({ message }) => message,
         ToDoError: ({ message }) => message,
@@ -458,8 +473,8 @@ const activityOf = (turn: Turn) =>
         Steer: ({ message }) => `User steered: ${textOf(message)}`,
         PermissionRequest: ({ toolName, inputSummary, status }) =>
           `Permission request for ${toolName} (${inputSummary}): ${status}`,
-        Question: ({ questions, status }) =>
-          `Question (${status}): ${questions.map(({ question }) => question).join(" / ")}`,
+        Question: ({ questions, status, answeredBy }) =>
+          `Question (${status}${answeredBy === undefined ? "" : ` by the Lead ${answeredBy}`}): ${questions.map(({ question }) => question).join(" / ")}`,
       }),
     ),
   )

@@ -6,6 +6,7 @@ import {
   jobFinished,
   type PullRequestRef,
   ThreadFailedEvent,
+  ThreadAskedEvent,
   ThreadFinishedEvent,
   ThreadWaitingEvent,
   type TurnEnding,
@@ -120,7 +121,14 @@ export const GlassSource = Layer.effectDiscard(
                 {
                   subject: threadId,
                   once: `waiting:${threadId}:${part.requestId}`,
-                  event: ThreadWaitingEvent.make({ threadId, name, requestId: part.requestId }),
+                  event: Predicate.isTagged(part, "Question")
+                    ? ThreadAskedEvent.make({
+                        threadId,
+                        name,
+                        requestId: part.requestId,
+                        questions: part.questions,
+                      })
+                    : ThreadWaitingEvent.make({ threadId, name, requestId: part.requestId }),
                 },
               ]
             : [],

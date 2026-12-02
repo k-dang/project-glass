@@ -132,6 +132,7 @@ const eventText = (event: Event) =>
     PullRequestClosed: () => "closed",
     ThreadFinished: () => "finished",
     ThreadFailed: () => "failed",
+    ThreadAsked: () => "asks a Question",
     ThreadWaiting: () => "is waiting on you",
     AgentReviewFinished: () => "finished",
     AgentReviewFailed: () => "failed",

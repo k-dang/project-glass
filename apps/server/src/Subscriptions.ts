@@ -4,7 +4,6 @@ import {
   isSchedule,
   ScheduleSubject,
   type StartedWorkSubject,
-  startedWorkKinds,
   Subscription,
   SubscriptionSubject,
   subjectKey,
@@ -127,6 +126,7 @@ export class Subscriptions extends Context.Service<
     readonly follow: (
       subscriber: string,
       subject: StartedWorkSubject,
+      kinds: ReadonlyArray<EventKind>,
       note: string,
       since: DateTime.Utc,
     ) => Effect.Effect<void, ThreadError>
@@ -217,6 +217,7 @@ export class Subscriptions extends Context.Service<
       const follow = Effect.fn("Subscriptions.follow")(function* (
         subscriber: string,
         subject: StartedWorkSubject,
+        kinds: ReadonlyArray<EventKind>,
         note: string,
         since: DateTime.Utc,
       ) {
@@ -229,7 +230,7 @@ export class Subscriptions extends Context.Service<
             source: subjectSource(subject),
             subject: encodeSubject(subject),
             subject_key: subjectKey(subject),
-            kinds: encodeKinds(startedWorkKinds(subject)),
+            kinds: encodeKinds(kinds),
             note,
             delivered_through: deliveredThrough,
             created_at: DateTime.formatIso(since),

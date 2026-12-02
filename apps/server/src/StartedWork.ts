@@ -1,10 +1,12 @@
 import {
+  agentReviewEventKinds,
   AgentReviewSubject,
   type AgentReviewFailure,
   type AgentReviewState,
   PullRequestRef,
   Thread,
   ThreadError,
+  threadEventKinds,
   ThreadSubject,
   type TurnEnd,
   type TurnEnding,
@@ -103,6 +105,8 @@ const threadState = (ended: TurnEnd | undefined, waiting: boolean): StartedState
   return ended === undefined ? "running" : endingState(ended.ending)
 }
 
+const leadThreadKinds = threadEventKinds.filter((kind) => kind !== "ThreadWaiting")
+
 const reviewStates: Record<AgentReviewState["job"]["status"], StartedState> = {
   idle: "failed",
   waiting: "running",
@@ -166,6 +170,13 @@ export class StartedWork extends Context.Service<
           { concurrency: "unbounded" },
         ).pipe(Effect.mapError(storageFailure))
 
+      const threadKindsFor = (startedBy: string) =>
+        threads
+          .findLead(startedBy)
+          .pipe(
+            Effect.match({ onFailure: () => threadEventKinds, onSuccess: () => leadThreadKinds }),
+          )
+
       const reviewNow = (row: ReviewRow) =>
         agentReviews.watch(pullRequestOf(row)).pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
@@ -183,6 +194,7 @@ export class StartedWork extends Context.Service<
             yield* subscriptions.follow(
               startedBy,
               ThreadSubject.make({ threadId }),
+              yield* threadKindsFor(startedBy),
               askedWith ?? "",
               actedAt,
             )
@@ -203,6 +215,7 @@ export class StartedWork extends Context.Service<
             yield* subscriptions.follow(
               startedBy,
               AgentReviewSubject.make({ pullRequest }),
+              agentReviewEventKinds,
               askedWith ?? "",
               actedAt,
             )

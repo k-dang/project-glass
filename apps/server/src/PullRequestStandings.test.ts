@@ -3,18 +3,13 @@ import { type InboxItems, isGone, type TurnEnd } from "@glass/contracts"
 import { DateTime, Effect, Option, Predicate, Stream } from "effect"
 import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
 import { withSkippableWaits } from "../test/deadlines"
-import { inboxWhen, pullRequestItem } from "../test/inboxWhen"
+import { inboxWhen, pullRequestItem, threadItem } from "../test/inboxWhen"
 import { fail, failed, failThreeTimes, subscribe } from "../test/pullRequestUpdates"
 import { holding, settled, threadsFixture } from "../test/threadsFixture"
 import { greeterPullRequest, pullRequestFor } from "../test/threadWithPullRequest"
 import { QUICK_RETRY_SPACING } from "./reconnecting"
 
 type Fixture = Effect.Success<typeof threadsFixture>
-
-const threadItem = (items: InboxItems, threadId: string) =>
-  items.flatMap((item) =>
-    Predicate.isTagged(item, "Thread") && item.thread.id === threadId ? [item] : [],
-  )[0]
 
 const shown = (items: InboxItems, pullRequest: FakePullRequest) => {
   const item = pullRequestItem(items, pullRequest)

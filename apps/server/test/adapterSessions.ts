@@ -8,7 +8,7 @@ import {
   applyThreadEvent,
   type Image,
   isWaiting,
-  type RequestAnswer,
+  type HostAnswer,
   type RequestPart,
   type SuggestedDraft,
   ToolCallPart,
@@ -199,7 +199,7 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
           }),
         steer: (message: string, images: ReadonlyArray<Image> = []) =>
           session.steer({ message, images, context: null, prompt: message }),
-        answer: (requestId: string, answer: RequestAnswer) => session.answer(requestId, answer),
+        answer: (requestId: string, answer: HostAnswer) => session.answer(requestId, answer),
       })),
     )
 

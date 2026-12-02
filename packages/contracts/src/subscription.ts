@@ -1,11 +1,5 @@
 import { Match, Predicate, Schema } from "effect"
-import {
-  agentReviewEventKinds,
-  EventKind,
-  EventSource,
-  type PullRequestEventKind,
-  threadEventKinds,
-} from "./event"
+import { EventKind, EventSource, type PullRequestEventKind } from "./event"
 import { PullRequestRef, referenceKey } from "./pullRequest"
 
 export const defaultSubscriptionKinds: ReadonlyArray<typeof PullRequestEventKind.Type> = [
@@ -77,12 +71,6 @@ export const subjectKey = (subject: SubscriptionSubject) =>
     Thread: ({ threadId }) => threadId,
     AgentReview: ({ pullRequest }) => referenceKey(pullRequest),
     Schedule: ({ id }) => id,
-  })
-
-export const startedWorkKinds = (subject: StartedWorkSubject): ReadonlyArray<EventKind> =>
-  Match.valueTags(subject, {
-    Thread: () => threadEventKinds,
-    AgentReview: () => agentReviewEventKinds,
   })
 
 export class Subscription extends Schema.Class<Subscription>("Subscription")({

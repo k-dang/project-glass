@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { PullRequestRef } from "./pullRequest"
+import { AskedQuestion } from "./question"
 
 export class EventLogError extends Schema.TaggedError<EventLogError>()("EventLogError", {
   message: Schema.String,
@@ -90,6 +91,13 @@ export const ThreadWaitingEvent = Schema.TaggedStruct("ThreadWaiting", {
   requestId: Schema.String,
 })
 
+export const ThreadAskedEvent = Schema.TaggedStruct("ThreadAsked", {
+  threadId: Schema.String,
+  name: Schema.String,
+  requestId: Schema.String,
+  questions: Schema.Array(AskedQuestion),
+})
+
 export const AgentReviewFinishedEvent = Schema.TaggedStruct("AgentReviewFinished", {
   pullRequest: PullRequestRef,
   writtenAt: Schema.DateTimeUtcFromString,
@@ -117,6 +125,7 @@ export const Event = Schema.Union([
   ThreadFinishedEvent,
   ThreadFailedEvent,
   ThreadWaitingEvent,
+  ThreadAskedEvent,
   AgentReviewFinishedEvent,
   AgentReviewFailedEvent,
   ScheduleDueEvent,
@@ -142,6 +151,7 @@ export const PullRequestEventKind = Schema.Literals([
 export const threadEventKinds = [
   "ThreadFinished",
   "ThreadFailed",
+  "ThreadAsked",
   "ThreadWaiting",
 ] as const satisfies ReadonlyArray<EventKind>
 
@@ -170,7 +180,8 @@ export const eventKindWords: Record<EventKind, string> = {
   PullRequestClosed: "closed",
   ThreadFinished: "finished",
   ThreadFailed: "failed",
-  ThreadWaiting: "waiting on the user",
+  ThreadAsked: "asks a Question",
+  ThreadWaiting: "waiting on a Permission request",
   AgentReviewFinished: "written",
   AgentReviewFailed: "failed",
   ScheduleDue: "due",
