@@ -456,11 +456,36 @@ const listedOnceCreated = <E>(
     }),
   )
 
-export const createThread = (registry: AtomRegistry.AtomRegistry, input: NewThread) =>
-  listedOnceCreated(
-    registry,
-    Backend.use((backend) => backend.CreateThread(input)),
-  )
+export interface StartingThread {
+  readonly startId: string
+  readonly input: NewThread
+  readonly threadId: string | null
+}
+
+export const startingThreadsAtom = Atom.make<ReadonlyArray<StartingThread>>([]).pipe(Atom.keepAlive)
+
+export const createThread = async (registry: AtomRegistry.AtomRegistry, input: NewThread) => {
+  const startId = crypto.randomUUID()
+
+  registry.update(startingThreadsAtom, (all) => [{ startId, input, threadId: null }, ...all])
+
+  try {
+    return await listedOnceCreated(
+      registry,
+      Backend.use((backend) => backend.CreateThread(input)).pipe(
+        Effect.tap(({ id }) =>
+          Effect.sync(() =>
+            registry.update(startingThreadsAtom, (all) =>
+              all.map((start) => (start.startId === startId ? { ...start, threadId: id } : start)),
+            ),
+          ),
+        ),
+      ),
+    )
+  } finally {
+    registry.update(startingThreadsAtom, (all) => all.filter((start) => start.startId !== startId))
+  }
+}
 
 export const createLead = (registry: AtomRegistry.AtomRegistry, input: NewLead) =>
   listedOnceCreated(
@@ -617,15 +642,20 @@ export const removeSettledThreads = async (
 
 const groupOrder: ReadonlyArray<PlaceTag> = ["local", "sandbox"]
 
-export const groupThreads = (threads: ReadonlyArray<Thread>) =>
+export const groupThreads = (
+  threads: ReadonlyArray<Thread>,
+  starting: ReadonlyArray<StartingThread>,
+) =>
   groupOrder.flatMap((machine) => {
     const onMachine = threads.filter((thread) => Predicate.isTagged(thread.place, machine))
 
-    if (onMachine.length === 0) return []
+    const startingHere = starting.filter(({ input }) => Predicate.isTagged(input.place, machine))
+
+    if (onMachine.length === 0 && startingHere.length === 0) return []
 
     const byRepository = Map.groupBy(onMachine, (thread) => repositoryKey(thread.repository))
 
-    return [{ machine, threads: [...byRepository.values()].flat() }]
+    return [{ machine, starting: startingHere, threads: [...byRepository.values()].flat() }]
   })
 
 export const subscriptionsAtom = Atom.family((subscriber: string) =>

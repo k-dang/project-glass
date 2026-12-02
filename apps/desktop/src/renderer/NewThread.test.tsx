@@ -420,8 +420,76 @@ it("shows the first message at once while the Thread starts", async () => {
   ).toBeTruthy()
   expect(composer).toHaveProperty("textContent", "")
 
+  const list = screen.getByRole("navigation", { name: "Threads list" })
+  const local = within(list).getByRole("region", { name: "Local" })
+  expect(within(local).getByText("Fix the bug").closest("[aria-busy]")?.textContent).toContain(
+    "Starting",
+  )
+
   Deferred.doneUnsafe(started, Exit.void)
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
+  expect(within(local).getByRole("link", { name: thread.name })).toBeTruthy()
+  expect(list.querySelector("[aria-busy]")).toBeNull()
+})
+
+it("swaps a Thread's starting row for its real row as soon as it's listed", async () => {
+  const loaded = Deferred.makeUnsafe<void>()
+
+  const user = mount(
+    {
+      ...listedOnCreate([], []),
+      ListLocalCheckouts: () =>
+        Effect.succeed([
+          new LocalCheckout({ repository: thread.repository, path: "/src/greeter" }),
+        ]),
+      ...branchesAt({}),
+      WatchTranscript: () =>
+        Stream.fromEffect(
+          Deferred.await(loaded).pipe(
+            Effect.as(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
+          ),
+        ),
+    },
+    "/threads/new",
+  )
+
+  await findDraft()
+  await send(user, "Fix the bug")
+
+  const list = screen.getByRole("navigation", { name: "Threads list" })
+  expect(await within(list).findByRole("link", { name: thread.name })).toBeTruthy()
+  expect(list.querySelector("[aria-busy]")).toBeNull()
+  expect(window.location.hash).toBe("#/threads/new")
+
+  Deferred.doneUnsafe(loaded, Exit.void)
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
+})
+
+it("drops a Thread's starting row from the list when it fails to start", async () => {
+  const user = mount(
+    {
+      CreateThread: () => Effect.fail(new ThreadError({ message: "No worktree." })),
+      ListLocalCheckouts: () =>
+        Effect.succeed([
+          new LocalCheckout({ repository: thread.repository, path: "/src/greeter" }),
+        ]),
+      ...branchesAt({}),
+    },
+    "/threads/new",
+  )
+
+  await findDraft()
+  await send(user, "Fix the bug")
+
+  expect(await within(newThreadDraft()).findByText("No worktree.")).toBeTruthy()
+  await waitFor(() =>
+    expect(within(newThreadDraft()).getByRole("textbox", { name: "Message" })).toHaveProperty(
+      "textContent",
+      "Fix the bug",
+    ),
+  )
+  const list = screen.getByRole("navigation", { name: "Threads list" })
+  expect(list.querySelector("[aria-busy]")).toBeNull()
 })
 
 it("stays on the Thread you went to while the one you started was starting", async () => {
