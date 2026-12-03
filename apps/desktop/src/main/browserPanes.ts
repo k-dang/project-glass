@@ -138,6 +138,16 @@ export const setUpBrowserPanes = (options: {
   const local = session.fromPartition(BROWSER_PARTITION)
   const sandboxes = new Map<string, SandboxBrowser>()
   const sandboxSessions = new WeakSet<Session>()
+  const proxyLogins = new Map<number, { readonly username: string; readonly password: string }>()
+
+  app.on("login", (event, _contents, _details, asked, answer) => {
+    const login = asked.isProxy && asked.host === "127.0.0.1" ? proxyLogins.get(asked.port) : null
+
+    if (login === null || login === undefined) return
+
+    event.preventDefault()
+    answer(login.username, login.password)
+  })
 
   setUp(local, "local")
 
@@ -161,12 +171,14 @@ export const setUpBrowserPanes = (options: {
 
     const proxy = startSandboxProxy(threadId, { reachable: publicAddressCheck, openTunnel })
 
-    const proxied = proxy.then(({ port }) =>
-      browser.setProxy({
-        proxyRules: `socks5://127.0.0.1:${port}`,
+    const proxied = proxy.then(({ port, username, password }) => {
+      proxyLogins.set(port, { username, password })
+
+      return browser.setProxy({
+        proxyRules: `http://127.0.0.1:${port}`,
         proxyBypassRules: "<-loopback>",
-      }),
-    )
+      })
+    })
 
     proxied.catch((cause: unknown) =>
       console.error("A Sandbox Browser pane can't load pages: its proxy didn't start", cause),
@@ -204,7 +216,11 @@ export const setUpBrowserPanes = (options: {
       if (!page.isDestroyed() && page.session === browser) page.close()
 
     await known.proxy.then(
-      ({ close }) => close(),
+      ({ port, close }) => {
+        proxyLogins.delete(port)
+
+        return close()
+      },
       () => undefined,
     )
     await Promise.all([browser.clearStorageData(), browser.clearCache(), browser.clearAuthCache()])

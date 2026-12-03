@@ -9,15 +9,17 @@ agent host's RPC and is protected the same way, but is not part of it, because t
 carry JSON from host to Glass only. The agent host refuses its own port, so no page can talk to the
 program that runs the agent.
 
-Only loopback goes through the Sandbox: `localhost`, `127.0.0.1`, `[::1]` and names ending in
-`.localhost`, on any port. Every other address still loads from this device, public addresses only,
+Only loopback goes through the Sandbox: `localhost`, `127.0.0.1`, `[::1]`, names ending in
+`.localhost`, and the `0.0.0.0` and `[::]` that dev servers print, on any port. Every other address still loads from this device, public addresses only,
 so a public site depends neither on the Sandbox being awake nor on its firewall, and the pane still
 can't reach this device or its private network.
 
 Each Sandbox Thread's Browser pane has its own partition, named for the Thread, pointed at its own
 proxy listener. The listener a connection arrives on names the Thread, so nothing a page sends
-decides which Sandbox is reached. The same partition keeps each Sandbox Thread's sign-ins apart
-from every other Thread's, and removing the Thread deletes them.
+decides which Sandbox is reached. Each listener is an HTTP proxy with its own password, which only
+Electron main knows and gives to Chromium when the proxy asks, so another process on this device
+can't use the listener to get into a Sandbox. The same partition keeps each Sandbox Thread's
+sign-ins apart from every other Thread's, and removing the Thread deletes them.
 
 A page never wakes a Sandbox. The backend uses only the address it holds while it is connected to
 the Thread's agent host, and never asks the Sandbox provider where the Sandbox is, because for some
@@ -37,6 +39,9 @@ never reloads a page on its own when the agent host comes back.
   user signed in to for another.
 - **All of the pane's traffic through the Sandbox**: public sites would stop loading whenever the
   Sandbox sleeps, and would be subject to its firewall.
+- **A SOCKS proxy listener**: no HTTP to forward, but Chromium can't send SOCKS a password, so
+  any process on this device that found the listener's port could reach the Sandbox's loopback
+  without the per-launch secret.
 - **Waking the Sandbox when a page opens**: looking at a Thread would start a billed machine.
 
 ## Consequences

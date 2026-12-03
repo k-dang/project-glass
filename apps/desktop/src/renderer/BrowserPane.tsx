@@ -1,9 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import {
-  BROWSER_PARTITION,
-  reachesSandbox,
-  sandboxBrowserPartition,
-} from "@glass/contracts/desktop"
+import { BROWSER_PARTITION, sandboxBrowserPartition } from "@glass/contracts/desktop"
 import { Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -194,7 +190,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
 
       const failed = ++loads
 
-      if (!reachesSandbox(webAddress(event.validatedURL)?.hostname ?? ""))
+      if (!isLoopback(event.validatedURL))
         return dispatch({ type: "failed", sandboxStopped: false })
 
       void window.glass

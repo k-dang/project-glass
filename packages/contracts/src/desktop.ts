@@ -132,6 +132,3 @@ const LOOPBACK_HOST =
   /^(?:localhost|.+\.localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1?\]|\[::ffff:7f[\da-f]{2}:[\da-f]{1,4}\])$/i
 
 export const isLoopbackHost = (host: string) => LOOPBACK_HOST.test(host.replace(/\.$/, ""))
-
-export const reachesSandbox = (host: string) =>
-  isLoopbackHost(host) && !/^(?:0\.0\.0\.0|\[::\])\.?$/.test(host)
