@@ -33,6 +33,7 @@ import {
 import { cn } from "cn"
 import {
   createContext,
+  memo,
   type RefObject,
   use,
   useContext,
@@ -587,26 +588,29 @@ function BringBackButton(props: { thread: Thread }) {
 const lineRow =
   "flex w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:focus-visible:ring-0"
 
-function useThreadMarker(threadId: string) {
-  const standing = useAtomValue(standingsAtom)(threadId)
+const threadMarkerAtom = Atom.family((threadId: string) =>
+  Atom.make((get): StatusLabel | null => {
+    const standing = get(standingsAtom)(threadId)
 
-  const unseen = Option.getOrElse(
-    AsyncResult.value(useAtomValue(unseenTurnsAtom)),
-    () => noUnseenTurns,
-  ).get(threadId)
+    const unseen = Option.getOrElse(
+      AsyncResult.value(get(unseenTurnsAtom)),
+      () => noUnseenTurns,
+    ).get(threadId)
 
-  const showsWorking = unseen === undefined && standing === "working"
-
-  const marker =
-    standing === "waiting"
+    return standing === "waiting"
       ? waitingMarker
       : unseen !== undefined
         ? turnEndingLooks[unseen.ending._tag]
-        : showsWorking
+        : standing === "working"
           ? workingMarker
           : null
+  }),
+)
 
-  return { marker, showsWorking }
+function useThreadMarker(threadId: string) {
+  const marker = useAtomValue(threadMarkerAtom(threadId))
+
+  return { marker, showsWorking: marker === workingMarker }
 }
 
 function MarkerIcon(props: { marker: StatusLabel; spins: boolean }) {
@@ -779,11 +783,15 @@ function StartingRow(props: { starting: StartingThread }) {
   )
 }
 
-function ThreadRow(props: { thread: Thread; settled: boolean; startedBy: LeadThread | undefined }) {
+const ThreadRow = memo(function ThreadRow(props: {
+  thread: Thread
+  settled: boolean
+  startedBy: LeadThread | undefined
+}) {
   const { thread, startedBy } = props
 
-  const replacesStarting = useAtomValue(startingThreadsAtom).some(
-    ({ threadId }) => threadId === thread.id,
+  const replacesStarting = useAtomValue(startingThreadsAtom, (starting) =>
+    starting.some(({ threadId }) => threadId === thread.id),
   )
 
   const [arrives] = useState(!props.settled && !replacesStarting)
@@ -889,4 +897,4 @@ function ThreadRow(props: { thread: Thread; settled: boolean; startedBy: LeadThr
       {removal.problem}
     </li>
   )
-}
+})
