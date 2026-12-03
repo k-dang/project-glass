@@ -9,7 +9,8 @@ import type {
   SandboxTarget,
 } from "@glass/plugin"
 import { DateTime, Duration, Effect, Schedule } from "effect"
-import { HEALTH_PATH, HOST_TOKEN_HEADER, SHUTDOWN_PATH } from "./agentHost/hostAddress"
+import { Socket } from "effect/socket"
+import { HEALTH_PATH, HOST_TOKEN_HEADER, SHUTDOWN_PATH, TUNNEL_PATH } from "./agentHost/hostAddress"
 import { AgentHostRpcs } from "./agentHost/protocol"
 import { connectRpcClient } from "./rpcSocket"
 import { MissingLogin, NoCapacity, SandboxGone } from "./sandboxFailures"
@@ -195,16 +196,34 @@ export const startHost = (provider: SandboxProvider, state: SandboxState, host: 
   )
 }
 
+const hostSocketUrl = (target: SandboxTarget, path: string) => {
+  const url = hostUrl(target, path)
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
+
+  return String(url)
+}
+
 export const connectToHost = (provider: SandboxProvider, state: SandboxState, token: string) =>
   targetOf(provider, state).pipe(
     Effect.flatMap((target) => {
-      const url = hostUrl(target, RPC_PATH)
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
+      const address: SandboxTarget = {
+        url: target.url,
+        headers: { ...target.headers, [HOST_TOKEN_HEADER]: token },
+      }
 
-      return connectRpcClient(AgentHostRpcs, String(url), {
-        ...target.headers,
-        [HOST_TOKEN_HEADER]: token,
-      })
+      return connectRpcClient(
+        AgentHostRpcs,
+        hostSocketUrl(address, RPC_PATH),
+        address.headers,
+      ).pipe(
+        Effect.map((client) => ({
+          client,
+          openTunnel: (port: number) =>
+            Socket.makeWebSocket(hostSocketUrl(address, `${TUNNEL_PATH}/${port}`), {
+              headers: address.headers,
+            }),
+        })),
+      )
     }),
     Effect.timeoutOrElse({
       duration: SANDBOX_DEADLINES.connect,

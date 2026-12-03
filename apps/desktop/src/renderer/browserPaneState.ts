@@ -3,7 +3,7 @@ import { Match, Schema } from "effect"
 
 type PaneShows =
   | { readonly tag: "nothing" }
-  | { readonly tag: "blocked"; readonly address: string }
+  | { readonly tag: "stopped" }
   | { readonly tag: "page" }
 
 export type NoteEditor =
@@ -32,7 +32,8 @@ interface BrowserPaneState {
 }
 
 export type BrowserPaneEvent =
-  | { readonly type: "opened"; readonly address: string; readonly allowed: boolean }
+  | { readonly type: "opened"; readonly address: string }
+  | { readonly type: "failed"; readonly sandboxStopped: boolean }
   | { readonly type: "navigated"; readonly url: string }
   | { readonly type: "loaded" }
   | { readonly type: "pickToggled"; readonly on: boolean }
@@ -74,12 +75,17 @@ export const browserPane = (state: BrowserPaneState, event: BrowserPaneEvent): B
   return Match.value(event).pipe(
     Match.withReturnType<BrowserPaneState>(),
     Match.discriminatorsExhaustive("type")({
-      opened: ({ address, allowed }) => ({
+      opened: ({ address }) => ({
         ...state,
-        shows: allowed ? { tag: "page" } : { tag: "blocked", address },
+        shows: { tag: "page" },
         bar: address,
         notes: reading,
       }),
+
+      failed: ({ sandboxStopped }) =>
+        sandboxStopped
+          ? { ...state, shows: { tag: "stopped" }, notes: reading }
+          : { ...state, shows: { tag: "page" } },
 
       navigated: ({ url }) => {
         const address = url === "about:blank" ? null : url
@@ -90,7 +96,7 @@ export const browserPane = (state: BrowserPaneState, event: BrowserPaneEvent): B
           withoutFragment(address) === withoutFragment(state.address)
 
         return {
-          shows: state.shows.tag === "nothing" && address !== null ? { tag: "page" } : state.shows,
+          shows: address === null ? state.shows : { tag: "page" },
           address,
           bar: address ?? "",
           notes: samePage && open !== null ? open : reading,
@@ -141,7 +147,7 @@ export const browserPane = (state: BrowserPaneState, event: BrowserPaneEvent): B
   )
 }
 
-export const browserPaneOf = (address: string | null, allowed: boolean): BrowserPaneState => {
+export const browserPaneOf = (address: string | null): BrowserPaneState => {
   const blank: BrowserPaneState = {
     shows: { tag: "nothing" },
     address: null,
@@ -149,5 +155,5 @@ export const browserPaneOf = (address: string | null, allowed: boolean): Browser
     notes: reading,
   }
 
-  return address === null ? blank : browserPane(blank, { type: "opened", address, allowed })
+  return address === null ? blank : browserPane(blank, { type: "opened", address })
 }

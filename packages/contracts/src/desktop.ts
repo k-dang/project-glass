@@ -43,6 +43,8 @@ export interface DesktopBridge {
   readonly dogfoodReports: DogfoodReportsBridge
   readonly browserRelay: (webContentsId: number) => Promise<string>
   readonly onBrowserUserInput: (listener: (webContentsId: number) => void) => void
+  readonly sandboxStopped: (threadId: string) => Promise<boolean>
+  readonly forgetSandboxBrowser: (threadId: string) => Promise<void>
 }
 
 export interface DogfoodReportsBridge {
@@ -95,7 +97,24 @@ export const DISCARD_DOGFOOD_REPORT_CHANNEL = "glass:discard-dogfood-report"
 
 export const BROWSER_PARTITION = "persist:glass-browser"
 
-export const SANDBOX_BROWSER_PARTITION = "persist:glass-browser-sandbox"
+export const GLASS_ID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/
+
+const SANDBOX_PARTITION_PREFIX = "persist:glass-browser-sandbox-"
+
+export const sandboxBrowserPartition = (threadId: string) =>
+  `${SANDBOX_PARTITION_PREFIX}${threadId}`
+
+export const sandboxThreadOf = (partition: string) => {
+  const threadId = partition.startsWith(SANDBOX_PARTITION_PREFIX)
+    ? partition.slice(SANDBOX_PARTITION_PREFIX.length)
+    : ""
+
+  return GLASS_ID.test(threadId) ? threadId : null
+}
+
+export const SANDBOX_STOPPED_CHANNEL = "glass:sandbox-stopped"
+
+export const FORGET_SANDBOX_BROWSER_CHANNEL = "glass:forget-sandbox-browser"
 
 export const BROWSER_RELAY_CHANNEL = "glass:browser-relay"
 
@@ -113,3 +132,6 @@ const LOOPBACK_HOST =
   /^(?:localhost|.+\.localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1?\]|\[::ffff:7f[\da-f]{2}:[\da-f]{1,4}\])$/i
 
 export const isLoopbackHost = (host: string) => LOOPBACK_HOST.test(host.replace(/\.$/, ""))
+
+export const reachesSandbox = (host: string) =>
+  isLoopbackHost(host) && !/^(?:0\.0\.0\.0|\[::\])\.?$/.test(host)

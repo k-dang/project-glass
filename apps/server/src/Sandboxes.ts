@@ -108,8 +108,15 @@ const goneFailure = (reach: GoneReach) => new ThreadError({ message: goneExplana
 const storageFailure = () =>
   new ThreadError({ message: "Couldn't save the Thread's Sandbox. Try again." })
 
+interface ConnectedHost {
+  readonly rpc: HostClient
+  readonly openTunnel: (
+    port: number,
+  ) => Effect.Effect<Socket.Socket, never, Socket.WebSocketConstructor>
+}
+
 interface Following {
-  readonly recovery: Recovery<HostClient>
+  readonly recovery: Recovery<ConnectedHost>
   readonly opened: Deferred.Deferred<HostClient, ThreadError | SandboxGone>
   readonly fiber: Fiber.Fiber<void>
 }
@@ -135,8 +142,10 @@ const reachOf = ({ record, following }: KnownSandbox): SandboxReach =>
       ? "connecting"
       : recoveryReach(following.recovery)
 
-const clientOf = ({ following }: KnownSandbox) =>
+const connectedOf = ({ following }: KnownSandbox) =>
   following?.recovery.phase === "reachable" ? Option.some(following.recovery.client) : Option.none()
+
+const clientOf = (known: KnownSandbox) => Option.map(connectedOf(known), ({ rpc }) => rpc)
 
 const statusOf = (found: KnownSandbox) =>
   new SandboxStatus({ expiresAt: expiresAtOf(found.record) ?? null, reach: reachOf(found) })
@@ -208,6 +217,10 @@ export class Sandboxes extends Context.Service<
     readonly status: (threadId: string) => Effect.Effect<SandboxStatus | null>
     readonly refuseIfGone: (threadId: string) => Effect.Effect<void, ThreadError>
     readonly resume: Effect.Effect<ReadonlySet<string>>
+    readonly tunnelTo: (
+      threadId: string,
+      port: number,
+    ) => Effect.Effect<Option.Option<Socket.Socket>>
   }
 >()("@glass/server/Sandboxes") {
   static readonly layer = Layer.effect(
@@ -275,7 +288,7 @@ export class Sandboxes extends Context.Service<
       const recover = (
         threadId: string,
         opened: Following["opened"],
-        update: (before: Recovery<HostClient>) => Recovery<HostClient>,
+        update: (before: Recovery<ConnectedHost>) => Recovery<ConnectedHost>,
       ) =>
         change(threadId, (before) =>
           before.following?.opened === opened
@@ -494,9 +507,11 @@ export class Sandboxes extends Context.Service<
             )
 
             const connection = Effect.gen(function* () {
-              const client = yield* connectToHost(provider, record.state, record.token).pipe(
-                Effect.provideService(Socket.WebSocketConstructor, webSocketConstructor),
-              )
+              const { client, openTunnel } = yield* connectToHost(
+                provider,
+                record.state,
+                record.token,
+              ).pipe(Effect.provideService(Socket.WebSocketConstructor, webSocketConstructor))
 
               // WARNING: Effect's socket client reconnects in the background to whichever host answers, so journal calls name their host.
               const host = yield* greet(client)
@@ -543,15 +558,17 @@ export class Sandboxes extends Context.Service<
                 StartTurn: (input, options) => whileOpen(client.StartTurn(input, options)),
               }
 
+              const reached: ConnectedHost = { rpc: connected, openTunnel }
+
               yield* Effect.acquireRelease(
-                recover(threadId, opened, () => ({ phase: "reachable", client: connected })),
+                recover(threadId, opened, () => ({ phase: "reachable", client: reached })),
                 () =>
                   Effect.sync(() => {
                     open = false
                   }).pipe(
                     Effect.andThen(
                       recover(threadId, opened, (before) =>
-                        before.phase === "reachable" && before.client === connected
+                        before.phase === "reachable" && before.client === reached
                           ? { phase: "connecting", reach: "reachable" }
                           : before,
                       ),
@@ -821,6 +838,15 @@ export class Sandboxes extends Context.Service<
           ),
         refuseIfGone,
         resume,
+        tunnelTo: (threadId, port) =>
+          knownOf(threadId).pipe(
+            Effect.flatMap((found) =>
+              Effect.transposeOption(
+                Option.map(connectedOf(found), (host) => host.openTunnel(port)),
+              ),
+            ),
+            Effect.provideService(Socket.WebSocketConstructor, webSocketConstructor),
+          ),
       })
     }),
   )

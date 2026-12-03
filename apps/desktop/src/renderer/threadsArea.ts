@@ -596,6 +596,9 @@ export const removeThread = async (registry: AtomRegistry.AtomRegistry, thread: 
       description: problemOf(exit.cause).detail,
     })
 
+  if (Exit.isSuccess(exit) && Predicate.isTagged(thread.place, "sandbox"))
+    void window.glass.forgetSandboxBrowser(thread.id).catch(() => undefined)
+
   return Exit.isSuccess(exit)
 }
 

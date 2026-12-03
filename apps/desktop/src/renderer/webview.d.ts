@@ -2,6 +2,11 @@ interface WebviewEventMap extends HTMLElementEventMap {
   "dom-ready": Event
   "did-navigate": Event & { readonly url: string }
   "did-navigate-in-page": Event & { readonly url: string; readonly isMainFrame: boolean }
+  "did-fail-load": Event & {
+    readonly errorCode: number
+    readonly validatedURL: string
+    readonly isMainFrame: boolean
+  }
   "page-title-updated": Event & { readonly title: string }
   "did-start-loading": Event
   "did-stop-loading": Event

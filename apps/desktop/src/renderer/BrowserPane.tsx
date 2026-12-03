@@ -1,5 +1,9 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import { BROWSER_PARTITION, SANDBOX_BROWSER_PARTITION } from "@glass/contracts/desktop"
+import {
+  BROWSER_PARTITION,
+  reachesSandbox,
+  sandboxBrowserPartition,
+} from "@glass/contracts/desktop"
 import { Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -31,7 +35,7 @@ import { Input } from "@/components/ui/input"
 import { Toggle } from "@/components/ui/toggle"
 import { Backend, backendRuntime } from "./backend"
 import { browserControlAtom } from "./answerBrowserPageRequests"
-import { addressOf, type BrowserPolicy, pageOf, webAddress } from "./browserAddress"
+import { addressOf, isLoopback, pageOf, webAddress } from "./browserAddress"
 import {
   liveBrowserPage,
   openBrowserPage,
@@ -47,7 +51,6 @@ import { PageNotes } from "./PageNotes"
 import { SidePanel, threadPaneWidthAtom } from "./SidePanel"
 
 export const BrowserLinks = createContext<{
-  readonly policy: BrowserPolicy
   readonly open: (address: string) => void
 } | null>(null)
 
@@ -96,6 +99,8 @@ function BrowserControlBar(props: { threadId: string }) {
   )
 }
 
+const LOAD_ABORTED = -3
+
 function useWhenTurnEnds(lastEnded: string | null, run: () => void) {
   const seen = useRef(lastEnded)
   const onEnded = useEffectEvent(run)
@@ -110,31 +115,30 @@ function useWhenTurnEnds(lastEnded: string | null, run: () => void) {
 
 export const BrowserPane = memo(function BrowserPane(props: {
   threadId: string
-  policy: BrowserPolicy
+  sandbox: boolean
   address: string | null
   lastEnded: string | null
   onClose: () => void
   ref: Ref<BrowserPaneHandle>
 }) {
-  const { threadId, policy, address: opening, lastEnded, onClose, ref } = props
+  const { threadId, sandbox, address: opening, lastEnded, onClose, ref } = props
 
   const [first] = useState(
     () => opening ?? (liveBrowserPage(threadId) === null ? remembered(threadId) : null),
   )
 
   const [shown] = useState(() => shownBrowserPage(threadId))
-  const firstAllowed = first !== null && policy.allows(first)
 
   const [state, dispatch] = useReducer(browserPane, null, () => {
-    const opened = browserPaneOf(first, firstAllowed)
+    const opened = browserPaneOf(first)
 
     return shown === null ? opened : browserPane(opened, { type: "navigated", url: shown.url })
   })
 
   const view = usePaneBrowserPage(
     threadId,
-    policy.local ? BROWSER_PARTITION : SANDBOX_BROWSER_PARTITION,
-    firstAllowed ? first : null,
+    sandbox ? sandboxBrowserPartition(threadId) : BROWSER_PARTITION,
+    first,
   )
 
   const started = useBrowserPageStarted(threadId)
@@ -155,12 +159,9 @@ export const BrowserPane = memo(function BrowserPane(props: {
   }, [first])
 
   const open = (address: string) => {
-    const allowed = policy.allows(address)
-
     setDraft(null)
-    dispatch({ type: "opened", address, allowed })
-
-    if (allowed) openBrowserPage(threadId, address)
+    dispatch({ type: "opened", address })
+    openBrowserPage(threadId, address)
   }
 
   useImperativeHandle(ref, () => ({ open }))
@@ -173,10 +174,35 @@ export const BrowserPane = memo(function BrowserPane(props: {
       setHistory({ back: view.canGoBack(), forward: view.canGoForward() })
     }
 
-    const onNavigate = (event: { readonly url: string }) => navigated(event.url)
+    let loads = 0
+
+    const onNavigate = (event: { readonly url: string }) => {
+      loads++
+      navigated(event.url)
+    }
 
     const onNavigateInPage = (event: { readonly url: string; readonly isMainFrame: boolean }) => {
       if (event.isMainFrame) navigated(event.url)
+    }
+
+    const onFailed = (event: {
+      readonly errorCode: number
+      readonly validatedURL: string
+      readonly isMainFrame: boolean
+    }) => {
+      if (!sandbox || !event.isMainFrame || event.errorCode === LOAD_ABORTED) return
+
+      const failed = ++loads
+
+      if (!reachesSandbox(webAddress(event.validatedURL)?.hostname ?? ""))
+        return dispatch({ type: "failed", sandboxStopped: false })
+
+      void window.glass
+        .sandboxStopped(threadId)
+        .catch(() => false)
+        .then((sandboxStopped) => {
+          if (failed === loads) dispatch({ type: "failed", sandboxStopped })
+        })
     }
 
     const onTitle = (event: { readonly title: string }) => setTitle(event.title)
@@ -185,18 +211,21 @@ export const BrowserPane = memo(function BrowserPane(props: {
 
     view.addEventListener("did-navigate", onNavigate)
     view.addEventListener("did-navigate-in-page", onNavigateInPage)
+    view.addEventListener("did-fail-load", onFailed)
     view.addEventListener("page-title-updated", onTitle)
     view.addEventListener("did-start-loading", onLoading)
     view.addEventListener("did-stop-loading", onLoaded)
 
     return () => {
+      loads++
       view.removeEventListener("did-navigate", onNavigate)
       view.removeEventListener("did-navigate-in-page", onNavigateInPage)
+      view.removeEventListener("did-fail-load", onFailed)
       view.removeEventListener("page-title-updated", onTitle)
       view.removeEventListener("did-start-loading", onLoading)
       view.removeEventListener("did-stop-loading", onLoaded)
     }
-  }, [view])
+  }, [view, sandbox, threadId])
 
   const { shows, address, notes } = state
 
@@ -244,7 +273,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
       onClose={onClose}
       actions={
         <>
-          {web !== null && (
+          {web !== null && !(sandbox && isLoopback(web.href)) && (
             <Button
               variant="ghost"
               size="icon-sm"
@@ -306,7 +335,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
               variant="ghost"
               size="icon-sm"
               aria-label="Reload"
-              disabled={address === null}
+              disabled={address === null && shows.tag !== "stopped"}
               onClick={() => view?.reload()}
             >
               <RotateCw aria-hidden />
@@ -316,9 +345,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
             <Input
               aria-label="Address"
               className="h-7 min-w-0 flex-1"
-              placeholder={
-                policy.local ? "Type an address, like localhost:3000" : "Type an address"
-              }
+              placeholder="Type an address, like localhost:3000"
               spellCheck={false}
               ref={addressInput}
               value={draft ?? state.bar}
@@ -355,10 +382,10 @@ export const BrowserPane = memo(function BrowserPane(props: {
               dispatch={dispatch}
             />
           )}
-          {shows.tag === "blocked" && (
+          {shows.tag === "stopped" && (
             <p className="absolute inset-0 bg-background p-5 text-sm text-muted-foreground">
-              This Thread's apps run in its Sandbox, so {shows.address} would open this device's,
-              not the Sandbox's.
+              This Thread's Sandbox is stopped, so this page can't load. Send the Thread a message
+              to wake it, then reload.
             </p>
           )}
           {shows.tag === "nothing" && (

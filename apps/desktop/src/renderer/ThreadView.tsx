@@ -98,7 +98,7 @@ import { rememberPlace } from "./savedPlace"
 import { type Action, useActions } from "./actions"
 import { useComposerFeedback } from "./useComposerFeedback"
 import { BrowserLinks, BrowserPane, type BrowserPaneHandle } from "./BrowserPane"
-import { browserPolicyOf, threadFileAddress } from "./browserAddress"
+import { threadFileAddress } from "./browserAddress"
 import { whenAgentHolds } from "./browserPages"
 import { FileLinks, FilePane, isHtmlFile, lastEndedOf, useFileLinks } from "./ThreadFiles"
 import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
@@ -242,8 +242,7 @@ const OpenThread = memo(function OpenThread(props: {
     [setPane, openBrowser, thread.id],
   )
 
-  const policy = useMemo(() => browserPolicyOf(thread.place), [thread.place])
-  const browserLinks = useMemo(() => ({ policy, open: openBrowser }), [policy, openBrowser])
+  const browserLinks = useMemo(() => ({ open: openBrowser }), [openBrowser])
   const fileLinks = useFileLinks(thread.id, turns, Option.isSome(loaded), openFile)
 
   const openPullRequestPane = useCallback(
@@ -410,7 +409,7 @@ const OpenThread = memo(function OpenThread(props: {
             {pane?.kind === "browser" && (
               <BrowserPane
                 threadId={thread.id}
-                policy={policy}
+                sandbox={Predicate.isTagged(thread.place, "sandbox")}
                 lastEnded={lastEndedOf(turns)}
                 address={pane.address}
                 onClose={closePane}

@@ -68,7 +68,11 @@ import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
 import { thread, threadFields } from "../../test/thread"
 import { changedFile, workspace } from "../../test/workspace"
 import { modelOption, mount, pixel } from "../../test/threadApp"
-import { BROWSER_PARTITION, PAGE_EVENT_CHANNEL } from "@glass/contracts/desktop"
+import {
+  BROWSER_PARTITION,
+  PAGE_EVENT_CHANNEL,
+  sandboxBrowserPartition,
+} from "@glass/contracts/desktop"
 import { threadFileAddress } from "./browserAddress"
 import { agentHeldThreads, releaseBrowserPage } from "./browserPages"
 
@@ -2608,15 +2612,18 @@ it("closes a Thread's Browser pane when the user leaves the Thread", async () =>
   expect(screen.queryByRole("complementary", { name: "Browser" })).toBeNull()
 })
 
-it("shows a Sandbox Thread's Browser pane nothing from this device, not even an address it remembers", async () => {
+it("opens the localhost address a Sandbox Thread remembers in the Thread's own partition", async () => {
   localStorage.setItem(`glass.browserPane.${thread.id}`, "http://localhost:3000/settings")
   const user = mount(appLinkTurn(SandboxPlace.make({ providerId: "fake" })))
 
   await user.click(await screen.findByRole("button", { name: "Details" }))
   await user.click(await screen.findByRole("button", { name: "Browser" }))
 
-  const pane = await screen.findByRole("complementary", { name: "Browser" })
-  expect(within(pane).getByText(/This Thread's apps run in its Sandbox/)).toBeTruthy()
+  await screen.findByRole("complementary", { name: "Browser" })
+  const { page, loaded } = attachPage()
+
+  expect(page.getAttribute("partition")).toBe(sandboxBrowserPartition(thread.id))
+  await waitFor(() => expect(loaded).toEqual(["http://localhost:3000/settings"]))
 })
 
 it("leaves a Feedback note on the part of a page in the Browser pane the page reports, and sends it with the next message", async () => {

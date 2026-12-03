@@ -1,6 +1,5 @@
-import { FilePage, type PageLocation, type ThreadPlace, WebPage } from "@glass/contracts"
+import { FilePage, type PageLocation, WebPage } from "@glass/contracts"
 import { isLoopbackHost, THREAD_FILE_SCHEME } from "@glass/contracts/desktop"
-import { Predicate } from "effect"
 
 export const threadFileAddress = (threadId: string, path: string) =>
   `${THREAD_FILE_SCHEME}://${threadId}/${path.replaceAll("\\", "/").split("/").map(encodeURIComponent).join("/")}`
@@ -60,20 +59,4 @@ export const pageOf = (threadId: string, address: string): PageLocation | null =
   url.hash = ""
 
   return WebPage.make({ url: url.href })
-}
-
-export interface BrowserPolicy {
-  readonly local: boolean
-  readonly allows: (address: string) => boolean
-  readonly opensLink: (href: string) => boolean
-}
-
-export const browserPolicyOf = (place: ThreadPlace): BrowserPolicy => {
-  const local = Predicate.isTagged(place, "local")
-
-  return {
-    local,
-    allows: (address) => local || !isLoopback(address),
-    opensLink: (href) => local && isLoopback(href),
-  }
 }

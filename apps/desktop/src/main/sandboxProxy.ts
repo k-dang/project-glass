@@ -1,6 +1,8 @@
+import { reachesSandbox } from "@glass/contracts/desktop"
 import { lookup } from "node:dns/promises"
 import { type AddressInfo, BlockList, connect, createServer, isIP, type Socket } from "node:net"
 import { networkInterfaces } from "node:os"
+import { type Duplex, pipeline } from "node:stream"
 
 const familyOf = (address: string) => (isIP(address) === 6 ? "ipv6" : "ipv4")
 
@@ -118,7 +120,12 @@ const destinationOf = async (socket: Socket) => {
 const addressesOf = async (host: string) =>
   isIP(host) === 0 ? (await lookup(host, { all: true })).map(({ address }) => address) : [host]
 
-const tunnel = (client: Socket, host: string, addresses: ReadonlyArray<string>, port: number) => {
+const fromThisDevice = (
+  client: Socket,
+  host: string,
+  addresses: ReadonlyArray<string>,
+  port: number,
+) => {
   const upstream = connect({
     host,
     port,
@@ -147,7 +154,43 @@ const tunnel = (client: Socket, host: string, addresses: ReadonlyArray<string>, 
 
 type ReachableCheck = () => (address: string) => boolean
 
-const relay = async (client: Socket, reachable: ReachableCheck) => {
+export type TunnelRefusal = "stopped" | "refused"
+
+export type OpenTunnel = (threadId: string, port: number) => Promise<Duplex | TunnelRefusal>
+
+interface SandboxReach {
+  readonly reachable: ReachableCheck
+  readonly openTunnel: OpenTunnel
+}
+
+const isLoopback = (host: string) =>
+  reachesSandbox(URL.parse(`http://${isIP(host) === 6 ? `[${host}]` : host}`)?.hostname ?? "")
+
+const throughSandbox = async (
+  client: Socket,
+  threadId: string,
+  port: number,
+  openTunnel: OpenTunnel,
+) => {
+  const opened = await openTunnel(threadId, port).catch((): TunnelRefusal => "refused")
+
+  if (opened === "stopped" || opened === "refused") {
+    client.end(replyOf(opened === "stopped" ? Reply.hostUnreachable : Reply.refused))
+
+    return
+  }
+
+  if (client.destroyed) {
+    opened.destroy()
+
+    return
+  }
+
+  client.write(replyOf(Reply.succeeded))
+  pipeline(client, opened, client, () => undefined)
+}
+
+const relay = async (client: Socket, threadId: string, { reachable, openTunnel }: SandboxReach) => {
   const [version, methods = 0] = await take(client, 2)
   const offered = await take(client, methods)
 
@@ -167,20 +210,27 @@ const relay = async (client: Socket, reachable: ReachableCheck) => {
     return
   }
 
+  if (isLoopback(destination.host))
+    return throughSandbox(client, threadId, destination.port, openTunnel)
+
   const addresses = await addressesOf(destination.host).catch(() => null)
 
   if (client.destroyed) return
 
   const allowed = addresses?.filter(reachable()) ?? []
 
-  if (allowed.length > 0) tunnel(client, destination.host, allowed, destination.port)
+  if (allowed.length > 0) fromThisDevice(client, destination.host, allowed, destination.port)
   else client.end(replyOf(addresses === null ? Reply.hostUnreachable : Reply.notAllowed))
 }
 
-export const startSandboxProxy = async (reachable: ReachableCheck) => {
+export const startSandboxProxy = async (threadId: string, reach: SandboxReach) => {
+  const clients = new Set<Socket>()
+
   const server = createServer((client) => {
+    clients.add(client)
+    client.once("close", () => clients.delete(client))
     client.on("error", () => client.destroy())
-    relay(client, reachable).catch(() => client.destroy())
+    relay(client, threadId, reach).catch(() => client.destroy())
   })
 
   await new Promise<void>((resolve, reject) => {
@@ -194,6 +244,11 @@ export const startSandboxProxy = async (reachable: ReachableCheck) => {
 
   return {
     port,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve())
+
+        for (const client of clients) client.destroy()
+      }),
   }
 }

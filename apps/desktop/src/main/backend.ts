@@ -1,5 +1,6 @@
 import {
   RPC_PATH,
+  SANDBOX_TUNNEL_PATH,
   THREAD_FILES_PATH,
   type PlaceTag,
   TOKEN_PARAM,
@@ -9,6 +10,7 @@ import {
   BACKEND_READY,
   type BackendEndpoint,
   type BackendFailure,
+  GLASS_ID,
   STOP_BACKEND,
 } from "@glass/contracts/desktop"
 import { Cause, Duration, Effect, Fiber, Option } from "effect"
@@ -21,8 +23,6 @@ import { prependLoginShellPath } from "./loginShellPath"
 const READY_DEADLINE = Duration.seconds(20)
 
 const STOP_DEADLINE = Duration.seconds(10)
-
-const GLASS_ID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/
 
 const UNSAFE_SEGMENTS: ReadonlySet<string> = new Set(["", ".", ".."])
 
@@ -47,6 +47,10 @@ export const threadFileUrl = (
   GLASS_ID.test(file.threadId)
     ? backendUrl(endpoint, THREAD_FILES_PATH, [place, file.threadId, ...file.path])
     : null
+
+export const sandboxTunnelUrl = (endpoint: BackendEndpoint, threadId: string, port: number) =>
+  backendUrl(endpoint, SANDBOX_TUNNEL_PATH, [threadId, String(port)])?.replace(/^http/, "ws") ??
+  null
 
 export const visualizationUrl = (endpoint: BackendEndpoint, id: string) =>
   GLASS_ID.test(id) ? backendUrl(endpoint, VISUALIZATIONS_PATH, [id]) : null

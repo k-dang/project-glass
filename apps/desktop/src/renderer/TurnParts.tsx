@@ -47,6 +47,7 @@ import {
 import { plural } from "./plural"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { PullRequestLink } from "./ThreadPullRequest"
+import { isLoopback } from "./browserAddress"
 import { BrowserLinks } from "./BrowserPane"
 import { RequestCard } from "./RequestCard"
 import { MermaidDiagram } from "./MermaidDiagram"
@@ -328,7 +329,7 @@ function MarkdownLink(props: ComponentProps<typeof defaultComponents.a>) {
 
   if (localPath !== null) return <FileLink text={localPath}>{props.children}</FileLink>
 
-  if (href !== undefined && browserLinks?.policy.opensLink(href) === true)
+  if (href !== undefined && browserLinks !== null && isLoopback(href))
     return (
       <a
         className={cn(streamdownLinkClass, props.className)}

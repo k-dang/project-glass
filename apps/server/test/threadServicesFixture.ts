@@ -338,6 +338,7 @@ export const threadServicesFixture = Effect.gen(function* () {
     return {
       threads: built.threads,
       sandboxProviders: built.sandboxes.providers,
+      sandboxesService: built.sandboxes,
       toDos: built.toDos,
       close: Scope.close(scope, Exit.void),
     }

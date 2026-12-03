@@ -366,6 +366,7 @@ export const inProcessSandboxes = Effect.fnUntraced(function* (
     journal: (threadId: string) =>
       Effect.suspend(() => Effect.fromNullishOr(hosts.get(threadId)?.journal)).pipe(Effect.orDie),
     connections: (threadId: string) => hosts.get(threadId)?.sockets.size ?? 0,
+    hostPort: (threadId: string) => Number(new URL(urls.get(threadId) ?? "").port),
     reclaim,
     setGone: (threadId: string, isGone: boolean) => {
       if (isGone) gone.add(threadId)

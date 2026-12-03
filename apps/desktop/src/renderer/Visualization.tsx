@@ -10,6 +10,7 @@ import { Maximize2 } from "lucide-react"
 import { memo, use, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { isLoopback } from "./browserAddress"
 import { BrowserLinks } from "./BrowserPane"
 import { useOpenPullRequest } from "./ThreadPullRequest"
 
@@ -40,7 +41,7 @@ const useOpenLink = () => {
   const openPullRequest = useOpenPullRequest()
 
   return (url: string) => {
-    if (browserLinks?.policy.opensLink(url) === true) return browserLinks.open(url)
+    if (browserLinks !== null && isLoopback(url)) return browserLinks.open(url)
 
     const pullRequest = parsePullRequestReference(url)
 

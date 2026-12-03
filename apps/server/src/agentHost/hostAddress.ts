@@ -8,6 +8,8 @@ export const HEALTH_PATH = "/healthz"
 
 export const SHUTDOWN_PATH = "/shutdown"
 
+export const TUNNEL_PATH = "/tunnel"
+
 export const hostRecordPath = (dataDirectory: string) => join(dataDirectory, "agent-host.json")
 
 export const RecordedHost = Schema.fromJsonString(

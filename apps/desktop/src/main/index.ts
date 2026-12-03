@@ -347,6 +347,15 @@ void app.whenReady().then(() => {
 
       return threadFileUrl(endpoint, place, file)
     },
+    openTunnel: async (threadId, port) => {
+      const [{ sandboxTunnelUrl }, { openSandboxTunnel }, endpoint] = await Promise.all([
+        import("./backend"),
+        import("./sandboxTunnel"),
+        backendEndpoint.promise,
+      ])
+
+      return openSandboxTunnel(sandboxTunnelUrl(endpoint, threadId, port))
+    },
   })
   keepVisualizationsOffThisDevice()
   protocol.handle(VISUALIZATION_SCHEME, async (request) => {

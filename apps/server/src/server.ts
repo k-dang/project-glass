@@ -15,6 +15,7 @@ import { CheckoutRuns } from "./CheckoutRuns"
 import { Checkouts } from "./Checkouts"
 import { CompleteToDosOnMerge } from "./CompleteToDosOnMerge"
 import { ThreadPullRequests } from "./ThreadPullRequests"
+import { SandboxTunnelRoutes } from "./sandboxTunnelHttp"
 import { ThreadFileRoutes } from "./threadFilesHttp"
 import { VisualizationRoutes } from "./visualizationsHttp"
 import { Visualizations } from "./Visualizations"
@@ -75,6 +76,7 @@ const RendererRoutes = Layer.mergeAll(
   RpcServer.layerHttp({ group: GlassRpcs, path: RPC_PATH, protocol: "websocket" }),
   HttpRouter.add("GET", "/health", HttpServerResponse.empty()),
   ThreadFileRoutes,
+  SandboxTunnelRoutes,
   VisualizationRoutes,
 ).pipe(Layer.provide(RendererAccess.layer))
 
