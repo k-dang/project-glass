@@ -1,5 +1,15 @@
 import { type Thread, ThreadPullRequest, PullRequestOpen, repositoryKey } from "@glass/contracts"
-import { Context, DateTime, Effect, Layer, Ref, Schema, Stream, SubscriptionRef } from "effect"
+import {
+  Context,
+  DateTime,
+  Effect,
+  Layer,
+  Option,
+  Ref,
+  Schema,
+  Stream,
+  SubscriptionRef,
+} from "effect"
 import type { Branch, EndedPullRequest } from "./github/branchPullRequests"
 import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
@@ -110,7 +120,7 @@ export class ThreadPullRequests extends Context.Service<
 
       const afterTurn = (threadId: string) =>
         threads.followBranch(threadId).pipe(
-          Effect.flatMap((followed) => (followed ? lists.refreshSoon : Effect.void)),
+          Effect.flatMap((head) => (Option.isSome(head) ? lists.refreshSoon : Effect.void)),
           Effect.catchCause((cause) => Effect.logWarning("Couldn't read a Thread's branch", cause)),
           Effect.withSpan("ThreadPullRequests.afterTurn", { root: true }),
         )

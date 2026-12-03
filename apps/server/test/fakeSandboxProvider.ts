@@ -374,6 +374,17 @@ export const installFakeSandboxProvider = (
       rmSync(droppedAll(sandboxFolder(threadId)), { force: true })
     },
     host,
+    checkout: (threadId: string) => {
+      const folder = sandboxFolder(threadId)
+
+      const [clone] = readdirSync(folder, { withFileTypes: true }).filter(
+        (entry) => entry.isDirectory() && existsSync(join(folder, entry.name, ".git")),
+      )
+
+      if (clone === undefined) throw new Error(`No checkout in the Sandbox of ${threadId}`)
+
+      return join(folder, clone.name)
+    },
     killHost: (threadId: string) => killTree(host(threadId).pid),
     remove: (threadId: string) => removeSandbox(sandboxFolder(threadId)),
     stopHosts: async () => {

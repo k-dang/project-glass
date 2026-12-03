@@ -307,6 +307,13 @@ One message to a Thread and its agent's whole response, or work the agent starts
 when background work reports back.
 _Avoid_: Run, execution, exchange
 
+**Report**:
+A Thread's agent's own statement of the work in its folder: what changed, what it checked and how,
+with pictures from its Browser pane, and what it did not check. A Thread has at most one, replaced
+by the next and outdated once its branch moves on. It is kept on this device and never published. A
+Thread with changes can finish without one, and Glass says so.
+_Avoid_: Evidence, handover, summary
+
 **Agent status**:
 A short line about what a Thread's agent has going besides its Turn, such as a background
 subagent or command, which the user can stop from that line.

@@ -30,6 +30,7 @@ const row = (
   folder: id,
   forReview: false,
   branchNaming,
+  head: null,
 })
 
 it("counts the name a Lead chose but hasn't renamed its branch to yet", () => {

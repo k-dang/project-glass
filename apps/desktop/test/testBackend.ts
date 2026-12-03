@@ -157,6 +157,8 @@ export const testLayer = (handlers: Partial<Handlers>) =>
         WatchIssues: () => Stream.make([]),
         BringBackThread: unused,
         WatchThreadPullRequests: () => Stream.make([]),
+        WatchThreadReport: () => Stream.make(null),
+        ReadReportPicture: unused,
         WatchSubscriptions: () => Stream.make([]),
         EndSubscription: unused,
         WatchSchedules: () => Stream.make([]),

@@ -255,6 +255,8 @@ export const setUpBrowserPanes = (options: {
       webPreferences.sandbox = true
       // WARNING: A covered or minimized window hides its pages, and a hidden page stops painting, so the agent's clicks would wait on it.
       webPreferences.backgroundThrottling = false
+      // WARNING: Electron leaves a page that sets no background transparent, and its screenshots with it, so the page paints its own as a browser would.
+      webPreferences.transparent = false
     })
   })
 }

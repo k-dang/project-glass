@@ -107,7 +107,7 @@ import {
 } from "./Placement"
 import { Sandboxes } from "./Sandboxes"
 import { LocalPlacement } from "./LocalPlacement"
-import { ReviewBrief, type SkillSource } from "./agentHost/protocol"
+import { ReviewBrief, type SkillSource, ThreadHead } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
 import { SkillPacks } from "./SkillPacks"
 import { ToDos } from "./ToDos"
@@ -121,6 +121,8 @@ const changesOf = (files: ReadonlyArray<ChangedFile>) =>
     id: changesId(files),
     files,
   })
+
+const sameHeads = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schema.NullOr(ThreadHead)))
 
 const sameUnseenTurns = Schema.toEquivalence(Schema.Array(UnseenTurn))
 
@@ -362,7 +364,8 @@ export class Threads extends Context.Service<
     readonly remove: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly followBranch: (
       threadId: string,
-    ) => Effect.Effect<boolean, ThreadNotFound | ThreadError>
+    ) => Effect.Effect<Option.Option<ThreadHead>, ThreadNotFound | ThreadError>
+    readonly heads: () => Stream.Stream<ReadonlyMap<string, ThreadHead | null>>
     readonly whenIdle: (typeof ThreadTurns.Service)["whenIdle"]
   }
 >()("@glass/server/Threads") {
@@ -392,7 +395,7 @@ export class Threads extends Context.Service<
           t.permission_mode AS permissionMode, t.local_skills AS localSkills, t.folder,
           t.created_at AS createdAt, t.review_brief IS NOT NULL AS forReview,
           t.started_by AS startedBy, t.issue, t.branch_naming AS branchNaming,
-          l.mark AS leadMark, t.removing
+          l.mark AS leadMark, t.removing, t.head, t.changed
         FROM thread t LEFT JOIN lead l ON l.thread_id = t.id
         ORDER BY t.created_at DESC
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
@@ -656,28 +659,46 @@ export class Threads extends Context.Service<
           current.map((row) => (row.thread.id === thread.id ? { ...row, thread } : row)),
         )
 
+      const saveHead = (threadId: string, head: ThreadHead) =>
+        lock.withPermits(1)(
+          Effect.gen(function* () {
+            yield* sql`UPDATE thread SET ${sql.update({ head: head.commit, changed: head.changed ? 1 : 0 })} WHERE id = ${threadId}`.pipe(
+              Effect.tapError((cause) =>
+                Effect.logWarning("Couldn't save the head of a Thread's branch", cause),
+              ),
+              Effect.mapError(storageFailure),
+            )
+            yield* replaceRow({ ...(yield* find(threadId)), head })
+          }),
+        )
+
       const followBranch = Effect.fn("Threads.followBranch")(function* (threadId: string) {
         const row = yield* find(threadId)
 
-        if (row.forReview) return false
+        if (row.forReview) return Option.none<ThreadHead>()
 
-        const host = yield* hostingOf(row).connectedHost(row)
+        const hosting = hostingOf(row)
+        const host = yield* hosting.connectedHost(row)
 
-        if (Option.isNone(host)) return false
+        if (Option.isNone(host)) return Option.none<ThreadHead>()
 
-        yield* branchLock.withLock(
+        const baseRef = yield* hosting.baseRef(row)
+
+        return yield* branchLock.withLock(
           threadId,
           Effect.gen(function* () {
-            const branch = yield* boundHostCall(
-              host.value.CurrentBranch({ folder: row.folder }),
+            const { branch, ...head } = yield* boundHostCall(
+              host.value.ReadBranch({ folder: row.folder, baseRef }),
             ).pipe(Effect.mapError(asThreadError))
 
             if (branch !== (yield* find(threadId)).thread.branch)
               yield* saveBranch(threadId, { branch })
+
+            yield* saveHead(threadId, head)
+
+            return Option.some(head)
           }),
         )
-
-        return true
       })
 
       const insert = (placed: PlacedThread, purpose: Purpose) => {
@@ -751,7 +772,7 @@ export class Threads extends Context.Service<
               yield* purposed.linked
 
               yield* SubscriptionRef.update(rows, (current) => [
-                { ...placed, thread, branchNaming: purposed.naming },
+                { ...placed, thread, branchNaming: purposed.naming, head: null },
                 ...current,
               ])
               yield* setKeptGoing(id, thread.createdAt)
@@ -1282,6 +1303,8 @@ export class Threads extends Context.Service<
             yield* issues.removeOf(threadId)
             yield* leadNotes.forget(threadId)
             yield* sql`DELETE FROM lead WHERE thread_id = ${threadId}`
+            yield* sql`DELETE FROM thread_report WHERE thread_id = ${threadId}`
+            yield* sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`
           }).pipe(sql.withTransaction, Effect.mapError(storageFailure)),
         storageFailure,
       })
@@ -1329,6 +1352,11 @@ export class Threads extends Context.Service<
         keptGoing: SubscriptionRef.changes(keptGoing),
         bringBack,
         watch: () => placed.pipe(Stream.map((current) => current.map(({ thread }) => thread))),
+        heads: () =>
+          SubscriptionRef.changes(rows).pipe(
+            Stream.map((current) => new Map(current.map(({ thread, head }) => [thread.id, head]))),
+            Stream.changesWith(sameHeads),
+          ),
         transcript: (threadId) =>
           Stream.unwrap(find(threadId).pipe(Effect.as(transcripts.watch(threadId)))),
         readTranscript: (threadId, latest) =>

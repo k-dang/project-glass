@@ -6,6 +6,7 @@ import { AgentReviews } from "./AgentReviews"
 import { Asks } from "./Asks"
 import { BrowserPages } from "./BrowserPages"
 import { ThreadPullRequests } from "./ThreadPullRequests"
+import { Reports } from "./Reports"
 import { Threads } from "./Threads"
 import { Issues } from "./Issues"
 import { GitHubClient } from "./github/GitHubClient"
@@ -90,6 +91,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const localSkills = yield* LocalSkills
     const inbox = yield* Inbox
     const threadPullRequests = yield* ThreadPullRequests
+    const reports = yield* Reports
     const settledThreads = yield* SettledThreads
     const subscriptions = yield* Subscriptions
     const scheduleList = yield* ScheduleList
@@ -254,6 +256,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       TakeOverBrowser: ({ threadId }) => browserPages.takeOver(threadId),
       HandBackBrowser: ({ threadId }) => browserPages.handBack(threadId).pipe(Effect.asVoid),
       WatchThreadPullRequests: tracingValues(() => threadPullRequests.watch()),
+      WatchThreadReport: tracingValues(({ threadId }) => reports.watchThread(threadId)),
+      ReadReportPicture: ({ id }) => reports.picture(id),
       WatchSettledThreads: tracingValues(() => settledThreads.watch()),
       WatchSubscriptions: tracingValues(({ subscriber }) => subscriptions.watch(subscriber)),
       EndSubscription: ({ subscriber, subscriptionId }) =>

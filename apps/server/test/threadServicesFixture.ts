@@ -183,6 +183,12 @@ export const threadServicesFixture = Effect.gen(function* () {
       }),
     uncommitted: () => Effect.sync(() => uncommitted),
     branch: (folder) => Effect.sync(() => checkedOut.get(folder) ?? folder),
+    readBranch: (folder) =>
+      Effect.sync(() => ({
+        branch: checkedOut.get(folder) ?? folder,
+        commit: "head",
+        changed: changed.length > 0 || uncommitted,
+      })),
     useBranch: (folder, from, branch) =>
       Effect.sync(() => {
         const current = checkedOut.get(folder) ?? folder
