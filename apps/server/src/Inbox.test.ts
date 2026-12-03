@@ -8,7 +8,7 @@ import {
   IssueDone,
   IssueInProgress,
   IssueNeedsYou,
-  type IssueStanding,
+  Merge,
   PullRequestRef,
   Revision,
 } from "@glass/contracts"
@@ -27,7 +27,9 @@ import {
   type Fixture,
   forIssue,
   glassCall,
+  askingToMerge,
   holding,
+  sayingWhereIssueStands,
   settled,
   threadsFixture,
 } from "../test/threadsFixture"
@@ -36,9 +38,9 @@ import { startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestSeed, VIEWER } from "../test/fakePullRequest"
 import { isolatedHome, startBackend, startSignedInBackend } from "../test/harness"
 import { gitIn } from "../test/gitRepositories"
-import { inboxWhen, requestsOf, threadItem } from "../test/inboxWhen"
-import { greeterPullRequest } from "../test/threadWithPullRequest"
+import { inboxWhen, issueItem, pullRequestItem, requestsOf, threadItem } from "../test/inboxWhen"
 import { scriptedReviews } from "../test/scriptedReviews"
+import { greeterPullRequest, issuePullRequestFor } from "../test/threadWithPullRequest"
 
 type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]
 
@@ -635,9 +637,6 @@ const decodeScheduled = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ subscription: Schema.Struct({ id: Schema.String }) })),
 )
 
-const sayStands = (number: number, standing: IssueStanding) =>
-  glassCall("say_where_issue_stands", { number, standing })
-
 const creating = (message: string) => glassCall("create_thread", forIssue(message, 1))
 
 const issuesListed = (items: InboxItems) =>
@@ -680,9 +679,9 @@ describe("Leads in the Inbox", () => {
         const fromGreeting = callsFrom(f, greeting.id)
         const fromDocs = callsFrom(f, docs.id)
         yield* fromGreeting(filing("Greet in French"))
-        yield* fromGreeting(sayStands(1, IssueNeedsYou.make({ what: "merge #7" })))
+        yield* fromGreeting(sayingWhereIssueStands(1, IssueNeedsYou.make({ what: "merge #7" })))
         yield* fromDocs(filing("Document the greeting"))
-        yield* fromDocs(sayStands(1, IssueNeedsYou.make({ what: "Ready for review" })))
+        yield* fromDocs(sayingWhereIssueStands(1, IssueNeedsYou.make({ what: "Ready for review" })))
 
         const listed = yield* inboxWhen(
           f.client,
@@ -694,7 +693,7 @@ describe("Leads in the Inbox", () => {
           { lead: docs.id, number: 1, title: "Document the greeting", reason: "Ready for review" },
         ])
 
-        yield* fromGreeting(sayStands(1, IssueInProgress.make({})))
+        yield* fromGreeting(sayingWhereIssueStands(1, IssueInProgress.make({})))
 
         const inProgress = yield* inboxWhen(f.client, stalled(greeting.id))
 
@@ -703,8 +702,8 @@ describe("Leads in the Inbox", () => {
           { lead: docs.id, number: 1, title: "Document the greeting", reason: "Ready for review" },
         ])
 
-        yield* fromGreeting(sayStands(1, IssueDone.make({})))
-        yield* fromDocs(sayStands(1, IssueDone.make({})))
+        yield* fromGreeting(sayingWhereIssueStands(1, IssueDone.make({})))
+        yield* fromDocs(sayingWhereIssueStands(1, IssueDone.make({})))
 
         yield* inboxWhen(f.client, (items) => issuesListed(items).length === 0)
       }),
@@ -924,4 +923,125 @@ hold:lead`,
       yield* leadTurns(f, lead.id, 5)
     }),
   )
+
+  it.live(
+    "folds a ready PR into the Issue that asks to merge it, but keeps a PR with any other reason whole",
+    () =>
+      Effect.gen(function* () {
+        const { f, lead, fromLead, pr } = yield* leadWithReadyPullRequest
+
+        const ready = yield* inboxWhen(f.client, (items) => mergeOf(items, pr) !== null)
+        assert.deepStrictEqual(
+          mergeOf(ready, pr)?.revision,
+          new Revision({ base: "b0", head: "h7" }),
+        )
+
+        assert.strictEqual((yield* fromLead(askingToMergeAtHead(pr))).status, "done")
+
+        const folded = yield* inboxWhen(
+          f.client,
+          (items) =>
+            mergeAskOf(items, lead.id) !== null && pullRequestItem(items, pr) === undefined,
+        )
+
+        const asked = mergeAskOf(folded, lead.id)
+        assert.deepStrictEqual(
+          [asked?.state, asked?.pullRequest.checks, asked?.revision],
+          ["current", "passing", new Revision({ base: "b0", head: "h7" })],
+        )
+
+        pr.checks = "FAILURE"
+        yield* f.client.ListPullRequests()
+
+        const failing = yield* inboxWhen(
+          f.client,
+          (items) => pullRequestItem(items, pr) !== undefined,
+        )
+
+        assert.deepStrictEqual(reasonsOf(failing, pr), ["ChecksFailing"])
+        assert.strictEqual(mergeAskOf(failing, lead.id)?.pullRequest.checks, "failing")
+      }),
+  )
+
+  it.live(
+    "says when a merge ask's PR changed, merges at the asked Revision, and leaves out the Issue once the PR merges",
+    () =>
+      Effect.gen(function* () {
+        const { f, lead, fromLead, pr } = yield* leadWithReadyPullRequest
+        yield* inboxWhen(f.client, (items) => mergeOf(items, pr) !== null)
+        yield* fromLead(askingToMergeAtHead(pr))
+        const asked = yield* inboxWhen(f.client, (items) => mergeAskOf(items, lead.id) !== null)
+        const stale = mergeAskOf(asked, lead.id)!
+
+        pr.push({ head: { sha: "h8", files: {} } })
+        yield* f.client.ListPullRequests()
+
+        const changed = yield* inboxWhen(
+          f.client,
+          (items) => mergeAskOf(items, lead.id)?.state === "changed",
+        )
+
+        assert.isUndefined(pullRequestItem(changed, pr))
+
+        const refused = yield* f.client
+          .MergePullRequest({
+            pullRequestId: stale.pullRequestId,
+            revision: stale.revision,
+            action: Merge.make({ method: "squash" }),
+          })
+          .pipe(Effect.flip)
+
+        assert.strictEqual(refused._tag, "StaleRevision")
+
+        yield* fromLead(askingToMergeAtHead(pr))
+
+        const askedAgain = yield* inboxWhen(
+          f.client,
+          (items) => mergeAskOf(items, lead.id)?.revision.head === "h8",
+        )
+
+        const ask = mergeAskOf(askedAgain, lead.id)!
+        assert.strictEqual(ask.state, "current")
+
+        yield* f.client.MergePullRequest({
+          pullRequestId: ask.pullRequestId,
+          revision: ask.revision,
+          action: Merge.make({ method: "squash" }),
+        })
+
+        yield* inboxWhen(f.client, (items) => issuesListed(items).length === 0)
+
+        const [issue] = yield* f.client
+          .WatchIssues()
+          .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+
+        assert.strictEqual(issue?.standing._tag, "NeedsYou")
+      }),
+  )
 })
+
+const leadWithReadyPullRequest = Effect.gen(function* () {
+  const f = yield* threadsFixture
+  yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+  const lead = yield* f.startLead("The greeting.")
+  const fromLead = callsFrom(f, lead.id)
+  yield* fromLead(filing("Greet in French"))
+
+  const { pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7, {
+    author: VIEWER.login,
+    checks: "SUCCESS",
+  })
+
+  pullRequest.addReview({ author: "mona", state: "APPROVED" })
+  yield* f.client.ListPullRequests()
+
+  return { f, lead, fromLead, pr: pullRequest }
+})
+
+const mergeOf = (items: InboxItems, pr: FakePullRequest) =>
+  pullRequestItem(items, pr)?.merge ?? null
+
+const mergeAskOf = (items: InboxItems, leadId: string) => issueItem(items, leadId)?.merge ?? null
+
+const askingToMergeAtHead = (pr: FakePullRequest) =>
+  askingToMerge(1, pr, { base: pr.base.sha, head: pr.head.sha })

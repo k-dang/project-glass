@@ -132,6 +132,7 @@ const candidatesPage = (
       title: pr.title,
       author: author(pr.author),
       updatedAt: pr.updatedAt,
+      baseRefOid: pr.base.sha,
       headRefOid: pr.head.sha,
       headRefName: pr.headBranch,
       isCrossRepository: pr.isCrossRepository,
@@ -371,7 +372,13 @@ export const answerListing = (
 
             return pr === undefined
               ? null
-              : { id: pr.id, state: pr.state, headRefOid: pr.head.sha, commits: checksNode(pr) }
+              : {
+                  id: pr.id,
+                  state: pr.state,
+                  baseRefOid: pr.base.sha,
+                  headRefOid: pr.head.sha,
+                  commits: checksNode(pr),
+                }
           }),
         },
       }

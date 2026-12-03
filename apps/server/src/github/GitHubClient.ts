@@ -43,6 +43,7 @@ import {
   Data,
   DateTime,
   Effect,
+  Equal,
   flow,
   Layer,
   Option,
@@ -225,10 +226,8 @@ const withGitHubDeadline = Effect.timeoutOrElse({
     ),
 })
 
-const matchesRevision = (
-  current: { readonly baseRefOid: string; readonly headRefOid: string },
-  revision: Revision,
-) => current.baseRefOid === revision.base && current.headRefOid === revision.head
+const revisionOf = (current: { readonly baseRefOid: string; readonly headRefOid: string }) =>
+  new Revision({ base: current.baseRefOid, head: current.headRefOid })
 
 const missingPullRequest = (operation: string) =>
   unavailable("GitHub had a problem answering. Try again in a moment.")({
@@ -290,6 +289,7 @@ export class GitHubClient extends Context.Service<
       ref: PullRequestRef,
       revision: Revision | undefined,
     ) => Effect.Effect<ReviewInput, InputReadError>
+    readonly currentRevision: (pullRequestId: string) => Effect.Effect<Revision, ConnectionError>
     readonly hasChanged: (
       pullRequestId: string,
       revision: Revision,
@@ -668,7 +668,7 @@ export class GitHubClient extends Context.Service<
       })
 
       const isCurrent = Effect.fnUntraced(function* (pullRequestId: string, revision: Revision) {
-        return matchesRevision(yield* currentRevision(pullRequestId), revision)
+        return Equal.equals(revisionOf(yield* currentRevision(pullRequestId)), revision)
       })
 
       const hasChanged = Effect.fn("GitHubClient.hasChanged")(function* (
@@ -679,7 +679,8 @@ export class GitHubClient extends Context.Service<
         const current = yield* currentRevision(pullRequestId)
 
         return (
-          !matchesRevision(current, revision) || !DateTime.Equivalence(current.updatedAt, updatedAt)
+          !Equal.equals(revisionOf(current), revision) ||
+          !DateTime.Equivalence(current.updatedAt, updatedAt)
         )
       })
 
@@ -803,7 +804,7 @@ export class GitHubClient extends Context.Service<
 
         if (pr == null) return yield* new PullRequestNotFound({ ref })
 
-        if (revision !== undefined && !matchesRevision(pr, revision)) {
+        if (revision !== undefined && !Equal.equals(revisionOf(pr), revision)) {
           return yield* new StaleRevision()
         }
 
@@ -1286,7 +1287,7 @@ export class GitHubClient extends Context.Service<
       ) {
         const current = yield* currentRevision(pullRequestId)
 
-        if (!matchesRevision(current, revision)) yield* new StaleRevision()
+        if (!Equal.equals(revisionOf(current), revision)) yield* new StaleRevision()
 
         const pendingReview = current.reviews.nodes[0]
         const event = reviewEvents[decision]
@@ -1426,6 +1427,7 @@ export class GitHubClient extends Context.Service<
         pullRequest,
         tourInput,
         reviewInput,
+        currentRevision: (pullRequestId) => Effect.map(currentRevision(pullRequestId), revisionOf),
         hasChanged,
         pullRequestStatus,
         repositoryPullRequests,

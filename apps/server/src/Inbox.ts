@@ -5,6 +5,8 @@ import {
   type Issue,
   IssueStalled,
   IssueLead,
+  type IssueMerge,
+  type InboxMergeAsk,
   AgentReviewFinished,
   AwaitingReply,
   ChangesRequested,
@@ -17,14 +19,17 @@ import {
   type OutsideAgentRequest,
   type OutsideQuestion,
   InboxPullRequest,
+  type PullRequestMerge,
   type PullRequestReason,
   type PullRequestSummary,
   type QueuedPullRequest,
   ReadyToMerge,
   referenceKey,
+  Revision,
   inboxGroupOf,
   inboxGroups,
   type EventKind,
+  type PullRequestRef,
   type Thread,
   type TriedThread,
   TurnFinished,
@@ -35,15 +40,19 @@ import {
   Context,
   DateTime,
   Effect,
+  Equal,
   Layer,
   Match,
   Order,
   Predicate,
   Schema,
   Stream,
+  SubscriptionRef,
 } from "effect"
 import { AgentReviews } from "./AgentReviews"
 import { CheckIns } from "./CheckIns"
+import { GitHubClient } from "./github/GitHubClient"
+import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { Issues } from "./Issues"
 import { Threads, type FinishedThread, type WaitingThread } from "./Threads"
 import { GlobalChat } from "./GlobalChat"
@@ -52,11 +61,13 @@ import { OutsideQuestions } from "./OutsideQuestions"
 import {
   type Mirror,
   type MirroredPullRequest,
+  leftTheMirror,
+  mirroredPullRequest,
   PullRequestMirror,
   summaryOf,
 } from "./PullRequestMirror"
 import { type PullRequestStanding, PullRequestStandings } from "./PullRequestStandings"
-import { heldBackFeedback } from "./gitHubEvents"
+import { type EndedState, heldBackFeedback } from "./gitHubEvents"
 import { Queue } from "./Queue"
 import { issueKey, type Stalled, stalledIssues } from "./stalledIssues"
 import type { WaitingRequest } from "./Transcripts"
@@ -65,6 +76,7 @@ interface WaitingPullRequest {
   readonly pullRequest: PullRequestSummary
   readonly reasons: Arr.NonEmptyReadonlyArray<PullRequestReason>
   readonly triedBy: ReadonlyArray<TriedThread>
+  readonly merge: PullRequestMerge | null
   readonly since: DateTime.Utc
 }
 
@@ -108,6 +120,7 @@ const pullRequestItems = (waiting: ReadonlyArray<WaitingPullRequest>) =>
         pullRequest: group[0].pullRequest,
         reasons: Arr.flatMap(group, ({ reasons }) => reasons),
         triedBy: group.flatMap(({ triedBy }) => triedBy),
+        merge: group.find(({ merge }) => merge !== null)?.merge ?? null,
         since: Arr.min(
           Arr.map(group, ({ since }) => since),
           DateTime.Order,
@@ -115,10 +128,40 @@ const pullRequestItems = (waiting: ReadonlyArray<WaitingPullRequest>) =>
       }),
   )
 
+const mergeAsked = (issues: ReadonlyArray<Issue>): ReadonlyArray<PullRequestRef> =>
+  Arr.dedupeWith(
+    issues.flatMap(({ standing }) =>
+      Predicate.isTagged(standing, "NeedsYou") && standing.merge !== undefined
+        ? [standing.merge.pullRequest]
+        : [],
+    ),
+    (a, b) => referenceKey(a) === referenceKey(b),
+  )
+
+const mergeAskOf = (
+  { pullRequest, revision }: IssueMerge,
+  mirror: Mirror | undefined,
+): InboxMergeAsk | null => {
+  const pr = mirror === undefined ? undefined : mirroredPullRequest(mirror, pullRequest)
+
+  return pr === undefined
+    ? null
+    : {
+        pullRequestId: pr.id,
+        revision,
+        pullRequest: summaryOf(pr),
+        state: Equal.equals(revision, new Revision({ base: pr.base, head: pr.head }))
+          ? "current"
+          : "changed",
+      }
+}
+
 const issueItems = (
   leads: ReadonlyMap<string, IssueLead>,
   issues: ReadonlyArray<Issue>,
   stalled: Stalled,
+  mirror: Mirror | undefined,
+  merged: ReadonlySet<string>,
 ) =>
   issues.flatMap((issue) => {
     const { leadId, number, title, description, standing, changedAt } = issue
@@ -129,17 +172,33 @@ const issueItems = (
     const item = { lead, number, title, description }
 
     return Match.valueTags(standing, {
-      NeedsYou: (needs) => [InboxIssue.make({ ...item, reason: needs, since: changedAt })],
+      NeedsYou: (needs) => {
+        const { merge } = needs
+
+        if (merge !== undefined && merged.has(referenceKey(merge.pullRequest))) return []
+
+        return [
+          InboxIssue.make({
+            ...item,
+            reason: needs,
+            merge: merge === undefined ? null : mergeAskOf(merge, mirror),
+            since: changedAt,
+          }),
+        ]
+      },
       InProgress: () => {
         const since = stalled.get(issueKey(issue))
 
         return since === undefined
           ? []
-          : [InboxIssue.make({ ...item, reason: IssueStalled.make({}), since })]
+          : [InboxIssue.make({ ...item, reason: IssueStalled.make({}), merge: null, since })]
       },
       Done: () => [],
     })
   })
+
+const onlyReadyToMerge = ({ reasons }: InboxPullRequest) =>
+  reasons.every(Predicate.isTagged("ReadyToMerge"))
 
 const leftOut =
   (leads: ReadonlyMap<string, IssueLead>) =>
@@ -154,6 +213,8 @@ interface Waiting {
   readonly leads: ReadonlyArray<IssueLead>
   readonly issues: ReadonlyArray<Issue>
   readonly stalled: Stalled
+  readonly mirror: Mirror | undefined
+  readonly merged: ReadonlySet<string>
   readonly threads: ReadonlyArray<WaitingThread>
   readonly finished: ReadonlyArray<FinishedThread>
   readonly pullRequests: ReadonlyArray<WaitingPullRequest>
@@ -165,17 +226,25 @@ interface Waiting {
 
 const inboxOf = (waiting: Waiting): InboxItems => {
   const leads = new Map(waiting.leads.map((lead) => [lead.id, lead]))
+  const issues = issueItems(leads, waiting.issues, waiting.stalled, waiting.mirror, waiting.merged)
+
+  const asked = new Set(
+    issues.flatMap(({ merge }) => (merge === null ? [] : [referenceKey(merge.pullRequest.ref)])),
+  )
+
+  const foldedIntoIssue = (item: InboxPullRequest) =>
+    asked.has(referenceKey(item.pullRequest.ref)) && onlyReadyToMerge(item)
 
   return Arr.sort(
     [
       ...waiting.threads.map(waitingItem),
-      ...issueItems(leads, waiting.issues, waiting.stalled),
+      ...issues,
       ...Arr.filter(waiting.finished, Predicate.not(leftOut(leads))).map(finishedItem),
       ...waiting.questions,
       ...waiting.checkIns,
       ...waiting.outsideAgentRequests,
       ...globalItem(waiting.global),
-      ...pullRequestItems(waiting.pullRequests),
+      ...Arr.filter(pullRequestItems(waiting.pullRequests), Predicate.not(foldedIntoIssue)),
     ],
     order,
   )
@@ -263,9 +332,13 @@ const yourPullRequests = (
 
       const { reasons, triedBy } = leftToYou(pr, standingsOf[referenceKey(pr.ref)] ?? [])
 
-      return Arr.isReadonlyArrayNonEmpty(reasons)
-        ? [{ pullRequest: summaryOf(pr), reasons, triedBy, since: pr.updatedAt }]
-        : []
+      if (!Arr.isReadonlyArrayNonEmpty(reasons)) return []
+
+      const merge = reasons.some(Predicate.isTagged("ReadyToMerge"))
+        ? { pullRequestId: pr.id, revision: new Revision({ base: pr.base, head: pr.head }) }
+        : null
+
+      return [{ pullRequest: summaryOf(pr), reasons, triedBy, merge, since: pr.updatedAt }]
     }),
   )
 }
@@ -308,6 +381,59 @@ export class Inbox extends Context.Service<
       const oauth = yield* McpOAuth
       const standings = yield* PullRequestStandings
       const stalled = yield* stalledIssues
+      const github = yield* GitHubClient
+      const ended = yield* SubscriptionRef.make<ReadonlyMap<string, EndedState>>(new Map())
+
+      const lookUpEnded = Effect.fnUntraced(function* (
+        filed: ReadonlyArray<Issue>,
+        mirrored: Mirror | undefined,
+      ) {
+        if (mirrored === undefined) return
+
+        const known = yield* SubscriptionRef.get(ended)
+
+        const gone = mergeAsked(filed).filter(
+          (pullRequest) =>
+            !known.has(referenceKey(pullRequest)) && leftTheMirror(mirrored, pullRequest),
+        )
+
+        if (gone.length === 0) return
+
+        const found = yield* github
+          .queuedPullRequests(gone)
+          .pipe(Effect.provideService(BackgroundGitHubRequest, true))
+
+        yield* SubscriptionRef.update(
+          ended,
+          (before) =>
+            new Map([
+              ...before,
+              ...Arr.zip(gone, found).flatMap(([pullRequest, lookedUp]) =>
+                lookedUp?.state === "merged" || lookedUp?.state === "closed"
+                  ? [[referenceKey(pullRequest), lookedUp.state] as const]
+                  : [],
+              ),
+            ]),
+        )
+      })
+
+      yield* Stream.zipLatest(issues.watch(), mirror.changes).pipe(
+        Stream.runForEach(([filed, mirrored]) =>
+          lookUpEnded(filed, mirrored).pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Couldn't read whether asked merges happened", cause),
+            ),
+          ),
+        ),
+        Effect.forkScoped,
+      )
+
+      const merged = SubscriptionRef.changes(ended).pipe(
+        Stream.map(
+          (states) =>
+            new Set([...states].flatMap(([key, state]) => (state === "merged" ? [key] : []))),
+        ),
+      )
 
       const finishedReviewOf = (pullRequest: PullRequestSummary) =>
         agentReviews.watch(pullRequest.ref).pipe(
@@ -323,6 +449,7 @@ export class Inbox extends Context.Service<
                     }),
                   ],
                   triedBy: [],
+                  merge: null,
                   since: review.writtenAt,
                 },
           ),
@@ -375,6 +502,8 @@ export class Inbox extends Context.Service<
               ),
             issues.watch(),
             stalled,
+            mirror.changes,
+            merged,
             threads.watchWaiting(),
             threads.watchFinished(),
             waitingPullRequests,
@@ -388,6 +517,8 @@ export class Inbox extends Context.Service<
                 leads,
                 filed,
                 stalledNow,
+                mirrored,
+                done,
                 waiting,
                 finished,
                 pullRequests,
@@ -400,6 +531,8 @@ export class Inbox extends Context.Service<
                   leads,
                   issues: filed,
                   stalled: stalledNow,
+                  mirror: mirrored,
+                  merged: done,
                   threads: waiting,
                   finished,
                   pullRequests,

@@ -5,7 +5,11 @@ import {
   FollowedRepository,
   type Image,
   isWaiting,
+  IssueNeedsYou,
+  IssueStanding,
   type NewThread,
+  PullRequestRef,
+  Revision,
   type RequestAnswer,
   type RequestPart,
   type Transcript,
@@ -297,6 +301,27 @@ export const lastSettled = (message: string) => (turns: ReadonlyArray<Turn>) =>
 
 export const glassCall = (name: string, args: Schema.JsonObject) =>
   `call:${name} ${JSON.stringify(args)}`
+
+const standingJson = Schema.encodeSync(Schema.toCodecJson(IssueStanding))
+
+export const sayingWhereIssueStands = (number: number, standing: IssueStanding) =>
+  glassCall("say_where_issue_stands", { number, standing: standingJson(standing) })
+
+export const askingToMerge = (
+  issue: number,
+  { owner, repo, number }: Pick<PullRequestRef, "owner" | "repo" | "number">,
+  revision: Pick<Revision, "base" | "head">,
+) =>
+  sayingWhereIssueStands(
+    issue,
+    IssueNeedsYou.make({
+      what: `merge #${number}`,
+      merge: {
+        pullRequest: new PullRequestRef({ owner, repo, number }),
+        revision: new Revision(revision),
+      },
+    }),
+  )
 
 export const callsIn = (turns: ReadonlyArray<Turn>) =>
   turns.filter(({ message }) => message.startsWith("call:"))

@@ -1,15 +1,22 @@
 import {
   Issue,
   IssueDescription,
+  type IssueMerge,
   IssueStanding,
   IssueTitle,
-  type ThreadError,
+  referenceKey,
+  referenceText,
+  type Revision,
 } from "@glass/contracts"
-import { Context, Effect, Schema } from "effect"
+import { Context, Effect, Equal, Predicate, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
+import { GitHubClient } from "../github/GitHubClient"
 import { Issues } from "../Issues"
+import { PullRequestLists } from "../PullRequestLists"
+import { mirroredPullRequest, PullRequestMirror } from "../PullRequestMirror"
+import { ThreadPullRequests } from "../ThreadPullRequests"
 import { Threads } from "../Threads"
-import { acting, callingLead, explained, GlassToolFailure } from "./glassTools"
+import { acting, callingLead, explained, first, GlassToolFailure } from "./glassTools"
 import { forThreadsAndTheGlobalChat } from "./toolAudience"
 
 const IssueNumber = Schema.Int.annotate({
@@ -45,12 +52,12 @@ const ChangeIssue = Tool.make("change_issue", {
 
 const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
   description:
-    'For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as "merge #8357", which the user sees first; Done once you judge the work done. Glass changes no Issue by itself: a merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.',
+    'For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as "merge #8357", which the user sees first; Done once you judge the work done. When what the Issue needs is a merge, also name the PR and the Revision you read in merge, and the user merges it from the Inbox at that Revision; if the PR changes after you ask, read it again and ask again. Glass changes no Issue by itself: a merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.',
   parameters: Schema.Struct({
     number: IssueNumber,
     standing: IssueStanding.annotate({
       description:
-        'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"NeedsYou","what":"merge #8357"} or {"_tag":"Done"}.',
+        'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"NeedsYou","what":"Pick a name for the setting"}, {"_tag":"NeedsYou","what":"merge #8357","merge":{"pullRequest":{"owner":"octo-org","repo":"glass","number":8357},"revision":{"base":"<baseRefOid>","head":"<headRefOid>"}}} or {"_tag":"Done"}.',
     }),
   }),
   success: Schema.Struct({ issue: Issue }),
@@ -58,6 +65,10 @@ const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
 }).annotateMerge(forLeads)
 
 export const IssueTools = Toolkit.make(FileIssue, ChangeIssue, SayWhereIssueStands)
+
+const refused = (message: string) => new GlassToolFailure({ message })
+
+const revisionText = ({ base, head }: Revision) => `base ${base} and head ${head}`
 
 const notALead = new GlassToolFailure({
   message:
@@ -68,19 +79,85 @@ export const IssueToolHandlers = IssueTools.toLayer(
   Effect.gen(function* () {
     const issues = yield* Issues
     const threads = yield* Threads
+    const threadPullRequests = yield* ThreadPullRequests
+    const mirror = yield* PullRequestMirror
+    const github = yield* GitHubClient
+    const lists = yield* PullRequestLists
 
-    const asLead = (work: (leadId: string) => Effect.Effect<Issue, ThreadError>) =>
+    const checkMergeAsk = Effect.fnUntraced(function* (
+      leadId: string,
+      number: number,
+      { pullRequest, revision }: IssueMerge,
+    ) {
+      yield* issues.find(leadId, number).pipe(Effect.mapError(explained))
+
+      const working = new Set(
+        (yield* first(threads.watch()).pipe(Effect.mapError(explained))).flatMap((thread) =>
+          thread.startedBy === leadId && thread.issue === number ? [thread.id] : [],
+        ),
+      )
+
+      const ofIssue = (yield* first(threadPullRequests.watch())).find(
+        ({ threadId, ref }) =>
+          working.has(threadId) && referenceKey(ref) === referenceKey(pullRequest),
+      )
+
+      if (ofIssue === undefined)
+        return yield* refused(
+          `${referenceText(pullRequest)} isn't the Thread's PR of any Thread working on Issue ${number}. Ask for a merge only of a PR one of the Issue's Threads opened.`,
+        )
+
+      if (!Predicate.isTagged(ofIssue.state, "Open"))
+        return yield* refused(
+          `${referenceText(pullRequest)} has already ${Predicate.isTagged(ofIssue.state, "Merged") ? "merged" : "closed"}, so there is nothing to merge.`,
+        )
+
+      const saved = yield* mirror.saved
+      const mirrored = saved === undefined ? undefined : mirroredPullRequest(saved, pullRequest)
+
+      if (mirrored === undefined)
+        return yield* refused(
+          `Glass hasn't read ${referenceText(pullRequest)} yet. Try again in a moment.`,
+        )
+
+      const current = yield* github.currentRevision(mirrored.id).pipe(Effect.mapError(explained))
+
+      return yield* Equal.equals(current, revision)
+        ? Effect.void
+        : refused(
+            `The Revision with ${revisionText(revision)} isn't ${referenceText(pullRequest)}'s current one, which has ${revisionText(current)}. Read the PR at its current Revision, and ask again if it still needs merging.`,
+          )
+    })
+
+    const asLead = (work: (leadId: string) => Effect.Effect<Issue, GlassToolFailure>) =>
       callingLead(threads, notALead).pipe(
-        Effect.flatMap((lead) => work(lead.id).pipe(Effect.mapError(explained))),
+        Effect.flatMap((lead) => work(lead.id)),
         Effect.map((issue) => ({ issue })),
       )
 
     return IssueTools.of({
-      file_issue: (filed) => asLead((leadId) => issues.file(leadId, filed)),
+      file_issue: (filed) =>
+        asLead((leadId) => issues.file(leadId, filed).pipe(Effect.mapError(explained))),
       change_issue: ({ number, title, description }) =>
-        asLead((leadId) => issues.describe(leadId, number, { title, description })),
+        asLead((leadId) =>
+          issues.describe(leadId, number, { title, description }).pipe(Effect.mapError(explained)),
+        ),
       say_where_issue_stands: ({ number, standing }) =>
-        asLead((leadId) => issues.stand(leadId, number, standing)),
+        asLead(
+          Effect.fnUntraced(function* (leadId) {
+            const merge = Predicate.isTagged(standing, "NeedsYou") ? standing.merge : undefined
+
+            if (merge !== undefined) yield* checkMergeAsk(leadId, number, merge)
+
+            const stood = yield* issues
+              .stand(leadId, number, standing)
+              .pipe(Effect.mapError(explained))
+
+            if (merge !== undefined) yield* lists.refreshSoon
+
+            return stood
+          }),
+        ),
     })
   }),
 )

@@ -51,6 +51,7 @@ const MirroredPullRequest = Schema.Struct({
   author: Schema.String,
   isDraft: Schema.Boolean,
   updatedAt: Schema.DateTimeUtcFromString,
+  base: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
   head: Schema.String,
   headBranch: Schema.NullOr(Schema.String).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
@@ -119,6 +120,10 @@ export const mirroredPullRequest = (mirror: Mirror, pullRequest: PullRequestRef)
   mirroredRepositoryOf(mirror, pullRequest)?.pullRequests.find(
     ({ ref }) => ref.number === pullRequest.number,
   )
+
+export const leftTheMirror = (mirror: Mirror, pullRequest: PullRequestRef) =>
+  mirroredRepositoryOf(mirror, pullRequest) !== undefined &&
+  mirroredPullRequest(mirror, pullRequest) === undefined
 
 const newestFirst = (pullRequests: ReadonlyArray<MirroredPullRequest>) =>
   Arr.sortWith(pullRequests, (pr) => pr.updatedAt, Order.flip(DateTime.Order))
@@ -368,6 +373,7 @@ export class PullRequestMirror extends Context.Service<
                 return [
                   {
                     ...pr,
+                    base: observed?.base ?? pr.base,
                     head: observed?.head ?? pr.head,
                     checks: observed?.checks ?? pr.checks,
                     attention: latest ?? pr.attention,

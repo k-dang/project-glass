@@ -939,6 +939,7 @@ describe("Watching", () => {
         author: VIEWER.login,
         isDraft: false,
         updatedAt: now,
+        base: "b0",
         head: "h1",
         headBranch: null,
         checks: "passing",

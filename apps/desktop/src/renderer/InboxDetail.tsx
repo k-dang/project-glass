@@ -2,6 +2,8 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type CheckIn,
   type InboxIssue,
+  type InboxMergeAsk,
+  type IssueLead,
   type InboxThread,
   type InboxGlobalChat,
   type InboxItem,
@@ -14,6 +16,7 @@ import {
   type InboxPullRequest,
   referenceKey,
   referenceText,
+  shortSha,
 } from "@glass/contracts"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
@@ -33,6 +36,7 @@ import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { ThreadChat, TranscriptProblem } from "./ThreadView"
 import { globalChat, globalChatOpenAtom } from "./globalChat"
 import { IssueThreads, useOpenIssue } from "./Leads"
+import { InboxMerge } from "./InboxMerge"
 import {
   contextOf,
   failingChecksOf,
@@ -48,6 +52,7 @@ import { settledProblem } from "./problems"
 import { ago } from "./age"
 import { CheckList } from "./PullRequestStatus"
 import { RequestCard } from "./RequestCard"
+import { checksLabels, StatusIcon, warningTone } from "./status"
 
 interface DetailProps<Item> {
   readonly item: Item
@@ -332,7 +337,7 @@ function ThreadDetail(props: DetailProps<InboxThread>) {
 }
 
 function IssueDetail(props: DetailProps<InboxIssue>) {
-  const { lead, number, description } = props.item
+  const { lead, number, description, merge } = props.item
   const navigate = useNavigate()
 
   const openIssue = useOpenIssue(
@@ -346,12 +351,74 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
   return (
     <DetailShell
       actions={props.actions}
-      buttons={<Button onClick={() => openIssue(number)}>Open {lead.name} at this Issue</Button>}
+      buttons={
+        <>
+          {merge?.state === "current" && (
+            <InboxMerge merge={merge} pullRequest={merge.pullRequest.ref} />
+          )}
+          {merge?.state === "changed" && (
+            <Link
+              to="/reviews/$owner/$repo/$number"
+              params={merge.pullRequest.ref}
+              className={buttonVariants()}
+            >
+              Open pull request
+            </Link>
+          )}
+          <Button
+            variant={merge === null ? "default" : "outline"}
+            onClick={() => openIssue(number)}
+          >
+            Open {lead.name} at this Issue
+          </Button>
+        </>
+      }
     >
       <DetailHeader item={props.item} now={props.now} />
       <p className="text-sm whitespace-pre-wrap text-pretty break-words">{description}</p>
+      {merge !== null && <MergeAsk lead={lead} merge={merge} />}
       <IssueThreads leadId={lead.id} number={number} />
     </DetailShell>
+  )
+}
+
+function MergeAsk(props: { lead: IssueLead; merge: InboxMergeAsk }) {
+  const headingId = useId()
+  const { pullRequest, revision, state } = props.merge
+  const checks = checksLabels[pullRequest.checks]
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-1.5 rounded-lg border bg-card px-4 py-3 text-sm"
+    >
+      <h3 id={headingId} className="text-xs font-medium text-muted-foreground">
+        Pull request to merge
+      </h3>
+      <Link
+        to="/reviews/$owner/$repo/$number"
+        params={pullRequest.ref}
+        className="font-medium text-pretty break-words underline-offset-4 hover:underline"
+      >
+        {pullRequest.title}
+      </Link>
+      <p className="flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
+        <span>
+          {referenceText(pullRequest.ref)} at {shortSha(revision.head)}
+        </span>
+        <span aria-hidden>·</span>
+        <span className="inline-flex items-center gap-1">
+          <StatusIcon status={checks} className="size-3.5" />
+          Checks {checks.label.toLowerCase()}
+        </span>
+      </p>
+      {state === "changed" && (
+        <p className={cn("text-pretty", warningTone)}>
+          The PR changed since {props.lead.name} asked. Read what changed in the PR before you merge
+          it.
+        </p>
+      )}
+    </section>
   )
 }
 
@@ -393,6 +460,9 @@ function PullRequestDetail(
           >
             Open pull request
           </Link>
+          {props.item.merge !== null && (
+            <InboxMerge merge={props.item.merge} pullRequest={pullRequest.ref} />
+          )}
           {review === undefined ? null : (
             <Link
               to="/reviews/$owner/$repo/$number"

@@ -5,6 +5,7 @@ import { OutsideAgentRequest } from "./outsideAgent"
 import { LeadMark, Thread, PermissionRequestPart, QuestionPart, TurnEnd } from "./thread"
 import { Check } from "./pullRequest"
 import { PullRequestSummary } from "./pullRequestList"
+import { Revision } from "./revision"
 
 const WaitingRequestParts = Schema.NonEmptyArray(
   Schema.Union([PermissionRequestPart, QuestionPart]),
@@ -68,10 +69,18 @@ export const TriedThread = Schema.Struct({ threadId: Schema.String, name: Schema
 
 export type TriedThread = typeof TriedThread.Type
 
+export const PullRequestMerge = Schema.Struct({
+  pullRequestId: Schema.String,
+  revision: Revision,
+})
+
+export type PullRequestMerge = typeof PullRequestMerge.Type
+
 export const InboxPullRequest = Schema.TaggedStruct("PullRequest", {
   pullRequest: PullRequestSummary,
   reasons: Schema.NonEmptyArray(PullRequestReason),
   triedBy: Schema.Array(TriedThread),
+  merge: Schema.NullOr(PullRequestMerge),
   since: Schema.DateTimeUtcFromString,
 })
 
@@ -87,12 +96,21 @@ export const IssueReason = Schema.Union([IssueNeedsYou, IssueStalled])
 
 export type IssueReason = typeof IssueReason.Type
 
+export const InboxMergeAsk = Schema.Struct({
+  ...PullRequestMerge.fields,
+  pullRequest: PullRequestSummary,
+  state: Schema.Literals(["current", "changed"]),
+})
+
+export type InboxMergeAsk = typeof InboxMergeAsk.Type
+
 export const InboxIssue = Schema.TaggedStruct("Issue", {
   lead: IssueLead,
   number: Schema.Int,
   title: IssueTitle,
   description: IssueDescription,
   reason: IssueReason,
+  merge: Schema.NullOr(InboxMergeAsk),
   since: Schema.DateTimeUtcFromString,
 })
 

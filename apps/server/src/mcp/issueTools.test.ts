@@ -8,6 +8,7 @@ import {
 } from "@glass/contracts"
 import { Effect, Option, Predicate, Schema, Stream } from "effect"
 import { gitIn } from "../../test/gitRepositories"
+import { issuePullRequestFor } from "../../test/threadWithPullRequest"
 import {
   calledBy,
   callsFrom,
@@ -18,7 +19,9 @@ import {
   type Fixture,
   forIssue,
   glassCall,
+  askingToMerge,
   holding,
+  sayingWhereIssueStands,
   settled,
   thisDevice,
   threadsFixture,
@@ -33,6 +36,8 @@ const settledIds = (f: Fixture, until: (ids: ReadonlyArray<string>) => boolean) 
   f.client
     .WatchSettledThreads()
     .pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
+
+const greeterPullRequest = { owner: "glass-demo", repo: "greeter", number: 7 }
 
 describe("A Lead's Issues", () => {
   it.live("are filed, changed and said to stand by their own Lead alone", () =>
@@ -50,18 +55,12 @@ describe("A Lead's Issues", () => {
       )
 
       const stood = yield* fromLead(
-        glassCall("say_where_issue_stands", {
-          number: 1,
-          standing: IssueNeedsYou.make({ what: "merge #7" }),
-        }),
+        sayingWhereIssueStands(1, IssueNeedsYou.make({ what: "merge #7" })),
       )
 
       assert.equal(stood.status, "done")
 
-      const fromOther = yield* callsFrom(
-        f,
-        other.id,
-      )(glassCall("say_where_issue_stands", { number: 1, standing: IssueDone.make({}) }))
+      const fromOther = yield* callsFrom(f, other.id)(sayingWhereIssueStands(1, IssueDone.make({})))
 
       const ordinary = yield* f.start(filing("Greet in German"))
       const [fromOrdinary] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
@@ -147,9 +146,7 @@ describe("A Lead's Issues", () => {
 
       assert.notInclude(yield* settledIds(f, () => true), thread.id)
 
-      yield* fromLead(
-        glassCall("say_where_issue_stands", { number: 1, standing: IssueDone.make({}) }),
-      )
+      yield* fromLead(sayingWhereIssueStands(1, IssueDone.make({})))
 
       assert.include(yield* settledIds(f, (ids) => ids.includes(thread.id)), thread.id)
 
@@ -205,6 +202,41 @@ describe("A Lead's Issues", () => {
         [IssueInProgress.make({})],
       )
     }),
+  )
+
+  it.live(
+    "refuse a merge ask for a PR none of the Issue's Threads opened, or at a Revision that isn't current",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* threadsFixture
+        yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+        const lead = yield* f.startLead("The greeting.")
+        const fromLead = callsFrom(f, lead.id)
+        yield* fromLead(filing("Greet in French"))
+        yield* fromLead(filing("Greet in German"))
+        yield* issuePullRequestFor(f, fromLead, 1, 7)
+
+        assert.deepStrictEqual(
+          [
+            yield* fromLead(askingToMerge(2, greeterPullRequest, { base: "b0", head: "h7" })),
+            yield* fromLead(askingToMerge(1, greeterPullRequest, { base: "b0", head: "h6" })),
+          ],
+          [
+            {
+              status: "failed",
+              text: "glass-demo/greeter#7 isn't the Thread's PR of any Thread working on Issue 2. Ask for a merge only of a PR one of the Issue's Threads opened.",
+            },
+            {
+              status: "failed",
+              text: "The Revision with base b0 and head h6 isn't glass-demo/greeter#7's current one, which has base b0 and head h7. Read the PR at its current Revision, and ask again if it still needs merging.",
+            },
+          ],
+        )
+        assert.deepStrictEqual(
+          (yield* issuesWhere(f, () => true)).map(({ standing }) => standing),
+          [IssueInProgress.make({}), IssueInProgress.make({})],
+        )
+      }),
   )
 
   it.live("leave with their Lead when it is retired", () =>

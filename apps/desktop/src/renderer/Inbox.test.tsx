@@ -14,10 +14,12 @@ import {
   CheckInChanges,
   ChecksFailing,
   LineNote,
+  Merge,
   emptyTranscript,
   GitHubConnection,
   InboxIssue,
   type InboxItems,
+  type InboxMergeAsk,
   Issue,
   type IssueLead,
   IssueInProgress,
@@ -33,11 +35,13 @@ import {
   PullRequest,
   InboxPullRequest,
   PullRequestRef,
+  PullRequestStatus,
   PullRequestSummary,
   PullRequestWorkspace,
   type OutsideQuestionAnswer,
   ReadyToMerge,
   type RequestAnswer,
+  Revision,
   TextPart,
   type Transcript,
   TranscriptSnapshot,
@@ -138,6 +142,7 @@ const finished = (pullRequest: PullRequestSummary, writtenAt: DateTime.Utc) =>
       }),
     ],
     triedBy: [],
+    merge: null,
     since: writtenAt,
   })
 
@@ -643,12 +648,14 @@ it("shows why the user's own PRs wait on them, without Agent review actions", as
           AwaitingReply.make({ reviewThreads: 2 }),
         ],
         triedBy: [],
+        merge: null,
         since: ago({ hours: 2 }),
       }),
       InboxPullRequest.make({
         pullRequest: summary(readyRef, "Trim the log", false, ago({ hours: 1 })),
         reasons: [ReadyToMerge.make({})],
         triedBy: [],
+        merge: null,
         since: ago({ hours: 1 }),
       }),
     ]),
@@ -687,6 +694,7 @@ it("says which Thread tried to clear a PR's reasons, and links to it", async () 
         pullRequest: summary(mineRef, "Cache the diff", false, ago({ hours: 2 })),
         reasons: [ChecksFailing.make({ failing: [] })],
         triedBy: [{ threadId: thread.id, name: thread.name }],
+        merge: null,
         since: ago({ hours: 2 }),
       }),
     ]),
@@ -893,6 +901,7 @@ const issueItem = (
     title,
     description: `${title}, as the user asked.`,
     reason,
+    merge: null,
     since,
   })
 
@@ -938,6 +947,7 @@ it("lists the Issues your Leads need you for between what stopped on you and you
         pullRequest: summary(ref, "Trim the log", false, ago({ hours: 1 })),
         reasons: [ReadyToMerge.make({})],
         triedBy: [],
+        merge: null,
         since: ago({ hours: 1 }),
       }),
     ]),
@@ -1029,4 +1039,112 @@ it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", a
       current: true,
     }),
   ).toBeTruthy()
+})
+
+const squash = Merge.make({ method: "squash" })
+
+const mergeHandlers = (merge: Handlers["MergePullRequest"]): Partial<Handlers> => ({
+  GetPullRequestStatus: () =>
+    Effect.succeed(
+      new PullRequestStatus({
+        state: "open",
+        approval: null,
+        reviewers: [],
+        checks: [],
+        mergeable: "mergeable",
+        mergeAction: squash,
+        mergeUnderWay: null,
+      }),
+    ),
+  MergePullRequest: merge,
+})
+
+const askedRevision = new Revision({ base: "b0", head: "a1b2c3d4e5" })
+
+const askingToMerge = (state: InboxMergeAsk["state"]) =>
+  InboxIssue.make({
+    ...restartIssue,
+    merge: {
+      pullRequestId: "PR_8357",
+      revision: askedRevision,
+      pullRequest: new PullRequestSummary({
+        ref: new PullRequestRef({ owner: "octo-org", repo: "glass", number: 8357 }),
+        url: "https://github.com/octo-org/glass/pull/8357",
+        title: "Keep Schedules across a restart",
+        author: "kevin",
+        isDraft: false,
+        checks: "unavailable",
+        updatedAt: ago({ hours: 1 }),
+      }),
+      state,
+    },
+  })
+
+it("merges the PR a Lead asks to merge from its Issue's row, at the Revision the Lead read", async () => {
+  const merge = vi.fn<Handlers["MergePullRequest"]>(() => Effect.void)
+
+  const user = mount(inboxRef([askingToMerge("current")]), {
+    ...leadHandlers,
+    ...mergeHandlers(merge),
+  })
+
+  await user.click(await screen.findByRole("option", { name: /Keep Schedules across a restart/ }))
+  const detail = within(articleOf("Keep Schedules across a restart"))
+  const asked = within(detail.getByRole("region", { name: "Pull request to merge" }))
+  expect(asked.getByText("octo-org/glass#8357 at a1b2c3d")).toBeTruthy()
+  expect(asked.getByText("Checks unavailable")).toBeTruthy()
+
+  await user.click(await detail.findByRole("button", { name: "Merge" }))
+
+  await screen.findByText("Merged #8357")
+  expect(merge).toHaveBeenCalledWith(
+    { pullRequestId: "PR_8357", revision: askedRevision, action: squash },
+    expect.anything(),
+  )
+})
+
+it("says when the PR changed since its Lead asked, and links to the PR in place of Merge", async () => {
+  const user = mount(inboxRef([askingToMerge("changed")]), {
+    ...leadHandlers,
+    ...mergeHandlers(() => Effect.void),
+  })
+
+  const row = await screen.findByRole("option", { name: /Keep Schedules across a restart/ })
+  expect(within(row).getByText("PR changed since Server asked")).toBeTruthy()
+
+  await user.click(row)
+  const detail = within(articleOf("Keep Schedules across a restart"))
+
+  expect(detail.getByText(/The PR changed since Server asked/)).toBeTruthy()
+  expect(detail.getByRole("link", { name: "Open pull request" }).getAttribute("href")).toContain(
+    "/reviews/octo-org/glass/8357",
+  )
+  expect(detail.queryByRole("button", { name: "Merge" })).toBeNull()
+})
+
+it("merges a ready PR from its row", async () => {
+  const merge = vi.fn<Handlers["MergePullRequest"]>(() => Effect.void)
+  const readyRef = new PullRequestRef({ owner: "octo-org", repo: "glass", number: 52 })
+
+  const user = mount(
+    inboxRef([
+      InboxPullRequest.make({
+        pullRequest: summary(readyRef, "Trim the log", false, ago({ hours: 1 })),
+        reasons: [ReadyToMerge.make({})],
+        triedBy: [],
+        merge: { pullRequestId: "PR_52", revision },
+        since: ago({ hours: 1 }),
+      }),
+    ]),
+    mergeHandlers(merge),
+  )
+
+  await user.click(await screen.findByRole("option", { name: /Trim the log/ }))
+  await user.click(await within(articleOf("Trim the log")).findByRole("button", { name: "Merge" }))
+
+  await screen.findByText("Merged #52")
+  expect(merge).toHaveBeenCalledWith(
+    { pullRequestId: "PR_52", revision, action: squash },
+    expect.anything(),
+  )
 })
