@@ -122,11 +122,14 @@ const reasonsOf = (item: InboxItem): ReadonlyArray<Reason> =>
             TurnFinished: ({ ended }) => [turnEndingLooks[ended.ending._tag]],
           }),
         ),
-      Issue: ({ reason }) => [
+      Issue: ({ lead, reason, merge }) => [
         Match.valueTags(reason, {
           NeedsYou: ({ what }) => ({ label: what, tone: toneClass.warning }),
           Stalled: () => ({ label: "Stalled", tone: toneClass.danger }),
         }),
+        ...(merge?.state === "changed"
+          ? [{ label: `PR changed since ${lead.name} asked`, tone: warningTone }]
+          : []),
       ],
       OutsideQuestion: () => [{ label: "Question", tone: toneClass.warning }],
       CheckIn: () => [{ label: "Check-in", tone: toneClass.warning }],

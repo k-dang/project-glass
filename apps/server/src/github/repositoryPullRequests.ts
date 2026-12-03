@@ -11,7 +11,7 @@ import {
 
 export const GitHubPullRequestState = Schema.Literals(["OPEN", "CLOSED", "MERGED"])
 
-const CANDIDATE_FIELDS = `id number url title author { login } updatedAt headRefOid headRefName isCrossRepository isDraft state viewerDidAuthor
+const CANDIDATE_FIELDS = `id number url title author { login } updatedAt baseRefOid headRefOid headRefName isCrossRepository isDraft state viewerDidAuthor
   repository { owner { login } name }
   pendingReviews: reviews(states: PENDING, first: 1) { nodes { comments { totalCount } } }
   viewerSubmittedReviews: reviews(author: $viewerLogin, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED], first: 1) { nodes { id } }
@@ -41,7 +41,7 @@ export const SEARCH_PULL_REQUESTS_QUERY = `query SearchPullRequests($query: Stri
 
 export const PULL_REQUEST_OBSERVATIONS_QUERY = `query PullRequestObservations($ids: [ID!]!) {
   nodes(ids: $ids) {
-    ... on PullRequest { id state headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+    ... on PullRequest { id state baseRefOid headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
   }
 }`
 
@@ -138,6 +138,7 @@ const GitHubCandidate = Schema.Struct({
   title: Schema.String,
   author: GitHubAuthor,
   updatedAt: Schema.DateTimeUtcFromString,
+  baseRefOid: Schema.String,
   headRefOid: Schema.String,
   headRefName: Schema.String,
   isCrossRepository: Schema.Boolean,
@@ -166,6 +167,7 @@ export interface Candidate {
   readonly isDraft: boolean
   readonly isOpen: boolean
   readonly updatedAt: DateTime.Utc
+  readonly base: string
   readonly head: string
   readonly headBranch: string | null
   readonly viewerIsAuthor: boolean
@@ -196,6 +198,7 @@ export const PullRequestObservationsData = Schema.Struct({
       Schema.Struct({
         id: Schema.String,
         state: GitHubPullRequestState,
+        baseRefOid: Schema.String,
         headRefOid: Schema.String,
         commits: Schema.Struct({
           nodes: Schema.Array(
@@ -213,6 +216,7 @@ export const PullRequestObservationsData = Schema.Struct({
 
 export interface PullRequestObservation {
   readonly isOpen: boolean
+  readonly base: string
   readonly head: string
   readonly checks: Checks
 }
@@ -229,6 +233,7 @@ export const toObservations = (
               node.id,
               {
                 isOpen: node.state === "OPEN",
+                base: node.baseRefOid,
                 head: node.headRefOid,
                 checks: checksOfRollup(node.commits.nodes[0]?.commit.statusCheckRollup),
               },
@@ -455,6 +460,7 @@ export const toCandidatesPage = (page: typeof CandidatesConnection.Type): Candid
     isDraft: node.isDraft,
     isOpen: node.state === "OPEN",
     updatedAt: node.updatedAt,
+    base: node.baseRefOid,
     head: node.headRefOid,
     headBranch: node.isCrossRepository ? null : node.headRefName,
     viewerIsAuthor: node.viewerDidAuthor,

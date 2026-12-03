@@ -18,7 +18,7 @@ const copy = (action: MergeAction) =>
   )
 
 export function MergePullRequest(props: {
-  pullRequest: PullRequest
+  pullRequest: Pick<PullRequest, "id" | "ref" | "mergeAction">
   revision: Revision
   onReload: () => void
 }) {

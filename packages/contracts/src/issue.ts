@@ -1,4 +1,6 @@
 import { Schema } from "effect"
+import { PullRequestRef } from "./pullRequest"
+import { Revision } from "./revision"
 
 const OneLine = Schema.Trimmed.check(
   Schema.isNonEmpty(),
@@ -8,10 +10,27 @@ const OneLine = Schema.Trimmed.check(
 
 export const IssueInProgress = Schema.TaggedStruct("InProgress", {})
 
+export const IssueMerge = Schema.Struct({
+  pullRequest: PullRequestRef.annotate({
+    description: "The PR to merge: the Thread's PR of one of the Issue's Threads.",
+  }),
+  revision: Revision.annotate({
+    description: "The PR's base and head commits as you read them, which must be its current ones.",
+  }),
+})
+
+export type IssueMerge = typeof IssueMerge.Type
+
 export const IssueNeedsYou = Schema.TaggedStruct("NeedsYou", {
   what: OneLine.annotate({
     description: 'What the Issue needs from the user, in one line, such as "merge #8357".',
   }),
+  merge: Schema.optionalKey(
+    IssueMerge.annotate({
+      description:
+        "When what the Issue needs is a merge: the PR and the Revision you read. The user merges it from the Inbox at that Revision.",
+    }),
+  ),
 })
 
 export const IssueDone = Schema.TaggedStruct("Done", {})

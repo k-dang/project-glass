@@ -1,7 +1,16 @@
+import type { Thread } from "@glass/contracts"
 import { Effect, Stream } from "effect"
 import type { FakePullRequestSeed } from "./fakePullRequest"
 import { gitIn } from "./gitRepositories"
-import { holding, settled, threadsFixture } from "./threadsFixture"
+import {
+  type callsFrom,
+  createdBy,
+  forIssue,
+  glassCall,
+  holding,
+  settled,
+  threadsFixture,
+} from "./threadsFixture"
 
 export const greeterPullRequest = (number: number, headBranch: string) => ({
   owner: "glass-demo",
@@ -14,15 +23,16 @@ export const greeterPullRequest = (number: number, headBranch: string) => ({
 
 type Fixture = Effect.Success<typeof threadsFixture>
 
-export const pullRequestFor = Effect.fnUntraced(function* (
+const gateOf = (number: number) => `open-${number}`
+
+const openPullRequest = Effect.fnUntraced(function* (
   f: Fixture,
+  thread: Thread,
   number: number,
-  harness?: Parameters<Fixture["start"]>[1],
-  seed: Partial<FakePullRequestSeed> = {},
+  seed: Partial<FakePullRequestSeed>,
 ) {
-  const gate = `open-${number}`
+  const gate = gateOf(number)
   const headBranch = `feature/own-${number}`
-  const thread = yield* f.start(`hold:${gate}`, harness)
   yield* f.transcript(thread.id, holding)
   gitIn(f.worktree(thread.name), "switch", "--quiet", "-c", headBranch)
 
@@ -40,6 +50,29 @@ export const pullRequestFor = Effect.fnUntraced(function* (
   )
 
   return { thread, pullRequest }
+})
+
+export const pullRequestFor = Effect.fnUntraced(function* (
+  f: Fixture,
+  number: number,
+  harness?: Parameters<Fixture["start"]>[1],
+  seed: Partial<FakePullRequestSeed> = {},
+) {
+  return yield* openPullRequest(f, yield* f.start(`hold:${gateOf(number)}`, harness), number, seed)
+})
+
+export const issuePullRequestFor = Effect.fnUntraced(function* (
+  f: Fixture,
+  fromLead: ReturnType<typeof callsFrom>,
+  issue: number,
+  number: number,
+  seed: Partial<FakePullRequestSeed> = {},
+) {
+  const created = yield* fromLead(
+    glassCall("create_thread", forIssue(`hold:${gateOf(number)}`, issue)),
+  )
+
+  return yield* openPullRequest(f, createdBy(created.text), number, seed)
 })
 
 export const threadWithPullRequest = Effect.gen(function* () {

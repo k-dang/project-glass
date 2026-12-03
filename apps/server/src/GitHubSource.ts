@@ -18,7 +18,7 @@ import {
   isRepositoryOf,
   type Mirror,
   mirroredPullRequest,
-  mirroredRepositoryOf,
+  leftTheMirror,
   PullRequestMirror,
 } from "./PullRequestMirror"
 import { Subscriptions } from "./Subscriptions"
@@ -70,9 +70,7 @@ export class GitHubSource extends Context.Service<
         const gone = Arr.dedupeWith(
           (yield* subscribed).filter(
             (pullRequest) =>
-              !seen.has(referenceKey(pullRequest)) &&
-              mirroredRepositoryOf(mirrored, pullRequest) !== undefined &&
-              mirroredPullRequest(mirrored, pullRequest) === undefined,
+              !seen.has(referenceKey(pullRequest)) && leftTheMirror(mirrored, pullRequest),
           ),
           (a, b) => referenceKey(a) === referenceKey(b),
         )

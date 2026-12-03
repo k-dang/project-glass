@@ -495,7 +495,7 @@ const dropLargestDiffsToFit = (files: ReadonlyArray<FileMaterial>) => {
   }
 }
 
-const first = <A, E, R>(stream: Stream.Stream<A, E, R>) =>
+export const first = <A, E, R>(stream: Stream.Stream<A, E, R>) =>
   stream.pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
 const starterOf = (caller: McpCallerIdentity): Option.Option<Starter> =>
