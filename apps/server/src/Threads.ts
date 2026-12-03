@@ -457,10 +457,17 @@ export class Threads extends Context.Service<
         yield* setKeptGoing(threadId, now)
       })
 
-      const writeTo = <A, E>(threadId: string, found: Effect.Effect<A, E>) =>
+      const writeTo = <A, E, B, E2>(
+        threadId: string,
+        found: Effect.Effect<A, E>,
+        write: (found: A) => Effect.Effect<B, E2>,
+      ) =>
         writeLock.withLock(
           threadId,
-          Effect.tap(found, () => keepGoing(threadId)),
+          found.pipe(
+            Effect.tap(() => keepGoing(threadId)),
+            Effect.flatMap(write),
+          ),
         )
 
       const find = Effect.fnUntraced(function* (threadId: string) {
@@ -1027,12 +1034,12 @@ export class Threads extends Context.Service<
         { message, images }: SentMessage,
         feedback: ReadonlyArray<string> = [],
       ) {
-        yield* writeTo(threadId, findWritable(threadId))
-
-        return yield* turns.send(
-          threadId,
-          { message, images, context: null },
-          notes.take(threadNotes(threadId), feedback),
+        return yield* writeTo(threadId, findWritable(threadId), () =>
+          turns.send(
+            threadId,
+            { message, images, context: null },
+            notes.take(threadNotes(threadId), feedback),
+          ),
         )
       })
 
@@ -1060,12 +1067,13 @@ export class Threads extends Context.Service<
       })
 
       const steer = Effect.fn("Threads.steer")(function* (threadId: string, input: MessageInput) {
-        const row = yield* writeTo(threadId, findWritable(threadId))
-        yield* turns.steer(threadOf(row), { ...input, context: null })
+        yield* writeTo(threadId, findWritable(threadId), (row) =>
+          turns.steer(threadOf(row), { ...input, context: null }),
+        )
       })
 
       const bringBack = Effect.fn("Threads.bringBack")(function* (threadId: string) {
-        yield* writeTo(threadId, find(threadId))
+        yield* writeTo(threadId, find(threadId), () => Effect.void)
       })
 
       const isGoing = (threadId: string) =>
@@ -1074,25 +1082,32 @@ export class Threads extends Context.Service<
         )
 
       const settle = Effect.fn("Threads.settle")(function* (threadId: string) {
-        const { thread } = yield* find(threadId)
+        return yield* writeLock.withLock(
+          threadId,
+          Effect.gen(function* () {
+            const { thread } = yield* find(threadId)
 
-        if (thread.lead !== null)
-          return yield* new ThreadError({ message: "A Lead isn't settled. Retire it instead." })
+            if (thread.lead !== null)
+              return yield* new ThreadError({
+                message: "A Lead isn't settled. Retire it instead.",
+              })
 
-        if (yield* isGoing(threadId))
-          return yield* new ThreadError({
-            message:
-              "This Thread is still going. Settle it once its Turn ends and nothing waits on you.",
-          })
+            if (yield* isGoing(threadId))
+              return yield* new ThreadError({
+                message:
+                  "This Thread is still going. Settle it once its Turn ends and nothing waits on you.",
+              })
 
-        const now = yield* DateTime.now
+            const now = yield* DateTime.now
 
-        yield* sql`
-          UPDATE thread SET settled_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
-        `.pipe(Effect.catchTag("SqlError", couldNotSave))
+            yield* sql`
+              UPDATE thread SET settled_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
+            `.pipe(Effect.catchTag("SqlError", couldNotSave))
 
-        return yield* SubscriptionRef.update(settledByHand, (current) =>
-          new Map(current).set(threadId, now),
+            return yield* SubscriptionRef.update(settledByHand, (current) =>
+              new Map(current).set(threadId, now),
+            )
+          }),
         )
       })
 
@@ -1100,8 +1115,7 @@ export class Threads extends Context.Service<
         threadId: string,
         queuedId: string,
       ) {
-        yield* writeTo(threadId, findWritable(threadId))
-        yield* turns.sendQueued(threadId, queuedId)
+        yield* writeTo(threadId, findWritable(threadId), () => turns.sendQueued(threadId, queuedId))
       })
 
       const stop = Effect.fn("Threads.stop")(function* (threadId: string) {
