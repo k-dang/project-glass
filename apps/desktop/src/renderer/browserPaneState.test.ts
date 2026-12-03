@@ -8,23 +8,35 @@ const part = (excerpt: string): PagePart =>
   PageText.make({ selector: "body > p", heading: null, excerpt })
 
 const after = (events: ReadonlyArray<BrowserPaneEvent>) =>
-  events.reduce(browserPane, browserPaneOf("http://localhost:3000/", true))
+  events.reduce(browserPane, browserPaneOf("http://localhost:3000/"))
 
 const navigated: BrowserPaneEvent = { type: "navigated", url: "http://localhost:3000/" }
 
-it("keeps an address the pane blocks shown over the page until you open another", () => {
-  const blocked = after([
-    { type: "opened", address: "http://localhost:3000/", allowed: false },
+it("shows that the Sandbox is stopped over a page that failed for it, until a page loads", () => {
+  const stopped = after([
     navigated,
+    { type: "failed", sandboxStopped: true },
     { type: "pickToggled", on: true },
   ])
 
-  expect(blocked.shows).toEqual({ tag: "blocked", address: "http://localhost:3000/" })
-  expect(blocked.notes).toEqual({ tag: "reading" })
+  expect(stopped.shows).toEqual({ tag: "stopped" })
+  expect(stopped.notes).toEqual({ tag: "reading" })
+  expect(browserPane(stopped, navigated).shows).toEqual({ tag: "page" })
+  expect(browserPane(stopped, { type: "failed", sandboxStopped: false }).shows).toEqual({
+    tag: "page",
+  })
+})
 
-  expect(
-    browserPane(blocked, { type: "opened", address: "https://example.com/", allowed: true }).shows,
-  ).toEqual({ tag: "page" })
+it("keeps a note being written when a load fails for another reason", () => {
+  const drafting = after([
+    navigated,
+    { type: "pickToggled", on: true },
+    { type: "chose", pick: 1, part: part("Hello"), rect },
+    { type: "typed", text: "Make this bigger" },
+    { type: "failed", sandboxStopped: false },
+  ])
+
+  expect(noteEditorOf(drafting.notes)?.text).toBe("Make this bigger")
 })
 
 it("ends picking once a part is chosen, editing the last part the page chose", () => {

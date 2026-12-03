@@ -8,9 +8,11 @@ import {
   type DesktopBridge,
   DISCARD_DOGFOOD_REPORT_CHANNEL,
   FINISH_DOGFOOD_REPORT_CHANNEL,
+  FORGET_SANDBOX_BROWSER_CHANNEL,
   RECORD_DOGFOOD_REPORT_CHANNEL,
   RELAUNCH_CHANNEL,
   RESOURCE_USAGE_CHANNEL,
+  SANDBOX_STOPPED_CHANNEL,
   SET_APPEARANCE_CHANNEL,
 } from "@glass/contracts/desktop"
 import { contextBridge, ipcRenderer } from "electron"
@@ -28,6 +30,8 @@ const bridge: DesktopBridge = {
     void ipcRenderer.on(BROWSER_USER_INPUT_CHANNEL, (_event, webContentsId: number) =>
       listener(webContentsId),
     ),
+  sandboxStopped: (threadId) => ipcRenderer.invoke(SANDBOX_STOPPED_CHANNEL, threadId),
+  forgetSandboxBrowser: (threadId) => ipcRenderer.invoke(FORGET_SANDBOX_BROWSER_CHANNEL, threadId),
   dogfoodReports: {
     record: () => ipcRenderer.invoke(RECORD_DOGFOOD_REPORT_CHANNEL),
     finish: (details) => ipcRenderer.invoke(FINISH_DOGFOOD_REPORT_CHANNEL, details),

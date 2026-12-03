@@ -1,16 +1,15 @@
 // @vitest-environment happy-dom
-import { localPlace, SandboxPlace, type ThreadPlace } from "@glass/contracts"
 import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it } from "vite-plus/test"
 import { backendLayerAtom } from "./backend"
-import { browserPolicyOf, threadFileAddress } from "./browserAddress"
+import { threadFileAddress } from "./browserAddress"
 import { holdBrowserPage } from "./browserPages"
 import { BrowserPane } from "./BrowserPane"
 import { testLayer } from "../../test/testBackend"
 import { RegistryProvider } from "../../test/registry"
 
-const browserPane = (threadId: string, place: ThreadPlace, address: string) => {
+const browserPane = (threadId: string, sandbox: boolean, address: string) => {
   const page = holdBrowserPage(threadId, "pane", "test")
   let url = "about:blank"
 
@@ -32,7 +31,7 @@ const browserPane = (threadId: string, place: ThreadPlace, address: string) => {
     <RegistryProvider initialValues={[[backendLayerAtom, testLayer({})]]}>
       <BrowserPane
         threadId={threadId}
-        policy={browserPolicyOf(place)}
+        sandbox={sandbox}
         address={address}
         lastEnded={null}
         onClose={() => undefined}
@@ -43,28 +42,43 @@ const browserPane = (threadId: string, place: ThreadPlace, address: string) => {
 
   page.dispatchEvent(new Event("dom-ready"))
 
-  return { agentNavigates: (next: string) => act(() => navigate(next)) }
+  return {
+    agentNavigates: (next: string) => act(() => navigate(next)),
+    failsToLoad: (validatedURL: string) =>
+      act(
+        () =>
+          void page.dispatchEvent(
+            Object.assign(new Event("did-fail-load"), {
+              errorCode: -120,
+              validatedURL,
+              isMainFrame: true,
+            }),
+          ),
+      ),
+  }
 }
 
 const addressBar = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Address" })
 
 const pickElement = () => screen.getByRole<HTMLButtonElement>("button", { name: "Pick element" })
 
-it("turns Pick element off when you open an address the pane blocks", async () => {
-  browserPane("thread-pick", SandboxPlace.make({ providerId: "upstash" }), "https://example.com/")
-  const user = userEvent.setup()
+it("says the Sandbox is stopped over a localhost page that couldn't load, until a page loads", async () => {
+  Object.assign(window, { glass: { sandboxStopped: async () => true } })
+  const pane = browserPane("thread-stopped", true, "http://localhost:3000/")
 
   await waitFor(() => expect(pickElement().disabled).toBe(false))
-  await user.click(pickElement())
-  await user.clear(addressBar())
-  await user.type(addressBar(), "localhost:3000{Enter}")
+  pane.failsToLoad("http://localhost:3000/")
 
-  expect(screen.queryByText(/would open this device's, not the Sandbox's/)).not.toBeNull()
-  expect(pickElement().getAttribute("aria-pressed")).toBe("false")
+  await screen.findByText(/This Thread's Sandbox is stopped/)
+  expect(pickElement().disabled).toBe(true)
+
+  pane.agentNavigates("http://localhost:3000/")
+
+  expect(screen.queryByText(/This Thread's Sandbox is stopped/)).toBeNull()
 })
 
 it("keeps what you are typing in the address bar while the agent navigates", async () => {
-  const pane = browserPane("thread-typing", localPlace, "http://localhost:3000/")
+  const pane = browserPane("thread-typing", false, "http://localhost:3000/")
   const user = userEvent.setup()
 
   await waitFor(() => expect(pickElement().disabled).toBe(false))
@@ -81,7 +95,7 @@ it("keeps what you are typing in the address bar while the agent navigates", asy
 
 it("keeps Pick element off on another Thread's file, which takes no Feedback notes", async () => {
   const address = threadFileAddress("thread-other", "docs/plan.html")
-  browserPane("thread-files", localPlace, address)
+  browserPane("thread-files", false, address)
 
   await waitFor(() => expect(addressBar().value).toBe(address))
 

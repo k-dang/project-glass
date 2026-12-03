@@ -30,6 +30,8 @@ const transportOwners = new Set([
   "mcp/oauthHttp.ts",
   "mcp/GlassToolRelay.ts",
   "threadFilesHttp.ts",
+  "sandboxTunnelHttp.ts",
+  "tunnel.ts",
   "mcp/browserTools.ts",
   "visualizationsHttp.ts",
 ])

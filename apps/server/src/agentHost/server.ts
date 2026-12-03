@@ -2,11 +2,13 @@ import { Deferred, Effect, Layer, Option, type Redacted } from "effect"
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiSecurity } from "effect/http-api"
 import { RpcSerialization, RpcServer } from "effect/rpc"
+import { NodeSocket } from "@effect/platform-node"
 import { RPC_PATH } from "@glass/contracts"
 import { isToken } from "../access"
 import { AgentHostHandlers } from "./handlers"
 import { claimOpenedSession, glassMcpHttp, ownsSession } from "../mcp/mcpHttp"
-import { HEALTH_PATH, HOST_TOKEN_HEADER, SHUTDOWN_PATH } from "./hostAddress"
+import { carryTo, refuseTunnel, tunnelPortOf } from "../tunnel"
+import { HEALTH_PATH, HOST_TOKEN_HEADER, SHUTDOWN_PATH, TUNNEL_PATH } from "./hostAddress"
 import { HostGlassTools, RelayedThread } from "./HostGlassTools"
 import { AgentHostRpcs } from "./protocol"
 
@@ -63,6 +65,37 @@ const RelayAccess = HttpRouter.middleware(
   }),
 )
 
+const LOOPBACK_ADDRESSES = [
+  { address: "127.0.0.1", family: 4 },
+  { address: "::1", family: 6 },
+]
+
+const TunnelRoute = Layer.unwrap(
+  Effect.gen(function* () {
+    const ownPort = portOf((yield* HttpServer.HttpServer).address)
+
+    return HttpRouter.add("GET", `${TUNNEL_PATH}/:port`, (request) =>
+      Effect.gen(function* () {
+        const port = tunnelPortOf((yield* HttpRouter.params)["port"])
+
+        if (port === null) return refuseTunnel(400, "No such port.")
+
+        if (port === ownPort) return refuseTunnel(403, "The agent host's own port is refused.")
+
+        return yield* carryTo(
+          request,
+          yield* NodeSocket.makeNet({
+            host: "localhost",
+            port,
+            autoSelectFamily: true,
+            lookup: (_hostname, _options, found) => found(null, LOOPBACK_ADDRESSES),
+          }),
+        )
+      }),
+    )
+  }),
+)
+
 const ToolsEndpoint = Layer.effectDiscard(
   Effect.gen(function* () {
     const { address } = yield* HttpServer.HttpServer
@@ -78,8 +111,9 @@ export const hostServer = (options: {
 }) =>
   HttpRouter.serve(
     Layer.mergeAll(
-      Layer.merge(
+      Layer.mergeAll(
         RpcServer.layerHttp({ group: AgentHostRpcs, path: RPC_PATH, protocol: "websocket" }),
+        TunnelRoute,
         HttpRouter.add(
           "POST",
           SHUTDOWN_PATH,

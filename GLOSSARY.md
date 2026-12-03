@@ -332,8 +332,8 @@ _Avoid_: Artifact, preview, viewer
 **Browser pane**:
 A web page shown beside a Thread, at an address the user or the Thread's agent opened. A Thread
 has at most one. What the user signs in to in one Browser pane stays signed in for every Thread on
-this device; Threads in a Sandbox share sign-ins only with each other, and their pages can't reach
-this device.
+this device. A Thread in a Sandbox keeps its own sign-ins, and `localhost` in its Browser pane is
+its Sandbox, never this device.
 _Avoid_: Preview, webview, browser tab
 
 **Taking over the browser**:

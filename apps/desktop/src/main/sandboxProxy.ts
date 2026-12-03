@@ -1,6 +1,10 @@
+import { isLoopbackHost } from "@glass/contracts/desktop"
+import { randomBytes, timingSafeEqual } from "node:crypto"
 import { lookup } from "node:dns/promises"
-import { type AddressInfo, BlockList, connect, createServer, isIP, type Socket } from "node:net"
+import { createServer, type IncomingMessage, request } from "node:http"
+import { type AddressInfo, BlockList, connect, isIP, type Socket } from "node:net"
 import { networkInterfaces } from "node:os"
+import { type Duplex, pipeline } from "node:stream"
 
 const familyOf = (address: string) => (isIP(address) === 6 ? "ipv6" : "ipv4")
 
@@ -43,144 +47,159 @@ export const publicAddressCheck = () => {
   }
 }
 
-const SOCKS_VERSION = 5
+type ReachableCheck = () => (address: string) => boolean
 
-const NO_AUTHENTICATION = 0
+export type TunnelRefusal = "stopped" | "refused"
 
-const CONNECT = 1
+export type OpenTunnel = (threadId: string, port: number) => Promise<Duplex | TunnelRefusal>
 
-const Reply = {
-  succeeded: 0,
-  failed: 1,
-  notAllowed: 2,
-  hostUnreachable: 4,
-  refused: 5,
-  notSupported: 7,
-} as const
-
-export const take = (socket: Socket, size: number) =>
-  new Promise<Buffer>((resolve, reject) => {
-    const attempt = () => {
-      const chunk: Buffer | null = socket.read(size)
-
-      if (chunk === null) return
-
-      stop()
-      resolve(chunk)
-    }
-
-    const ended = () => {
-      stop()
-      reject(new Error("The client left during the SOCKS handshake"))
-    }
-
-    const stop = () => {
-      socket.off("readable", attempt)
-      socket.off("close", ended)
-    }
-
-    socket.on("readable", attempt)
-    socket.on("close", ended)
-    attempt()
-  })
-
-const replyOf = (code: number) => Buffer.from([SOCKS_VERSION, code, 0, 1, 0, 0, 0, 0, 0, 0])
-
-const ipv6Of = (bytes: Buffer) =>
-  Array.from({ length: 8 }, (_, group) => bytes.readUInt16BE(group * 2).toString(16)).join(":")
-
-const AddressType = { ipv4: 1, domain: 3, ipv6: 4 } as const
-
-const hostOf = async (socket: Socket, type: number | undefined) => {
-  switch (type) {
-    case AddressType.ipv4:
-      return [...(await take(socket, 4))].join(".")
-    case AddressType.domain: {
-      const [length = 0] = await take(socket, 1)
-
-      return (await take(socket, length)).toString("latin1")
-    }
-
-    case AddressType.ipv6:
-      return ipv6Of(await take(socket, 16))
-    default:
-      return null
-  }
+interface SandboxReach {
+  readonly reachable: ReachableCheck
+  readonly openTunnel: OpenTunnel
 }
 
-const destinationOf = async (socket: Socket) => {
-  const [version, command, , type] = await take(socket, 4)
-  const host = version === SOCKS_VERSION && command === CONNECT ? await hostOf(socket, type) : null
+const destinationOf = (address: string) => {
+  const url = URL.parse(address)
 
-  return host === null ? null : { host, port: (await take(socket, 2)).readUInt16BE() }
+  return url === null || url.protocol !== "http:" || url.hostname === ""
+    ? null
+    : {
+        host: url.hostname,
+        port: url.port === "" ? 80 : Number(url.port),
+        path: `${url.pathname}${url.search}`,
+      }
 }
 
 const addressesOf = async (host: string) =>
   isIP(host) === 0 ? (await lookup(host, { all: true })).map(({ address }) => address) : [host]
 
-const tunnel = (client: Socket, host: string, addresses: ReadonlyArray<string>, port: number) => {
-  const upstream = connect({
-    host,
-    port,
-    autoSelectFamily: true,
-    lookup: (_hostname, _options, callback) =>
-      callback(
-        null,
-        addresses.map((address) => ({ address, family: isIP(address) })),
-      ),
+const fromThisDevice = (host: string, addresses: ReadonlyArray<string>, port: number) =>
+  new Promise<Socket | TunnelRefusal>((resolve) => {
+    const upstream = connect({
+      host,
+      port,
+      autoSelectFamily: true,
+      lookup: (_hostname, _options, callback) =>
+        callback(
+          null,
+          addresses.map((address) => ({ address, family: isIP(address) })),
+        ),
+    })
+
+    upstream.on("error", () => resolve("refused"))
+    upstream.once("connect", () => resolve(upstream))
   })
 
-  let connected = false
+const dial = async (
+  threadId: string,
+  destination: { readonly host: string; readonly port: number } | null,
+  { reachable, openTunnel }: SandboxReach,
+): Promise<Duplex | TunnelRefusal> => {
+  if (destination === null) return "refused"
 
-  client.once("close", () => upstream.destroy())
-  upstream.on("error", (error: NodeJS.ErrnoException) => {
-    if (connected) client.destroy()
-    else client.end(replyOf(error.code === "ECONNREFUSED" ? Reply.refused : Reply.failed))
-  })
-  upstream.once("connect", () => {
-    connected = true
-    client.write(replyOf(Reply.succeeded))
-    client.pipe(upstream).pipe(client)
-    upstream.once("close", () => client.destroy())
-  })
+  if (isLoopbackHost(destination.host))
+    return openTunnel(threadId, destination.port).catch((): TunnelRefusal => "refused")
+
+  const host = destination.host.replace(/^\[(.*)\]$/, "$1")
+  const addresses = await addressesOf(host).catch(() => [])
+  const allowed = addresses.filter(reachable())
+
+  return allowed.length === 0 ? "refused" : fromThisDevice(host, allowed, destination.port)
 }
 
-type ReachableCheck = () => (address: string) => boolean
+const USERNAME = "glass"
 
-const relay = async (client: Socket, reachable: ReachableCheck) => {
-  const [version, methods = 0] = await take(client, 2)
-  const offered = await take(client, methods)
+const CHALLENGE = { "proxy-authenticate": 'Basic realm="Glass"' }
 
-  if (version !== SOCKS_VERSION || !offered.includes(NO_AUTHENTICATION)) {
-    client.end(Buffer.from([SOCKS_VERSION, 0xff]))
+const done = () => undefined
 
-    return
+export const startSandboxProxy = async (threadId: string, reach: SandboxReach) => {
+  const password = randomBytes(32).toString("base64url")
+
+  const expected = Buffer.from(`Basic ${Buffer.from(`${USERNAME}:${password}`).toString("base64")}`)
+
+  const allows = (incoming: IncomingMessage) => {
+    const given = Buffer.from(incoming.headers["proxy-authorization"] ?? "")
+
+    return given.length === expected.length && timingSafeEqual(given, expected)
   }
 
-  client.write(Buffer.from([SOCKS_VERSION, NO_AUTHENTICATION]))
+  const clients = new Set<Socket>()
 
-  const destination = await destinationOf(client)
+  const server = createServer((incoming, outgoing) => {
+    if (!allows(incoming)) {
+      outgoing.writeHead(407, CHALLENGE).end()
 
-  if (destination === null) {
-    client.end(replyOf(Reply.notSupported))
+      return
+    }
 
-    return
-  }
+    const destination = destinationOf(incoming.url ?? "")
 
-  const addresses = await addressesOf(destination.host).catch(() => null)
+    void dial(threadId, destination, reach).then((opened) => {
+      if (opened === "stopped" || opened === "refused" || destination === null) {
+        incoming.socket.destroy()
 
-  if (client.destroyed) return
+        return
+      }
 
-  const allowed = addresses?.filter(reachable()) ?? []
+      const {
+        "proxy-authorization": _credentials,
+        "proxy-connection": _kept,
+        ...headers
+      } = incoming.headers
 
-  if (allowed.length > 0) tunnel(client, destination.host, allowed, destination.port)
-  else client.end(replyOf(addresses === null ? Reply.hostUnreachable : Reply.notAllowed))
-}
+      const upstream = request({
+        method: incoming.method,
+        path: destination.path,
+        headers,
+        createConnection: () => opened,
+      })
 
-export const startSandboxProxy = async (reachable: ReachableCheck) => {
-  const server = createServer((client) => {
+      upstream.on("response", (response) => {
+        const { connection: _closes, ...answered } = response.headers
+
+        outgoing.writeHead(response.statusCode ?? 502, answered)
+        pipeline(response, outgoing, done)
+      })
+      upstream.on("error", () => incoming.socket.destroy())
+      outgoing.once("close", () => opened.destroy())
+      pipeline(incoming, upstream, done)
+    })
+  })
+
+  server.on("connection", (client) => {
+    clients.add(client)
+    client.once("close", () => clients.delete(client))
+  })
+
+  server.on("connect", (incoming, client: Socket, head) => {
     client.on("error", () => client.destroy())
-    relay(client, reachable).catch(() => client.destroy())
+
+    if (!allows(incoming)) {
+      client.end(
+        `HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: ${CHALLENGE["proxy-authenticate"]}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`,
+      )
+
+      return
+    }
+
+    void dial(threadId, destinationOf(`http://${incoming.url}`), reach).then((opened) => {
+      if (opened === "stopped" || opened === "refused") {
+        client.end("HTTP/1.1 502 Bad Gateway\r\n\r\n")
+
+        return
+      }
+
+      if (client.destroyed) {
+        opened.destroy()
+
+        return
+      }
+
+      client.write("HTTP/1.1 200 Connection Established\r\n\r\n")
+      opened.write(head)
+      pipeline(client, opened, client, done)
+    })
   })
 
   await new Promise<void>((resolve, reject) => {
@@ -194,6 +213,13 @@ export const startSandboxProxy = async (reachable: ReachableCheck) => {
 
   return {
     port,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    username: USERNAME,
+    password,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve())
+
+        for (const client of clients) client.destroy()
+      }),
   }
 }

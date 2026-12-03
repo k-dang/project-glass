@@ -115,6 +115,10 @@ export const RPC_PATH = "/rpc"
 
 export const THREAD_FILES_PATH = "/thread-files"
 
+export const SANDBOX_TUNNEL_PATH = "/sandbox-tunnel"
+
+export const NO_HOST_CONNECTION_STATUS = 503
+
 export const TOKEN_PARAM = "token"
 
 export const NewDraft = Schema.Struct({

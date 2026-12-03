@@ -1,8 +1,21 @@
 import { once } from "node:events"
 import { Schema } from "effect"
-import { connect, createServer, type Server, type Socket } from "node:net"
-import { afterEach, describe, expect, it } from "vite-plus/test"
-import { publicAddressCheck, startSandboxProxy, take } from "./sandboxProxy"
+import { createServer as createHttpServer, request } from "node:http"
+import { connect, createServer, isIP, type Server, type Socket } from "node:net"
+import { Duplex, PassThrough, Transform } from "node:stream"
+import { afterEach, describe, expect, it, vi } from "vite-plus/test"
+import { type OpenTunnel, publicAddressCheck, startSandboxProxy } from "./sandboxProxy"
+
+const PUBLIC_NAME = "app.example"
+
+vi.mock("node:dns/promises", () => ({
+  lookup: async (host: string) => (host === PUBLIC_NAME ? [{ address: "127.0.0.1" }] : []),
+}))
+
+const upperCased = () =>
+  new Transform({
+    transform: (chunk: Buffer, _encoding, done) => done(null, chunk.toString().toUpperCase()),
+  })
 
 describe("publicAddressCheck", () => {
   it.each(["93.184.215.14", "8.8.8.8", "2606:4700::1111", "::ffff:8.8.8.8"])(
@@ -60,50 +73,170 @@ const echoServer = async () => {
   return { port: decodeAddress(server.address()).port }
 }
 
-const proxy = async (reachable: Parameters<typeof startSandboxProxy>[0]) => {
-  const started = await startSandboxProxy(reachable)
+const refusing: OpenTunnel = async () => "refused"
+
+type Proxy = Awaited<ReturnType<typeof startSandboxProxy>>
+
+const proxy = async (
+  reachable: Parameters<typeof startSandboxProxy>[1]["reachable"],
+  openTunnel = refusing,
+  threadId = "thread-a",
+) => {
+  const started = await startSandboxProxy(threadId, { reachable, openTunnel })
 
   opened.push(started)
 
-  return started.port
+  return started
 }
 
-const socksConnect = async (proxyPort: number, host: string, port: number) => {
-  const socket = connect({ host: "127.0.0.1", port: proxyPort })
+const loginOf = ({ username, password }: Proxy) =>
+  `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`
+
+const take = async (socket: Socket, size: number) => {
+  for (;;) {
+    const chunk: Buffer | null = socket.read(size)
+
+    if (chunk !== null) return chunk
+
+    await once(socket, "readable")
+  }
+}
+
+const statusOf = async (socket: Socket) => {
+  let answer = ""
+
+  while (!answer.endsWith("\r\n\r\n")) answer += (await take(socket, 1)).toString()
+
+  return Number(answer.split(" ")[1])
+}
+
+const proxyConnect = async (via: Proxy, host: string, port: number, login = loginOf(via)) => {
+  const socket = connect({ host: "127.0.0.1", port: via.port })
 
   opened.push({ close: async () => void socket.destroy() })
   await once(socket, "connect")
-  socket.write(Buffer.from([5, 1, 0]))
-  expect([...(await take(socket, 2))]).toEqual([5, 0])
 
-  const name = Buffer.from(host)
-  const target = Buffer.alloc(2)
-  target.writeUInt16BE(port)
-  socket.write(Buffer.concat([Buffer.from([5, 1, 0, 3, name.length]), name, target]))
+  const target = `${isIP(host) === 6 ? `[${host}]` : host}:${port}`
 
-  const [, reply] = await take(socket, 10)
+  socket.write(
+    `CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\nProxy-Authorization: ${login}\r\n\r\n`,
+  )
 
-  return { reply, socket }
+  return { status: await statusOf(socket), socket }
 }
 
 describe("startSandboxProxy", () => {
-  it("connects a client to the address it checked", async () => {
+  it("connects a client to the address it checked for a name that isn't loopback", async () => {
     const echo = await echoServer()
-    const port = await proxy(() => (address) => address === "127.0.0.1")
+    const via = await proxy(() => (address) => address === "127.0.0.1")
 
-    const { reply, socket } = await socksConnect(port, "localhost", echo.port)
+    const { status, socket } = await proxyConnect(via, PUBLIC_NAME, echo.port)
     socket.write("hello")
 
-    expect({ reply, echoed: (await take(socket, 5)).toString() }).toEqual({
-      reply: 0,
+    expect({ status, echoed: (await take(socket, 5)).toString() }).toEqual({
+      status: 200,
       echoed: "hello",
     })
   })
 
   it("refuses a name that resolves to this device", async () => {
     const echo = await echoServer()
-    const port = await proxy(publicAddressCheck)
+    const via = await proxy(publicAddressCheck)
 
-    expect((await socksConnect(port, "localhost", echo.port)).reply).toBe(2)
+    expect((await proxyConnect(via, PUBLIC_NAME, echo.port)).status).toBe(502)
   })
+
+  it.each(["localhost", "app.localhost", "127.0.0.1", "::1", "0.0.0.0", "::"])(
+    "hands %s to the tunnel of its listener's Thread, never to this device",
+    async (host) => {
+      const echo = await echoServer()
+      const asked: Array<readonly [string, number]> = []
+
+      const openTunnel: OpenTunnel = async (threadId, port) => {
+        asked.push([threadId, port])
+
+        const sandbox = new PassThrough()
+        opened.push({ close: async () => void sandbox.destroy() })
+
+        return Duplex.from({ writable: sandbox, readable: sandbox.pipe(upperCased()) })
+      }
+
+      const first = await proxy(() => () => true, openTunnel, "thread-a")
+      const second = await proxy(() => () => true, openTunnel, "thread-b")
+
+      const { status, socket } = await proxyConnect(first, host, echo.port)
+      await proxyConnect(second, host, 5173)
+      socket.write("hello")
+
+      expect({ status, answered: (await take(socket, 5)).toString(), asked }).toEqual({
+        status: 200,
+        answered: "HELLO",
+        asked: [
+          ["thread-a", echo.port],
+          ["thread-b", 5173],
+        ],
+      })
+    },
+  )
+
+  it("turns away a client that doesn't have its listener's password", async () => {
+    const asked: Array<number> = []
+
+    const openTunnel: OpenTunnel = async (_threadId, port) => {
+      asked.push(port)
+
+      return "refused"
+    }
+
+    const via = await proxy(publicAddressCheck, openTunnel)
+    const other = await proxy(publicAddressCheck, openTunnel, "thread-b")
+
+    expect({
+      status: (await proxyConnect(via, "localhost", 5173, loginOf(other))).status,
+      asked,
+    }).toEqual({ status: 407, asked: [] })
+  })
+
+  it("sends a plain HTTP request to the Sandbox without the listener's password", async () => {
+    const app = createHttpServer((incoming, outgoing) =>
+      outgoing.end(JSON.stringify([incoming.url, incoming.headers["proxy-authorization"] ?? null])),
+    )
+
+    app.listen(0, "127.0.0.1")
+    await once(app, "listening")
+    opened.push({
+      close: async () => {
+        app.closeAllConnections()
+        app.close()
+      },
+    })
+
+    const via = await proxy(publicAddressCheck, async () =>
+      connect({ host: "127.0.0.1", port: decodeAddress(app.address()).port }),
+    )
+
+    const asked = request({
+      host: "127.0.0.1",
+      port: via.port,
+      path: "http://localhost:5173/hello?name=glass",
+      headers: { host: "localhost:5173", "proxy-authorization": loginOf(via) },
+      agent: false,
+    }).end()
+
+    const [answer] = await once(asked, "response")
+    let body = ""
+
+    for await (const chunk of answer) body += chunk
+
+    expect(JSON.parse(body)).toEqual(["/hello?name=glass", null])
+  })
+
+  it.each(["stopped", "refused"] as const)(
+    "fails a loopback connection whose tunnel is %s",
+    async (refusal) => {
+      const via = await proxy(publicAddressCheck, async () => refusal)
+
+      expect((await proxyConnect(via, "localhost", 5173)).status).toBe(502)
+    },
+  )
 })
