@@ -15,10 +15,11 @@ import {
   repositoryKey,
   type SandboxStatus,
 } from "@glass/contracts"
-import { Link, Outlet, useParams } from "@tanstack/react-router"
+import { Link, Outlet, useParams, useRouter } from "@tanstack/react-router"
 import { DateTime, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import {
+  Check,
   ChevronRight,
   FolderGit2,
   GitBranch,
@@ -51,6 +52,7 @@ import { Kbd } from "@/components/ui/kbd"
 import { TooltipHint } from "@/components/ui/tooltip"
 import {
   bringBackThreadAtom,
+  settleThreadAtom,
   failedRemovalsAtom,
   foldedLeadsAtom,
   issuesAtom,
@@ -76,7 +78,6 @@ import { Age } from "./age"
 import { type StatusLabel, turnEndingLooks } from "./status"
 import { harnessNames } from "./harnesses"
 import { ConfirmationDialog } from "./ConfirmationDialog"
-import { rowAction, ThreadRemovals, useRemoval, useRemovalDialog } from "./ThreadRemovals"
 import { ThreadName } from "./ThreadName"
 import { fadeIn } from "./fadeIn"
 import { useShift } from "./useShift"
@@ -339,53 +340,47 @@ function ThreadNav(props: {
 
   return (
     <ListMounted value={mounted}>
-      <ThreadRemovals>
-        <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
-          <FailedRemovals failed={props.failed} />
-          <section aria-label="Leads" className="flex flex-col gap-1">
-            <div className="flex items-center justify-between">
-              <GroupHeading name="Leads" />
-              <NewLeadButton />
-            </div>
-            {leads.length > 0 && (
-              <ul className="flex flex-col gap-0.5">
-                {leads.map((lead) => (
-                  <LeadRow
-                    key={lead.id}
-                    lead={lead}
-                    started={shown.filter(
-                      ({ id, startedBy }) => startedBy === lead.id && !settledIds.has(id),
-                    )}
-                  />
-                ))}
-              </ul>
-            )}
-          </section>
-          {shown.length === 0 && starting.length === 0 && (
-            <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
+      <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
+        <FailedRemovals failed={props.failed} />
+        <section aria-label="Leads" className="flex flex-col gap-1">
+          <div className="flex items-center justify-between">
+            <GroupHeading name="Leads" />
+            <NewLeadButton />
+          </div>
+          {leads.length > 0 && (
+            <ul className="flex flex-col gap-0.5">
+              {leads.map((lead) => (
+                <LeadRow
+                  key={lead.id}
+                  lead={lead}
+                  started={shown.filter(
+                    ({ id, startedBy }) => startedBy === lead.id && !settledIds.has(id),
+                  )}
+                />
+              ))}
+            </ul>
           )}
-          {groupThreads(ordinary, starting).map(
-            ({ machine, starting: startingHere, threads: onMachine }) => (
-              <section
-                key={machine}
-                aria-label={groupNames[machine]}
-                className="flex flex-col gap-1"
-              >
-                <GroupHeading name={groupNames[machine]} />
-                {startingHere.length > 0 && (
-                  <ul className="flex flex-col gap-0.5">
-                    {startingHere.map((start) => (
-                      <StartingRow key={start.startId} starting={start} />
-                    ))}
-                  </ul>
-                )}
-                <ThreadRows threads={onMachine} leads={leadsById} settled={false} />
-              </section>
-            ),
-          )}
-          {settled.length > 0 && <SettledSection threads={settled} leads={leadsById} />}
-        </nav>
-      </ThreadRemovals>
+        </section>
+        {shown.length === 0 && starting.length === 0 && (
+          <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
+        )}
+        {groupThreads(ordinary, starting).map(
+          ({ machine, starting: startingHere, threads: onMachine }) => (
+            <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
+              <GroupHeading name={groupNames[machine]} />
+              {startingHere.length > 0 && (
+                <ul className="flex flex-col gap-0.5">
+                  {startingHere.map((start) => (
+                    <StartingRow key={start.startId} starting={start} />
+                  ))}
+                </ul>
+              )}
+              <ThreadRows threads={onMachine} leads={leadsById} settled={false} />
+            </section>
+          ),
+        )}
+        {settled.length > 0 && <SettledSection threads={settled} leads={leadsById} />}
+      </nav>
     </ListMounted>
   )
 }
@@ -499,14 +494,20 @@ function SettledSection(props: {
 }) {
   const [open, setOpen] = useAtom(settledOpenAtom)
   const registry = useContext(RegistryContext)
-  const { leaveIfOpen } = useRemovalDialog()
+  const router = useRouter()
   const [removeAllState, setRemoveAllState] = useState<"idle" | "confirming" | "removing">("idle")
   const removing = removeAllState === "removing"
 
   const removeAll = async () => {
     setRemoveAllState("removing")
 
-    await removeSettledThreads(registry, props.threads, leaveIfOpen)
+    await removeSettledThreads(registry, props.threads, (thread) => {
+      const isOpen = router.state.matches.some(
+        (match) => match.routeId === "/threads/$threadId" && match.params.threadId === thread.id,
+      )
+
+      if (isOpen) void router.navigate({ to: "/threads" })
+    })
 
     setRemoveAllState("idle")
   }
@@ -564,6 +565,35 @@ function SettledSection(props: {
         onCancel={() => setRemoveAllState("idle")}
       />
     </Collapsible>
+  )
+}
+
+const rowAction =
+  "opacity-0 transition-none disabled:opacity-0 group-hover/row:opacity-100 group-hover/row:disabled:opacity-100 focus-visible:opacity-100"
+
+function SettleButton(props: { thread: Thread }) {
+  const settle = useAtomSet(settleThreadAtom)
+
+  const going = useAtomValue(standingsAtom, (standingOf) => {
+    const standing = standingOf(props.thread.id)
+
+    return standing === "working" || standing === "waiting"
+  })
+
+  if (going) return null
+
+  return (
+    <TooltipHint content="Settle">
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label={`Settle ${props.thread.name}`}
+        onClick={() => settle(props.thread.id)}
+        className={rowAction}
+      >
+        <Check aria-hidden />
+      </Button>
+    </TooltipHint>
   )
 }
 
@@ -722,7 +752,6 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
 function StartedRow(props: { thread: Thread }) {
   const { thread } = props
   const standing = useAtomValue(standingsAtom)(thread.id)
-  const removal = useRemoval(thread)
   const standingId = useId()
 
   return (
@@ -744,8 +773,9 @@ function StartedRow(props: { thread: Thread }) {
           className="shrink-0 text-xs text-muted-foreground tabular-nums group-hover/row:opacity-0"
         />
       </Link>
-      <div className="absolute top-1 right-1">{removal.button}</div>
-      {removal.problem}
+      <div className="absolute top-1 right-1">
+        <SettleButton thread={thread} />
+      </div>
     </li>
   )
 }
@@ -796,7 +826,6 @@ const ThreadRow = memo(function ThreadRow(props: {
 
   const [arrives] = useState(!props.settled && !replacesStarting)
   const arrival = useArrival<HTMLLIElement>(arrives)
-  const removal = useRemoval(thread)
   const repositoryId = useId()
   const leadId = useId()
   const markerId = useId()
@@ -891,10 +920,8 @@ const ThreadRow = memo(function ThreadRow(props: {
         </span>
       </Link>
       <div className="absolute right-1 bottom-1 flex gap-0.5">
-        {props.settled && <BringBackButton thread={thread} />}
-        {removal.button}
+        {props.settled ? <BringBackButton thread={thread} /> : <SettleButton thread={thread} />}
       </div>
-      {removal.problem}
     </li>
   )
 })

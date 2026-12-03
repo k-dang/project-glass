@@ -494,7 +494,7 @@ it.live(
 
       assert.equal(
         refused.message,
-        "This Thread's Sandbox was deleted, so it can't take messages. Its transcript stays until you remove the Thread.",
+        "This Thread's Sandbox was deleted, so it can't take messages. Its transcript stays until you settle it and remove the Settled Threads.",
       )
 
       const { threads } = yield* f.restart
@@ -567,7 +567,7 @@ it.effect(
 
       assert.equal(
         refused.message,
-        "This Thread's Sandbox expired, so it can't take messages. Its transcript stays until you remove the Thread.",
+        "This Thread's Sandbox expired, so it can't take messages. Its transcript stays until you settle it and remove the Settled Threads.",
       )
       assert.deepStrictEqual(yield* f.threads.feedbackNotes(thread.id), [note])
     }),

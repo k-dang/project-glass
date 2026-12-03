@@ -126,9 +126,18 @@ const sameHeads = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schema.
 
 const sameUnseenTurns = Schema.toEquivalence(Schema.Array(UnseenTurn))
 
-const decodeKeptGoing = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.String, keptGoingAt: Schema.DateTimeUtcFromString })),
+const decodeMoments = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.String, at: Schema.DateTimeUtcFromString })),
 )
+
+const momentsOf = (
+  query: Effect.Effect<ReadonlyArray<unknown>, SqlError.SqlError>,
+): Effect.Effect<ReadonlyMap<string, DateTime.Utc>> =>
+  query.pipe(
+    Effect.flatMap(decodeMoments),
+    Effect.map((moments) => new Map(moments.map(({ id, at }) => [id, at] as const))),
+    Effect.orDie,
+  )
 
 const annotateThread = ({ id, harness, model, place }: Thread) =>
   annotateUnit({ thread_id: id, harness, model, sandbox_provider: sandboxProviderOf(place) })
@@ -211,6 +220,8 @@ export class Threads extends Context.Service<
     readonly watchFailedRemovals: () => Stream.Stream<ReadonlyArray<FailedRemoval>>
     readonly keptGoing: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
     readonly bringBack: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
+    readonly settledByHand: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
+    readonly settle: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly markTurnSeen: (
       threadId: string,
       endedAt: DateTime.Utc,
@@ -410,14 +421,16 @@ export class Threads extends Context.Service<
 
       const rows = yield* SubscriptionRef.make<ReadonlyArray<ThreadRow>>(active)
 
-      const keptGoing = yield* SubscriptionRef.make<ReadonlyMap<string, DateTime.Utc>>(
-        new Map(
-          (yield* sql`
-            SELECT id, kept_going_at AS keptGoingAt FROM thread WHERE kept_going_at IS NOT NULL
-          `.pipe(Effect.flatMap(decodeKeptGoing), Effect.orDie)).map(
-            ({ id, keptGoingAt }) => [id, keptGoingAt] as const,
-          ),
-        ),
+      const keptGoing = yield* SubscriptionRef.make(
+        yield* momentsOf(sql`
+          SELECT id, kept_going_at AS at FROM thread WHERE kept_going_at IS NOT NULL
+        `),
+      )
+
+      const settledByHand = yield* SubscriptionRef.make(
+        yield* momentsOf(sql`
+          SELECT id, settled_at AS at FROM thread WHERE settled_at IS NOT NULL
+        `),
       )
 
       const setKeptGoing = (threadId: string, at: DateTime.Utc) =>
@@ -430,6 +443,17 @@ export class Threads extends Context.Service<
           UPDATE thread SET kept_going_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
         `.pipe(Effect.catchTag("SqlError", couldNotSave))
         yield* setKeptGoing(threadId, now)
+      })
+
+      const settleByHand = Effect.fnUntraced(function* (threadId: string) {
+        const now = yield* DateTime.now
+
+        yield* sql`
+          UPDATE thread SET settled_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
+        `.pipe(Effect.catchTag("SqlError", couldNotSave))
+        yield* SubscriptionRef.update(settledByHand, (current) =>
+          new Map(current).set(threadId, now),
+        )
       })
 
       const find = Effect.fnUntraced(function* (threadId: string) {
@@ -1043,6 +1067,11 @@ export class Threads extends Context.Service<
         yield* keepGoing(threadId)
       })
 
+      const settle = Effect.fn("Threads.settle")(function* (threadId: string) {
+        yield* find(threadId)
+        yield* settleByHand(threadId)
+      })
+
       const sendQueued = Effect.fn("Threads.sendQueued")(function* (
         threadId: string,
         queuedId: string,
@@ -1351,6 +1380,8 @@ export class Threads extends Context.Service<
       return Threads.of({
         keptGoing: SubscriptionRef.changes(keptGoing),
         bringBack,
+        settledByHand: SubscriptionRef.changes(settledByHand),
+        settle,
         watch: () => placed.pipe(Stream.map((current) => current.map(({ thread }) => thread))),
         heads: () =>
           SubscriptionRef.changes(rows).pipe(

@@ -15,6 +15,7 @@ interface World {
   readonly running: ReadonlySet<string>
   readonly waiting: WaitingByThread
   readonly keptGoing: ReadonlyMap<string, DateTime.Utc>
+  readonly settledByHand: ReadonlyMap<string, DateTime.Utc>
 }
 
 const doneIssues = (issues: ReadonlyArray<Issue>): DoneIssues => {
@@ -42,11 +43,12 @@ const isSettled = (thread: Thread, world: World) => {
   if (thread.lead !== null || world.running.has(thread.id) || world.waiting.has(thread.id))
     return false
 
-  const at = finishedAt(thread, world)
   const lastKeptGoing = world.keptGoing.get(thread.id)
 
-  return (
-    at !== undefined && (lastKeptGoing === undefined || DateTime.isGreaterThan(at, lastKeptGoing))
+  return [finishedAt(thread, world), world.settledByHand.get(thread.id)].some(
+    (at) =>
+      at !== undefined &&
+      (lastKeptGoing === undefined || DateTime.isGreaterThan(at, lastKeptGoing)),
   )
 }
 
@@ -73,9 +75,17 @@ export class SettledThreads extends Context.Service<
             transcripts.running,
             transcripts.waiting,
             threads.keptGoing,
+            threads.settledByHand,
           ).pipe(
-            Stream.map(([all, states, done, running, waiting, keptGoing]) => {
-              const world = { pullRequests: states, done, running, waiting, keptGoing }
+            Stream.map(([all, states, done, running, waiting, keptGoing, settledByHand]) => {
+              const world = {
+                pullRequests: states,
+                done,
+                running,
+                waiting,
+                keptGoing,
+                settledByHand,
+              }
 
               return all.filter((thread) => isSettled(thread, world)).map(({ id }) => id)
             }),

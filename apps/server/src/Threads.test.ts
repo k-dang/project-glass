@@ -802,6 +802,24 @@ it.live("settles a Thread right after its PR is merged from Glass", () =>
   }),
 )
 
+it.live("settles a Thread by hand, until it is brought back", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+
+    const settledIds = (until: (ids: ReadonlyArray<string>) => boolean) =>
+      f.client.WatchSettledThreads().pipe(Stream.filter(until), Stream.runHead)
+
+    const thread = yield* f.start("Say hi")
+    yield* f.transcript(thread.id, settled(1))
+
+    yield* f.client.SettleThread({ threadId: thread.id })
+    yield* settledIds((ids) => ids.includes(thread.id))
+
+    yield* f.client.BringBackThread({ threadId: thread.id })
+    yield* settledIds((ids) => !ids.includes(thread.id))
+  }),
+)
+
 it.live("names a Lead's branch but keeps the Lead's own name", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixtureWith({ agentRunners: fakeAgentRunners(() => "fix/greeting") })

@@ -45,6 +45,7 @@ import sandboxReplacingHost from "./migrations/0044_sandbox_replacing_host"
 import leadNoteVersion from "./migrations/0045_lead_note_version"
 import turnHostEnded from "./migrations/0046_turn_host_ended"
 import threadReports from "./migrations/0047_thread_reports"
+import threadSettledAt from "./migrations/0048_thread_settled_at"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -93,6 +94,7 @@ const migrations = {
   "0045_lead_note_version": leadNoteVersion,
   "0046_turn_host_ended": turnHostEnded,
   "0047_thread_reports": threadReports,
+  "0048_thread_settled_at": threadSettledAt,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

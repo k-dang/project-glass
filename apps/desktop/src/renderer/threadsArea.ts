@@ -151,6 +151,10 @@ export const bringBackThreadAtom = backendRuntime.fn((threadId: string) =>
   Backend.use((backend) => backend.BringBackThread({ threadId })),
 )
 
+export const settleThreadAtom = backendRuntime.fn((threadId: string) =>
+  Backend.use((backend) => backend.SettleThread({ threadId })),
+)
+
 export const threadPullRequestsAtom = backendRuntime
   .atom(
     Stream.unwrap(Backend.useSync((backend) => backend.WatchThreadPullRequests())).pipe(
@@ -605,7 +609,7 @@ export const saveUnsent = (
     Backend.use((backend) => backend.SaveUnsentMessage({ threadId, ...composed })),
   )
 
-export const checkRemoval = (registry: AtomRegistry.AtomRegistry, threadId: string) =>
+const checkRemoval = (registry: AtomRegistry.AtomRegistry, threadId: string) =>
   backendRuntimeOf(registry).runPromiseExit(
     Backend.use((backend) => backend.GetRemovalWarnings({ threadId })),
   )

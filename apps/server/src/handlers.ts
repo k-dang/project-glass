@@ -264,6 +264,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
         subscriptions.end(subscriber, subscriptionId).pipe(Effect.asVoid),
       WatchSchedules: tracingValues(() => scheduleList.watch),
       BringBackThread: ({ threadId }) => threads.bringBack(threadId),
+      SettleThread: ({ threadId }) => threads.settle(threadId),
       WatchInbox: tracingValues(() => inbox.watch()),
       MarkTurnSeen: ({ threadId, endedAt }) => threads.markTurnSeen(threadId, endedAt),
       AnswerOutsideQuestion: ({ id, answer }) => outsideQuestions.answer(id, answer),

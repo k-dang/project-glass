@@ -719,22 +719,16 @@ it("keeps the hidden panel recoverable across Thread navigation", async () => {
   expect(screen.getByRole("link", { name: thread.name })).toBeTruthy()
 })
 
-it("removes the open Thread from the sidebar after confirming its uncommitted changes", async () => {
-  const removed: Array<string> = []
+it("settles a Thread from its row", async () => {
+  const settled: Array<string> = []
 
   const user = mount({
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    GetRemovalWarnings: () => Effect.succeed(new RemovalWarnings({ uncommittedChanges: "some" })),
-    RemoveThread: ({ threadId }) => Effect.sync(() => void removed.push(threadId)),
+    SettleThread: ({ threadId }) => Effect.sync(() => void settled.push(threadId)),
   })
 
-  await user.click(await screen.findByRole("button", { name: "Remove agent/swift-otter" }))
-  const dialog = await screen.findByRole("alertdialog", { name: "Remove agent/swift-otter?" })
-  await user.click(within(dialog).getByRole("button", { name: "Remove Thread" }))
+  await user.click(await screen.findByRole("button", { name: "Settle agent/swift-otter" }))
 
-  await waitFor(() => expect(removed).toEqual([thread.id]))
-  expect(window.location.hash).toBe("#/threads/new")
+  await waitFor(() => expect(settled).toEqual([thread.id]))
 })
 
 it("lists a Thread Glass couldn't remove with the reason, and removes it again", async () => {
@@ -1972,7 +1966,7 @@ it("dims a Sandbox Thread Glass can't reach, and makes one whose Sandbox expired
 
   expect(
     await screen.findByText(
-      "This Thread's Sandbox expired, so it can't take messages. Its transcript stays until you remove the Thread.",
+      "This Thread's Sandbox expired, so it can't take messages. Its transcript stays until you settle it and remove the Settled Threads.",
     ),
   ).toBeTruthy()
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull()

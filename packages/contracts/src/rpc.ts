@@ -424,6 +424,10 @@ export class GlassRpcs extends RpcGroup.make(
     success: Image,
     error: ThreadError,
   }),
+  Rpc.make("SettleThread", {
+    payload: { threadId: Schema.String },
+    error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
   Rpc.make("WatchThreadPullRequests", {
     success: Schema.Array(ThreadPullRequest),
     error: ThreadError,
