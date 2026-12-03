@@ -19,7 +19,7 @@
       "frames": [
         {
           "out": {
-            "request_id": "0q37psgt4dea",
+            "request_id": "dr9xysfj5j8",
             "type": "control_request",
             "request": {
               "subtype": "initialize",
@@ -32,7 +32,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "0q37psgt4dea",
+              "request_id": "dr9xysfj5j8",
               "response": {
                 "commands": [
                   {
@@ -699,7 +699,7 @@
         },
         {
           "out": {
-            "request_id": "ny2uz5uo6x",
+            "request_id": "6q2yqr172b8",
             "type": "control_request",
             "request": {
               "subtype": "mcp_set_servers",
@@ -720,7 +720,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "ny2uz5uo6x",
+              "request_id": "6q2yqr172b8",
               "response": {
                 "added": ["glass_tools"],
                 "removed": [],
@@ -737,7 +737,7 @@
               "content": "Remember the word lantern. Reply with exactly: Noted."
             },
             "parent_tool_use_id": null,
-            "uuid": "9de79688-fd1e-41e6-b92f-8d54b9804a47"
+            "uuid": "960fb61c-4e72-44c9-83ce-8402cb5035b2"
           }
         },
         {
@@ -746,25 +746,25 @@
             "subtype": "session_state_changed",
             "state": "running",
             "sdk_host_only": true,
-            "uuid": "322af06e-fc49-4d71-b956-a961419cec64",
+            "uuid": "04ca71de-ba11-4089-b64a-9821e4f5fcb5",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
         {
           "in": {
             "type": "command_lifecycle",
-            "command_uuid": "9de79688-fd1e-41e6-b92f-8d54b9804a47",
+            "command_uuid": "960fb61c-4e72-44c9-83ce-8402cb5035b2",
             "state": "queued",
-            "uuid": "d4470b9b-c8fb-4f4d-bd50-f69fd8188dc1",
+            "uuid": "5c75bac0-45a4-418b-8c2c-4331a8a6a4b4",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
         {
           "in": {
             "type": "command_lifecycle",
-            "command_uuid": "9de79688-fd1e-41e6-b92f-8d54b9804a47",
+            "command_uuid": "960fb61c-4e72-44c9-83ce-8402cb5035b2",
             "state": "started",
-            "uuid": "1b36d9d8-0b06-40a7-931a-aec59a124ef8",
+            "uuid": "101b8a63-65d2-4bae-9fd0-4bab5de84dac",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
@@ -1023,13 +1023,13 @@
             ],
             "analytics_disabled": true,
             "product_feedback_disabled": false,
-            "uuid": "a27f0e04-6a15-450c-8649-fa2d4d300aad",
+            "uuid": "1b5c45a0-1967-49c1-a927-7eb90d84fe27",
             "memory_paths": {
               "auto": "<folder>/.claude/projects\\<folder>/memory\\"
             },
             "original_cwd": "<folder>",
             "additional_directories": [],
-            "messaging_socket_path": "\\\\.\\pipe\\LOCAL\\cc-msg-76b342afd55a883b6c0210911aa31ac2",
+            "messaging_socket_path": "\\\\.\\pipe\\LOCAL\\cc-msg-b74049c601978e274a65b16ced41f779",
             "fast_mode_state": "off",
             "fast_mode_disabled_reason": "sdk_opt_in_required",
             "per_turn_effort_active": true,
@@ -1037,7 +1037,7 @@
             "ultrathink_typed_raises": false,
             "view_mode": "default",
             "powershell_path": "<redacted>",
-            "user_message_uuids": ["9de79688-fd1e-41e6-b92f-8d54b9804a47"]
+            "user_message_uuids": ["960fb61c-4e72-44c9-83ce-8402cb5035b2"]
           }
         },
         {
@@ -1046,8 +1046,8 @@
             "subtype": "status",
             "status": "requesting",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "51f84e48-8219-49bd-9869-faa5b2dc8871",
-            "user_message_uuids": ["9de79688-fd1e-41e6-b92f-8d54b9804a47"]
+            "uuid": "06f41f5d-0f33-47d4-a498-1da56d89ce31",
+            "user_message_uuids": ["960fb61c-4e72-44c9-83ce-8402cb5035b2"]
           }
         },
         {
@@ -1057,7 +1057,7 @@
               "type": "message_start",
               "message": {
                 "model": "claude-haiku-5-5",
-                "id": "msg_011CheQCYiBCZ4RzMCSqd7ma",
+                "id": "msg_011Chf55X4Z573E4F29gpbg1",
                 "type": "message",
                 "role": "assistant",
                 "content": [],
@@ -1085,12 +1085,12 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "45d64863-a6f6-4107-9f75-bfa449273b75",
-            "ttft_ms": 937,
+            "uuid": "23b46c61-fb3a-4b0c-b7bd-1a23915eaad0",
+            "ttft_ms": 1667,
             "thinking_display": "updates",
-            "api_message_id": "msg_011CheQCYiBCZ4RzMCSqd7ma",
-            "user_message_uuid": "9de79688-fd1e-41e6-b92f-8d54b9804a47",
-            "user_message_uuids": ["9de79688-fd1e-41e6-b92f-8d54b9804a47"]
+            "api_message_id": "msg_011Chf55X4Z573E4F29gpbg1",
+            "user_message_uuid": "960fb61c-4e72-44c9-83ce-8402cb5035b2",
+            "user_message_uuids": ["960fb61c-4e72-44c9-83ce-8402cb5035b2"]
           }
         },
         {
@@ -1106,8 +1106,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "da0c3131-2d06-4898-990f-8fcab9e629f2",
-            "api_message_id": "msg_011CheQCYiBCZ4RzMCSqd7ma"
+            "uuid": "93340fe3-fa78-4da8-af82-b84b744e7d0c",
+            "api_message_id": "msg_011Chf55X4Z573E4F29gpbg1"
           }
         },
         {
@@ -1123,8 +1123,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "33d87889-802d-41a9-8d1c-2030504151ae",
-            "api_message_id": "msg_011CheQCYiBCZ4RzMCSqd7ma"
+            "uuid": "bf982b4b-1de9-4078-a3e7-0d573994fdf2",
+            "api_message_id": "msg_011Chf55X4Z573E4F29gpbg1"
           }
         },
         {
@@ -1132,7 +1132,7 @@
             "type": "assistant",
             "message": {
               "model": "claude-haiku-5-5",
-              "id": "msg_011CheQCYiBCZ4RzMCSqd7ma",
+              "id": "msg_011Chf55X4Z573E4F29gpbg1",
               "type": "message",
               "role": "assistant",
               "content": [
@@ -1164,11 +1164,11 @@
             },
             "parent_tool_use_id": null,
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "e4c3483f-62a0-4db4-8b35-36495895cb73",
-            "timestamp": "2026-12-03T07:30:34.039Z",
-            "request_id": "req_011CheQCYYVUmymiqpjX9aYu",
-            "user_message_uuid": "9de79688-fd1e-41e6-b92f-8d54b9804a47",
-            "user_message_uuids": ["9de79688-fd1e-41e6-b92f-8d54b9804a47"]
+            "uuid": "cbd2b592-ba53-4fdc-b008-18f214ec0bfc",
+            "timestamp": "2026-12-03T16:00:25.471Z",
+            "request_id": "req_011Chf55WrtxwjKRPsUKRqJn",
+            "user_message_uuid": "960fb61c-4e72-44c9-83ce-8402cb5035b2",
+            "user_message_uuids": ["960fb61c-4e72-44c9-83ce-8402cb5035b2"]
           }
         },
         {
@@ -1180,8 +1180,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "4fd13133-8e20-42c0-a11e-954e631562c7",
-            "api_message_id": "msg_011CheQCYiBCZ4RzMCSqd7ma"
+            "uuid": "9ef1fddb-f00d-44e2-b361-691b60ca9e94",
+            "api_message_id": "msg_011Chf55X4Z573E4F29gpbg1"
           }
         },
         {
@@ -1210,8 +1210,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "15cc80b3-fa98-4f69-8db9-10d06fb27291",
-            "api_message_id": "msg_011CheQCYiBCZ4RzMCSqd7ma"
+            "uuid": "97abbe58-c5fc-43a7-8a3b-1daca079cab2",
+            "api_message_id": "msg_011Chf55X4Z573E4F29gpbg1"
           }
         },
         {
@@ -1222,21 +1222,21 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "cf516e6c-44ad-4553-868f-688cbea4314d",
-            "api_message_id": "msg_011CheQCYiBCZ4RzMCSqd7ma"
+            "uuid": "095e13ea-ca2d-424d-bc13-4e90adef7423",
+            "api_message_id": "msg_011Chf55X4Z573E4F29gpbg1"
           }
         },
         {
           "in": {
             "type": "rate_limit_event",
             "rate_limit_info": "<redacted>",
-            "uuid": "1a1746f9-4dea-4279-b9b4-25875cd51251",
+            "uuid": "7e4441ab-5f42-48b9-8043-f3dae4431d6d",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
         {
           "in": {
-            "duration_api_ms": 943,
+            "duration_api_ms": 1673,
             "stop_reason": "end_turn",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "total_cost_usd": 0,
@@ -1314,16 +1314,16 @@
             "subtype": "success",
             "api_error_status": null,
             "result": "Noted.",
-            "ttft_ms": 986,
+            "ttft_ms": 1716,
             "type": "result",
-            "duration_ms": 992,
-            "uuid": "259bf647-7570-458f-8cdc-c0c51fe43fec",
-            "ttft_stream_ms": 985,
+            "duration_ms": 1722,
+            "uuid": "bef4dbe7-fad2-4cdb-b247-c294fa381090",
+            "ttft_stream_ms": 1716,
             "time_to_request_ms": 50,
-            "first_content_frame_ms": 985,
-            "user_message_uuid": "9de79688-fd1e-41e6-b92f-8d54b9804a47",
-            "user_message_uuids": ["9de79688-fd1e-41e6-b92f-8d54b9804a47"],
-            "request_sent_wall_ms": 1796283033104,
+            "first_content_frame_ms": 1716,
+            "user_message_uuid": "960fb61c-4e72-44c9-83ce-8402cb5035b2",
+            "user_message_uuids": ["960fb61c-4e72-44c9-83ce-8402cb5035b2"],
+            "request_sent_wall_ms": 1796313623805,
             "first_request_input_tokens": 0,
             "first_request_cache_read_input_tokens": 13121,
             "queued_turn_count": 0,
@@ -1351,9 +1351,9 @@
         {
           "in": {
             "type": "command_lifecycle",
-            "command_uuid": "9de79688-fd1e-41e6-b92f-8d54b9804a47",
+            "command_uuid": "960fb61c-4e72-44c9-83ce-8402cb5035b2",
             "state": "completed",
-            "uuid": "4c290242-9e7e-4049-afcc-6c62e2ecfaa2",
+            "uuid": "cd841d9b-0584-46dc-94af-8f0f24c49cda",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
@@ -1363,7 +1363,7 @@
             "subtype": "session_state_changed",
             "state": "idle",
             "sdk_host_only": true,
-            "uuid": "3c6781c1-39dc-4b01-b4e5-751ed20ca431",
+            "uuid": "03b1ba02-b73b-4b0d-a262-afd2ac938ff8",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
@@ -1389,7 +1389,7 @@
       "frames": [
         {
           "out": {
-            "request_id": "azuriesr3q",
+            "request_id": "zhqn8nhhgcj",
             "type": "control_request",
             "request": {
               "subtype": "initialize",
@@ -1402,7 +1402,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "azuriesr3q",
+              "request_id": "zhqn8nhhgcj",
               "response": {
                 "commands": [
                   {
@@ -2069,7 +2069,7 @@
         },
         {
           "out": {
-            "request_id": "y808odpmi9e",
+            "request_id": "e7xjnbstsxd",
             "type": "control_request",
             "request": {
               "subtype": "mcp_set_servers",
@@ -2090,7 +2090,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "y808odpmi9e",
+              "request_id": "e7xjnbstsxd",
               "response": {
                 "added": ["glass_tools"],
                 "removed": [],
@@ -2107,7 +2107,7 @@
               "content": "Which word did I ask you to remember? Reply with only that word, in lowercase."
             },
             "parent_tool_use_id": null,
-            "uuid": "0e3e1505-b557-4352-bc01-1a5e3f2bc76b"
+            "uuid": "31c3e6c2-7f14-4174-b6f8-2bfb6d4985d5"
           }
         },
         {
@@ -2116,25 +2116,25 @@
             "subtype": "session_state_changed",
             "state": "running",
             "sdk_host_only": true,
-            "uuid": "b5e584d7-9aab-4e7a-980b-dee7314fb2a1",
+            "uuid": "983a0e8b-c3b3-41f2-908e-d6722b687a14",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
         {
           "in": {
             "type": "command_lifecycle",
-            "command_uuid": "0e3e1505-b557-4352-bc01-1a5e3f2bc76b",
+            "command_uuid": "31c3e6c2-7f14-4174-b6f8-2bfb6d4985d5",
             "state": "queued",
-            "uuid": "ac2116b1-f77f-4e40-b068-a365c88752ad",
+            "uuid": "03d3c82d-eb19-4a9c-af5c-c7b4ad4088c8",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
         {
           "in": {
             "type": "command_lifecycle",
-            "command_uuid": "0e3e1505-b557-4352-bc01-1a5e3f2bc76b",
+            "command_uuid": "31c3e6c2-7f14-4174-b6f8-2bfb6d4985d5",
             "state": "started",
-            "uuid": "5fde48ba-6972-4c4c-ba84-c56d6f80feec",
+            "uuid": "23e1c541-3687-4091-9783-48a5fd6c2300",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
@@ -2393,13 +2393,13 @@
             ],
             "analytics_disabled": true,
             "product_feedback_disabled": false,
-            "uuid": "249a77aa-4b05-43d7-948f-d7a31a2efc11",
+            "uuid": "5f0e78b5-4f83-41fb-8403-03af1dda5b82",
             "memory_paths": {
               "auto": "<folder>/.claude/projects\\<folder>/memory\\"
             },
             "original_cwd": "<folder>",
             "additional_directories": [],
-            "messaging_socket_path": "\\\\.\\pipe\\LOCAL\\cc-msg-3658256c9c7b418d7451d9c177b41145",
+            "messaging_socket_path": "\\\\.\\pipe\\LOCAL\\cc-msg-04c821f4bd130cec740401cc7f3a435d",
             "fast_mode_state": "off",
             "fast_mode_disabled_reason": "sdk_opt_in_required",
             "per_turn_effort_active": true,
@@ -2407,7 +2407,7 @@
             "ultrathink_typed_raises": false,
             "view_mode": "default",
             "powershell_path": "<redacted>",
-            "user_message_uuids": ["0e3e1505-b557-4352-bc01-1a5e3f2bc76b"]
+            "user_message_uuids": ["31c3e6c2-7f14-4174-b6f8-2bfb6d4985d5"]
           }
         },
         {
@@ -2416,8 +2416,8 @@
             "subtype": "status",
             "status": "requesting",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "394f4ee5-7c73-42e8-b623-2e318363696a",
-            "user_message_uuids": ["0e3e1505-b557-4352-bc01-1a5e3f2bc76b"]
+            "uuid": "97af88fc-11dd-4818-aded-26ecb3e2bf8c",
+            "user_message_uuids": ["31c3e6c2-7f14-4174-b6f8-2bfb6d4985d5"]
           }
         },
         {
@@ -2427,7 +2427,7 @@
               "type": "message_start",
               "message": {
                 "model": "claude-haiku-5-5",
-                "id": "msg_011CheQCeXAzDkMu3F9QPj8s",
+                "id": "msg_011Chf55fuN5mYwSyp3mWKFo",
                 "type": "message",
                 "role": "assistant",
                 "content": [],
@@ -2460,12 +2460,12 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "02618622-a04e-413c-8997-4b79fa2414e7",
-            "ttft_ms": 922,
+            "uuid": "e7c7fe89-3ad8-48ba-a7d0-544390859335",
+            "ttft_ms": 1005,
             "thinking_display": "updates",
-            "api_message_id": "msg_011CheQCeXAzDkMu3F9QPj8s",
-            "user_message_uuid": "0e3e1505-b557-4352-bc01-1a5e3f2bc76b",
-            "user_message_uuids": ["0e3e1505-b557-4352-bc01-1a5e3f2bc76b"]
+            "api_message_id": "msg_011Chf55fuN5mYwSyp3mWKFo",
+            "user_message_uuid": "31c3e6c2-7f14-4174-b6f8-2bfb6d4985d5",
+            "user_message_uuids": ["31c3e6c2-7f14-4174-b6f8-2bfb6d4985d5"]
           }
         },
         {
@@ -2481,8 +2481,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "b1ce9719-7f1e-4a0c-abec-9369cec11684",
-            "api_message_id": "msg_011CheQCeXAzDkMu3F9QPj8s"
+            "uuid": "0903d83e-e3b3-4798-9d63-0ba4822df8e2",
+            "api_message_id": "msg_011Chf55fuN5mYwSyp3mWKFo"
           }
         },
         {
@@ -2498,8 +2498,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "972a383c-3ea8-4066-bded-ab478ab6caaf",
-            "api_message_id": "msg_011CheQCeXAzDkMu3F9QPj8s"
+            "uuid": "58499891-5248-4451-9cd1-848b2e04a120",
+            "api_message_id": "msg_011Chf55fuN5mYwSyp3mWKFo"
           }
         },
         {
@@ -2507,7 +2507,7 @@
             "type": "assistant",
             "message": {
               "model": "claude-haiku-5-5",
-              "id": "msg_011CheQCeXAzDkMu3F9QPj8s",
+              "id": "msg_011Chf55fuN5mYwSyp3mWKFo",
               "type": "message",
               "role": "assistant",
               "content": [
@@ -2544,11 +2544,11 @@
             },
             "parent_tool_use_id": null,
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
-            "uuid": "7a871b55-2062-475b-bedd-8495deb757dd",
-            "timestamp": "2026-12-03T07:30:35.369Z",
-            "request_id": "req_011CheQCeMzkZDpxCeLaCgtg",
-            "user_message_uuid": "0e3e1505-b557-4352-bc01-1a5e3f2bc76b",
-            "user_message_uuids": ["0e3e1505-b557-4352-bc01-1a5e3f2bc76b"]
+            "uuid": "b195b490-dff5-4431-91bd-62e305053a85",
+            "timestamp": "2026-12-03T16:00:26.886Z",
+            "request_id": "req_011Chf55fmvE9RtEhBzisN3C",
+            "user_message_uuid": "31c3e6c2-7f14-4174-b6f8-2bfb6d4985d5",
+            "user_message_uuids": ["31c3e6c2-7f14-4174-b6f8-2bfb6d4985d5"]
           }
         },
         {
@@ -2560,8 +2560,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "dd883ffd-2ade-40a2-9820-cbb609f90978",
-            "api_message_id": "msg_011CheQCeXAzDkMu3F9QPj8s"
+            "uuid": "eda4f660-cd8e-4d6d-a257-f7ef5db7382a",
+            "api_message_id": "msg_011Chf55fuN5mYwSyp3mWKFo"
           }
         },
         {
@@ -2590,8 +2590,8 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "2285f16b-6caa-4a39-928e-4b3390bc6610",
-            "api_message_id": "msg_011CheQCeXAzDkMu3F9QPj8s"
+            "uuid": "78c0f795-b6e1-407d-a565-ff8e6701b8e2",
+            "api_message_id": "msg_011Chf55fuN5mYwSyp3mWKFo"
           }
         },
         {
@@ -2602,21 +2602,21 @@
             },
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "parent_tool_use_id": null,
-            "uuid": "1a9e8a64-9f7a-40a2-8303-07a212aaf241",
-            "api_message_id": "msg_011CheQCeXAzDkMu3F9QPj8s"
+            "uuid": "7d919fe1-9486-4376-a82e-7a37819a9733",
+            "api_message_id": "msg_011Chf55fuN5mYwSyp3mWKFo"
           }
         },
         {
           "in": {
             "type": "rate_limit_event",
             "rate_limit_info": "<redacted>",
-            "uuid": "d1949cbe-c3f6-408c-86ae-ddb047274856",
+            "uuid": "c6af03d0-a97d-4f1d-976c-aacb54ad8c27",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
         {
           "in": {
-            "duration_api_ms": 1872,
+            "duration_api_ms": 2685,
             "stop_reason": "end_turn",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
             "total_cost_usd": 0,
@@ -2694,18 +2694,18 @@
             "subtype": "success",
             "api_error_status": null,
             "result": "lantern",
-            "ttft_ms": 986,
+            "ttft_ms": 1076,
             "type": "result",
-            "duration_ms": 993,
-            "uuid": "987e80eb-631c-4bb9-bae8-42a1492da4c9",
-            "ttft_stream_ms": 986,
-            "time_to_request_ms": 65,
-            "first_content_frame_ms": 986,
-            "user_message_uuid": "0e3e1505-b557-4352-bc01-1a5e3f2bc76b",
-            "user_message_uuids": ["0e3e1505-b557-4352-bc01-1a5e3f2bc76b"],
-            "request_sent_wall_ms": 1796283034448,
+            "duration_ms": 1083,
+            "uuid": "2f27fbab-c7ed-4a40-b59f-8b98b258d0e9",
+            "ttft_stream_ms": 1075,
+            "time_to_request_ms": 72,
+            "first_content_frame_ms": 1075,
+            "user_message_uuid": "31c3e6c2-7f14-4174-b6f8-2bfb6d4985d5",
+            "user_message_uuids": ["31c3e6c2-7f14-4174-b6f8-2bfb6d4985d5"],
+            "request_sent_wall_ms": 1796313625883,
             "first_request_input_tokens": 0,
-            "first_request_cache_read_input_tokens": 16820,
+            "first_request_cache_read_input_tokens": 16818,
             "queued_turn_count": 0,
             "result_index": 0,
             "model_usage_since_last_result": {
@@ -2731,9 +2731,9 @@
         {
           "in": {
             "type": "command_lifecycle",
-            "command_uuid": "0e3e1505-b557-4352-bc01-1a5e3f2bc76b",
+            "command_uuid": "31c3e6c2-7f14-4174-b6f8-2bfb6d4985d5",
             "state": "completed",
-            "uuid": "0e9954ef-a605-401d-aca6-69e5a315cbac",
+            "uuid": "e0913f09-0650-4751-84c0-8281aa9dffaa",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
@@ -2743,7 +2743,7 @@
             "subtype": "session_state_changed",
             "state": "idle",
             "sdk_host_only": true,
-            "uuid": "990702c3-eac8-4ef8-a77b-c09bf4ad810a",
+            "uuid": "bca2c212-d622-443f-882f-1060b22887de",
             "session_id": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b"
           }
         },
@@ -2769,12 +2769,12 @@
       "info": {
         "sessionId": "6f2c1b9e-3a4d-4e8f-9b7a-1c2d3e4f5a6b",
         "summary": "Remember the word lantern. Reply with exactly: Noted.",
-        "lastModified": 1796283034061,
-        "fileSize": 190846,
+        "lastModified": 1796313625491,
+        "fileSize": 190826,
         "firstPrompt": "Remember the word lantern. Reply with exactly: Noted.",
         "gitBranch": "HEAD",
         "cwd": "<folder>",
-        "createdAt": 1796283033049
+        "createdAt": 1796313623749
       }
     }
   ]
