@@ -11,6 +11,7 @@ import {
 import { Cache, Context, Duration, Effect, Exit, FileSystem, Layer, Schema } from "effect"
 import { createHash } from "node:crypto"
 import { join } from "node:path"
+import type { ThreadBranch } from "./agentHost/protocol"
 import { Git, renameBranch } from "./git"
 
 class ChangesFailed extends Schema.TaggedError<ChangesFailed>()("ChangesFailed", {
@@ -113,6 +114,21 @@ const filePatch = (summary: Summary, patch: string): FilePatch => {
   return hunks.length > MAX_PATCH_CHARS ? PatchTooLarge.make({}) : TextPatch.make({ hunks })
 }
 
+const branchOf = (status: string, ahead: string): ThreadBranch => {
+  const lines = status.split("\n")
+
+  const header = (key: string) =>
+    lines.find((line) => line.startsWith(`# branch.${key} `))?.slice(`# branch.${key} `.length)
+
+  const branch = header("head")
+
+  return {
+    branch: branch === undefined || branch === "(detached)" ? null : branch,
+    commit: header("oid") ?? "",
+    changed: ahead !== "0" || lines.some((line) => line !== "" && !line.startsWith("#")),
+  }
+}
+
 export class Changes extends Context.Service<
   Changes,
   {
@@ -122,6 +138,10 @@ export class Changes extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<ChangedFile>, ChangesFailed>
     readonly uncommitted: (folder: string) => Effect.Effect<boolean, ChangesFailed>
     readonly branch: (folder: string) => Effect.Effect<string | null, ChangesFailed>
+    readonly readBranch: (
+      folder: string,
+      baseRef: string,
+    ) => Effect.Effect<ThreadBranch, ChangesFailed>
     readonly useBranch: (
       folder: string,
       from: string,
@@ -212,6 +232,19 @@ export class Changes extends Context.Service<
             failed,
           ),
         branch: currentBranch,
+        readBranch: (folder, baseRef) =>
+          Effect.all(
+            [
+              git.run(folder, ["--no-optional-locks", "status", "--porcelain=v2", "--branch"]),
+              git
+                .run(folder, ["rev-list", "--count", `${baseRef}..HEAD`])
+                .pipe(Effect.orElseSucceed(() => "0")),
+            ],
+            { concurrency: "unbounded" },
+          ).pipe(
+            Effect.map(([status, ahead]) => branchOf(status, ahead)),
+            failed,
+          ),
         useBranch: (folder, from, branch) =>
           currentBranch(folder).pipe(
             Effect.flatMap((current) =>

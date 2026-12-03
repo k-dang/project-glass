@@ -75,6 +75,7 @@ import { Sandboxes } from "../Sandboxes"
 import { type Starter, StartedItem, StartedWork } from "../StartedWork"
 import { PullRequestLists } from "../PullRequestLists"
 import { Queue } from "../Queue"
+import type { ReportRefused } from "../Reports"
 import { ToDos } from "../ToDos"
 
 export class GlassToolFailure extends Schema.TaggedError<GlassToolFailure>()("GlassToolFailure", {
@@ -407,6 +408,7 @@ type ServiceFailure =
   | InvalidLocalCheckout
   | NoteChanged
   | NoteRefused
+  | ReportRefused
   | PullRequestAccessDenied
   | PullRequestNotFound
   | QueueError
@@ -453,6 +455,7 @@ export const explained = (error: ServiceFailure) =>
         SettingsError: ({ message }) => message,
         ToDoError: ({ message }) => message,
         NoteRefused: ({ message }) => message,
+        ReportRefused: ({ message }) => message,
         NoteChanged: ({ name }) =>
           `"${name}" isn't at the version you wrote from: it changed since you read it. Read it again, then write your change into its text with the version it has now.`,
       }),

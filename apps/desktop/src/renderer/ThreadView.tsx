@@ -58,6 +58,7 @@ import { sentFrom } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
 import { ChangesPane, ThreadLineCounts, useRereadChanges } from "./ThreadChanges"
 import { ThreadDetailsAction, ThreadFrame } from "./ThreadFrame"
+import { ThreadReportBar } from "./Report"
 import { ThreadName } from "./ThreadName"
 import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
 import { IssueLinks } from "./glassLinks"
@@ -478,6 +479,7 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
           latestOnly={props.place === "inbox"}
         />
       </BackgroundToolCalls>
+      {props.place === "thread" && <ThreadReportBar threadId={thread.id} />}
       <AgentStatuses threadId={thread.id} statuses={agentStatuses} tasks={backgroundTasks} />
       {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
       {readOnly !== null ? (

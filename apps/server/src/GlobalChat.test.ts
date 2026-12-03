@@ -328,6 +328,7 @@ const stallableHost = (calls: {
             HasUncommittedChanges: () =>
               Effect.die("This test does not call HasUncommittedChanges"),
             CurrentBranch: () => Effect.die("This test does not call CurrentBranch"),
+            ReadBranch: () => Effect.die("This test does not call ReadBranch"),
             UseBranch: () => Effect.die("This test does not call UseBranch"),
             ListFiles: () => Effect.die("This test does not call ListFiles"),
             ExistingFiles: () => Effect.die("This test does not call ExistingFiles"),

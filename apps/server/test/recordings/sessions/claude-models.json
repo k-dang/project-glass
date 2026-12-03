@@ -17,7 +17,7 @@
       "frames": [
         {
           "out": {
-            "request_id": "dvzllm35ku",
+            "request_id": "khgtmsfpmsp",
             "type": "control_request",
             "request": {
               "subtype": "initialize"
@@ -29,7 +29,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "dvzllm35ku",
+              "request_id": "khgtmsfpmsp",
               "response": {
                 "commands": [
                   {

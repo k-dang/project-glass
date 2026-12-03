@@ -36,6 +36,8 @@ export const AgentHostHandlers = AgentHostRpcs.toLayer(
           .pipe(failure("Couldn't check the Thread's folder for changes.")),
       CurrentBranch: ({ folder }) =>
         changes.branch(folder).pipe(failure("Couldn't read the Thread's branch.")),
+      ReadBranch: ({ folder, baseRef }) =>
+        changes.readBranch(folder, baseRef).pipe(failure("Couldn't read the Thread's branch.")),
       UseBranch: ({ folder, from, branch }) =>
         changes
           .useBranch(folder, from, branch)

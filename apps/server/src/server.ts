@@ -32,6 +32,7 @@ import { GitHubAuth } from "./github/GitHubAuth"
 import { ClockSource } from "./ClockSource"
 import { GitHubSource } from "./GitHubSource"
 import { GlassSource } from "./GlassSource"
+import { Reports } from "./Reports"
 import { GitHubClient } from "./github/GitHubClient"
 import { GlassRpcHandlers } from "./handlers"
 import { GlobalChat } from "./GlobalChat"
@@ -154,7 +155,11 @@ const services = (
           Layer.provideMerge(GitHubSource.layer),
         ),
       ),
-      Layer.provide(SettledThreads.layer.pipe(Layer.provideMerge(ThreadPullRequests.layer))),
+      Layer.provide(
+        Layer.merge(SettledThreads.layer, Reports.layer).pipe(
+          Layer.provideMerge(ThreadPullRequests.layer),
+        ),
+      ),
       Layer.provideMerge(
         Layer.merge(StartedWork.layer, ScheduleList.layer).pipe(
           Layer.provideMerge(Subscriptions.layer),
