@@ -1,11 +1,11 @@
-import type { Issue, Thread, TurnEnd } from "@glass/contracts"
+import { FollowedRepository, type Issue, type TurnEnd } from "@glass/contracts"
 import { Array as Arr, DateTime, Effect, Predicate, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { EventLog } from "./EventLog"
 import { endedOnce } from "./GlassSource"
 import { Issues } from "./Issues"
+import { type Mirror, mirrorOf, PullRequestMirror } from "./PullRequestMirror"
 import { Subscriptions, type SubscriptionState } from "./Subscriptions"
-import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
 import { endsWhenDue, isTelling } from "./updateDelivery"
@@ -16,28 +16,49 @@ export const issueKey = ({ leadId, number }: Pick<Issue, "leadId" | "number">) =
 
 export type Stalled = ReadonlyMap<string, DateTime.Utc>
 
-const IssueThread = Schema.Struct({ id: Schema.String, key: Schema.String })
+const InProgressIssue = Schema.Struct({
+  leadId: Schema.String,
+  number: Schema.Int,
+  changedAt: Schema.DateTimeUtcFromString,
+})
+
+type InProgressIssue = typeof InProgressIssue.Type
+
+const IssueThread = Schema.Struct({
+  id: Schema.String,
+  leadId: Schema.String,
+  number: Schema.Int,
+  owner: Schema.String,
+  repo: Schema.String,
+  baseBranch: Schema.String,
+  branch: Schema.NullOr(Schema.String),
+})
 
 type IssueThread = typeof IssueThread.Type
 
-const sameIssueThreads = Schema.toEquivalence(Schema.Array(IssueThread))
+const decodeIssues = Schema.decodeUnknownEffect(Schema.Array(InProgressIssue))
 
-const sameIds = Schema.toEquivalence(Schema.Array(Schema.String))
+const decodeIssueThreads = Schema.decodeUnknownEffect(Schema.Array(IssueThread))
 
 const sameStalled = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schema.DateTimeUtc))
 
 const threadOf = (state: SubscriptionState) =>
   Predicate.isTagged(state.subject, "Thread") ? [state.subject.threadId] : []
 
-const issueThreadsOf = (listed: ReadonlyArray<Thread>): ReadonlyArray<IssueThread> =>
-  listed.flatMap(({ id, startedBy, issue }) =>
-    startedBy === null || issue === null
-      ? []
-      : [{ id, key: issueKey({ leadId: startedBy, number: issue }) }],
-  )
+const hasOpenPullRequest = (
+  mirror: Mirror | undefined,
+  { owner, repo, baseBranch, branch }: IssueThread,
+) =>
+  branch !== null &&
+  branch !== baseBranch &&
+  mirror !== undefined &&
+  (mirrorOf(mirror, new FollowedRepository({ owner, repo }))?.pullRequests.some(
+    ({ headBranch }) => headBranch === branch,
+  ) ??
+    false)
 
 const stalledSince = (
-  issue: Issue,
+  issue: InProgressIssue,
   threadIds: ReadonlyArray<string>,
   ends: ReadonlyMap<string, TurnEnd>,
 ) =>
@@ -51,20 +72,14 @@ const stalledSince = (
     (latest, at) => DateTime.max(latest, at),
   )
 
-interface Known {
-  readonly issueThreads: ReadonlyArray<IssueThread>
-  readonly withOpenPullRequest: ReadonlyArray<string>
-  readonly filed: ReadonlyArray<Issue>
-}
-
 export const stalledIssues = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const threads = yield* Threads
   const transcripts = yield* Transcripts
   const subscriptions = yield* Subscriptions
   const eventLog = yield* EventLog
-  const threadPullRequests = yield* ThreadPullRequests
   const issues = yield* Issues
+  const pullRequestMirror = yield* PullRequestMirror
 
   const owesUpdate = Effect.fnUntraced(function* (
     leadId: string,
@@ -98,25 +113,35 @@ export const stalledIssues = Effect.gen(function* () {
     return states.length > 0 && (yield* owesUpdate(leadId, states))
   })
 
-  const read = Effect.fnUntraced(function* ({ issueThreads, withOpenPullRequest, filed }: Known) {
-    const inProgress = filed.filter(({ standing }) => Predicate.isTagged(standing, "InProgress"))
-    const threadsOf = Arr.groupBy(issueThreads, ({ key }) => key)
-    const onIssue = (issue: Issue) => (threadsOf[issueKey(issue)] ?? []).map(({ id }) => id)
-    const open = new Set(withOpenPullRequest)
+  const read = Effect.fnUntraced(function* (mirror: Mirror | undefined) {
     const waiting = yield* transcripts.waitingNow
 
     return yield* sql.withTransaction(
       Effect.gen(function* () {
+        const inProgress = yield* sql`
+          SELECT i.lead_id AS leadId, i.number, i.changed_at AS changedAt
+          FROM issue i JOIN lead l ON l.thread_id = i.lead_id
+          WHERE json_extract(i.standing, '$._tag') = 'InProgress'
+        `.pipe(Effect.flatMap(decodeIssues))
+
+        const issueThreads = yield* sql`
+          SELECT id, started_by AS leadId, issue AS number, owner, repo,
+            base_branch AS baseBranch, branch
+          FROM thread WHERE started_by IS NOT NULL AND issue IS NOT NULL AND removing = 0
+        `.pipe(Effect.flatMap(decodeIssueThreads))
+
         const running = new Set(
           (yield* transcripts.unfinishedTurns).map(({ threadId }) => threadId),
         )
 
+        const threadsOf = Arr.groupBy(issueThreads, issueKey)
+        const onIssue = (issue: InProgressIssue) => threadsOf[issueKey(issue)] ?? []
         const busy = (threadId: string) => running.has(threadId) || waiting.has(threadId)
 
         const unworked = inProgress.filter(
           (issue) =>
             !busy(issue.leadId) &&
-            !onIssue(issue).some((threadId) => busy(threadId) || open.has(threadId)),
+            !onIssue(issue).some((thread) => busy(thread.id) || hasOpenPullRequest(mirror, thread)),
         )
 
         const hearing = new Set(
@@ -125,15 +150,15 @@ export const stalledIssues = Effect.gen(function* () {
 
         const left = unworked.filter(({ leadId }) => !hearing.has(leadId))
 
-        const ends = yield* transcripts.lastEnds(
-          Arr.dedupe(left.flatMap((issue) => [issue.leadId, ...onIssue(issue)])),
-        )
+        const watched = (issue: InProgressIssue) => [
+          issue.leadId,
+          ...onIssue(issue).map(({ id }) => id),
+        ]
+
+        const ends = yield* transcripts.lastEnds(Arr.dedupe(left.flatMap(watched)))
 
         const stalled: Stalled = new Map(
-          left.map((issue) => [
-            issueKey(issue),
-            stalledSince(issue, [issue.leadId, ...onIssue(issue)], ends),
-          ]),
+          left.map((issue) => [issueKey(issue), stalledSince(issue, watched(issue), ends)]),
         )
 
         return stalled
@@ -142,23 +167,19 @@ export const stalledIssues = Effect.gen(function* () {
   })
 
   return Stream.zipLatestAll(
-    threads
-      .watch()
-      .pipe(Stream.orDie, Stream.map(issueThreadsOf), Stream.changesWith(sameIssueThreads)),
-    threadPullRequests.watch().pipe(
-      Stream.map((pullRequests) =>
-        pullRequests.flatMap(({ threadId, state }) =>
-          Predicate.isTagged(state, "Open") ? [threadId] : [],
-        ),
-      ),
-      Stream.changesWith(sameIds),
-    ),
-    issues.watch(),
-    changed([transcripts.running, transcripts.waiting, subscriptions.changes, eventLog.changes]),
+    pullRequestMirror.changes,
+    changed([
+      threads.watch(),
+      issues.watch(),
+      transcripts.running,
+      transcripts.waiting,
+      subscriptions.changes,
+      eventLog.changes,
+    ]),
   ).pipe(
     Stream.buffer({ capacity: 1, strategy: "sliding" }),
-    Stream.mapEffect(([issueThreads, withOpenPullRequest, filed]) =>
-      read({ issueThreads, withOpenPullRequest, filed }).pipe(
+    Stream.mapEffect(([mirror]) =>
+      read(mirror).pipe(
         Effect.catch((cause) =>
           Effect.logWarning("Couldn't tell which Issues are Stalled", cause).pipe(
             Effect.as<Stalled>(new Map()),
