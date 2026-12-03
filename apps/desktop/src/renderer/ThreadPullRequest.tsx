@@ -3,9 +3,9 @@ import type { ThreadPullRequest, ThreadPullRequestState, PullRequestRef } from "
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Match, Option } from "effect"
+import { Equal, Match, Option } from "effect"
 import { type ComponentProps, createContext, use } from "react"
-import { AsyncResult } from "effect/reactivity"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { buttonVariants } from "@/components/ui/button"
 import { threadPullRequestsAtom } from "./threadsArea"
 import { usePreloadOnHover } from "./preloadPullRequest"
@@ -23,8 +23,14 @@ export const useOpenPullRequest = () => {
       : openPane(pullRequest)
 }
 
+const threadPullRequestAtom = Atom.family((threadId: string) =>
+  Atom.make((get) =>
+    Option.getOrUndefined(AsyncResult.value(get(threadPullRequestsAtom)))?.get(threadId),
+  ).pipe(Atom.withEquality(Equal.equals)),
+)
+
 export const useThreadPullRequest = (threadId: string) =>
-  Option.getOrUndefined(AsyncResult.value(useAtomValue(threadPullRequestsAtom)))?.get(threadId)
+  useAtomValue(threadPullRequestAtom(threadId))
 
 const statusOf = (state: ThreadPullRequestState): StatusLabel =>
   Match.valueTags(state, {
