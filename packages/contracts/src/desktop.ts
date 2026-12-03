@@ -104,6 +104,9 @@ const SANDBOX_PARTITION_PREFIX = "persist:glass-browser-sandbox-"
 export const sandboxBrowserPartition = (threadId: string) =>
   `${SANDBOX_PARTITION_PREFIX}${threadId}`
 
+export const browserPartitionOf = (threadId: string, sandbox: boolean) =>
+  sandbox ? sandboxBrowserPartition(threadId) : BROWSER_PARTITION
+
 export const sandboxThreadOf = (partition: string) => {
   const threadId = partition.startsWith(SANDBOX_PARTITION_PREFIX)
     ? partition.slice(SANDBOX_PARTITION_PREFIX.length)

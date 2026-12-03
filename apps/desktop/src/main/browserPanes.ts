@@ -232,8 +232,11 @@ export const setUpBrowserPanes = (options: {
   ipcMain.handle(BROWSER_RELAY_CHANNEL, async (event, webContentsId: number) => {
     const pane = webContents.fromId(webContentsId)
 
-    if (pane?.hostWebContents !== event.sender || pane.session !== local)
-      throw new Error("Only a local Thread's Browser pane can be driven")
+    if (
+      pane?.hostWebContents !== event.sender ||
+      (pane.session !== local && !sandboxSessions.has(pane.session))
+    )
+      throw new Error("Only a Thread's Browser pane can be driven")
 
     relays ??= import("./pageRelays").then(({ pageRelays }) => pageRelays())
 

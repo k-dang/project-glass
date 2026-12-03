@@ -2420,8 +2420,8 @@ it("drops an unsaved Feedback note's editor when the page loads again, as its pa
   )
 })
 
-const pageRequest = (id: string, restoreLastPage: boolean) =>
-  new BrowserPageRequest({ id, threadId: thread.id, restoreLastPage })
+const pageRequest = (id: string, restoreLastPage: boolean, sandbox = false) =>
+  new BrowserPageRequest({ id, threadId: thread.id, sandbox, restoreLastPage })
 
 it("opens the Thread's Browser pane for its agent, answers once its last page loads unless the agent names another, and lets go when the Turn ends", async () => {
   const answers = new Map<string, BrowserPageAnswer>()
@@ -2621,6 +2621,36 @@ it("closes a Thread's Browser pane when the user leaves the Thread", async () =>
   await screen.findByRole("heading", { name: thread.name })
 
   expect(screen.queryByRole("complementary", { name: "Browser" })).toBeNull()
+})
+
+it("opens the page a Sandbox Thread's agent asks for in the Thread's own partition", async () => {
+  const answers = new Map<string, BrowserPageAnswer>()
+
+  vi.stubGlobal("glass", {
+    browserRelay: (webContentsId: number) => Promise.resolve(`ws://relay/${webContentsId}`),
+    onBrowserUserInput: () => undefined,
+  })
+
+  mount({
+    WatchThreads: () =>
+      Stream.make([
+        new Thread({ ...threadFields, place: SandboxPlace.make({ providerId: "fake" }) }),
+      ]),
+    WatchTranscript: () =>
+      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
+    WatchWorkingThreads: () => Stream.make([thread.id]).pipe(Stream.concat(Stream.never)),
+    WatchBrowserPageRequests: () =>
+      Stream.make([pageRequest("open", false, true)]).pipe(Stream.concat(Stream.never)),
+    AnswerBrowserPageRequest: ({ id, answer }) => Effect.sync(() => void answers.set(id, answer)),
+  })
+
+  await screen.findByRole("complementary", { name: "Browser" })
+  const { page } = attachPage()
+
+  await waitFor(() =>
+    expect([...answers]).toEqual([["open", BrowserPageReady.make({ endpoint: "ws://relay/7" })]]),
+  )
+  expect(page.getAttribute("partition")).toBe(sandboxBrowserPartition(thread.id))
 })
 
 it("opens the localhost address a Sandbox Thread remembers in the Thread's own partition", async () => {

@@ -1,8 +1,36 @@
+import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { BrowserControl, BrowserPageRefused } from "@glass/contracts"
 import { assert, it } from "@effect/vitest"
-import { Effect, Fiber, Option, Stream } from "effect"
+import { Effect, Fiber, Layer, Option, Stream } from "effect"
+import { SqlClient } from "effect/sql"
 import { eventually } from "../test/eventually"
 import { BrowserPages, nextPageConnection, PageConnectionEvent } from "./BrowserPages"
+import { migrationLoader } from "./Migrations"
+
+const thread = (id: string, sandboxProvider: string | null) => ({
+  id,
+  name: id,
+  owner: "glass-demo",
+  repo: "greeter",
+  base_branch: "main",
+  harness: "pi",
+  folder: id,
+  created_at: "2026-11-20T00:00:00.000Z",
+  sandbox_provider: sandboxProvider,
+})
+
+const pagesOfTwoThreads = BrowserPages.layer.pipe(
+  Layer.provide(
+    Layer.effectDiscard(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+
+        yield* sql`INSERT INTO thread ${sql.insert([thread("thread", null), thread("sandboxed", "fake")])}`
+      }),
+    ).pipe(Layer.provideMerge(SqliteMigrator.layer({ loader: migrationLoader }))),
+  ),
+  Layer.provide(SqliteClient.layer({ filename: ":memory:" })),
+)
 
 const current = <A>(stream: Stream.Stream<A>) =>
   Stream.runHead(stream).pipe(Effect.map(Option.getOrThrow))
@@ -54,7 +82,32 @@ it.effect(
       yield* refuse(pages, open.id)
       assert.strictEqual((yield* Fiber.join(opening)).message, "No pane in this test.")
       assert.deepStrictEqual(yield* current(pages.control), [])
-    }).pipe(Effect.provide(BrowserPages.layer)),
+    }).pipe(Effect.provide(pagesOfTwoThreads)),
+)
+
+it.effect(
+  "asks the window for a page saying whether its Thread is in a Sandbox, and for none of a Thread it doesn't have",
+  () =>
+    Effect.gen(function* () {
+      const pages = yield* BrowserPages
+      const asked: Array<boolean> = []
+
+      for (const threadId of ["thread", "sandboxed"]) {
+        const reading = yield* Effect.forkChild(Effect.flip(pages.read(threadId)))
+        const read = yield* askedWindow(pages)
+
+        asked.push(read.sandbox)
+        yield* refuse(pages, read.id)
+        yield* Fiber.join(reading)
+      }
+
+      assert.deepStrictEqual(asked, [false, true])
+      assert.strictEqual(
+        (yield* Effect.flip(pages.read("removed"))).message,
+        "Glass no longer has this Thread.",
+      )
+      assert.deepStrictEqual(yield* current(pages.requests), [])
+    }).pipe(Effect.provide(pagesOfTwoThreads)),
 )
 
 it.effect("stops the agent's acting call that's still running when the user takes over", () =>
@@ -72,7 +125,7 @@ it.effect("stops the agent's acting call that's still running when the user take
     assert.deepStrictEqual(yield* current(pages.control), [
       new BrowserControl({ threadId: "thread", agentUsing: false, userTookOver: true }),
     ])
-  }).pipe(Effect.provide(BrowserPages.layer)),
+  }).pipe(Effect.provide(pagesOfTwoThreads)),
 )
 
 it("keeps one connection to a Thread's Browser pane, and closes each one it lets go", () => {

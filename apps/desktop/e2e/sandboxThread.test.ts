@@ -4,16 +4,21 @@ import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { join } from "node:path"
 import { WebSocketServer } from "ws"
+import { GLASS_MCP_PREFIX } from "../../server/src/agentHost/toolCalls"
 import { bundledPi } from "../../server/test/demoThread"
+import { type FakeModelRequest, textOf } from "../../server/test/fakeModelProvider"
 import { installFakeSandboxProvider } from "../../server/test/fakeSandboxProvider"
 import { seedClone } from "../../server/test/gitRepositories"
 import { portOf } from "../../server/test/ports"
 import type { Page } from "@playwright/test"
+import { sandboxBrowserPartition } from "@glass/contracts/desktop"
 import { expect, test as glass } from "./glass"
 
 const repository = { owner: "glass-demo", repo: "greeter" }
 
 const reply = "Finished while you were away."
+
+const checkedReply = "Checked the app in the Browser pane."
 
 const isRunning = (pid: number) => {
   try {
@@ -197,6 +202,73 @@ test("shows localhost from a Sandbox Thread's own Sandbox, with sign-ins kept ap
   await pane.getByRole("button", { name: "Reload" }).click()
 
   await expect(pane.getByText("This Thread's Sandbox is stopped")).toBeVisible()
+})
+
+const toolResults = ({ messages }: FakeModelRequest) =>
+  messages.filter(({ role }) => role === "tool")
+
+test("lets a Sandbox Thread's agent open and picture localhost in its Browser pane, until the user takes over the browser", async ({
+  pi: { model },
+  sandboxApp,
+  startPiSandboxThread,
+  window,
+}, testInfo) => {
+  testInfo.setTimeout(120_000)
+  const threadId = await startPiSandboxThread()
+  const app = `http://${sandboxApp}/`
+  const asked: Array<FakeModelRequest> = []
+
+  const calls = [
+    { name: "open_browser", arguments: { url: app } },
+    { name: "screenshot_browser", arguments: {} },
+    { name: "open_browser", arguments: { url: `${app}again` } },
+  ]
+
+  const browsing = (input: FakeModelRequest) => {
+    asked.push(input)
+    const next = calls[toolResults(input).length]
+
+    return next === undefined
+      ? [{ text: checkedReply }]
+      : [
+          {
+            toolCall: {
+              id: `browser-${asked.length}`,
+              name: `${GLASS_MCP_PREFIX}${next.name}`,
+              arguments: next.arguments,
+            },
+          },
+        ]
+  }
+
+  await Effect.runPromise(
+    model.release({ reply: browsing, hang: (input) => toolResults(input).length === 2 }),
+  )
+  await Effect.runPromise(model.received(3))
+
+  const pane = window.getByRole("complementary", { name: "Browser" })
+  await expect(pane.getByRole("heading")).toHaveText("Live from the Sandbox, no sign-in")
+
+  const page = window.locator("webview")
+  await expect(page).toHaveAttribute("partition", sandboxBrowserPartition(threadId))
+  const frame = await page.boundingBox()
+  await window.mouse.click(frame!.x + frame!.width / 2, frame!.y + frame!.height / 2)
+  await expect(pane.getByText("You took over the browser.")).toBeVisible()
+
+  await Effect.runPromise(model.release({ reply: browsing }))
+  await expect(window.getByRole("region", { name: "Transcript" })).toContainText(checkedReply)
+
+  const [opened, pictured, refused] = toolResults(asked.at(-1)!).map(textOf)
+
+  expect(opened).toContain(app)
+  expect(pictured).toMatch(/Picture id [\da-f-]+\./)
+  expect(refused).toContain("The user took over the browser")
+  expect(
+    asked
+      .at(-1)!
+      .messages.flatMap(({ content }) => (Array.isArray(content) ? content : []))
+      .filter(({ image_url }) => image_url?.url.startsWith("data:image/png;base64,") === true),
+  ).toHaveLength(1)
 })
 
 // Flaky: failed once in a full e2e run on Windows, then passed in 17 reruns; error not kept.

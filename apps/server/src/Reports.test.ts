@@ -221,6 +221,34 @@ describe("A Thread's Report", () => {
       }),
   )
 
+  it.live(
+    "keeps the picture a Thread in a Sandbox takes of its Browser pane, and attaches it to its Report",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* threadsFixture
+        yield* answeringBrowserPanes(f)
+        const thread = yield* f.startSandbox()
+        yield* f.transcript(thread.id, settled(1))
+        const call = calling(f, thread.id)
+
+        yield* call(glassCall("open_browser", { url: f.baseUrl }))
+        const taken = pictureIdIn(yield* call(glassCall("screenshot_browser", {})))
+        assert.isDefined(taken)
+
+        yield* call(
+          writingReport({ ...greeted, checked: [{ ...greeted.checked[0]!, after: taken }] }),
+        )
+
+        assert.strictEqual(yield* pictureRead(f, taken), "image/png")
+        assert.deepStrictEqual(
+          written(
+            yield* reportWhen(f, thread.id, (report) => written(report) !== undefined),
+          )?.report.checked.map(({ after }) => after),
+          [taken],
+        )
+      }),
+  )
+
   it.live("reads a Thread's branch again when its Report is watched after Glass restarts", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture

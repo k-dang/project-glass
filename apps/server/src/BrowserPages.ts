@@ -18,6 +18,7 @@ import {
   Stream,
   SubscriptionRef,
 } from "effect"
+import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import type { Browser, Locator, Page } from "playwright-core"
 import { inboxWaitsOf } from "./inboxWaits"
@@ -143,6 +144,10 @@ const failure = (cause: unknown, prefix = "") =>
     message: `${prefix}${cause instanceof Error ? (cause.message.split("\n")[0] ?? cause.message) : String(cause)}`,
   })
 
+const decodePlaces = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ sandbox: Schema.BooleanFromBit })),
+)
+
 const closeQuietly = ({ browser }: Connection) => browser.close().catch(() => undefined)
 
 const logged = (connection: Connection) => {
@@ -244,6 +249,25 @@ export class BrowserPages extends Context.Service<
   static readonly layer = Layer.effect(
     BrowserPages,
     Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+
+      const inSandbox = (threadId: string) =>
+        sql`SELECT sandbox_provider IS NOT NULL AS sandbox FROM thread WHERE id = ${threadId}`.pipe(
+          Effect.flatMap(decodePlaces),
+          Effect.mapError(
+            () =>
+              new BrowserUnavailable({
+                message:
+                  "Glass couldn't look up this Thread, so it didn't open its Browser pane. Try again.",
+              }),
+          ),
+          Effect.flatMap(([found]) =>
+            found === undefined
+              ? Effect.fail(new BrowserUnavailable({ message: "Glass no longer has this Thread." }))
+              : Effect.succeed(found.sandbox),
+          ),
+        )
+
       const waits = yield* inboxWaitsOf<BrowserPageRequest, BrowserPageAnswer>({
         idOf: ({ id }) => id,
         timedOut: BrowserPageRefused.make({
@@ -320,19 +344,21 @@ export class BrowserPages extends Context.Service<
           ),
       )
 
-      const endpointFor = (threadId: string, restoreLastPage: boolean) => {
-        const request = new BrowserPageRequest({ id: randomUUID(), threadId, restoreLastPage })
+      const endpointFor = Effect.fnUntraced(function* (threadId: string, restoreLastPage: boolean) {
+        const request = new BrowserPageRequest({
+          id: randomUUID(),
+          threadId,
+          sandbox: yield* inSandbox(threadId),
+          restoreLastPage,
+        })
 
-        return waits.wait(request, request.id, ANSWER_TIMEOUT).pipe(
-          Effect.orDie,
-          Effect.flatMap((answer) =>
-            Match.valueTags(answer, {
-              BrowserPageReady: ({ endpoint }) => Effect.succeed(endpoint),
-              BrowserPageRefused: ({ message }) => Effect.fail(new BrowserUnavailable({ message })),
-            }),
-          ),
-        )
-      }
+        const answer = yield* waits.wait(request, request.id, ANSWER_TIMEOUT).pipe(Effect.orDie)
+
+        return yield* Match.valueTags(answer, {
+          BrowserPageReady: ({ endpoint }) => Effect.succeed(endpoint),
+          BrowserPageRefused: ({ message }) => Effect.fail(new BrowserUnavailable({ message })),
+        })
+      })
 
       const connect = (threadId: string, endpoint: string, settled: Deferred.Deferred<void>) =>
         Effect.tryPromise({

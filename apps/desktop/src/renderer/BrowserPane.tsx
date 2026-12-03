@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import { BROWSER_PARTITION, sandboxBrowserPartition } from "@glass/contracts/desktop"
+import { browserPartitionOf } from "@glass/contracts/desktop"
 import { Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -131,11 +131,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
     return shown === null ? opened : browserPane(opened, { type: "navigated", url: shown.url })
   })
 
-  const view = usePaneBrowserPage(
-    threadId,
-    sandbox ? sandboxBrowserPartition(threadId) : BROWSER_PARTITION,
-    first,
-  )
+  const view = usePaneBrowserPage(threadId, browserPartitionOf(threadId, sandbox), first)
 
   const started = useBrowserPageStarted(threadId)
   const slot = useRef<HTMLDivElement>(null)
