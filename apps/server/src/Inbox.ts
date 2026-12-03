@@ -4,7 +4,7 @@ import {
   InboxIssue,
   type Issue,
   IssueStalled,
-  IssueLead,
+  type IssueLead,
   type IssueMerge,
   type InboxMergeAsk,
   AgentReviewFinished,
@@ -30,7 +30,9 @@ import {
   inboxGroups,
   type EventKind,
   type PullRequestRef,
-  type Thread,
+  Thread,
+  type ThreadPullRequest,
+  type ThreadReport,
   type TriedThread,
   TurnFinished,
   WaitingRequests,
@@ -47,6 +49,7 @@ import {
   Predicate,
   Schema,
   Stream,
+  Struct,
   SubscriptionRef,
 } from "effect"
 import { AgentReviews } from "./AgentReviews"
@@ -69,6 +72,8 @@ import {
 import { type PullRequestStanding, PullRequestStandings } from "./PullRequestStandings"
 import { type EndedState, heldBackFeedback } from "./gitHubEvents"
 import { Queue } from "./Queue"
+import { Reports } from "./Reports"
+import { issueThreadPullRequests, ThreadPullRequests } from "./ThreadPullRequests"
 import { issueKey, type Stalled, stalledIssues } from "./stalledIssues"
 import type { WaitingRequest } from "./Transcripts"
 
@@ -138,9 +143,43 @@ const mergeAsked = (issues: ReadonlyArray<Issue>): ReadonlyArray<PullRequestRef>
     (a, b) => referenceKey(a) === referenceKey(b),
   )
 
+const listedKeys = ["id", "name", "lead", "startedBy", "issue"] as const
+
+const ListedThread = Schema.Struct(Struct.pick(Thread.fields, listedKeys))
+
+type ListedThread = typeof ListedThread.Type
+
+type ReportingThread = (issue: Issue, pullRequest: PullRequestRef) => string | null
+
+const reportingThreadOf =
+  (
+    listed: ReadonlyArray<ListedThread>,
+    opened: ReadonlyArray<ThreadPullRequest>,
+    reports: ReadonlyMap<string, ThreadReport>,
+  ): ReportingThread =>
+  (issue, pullRequest) => {
+    const working = issueThreadPullRequests(listed, opened, issue, pullRequest)
+
+    const written = working.flatMap(({ threadId }) => {
+      const report = reports.get(threadId)
+
+      return report !== undefined && Predicate.isTagged(report, "Written")
+        ? [{ threadId, writtenAt: report.report.writtenAt }]
+        : []
+    })
+
+    return Arr.isReadonlyArrayNonEmpty(written)
+      ? Arr.max(
+          written,
+          Order.mapInput(DateTime.Order, ({ writtenAt }) => writtenAt),
+        ).threadId
+      : (working[0]?.threadId ?? null)
+  }
+
 const mergeAskOf = (
   { pullRequest, revision }: IssueMerge,
   mirror: Mirror | undefined,
+  threadId: string | null,
 ): InboxMergeAsk | null => {
   const pr = mirror === undefined ? undefined : mirroredPullRequest(mirror, pullRequest)
 
@@ -153,6 +192,7 @@ const mergeAskOf = (
         state: Equal.equals(revision, new Revision({ base: pr.base, head: pr.head }))
           ? "current"
           : "changed",
+        threadId,
       }
 }
 
@@ -162,6 +202,7 @@ const issueItems = (
   stalled: Stalled,
   mirror: Mirror | undefined,
   merged: ReadonlySet<string>,
+  reportingThread: ReportingThread,
 ) =>
   issues.flatMap((issue) => {
     const { leadId, number, title, description, standing, changedAt } = issue
@@ -181,7 +222,10 @@ const issueItems = (
           InboxIssue.make({
             ...item,
             reason: needs,
-            merge: merge === undefined ? null : mergeAskOf(merge, mirror),
+            merge:
+              merge === undefined
+                ? null
+                : mergeAskOf(merge, mirror, reportingThread(issue, merge.pullRequest)),
             since: changedAt,
           }),
         ]
@@ -206,11 +250,13 @@ const leftOut =
     (thread.startedBy !== null && leads.has(thread.startedBy)) ||
     ((update || thread.lead !== null) && Predicate.isTagged(ended.ending, "Done"))
 
-const leadsOf = (listed: ReadonlyArray<Thread>): ReadonlyArray<IssueLead> =>
+const leadsOf = (listed: ReadonlyArray<ListedThread>): ReadonlyArray<IssueLead> =>
   listed.flatMap(({ id, name, lead }) => (lead === null ? [] : [{ id, name, mark: lead.mark }]))
 
 interface Waiting {
-  readonly leads: ReadonlyArray<IssueLead>
+  readonly listed: ReadonlyArray<ListedThread>
+  readonly opened: ReadonlyArray<ThreadPullRequest>
+  readonly reports: ReadonlyMap<string, ThreadReport>
   readonly issues: ReadonlyArray<Issue>
   readonly stalled: Stalled
   readonly mirror: Mirror | undefined
@@ -225,8 +271,16 @@ interface Waiting {
 }
 
 const inboxOf = (waiting: Waiting): InboxItems => {
-  const leads = new Map(waiting.leads.map((lead) => [lead.id, lead]))
-  const issues = issueItems(leads, waiting.issues, waiting.stalled, waiting.mirror, waiting.merged)
+  const leads = new Map(leadsOf(waiting.listed).map((lead) => [lead.id, lead]))
+
+  const issues = issueItems(
+    leads,
+    waiting.issues,
+    waiting.stalled,
+    waiting.mirror,
+    waiting.merged,
+    reportingThreadOf(waiting.listed, waiting.opened, waiting.reports),
+  )
 
   const asked = new Set(
     issues.flatMap(({ merge }) => (merge === null ? [] : [referenceKey(merge.pullRequest.ref)])),
@@ -381,6 +435,8 @@ export class Inbox extends Context.Service<
       const oauth = yield* McpOAuth
       const standings = yield* PullRequestStandings
       const stalled = yield* stalledIssues
+      const threadPullRequests = yield* ThreadPullRequests
+      const reports = yield* Reports
       const github = yield* GitHubClient
       const ended = yield* SubscriptionRef.make<ReadonlyMap<string, EndedState>>(new Map())
 
@@ -493,13 +549,13 @@ export class Inbox extends Context.Service<
       return Inbox.of({
         watch: () =>
           Stream.zipLatestAll(
-            threads
-              .watch()
-              .pipe(
-                Stream.orDie,
-                Stream.map(leadsOf),
-                Stream.changesWith(Schema.toEquivalence(Schema.Array(IssueLead))),
-              ),
+            threads.watch().pipe(
+              Stream.orDie,
+              Stream.map((listed) => listed.map((thread) => Struct.pick(thread, listedKeys))),
+              Stream.changesWith(Schema.toEquivalence(Schema.Array(ListedThread))),
+            ),
+            threadPullRequests.watch(),
+            reports.watch(),
             issues.watch(),
             stalled,
             mirror.changes,
@@ -514,7 +570,9 @@ export class Inbox extends Context.Service<
           ).pipe(
             Stream.map(
               ([
-                leads,
+                listed,
+                opened,
+                reported,
                 filed,
                 stalledNow,
                 mirrored,
@@ -528,7 +586,9 @@ export class Inbox extends Context.Service<
                 global,
               ]) =>
                 inboxOf({
-                  leads,
+                  listed,
+                  opened,
+                  reports: reported,
                   issues: filed,
                   stalled: stalledNow,
                   mirror: mirrored,

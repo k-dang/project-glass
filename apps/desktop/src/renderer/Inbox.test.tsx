@@ -4,8 +4,6 @@ import {
   Thread,
   InboxThread,
   NoReport,
-  PullRequestOpen,
-  ThreadPullRequest,
   Report,
   ReportWritten,
   type ThreadReport,
@@ -1067,7 +1065,7 @@ const mergeHandlers = (merge: Handlers["MergePullRequest"]): Partial<Handlers> =
 
 const askedRevision = new Revision({ base: "b0", head: "a1b2c3d4e5" })
 
-const askingToMerge = (state: InboxMergeAsk["state"]) =>
+const askingToMerge = (state: InboxMergeAsk["state"], threadId: string | null = null) =>
   InboxIssue.make({
     ...restartIssue,
     merge: {
@@ -1083,6 +1081,7 @@ const askingToMerge = (state: InboxMergeAsk["state"]) =>
         updatedAt: ago({ hours: 1 }),
       }),
       state,
+      threadId,
     },
   })
 
@@ -1222,21 +1221,9 @@ it("says when a Thread with changes finished without a Report, and shows none fo
 })
 
 it("shows the Report of the Thread whose PR a Lead asks to merge, beside the merge", async () => {
-  const asking = askingToMerge("current")
-
-  const user = mount(inboxRef([asking]), {
+  const user = mount(inboxRef([askingToMerge("current", thread.id)]), {
     ...leadHandlers,
     ...mergeHandlers(() => Effect.void),
-    WatchThreadPullRequests: () =>
-      Stream.make([
-        new ThreadPullRequest({
-          threadId: thread.id,
-          ref: asking.merge!.pullRequest.ref,
-          url: asking.merge!.pullRequest.url,
-          title: asking.merge!.pullRequest.title,
-          state: PullRequestOpen.make({ checks: "unavailable" }),
-        }),
-      ]),
     WatchThreadReport: reporting(NoReport.make({})),
   })
 

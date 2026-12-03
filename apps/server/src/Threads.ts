@@ -365,6 +365,9 @@ export class Threads extends Context.Service<
     readonly followBranch: (
       threadId: string,
     ) => Effect.Effect<Option.Option<ThreadHead>, ThreadNotFound | ThreadError>
+    readonly refreshBranch: (
+      threadId: string,
+    ) => Effect.Effect<Option.Option<ThreadHead>, ThreadNotFound | ThreadError>
     readonly heads: () => Stream.Stream<ReadonlyMap<string, ThreadHead | null>>
     readonly whenIdle: (typeof ThreadTurns.Service)["whenIdle"]
   }
@@ -672,13 +675,19 @@ export class Threads extends Context.Service<
           }),
         )
 
-      const followBranch = Effect.fn("Threads.followBranch")(function* (threadId: string) {
+      const readBranch = Effect.fnUntraced(function* (
+        threadId: string,
+        hostOf: (
+          hosting: ThreadHosting,
+          row: PlacedThread,
+        ) => Effect.Effect<Option.Option<HostClient>, ThreadError>,
+      ) {
         const row = yield* find(threadId)
 
         if (row.forReview) return Option.none<ThreadHead>()
 
         const hosting = hostingOf(row)
-        const host = yield* hosting.connectedHost(row)
+        const host = yield* hostOf(hosting, row)
 
         if (Option.isNone(host)) return Option.none<ThreadHead>()
 
@@ -700,6 +709,16 @@ export class Threads extends Context.Service<
           }),
         )
       })
+
+      const followBranch = Effect.fn("Threads.followBranch")((threadId: string) =>
+        readBranch(threadId, (hosting, row) => hosting.connectedHost(row)),
+      )
+
+      const refreshBranch = Effect.fn("Threads.refreshBranch")((threadId: string) =>
+        readBranch(threadId, (hosting, row) =>
+          inSandbox(row.thread.place) ? hosting.connectedHost(row) : hosting.hostIfPrepared(row),
+        ),
+      )
 
       const insert = (placed: PlacedThread, purpose: Purpose) => {
         const { id, place, repository } = placed.thread
@@ -1456,6 +1475,7 @@ export class Threads extends Context.Service<
         watchFailedRemovals: removals.watchFailed,
         markTurnSeen: transcripts.markSeen,
         followBranch,
+        refreshBranch,
         whenIdle: turns.whenIdle,
         changeModel: update,
         changePermissionMode,

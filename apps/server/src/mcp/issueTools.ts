@@ -4,7 +4,6 @@ import {
   type IssueMerge,
   IssueStanding,
   IssueTitle,
-  referenceKey,
   referenceText,
   type Revision,
 } from "@glass/contracts"
@@ -14,7 +13,7 @@ import { GitHubClient } from "../github/GitHubClient"
 import { Issues } from "../Issues"
 import { PullRequestLists } from "../PullRequestLists"
 import { mirroredPullRequest, PullRequestMirror } from "../PullRequestMirror"
-import { ThreadPullRequests } from "../ThreadPullRequests"
+import { issueThreadPullRequests, ThreadPullRequests } from "../ThreadPullRequests"
 import { Threads } from "../Threads"
 import { acting, callingLead, explained, first, GlassToolFailure } from "./glassTools"
 import { forThreadsAndTheGlobalChat } from "./toolAudience"
@@ -91,15 +90,11 @@ export const IssueToolHandlers = IssueTools.toLayer(
     ) {
       yield* issues.find(leadId, number).pipe(Effect.mapError(explained))
 
-      const working = new Set(
-        (yield* first(threads.watch()).pipe(Effect.mapError(explained))).flatMap((thread) =>
-          thread.startedBy === leadId && thread.issue === number ? [thread.id] : [],
-        ),
-      )
-
-      const ofIssue = (yield* first(threadPullRequests.watch())).find(
-        ({ threadId, ref }) =>
-          working.has(threadId) && referenceKey(ref) === referenceKey(pullRequest),
+      const [ofIssue] = issueThreadPullRequests(
+        yield* first(threads.watch()).pipe(Effect.mapError(explained)),
+        yield* first(threadPullRequests.watch()),
+        { leadId, number },
+        pullRequest,
       )
 
       if (ofIssue === undefined)

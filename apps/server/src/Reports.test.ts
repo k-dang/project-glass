@@ -6,12 +6,15 @@ import {
   type ThreadReport,
   type Turn,
 } from "@glass/contracts"
-import { Effect, Predicate, Schema } from "effect"
+import { Effect, Option, Predicate, Schema, Stream } from "effect"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { answeringBrowserPanes } from "../test/browserPane"
+import { VIEWER } from "../test/fakePullRequest"
 import { gitIn } from "../test/gitRepositories"
+import { inboxWhen, issueItem } from "../test/inboxWhen"
 import {
+  askingToMerge,
   calledBy,
   callsFrom,
   callsIn,
@@ -29,6 +32,7 @@ import {
   threadsFixture,
   writingReport,
 } from "../test/threadsFixture"
+import { issuePullRequestFor } from "../test/threadWithPullRequest"
 
 const greeted: ReportInput = {
   changed: "The greeting now names the user.",
@@ -46,6 +50,8 @@ const commitIn = (folder: string, file: string) => {
 
   return gitIn(folder, "rev-parse", "HEAD")
 }
+
+const replied = (message: string) => JSON.stringify({ message })
 
 const finishTurn = Effect.fnUntraced(function* (f: Fixture, thread: Thread, turns: number) {
   yield* f.send(thread.id, "Say hello")
@@ -98,7 +104,10 @@ describe("A Thread's Report", () => {
         const head = commitIn(f.worktree(thread.name), "greeting.txt")
         const fromThread = callsFrom(f, thread.id)
 
-        assert.strictEqual((yield* fromThread(writingReport(greeted))).status, "done")
+        assert.deepStrictEqual(yield* fromThread(writingReport(greeted)), {
+          status: "done",
+          text: replied(`Glass keeps your Report, written at commit ${head}.`),
+        })
 
         const first = written(yield* reportWhen(f, thread.id, (report) => !!written(report)))
         assert.deepStrictEqual(
@@ -107,7 +116,13 @@ describe("A Thread's Report", () => {
         )
 
         const twice = "The greeting names the user twice."
-        yield* fromThread(writingReport({ ...greeted, changed: twice, unchecked: [] }))
+
+        assert.strictEqual(
+          (yield* fromThread(writingReport({ ...greeted, changed: twice, unchecked: [] }))).text,
+          replied(
+            `Glass keeps your Report, written at commit ${head}. It replaced your last Report.`,
+          ),
+        )
 
         const second = written(
           yield* reportWhen(f, thread.id, (report) => written(report)?.report.changed === twice),
@@ -123,26 +138,29 @@ describe("A Thread's Report", () => {
       }),
   )
 
-  it.live("says a Thread with changes has none, and shows nothing for a Thread without", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const thread = yield* f.start("Say hello")
-      yield* f.transcript(thread.id, settled(1))
-      const draft = join(f.worktree(thread.name), "draft.txt")
+  it.live(
+    "says a Thread with changes has none, and shows nothing for a Thread whose branch has only empty commits",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* threadsFixture
+        const thread = yield* f.start("Say hello")
+        yield* f.transcript(thread.id, settled(1))
+        const draft = join(f.worktree(thread.name), "draft.txt")
 
-      writeFileSync(draft, "hello\n")
-      yield* finishTurn(f, thread, 2)
+        writeFileSync(draft, "hello\n")
+        yield* finishTurn(f, thread, 2)
 
-      assert.deepStrictEqual(
-        yield* reportWhen(f, thread.id, (report) => report !== null),
-        NoReport.make({}),
-      )
+        assert.deepStrictEqual(
+          yield* reportWhen(f, thread.id, (report) => report !== null),
+          NoReport.make({}),
+        )
 
-      rmSync(draft)
-      yield* finishTurn(f, thread, 3)
+        rmSync(draft)
+        gitIn(f.worktree(thread.name), "commit", "--quiet", "--allow-empty", "-m", "Nothing")
+        yield* finishTurn(f, thread, 3)
 
-      assert.isNull(yield* reportWhen(f, thread.id, (report) => report === null))
-    }),
+        assert.isNull(yield* reportWhen(f, thread.id, (report) => report === null))
+      }),
   )
 
   it.live(
@@ -203,6 +221,25 @@ describe("A Thread's Report", () => {
       }),
   )
 
+  it.live("reads a Thread's branch again when its Report is watched after Glass restarts", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const thread = yield* f.start("Say hello")
+      yield* f.transcript(thread.id, settled(1))
+      const restarted = yield* f.restart
+      writeFileSync(join(f.worktree(thread.name), "draft.txt"), "hello\n")
+
+      assert.deepStrictEqual(
+        yield* restarted.WatchThreadReport({ threadId: thread.id }).pipe(
+          Stream.filter((report) => report !== null),
+          Stream.runHead,
+          Effect.map(Option.getOrThrow),
+        ),
+        NoReport.make({}),
+      )
+    }),
+  )
+
   it.live("is written by a Thread in a Sandbox, stamped at its branch's head there", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
@@ -257,6 +294,56 @@ describe("A Thread's Report", () => {
           [written(lastTold(turns, reporting))?.report.changed, lastTold(turns, silent)],
           [greeted.changed, NoReport.make({})],
         )
+      }),
+  )
+
+  it.live(
+    "shows beside a merge ask the Report written last by a Thread of the Issue whose PR it is",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* threadsFixture
+        yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+        const lead = yield* f.startLead("The greeting.")
+        const fromLead = callsFrom(f, lead.id)
+        yield* fromLead(filing("Greet in French"))
+
+        const { thread: first, pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7, {
+          author: VIEWER.login,
+        })
+
+        const second = createdBy(
+          (yield* fromLead(glassCall("create_thread", forIssue("hold:second", 1)))).text,
+        )
+
+        const outside = yield* f.start("hold:outside")
+
+        for (const [thread, gate] of [
+          [second, "second"],
+          [outside, "outside"],
+        ] as const) {
+          yield* f.transcript(thread.id, holding)
+          gitIn(
+            f.worktree(thread.name),
+            "switch",
+            "--quiet",
+            "--ignore-other-worktrees",
+            pullRequest.headBranch,
+          )
+          yield* f.release(gate)
+          yield* f.transcript(thread.id, settled(1))
+        }
+
+        yield* f.client.ListPullRequests()
+
+        for (const thread of [second, first, outside])
+          yield* callsFrom(f, thread.id)(writingReport(greeted))
+
+        yield* fromLead(
+          askingToMerge(1, pullRequest, { base: pullRequest.base.sha, head: pullRequest.head.sha }),
+        )
+
+        const items = yield* inboxWhen(f.client, (shown) => !!issueItem(shown, lead.id)?.merge)
+        assert.strictEqual(issueItem(items, lead.id)?.merge?.threadId, first.id)
       }),
   )
 })

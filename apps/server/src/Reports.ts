@@ -70,8 +70,12 @@ export class Reports extends Context.Service<
     readonly write: (
       threadId: string,
       input: ReportInput,
-    ) => Effect.Effect<Report, ReportRefused | ThreadNotFound | ThreadError>
+    ) => Effect.Effect<
+      { readonly report: Report; readonly replaced: boolean },
+      ReportRefused | ThreadNotFound | ThreadError
+    >
     readonly picture: (id: string) => Effect.Effect<Image, ThreadError>
+    readonly watch: () => Stream.Stream<ReadonlyMap<string, ThreadReport>>
     readonly watchThread: (threadId: string) => Stream.Stream<ThreadReport | null>
     readonly standing: (threadId: string) => Effect.Effect<ThreadReport | null>
   }
@@ -172,10 +176,22 @@ export class Reports extends Context.Service<
           Effect.catchTags({ SqlError: storageFailure, SchemaError: storageFailure }),
         )
 
-        yield* SubscriptionRef.update(reports, (all) => new Map(all).set(threadId, report))
+        const replaced = yield* SubscriptionRef.modify(reports, (all) => [
+          all.has(threadId),
+          new Map(all).set(threadId, report),
+        ])
 
-        return report
+        return { report, replaced }
       })
+
+      const readBranch = (threadId: string) =>
+        threads
+          .refreshBranch(threadId)
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Couldn't read a Thread's branch", cause),
+            ),
+          )
 
       return Reports.of({
         keepPicture: Effect.fn("Reports.keepPicture")(function* (threadId, png) {
@@ -225,8 +241,9 @@ export class Reports extends Context.Service<
             data: Buffer.from(found.png).toString("base64"),
           }
         }),
+        watch: () => standings,
         watchThread: (threadId) =>
-          standings.pipe(
+          Stream.merge(standings, Stream.fromEffect(readBranch(threadId)).pipe(Stream.drain)).pipe(
             Stream.map((all) => all.get(threadId) ?? null),
             Stream.changesWith(sameStanding),
           ),

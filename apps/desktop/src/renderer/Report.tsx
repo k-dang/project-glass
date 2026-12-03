@@ -2,9 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import {
   type CheckedClaim,
   picturesOf,
-  type PullRequestRef,
   type Report as WrittenReport,
-  referenceKey,
   shortSha,
   type ThreadReport,
 } from "@glass/contracts"
@@ -20,7 +18,6 @@ import { Backend, backendRuntime } from "./backend"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
 import { imageSrc } from "./pastedImages"
 import { ShortSha } from "./shortSha"
-import { threadPullRequestsAtom } from "./threadsArea"
 import { warningTone } from "./status"
 
 const threadReportAtom = Atom.family((threadId: string) =>
@@ -173,19 +170,6 @@ export function ThreadReportCard(props: { threadId: string }) {
   const report = useThreadReport(props.threadId)
 
   return report === null ? null : <ReportCard report={report} />
-}
-
-export function PullRequestReportCard(props: { pullRequest: PullRequestRef }) {
-  const key = referenceKey(props.pullRequest)
-
-  const opened = Option.getOrUndefined(AsyncResult.value(useAtomValue(threadPullRequestsAtom)))
-
-  const threadId =
-    opened === undefined
-      ? undefined
-      : [...opened.values()].find(({ ref }) => referenceKey(ref) === key)?.threadId
-
-  return threadId === undefined ? null : <ThreadReportCard threadId={threadId} />
 }
 
 export function ThreadReportBar(props: { threadId: string }) {
