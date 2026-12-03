@@ -20,7 +20,10 @@ import {
   type InboxItems,
   Issue,
   type IssueLead,
+  IssueInProgress,
   IssueNeedsYou,
+  type IssueReason,
+  IssueStalled,
   OutsideAgentRequest,
   type OutsideAgentDecision,
   OutsideChoice,
@@ -881,7 +884,7 @@ const issueItem = (
   lead: IssueLead,
   number: number,
   title: string,
-  needs: string,
+  reason: IssueReason,
   since: DateTime.Utc,
 ) =>
   InboxIssue.make({
@@ -889,7 +892,7 @@ const issueItem = (
     number,
     title,
     description: `${title}, as the user asked.`,
-    needs,
+    reason,
     since,
   })
 
@@ -897,7 +900,7 @@ const editingIssue = issueItem(
   { id: desktopLead.id, name: desktopLead.name, mark: "compass" },
   2,
   "Edit a Schedule's note",
-  "Ready for review",
+  IssueNeedsYou.make({ what: "Ready for review" }),
   ago({ hours: 3 }),
 )
 
@@ -905,7 +908,7 @@ const restartIssue = issueItem(
   { id: serverLead.id, name: serverLead.name, mark: "anchor" },
   1,
   "Keep Schedules across a restart",
-  "merge #8357",
+  IssueNeedsYou.make({ what: "merge #8357" }),
   ago({ hours: 1 }),
 )
 
@@ -919,7 +922,7 @@ const leadHandlers: Partial<Handlers> = {
         number: 2,
         title: editingIssue.title,
         description: editingIssue.description,
-        standing: IssueNeedsYou.make({ what: editingIssue.needs }),
+        standing: IssueNeedsYou.make({ what: "Ready for review" }),
         changedAt: editingIssue.since,
       }),
     ]),
@@ -954,6 +957,53 @@ it("lists the Issues your Leads need you for between what stopped on you and you
   const restart = within(leads).getByRole("option", { name: /Keep Schedules across a restart/ })
   expect(within(restart).getByText("merge #8357")).toBeTruthy()
   expect(within(restart).getByText("Server · Issue 1")).toBeTruthy()
+})
+
+it("shows a Stalled Issue with no action of its own, and opens its Lead at that Issue", async () => {
+  const stalledIssue = issueItem(
+    { id: desktopLead.id, name: desktopLead.name, mark: "compass" },
+    2,
+    "Edit a Schedule's note",
+    IssueStalled.make({}),
+    ago({ minutes: 5 }),
+  )
+
+  const user = mount(inboxRef([stalledIssue]), {
+    ...leadHandlers,
+    WatchIssues: () =>
+      Stream.make([
+        new Issue({
+          leadId: desktopLead.id,
+          number: 2,
+          title: stalledIssue.title,
+          description: stalledIssue.description,
+          standing: IssueInProgress.make({}),
+          changedAt: stalledIssue.since,
+        }),
+      ]),
+  })
+
+  const leads = await screen.findByRole("region", { name: "Your Leads need you" })
+  const row = within(leads).getByRole("option", { name: /Edit a Schedule's note/ })
+  expect(within(row).getByText("Stalled")).toBeTruthy()
+  await user.click(row)
+
+  const detail = articleOf("Edit a Schedule's note")
+  expect(
+    within(detail)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["Open Desktop at this Issue"])
+
+  await user.click(within(detail).getByRole("button", { name: "Open Desktop at this Issue" }))
+
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  expect(
+    await within(pane).findByRole("article", {
+      name: "Issue 2: Edit a Schedule's note",
+      current: true,
+    }),
+  ).toBeTruthy()
 })
 
 it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", async () => {

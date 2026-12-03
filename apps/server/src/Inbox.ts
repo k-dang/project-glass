@@ -3,6 +3,7 @@ import {
   InboxThread,
   InboxIssue,
   type Issue,
+  IssueStalled,
   IssueLead,
   AgentReviewFinished,
   AwaitingReply,
@@ -35,6 +36,7 @@ import {
   DateTime,
   Effect,
   Layer,
+  Match,
   Order,
   Predicate,
   Schema,
@@ -56,6 +58,7 @@ import {
 import { type PullRequestStanding, PullRequestStandings } from "./PullRequestStandings"
 import { heldBackFeedback } from "./gitHubEvents"
 import { Queue } from "./Queue"
+import { issueKey, type Stalled, stalledIssues } from "./stalledIssues"
 import type { WaitingRequest } from "./Transcripts"
 
 interface WaitingPullRequest {
@@ -112,22 +115,30 @@ const pullRequestItems = (waiting: ReadonlyArray<WaitingPullRequest>) =>
       }),
   )
 
-const issueItems = (leads: ReadonlyMap<string, IssueLead>, issues: ReadonlyArray<Issue>) =>
-  issues.flatMap(({ leadId, number, title, description, standing, changedAt }) => {
+const issueItems = (
+  leads: ReadonlyMap<string, IssueLead>,
+  issues: ReadonlyArray<Issue>,
+  stalled: Stalled,
+) =>
+  issues.flatMap((issue) => {
+    const { leadId, number, title, description, standing, changedAt } = issue
     const lead = leads.get(leadId)
 
-    return lead === undefined || !Predicate.isTagged(standing, "NeedsYou")
-      ? []
-      : [
-          InboxIssue.make({
-            lead,
-            number,
-            title,
-            description,
-            needs: standing.what,
-            since: changedAt,
-          }),
-        ]
+    if (lead === undefined) return []
+
+    const item = { lead, number, title, description }
+
+    return Match.valueTags(standing, {
+      NeedsYou: (needs) => [InboxIssue.make({ ...item, reason: needs, since: changedAt })],
+      InProgress: () => {
+        const since = stalled.get(issueKey(issue))
+
+        return since === undefined
+          ? []
+          : [InboxIssue.make({ ...item, reason: IssueStalled.make({}), since })]
+      },
+      Done: () => [],
+    })
   })
 
 const leftOut =
@@ -142,6 +153,7 @@ const leadsOf = (listed: ReadonlyArray<Thread>): ReadonlyArray<IssueLead> =>
 interface Waiting {
   readonly leads: ReadonlyArray<IssueLead>
   readonly issues: ReadonlyArray<Issue>
+  readonly stalled: Stalled
   readonly threads: ReadonlyArray<WaitingThread>
   readonly finished: ReadonlyArray<FinishedThread>
   readonly pullRequests: ReadonlyArray<WaitingPullRequest>
@@ -157,7 +169,7 @@ const inboxOf = (waiting: Waiting): InboxItems => {
   return Arr.sort(
     [
       ...waiting.threads.map(waitingItem),
-      ...issueItems(leads, waiting.issues),
+      ...issueItems(leads, waiting.issues, waiting.stalled),
       ...Arr.filter(waiting.finished, Predicate.not(leftOut(leads))).map(finishedItem),
       ...waiting.questions,
       ...waiting.checkIns,
@@ -295,6 +307,7 @@ export class Inbox extends Context.Service<
       const globalChat = yield* GlobalChat
       const oauth = yield* McpOAuth
       const standings = yield* PullRequestStandings
+      const stalled = yield* stalledIssues
 
       const finishedReviewOf = (pullRequest: PullRequestSummary) =>
         agentReviews.watch(pullRequest.ref).pipe(
@@ -361,6 +374,7 @@ export class Inbox extends Context.Service<
                 Stream.changesWith(Schema.toEquivalence(Schema.Array(IssueLead))),
               ),
             issues.watch(),
+            stalled,
             threads.watchWaiting(),
             threads.watchFinished(),
             waitingPullRequests,
@@ -373,6 +387,7 @@ export class Inbox extends Context.Service<
               ([
                 leads,
                 filed,
+                stalledNow,
                 waiting,
                 finished,
                 pullRequests,
@@ -384,6 +399,7 @@ export class Inbox extends Context.Service<
                 inboxOf({
                   leads,
                   issues: filed,
+                  stalled: stalledNow,
                   threads: waiting,
                   finished,
                   pullRequests,

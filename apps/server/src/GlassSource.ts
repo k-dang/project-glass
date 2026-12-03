@@ -9,6 +9,7 @@ import {
   ThreadAskedEvent,
   ThreadFinishedEvent,
   ThreadWaitingEvent,
+  type TurnEnd,
   type TurnEnding,
 } from "@glass/contracts"
 import { DateTime, Effect, Layer, Match, Option, Predicate, Stream } from "effect"
@@ -54,6 +55,11 @@ const isTold = (event: Event): event is ToldEvent =>
   Predicate.isTagged(event, "ThreadFinished") ||
   Predicate.isTagged(event, "ThreadFailed") ||
   Predicate.isTagged(event, "AgentReviewFinished")
+
+export const endedOnce = (threadId: string, ended: TurnEnd, since: DateTime.Utc) =>
+  DateTime.isGreaterThan(ended.at, since) && !Predicate.isTagged(ended.ending, "Stopped")
+    ? `ended:${threadId}:${DateTime.formatIso(ended.at)}`
+    : null
 
 export const toldIn = (last: EndedUpdate | null): ReadonlyArray<ToldEvent> =>
   last === null ||
@@ -135,9 +141,9 @@ export const GlassSource = Layer.effectDiscard(
         )
 
         const ended = ends.get(threadId)
+        const once = ended === undefined ? null : endedOnce(threadId, ended, found.since)
 
-        if (ended === undefined || !after(ended.at) || Predicate.isTagged(ended.ending, "Stopped"))
-          return asked
+        if (ended === undefined || once === null) return asked
 
         const reason = failureOf(ended.ending)
         const turn = { threadId, name, endedAt: ended.at }
@@ -146,7 +152,7 @@ export const GlassSource = Layer.effectDiscard(
           ...asked,
           {
             subject: threadId,
-            once: `ended:${threadId}:${DateTime.formatIso(ended.at)}`,
+            once,
             event:
               reason === null
                 ? ThreadFinishedEvent.make(turn)
