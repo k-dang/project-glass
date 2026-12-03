@@ -16,7 +16,7 @@ import {
   type SidebarTab,
   useNoteOpen,
 } from "./ChangesWithFeedback"
-import { useMinuteClock } from "./Inbox"
+import { useMinuteClock } from "./age"
 import { fileName } from "./fileName"
 import { summaryParts, titleOf, Waited } from "./inboxItem"
 import { watchedInboxAtom } from "./inboxArea"

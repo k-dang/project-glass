@@ -7,7 +7,6 @@ import {
 } from "@effect/atom-react"
 import {
   type FailedRemoval,
-  type RemovalWarnings,
   type Thread,
   isGone,
   isOutOfReach,
@@ -16,8 +15,8 @@ import {
   repositoryKey,
   type SandboxStatus,
 } from "@glass/contracts"
-import { Link, Outlet, useNavigate, useParams } from "@tanstack/react-router"
-import { Data, DateTime, Exit, Option, Predicate } from "effect"
+import { Link, Outlet, useParams } from "@tanstack/react-router"
+import { DateTime, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import {
   ChevronRight,
@@ -60,7 +59,6 @@ import {
   threadsPanelOpenAtom,
   groupThreads,
   placeNames,
-  checkRemoval,
   removeThread,
   removeSettledThreads,
   settledThreadsAtom,
@@ -73,15 +71,15 @@ import {
 import { inboxStreamAtom } from "./inboxArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { ThreadPullRequestBadge, useThreadPullRequest } from "./ThreadPullRequest"
-import { useMinuteClock } from "./Inbox"
-import { ago } from "./PullRequestRow"
+import { Age } from "./age"
 import { type StatusLabel, turnEndingLooks } from "./status"
 import { harnessNames } from "./harnesses"
 import { ConfirmationDialog } from "./ConfirmationDialog"
+import { rowAction, ThreadRemovals, useRemoval, useRemovalDialog } from "./ThreadRemovals"
 import { ThreadName } from "./ThreadName"
 import { fadeIn } from "./fadeIn"
 import { useShift } from "./useShift"
-import { type Problem, problemOf, streamProblem } from "./problems"
+import { streamProblem } from "./problems"
 import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
 import { ShellPanelSlot, useShellSlotHost } from "./shellSlots"
@@ -262,7 +260,6 @@ function ThreadList() {
   const threads = useAtomValue(threadsAtom)
   const retry = useAtomRefresh(threadsAtom)
   const rowsLoaded = useAtomValue(rowsLoadedAtom)
-  const now = useMinuteClock()
 
   const settledIds = Option.getOrElse(
     AsyncResult.value(useAtomValue(settledThreadsAtom)),
@@ -281,7 +278,7 @@ function ThreadList() {
     ))
     .onSuccess((list) =>
       rowsLoaded ? (
-        <ThreadNav list={list} failed={failed} settledIds={settledIds} now={now} />
+        <ThreadNav list={list} failed={failed} settledIds={settledIds} />
       ) : (
         loadingThreads
       ),
@@ -307,9 +304,8 @@ function ThreadNav(props: {
   list: ReadonlyArray<Thread>
   failed: ReadonlyArray<FailedRemoval>
   settledIds: ReadonlySet<string>
-  now: Date
 }) {
-  const { settledIds, now } = props
+  const { settledIds } = props
   const shown = props.list.filter((thread) => !thread.forReview)
   const listedIds = new Set(props.list.map(({ id }) => id))
 
@@ -342,48 +338,53 @@ function ThreadNav(props: {
 
   return (
     <ListMounted value={mounted}>
-      <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
-        <FailedRemovals failed={props.failed} />
-        <section aria-label="Leads" className="flex flex-col gap-1">
-          <div className="flex items-center justify-between">
-            <GroupHeading name="Leads" />
-            <NewLeadButton />
-          </div>
-          {leads.length > 0 && (
-            <ul className="flex flex-col gap-0.5">
-              {leads.map((lead) => (
-                <LeadRow
-                  key={lead.id}
-                  lead={lead}
-                  started={shown.filter(
-                    ({ id, startedBy }) => startedBy === lead.id && !settledIds.has(id),
-                  )}
-                  now={now}
-                />
-              ))}
-            </ul>
+      <ThreadRemovals>
+        <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
+          <FailedRemovals failed={props.failed} />
+          <section aria-label="Leads" className="flex flex-col gap-1">
+            <div className="flex items-center justify-between">
+              <GroupHeading name="Leads" />
+              <NewLeadButton />
+            </div>
+            {leads.length > 0 && (
+              <ul className="flex flex-col gap-0.5">
+                {leads.map((lead) => (
+                  <LeadRow
+                    key={lead.id}
+                    lead={lead}
+                    started={shown.filter(
+                      ({ id, startedBy }) => startedBy === lead.id && !settledIds.has(id),
+                    )}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+          {shown.length === 0 && starting.length === 0 && (
+            <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
           )}
-        </section>
-        {shown.length === 0 && starting.length === 0 && (
-          <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
-        )}
-        {groupThreads(ordinary, starting).map(
-          ({ machine, starting: startingHere, threads: onMachine }) => (
-            <section key={machine} aria-label={groupNames[machine]} className="flex flex-col gap-1">
-              <GroupHeading name={groupNames[machine]} />
-              {startingHere.length > 0 && (
-                <ul className="flex flex-col gap-0.5">
-                  {startingHere.map((start) => (
-                    <StartingRow key={start.startId} starting={start} />
-                  ))}
-                </ul>
-              )}
-              <ThreadRows threads={onMachine} leads={leadsById} now={now} settled={false} />
-            </section>
-          ),
-        )}
-        {settled.length > 0 && <SettledSection threads={settled} leads={leadsById} now={now} />}
-      </nav>
+          {groupThreads(ordinary, starting).map(
+            ({ machine, starting: startingHere, threads: onMachine }) => (
+              <section
+                key={machine}
+                aria-label={groupNames[machine]}
+                className="flex flex-col gap-1"
+              >
+                <GroupHeading name={groupNames[machine]} />
+                {startingHere.length > 0 && (
+                  <ul className="flex flex-col gap-0.5">
+                    {startingHere.map((start) => (
+                      <StartingRow key={start.startId} starting={start} />
+                    ))}
+                  </ul>
+                )}
+                <ThreadRows threads={onMachine} leads={leadsById} settled={false} />
+              </section>
+            ),
+          )}
+          {settled.length > 0 && <SettledSection threads={settled} leads={leadsById} />}
+        </nav>
+      </ThreadRemovals>
     </ListMounted>
   )
 }
@@ -404,7 +405,6 @@ function GroupHeading(props: { name: string }) {
 
 function ThreadRows(props: {
   threads: ReadonlyArray<Thread>
-  now: Date
   settled: boolean
   leads: ReadonlyMap<string, LeadThread>
 }) {
@@ -414,7 +414,6 @@ function ThreadRows(props: {
         <ThreadRow
           key={thread.id}
           thread={thread}
-          now={props.now}
           settled={props.settled}
           startedBy={thread.startedBy === null ? undefined : props.leads.get(thread.startedBy)}
         />
@@ -462,26 +461,53 @@ function FailedRemovals(props: { failed: ReadonlyArray<FailedRemoval> }) {
   )
 }
 
+const settledPage = 25
+
+function SettledRows(props: {
+  threads: ReadonlyArray<Thread>
+  leads: ReadonlyMap<string, LeadThread>
+}) {
+  const openId = useParams({ strict: false }).threadId
+  const [shown, setShown] = useState(settledPage)
+  const visible = props.threads.filter(({ id }, index) => index < shown || id === openId)
+
+  const next = props.threads
+    .slice(shown, shown + settledPage)
+    .filter(({ id }) => id !== openId).length
+
+  return (
+    <>
+      <ThreadRows threads={visible} leads={props.leads} settled />
+      {next > 0 && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setShown((count) => count + settledPage)}
+          className="justify-start px-2 text-xs text-muted-foreground"
+        >
+          Show {next} more
+        </Button>
+      )}
+    </>
+  )
+}
+
 function SettledSection(props: {
   threads: ReadonlyArray<Thread>
   leads: ReadonlyMap<string, LeadThread>
-  now: Date
 }) {
   const [open, setOpen] = useAtom(settledOpenAtom)
   const registry = useContext(RegistryContext)
-  const navigate = useNavigate()
-  const openId = useParams({ strict: false }).threadId
-  const [removal, setRemoval] = useState<"idle" | "confirming" | "removing">("idle")
-  const removing = removal === "removing"
+  const { leaveIfOpen } = useRemovalDialog()
+  const [removeAllState, setRemoveAllState] = useState<"idle" | "confirming" | "removing">("idle")
+  const removing = removeAllState === "removing"
 
   const removeAll = async () => {
-    setRemoval("removing")
+    setRemoveAllState("removing")
 
-    await removeSettledThreads(registry, props.threads, ({ id }) => {
-      if (id === openId) void navigate({ to: "/threads" })
-    })
+    await removeSettledThreads(registry, props.threads, leaveIfOpen)
 
-    setRemoval("idle")
+    setRemoveAllState("idle")
   }
 
   return (
@@ -508,7 +534,7 @@ function SettledSection(props: {
           size="icon-xs"
           aria-label={removing ? "Removing Settled Threads" : "Remove Settled Threads"}
           disabled={removing}
-          onClick={() => setRemoval("confirming")}
+          onClick={() => setRemoveAllState("confirming")}
           className={cn(
             "group-hover/settled:opacity-100 focus-visible:opacity-100",
             removing ? "disabled:opacity-100" : "opacity-0",
@@ -521,11 +547,11 @@ function SettledSection(props: {
           )}
         </Button>
       </div>
-      <CollapsibleContent>
-        <ThreadRows threads={props.threads} leads={props.leads} now={props.now} settled />
+      <CollapsibleContent className="flex flex-col gap-1">
+        <SettledRows threads={props.threads} leads={props.leads} />
       </CollapsibleContent>
       <ConfirmationDialog
-        open={removal === "confirming"}
+        open={removeAllState === "confirming"}
         title={
           props.threads.length === 1
             ? "Remove 1 Settled Thread?"
@@ -534,29 +560,11 @@ function SettledSection(props: {
         description="Glass removes each one without uncommitted changes, deleting its worktree or Sandbox and its transcript. Branches and their commits stay. Any with uncommitted changes stay listed for you to check."
         confirmLabel="Remove Threads"
         onConfirm={() => void removeAll()}
-        onCancel={() => setRemoval("idle")}
+        onCancel={() => setRemoveAllState("idle")}
       />
     </Collapsible>
   )
 }
-
-type RemovalWarning = Exclude<RemovalWarnings["uncommittedChanges"], "none">
-
-const removalWarning = (thread: Thread, warning: RemovalWarning) => {
-  const inSandbox = Predicate.isTagged(thread.place, "sandbox")
-
-  if (warning === "unchecked")
-    return inSandbox
-      ? "Glass couldn't reach its Sandbox to check for uncommitted changes. Removing it deletes the Sandbox and everything in it."
-      : `Glass couldn't check its worktree for uncommitted changes. Removing it discards any. The branch ${thread.name} and its commits stay.`
-
-  return inSandbox
-    ? "Its Sandbox has uncommitted changes, which removing it discards along with the Sandbox."
-    : `Its worktree has uncommitted changes, which removing it discards. The branch ${thread.name} and its commits stay.`
-}
-
-const rowAction =
-  "opacity-0 transition-none disabled:opacity-0 group-hover/row:opacity-100 group-hover/row:disabled:opacity-100 focus-visible:opacity-100"
 
 function BringBackButton(props: { thread: Thread }) {
   const bringBack = useAtomSet(bringBackThreadAtom)
@@ -574,74 +582,6 @@ function BringBackButton(props: { thread: Thread }) {
       </Button>
     </TooltipHint>
   )
-}
-
-type Removal = Data.TaggedEnum<{
-  Idle: {}
-  Checking: {}
-  Confirming: { readonly warning: RemovalWarning }
-  CheckFailed: { readonly problem: Problem }
-}>
-
-const Removal = Data.taggedEnum<Removal>()
-
-const notRemoving = Removal.Idle()
-
-function useRemoval(thread: Thread) {
-  const navigate = useNavigate()
-  const open = useParams({ strict: false }).threadId === thread.id
-  const registry = useContext(RegistryContext)
-  const [removal, setRemoval] = useState<Removal>(notRemoving)
-
-  const removeNow = () => {
-    setRemoval(notRemoving)
-
-    if (open) void navigate({ to: "/threads" })
-
-    void removeThread(registry, thread)
-  }
-
-  const start = async () => {
-    setRemoval(Removal.Checking())
-
-    const exit = await checkRemoval(registry, thread.id)
-
-    if (Exit.isFailure(exit)) setRemoval(Removal.CheckFailed({ problem: problemOf(exit.cause) }))
-    else if (exit.value.uncommittedChanges === "none") removeNow()
-    else setRemoval(Removal.Confirming({ warning: exit.value.uncommittedChanges }))
-  }
-
-  const confirming = Removal.$is("Confirming")(removal) ? removal : null
-
-  return {
-    button: (
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`Remove ${thread.name}`}
-        disabled={Removal.$is("Checking")(removal)}
-        onClick={() => void start()}
-        className={rowAction}
-      >
-        <Trash2 aria-hidden />
-      </Button>
-    ),
-    problem: Removal.$is("CheckFailed")(removal) && (
-      <p role="alert" className="px-2 pt-0.5 text-xs text-destructive">
-        {removal.problem.detail}
-      </p>
-    ),
-    dialog: (
-      <ConfirmationDialog
-        open={confirming !== null}
-        title={`Remove ${thread.name}?`}
-        description={confirming === null ? "" : removalWarning(thread, confirming.warning)}
-        confirmLabel="Remove Thread"
-        onConfirm={removeNow}
-        onCancel={() => setRemoval(notRemoving)}
-      />
-    ),
-  }
 }
 
 const lineRow =
@@ -681,7 +621,7 @@ function MarkerIcon(props: { marker: StatusLabel; spins: boolean }) {
   )
 }
 
-function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now: Date }) {
+function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
   const { lead, started } = props
   const arrival = useArrival<HTMLLIElement>(true)
   const [folded, setFolded] = useAtom(foldedLeadsAtom)
@@ -767,7 +707,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now:
           className="ml-3 flex flex-col gap-0.5 border-l pl-1"
         >
           {started.map((thread) => (
-            <StartedRow key={thread.id} thread={thread} now={props.now} />
+            <StartedRow key={thread.id} thread={thread} />
           ))}
         </ul>
       )}
@@ -775,7 +715,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread>; now:
   )
 }
 
-function StartedRow(props: { thread: Thread; now: Date }) {
+function StartedRow(props: { thread: Thread }) {
   const { thread } = props
   const standing = useAtomValue(standingsAtom)(thread.id)
   const removal = useRemoval(thread)
@@ -795,13 +735,13 @@ function StartedRow(props: { thread: Thread; now: Date }) {
           {standingLooks[standing].label}
         </span>
         <ThreadName name={thread.name} className="min-w-0 flex-1 truncate text-sm" />
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums group-hover/row:opacity-0">
-          {ago(DateTime.toDateUtc(thread.createdAt), props.now)}
-        </span>
+        <Age
+          at={thread.createdAt}
+          className="shrink-0 text-xs text-muted-foreground tabular-nums group-hover/row:opacity-0"
+        />
       </Link>
       <div className="absolute top-1 right-1">{removal.button}</div>
       {removal.problem}
-      {removal.dialog}
     </li>
   )
 }
@@ -839,12 +779,7 @@ function StartingRow(props: { starting: StartingThread }) {
   )
 }
 
-function ThreadRow(props: {
-  thread: Thread
-  now: Date
-  settled: boolean
-  startedBy: LeadThread | undefined
-}) {
+function ThreadRow(props: { thread: Thread; settled: boolean; startedBy: LeadThread | undefined }) {
   const { thread, startedBy } = props
 
   const replacesStarting = useAtomValue(startingThreadsAtom).some(
@@ -898,9 +833,7 @@ function ThreadRow(props: {
             {repositoryKey(thread.repository)}
           </span>
           {marker === null ? (
-            <span className="shrink-0 tabular-nums">
-              {ago(DateTime.toDateUtc(thread.createdAt), props.now)}
-            </span>
+            <Age at={thread.createdAt} className="shrink-0 tabular-nums" />
           ) : (
             <span
               key={marker.label}
@@ -954,7 +887,6 @@ function ThreadRow(props: {
         {removal.button}
       </div>
       {removal.problem}
-      {removal.dialog}
     </li>
   )
 }

@@ -26,7 +26,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { fileName } from "./fileName"
 import { Mark } from "./leadMark"
-import { ago } from "./PullRequestRow"
+import { ago } from "./age"
 import { turnEndingLooks, warningTone } from "./status"
 
 type Tone = "warning" | "danger" | "review" | "success" | "neutral"

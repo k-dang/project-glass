@@ -11,17 +11,19 @@ import { isolatedHome } from "./harness"
 
 it.effect("reads each scale key and gives each seeded Thread one Turn unless told otherwise", () =>
   Effect.gen(function* () {
-    assert.deepStrictEqual(yield* parseFakeScale("threads=500, turns=40,busy=3"), {
+    assert.deepStrictEqual(yield* parseFakeScale("threads=500, turns=40,busy=3,settled=450"), {
       threads: 500,
       turns: 40,
       prs: 0,
       busy: 3,
+      settled: 450,
     })
     assert.deepStrictEqual(yield* parseFakeScale("prs=200"), {
       threads: 0,
       turns: 1,
       prs: 200,
       busy: 0,
+      settled: 0,
     })
   }),
 )
@@ -36,7 +38,7 @@ it.effect("refuses a spec it can't read, saying what is wrong", () =>
   Effect.gen(function* () {
     assert.strictEqual(
       yield* refusal("threads=5,users=2"),
-      'GLASS_FAKE_SCALE has an unknown key "users". Use threads, turns, prs, busy, as in threads=500,turns=40,busy=3.',
+      'GLASS_FAKE_SCALE has an unknown key "users". Use threads, turns, prs, busy, settled, as in threads=500,turns=40,busy=3.',
     )
     assert.strictEqual(
       yield* refusal("threads=lots"),
@@ -47,6 +49,10 @@ it.effect("refuses a spec it can't read, saying what is wrong", () =>
       'GLASS_FAKE_SCALE needs a whole number for busy, as in busy=3; it got "busy".',
     )
     assert.strictEqual(yield* refusal("prs=1,prs=2"), "GLASS_FAKE_SCALE gives prs twice.")
+    assert.strictEqual(
+      yield* refusal("threads=3,settled=4"),
+      "GLASS_FAKE_SCALE settles 4 Threads but seeds only 3.",
+    )
   }),
 )
 
@@ -73,7 +79,7 @@ it.live(
         const sql = yield* SqlClient.SqlClient
         const transcripts = yield* Transcripts
 
-        yield* seedScaledThreads({ threads: 4, turns: 2, prs: 0, busy: 0 }, home)
+        yield* seedScaledThreads({ threads: 4, turns: 2, prs: 0, busy: 0, settled: 0 }, home)
 
         const rows = yield* sql<{ readonly id: string }>`SELECT id FROM thread ORDER BY created_at`
         const [saved, , , copied] = yield* Effect.forEach(rows, ({ id }) => transcripts.read(id))

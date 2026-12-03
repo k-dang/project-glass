@@ -309,6 +309,41 @@ it("lists Settled Threads apart from the ones still going, in a section that sta
   await waitFor(() => expect(broughtBack).toEqual([thread.id]))
 })
 
+it("lists the newest 25 Settled Threads and 25 more on each ask, keeping the open one listed", async () => {
+  const settled = Array.from(
+    { length: 60 },
+    (_, index) =>
+      new Thread({ ...threadFields, id: `settled-${index}`, name: `agent/settled-${index}` }),
+  )
+
+  const open = settled[40]!
+
+  const user = mount(
+    {
+      WatchThreads: () => Stream.make(settled),
+      WatchSettledThreads: () => Stream.make(settled.map(({ id }) => id)),
+      WatchTranscript: () =>
+        Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
+    },
+    `/threads/${open.id}`,
+  )
+
+  const section = await screen.findByRole("region", { name: "Settled" })
+  await user.click(within(section).getByRole("button", { name: "Settled 60" }))
+
+  const listed = async () =>
+    (await within(section).findAllByRole("link")).map((link) => link.getAttribute("aria-label"))
+
+  expect(await listed()).toEqual([...settled.slice(0, 25), open].map(({ name }) => name))
+
+  await user.click(within(section).getByRole("button", { name: "Show 24 more" }))
+  await waitFor(async () => expect(await listed()).toHaveLength(50))
+
+  await user.click(within(section).getByRole("button", { name: "Show 10 more" }))
+  await waitFor(async () => expect(await listed()).toHaveLength(60))
+  expect(within(section).queryByRole("button", { name: /^Show/ })).toBeNull()
+})
+
 it("keeps the Threads list loading until it knows which Threads are Settled", async () => {
   const settledKnown = Deferred.makeUnsafe<void>()
 

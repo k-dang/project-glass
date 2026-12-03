@@ -313,6 +313,12 @@ export const settledPullRequests: ReadonlyArray<SettledPullRequest> = [
 
 export const settledBranch = ({ title }: SettledPullRequest) => slug(title)
 
+export const scaledSettledPullRequest = (thread: number): SettledPullRequest => ({
+  title: `Finish scaled work ${thread + 1}`,
+  body: `Wraps up scaled Thread ${thread + 1}.`,
+  files: [added(`src/scaled/work-${thread + 1}.ts`, [`export const work${thread + 1} = true`])],
+})
+
 export const seedMergedPullRequest = (
   github: FakeGitHub,
   { title, body, files }: SettledPullRequest,

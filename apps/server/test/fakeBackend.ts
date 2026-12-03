@@ -29,6 +29,7 @@ import {
   DEMO_REPOSITORY,
   seedDemoPullRequests,
   seedMergedPullRequest,
+  scaledSettledPullRequest,
   seedScaledPullRequests,
   settledPullRequests,
 } from "./demoPullRequests"
@@ -135,6 +136,9 @@ const main = Effect.gen(function* () {
       ),
     ),
   )
+
+  for (let thread = 0; thread < scale.settled; thread++)
+    seedMergedPullRequest(github, scaledSettledPullRequest(thread))
 
   writeAgentCommands(config.dataDirectory, { claudeCommand, piCommand: bundledPi })
 

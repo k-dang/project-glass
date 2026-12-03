@@ -55,6 +55,10 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   snapshot <name>                        print the accessibility tree; save evidence/<name>.aria.txt
   screenshot <name>                      save evidence/<name>.png
   click --role <role> --name <name>      real mouse click on an accessible element
+  js-click --selector <css> [--text <text>]
+                                         JavaScript click on the first element matching <css>
+                                         whose text contains <text>; leaves the renderer's
+                                         accessibility off, so it doesn't skew a measurement
   type --role <role> --name <name> --text <text>
                                          click the element, then replace its text with <text>
   press --key <key> [--meta] [--shift]   press a key (e.g. Enter, ArrowUp) in the focused element,
@@ -311,6 +315,21 @@ const RemoteObject = Schema.Struct({ object: Schema.Struct({ objectId: Schema.St
 const Point = Schema.Struct({
   result: Schema.Struct({ value: Schema.Struct({ x: Schema.Number, y: Schema.Number }) }),
 })
+
+const jsClick = async (page: Cdp, selector: string, text?: string) => {
+  const clicked = await page.evaluate(
+    `(() => {
+      const text = ${JSON.stringify(text ?? "")}
+      const element = [...document.querySelectorAll(${JSON.stringify(selector)})].find(
+        (candidate) => candidate.textContent.includes(text),
+      )
+      element?.click()
+      return element !== undefined
+    })()`,
+    Schema.Boolean,
+  )
+  if (!clicked) fail(`nothing matches ${selector}${text === undefined ? "" : ` with "${text}"`}`)
+}
 
 const clickElement = async (page: Cdp, role: string, name: string) => {
   const node = (await axTree(page)).find(
@@ -756,6 +775,7 @@ const main = async () => {
       meta: { type: "boolean", default: false },
       shift: { type: "boolean", default: false },
       role: { type: "string" },
+      selector: { type: "string" },
       name: { type: "string" },
       text: { type: "string" },
       timeout: { type: "string", default: "15000" },
@@ -885,7 +905,7 @@ const main = async () => {
             const areas = ["Dashboard", "Reviews", "To-dos", "Threads", "Activity", "Settings"]
             for (const [index, area] of [...areas, "Dashboard"].entries()) {
               const label = index === areas.length ? "Dashboard again" : area
-              await clickElement(page, "link", area)
+              await jsClick(page, `nav a[aria-label="${area}"]`)
               console.log(`\n${label}: settling`)
               await sleep(2000)
               for (let taken = 0; taken < dwell; taken++) {
@@ -934,6 +954,12 @@ const main = async () => {
         if (!role || !name) fail("click needs --role and --name")
         await clickElement(page, role!, name!)
         return console.log(`Clicked ${role} "${name}"`)
+      }
+      case "js-click": {
+        const { selector, text } = values
+        if (!selector) fail("js-click needs --selector")
+        await jsClick(page, selector!, text)
+        return console.log(`Clicked ${selector}`)
       }
       case "type": {
         const { role, name, text } = values

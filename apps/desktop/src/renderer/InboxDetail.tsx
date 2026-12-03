@@ -45,7 +45,7 @@ import {
   Waited,
 } from "./inboxItem"
 import { settledProblem } from "./problems"
-import { ago } from "./PullRequestRow"
+import { ago } from "./age"
 import { CheckList } from "./PullRequestStatus"
 import { RequestCard } from "./RequestCard"
 

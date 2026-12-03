@@ -53,6 +53,7 @@ Read-only. Checks an Electron process serves the run's CDP port, that port belon
 | `snapshot <name>`                                | prints the accessibility tree as `role "name"` lines, saves `evidence/<name>.aria.txt`      |
 | `screenshot <name>`                              | saves `evidence/<name>.png`                                                                 |
 | `click --role <role> --name <name>`              | finds the element in the accessibility tree and dispatches a real mouse click at its center |
+| `js-click --selector <css> [--text <text>]`      | calls `click()` on the first element matching `<css>` whose text contains `<text>`; leaves accessibility off, for measuring |
 | `type --role <role> --name <name> --text <text>` | clicks the element, then replaces its contents with `<text>` as a paste would               |
 | `press --key <key> [--meta] [--shift]`           | presses a key such as `Enter` or `ArrowUp` in the focused element, holding ⌘ with `--meta` and Shift with `--shift` |
 | `wait --text <text> [--timeout ms]`              | polls body text and accessible StaticText, including shadow-root diffs (default 15s); exit 1 on timeout                                      |
@@ -110,7 +111,7 @@ Measure a workload, not an idle window: what matters is what it adds and what it
 ```sh
 node $V launch --github fake            # follow octo-org/glass; open "Wide change across 150 files"
 node $V memory --samples 80 --out baseline   # shell 1
-node $V click --role tab --name Changes      # shell 2, then scroll --by 9000 to the last file
+node $V js-click --selector '[role="tab"]' --text Changes   # shell 2, then scroll --by 9000 to the last file
 ```
 
 Sampling is read-only, but it attaches a debugger to the window's target, which fails while DevTools is open on that window.
@@ -122,10 +123,12 @@ Every `launch` starts a local OTLP/HTTP receiver and points the backend at it wi
 ```sh
 node $V launch --backend fake --scale threads=500,turns=40,busy=3
 node $V trace --seconds 20 --out open-thread     # shell 1
-node $V click --role link --name Threads         # shell 2, then open a Thread
+node $V js-click --selector 'nav a[aria-label="Threads"]'   # shell 2, then open a Thread
 ```
 
-`--scale` sets the conditions: the fake backend reads it as `GLASS_FAKE_SCALE` to decide how much data to seed. Measure the same workload at two scales to see what grows with the data.
+`--scale` sets the conditions: the fake backend reads it as `GLASS_FAKE_SCALE` to decide how much data to seed. Its keys are `threads` (Threads seeded in the database), `turns` (ended Turns in each of them), `prs` (extra Needs review PRs in `octo-org/api-gateway`), `busy` (Threads whose agent keeps working until stopped), and `settled` (how many of the seeded Threads have a merged PR, so they list as Settled; at most `threads`). Measure the same workload at two scales to see what grows with the data.
+
+Drive a measured workload with `js-click`, not `click` or `type`. Those find their target in the accessibility tree, which turns on the renderer's accessibility and closes a DevTools session, and that distorts renderer timing and can stall a busy renderer for minutes.
 
 `evidence/<out>.jsonl` holds every span that ended in the window, then one `{"summary": ...}` line. The report has four sections, each saying so when the window recorded nothing:
 
