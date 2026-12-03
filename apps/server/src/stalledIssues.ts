@@ -30,7 +30,6 @@ const IssueThread = Schema.Struct({
   number: Schema.Int,
   owner: Schema.String,
   repo: Schema.String,
-  baseBranch: Schema.String,
   branch: Schema.NullOr(Schema.String),
 })
 
@@ -45,12 +44,8 @@ const sameStalled = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schem
 const threadOf = (state: SubscriptionState) =>
   Predicate.isTagged(state.subject, "Thread") ? [state.subject.threadId] : []
 
-const hasOpenPullRequest = (
-  mirror: Mirror | undefined,
-  { owner, repo, baseBranch, branch }: IssueThread,
-) =>
+const hasOpenPullRequest = (mirror: Mirror | undefined, { owner, repo, branch }: IssueThread) =>
   branch !== null &&
-  branch !== baseBranch &&
   mirror !== undefined &&
   (mirrorOf(mirror, new FollowedRepository({ owner, repo }))?.pullRequests.some(
     ({ headBranch }) => headBranch === branch,
@@ -113,11 +108,13 @@ export const stalledIssues = Effect.gen(function* () {
     return states.length > 0 && (yield* owesUpdate(leadId, states))
   })
 
-  const read = Effect.fnUntraced(function* (mirror: Mirror | undefined) {
+  const read = Effect.gen(function* () {
     const waiting = yield* transcripts.waitingNow
 
     return yield* sql.withTransaction(
       Effect.gen(function* () {
+        const mirror = yield* pullRequestMirror.saved
+
         const inProgress = yield* sql`
           SELECT i.lead_id AS leadId, i.number, i.changed_at AS changedAt
           FROM issue i JOIN lead l ON l.thread_id = i.lead_id
@@ -126,7 +123,7 @@ export const stalledIssues = Effect.gen(function* () {
 
         const issueThreads = yield* sql`
           SELECT id, started_by AS leadId, issue AS number, owner, repo,
-            base_branch AS baseBranch, branch
+            branch
           FROM thread WHERE started_by IS NOT NULL AND issue IS NOT NULL AND removing = 0
         `.pipe(Effect.flatMap(decodeIssueThreads))
 
@@ -166,20 +163,17 @@ export const stalledIssues = Effect.gen(function* () {
     )
   })
 
-  return Stream.zipLatestAll(
+  return changed([
     pullRequestMirror.changes,
-    changed([
-      threads.watch(),
-      issues.watch(),
-      transcripts.running,
-      transcripts.waiting,
-      subscriptions.changes,
-      eventLog.changes,
-    ]),
-  ).pipe(
-    Stream.buffer({ capacity: 1, strategy: "sliding" }),
-    Stream.mapEffect(([mirror]) =>
-      read(mirror).pipe(
+    threads.watch(),
+    issues.watch(),
+    transcripts.running,
+    transcripts.waiting,
+    subscriptions.changes,
+    eventLog.changes,
+  ]).pipe(
+    Stream.mapEffect(() =>
+      read.pipe(
         Effect.catch((cause) =>
           Effect.logWarning("Couldn't tell which Issues are Stalled", cause).pipe(
             Effect.as<Stalled>(new Map()),
