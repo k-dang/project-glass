@@ -16,7 +16,8 @@ it("keeps each unchanged Thread's object and skips values where nothing changed"
   )
 
   expect(values).toHaveLength(2)
-  expect(values[0]).toBe(first)
+  expect(values[0]?.[0]).toBe(first[0])
+  expect(values[0]?.[1]).toBe(first[1])
   expect(values[1]?.[0]).toBe(first[0])
   expect(values[1]?.[1]).toBe(renamed[1])
 })

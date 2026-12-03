@@ -78,28 +78,24 @@ const keptUnchanged = (
 ): ReadonlyArray<Thread> => {
   const before = new Map(previous.map((thread) => [thread.id, thread]))
 
-  const kept = next.map((thread) => {
+  return next.map((thread) => {
     const old = before.get(thread.id)
 
     return old !== undefined && Equal.equals(old, thread) ? old : thread
   })
-
-  return kept.length === previous.length &&
-    kept.every((thread, index) => thread === previous[index])
-    ? previous
-    : kept
 }
 
 export const keepUnchangedThreads = <E, R>(values: Stream.Stream<ReadonlyArray<Thread>, E, R>) =>
   values.pipe(
     Stream.mapAccum(
-      (): ReadonlyArray<Thread> | null => null,
+      (): ReadonlyArray<Thread> => [],
       (previous, next) => {
-        const kept = previous === null ? next : keptUnchanged(previous, next)
+        const kept = keptUnchanged(previous, next)
 
-        return [kept, kept === previous ? [] : [kept]] as const
+        return [kept, [kept]] as const
       },
     ),
+    Stream.changes,
   )
 
 export const threadsAtom = backendRuntime
