@@ -32,7 +32,8 @@ import {
   PullRequestRef,
   PullRequestMerged,
   PullRequestOpen,
-  RemovalWarnings,
+  KeptThread,
+  ThreadsRemoved,
   FailedRemoval,
   type ResumableDestination,
   ThreadError,
@@ -364,35 +365,49 @@ it("keeps the Threads list loading until it knows which Threads are Settled", as
   expect(screen.queryByRole("region", { name: "Local" })).toBeNull()
 })
 
-it("removes every Settled Thread without uncommitted changes at once", async () => {
+it("removes the Settled Threads, then the kept ones once you confirm again", async () => {
   const clean = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
-  const removed: Array<string> = []
+  const removals: Array<{ threadIds: ReadonlyArray<string>; force: boolean }> = []
 
   const user = mount(
     {
       WatchThreads: () => Stream.make([thread, clean]),
       WatchSettledThreads: () => Stream.make([thread.id, clean.id]),
-      GetRemovalWarnings: ({ threadId }) =>
-        Effect.succeed(
-          new RemovalWarnings({
-            uncommittedChanges: threadId === clean.id ? "none" : "some",
-          }),
-        ),
-      RemoveThread: ({ threadId }) => Effect.sync(() => void removed.push(threadId)),
+      RemoveSettledThreads: ({ threadIds, force }) =>
+        Effect.sync(() => {
+          removals.push({ threadIds, force })
+
+          return force
+            ? new ThreadsRemoved({ removed: threadIds, kept: [] })
+            : new ThreadsRemoved({
+                removed: [clean.id],
+                kept: [new KeptThread({ thread, reason: "uncommittedChanges" })],
+              })
+        }),
     },
     "/threads",
   )
 
   await user.click(await screen.findByRole("button", { name: "Remove Settled Threads" }))
+  await user.click(
+    within(await screen.findByRole("alertdialog", { name: "Remove 2 Settled Threads?" })).getByRole(
+      "button",
+      { name: "Remove Threads" },
+    ),
+  )
 
-  const dialog = await screen.findByRole("alertdialog", {
-    name: "Remove 2 Settled Threads?",
-  })
+  const kept = await screen.findByRole("alertdialog", { name: "Remove 1 kept Thread anyway?" })
 
-  await user.click(within(dialog).getByRole("button", { name: "Remove Threads" }))
+  expect(within(kept).getByText("Uncommitted changes")).toBeTruthy()
 
-  await waitFor(() => expect(removed).toEqual([clean.id]))
-  await screen.findByText("Removed 1 Settled Thread, kept 1")
+  await user.click(within(kept).getByRole("button", { name: "Remove anyway" }))
+
+  await waitFor(() =>
+    expect(removals).toEqual([
+      { threadIds: [thread.id, clean.id], force: false },
+      { threadIds: [thread.id], force: true },
+    ]),
+  )
 })
 
 it("shows Settled Threads being removed until they're gone", async () => {
@@ -402,8 +417,10 @@ it("shows Settled Threads being removed until they're gone", async () => {
     {
       WatchThreads: () => Stream.make([thread]),
       WatchSettledThreads: () => Stream.make([thread.id]),
-      GetRemovalWarnings: () => Effect.succeed(new RemovalWarnings({ uncommittedChanges: "none" })),
-      RemoveThread: () => Deferred.await(release),
+      RemoveSettledThreads: () =>
+        Deferred.await(release).pipe(
+          Effect.as(new ThreadsRemoved({ removed: [thread.id], kept: [] })),
+        ),
     },
     "/threads",
   )

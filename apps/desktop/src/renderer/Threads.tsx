@@ -7,6 +7,7 @@ import {
 } from "@effect/atom-react"
 import {
   type FailedRemoval,
+  type KeptThread,
   type Thread,
   isGone,
   isOutOfReach,
@@ -30,6 +31,7 @@ import {
   SquarePen,
   Trash2,
   Undo2,
+  type LucideIcon,
 } from "lucide-react"
 import { cn } from "cn"
 import {
@@ -488,27 +490,42 @@ function SettledRows(props: {
   )
 }
 
+function useLeaveIfRemoved() {
+  const router = useRouter()
+
+  return (removed: ReadonlyArray<string>) => {
+    const isOpen = router.state.matches.some(
+      (match) => match.routeId === "/threads/$threadId" && removed.includes(match.params.threadId),
+    )
+
+    if (isOpen) void router.navigate({ to: "/threads" })
+  }
+}
+
+const keptBecause: Record<KeptThread["reason"], string> = {
+  uncommittedChanges: "Uncommitted changes",
+  unchecked: "Couldn't check",
+}
+
 function SettledSection(props: {
   threads: ReadonlyArray<Thread>
   leads: ReadonlyMap<string, LeadThread>
 }) {
   const [open, setOpen] = useAtom(settledOpenAtom)
   const registry = useContext(RegistryContext)
-  const router = useRouter()
+  const leaveIfRemoved = useLeaveIfRemoved()
   const [removeAllState, setRemoveAllState] = useState<"idle" | "confirming" | "removing">("idle")
+  const [kept, setKept] = useState<ReadonlyArray<KeptThread>>([])
   const removing = removeAllState === "removing"
 
-  const removeAll = async () => {
+  const remove = async (threads: ReadonlyArray<Thread>, force: boolean) => {
+    setKept([])
     setRemoveAllState("removing")
 
-    await removeSettledThreads(registry, props.threads, (thread) => {
-      const isOpen = router.state.matches.some(
-        (match) => match.routeId === "/threads/$threadId" && match.params.threadId === thread.id,
-      )
+    const result = await removeSettledThreads(registry, threads, force)
 
-      if (isOpen) void router.navigate({ to: "/threads" })
-    })
-
+    leaveIfRemoved(result.removed)
+    setKept(result.kept)
     setRemoveAllState("idle")
   }
 
@@ -559,17 +576,56 @@ function SettledSection(props: {
             ? "Remove 1 Settled Thread?"
             : `Remove ${props.threads.length} Settled Threads?`
         }
-        description="Glass removes each one without uncommitted changes, deleting its worktree or Sandbox and its transcript. Branches and their commits stay. Any with uncommitted changes stay listed for you to check."
+        description="Glass removes each one, deleting its worktree or Sandbox and its transcript. Branches and their commits stay. It asks again before removing any with uncommitted changes."
         confirmLabel="Remove Threads"
-        onConfirm={() => void removeAll()}
+        onConfirm={() => void remove(props.threads, false)}
         onCancel={() => setRemoveAllState("idle")}
       />
+      <ConfirmationDialog
+        open={kept.length > 0}
+        title={
+          kept.length === 1
+            ? "Remove 1 kept Thread anyway?"
+            : `Remove ${kept.length} kept Threads anyway?`
+        }
+        description="Glass kept these because they have uncommitted changes, or it couldn't check. Removing them anyway deletes that work with their worktrees or Sandboxes."
+        confirmLabel="Remove anyway"
+        onConfirm={() =>
+          void remove(
+            kept.map(({ thread }) => thread),
+            true,
+          )
+        }
+        onCancel={() => setKept([])}
+      >
+        <ul className="flex max-h-[40vh] flex-col gap-1 overflow-y-auto text-sm">
+          {kept.map(({ thread, reason }) => (
+            <li key={thread.id} className="flex min-w-0 justify-between gap-3">
+              <span className="truncate font-medium">{thread.name}</span>
+              <span className="shrink-0 text-muted-foreground">{keptBecause[reason]}</span>
+            </li>
+          ))}
+        </ul>
+      </ConfirmationDialog>
     </Collapsible>
   )
 }
 
-const rowAction =
-  "opacity-0 transition-none disabled:opacity-0 group-hover/row:opacity-100 group-hover/row:disabled:opacity-100 focus-visible:opacity-100"
+function RowAction(props: { hint: string; label: string; icon: LucideIcon; onClick: () => void }) {
+  return (
+    <TooltipHint content={props.hint}>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label={props.label}
+        onClick={props.onClick}
+        className="opacity-0 transition-none group-hover/row:opacity-100 focus-visible:opacity-100"
+      >
+        <props.icon aria-hidden />
+      </Button>
+    </TooltipHint>
+  )
+}
 
 function SettleButton(props: { thread: Thread }) {
   const settle = useAtomSet(settleThreadAtom)
@@ -583,17 +639,12 @@ function SettleButton(props: { thread: Thread }) {
   if (going) return null
 
   return (
-    <TooltipHint content="Settle">
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`Settle ${props.thread.name}`}
-        onClick={() => settle(props.thread.id)}
-        className={rowAction}
-      >
-        <Check aria-hidden />
-      </Button>
-    </TooltipHint>
+    <RowAction
+      hint="Settle"
+      label={`Settle ${props.thread.name}`}
+      icon={Check}
+      onClick={() => settle(props.thread.id)}
+    />
   )
 }
 
@@ -601,17 +652,12 @@ function BringBackButton(props: { thread: Thread }) {
   const bringBack = useAtomSet(bringBackThreadAtom)
 
   return (
-    <TooltipHint content="Bring back">
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`Bring back ${props.thread.name}`}
-        onClick={() => bringBack(props.thread.id)}
-        className={rowAction}
-      >
-        <Undo2 aria-hidden />
-      </Button>
-    </TooltipHint>
+    <RowAction
+      hint="Bring back"
+      label={`Bring back ${props.thread.name}`}
+      icon={Undo2}
+      onClick={() => bringBack(props.thread.id)}
+    />
   )
 }
 

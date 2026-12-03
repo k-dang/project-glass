@@ -730,8 +730,14 @@ export class ThreadChanges extends Schema.Class<ThreadChanges>("ThreadChanges")(
   files: Schema.Array(ChangedFile),
 }) {}
 
-export class RemovalWarnings extends Schema.Class<RemovalWarnings>("RemovalWarnings")({
-  uncommittedChanges: Schema.Literals(["none", "some", "unchecked"]),
+export class KeptThread extends Schema.Class<KeptThread>("KeptThread")({
+  thread: Thread,
+  reason: Schema.Literals(["uncommittedChanges", "unchecked"]),
+}) {}
+
+export class ThreadsRemoved extends Schema.Class<ThreadsRemoved>("ThreadsRemoved")({
+  removed: Schema.Array(Schema.String),
+  kept: Schema.Array(KeptThread),
 }) {}
 
 export class FailedRemoval extends Schema.Class<FailedRemoval>("FailedRemoval")({

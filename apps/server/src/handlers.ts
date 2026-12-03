@@ -307,8 +307,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchNotes: tracingValues(({ threadId }) => leadNotes.watch(threadId)),
       WriteNote: ({ threadId, name, text, version }) =>
         leadNotes.write(threadId, { name, text, version, writer: null }),
-      GetRemovalWarnings: ({ threadId }) => threads.removalWarnings(threadId),
       RemoveThread: ({ threadId }) => threads.remove(threadId),
+      RemoveSettledThreads: ({ threadIds, force }) => settledThreads.removeAll(threadIds, force),
       ReportRendererEvents: ({ events }) => reportRendererEvents(events),
       GetGlobalChatModel: () => globalChat.model,
       ChangeGlobalChatModel: (choice) => globalChat.changeModel(choice),
