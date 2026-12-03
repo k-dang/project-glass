@@ -37,7 +37,7 @@ import { ThreadChat, TranscriptProblem } from "./ThreadView"
 import { globalChat, globalChatOpenAtom } from "./globalChat"
 import { IssueThreads, useOpenIssue } from "./Leads"
 import { InboxMerge } from "./InboxMerge"
-import { PullRequestReportCard, ThreadReportCard } from "./Report"
+import { ThreadReportCard } from "./Report"
 import {
   contextOf,
   failingChecksOf,
@@ -381,7 +381,7 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
       <DetailHeader item={props.item} now={props.now} />
       <p className="text-sm whitespace-pre-wrap text-pretty break-words">{description}</p>
       {merge !== null && <MergeAsk lead={lead} merge={merge} />}
-      {merge !== null && <PullRequestReportCard pullRequest={merge.pullRequest.ref} />}
+      {merge !== null && merge.threadId !== null && <ThreadReportCard threadId={merge.threadId} />}
       <IssueThreads leadId={lead.id} number={number} />
     </DetailShell>
   )

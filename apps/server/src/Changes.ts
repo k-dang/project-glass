@@ -114,7 +114,7 @@ const filePatch = (summary: Summary, patch: string): FilePatch => {
   return hunks.length > MAX_PATCH_CHARS ? PatchTooLarge.make({}) : TextPatch.make({ hunks })
 }
 
-const branchOf = (status: string, ahead: string): ThreadBranch => {
+const branchOf = (status: string, committed: boolean): ThreadBranch => {
   const lines = status.split("\n")
 
   const header = (key: string) =>
@@ -125,7 +125,7 @@ const branchOf = (status: string, ahead: string): ThreadBranch => {
   return {
     branch: branch === undefined || branch === "(detached)" ? null : branch,
     commit: header("oid") ?? "",
-    changed: ahead !== "0" || lines.some((line) => line !== "" && !line.startsWith("#")),
+    changed: committed || lines.some((line) => line !== "" && !line.startsWith("#")),
   }
 }
 
@@ -237,12 +237,22 @@ export class Changes extends Context.Service<
             [
               git.run(folder, ["--no-optional-locks", "status", "--porcelain=v2", "--branch"]),
               git
-                .run(folder, ["rev-list", "--count", `${baseRef}..HEAD`])
-                .pipe(Effect.orElseSucceed(() => "0")),
+                .run(folder, [
+                  "diff",
+                  "--name-only",
+                  "--no-renames",
+                  "--merge-base",
+                  baseRef,
+                  "HEAD",
+                ])
+                .pipe(
+                  Effect.map((files) => files !== ""),
+                  Effect.orElseSucceed(() => false),
+                ),
             ],
             { concurrency: "unbounded" },
           ).pipe(
-            Effect.map(([status, ahead]) => branchOf(status, ahead)),
+            Effect.map(([status, committed]) => branchOf(status, committed)),
             failed,
           ),
         useBranch: (folder, from, branch) =>

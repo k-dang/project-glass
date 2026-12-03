@@ -100,6 +100,7 @@ export const InboxMergeAsk = Schema.Struct({
   ...PullRequestMerge.fields,
   pullRequest: PullRequestSummary,
   state: Schema.Literals(["current", "changed"]),
+  threadId: Schema.NullOr(Schema.String),
 })
 
 export type InboxMergeAsk = typeof InboxMergeAsk.Type

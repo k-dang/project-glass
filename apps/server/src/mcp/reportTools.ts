@@ -31,11 +31,13 @@ export const ReportToolHandlers = ReportTools.toLayer(
             ),
           )
 
-          const report = yield* reports.write(threadId, input).pipe(Effect.mapError(explained))
+          const { report, replaced } = yield* reports
+            .write(threadId, input)
+            .pipe(Effect.mapError(explained))
 
-          return {
-            message: `Glass keeps your Report, written at commit ${report.commit}. It replaced your last Report.`,
-          }
+          const kept = `Glass keeps your Report, written at commit ${report.commit}.`
+
+          return { message: replaced ? `${kept} It replaced your last Report.` : kept }
         }),
     })
   }),

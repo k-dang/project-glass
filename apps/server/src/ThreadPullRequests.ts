@@ -1,4 +1,11 @@
-import { type Thread, ThreadPullRequest, PullRequestOpen, repositoryKey } from "@glass/contracts"
+import {
+  type PullRequestRef,
+  type Thread,
+  ThreadPullRequest,
+  PullRequestOpen,
+  referenceKey,
+  repositoryKey,
+} from "@glass/contracts"
 import {
   Context,
   DateTime,
@@ -18,6 +25,23 @@ import { PullRequestLists } from "./PullRequestLists"
 import { type Mirror, mirrorOf, PullRequestMirror } from "./PullRequestMirror"
 import { Transcripts } from "./Transcripts"
 import { annotateUnit } from "./wideEvents"
+
+export const issueThreadPullRequests = (
+  listed: ReadonlyArray<Pick<Thread, "id" | "startedBy" | "issue">>,
+  opened: ReadonlyArray<ThreadPullRequest>,
+  { leadId, number }: { readonly leadId: string; readonly number: number },
+  pullRequest: PullRequestRef,
+) => {
+  const working = new Set(
+    listed.flatMap(({ id, startedBy, issue }) =>
+      startedBy === leadId && issue === number ? [id] : [],
+    ),
+  )
+
+  return opened.filter(
+    ({ threadId, ref }) => working.has(threadId) && referenceKey(ref) === referenceKey(pullRequest),
+  )
+}
 
 const sameList = Schema.toEquivalence(Schema.Array(ThreadPullRequest))
 
