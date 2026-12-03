@@ -122,8 +122,7 @@ export const stalledIssues = Effect.gen(function* () {
         `.pipe(Effect.flatMap(decodeIssues))
 
         const issueThreads = yield* sql`
-          SELECT id, started_by AS leadId, issue AS number, owner, repo,
-            branch
+          SELECT id, started_by AS leadId, issue AS number, owner, repo, branch
           FROM thread WHERE started_by IS NOT NULL AND issue IS NOT NULL AND removing = 0
         `.pipe(Effect.flatMap(decodeIssueThreads))
 
