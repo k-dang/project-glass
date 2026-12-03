@@ -188,6 +188,7 @@ it("starts a Thread from a to-do by mentioning it", async () => {
       { message: "[Fix spacing](glass://to-do/7)", images: [] },
     ]),
   )
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
 it("starts a Thread with the Skill packs picked, and picks the same ones next time", async () => {
@@ -222,6 +223,7 @@ it("starts a Thread with the Skill packs picked, and picks the same ones next ti
   await waitFor(() =>
     expect(created.map(({ skillPacks }) => skillPacks)).toEqual([["team"], ["team"]]),
   )
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
 it("offers the skills of the Skill packs picked as commands, before the Thread starts", async () => {
@@ -524,6 +526,11 @@ it("stays on the Thread you went to while the one you started was starting", asy
   expect(await screen.findByRole("link", { name: /agent\/swift-otter/ })).toBeTruthy()
   await eventually(() => expect(watched).toContain(thread.id))
   expect(window.location.hash).toBe(`#/threads/${other.id}`)
+  await waitFor(() =>
+    expect(
+      screen.getByRole("navigation", { name: "Threads list" }).querySelector("[aria-busy]"),
+    ).toBeNull(),
+  )
 })
 
 it("starts another Thread from New Thread while the first one is still starting", async () => {
@@ -573,6 +580,11 @@ it("starts another Thread from New Thread while the first one is still starting"
   await eventually(() => expect(watched).toContain(first.id))
   expect(created).toEqual(["Fix the bug", "Write the docs"])
   expect(window.location.hash).toBe(`#/threads/${thread.id}`)
+  await waitFor(() =>
+    expect(
+      screen.getByRole("navigation", { name: "Threads list" }).querySelector("[aria-busy]"),
+    ).toBeNull(),
+  )
 })
 
 it("gives a message back to New Thread when its Thread fails to start after you left its draft", async () => {
@@ -704,6 +716,7 @@ it("keeps local branch, harness, model, effort, and unsent work when exploring a
       },
     ]),
   )
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
 it("restores each harness's choices and keeps local Permission mode separate from a Sandbox", async () => {
@@ -768,6 +781,7 @@ it("restores each harness's choices and keeps local Permission mode separate fro
       { harness: "claude-code", model: "sonnet", effort: "high", permissionMode: "acceptEdits" },
     ]),
   )
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
 it("keeps branches per repository and falls back when a remembered branch disappears", async () => {
@@ -829,6 +843,7 @@ it("keeps branches per repository and falls back when a remembered branch disapp
   await waitFor(() =>
     expect(created).toMatchObject([{ repository: thread.repository, baseBranch: "main" }]),
   )
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
 it.each([
