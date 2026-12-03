@@ -3,6 +3,12 @@ import {
   AgentModels,
   Thread,
   InboxThread,
+  NoReport,
+  PullRequestOpen,
+  ThreadPullRequest,
+  Report,
+  ReportWritten,
+  type ThreadReport,
   AgentReviewFinished,
   AllowRequest,
   AwaitingReply,
@@ -1147,4 +1153,100 @@ it("merges a ready PR from its row", async () => {
     { pullRequestId: "PR_52", revision, action: squash },
     expect.anything(),
   )
+})
+
+const finishedThread = InboxThread.make({
+  thread,
+  reasons: [TurnFinished.make({ ended: { at: ago({ minutes: 2 }), ending: TurnDone.make({}) } })],
+  since: ago({ minutes: 2 }),
+})
+
+const reporting =
+  (report: ThreadReport | null): Handlers["WatchThreadReport"] =>
+  ({ threadId }) =>
+    Stream.make(threadId === thread.id ? report : null)
+
+const greetingReport = (unchecked: Report["unchecked"]) =>
+  new Report({
+    changed: "The greeting names the user.",
+    checked: [{ claim: "It greets Ada by name.", how: "Ran the greeter." }],
+    unchecked,
+    commit: "a1b2c3d4e5",
+    writtenAt: ago({ minutes: 3 }),
+  })
+
+const reportOf = async (report: ThreadReport) => {
+  mount(inboxRef([finishedThread]), { WatchThreadReport: reporting(report) })
+  await screen.findByRole("heading", { name: thread.name })
+
+  return within(await within(articleOf(thread.name)).findByRole("region", { name: "Report" }))
+}
+
+it("shows a finished Thread's Report with what it did not check, and marks it outdated once the branch moved on", async () => {
+  const report = await reportOf(
+    ReportWritten.make({
+      report: greetingReport([{ claim: "Names with accents.", why: "No test data has one." }]),
+      outdated: true,
+    }),
+  )
+
+  expect(report.getByText("Outdated: written before the branch's latest commits.")).toBeTruthy()
+  const notChecked = within(report.getByRole("region", { name: "Not checked" }))
+  expect(notChecked.getByRole("listitem").textContent).toBe(
+    "Names with accents. No test data has one.",
+  )
+  expect(report.getByText("The greeting names the user.")).toBeTruthy()
+  expect(report.getByText(/^Written at/).textContent).toBe("Written at a1b2c3d · 3m")
+})
+
+it("says plainly when a Report left nothing unchecked, and shows no outdated mark on a current one", async () => {
+  const report = await reportOf(ReportWritten.make({ report: greetingReport([]), outdated: false }))
+
+  expect(
+    within(report.getByRole("region", { name: "Not checked" })).getByText(
+      "Nothing. The agent says it checked everything.",
+    ),
+  ).toBeTruthy()
+  expect(report.queryByText(/Outdated/)).toBeNull()
+})
+
+it("says when a Thread with changes finished without a Report, and shows none for a Thread without changes", async () => {
+  const report = await reportOf(NoReport.make({}))
+
+  expect(report.getByText("No Report. The agent changed files without writing one.")).toBeTruthy()
+
+  cleanup()
+  mount(inboxRef([finishedThread]), { WatchThreadReport: reporting(null) })
+  await screen.findByRole("heading", { name: thread.name })
+  expect(within(articleOf(thread.name)).queryByRole("region", { name: "Report" })).toBeNull()
+})
+
+it("shows the Report of the Thread whose PR a Lead asks to merge, beside the merge", async () => {
+  const asking = askingToMerge("current")
+
+  const user = mount(inboxRef([asking]), {
+    ...leadHandlers,
+    ...mergeHandlers(() => Effect.void),
+    WatchThreadPullRequests: () =>
+      Stream.make([
+        new ThreadPullRequest({
+          threadId: thread.id,
+          ref: asking.merge!.pullRequest.ref,
+          url: asking.merge!.pullRequest.url,
+          title: asking.merge!.pullRequest.title,
+          state: PullRequestOpen.make({ checks: "unavailable" }),
+        }),
+      ]),
+    WatchThreadReport: reporting(NoReport.make({})),
+  })
+
+  await user.click(await screen.findByRole("option", { name: /Keep Schedules across a restart/ }))
+  const detail = within(articleOf("Keep Schedules across a restart"))
+
+  expect(
+    within(await detail.findByRole("region", { name: "Report" })).getByText(
+      "No Report. The agent changed files without writing one.",
+    ),
+  ).toBeTruthy()
+  expect(await detail.findByRole("button", { name: "Merge" })).toBeTruthy()
 })

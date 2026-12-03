@@ -15,6 +15,7 @@ import {
 import { DateTime, Effect, Layer, Match, Option, Predicate, Stream } from "effect"
 import { AgentReviews } from "./AgentReviews"
 import { EventLog, type NewEvent } from "./EventLog"
+import { Reports } from "./Reports"
 import { StartedWork } from "./StartedWork"
 import { Subscriptions } from "./Subscriptions"
 import { Threads } from "./Threads"
@@ -78,6 +79,7 @@ export const GlassSource = Layer.effectDiscard(
     const threads = yield* Threads
     const agentReviews = yield* AgentReviews
     const startedWork = yield* StartedWork
+    const reports = yield* Reports
 
     const covered = subscriptions.about("glass").pipe(
       Effect.map((states) => {
@@ -100,6 +102,12 @@ export const GlassSource = Layer.effectDiscard(
       }),
     )
 
+    const reportAfter = (threadId: string) =>
+      threads.followBranch(threadId).pipe(
+        Effect.catchCause((cause) => Effect.logWarning("Couldn't read a Thread's branch", cause)),
+        Effect.andThen(reports.standing(threadId)),
+      )
+
     const threadEvents = Effect.fnUntraced(function* (
       ofThreads: ReadonlyMap<string, Covered<string>>,
     ) {
@@ -114,7 +122,7 @@ export const GlassSource = Layer.effectDiscard(
         { concurrency: "unbounded" },
       )
 
-      return listed.flatMap(({ id: threadId, name }): ReadonlyArray<NewEvent> => {
+      const parts = listed.flatMap(({ id: threadId, name }) => {
         const found = ofThreads.get(threadId)
 
         if (found === undefined) return []
@@ -143,23 +151,45 @@ export const GlassSource = Layer.effectDiscard(
         const ended = ends.get(threadId)
         const once = ended === undefined ? null : endedOnce(threadId, ended, found.since)
 
-        if (ended === undefined || once === null) return asked
+        if (ended === undefined || once === null) return [{ events: asked, finished: [] }]
 
         const reason = failureOf(ended.ending)
         const turn = { threadId, name, endedAt: ended.at }
 
         return [
-          ...asked,
-          {
-            subject: threadId,
-            once,
-            event:
-              reason === null
-                ? ThreadFinishedEvent.make(turn)
-                : ThreadFailedEvent.make({ ...turn, reason }),
-          },
+          reason === null
+            ? { events: asked, finished: [{ once, turn }] }
+            : {
+                events: [
+                  ...asked,
+                  { subject: threadId, once, event: ThreadFailedEvent.make({ ...turn, reason }) },
+                ],
+                finished: [],
+              },
         ]
       })
+
+      const finished = parts.flatMap((part) => part.finished)
+
+      const told = yield* eventLog.recorded(
+        "glass",
+        finished.map(({ once }) => once),
+      )
+
+      const reported = yield* Effect.forEach(
+        finished,
+        ({ once, turn }) =>
+          (told.has(once) ? Effect.succeed(null) : reportAfter(turn.threadId)).pipe(
+            Effect.map((report): NewEvent => ({
+              subject: turn.threadId,
+              once,
+              event: ThreadFinishedEvent.make(report === null ? turn : { ...turn, report }),
+            })),
+          ),
+        { concurrency: "unbounded" },
+      )
+
+      return [...parts.flatMap(({ events }) => events), ...reported]
     })
 
     const reviewEvents = (ofReviews: ReadonlyMap<string, Covered<PullRequestRef>>) =>

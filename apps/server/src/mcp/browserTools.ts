@@ -9,6 +9,7 @@ import {
   PageLogEntry,
   ShownPage,
 } from "../BrowserPages"
+import { Reports } from "../Reports"
 import { acting, GlassToolFailure, readOnly } from "./glassTools"
 import { callingThreadId } from "./McpCredentials"
 import { forThreadsOnThisDevice } from "./toolAudience"
@@ -146,7 +147,7 @@ const decodeScreenshotInput = Schema.decodeUnknownEffect(
 const screenshotTool = new McpSchema.Tool({
   name: "screenshot_browser",
   description:
-    "Takes a screenshot of the page in your Thread's Browser pane, as the user sees it. Pass fullPage to capture the whole page rather than what fits the pane. open_browser opens a page first.",
+    "Takes a screenshot of the page in your Thread's Browser pane, as the user sees it, and returns it with a picture id. Glass keeps the picture until your next Report, which can attach it by that id as a before or after picture. Pass fullPage to capture the whole page rather than what fits the pane. open_browser opens a page first.",
   inputSchema: {
     type: "object",
     properties: {
@@ -164,6 +165,7 @@ const ScreenshotBrowser = Layer.effectDiscard(
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer
     const pages = yield* BrowserPages
+    const reports = yield* Reports
 
     yield* server.addTool({
       tool: screenshotTool,
@@ -176,12 +178,17 @@ const ScreenshotBrowser = Layer.effectDiscard(
             ),
           )
 
-          const shot = yield* pages.screenshot(yield* callingThread, fullPage === true)
+          const threadId = yield* callingThread
+          const shot = yield* pages.screenshot(threadId, fullPage === true)
+          const id = yield* reports.keepPicture(threadId, shot.png)
 
           return new McpSchema.CallToolResult({
             content: [
               { type: "image", data: shot.png, mimeType: "image/png" },
-              { type: "text", text: `${shot.title || "Untitled"} at ${shot.url}` },
+              {
+                type: "text",
+                text: `${shot.title || "Untitled"} at ${shot.url}. Picture id ${id}.`,
+              },
             ],
           })
         }).pipe(Effect.catch(({ message }) => Effect.succeed(failedToolCall(message)))),

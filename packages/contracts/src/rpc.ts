@@ -105,6 +105,7 @@ import {
   SkillPackSource,
   SkillPackUpdate,
 } from "./skillPack"
+import { ThreadReport } from "./report"
 import { StorageError, StorageItem } from "./storage"
 import { ListedSchedule, Subscription } from "./subscription"
 import { ToDo, ToDoError, ToDoImageSize, ToDoImageUploads, ToDoTitle } from "./toDo"
@@ -412,6 +413,16 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("BringBackThread", {
     payload: { threadId: Schema.String },
     error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
+  Rpc.make("WatchThreadReport", {
+    payload: { threadId: Schema.String },
+    success: Schema.NullOr(ThreadReport),
+    stream: true,
+  }),
+  Rpc.make("ReadReportPicture", {
+    payload: { id: Schema.String },
+    success: Image,
+    error: ThreadError,
   }),
   Rpc.make("WatchThreadPullRequests", {
     success: Schema.Array(ThreadPullRequest),

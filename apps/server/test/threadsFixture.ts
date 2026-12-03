@@ -9,7 +9,9 @@ import {
   IssueStanding,
   type NewThread,
   PullRequestRef,
+  ReportInput,
   Revision,
+  type ThreadReport,
   type RequestAnswer,
   type RequestPart,
   type Transcript,
@@ -299,13 +301,25 @@ export const threadEventsTold = (turns: ReadonlyArray<Turn>) =>
 export const lastSettled = (message: string) => (turns: ReadonlyArray<Turn>) =>
   turns.at(-1)?.message === message && turns.every((turn) => turn.ended !== null)
 
-export const glassCall = (name: string, args: Schema.JsonObject) =>
-  `call:${name} ${JSON.stringify(args)}`
+export const glassCall = (name: string, args: Schema.Json) => `call:${name} ${JSON.stringify(args)}`
 
 const standingJson = Schema.encodeSync(Schema.toCodecJson(IssueStanding))
 
 export const sayingWhereIssueStands = (number: number, standing: IssueStanding) =>
   glassCall("say_where_issue_stands", { number, standing: standingJson(standing) })
+
+const reportJson = Schema.encodeSync(Schema.toCodecJson(ReportInput))
+
+export const writingReport = (report: ReportInput) => glassCall("write_report", reportJson(report))
+
+export const reportWhen = (
+  f: Fixture,
+  threadId: string,
+  until: (report: ThreadReport | null) => boolean,
+) =>
+  f.client
+    .WatchThreadReport({ threadId })
+    .pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
 
 export const askingToMerge = (
   issue: number,

@@ -172,7 +172,7 @@ const createView = (threadId: string, partition: string) => {
   const view: HTMLWebViewElement = document.createElement("webview")
   view.setAttribute("partition", partition)
   view.setAttribute("src", "about:blank")
-  view.style.cssText = `position:absolute;pointer-events:auto;background:white;left:${OFFSCREEN}px;top:0;width:1280px;height:800px`
+  view.style.cssText = `position:absolute;pointer-events:auto;left:${OFFSCREEN}px;top:0;width:1280px;height:800px`
 
   view.addEventListener("dom-ready", () => changeFrom(view, threadId, { type: "started" }))
   view.addEventListener("did-navigate", ({ url }) => remember(view, threadId, url))
