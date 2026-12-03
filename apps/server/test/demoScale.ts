@@ -16,16 +16,16 @@ import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import type { HostEvent } from "../src/agentHost/protocol"
 import { Transcripts } from "../src/Transcripts"
-import { DEMO_REPOSITORY } from "./demoPullRequests"
+import { DEMO_REPOSITORY, scaledSettledPullRequest, settledBranch } from "./demoPullRequests"
 import { lines } from "./demoScript"
 
-const scaleKeys = ["threads", "turns", "prs", "busy"] as const
+const scaleKeys = ["threads", "turns", "prs", "busy", "settled"] as const
 
 type ScaleKey = (typeof scaleKeys)[number]
 
 export type FakeScale = Readonly<Record<ScaleKey, number>>
 
-const noScale: FakeScale = { threads: 0, turns: 1, prs: 0, busy: 0 }
+const noScale: FakeScale = { threads: 0, turns: 1, prs: 0, busy: 0, settled: 0 }
 
 class FakeScaleError extends Data.TaggedError("FakeScaleError")<{
   readonly message: string
@@ -65,6 +65,11 @@ export const parseFakeScale = Effect.fnUntraced(function* (spec: string) {
     given.add(key)
     scale[key] = Number(value)
   }
+
+  if (scale.settled > scale.threads)
+    return yield* new FakeScaleError({
+      message: `GLASS_FAKE_SCALE settles ${scale.settled} Threads but seeds only ${scale.threads}.`,
+    })
 
   return scale
 })
@@ -229,6 +234,7 @@ export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, 
           harness: harnesses[thread % harnesses.length]!,
           folder,
           created_at: DateTime.formatIso(createdAt),
+          branch: thread < scale.settled ? settledBranch(scaledSettledPullRequest(thread)) : null,
           turn_seen_at: seen ? DateTime.formatIso(endOf(createdAt, scale.turns - 1)) : null,
         })}`
 

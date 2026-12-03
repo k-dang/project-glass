@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger, TooltipHint } from "@/componen
 import { type Problem, problemText } from "./problems"
 import { checksLabels, finishedStates, warningTone } from "./status"
 import { usePreloadOnHover } from "./preloadPullRequest"
+import { ago } from "./age"
 
 export function NotRefreshed(props: { problem: Problem; showLabel?: boolean }) {
   const reason = problemText(props.problem)
@@ -132,18 +133,4 @@ export function PullRequestRow(props: {
       <span className="sr-only">{label}</span>
     </Button>
   )
-}
-
-export const ago = (date: Date, now: Date) => {
-  const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000)
-
-  if (minutes < 1) return "now"
-
-  if (minutes < 60) return `${minutes}m`
-
-  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h`
-
-  if (minutes < 30 * 24 * 60) return `${Math.floor(minutes / (24 * 60))}d`
-
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
 }

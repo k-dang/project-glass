@@ -11,7 +11,7 @@ import { Match } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Listbox, ListboxItem, ListboxItemIcon } from "@ui-sdk/react/listbox"
 import { ChevronDown, Inbox as InboxIcon } from "lucide-react"
-import { type ReactNode, useEffect, useState } from "react"
+import { type ReactNode, useState } from "react"
 import { ThreadRequest, answerRequestAtom } from "./threadsArea"
 import { InboxHeadingCount } from "./InboxCount"
 import { InboxDetail } from "./InboxDetail"
@@ -40,6 +40,7 @@ import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem } from "./problems"
 import { readAgentReviewOnOpenAtom } from "./reviewsArea"
 import { useShortcuts } from "./useShortcuts"
+import { useMinuteClock } from "./age"
 
 const pickedAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
 
@@ -65,20 +66,6 @@ const nextRemaining = (
     .find((key) => next.includes(key))
 
   return earlier ?? next[0] ?? null
-}
-
-const minute = 60_000
-
-export function useMinuteClock() {
-  const [now, setNow] = useState(() => new Date())
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), minute)
-
-    return () => window.clearInterval(timer)
-  }, [])
-
-  return now
 }
 
 interface GroupRows {

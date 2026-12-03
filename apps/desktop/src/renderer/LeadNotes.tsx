@@ -5,10 +5,9 @@ import { AsyncResult, Atom } from "effect/reactivity"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { useMinuteClock } from "./Inbox"
+import { ago, useMinuteClock } from "./age"
 import { settledProblem } from "./problems"
 import { WarningNote } from "./WarningNote"
-import { ago } from "./PullRequestRow"
 import { LeadNote, leadNotesAtom, threadsAtom, writeNoteAtom } from "./threadsArea"
 
 export const useLeadNotes = (leadId: string) =>
