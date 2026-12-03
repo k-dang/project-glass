@@ -48,6 +48,8 @@ const decodeLatest = Schema.decodeUnknownEffect(
   Schema.Tuple([Schema.Struct({ latest: Schema.NullOr(Schema.Int) })]),
 )
 
+const decodeOnce = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ once: Schema.String })))
+
 export interface NewEvent {
   readonly event: Event
   readonly subject: string
@@ -82,6 +84,10 @@ export class EventLog extends Context.Service<
     readonly after: (
       cursors: ReadonlyArray<Cursor>,
     ) => Effect.Effect<ReadonlyArray<SubjectEvent>, EventLogError>
+    readonly recorded: (
+      source: EventSource,
+      once: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlySet<string>, EventLogError>
     readonly changes: Stream.Stream<unknown>
   }
 >()("@glass/server/EventLog") {
@@ -178,6 +184,15 @@ export class EventLog extends Context.Service<
                   )}
                   ORDER BY id
                 `.pipe(Effect.flatMap(readable)),
+              ),
+        recorded: (source, once) =>
+          once.length === 0
+            ? Effect.succeed(new Set())
+            : unavailable(
+                sql`SELECT once FROM event WHERE source = ${source} AND ${sql.in("once", once)}`.pipe(
+                  Effect.flatMap(decodeOnce),
+                  Effect.map((rows) => new Set(rows.map((row) => row.once))),
+                ),
               ),
         changes: SubscriptionRef.changes(recorded),
       })

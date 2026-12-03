@@ -59,7 +59,7 @@ export const cursorsOf = (states: ReadonlyArray<SubscriptionState>) =>
     after: deliveredThrough,
   }))
 
-const endsWhenDue = (subject: SubscriptionSubject) =>
+export const endsWhenDue = (subject: SubscriptionSubject) =>
   isSchedule(subject) && !isRepeating(subject.when)
 
 const standingOf = (

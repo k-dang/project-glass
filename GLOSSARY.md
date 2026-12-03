@@ -259,6 +259,12 @@ Every Thread the Lead starts works on one of its Issues. The Lead says where eac
 progress, needs the user with what for, or done. It is Glass's own record, not a GitHub issue.
 _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
 
+**Stalled**:
+An Issue in progress with nothing working on it: none of its Threads has a Turn running or waiting
+on the user or has an open PR, and its Lead is idle with no one-time Schedule to come. Glass
+notices this; the Lead does not say it.
+_Avoid_: Stuck, idle, blocked
+
 **Notes**:
 The text files Glass keeps for a Lead, which the Lead and the Threads it started read and write
 through Glass's tools and the user can read and edit: the Mandate, the Rules its Threads get in

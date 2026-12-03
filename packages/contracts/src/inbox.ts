@@ -81,12 +81,18 @@ export const IssueLead = Schema.Struct({ id: Schema.String, name: Schema.String,
 
 export type IssueLead = typeof IssueLead.Type
 
+export const IssueStalled = Schema.TaggedStruct("Stalled", {})
+
+export const IssueReason = Schema.Union([IssueNeedsYou, IssueStalled])
+
+export type IssueReason = typeof IssueReason.Type
+
 export const InboxIssue = Schema.TaggedStruct("Issue", {
   lead: IssueLead,
   number: Schema.Int,
   title: IssueTitle,
   description: IssueDescription,
-  needs: IssueNeedsYou.fields.what,
+  reason: IssueReason,
   since: Schema.DateTimeUtcFromString,
 })
 
