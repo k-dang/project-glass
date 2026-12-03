@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,6 +18,7 @@ export function ConfirmationDialog(props: {
   confirmVariant?: "default" | "destructive"
   onConfirm: () => void
   onCancel: () => void
+  children?: ReactNode
 }) {
   return (
     <AlertDialog
@@ -30,6 +32,7 @@ export function ConfirmationDialog(props: {
           <AlertDialogTitle>{props.title}</AlertDialogTitle>
           <AlertDialogDescription>{props.description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {props.children}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction

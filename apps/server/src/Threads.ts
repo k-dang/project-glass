@@ -23,6 +23,7 @@ import {
   ThreadStarted,
   ChangedFile,
   FailedRemoval,
+  type KeptThread,
   type FeedbackNote,
   FollowedRepository,
   type InvalidLocalCheckout,
@@ -35,7 +36,6 @@ import {
   type NewLead,
   type NewThread,
   type PermissionMode,
-  RemovalWarnings,
   type QueuedMessageStarted,
   type RequestAnswer,
   NoPermissionModes,
@@ -58,6 +58,7 @@ import {
   Data,
   DateTime,
   Effect,
+  Fiber,
   FileSystem,
   Layer,
   Option,
@@ -113,7 +114,12 @@ import { SkillPacks } from "./SkillPacks"
 import { ToDos } from "./ToDos"
 import { Issues } from "./Issues"
 import { Transcripts, type WaitingRequest } from "./Transcripts"
-import { reviewThreadHosting, reviewColumns, type ReviewedRevision } from "./reviewHosting"
+import {
+  reviewThreadHosting,
+  reviewColumns,
+  type ReviewedRevision,
+  stopOnHost,
+} from "./reviewHosting"
 import { annotateUnit } from "./wideEvents"
 
 const changesOf = (files: ReadonlyArray<ChangedFile>) =>
@@ -126,9 +132,18 @@ const sameHeads = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schema.
 
 const sameUnseenTurns = Schema.toEquivalence(Schema.Array(UnseenTurn))
 
-const decodeKeptGoing = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.String, keptGoingAt: Schema.DateTimeUtcFromString })),
+const decodeMoments = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.String, at: Schema.DateTimeUtcFromString })),
 )
+
+const momentsOf = (
+  query: Effect.Effect<ReadonlyArray<unknown>, SqlError.SqlError>,
+): Effect.Effect<ReadonlyMap<string, DateTime.Utc>> =>
+  query.pipe(
+    Effect.flatMap(decodeMoments),
+    Effect.map((moments) => new Map(moments.map(({ id, at }) => [id, at] as const))),
+    Effect.orDie,
+  )
 
 const annotateThread = ({ id, harness, model, place }: Thread) =>
   annotateUnit({ thread_id: id, harness, model, sandbox_provider: sandboxProviderOf(place) })
@@ -211,6 +226,8 @@ export class Threads extends Context.Service<
     readonly watchFailedRemovals: () => Stream.Stream<ReadonlyArray<FailedRemoval>>
     readonly keptGoing: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
     readonly bringBack: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
+    readonly settledByHand: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
+    readonly settle: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly markTurnSeen: (
       threadId: string,
       endedAt: DateTime.Utc,
@@ -358,10 +375,15 @@ export class Threads extends Context.Service<
       requestId: string,
       answers: ReadonlyArray<QuestionReply>,
     ) => Effect.Effect<void, ThreadNotFound | RequestNotWaiting | ThreadError>
-    readonly removalWarnings: (
-      threadId: string,
-    ) => Effect.Effect<RemovalWarnings, ThreadNotFound | ThreadError>
     readonly remove: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
+    readonly removeIf: (
+      threadId: string,
+      stillWanted: Effect.Effect<boolean>,
+      discardUncommitted: boolean,
+    ) => Effect.Effect<"removed" | "unwanted" | KeptThread["reason"], ThreadNotFound | ThreadError>
+    readonly keptBecause: (
+      threadId: string,
+    ) => Effect.Effect<Option.Option<KeptThread["reason"]>, ThreadNotFound>
     readonly followBranch: (
       threadId: string,
     ) => Effect.Effect<Option.Option<ThreadHead>, ThreadNotFound | ThreadError>
@@ -388,6 +410,7 @@ export class Threads extends Context.Service<
       const checkouts = yield* Checkouts
       const lock = yield* Semaphore.make(1)
       const branchLock = keyedLock()
+      const writeLock = keyedLock()
 
       const stored = yield* sql`
         SELECT t.id, t.name, t.sandbox_provider AS sandboxProvider, t.owner, t.repo,
@@ -410,14 +433,16 @@ export class Threads extends Context.Service<
 
       const rows = yield* SubscriptionRef.make<ReadonlyArray<ThreadRow>>(active)
 
-      const keptGoing = yield* SubscriptionRef.make<ReadonlyMap<string, DateTime.Utc>>(
-        new Map(
-          (yield* sql`
-            SELECT id, kept_going_at AS keptGoingAt FROM thread WHERE kept_going_at IS NOT NULL
-          `.pipe(Effect.flatMap(decodeKeptGoing), Effect.orDie)).map(
-            ({ id, keptGoingAt }) => [id, keptGoingAt] as const,
-          ),
-        ),
+      const keptGoing = yield* SubscriptionRef.make(
+        yield* momentsOf(sql`
+          SELECT id, kept_going_at AS at FROM thread WHERE kept_going_at IS NOT NULL
+        `),
+      )
+
+      const settledByHand = yield* SubscriptionRef.make(
+        yield* momentsOf(sql`
+          SELECT id, settled_at AS at FROM thread WHERE settled_at IS NOT NULL
+        `),
       )
 
       const setKeptGoing = (threadId: string, at: DateTime.Utc) =>
@@ -431,6 +456,19 @@ export class Threads extends Context.Service<
         `.pipe(Effect.catchTag("SqlError", couldNotSave))
         yield* setKeptGoing(threadId, now)
       })
+
+      const writeTo = <A, E, B, E2>(
+        threadId: string,
+        found: Effect.Effect<A, E>,
+        write: (found: A) => Effect.Effect<B, E2>,
+      ) =>
+        writeLock.withLock(
+          threadId,
+          found.pipe(
+            Effect.tap(() => keepGoing(threadId)),
+            Effect.flatMap(write),
+          ),
+        )
 
       const find = Effect.fnUntraced(function* (threadId: string) {
         const found = (yield* SubscriptionRef.get(rows)).find(
@@ -996,17 +1034,13 @@ export class Threads extends Context.Service<
         { message, images }: SentMessage,
         feedback: ReadonlyArray<string> = [],
       ) {
-        yield* findWritable(threadId)
-
-        const delivery = yield* turns.send(
-          threadId,
-          { message, images, context: null },
-          notes.take(threadNotes(threadId), feedback),
+        return yield* writeTo(threadId, findWritable(threadId), () =>
+          turns.send(
+            threadId,
+            { message, images, context: null },
+            notes.take(threadNotes(threadId), feedback),
+          ),
         )
-
-        yield* keepGoing(threadId)
-
-        return delivery
       })
 
       const sendFrom = Effect.fn("Threads.sendFrom")(function* (
@@ -1033,22 +1067,55 @@ export class Threads extends Context.Service<
       })
 
       const steer = Effect.fn("Threads.steer")(function* (threadId: string, input: MessageInput) {
-        const row = yield* findWritable(threadId)
-        yield* turns.steer(threadOf(row), { ...input, context: null })
-        yield* keepGoing(threadId)
+        yield* writeTo(threadId, findWritable(threadId), (row) =>
+          turns.steer(threadOf(row), { ...input, context: null }),
+        )
       })
 
       const bringBack = Effect.fn("Threads.bringBack")(function* (threadId: string) {
-        yield* find(threadId)
-        yield* keepGoing(threadId)
+        yield* writeTo(threadId, find(threadId), () => Effect.void)
+      })
+
+      const isGoing = (threadId: string) =>
+        Effect.all([transcripts.runningTurn(threadId), transcripts.isWaiting(threadId)]).pipe(
+          Effect.map(([running, waiting]) => running !== null || waiting),
+        )
+
+      const settle = Effect.fn("Threads.settle")(function* (threadId: string) {
+        return yield* writeLock.withLock(
+          threadId,
+          Effect.gen(function* () {
+            const { thread } = yield* find(threadId)
+
+            if (thread.lead !== null)
+              return yield* new ThreadError({
+                message: "A Lead isn't settled. Retire it instead.",
+              })
+
+            if (yield* isGoing(threadId))
+              return yield* new ThreadError({
+                message:
+                  "This Thread is still going. Settle it once its Turn ends and nothing waits on you.",
+              })
+
+            const now = yield* DateTime.now
+
+            yield* sql`
+              UPDATE thread SET settled_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
+            `.pipe(Effect.catchTag("SqlError", couldNotSave))
+
+            return yield* SubscriptionRef.update(settledByHand, (current) =>
+              new Map(current).set(threadId, now),
+            )
+          }),
+        )
       })
 
       const sendQueued = Effect.fn("Threads.sendQueued")(function* (
         threadId: string,
         queuedId: string,
       ) {
-        yield* findWritable(threadId)
-        yield* turns.sendQueued(threadId, queuedId)
+        yield* writeTo(threadId, findWritable(threadId), () => turns.sendQueued(threadId, queuedId))
       })
 
       const stop = Effect.fn("Threads.stop")(function* (threadId: string) {
@@ -1254,11 +1321,11 @@ export class Threads extends Context.Service<
         return yield* turns.answer(threadOf(target), requestId, given)
       })
 
-      const removalWarnings = Effect.fn("Threads.removalWarnings")(function* (threadId: string) {
+      const keptBecause = Effect.fn("Threads.keptBecause")(function* (threadId: string) {
         const row = yield* find(threadId)
 
         if ((yield* sandboxes.status(threadId))?.reach === "unreachable")
-          return new RemovalWarnings({ uncommittedChanges: "unchecked" })
+          return Option.some("unchecked" as const)
 
         return yield* hostingOf(row)
           .hostIfPrepared(row)
@@ -1270,12 +1337,12 @@ export class Threads extends Context.Service<
               }),
             ),
             Effect.timeout("10 seconds"),
-            Effect.map(
-              (some) => new RemovalWarnings({ uncommittedChanges: some ? "some" : "none" }),
+            Effect.map((some) =>
+              some ? Option.some("uncommittedChanges" as const) : Option.none(),
             ),
             Effect.catchCause((cause) =>
               Effect.logWarning("Couldn't check a Thread for uncommitted work", cause).pipe(
-                Effect.as(new RemovalWarnings({ uncommittedChanges: "unchecked" })),
+                Effect.as(Option.some("unchecked" as const)),
               ),
             ),
           )
@@ -1311,6 +1378,42 @@ export class Threads extends Context.Service<
 
       const remove = Effect.fn("Threads.remove")(function* (threadId: string) {
         yield* removals.remove(threadId)
+      })
+
+      const removeIf = Effect.fn("Threads.removeIf")(function* (
+        threadId: string,
+        stillWanted: Effect.Effect<boolean>,
+        discardUncommitted: boolean,
+      ) {
+        const begun = yield* writeLock.withLock(
+          threadId,
+          Effect.gen(function* () {
+            if (!(yield* stillWanted)) return "unwanted" as const
+
+            if (!discardUncommitted) {
+              const row = yield* find(threadId)
+
+              // WARNING: Stop the agent first, so nothing it runs writes to the worktree after the check.
+              const stopped = yield* stopOnHost(hostingOf(row), row).pipe(
+                Effect.timeoutOption("10 seconds"),
+              )
+
+              if (Option.isNone(stopped)) return "unchecked" as const
+
+              const reason = yield* keptBecause(threadId)
+
+              if (Option.isSome(reason)) return reason.value
+            }
+
+            return yield* removals.begin(threadId, !discardUncommitted)
+          }),
+        )
+
+        if (Predicate.isString(begun)) return begun
+
+        yield* Fiber.join(begun)
+
+        return "removed" as const
       })
 
       const placed = Stream.zipLatest(SubscriptionRef.changes(rows), sandboxes.statuses).pipe(
@@ -1351,6 +1454,8 @@ export class Threads extends Context.Service<
       return Threads.of({
         keptGoing: SubscriptionRef.changes(keptGoing),
         bringBack,
+        settledByHand: SubscriptionRef.changes(settledByHand),
+        settle,
         watch: () => placed.pipe(Stream.map((current) => current.map(({ thread }) => thread))),
         heads: () =>
           SubscriptionRef.changes(rows).pipe(
@@ -1460,8 +1565,9 @@ export class Threads extends Context.Service<
         changeModel: update,
         changePermissionMode,
         answer,
-        removalWarnings,
+        keptBecause,
         remove,
+        removeIf,
       })
     }),
   )

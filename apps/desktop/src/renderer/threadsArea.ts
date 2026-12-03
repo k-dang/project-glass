@@ -1,6 +1,7 @@
 import { useAtomSet } from "@effect/atom-react"
 import {
   type Thread,
+  ThreadsRemoved,
   type ThreadPullRequest,
   type AgentCommand,
   type AgentHarness,
@@ -149,6 +150,10 @@ export const leadIssuesAtom = Atom.family((leadId: string) =>
 
 export const bringBackThreadAtom = backendRuntime.fn((threadId: string) =>
   Backend.use((backend) => backend.BringBackThread({ threadId })),
+)
+
+export const settleThreadAtom = backendRuntime.fn((threadId: string) =>
+  Backend.use((backend) => backend.SettleThread({ threadId })),
 )
 
 export const threadPullRequestsAtom = backendRuntime
@@ -605,11 +610,6 @@ export const saveUnsent = (
     Backend.use((backend) => backend.SaveUnsentMessage({ threadId, ...composed })),
   )
 
-export const checkRemoval = (registry: AtomRegistry.AtomRegistry, threadId: string) =>
-  backendRuntimeOf(registry).runPromiseExit(
-    Backend.use((backend) => backend.GetRemovalWarnings({ threadId })),
-  )
-
 export const removeThread = async (registry: AtomRegistry.AtomRegistry, thread: Thread) => {
   const exit = await backendRuntimeOf(registry).runPromiseExit(
     Backend.use((backend) => backend.RemoveThread({ threadId: thread.id })),
@@ -630,40 +630,29 @@ const settledThreads = (count: number) =>
 
 export const removeSettledThreads = async (
   registry: AtomRegistry.AtomRegistry,
-  settled: ReadonlyArray<Thread>,
-  beforeRemoving: (thread: Thread) => void,
+  threads: ReadonlyArray<Thread>,
+  force: boolean,
 ) => {
-  const checked = await Promise.all(
-    settled.map(async (thread) => {
-      const warnings = await checkRemoval(registry, thread.id)
-
-      return {
-        thread,
-        clean: Exit.isSuccess(warnings) && warnings.value.uncommittedChanges === "none",
-      }
-    }),
+  const exit = await backendRuntimeOf(registry).runPromiseExit(
+    Backend.use((backend) =>
+      backend.RemoveSettledThreads({ threadIds: threads.map(({ id }) => id), force }),
+    ),
   )
 
-  let removed = 0
+  if (Exit.isFailure(exit)) {
+    toast.add({
+      type: "error",
+      title: "Couldn't remove the Settled Threads",
+      description: problemOf(exit.cause).detail,
+    })
 
-  for (const { thread, clean } of checked) {
-    if (!clean) continue
-
-    beforeRemoving(thread)
-
-    if (await removeThread(registry, thread)) removed++
+    return new ThreadsRemoved({ removed: [], kept: [] })
   }
 
-  const kept = checked.filter(({ clean }) => !clean).length
+  if (exit.value.removed.length > 0)
+    toast.add({ type: "success", title: `Removed ${settledThreads(exit.value.removed.length)}` })
 
-  if (kept > 0)
-    toast.add({
-      type: "info",
-      title: `Removed ${settledThreads(removed)}, kept ${kept}`,
-      description:
-        "The kept ones have uncommitted changes, or Glass couldn't check. Remove each one to see what it discards.",
-    })
-  else if (removed > 0) toast.add({ type: "success", title: `Removed ${settledThreads(removed)}` })
+  return exit.value
 }
 
 const groupOrder: ReadonlyArray<PlaceTag> = ["local", "sandbox"]

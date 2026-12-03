@@ -337,7 +337,7 @@ it.live("shows no changes or files for a Sandbox still being made, without waiti
 
     assert.isEmpty((yield* f.threads.changes(thread.id)).files)
     assert.isEmpty(yield* f.threads.files(thread.id))
-    assert.equal((yield* f.threads.removalWarnings(thread.id)).uncommittedChanges, "none")
+    assert.deepStrictEqual(yield* f.threads.keptBecause(thread.id), Option.none())
     assert.isEmpty(f.changesAsked)
 
     f.sandboxes.configure({})
@@ -411,20 +411,23 @@ it.live("Steers and stops a Thread's Turns in its Sandbox, and shows its changes
   }),
 )
 
-it.live("warns before removing a Sandbox Thread with uncommitted work in its Sandbox", () =>
+it.live("keeps a Sandbox Thread from removal for uncommitted work in its Sandbox", () =>
   Effect.gen(function* () {
     const f = yield* threadServicesFixture
     const thread = yield* createSandboxed(f)
     yield* end(yield* f.started)
     yield* f.transcript(thread.id, settled(1))
 
-    assert.equal((yield* f.threads.removalWarnings(thread.id)).uncommittedChanges, "none")
+    assert.deepStrictEqual(yield* f.threads.keptBecause(thread.id), Option.none())
 
     yield* f.setChanges({ files: [], uncommitted: true })
-    assert.equal((yield* f.threads.removalWarnings(thread.id)).uncommittedChanges, "some")
+    assert.deepStrictEqual(
+      yield* f.threads.keptBecause(thread.id),
+      Option.some("uncommittedChanges"),
+    )
 
     yield* f.sandboxes.stopHost(thread.id)
-    assert.equal((yield* f.threads.removalWarnings(thread.id)).uncommittedChanges, "unchecked")
+    assert.deepStrictEqual(yield* f.threads.keptBecause(thread.id), Option.some("unchecked"))
   }),
 )
 
@@ -494,7 +497,7 @@ it.live(
 
       assert.equal(
         refused.message,
-        "This Thread's Sandbox was deleted, so it can't take messages. Its transcript stays until you remove the Thread.",
+        "This Thread's Sandbox was deleted, so it can't take messages. Its transcript stays until you settle it and remove the Settled Threads.",
       )
 
       const { threads } = yield* f.restart
@@ -503,7 +506,7 @@ it.live(
 
       assert.equal(listed?.sandbox?.reach, "deleted")
       assert.equal(failedReason(yield* f.transcript(thread.id, settled(1), threads)), "Done")
-      assert.equal((yield* threads.removalWarnings(thread.id)).uncommittedChanges, "none")
+      assert.deepStrictEqual(yield* threads.keptBecause(thread.id), Option.none())
 
       yield* threads.remove(thread.id)
       assert.deepStrictEqual(
@@ -567,7 +570,7 @@ it.effect(
 
       assert.equal(
         refused.message,
-        "This Thread's Sandbox expired, so it can't take messages. Its transcript stays until you remove the Thread.",
+        "This Thread's Sandbox expired, so it can't take messages. Its transcript stays until you settle it and remove the Settled Threads.",
       )
       assert.deepStrictEqual(yield* f.threads.feedbackNotes(thread.id), [note])
     }),

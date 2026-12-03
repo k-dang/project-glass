@@ -129,7 +129,7 @@ export const isGone = Schema.is(GoneReach)
 export const isOutOfReach = (reach: SandboxReach) => reach === "unreachable" || isGone(reach)
 
 export const goneExplanation = (reach: GoneReach) =>
-  `This Thread's Sandbox ${reach === "expired" ? "expired" : "was deleted"}, so it can't take messages. Its transcript stays until you remove the Thread.`
+  `This Thread's Sandbox ${reach === "expired" ? "expired" : "was deleted"}, so it can't take messages. Its transcript stays until you settle it and remove the Settled Threads.`
 
 export class SandboxStatus extends Schema.Class<SandboxStatus>("SandboxStatus")({
   expiresAt: Schema.NullOr(Schema.DateTimeUtcFromString),
@@ -730,8 +730,14 @@ export class ThreadChanges extends Schema.Class<ThreadChanges>("ThreadChanges")(
   files: Schema.Array(ChangedFile),
 }) {}
 
-export class RemovalWarnings extends Schema.Class<RemovalWarnings>("RemovalWarnings")({
-  uncommittedChanges: Schema.Literals(["none", "some", "unchecked"]),
+export class KeptThread extends Schema.Class<KeptThread>("KeptThread")({
+  thread: Thread,
+  reason: Schema.Literals(["uncommittedChanges", "unchecked"]),
+}) {}
+
+export class ThreadsRemoved extends Schema.Class<ThreadsRemoved>("ThreadsRemoved")({
+  removed: Schema.Array(Schema.String),
+  kept: Schema.Array(KeptThread),
 }) {}
 
 export class FailedRemoval extends Schema.Class<FailedRemoval>("FailedRemoval")({

@@ -108,11 +108,11 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
   const settle = (row: PlacedThread, event: RemovalEvent) =>
     SubscriptionRef.updateSome(held, (all) => Result.getSuccess(heldAfter(all, row, event)))
 
-  const tearDown = Effect.fnUntraced(function* (row: PlacedThread) {
+  const tearDown = Effect.fnUntraced(function* (row: PlacedThread, stopped: boolean) {
     const threadId = row.thread.id
     const hosting = hostingOf(row)
 
-    yield* stopOnHost(hosting, row)
+    if (!stopped) yield* stopOnHost(hosting, row)
     yield* hosting.remove(row)
     yield* forget(threadId)
 
@@ -122,8 +122,8 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
     yield* save(sql`DELETE FROM thread WHERE id = ${threadId}`, "delete a removed Thread")
   })
 
-  const finish = (row: PlacedThread) =>
-    tearDown(row).pipe(
+  const finish = (row: PlacedThread, stopped = false) =>
+    tearDown(row, stopped).pipe(
       Effect.tapCause((cause) => Effect.logWarning("Couldn't remove a Thread", cause)),
       Effect.onExit((exit) =>
         settle(
@@ -136,7 +136,7 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
       Effect.forkIn(scope),
     )
 
-  const begin = (threadId: string) =>
+  const begin = (threadId: string, stopped: boolean) =>
     lock.withPermits(1)(
       Effect.gen(function* () {
         const active = yield* find(threadId).pipe(Effect.option)
@@ -165,13 +165,14 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
           current.filter(({ thread }) => thread.id !== threadId),
         )
 
-        return yield* finish(row)
+        return yield* finish(row, stopped)
       }).pipe(Effect.uninterruptible),
     )
 
   return {
-    remove: (threadId: string) => begin(threadId).pipe(Effect.flatMap(Fiber.join)),
-    resume: Effect.forEach(services.saved, finish, { discard: true }),
+    begin,
+    remove: (threadId: string) => begin(threadId, false).pipe(Effect.flatMap(Fiber.join)),
+    resume: Effect.forEach(services.saved, (row) => finish(row), { discard: true }),
     watchFailed: () =>
       SubscriptionRef.changes(held).pipe(
         Stream.map((all) =>

@@ -167,21 +167,30 @@ it.effect(
 )
 
 it.effect(
-  "warns unchecked without reconnecting when removing a Thread whose Sandbox is unreachable",
+  "keeps a Thread whose Sandbox is unreachable, without reconnecting, when removing it",
   () =>
     withSkippableWaits(QUICK_RETRY_SPACING, (skipQuickRetries) =>
       Effect.gen(function* () {
         const f = yield* threadsFixture
-        const thread = yield* f.startSandbox("hold:start")
-        yield* f.transcript(thread.id, holding)
+        const thread = yield* f.startSandbox()
+        yield* f.transcript(thread.id, settled(1))
+        yield* TestClock.adjust("1 second")
+        yield* f.client.SettleThread({ threadId: thread.id })
 
         yield* Effect.promise(() => f.sandboxes.dropConnections(thread.id))
         yield* skipQuickRetries
         yield* f.sandboxStatus(thread.id, ({ reach }) => reach === "unreachable")
         f.sandboxes.reconnect(thread.id)
 
-        const warnings = yield* f.client.GetRemovalWarnings({ threadId: thread.id })
-        assert.equal(warnings.uncommittedChanges, "unchecked")
+        const { kept } = yield* f.client.RemoveSettledThreads({
+          threadIds: [thread.id],
+          force: false,
+        })
+
+        assert.deepStrictEqual(
+          kept.map(({ reason }) => reason),
+          ["unchecked"],
+        )
       }),
     ),
 )

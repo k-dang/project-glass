@@ -15,6 +15,7 @@ import {
   ChosenSkills,
   ThreadPlace,
   ThreadNotFound,
+  ThreadsRemoved,
   EndedGlobalChatSession,
   GlobalChatSessionNotFound,
   Image,
@@ -29,7 +30,6 @@ import {
   NoPermissionModes,
   PermissionMode,
   QueuedMessageStarted,
-  RemovalWarnings,
   FailedRemoval,
   RequestAnswer,
   RequestNotWaiting,
@@ -424,6 +424,10 @@ export class GlassRpcs extends RpcGroup.make(
     success: Image,
     error: ThreadError,
   }),
+  Rpc.make("SettleThread", {
+    payload: { threadId: Schema.String },
+    error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
   Rpc.make("WatchThreadPullRequests", {
     success: Schema.Array(ThreadPullRequest),
     error: ThreadError,
@@ -644,11 +648,6 @@ export class GlassRpcs extends RpcGroup.make(
     payload: { threadId: Schema.String, requestId: Schema.String, answer: RequestAnswer },
     error: Schema.Union([ThreadNotFound, RequestNotWaiting, ThreadError]),
   }),
-  Rpc.make("GetRemovalWarnings", {
-    payload: { threadId: Schema.String },
-    success: RemovalWarnings,
-    error: Schema.Union([ThreadNotFound, ThreadError]),
-  }),
   Rpc.make("GetThreadChanges", {
     payload: { threadId: Schema.String },
     success: ThreadChanges,
@@ -672,6 +671,10 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("RemoveThread", {
     payload: { threadId: Schema.String },
     error: Schema.Union([ThreadNotFound, ThreadError]),
+  }),
+  Rpc.make("RemoveSettledThreads", {
+    payload: { threadIds: Schema.Array(Schema.String), force: Schema.Boolean },
+    success: ThreadsRemoved,
   }),
   Rpc.make("GetGlobalChatModel", {
     success: ModelChoice,

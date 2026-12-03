@@ -219,9 +219,9 @@ _Avoid_: Linked PR, agent PR
 
 **Settled**:
 A Thread whose PR merged after the user last wrote to it, with no Turn running or waiting on
-the user. A Thread a Lead started that has no PR is Settled once its Issue is done. A Lead is never
-Settled. Glass lists it apart from the Threads still going, and it stops being Settled when the
-user writes to it again or brings it back.
+the user. A Thread a Lead started that has no PR is Settled once its Issue is done, and the user can
+settle any other Thread by hand. A Lead is never Settled. Glass lists it apart from the Threads
+still going, and it stops being Settled when the user writes to it again or brings it back.
 _Avoid_: Archived, done, finished, closed
 
 **Global chat**:

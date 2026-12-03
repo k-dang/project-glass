@@ -264,6 +264,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
         subscriptions.end(subscriber, subscriptionId).pipe(Effect.asVoid),
       WatchSchedules: tracingValues(() => scheduleList.watch),
       BringBackThread: ({ threadId }) => threads.bringBack(threadId),
+      SettleThread: ({ threadId }) => threads.settle(threadId),
       WatchInbox: tracingValues(() => inbox.watch()),
       MarkTurnSeen: ({ threadId, endedAt }) => threads.markTurnSeen(threadId, endedAt),
       AnswerOutsideQuestion: ({ id, answer }) => outsideQuestions.answer(id, answer),
@@ -306,8 +307,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchNotes: tracingValues(({ threadId }) => leadNotes.watch(threadId)),
       WriteNote: ({ threadId, name, text, version }) =>
         leadNotes.write(threadId, { name, text, version, writer: null }),
-      GetRemovalWarnings: ({ threadId }) => threads.removalWarnings(threadId),
       RemoveThread: ({ threadId }) => threads.remove(threadId),
+      RemoveSettledThreads: ({ threadIds, force }) => settledThreads.removeAll(threadIds, force),
       ReportRendererEvents: ({ events }) => reportRendererEvents(events),
       GetGlobalChatModel: () => globalChat.model,
       ChangeGlobalChatModel: (choice) => globalChat.changeModel(choice),

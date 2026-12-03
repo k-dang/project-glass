@@ -145,31 +145,49 @@ it.live(
 )
 
 it.live(
-  "removes a Thread's worktree and transcript, warning about changes and keeping its branch",
+  "removes Settled Threads' worktrees and transcripts, keeping uncommitted work until forced, other Threads, and branches",
   () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
-      const thread = yield* f.start("hold:never")
+      const clean = yield* f.start()
+      const thread = yield* f.start()
+      const going = yield* f.start("hold:never")
       const worktree = f.worktree(thread.name)
-      yield* f.transcript(thread.id, holding)
-
-      const clean = yield* f.client.GetRemovalWarnings({ threadId: thread.id })
-      assert.equal(clean.uncommittedChanges, "none")
-
+      yield* f.transcript(clean.id, settled(1))
+      yield* f.transcript(thread.id, settled(1))
+      yield* f.transcript(going.id, holding)
+      yield* f.client.SettleThread({ threadId: clean.id })
+      yield* f.client.SettleThread({ threadId: thread.id })
       yield* Effect.promise(() => writeFile(join(worktree, "notes.txt"), "work in progress"))
-      const dirty = yield* f.client.GetRemovalWarnings({ threadId: thread.id })
-      assert.equal(dirty.uncommittedChanges, "some")
 
-      yield* f.client.RemoveThread({ threadId: thread.id })
+      const first = yield* f.client.RemoveSettledThreads({
+        threadIds: [clean.id, thread.id],
+        force: false,
+      })
+
+      assert.deepStrictEqual(first.removed, [clean.id])
+      assert.deepStrictEqual(
+        first.kept.map(({ thread: { id }, reason }) => [id, reason]),
+        [[thread.id, "uncommittedChanges"]],
+      )
+
+      const forced = yield* f.client.RemoveSettledThreads({
+        threadIds: [thread.id, going.id],
+        force: true,
+      })
+
+      assert.deepStrictEqual(forced.removed, [thread.id])
 
       assert.isFalse(existsSync(worktree))
       assert.equal(
         gitIn(f.clone.checkout, "branch", "--list", thread.name).replace("*", "").trim(),
         thread.name,
       )
-      assert.lengthOf(
-        yield* f.client.WatchThreads().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
-        0,
+      assert.deepStrictEqual(
+        (yield* f.client.WatchThreads().pipe(Stream.runHead, Effect.map(Option.getOrThrow))).map(
+          ({ id }) => id,
+        ),
+        [going.id],
       )
 
       const gone = yield* f.client
@@ -799,6 +817,29 @@ it.live("settles a Thread right after its PR is merged from Glass", () =>
       Stream.filter((ids) => ids.includes(thread.id)),
       Stream.runHead,
     )
+  }),
+)
+
+it.live("settles a Thread by hand once its Turn ends, until it is brought back", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+
+    const settledIds = (until: (ids: ReadonlyArray<string>) => boolean) =>
+      f.client.WatchSettledThreads().pipe(Stream.filter(until), Stream.runHead)
+
+    const going = yield* f.start("hold:never")
+    yield* f.transcript(going.id, holding)
+    const refused = yield* f.client.SettleThread({ threadId: going.id }).pipe(Effect.flip)
+    assert.equal(refused._tag, "ThreadError")
+
+    const thread = yield* f.start("Say hi")
+    yield* f.transcript(thread.id, settled(1))
+
+    yield* f.client.SettleThread({ threadId: thread.id })
+    yield* settledIds((ids) => ids.includes(thread.id))
+
+    yield* f.client.BringBackThread({ threadId: thread.id })
+    yield* settledIds((ids) => !ids.includes(thread.id))
   }),
 )
 
