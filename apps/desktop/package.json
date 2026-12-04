@@ -16,6 +16,7 @@
     "dist": "electron-builder"
   },
   "devDependencies": {
+    "@babel/core": "catalog:",
     "@base-ui/react": "catalog:",
     "@effect/atom-react": "catalog:",
     "@effect/vitest": "catalog:",
@@ -27,6 +28,7 @@
     "@pierre/diffs": "catalog:",
     "@pierre/trees": "catalog:",
     "@playwright/test": "catalog:",
+    "@rolldown/plugin-babel": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@testing-library/react": "catalog:",
@@ -46,6 +48,7 @@
     "@ui-sdk/core": "catalog:",
     "@ui-sdk/react": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "babel-plugin-react-compiler": "catalog:",
     "class-variance-authority": "catalog:",
     "cn": "catalog:",
     "dompurify": "catalog:",

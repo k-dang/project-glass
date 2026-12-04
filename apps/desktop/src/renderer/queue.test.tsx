@@ -105,6 +105,7 @@ const mount = (initial: ReadonlyArray<QueuedPullRequest>, handlers: Partial<Hand
         const added: Array<PullRequestRef> = []
         const alreadyQueued: Array<PullRequestRef> = []
         const notFound: Array<PullRequestRef> = []
+        entries = [...entries]
 
         for (const ref of references) {
           const found = find(ref)
