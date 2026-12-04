@@ -251,6 +251,7 @@ test("lets a Sandbox Thread's agent open and picture localhost in its Browser pa
 
   const page = window.locator("webview")
   await expect(page).toHaveAttribute("partition", sandboxBrowserPartition(threadId))
+  await expect.poll(async () => (await page.boundingBox())?.x).toBeGreaterThan(0)
   const frame = await page.boundingBox()
   await window.mouse.click(frame!.x + frame!.width / 2, frame!.y + frame!.height / 2)
   await expect(pane.getByText("You took over the browser.")).toBeVisible()
