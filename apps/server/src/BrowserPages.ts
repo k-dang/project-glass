@@ -144,7 +144,7 @@ const failure = (cause: unknown, prefix = "") =>
     message: `${prefix}${cause instanceof Error ? (cause.message.split("\n")[0] ?? cause.message) : String(cause)}`,
   })
 
-const decodePlaces = Schema.decodeUnknownEffect(
+const decodeInSandbox = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ sandbox: Schema.BooleanFromBit })),
 )
 
@@ -253,14 +253,8 @@ export class BrowserPages extends Context.Service<
 
       const inSandbox = (threadId: string) =>
         sql`SELECT sandbox_provider IS NOT NULL AS sandbox FROM thread WHERE id = ${threadId}`.pipe(
-          Effect.flatMap(decodePlaces),
-          Effect.mapError(
-            () =>
-              new BrowserUnavailable({
-                message:
-                  "Glass couldn't look up this Thread, so it didn't open its Browser pane. Try again.",
-              }),
-          ),
+          Effect.flatMap(decodeInSandbox),
+          Effect.orDie,
           Effect.flatMap(([found]) =>
             found === undefined
               ? Effect.fail(new BrowserUnavailable({ message: "Glass no longer has this Thread." }))

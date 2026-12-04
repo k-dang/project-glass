@@ -138,6 +138,7 @@ export const setUpBrowserPanes = (options: {
   const local = session.fromPartition(BROWSER_PARTITION)
   const sandboxes = new Map<string, SandboxBrowser>()
   const sandboxSessions = new WeakSet<Session>()
+  const isPaneSession = (browser: Session) => browser === local || sandboxSessions.has(browser)
   const proxyLogins = new Map<number, { readonly username: string; readonly password: string }>()
 
   app.on("login", (event, _contents, _details, asked, answer) => {
@@ -232,10 +233,7 @@ export const setUpBrowserPanes = (options: {
   ipcMain.handle(BROWSER_RELAY_CHANNEL, async (event, webContentsId: number) => {
     const pane = webContents.fromId(webContentsId)
 
-    if (
-      pane?.hostWebContents !== event.sender ||
-      (pane.session !== local && !sandboxSessions.has(pane.session))
-    )
+    if (pane?.hostWebContents !== event.sender || !isPaneSession(pane.session))
       throw new Error("Only a Thread's Browser pane can be driven")
 
     relays ??= import("./pageRelays").then(({ pageRelays }) => pageRelays())
@@ -246,7 +244,7 @@ export const setUpBrowserPanes = (options: {
   app.on("web-contents-created", (_event, contents) => {
     const inSandbox = sandboxSessions.has(contents.session)
 
-    if (inSandbox || contents.session === local) keepToPages(contents)
+    if (isPaneSession(contents.session)) keepToPages(contents)
 
     if (inSandbox) contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp")
 

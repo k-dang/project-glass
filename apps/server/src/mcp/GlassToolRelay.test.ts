@@ -152,36 +152,58 @@ it.effect(
     }),
 )
 
-it.effect("offers a Sandbox's host the browser tools, as it does a host on this device", () =>
-  Effect.gen(function* () {
-    const context = yield* Layer.build(
-      GlassToolRelay.layer.pipe(
-        Layer.provideMerge(BrowserMcpTools),
-        Layer.provide(Layer.mock(BrowserPages)({})),
-        Layer.provide(Layer.mock(Reports)({})),
-        Layer.provideMerge(McpServer.McpServer.layer),
-        Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
-      ),
-    )
+it.effect(
+  "offers a Thread's host the browser tools, and neither offers nor runs a tool that isn't for Threads",
+  () =>
+    Effect.gen(function* () {
+      const context = yield* Layer.build(
+        GlassToolRelay.layer.pipe(
+          Layer.provideMerge(BrowserMcpTools),
+          Layer.provide(Layer.mock(BrowserPages)({})),
+          Layer.provide(Layer.mock(Reports)({})),
+          Layer.provideMerge(McpServer.McpServer.layer),
+          Layer.provideMerge(
+            SqliteMigrator.layer({ loader: migrationLoader }).pipe(
+              Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
+            ),
+          ),
+        ),
+      )
 
-    const glassToolRelay = Context.get(context, GlassToolRelay)
-    yield* glassToolRelay.toolsRegistered
+      const sql = Context.get(context, SqlClient.SqlClient)
+      yield* sql`INSERT INTO thread ${sql.insert([thread("sandboxed", "fake", null)])}`
 
-    const offered = (origin: ToolCallOrigin) =>
-      glassToolRelay.toolsFor(origin).pipe(Effect.map((tools) => tools.map(({ name }) => name)))
+      yield* Context.get(context, McpServer.McpServer).addTool({
+        tool: new McpSchema.Tool({
+          name: "for_another_client",
+          inputSchema: { type: "object", properties: {} },
+        }),
+        annotations: Context.make(
+          McpSchema.EnabledWhen,
+          ({ clientInfo }) => clientInfo?.name === "another-client",
+        ),
+        handle: () => Effect.succeed(named("ran")),
+      })
 
-    const browserTools = [
-      "open_browser",
-      "act_in_browser",
-      "read_browser",
-      "browser_console",
-      "screenshot_browser",
-    ]
+      const glassToolRelay = Context.get(context, GlassToolRelay)
+      yield* glassToolRelay.toolsRegistered
 
-    assert.deepStrictEqual(
-      yield* offered(ToolCallOrigin.Sandbox({ threadId: "sandboxed" })),
-      browserTools,
-    )
-    assert.deepStrictEqual(yield* offered(ToolCallOrigin.ThisDevice()), browserTools)
-  }),
+      assert.deepStrictEqual(
+        (yield* glassToolRelay.tools).map(({ name }) => name),
+        ["open_browser", "act_in_browser", "read_browser", "browser_console", "screenshot_browser"],
+      )
+
+      const called = yield* glassToolRelay.answer(
+        ToolCallOrigin.Sandbox({ threadId: "sandboxed" }),
+        {
+          callId: "call",
+          threadId: "sandboxed",
+          turnId: null,
+          name: "for_another_client",
+          arguments: {},
+        },
+      )
+
+      assert.isTrue(called.isError)
+    }),
 )
