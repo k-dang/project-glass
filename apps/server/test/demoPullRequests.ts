@@ -1,6 +1,11 @@
 import { PullRequestRef } from "@glass/contracts"
 import type { FakeGitHub } from "./fakeGitHub"
-import { type FakeChangedFile, type FakePullRequestSeed, VIEWER } from "./fakePullRequest"
+import {
+  type FakeChangedFile,
+  type FakePullRequest,
+  type FakePullRequestSeed,
+  VIEWER,
+} from "./fakePullRequest"
 
 export const DEMO_REPOSITORY = { owner: "octo-org", repo: "hello-world" } as const
 
@@ -384,7 +389,7 @@ export const seedDemoPullRequests = (github: FakeGitHub) => {
 
   const readme = modified("README.md", [...remove("Helo"), ...add("Hello")])
 
-  seed(
+  const readmeFix = seed(
     github,
     {
       title: "Fix the typo in the README",
@@ -626,10 +631,23 @@ export const seedDemoPullRequests = (github: FakeGitHub) => {
     ],
   )
 
-  return new PullRequestRef({
-    owner: rateLimit.owner,
-    repo: rateLimit.repo,
-    number: rateLimit.number,
+  return {
+    reviewed: new PullRequestRef({
+      owner: rateLimit.owner,
+      repo: rateLimit.repo,
+      number: rateLimit.number,
+    }),
+    readmeFix,
+    health,
+  }
+}
+
+export const pushHealthCheckFollowUp = (health: FakePullRequest) => {
+  const answer = added("src/health.ts", ['export const health = () => ({ status: "ok" })'])
+
+  health.push({
+    head: { sha: "head-add-a-health-check-2", files: { [answer.path]: answer.head } },
+    changedFiles: [answer.change],
   })
 }
 

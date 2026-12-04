@@ -40,5 +40,4 @@ Open a Thread, open Details, and choose Browser; or click a `localhost` link in 
 - A fake Sandbox runs on this device, so its `localhost` is this device's; only the proxy's unit tests prove the pane can't reach this device.
 - The page's own `Runtime.evaluate` fails while it navigates, so compute click points beforehand; a click during the agent's own typing counts as the agent's and doesn't take over.
 - A click after the Turn ends takes nothing: the agent isn't using the browser then, and the next message hands it back anyway.
-- `screenshot_browser` returns an image, which pi passes back as a user message, so the demo model stops after it; put it last.
 - Refs change whenever the page loads and can gain a frame prefix, such as `f6e5`; read again before acting, and expand the read's tool row for the full snapshot.
