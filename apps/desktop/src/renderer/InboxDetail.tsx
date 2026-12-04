@@ -22,7 +22,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { DateTime, Match } from "effect"
 import { Atom } from "effect/reactivity"
-import { type ReactNode, useCallback, useId, useMemo, useState } from "react"
+import { type ReactNode, useId, useState } from "react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
@@ -300,7 +300,7 @@ function CheckInDetail(props: DetailProps<CheckIn>) {
 
 function ThreadDetail(props: DetailProps<InboxThread>) {
   const { thread } = props.item
-  const atoms = useMemo(() => threadAtoms(thread.id), [thread.id])
+  const atoms = threadAtoms(thread.id)
   const done = props.actions.find(({ key }) => key === "E")
 
   useMountWatch("InboxThreadDetail", thread.id)
@@ -346,10 +346,7 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
 
   const openIssue = useOpenIssue(
     lead.id,
-    useCallback(
-      () => void navigate({ to: "/threads/$threadId", params: { threadId: lead.id } }),
-      [navigate, lead.id],
-    ),
+    () => void navigate({ to: "/threads/$threadId", params: { threadId: lead.id } }),
   )
 
   return (

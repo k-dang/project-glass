@@ -169,7 +169,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
     let loads = 0
 
     const onNavigate = (event: { readonly url: string }) => {
-      loads++
+      loads += 1
       navigated(event.url)
     }
 
@@ -184,7 +184,8 @@ export const BrowserPane = memo(function BrowserPane(props: {
     }) => {
       if (!sandbox || !event.isMainFrame || event.errorCode === LOAD_ABORTED) return
 
-      const failed = ++loads
+      loads += 1
+      const failed = loads
 
       if (!isLoopback(event.validatedURL))
         return dispatch({ type: "failed", sandboxStopped: false })
@@ -209,7 +210,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
     view.addEventListener("did-stop-loading", onLoaded)
 
     return () => {
-      loads++
+      loads += 1
       view.removeEventListener("did-navigate", onNavigate)
       view.removeEventListener("did-navigate-in-page", onNavigateInPage)
       view.removeEventListener("did-fail-load", onFailed)

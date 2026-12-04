@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import DOMPurify from "dompurify"
-import { type KeyboardEvent, type MouseEvent, useCallback, useMemo, useState } from "react"
+import { type KeyboardEvent, type MouseEvent, useState } from "react"
 import { createPortal } from "react-dom"
 import { createImageViewer, ImageViewer, type PreviewImage } from "./ImageViewer"
 import { MermaidDiagram } from "./MermaidDiagram"
@@ -80,7 +80,7 @@ function prepareHtml(source: string) {
 }
 
 export function GitHubHtml(props: { html: string; className?: string }) {
-  const content = useMemo(() => prepareHtml(props.html), [props.html])
+  const content = prepareHtml(props.html)
 
   return <HtmlContent key={props.html} content={content} className={props.className} />
 }
@@ -132,7 +132,7 @@ function HtmlContent(props: {
 
 function GitHubMermaid(props: { source: string }) {
   const [invalid, setInvalid] = useState(false)
-  const onInvalid = useCallback(() => setInvalid(true), [])
+  const onInvalid = () => setInvalid(true)
 
   return invalid ? (
     <pre lang="mermaid">{props.source}</pre>

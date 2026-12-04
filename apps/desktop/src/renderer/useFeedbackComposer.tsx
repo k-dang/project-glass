@@ -5,7 +5,7 @@ import type {
   DiffLineAnnotation,
   SelectedLineRange,
 } from "@pierre/diffs"
-import { type KeyboardEvent, type ReactNode, useCallback, useMemo, useRef, useState } from "react"
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react"
 import type { DiffViewProps } from "./ChangedFilesView"
 import { annotationSides, type ChangesLayout, sideOf } from "./changesView"
 import {
@@ -37,6 +37,32 @@ type Composer =
     }
 
 const idle: Composer = { type: "idle" }
+
+const selectedTargetOf = (layout: ChangesLayout, composer: Composer) => {
+  if (composer.type !== "selecting") return null
+
+  const fileDiff = layout.diffOf(composer.path)
+
+  return fileDiff === null ? null : feedbackTarget(fileDiff, composer.range)
+}
+
+const extraOf = (composer: Composer): FeedbackExtra | null => {
+  if (composer.type === "selecting")
+    return {
+      type: "selection",
+      path: composer.path,
+      side: sideOf(composer.range.side),
+      end: composer.range.end,
+    }
+
+  if (composer.type === "editing" && composer.where === "diff") {
+    const { id, path, side, end } = composer.note
+
+    return { type: "editor", id, path, side, end }
+  }
+
+  return null
+}
 
 const covers = (note: NoteDraft, path: string, range: SelectedLineRange) =>
   note.path === path &&
@@ -85,36 +111,33 @@ export function useFeedbackComposer(props: {
   const currentPath = useRef<string | null>(null)
   const editing = composer.type === "editing" ? composer : null
 
-  const onCurrentPathChange = useCallback((path: string) => {
+  const onCurrentPathChange = (path: string) => {
     currentPath.current = path
-  }, [])
+  }
 
   const showNote = (note: NoteDraft) =>
     reveal(note.path, note.end, annotationSides[note.side], "center")
 
-  const startNote = useCallback(
-    (path: string, range: SelectedLineRange) => {
-      if (changesId === null) return
+  const startNote = (path: string, range: SelectedLineRange) => {
+    if (changesId === null) return
 
-      const fileDiff = layout.diffOf(path)
-      const target = fileDiff === null || !store.ready ? null : feedbackTarget(fileDiff, range)
+    const fileDiff = layout.diffOf(path)
+    const target = fileDiff === null || !store.ready ? null : feedbackTarget(fileDiff, range)
 
-      setComposer((current) =>
-        keepsEditor(current, path, range)
-          ? current
-          : target === null
-            ? { type: "selecting", path, range }
-            : {
-                type: "editing",
-                note: { ...target, id: crypto.randomUUID(), path, changesId },
-                saved: false,
-                draft: "",
-                where: "diff",
-              },
-      )
-    },
-    [layout, store.ready, changesId],
-  )
+    setComposer((current) =>
+      keepsEditor(current, path, range)
+        ? current
+        : target === null
+          ? { type: "selecting", path, range }
+          : {
+              type: "editing",
+              note: { ...target, id: crypto.randomUUID(), path, changesId },
+              saved: false,
+              draft: "",
+              where: "diff",
+            },
+    )
+  }
 
   const editNote = (note: LineNote, where: "diff" | "overview") => {
     const older = isOlder(note, changesId)
@@ -138,7 +161,7 @@ export function useFeedbackComposer(props: {
     return problem
   }
 
-  const onSelectedLinesChange = useCallback((next: CodeViewLineSelection | null) => {
+  const onSelectedLinesChange = (next: CodeViewLineSelection | null) => {
     setComposer((current) => {
       if (next === null) return holdsWork(current) ? current : idle
 
@@ -146,7 +169,7 @@ export function useFeedbackComposer(props: {
         ? current
         : { type: "selecting", path: next.id, range: next.range }
     })
-  }, [])
+  }
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (editing !== null || isTyping(event.target)) return
@@ -187,36 +210,9 @@ export function useFeedbackComposer(props: {
     reveal(path, range.end, range.endSide ?? range.side ?? "additions", "nearest")
   }
 
-  const selectedTarget = useMemo(() => {
-    if (composer.type !== "selecting") return null
+  const selectedTarget = selectedTargetOf(layout, composer)
 
-    const fileDiff = layout.diffOf(composer.path)
-
-    return fileDiff === null ? null : feedbackTarget(fileDiff, composer.range)
-  }, [layout, composer])
-
-  const extra = useMemo((): FeedbackExtra | null => {
-    if (composer.type === "selecting")
-      return {
-        type: "selection",
-        path: composer.path,
-        side: sideOf(composer.range.side),
-        end: composer.range.end,
-      }
-
-    if (composer.type === "editing" && composer.where === "diff") {
-      const { id, path, side, end } = composer.note
-
-      return { type: "editor", id, path, side, end }
-    }
-
-    return null
-  }, [composer])
-
-  const annotationsFor = useMemo(
-    () => feedbackAnnotations(store.notes, changesId, extra),
-    [store.notes, changesId, extra],
-  )
+  const annotationsFor = feedbackAnnotations(store.notes, changesId, extraOf(composer))
 
   const selectedLines = (): CodeViewLineSelection | null => {
     if (composer.type === "selecting") return { id: composer.path, range: composer.range }

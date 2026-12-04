@@ -14,7 +14,6 @@ import {
   memo,
   type ReactNode,
   use,
-  useCallback,
   useContext,
   useState,
 } from "react"
@@ -301,7 +300,7 @@ function FencedCode(props: { code: string; language: string }) {
 function MermaidBlock(props: { code: string }) {
   const incomplete = useIsCodeFenceIncomplete()
   const [invalid, setInvalid] = useState(false)
-  const onInvalid = useCallback(() => setInvalid(true), [])
+  const onInvalid = () => setInvalid(true)
 
   return incomplete || invalid ? (
     <FencedCode code={props.code} language="mermaid" />

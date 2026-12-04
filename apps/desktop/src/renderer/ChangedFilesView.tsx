@@ -13,7 +13,6 @@ import { flushSync } from "react-dom"
 import {
   type ReactNode,
   type RefObject,
-  useCallback,
   useId,
   useLayoutEffect,
   useMemo,
@@ -73,31 +72,28 @@ export type ViewHandle<M = LineNote> = CodeViewHandle<M, undefined>
 export function useOpenedFiles<M>(viewOf: (path: string) => ViewHandle<M> | null) {
   const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(new Map())
 
-  const setFilesOpen = useCallback(
-    (paths: ReadonlyArray<string>, open: boolean) => {
-      const above = open
-        ? undefined
-        : paths.find((path) => {
-            const viewer = viewOf(path)?.getInstance()
-            const top = viewer?.getTopForItem(path)
+  const setFilesOpen = (paths: ReadonlyArray<string>, open: boolean) => {
+    const above = open
+      ? undefined
+      : paths.find((path) => {
+          const viewer = viewOf(path)?.getInstance()
+          const top = viewer?.getTopForItem(path)
 
-            return viewer !== undefined && top !== undefined && top < viewer.getScrollTop()
-          })
+          return viewer !== undefined && top !== undefined && top < viewer.getScrollTop()
+        })
 
-      flushSync(() =>
-        setOpened((previous) => {
-          const next = new Map(previous)
+    flushSync(() =>
+      setOpened((previous) => {
+        const next = new Map(previous)
 
-          for (const path of paths) next.set(path, open)
+        for (const path of paths) next.set(path, open)
 
-          return next
-        }),
-      )
+        return next
+      }),
+    )
 
-      if (above !== undefined) viewOf(above)?.scrollTo({ type: "item", id: above, align: "start" })
-    },
-    [viewOf],
-  )
+    if (above !== undefined) viewOf(above)?.scrollTo({ type: "item", id: above, align: "start" })
+  }
 
   return { opened, setOpened, setFilesOpen }
 }
@@ -135,7 +131,7 @@ export function DiffView<M>(props: DiffViewProps<M>) {
   const { files, opened, onOpenChange, summaries, onCurrentPathChange, ref, display } = props
   const { renderFileActions, annotationsFor = noAnnotations } = props
   const { onGutterUtilityClick, onLineSelectionEnd } = props
-  const parsed = useMemo(() => new Map(files.map((entry) => [entry.file.path, entry])), [files])
+  const parsed = new Map(files.map((entry) => [entry.file.path, entry]))
   const [initialPath] = useState(props.initialPath)
   const ready = useRef(false)
 
@@ -157,168 +153,137 @@ export function DiffView<M>(props: DiffViewProps<M>) {
     [files, summaries],
   )
 
-  const items = useMemo(
-    () =>
-      toItems(
-        files,
-        annotationsFor,
-        { opened, all: props.all, collapsedWhenSuggested: props.collapsedWhenSuggested },
-        leads,
-      ),
-    [files, annotationsFor, opened, props.all, props.collapsedWhenSuggested, leads],
+  const items = toItems(
+    files,
+    annotationsFor,
+    { opened, all: props.all, collapsedWhenSuggested: props.collapsedWhenSuggested },
+    leads,
   )
 
-  const options = useMemo((): CodeViewReactOptions<M, undefined> => {
-    const lines = lineOptions(display.wrap)
+  const lines = lineOptions(display.wrap)
 
-    const codeOptions: CodeViewReactOptions<M, undefined> = {
-      ...lines,
-      unsafeCSS: `${lines.unsafeCSS ?? ""} ${hideHeaderCounts}`,
-      diffStyle: display.diffStyle,
-      disableLineNumbers: !display.lineNumbers,
-      disableBackground: !display.backgrounds,
-      diffIndicators: display.indicators,
-      lineHoverHighlight: "number",
-      layout: { paddingTop: 0, paddingBottom: 0, gap: inTour ? 12 : 1 },
-      hunkSeparators: "line-info-basic",
-      stickyHeaders: true,
-      enableGutterUtility: props.renderGutterUtility !== null || onGutterUtilityClick !== undefined,
-      enableLineSelection: true,
-      onPostRender: (_node, _instance, _phase, context) => {
-        const viewer = ref.current?.getInstance()
+  const options: CodeViewReactOptions<M, undefined> = {
+    ...lines,
+    unsafeCSS: `${lines.unsafeCSS ?? ""} ${hideHeaderCounts}`,
+    diffStyle: display.diffStyle,
+    disableLineNumbers: !display.lineNumbers,
+    disableBackground: !display.backgrounds,
+    diffIndicators: display.indicators,
+    lineHoverHighlight: "number",
+    layout: { paddingTop: 0, paddingBottom: 0, gap: inTour ? 12 : 1 },
+    hunkSeparators: "line-info-basic",
+    stickyHeaders: true,
+    enableGutterUtility: props.renderGutterUtility !== null || onGutterUtilityClick !== undefined,
+    enableLineSelection: true,
+    onPostRender: (_node, _instance, _phase, context) => {
+      const viewer = ref.current?.getInstance()
 
-        if (context.type !== "diff" || context.item.collapsed || viewer === undefined) return
+      if (context.type !== "diff" || context.item.collapsed || viewer === undefined) return
 
-        const bottom =
-          context.top + context.height + (viewer.getContainerElement()?.clientHeight ?? 0)
+      const bottom =
+        context.top + context.height + (viewer.getContainerElement()?.clientHeight ?? 0)
 
-        for (let index = context.index + 1; index < files.length; index++) {
-          const next = files[index]!
-          const top = viewer.getTopForItem(next.file.path)
+      for (let index = context.index + 1; index < files.length; index++) {
+        const next = files[index]!
+        const top = viewer.getTopForItem(next.file.path)
 
-          if (top === undefined || top >= bottom) break
+        if (top === undefined || top >= bottom) break
 
-          if (next.placeholder === null && viewer.getItem(next.file.path)?.collapsed !== true) {
-            void context.instance.primeHighlightCache(next.fileDiff)
-          }
+        if (next.placeholder === null && viewer.getItem(next.file.path)?.collapsed !== true) {
+          void context.instance.primeHighlightCache(next.fileDiff)
         }
-      },
+      }
+    },
+  }
+
+  if (props.loadDiffFiles !== undefined) options.loadDiffFiles = props.loadDiffFiles
+
+  if (props.searchGroup !== undefined) options.searchGroup = props.searchGroup
+
+  if (onGutterUtilityClick !== undefined)
+    options.onGutterUtilityClick = (range, context) => onGutterUtilityClick(context.item.id, range)
+
+  if (onLineSelectionEnd !== undefined)
+    options.onLineSelectionEnd = (range, context) => {
+      if (range !== null) onLineSelectionEnd(context.item.id, range)
     }
 
-    if (props.loadDiffFiles !== undefined) codeOptions.loadDiffFiles = props.loadDiffFiles
+  const renderHeaderPrefix = (item: CodeViewItem<M>) => {
+    const entry = parsed.get(item.id)
 
-    if (props.searchGroup !== undefined) codeOptions.searchGroup = props.searchGroup
+    if (entry === undefined) return null
 
-    if (onGutterUtilityClick !== undefined)
-      codeOptions.onGutterUtilityClick = (range, context) =>
-        onGutterUtilityClick(context.item.id, range)
+    if (entry.placeholder !== null) return <span className="block size-6" aria-hidden />
 
-    if (onLineSelectionEnd !== undefined)
-      codeOptions.onLineSelectionEnd = (range, context) => {
-        if (range !== null) onLineSelectionEnd(context.item.id, range)
-      }
+    const collapsed = item.collapsed ?? false
+    const Chevron = collapsed ? ChevronRight : ChevronDown
 
-    return codeOptions
-  }, [
-    display,
-    props.loadDiffFiles,
-    props.searchGroup,
-    props.renderGutterUtility,
-    onGutterUtilityClick,
-    onLineSelectionEnd,
-    files,
-    ref,
-    inTour,
-  ])
+    return (
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        onClick={() => onOpenChange(item.id, collapsed)}
+        aria-label={collapsed ? `Show ${item.id}` : `Hide ${item.id}`}
+        aria-expanded={!collapsed}
+        className="text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted aria-expanded:hover:text-foreground"
+      >
+        <Chevron className="size-4" aria-hidden />
+      </Button>
+    )
+  }
 
-  const renderHeaderPrefix = useCallback(
-    (item: CodeViewItem<M>) => {
-      const entry = parsed.get(item.id)
+  const renderHeaderMetadata = (item: CodeViewItem<M>) => {
+    const entry = parsed.get(item.id)
 
-      if (entry === undefined) return null
+    if (entry === undefined) return null
 
-      if (entry.placeholder !== null) return <span className="block size-6" aria-hidden />
+    const { additions, deletions } = entry.file
 
-      const collapsed = item.collapsed ?? false
-      const Chevron = collapsed ? ChevronRight : ChevronDown
+    return (
+      <span className="flex items-center gap-[1ch]">
+        {entry.placeholder !== null && (
+          <span className="text-muted-foreground">{entry.placeholder}</span>
+        )}
+        {(deletions > 0 || additions === 0) && (
+          <span className="font-mono text-(--diffs-deletion-base)">-{deletions}</span>
+        )}
+        {(additions > 0 || deletions === 0) && (
+          <span className="font-mono text-(--diffs-addition-base)">+{additions}</span>
+        )}
+        {renderFileActions?.(item.id)}
+      </span>
+    )
+  }
 
-      return (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={() => onOpenChange(item.id, collapsed)}
-          aria-label={collapsed ? `Show ${item.id}` : `Hide ${item.id}`}
-          aria-expanded={!collapsed}
-          className="text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted aria-expanded:hover:text-foreground"
-        >
-          <Chevron className="size-4" aria-hidden />
-        </Button>
-      )
-    },
-    [parsed, onOpenChange],
-  )
+  const renderItemLead = (item: CodeViewItem<M>) => {
+    const summary = summaries?.get(item.id)
 
-  const renderHeaderMetadata = useCallback(
-    (item: CodeViewItem<M>) => {
-      const entry = parsed.get(item.id)
+    return summary === undefined ? null : (
+      <p className="m-0 bg-[color-mix(in_oklch,var(--muted)_35%,var(--background))] px-0.5 pb-3 text-[13px] leading-[1.7] text-muted-foreground wrap-anywhere">
+        <TourText text={summary} />
+      </p>
+    )
+  }
 
-      if (entry === undefined) return null
+  const onScroll = (
+    scrollTop: number,
+    viewer: { getTopForItem: (id: string) => number | undefined; getHeight: () => number },
+  ) => {
+    if (!ready.current || items.length === 0) return
 
-      const { additions, deletions } = entry.file
+    let low = 0
+    let high = items.length - 1
 
-      return (
-        <span className="flex items-center gap-[1ch]">
-          {entry.placeholder !== null && (
-            <span className="text-muted-foreground">{entry.placeholder}</span>
-          )}
-          {(deletions > 0 || additions === 0) && (
-            <span className="font-mono text-(--diffs-deletion-base)">-{deletions}</span>
-          )}
-          {(additions > 0 || deletions === 0) && (
-            <span className="font-mono text-(--diffs-addition-base)">+{additions}</span>
-          )}
-          {renderFileActions?.(item.id)}
-        </span>
-      )
-    },
-    [parsed, renderFileActions],
-  )
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2)
+      const top = viewer.getTopForItem(items[middle]!.id) ?? Infinity
 
-  const renderItemLead = useCallback(
-    (item: CodeViewItem<M>) => {
-      const summary = summaries?.get(item.id)
+      if (top <= scrollTop + (inTour ? viewer.getHeight() / 4 : 1)) low = middle
+      else high = middle - 1
+    }
 
-      return summary === undefined ? null : (
-        <p className="m-0 bg-[color-mix(in_oklch,var(--muted)_35%,var(--background))] px-0.5 pb-3 text-[13px] leading-[1.7] text-muted-foreground wrap-anywhere">
-          <TourText text={summary} />
-        </p>
-      )
-    },
-    [summaries],
-  )
-
-  const onScroll = useCallback(
-    (
-      scrollTop: number,
-      viewer: { getTopForItem: (id: string) => number | undefined; getHeight: () => number },
-    ) => {
-      if (!ready.current || items.length === 0) return
-
-      let low = 0
-      let high = items.length - 1
-
-      while (low < high) {
-        const middle = Math.ceil((low + high) / 2)
-        const top = viewer.getTopForItem(items[middle]!.id) ?? Infinity
-
-        if (top <= scrollTop + (inTour ? viewer.getHeight() / 4 : 1)) low = middle
-        else high = middle - 1
-      }
-
-      onCurrentPathChange?.(items[low]!.id)
-    },
-    [items, onCurrentPathChange, inTour],
-  )
+    onCurrentPathChange?.(items[low]!.id)
+  }
 
   return (
     <CodeView
@@ -383,78 +348,65 @@ export function ChangedFilesView(props: ChangedFilesViewProps) {
   const draftPlaces = useLineDraftPlaces(drafts)
   const askPlaces = useLineAskPlaces(asks)
 
-  const annotationsFor = useMemo(
-    () =>
-      lineNoteAnnotations({
-        reviewThreads,
-        drafts: draftPlaces,
-        asks: askPlaces,
-      } satisfies LineNotes),
-    [reviewThreads, draftPlaces, askPlaces],
+  const annotationsFor = lineNoteAnnotations({
+    reviewThreads,
+    drafts: draftPlaces,
+    asks: askPlaces,
+  } satisfies LineNotes)
+
+  const renderGutterUtility = (
+    getHoveredLine: () => HoveredLine | undefined,
+    item: CodeViewItem<LineNote>,
+  ) => (
+    <Button
+      type="button"
+      aria-label="Start a Draft on this line"
+      className="relative z-4 -mr-[calc(1lh-1ch)] size-[1lh] rounded-[4px] border-0 bg-(--diffs-modified-base) p-0 text-(--diffs-bg) hover:bg-(--diffs-modified-base)"
+      onClick={() => {
+        const hovered = getHoveredLine()
+
+        if (hovered === undefined || item.type !== "diff") return
+
+        const side = sideOf(hovered.side)
+
+        if (inHunk(item.fileDiff, side, hovered.lineNumber)) {
+          drafts.start(item.id, side, hovered.lineNumber)
+        }
+      }}
+    >
+      <Plus className="size-3.5" aria-hidden />
+    </Button>
   )
 
-  const renderGutterUtility = useCallback(
-    (getHoveredLine: () => HoveredLine | undefined, item: CodeViewItem<LineNote>) => (
-      <Button
-        type="button"
-        aria-label="Start a Draft on this line"
-        className="relative z-4 -mr-[calc(1lh-1ch)] size-[1lh] rounded-[4px] border-0 bg-(--diffs-modified-base) p-0 text-(--diffs-bg) hover:bg-(--diffs-modified-base)"
-        onClick={() => {
-          const hovered = getHoveredLine()
+  const viewFile = (path: string, viewed: boolean) => {
+    onViewedChange([path], viewed)
 
-          if (hovered === undefined || item.type !== "diff") return
+    if (!viewed) return
 
-          const side = sideOf(hovered.side)
+    const done = viewedFiles.snapshot().viewed
+    const after = diff.files.slice(diff.files.findIndex(({ file }) => file.path === path) + 1)
+    const next = after.find(({ file }) => !done.has(file.path))
 
-          if (inHunk(item.fileDiff, side, hovered.lineNumber)) {
-            drafts.start(item.id, side, hovered.lineNumber)
-          }
-        }}
-      >
-        <Plus className="size-3.5" aria-hidden />
-      </Button>
-    ),
-    [drafts],
+    if (next !== undefined)
+      diff.ref.current?.scrollTo({ type: "item", id: next.file.path, align: "start" })
+  }
+
+  const renderFileActions = (path: string) => (
+    <>
+      {lowAttention.has(path) && <LowAttentionMark />}
+      <ViewedCheckbox path={path} store={viewedFiles} onChange={viewFile} />
+    </>
   )
 
-  const viewFile = useCallback(
-    (path: string, viewed: boolean) => {
-      onViewedChange([path], viewed)
-
-      if (!viewed) return
-
-      const done = viewedFiles.snapshot().viewed
-      const after = diff.files.slice(diff.files.findIndex(({ file }) => file.path === path) + 1)
-      const next = after.find(({ file }) => !done.has(file.path))
-
-      if (next !== undefined)
-        diff.ref.current?.scrollTo({ type: "item", id: next.file.path, align: "start" })
-    },
-    [onViewedChange, viewedFiles, diff.files, diff.ref],
-  )
-
-  const renderFileActions = useCallback(
-    (path: string) => (
-      <>
-        {lowAttention.has(path) && <LowAttentionMark />}
-        <ViewedCheckbox path={path} store={viewedFiles} onChange={viewFile} />
-      </>
-    ),
-    [viewedFiles, viewFile, lowAttention],
-  )
-
-  const renderAnnotation = useCallback(
-    (annotation: DiffLineAnnotation<LineNote>) =>
-      renderNote(annotation.metadata, {
-        drafts,
-        asks,
-        replies,
-        resolutions,
-        reactions,
-        onReload,
-      }),
-    [drafts, asks, replies, resolutions, reactions, onReload],
-  )
+  const renderAnnotation = (annotation: DiffLineAnnotation<LineNote>) =>
+    renderNote(annotation.metadata, {
+      drafts,
+      asks,
+      replies,
+      resolutions,
+      reactions,
+      onReload,
+    })
 
   return (
     <DiffView

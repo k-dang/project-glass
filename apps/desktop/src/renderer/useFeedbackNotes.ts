@@ -2,7 +2,7 @@ import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-
 import { type FeedbackNote, isLineNote, type LineNote } from "@glass/contracts"
 import { type Effect, Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { useEffect, useMemo } from "react"
+import { useEffect } from "react"
 import {
   feedbackNotesAtom,
   type NoteEditor,
@@ -66,30 +66,28 @@ export function useFeedbackNotes(threadId: string): FeedbackNotesStore {
   const saved = AsyncResult.isSuccess(listed) ? listed.value : null
   const notes = written ?? saved ?? noNotes
 
-  return useMemo(() => {
-    const write = notesWriter(runtime, setWritten)
+  const write = notesWriter(runtime, setWritten)
 
-    return {
-      ready: saved !== null || written !== null,
-      notes,
-      editingElsewhere,
-      save: (note) =>
-        write(
-          noteWriteTitles.save,
-          Backend.use((backend) => backend.SaveFeedbackNote({ threadId, note })),
-        ),
-      remove: (noteId) =>
-        write(
-          noteWriteTitles.remove,
-          Backend.use((backend) => backend.RemoveFeedbackNote({ threadId, noteId })),
-        ),
-      sent: (noteIds) => setWritten((current) => without(current ?? saved ?? noNotes, noteIds)),
-      refresh: () => {
-        setWritten(null)
-        refetch()
-      },
-    }
-  }, [threadId, runtime, notes, saved, written, setWritten, refetch, editingElsewhere])
+  return {
+    ready: saved !== null || written !== null,
+    notes,
+    editingElsewhere,
+    save: (note) =>
+      write(
+        noteWriteTitles.save,
+        Backend.use((backend) => backend.SaveFeedbackNote({ threadId, note })),
+      ),
+    remove: (noteId) =>
+      write(
+        noteWriteTitles.remove,
+        Backend.use((backend) => backend.RemoveFeedbackNote({ threadId, noteId })),
+      ),
+    sent: (noteIds) => setWritten((current) => without(current ?? saved ?? noNotes, noteIds)),
+    refresh: () => {
+      setWritten(null)
+      refetch()
+    },
+  }
 }
 
 export function useNoteEditorOpen(threadId: string, editor: NoteEditor, open: boolean) {

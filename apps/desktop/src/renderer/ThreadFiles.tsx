@@ -183,7 +183,7 @@ export function useFileLinks(
   turns: ReadonlyArray<Turn>,
   loaded: boolean,
   open: (path: string) => void,
-) {
+): FileLinksValue {
   const named = useMemo(() => namedPaths(turns), [turns])
   const atom = foundFilesAtom(new NamedPathsKey({ threadId, paths: named }))
   const result = AsyncResult.value(useAtomValue(atom))
@@ -195,10 +195,7 @@ export function useFileLinks(
 
   useRereadWhenTurnEnds(atom, lastEnded)
 
-  return useMemo(
-    (): FileLinksValue => ({ threadId, files: new Set(lastFoundFiles), lastEnded, open }),
-    [threadId, lastFoundFiles, lastEnded, open],
-  )
+  return { threadId, files: new Set(lastFoundFiles), lastEnded, open }
 }
 
 interface FileLinksValue {

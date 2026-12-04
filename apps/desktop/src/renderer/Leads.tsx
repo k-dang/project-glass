@@ -14,15 +14,7 @@ import { cn } from "cn"
 import { DateTime, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Archive, CircleDot, type LucideIcon } from "lucide-react"
-import {
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ConfirmationDialog } from "./ConfirmationDialog"
@@ -142,7 +134,7 @@ function ThreadLine(props: { thread: Thread; standing: Standing }) {
 }
 
 function Asking(props: { thread: Thread; requests: ReadonlyArray<RequestPart> }) {
-  const atoms = useMemo(() => threadAtoms(props.thread.id), [props.thread.id])
+  const atoms = threadAtoms(props.thread.id)
 
   return (
     <ThreadAtomsContext value={atoms}>
@@ -224,13 +216,10 @@ const issueLooks: Record<IssueStanding["_tag"], Look> = {
 export const useOpenIssue = (leadId: string, openPane: () => void) => {
   const registry = useContext(RegistryContext)
 
-  return useCallback(
-    (number: number) => {
-      registry.set(leadPaneAtom(leadId), { tab: "issues", shownIssue: number })
-      openPane()
-    },
-    [registry, leadId, openPane],
-  )
+  return (number: number) => {
+    registry.set(leadPaneAtom(leadId), { tab: "issues", shownIssue: number })
+    openPane()
+  }
 }
 
 export const needsYou = (issues: ReadonlyArray<Issue>) =>

@@ -5,7 +5,7 @@ import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { cn } from "cn"
 import { FolderTree, MessageCircle, Route } from "lucide-react"
-import { type ReactNode, useCallback, useContext } from "react"
+import { type ReactNode, useContext } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useMountWatch } from "./rendererEvents"
 import { BackToPullRequests } from "./BackToPullRequests"
@@ -35,7 +35,7 @@ export function PullRequestPage() {
   const resumeNotice = useAtomValue(resumeNoticeAtom)
   const list = useAtomValue(listSearchAtom)
   const changed = Option.getOrNull(AsyncResult.value(useAtomValue(changedOnGitHubAtom)))
-  const reload = useCallback(() => void reloadPullRequest(registry), [registry])
+  const reload = () => void reloadPullRequest(registry)
 
   const back = () => void navigate({ to: "/reviews", search: list })
 

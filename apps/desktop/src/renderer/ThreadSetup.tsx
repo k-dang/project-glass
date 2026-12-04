@@ -19,7 +19,7 @@ import {
 import { Exit, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { FolderGit2, FolderPlus, GitBranch } from "lucide-react"
-import { type ReactNode, useCallback, useMemo, useState } from "react"
+import { type ReactNode, useCallback, useState } from "react"
 import {
   threadsAtom,
   agentModelsAtom,
@@ -349,16 +349,10 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
     [setChoice, choice.harness, choice.model, choice.effort],
   )
 
-  const chooseHarness = useCallback(
-    (harness: AgentHarness) =>
-      setChoice({ harness, model: null, effort: null, permissionMode: null }),
-    [setChoice],
-  )
+  const chooseHarness = (harness: AgentHarness) =>
+    setChoice({ harness, model: null, effort: null, permissionMode: null })
 
-  const harnessChoice = useMemo(
-    () => ({ options: where.harnesses, onChange: chooseHarness }),
-    [where.harnesses, chooseHarness],
-  )
+  const harnessChoice = { options: where.harnesses, onChange: chooseHarness }
 
   const chosenSkills = { skillPacks: skills.chosen, localSkills: skills.sendsLocalSkills }
 

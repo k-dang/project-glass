@@ -12,7 +12,7 @@ import { FileTree, useFileTree } from "@pierre/trees/react"
 import { cn } from "cn"
 import { Match } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { type ReactNode, useLayoutEffect, useMemo, useState } from "react"
+import { type ReactNode, useLayoutEffect, useState } from "react"
 import { Backend, backendRuntime } from "./backend"
 import { CodeCardHeader, codeCardClassName, codeCardOptions } from "./codeCard"
 import { ProblemAlert } from "./ProblemAlert"
@@ -192,10 +192,7 @@ function FilePlaceholder(props: { path: string; placeholder: string }) {
 function FileText(props: { path: string; text: string }) {
   const { path, text } = props
 
-  const items = useMemo(
-    () => [{ type: "file" as const, id: path, file: { name: path, contents: text } }],
-    [path, text],
-  )
+  const items = [{ type: "file" as const, id: path, file: { name: path, contents: text } }]
 
   return (
     <CodeView
