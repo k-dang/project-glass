@@ -12,7 +12,7 @@ import {
 import { Reports } from "../Reports"
 import { acting, GlassToolFailure, readOnly } from "./glassTools"
 import { callingThreadId } from "./McpCredentials"
-import { forThreadsOnThisDevice } from "./toolAudience"
+import { forThreads } from "./toolAudience"
 
 const callingThread = callingThreadId.pipe(
   Effect.flatMap(
@@ -26,9 +26,9 @@ const callingThread = callingThreadId.pipe(
   ),
 )
 
-const readsOnly = readOnly.pipe(Context.merge(forThreadsOnThisDevice))
+const readsOnly = readOnly.pipe(Context.merge(forThreads))
 
-const acts = acting.pipe(Context.merge(forThreadsOnThisDevice))
+const acts = acting.pipe(Context.merge(forThreads))
 
 const TAKING_OVER =
   "When the user clicks or types in the page, they take over the browser: open_browser and act_in_browser fail until they hand it back or send their next message."
@@ -169,7 +169,7 @@ const ScreenshotBrowser = Layer.effectDiscard(
 
     yield* server.addTool({
       tool: screenshotTool,
-      annotations: forThreadsOnThisDevice,
+      annotations: forThreads,
       handle: (payload) =>
         Effect.gen(function* () {
           const { fullPage } = yield* decodeScreenshotInput(payload).pipe(

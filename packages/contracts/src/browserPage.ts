@@ -3,6 +3,7 @@ import { Schema } from "effect"
 export class BrowserPageRequest extends Schema.Class<BrowserPageRequest>("BrowserPageRequest")({
   id: Schema.String,
   threadId: Schema.String,
+  sandbox: Schema.Boolean,
   restoreLastPage: Schema.Boolean,
 }) {}
 

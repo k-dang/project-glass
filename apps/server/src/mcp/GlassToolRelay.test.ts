@@ -3,11 +3,13 @@ import { assert, it } from "@effect/vitest"
 import { Context, Effect, Layer, Predicate, Schema } from "effect"
 import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai"
 import { SqlClient } from "effect/sql"
+import { BrowserPages } from "../BrowserPages"
 import { migrationLoader } from "../Migrations"
+import { Reports } from "../Reports"
 import type { RelayedToolCall } from "../agentHost/protocol"
 import { GlassToolRelay, refused, ToolCallOrigin } from "./GlassToolRelay"
 import { McpCaller } from "./McpCredentials"
-import { forThreadsOnThisDevice } from "./toolAudience"
+import { BrowserMcpTools } from "./browserTools"
 import { wideEvents } from "../wideEvents"
 
 const named = (text: string) => new McpSchema.CallToolResult({ content: [{ type: "text", text }] })
@@ -151,53 +153,57 @@ it.effect(
 )
 
 it.effect(
-  "offers and runs a tool for this device only for a host on this device, never a Sandbox's",
+  "offers a Thread's host the browser tools, and neither offers nor runs a tool that isn't for Threads",
   () =>
     Effect.gen(function* () {
       const context = yield* Layer.build(
         GlassToolRelay.layer.pipe(
+          Layer.provideMerge(BrowserMcpTools),
+          Layer.provide(Layer.mock(BrowserPages)({})),
+          Layer.provide(Layer.mock(Reports)({})),
           Layer.provideMerge(McpServer.McpServer.layer),
-          Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
+          Layer.provideMerge(
+            SqliteMigrator.layer({ loader: migrationLoader }).pipe(
+              Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
+            ),
+          ),
         ),
       )
 
-      const server = Context.get(context, McpServer.McpServer)
+      const sql = Context.get(context, SqlClient.SqlClient)
+      yield* sql`INSERT INTO thread ${sql.insert([thread("sandboxed", "fake", null)])}`
 
-      for (const [name, annotations] of [
-        ["anywhere", Context.empty()],
-        ["this_device", forThreadsOnThisDevice],
-      ] as const)
-        yield* server.addTool({
-          tool: new McpSchema.Tool({ name, inputSchema: { type: "object", properties: {} } }),
-          annotations,
-          handle: () => Effect.succeed(named(name)),
-        })
+      yield* Context.get(context, McpServer.McpServer).addTool({
+        tool: new McpSchema.Tool({
+          name: "for_another_client",
+          inputSchema: { type: "object", properties: {} },
+        }),
+        annotations: Context.make(
+          McpSchema.EnabledWhen,
+          ({ clientInfo }) => clientInfo?.name === "another-client",
+        ),
+        handle: () => Effect.succeed(named("ran")),
+      })
 
       const glassToolRelay = Context.get(context, GlassToolRelay)
       yield* glassToolRelay.toolsRegistered
 
-      const offered = (origin: ToolCallOrigin) =>
-        glassToolRelay.toolsFor(origin).pipe(Effect.map((tools) => tools.map(({ name }) => name)))
+      assert.deepStrictEqual(
+        (yield* glassToolRelay.tools).map(({ name }) => name),
+        ["open_browser", "act_in_browser", "read_browser", "browser_console", "screenshot_browser"],
+      )
 
-      assert.deepStrictEqual(yield* offered(ToolCallOrigin.ThisDevice()), [
-        "anywhere",
-        "this_device",
-      ])
-      assert.deepStrictEqual(yield* offered(ToolCallOrigin.Sandbox({ threadId: "sandboxed" })), [
-        "anywhere",
-      ])
-
-      const fromSandbox = yield* glassToolRelay.answer(
+      const called = yield* glassToolRelay.answer(
         ToolCallOrigin.Sandbox({ threadId: "sandboxed" }),
         {
           callId: "call",
           threadId: "sandboxed",
           turnId: null,
-          name: "this_device",
+          name: "for_another_client",
           arguments: {},
         },
       )
 
-      assert.isTrue(fromSandbox.isError)
+      assert.isTrue(called.isError)
     }),
 )

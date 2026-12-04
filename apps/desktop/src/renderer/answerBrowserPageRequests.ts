@@ -1,5 +1,5 @@
 import { type BrowserPageAnswer, BrowserPageReady, BrowserPageRefused } from "@glass/contracts"
-import { BROWSER_PARTITION } from "@glass/contracts/desktop"
+import { browserPartitionOf } from "@glass/contracts/desktop"
 import { Stream } from "effect"
 import { Atom, AsyncResult, type AtomRegistry } from "effect/reactivity"
 import { Backend, backendRuntime, backendRuntimeOf } from "./backend"
@@ -64,12 +64,16 @@ export const answerBrowserPageRequests = (registry: AtomRegistry.AtomRegistry) =
       for (const id of answering)
         if (!requests.value.some((request) => request.id === id)) answering.delete(id)
 
-      for (const { id, threadId, restoreLastPage } of requests.value) {
+      for (const { id, threadId, sandbox, restoreLastPage } of requests.value) {
         if (answering.has(id)) continue
 
         answering.add(id)
 
-        void askBrowserPage(threadId, { id, restoreLastPage }, BROWSER_PARTITION)
+        void askBrowserPage(
+          threadId,
+          { id, restoreLastPage },
+          browserPartitionOf(threadId, sandbox),
+        )
           .then(relayOf)
           .then(
             (endpoint) => reply(id, BrowserPageReady.make({ endpoint })),

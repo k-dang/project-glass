@@ -35,8 +35,8 @@ Agent reviews intentionally get an unconfined shell (accepted risk), so don't re
 
 - A loopback HTTP/WS route, MCP route, or CDP relay path that skips `RendererAccess`, `RequireToken`
   or bearer authentication, or that trusts a thread/session id from the request body.
-- A Glass tool letting a Sandbox Thread act on a local Thread or the Global chat, or a
-  device-only tool missing its `forThreadsOnThisDevice` gate (`mcp/toolAudience.ts`).
+- A Glass tool letting a Sandbox Thread act on a local Thread or the Global chat, or a tool
+  offered to a wider audience than it names (`mcp/toolAudience.ts`).
 - Anything that could leak the per-launch token: logging URLs, unredacted spans, putting it in a
   Visualization or Browser pane page, or a webview reaching Glass's own window.
 - Visualization pages (`glass-visualization://`) or Browser panes that can make requests to this

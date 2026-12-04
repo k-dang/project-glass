@@ -249,7 +249,7 @@ describe("Glass tools over MCP", () => {
         const posing = yield* connectMcp(
           baseUrl,
           yield* outsideAgents.issue("Posing"),
-          "glass-sandbox-agent-host",
+          "glass-agent-host",
         )
 
         const offered = ({ request }: typeof mcp) =>
