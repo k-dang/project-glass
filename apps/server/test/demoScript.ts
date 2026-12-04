@@ -1,20 +1,22 @@
 import type { Image } from "@glass/contracts"
-import type { Schema } from "effect"
+import { Predicate, type Schema } from "effect"
+import { GLASS_MCP_PREFIX } from "../src/agentHost/toolCalls"
 import {
   type FakeModelDelta,
   type FakeModelRequest,
+  askedIndex,
   firstUserText,
-  lastUserText,
+  textOf,
 } from "./fakeModelProvider"
 
-interface Tool {
+export interface Tool {
   readonly name: string
   readonly arguments: Schema.JsonObject
 }
 
 interface Step {
   readonly thinking?: string
-  readonly tools?: ReadonlyArray<Tool>
+  readonly tools?: ReadonlyArray<Tool> | ((results: ReadonlyArray<string>) => ReadonlyArray<Tool>)
   readonly text?: string
 }
 
@@ -34,6 +36,11 @@ export const edit = (path: string, edits: Array<{ oldText: string; newText: stri
   arguments: { path, edits },
 })
 
+export const glassTool = (name: string, args: Schema.JsonObject): Tool => ({
+  name: `${GLASS_MCP_PREFIX}${name}`,
+  arguments: args,
+})
+
 export const lines = (...parts: ReadonlyArray<string>) => parts.join("\n")
 
 export const scriptedThread = ({
@@ -49,12 +56,16 @@ export const scriptedThread = ({
   const scripts = new Map(turns)
 
   const reply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | undefined => {
-    const steps = scripts.get(lastUserText(input))
-
-    if (firstUserText(input) !== opening || steps === undefined) return undefined
-
     const { messages } = input
-    const sinceUser = messages.slice(messages.findLastIndex(({ role }) => role === "user") + 1)
+    const asked = askedIndex(input)
+    const askedText = textOf(messages[asked])
+
+    const steps =
+      scripts.get(askedText) ?? (askedText.includes(opening) ? scripts.get(opening) : undefined)
+
+    if (!firstUserText(input).includes(opening) || steps === undefined) return undefined
+
+    const sinceUser = messages.slice(asked + 1)
     const index = sinceUser.filter(({ role }) => role === "assistant").length
     const step = steps[index]
 
@@ -62,9 +73,13 @@ export const scriptedThread = ({
 
     const { thinking, tools = [], text } = step
 
+    const called = Predicate.isFunction(tools)
+      ? tools(sinceUser.filter(({ role }) => role === "tool").map(textOf))
+      : tools
+
     return [
       ...(thinking === undefined ? [] : [{ thinking }]),
-      ...tools.map((tool, position) => ({
+      ...called.map((tool, position) => ({
         toolCall: { id: `scripted-${messages.length}-${position}`, ...tool },
       })),
       ...(text === undefined ? [] : [{ text }]),

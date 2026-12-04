@@ -12,6 +12,7 @@ const request = Schema.fromJsonString(
     messages: Schema.Array(
       Schema.Struct({
         role: Schema.String,
+        tool_call_id: Schema.optional(Schema.String),
         content: Schema.optional(
           Schema.NullOr(
             Schema.Union([
@@ -57,8 +58,15 @@ export const textOf = (message: FakeModelRequest["messages"][number] | undefined
 export const firstUserText = ({ messages }: FakeModelRequest) =>
   textOf(messages.find(({ role }) => role === "user"))
 
-export const lastUserText = ({ messages }: FakeModelRequest) =>
-  textOf(messages.findLast(({ role }) => role === "user"))
+// WARNING: pi's openai-completions provider sends a tool result's images as a user message that opens with these words.
+const TOOL_IMAGES = "Attached image(s) from tool result:"
+
+export const askedIndex = ({ messages }: FakeModelRequest) =>
+  messages.findLastIndex(
+    (message) => message.role === "user" && !textOf(message).startsWith(TOOL_IMAGES),
+  )
+
+export const lastUserText = (input: FakeModelRequest) => textOf(input.messages[askedIndex(input)])
 
 export const commandFor = (
   commandsByMessage: Readonly<Record<string, string>>,

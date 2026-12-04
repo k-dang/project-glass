@@ -19,6 +19,7 @@ import { writeAgentCommands } from "./agentCommands"
 import {
   bundledPi,
   demoCheckout,
+  demoShowcase,
   demoThreadNames,
   seedDemoThreads,
   startDemoClaude,
@@ -33,6 +34,8 @@ import {
   seedScaledPullRequests,
   settledPullRequests,
 } from "./demoPullRequests"
+import { mergeAsks } from "./demoReports"
+import { startDemoSite } from "./demoSite"
 import { startFakeGitHub } from "./fakeGitHub"
 import { VIEWER } from "./fakePullRequest"
 import { fakeAgentRunners } from "./fakeAgentRunners"
@@ -61,7 +64,7 @@ const seedDemoSettings = (dataDirectory: string) => {
 const main = Effect.gen(function* () {
   const scale = yield* fakeScale
   const github = yield* startFakeGitHub({ git: true })
-  const reviewed = seedDemoPullRequests(github)
+  const { reviewed, readmeFix, health } = seedDemoPullRequests(github)
   seedTourOverviewPullRequests(github)
   seedScaledPullRequests(github, scale.prs)
 
@@ -87,7 +90,8 @@ const main = Effect.gen(function* () {
   )
 
   const demo = join(config.dataDirectory, "demo")
-  yield* startDemoPi(join(demo, "pi"))
+  const showcase = demoShowcase(yield* startDemoSite, mergeAsks(readmeFix, health))
+  yield* startDemoPi(join(demo, "pi"), showcase)
 
   github.seedBranches(DEMO_REPOSITORY, { defaultBranch: "main", branches: ["main", "develop"] })
 
@@ -185,6 +189,7 @@ const main = Effect.gen(function* () {
       reviewed,
       threadNames.named,
       scale.busy,
+      showcase,
     ).pipe(
       Effect.catchCause((cause) => Effect.logWarning("Couldn't start the demo Threads", cause)),
     )

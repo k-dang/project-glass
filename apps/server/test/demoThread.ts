@@ -18,12 +18,18 @@ import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { SUBMIT_REVIEW_TOOL } from "../src/agentHost/submitReviewTool"
-import { GLASS_MCP_PREFIX } from "../src/agentHost/toolCalls"
 import { connectRpcClient } from "../src/rpcSocket"
 import { artifactsThread } from "./demoArtifacts"
 import { syntheticReview } from "./demoAgentReview"
 import { longThread } from "./demoLongThread"
-import { bash, type ScriptedThread } from "./demoScript"
+import {
+  changelogThread,
+  greetingHeadingThread,
+  type MergeAsk,
+  onboardingNoteThread,
+  README_ISSUE,
+} from "./demoReports"
+import { bash, glassTool, type ScriptedThread, type Tool } from "./demoScript"
 import {
   DEMO_REPOSITORY,
   SLOW_QUERY_TITLE,
@@ -38,6 +44,7 @@ import {
   type FakeModelRequest,
   fakeModelProvider,
   firstUserText,
+  askedIndex,
   lastUserText,
   commandFor,
   runCommands,
@@ -99,31 +106,87 @@ const slowReply = `Working through it one step at a time. ${Array.from(
 
 const decodeToolArguments = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject))
 
-const glassToolReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | undefined => {
-  const calls = [...lastUserText(input).matchAll(/^call:(\S+) (.+)$/gm)]
+const encodeStanding = Schema.encodeSync(IssueNeedsYou)
 
-  if (calls.length === 0) return undefined
+const isUpdate = (text: string) => text.includes("<glass_update>")
 
-  const asked = input.messages.findLastIndex(({ role }) => role === "user")
-  const results = input.messages.slice(asked + 1).filter(({ role }) => role === "tool")
-  const next = calls[results.length]
+const GLASS_CALL = "demo-glass-"
 
-  if (next === undefined)
-    return [
+const nextCall = (
+  calls: ReadonlyArray<Tool>,
+  results: number,
+  { messages }: FakeModelRequest,
+  prefix: string,
+) => {
+  const next = calls[results]
+
+  return next === undefined
+    ? undefined
+    : [{ toolCall: { id: `${prefix}${messages.length}`, ...next } }]
+}
+
+const leadUpdateReply = (
+  asks: ReadonlyArray<MergeAsk>,
+  input: FakeModelRequest,
+): ReadonlyArray<FakeModelDelta> | undefined => {
+  const update = lastUserText(input)
+
+  if (!isUpdate(update)) return undefined
+
+  const heard = asks.filter((ask) => update.includes(ask.heard))
+
+  const calls = heard.map(({ issue, standing }) =>
+    glassTool("say_where_issue_stands", { number: issue, standing: encodeStanding(standing) }),
+  )
+
+  return (
+    nextCall(
+      calls,
+      input.messages.slice(askedIndex(input)).filter(({ role }) => role === "tool").length,
+      input,
+      "demo-update-",
+    ) ?? [
       {
-        text: results
-          .map((result) => `The fake model saw: ${textOf(result).slice(0, 200)}`)
-          .join("\n\n"),
+        text:
+          heard.length === 0
+            ? "Read what Glass told me. Nothing needs you yet."
+            : heard.map(({ reply }) => reply).join("\n\n"),
       },
     ]
+  )
+}
+
+const callsIn = (text: string) =>
+  [...text.matchAll(/^call:(\S+) (.+)$/gm)].map(([, name, json]) =>
+    glassTool(name!, decodeToolArguments(json!)),
+  )
+
+const glassToolReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | undefined => {
+  const { messages } = input
+
+  const calling = messages.map((message) =>
+    message.role === "user" ? callsIn(textOf(message)) : [],
+  )
+
+  const firstCalling = calling.findIndex((calls) => calls.length > 0)
+
+  if (firstCalling === -1) return undefined
+
+  const results = messages.filter(({ tool_call_id }) => tool_call_id?.startsWith(GLASS_CALL)).length
+
+  const called = nextCall(calling.flat(), results, input, GLASS_CALL)
+
+  if (called !== undefined) return called
+
+  if (calling[askedIndex(input)]?.length === 0) return undefined
 
   return [
     {
-      toolCall: {
-        id: `demo-glass-${input.messages.length}`,
-        name: `${GLASS_MCP_PREFIX}${next[1]}`,
-        arguments: decodeToolArguments(next[2]),
-      },
+      text: messages
+        .slice(askedIndex(input) + 1)
+        .filter(({ role }) => role === "tool")
+        .map((result) => `The fake model saw: ${textOf(result).slice(0, 200)}`)
+        .join("\n\n"),
     },
   ]
 }
@@ -142,38 +205,59 @@ const reviewReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | u
   ]
 }
 
-const scriptedThreads = [longThread, artifactsThread]
+export interface DemoShowcase {
+  readonly seeded: ReadonlyArray<ScriptedThread>
+  readonly asks: ReadonlyArray<MergeAsk>
+}
+
+export const demoShowcase = (site: string, asks: ReadonlyArray<MergeAsk>): DemoShowcase => ({
+  seeded: [
+    longThread,
+    artifactsThread,
+    onboardingNoteThread,
+    greetingHeadingThread(site),
+    changelogThread,
+  ],
+  asks,
+})
 
 const writeNote = (name: string, text: string) =>
   `call:write_note ${JSON.stringify({ name, text, version: null })}`
 
-const readsUpdate = (input: FakeModelRequest) => lastUserText(input).includes("<glass_update>")
+const draftRunningLocally = "Draft docs/running-locally.md from what you can find."
 
-const demoReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => {
-  if (isGlobalChat(input)) return globalChatReply(input)
+const demoReply = (showcase: DemoShowcase) => {
+  const scripts = [...showcase.seeded, ...showcase.asks.map(({ thread }) => thread)]
 
-  const review = reviewReply(input)
+  return (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => {
+    if (isGlobalChat(input)) return globalChatReply(input)
 
-  if (review !== undefined) return review
+    const review = reviewReply(input)
 
-  if (staysBusy(input)) return busyReply(input)
+    if (review !== undefined) return review
 
-  if (readsUpdate(input)) return [{ text: "Read what Glass told me. Nothing needs you yet." }]
+    if (staysBusy(input)) return busyReply(input)
 
-  const glassTool = glassToolReply(input)
+    const glassCall = leadUpdateReply(showcase.asks, input) ?? glassToolReply(input)
 
-  if (glassTool !== undefined) return glassTool
+    if (glassCall !== undefined) return glassCall
 
-  for (const thread of scriptedThreads) {
-    const scripted = thread.reply(input)
+    for (const script of scripts) {
+      const scripted = script.reply(input)
 
-    if (scripted !== undefined) return scripted
+      if (scripted !== undefined) return scripted
+    }
+
+    return unscriptedReply(input)
   }
+}
 
+const unscriptedReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => {
   const changes = {
     "Write a note": "printf 'hello from the agent\\n' > notes.txt",
     "Write another": "printf 'a second note\\n' > more.txt",
-    "Pick up the README typo PR": "git switch -c fix-the-typo-in-the-readme",
+    [draftRunningLocally]:
+      "mkdir -p docs && printf '# Running the greeter locally\\n\\n1. Copy .env.example to .env.\\n2. Run npm run dev.\\n' > docs/running-locally.md",
     "Pick up the slow query PR": "git switch -c log-slow-database-queries",
     ...Object.fromEntries(
       settledPullRequests.map((pr) => [pr.title, `git switch -c ${settledBranch(pr)}`]),
@@ -236,9 +320,9 @@ export const startDemoClaude = Effect.fnUntraced(function* (directory: string) {
   return pinnedClaude()
 })
 
-export const startDemoPi = Effect.fnUntraced(function* (directory: string) {
+export const startDemoPi = Effect.fnUntraced(function* (directory: string, showcase: DemoShowcase) {
   yield* fakeModelProvider(directory, {
-    reply: demoReply,
+    reply: demoReply(showcase),
     chunkDelay,
   })
   process.env["PI_CODING_AGENT_DIR"] = join(directory, ".pi", "agent")
@@ -271,6 +355,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   reviewed: PullRequestRef,
   named: ReturnType<typeof demoThreadNames>["named"],
   busy: number,
+  showcase: DemoShowcase,
 ) {
   const client = yield* connectRpcClient(
     GlassRpcs,
@@ -409,8 +494,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     )
 
   yield* thread("demo/look-around", "pi", "Show me around this repository.")
-  yield* Effect.forEach(scriptedThreads, scripted, { discard: true })
-  yield* thread("demo/uncommitted-note", "pi", "Write a note")
+  yield* Effect.forEach(showcase.seeded, scripted, { discard: true })
 
   const greeter = yield* startedBy(
     {
@@ -420,7 +504,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       mandate:
         "The greeter repository: its README, its CI and its dependencies. Releases stay with me.",
       rules:
-        "- Keep each PR to one change.\n- Run the tests before you open a PR.\n- Leave your report in a Note named after your work.",
+        "- Keep each PR to one change.\n- Run the tests before you open a PR.\n- Write down what you learn in a Note named after your work.",
     },
     [
       {
@@ -432,7 +516,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       {
         title: "Fix the typo in the README",
         description: "The README says Helo. Pick up the open PR that fixes it.",
-        standing: IssueNeedsYou.make({ what: "review and merge the README fix" }),
+        standing: IssueInProgress.make({}),
       },
       {
         title: "Move CI to Node 22",
@@ -444,6 +528,12 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         description: "Write down where the greeting is built and tested, for the next Threads.",
         standing: IssueDone.make({}),
       },
+      {
+        title: "Answer the load balancer's health check",
+        description:
+          "The load balancer pings /health and gets a 404, so it marks the greeter down. Pick up the open PR that adds it.",
+        standing: IssueInProgress.make({}),
+      },
     ],
     [
       { name: "demo/lead-keeps-working", message: keepWorkingPrompt, issue: 1 },
@@ -453,20 +543,46 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         issue: 1,
         harness: "claude-code",
       },
-      { name: "demo/lead-readme-typo", message: "Pick up the README typo PR", issue: 2 },
+      ...showcase.asks.map(({ issue, thread: { name, opening } }) => ({
+        name,
+        message: opening,
+        issue,
+      })),
       ...(merged === undefined
         ? []
         : [{ name: `demo/${settledBranch(merged)}`, message: merged.title, issue: 3 }]),
       { name: "demo/lead-looks-around", message: "Show me around the greeter.", issue: 4 },
       {
-        name: "demo/lead-reports",
+        name: "demo/lead-takes-notes",
         message: writeNote(
-          "readme-typo.md",
+          "readme-typo-notes.md",
           "The README typo is in the second paragraph: 'recieve'. The fix is one word, on its own branch.",
         ),
-        issue: 2,
+        issue: README_ISSUE,
       },
     ],
+  )
+
+  yield* Effect.forEach(
+    showcase.asks,
+    ({ issue, movesAfter }) =>
+      movesAfter === undefined
+        ? Effect.void
+        : client.WatchIssues().pipe(
+            Stream.filter((issues) =>
+              issues.some(
+                ({ leadId, number, standing }) =>
+                  leadId === greeter.id &&
+                  number === issue &&
+                  Predicate.isTagged(standing, "NeedsYou") &&
+                  standing.merge !== undefined,
+              ),
+            ),
+            Stream.runHead,
+            Effect.andThen(Effect.sync(movesAfter)),
+            Effect.forkScoped,
+          ),
+    { discard: true },
   )
 
   yield* client.SendMessage({
@@ -488,8 +604,9 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     },
     [
       {
-        title: "Write a guide to the release steps",
-        description: "Nothing says how a release is cut.",
+        title: "Write down how to run the greeter locally",
+        description:
+          "The README stops at npm install. Nobody wrote down the env file, the seed data or the dev server, so each new person asks in chat. Draft docs/running-locally.md and open a PR.",
         standing: IssueInProgress.make({}),
       },
       {
@@ -498,7 +615,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         standing: IssueNeedsYou.make({ what: "choose docs/ or guides/" }),
       },
     ],
-    [{ name: "demo/lead-release-guide", message: "Write another", issue: 1 }],
+    [{ name: "demo/lead-running-locally", message: draftRunningLocally, issue: 1 }],
   )
   yield* Effect.forEach(settled, (pr) => thread(`demo/${settledBranch(pr)}`, "pi", pr.title), {
     discard: true,

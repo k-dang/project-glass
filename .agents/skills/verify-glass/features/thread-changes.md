@@ -36,7 +36,7 @@ Sending feedback, from a note added in Changes:
 
 ## Gotchas
 
-- The demo backend writes files only for the two exact messages in `demoReply` (`apps/server/test/demoThread.ts`), as in `apps/desktop/e2e/threadChanges.test.ts`, and in the long Thread in `apps/server/test/demoLongThread.ts`. Other demo messages do not write files.
+- The demo backend writes files only for messages containing a key of `unscriptedReply` (`apps/server/test/demoThread.ts`), as in `apps/desktop/e2e/threadChanges.test.ts`, and in its scripted Threads (`apps/server/test/demoLongThread.ts`, `apps/server/test/demoReports.ts`). Other demo messages do not write files.
 - These steps need a window at least 1200px wide (`launch` opens one at 1280px), so Details float over the Chat in `complementary "Details"`. They fall back to the `Details` button while any pane is open; `Hide details` in the header hides them.
 - The Changes pane is deliberately pinned while it stays open; closing and reopening it reads the latest changes.
 - Line numbers aren't buttons in the accessibility tree, so select lines with `press --shift` from a clicked code line rather than by clicking a number.
