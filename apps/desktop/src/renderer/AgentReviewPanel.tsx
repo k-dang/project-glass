@@ -11,7 +11,7 @@ import { cn } from "cn"
 import { Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Check, Pencil } from "lucide-react"
-import { type ReactNode, useCallback, useMemo, useState } from "react"
+import { type ReactNode, useState } from "react"
 import { Streamdown } from "streamdown"
 import { Button } from "@/components/ui/button"
 import { Marker, MarkerContent } from "@/components/ui/marker"
@@ -178,7 +178,7 @@ function ReviewThread(props: {
   show: ShowNote
 }) {
   const { threadId, drafts, show, outdated } = props
-  const atoms = useMemo(() => threadAtoms(threadId), [threadId])
+  const atoms = threadAtoms(threadId)
   const transcript = useAtomValue(atoms.transcript)
   const reconnect = useAtomRefresh(atoms.transcript)
 
@@ -187,23 +187,17 @@ function ReviewThread(props: {
     () => emptyTranscript,
   )
 
-  const followUps = useMemo(
-    () => turns.filter(({ context }) => !Predicate.isTagged(context, "AgentReview")),
-    [turns],
-  )
+  const followUps = turns.filter(({ context }) => !Predicate.isTagged(context, "AgentReview"))
 
   const loadEarlier = useAtomSet(atoms.loadEarlier)
 
-  const suggestedDraftView = useCallback(
-    (call: typeof ToolCallPart.Type) => {
-      const draft = acceptedSuggestedDraftOf(call)
+  const suggestedDraftView = (call: typeof ToolCallPart.Type) => {
+    const draft = acceptedSuggestedDraftOf(call)
 
-      return draft === null ? null : (
-        <SuggestedDraftCard draft={draft} drafts={drafts} addable={!outdated} show={show} />
-      )
-    },
-    [drafts, outdated, show],
-  )
+    return draft === null ? null : (
+      <SuggestedDraftCard draft={draft} drafts={drafts} addable={!outdated} show={show} />
+    )
+  }
 
   return (
     <ThreadAtomsContext value={atoms}>

@@ -1,7 +1,7 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import type { LineNote } from "@glass/contracts"
 import { Atom, AsyncResult } from "effect/reactivity"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { Backend, backendRuntime, useBackendRuntime } from "./backend"
 import { type LineNotesEditor, notesWriter, noteWriteTitles } from "./useFeedbackNotes"
 
@@ -20,26 +20,24 @@ export function useCheckInNotes(checkInId: string): LineNotesEditor {
   const [written, setWritten] = useState<ReadonlyArray<LineNote> | null>(null)
   const saved = AsyncResult.isSuccess(listed) ? listed.value : null
 
-  return useMemo(() => {
-    const write = notesWriter(runtime, setWritten)
+  const write = notesWriter(runtime, setWritten)
 
-    return {
-      ready: saved !== null || written !== null,
-      notes: written ?? saved ?? [],
-      save: (note) =>
-        write(
-          noteWriteTitles.save,
-          Backend.use((backend) => backend.SaveCheckInNote({ checkInId, note })),
-        ),
-      remove: (noteId) =>
-        write(
-          noteWriteTitles.remove,
-          Backend.use((backend) => backend.RemoveCheckInNote({ checkInId, noteId })),
-        ),
-      refresh: () => {
-        setWritten(null)
-        refetch()
-      },
-    }
-  }, [checkInId, runtime, saved, written, refetch])
+  return {
+    ready: saved !== null || written !== null,
+    notes: written ?? saved ?? [],
+    save: (note) =>
+      write(
+        noteWriteTitles.save,
+        Backend.use((backend) => backend.SaveCheckInNote({ checkInId, note })),
+      ),
+    remove: (noteId) =>
+      write(
+        noteWriteTitles.remove,
+        Backend.use((backend) => backend.RemoveCheckInNote({ checkInId, noteId })),
+      ),
+    refresh: () => {
+      setWritten(null)
+      refetch()
+    },
+  }
 }

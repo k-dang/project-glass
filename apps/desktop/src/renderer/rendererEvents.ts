@@ -10,7 +10,7 @@ const FLUSH_EVERY_MS = 2000
 
 const MAX_PENDING = 100
 
-let pending: Array<RendererEvent> = []
+const pending: Array<RendererEvent> = []
 
 const report = (event: RendererEvent) => {
   if (pending.length < MAX_PENDING) pending.push(event)
@@ -57,8 +57,7 @@ export function useRendererEvents() {
     const flushing = setInterval(() => {
       if (pending.length === 0) return
 
-      const events = pending
-      pending = []
+      const events = pending.splice(0)
       void runtime.runPromiseExit(
         Backend.use((backend) => backend.ReportRendererEvents({ events })),
       )

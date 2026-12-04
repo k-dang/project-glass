@@ -20,16 +20,7 @@ import {
   Sparkles,
   SquarePen,
 } from "lucide-react"
-import {
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { TooltipHint } from "@/components/ui/tooltip"
 import { Button } from "@/components/ui/button"
@@ -117,10 +108,7 @@ export function Workspace(props: {
   const agentReview = useAgentReview(pullRequest.ref, revision, closedAs(pullRequest))
   const currentReview = agentReview.current
 
-  const lowAttention = useMemo(
-    () => new Set(currentReview?.lowAttention.map(({ path }) => path)),
-    [currentReview],
-  )
+  const lowAttention = new Set(currentReview?.lowAttention.map(({ path }) => path))
 
   const registry = useContext(RegistryContext)
   const [workspaceView, setView] = useAtom(workspaceViewAtom)
@@ -199,41 +187,27 @@ export function Workspace(props: {
     [activity, viewingPath],
   )
 
-  const setCurrentPath = useCallback(
-    (file: string) =>
-      setView((previous) => (previous.file === file ? previous : { ...previous, file })),
-    [setView],
-  )
+  const setCurrentPath = (file: string) =>
+    setView((previous) => (previous.file === file ? previous : { ...previous, file }))
 
   const revisionKey = `${pullRequest.id}:${revision.base}...${revision.head}`
 
-  const viewOf = useCallback(
-    (path: string) => (tourView.current === null ? view.current : tourView.current.viewOf(path)),
-    [],
-  )
+  const viewOf = (path: string) =>
+    tourView.current === null ? view.current : tourView.current.viewOf(path)
 
   const { opened, setOpened, setFilesOpen } = useOpenedFiles(viewOf)
 
-  const setFileOpen = useCallback(
-    (path: string, open: boolean) => setFilesOpen([path], open),
-    [setFilesOpen],
-  )
+  const setFileOpen = (path: string, open: boolean) => setFilesOpen([path], open)
 
-  const setViewed = useCallback(
-    (paths: ReadonlyArray<string>, checked: boolean) => {
-      if (props.viewedFiles.snapshot().locked) return
+  const setViewed = (paths: ReadonlyArray<string>, checked: boolean) => {
+    if (props.viewedFiles.snapshot().locked) return
 
-      for (const path of paths) props.viewedFiles.set(path, checked)
+    for (const path of paths) props.viewedFiles.set(path, checked)
 
-      setFilesOpen(paths, !checked)
-    },
-    [props.viewedFiles, setFilesOpen],
-  )
+    setFilesOpen(paths, !checked)
+  }
 
-  const viewedInTree = useMemo(
-    () => ({ store: props.viewedFiles, onChange: setViewed }),
-    [props.viewedFiles, setViewed],
-  )
+  const viewedInTree = { store: props.viewedFiles, onChange: setViewed }
 
   const returnToCurrent = (inTour: boolean) => {
     if (current === undefined) return

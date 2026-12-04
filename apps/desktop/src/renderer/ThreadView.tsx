@@ -204,14 +204,14 @@ const OpenThread = memo(function OpenThread(props: {
   startedBy: LeadThread | undefined
 }) {
   const { thread, startedBy } = props
-  const atoms = useMemo(() => threadAtoms(thread.id), [thread.id])
+  const atoms = threadAtoms(thread.id)
   const loaded = AsyncResult.value(useAtomValue(atoms.transcript))
   const { turns } = Option.getOrElse(loaded, () => emptyTranscript)
 
   useMountWatch("OpenThread", thread.id)
 
   const [pane, setPane] = useState<SidePane>(thread.lead === null ? null : { kind: "overview" })
-  const closePane = useCallback(() => setPane(null), [setPane])
+  const closePane = () => setPane(null)
 
   const browserPane = useRef<BrowserPaneHandle>(null)
 
@@ -223,43 +223,35 @@ const OpenThread = memo(function OpenThread(props: {
     [setPane],
   )
 
-  const openBrowser = useCallback(
-    (address: string) => {
-      if (browserPane.current === null) setPane({ kind: "browser", address })
-      else browserPane.current.open(address)
-    },
-    [setPane],
-  )
+  const openBrowser = (address: string) => {
+    if (browserPane.current === null) setPane({ kind: "browser", address })
+    else browserPane.current.open(address)
+  }
 
   useEffect(() => whenAgentHolds(thread.id, showBrowser), [thread.id, showBrowser])
 
   useEffect(() => () => setPane((current) => (current?.kind === "browser" ? null : current)), [])
 
-  const openFile = useCallback(
-    (path: string) =>
-      isHtmlFile(path)
-        ? openBrowser(threadFileAddress(thread.id, path))
-        : setPane({ kind: "file", path }),
-    [setPane, openBrowser, thread.id],
-  )
+  const openFile = (path: string) =>
+    isHtmlFile(path)
+      ? openBrowser(threadFileAddress(thread.id, path))
+      : setPane({ kind: "file", path })
 
-  const browserLinks = useMemo(() => ({ open: openBrowser }), [openBrowser])
+  const browserLinks = { open: openBrowser }
   const fileLinks = useFileLinks(thread.id, turns, Option.isSome(loaded), openFile)
 
-  const openPullRequestPane = useCallback(
-    (pullRequest: PullRequestRef) => setPane({ kind: "pullRequest", pullRequest }),
-    [setPane],
-  )
+  const openPullRequestPane = (pullRequest: PullRequestRef) =>
+    setPane({ kind: "pullRequest", pullRequest })
 
   const rereadChanges = useRereadChanges(thread.id, turns)
 
-  const openOverview = useCallback(() => setPane({ kind: "overview" }), [setPane])
+  const openOverview = () => setPane({ kind: "overview" })
   const openIssue = useOpenIssue(thread.id, openOverview)
 
-  const openChanges = useCallback(() => {
+  const openChanges = () => {
     rereadChanges()
     setPane({ kind: "changes", wide: false })
-  }, [rereadChanges, setPane])
+  }
 
   const pullRequest = useThreadPullRequest(thread.id)
 
@@ -717,11 +709,8 @@ function usePersistedComposer(thread: ThreadAtoms) {
     [registry, thread],
   )
 
-  const setComposed = useCallback(
-    (update: (current: SentMessage) => SentMessage) =>
-      setWritten((current) => update(current ?? kept ?? nothingUnsent)),
-    [setWritten, kept],
-  )
+  const setComposed = (update: (current: SentMessage) => SentMessage) =>
+    setWritten((current) => update(current ?? kept ?? nothingUnsent))
 
   return [composed, setComposed] as const
 }

@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { FileDiff, Maximize2, RotateCw } from "lucide-react"
-import { useCallback, useContext, useMemo, useRef } from "react"
+import { useContext, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -169,10 +169,10 @@ function LoadedPullRequest(props: {
 
 function PaneChanges(props: { workspace: PullRequestWorkspace }) {
   const { pullRequest, revision } = props.workspace
-  const { files } = useMemo(() => layOut(props.workspace.files), [props.workspace.files])
+  const { files } = layOut(props.workspace.files)
   const fullFiles = useFullFiles(pullRequest.ref, revision)
   const view = useRef<ViewHandle<undefined>>(null)
-  const { opened, setFilesOpen } = useOpenedFiles(useCallback(() => view.current, []))
+  const { opened, setFilesOpen } = useOpenedFiles(() => view.current)
 
   if (files.length === 0)
     return <p className="px-5 py-4 text-sm text-muted-foreground">No files changed.</p>

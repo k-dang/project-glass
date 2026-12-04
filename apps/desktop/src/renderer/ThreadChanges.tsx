@@ -3,7 +3,7 @@ import { type Thread, ThreadChanges as Changes, type Turn } from "@glass/contrac
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { FileDiff } from "lucide-react"
-import { use, useCallback, useEffect, useMemo, useState } from "react"
+import { use, useCallback, useEffect, useState } from "react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ChangesWithFeedback, LoadProblem, useNoteOpen } from "./ChangesWithFeedback"
@@ -86,7 +86,7 @@ function ThreadChanges(props: {
   const shown = opened ?? (AsyncResult.isFailure(changes) ? "unavailable" : "loading")
 
   const store = useFeedbackNotes(thread.id)
-  const lineNotes = useMemo(() => lineNotesOf(store), [store])
+  const lineNotes = lineNotesOf(store)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

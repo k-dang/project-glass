@@ -10,6 +10,8 @@ const sanitize = (svg: string) =>
     RETURN_DOM_FRAGMENT: true,
   })
 
+const loadPele = () => import("pele")
+
 export function MermaidDiagram(props: {
   source: string
   onInvalid?: () => void
@@ -23,7 +25,7 @@ export function MermaidDiagram(props: {
       let diagram: ReturnType<typeof Pele.mount> | undefined
       let removed = false
 
-      void import("pele").then(({ mount }) => {
+      void loadPele().then(({ mount }) => {
         if (removed) return
 
         diagram = mount(element, source, {

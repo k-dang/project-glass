@@ -3,16 +3,7 @@ import type { AnnotationSide } from "@pierre/diffs"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { FolderTree, History, MessageSquareText, PanelLeft } from "lucide-react"
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { createContext, type ReactNode, useContext, useId, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -66,7 +57,7 @@ export function ChangesWithFeedback(props: {
   )
 
   const view = useRef<ViewHandle<FeedbackAnnotation>>(null)
-  const viewOf = useCallback(() => view.current, [])
+  const viewOf = () => view.current
   const { opened, setOpened, setFilesOpen } = useOpenedFiles(viewOf)
   const older = store.notes.filter((note) => isOlder(note, changesId)).length
 
@@ -78,10 +69,7 @@ export function ChangesWithFeedback(props: {
     return new Set(layout.files.map(({ file }) => file.path).filter((path) => !noted.has(path)))
   }, [store.notes, changesId, layout])
 
-  const setFileOpen = useCallback(
-    (path: string, open: boolean) => setFilesOpen([path], open),
-    [setFilesOpen],
-  )
+  const setFileOpen = (path: string, open: boolean) => setFilesOpen([path], open)
 
   const openFile = (path: string) => setFilesOpen([path], true)
 

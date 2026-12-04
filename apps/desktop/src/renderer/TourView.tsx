@@ -183,8 +183,8 @@ export function TourView(props: TourViewProps) {
     const atEnd = root.scrollTop > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 1
     let index = -1
 
-    for (const [candidate, { element }] of sections.current) {
-      if (atEnd || element.getBoundingClientRect().top <= top + 24)
+    for (const [candidate, section] of sections.current) {
+      if (atEnd || section.element.getBoundingClientRect().top <= top + 24)
         index = Math.max(index, candidate)
     }
 
@@ -255,29 +255,26 @@ export function TourView(props: TourViewProps) {
     [onCurrentPathChange],
   )
 
-  const searchGroup = useMemo<NonNullable<ChangedFilesViewProps["searchGroup"]>>(
-    () => ({
-      getContainerElement: () => container.current,
-      getViews: () =>
-        [...sections.current]
-          .toSorted(([left], [right]) => left - right)
-          .flatMap(([, { view }]) => {
-            const instance = view.current?.getInstance()
+  const searchGroup: NonNullable<ChangedFilesViewProps["searchGroup"]> = {
+    getContainerElement: () => container.current,
+    getViews: () =>
+      [...sections.current]
+        .toSorted(([left], [right]) => left - right)
+        .flatMap(([, { view }]) => {
+          const instance = view.current?.getInstance()
 
-            return instance === undefined ? [] : [instance]
-          }),
-      onReveal: (viewer, item) => {
-        for (const [index, { view }] of sections.current) {
-          if (view.current?.getInstance() !== viewer) continue
+          return instance === undefined ? [] : [instance]
+        }),
+    onReveal: (viewer, item) => {
+      for (const [index, section] of sections.current) {
+        if (section.view.current?.getInstance() !== viewer) continue
 
-          selectFile(index, item.id)
-          revealChapter(index, "instant")
-          break
-        }
-      },
-    }),
-    [revealChapter, selectFile],
-  )
+        selectFile(index, item.id)
+        revealChapter(index, "instant")
+        break
+      }
+    },
+  }
 
   const scrollToFile = useCallback(
     (index: number, path: string, behavior: ScrollBehavior) => {
@@ -618,7 +615,7 @@ function ChapterCard(props: {
   const view = useRef<ViewHandle>(null)
   const heading = useId()
   const { chapter, files } = props
-  const paths = useMemo(() => files.map(({ file }) => file.path), [files])
+  const paths = files.map(({ file }) => file.path)
   const title = chapter?.title ?? "Everything else"
 
   const paragraphs = (chapter?.explanation ?? "Files the Tour didn't place in a Chapter.").split(

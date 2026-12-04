@@ -2,7 +2,7 @@ import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import type { AgentReview, AgentReviewState, PullRequestRef, Revision } from "@glass/contracts"
 import { Equal, Option, Predicate, Stream } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { useCallback, useMemo } from "react"
+import { useMemo } from "react"
 import { Backend, backendRuntime } from "./backend"
 import { describeError, settledProblem, unexpectedProblem } from "./problems"
 
@@ -54,8 +54,8 @@ export const useAgentReview = (
       Predicate.isTagged(error, "NoSuchElementError") ? unexpectedProblem : describeError(error),
   })
 
-  const start = useCallback(() => runCommand("start"), [runCommand])
-  const cancel = useCallback(() => runCommand("cancel"), [runCommand])
+  const start = () => runCommand("start")
+  const cancel = () => runCommand("cancel")
 
   const review = latest?.review ?? null
   const current = review !== null && Equal.equals(review.revision, revision) ? review : null
