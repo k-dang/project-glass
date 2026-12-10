@@ -271,10 +271,6 @@ export const fakeModelProvider = Effect.fnUntraced(function* (
     url,
     asked,
     received: received.reached,
-    configure: (next: FakeModelSettings) =>
-      Effect.sync(() => {
-        settings = next
-      }),
     release: (next: FakeModelSettings) =>
       Effect.sync(() => {
         settings = next

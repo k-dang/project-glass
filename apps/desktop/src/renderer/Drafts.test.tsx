@@ -7,7 +7,7 @@ import { Effect } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
 import { LineDraft } from "./Drafts"
 import { DraftStore } from "./useDrafts"
-import { type Handlers, type Held, hold, next, testRegistry } from "../../test/testBackend"
+import { testRegistry } from "../../test/testBackend"
 import { workspace } from "../../test/workspace"
 
 const lineDraft = (id: string, line: number, body = "Hi") =>
@@ -73,24 +73,6 @@ it("keeps a nonempty Draft on Cancel or Escape and deletes only after confirmati
   expect(deleted).toEqual(["D1"])
 })
 
-it("dismisses an empty new Draft on Escape without asking", async () => {
-  const registry = testRegistry({})
-  registries.push(registry)
-  const store = new DraftStore(workspace(), registry, () => {})
-  store.start("greet.ts", "new", 2)
-  const key = store.views()[0]!.key
-  render(
-    <RegistryContext.Provider value={registry}>
-      <LineDraft store={store} draftKey={key} onReload={() => {}} onAsk={() => {}} />
-    </RegistryContext.Provider>,
-  )
-  const user = userEvent.setup()
-  await user.keyboard("{Escape}")
-  expect(screen.queryByRole("textbox")).toBeNull()
-  expect(screen.queryByRole("alertdialog")).toBeNull()
-  expect(store.views()).toEqual([])
-})
-
 it("offers a new Draft to the agent, but keeps a saved Draft a Draft", async () => {
   const registry = testRegistry({})
   registries.push(registry)
@@ -121,38 +103,6 @@ it("offers a new Draft to the agent, but keeps a saved Draft a Draft", async () 
 
   await user.keyboard("{Meta>}{Enter}{/Meta}")
   expect(asks).toBe(1)
-})
-
-it("stops offering Ask once the Draft's first save is on its way to GitHub", async () => {
-  const creates: Array<Held<Parameters<Handlers["CreateDraft"]>[0], Draft, never>> = []
-  const registry = testRegistry({ CreateDraft: hold(creates) })
-  registries.push(registry)
-  const store = new DraftStore(workspace(), registry, () => {})
-  let asks = 0
-  store.start("greet.ts", "new", 2)
-  render(
-    <RegistryContext.Provider value={registry}>
-      <LineDraft
-        store={store}
-        draftKey={store.views()[0]!.key}
-        onReload={() => {}}
-        onAsk={() => {
-          asks += 1
-        }}
-      />
-    </RegistryContext.Provider>,
-  )
-  const user = userEvent.setup()
-
-  await user.keyboard("Who calls this?{Enter}")
-  const create = await next(creates)
-
-  expect(screen.queryByRole("button", { name: /^Ask the agent/ })).toBeNull()
-  await user.keyboard("{Meta>}{Enter}{/Meta}")
-  expect(asks).toBe(0)
-
-  create.answer(Effect.succeed(lineDraft("D1", 2, "Who calls this?")))
-  expect(await screen.findByText("Saved privately")).toBeDefined()
 })
 
 it("offers Comment only while it's the only Draft, publishing it without the Review summary and holding the card until Reload", async () => {

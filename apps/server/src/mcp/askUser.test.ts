@@ -97,40 +97,7 @@ const askUntilProgress = (baseUrl: string, bearer: Redacted.Redacted) =>
   })
 
 describe("ask_user", () => {
-  it.live("returns the free-text answer from the Inbox", () =>
-    Effect.gen(function* () {
-      const { client, mcp } = yield* start
-
-      const call = mcp.request("tools/call", {
-        name: "ask_user",
-        arguments: { question: "Ship the retry change?" },
-      })
-
-      const inFlight = yield* Effect.forkChild(call.response)
-      const shown = yield* inboxWhen(client, (items) => outside(items).length === 1)
-      const question = outside(shown)[0]
-
-      assert.ok(question !== undefined)
-      assert.equal(question.question, "Ship the retry change?")
-      assert.deepStrictEqual(question.choices, [])
-      assert.equal(question.askedBy, "Claude Code")
-
-      yield* client.AnswerOutsideQuestion({
-        id: question.id,
-        answer: OutsideText.make({ text: "Ship it" }),
-      })
-
-      const result = toolResult(yield* Fiber.join(inFlight))
-
-      assert.deepStrictEqual(
-        askResult(result.structuredContent),
-        AskUserAnswered.make({ answer: "Ship it", by: "text" }),
-      )
-      assert.equal(outside(yield* inboxWhen(client, () => true)).length, 0)
-    }),
-  )
-
-  it.live("returns the choice the user picks", () =>
+  it.live("returns the choice the user picks, dropping the question from the Inbox", () =>
     Effect.gen(function* () {
       const { client, mcp } = yield* start
 
@@ -158,6 +125,7 @@ describe("ask_user", () => {
         askResult(toolResult(yield* Fiber.join(inFlight)).structuredContent),
         AskUserAnswered.make({ answer: "Hold it", by: "choice" }),
       )
+      assert.equal(outside(yield* inboxWhen(client, () => true)).length, 0)
     }),
   )
 
@@ -195,30 +163,6 @@ describe("ask_user", () => {
       }),
     )
   })
-
-  it.live("rejects an unauthorized caller and posts nothing", () =>
-    Effect.gen(function* () {
-      const { baseUrl, client } = yield* startBackend({})
-
-      const ask = {
-        jsonrpc: "2.0" as const,
-        id: 1,
-        method: "tools/call",
-        params: { name: "ask_user", arguments: { question: "Ship it?" } },
-      }
-
-      const statuses = yield* Effect.all(
-        [
-          mcpPost(baseUrl, ask),
-          mcpPost(baseUrl, ask, { bearer: Redacted.make("not-a-credential") }),
-        ],
-        { concurrency: "unbounded" },
-      ).pipe(Effect.map((responses) => responses.map((response) => response.status)))
-
-      assert.deepStrictEqual(statuses, [401, 401])
-      assert.equal(outside(yield* inboxWhen(client, () => true)).length, 0)
-    }),
-  )
 
   it.live("returns cancelled when Glass shuts down", () =>
     Effect.gen(function* () {

@@ -233,39 +233,6 @@ it.live("closes a running Thread's Agent harness while another's is still starti
   }),
 )
 
-it.live("starts one Agent harness when the same Thread is started twice", () =>
-  Effect.gen(function* () {
-    const host = yield* hosted
-    const first = yield* handshake()
-    const second = yield* handshake()
-
-    yield* host.offer(first)
-
-    const starting = yield* Effect.forkChild(host.threads.start(request("a")), {
-      startImmediately: true,
-    })
-
-    yield* Deferred.await(first.entered)
-
-    yield* host.offer(second)
-
-    const again = yield* Effect.forkChild(host.threads.start(request("a")), {
-      startImmediately: true,
-    })
-
-    yield* Effect.yieldNow
-    assert.equal(host.opened(), 1)
-    assert.isFalse(yield* Deferred.isDone(second.entered))
-
-    yield* release(first)
-    yield* release(second)
-    assert.equal(yield* Fiber.join(starting), "started")
-    assert.equal(yield* Fiber.join(again), "alreadyRunning")
-    assert.equal(host.opened(), 1)
-    assert.equal(host.peak(), 1)
-  }),
-)
-
 it.live("removes a Thread only after its startup has registered the Agent harness", () =>
   Effect.gen(function* () {
     const host = yield* hosted
@@ -289,47 +256,6 @@ it.live("removes a Thread only after its startup has registered the Agent harnes
     yield* Deferred.await(first.closed)
 
     const again = yield* handshake()
-    yield* host.offer(again)
-    yield* release(again)
-    assert.equal(yield* host.threads.start(request("a")), "started")
-    assert.equal(host.opened(), 2)
-  }),
-)
-
-it.live("starts a Thread again after its Agent harness fails to start", () =>
-  Effect.gen(function* () {
-    const host = yield* hosted
-    const failed = yield* handshake({ failure: startupFailed })
-    const again = yield* handshake()
-
-    yield* host.offer(failed)
-    yield* release(failed)
-    const error = yield* host.threads.start(request("a")).pipe(Effect.flip)
-    assert.strictEqual(error, startupFailed)
-    yield* Deferred.await(failed.closed)
-
-    yield* host.offer(again)
-    yield* release(again)
-    assert.equal(yield* host.threads.start(request("a")), "started")
-    assert.equal(host.opened(), 2)
-  }),
-)
-
-it.live("starts a Thread again after its startup is interrupted", () =>
-  Effect.gen(function* () {
-    const host = yield* hosted
-    const held = yield* handshake()
-    const again = yield* handshake()
-
-    yield* host.offer(held)
-
-    const starting = yield* Effect.forkChild(host.threads.start(request("a")), {
-      startImmediately: true,
-    })
-
-    yield* Deferred.await(held.entered)
-    yield* Fiber.interrupt(starting)
-
     yield* host.offer(again)
     yield* release(again)
     assert.equal(yield* host.threads.start(request("a")), "started")

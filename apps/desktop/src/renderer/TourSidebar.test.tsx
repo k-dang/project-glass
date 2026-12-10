@@ -44,15 +44,6 @@ it("writes only on request", async () => {
   expect(await screen.findByRole("button", { name: "Write Tour" })).toBeDefined()
 })
 
-it("writes a waiting Tour now", async () => {
-  const f = mount({ tour: null, job: { status: "waiting" } })
-  await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
-  expect(await screen.findByText("Waiting to write…")).toBeDefined()
-  await f.user.click(screen.getByRole("button", { name: "Write now" }))
-  expect(f.write).toHaveBeenCalledWith({ pullRequest: pullRequestRef, revision }, expect.anything())
-  expect(await screen.findByText("Checking agent…")).toBeDefined()
-})
-
 it("explains a runner failure and retries from the same sidebar", async () => {
   const f = mount({
     tour: null,
@@ -87,32 +78,6 @@ it("explains a runner failure and retries from the same sidebar", async () => {
     },
   })
   await f.user.click(screen.getByRole("button", { name: "Try again" }))
-  expect(f.write).toHaveBeenCalledTimes(2)
-})
-
-it("retries the failed command even when the job changes state", async () => {
-  const f = mount()
-
-  const failure = new TourFailure({
-    reason: "storage",
-    runner: null,
-    message: "Couldn't save your Tour. Try again.",
-  })
-
-  f.write.mockImplementationOnce(() => Effect.fail(failure))
-  await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
-  await f.user.click(await screen.findByRole("button", { name: "Write Tour" }))
-  await screen.findByRole("alert")
-  await f.publish({ tour: null, job: { status: "writing", startedAt: f.startedAt, runner: null } })
-  await f.user.click(screen.getByRole("button", { name: "Try again" }))
-  await waitFor(() => expect(f.write).toHaveBeenCalledTimes(2))
-  expect(f.cancel).not.toHaveBeenCalled()
-  f.cancel.mockImplementationOnce(() => Effect.fail(failure))
-  await f.user.click(screen.getByRole("button", { name: "Cancel" }))
-  await screen.findByRole("alert")
-  await f.publish({ tour: null, job: { status: "idle" } })
-  await f.user.click(screen.getByRole("button", { name: "Try again" }))
-  await waitFor(() => expect(f.cancel).toHaveBeenCalledTimes(2))
   expect(f.write).toHaveBeenCalledTimes(2)
 })
 

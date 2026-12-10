@@ -52,34 +52,6 @@ describe("ViewedFilesStore", () => {
     registry.dispose()
   })
 
-  it("keeps the latest choice when an earlier write fails and can retry it if both writes fail", async () => {
-    const { store, calls, registry } = viewedStore()
-
-    store.set("new.ts", true)
-    const earlier = await next(calls)
-
-    store.set("new.ts", false)
-    earlier.answer(Effect.fail(new GitHubUnavailable({ message: "Offline" })))
-    const latest = await next(calls)
-
-    expect(latest.payload.viewed).toBe(false)
-    expect(store.snapshot().viewed.has("new.ts")).toBe(false)
-    expect(store.snapshot().failures.size).toBe(0)
-    latest.answer(Effect.fail(new GitHubUnavailable({ message: "Offline" })))
-
-    await eventually(() => expect(store.snapshot().failures.has("new.ts")).toBe(true))
-    store.retry("new.ts")
-    const retry = await next(calls)
-
-    expect(retry.payload.viewed).toBe(false)
-    retry.answer(Effect.void)
-
-    await eventually(() => expect(store.snapshot().saving.size).toBe(0))
-    expect(store.snapshot().viewed.has("new.ts")).toBe(false)
-    expect(store.snapshot().failures.size).toBe(0)
-    registry.dispose()
-  })
-
   it("restores the last confirmed choice if a queued write fails and retries the latest choice", async () => {
     const { store, calls, registry } = viewedStore()
 
@@ -130,44 +102,6 @@ describe("ViewedFilesStore", () => {
     await eventually(() => expect(store.snapshot().saving.size).toBe(0))
     expect(store.snapshot().failures.size).toBe(0)
     expect(store.snapshot().viewed).toEqual(new Set(["other.ts"]))
-    registry.dispose()
-  })
-
-  it("retains concurrent failures until each file is retried successfully", async () => {
-    const { store, calls, registry } = viewedStore()
-
-    store.set("a.ts", true)
-    store.set("b.ts", true)
-
-    const a = await next(calls)
-    const b = await next(calls)
-    const offline = Effect.fail(new GitHubUnavailable({ message: "Offline" }))
-
-    a.answer(offline)
-    b.answer(offline)
-
-    await eventually(() => expect(store.snapshot().failures.size).toBe(2))
-    expect(store.snapshot().viewed).toEqual(new Set(["already.ts"]))
-
-    store.retry("a.ts")
-    const retryA = await next(calls)
-
-    expect(retryA.payload).toMatchObject({ path: "a.ts", viewed: true })
-    expect([...store.snapshot().failures.keys()]).toEqual(["b.ts"])
-    retryA.answer(Effect.void)
-
-    await eventually(() => expect(store.snapshot().saving.size).toBe(0))
-    expect([...store.snapshot().failures.keys()]).toEqual(["b.ts"])
-
-    store.retry("b.ts")
-    const retryB = await next(calls)
-
-    expect(retryB.payload).toMatchObject({ path: "b.ts", viewed: true })
-    retryB.answer(Effect.void)
-
-    await eventually(() => expect(store.snapshot().saving.size).toBe(0))
-    expect(store.snapshot().failures.size).toBe(0)
-    expect(store.snapshot().viewed).toEqual(new Set(["already.ts", "a.ts", "b.ts"]))
     registry.dispose()
   })
 

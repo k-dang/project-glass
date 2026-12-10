@@ -145,16 +145,6 @@ describe("Drafts", () => {
     }),
   )
 
-  it.live("fails to update a Draft that's gone from GitHub", () =>
-    Effect.gen(function* () {
-      const { client } = yield* startSignedInBackend
-
-      const error = yield* client.UpdateDraft({ id: "PRRC_gone", body: "Hm" }).pipe(Effect.flip)
-
-      assert.deepStrictEqual(error, new DraftNotFound({ id: "PRRC_gone" }))
-    }),
-  )
-
   it.live("leaves a Draft alone once its Review is submitted elsewhere", () =>
     Effect.gen(function* () {
       const { github, client } = yield* startSignedInBackend

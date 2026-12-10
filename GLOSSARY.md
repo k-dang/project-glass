@@ -218,10 +218,11 @@ The PR whose head is the branch the Thread's folder has checked out.
 _Avoid_: Linked PR, agent PR
 
 **Settled**:
-A Thread whose PR merged after the user last wrote to it, with no Turn running or waiting on
-the user. A Thread a Lead started that has no PR is Settled once its Issue is done, and the user can
-settle any other Thread by hand. A Lead is never Settled. Glass lists it apart from the Threads
-still going, and it stops being Settled when the user writes to it again or brings it back.
+A Thread whose PR merged after the user last wrote to it, with no Turn or background task running
+and nothing waiting on the user. A Thread a Lead started that has no PR is Settled once its Issue is
+done, and the user can settle any other Thread by hand, which stops its Turn and background tasks.
+A Lead is never Settled. Glass lists it apart from the Threads still going, and it stops being
+Settled when the user writes to it again or brings it back.
 _Avoid_: Archived, done, finished, closed
 
 **Global chat**:
@@ -258,8 +259,8 @@ _Avoid_: Scope, role, system prompt, instructions
 A piece of work a Lead has taken on, with a number, a title and a description in plain words.
 Every Thread the Lead starts works on one of its Issues. The Lead says where each Issue stands: in
 progress, needs the user with what for, or done. When what an Issue needs is a merge, the Lead names
-the PR of one of the Issue's Threads and the Revision it read. It is Glass's own record, not a GitHub
-issue.
+the PR of one of the Issue's Threads and the Revision it read, and once that PR merges Glass marks the
+Issue done. It is Glass's own record, not a GitHub issue.
 _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
 
 **Stalled**:

@@ -50,12 +50,9 @@ import {
   Schema,
   Stream,
   Struct,
-  SubscriptionRef,
 } from "effect"
 import { AgentReviews } from "./AgentReviews"
 import { CheckIns } from "./CheckIns"
-import { GitHubClient } from "./github/GitHubClient"
-import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { Issues } from "./Issues"
 import { Threads, type FinishedThread, type WaitingThread } from "./Threads"
 import { GlobalChat } from "./GlobalChat"
@@ -64,13 +61,12 @@ import { OutsideQuestions } from "./OutsideQuestions"
 import {
   type Mirror,
   type MirroredPullRequest,
-  leftTheMirror,
   mirroredPullRequest,
   PullRequestMirror,
   summaryOf,
 } from "./PullRequestMirror"
 import { type PullRequestStanding, PullRequestStandings } from "./PullRequestStandings"
-import { type EndedState, heldBackFeedback } from "./gitHubEvents"
+import { heldBackFeedback } from "./gitHubEvents"
 import { Queue } from "./Queue"
 import { Reports } from "./Reports"
 import { issueThreadPullRequests, ThreadPullRequests } from "./ThreadPullRequests"
@@ -133,16 +129,6 @@ const pullRequestItems = (waiting: ReadonlyArray<WaitingPullRequest>) =>
       }),
   )
 
-const mergeAsked = (issues: ReadonlyArray<Issue>): ReadonlyArray<PullRequestRef> =>
-  Arr.dedupeWith(
-    issues.flatMap(({ standing }) =>
-      Predicate.isTagged(standing, "NeedsYou") && standing.merge !== undefined
-        ? [standing.merge.pullRequest]
-        : [],
-    ),
-    (a, b) => referenceKey(a) === referenceKey(b),
-  )
-
 const listedKeys = ["id", "name", "lead", "startedBy", "issue"] as const
 
 const ListedThread = Schema.Struct(Struct.pick(Thread.fields, listedKeys))
@@ -201,7 +187,6 @@ const issueItems = (
   issues: ReadonlyArray<Issue>,
   stalled: Stalled,
   mirror: Mirror | undefined,
-  merged: ReadonlySet<string>,
   reportingThread: ReportingThread,
 ) =>
   issues.flatMap((issue) => {
@@ -213,23 +198,17 @@ const issueItems = (
     const item = { lead, number, title, description }
 
     return Match.valueTags(standing, {
-      NeedsYou: (needs) => {
-        const { merge } = needs
-
-        if (merge !== undefined && merged.has(referenceKey(merge.pullRequest))) return []
-
-        return [
-          InboxIssue.make({
-            ...item,
-            reason: needs,
-            merge:
-              merge === undefined
-                ? null
-                : mergeAskOf(merge, mirror, reportingThread(issue, merge.pullRequest)),
-            since: changedAt,
-          }),
-        ]
-      },
+      NeedsYou: (needs) => [
+        InboxIssue.make({
+          ...item,
+          reason: needs,
+          merge:
+            needs.merge === undefined
+              ? null
+              : mergeAskOf(needs.merge, mirror, reportingThread(issue, needs.merge.pullRequest)),
+          since: changedAt,
+        }),
+      ],
       InProgress: () => {
         const since = stalled.get(issueKey(issue))
 
@@ -260,7 +239,6 @@ interface Waiting {
   readonly issues: ReadonlyArray<Issue>
   readonly stalled: Stalled
   readonly mirror: Mirror | undefined
-  readonly merged: ReadonlySet<string>
   readonly threads: ReadonlyArray<WaitingThread>
   readonly finished: ReadonlyArray<FinishedThread>
   readonly pullRequests: ReadonlyArray<WaitingPullRequest>
@@ -278,7 +256,6 @@ const inboxOf = (waiting: Waiting): InboxItems => {
     waiting.issues,
     waiting.stalled,
     waiting.mirror,
-    waiting.merged,
     reportingThreadOf(waiting.listed, waiting.opened, waiting.reports),
   )
 
@@ -437,59 +414,6 @@ export class Inbox extends Context.Service<
       const stalled = yield* stalledIssues
       const threadPullRequests = yield* ThreadPullRequests
       const reports = yield* Reports
-      const github = yield* GitHubClient
-      const ended = yield* SubscriptionRef.make<ReadonlyMap<string, EndedState>>(new Map())
-
-      const lookUpEnded = Effect.fnUntraced(function* (
-        filed: ReadonlyArray<Issue>,
-        mirrored: Mirror | undefined,
-      ) {
-        if (mirrored === undefined) return
-
-        const known = yield* SubscriptionRef.get(ended)
-
-        const gone = mergeAsked(filed).filter(
-          (pullRequest) =>
-            !known.has(referenceKey(pullRequest)) && leftTheMirror(mirrored, pullRequest),
-        )
-
-        if (gone.length === 0) return
-
-        const found = yield* github
-          .queuedPullRequests(gone)
-          .pipe(Effect.provideService(BackgroundGitHubRequest, true))
-
-        yield* SubscriptionRef.update(
-          ended,
-          (before) =>
-            new Map([
-              ...before,
-              ...Arr.zip(gone, found).flatMap(([pullRequest, lookedUp]) =>
-                lookedUp?.state === "merged" || lookedUp?.state === "closed"
-                  ? [[referenceKey(pullRequest), lookedUp.state] as const]
-                  : [],
-              ),
-            ]),
-        )
-      })
-
-      yield* Stream.zipLatest(issues.watch(), mirror.changes).pipe(
-        Stream.runForEach(([filed, mirrored]) =>
-          lookUpEnded(filed, mirrored).pipe(
-            Effect.catch((cause) =>
-              Effect.logWarning("Couldn't read whether asked merges happened", cause),
-            ),
-          ),
-        ),
-        Effect.forkScoped,
-      )
-
-      const merged = SubscriptionRef.changes(ended).pipe(
-        Stream.map(
-          (states) =>
-            new Set([...states].flatMap(([key, state]) => (state === "merged" ? [key] : []))),
-        ),
-      )
 
       const finishedReviewOf = (pullRequest: PullRequestSummary) =>
         agentReviews.watch(pullRequest.ref).pipe(
@@ -559,7 +483,6 @@ export class Inbox extends Context.Service<
             issues.watch(),
             stalled,
             mirror.changes,
-            merged,
             threads.watchWaiting(),
             threads.watchFinished(),
             waitingPullRequests,
@@ -576,7 +499,6 @@ export class Inbox extends Context.Service<
                 filed,
                 stalledNow,
                 mirrored,
-                done,
                 waiting,
                 finished,
                 pullRequests,
@@ -592,7 +514,6 @@ export class Inbox extends Context.Service<
                   issues: filed,
                   stalled: stalledNow,
                   mirror: mirrored,
-                  merged: done,
                   threads: waiting,
                   finished,
                   pullRequests,

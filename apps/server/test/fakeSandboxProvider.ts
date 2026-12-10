@@ -373,7 +373,6 @@ export const installFakeSandboxProvider = (
       rmSync(join(sandboxFolder(threadId), "dropped"))
       rmSync(droppedAll(sandboxFolder(threadId)), { force: true })
     },
-    host,
     checkout: (threadId: string) => {
       const folder = sandboxFolder(threadId)
 

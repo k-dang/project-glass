@@ -19,6 +19,7 @@ interface World {
   readonly pullRequests: ReadonlyMap<string, ThreadPullRequest["state"]>
   readonly done: DoneIssues
   readonly running: ReadonlySet<string>
+  readonly backgrounded: ReadonlySet<string>
   readonly waiting: WaitingByThread
   readonly keptGoing: ReadonlyMap<string, DateTime.Utc>
   readonly settledByHand: ReadonlyMap<string, DateTime.Utc>
@@ -55,7 +56,12 @@ const finishedAt = (thread: Thread, world: World) => {
 }
 
 const isSettled = (thread: Thread, world: World) => {
-  if (thread.lead !== null || world.running.has(thread.id) || world.waiting.has(thread.id))
+  if (
+    thread.lead !== null ||
+    world.running.has(thread.id) ||
+    world.backgrounded.has(thread.id) ||
+    world.waiting.has(thread.id)
+  )
     return false
 
   const at = finishedAt(thread, world)
@@ -90,22 +96,26 @@ export class SettledThreads extends Context.Service<
           pullRequests.watch().pipe(Stream.map(statesByThread)),
           issues.watch().pipe(Stream.map(doneIssues)),
           transcripts.running,
+          transcripts.backgrounded,
           transcripts.waiting,
           threads.keptGoing,
           threads.settledByHand,
         ).pipe(
-          Stream.map(([all, states, done, running, waiting, keptGoing, settledByHand]) => {
-            const world = {
-              pullRequests: states,
-              done,
-              running,
-              waiting,
-              keptGoing,
-              settledByHand,
-            }
+          Stream.map(
+            ([all, states, done, running, backgrounded, waiting, keptGoing, settledByHand]) => {
+              const world = {
+                pullRequests: states,
+                done,
+                running,
+                backgrounded,
+                waiting,
+                keptGoing,
+                settledByHand,
+              }
 
-            return all.filter((thread) => isSettled(thread, world))
-          }),
+              return all.filter((thread) => isSettled(thread, world))
+            },
+          ),
         )
 
       const settledNow = settled().pipe(

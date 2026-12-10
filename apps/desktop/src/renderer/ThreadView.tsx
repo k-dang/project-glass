@@ -57,8 +57,8 @@ import { BackgroundToolCalls } from "./TurnParts"
 import { sentFrom } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
 import { ChangesPane, ThreadLineCounts, useRereadChanges } from "./ThreadChanges"
-import { ThreadDetailsAction, ThreadFrame } from "./ThreadFrame"
-import { ThreadReportBar } from "./Report"
+import { ThreadDetailsAction, ThreadDetailsIsland, ThreadFrame } from "./ThreadFrame"
+import { ThreadReportChip } from "./Report"
 import { ThreadName } from "./ThreadName"
 import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
 import { IssueLinks } from "./glassLinks"
@@ -154,7 +154,7 @@ export function ThreadViews(props: { threadId: string | null }) {
   useMountWatch("ThreadViews", null)
 
   return (
-    <>
+    <ThreadDetailsIsland>
       {threadId !== null && !listedShown && (
         <ThreadFrame
           label="Thread"
@@ -189,7 +189,7 @@ export function ThreadViews(props: { threadId: string | null }) {
                 </Fragment>,
               ]
         })}
-    </>
+    </ThreadDetailsIsland>
   )
 }
 
@@ -470,7 +470,7 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
           latestOnly={props.place === "inbox"}
         />
       </BackgroundToolCalls>
-      {props.place === "thread" && <ThreadReportBar threadId={thread.id} />}
+      {props.place === "thread" && <ThreadReportChip threadId={thread.id} />}
       <AgentStatuses threadId={thread.id} statuses={agentStatuses} tasks={backgroundTasks} />
       {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
       {readOnly !== null ? (

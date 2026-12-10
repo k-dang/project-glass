@@ -49,18 +49,11 @@ const watching = Effect.gen(function* () {
   }
 })
 
-it.effect("keeps running while Glass's record names it", () =>
+it.effect("keeps running while Glass's record names it or can't be read", () =>
   Effect.gen(function* () {
     const host = yield* watching
 
     yield* host.keptRunningTwoChecks
-  }).pipe(Effect.scoped),
-)
-
-it.effect("keeps running while Glass's record can't be read", () =>
-  Effect.gen(function* () {
-    const host = yield* watching
-
     yield* host.write("{ half a record")
     yield* host.keptRunningTwoChecks
   }).pipe(Effect.scoped),
@@ -75,24 +68,17 @@ it.effect("stops once Glass's record names another host and no backend follows i
   }).pipe(Effect.scoped),
 )
 
-it.effect("stops once Glass's record is gone and no backend follows it", () =>
-  Effect.gen(function* () {
-    const host = yield* watching
+it.effect(
+  "keeps running without a record while a backend follows it, and stops once none does",
+  () =>
+    Effect.gen(function* () {
+      const host = yield* watching
 
-    yield* host.remove
-    yield* host.stopped
-  }).pipe(Effect.scoped),
-)
+      yield* host.followers(1)
+      yield* host.remove
+      yield* host.keptRunningTwoChecks
 
-it.effect("keeps running without a record while a backend follows it", () =>
-  Effect.gen(function* () {
-    const host = yield* watching
-
-    yield* host.followers(1)
-    yield* host.remove
-    yield* host.keptRunningTwoChecks
-
-    yield* host.followers(0)
-    yield* host.stopped
-  }).pipe(Effect.scoped),
+      yield* host.followers(0)
+      yield* host.stopped
+    }).pipe(Effect.scoped),
 )

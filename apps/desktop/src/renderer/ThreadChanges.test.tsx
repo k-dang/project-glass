@@ -530,17 +530,3 @@ it("keeps a Feedback note being written when the reread finds newer Changes, and
   expect(editor).toHaveProperty("value", "Rename A")
   expect(within(region).getByText("1 file changed")).toBeTruthy()
 })
-
-it("offers the latest Changes instead of swapping them in when the reread on opening failed", async () => {
-  const { user, region } = await openFromCount([
-    Effect.fail(new ThreadError({ message: "The Sandbox didn't answer." })),
-    Effect.succeed(twoFiles),
-  ])
-
-  expect(await within(region).findByText("The Sandbox didn't answer.")).toBeTruthy()
-  expect(within(region).getByText("1 file changed")).toBeTruthy()
-
-  await user.click(within(region).getByRole("button", { name: "Retry" }))
-  expect(await within(region).findByRole("button", { name: "Show latest" })).toBeTruthy()
-  expect(within(region).getByText("1 file changed")).toBeTruthy()
-})

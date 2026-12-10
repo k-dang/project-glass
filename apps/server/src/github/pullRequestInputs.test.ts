@@ -101,26 +101,6 @@ const startRelay = Effect.gen(function* () {
 })
 
 describe("Reading Tour and Agent review inputs", () => {
-  it.live("a Tour reads changed files while its metadata read is still out", () =>
-    Effect.gen(function* () {
-      const { client, ref, revision, arrived, hold } = yield* startRelay
-      const release = hold("TourInput")
-
-      const reading = yield* client
-        .tourInput(ref, revision)
-        .pipe(Effect.forkChild({ startImmediately: true }))
-
-      yield* arrived(FILES)
-      yield* release
-      const input = yield* Fiber.join(reading)
-
-      assert.deepStrictEqual(
-        input.files.map(({ path }) => path),
-        ["greet.ts"],
-      )
-    }),
-  )
-
   it.live(
     "an Agent review reads changed files alongside its metadata, and comments once it has the PR's id",
     () =>

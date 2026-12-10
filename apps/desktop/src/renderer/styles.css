@@ -450,6 +450,7 @@
   transition:
     opacity 150ms var(--ease-out),
     scale 150ms var(--ease-out),
+    height 150ms var(--ease-out),
     visibility 150ms;
 
   &[data-open="false"] {

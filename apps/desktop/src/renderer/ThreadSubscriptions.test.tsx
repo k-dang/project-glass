@@ -103,20 +103,11 @@ const shownSubscriptions = async () => {
     .map((item) => item.textContent)
 }
 
-it("shows a Thread's Subscriptions in its details: each PR with the kinds it asks for, and each Schedule with its note's first line and when it is due", async () => {
-  const user = mountSubscribed()
-
-  await user.click(await screen.findByRole("button", { name: "Details" }))
-
-  expect(await shownSubscriptions()).toEqual([
-    "glass-demo/greeter#264failing checks, review feedback, changes requested, a merge conflict",
-    "glass-demo/greeter#7merged",
-    expect.stringMatching(/^Check whether CI is throughDue Nov 28, 9:20\b/),
-  ])
-})
-
-it("shows how each repeating Schedule repeats and when it is next due", async () => {
+it("shows a Thread's Subscriptions in its details: each PR with the kinds it asks for, and each Schedule with its note's first line, how it repeats, and when it is next due", async () => {
   const user = mountSubscribed([
+    ownSubscription,
+    dependency,
+    schedule,
     repeating(
       "every",
       EverySchedule.make({ interval: Duration.minutes(90) }),
@@ -134,22 +125,12 @@ it("shows how each repeating Schedule repeats and when it is next due", async ()
   await user.click(await screen.findByRole("button", { name: "Details" }))
 
   expect(await shownSubscriptions()).toEqual([
+    "glass-demo/greeter#264failing checks, review feedback, changes requested, a merge conflict",
+    "glass-demo/greeter#7merged",
+    expect.stringMatching(/^Check whether CI is throughDue Nov 28, 9:20\b/),
     expect.stringMatching(/^Check the deployEvery 1h 30m · Due Nov 28, 10:30\b/),
     expect.stringMatching(/^Go through my PRsCron 0 9 \* \* 1-5 · Due Nov 30, 9:00\b/),
   ])
-})
-
-it("ends a Schedule from the Thread's details", async () => {
-  const user = mountSubscribed()
-  await user.click(await screen.findByRole("button", { name: "Details" }))
-
-  await user.click(
-    await screen.findByRole("button", {
-      name: "End the Schedule Check whether CI is through",
-    }),
-  )
-
-  await waitFor(async () => expect(await shownSubscriptions()).toHaveLength(2))
 })
 
 it("ends a Subscription from the Thread's details", async () => {
@@ -164,7 +145,7 @@ it("ends a Subscription from the Thread's details", async () => {
   expect((await shownSubscriptions())[0]).toContain("glass-demo/greeter#264")
 })
 
-it("shows an Update as a Turn Glass started, listing each PR and its Events", async () => {
+it("shows an Update as a Turn Glass started, listing each PR with its Events and each Schedule with its note's first line and whether it came due late", async () => {
   const at = DateTime.makeUnsafe("2026-11-25T12:00:00Z")
   const comment = { id: "PRRC_1", author: "alice", body: "Rename this." }
 
@@ -226,6 +207,19 @@ it("shows an Update as a Turn Glass started, listing each PR and its Events", as
                       ),
                     ],
                   },
+                  {
+                    subscriptionId: schedule.id,
+                    subject: schedule.subject,
+                    note: schedule.note,
+                    events: [
+                      new LoggedEvent({
+                        id: 7,
+                        source: "clock",
+                        occurredAt: at,
+                        event: ScheduleDueEvent.make({ dueAt: at, late: true }),
+                      }),
+                    ],
+                  },
                 ],
               }),
               feedback: [],
@@ -246,55 +240,7 @@ it("shows an Update as a Turn Glass started, listing each PR and its Events", as
   expect(update.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
     "glass-demo/greeter#264: 2 checks failed, checks passed, 1 Review thread waits for a reply, alice requested changes, a merge conflict",
     "glass-demo/greeter#7: merged",
-  ])
-  expect(screen.queryByText("Rename this.")).toBeNull()
-})
-
-it("shows a Schedule's Update with its note's first line and whether it came due late", async () => {
-  const at = DateTime.makeUnsafe("2026-11-28T17:20:00Z")
-
-  mount({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
-            {
-              id: "update-1",
-              message: "",
-              images: [],
-              context: Update.make({
-                subscriptions: [
-                  {
-                    subscriptionId: schedule.id,
-                    subject: schedule.subject,
-                    note: schedule.note,
-                    events: [
-                      new LoggedEvent({
-                        id: 1,
-                        source: "clock",
-                        occurredAt: at,
-                        event: ScheduleDueEvent.make({ dueAt: at, late: true }),
-                      }),
-                    ],
-                  },
-                ],
-              }),
-              feedback: [],
-              sentAt: at,
-              ended: { at, ending: TurnDone.make({}) },
-              parts: [TextPart.make({ text: "CI is through." })],
-            },
-          ],
-          queued: [],
-          status: null,
-        }),
-      ),
-  })
-
-  await screen.findByText("CI is through.")
-  const update = within(screen.getByRole("list", { name: "Update from Glass" }))
-
-  expect(update.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
     "Check whether CI is through: came due late",
   ])
+  expect(screen.queryByText("Rename this.")).toBeNull()
 })

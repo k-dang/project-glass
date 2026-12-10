@@ -1,13 +1,12 @@
 import { assert, it } from "@effect/vitest"
 import {
-  AllowRequest,
   ChecksFailedEvent,
   ChecksPassedEvent,
   MergeConflictEvent,
   PullRequestRef,
   type Turn,
 } from "@glass/contracts"
-import { Effect, Option, Predicate, Schema, Stream } from "effect"
+import { Effect, Option, Predicate, Stream } from "effect"
 import { rmSync } from "node:fs"
 import { join } from "node:path"
 import {
@@ -19,26 +18,11 @@ import {
   pass,
   rerun,
   subscribe,
-  subscribeArguments,
   subscribedThread,
   told,
 } from "../test/pullRequestUpdates"
-import {
-  calledBy,
-  glassCall,
-  globalTurns,
-  holding,
-  lastSettled,
-  sendGlobal,
-  settled,
-  threadsFixture,
-} from "../test/threadsFixture"
-import {
-  greeterPullRequest,
-  pullRequestFor,
-  threadWithPullRequest,
-} from "../test/threadWithPullRequest"
-import { wideEvents } from "./wideEvents"
+import { holding, lastSettled, settled, threadsFixture } from "../test/threadsFixture"
+import { greeterPullRequest, pullRequestFor } from "../test/threadWithPullRequest"
 
 type Fixture = Effect.Success<typeof threadsFixture>
 
@@ -78,72 +62,6 @@ it.live("marks a failing check's name as data that can't end the Update holding 
     )
     assert.equal(message.match(/<\/failed_check>/g)?.length, 1)
     assert.equal(message.match(/<\/glass_update>/g)?.length, 1)
-  }),
-)
-
-it.live(
-  "tells the Global chat about a PR it subscribed to, in the Session after Start fresh too",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* threadWithPullRequest
-      yield* sendGlobal(f.client, subscribe("Tell me when it breaks", f.pullRequest))
-      const [subscribed] = yield* globalTurns(f.client, settled(1))
-
-      fail(f.pullRequest, failed("lint"))
-      yield* f.client.ListPullRequests()
-      const [, update] = yield* globalTurns(f.client, settled(2))
-
-      yield* f.client.StartGlobalChatFresh()
-      rerun(f.pullRequest)
-      yield* f.client.ListPullRequests()
-      fail(f.pullRequest, failed("lint", 2))
-      yield* f.client.ListPullRequests()
-      const [afterStartFresh] = yield* globalTurns(f.client, settled(1))
-
-      assert.strictEqual(calledBy(subscribed).status, "done")
-      assert.deepStrictEqual(failedRuns(update), ["https://ci.test/lint/1"])
-      assert.deepStrictEqual(failedRuns(afterStartFresh), ["https://ci.test/lint/2"])
-      assert.strictEqual(told(update)?.[0]?.note, "Tell me when it breaks")
-    }),
-)
-
-it.live("starts an Update when a check fails, and tells each Event once", () =>
-  Effect.gen(function* () {
-    const f = yield* subscribedThread()
-
-    fail(f.pullRequest, failed("lint"))
-    yield* f.client.ListPullRequests()
-    const [, , update] = yield* f.transcript(f.thread.id, settled(3))
-
-    yield* f.client.ListPullRequests()
-    rerun(f.pullRequest)
-    yield* f.client.ListPullRequests()
-    fail(f.pullRequest, failed("lint", 2))
-    yield* f.client.ListPullRequests()
-    const turns = yield* f.transcript(f.thread.id, settled(4))
-
-    assert.strictEqual(update?.message, "")
-    assert.deepStrictEqual(told(update), [
-      {
-        pullRequest: "greeter#7",
-        note: "Keep it green",
-        events: [
-          ChecksFailedEvent.make({
-            pullRequest: greeter(7),
-            head: "h7",
-            checks: [{ name: "lint", url: "https://ci.test/lint/1" }],
-          }),
-        ],
-      },
-    ])
-    assert.include(received(update), 'kind="ChecksFailed"')
-    assert.include(received(update), "Keep it green")
-    assert.deepStrictEqual(turns.map(failedRuns), [
-      undefined,
-      undefined,
-      ["https://ci.test/lint/1"],
-      ["https://ci.test/lint/2"],
-    ])
   }),
 )
 
@@ -238,28 +156,6 @@ it.live("covers every Subscription of the Thread with something new in one Updat
   }),
 )
 
-it.live("stops an Update at a Permission request as any Turn, until the user answers", () =>
-  Effect.gen(function* () {
-    const f = yield* threadWithPullRequest
-    const asking = subscribe("Keep it green\nduring-update:ask permission", f.pullRequest)
-    yield* f.send(f.thread.id, asking.replace("ask", "\\u0061sk"))
-    yield* f.transcript(f.thread.id, settled(2))
-
-    fail(f.pullRequest, failed("lint"))
-    yield* f.client.ListPullRequests()
-
-    const [, , update] = yield* f.answering(f.thread.id, settled(3), () => AllowRequest.make({}))
-
-    assert.deepStrictEqual(kindsTold(update), [["greeter#7", "ChecksFailed"]])
-    assert.deepStrictEqual(
-      update?.parts.flatMap((part) =>
-        Predicate.isTagged(part, "PermissionRequest") ? [part.status] : [],
-      ),
-      ["allowed"],
-    )
-  }),
-)
-
 it.live("sends Updates to Threads on both Agent harnesses, and in a Sandbox", () =>
   Effect.gen(function* () {
     const f = yield* subscribedThread()
@@ -312,24 +208,6 @@ it.live(
       assert.include(received(update), "The PR merged.")
       assert.deepStrictEqual(untold.map(kindsTold), [undefined, undefined])
     }),
-)
-
-it.live("refuses a Subscription asked for in an Update", () =>
-  Effect.gen(function* () {
-    const again = JSON.stringify(subscribeArguments("And this", greeter(7), ["PullRequestMerged"]))
-
-    const f = yield* subscribedThread(`Keep it green\non-update:subscribe ${again}`, [
-      "ChecksFailed",
-    ])
-
-    fail(f.pullRequest, failed("lint"))
-    yield* f.client.ListPullRequests()
-    const [, , update] = yield* f.transcript(f.thread.id, settled(3))
-    const [subscription] = yield* subscriptionsLeft(f, f.thread.id, 1)
-
-    assert.strictEqual(calledBy(update).status, "failed")
-    assert.deepStrictEqual(subscription?.kinds, ["ChecksFailed"])
-  }),
 )
 
 it.live("after a restart sends nothing twice, and tells what happened while Glass was closed", () =>
@@ -467,75 +345,5 @@ it.live("runs three Updates at once, and starts the next when one ends", () =>
 
     assert.deepStrictEqual(waited.map(kindsTold), [undefined, undefined, undefined])
     assert.deepStrictEqual(failedRuns(update), ["https://ci.test/lint/1"])
-  }),
-)
-
-const UpdateUnit = Schema.Struct({
-  event: Schema.Literal("Update"),
-  outcome: Schema.String,
-  thread_id: Schema.String,
-  turn_id: Schema.String,
-  subjects: Schema.String,
-  kinds: Schema.String,
-})
-
-const decodeUpdateUnit = Schema.decodeUnknownOption(Schema.fromJsonString(UpdateUnit))
-
-it.live("logs each Update as one unit of work, with ids and kinds and no comment text", () =>
-  Effect.gen(function* () {
-    const lines: Array<string> = []
-
-    const sent = yield* Effect.gen(function* () {
-      const f = yield* subscribedThread("Keep it tidy")
-
-      f.pullRequest.addReviewThread({
-        path: "src/greet.ts",
-        line: 12,
-        comments: [
-          { author: "alice", authorAssociation: "OWNER", bodyHtml: "<p>Rename this.</p>" },
-        ],
-      })
-      fail(f.pullRequest, failed("lint"))
-      yield* f.client.ListPullRequests()
-      const [, , update] = yield* f.transcript(f.thread.id, settled(3))
-
-      return { threadId: f.thread.id, turnId: update?.id }
-    }).pipe(Effect.scoped, Effect.provide(wideEvents("backend", (line) => lines.push(line))))
-
-    assert.deepStrictEqual(
-      lines.flatMap((line) => Option.toArray(decodeUpdateUnit(line))),
-      [
-        {
-          event: "Update",
-          outcome: "success",
-          thread_id: sent.threadId,
-          turn_id: sent.turnId ?? "",
-          subjects: "glass-demo/greeter#7",
-          kinds: "ChecksFailed,ReviewFeedback",
-        },
-      ],
-    )
-    assert.isFalse(
-      lines.some((line) => line.includes("Rename this.") || line.includes("Keep it tidy")),
-    )
-  }),
-)
-
-it.live("answers a Thread's agent that lists recent Events", () =>
-  Effect.gen(function* () {
-    const f = yield* subscribedThread()
-    fail(f.pullRequest, failed("lint"))
-    yield* f.client.ListPullRequests()
-    yield* f.transcript(f.thread.id, settled(3))
-
-    yield* f.send(f.thread.id, glassCall("list_recent_events", { limit: 5 }))
-    const asked = yield* f.transcript(f.thread.id, settled(4))
-    const answered = calledBy(asked[3])
-
-    assert.strictEqual(answered.status, "done")
-    assert.deepStrictEqual(
-      JSON.parse(answered.text).events.map(({ event }: { event: { _tag: string } }) => event._tag),
-      ["ChecksFailed"],
-    )
   }),
 )

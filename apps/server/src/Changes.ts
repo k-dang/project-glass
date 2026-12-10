@@ -8,7 +8,7 @@ import {
   PatchTooLarge,
   TextPatch,
 } from "@glass/contracts"
-import { Cache, Context, Duration, Effect, Exit, FileSystem, Layer, Schema } from "effect"
+import { Cache, Context, Duration, Effect, Exit, FileSystem, Layer, Option, Schema } from "effect"
 import { createHash } from "node:crypto"
 import { join } from "node:path"
 import type { ThreadBranch } from "./agentHost/protocol"
@@ -179,7 +179,15 @@ export class Changes extends Context.Service<
 
         const scratchIndex = { GIT_INDEX_FILE: join(scratch, "index") }
 
-        if (yield* fs.exists(index)) yield* fs.copyFile(index, scratchIndex.GIT_INDEX_FILE)
+        if (yield* fs.exists(index)) {
+          // WARNING: git trusts an entry's cached stat unless the file changed after the index was written, so the copy keeps the index's own mtime or a same-size edit made right after a commit goes unseen.
+          const { mtime } = yield* fs.stat(index)
+          yield* fs.copyFile(index, scratchIndex.GIT_INDEX_FILE)
+
+          if (Option.isSome(mtime))
+            yield* fs.utimes(scratchIndex.GIT_INDEX_FILE, mtime.value, mtime.value)
+        }
+
         yield* git.run(folder, ["add", "--all"], scratchIndex)
 
         return yield* git.runUntrimmed(

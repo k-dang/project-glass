@@ -264,19 +264,25 @@ const operations = (github: FakeGitHub) =>
 const pullRequestReads = (github: FakeGitHub) =>
   operations(github).filter((name) => name === "PullRequest").length
 
-it.live("opens a queued PR from the read Glass started when it was queued", () =>
-  Effect.gen(function* () {
-    const { github, start } = yield* startSignedIn
-    const pr = github.seedPullRequest({ title: "Read ahead", base, head })
-    const { client } = yield* start
-    yield* client.AddToQueue({ references: [ref(pr)] })
-    yield* eventually(Effect.sync(() => assert.include(operations(github), "PullRequest")))
+it.live(
+  "opens a queued PR from the read Glass started when it was queued, and reads it from GitHub when opened again",
+  () =>
+    Effect.gen(function* () {
+      const { github, start } = yield* startSignedIn
+      const pr = github.seedPullRequest({ title: "Read ahead", base, head })
+      const { client } = yield* start
+      yield* client.AddToQueue({ references: [ref(pr)] })
+      yield* eventually(Effect.sync(() => assert.include(operations(github), "PullRequest")))
 
-    const workspace = yield* client.LoadPullRequest({ pullRequest: ref(pr) })
+      const workspace = yield* client.LoadPullRequest({ pullRequest: ref(pr) })
 
-    assert.strictEqual(workspace.pullRequest.title, "Read ahead")
-    assert.strictEqual(pullRequestReads(github), 1)
-  }),
+      assert.strictEqual(workspace.pullRequest.title, "Read ahead")
+      assert.strictEqual(pullRequestReads(github), 1)
+
+      yield* client.LoadPullRequest({ pullRequest: ref(pr) })
+
+      assert.strictEqual(pullRequestReads(github), 2)
+    }),
 )
 
 it.live("reads a queued PR ahead again once the Queue sees it changed", () =>
@@ -293,51 +299,6 @@ it.live("reads a queued PR ahead again once the Queue sees it changed", () =>
     const workspace = yield* client.LoadPullRequest({ pullRequest: ref(pr) })
 
     assert.strictEqual(workspace.revision.head, "h2")
-    assert.strictEqual(pullRequestReads(github), 2)
-  }),
-)
-
-it.live("reads a queued PR ahead again after GitHub failed the first read", () =>
-  Effect.gen(function* () {
-    let failed = 0
-
-    const github = yield* startFakeGitHub({
-      beforeRequest: ({ graphql }) => {
-        if (failed > 0 || graphql?.operationName !== "PullRequest") return undefined
-        failed++
-
-        return 502
-      },
-    })
-
-    const pr = github.seedPullRequest({ title: "Failed once", base, head })
-    const env = { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url }
-    const { client } = yield* startBackend(env, yield* isolatedHome)
-    yield* client.AddToQueue({ references: [ref(pr)] })
-    yield* eventually(Effect.sync(() => assert.strictEqual(failed, 1)))
-
-    yield* eventually(
-      client
-        .RefreshQueue()
-        .pipe(Effect.andThen(Effect.sync(() => assert.strictEqual(pullRequestReads(github), 1)))),
-    )
-    yield* client.LoadPullRequest({ pullRequest: ref(pr) })
-
-    assert.strictEqual(pullRequestReads(github), 1)
-  }),
-)
-
-it.live("reads a PR from GitHub when it is opened again", () =>
-  Effect.gen(function* () {
-    const { github, start } = yield* startSignedIn
-    const pr = github.seedPullRequest({ title: "Opened twice", base, head })
-    const { client } = yield* start
-    yield* client.AddToQueue({ references: [ref(pr)] })
-    yield* eventually(Effect.sync(() => assert.strictEqual(pullRequestReads(github), 1)))
-    yield* client.LoadPullRequest({ pullRequest: ref(pr) })
-
-    yield* client.LoadPullRequest({ pullRequest: ref(pr) })
-
     assert.strictEqual(pullRequestReads(github), 2)
   }),
 )

@@ -12,12 +12,15 @@ const png = Buffer.from(
 )
 
 it.live(
-  "serves the files in a Thread's folder by path, typed for a browser, and nothing outside it",
+  "serves the files in a Thread's folder by path, typed for a browser, only to Browser panes of the place it runs in and nothing outside it",
   () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
-      const thread = yield* f.start()
-      const worktree = f.worktree(thread.name)
+      const local = yield* f.start()
+      const sandboxed = yield* f.startSandbox()
+      yield* f.transcript(local.id, settled(1))
+      yield* f.transcript(sandboxed.id, settled(1))
+      const worktree = f.worktree(local.name)
 
       yield* Effect.promise(async () => {
         await mkdir(join(worktree, "docs", "my plan"), { recursive: true })
@@ -26,10 +29,10 @@ it.live(
         await writeFile(join(worktree, "docs", "my plan", "shot.png"), png)
       })
 
-      const get = (path: string) =>
+      const get = (place: string, threadId: string, path: string) =>
         Effect.promise(async () => {
           const response = await fetch(
-            `${f.baseUrl}${THREAD_FILES_PATH}/local/${thread.id}/${path}?${TOKEN_PARAM}=${LAUNCH_TOKEN}`,
+            `${f.baseUrl}${THREAD_FILES_PATH}/${place}/${threadId}/${path}?${TOKEN_PARAM}=${LAUNCH_TOKEN}`,
           )
 
           return {
@@ -39,48 +42,29 @@ it.live(
           }
         })
 
-      const page = yield* get("docs/my%20plan/index.html")
+      const page = yield* get("local", local.id, "docs/my%20plan/index.html")
       assert.deepStrictEqual(
         { ...page, body: page.body.toString() },
         { status: 200, type: "text/html; charset=utf-8", body: "<h1>Plan</h1>" },
       )
 
-      const style = yield* get("docs/my%20plan/style.css")
+      const style = yield* get("local", local.id, "docs/my%20plan/style.css")
       assert.equal(style.type, "text/css; charset=utf-8")
 
-      const image = yield* get("docs/my%20plan/shot.png")
+      const image = yield* get("local", local.id, "docs/my%20plan/shot.png")
       assert.deepStrictEqual(image, { status: 200, type: "image/png", body: png })
 
-      assert.equal((yield* get("..%2F..%2Fsecrets.txt")).status, 404)
-      assert.equal((yield* get("docs/missing.html")).status, 404)
+      assert.equal((yield* get("local", local.id, "..%2F..%2Fsecrets.txt")).status, 404)
+      assert.equal((yield* get("local", local.id, "docs/missing.html")).status, 404)
+
+      assert.deepStrictEqual(
+        [
+          (yield* get("local", local.id, "README.md")).status,
+          (yield* get("sandbox", local.id, "README.md")).status,
+          (yield* get("sandbox", sandboxed.id, "README.md")).status,
+          (yield* get("local", sandboxed.id, "README.md")).status,
+        ],
+        [200, 404, 200, 404],
+      )
     }),
-)
-
-it.live("serves a Thread's files only to Browser panes of the place it runs in", () =>
-  Effect.gen(function* () {
-    const f = yield* threadsFixture
-    const local = yield* f.start()
-    const sandboxed = yield* f.startSandbox()
-    yield* f.transcript(local.id, settled(1))
-    yield* f.transcript(sandboxed.id, settled(1))
-
-    const status = (place: string, threadId: string) =>
-      Effect.promise(async () => {
-        const response = await fetch(
-          `${f.baseUrl}${THREAD_FILES_PATH}/${place}/${threadId}/README.md?${TOKEN_PARAM}=${LAUNCH_TOKEN}`,
-        )
-
-        return response.status
-      })
-
-    assert.deepStrictEqual(
-      [
-        yield* status("local", local.id),
-        yield* status("sandbox", local.id),
-        yield* status("sandbox", sandboxed.id),
-        yield* status("local", sandboxed.id),
-      ],
-      [200, 404, 200, 404],
-    )
-  }),
 )

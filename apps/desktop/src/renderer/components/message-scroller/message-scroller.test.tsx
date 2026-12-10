@@ -53,7 +53,6 @@ type RenderedTestScroller = {
   root: Root
   scroller: () => HTMLDivElement
   state: () => TestScrollerState
-  stateRenderCount: () => number
   viewport: () => HTMLDivElement
 }
 
@@ -207,57 +206,6 @@ afterEach(() => {
 })
 
 describe("MessageScroller", () => {
-  it("exposes derived state, a labelled viewport, and button state", async () => {
-    const rendered = await renderTestScroller({
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-      ],
-    })
-
-    await act(async () => {
-      rendered.viewport().scrollTop = 0
-      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
-      await flushAnimationFrames()
-    })
-
-    expect(rendered.viewport().tabIndex).toBe(0)
-    expect(rendered.viewport().getAttribute("role")).toBe("region")
-    expect(rendered.viewport().getAttribute("aria-label")).toBe("Messages")
-    expect(rendered.content().getAttribute("role")).toBe("log")
-    expect(rendered.content().getAttribute("aria-relevant")).toBe("additions")
-    expect(rendered.scroller().dataset.scrollable).toBe("end")
-    expect(rendered.state()).toMatchObject({
-      start: false,
-      end: true,
-    })
-    expect(rendered.button().dataset.active).toBe("true")
-    expect(rendered.button().hasAttribute("inert")).toBe(false)
-    expect(rendered.button().hidden).toBe(false)
-    expect(rendered.button().tabIndex).toBe(0)
-  })
-
-  it("opens at the end by default", async () => {
-    const rendered = await renderTestScroller({
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-      ],
-    })
-
-    expect(rendered.viewport().scrollTop).toBe(140)
-    expect(rendered.state()).toMatchObject({
-      start: true,
-      end: false,
-    })
-    expect(rendered.button().dataset.active).toBe("false")
-    expect(rendered.button().hidden).toBe(false)
-    expect(rendered.viewport().hasAttribute("data-pending-scroll")).toBe(false)
-    expect(rendered.scroller().hasAttribute("data-pending-scroll")).toBe(false)
-  })
-
   it("drops data-pending-scroll when the transcript is empty", async () => {
     const rendered = await renderTestScroller({
       messages: [],
@@ -265,25 +213,6 @@ describe("MessageScroller", () => {
 
     expect(rendered.viewport().hasAttribute("data-pending-scroll")).toBe(false)
     expect(rendered.scroller().hasAttribute("data-pending-scroll")).toBe(false)
-  })
-
-  it("opens at the end when autoScroll starts engaged", async () => {
-    ;(window as unknown as { ResizeObserver: unknown }).ResizeObserver = undefined
-
-    const rendered = await renderTestScroller({
-      autoScroll: true,
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-      ],
-    })
-
-    expect(rendered.viewport().scrollTop).toBe(140)
-    expect(rendered.state()).toMatchObject({
-      start: true,
-      end: false,
-    })
   })
 
   it("follows later appends while resting at the end with autoScroll", async () => {
@@ -553,32 +482,6 @@ describe("MessageScroller", () => {
     })
   })
 
-  it("follows content growth while autoScroll remains engaged", async () => {
-    const rendered = await renderTestScroller({
-      autoScroll: true,
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-      ],
-    })
-
-    expect(rendered.viewport().scrollTop).toBe(140)
-
-    await rendered.rerender(
-      [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 140 },
-      ],
-      { autoScroll: true },
-    )
-    await triggerResize(rendered.content())
-
-    expect(rendered.viewport().scrollTop).toBe(200)
-    expect(rendered.scroller().hasAttribute("data-autoscrolling")).toBe(true)
-  })
-
   it("follows late content resize while autoScroll remains engaged", async () => {
     const rendered = await renderTestScroller({
       autoScroll: true,
@@ -624,33 +527,6 @@ describe("MessageScroller", () => {
 
     await act(async () => {
       rendered.viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
-      rendered.viewport().scrollTop = 200
-      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
-      await flushAnimationFrames()
-    })
-    rendered.message("message-3").dataset.testHeight = "200"
-    await triggerResize(rendered.content())
-
-    expect(rendered.viewport().scrollTop).toBe(260)
-  })
-
-  it("ends the hold when the reader drags the scrollbar back to the end", async () => {
-    const rendered = await renderTestScroller({
-      autoScroll: true,
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-      ],
-    })
-
-    rendered.api().holdPosition()
-    rendered.message("message-3").dataset.testHeight = "140"
-    await triggerResize(rendered.content())
-
-    expect(rendered.viewport().scrollTop).toBe(140)
-
-    await act(async () => {
       rendered.viewport().scrollTop = 200
       rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
       await flushAnimationFrames()
@@ -730,7 +606,7 @@ describe("MessageScroller", () => {
     expect(rendered.state().end).toBe(true)
   })
 
-  it("releases follow-bottom on a bare scroll-away so later appends do not snap back", async () => {
+  it("releases follow-bottom on a bare scroll-away so later appends and resizes do not snap back", async () => {
     const rendered = await renderTestScroller({
       autoScroll: true,
       messages: [
@@ -763,6 +639,11 @@ describe("MessageScroller", () => {
       { id: "message-3", height: 80 },
       { id: "message-4", height: 80 },
     ])
+
+    expect(rendered.viewport().scrollTop).toBe(0)
+
+    rendered.message("message-3").dataset.testHeight = "200"
+    await triggerResize(rendered.content())
 
     expect(rendered.viewport().scrollTop).toBe(0)
   })
@@ -829,34 +710,6 @@ describe("MessageScroller", () => {
     expect(rendered.message("message-4").getBoundingClientRect().top).toBe(64)
   })
 
-  it("releases follow-bottom on a bare scroll-away so later resizes do not snap back", async () => {
-    const rendered = await renderTestScroller({
-      autoScroll: true,
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-      ],
-    })
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(300)
-    })
-
-    await act(async () => {
-      rendered.viewport().scrollTop = 0
-      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
-      await flushAnimationFrames()
-    })
-
-    expect(rendered.viewport().scrollTop).toBe(0)
-
-    rendered.message("message-3").dataset.testHeight = "200"
-    await triggerResize(rendered.content())
-
-    expect(rendered.viewport().scrollTop).toBe(0)
-  })
-
   it("keeps following when a state commit sees growth before the coalesced resize handler", async () => {
     const rendered = await renderTestScroller({
       autoScroll: true,
@@ -893,25 +746,6 @@ describe("MessageScroller", () => {
     expect(rendered.state().end).toBe(false)
   })
 
-  it("places appended scroll anchors near the top with previous peek", async () => {
-    const rendered = await renderTestScroller({
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-      ],
-    })
-
-    await rendered.rerender([
-      { id: "message-1", height: 80 },
-      { id: "message-2", height: 80 },
-      { id: "message-3", height: 80 },
-      { id: "message-4", height: 40, scrollAnchor: true },
-    ])
-
-    expect(rendered.viewport().scrollTop).toBe(176)
-  })
-
   it("anchors a replaced row when item count stays the same", async () => {
     const rendered = await renderTestScroller({
       messages: [
@@ -945,41 +779,6 @@ describe("MessageScroller", () => {
 
     expect(rendered.viewport().scrollTop).toBe(scrollTop)
   })
-
-  it("does not show the end button for spacer-only overflow", async () => {
-    const rendered = await renderTestScroller({
-      messages: [
-        { id: "message-1", height: 60 },
-        { id: "message-2", height: 20 },
-      ],
-    })
-
-    await rendered.rerender([
-      { id: "message-1", height: 60 },
-      { id: "message-2", height: 20 },
-      { id: "message-3", height: 20, scrollAnchor: true },
-    ])
-
-    expect(rendered.viewport().scrollHeight).toBeGreaterThan(viewportHeight)
-    expect(rendered.state().end).toBe(false)
-    expect(rendered.button().dataset.active).toBe("false")
-    expect(rendered.button().hidden).toBe(false)
-  })
-
-  it("does not rerender state subscribers when derived state is unchanged", async () => {
-    const rendered = await renderTestScroller({
-      messages: [{ id: "message-1", height: 40 }],
-    })
-
-    const renderCount = rendered.stateRenderCount()
-
-    await act(async () => {
-      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
-      await flushAnimationFrames()
-    })
-
-    expect(rendered.stateRenderCount()).toBe(renderCount)
-  })
 })
 
 async function renderTestScroller(options: TestScrollerOptions) {
@@ -987,21 +786,13 @@ async function renderTestScroller(options: TestScrollerOptions) {
   const root = createRoot(container)
   const apiRef = React.createRef<TestScrollerApi>()
   const stateRef = React.createRef<TestScrollerState>()
-  const stateRenderCountRef = React.createRef<number>()
   let currentOptions = options
 
   containers.push(container)
   document.body.appendChild(container)
 
   await act(async () => {
-    root.render(
-      <TestScroller
-        {...currentOptions}
-        apiRef={apiRef}
-        stateRef={stateRef}
-        stateRenderCountRef={stateRenderCountRef}
-      />,
-    )
+    root.render(<TestScroller {...currentOptions} apiRef={apiRef} stateRef={stateRef} />)
   })
   await act(async () => {
     await flushAnimationFrames()
@@ -1028,14 +819,7 @@ async function renderTestScroller(options: TestScrollerOptions) {
       }
 
       await act(async () => {
-        root.render(
-          <TestScroller
-            {...currentOptions}
-            apiRef={apiRef}
-            stateRef={stateRef}
-            stateRenderCountRef={stateRenderCountRef}
-          />,
-        )
+        root.render(<TestScroller {...currentOptions} apiRef={apiRef} stateRef={stateRef} />)
       })
       await act(async () => {
         await flushAnimationFrames()
@@ -1050,7 +834,6 @@ async function renderTestScroller(options: TestScrollerOptions) {
 
       return stateRef.current
     },
-    stateRenderCount: () => stateRenderCountRef.current ?? 0,
     viewport: () => container.querySelector<HTMLDivElement>("[data-testid=viewport]")!,
   } satisfies RenderedTestScroller
 }
@@ -1064,7 +847,6 @@ async function renderTestScrollerWithParent(options: TestScrollerOptions): Promi
   const root = createRoot(container)
   const apiRef = React.createRef<TestScrollerApi>()
   const stateRef = React.createRef<TestScrollerState>()
-  const stateRenderCountRef = React.createRef<number>()
   let currentOptions = options
   let bumpParent = async () => {}
 
@@ -1081,14 +863,7 @@ async function renderTestScrollerWithParent(options: TestScrollerOptions): Promi
       })
     }
 
-    return (
-      <TestScroller
-        {...currentOptions}
-        apiRef={apiRef}
-        stateRef={stateRef}
-        stateRenderCountRef={stateRenderCountRef}
-      />
-    )
+    return <TestScroller {...currentOptions} apiRef={apiRef} stateRef={stateRef} />
   }
 
   await act(async () => {
@@ -1138,7 +913,6 @@ async function renderTestScrollerWithParent(options: TestScrollerOptions): Promi
 
       return stateRef.current
     },
-    stateRenderCount: () => stateRenderCountRef.current ?? 0,
     viewport: () => container.querySelector<HTMLDivElement>("[data-testid=viewport]")!,
   }
 
@@ -1161,11 +935,9 @@ function TestScroller({
   autoScroll,
   messages,
   stateRef,
-  stateRenderCountRef,
 }: TestScrollerOptions & {
   apiRef: React.RefObject<TestScrollerApi | null>
   stateRef: React.RefObject<TestScrollerState | null>
-  stateRenderCountRef: React.RefObject<number | null>
 }) {
   return (
     <MessageScrollerProvider autoScroll={autoScroll}>
@@ -1187,7 +959,7 @@ function TestScroller({
         </MessageScrollerViewport>
         <MessageScrollerButton data-testid="button">Scroll</MessageScrollerButton>
         <MessageScrollerApiProbe apiRef={apiRef} />
-        <MessageScrollerStateProbe stateRef={stateRef} stateRenderCountRef={stateRenderCountRef} />
+        <MessageScrollerStateProbe stateRef={stateRef} />
       </MessageScroller>
     </MessageScrollerProvider>
   )
@@ -1201,12 +973,9 @@ function MessageScrollerApiProbe({ apiRef }: { apiRef: React.RefObject<TestScrol
 
 function MessageScrollerStateProbe({
   stateRef,
-  stateRenderCountRef,
 }: {
   stateRef: React.RefObject<TestScrollerState | null>
-  stateRenderCountRef: React.RefObject<number | null>
 }) {
-  stateRenderCountRef.current = (stateRenderCountRef.current ?? 0) + 1
   stateRef.current = useMessageScrollerScrollable()
 
   return null

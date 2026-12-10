@@ -7,10 +7,11 @@ import {
   TurnCutOff,
   TurnDone,
 } from "@glass/contracts"
-import { Effect, Predicate } from "effect"
+import { Effect, Predicate, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { withSkippableWaits } from "../test/deadlines"
 import {
+  calledBy,
   glassCall,
   threadEventsTold,
   threadsFixture,
@@ -21,6 +22,7 @@ import {
   settled,
 } from "../test/threadsFixture"
 import { FIRST_LOST_RETRY_SPACING, QUICK_RETRY_SPACING } from "./reconnecting"
+import { StartedItem } from "./StartedWork"
 
 const createIn = (place: ThreadPlace, message: string) =>
   glassCall("create_thread", {
@@ -33,24 +35,38 @@ const createIn = (place: ThreadPlace, message: string) =>
     message,
   })
 
-it.live("a Thread in a Sandbox creates a Thread through Glass's tools and hears when it ends", () =>
-  Effect.gen(function* () {
-    const f = yield* threadsFixture
+const decodeStarted = Schema.decodeUnknownSync(Schema.Struct({ items: Schema.Array(StartedItem) }))
 
-    const parent = yield* f.startSandbox(
-      createIn(SandboxPlace.make({ providerId: "fake" }), "hold:child"),
-    )
+it.live(
+  "a Thread in a Sandbox creates a Thread through Glass's tools, hears when it ends, and lists it as its started work",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
 
-    yield* f.transcript(parent.id, settled(1))
-    const [child] = (yield* f.threads).filter(({ id }) => id !== parent.id)
-    yield* f.transcript(child!.id, holding)
-    yield* f.release("child")
+      const parent = yield* f.startSandbox(
+        createIn(SandboxPlace.make({ providerId: "fake" }), "hold:child"),
+      )
 
-    const turns = yield* f.transcript(parent.id, settled(2))
+      yield* f.transcript(parent.id, settled(1))
+      const [child] = (yield* f.threads).filter(({ id }) => id !== parent.id)
+      yield* f.transcript(child!.id, holding)
+      yield* f.release("child")
 
-    assert.deepStrictEqual(child?.place, SandboxPlace.make({ providerId: "fake" }))
-    assert.deepStrictEqual(threadEventsTold(turns), [[child!.id, "ThreadFinished"]])
-  }),
+      const [, update] = yield* f.transcript(parent.id, settled(2))
+      yield* f.send(parent.id, glassCall("list_started_work", {}))
+      const [, , listed] = yield* f.transcript(parent.id, settled(3))
+
+      assert.deepStrictEqual(child?.place, SandboxPlace.make({ providerId: "fake" }))
+      assert.deepStrictEqual(threadEventsTold(update === undefined ? [] : [update]), [
+        [child!.id, "ThreadFinished"],
+      ])
+      assert.deepStrictEqual(
+        decodeStarted(JSON.parse(calledBy(listed).text)).items.map(
+          (item) => Predicate.isTagged(item, "Thread") && item.thread.id,
+        ),
+        [child!.id],
+      )
+    }),
 )
 
 it.live("a Thread in a Sandbox can't create or message one on this device", () =>

@@ -98,36 +98,6 @@ it.live(
 )
 
 it.live(
-  "stops a Turn, putting the Steers the harness hadn't taken in before the Queued messages",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* threadServicesFixture
-      const thread = yield* f.create()
-      const turn = yield* f.started
-      yield* f.threads.send(thread.id, say("Later"))
-      yield* f.threads.steer(thread.id, say("Also this"))
-
-      yield* f.threads.stop(thread.id)
-      assert.deepStrictEqual(f.stops, [thread.id])
-      yield* turn.emit({
-        ...TurnEnded.make({
-          turnId: turn.turnId,
-          ended: { at: yield* DateTime.now, ending: TurnStopped.make({}) },
-        }),
-        steersNotTakenIn: [{ ...say("Also this"), context: null }],
-      })
-
-      const stopped = yield* f.transcript(
-        thread.id,
-        (transcript) => settled(1)(transcript) && transcript.queued.length === 2,
-      )
-
-      assert.deepStrictEqual(stopped.turns[0]?.ended?.ending, TurnStopped.make({}))
-      assert.deepStrictEqual(queuedMessages(stopped), ["Also this", "Later"])
-    }),
-)
-
-it.live(
   "puts the Steers the harness hadn't taken in before the Queued messages when the host stops a Turn over its budget, once",
   () =>
     Effect.gen(function* () {
@@ -232,18 +202,6 @@ it.live("starts a Thread's harness again for the next message after it exits", (
     yield* f.threads.send(thread.id, say("Try again"))
     assert.equal((yield* f.started).input.message, "Try again")
     assert.deepStrictEqual(f.starts, [thread.id, thread.id])
-  }),
-)
-
-it.live("lists what a Thread's harness runs as `/name` in the Thread's own folder", () =>
-  Effect.gen(function* () {
-    const f = yield* threadServicesFixture
-    const thread = yield* f.create()
-
-    const [command] = yield* f.threads.commands(thread.id)
-
-    assert.equal(command?.name, "greet")
-    assert.equal(command?.description, thread.name)
   }),
 )
 

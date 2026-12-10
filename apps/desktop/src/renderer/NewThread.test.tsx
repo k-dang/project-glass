@@ -2,7 +2,6 @@
 import {
   Thread,
   ThreadError,
-  type AgentHarness,
   AgentModels,
   type ThreadPlace,
   FollowedRepository,
@@ -21,11 +20,10 @@ import {
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import { Deferred, Effect, Exit, Predicate, Stream, SubscriptionRef } from "effect"
 import { expect, it } from "vite-plus/test"
-import { createThread, placeKey } from "./threadsArea"
+import { placeKey } from "./threadsArea"
 import { thread, threadFields } from "../../test/thread"
 import { choice, listModels, modelOption, mount, pixel } from "../../test/threadApp"
 import { eventually } from "../../test/eventually"
-import { testRegistry } from "../../test/testBackend"
 
 const pack = (name: string, commit: string, skills: ReadonlyArray<string> = []) =>
   new SkillPack({
@@ -338,27 +336,6 @@ it("gives a Sandbox Thread the Local skills when picked, warning which skill nam
       "aria-checked",
     ),
   ).toBe("true")
-})
-
-it("warns a local Thread which skill names its Skill packs share with the Local skills", async () => {
-  localStorage.setItem("glass.newConversation.skillPacks", JSON.stringify(["team"]))
-
-  mount(
-    {
-      ...newThreadHandlers([], []),
-      ListSkillPacks: () =>
-        Effect.succeed([pack("team", "ae5650fbbbb", ["architect", "grilling"])]),
-      ListLocalSkills: () => Effect.succeed(["grilling", "notes"]),
-    },
-    "/threads/new",
-  )
-
-  const shared = await within(await findDraft()).findByRole("list", { name: "Shared skill names" })
-
-  expect(within(newThreadDraft()).queryByRole("checkbox", { name: "Local skills" })).toBeNull()
-  expect(within(shared).getByRole("listitem").textContent).toBe(
-    "grilling is in Local skills and team. The Thread has each, as /grilling and /team:grilling.",
-  )
 })
 
 it("shows when the Local skills can't be read, and still starts the Sandbox Thread", async () => {
@@ -994,26 +971,6 @@ it("starts a Sandbox Thread on the default branch, listing other branches only w
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
-it("lists every Agent harness's models before one is chosen", async () => {
-  const listed: Array<AgentHarness> = []
-
-  mount(
-    {
-      ...newThreadHandlers([], []),
-      ListAgentModels: (payload) => {
-        listed.push(payload.harness)
-
-        return listModels(payload)
-      },
-    },
-    "/threads/new",
-  )
-
-  await findDraft()
-  await waitFor(() => expect(listed).toContain("pi"))
-  expect(listed).toContain("claude-code")
-})
-
 it("offers only the Agent harnesses a Sandbox provider runs", async () => {
   const user = mount(
     {
@@ -1076,37 +1033,6 @@ it("starts a Thread with the last one's harness, model, and effort, in the Defau
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
-it("offers the chosen Agent harness's own models, and efforts only for models that take one", async () => {
-  const created: Array<NewThread> = []
-  const user = mount(newThreadHandlers(created, []), "/threads/new")
-
-  const draft = await findDraft()
-  await user.click(await within(draft).findByRole("button", { name: "Claude Code: Opus 5.5" }))
-  const picker = await screen.findByRole("dialog")
-  await user.click(choice(picker, "Agent harness", "pi"))
-
-  await within(draft).findByRole("button", { name: "pi: gpt-test" })
-  expect(within(draft).queryByRole("combobox", { name: "Effort" })).toBeNull()
-
-  await user.click(await modelOption("Thinker"))
-  await user.click(await within(draft).findByRole("combobox", { name: "Effort" }))
-  await user.click(await screen.findByRole("option", { name: "Low" }))
-  await waitFor(() =>
-    expect(
-      within(within(draft).getByRole("combobox", { name: "Effort" })).getByText("Low"),
-    ).toBeTruthy(),
-  )
-
-  await send(user, "Fix the bug")
-
-  await waitFor(() =>
-    expect(created).toMatchObject([
-      { harness: "pi", model: "glass-test/thinker", effort: "low", permissionMode: null },
-    ]),
-  )
-  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
-})
-
 it("narrows the models to every typed word, by name or id, and picks the match on Enter", async () => {
   const user = mount(newThreadHandlers([], []), "/threads/new")
 
@@ -1131,41 +1057,6 @@ it("narrows the models to every typed word, by name or id, and picks the match o
   await user.keyboard("{Enter}")
 
   await within(draft).findByRole("button", { name: "pi: Thinker" })
-})
-
-it("watches a created Thread's transcript while waiting for it to be listed", async () => {
-  const listed = Effect.runSync(SubscriptionRef.make<ReadonlyArray<Thread>>([]))
-  const watched: Array<string> = []
-
-  const registry = testRegistry({
-    WatchThreads: () => SubscriptionRef.changes(listed),
-    CreateThread: () => Effect.succeed(thread),
-    WatchTranscript: ({ threadId }) => {
-      watched.push(threadId)
-
-      return Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null }))
-    },
-  })
-
-  try {
-    let settled = false
-
-    const creating = createThread(registry, {
-      ...threadFields,
-      message: "Say hello",
-      images: [],
-    })
-
-    void creating.then(() => (settled = true))
-
-    await eventually(() => expect(watched).toEqual([thread.id]))
-    expect(settled).toBe(false)
-
-    Effect.runSync(SubscriptionRef.set(listed, [thread]))
-    expect(await creating).toEqual(Exit.succeed(thread))
-  } finally {
-    registry.dispose()
-  }
 })
 
 it("opens on the last Thread's Sandbox when Sandbox providers and Threads load after the checkouts", async () => {

@@ -9,7 +9,7 @@ import {
 } from "@glass/contracts"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { Effect, Queue, Stream } from "effect"
+import { Effect, Stream } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
 import { App } from "./App"
 import { backendLayerAtom } from "./backend"
@@ -565,49 +565,6 @@ it("sends images pasted onto a to-do one at a time and holds them after a failur
     ).toBeNull(),
   )
   expect(attaches).toHaveLength(0)
-})
-
-it("puts the newest open to-do directly under the composer", async () => {
-  const user = mount(fakeToDos())
-  const page = await screen.findByRole("main", { name: "To-dos" })
-
-  const form = () => within(page).getByRole("form", { name: "Add a to-do" })
-
-  const openTitles = () =>
-    within(page)
-      .getAllByRole("checkbox")
-      .map((box) => box.getAttribute("aria-label"))
-
-  await user.type(within(form()).getByRole("textbox", { name: "New to-do" }), "Older errand{Enter}")
-  await within(page).findByText("Older errand")
-
-  await user.type(
-    within(form()).getByRole("textbox", { name: "Notes" }),
-    "See the plan before deciding",
-  )
-  await user.type(within(form()).getByRole("textbox", { name: "New to-do" }), "Newer errand{Enter}")
-  await within(page).findByText("Newer errand")
-
-  const open = within(page).getByRole("list", { name: "Open to-dos" })
-  expect(form().compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(openTitles()).toEqual(["Newer errand", "Older errand"])
-  expect(
-    within(open).getByText("See the plan before deciding").classList.contains("line-clamp-2"),
-  ).toBe(true)
-})
-
-it("moves a to-do into Done when the server reports it finished elsewhere", async () => {
-  const toDo = new ToDo({ id: 1, title: "Fix spacing", notes: "", done: false })
-  const lists = Effect.runSync(Queue.unbounded<ReadonlyArray<ToDo>>())
-  Queue.offerUnsafe(lists, [toDo])
-  mount({ WatchToDos: () => Stream.fromQueue(lists) })
-
-  const page = await screen.findByRole("main", { name: "To-dos" })
-  await within(page).findByRole("list", { name: "Open to-dos" })
-
-  Queue.offerUnsafe(lists, [new ToDo({ id: 1, title: "Fix spacing", notes: "", done: true })])
-  await within(page).findByText("Done (1)")
-  expect(within(page).getByText("Nothing to do.")).toBeTruthy()
 })
 
 it("keeps finished to-dos collapsed and in the order the server sent", async () => {

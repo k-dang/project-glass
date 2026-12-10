@@ -86,7 +86,7 @@ const keptUnchanged = (
   })
 }
 
-export const keepUnchangedThreads = <E, R>(values: Stream.Stream<ReadonlyArray<Thread>, E, R>) =>
+const keepUnchangedThreads = <E, R>(values: Stream.Stream<ReadonlyArray<Thread>, E, R>) =>
   values.pipe(
     Stream.mapAccum(
       (): ReadonlyArray<Thread> => [],
@@ -152,8 +152,9 @@ export const bringBackThreadAtom = backendRuntime.fn((threadId: string) =>
   Backend.use((backend) => backend.BringBackThread({ threadId })),
 )
 
-export const settleThreadAtom = backendRuntime.fn((threadId: string) =>
-  Backend.use((backend) => backend.SettleThread({ threadId })),
+export const settleThreadAtom = backendRuntime.fn(
+  (threadId: string) => Backend.use((backend) => backend.SettleThread({ threadId })),
+  { concurrent: true },
 )
 
 export const threadPullRequestsAtom = backendRuntime

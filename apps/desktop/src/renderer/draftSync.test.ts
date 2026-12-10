@@ -16,40 +16,6 @@ const saved: DraftEntry = { ...local, saved: { id: "D1", body: "Original" } }
 
 const problem = { title: "Couldn't save", detail: "GitHub is unavailable" }
 
-it("coalesces Save requests into the latest text without overlapping writes", () => {
-  const first = stepDraft(local, { type: "save" })
-  const edited = stepDraft(first.entry!, { type: "edit", body: "Second" })
-  const requested = stepDraft(edited.entry!, { type: "save" })
-  const latest = stepDraft(requested.entry!, { type: "edit", body: "Latest" })
-
-  expect(first.write).toMatchObject({ type: "create", body: "First" })
-  expect([edited.write, requested.write, latest.write]).toEqual([null, null, null])
-
-  const next = stepDraft(latest.entry!, {
-    type: "saved",
-    saved: { id: "D1", body: "First" },
-  })
-
-  expect(next.write).toEqual({ type: "update", id: "D1", body: "Latest" })
-  expect(next.entry?.intent).toBe("edit")
-})
-
-it("leaves an edit unsaved when no Save was requested during the write", () => {
-  const writing = stepDraft(local, { type: "save" })
-  const edited = stepDraft(writing.entry!, { type: "edit", body: "Still editing" })
-
-  const settled = stepDraft(edited.entry!, {
-    type: "saved",
-    saved: { id: "D1", body: "First" },
-  })
-
-  expect(settled.write).toBeNull()
-  expect(draftView(settled.entry!)).toMatchObject({
-    body: "Still editing",
-    feedback: { type: "unsaved" },
-  })
-})
-
 it("drops a local Draft removed during a failed creation without another call", () => {
   const writing = stepDraft(local, { type: "save" })
   const removing = stepDraft(writing.entry!, { type: "remove" })

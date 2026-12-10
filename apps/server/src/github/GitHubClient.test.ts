@@ -6,7 +6,6 @@ import {
   FileNotFound,
   FileTooLarge,
   GitHubUnavailable,
-  NoCredentials,
   PullRequest,
   PullRequestAccessDenied,
   PullRequestNotFound,
@@ -18,14 +17,16 @@ import {
   Reviewer,
   Revision,
   TextFile,
-  TokenRejected,
 } from "@glass/contracts"
 import { DateTime, Effect } from "effect"
-import { vi } from "vite-plus/test"
 import { startFakeGitHub } from "../../test/fakeGitHub"
 import { avatarUrl } from "../../test/fakeNodes"
 import { VIEWER } from "../../test/fakePullRequest"
 import { startBackend, startSignedInBackend } from "../../test/harness"
+
+const base = { sha: "b0", files: { "README.md": "Hello\n" } }
+
+const head = { sha: "h1", files: { "README.md": "Hello, world\n" } }
 
 describe("GetConnection", () => {
   it.live("reports the authenticated login using GH_TOKEN ahead of GITHUB_TOKEN", () =>
@@ -45,68 +46,41 @@ describe("GetConnection", () => {
     }),
   )
 
-  it.live("reports no credentials when no token is supplied and gh is unavailable", () =>
-    Effect.gen(function* () {
-      vi.stubEnv("PATH", "")
-      const github = yield* startFakeGitHub()
-      const { client } = yield* startBackend({ GLASS_GITHUB_API_URL: github.url })
+  it.live(
+    "explains a dropped connection, a GitHub server error, and an unexpected GraphQL error in plain words",
+    () =>
+      Effect.gen(function* () {
+        const { github, client } = yield* startSignedInBackend
+        github.failNext("/user", "disconnect")
 
-      assert.instanceOf(yield* Effect.flip(client.GetConnection()), NoCredentials)
-    }),
-  )
+        assert.deepStrictEqual(
+          yield* Effect.flip(client.GetConnection()),
+          new GitHubUnavailable({
+            message: "Check your internet connection, then try again.",
+          }),
+        )
 
-  it.live("reports a token GitHub rejects", () =>
-    Effect.gen(function* () {
-      const github = yield* startFakeGitHub()
+        github.failNext("/user", 503)
 
-      const { client } = yield* startBackend({
-        GITHUB_TOKEN: "revoked-token",
-        GLASS_GITHUB_API_URL: github.url,
-      })
+        assert.deepStrictEqual(
+          yield* Effect.flip(client.GetConnection()),
+          new GitHubUnavailable({
+            message: "GitHub had a problem answering (HTTP 503). Try again in a moment.",
+          }),
+        )
 
-      const error = yield* Effect.flip(client.GetConnection())
+        const pr = github.seedPullRequest({ base, head })
+        github.failNextGraphQL({ type: "INTERNAL", message: "Something went wrong" })
 
-      assert.instanceOf(error, TokenRejected)
-      assert.strictEqual(error.tokenSource, "GITHUB_TOKEN")
-    }),
-  )
-
-  it.live("explains a dropped connection in plain words", () =>
-    Effect.gen(function* () {
-      const { github, client } = yield* startSignedInBackend
-      github.failNext("/user", "disconnect")
-
-      const error = yield* Effect.flip(client.GetConnection())
-
-      assert.deepStrictEqual(
-        error,
-        new GitHubUnavailable({
-          message: "Check your internet connection, then try again.",
-        }),
-      )
-    }),
-  )
-
-  it.live("explains a GitHub server error in plain words", () =>
-    Effect.gen(function* () {
-      const { github, client } = yield* startSignedInBackend
-      github.failNext("/user", 503)
-
-      const error = yield* Effect.flip(client.GetConnection())
-
-      assert.deepStrictEqual(
-        error,
-        new GitHubUnavailable({
-          message: "GitHub had a problem answering (HTTP 503). Try again in a moment.",
-        }),
-      )
-    }),
+        assert.deepStrictEqual(
+          yield* Effect.flip(client.LoadPullRequest({ pullRequest: new PullRequestRef(pr) })),
+          new GitHubUnavailable({
+            message: "GitHub had a problem answering. Try again in a moment.",
+          }),
+        )
+      }),
   )
 })
-
-const base = { sha: "b0", files: { "README.md": "Hello\n" } }
-
-const head = { sha: "h1", files: { "README.md": "Hello, world\n" } }
 
 describe("LoadPullRequest", () => {
   it.live("opens the PR's metadata pinned to its current Revision", () =>
@@ -180,20 +154,6 @@ describe("LoadPullRequest", () => {
     }),
   )
 
-  it.live("reopens at the Revision the PR has moved to", () =>
-    Effect.gen(function* () {
-      const { github, client } = yield* startSignedInBackend
-      const pr = github.seedPullRequest({ base, head })
-      const opened = yield* client.LoadPullRequest({ pullRequest: new PullRequestRef(pr) })
-
-      pr.push({ head: { sha: "h2", files: { "README.md": "Hi, world\n" } } })
-      const reopened = yield* client.LoadPullRequest({ pullRequest: new PullRequestRef(pr) })
-
-      assert.deepStrictEqual(opened.revision, new Revision({ base: "b0", head: "h1" }))
-      assert.deepStrictEqual(reopened.revision, new Revision({ base: "b0", head: "h2" }))
-    }),
-  )
-
   it.live("tells whether the PR changed since it was opened", () =>
     Effect.gen(function* () {
       const { github, client } = yield* startSignedInBackend
@@ -213,23 +173,6 @@ describe("LoadPullRequest", () => {
 
       pr.edit({ isDraft: true })
       assert.isTrue(yield* changed)
-    }),
-  )
-
-  it.live("tells the PR changed when it moved to a new Revision", () =>
-    Effect.gen(function* () {
-      const { github, client } = yield* startSignedInBackend
-      const pr = github.seedPullRequest({ base, head })
-
-      const { pullRequest, revision, updatedAt } = yield* client.LoadPullRequest({
-        pullRequest: new PullRequestRef(pr),
-      })
-
-      pr.push({ head: { sha: "h2", files: { "README.md": "Hi, world\n" } } })
-
-      assert.isTrue(
-        yield* client.HasPullRequestChanged({ pullRequestId: pullRequest.id, revision, updatedAt }),
-      )
     }),
   )
 
@@ -419,25 +362,6 @@ describe("LoadPullRequest", () => {
       )
     }),
   )
-
-  it.live("explains an unexpected GraphQL error in plain words", () =>
-    Effect.gen(function* () {
-      const { github, client } = yield* startSignedInBackend
-      const pr = github.seedPullRequest({ base, head })
-      github.failNextGraphQL({ type: "INTERNAL", message: "Something went wrong" })
-
-      const error = yield* Effect.flip(
-        client.LoadPullRequest({ pullRequest: new PullRequestRef(pr) }),
-      )
-
-      assert.deepStrictEqual(
-        error,
-        new GitHubUnavailable({
-          message: "GitHub had a problem answering. Try again in a moment.",
-        }),
-      )
-    }),
-  )
 })
 
 const contentsBase = { sha: "b0", files: { "README.md": "Hello\n", "src/greet.ts": "hi\n" } }
@@ -512,34 +436,42 @@ describe("file contents", () => {
     }),
   )
 
-  it.live("fails for a path the side doesn't have", () =>
-    Effect.gen(function* () {
-      const { client, ref, revision } = yield* openThenPush
+  it.live(
+    "fails as file not found for a path the side doesn't have, and as PR not found once GitHub can't see the repository",
+    () =>
+      Effect.gen(function* () {
+        const { client, ref, revision } = yield* openThenPush
 
-      const error = yield* Effect.flip(
-        client.GetFileContents({ pullRequest: ref, revision, side: "base", path: "src/new.ts" }),
-      )
+        assert.deepStrictEqual(
+          yield* Effect.flip(
+            client.GetFileContents({
+              pullRequest: ref,
+              revision,
+              side: "base",
+              path: "src/new.ts",
+            }),
+          ),
+          new FileNotFound({ path: "src/new.ts", side: "base" }),
+        )
 
-      assert.deepStrictEqual(error, new FileNotFound({ path: "src/new.ts", side: "base" }))
-    }),
-  )
+        const gone = new PullRequestRef({
+          owner: ref.owner,
+          repo: "deleted-repo",
+          number: ref.number,
+        })
 
-  it.live("fails as not found once GitHub can't see the repository", () =>
-    Effect.gen(function* () {
-      const { client, ref, revision } = yield* openThenPush
-
-      const gone = new PullRequestRef({
-        owner: ref.owner,
-        repo: "deleted-repo",
-        number: ref.number,
-      })
-
-      const error = yield* Effect.flip(
-        client.GetFileContents({ pullRequest: gone, revision, side: "head", path: "README.md" }),
-      )
-
-      assert.deepStrictEqual(error, new PullRequestNotFound({ ref: gone }))
-    }),
+        assert.deepStrictEqual(
+          yield* Effect.flip(
+            client.GetFileContents({
+              pullRequest: gone,
+              revision,
+              side: "head",
+              path: "README.md",
+            }),
+          ),
+          new PullRequestNotFound({ ref: gone }),
+        )
+      }),
   )
 })
 

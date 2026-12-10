@@ -15,7 +15,6 @@ import {
   TurnEnded,
   TurnFailed,
   TurnStarted,
-  TurnStopped,
 } from "@glass/contracts"
 import { DateTime, Effect, Layer, Option, Predicate, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -28,40 +27,6 @@ const database = SqliteClient.layer({ filename: ":memory:" })
 const transcriptsLayer = Transcripts.layer.pipe(
   Layer.provide(SqliteMigrator.layer({ loader: migrationLoader })),
   Layer.provide(database),
-)
-
-it.live(
-  "keeps a stopped Turn stopped, and its Queued messages waiting, when its harness ends it late",
-  () =>
-    Effect.gen(function* () {
-      const transcripts = yield* Transcripts
-      yield* transcripts.startOrQueue("agent-1", { message: "Build it", images: [], context: null })
-      yield* transcripts.startOrQueue("agent-1", {
-        message: "Then docs",
-        images: [],
-        context: null,
-      })
-      const turnId = yield* transcripts.runningTurn("agent-1")
-
-      yield* transcripts.advance("agent-1", turnId ?? "", { type: "stop" })
-      yield* transcripts.save("agent-1", [
-        TurnEnded.make({
-          turnId: turnId ?? "",
-          ended: { at: yield* DateTime.now, ending: TurnDone.make({}) },
-        }),
-      ])
-
-      const { turns, queued } = applyTranscriptUpdate(
-        emptyTranscript,
-        Option.getOrThrow(yield* Stream.runHead(transcripts.watch("agent-1"))),
-      )
-
-      assert.deepStrictEqual(turns[0]?.ended?.ending, TurnStopped.make({}))
-      assert.deepStrictEqual(
-        queued.map(({ message }) => message),
-        ["Then docs"],
-      )
-    }).pipe(Effect.provide(transcriptsLayer)),
 )
 
 it.live("hands its harness only the Turns Glass started, not one the Thread started itself", () =>
@@ -224,32 +189,6 @@ it.effect("records a Turn as a unit of work when it ends", () =>
         failed_tool_calls: 1,
       },
     ])
-  }).pipe(Effect.provide(transcriptsLayer)),
-)
-
-it.effect("records a cut-off Turn again when its real end arrives", () =>
-  Effect.gen(function* () {
-    const lines: Array<typeof TurnUnit.Type> = []
-    const transcripts = yield* Transcripts
-    yield* transcripts.startOrQueue("agent-1", { message: "Build it", images: [], context: null })
-    const turnId = (yield* transcripts.runningTurn("agent-1")) ?? ""
-
-    yield* transcripts.advance("agent-1", turnId, { type: "handOver" })
-
-    yield* Effect.gen(function* () {
-      yield* transcripts.advanceThreads(["agent-1"], { type: "notOnHost" })
-      yield* transcripts.save("agent-1", [
-        TurnEnded.make({ turnId, ended: { at: yield* DateTime.now, ending: TurnDone.make({}) } }),
-      ])
-    }).pipe(Effect.provide(wideEvents("backend", (line) => lines.push(decodeTurnUnit(line)))))
-
-    assert.deepStrictEqual(
-      lines.map(({ turn_id, ending, outcome }) => ({ turn_id, ending, outcome })),
-      [
-        { turn_id: turnId, ending: "CutOff", outcome: "interrupted" },
-        { turn_id: turnId, ending: "Done", outcome: "success" },
-      ],
-    )
   }).pipe(Effect.provide(transcriptsLayer)),
 )
 

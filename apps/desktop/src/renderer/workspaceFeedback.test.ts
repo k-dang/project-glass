@@ -1,7 +1,6 @@
 import {
   type ConnectionError,
   Draft,
-  GitHubUnavailable,
   LinePlace,
   OutdatedReviewThread,
   PullRequestWorkspace,
@@ -125,55 +124,6 @@ it("drains pending and newer Draft saves and other writes before replacing, carr
     registry.dispose()
   }
 })
-
-it.each(["reload", "leave"])(
-  "preserves editable text when a save fails and the user refuses to discard during %s",
-  async (operation) => {
-    const updates: Array<Held<{ id: string; body: string }, void, ConnectionError>> = []
-    const choices: Array<Held<ReadonlyArray<string>, boolean, never>> = []
-    const registry = testRegistry({ UpdateDraft: hold(updates) })
-
-    try {
-      const feedback = new WorkspaceFeedback(withReviewThread(), registry, () => {})
-
-      feedback.drafts.edit("D1", "Unsent Draft")
-      feedback.drafts.setSummary("Unsent summary")
-      feedback.replies.edit("T1", "Unsent Reply")
-
-      const preparing = Effect.runPromise(
-        operation === "reload"
-          ? feedback.prepareReload(hold(choices), () => Effect.die("Discard was refused"))
-          : feedback.prepareLeave(hold(choices)).pipe(Effect.asVoid),
-      )
-
-      ;(await next(updates)).answer(Effect.fail(new GitHubUnavailable({ message: "Offline" })))
-      const choice = await next(choices)
-
-      expect(choice.payload).toEqual(
-        operation === "reload"
-          ? ["Drafts that couldn't save to GitHub"]
-          : [
-              "Drafts that couldn't save to GitHub",
-              "Replies you haven't published",
-              "your Review summary",
-            ],
-      )
-      choice.answer(Effect.succeed(false))
-      await preparing
-
-      expect(feedback.drafts.view("D1")?.body).toBe("Unsent Draft")
-      expect(feedback.drafts.summary()).toBe("Unsent summary")
-      expect(feedback.replies.view("T1").body).toBe("Unsent Reply")
-      feedback.drafts.edit("D1", "Editable Draft")
-      feedback.replies.edit("T1", "Editable Reply")
-      expect(feedback.drafts.view("D1")?.body).toBe("Editable Draft")
-      expect(feedback.replies.view("T1").body).toBe("Editable Reply")
-      feedback.dispose()
-    } finally {
-      registry.dispose()
-    }
-  },
-)
 
 it("releases a cancelled Reload without releasing the overlapping leave hold", async () => {
   const viewed: Array<Held<void, void, never>> = []

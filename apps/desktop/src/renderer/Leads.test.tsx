@@ -134,7 +134,7 @@ it("lists Leads apart, each with its mark, name and Threads waiting on you, its 
   expect(within(leads).getByRole("list", { name: "Threads of Desktop" })).toBeTruthy()
 })
 
-it("marks a Lead by its own Thread's state, counting its own Question as waiting on you", async () => {
+it("marks a Lead by its own Thread's state, counting its own Question and its Issues that need you as waiting on you", async () => {
   const busy = new Thread({
     ...threadFields,
     id: "lead-working",
@@ -156,6 +156,7 @@ it("marks a Lead by its own Thread's state, counting its own Question as waiting
       WatchWorkingThreads: () => Stream.make([busy.id]),
       WatchUnseenTurns: () =>
         Stream.make([{ threadId: finished.id, ended: { at: since, ending: TurnDone.make({}) } }]),
+      WatchIssues: () => Stream.make([listing, editing]),
       WatchInbox: () =>
         Stream.make(
           [lead, asking].map((thread) =>
@@ -174,7 +175,7 @@ it("marks a Lead by its own Thread's state, counting its own Question as waiting
   expect(
     await within(leads).findByRole("link", {
       name: "Desktop",
-      description: "Waiting on you 2 waiting on you",
+      description: "Waiting on you 3 waiting on you",
     }),
   ).toBeTruthy()
   expect(
@@ -379,23 +380,15 @@ it("changes a Lead's mark, and retires it", async () => {
   expect(window.location.hash).not.toContain(lead.id)
 })
 
-it("names a Lead's repository in its title", async () => {
-  mount(leadHandlers, `/threads/${lead.id}`)
-
-  expect((await screen.findByRole("heading", { level: 1, name: /Desktop/ })).textContent).toContain(
-    "glass-demo/greeter",
-  )
-})
-
-it("names its Lead in a started Thread's title, linking to the Lead", async () => {
-  const user = mount(leadHandlers, `/threads/${working.id}`)
-  const list = await screen.findByRole("navigation", { name: "Threads list" })
-
-  const [inTitle] = (await screen.findAllByRole("link", { name: "Desktop" })).filter(
-    (link) => !list.contains(link),
+it("names its Lead and the Issue in a started Thread's title, linking to the Lead", async () => {
+  const user = mount(
+    { ...leadHandlers, WatchIssues: () => Stream.make([listing]) },
+    `/threads/${working.id}`,
   )
 
-  await user.click(inTitle!)
+  await user.click(
+    await screen.findByRole("link", { name: "Desktop · Issue 1: List every Schedule" }),
+  )
 
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${lead.id}`))
   expect(await screen.findByRole("complementary", { name: "Lead pane" })).toBeTruthy()
@@ -461,23 +454,6 @@ it("lists every Issue in a Lead's Issues tab, newest change first, each with its
   expect(within(issues[0]!).getByText(editing.description)).toBeTruthy()
   expect(
     within(issues[0]!).getByRole("link", { name: `${asking.name}, Waiting on you` }),
-  ).toBeTruthy()
-})
-
-it("counts a Lead's Issues that need you with its Threads waiting on a Question", async () => {
-  mount({ ...leadHandlers, WatchIssues: () => Stream.make([listing, editing]) }, "/threads")
-
-  const leads = await screen.findByRole("region", { name: "Leads" })
-  expect(
-    await within(leads).findByRole("link", { name: "Desktop", description: "2 waiting on you" }),
-  ).toBeTruthy()
-})
-
-it("names the Issue a started Thread works on in its title", async () => {
-  mount({ ...leadHandlers, WatchIssues: () => Stream.make([listing]) }, `/threads/${working.id}`)
-
-  expect(
-    await screen.findByRole("link", { name: "Desktop · Issue 1: List every Schedule" }),
   ).toBeTruthy()
 })
 

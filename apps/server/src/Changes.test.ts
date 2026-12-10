@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node"
 import { assert, it } from "@effect/vitest"
 import { BinaryFile, ChangedFile, NoTextChanges, TextPatch } from "@glass/contracts"
 import { Effect, Layer } from "effect"
-import { writeFileSync } from "node:fs"
+import { utimesSync, writeFileSync } from "node:fs"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -73,43 +73,54 @@ it.effect(
     }).pipe(Effect.provide(ChangesLive)),
 )
 
-it.effect("reads a renamed file and a changed binary file, and nothing on a clean branch", () =>
-  Effect.gen(function* () {
-    const folder = yield* temporaryFolder
+it.effect(
+  "reads a renamed file and a binary file changed at the same size and time as its commit, and nothing on a clean branch",
+  () =>
+    Effect.gen(function* () {
+      const folder = yield* temporaryFolder
 
-    gitIn(folder, "init", "--quiet", "--initial-branch=main")
-    writeFileSync(join(folder, "old.md"), "same\n")
-    writeFileSync(join(folder, "logo.bin"), Buffer.from([0, 1]))
-    gitIn(folder, "add", ".")
-    gitIn(folder, "commit", "--quiet", "-m", "Start")
-    gitIn(folder, "switch", "--quiet", "-c", "work")
+      const committedAt = new Date("2026-01-01T00:00:00Z")
 
-    const changes = yield* Changes
+      const writeLogo = (bytes: ReadonlyArray<number>) => {
+        writeFileSync(join(folder, "logo.bin"), Buffer.from(bytes))
+        utimesSync(join(folder, "logo.bin"), committedAt, committedAt)
+      }
 
-    assert.deepStrictEqual(yield* changes.since(folder, "main"), [])
+      gitIn(folder, "init", "--quiet", "--initial-branch=main")
+      gitIn(folder, "config", "core.trustctime", "false")
+      writeFileSync(join(folder, "old.md"), "same\n")
+      writeLogo([0, 1])
+      gitIn(folder, "add", ".")
+      gitIn(folder, "commit", "--quiet", "-m", "Start")
+      gitIn(folder, "switch", "--quiet", "-c", "work")
 
-    gitIn(folder, "mv", "old.md", "new.md")
-    writeFileSync(join(folder, "logo.bin"), Buffer.from([0, 2]))
+      const changes = yield* Changes
 
-    assert.deepStrictEqual(yield* changes.since(folder, "main"), [
-      new ChangedFile({
-        path: "logo.bin",
-        previousPath: null,
-        changeType: "modified",
-        additions: 0,
-        deletions: 0,
-        patch: BinaryFile.make({}),
-      }),
-      new ChangedFile({
-        path: "new.md",
-        previousPath: "old.md",
-        changeType: "renamed",
-        additions: 0,
-        deletions: 0,
-        patch: NoTextChanges.make({}),
-      }),
-    ])
-  }).pipe(Effect.provide(ChangesLive)),
+      assert.deepStrictEqual(yield* changes.since(folder, "main"), [])
+
+      gitIn(folder, "mv", "old.md", "new.md")
+      writeLogo([0, 2])
+      utimesSync(join(folder, ".git", "index"), committedAt, committedAt)
+
+      assert.deepStrictEqual(yield* changes.since(folder, "main"), [
+        new ChangedFile({
+          path: "logo.bin",
+          previousPath: null,
+          changeType: "modified",
+          additions: 0,
+          deletions: 0,
+          patch: BinaryFile.make({}),
+        }),
+        new ChangedFile({
+          path: "new.md",
+          previousPath: "old.md",
+          changeType: "renamed",
+          additions: 0,
+          deletions: 0,
+          patch: NoTextChanges.make({}),
+        }),
+      ])
+    }).pipe(Effect.provide(ChangesLive)),
 )
 
 it.effect("lists a file in a merge conflict once", () =>

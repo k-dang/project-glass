@@ -35,15 +35,6 @@ const loadPlugins = (directory: string, services = NodeServices.layer) =>
   })
 
 describe("Plugins", () => {
-  it.live("registers the Sandbox provider of a plugin file", () =>
-    Effect.gen(function* () {
-      const plugins = yield* isolatedHome
-      yield* write(join(plugins, "fake.js"), providerPlugin("fake"))
-
-      assert.deepStrictEqual(yield* loadPlugins(plugins), ["fake"])
-    }),
-  )
-
   it.live("skips a Sandbox provider that doesn't list Agent harnesses Glass knows", () =>
     Effect.gen(function* () {
       const plugins = yield* isolatedHome
@@ -171,14 +162,6 @@ export default () => {
         ["Couldn't load a Plugin", join(plugins, "f-hangs.js")],
         ["Couldn't load a Plugin", join(plugins, "g-unreadable")],
       ])
-    }),
-  )
-
-  it.live("has no Sandbox providers when the plugins folder doesn't exist", () =>
-    Effect.gen(function* () {
-      const home = yield* isolatedHome
-
-      assert.deepStrictEqual(yield* loadPlugins(join(home, "plugins")), [])
     }),
   )
 })

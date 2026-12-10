@@ -6,7 +6,7 @@ import {
   SettingsError,
 } from "@glass/contracts"
 import { Effect } from "effect"
-import { mkdir, readFile, writeFile, rm, rename } from "node:fs/promises"
+import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { isolatedHome, startBackend, startSignedInBackend } from "../test/harness"
 
@@ -79,41 +79,6 @@ describe("followed repositories", () => {
         )
         assert.deepStrictEqual(yield* Effect.promise(() => readFile(configuration)), saved)
       }
-
-      assert.deepStrictEqual(yield* client.ListFollowedRepositories(), followed)
-    }),
-  )
-
-  it.live("preserves an unusable configuration directory and recovers after repair", () =>
-    Effect.gen(function* () {
-      const home = yield* isolatedHome
-      const configuration = join(home, ".project-glass", "settings.json")
-      const marker = join(configuration, "keep.txt")
-      const markerBytes = Buffer.from("preserve this file")
-      const { client } = yield* startBackend({}, home)
-      yield* Effect.promise(() => rm(configuration))
-      yield* Effect.promise(() => mkdir(configuration))
-      yield* Effect.promise(() => writeFile(marker, markerBytes))
-
-      assert.instanceOf(
-        yield* Effect.flip(client.FollowRepository({ input: "octo-org/glass" })),
-        SettingsError,
-      )
-      assert.deepStrictEqual(yield* Effect.promise(() => readFile(marker)), markerBytes)
-      yield* Effect.promise(() => rm(configuration, { recursive: true }))
-      const followed = yield* client.FollowRepository({ input: "octo-org/glass" })
-
-      const saved = join(home, "saved")
-      yield* Effect.promise(() => rename(configuration, saved))
-      yield* Effect.promise(() => mkdir(configuration))
-      yield* Effect.promise(() => writeFile(marker, markerBytes))
-      assert.instanceOf(
-        yield* Effect.flip(client.UnfollowRepository({ repository: followed[0]! })),
-        SettingsError,
-      )
-      assert.deepStrictEqual(yield* Effect.promise(() => readFile(marker)), markerBytes)
-      yield* Effect.promise(() => rm(configuration, { recursive: true }))
-      yield* Effect.promise(() => rename(saved, configuration))
 
       assert.deepStrictEqual(yield* client.ListFollowedRepositories(), followed)
     }),

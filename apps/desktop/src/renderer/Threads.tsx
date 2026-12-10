@@ -28,6 +28,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Square,
   SquarePen,
   Trash2,
   Undo2,
@@ -183,7 +184,7 @@ export function ThreadsLayout() {
   return (
     <main aria-label="Threads" className="flex min-h-0 flex-1">
       {createPortal(panel, panelSlot)}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
         <ThreadViews threadId={threadId} />
         <Outlet />
       </div>
@@ -645,13 +646,11 @@ function SettleButton(props: { thread: Thread }) {
     return standing === "working" || standing === "waiting"
   })
 
-  if (going) return null
-
   return (
     <RowAction
-      text="Settle"
+      text={going ? "Stop & settle" : "Settle"}
       threadName={props.thread.name}
-      icon={Check}
+      icon={going ? Square : Check}
       onClick={() => settle(props.thread.id)}
     />
   )

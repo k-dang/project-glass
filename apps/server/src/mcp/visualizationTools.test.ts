@@ -35,7 +35,7 @@ const pageAt = (baseUrl: string, id: string) =>
 
 describe("show_visualization", () => {
   it.live(
-    "shows a page from the Thread's folder with its images inlined, and refuses an image it can't read",
+    "shows a page from a Thread's folder with its images inlined, and the Global chat's inline HTML but no files, refusing an image it can't read",
     () =>
       Effect.gen(function* () {
         const f = yield* threadsFixture
@@ -92,37 +92,36 @@ describe("show_visualization", () => {
         assert.include(oversized.text, "over 25 MiB")
 
         assert.equal((yield* pageAt(f.baseUrl, "no-such-visualization")).status, 404)
+
+        const caller = GlobalChatCaller.make({ globalChatId: "global-chat", sessionId: "session" })
+        const { call } = yield* connectMcp(f.baseUrl, yield* f.mcpCredentials.issue(caller))
+
+        const inline = yield* call(SHOW_VISUALIZATION_TOOL, {
+          title: "Table",
+          html: "<!doctype html><table><tr><td>1</td></tr></table>",
+        })
+
+        assert.isFalse(inline.isError, toolText(inline))
+
+        const { visualization } = decodeShown(inline.structuredContent)
+
+        assert.include((yield* pageAt(f.baseUrl, visualization.id)).body, "<td>1</td>")
+
+        const fromFile = yield* call(SHOW_VISUALIZATION_TOOL, {
+          title: "Table",
+          path: "table.html",
+        })
+
+        assert.isTrue(fromFile.isError)
+        assert.include(toolText(fromFile), "Pass html instead")
+
+        const withImage = yield* call(SHOW_VISUALIZATION_TOOL, {
+          title: "Table",
+          html: `<!doctype html><img src="/tmp/chart.png">`,
+        })
+
+        assert.isTrue(withImage.isError)
+        assert.include(toolText(withImage), "/tmp/chart.png")
       }),
-  )
-
-  it.live("shows the Global chat's inline HTML but no files, since it has no folder", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const caller = GlobalChatCaller.make({ globalChatId: "global-chat", sessionId: "session" })
-      const { call } = yield* connectMcp(f.baseUrl, yield* f.mcpCredentials.issue(caller))
-
-      const shown = yield* call(SHOW_VISUALIZATION_TOOL, {
-        title: "Table",
-        html: "<!doctype html><table><tr><td>1</td></tr></table>",
-      })
-
-      assert.isFalse(shown.isError, toolText(shown))
-
-      const { visualization } = decodeShown(shown.structuredContent)
-
-      assert.include((yield* pageAt(f.baseUrl, visualization.id)).body, "<td>1</td>")
-
-      const fromFile = yield* call(SHOW_VISUALIZATION_TOOL, { title: "Table", path: "table.html" })
-      assert.isTrue(fromFile.isError)
-      assert.include(toolText(fromFile), "Pass html instead")
-
-      const withImage = yield* call(SHOW_VISUALIZATION_TOOL, {
-        title: "Table",
-        html: `<!doctype html><img src="/tmp/chart.png">`,
-      })
-
-      assert.isTrue(withImage.isError)
-      assert.include(toolText(withImage), "/tmp/chart.png")
-    }),
   )
 })

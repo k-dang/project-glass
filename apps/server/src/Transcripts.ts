@@ -2,6 +2,7 @@ import {
   Thread,
   ThreadError,
   type AgentEvent,
+  type BackgroundTask,
   endTurnEvents,
   AgentStatusesChanged,
   FeedbackNote,
@@ -377,6 +378,7 @@ export class Transcripts extends Context.Service<
     readonly unseen: Stream.Stream<UnseenByThread>
     readonly running: Stream.Stream<ReadonlySet<string>>
     readonly backgrounded: Stream.Stream<ReadonlySet<string>>
+    readonly backgroundTasks: (threadId: string) => Effect.Effect<ReadonlyArray<BackgroundTask>>
     readonly markSeen: (threadId: string, endedAt: DateTime.Utc) => Effect.Effect<void, ThreadError>
     readonly setStatus: (threadId: string, status: string | null) => Effect.Effect<void>
     readonly remove: (threadId: string) => Effect.Effect<void, ThreadError>
@@ -1459,6 +1461,8 @@ export class Transcripts extends Context.Service<
         unseen: SubscriptionRef.changes(unseen),
         running: SubscriptionRef.changes(runningThreads),
         backgrounded: SubscriptionRef.changes(backgroundedThreads),
+        backgroundTasks: (threadId) =>
+          Effect.sync(() => agentStatuses.get(threadId)?.backgroundTasks ?? []),
         markSeen: (threadId, endedAt) => {
           const at = DateTime.formatIso(endedAt)
 

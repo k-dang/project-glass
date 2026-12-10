@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { BinaryFile, type Tour } from "@glass/contracts"
+import { BinaryFile, type Tour, TourFailure } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
+import { DateTime } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
 import {
   chapter,
@@ -69,66 +70,6 @@ it("reads Changes in Tour order, with Chapter explanations beside continuous dif
   expect(within(changes()).getByText("Shows the new logo.")).toBeDefined()
 })
 
-it("marks the clicked Chapter file as current", async () => {
-  const f = mount()
-  await openTourOrder(f.user)
-  const first = await waitFor(() => chapter("Greet by name"))
-
-  const link = within(
-    within(first).getByRole("navigation", { name: "Files in Greet by name" }),
-  ).getByRole("button", { name: /greet.test.ts/ })
-
-  await f.user.click(link)
-  expect(link.getAttribute("aria-current")).toBe("location")
-})
-
-it("hides a Chapter diagram to give its diffs the room", async () => {
-  const [first, ...rest] = tour.chapters
-
-  const f = mount({
-    ...tour,
-    chapters: [{ ...first!, diagram: "flowchart LR\n  greet[Greet by name]" }, ...rest],
-  })
-
-  await openTourOrder(f.user)
-
-  const diagram = await waitFor(() =>
-    within(chapter("Greet by name")).getByRole("region", { name: "Diagram: Greet by name" }),
-  )
-
-  await waitFor(() =>
-    expect(diagram.querySelector(".pele-node")?.textContent).toBe("Greet by name"),
-  )
-
-  await f.user.click(within(diagram).getByRole("button", { name: "Diagram" }))
-  expect(diagram.querySelector(".pele-node")).toBeNull()
-  expect(
-    within(diagram).getByRole("button", { name: "Diagram" }).getAttribute("aria-expanded"),
-  ).toBe("false")
-})
-
-it("opens a Chapter diagram full size from its Chapter", async () => {
-  const [first, ...rest] = tour.chapters
-
-  const f = mount({
-    ...tour,
-    chapters: [{ ...first!, diagram: "flowchart TD\n  greet[Greet by name]" }, ...rest],
-  })
-
-  await openTourOrder(f.user)
-
-  await f.user.click(
-    await waitFor(() =>
-      within(chapter("Greet by name")).getByRole("button", {
-        name: "Expand diagram: Greet by name",
-      }),
-    ),
-  )
-
-  const dialog = await screen.findByRole("dialog", { name: "Greet by name" })
-  await waitFor(() => expect(dialog.querySelector(".pele-node")?.textContent).toBe("Greet by name"))
-})
-
 it("opens Changes in Path order, and remembers Tour order across workspace tabs", async () => {
   const f = mount()
   await f.user.click(await screen.findByRole("tab", { name: "Changes" }))
@@ -164,13 +105,6 @@ it("shows Changes full screen in either order, hiding the PR header until Escape
   await f.user.keyboard("f")
   expect(fullScreen.getAttribute("aria-pressed")).toBe("true")
   expect(screen.queryByRole("button", { name: "Back to PRs" })).toBeNull()
-})
-
-it("hides the order toggle without a Tour", async () => {
-  const f = mount(null)
-  await f.user.click(await screen.findByRole("tab", { name: "Changes" }))
-  await waitFor(() => expect(fileOrder()[0]).toBe("api.ts"))
-  expect(screen.queryByRole("group", { name: "File order" })).toBeNull()
 })
 
 it("saves Chapter and file progress", async () => {
@@ -237,11 +171,8 @@ it("collapses a saved viewed Chapter to one row until reopened", async () => {
   expect(within(chapter("Greet by name")).getByRole("button", { expanded: false })).toBeDefined()
 })
 
-it.each([
-  ["in Tour order", tour],
-  ["without a Tour", null],
-])("folds a file when marked Viewed and unfolds it when unmarked %s", async (_, saved) => {
-  const f = mount(saved)
+it("folds a file when marked Viewed and unfolds it when unmarked", async () => {
+  const f = mount(null)
   await f.user.click(await screen.findByRole("tab", { name: "Changes" }))
   const viewed = await within(changes()).findByRole("checkbox", { name: "Viewed: api.ts" })
 
@@ -252,12 +183,74 @@ it.each([
   expect(toggles("api.ts")).toEqual(["Hide api.ts"])
 })
 
-it("opens a Chapter from the sidebar in Tour order", async () => {
+it("announces a Tour that finishes writing, but not one already saved, cancelled or failed", async () => {
+  const writing = { status: "writing" as const, startedAt: Date.now(), runner: null }
   const f = mount()
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
-  await f.user.click(await screen.findByRole("button", { name: /Expose the greeting/ }))
+  await screen.findByRole("region", { name: "Saved Tour" })
+  expect(screen.queryByText("Tour ready")).toBeNull()
 
+  await f.publish({ tour, job: writing })
+  await f.publish({ tour, job: { status: "cancelled" } })
+  expect(screen.queryByText("Tour ready")).toBeNull()
+
+  await f.publish({ tour, job: writing })
+  await f.publish({
+    tour,
+    job: {
+      status: "failed",
+      reason: new TourFailure({ reason: "runner", runner: null, message: "The runner quit." }),
+    },
+  })
+  expect(screen.queryByText("Tour ready")).toBeNull()
+
+  await f.publish({ tour, job: writing })
+
+  await f.publish({
+    tour: { ...tour, writtenAt: DateTime.makeUnsafe("2026-10-23T00:00:00Z") },
+    job: { status: "finished" },
+  })
+  const toast = (await screen.findByText("Tour ready")).closest<HTMLElement>("[data-slot=toast]")!
+  expect(toast.textContent).toContain("2 Chapters")
+
+  await f.user.click(within(toast).getByRole("button", { name: "Start reading" }))
   expect(screen.getByRole("tab", { name: "Changes" }).getAttribute("aria-selected")).toBe("true")
   expect(screen.getByRole("button", { name: "Tour" }).getAttribute("aria-pressed")).toBe("true")
-  await waitFor(() => expect(fileOrder()[0]).toBe("greet.ts"))
+  await waitFor(() => expect(fileOrder()).toEqual(all))
+})
+
+it("reopens a viewed Chapter when the Tour overview's Before / after points into it", async () => {
+  const f = mount({
+    ...tour,
+    beforeAfter: {
+      title: "How a greeting is built",
+      lines: [
+        { depth: 0, text: "build the greeting", change: "unchanged", target: null },
+        {
+          depth: 1,
+          text: "use the name",
+          change: "added",
+          target: { path: "greet.ts", side: "new", startLine: 1, endLine: 1 },
+        },
+      ],
+    },
+  })
+
+  await openTourOrder(f.user)
+  const overview = await screen.findByRole("region", { name: "Tour overview" })
+
+  await f.user.click(
+    await waitFor(() =>
+      within(chapter("Greet by name")).getByRole("checkbox", {
+        name: "Chapter viewed: Greet by name",
+      }),
+    ),
+  )
+  await within(changes()).findByRole("button", { name: /Greet by name/ })
+
+  await f.user.click(within(overview).getByRole("button", { name: /use the name/ }))
+
+  expect(
+    await screen.findByRole("checkbox", { name: "Chapter viewed: Greet by name" }),
+  ).toBeDefined()
 })

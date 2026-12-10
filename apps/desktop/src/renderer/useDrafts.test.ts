@@ -334,29 +334,8 @@ describe("DraftStore", () => {
     expect(made()).toBe(0)
   })
 
-  it("records the Review with every Draft it published, Flagged drafts included, once GitHub takes it", async () => {
-    const { store, updates, submits, recorded } = draftStore([loaded, flagged])
-
-    store.edit("D1", "Hi!")
-
-    const submitting = store.submit("request-changes", "Say hello first.")
-
-    ;(await next(updates)).answer(Effect.void)
-    ;(await next(submits)).answer(Effect.void)
-    await submitting
-
-    expect(recorded).toEqual([
-      ReviewSubmitted.make({
-        pullRequest: recordedPullRequest,
-        decision: "request-changes",
-        summary: "Say hello first.",
-        drafts: [onGitHub("Hi!"), flagged],
-      }),
-    ])
-  })
-
-  it("records only the Review GitHub takes, not one that failed before it", async () => {
-    const { store, submits, recorded } = draftStore([loaded])
+  it("records only the Review GitHub takes, with every Draft it published, Flagged drafts included", async () => {
+    const { store, submits, recorded } = draftStore([loaded, flagged])
 
     const failing = store.submit("approve", "")
 
@@ -381,7 +360,7 @@ describe("DraftStore", () => {
         pullRequest: recordedPullRequest,
         decision: "comment",
         summary: "Second try",
-        drafts: [loaded],
+        drafts: [loaded, flagged],
       }),
     ])
   })

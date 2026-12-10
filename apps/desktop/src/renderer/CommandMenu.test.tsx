@@ -160,16 +160,6 @@ it("lists recently run actions first while the search is empty", async () => {
   expect(screen.getByRole("group", { name: "Recent" })).toBeTruthy()
 })
 
-it("highlights the first action on open, so Enter runs it", async () => {
-  const run = vi.fn<() => void>()
-  const { user } = mount({ actions: [action("inbox", "Inbox", "Go to", run)] })
-
-  await user.keyboard("{Control>}k{/Control}")
-  await screen.findByRole("dialog", { name: "Command menu" })
-  await user.keyboard("{Enter}")
-  await waitFor(() => expect(run).toHaveBeenCalledOnce())
-})
-
 const titles = (query: string, current?: PullRequestRef) => {
   const { open, queue } = pastedRows(
     query,

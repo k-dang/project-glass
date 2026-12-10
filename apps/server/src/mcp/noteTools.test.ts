@@ -149,52 +149,45 @@ describe("A Lead's Notes", () => {
       }),
   )
 
-  it.live("refuse a Thread with no Lead, and keep a Thread to its own Lead's", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const greeter = yield* f.startLead("The greeting.")
-      const docs = yield* f.startLead("The docs.")
+  it.live(
+    "refuse a Thread with no Lead, keep a Thread to its own Lead's, and let the Lead and its Threads read the Mandate but not change it",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* threadsFixture
+        const greeter = yield* f.startLead("The greeting.")
+        const docs = yield* f.startLead("The docs.")
+        const change = { name: "Mandate", text: "Everything.", version: 1 }
 
-      const ordinary = yield* f.start(glassCall("list_notes", {}))
-      const [refused] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
+        const ordinary = yield* f.start(glassCall("list_notes", {}))
+        const [refused] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
 
-      const writer = yield* startFor(
-        f,
-        greeter.id,
-        glassCall("write_note", { name: "report.md", text: "Done.", version: null }),
-      )
+        const writer = yield* startFor(
+          f,
+          greeter.id,
+          glassCall("write_note", { name: "report.md", text: "Done.", version: null }),
+        )
 
-      assert.deepStrictEqual(calledBy(refused), {
-        status: "failed",
-        text: "Only a Lead and the Threads it started have Notes, and this Thread is neither.",
-      })
-      assert.deepStrictEqual(yield* listed(f, docs.id), [
-        ["Mandate", null],
-        ["Rules", null],
-      ])
-      assert.deepStrictEqual((yield* listed(f, greeter.id)).at(-1), ["report.md", writer.id])
-    }),
-  )
+        const byThread = yield* call(f, writer.id, "write_note", change)
+        const byLead = yield* call(f, greeter.id, "write_note", change)
+        const read = yield* call(f, writer.id, "read_note", { name: "Mandate" })
 
-  it.live("let the Lead and its Threads read the Mandate but not change it", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const lead = yield* f.startLead("The greeting.")
-      const change = { name: "Mandate", text: "Everything.", version: 1 }
+        const mandateRefused = {
+          status: "failed",
+          text: "The Mandate is the user's: you can read it but not change it. Ask the user if it should change.",
+        }
 
-      const thread = yield* startFor(f, lead.id, glassCall("write_note", change))
-      const [byThread] = callsIn(yield* f.transcript(thread.id, settled(1)))
-      const byLead = yield* call(f, lead.id, "write_note", change)
-      const read = yield* call(f, thread.id, "read_note", { name: "Mandate" })
-
-      const refused = {
-        status: "failed",
-        text: "The Mandate is the user's: you can read it but not change it. Ask the user if it should change.",
-      }
-
-      assert.deepStrictEqual([calledBy(byThread), byLead], [refused, refused])
-      assert.equal(decodeNote(read.text).text, "The greeting.")
-    }),
+        assert.deepStrictEqual(calledBy(refused), {
+          status: "failed",
+          text: "Only a Lead and the Threads it started have Notes, and this Thread is neither.",
+        })
+        assert.deepStrictEqual(yield* listed(f, docs.id), [
+          ["Mandate", null],
+          ["Rules", null],
+        ])
+        assert.deepStrictEqual((yield* listed(f, greeter.id)).at(-1), ["report.md", writer.id])
+        assert.deepStrictEqual([byThread, byLead], [mandateRefused, mandateRefused])
+        assert.equal(decodeNote(read.text).text, "The greeting.")
+      }),
   )
 
   it.live(
@@ -269,59 +262,52 @@ describe("A Lead's Notes", () => {
 })
 
 describe("A write to a Lead's Note", () => {
-  it.live("is refused when the Note changed after the version it started from", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const lead = yield* f.startLead("The greeting.")
-      const [, rules] = yield* userNotes(f, lead.id)
+  it.live(
+    "is refused when the Note changed after the version it started from, from the user or a Thread",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* threadsFixture
+        const lead = yield* f.startLead("The greeting.")
+        const [, rules] = yield* userNotes(f, lead.id)
 
-      yield* call(f, lead.id, "write_note", {
-        name: "Rules",
-        text: "Keep PRs small.",
-        version: rules!.version,
-      })
-
-      const refused = yield* f.client
-        .WriteNote({
-          threadId: lead.id,
+        yield* call(f, lead.id, "write_note", {
           name: "Rules",
-          text: "Never push to main.",
+          text: "Keep PRs small.",
           version: rules!.version,
         })
-        .pipe(Effect.flip)
 
-      assert.deepStrictEqual(refused, new NoteChanged({ name: "Rules" }))
-      assert.equal((yield* userNotes(f, lead.id))[1]?.text, "Keep PRs small.")
-    }),
-  )
+        const fromUser = yield* f.client
+          .WriteNote({
+            threadId: lead.id,
+            name: "Rules",
+            text: "Never push to main.",
+            version: rules!.version,
+          })
+          .pipe(Effect.flip)
 
-  it.live("from a Thread is refused when another Thread changed the Note since it read it", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const lead = yield* f.startLead("The greeting.")
-      const first = { name: "report.md", text: "Started.", version: null }
+        const first = { name: "report.md", text: "Started.", version: null }
 
-      const thread = yield* startFor(f, lead.id, glassCall("write_note", first))
-      yield* call(f, thread.id, "write_note", { ...first, text: "Halfway.", version: 1 })
-      const again = yield* call(f, lead.id, "write_note", { ...first, text: "Done." })
-      const stale = yield* call(f, lead.id, "write_note", { ...first, text: "Done.", version: 1 })
-      const current = yield* call(f, lead.id, "write_note", { ...first, text: "Done.", version: 2 })
+        const thread = yield* startFor(f, lead.id, glassCall("write_note", first))
+        yield* call(f, thread.id, "write_note", { ...first, text: "Halfway.", version: 1 })
+        const again = yield* call(f, lead.id, "write_note", { ...first, text: "Done." })
+        const stale = yield* call(f, lead.id, "write_note", { ...first, text: "Done.", version: 1 })
 
-      assert.deepStrictEqual(
-        [again, stale],
-        [
-          {
-            status: "failed",
-            text: `"report.md" isn't at the version you wrote from: it changed since you read it. Read it again, then write your change into its text with the version it has now.`,
-          },
-          {
-            status: "failed",
-            text: `"report.md" isn't at the version you wrote from: it changed since you read it. Read it again, then write your change into its text with the version it has now.`,
-          },
-        ],
-      )
-      assert.equal(current.status, "done")
-      assert.deepStrictEqual((yield* listed(f, thread.id)).at(-1), ["report.md", lead.id])
-    }),
+        const current = yield* call(f, lead.id, "write_note", {
+          ...first,
+          text: "Done.",
+          version: 2,
+        })
+
+        const changed = {
+          status: "failed",
+          text: `"report.md" isn't at the version you wrote from: it changed since you read it. Read it again, then write your change into its text with the version it has now.`,
+        }
+
+        assert.deepStrictEqual(fromUser, new NoteChanged({ name: "Rules" }))
+        assert.equal((yield* userNotes(f, lead.id))[1]?.text, "Keep PRs small.")
+        assert.deepStrictEqual([again, stale], [changed, changed])
+        assert.equal(current.status, "done")
+        assert.deepStrictEqual((yield* listed(f, thread.id)).at(-1), ["report.md", lead.id])
+      }),
   )
 })

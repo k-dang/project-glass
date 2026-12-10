@@ -102,55 +102,27 @@ const assertFailure = (
 const cloneOf = (home: string, pr: FakePullRequest) =>
   join(home, ".project-glass", "repos", pr.owner, pr.repo)
 
-it.live("checks out the Revision's head into a directory removed when its scope closes", () =>
-  Effect.gen(function* () {
-    const { github, checkout } = yield* fixture()
-    const pr = seed(github)
-    const scope = yield* Scope.make()
+it.live(
+  "checks out the Revision's head as a git repository that diffs against the base, removed when its scope closes",
+  () =>
+    Effect.gen(function* () {
+      const { github, checkout } = yield* fixture()
+      const pr = seed(github)
+      const scope = yield* Scope.make()
 
-    const directory = yield* checkout(pr).pipe(Scope.provide(scope))
+      const directory = yield* checkout(pr).pipe(Scope.provide(scope))
 
-    assert.deepStrictEqual(files(directory), {
-      "greet.ts": "hello name",
-      "docs/README.md": "greeting",
-    })
+      assert.deepStrictEqual(files(directory), {
+        "greet.ts": "hello name",
+        "docs/README.md": "greeting",
+      })
+      assert.strictEqual(gitIn(directory, "rev-parse", "HEAD"), pr.head.sha)
+      assert.strictEqual(gitIn(directory, "status", "--porcelain"), "")
+      assert.include(gitIn(directory, "diff", `${pr.base.sha}...HEAD`), "+hello name")
 
-    yield* Scope.close(scope, Exit.void)
-    assert.isFalse(existsSync(directory))
-  }),
-)
-
-it.live("checks out a git repository whose HEAD is the head and that diffs against the base", () =>
-  Effect.gen(function* () {
-    const { github, checkout } = yield* fixture()
-    const pr = seed(github)
-
-    const directory = yield* checkout(pr)
-
-    assert.strictEqual(gitIn(directory, "rev-parse", "HEAD"), pr.head.sha)
-    assert.strictEqual(gitIn(directory, "status", "--porcelain"), "")
-    assert.include(gitIn(directory, "diff", `${pr.base.sha}...HEAD`), "+hello name")
-  }).pipe(Effect.scoped),
-)
-
-it.live("removes the checkout when its job is interrupted", () =>
-  Effect.gen(function* () {
-    const { github, checkout } = yield* fixture()
-    const pr = seed(github)
-    const checkedOut = yield* Deferred.make<string>()
-
-    const job = yield* checkout(pr).pipe(
-      Effect.flatMap((directory) => Deferred.succeed(checkedOut, directory)),
-      Effect.andThen(Effect.never),
-      Effect.scoped,
-      Effect.forkChild,
-    )
-
-    const directory = yield* Deferred.await(checkedOut)
-    yield* Fiber.interrupt(job)
-
-    assert.isFalse(existsSync(directory))
-  }),
+      yield* Scope.close(scope, Exit.void)
+      assert.isFalse(existsSync(directory))
+    }),
 )
 
 it.live("clones a repository once and only fetches for later checkouts", () =>

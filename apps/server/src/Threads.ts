@@ -1095,26 +1095,15 @@ export class Threads extends Context.Service<
         yield* writeTo(threadId, find(threadId), () => Effect.void)
       })
 
-      const isGoing = (threadId: string) =>
-        Effect.all([transcripts.runningTurn(threadId), transcripts.isWaiting(threadId)]).pipe(
-          Effect.map(([running, waiting]) => running !== null || waiting),
-        )
-
       const settle = Effect.fn("Threads.settle")(function* (threadId: string) {
         return yield* writeLock.withLock(
           threadId,
           Effect.gen(function* () {
-            const { thread } = yield* find(threadId)
+            const row = yield* find(threadId)
 
-            if (thread.lead !== null)
+            if (row.thread.lead !== null)
               return yield* new ThreadError({
                 message: "A Lead isn't settled. Retire it instead.",
-              })
-
-            if (yield* isGoing(threadId))
-              return yield* new ThreadError({
-                message:
-                  "This Thread is still going. Settle it once its Turn ends and nothing waits on you.",
               })
 
             const now = yield* DateTime.now
@@ -1122,9 +1111,25 @@ export class Threads extends Context.Service<
             yield* sql`
               UPDATE thread SET settled_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
             `.pipe(Effect.catchTag("SqlError", couldNotSave))
-
-            return yield* SubscriptionRef.update(settledByHand, (current) =>
+            yield* SubscriptionRef.update(settledByHand, (current) =>
               new Map(current).set(threadId, now),
+            )
+
+            const thread = threadOf(row)
+
+            yield* turns.stop(thread)
+
+            return yield* Effect.forEach(
+              yield* transcripts.backgroundTasks(threadId),
+              ({ taskId }) =>
+                turns
+                  .stopBackgroundTask(thread, taskId)
+                  .pipe(
+                    Effect.catch((cause) =>
+                      Effect.logWarning("Couldn't stop a background task while settling", cause),
+                    ),
+                  ),
+              { discard: true },
             )
           }),
         )

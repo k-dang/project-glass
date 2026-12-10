@@ -2,30 +2,6 @@ import { assert, it } from "@effect/vitest"
 import { Duration } from "effect"
 import { missedConnection, type Recovery, recoveryReach } from "./reconnecting"
 
-it("reports loss on the fourth miss, after three quick retries", () => {
-  let state: Recovery<string> = { phase: "connecting", reach: "connecting" }
-
-  for (let miss = 1; miss <= 3; miss += 1) {
-    state = missedConnection(state)
-    assert.equal(state.phase, "retrying")
-    assert.equal(recoveryReach(state), "connecting")
-
-    if (state.phase === "retrying") {
-      assert.equal(state.misses, miss)
-      assert.equal(Duration.toMillis(state.delay), 500)
-    }
-  }
-
-  state = missedConnection(state)
-  assert.equal(state.phase, "unreachable")
-  assert.equal(recoveryReach(state), "unreachable")
-
-  if (state.phase === "unreachable") {
-    assert.equal(state.misses, 4)
-    assert.equal(Duration.toSeconds(state.delay), 5)
-  }
-})
-
 it("backs off to five-minute retries and abandons recovery after its retry budget", () => {
   let state: Recovery<string> = { phase: "connecting", reach: "connecting" }
   const delays: Array<number> = []

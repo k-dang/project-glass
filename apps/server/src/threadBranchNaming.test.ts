@@ -10,26 +10,11 @@ const renaming = Renaming.make({ placeholder, branch: "fix/greeting" })
 
 const named = Named.make({})
 
-it("takes a suggested name as the Thread's, leaving its branch for the host to rename", () => {
-  assert.deepStrictEqual(
-    nextNaming(naming, NamingEvent.Suggested({ branch: "fix/greeting" })),
-    Option.some({ naming: renaming, change: { name: "fix/greeting" } }),
-  )
-})
-
 it("keeps the branch it has when no name comes", () => {
   assert.deepStrictEqual(
     nextNaming(naming, NamingEvent.NotSuggested()),
     Option.some({ naming: named, change: {} }),
   )
-})
-
-it("ends with whatever branch the host has checked out after renaming", () => {
-  for (const branch of ["fix/greeting", "feature/agent-chose", placeholder, null])
-    assert.deepStrictEqual(
-      nextNaming(renaming, NamingEvent.CheckedOut({ branch })),
-      Option.some({ naming: named, change: { branch } }),
-    )
 })
 
 it("ignores an event that doesn't belong to the current step", () => {

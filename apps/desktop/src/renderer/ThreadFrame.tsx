@@ -1,4 +1,4 @@
-import { useAtom } from "@effect/atom-react"
+import { useAtom, useAtomValue } from "@effect/atom-react"
 import {
   type ThreadPlace,
   type ThreadPullRequest,
@@ -8,7 +8,15 @@ import {
 import { cn } from "cn"
 import { Predicate } from "effect"
 import { FolderGit2, GitBranch, GitPullRequest, Package, PanelTop } from "lucide-react"
-import { createContext, type ReactNode, use, useId, useState, useSyncExternalStore } from "react"
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useId,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { createPortal } from "react-dom"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -35,6 +43,60 @@ const isWide = () => wideWindow.matches
 
 const ClosePopover = createContext<() => void>(() => {})
 
+interface Island {
+  id: string
+  rows: HTMLElement | null
+  claim: () => () => void
+}
+
+const DetailsIsland = createContext<Island | null>(null)
+
+export function ThreadDetailsIsland(props: { children: ReactNode }) {
+  const pinned = useAtomValue(threadDetailsPinnedAtom)
+  const [claims, setClaims] = useState(0)
+  const [rows, setRows] = useState<HTMLElement | null>(null)
+  const id = useId()
+
+  const claim = () => {
+    setClaims((count) => count + 1)
+
+    return () => setClaims((count) => count - 1)
+  }
+
+  const island = { id, rows, claim }
+
+  useLayoutEffect(() => {
+    const aside = rows?.parentElement
+
+    if (rows === null || aside == null) return undefined
+
+    const observer = new ResizeObserver(() => {
+      aside.style.height = rows.offsetHeight > 0 ? `${rows.offsetHeight}px` : ""
+    })
+
+    observer.observe(rows)
+
+    return () => observer.disconnect()
+  }, [rows])
+
+  return (
+    <DetailsIsland value={island}>
+      {props.children}
+      <aside
+        id={id}
+        aria-label="Details"
+        hidden={claims === 0}
+        data-open={pinned}
+        aria-hidden={!pinned}
+        inert={!pinned}
+        className="pinned-details-motion no-scrollbar [:active-view-transition-type(start-thread)_&]:data-[open=true]:[view-transition-name:thread-details] absolute top-2 right-4 z-10 max-h-[calc(100%-1rem)] w-64 overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
+      >
+        <div ref={setRows} className="p-1" />
+      </aside>
+    </DetailsIsland>
+  )
+}
+
 export interface Details {
   place: ThreadPlace
   repository: string | undefined
@@ -57,11 +119,15 @@ export function ThreadFrame(props: {
 }) {
   const wide = useSyncExternalStore(subscribeToWidth, isWide)
   const [pinned, setPinned] = useAtom(threadDetailsPinnedAtom)
-  const detailsId = useId()
+  const island = use(DetailsIsland)
   const { details } = props
-  const pins = wide && props.pinnable === true
+  const rows = island?.rows ?? null
+  const pins = rows !== null && details !== null && wide && props.pinnable === true
   const pinnedLabel = pinned ? "Hide details" : "Show details"
   const titleSlot = useShellSlotHost(ShellTitleSlot)
+
+  // WARNING: only the shown Thread claims the island because Activity tears down background Threads' layout effects.
+  useLayoutEffect(() => (pins ? island?.claim() : undefined), [pins, island])
 
   const header = (
     <header className="flex min-w-0 flex-auto items-center gap-2 pr-3 pl-2 text-sm">
@@ -77,7 +143,7 @@ export function ThreadFrame(props: {
             size="icon-sm"
             aria-label={pinnedLabel}
             aria-expanded={pinned}
-            aria-controls={detailsId}
+            aria-controls={island?.id}
             onClick={() => setPinned((open) => !open)}
           >
             <PanelTop aria-hidden />
@@ -94,21 +160,8 @@ export function ThreadFrame(props: {
       className={cn("flex min-h-0 flex-1 flex-col", props.className)}
     >
       {createPortal(header, titleSlot)}
-      <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
-        {props.children}
-        {details !== null && pins && (
-          <aside
-            id={detailsId}
-            aria-label="Details"
-            data-open={pinned}
-            aria-hidden={!pinned}
-            inert={!pinned}
-            className="pinned-details-motion [:active-view-transition-type(start-thread)_&]:data-[open=true]:[view-transition-name:thread-details] absolute top-2 right-4 z-10 max-h-[calc(100%-1rem)] w-64 overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
-          >
-            <ThreadDetails {...details} />
-          </aside>
-        )}
-      </div>
+      {pins && createPortal(<ThreadDetails {...details} />, rows)}
+      <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">{props.children}</div>
     </section>
   )
 }

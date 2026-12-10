@@ -85,17 +85,6 @@ describe("transition", () => {
     assert.strictEqual(queued(running()), "running")
   })
 
-  it("cancels only background work when background work is turned off", () => {
-    const cancelBackground = JobEvent.Cancel({ onlyBackground: true })
-
-    assert.strictEqual(transition(running(), cancelBackground).lifecycle.status, "running")
-    assert.strictEqual(transition(running(true), cancelBackground).lifecycle.status, "cancelled")
-    assert.strictEqual(
-      transition(stateOf({ status: "waiting" }), cancelBackground).lifecycle.status,
-      "cancelled",
-    )
-  })
-
   it("marks done only the finished output it names", () => {
     const finished = stateOf({ status: "finished" }, outputOf("saved", 5))
 

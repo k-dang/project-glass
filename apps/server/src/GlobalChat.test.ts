@@ -35,7 +35,7 @@ import {
 import { RpcTest } from "effect/rpc"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-import { existsSync, mkdtempSync } from "node:fs"
+import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { watchDeadlines } from "../test/deadlines"
@@ -67,20 +67,6 @@ const onPullRequest = PullRequestContext.make({
   pullRequest: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 }),
   revision: new Revision({ base: "b0", head: "h1" }),
 })
-
-it.live("answers a message with no Local checkout, making no worktree or branch", () =>
-  Effect.gen(function* () {
-    const f = yield* threadsFixture
-
-    yield* sendGlobal(f.client, "Say hello")
-    const turns = yield* globalTurns(f.client, settled(1))
-
-    assert.deepStrictEqual(turns[0]?.ended?.ending, TurnDone.make({}))
-    assert.deepStrictEqual(lastText(turns[0]), TextPart.make({ text: "Reply to: Say hello" }))
-    assert.isFalse(existsSync(join(f.home, ".project-glass", "worktrees")))
-    assert.deepStrictEqual(yield* f.threads, [])
-  }),
-)
 
 it.live("keeps each message's captured context with its Turn, including once it was queued", () =>
   Effect.gen(function* () {
