@@ -5,8 +5,7 @@ import {
   type FakeGitHubRequest,
   startFakeGitHub,
 } from "../../../../apps/server/test/fakeGitHub.ts"
-import { VIEWER } from "../../../../apps/server/test/fakePullRequest.ts"
-import type { FakeChangedFile } from "../../../../apps/server/test/fakePullRequest.ts"
+import { VIEWER, wideFiles, wideTitle } from "../../../../apps/server/test/fakePullRequest.ts"
 
 export const FAKE_MODES = ["ok", "401", "500", "down", "busy-500"] as const
 const FakeMode = Schema.Literals(FAKE_MODES)
@@ -17,7 +16,7 @@ const samples = [
   {
     number: 101,
     list: "needs-review",
-    title: "Wide change across 150 files",
+    title: wideTitle(150),
     author: "mona",
     isDraft: false,
     checks: "SUCCESS",
@@ -101,36 +100,11 @@ const repositoryOf = ({ path, graphql }: FakeGitHubRequest) => {
   }
 }
 
-const WIDE_FILE_COUNT = 150
-const WIDE_FILE_LINES = 40
-
 const wideChangedFiles = () => {
-  const changed: Array<FakeChangedFile> = []
-  const head: Record<string, string> = {}
-  for (let index = 0; index < WIDE_FILE_COUNT; index++) {
-    const path = `src/feature-${String(index + 1).padStart(3, "0")}/index.ts`
-    const lines = Array.from(
-      { length: WIDE_FILE_LINES },
-      (_, line) => `export const value${line} = ${line + index}`,
-    )
-    head[path] = `${lines.join("\n")}\n`
-    let additions = 0
-    let deletions = 0
-    const body = lines.map((line, position) => {
-      if (position % 7 !== 3) return ` ${line}`
-      additions++
-      deletions++
-      return `-${line}\n+${line} // changed`
-    })
-    changed.push({
-      path,
-      status: "modified",
-      additions,
-      deletions,
-      patch: `@@ -1,${lines.length} +1,${lines.length} @@\n${body.join("\n")}`,
-    })
-  }
-  return { changed, head }
+  const files = wideFiles(150)
+  const side = (key: "base" | "head") =>
+    Object.fromEntries(files.flatMap((file) => (file[key] === null ? [] : [[file.path, file[key]]])))
+  return { changed: files.map((file) => file.change), base: side("base"), head: side("head") }
 }
 
 const seedRepository = (github: FakeGitHub, owner: string, repo: string) => {
@@ -165,7 +139,7 @@ const seedRepository = (github: FakeGitHub, owner: string, repo: string) => {
       ...("merge" in sample ? sample.merge : {}),
       updatedAt: new Date(now - (index + 1) * 3_600_000).toISOString(),
       requestedReviewers: sample.list === "needs-review" ? [VIEWER.login] : [],
-      base: { sha: "b0", files: wide?.head ?? { "greet.ts": "hello\n" } },
+      base: { sha: "b0", files: wide?.base ?? { "greet.ts": "hello\n" } },
       head: { sha: "h1", files: wide?.head ?? { "greet.ts": "hello name\n" } },
       changedFiles: wide?.changed ?? [
         { path: "greet.ts", status: "modified", additions: 1, deletions: 1, patch },

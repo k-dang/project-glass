@@ -39,3 +39,17 @@ export const checkoutProcesses = (root: string) =>
   (process.platform === "win32" ? listWindows(root) : listUnix(root)).filter(
     (listed) => listed.pid !== process.pid,
   )
+
+export const listenerPid = (port: number) => {
+  const pid = process.platform === "win32"
+    ? spawnSync("netstat", ["-ano", "-p", "TCP"], { encoding: "utf8" })
+        .stdout.split("\n")
+        .find((line) => line.includes(`127.0.0.1:${port} `) && line.includes("LISTENING"))
+        ?.trim()
+        .split(/\s+/)
+        .at(-1)
+    : spawnSync("lsof", ["-ti", `tcp:${port}`, "-sTCP:LISTEN"], { encoding: "utf8" })
+        .stdout.trim()
+        .split("\n")[0]
+  return pid ? Number(pid) : undefined
+}

@@ -32,6 +32,7 @@ import {
   seedMergedPullRequest,
   scaledSettledPullRequest,
   seedScaledPullRequests,
+  seedWidePullRequest,
   settledPullRequests,
 } from "./demoPullRequests"
 import { mergeAsks } from "./demoReports"
@@ -67,6 +68,7 @@ const main = Effect.gen(function* () {
   const { reviewed, readmeFix, health } = seedDemoPullRequests(github)
   seedTourOverviewPullRequests(github)
   seedScaledPullRequests(github, scale.prs)
+  seedWidePullRequest(github, scale.files)
 
   const claudeDirectory = yield* Effect.acquireRelease(
     Effect.promise(() => mkdtemp(join(tmpdir(), "glass-fake-claude-"))),
