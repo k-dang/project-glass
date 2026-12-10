@@ -45,7 +45,13 @@ export function useShift(container: RefObject<HTMLElement | null>) {
   const shifts = useRef(new WeakMap<HTMLElement, Animation>())
   const cancelMeasure = useRef(() => {})
 
-  useLayoutEffect(() => () => cancelMeasure.current(), [])
+  useLayoutEffect(
+    () => () => {
+      cancelMeasure.current()
+      last.current = { order: "", tops: null }
+    },
+    [],
+  )
 
   useLayoutEffect(() => {
     const root = container.current
