@@ -1,5 +1,6 @@
 import { Context, Effect, Semaphore } from "effect"
 
+// WARNING: Held also reaches fibers forked from save or apply, so a forked write can outlive the lock; the type does not stop it.
 export interface Held<Lock extends string> {
   readonly lock: Lock
 }
@@ -39,9 +40,15 @@ interface Entry {
   users: number
 }
 
+const names = new Set<string>()
+
 const keyed = <Lock extends string>(name: Lock): WriteLock<Lock> => {
+  if (names.has(name)) throw new Error(`WriteLock "${name}" is already registered`)
+  names.add(name)
+
   const held = Context.Service<Held<Lock>>(`glass/Held/${name}`)
   const entries = new Map<string, Entry>()
+  const holders = new Map<string, number>()
 
   const enter = (key: string) =>
     Effect.sync(() => {
@@ -60,11 +67,26 @@ const keyed = <Lock extends string>(name: Lock): WriteLock<Lock> => {
       if (entry.users === 0) entries.delete(key)
     })
 
+  const holding = <A, E, R>(key: string, body: Effect.Effect<A, E, R>) =>
+    Effect.withFiber<A, E, R>((fiber) => {
+      holders.set(key, fiber.id)
+
+      return body.pipe(Effect.ensuring(Effect.sync(() => holders.delete(key))))
+    })
+
   const locked = <A, E, R>(key: string, body: Effect.Effect<A, E, R>) =>
-    Effect.acquireUseRelease(
-      enter(key),
-      ({ semaphore }) => semaphore.withPermits(1)(body),
-      (entry) => leave(key, entry),
+    Effect.withFiber<A, E, R>((fiber) =>
+      holders.get(key) === fiber.id
+        ? Effect.die(
+            new Error(
+              `WriteLock "${name}" is not re-entrant: key "${key}" is already held by this fiber`,
+            ),
+          )
+        : Effect.acquireUseRelease(
+            enter(key),
+            ({ semaphore }) => semaphore.withPermits(1)(holding(key, body)),
+            (entry) => leave(key, entry),
+          ),
     )
 
   return {

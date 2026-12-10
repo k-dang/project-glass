@@ -4,6 +4,11 @@ Status: PR 1 of 6 (the module and its interrupt tests, `apps/server/src/writeLoc
 is implemented for [PER-49](https://linear.app/kd-personal-12/issue/PER-49/atomic-write-steps-writelockstep-helper-and-migration);
 the rest is design. The three open questions are decided (section 6).
 
+PR 1 shipped narrower than section 4 item 1: the module and its tests only. `keyedLock.ts` is kept, not replaced;
+the `withLock` rename and the allowlist lint move to a later PR. `WriteLock.keyed(name)` throws if a name is
+registered twice (one lock per name, so `Held<Name>` identifies one lock; create it at module scope), and a step
+or `exclusive` on a key the same fiber already holds dies instead of deadlocking.
+
 ## Problem
 
 A write under a lock is usually 2 to 4 steps: save to SQLite or a file, update the in-memory mirror
@@ -84,7 +89,7 @@ Two highest-risk sites: `Transcripts.changeWith` (every Turn transition, no repa
 ## 2. The helper
 
 ```ts
-// apps/server/src/writeLock.ts (replaces keyedLock.ts)
+// apps/server/src/writeLock.ts (keyedLock.ts stays until the rename PR)
 export interface Held<Lock extends string> {
   readonly lock: Lock
 }
@@ -190,15 +195,20 @@ outside `writeLock.ts` and the four limiter files. Start it as an allowlist of t
 land first; each migration PR removes its files, so the list only shrinks. No lint on `Effect.uninterruptible`
 (ClockSource, ToDos, and sentSkills use it correctly), and none on what is inside a step.
 
+Known gaps: `Held` is an ordinary service, so it reaches fibers forked from `save` or `apply`; a forked write can
+outlive the lock, and the type does not stop it. A defect (not a typed error) inside `apply` leaves `save`
+stored and the mirror unapplied, which follows from the no-compensation rule.
+
 Known leak: `exclusive` runs raw `sql\`UPDATE ...\``fine, because only named helpers carry`Held`. Mitigation
-is naming and the `AGENTS.md`line ("a write to state that outlives the call goes through`step`; `exclusive`
-is for reads and external work"), not a lint on SQL text.
+is naming, and a line for `AGENTS.md`that PR 6 adds (not yet there: "a write to state that outlives the call goes
+through`step`; `exclusive` is for reads and external work"), not a lint on SQL text.
 
 ## 4. Migration
 
 Each PR is verifiable alone with `pnpm check` plus the tests named.
 
-1. **Module and proof.** `writeLock.ts` with the sketch's tests promoted to `writeLock.test.ts`. `keyedLock.ts`
+1. **Module and proof.** Shipped as the module and `writeLock.test.ts` only; the rename and lint below moved to
+   a later PR. As designed: `writeLock.ts` with the sketch's tests promoted to `writeLock.test.ts`. `keyedLock.ts`
    becomes `WriteLock.keyed(...).exclusive`: a mechanical rename of `withLock` in 7 files (ThreadTurns,
    HostThreads, Transcripts, Checkouts, reviewHosting, threadBranchNaming, Threads), no behavior change.
    Adds the allowlist lint. Verify: old `keyedLock.test.ts` cases pass against `exclusive`.
@@ -220,7 +230,7 @@ PRs 2 to 5 do not depend on each other; 1 comes first and 6 last.
 
 ## 5. Proof
 
-Done: the sketch's 7 tests (run in `apps/server`, all pass). They interrupt at the point between the first
+Done: `writeLock.test.ts` (15 tests, all pass), which grew from the sketch's 7. They interrupt at the point between the first
 and second write, deterministically, with a `Deferred` set at the gap and one `yieldNow`, no sleeps.
 
 | Test                                                              | Main's shape                                                                                             | With `step`                                                  |
@@ -246,7 +256,7 @@ named statement, like `test/wrappedFileSystem.ts` does for files):
 
 ## 6. Decisions (Kevin accepted all three recommendations)
 
-1. **Keep `exclusive` beside `step`.** Accepted. It provides no `Held`, and the `AGENTS.md` line says so.
+1. **Keep `exclusive` beside `step`.** Accepted. It provides no `Held`, and PR 6 adds the `AGENTS.md` line saying so.
 2. **`Held` in write helpers' `R` in Threads, Transcripts, LeadNotes, and Issues first** (PRs 2 to 4).
    Accepted. Elsewhere add it when a file is next touched.
 3. **No automatic resume of an interrupted `after` at startup.** Accepted. Retry is the recovery, and
