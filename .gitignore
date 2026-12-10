@@ -9,7 +9,7 @@ release/
 *.log
 .DS_Store
 .verify/
-.gallery/
+.gallery*/
 test-results/
 playwright-report/
 .env

@@ -5,14 +5,19 @@
   "type": "module",
   "scripts": {
     "capture": "vp build && node capture.ts",
+    "diff": "node diff.ts",
     "show": "node show.ts"
   },
   "devDependencies": {
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
+    "@types/pngjs": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "diff": "catalog:",
+    "pixelmatch": "catalog:",
+    "pngjs": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "vite": "catalog:",

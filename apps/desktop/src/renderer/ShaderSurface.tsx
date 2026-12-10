@@ -253,5 +253,12 @@ export function ShaderSurface(props: { definition: ShaderDefinition; className?:
     return current.pause
   }, [moving])
 
-  return <div ref={host} aria-hidden className={cn("pointer-events-none", props.className)} />
+  return (
+    <div
+      ref={host}
+      aria-hidden
+      data-slot="shader-surface"
+      className={cn("pointer-events-none", props.className)}
+    />
+  )
 }

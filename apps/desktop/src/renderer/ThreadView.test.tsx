@@ -71,6 +71,9 @@ import { BROWSER_PARTITION, PAGE_EVENT_CHANNEL } from "@glass/contracts/desktop"
 import { threadFileAddress } from "./browserAddress"
 import { agentHeldThreads, releaseBrowserPage } from "./browserPages"
 
+const turnEnding = (text: string) => (_content: string, element: Element | null) =>
+  element?.getAttribute("data-slot") === "trace-title" && element.textContent === text
+
 const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
 const attachPage = () => {
@@ -178,7 +181,7 @@ it("shows the Thread under Local and its Turn's parts as they stream", async () 
   const tool = within(transcript).getByRole("button", { name: "Done: bash echo hi" })
   await user.click(tool)
   expect(await within(transcript).findByText("hi")).toBeTruthy()
-  expect(within(transcript).getByText("Done in 3s")).toBeTruthy()
+  expect(within(transcript).getByText(turnEnding("Done in 3s"))).toBeTruthy()
 })
 
 it("shows a failed Turn's reason", async () => {
@@ -1087,7 +1090,7 @@ it("shows a replied Turn still running while its background work runs", async ()
     }),
   ).toBeTruthy()
   expect(
-    within(transcript).getByText("Replied in 0s, still running in the background…"),
+    within(transcript).getByText(turnEnding("Replied in 0s, still running in the background…")),
   ).toBeTruthy()
   expect(within(transcript).queryByText(/^Done in/)).toBeNull()
 })
@@ -1634,7 +1637,7 @@ it("stops the running Turn, which then shows it was stopped", async () => {
   await user.click(await screen.findByRole("button", { name: "Stop" }))
 
   expect(stops).toEqual([thread.id])
-  expect(await screen.findByText("Stopped after 4s")).toBeTruthy()
+  expect(await screen.findByText(turnEnding("Stopped after 4s"))).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Stop" })).toBeNull()
 })
 
