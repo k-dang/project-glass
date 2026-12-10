@@ -1,7 +1,7 @@
 # Glass boundary and wait checks
 
-`pnpm check` runs `glass/architecture`, `glass/effect-runners`, `glass/module-casing`, and
-`glass/test-waits` through the root
+`pnpm check` runs `glass/architecture`, `glass/effect-concurrency`, `glass/effect-runners`,
+`glass/module-casing`, and `glass/test-waits` through the root
 Vite+/Oxlint configuration.
 
 ## Imports
@@ -64,6 +64,18 @@ live in one layer.
 
 The desktop renderer and `apps/desktop/src/main/backend.ts` are outside this rule: their runners
 are deliberate bridges from React and Electron. Tests run Effects through `@effect/vitest`.
+
+## Effect concurrency
+
+[effect-concurrency.ts](effect-concurrency.ts) rejects `Effect.forEach`, `all`, `filter`, `partition`,
+`validate`, `replicateEffect` and `filterMapEffect` in `apps/server/src/` production code unless an
+argument is an object with `concurrency` (inline, spread, or a `const` bound to one). Effect 4 runs these
+one item at a time by default, so a call over independent I/O is slow and nothing fails. `{ concurrency: 1 }`
+says the order, a lock, or a transaction is intended.
+
+About half the files already have calls without it, so `effect-concurrency-baseline.ts` records how many
+each file may keep. The rule reports calls past a file's count, and reports a file whose count dropped so
+the baseline is lowered. It does not see independent effects written as consecutive `yield*` lines.
 
 ## Module casing
 
