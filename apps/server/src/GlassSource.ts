@@ -63,9 +63,9 @@ const isTold = (event: Event): event is ToldEvent =>
   Predicate.isTagged(event, "ThreadFailed") ||
   Predicate.isTagged(event, "AgentReviewFinished")
 
-const reportWrittenAt = (report: ThreadReport | null | undefined) =>
+const reportStanding = (report: ThreadReport | null | undefined) =>
   report != null && Predicate.isTagged(report, "Written")
-    ? DateTime.formatIso(report.report.writtenAt)
+    ? `${DateTime.formatIso(report.report.writtenAt)}:${report.outdated}`
     : null
 
 const endedPullRequestEvents = (
@@ -168,7 +168,7 @@ export const GlassSource = Layer.effectDiscard(
       )
 
       const news =
-        Option.isNone(last) || reportWrittenAt(last.value.report) !== reportWrittenAt(report)
+        Option.isNone(last) || reportStanding(last.value.report) !== reportStanding(report)
           ? true
           : yield* transcripts.messageTurnBetween(turn.threadId, last.value.endedAt, turn.endedAt)
 

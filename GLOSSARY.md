@@ -238,8 +238,9 @@ _Avoid_: Past chat, Past conversation, history, archived chat
 
 **Started work update**:
 An Update carrying the Events of work the Global chat or a Thread started: it finished with news
-(a new report, or a Turn someone sent it), failed, asks a Question, its PR merged or closed, or,
-unless the starter is a Lead, it waits on a Permission request.
+(a new report, its branch moved past its report, or a Turn someone sent it), failed, asks a
+Question, its PR merged or closed, or, unless the starter is a Lead, it waits on a Permission
+request.
 _Avoid_: Global chat update, notification, event, wake-up
 
 **Lead**:

@@ -16,7 +16,8 @@ These name the Thread rather than repeat GitHub's `PullRequestMerged` and `PullR
 starter subscribes to the Thread, whose PR isn't known when the work starts and can change, and the
 PR's end is what settles its Issue. A Turn the user stopped reports nothing. A finish reports
 `ThreadFinished` only when it carries news: it is the Thread's first, the Thread wrote a new report
-since the last one reported, or a Turn someone sent it ran since then. A Thread wakes by itself for an Update or for background work that ended,
+or its branch moved past its report since the last one reported, or a Turn someone sent it ran
+since then. A Thread wakes by itself for an Update or for background work that ended,
 and a finish after only those, with the report as it was, would spend the starter a Turn to learn
 nothing; a Lead that heard about every such finish also gave up on its Thread after three, holding
 back the news that came next. An Agent review reports `AgentReviewFinished` once the review is
