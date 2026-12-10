@@ -315,25 +315,22 @@ const mergesUnderWay: Record<MergeUnderWay, HintedSummary> = {
 }
 
 interface HintedSummary extends StatusLabel {
-  readonly title: string
+  readonly title?: string
 }
 
 function HintChip(props: { summary: HintedSummary; look: Look }) {
   const { label, icon: Icon, tone, title } = props.summary
 
-  return (
-    <TooltipHint content={title}>
-      <span
-        className={cn(
-          "inline-flex items-center border border-transparent",
-          lookClasses[props.look],
-        )}
-      >
-        <Icon aria-hidden className={cn("size-3.5", tone)} />
-        <Label look={props.look}>{label}</Label>
-      </span>
-    </TooltipHint>
+  const chip = (
+    <span
+      className={cn("inline-flex items-center border border-transparent", lookClasses[props.look])}
+    >
+      <Icon aria-hidden className={cn("size-3.5", tone)} />
+      <Label look={props.look}>{label}</Label>
+    </span>
   )
+
+  return title === undefined ? chip : <TooltipHint content={title}>{chip}</TooltipHint>
 }
 
 function ConflictsChip(props: { pullRequest: PullRequest; look: Look }) {
@@ -358,7 +355,6 @@ function ConflictsChip(props: { pullRequest: PullRequest; look: Look }) {
       label: "Conflicts",
       icon: TriangleAlert,
       tone: "text-deleted",
-      title: `Conflicts with ${baseBranch} that must be resolved before merging`,
     },
     checking: {
       label: "Checking conflicts",
