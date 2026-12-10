@@ -57,7 +57,7 @@ import { BackgroundToolCalls } from "./TurnParts"
 import { sentFrom } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
 import { ChangesPane, ThreadLineCounts, useRereadChanges } from "./ThreadChanges"
-import { ThreadDetailsAction, ThreadFrame } from "./ThreadFrame"
+import { ThreadDetailsAction, ThreadDetailsIsland, ThreadFrame } from "./ThreadFrame"
 import { ThreadReportBar } from "./Report"
 import { ThreadName } from "./ThreadName"
 import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
@@ -154,7 +154,7 @@ export function ThreadViews(props: { threadId: string | null }) {
   useMountWatch("ThreadViews", null)
 
   return (
-    <>
+    <ThreadDetailsIsland>
       {threadId !== null && !listedShown && (
         <ThreadFrame
           label="Thread"
@@ -189,7 +189,7 @@ export function ThreadViews(props: { threadId: string | null }) {
                 </Fragment>,
               ]
         })}
-    </>
+    </ThreadDetailsIsland>
   )
 }
 
