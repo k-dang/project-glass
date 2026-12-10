@@ -343,7 +343,6 @@ function ConflictsChip(props: { pullRequest: PullRequest; look: Look }) {
       label: "No conflicts",
       icon: CircleCheck,
       tone: "text-added",
-      title: `No conflicts with ${baseBranch}`,
     },
     behind: {
       label: `Behind ${baseBranch}`,
