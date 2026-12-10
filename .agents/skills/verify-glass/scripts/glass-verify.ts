@@ -24,6 +24,7 @@ import { FAKE_MODES, isFakeMode, serveFakeGitHub } from "./fake-github.ts"
 import { folderPickerPid, setFolderPick } from "./folder-pick.ts"
 import { serveOtlpReceiver } from "./otlp-receiver.ts"
 import { record, SPAN_EXPORT_DELAY_MS } from "./trace.ts"
+import { CLICK_MARK, profile, SHOWN_MARK } from "./profile.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
 import { removeFolder, stopAgentHost } from "../../../../apps/server/test/glassHome.ts"
 import { VIEWER } from "../../../../apps/server/test/fakePullRequest.ts"
@@ -55,10 +56,13 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   snapshot <name>                        print the accessibility tree; save evidence/<name>.aria.txt
   screenshot <name>                      save evidence/<name>.png
   click --role <role> --name <name>      real mouse click on an accessible element
-  js-click --selector <css> [--text <text>]
+  js-click --selector <css> [--text <text>] [--until <text>]
                                          JavaScript click on the first element matching <css>
                                          whose text contains <text>; leaves the renderer's
                                          accessibility off, so it doesn't skew a measurement
+                                         --until waits up to 10s for the document to show
+                                         <text>, which it must not show before the click;
+                                         profile reports the frame that painted it
   type --role <role> --name <name> --text <text>
                                          click the element, then replace its text with <text>
   press --key <key> [--meta] [--shift]   press a key (e.g. Enter, ArrowUp) in the focused element,
@@ -80,6 +84,9 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   trace [--seconds <n>] [--out <name>]   record the spans that end in the next <n> seconds
                                          (default 30) to evidence/<name>.jsonl, then report
                                          SQL, slowest RPCs, stalls, and streams
+  profile [--seconds <n>] [--out <name>] record the renderer for <n> seconds (default 30) to
+                                         evidence/<name>.trace.json and .cpuprofile, then report
+                                         js-click to frame times, long tasks, and CPU self time
   choose-folder <folder> | --cancel      answer the next "Choose folder…" pick with <folder>, or
                                          cancel it; a pick with nothing set is cancelled
   fake-github <ok|401|500|down|busy-500> change what the run's fake GitHub answers
@@ -316,19 +323,46 @@ const Point = Schema.Struct({
   result: Schema.Struct({ value: Schema.Struct({ x: Schema.Number, y: Schema.Number }) }),
 })
 
-const jsClick = async (page: Cdp, selector: string, text?: string) => {
-  const clicked = await page.evaluate(
-    `(() => {
+/** Marks the click, and with `until` the moment its text shows, on the trace `profile` records. */
+const jsClick = async (page: Cdp, selector: string, text?: string, until?: string) => {
+  const target = `${selector}${text === undefined ? "" : ` "${text}"`}`
+  const shownMs = await page.evaluate(
+    `(async () => {
       const text = ${JSON.stringify(text ?? "")}
+      const until = ${JSON.stringify(until ?? null)}
       const element = [...document.querySelectorAll(${JSON.stringify(selector)})].find(
         (candidate) => candidate.textContent.includes(text),
       )
-      element?.click()
-      return element !== undefined
+      if (element === undefined) return "missing"
+      const shows = () => document.body.textContent.includes(until)
+      if (until !== null && shows()) return "already shown"
+      performance.mark(${JSON.stringify(CLICK_MARK + target)})
+      const started = performance.now()
+      element.click()
+      if (until === null) return null
+      if (!shows()) {
+        await new Promise((resolve, reject) => {
+          const observer = new MutationObserver(() => {
+            if (!shows()) return
+            observer.disconnect()
+            clearTimeout(timer)
+            resolve()
+          })
+          const timer = setTimeout(() => {
+            observer.disconnect()
+            reject(new Error(\`"\${until}" did not show within 10s\`))
+          }, 10000)
+          observer.observe(document.body, { subtree: true, childList: true, characterData: true })
+        })
+      }
+      performance.mark(${JSON.stringify(SHOWN_MARK)} + until)
+      return performance.now() - started
     })()`,
-    Schema.Boolean,
+    Schema.Union([Schema.Literals(["missing", "already shown"]), Schema.Number, Schema.Null]),
   )
-  if (!clicked) fail(`nothing matches ${selector}${text === undefined ? "" : ` with "${text}"`}`)
+  if (shownMs === "missing") fail(`nothing matches ${target}`)
+  if (shownMs === "already shown") fail(`"${until}" shows before the click; pick text the click brings`)
+  return `Clicked ${target}${typeof shownMs === "number" ? `; "${until}" showed after ${shownMs.toFixed(1)}ms` : ""}`
 }
 
 const clickElement = async (page: Cdp, role: string, name: string) => {
@@ -787,6 +821,7 @@ const main = async () => {
       seconds: { type: "string", default: "30" },
       scale: { type: "string" },
       out: { type: "string" },
+      until: { type: "string" },
       by: { type: "string" },
       x: { type: "string" },
       y: { type: "string" },
@@ -956,10 +991,19 @@ const main = async () => {
         return console.log(`Clicked ${role} "${name}"`)
       }
       case "js-click": {
-        const { selector, text } = values
+        const { selector, text, until } = values
         if (!selector) fail("js-click needs --selector")
-        await jsClick(page, selector!, text)
-        return console.log(`Clicked ${selector}`)
+        return console.log(await jsClick(page, selector!, text, until))
+      }
+      case "profile": {
+        const seconds = Number(values.seconds)
+        if (!Number.isFinite(seconds) || seconds <= 0) fail("--seconds is a positive number")
+        return await profile({
+          page,
+          seconds,
+          outBase: join(evidenceDir(run), values.out ?? stamped("profile")),
+          rendererDir: join(desktopDir, "dist", "renderer"),
+        })
       }
       case "type": {
         const { role, name, text } = values
