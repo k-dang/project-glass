@@ -46,6 +46,8 @@ import { Threads } from "./Threads"
 
 const BACKGROUND_SLOTS = 2
 
+const REMOVES_AT_ONCE = 4
+
 type Progress = Extract<AgentReviewState["job"], { status: "reviewing" }>
 
 type Job = PullRequestJob<AgentReview, Progress, AgentReviewFailure>
@@ -272,7 +274,7 @@ export class AgentReviews extends Context.Service<
                     message: "Couldn't remove an Agent review's checkout",
                   }),
                 ),
-              { discard: true },
+              { concurrency: REMOVES_AT_ONCE, discard: true },
             ),
           ),
         )
