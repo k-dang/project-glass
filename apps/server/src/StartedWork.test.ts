@@ -30,8 +30,7 @@ const listedBy = (turn: Turn | undefined) => {
   return decodeListed(call?.output)[0].text.items
 }
 
-// Flaky: timed out at 30s in 2 of 3 full server runs on 2026-12-10, passes alone every time
-it.live.skip(
+it.live(
   "lists the Threads the Global chat created or messaged, with the message that asked, after a restart",
   () =>
     Effect.gen(function* () {
@@ -63,10 +62,13 @@ it.live.skip(
       yield* f.transcript(created.id, settled(1))
       yield* f.transcript(messaged.id, settled(2))
 
-      yield* globalTurns(f.client, (turns) =>
-        [created.id, messaged.id].every((id) =>
-          threadEventsTold(turns).some(([threadId]) => threadId === id),
-        ),
+      yield* globalTurns(
+        f.client,
+        (turns) =>
+          turns.every(({ ended }) => ended !== null) &&
+          [created.id, messaged.id].every((id) =>
+            threadEventsTold(turns).some(([threadId]) => threadId === id),
+          ),
       )
 
       const restarted = yield* f.restart
