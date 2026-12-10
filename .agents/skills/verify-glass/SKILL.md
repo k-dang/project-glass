@@ -127,7 +127,7 @@ node $V trace --seconds 20 --out open-thread     # shell 1
 node $V js-click --selector 'nav a[aria-label="Threads"]'   # shell 2, then open a Thread
 ```
 
-`--scale` sets the conditions: the fake backend reads it as `GLASS_FAKE_SCALE` to decide how much data to seed. Its keys are `threads` (Threads seeded in the database), `turns` (ended Turns in each of them), `prs` (extra Needs review PRs in `octo-org/api-gateway`), `busy` (Threads whose agent keeps working until stopped), and `settled` (how many of the seeded Threads have a merged PR, so they list as Settled; at most `threads`). Measure the same workload at two scales to see what grows with the data.
+`--scale` sets the conditions: the fake backend reads it as `GLASS_FAKE_SCALE` to decide how much data to seed. Its keys are `threads` (Threads seeded in the database), `turns` (ended Turns in each of them), `prs` (extra Needs review PRs in `octo-org/api-gateway`), `busy` (Threads whose agent keeps working until stopped), `settled` (how many of the seeded Threads have a merged PR, so they list as Settled; at most `threads`), and `files` (one more Needs review PR in `octo-org/api-gateway`, "Wide change across <n> files", the same generated files as the fake GitHub's `octo-org/glass#101`). Measure the same workload at two scales to see what grows with the data.
 
 Drive a measured workload with `js-click`, not `click` or `type`. Those find their target in the accessibility tree, which turns on the renderer's accessibility and closes a DevTools session, and that distorts renderer timing and can stall a busy renderer for minutes.
 
@@ -158,6 +158,31 @@ It records a CDP trace of the window with V8's CPU sampler on, saved as `evidenc
 - **CPU**: the main thread's self time by function, then by owner: `app` for `apps/desktop/src`, a package name for its `node_modules`, `native` for DOM and V8 built-ins. Functions are mapped to source through the renderer's source maps. A native function is shown with the script function that called it, so a forced style recalc reads as `getPropertyValue ← <caller>`. `(program)` is the browser's own work outside script (style, layout, paint); the long-task columns split it.
 
 React commit time is not measured: production React reports none, and React's own timing needs its profiling build, which Glass doesn't ship. The `react-dom` owner row is the stand-in. `--until` checks `document.body.textContent` on every DOM mutation until the text shows, which adds a little main-thread time to that click.
+
+## Baselines
+
+`baseline` measures startup and a fixed set of workloads the same way every time and writes one summary; `compare` prints two summaries side by side. Measure before and after a change on the same machine, back to back:
+
+```sh
+node $V baseline --out before            # on the base commit; builds first unless --no-build
+node $V baseline --out after             # on the change
+node $V compare .verify/baselines/before.json .verify/baselines/after.json
+```
+
+It starts its own `--backend fake` run at `--scale threads=500,turns=40,files=150` (`--scale` changes it; `compare` warns when two scales differ), launches Glass `--launches` times (default 4), then stops the run. The first launch is cold: a fresh Electron profile and a database the fake backend seeds as it starts. The others are warm relaunches on the same data; their startup and every workload are recorded, while the cold launch records only `cold.startup.*`. Each launch ends on the Dashboard with the PR back on Overview, because Glass reopens both where they were left.
+
+| Workload       | Action, then the marker it waits for                                             |
+| -------------- | -------------------------------------------------------------------------------- |
+| `startup`      | Electron's spawn, then a Dashboard To-do, which needs the backend                |
+| `threads-list` | the Threads rail, then a seeded `scale/` Thread in the list                      |
+| `open-thread`  | the newest seeded Thread, then its transcript                                    |
+| `pr-changes`   | Changes on "Wide change across 150 files" (opened on Overview), then a diff line |
+
+Startup gives `windowMs` (spawn to the renderer's navigation start), `firstPaintMs` (to its first contentful paint; the main process shows the window on `ready-to-show`, which fires on that paint) and `contentMs` (to the frame showing the marker). The other workloads give `readyMs`, from the click to the first painted frame showing the marker, checked once a frame. Each workload then settles for two seconds and adds the `trace` numbers over its window (`sqlStatements`, `sqlMs`, `slowestRpcMs`, `longestStallMs`, `streamLaterKB`) and, after a garbage collection, `heapMB`, `domNodes` and `rendererPrivateMB`. A run fails rather than measures when a marker never shows or already shows before its click, which means the fake data or the UI moved; fix the marker in `scripts/baseline.ts`.
+
+The summary in `.verify/baselines/<out>.json` holds the commit, whether the tree was dirty, the scale, and every sample of every metric. `compare` prints medians and the change, and marks `*` where both sides have several samples and they don't overlap. Two back-to-back baselines of the same commit moved warm startup by up to 25% and `readyMs` by up to 20%, and the single cold sample by up to 2x; read smaller changes as noise, or raise `--launches`. Summaries stay out of git: their numbers hold for one machine under one load.
+
+To add a measurement, add a `Measurement` to `MEASUREMENTS` in `scripts/baseline.ts`: it starts as the measured action does and returns a function that, after the settle, gives its named numbers.
 
 ## Evidence
 

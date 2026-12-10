@@ -19,13 +19,13 @@ import { Transcripts } from "../src/Transcripts"
 import { DEMO_REPOSITORY, scaledSettledPullRequest, settledBranch } from "./demoPullRequests"
 import { lines } from "./demoScript"
 
-const scaleKeys = ["threads", "turns", "prs", "busy", "settled"] as const
+const scaleKeys = ["threads", "turns", "prs", "busy", "settled", "files"] as const
 
 type ScaleKey = (typeof scaleKeys)[number]
 
 export type FakeScale = Readonly<Record<ScaleKey, number>>
 
-const noScale: FakeScale = { threads: 0, turns: 1, prs: 0, busy: 0, settled: 0 }
+const noScale: FakeScale = { threads: 0, turns: 1, prs: 0, busy: 0, settled: 0, files: 0 }
 
 class FakeScaleError extends Data.TaggedError("FakeScaleError")<{
   readonly message: string

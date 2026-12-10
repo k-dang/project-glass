@@ -22,7 +22,7 @@ export type Span = typeof Span.Type
 
 const decodeSpan = Schema.decodeUnknownSync(Schema.fromJsonString(Span))
 
-const spansSize = (file: string) => (existsSync(file) ? statSync(file).size : 0)
+export const spansSize = (file: string) => (existsSync(file) ? statSync(file).size : 0)
 
 const readSpans = (file: string, fromByte: number): ReadonlyArray<Span> => {
   const bytes = Buffer.alloc(Math.max(0, spansSize(file) - fromByte))
@@ -354,6 +354,14 @@ export const formatReport = (summary: TraceSummary, file: string) => {
 
 export const SPAN_EXPORT_DELAY_MS = 500
 
+export const readWindow = async (spansFile: string, fromByte: number, fromMs: number) => {
+  const toMs = Date.now()
+  // A span reaches the receiver up to one export delay after it ends.
+  await sleep(SPAN_EXPORT_DELAY_MS * 3)
+  const spans = inWindow(readSpans(spansFile, fromByte), fromMs, toMs)
+  return { spans, summary: summarize(spans, fromMs, toMs) }
+}
+
 export const record = async (options: {
   readonly spansFile: string
   readonly outFile: string
@@ -363,11 +371,7 @@ export const record = async (options: {
   const fromMs = Date.now()
   console.log(`Recording spans for ${options.seconds}s; drive the workload from another shell`)
   await sleep(options.seconds * 1000)
-  const toMs = Date.now()
-  // A span reaches the receiver up to one export delay after it ends.
-  await sleep(SPAN_EXPORT_DELAY_MS * 3)
-  const spans = inWindow(readSpans(options.spansFile, fromByte), fromMs, toMs)
-  const summary = summarize(spans, fromMs, toMs)
+  const { spans, summary } = await readWindow(options.spansFile, fromByte, fromMs)
   writeFileSync(
     options.outFile,
     [...spans, { summary }].map((line) => `${JSON.stringify(line)}\n`).join(""),

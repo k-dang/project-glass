@@ -5,6 +5,8 @@ import {
   type FakePullRequest,
   type FakePullRequestSeed,
   VIEWER,
+  wideFiles,
+  wideTitle,
 } from "./fakePullRequest"
 
 export const DEMO_REPOSITORY = { owner: "octo-org", repo: "hello-world" } as const
@@ -665,6 +667,23 @@ const scaledCheckRuns: ReadonlyArray<ReadonlyArray<CheckRun>> = [
     ["test", "IN_PROGRESS"],
   ],
 ]
+
+export const seedWidePullRequest = (github: FakeGitHub, count: number) => {
+  if (count === 0) return
+
+  seed(
+    github,
+    {
+      ...DEMO_GATEWAY_REPOSITORY,
+      title: wideTitle(count),
+      author: "monalisa",
+      body: `Touches ${count} generated files.`,
+      requestedReviewers: [VIEWER.login],
+      checkRuns: [["build", "SUCCESS"]],
+    },
+    wideFiles(count),
+  )
+}
 
 export const seedScaledPullRequests = (github: FakeGitHub, count: number) => {
   const now = Date.now()

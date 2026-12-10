@@ -17,7 +17,7 @@ import { connect, createServer as createNetServer } from "node:net"
 import { basename, delimiter, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { Cdp, cdpJson } from "./cdp.ts"
-import { checkoutProcesses } from "./processes.ts"
+import { checkoutProcesses, listenerPid } from "./processes.ts"
 import { formatAreas, formatSummary, type MemorySample, startSampler } from "./memory.ts"
 import { githubMode } from "./launch-options.ts"
 import { FAKE_MODES, isFakeMode, serveFakeGitHub } from "./fake-github.ts"
@@ -25,6 +25,7 @@ import { folderPickerPid, setFolderPick } from "./folder-pick.ts"
 import { serveOtlpReceiver } from "./otlp-receiver.ts"
 import { record, SPAN_EXPORT_DELAY_MS } from "./trace.ts"
 import { CLICK_MARK, profile, SHOWN_MARK } from "./profile.ts"
+import { baseline, compare } from "./baseline.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
 import { removeFolder, stopAgentHost } from "../../../../apps/server/test/glassHome.ts"
 import { VIEWER } from "../../../../apps/server/test/fakePullRequest.ts"
@@ -93,6 +94,11 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   kill-backend                           kill the backend process, as a crash would
   relaunch                               quit Glass and open it again on the same data
   stop                                   quit Glass, keep logs as evidence, delete run state
+  baseline [--scale <spec>] [--launches <n>] [--out <name>] [--no-build]
+                                         launch a fake-backend run, time its startup and each
+                                         named workload over <n> launches (default 4, the first
+                                         cold), write .verify/baselines/<name>.json, then stop
+  compare <a.json> <b.json>              print each baseline number of a and b with its change
   ps                                     list this checkout's node and Electron processes, naming
                                          the live run each belongs to
   list                                   show runs with live state
@@ -108,6 +114,7 @@ interface RunState {
   readonly realAgents: boolean
   readonly envChanges: Readonly<Record<string, string | null>>
   readonly cdpPort: number
+  readonly launchedAt: number
   backendUrl?: string
 }
 
@@ -198,20 +205,6 @@ const killTree = (pid: number) => {
       process.kill(pid, "SIGKILL")
     }
   }
-}
-
-const listenerPid = (port: number) => {
-  const pid = isWindows
-    ? spawnSync("netstat", ["-ano", "-p", "TCP"], { encoding: "utf8" })
-        .stdout.split("\n")
-        .find((line) => line.includes(`127.0.0.1:${port} `) && line.includes("LISTENING"))
-        ?.trim()
-        .split(/\s+/)
-        .at(-1)
-    : spawnSync("lsof", ["-ti", `tcp:${port}`, "-sTCP:LISTEN"], { encoding: "utf8" })
-        .stdout.trim()
-        .split("\n")[0]
-  return pid ? Number(pid) : undefined
 }
 
 const glassPid = (run: RunState) => listenerPid(run.cdpPort)
@@ -575,7 +568,7 @@ const launch = async (options: {
   return startGlass(run, options.failBackendStart)
 }
 
-type GlassLaunch = Omit<RunState, "cdpPort" | "backendUrl">
+type GlassLaunch = Omit<RunState, "cdpPort" | "launchedAt" | "backendUrl">
 
 const startGlass = async ({ backendUrl: _, ...launch }: GlassLaunch & { backendUrl?: string }, failBackendStart = false) => {
   const { id } = launch
@@ -588,13 +581,14 @@ const startGlass = async ({ backendUrl: _, ...launch }: GlassLaunch & { backendU
 
   const cdpPort = await freePort()
   const electron: string = createRequire(join(desktopDir, "package.json"))("electron")
+  const launchedAt = Date.now()
   const launchedPid = startDetached(
     electron,
     [desktopDir, `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${paths.userData}`],
     env,
     paths.electronLog,
   )
-  const run: RunState = { ...launch, cdpPort }
+  const run: RunState = { ...launch, cdpPort, launchedAt }
   saveRun(run)
 
   const deadline = Date.now() + 60_000
@@ -820,6 +814,7 @@ const main = async () => {
       gc: { type: "boolean", default: false },
       seconds: { type: "string", default: "30" },
       scale: { type: "string" },
+      launches: { type: "string", default: "4" },
       out: { type: "string" },
       until: { type: "string" },
       by: { type: "string" },
@@ -856,6 +851,10 @@ const main = async () => {
       return console.log(liveRuns().join("\n") || "(no live runs)")
     case "ps":
       return listProcesses()
+    case "baseline":
+      return baseline({ scale: values.scale, launches: Number(values.launches), noBuild: values["no-build"], out: values.out })
+    case "compare":
+      return compare(arg ?? fail("compare needs two summaries"), positionals[2] ?? fail("compare needs two summaries"))
     case undefined:
     case "help":
       return console.log(USAGE)

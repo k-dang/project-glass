@@ -73,13 +73,14 @@ export class Cdp {
     response: S,
     params: object = {},
     sessionId?: string,
+    timeoutMs = 15_000,
   ): Promise<S["Type"]> {
     const id = this.nextId++
     const result = await new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
         reject(new Error(`CDP ${method} timed out`))
-      }, 15_000)
+      }, timeoutMs)
       this.pending.set(id, {
         resolve: (value) => {
           clearTimeout(timer)
@@ -105,12 +106,18 @@ export class Cdp {
     this.socket.send(JSON.stringify({ id: this.nextId++, method, params }))
   }
 
-  async evaluate<S extends Schema.ConstraintDecoder<unknown>>(expression: string, value: S) {
-    const result = await this.send("Runtime.evaluate", Evaluation, {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    })
+  async evaluate<S extends Schema.ConstraintDecoder<unknown>>(
+    expression: string,
+    value: S,
+    timeoutMs?: number,
+  ) {
+    const result = await this.send(
+      "Runtime.evaluate",
+      Evaluation,
+      { expression, awaitPromise: true, returnByValue: true },
+      undefined,
+      timeoutMs,
+    )
     if (result.exceptionDetails) {
       throw new Error(
         result.exceptionDetails.exception?.description ?? result.exceptionDetails.text,
