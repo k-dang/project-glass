@@ -928,7 +928,7 @@ hold:lead`,
     "folds a ready PR into the Issue that asks to merge it, but keeps a PR with any other reason whole",
     () =>
       Effect.gen(function* () {
-        const { f, lead, fromLead, pr } = yield* leadWithReadyPullRequest
+        const { f, lead, fromLead, pr } = yield* leadWithReadyPullRequest()
 
         const ready = yield* inboxWhen(f.client, (items) => mergeOf(items, pr) !== null)
         assert.deepStrictEqual(
@@ -964,10 +964,13 @@ hold:lead`,
   )
 
   it.live(
-    "says when a merge ask's PR changed, merges at the asked Revision, and leaves out the Issue once the PR merges",
+    "says when a merge ask's PR changed, merges at the asked Revision, and sets the Issue back to in progress once the PR merges, even a PR opened before its Thread",
     () =>
       Effect.gen(function* () {
-        const { f, lead, fromLead, pr } = yield* leadWithReadyPullRequest
+        const { f, lead, fromLead, pr } = yield* leadWithReadyPullRequest({
+          createdAt: "2000-01-01T00:00:00Z",
+        })
+
         yield* inboxWhen(f.client, (items) => mergeOf(items, pr) !== null)
         yield* fromLead(askingToMergeAtHead(pr))
         const asked = yield* inboxWhen(f.client, (items) => mergeAskOf(items, lead.id) !== null)
@@ -1009,18 +1012,25 @@ hold:lead`,
           action: Merge.make({ method: "squash" }),
         })
 
-        yield* inboxWhen(f.client, (items) => issuesListed(items).length === 0)
+        yield* f.client.WatchIssues().pipe(
+          Stream.filter((listed) =>
+            listed.some(
+              ({ number, standing }) => number === 1 && Predicate.isTagged(standing, "InProgress"),
+            ),
+          ),
+          Stream.runHead,
+        )
 
-        const [issue] = yield* f.client
-          .WatchIssues()
-          .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
-
-        assert.strictEqual(issue?.standing._tag, "NeedsYou")
+        yield* inboxWhen(f.client, (items) =>
+          issuesListed(items).every(({ reason }) => reason === "Stalled"),
+        )
       }),
   )
 })
 
-const leadWithReadyPullRequest = Effect.gen(function* () {
+const leadWithReadyPullRequest = Effect.fnUntraced(function* (
+  seed: Partial<FakePullRequestSeed> = {},
+) {
   const f = yield* threadsFixture
   yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
   const lead = yield* f.startLead("The greeting.")
@@ -1030,6 +1040,7 @@ const leadWithReadyPullRequest = Effect.gen(function* () {
   const { pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7, {
     author: VIEWER.login,
     checks: "SUCCESS",
+    ...seed,
   })
 
   pullRequest.addReview({ author: "mona", state: "APPROVED" })

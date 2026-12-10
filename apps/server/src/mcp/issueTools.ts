@@ -51,7 +51,7 @@ const ChangeIssue = Tool.make("change_issue", {
 
 const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
   description:
-    'For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as "merge #8357", which the user sees first; Done once you judge the work done. When what the Issue needs is a merge, also name the PR and the Revision you read in merge, and the user merges it from the Inbox at that Revision; if the PR changes after you ask, read it again and ask again. Glass changes no Issue by itself: a merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.',
+    'For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as "merge #8357", which the user sees first; Done once you judge the work done. When what the Issue needs is a merge, also name the PR and the Revision you read in merge, and the user merges it from the Inbox at that Revision; if the PR changes after you ask, read it again and ask again. Once the PR you asked to merge merges, Glass sets the Issue back to InProgress; Glass changes it no other way. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.',
   parameters: Schema.Struct({
     number: IssueNumber,
     standing: IssueStanding.annotate({
