@@ -83,7 +83,7 @@ const spansOf = (token: Token, start: number): ReadonlyArray<Span> => {
   return spans
 }
 
-export const markdownSpans = (doc: ProseMirrorNode): ReadonlyArray<Span> => {
+const markdownSpans = (doc: ProseMirrorNode): ReadonlyArray<Span> => {
   const text = chipText(doc)
   const breaks = Array.from(text.matchAll(/\n/g), ({ index }) => index)
   const position = (at: number) => at + 1 + breaks.filter((index) => index < at).length

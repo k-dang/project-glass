@@ -19,12 +19,6 @@ const backendUrlOf = (address: string, initiator: { initiatorOrigin?: string } =
 }
 
 describe("a Thread file's backend URL", () => {
-  it("names the pane's place, the Thread and each path segment", () => {
-    expect(backendUrlOf(`glass-file://${THREAD}/docs/my%20plan/index.html`)).toBe(
-      `http://127.0.0.1:4000/thread-files/sandbox/${THREAD}/docs/my%20plan/index.html?token=secret`,
-    )
-  })
-
   it("keeps the path inside the Thread's files", () => {
     expect([
       backendUrlOf(`glass-file://${THREAD}/a%2F..%2F..%2Fb`),

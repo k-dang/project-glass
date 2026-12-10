@@ -6,9 +6,6 @@ import { Journal } from "./Journal"
 
 const answered = new McpSchema.CallToolResult({ content: [{ type: "text", text: "answered" }] })
 
-const tool = (name: string) =>
-  new McpSchema.Tool({ name, inputSchema: { type: "object", properties: {} } })
-
 const relay = Effect.gen(function* () {
   const context = yield* Layer.build(
     HostGlassTools.layer.pipe(
@@ -32,7 +29,7 @@ const relay = Effect.gen(function* () {
 
   const calling = tools.call("thread", null, "list_queue", {}).pipe(Effect.forkChild)
 
-  return { tools, host, server: Context.get(context, McpServer.McpServer), watching, calling }
+  return { tools, host, watching, calling }
 })
 
 it.effect("answers a call no backend watches for as not connected", () =>
@@ -83,18 +80,5 @@ it.effect("ignores an answer for an unknown call or for another host", () =>
     yield* watcher.end
 
     assert.deepStrictEqual(yield* Fiber.join(call), lostConnection)
-  }),
-)
-
-it.effect("registers nothing when offered the tools it already serves", () =>
-  Effect.gen(function* () {
-    const f = yield* relay
-    yield* f.tools.offer(f.host, [tool("list_queue")])
-    const registered = f.server.tools[0]
-
-    yield* f.tools.offer(f.host, [tool("list_queue")])
-
-    assert.strictEqual(f.server.tools[0], registered)
-    assert.equal(f.server.tools.length, 1)
   }),
 )

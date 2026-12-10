@@ -203,7 +203,6 @@ export const startFakeGitRemote = Effect.fnUntraced(function* (options: {
   readonly traffic: TrafficMeter
   readonly unavailableRepositories: ReadonlySet<string>
   readonly timingOutRepositories: ReadonlySet<string>
-  readonly gitRefusedRepositories: ReadonlySet<string>
 }) {
   const root = yield* Effect.acquireRelease(
     Effect.sync(() => mkdtempSync(join(tmpdir(), "glass-git-remote-"))),
@@ -249,10 +248,6 @@ export const startFakeGitRemote = Effect.fnUntraced(function* (options: {
 
     if (options.unavailableRepositories.has(repository)) {
       return HttpServerResponse.text("Repository not found.", { status: 404 })
-    }
-
-    if (options.gitRefusedRepositories.has(repository)) {
-      return HttpServerResponse.text("Permission denied.", { status: 403 })
     }
 
     yield* Effect.sync(() => importPublished(repository.toLowerCase()))

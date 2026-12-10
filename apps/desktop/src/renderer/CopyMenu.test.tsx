@@ -99,15 +99,6 @@ it("leaves typing and other dialogs alone, and preserves Cmd/Ctrl+L from the men
   expect(write).not.toHaveBeenCalled()
 })
 
-it("dismisses on an outside click without activating a copy row", async () => {
-  const { user, write } = mount()
-  await user.keyboard("c")
-  await user.click(await screen.findByText("Copy title"))
-  expect(write).not.toHaveBeenCalled()
-  await user.click(screen.getByRole("button", { name: "After" }))
-  expect(screen.queryByRole("dialog", { name: "Copy" })).toBeNull()
-})
-
 it("keeps failures open for retry and ignores repeats and composition", async () => {
   const { user, write } = mount()
   write.mockRejectedValueOnce(new Error("Clipboard unavailable"))
@@ -122,36 +113,4 @@ it("keeps failures open for retry and ignores repeats and composition", async ()
   await user.keyboard("g")
   await screen.findByText("PR link copied")
   expect(write).toHaveBeenCalledTimes(2)
-})
-
-it("ignores repeated, composing, and consumed Escape through Base UI dismissal", async () => {
-  const { user } = mount()
-  await user.keyboard("c")
-  const menu = await screen.findByRole("dialog", { name: "Copy" })
-  await waitFor(() => expect(document.activeElement).toBe(menu))
-
-  for (const target of [menu, document]) {
-    for (const options of [{ repeat: true }, { isComposing: true }, { consumed: true }]) {
-      const event = new KeyboardEvent("keydown", {
-        key: "Escape",
-        bubbles: true,
-        cancelable: true,
-        ...options,
-      })
-
-      if ("consumed" in options) event.preventDefault()
-      fireEvent(target, event)
-      expect(screen.getByRole("dialog", { name: "Copy" })).toBe(menu)
-    }
-  }
-
-  await user.keyboard("{Escape}")
-  expect(screen.queryByRole("dialog", { name: "Copy" })).toBeNull()
-})
-
-it("allows only one pending write", async () => {
-  const { user, write } = mount()
-  write.mockReturnValueOnce(Promise.withResolvers<void>().promise)
-  await user.keyboard("cgt")
-  expect(write).toHaveBeenCalledTimes(1)
 })

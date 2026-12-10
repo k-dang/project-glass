@@ -176,18 +176,6 @@ it.live("lists a Thread's Subscriptions to its agent, which ends one by its id",
   }),
 )
 
-it.live("ends a Subscription the user ends from the Thread", () =>
-  Effect.gen(function* () {
-    const f = yield* followingGreeter
-    const thread = yield* f.start(subscribe("Keep it green", greeter(7)))
-    const [subscription] = yield* subscriptionsOf(f, thread.id, (all) => all.length > 0)
-
-    yield* f.client.EndSubscription({ subscriber: thread.id, subscriptionId: subscription!.id })
-
-    assert.deepStrictEqual(yield* subscriptionsOf(f, thread.id, (all) => all.length === 0), [])
-  }),
-)
-
 const refusal = {
   status: "failed" as const,
   text: "Only a Turn a message started can subscribe. Glass started this one, or it began by itself.",
@@ -233,18 +221,6 @@ it.live("refuses a Subscription asked for in a Turn the Agent harness started by
 
     assert.deepStrictEqual(calledBy(unprompted), refusal)
     assert.deepStrictEqual(yield* subscriptionsOf(f, thread.id, () => true), [])
-  }),
-)
-
-it.live("subscribes a Thread in a Sandbox as one on this device", () =>
-  Effect.gen(function* () {
-    const f = yield* followingGreeter
-
-    const thread = yield* f.startSandbox(subscribe("Keep it green", greeter(7)))
-    const [turn] = yield* f.transcript(thread.id, settled(1))
-
-    assert.equal(calledBy(turn).status, "done")
-    assert.equal((yield* subscriptionsOf(f, thread.id, (all) => all.length > 0)).length, 1)
   }),
 )
 

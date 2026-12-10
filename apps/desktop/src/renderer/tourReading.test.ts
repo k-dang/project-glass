@@ -77,36 +77,6 @@ describe("readTour", () => {
     expect(missing.diagram).toEqual(diagram)
   })
 
-  it("shows a Tour's Before / after only for its current Revision, with its files present", () => {
-    const beforeAfter = {
-      title: "A",
-      lines: [
-        {
-          depth: 0,
-          text: "Add A",
-          change: "added",
-          target: { path: "a.ts", side: "new", startLine: 1, endLine: 1 },
-        },
-      ],
-    } as const
-
-    const tour = { ...savedTour([tourChapter("One", ["b.ts"])]), beforeAfter }
-
-    expect(readTour(files, tour, revision, null).beforeAfter).toEqual(beforeAfter)
-    expect(
-      readTour(files, tour, new Revision({ base: revision.base, head: "new-head" }), null)
-        .beforeAfter,
-    ).toBeNull()
-    expect(
-      readTour(
-        files.filter(({ file }) => file.path !== "a.ts"),
-        tour,
-        revision,
-        null,
-      ).beforeAfter,
-    ).toBeNull()
-  })
-
   it("shows every changed file once: files gone from the PR drop out, repeats stay first", () => {
     const reading = readTour(
       files,

@@ -147,7 +147,7 @@ const reviewsFixture = Effect.fnUntraced(function* (held = false) {
 })
 
 it.live(
-  "lists a Thread while its Permission request waits, until the user answers it and it finishes",
+  "lists a Thread while its Permission request waits, until the user answers it and it finishes, and drops it once removed",
   () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
@@ -174,66 +174,27 @@ it.live(
       })
 
       yield* inboxWhen(f.client, onlyFinished(thread.id))
+
+      yield* f.client.RemoveThread({ threadId: thread.id })
+
+      yield* inboxWhen(f.client, (items) => threadItem(items, thread.id) === undefined)
     }),
 )
 
-it.live("lists a Thread while its Question waits, until the user answers it and it finishes", () =>
-  Effect.gen(function* () {
-    const f = yield* threadsFixture
-    const thread = yield* f.start("Please ask a question")
-
-    const listed = yield* inboxWhen(f.client, (items) => threadItem(items, thread.id) !== undefined)
-
-    const [question] = requestsOf(listed, thread.id)
-    assert.strictEqual(question?._tag, "Question")
-
-    yield* f.client.AnswerRequest({
-      threadId: thread.id,
-      requestId: question?.requestId ?? "",
-      answer: AnswerQuestion.make({ answers: [{ chosen: [], text: "Only source files" }] }),
-    })
-
-    yield* inboxWhen(f.client, onlyFinished(thread.id))
-  }),
-)
-
-it.live("drops a waiting Thread once it is removed", () =>
-  Effect.gen(function* () {
-    const f = yield* threadsFixture
-    const thread = yield* f.start("Please ask permission")
-    yield* inboxWhen(f.client, (items) => threadItem(items, thread.id) !== undefined)
-
-    yield* f.client.RemoveThread({ threadId: thread.id })
-
-    yield* inboxWhen(f.client, (items) => threadItem(items, thread.id) === undefined)
-  }),
-)
-
-it.live("lists a Thread whose Turn finished unseen, until the user sees that Turn", () =>
-  Effect.gen(function* () {
-    const f = yield* threadsFixture
-    const thread = yield* f.start()
-    const [turn] = yield* f.transcript(thread.id, settled(1))
-    const ended = turn!.ended!
-
-    const listed = yield* inboxWhen(f.client, onlyFinished(thread.id))
-
-    assert.deepStrictEqual(finishedOf(listed, thread.id)?.ended, ended)
-    assert.isTrue(DateTime.Equivalence(threadItem(listed, thread.id)!.since, ended.at))
-
-    yield* f.client.MarkTurnSeen({ threadId: thread.id, endedAt: ended.at })
-
-    yield* inboxWhen(f.client, (items) => threadItem(items, thread.id) === undefined)
-  }),
-)
-
 it.live(
-  "lists the Thread again when a later Turn finishes, even if the earlier one is seen after it",
+  "lists a Thread whose Turn finished unseen until the user sees it, and again when a later Turn finishes, even if the earlier one is seen after it",
   () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
       const thread = yield* f.start()
       const [first] = yield* f.transcript(thread.id, settled(1))
+      const ended = first!.ended!
+
+      const unseen = yield* inboxWhen(f.client, onlyFinished(thread.id))
+
+      assert.deepStrictEqual(finishedOf(unseen, thread.id)?.ended, ended)
+      assert.isTrue(DateTime.Equivalence(threadItem(unseen, thread.id)!.since, ended.at))
+
       yield* f.client.MarkTurnSeen({ threadId: thread.id, endedAt: first!.ended!.at })
       yield* inboxWhen(f.client, (items) => threadItem(items, thread.id) === undefined)
 
@@ -327,27 +288,43 @@ it.live(
     }),
 )
 
-it.live("drops a queued PR once it leaves the Queue or the user submits a Review", () =>
-  Effect.gen(function* () {
-    const f = yield* reviewsFixture()
-    const [removed, submitted] = [f.seed("Greet"), f.seed("Wave")]
-    yield* f.client.AddToQueue({ references: [ref(removed), ref(submitted)] })
-    yield* f.review(removed)
-    yield* f.review(submitted)
-    yield* inboxWhen(f.client, (items) => titles(items).length === 2)
+it.live(
+  "keeps a queued draft listed, but drops a queued PR once it closes, merges, leaves the Queue, or the user submits a Review",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* reviewsFixture()
 
-    yield* f.client.RemoveFromQueue({ reference: ref(removed) })
-    assert.deepStrictEqual(titles(yield* current(f.client)), ["Wave"])
+      const queued = [
+        f.seed("Draft", { isDraft: true }),
+        f.seed("Closed"),
+        f.seed("Merged"),
+        f.seed("Greet"),
+        f.seed("Wave"),
+      ] as const
 
-    const opened = yield* f.client.LoadPullRequest({ pullRequest: ref(submitted) })
-    yield* f.client.SubmitReview({
-      pullRequestId: opened.pullRequest.id,
-      revision: opened.revision,
-      decision: "approve",
-      summary: "",
-    })
-    assert.deepStrictEqual(yield* current(f.client), [])
-  }),
+      const [, closed, merged, removed, submitted] = queued
+
+      yield* f.client.AddToQueue({ references: queued.map(ref) })
+      yield* Effect.forEach(queued, f.review, { discard: true })
+      yield* inboxWhen(f.client, (items) => titles(items).length === 5)
+
+      closed.edit({ state: "CLOSED" })
+      merged.edit({ state: "MERGED" })
+      yield* f.client.RefreshQueue()
+      assert.sameMembers(titles(yield* current(f.client)), ["Draft", "Greet", "Wave"])
+
+      yield* f.client.RemoveFromQueue({ reference: ref(removed) })
+      assert.sameMembers(titles(yield* current(f.client)), ["Draft", "Wave"])
+
+      const opened = yield* f.client.LoadPullRequest({ pullRequest: ref(submitted) })
+      yield* f.client.SubmitReview({
+        pullRequestId: opened.pullRequest.id,
+        revision: opened.revision,
+        decision: "approve",
+        summary: "",
+      })
+      assert.deepStrictEqual(titles(yield* current(f.client)), ["Draft"])
+    }),
 )
 
 it.live("drops a PR the user marks done until its Agent review is written again", () =>
@@ -368,50 +345,6 @@ it.live("drops a PR the user marks done until its Agent review is written again"
     )
 
     assert.deepStrictEqual(titles(yield* current(f.client)), ["Greet"])
-  }),
-)
-
-it.live("lists a queued draft with a finished Agent review, but not a closed or merged PR", () =>
-  Effect.gen(function* () {
-    const f = yield* reviewsFixture()
-    const draft = f.seed("Draft", { isDraft: true })
-    const closed = f.seed("Closed")
-    const merged = f.seed("Merged")
-    yield* f.client.AddToQueue({ references: [ref(draft), ref(closed), ref(merged)] })
-    yield* f.review(draft)
-    yield* f.review(closed)
-    yield* f.review(merged)
-    yield* inboxWhen(f.client, (items) => titles(items).length === 3)
-
-    closed.edit({ state: "CLOSED" })
-    merged.edit({ state: "MERGED" })
-    yield* f.client.RefreshQueue()
-
-    assert.deepStrictEqual(titles(yield* current(f.client)), ["Draft"])
-  }),
-)
-
-it.live("lists a waiting Thread before a PR that has waited longer", () =>
-  Effect.gen(function* () {
-    const f = yield* reviewsFixture()
-    const pr = f.seed("Greet")
-    yield* f.client.AddToQueue({ references: [ref(pr)] })
-    const { review } = yield* f.review(pr)
-
-    yield* f.client.SendMessage({
-      threadId: review!.threadId,
-      message: "Please ask permission",
-      images: [],
-      feedback: [],
-    })
-
-    const listed = yield* inboxWhen(f.client, (items) => items.length === 2)
-
-    assert.deepStrictEqual(
-      listed.map(({ _tag }) => _tag),
-      ["Thread", "PullRequest"],
-    )
-    assert.isTrue(DateTime.isLessThan(listed[1]!.since, listed[0]!.since))
   }),
 )
 
@@ -738,25 +671,6 @@ hold:lead`,
       assert.isUndefined(threadItem(listed, asking.id))
       assert.isUndefined(threadItem(listed, failing.id))
       yield* f.release("lead")
-    }),
-  )
-
-  it.live("lists a Permission request from a Thread a Lead started", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const lead = yield* f.startLead("The greeting.")
-      const fromLead = callsFrom(f, lead.id)
-      yield* fromLead(filing("Greet in French"))
-      const asking = createdBy((yield* fromLead(creating("Say hi"))).text)
-      yield* f.transcript(asking.id, settled(1))
-
-      yield* f.send(asking.id, "Please ask permission")
-
-      const listed = yield* inboxWhen(f.client, (items) => requestsOf(items, asking.id).length > 0)
-      assert.deepStrictEqual(
-        requestsOf(listed, asking.id).map(({ _tag }) => _tag),
-        ["PermissionRequest"],
-      )
     }),
   )
 

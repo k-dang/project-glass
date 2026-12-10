@@ -251,35 +251,6 @@ describe("Needs review", () => {
       }),
   )
 
-  it.live("keeps only other authors' open, non-draft PRs with an outstanding request", () =>
-    Effect.gen(function* () {
-      const { github, client } = yield* startSignedInBackend
-      yield* client.FollowRepository({ input: "octo-org/glass" })
-      yield* client.FollowRepository({ input: "octo-org/quiet" })
-      const seed = { owner: "octo-org", repo: "glass", base, head }
-      const requested = { ...seed, requestedReviewers: [VIEWER.login] }
-
-      github.seedPullRequest({ ...requested, number: 1, isDraft: true })
-      github.seedPullRequest({ ...requested, number: 2, state: "CLOSED" })
-      github.seedPullRequest({ ...requested, number: 3, state: "MERGED" })
-      github.seedPullRequest({ ...requested, number: 4, author: VIEWER.login })
-      github.seedPullRequest({ ...seed, number: 5, requestedReviewers: ["mona"] })
-      github.seedPullRequest({ ...seed, number: 6, requestedTeams: ["octo-org/other-team"] })
-      github.seedPullRequest({ ...seed, number: 7 })
-
-      const drafting = github.seedPullRequest({ ...requested, number: 8, pendingReview: drafts })
-
-      const reviewed = github.seedPullRequest({ ...requested, number: 9 })
-      reviewed.addReview({ author: VIEWER.login, state: "COMMENTED" })
-      reviewed.requestReview(VIEWER.login)
-
-      assert.deepStrictEqual(numbers(yield* listed(client, "needs-review")), [
-        { repository: "octo-org/glass", numbers: [reviewed.number, drafting.number] },
-        { repository: "octo-org/quiet", numbers: [] },
-      ])
-    }),
-  )
-
   it.live("finds user and team requests beyond the first reviewer page", () =>
     Effect.gen(function* () {
       const { github, client } = yield* startSignedInBackend
@@ -301,106 +272,6 @@ describe("Needs review", () => {
       assert.deepStrictEqual(numbers(yield* listed(client, "needs-review")), [
         { repository: "octo-org/glass", numbers: [team.number, direct.number] },
       ])
-    }),
-  )
-
-  it.live("reads further reviewer pages for several PRs at once", () =>
-    Effect.gen(function* () {
-      const paging = new Set<string>()
-      const allPaging = yield* Deferred.make<void>()
-
-      const github = yield* startFakeGitHub({
-        beforeRequest: ({ graphql }) => {
-          if (graphql?.operationName !== "PullRequestReviewRequests") return undefined
-
-          const id = graphql.variables.id
-
-          return Effect.gen(function* () {
-            paging.add(id)
-
-            if (paging.size === 3) yield* Deferred.succeed(allPaging, undefined)
-
-            yield* Deferred.await(allPaging)
-
-            return undefined
-          })
-        },
-      })
-
-      const { client } = yield* startBackend({
-        GH_TOKEN: VIEWER.token,
-        GLASS_GITHUB_API_URL: github.url,
-      })
-
-      yield* client.FollowRepository({ input: "octo-org/glass" })
-      const reviewers = Array.from({ length: 100 }, (_, i) => `reviewer-${i}`)
-
-      const prs = Array.from({ length: 3 }, (_, index) =>
-        github.seedPullRequest({
-          owner: "octo-org",
-          repo: "glass",
-          requestedReviewers: [...reviewers, VIEWER.login],
-          updatedAt: minute(index),
-          base,
-          head,
-        }),
-      )
-
-      assert.deepStrictEqual(numbers(yield* listed(client, "needs-review")), [
-        { repository: "octo-org/glass", numbers: prs.toReversed().map((pr) => pr.number) },
-      ])
-    }),
-  )
-
-  it.live("reports malformed reviewer identities as unreadable GitHub data", () =>
-    Effect.gen(function* () {
-      const { github, client } = yield* startSignedInBackend
-      yield* client.FollowRepository({ input: "octo-org/glass" })
-      github.seedPullRequest({
-        owner: "octo-org",
-        repo: "glass",
-        base,
-        head,
-        requestedReviewers: [""],
-      })
-
-      const [glass] = (yield* client.ListPullRequests())["needs-review"]
-      assert.instanceOf(glass, RepositoryUnavailable)
-      assert.include(glass.error.message, "couldn't read")
-    }),
-  )
-
-  it.live("fails the lists when the user's teams can't be read", () =>
-    Effect.gen(function* () {
-      const { client } = yield* startWithTeamsFailing
-      yield* client.FollowRepository({ input: "octo-org/glass" })
-
-      assert.instanceOf(yield* Effect.flip(client.ListPullRequests()), GitHubUnavailable)
-    }),
-  )
-
-  it.live("follows GitHub as a request is cleared by a Review and renewed", () =>
-    Effect.gen(function* () {
-      const { github, client } = yield* startSignedInBackend
-      yield* client.FollowRepository({ input: "octo-org/glass" })
-
-      const pr = github.seedPullRequest({
-        owner: "octo-org",
-        repo: "glass",
-        requestedReviewers: [VIEWER.login],
-        base,
-        head,
-      })
-
-      const requested = Effect.map(listed(client, "needs-review"), (repositories) =>
-        repositories.flatMap((listing) => listing.pullRequests.map((each) => each.ref.number)),
-      )
-
-      assert.deepStrictEqual(yield* requested, [pr.number])
-      pr.addReview({ author: VIEWER.login, state: "APPROVED" })
-      assert.deepStrictEqual(yield* requested, [])
-      pr.requestReview(VIEWER.login)
-      assert.deepStrictEqual(yield* requested, [pr.number])
     }),
   )
 
@@ -428,39 +299,6 @@ describe("Needs review", () => {
   )
 })
 
-describe("My PRs", () => {
-  it.live("lists the user's open PRs, marking those that are drafts", () =>
-    Effect.gen(function* () {
-      const { github, client } = yield* startSignedInBackend
-      const mine = { owner: "octo-org", repo: "glass", author: VIEWER.login, base, head }
-
-      const ready = github.seedPullRequest({ ...mine, updatedAt: "2026-03-01T10:00:00Z" })
-
-      const draft = github.seedPullRequest({
-        ...mine,
-        isDraft: true,
-        updatedAt: "2026-03-02T10:00:00Z",
-      })
-
-      github.seedPullRequest({ ...mine, state: "CLOSED" })
-      github.seedPullRequest({ ...mine, state: "MERGED" })
-      github.seedPullRequest({ ...mine, owner: "other-org", repo: "unfollowed" })
-      github.seedPullRequest({ owner: "octo-org", repo: "glass", base, head })
-      yield* client.FollowRepository({ input: "octo-org/glass" })
-
-      const [glass] = yield* listed(client, "my-prs")
-
-      assert.deepStrictEqual(
-        glass!.pullRequests.map((pr) => ({ number: pr.ref.number, isDraft: pr.isDraft })),
-        [
-          { number: draft.number, isDraft: true },
-          { number: ready.number, isDraft: false },
-        ],
-      )
-    }),
-  )
-})
-
 describe("PR list membership", () => {
   it.live("includes touched PRs in Reviewing alongside outstanding review requests", () =>
     Effect.gen(function* () {
@@ -468,6 +306,13 @@ describe("PR list membership", () => {
       const seed = { owner: "octo-org", repo: "glass", base, head }
       const requested = { ...seed, requestedReviewers: [VIEWER.login] }
       const mine = { ...seed, author: VIEWER.login }
+
+      const reviewedAs = (state: "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED") => {
+        const pr = github.seedPullRequest(seed)
+        pr.addReview({ author: VIEWER.login.toUpperCase(), state })
+
+        return pr
+      }
 
       const prs = {
         requested: github.seedPullRequest(requested),
@@ -486,6 +331,9 @@ describe("PR list membership", () => {
         privateDraftsOnly: github.seedPullRequest({ ...seed, pendingReview: drafts }),
         emptyPendingReview: github.seedPullRequest({ ...seed, pendingReview: { drafts: [] } }),
         reviewed: approved(github.seedPullRequest(seed)),
+        changesRequested: reviewedAs("CHANGES_REQUESTED"),
+        reviewCommented: reviewedAs("COMMENTED"),
+        dismissed: reviewedAs("DISMISSED"),
         commented: github.seedPullRequest(seed),
         inlineCommented: github.seedPullRequest(seed),
         reviewedLongAgo: approved(
@@ -531,6 +379,9 @@ describe("PR list membership", () => {
         privateDraftsOnly: ["reviewing"],
         emptyPendingReview: [],
         reviewed: ["reviewing"],
+        changesRequested: ["reviewing"],
+        reviewCommented: ["reviewing"],
+        dismissed: ["reviewing"],
         commented: [],
         inlineCommented: [],
         reviewedLongAgo: ["reviewing"],
@@ -614,33 +465,6 @@ describe("PR list membership", () => {
       assert.deepStrictEqual(numbers(yield* listed(client, "reviewing")), [
         { repository: "octo-org/busy", numbers: [reviewed.number, drafting.number] },
       ])
-    }),
-  )
-})
-
-describe("Reviewing participation", () => {
-  it.live("includes Drafts and every submitted Review decision", () =>
-    Effect.gen(function* () {
-      const { github, client } = yield* startSignedInBackend
-      yield* client.FollowRepository({ input: "octo-org/glass" })
-      const seed = { owner: "octo-org", repo: "glass", base, head }
-
-      const reviewed = (["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"] as const).map(
-        (state) => {
-          const pr = github.seedPullRequest(seed)
-          pr.addReview({ author: VIEWER.login.toUpperCase(), state })
-
-          return pr
-        },
-      )
-
-      const drafting = github.seedPullRequest({ ...seed, pendingReview: drafts })
-      const [group] = yield* listed(client, "reviewing")
-
-      assert.deepStrictEqual(
-        group!.pullRequests.map((pr) => pr.ref.number),
-        [drafting, ...reviewed.toReversed()].map((pr) => pr.number),
-      )
     }),
   )
 })

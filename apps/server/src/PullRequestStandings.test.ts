@@ -61,8 +61,19 @@ const ownPullRequest = (note: string, kinds?: Parameters<typeof subscribe>[2]) =
     return { ...f, ...own }
   })
 
+const unseenTurn = (f: Pick<Fixture, "client">, threadId: string, ended: TurnEnd) =>
+  f.client.WatchUnseenTurns().pipe(
+    Stream.filter((unseen) =>
+      unseen.some(
+        (turn) => turn.threadId === threadId && DateTime.Equivalence(turn.ended.at, ended.at),
+      ),
+    ),
+    Stream.runHead,
+    Effect.map(Option.isSome),
+  )
+
 it.live(
-  "leaves failing checks out of the Inbox while an Update for them runs, then lists the PR with the Thread that tried once it ends without fixing them",
+  "leaves failing checks out of the Inbox while an Update for them runs, then lists the PR with the Thread that tried once it ends without fixing them, keeping that Thread out but its Turn unseen",
   () =>
     Effect.gen(function* () {
       const f = yield* ownPullRequest("Keep it green\nduring-update:hold:fixing")
@@ -84,6 +95,10 @@ it.live(
       assert.deepStrictEqual(pullRequestItem(ended, f.pullRequest)?.triedBy, [
         { threadId: f.thread.id, name: f.thread.name },
       ])
+
+      const [, , update] = yield* f.transcript(f.thread.id, settled(3))
+      assert.isUndefined(threadItem(ended, f.thread.id))
+      assert.isTrue(yield* unseenTurn(f, f.thread.id, update!.ended!))
     }),
 )
 
@@ -178,37 +193,6 @@ it.live("lists a reason on a PR when the subscribed Thread's Sandbox is gone", (
 
     assert.deepStrictEqual(shown(listed, pullRequest)?.reasons, ["ChecksFailing"])
   }),
-)
-
-const unseenTurn = (f: Pick<Fixture, "client">, threadId: string, ended: TurnEnd) =>
-  f.client.WatchUnseenTurns().pipe(
-    Stream.filter((unseen) =>
-      unseen.some(
-        (turn) => turn.threadId === threadId && DateTime.Equivalence(turn.ended.at, ended.at),
-      ),
-    ),
-    Stream.runHead,
-    Effect.map(Option.isSome),
-  )
-
-it.live(
-  "keeps a Thread out of the Inbox when its Update finishes, and still lists its Turn as finished and unseen",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* ownPullRequest("Keep it green")
-
-      fail(f.pullRequest, failed("lint"))
-      yield* f.client.ListPullRequests()
-      const [, , update] = yield* f.transcript(f.thread.id, settled(3))
-
-      const listed = yield* inboxWhen(
-        f.client,
-        (items) => shown(items, f.pullRequest)?.triedBy.length === 1,
-      )
-
-      assert.isUndefined(threadItem(listed, f.thread.id))
-      assert.isTrue(yield* unseenTurn(f, f.thread.id, update!.ended!))
-    }),
 )
 
 const unfinished = (items: InboxItems, threadId: string) =>

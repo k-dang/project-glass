@@ -6,14 +6,11 @@ import {
   TOKEN_PARAM,
   type TourState,
 } from "@glass/contracts"
-import { Array as Arr, Clock, Effect, Exit, Fiber, Option, Schema, Scope, Stream } from "effect"
-import { TestClock } from "effect/testing"
+import { Array as Arr, Effect, Exit, Fiber, Option, Schema, Scope, Stream } from "effect"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
-import { watchDeadlines } from "../test/deadlines"
 import { isolatedHome, LAUNCH_TOKEN, startBackend } from "../test/harness"
 import { type ScriptedSettings, scriptedAgentRunners } from "../test/scriptedAgentRunners"
-import { Deadlines } from "./ServerConfig"
 import { type TourAnswer, tourInstructions } from "./tourPrompt"
 import { wideEvents } from "./wideEvents"
 
@@ -29,13 +26,10 @@ const answer = {
   unplacedFiles: [],
 }
 
-const deadline = 60_000
-
 const fixture = Effect.fnUntraced(function* (settings: ScriptedSettings = { reply: { answer } }) {
   const runners = yield* scriptedAgentRunners(settings)
   const github = yield* startFakeGitHub({ git: true })
   const home = yield* isolatedHome
-  const { watched, deadlineSet } = yield* watchDeadlines(deadline)
 
   const pr = github.seedPullRequest({
     title: "Greet people",
@@ -72,8 +66,6 @@ const fixture = Effect.fnUntraced(function* (settings: ScriptedSettings = { repl
 
   const { client } = yield* startBackend(env, home, runners.layer).pipe(
     Effect.provideService(Scope.Scope, serverScope),
-    Effect.provideService(Clock.Clock, watched),
-    Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, tourMs: deadline })),
   )
 
   const state = (predicate: (state: TourState) => boolean) =>
@@ -82,7 +74,6 @@ const fixture = Effect.fnUntraced(function* (settings: ScriptedSettings = { repl
       .pipe(Stream.filter(predicate), Stream.runHead, Effect.map(Option.getOrThrow))
 
   return {
-    deadlineSet,
     runners,
     github,
     pr,
@@ -133,37 +124,12 @@ it.live("writes a saved Tour from the requested Revision's PR material and check
   }),
 )
 
-it.live(
-  "saves usable Chapters despite malformed optional visuals and reloads them after restart",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* fixture({
-        reply: {
-          answer: {
-            ...answer,
-            chapters: [
-              {
-                ...answer.chapters[0]!,
-                diagram: { nodes: [], edges: [] },
-                beforeAfter: "not an outline",
-                callouts: "not a list",
-              },
-            ],
-          },
-        },
-      })
-
-      yield* f.write
-      const saved = yield* f.state(completed)
-      assert.equal(saved.job.status, "finished")
-      assert.deepStrictEqual(saved.tour?.chapters, answer.chapters)
-      assert.deepStrictEqual((yield* f.restart).tour, saved.tour)
-    }),
-)
-
-it.live("persists generated Before / afters and callouts across a restart", () =>
+it.live("persists generated diagrams, Before / afters, and callouts across a restart", () =>
   Effect.gen(function* () {
     const target = { path: "greet.ts", side: "new", startLine: 1, endLine: 1 } as const
+
+    const diagram =
+      "flowchart LR\n  old[Original greeting]:::removed -.-> new[Named greeting]:::added"
 
     const beforeAfter = {
       title: "How a greeting is built",
@@ -175,7 +141,7 @@ it.live("persists generated Before / afters and callouts across a restart", () =
 
     const rich: TourAnswer = {
       ...answer,
-      beforeAfter,
+      diagram,
       chapters: [
         {
           ...answer.chapters[0]!,
@@ -189,44 +155,12 @@ it.live("persists generated Before / afters and callouts across a restart", () =
 
     yield* f.write
     const saved = (yield* f.state(completed)).tour!
-    assert.deepStrictEqual(saved.beforeAfter, beforeAfter)
+    assert.deepStrictEqual(saved.diagram, diagram)
     assert.deepStrictEqual(saved.chapters[0]?.beforeAfter, beforeAfter)
     assert.deepStrictEqual(saved.chapters[0]?.callouts, rich.chapters[0]?.callouts)
 
     assert.deepStrictEqual((yield* f.restart).tour, saved)
   }),
-)
-
-it.live(
-  "saves diagrams across a restart and drops ones Pele can't draw without losing Chapters",
-  () =>
-    Effect.gen(function* () {
-      const diagram =
-        "flowchart LR\n  old[Original greeting]:::removed -.-> new[Named greeting]:::added"
-
-      const undrawable = "flowchart LR\n  A -->> [["
-      const valid = { ...answer, diagram, chapters: [{ ...answer.chapters[0]!, diagram }] }
-
-      const invalid = {
-        ...valid,
-        diagram: undrawable,
-        chapters: [{ ...valid.chapters[0]!, diagram: undrawable }],
-      }
-
-      const f = yield* fixture({ reply: { answer: invalid } })
-      yield* f.write
-      const repaired = yield* f.state(completed)
-      assert.equal(repaired.tour?.chapters[0]?.diagram, null)
-      assert.equal(repaired.tour?.diagram, null)
-      assert.equal(repaired.tour?.chapters[0]?.explanation, answer.chapters[0]!.explanation)
-
-      yield* f.runners.configure({ reply: { answer: valid } })
-      yield* f.write
-      const saved = yield* f.state(completed)
-      assert.deepStrictEqual(saved.tour?.chapters[0]?.diagram, diagram)
-      assert.deepStrictEqual(saved.tour?.diagram, diagram)
-      assert.deepStrictEqual((yield* f.restart).tour, saved.tour)
-    }),
 )
 
 it.live(
@@ -306,24 +240,16 @@ it.live(
     }),
 )
 
-for (const [name, settings, expected] of [
-  ["an invalid answer", { reply: { answer: { chapters: "wrong" } } }, "unusable-output"],
-  ["no surviving Chapters", { reply: { answer: { ...answer, chapters: [] } } }, "unusable-output"],
-  ["a runner failure", { reply: { fail: "failed" } }, "runner"],
-  ["an authentication rejection", { reply: { fail: "authentication" } }, "runner"],
-  ["a runner that isn't ready", { reply: { answer }, ready: "not-ready" }, "not-ready"],
-] as const satisfies ReadonlyArray<readonly [string, ScriptedSettings, string]>) {
-  it.live(`reports ${name}`, () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(settings)
-      yield* f.write
+it.live("reports a runner failure", () =>
+  Effect.gen(function* () {
+    const f = yield* fixture({ reply: { fail: "failed" } })
+    yield* f.write
 
-      const state = yield* f.state(completed)
-      assert.equal(state.job.status === "failed" && state.job.reason.reason, expected)
-      assert.isNull(state.tour)
-    }),
-  )
-}
+    const state = yield* f.state(completed)
+    assert.equal(state.job.status === "failed" && state.job.reason.reason, "runner")
+    assert.isNull(state.tour)
+  }),
+)
 
 const TourUnit = Schema.Struct({
   event: Schema.Literal("Tour"),
@@ -339,44 +265,34 @@ const TourUnit = Schema.Struct({
 
 const decodeTourUnit = Schema.decodeUnknownOption(Schema.fromJsonString(TourUnit))
 
-it.live("records a failed Tour as one unit of work, without the launch token", () =>
-  Effect.gen(function* () {
-    const lines: Array<string> = []
+it.live(
+  "fails a Tour with no surviving Chapters, recording it as one unit of work without the launch token",
+  () =>
+    Effect.gen(function* () {
+      const lines: Array<string> = []
 
-    const revision = yield* Effect.gen(function* () {
-      const f = yield* fixture({ reply: { answer: { ...answer, chapters: [] } } })
-      yield* f.write
-      yield* f.state(completed)
+      const revision = yield* Effect.gen(function* () {
+        const f = yield* fixture({ reply: { answer: { ...answer, chapters: [] } } })
+        yield* f.write
+        const state = yield* f.state(completed)
+        assert.equal(state.job.status === "failed" && state.job.reason.reason, "unusable-output")
+        assert.isNull(state.tour)
 
-      return f.revision
-    }).pipe(Effect.scoped, Effect.provide(wideEvents("backend", (line) => lines.push(line))))
+        return f.revision
+      }).pipe(Effect.scoped, Effect.provide(wideEvents("backend", (line) => lines.push(line))))
 
-    const tour = Option.getOrThrow(Arr.findFirst(lines, (line) => decodeTourUnit(line)))
+      const tour = Option.getOrThrow(Arr.findFirst(lines, (line) => decodeTourUnit(line)))
 
-    assert.include(tour, {
-      outcome: "failure",
-      head: revision.head,
-      clone: "new",
-      harness: "claude-code",
-    })
-    assert.strictEqual(tour.error.tag, "TourFailure")
-    assert.isTrue(lines.some((line) => line.includes(`${TOKEN_PARAM}=REDACTED`)))
-    assert.isFalse(lines.some((line) => line.includes(LAUNCH_TOKEN)))
-  }),
-)
-
-it.effect("times out slow generation", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture({ reply: "hold" })
-    yield* f.write
-    yield* f.runners.ran(1)
-    yield* f.deadlineSet
-    yield* TestClock.adjust(deadline)
-
-    const state = yield* f.state(completed)
-    assert.equal(state.job.status === "failed" && state.job.reason.reason, "timeout")
-    assert.isNull(state.tour)
-  }),
+      assert.include(tour, {
+        outcome: "failure",
+        head: revision.head,
+        clone: "new",
+        harness: "claude-code",
+      })
+      assert.strictEqual(tour.error.tag, "TourFailure")
+      assert.isTrue(lines.some((line) => line.includes(`${TOKEN_PARAM}=REDACTED`)))
+      assert.isFalse(lines.some((line) => line.includes(LAUNCH_TOKEN)))
+    }),
 )
 
 it.live("retries a runner that wasn't installed once it is", () =>

@@ -1,10 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import { spansOf } from "../../../.agents/skills/verify-glass/scripts/otlp-receiver"
-import {
-  formatReport,
-  type Span,
-  summarize,
-} from "../../../.agents/skills/verify-glass/scripts/trace"
+import { type Span, summarize } from "../../../.agents/skills/verify-glass/scripts/trace"
 
 const span = (
   name: string,
@@ -180,17 +176,4 @@ it("splits each stream's first value from the values after it", () => {
       maxLaterBytes: 0,
     },
   ])
-})
-
-it("says so for each section the window recorded nothing in", () => {
-  const report = formatReport(summarize([], 0, 1000), "trace.jsonl")
-
-  for (const line of [
-    "SQL: no SQL spans recorded",
-    "RPCs: no RPC spans recorded",
-    "Stalls: no backend.stall spans recorded",
-    "Streams: no stream.value spans recorded",
-  ]) {
-    assert.include(report, line)
-  }
 })

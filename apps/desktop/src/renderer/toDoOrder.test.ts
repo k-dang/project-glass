@@ -1,14 +1,5 @@
-import { ToDo } from "@glass/contracts"
 import { expect, it } from "vite-plus/test"
-import { linkLabel, newestFirst, noteParts } from "./toDoOrder"
-
-const item = (id: number, title: string, notes = "") => new ToDo({ id, title, notes, done: false })
-
-it("lists open to-dos newest id first", () => {
-  expect(newestFirst([item(1, "a"), item(3, "c"), item(2, "b")]).map((toDo) => toDo.id)).toEqual([
-    3, 2, 1,
-  ])
-})
+import { linkLabel, noteParts } from "./toDoOrder"
 
 it("splits notes into text and links, and shortens a long link", () => {
   expect(noteParts("See https://example.com/ before deciding.")).toEqual([

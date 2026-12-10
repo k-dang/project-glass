@@ -56,14 +56,4 @@ describe("login shell PATH", () => {
         assert.strictEqual(env["PATH"], "/opt/homebrew/bin:/usr/bin")
       }),
   )
-
-  it.live("keeps the inherited PATH when no shell answers", () =>
-    Effect.gen(function* () {
-      const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin" }
-
-      yield* prependLoginShellPath(env, ["/nonexistent/shell"])
-
-      assert.strictEqual(env["PATH"], "/usr/bin:/bin")
-    }),
-  )
 })

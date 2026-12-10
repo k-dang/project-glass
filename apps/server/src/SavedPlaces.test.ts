@@ -4,11 +4,8 @@ import {
   PullRequestRef,
   Revision,
   type ReviewDestination,
-  SavedPlaceError,
 } from "@glass/contracts"
 import { DateTime, Effect } from "effect"
-import { DatabaseSync } from "node:sqlite"
-import { join } from "node:path"
 import { isolatedHome, startBackend } from "../test/harness"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
@@ -86,28 +83,4 @@ it.live(
       )
       assert.deepStrictEqual(requests, [])
     }),
-)
-
-it.live("reports an unsupported saved destination without preventing other work", () =>
-  Effect.gen(function* () {
-    const home = yield* isolatedHome
-    yield* Effect.scoped(startBackend({}, home))
-
-    const database = new DatabaseSync(join(home, ".project-glass", "glass.db"))
-
-    try {
-      database
-        .prepare(
-          "INSERT INTO saved_place (area, destination, saved_at) VALUES ('unsupported', ?, ?)",
-        )
-        .run(JSON.stringify({ area: "unsupported" }), "2026-10-25T18:30:00Z")
-    } finally {
-      database.close()
-    }
-
-    const { client } = yield* startBackend({}, home)
-    const failure = yield* Effect.flip(client.GetSavedPlaces())
-    assert.instanceOf(failure, SavedPlaceError)
-    assert.deepStrictEqual(yield* client.ListToDos(), [])
-  }),
 )

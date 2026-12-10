@@ -31,7 +31,7 @@ const readIfPresent = (path: string) =>
 
 const SLUG_LENGTH = 48
 
-export const slugOf = (note: string) => {
+const slugOf = (note: string) => {
   const words = (note.split("\n")[0] ?? "")
     .toLowerCase()
     .split(/[^a-z0-9]+/)

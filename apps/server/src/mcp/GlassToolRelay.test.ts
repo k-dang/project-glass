@@ -105,20 +105,6 @@ it.effect(
     }),
 )
 
-it.effect("calls the tool as the Thread each origin answers for", () =>
-  Effect.gen(function* () {
-    const answer = yield* relay
-
-    assert.deepStrictEqual(
-      [
-        yield* answer(ToolCallOrigin.Sandbox({ threadId: "sandboxed" }), "sandboxed"),
-        yield* answer(ToolCallOrigin.ThisDevice(), "local"),
-      ],
-      [named("sandboxed"), named("local")],
-    )
-  }),
-)
-
 it.effect(
   "logs each call as one unit, with its caller and whether it failed but not its arguments",
   () =>

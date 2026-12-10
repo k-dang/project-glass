@@ -35,7 +35,7 @@ const example = "threads=500,turns=40,busy=3"
 
 const isScaleKey = (key: string): key is ScaleKey => scaleKeys.some((known) => known === key)
 
-export const parseFakeScale = Effect.fnUntraced(function* (spec: string) {
+const parseFakeScale = Effect.fnUntraced(function* (spec: string) {
   const scale: Record<ScaleKey, number> = { ...noScale }
   const given = new Set<ScaleKey>()
 

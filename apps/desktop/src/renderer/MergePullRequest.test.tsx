@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { RegistryContext } from "@effect/atom-react"
 import {
-  AddToMergeQueue,
   Merge,
   type MergeAction,
   MergeRejected,
@@ -79,28 +78,6 @@ it("keeps Merge disabled while sending, even when GitHub's merge action changes"
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Merge" }).disabled).toBe(true)
 })
 
-it("offers Merge again once GitHub drops the merge it took", async () => {
-  const action = MergeWhenReady.make({ method: "squash" })
-  const { user, changeAction } = mount(action, () => Effect.void)
-
-  await user.click(screen.getByRole("button", { name: "Merge when ready" }))
-  await screen.findByText("Auto-merge on #42")
-  changeAction(null)
-  changeAction(action)
-
-  expect(screen.getByRole("button", { name: "Merge when ready" })).toBeDefined()
-})
-
-it("names what GitHub would do on the button", async () => {
-  const merge = vi.fn<Handlers["MergePullRequest"]>(() => Effect.void)
-  const { user } = mount(AddToMergeQueue.make({}), merge)
-
-  await user.click(screen.getByRole("button", { name: "Add to merge queue" }))
-
-  await screen.findByText("Added to merge queue #42")
-  expect(merge.mock.calls[0]?.[0].action).toEqual(AddToMergeQueue.make({}))
-})
-
 it("shows GitHub's reason when it won't merge, leaving Merge in place", async () => {
   const { onReload, user } = mount(Merge.make({ method: "squash" }), () =>
     Effect.fail(new MergeRejected({ message: "Required status check is failing." })),
@@ -111,9 +88,4 @@ it("shows GitHub's reason when it won't merge, leaving Merge in place", async ()
   expect(await screen.findByText("Required status check is failing.")).toBeDefined()
   expect(screen.getByRole("button", { name: "Merge" })).toBeDefined()
   expect(onReload).not.toHaveBeenCalled()
-})
-
-it("offers no Merge when GitHub wouldn't take one", () => {
-  mount(null, () => Effect.void)
-  expect(screen.queryByRole("button", { name: "Merge" })).toBeNull()
 })

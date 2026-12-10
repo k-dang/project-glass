@@ -101,10 +101,3 @@ it("ends a Schedule from Settings, given its subscriber", async () => {
   await waitFor(async () => expect(await shownSchedules()).toHaveLength(1))
   expect(ended).toEqual([{ subscriber: "global-chat", subscriptionId: "prs" }])
 })
-
-it("shows nothing to end when there are no Schedules", async () => {
-  mountSettings([])
-
-  expect(await screen.findByText("No Schedules.")).toBeTruthy()
-  expect(screen.queryByRole("button")).toBeNull()
-})

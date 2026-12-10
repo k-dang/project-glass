@@ -478,7 +478,6 @@ export interface FakeGitHub {
   readonly unavailableRepositories: Set<string>
   readonly timingOutRepositories: Set<string>
   readonly unindexedPullRequests: Set<string>
-  readonly gitRefusedRepositories: Set<string>
   readonly graphQLRequests: ReadonlyArray<FakeGraphQLRequest>
 }
 
@@ -504,7 +503,6 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
   const unavailableRepositories = new Set<string>()
   const timingOutRepositories = new Set<string>()
   const unindexedPullRequests = new Set<string>()
-  const gitRefusedRepositories = new Set<string>()
 
   const repositories = fakeRepositories()
 
@@ -513,7 +511,6 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
         traffic: gitTraffic,
         unavailableRepositories,
         timingOutRepositories,
-        gitRefusedRepositories,
       })
     : undefined
 
@@ -1238,7 +1235,6 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
     unavailableRepositories,
     timingOutRepositories,
     unindexedPullRequests,
-    gitRefusedRepositories,
     graphQLRequests,
   }
 

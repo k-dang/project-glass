@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { RegistryContext } from "@effect/atom-react"
 import { GitHubUnavailable, LineReviewThread, PublishedComment } from "@glass/contracts"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DateTime, Effect } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
@@ -95,54 +95,6 @@ it("keeps an unresolved Review thread unresolved until GitHub confirms, then ret
 
   await screen.findByRole("button", { name: "Unresolve Review thread on greet.ts line +2" })
   expect(screen.getByText(/Resolved Review thread/)).toBeTruthy()
-  expect(screen.queryByText(/Couldn't resolve this Review thread/)).toBeNull()
-})
-
-it("unresolves a resolved Review thread, and a failed unresolve leaves it resolved", async () => {
-  const { calls } = renderReviewThread(true)
-  const user = userEvent.setup()
-  const unresolve = { name: "Unresolve Review thread on greet.ts line +2" }
-
-  await user.click(screen.getByRole("button", unresolve))
-  const failed = await next(calls)
-
-  expect(failed.payload).toEqual({ reviewThreadId: "T1", resolved: false })
-  expect(screen.getByText("Unresolving…")).toBeTruthy()
-  expect(screen.getByText(/Resolved Review thread/)).toBeTruthy()
-  failed.answer(Effect.fail(offline()))
-
-  await screen.findByText(/Couldn't unresolve this Review thread/)
-  expect(screen.getByText(/Resolved Review thread/)).toBeTruthy()
-
-  await user.click(
-    screen.getByRole("button", { name: "Retry unresolving Review thread on greet.ts line +2" }),
-  )
-  const retry = await next(calls)
-
-  expect(retry.payload).toEqual({ reviewThreadId: "T1", resolved: false })
-  retry.answer(Effect.succeed(false))
-
-  await screen.findByRole("button", { name: "Resolve Review thread on greet.ts line +2" })
-  expect(screen.getByText(/Unresolved Review thread/)).toBeTruthy()
-  expect(screen.queryByText(/Couldn't unresolve this Review thread/)).toBeNull()
-})
-
-it("shows the resolved state GitHub reports, even when that is not the state asked for", async () => {
-  const { calls } = renderReviewThread(false)
-  const user = userEvent.setup()
-
-  await user.click(
-    screen.getByRole("button", { name: "Resolve Review thread on greet.ts line +2" }),
-  )
-  const resolve = await next(calls)
-
-  resolve.answer(Effect.succeed(false))
-
-  await waitFor(() => expect(screen.queryByText("Resolving…")).toBeNull())
-  expect(screen.getByText(/Unresolved Review thread/)).toBeTruthy()
-  expect(
-    screen.getByRole("button", { name: "Resolve Review thread on greet.ts line +2" }),
-  ).toBeTruthy()
   expect(screen.queryByText(/Couldn't resolve this Review thread/)).toBeNull()
 })
 

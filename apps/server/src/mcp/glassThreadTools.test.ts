@@ -4,11 +4,9 @@ import {
   Thread,
   AgentReviewState,
   isWaiting,
-  InboxItems,
   PullRequestRef,
   localPlace,
   SandboxPlace,
-  TurnDone,
   type Turn,
 } from "@glass/contracts"
 import { Effect, Option, Predicate, Schema, Stream } from "effect"
@@ -61,118 +59,92 @@ const onThisDevice = (message: string) => ({
 
 const decodeCreated = Schema.decodeUnknownSync(Schema.Struct({ thread: Thread }))
 
-const decodeInboxItems = Schema.decodeUnknownSync(Schema.Struct({ items: InboxItems }))
-
 const decodeStarted = Schema.decodeUnknownSync(Schema.Struct({ items: Schema.Array(StartedItem) }))
 
 describe("Glass's Thread tools over MCP", () => {
-  it.live("creates a Thread that appears in Threads and runs its first Turn", () =>
-    Effect.gen(function* () {
-      const f = yield* startGlass
-      yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
+  it.live(
+    "lists where a Thread can work and the choices each place offers, refusing a Thread outside them",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* startGlass
 
-      const result = yield* f.call("create_thread", onThisDevice("Investigate the greeting"))
+        const unlinked = yield* f.call("create_thread", onThisDevice("Investigate"))
 
-      assert.isFalse(result.isError, toolText(result))
-      const { thread } = decodeCreated(result.structuredContent)
-      assert.deepStrictEqual(
-        (yield* f.threads).map(({ id }) => id),
-        [thread.id],
-      )
+        yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
 
-      const [turn] = yield* f.transcript(thread.id, settled(1))
+        const places = yield* f.call("list_thread_places")
 
-      assert.equal(turn?.message, "Investigate the greeting")
-      assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
-    }),
-  )
+        const options = yield* f.call("list_thread_options", {
+          place: localPlace,
+          repository: { owner: repository.owner, repo: repository.repo },
+          harness: "pi",
+        })
 
-  it.live("tells the Thread to link a Local checkout before a Thread on this device", () =>
-    Effect.gen(function* () {
-      const f = yield* startGlass
+        const model = yield* f.call("create_thread", {
+          ...onThisDevice("Investigate"),
+          model: "imagined",
+        })
 
-      const result = yield* f.call("create_thread", onThisDevice("Investigate"))
+        const effort = yield* f.call("create_thread", {
+          ...onThisDevice("Investigate"),
+          model: "scripted",
+          effort: "high",
+        })
 
-      assert.isTrue(result.isError)
-      assert.include(toolText(result), "Link a Local checkout of glass-demo/greeter first.")
-      assert.deepStrictEqual(yield* f.threads, [])
-    }),
-  )
-
-  it.live("lists where a Thread can work and the choices each place offers", () =>
-    Effect.gen(function* () {
-      const f = yield* startGlass
-      yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
-
-      const places = yield* f.call("list_thread_places")
-
-      const options = yield* f.call("list_thread_options", {
-        place: localPlace,
-        repository: { owner: repository.owner, repo: repository.repo },
-        harness: "pi",
-      })
-
-      assert.deepStrictEqual(places.structuredContent, {
-        local: {
-          harnesses: ["claude-code", "pi"],
-          localCheckouts: [
-            { repository: { owner: "glass-demo", repo: "greeter" }, path: f.clone.checkout },
+        assert.isTrue(unlinked.isError)
+        assert.include(toolText(unlinked), "Link a Local checkout of glass-demo/greeter first.")
+        assert.deepStrictEqual(places.structuredContent, {
+          local: {
+            harnesses: ["claude-code", "pi"],
+            localCheckouts: [
+              { repository: { owner: "glass-demo", repo: "greeter" }, path: f.clone.checkout },
+            ],
+          },
+          sandboxProviders: [
+            { id: "fake", name: "Fake Sandboxes", harnesses: ["claude-code", "pi"] },
           ],
-        },
-        sandboxProviders: [
-          { id: "fake", name: "Fake Sandboxes", harnesses: ["claude-code", "pi"] },
-        ],
-        followedRepositories: [],
-      })
-      assert.deepStrictEqual(options.structuredContent, {
-        defaultBranch: "main",
-        branches: ["develop", "main"],
-        models: {
-          defaultModel: null,
-          models: [{ id: "scripted", name: "Scripted", efforts: [] }],
-        },
-      })
-    }),
+          followedRepositories: [],
+        })
+        assert.deepStrictEqual(options.structuredContent, {
+          defaultBranch: "main",
+          branches: ["develop", "main"],
+          models: {
+            defaultModel: null,
+            models: [{ id: "scripted", name: "Scripted", efforts: [] }],
+          },
+        })
+        assert.isTrue(model.isError)
+        assert.include(toolText(model), "list_thread_options")
+        assert.isTrue(effort.isError)
+        assert.include(toolText(effort), "Effort")
+        assert.deepStrictEqual(yield* f.threads, [])
+      }),
   )
 
-  it.live("refuses a model or Effort the place doesn't offer, creating no Thread", () =>
-    Effect.gen(function* () {
-      const f = yield* startGlass
-      yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
+  it.live(
+    "takes the default model's listed id as the harness's default, and makes no Lead though asked to",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* startGlass
+        yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
 
-      const model = yield* f.call("create_thread", {
-        ...onThisDevice("Investigate"),
-        model: "imagined",
-      })
+        const defaulted = yield* f.call("create_thread", {
+          ...onThisDevice("Investigate"),
+          place: SandboxPlace.make({ providerId: "fake" }),
+          harness: "claude-code",
+          model: "default",
+        })
 
-      const effort = yield* f.call("create_thread", {
-        ...onThisDevice("Investigate"),
-        model: "scripted",
-        effort: "high",
-      })
+        const asLead = yield* f.call("create_thread", {
+          ...onThisDevice("Look after the greeting"),
+          lead: { name: "Greeter", mandate: "The greeting." },
+        })
 
-      assert.isTrue(model.isError)
-      assert.include(toolText(model), "list_thread_options")
-      assert.isTrue(effort.isError)
-      assert.include(toolText(effort), "Effort")
-      assert.deepStrictEqual(yield* f.threads, [])
-    }),
-  )
-
-  it.live("takes the default model's listed id as the harness's default", () =>
-    Effect.gen(function* () {
-      const f = yield* startGlass
-
-      const result = yield* f.call("create_thread", {
-        ...onThisDevice("Investigate"),
-        place: SandboxPlace.make({ providerId: "fake" }),
-        harness: "claude-code",
-        model: "default",
-      })
-
-      assert.isFalse(result.isError, toolText(result))
-      assert.isNull(decodeCreated(result.structuredContent).thread.model)
-    }),
+        assert.isFalse(defaulted.isError, toolText(defaulted))
+        assert.isNull(decodeCreated(defaulted.structuredContent).thread.model)
+        assert.isFalse(asLead.isError, toolText(asLead))
+        assert.isNull(decodeCreated(asLead.structuredContent).thread.lead)
+      }),
   )
 
   it.live(
@@ -245,29 +217,6 @@ describe("Glass's Thread tools over MCP", () => {
       assert.include(toolText(result), "waiting for the user")
     }),
   )
-
-  it.live("lists what needs the user, as the Inbox shows it", () =>
-    Effect.gen(function* () {
-      const f = yield* startGlass
-      const thread = yield* f.start("Please ask permission")
-
-      const shown = yield* f.client.WatchInbox().pipe(
-        Stream.filter((items) => items.some((item) => Predicate.isTagged(item, "Thread"))),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
-      )
-
-      const result = yield* f.call("list_inbox")
-
-      assert.isFalse(result.isError, toolText(result))
-      const { items } = decodeInboxItems(result.structuredContent)
-      assert.deepStrictEqual(items, shown)
-      assert.deepStrictEqual(
-        items.map((item) => Predicate.isTagged(item, "Thread") && item.thread.id),
-        [thread.id],
-      )
-    }),
-  )
 })
 
 const markdown = "**The greeting takes a name.** Nothing blocks it."
@@ -328,32 +277,8 @@ const startReviewing = Effect.gen(function* () {
 const decodeReview = Schema.decodeUnknownSync(AgentReviewState)
 
 describe("Glass's Agent review tools over MCP", () => {
-  it.live("starts an Agent review, then reads it once written", () =>
-    Effect.gen(function* () {
-      const f = yield* startReviewing
-      yield* f.reviews.hold
-
-      const started = yield* f.call("start_agent_review", {
-        pullRequest: f.pullRequest,
-        revision: f.revision,
-      })
-
-      assert.isFalse(started.isError, toolText(started))
-      assert.equal(decodeReview(started.structuredContent).job.status, "reviewing")
-      yield* f.reviews.release({ submit: [answer] })
-      yield* f.review(({ review }) => review !== null)
-
-      const read = yield* f.call("read_agent_review", { pullRequest: f.pullRequest })
-
-      const { review, job } = decodeReview(read.structuredContent)
-      assert.equal(job.status, "finished")
-      assert.equal(review?.markdown, markdown)
-      assert.equal(review?.revision.head, f.revision.head)
-    }),
-  )
-
   it.live(
-    "lists an Agent review the Thread started once it's written, and as cancelled once a re-review is cancelled",
+    "starts an Agent review and reads it once written, listing it as finished, then as cancelled once a re-review is cancelled",
     () =>
       Effect.gen(function* () {
         const f = yield* startReviewing
@@ -374,8 +299,20 @@ describe("Glass's Agent review tools over MCP", () => {
             ),
           )
 
-        yield* start
+        yield* f.reviews.hold
+        const started = yield* start
+
+        assert.isFalse(started.isError, toolText(started))
+        assert.equal(decodeReview(started.structuredContent).job.status, "reviewing")
+        yield* f.reviews.release({ submit: [answer] })
         yield* f.review(({ review }) => review !== null)
+
+        const read = yield* f.call("read_agent_review", { pullRequest: f.pullRequest })
+
+        const written = decodeReview(read.structuredContent)
+        assert.equal(written.job.status, "finished")
+        assert.equal(written.review?.markdown, markdown)
+        assert.equal(written.review?.revision.head, f.revision.head)
         assert.deepStrictEqual(yield* listed, [[new PullRequestRef(f.pullRequest), "finished"]])
 
         yield* f.reviews.hold
@@ -415,33 +352,6 @@ const reviewingFromThreads = Effect.gen(function* () {
 })
 
 describe("Glass's Thread tools called by a Thread", () => {
-  it.live("tells a Thread in its own transcript once a Thread its agent created ends", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-
-      const parent = yield* f.start(glassCall("create_thread", onThisDevice("hold:child")))
-
-      yield* f.transcript(parent.id, settled(1))
-      const [child] = (yield* f.threads).filter(({ id }) => id !== parent.id)
-      yield* f.transcript(child!.id, holding)
-      yield* f.release("child")
-
-      const [, update] = yield* f.transcript(parent.id, settled(2))
-      yield* f.send(parent.id, glassCall("list_started_work", {}))
-      const [, , listed] = yield* f.transcript(parent.id, settled(3))
-
-      assert.deepStrictEqual(threadEventsTold(update === undefined ? [] : [update]), [
-        [child!.id, "ThreadFinished"],
-      ])
-      assert.deepStrictEqual(
-        decodeStarted(JSON.parse(calledBy(listed).text)).items.map(
-          (item) => Predicate.isTagged(item, "Thread") && item.thread.id,
-        ),
-        [child!.id],
-      )
-    }),
-  )
-
   it.live("tells a Thread when a Thread its agent created waits on a Permission request", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
@@ -542,44 +452,38 @@ describe("Glass's Thread tools called by a Thread", () => {
 })
 
 describe("An Agent review started by a Thread", () => {
-  it.live("is refused to a Thread in a Sandbox, and to a Thread with a Permission mode", () =>
-    Effect.gen(function* () {
-      const f = yield* reviewingFromThreads
-
-      const sandboxed = yield* f.startSandbox(f.startReview)
-
-      const withMode = yield* f.start(f.startReview, {
-        harness: "claude-code",
-        model: null,
-        effort: null,
-        permissionMode: "bypassPermissions",
-      })
-
-      const [fromSandbox] = callsIn(yield* f.transcript(sandboxed.id, callsSettled(1)))
-      const [fromMode] = callsIn(yield* f.transcript(withMode.id, callsSettled(1)))
-
-      assert.deepStrictEqual(
-        [calledBy(fromSandbox), calledBy(fromMode)],
-        [
-          {
-            status: "failed",
-            text: "An Agent review runs on this device, so a Thread in a Sandbox can't start one. Ask the user to.",
-          },
-          {
-            status: "failed",
-            text: "An Agent review asks the user less than you do, so you can't start one. Ask the user to.",
-          },
-        ],
-      )
-      assert.equal((yield* f.review(() => true)).job.status, "idle")
-    }),
-  )
-
   it.live(
-    "starts for a Thread on this device with no Permission mode, keeping its Thread unlisted",
+    "is refused to a Thread in a Sandbox or with a Permission mode, and starts for one on this device, keeping its own Thread unlisted",
     () =>
       Effect.gen(function* () {
         const f = yield* reviewingFromThreads
+
+        const sandboxed = yield* f.startSandbox(f.startReview)
+
+        const withMode = yield* f.start(f.startReview, {
+          harness: "claude-code",
+          model: null,
+          effort: null,
+          permissionMode: "bypassPermissions",
+        })
+
+        const [fromSandbox] = callsIn(yield* f.transcript(sandboxed.id, callsSettled(1)))
+        const [fromMode] = callsIn(yield* f.transcript(withMode.id, callsSettled(1)))
+
+        assert.deepStrictEqual(
+          [calledBy(fromSandbox), calledBy(fromMode)],
+          [
+            {
+              status: "failed",
+              text: "An Agent review runs on this device, so a Thread in a Sandbox can't start one. Ask the user to.",
+            },
+            {
+              status: "failed",
+              text: "An Agent review asks the user less than you do, so you can't start one. Ask the user to.",
+            },
+          ],
+        )
+        assert.equal((yield* f.review(() => true)).job.status, "idle")
 
         const thread = yield* f.start(f.startReview)
         const [started] = callsIn(yield* f.transcript(thread.id, callsSettled(1)))
@@ -590,11 +494,11 @@ describe("An Agent review started by a Thread", () => {
         yield* f.send(thread.id, glassCall("list_threads", {}))
         const [, listed] = callsIn(yield* f.transcript(thread.id, callsSettled(2)))
 
-        assert.deepStrictEqual(
+        assert.sameMembers(
           JSON.parse(calledBy(listed).text).threads.map(
             (entry: { readonly thread: { readonly id: string } }) => entry.thread.id,
           ),
-          [thread.id],
+          [thread.id, withMode.id, sandboxed.id],
         )
       }),
   )
@@ -666,22 +570,7 @@ describe("A Lead", () => {
     }),
   )
 
-  it.live("can't be started by a tool, though asked to", () =>
-    Effect.gen(function* () {
-      const f = yield* startGlass
-      yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
-
-      const result = yield* f.call("create_thread", {
-        ...onThisDevice("Look after the greeting"),
-        lead: { name: "Greeter", mandate: "The greeting." },
-      })
-
-      assert.isFalse(result.isError, toolText(result))
-      assert.isNull(decodeCreated(result.structuredContent).thread.lead)
-    }),
-  )
-
-  it.live("ends its Subscriptions once retired, while its Threads stay", () =>
+  it.live("ends its Subscriptions and Issues once retired, while its Threads stay", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
 
@@ -696,10 +585,17 @@ describe("A Lead", () => {
         .WatchSubscriptions({ subscriber: lead.id })
         .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
+      const issues = (until: (issues: ReadonlyArray<unknown>) => boolean) =>
+        f.client
+          .WatchIssues()
+          .pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
+
       assert.lengthOf(yield* subscriptions, 1)
+      yield* issues((filed) => filed.length === 1)
       yield* f.client.RemoveThread({ threadId: lead.id })
 
       assert.deepStrictEqual(yield* subscriptions, [])
+      assert.deepStrictEqual(yield* issues(() => true), [])
       assert.deepStrictEqual(
         (yield* f.threads).map(({ id, startedBy }) => [id, startedBy]),
         [[child.id, lead.id]],

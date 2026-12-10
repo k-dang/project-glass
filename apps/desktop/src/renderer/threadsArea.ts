@@ -86,7 +86,7 @@ const keptUnchanged = (
   })
 }
 
-export const keepUnchangedThreads = <E, R>(values: Stream.Stream<ReadonlyArray<Thread>, E, R>) =>
+const keepUnchangedThreads = <E, R>(values: Stream.Stream<ReadonlyArray<Thread>, E, R>) =>
   values.pipe(
     Stream.mapAccum(
       (): ReadonlyArray<Thread> => [],

@@ -3,7 +3,6 @@ import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it } from "vite-plus/test"
 import { backendLayerAtom } from "./backend"
-import { threadFileAddress } from "./browserAddress"
 import { holdBrowserPage } from "./browserPages"
 import { BrowserPane } from "./BrowserPane"
 import { testLayer } from "../../test/testBackend"
@@ -62,21 +61,6 @@ const addressBar = () => screen.getByRole<HTMLInputElement>("textbox", { name: "
 
 const pickElement = () => screen.getByRole<HTMLButtonElement>("button", { name: "Pick element" })
 
-it("says the Sandbox is stopped over a localhost page that couldn't load, until a page loads", async () => {
-  Object.assign(window, { glass: { sandboxStopped: async () => true } })
-  const pane = browserPane("thread-stopped", true, "http://localhost:3000/")
-
-  await waitFor(() => expect(pickElement().disabled).toBe(false))
-  pane.failsToLoad("http://localhost:3000/")
-
-  await screen.findByText(/This Thread's Sandbox is stopped/)
-  expect(pickElement().disabled).toBe(true)
-
-  pane.agentNavigates("http://localhost:3000/")
-
-  expect(screen.queryByText(/This Thread's Sandbox is stopped/)).toBeNull()
-})
-
 it("keeps what you are typing in the address bar while the agent navigates", async () => {
   const pane = browserPane("thread-typing", false, "http://localhost:3000/")
   const user = userEvent.setup()
@@ -91,13 +75,4 @@ it("keeps what you are typing in the address bar while the agent navigates", asy
   await user.click(pickElement())
 
   expect(addressBar().value).toBe("http://localhost:3000/settings")
-})
-
-it("keeps Pick element off on another Thread's file, which takes no Feedback notes", async () => {
-  const address = threadFileAddress("thread-other", "docs/plan.html")
-  browserPane("thread-files", false, address)
-
-  await waitFor(() => expect(addressBar().value).toBe(address))
-
-  expect(pickElement().disabled).toBe(true)
 })

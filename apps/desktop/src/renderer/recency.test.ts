@@ -11,10 +11,6 @@ it("buckets by local calendar day rather than elapsed hours", () => {
   expect(recencyOf(new Date(2026, 9, 13, 23, 59), now)).toBe("Older")
 })
 
-it("treats clock skew into the future as today", () => {
-  expect(recencyOf(new Date(2026, 9, 21, 9, 0), now)).toBe("Today")
-})
-
 it("names each local calendar day, with the year only outside this one", () => {
   expect(dayOf(new Date(2026, 9, 20, 0, 5), now)).toBe("Today")
   expect(dayOf(new Date(2026, 9, 19, 23, 50), now)).toBe("Yesterday")

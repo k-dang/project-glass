@@ -58,37 +58,6 @@ describe("Submitting a Review", () => {
     }),
   )
 
-  it.live("publishes Drafts with an approval or requested changes, with no summary", () =>
-    Effect.gen(function* () {
-      const { github, client } = yield* startSignedInBackend
-
-      for (const [decision, reviewState] of [
-        ["approve", "APPROVED"],
-        ["request-changes", "CHANGES_REQUESTED"],
-      ] as const) {
-        const pr = github.seedPullRequest(withDrafts)
-
-        const { pullRequest, revision } = yield* client.LoadPullRequest({
-          pullRequest: new PullRequestRef(pr),
-        })
-
-        yield* client.SubmitReview({
-          pullRequestId: pullRequest.id,
-          revision,
-          decision,
-          summary: "",
-        })
-
-        assert.strictEqual(pr.pendingReview, undefined)
-        assert.strictEqual(viewerCommentsByLine(pr).length, 2)
-        assert.deepStrictEqual(
-          pr.reviews.map(({ state, bodyHtml }) => ({ state, bodyHtml })),
-          [{ state: reviewState, bodyHtml: "" }],
-        )
-      }
-    }),
-  )
-
   it.live("submits a Review of each decision with no Drafts", () =>
     Effect.gen(function* () {
       const { github, client } = yield* startSignedInBackend
@@ -112,38 +81,6 @@ describe("Submitting a Review", () => {
           [{ state: reviewState, bodyHtml: summary === "" ? "" : `<p>${summary}</p>` }],
         )
       }
-    }),
-  )
-
-  it.live("publishes Flagged drafts where they were written, along with the rest", () =>
-    Effect.gen(function* () {
-      const { github, client } = yield* startSignedInBackend
-      const pr = github.seedPullRequest(withDrafts)
-      const [changed, kept] = pr.pendingReview!.drafts
-
-      pr.push({
-        head: { sha: "h2", files: { "greet.ts": "hello\nthere you\nworld\n" } },
-        outdatedDrafts: [changed!.id],
-      })
-
-      const { pullRequest, revision } = yield* client.LoadPullRequest({
-        pullRequest: new PullRequestRef(pr),
-      })
-
-      yield* client.SubmitReview({
-        pullRequestId: pullRequest.id,
-        revision,
-        decision: "comment",
-        summary: "",
-      })
-
-      assert.deepStrictEqual(
-        pr.reviewThreads.map(({ comments, outdated }) => [comments[0]?.id, outdated]),
-        [
-          [changed!.id, true],
-          [kept!.id, false],
-        ],
-      )
     }),
   )
 

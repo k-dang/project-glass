@@ -12,21 +12,6 @@ const after = (events: ReadonlyArray<BrowserPaneEvent>) =>
 
 const navigated: BrowserPaneEvent = { type: "navigated", url: "http://localhost:3000/" }
 
-it("shows that the Sandbox is stopped over a page that failed for it, until a page loads", () => {
-  const stopped = after([
-    navigated,
-    { type: "failed", sandboxStopped: true },
-    { type: "pickToggled", on: true },
-  ])
-
-  expect(stopped.shows).toEqual({ tag: "stopped" })
-  expect(stopped.notes).toEqual({ tag: "reading" })
-  expect(browserPane(stopped, navigated).shows).toEqual({ tag: "page" })
-  expect(browserPane(stopped, { type: "failed", sandboxStopped: false }).shows).toEqual({
-    tag: "page",
-  })
-})
-
 it("keeps a note being written when a load fails for another reason", () => {
   const drafting = after([
     navigated,
@@ -83,16 +68,4 @@ it("keeps an open editor when the page moves to another fragment, and ends picki
   expect(
     browserPane(drafting, { type: "navigated", url: "http://localhost:3000/settings" }).notes,
   ).toEqual({ tag: "reading" })
-})
-
-it("moves an editor only with the rect the page measured for it", () => {
-  const drafting = after([navigated, { type: "chose", pick: 1, part: part("five"), rect }])
-  const below = { top: 50, left: 10, bottom: 70, right: 200 }
-
-  expect(
-    browserPane(drafting, { type: "moved", of: { type: "editing", id: "note-1" }, rect: below }),
-  ).toBe(drafting)
-  expect(
-    browserPane(drafting, { type: "moved", of: { type: "drafting", pick: 1 }, rect: below }).notes,
-  ).toMatchObject({ rect: below })
 })

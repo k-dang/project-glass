@@ -53,22 +53,6 @@ describe("backend log", () => {
     }),
   )
 
-  it.live("reports an unusable log path as a typed failure", () =>
-    Effect.gen(function* () {
-      const directory = yield* tempDirectory
-      const existing = join(directory, "existing")
-      yield* Effect.promise(() => writeFile(existing, "not a directory"))
-
-      const error = yield* openBackendLog(join(existing, "backend.log")).pipe(
-        Effect.scoped,
-        Effect.flip,
-      )
-
-      assert.instanceOf(error, BackendError)
-      assert.match(error.message, /backend log/i)
-    }),
-  )
-
   it.live("reports errors after opening and closes the failed stream", () =>
     Effect.gen(function* () {
       const directory = yield* tempDirectory

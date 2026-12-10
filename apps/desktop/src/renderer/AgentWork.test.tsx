@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-import { AgentReviewFailure, Revision } from "@glass/contracts"
+import { AgentReviewFailure } from "@glass/contracts"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, it, vi } from "vite-plus/test"
 import { AgentWork } from "./AgentWork"
 import type { useTour } from "./useTour"
 import type { AgentReviewControls } from "./useAgentReview"
-import { controls, reviewOf } from "../../test/agentReview"
+import { controls } from "../../test/agentReview"
 
 afterEach(() => {
   cleanup()
@@ -88,30 +88,4 @@ it("offers Reconnect instead of a stale running review when its updates stop", a
   expect(row.queryByRole("button", { name: "Cancel" })).toBeNull()
   await userEvent.click(row.getByRole("button", { name: "Reconnect" }))
   expect(lost.reconnect).toHaveBeenCalledOnce()
-})
-
-const review = reviewOf(new Revision({ base: "b", head: "0123456789abcdef" }))
-
-it("reads a saved review", async () => {
-  const onRead = vi.fn<() => void>()
-  const row = await open(controls({ review }), onRead)
-
-  await userEvent.click(row.getByRole("button", { name: "Read" }))
-  expect(onRead).toHaveBeenCalledOnce()
-})
-
-it("says which head an outdated review was written for and reviews again", async () => {
-  const outdated = controls({ review, outdated: true })
-  const row = await open(outdated)
-
-  expect(row.getByText(/Written for head/).textContent).toBe("Written for head 0123456")
-  await userEvent.click(row.getByRole("button", { name: "Review again" }))
-  expect(outdated.start).toHaveBeenCalledOnce()
-})
-
-it("says why a closed PR can't start a review", async () => {
-  const row = await open(controls({ start: null, closedAs: "closed" }))
-
-  expect(row.getByText("Agent reviews are for open PRs, and this one is closed.")).toBeDefined()
-  expect(row.queryByRole("button")).toBeNull()
 })

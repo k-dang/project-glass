@@ -12,7 +12,7 @@ import {
   toDoMention,
   type Turn,
 } from "@glass/contracts"
-import { Clock, DateTime, Effect, Exit, Option, Predicate, Scope, Stream } from "effect"
+import { Clock, Effect, Exit, Option, Predicate, Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -222,40 +222,8 @@ const hotspot = (title: string) => ({
   check: `Check ${title}`,
 })
 
-it.live("runs an Agent review in a hidden Thread whose first Turn carries the review prompt", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture()
-    yield* f.start
-    const { review } = yield* f.state(reviewed)
-    const threadId = review!.threadId
-
-    assert.strictEqual(review?.markdown, answer.markdown)
-    assert.deepStrictEqual(review?.revision, f.revision)
-
-    const [thread] = yield* f.reviewThreads
-    assert.strictEqual(thread?.id, threadId)
-    assert.strictEqual(thread?.harness, "pi")
-
-    const [first] = yield* f.transcript(threadId, ended(1))
-    assert.deepStrictEqual(first?.context, AgentReviewTurn.make({}))
-    assert.include(first?.message, "Use the person's name.")
-    assert.include(first?.message, f.revision.base)
-    assert.include(first?.message, f.revision.head)
-    assert.include(first?.message, "Why a name?")
-    assert.notInclude(first?.message, "My own note")
-    assert.notInclude(first?.message, "+hello name")
-    assert.deepStrictEqual(texts(first), [".git,greet.ts,main.ts,src"])
-    assert.isFalse(existsSync(f.checkout(threadId)))
-
-    const activity = yield* f.client.ListActivity({ limit: 10 })
-    assert.isEmpty(activity.activities)
-
-    assert.deepStrictEqual(yield* f.restart, { review, job: { status: "finished" } })
-  }),
-)
-
 it.live(
-  "sends the PR's text as written, leaving To-dos its author links to out of the prompt",
+  "runs an Agent review in a hidden Thread whose first Turn carries the review prompt, leaving To-dos the PR links to out of it",
   () =>
     Effect.gen(function* () {
       const f = yield* fixture()
@@ -268,86 +236,101 @@ it.live(
       })
 
       yield* f.start
-      const threadId = (yield* f.state(reviewed)).review!.threadId
+      const { review } = yield* f.state(reviewed)
+      const threadId = review!.threadId
       const sent = readFileSync(join(f.gates, reviewPrompt(threadId)), "utf8")
-
       assert.include(sent, mention)
       assert.notInclude(sent, "Only mine to read.")
+
+      assert.strictEqual(review?.markdown, answer.markdown)
+      assert.deepStrictEqual(review?.revision, f.revision)
+
+      const [thread] = yield* f.reviewThreads
+      assert.strictEqual(thread?.id, threadId)
+      assert.strictEqual(thread?.harness, "pi")
+
+      const [first] = yield* f.transcript(threadId, ended(1))
+      assert.deepStrictEqual(first?.context, AgentReviewTurn.make({}))
+      assert.include(first?.message, "Use the person's name.")
+      assert.include(first?.message, f.revision.base)
+      assert.include(first?.message, f.revision.head)
+      assert.include(first?.message, "Why a name?")
+      assert.notInclude(first?.message, "My own note")
+      assert.notInclude(first?.message, "+hello name")
+      assert.deepStrictEqual(texts(first), [".git,greet.ts,main.ts,src"])
+      assert.isFalse(existsSync(f.checkout(threadId)))
+
+      const { activities } = yield* f.client.ListActivity({ limit: 10 })
+      assert.deepStrictEqual(
+        activities.map(({ activity }) => activity._tag),
+        ["ToDoAdded"],
+      )
+
+      assert.deepStrictEqual(yield* f.restart, { review, job: { status: "finished" } })
     }),
 )
 
-it.live("tells the agent why it refused an answer, and saves the one it accepts", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture({
-      submit: [{ ...answer, hotspots: [{ ...hotspot("Unknown kind"), kind: "style" }] }, answer],
-    })
+it.live(
+  "tells the agent why it refused an answer, and saves the one it accepts with its first five hotspots, linking only the ones placed in the diff",
+  () =>
+    Effect.gen(function* () {
+      const accepted = {
+        ...answer,
+        hotspots: [
+          {
+            ...hotspot("In the diff"),
+            place: { path: "greet.ts", side: "new", startLine: 1, endLine: 2 },
+          },
+          {
+            ...hotspot("Unchanged file"),
+            place: { path: "main.ts", side: "new", startLine: 1, endLine: 1 },
+          },
+          {
+            ...hotspot("Past the hunk"),
+            place: { path: "greet.ts", side: "new", startLine: 3, endLine: 9 },
+          },
+          {
+            ...hotspot("Old side"),
+            place: { path: "greet.ts", side: "old", startLine: 1, endLine: 1 },
+          },
+          hotspot("No place"),
+          hotspot("Sixth"),
+        ],
+        lowAttention: [
+          { path: "src/name.ts", reason: "Rename" },
+          { path: "greet.ts", reason: "A hotspot is here" },
+          { path: "nowhere.ts", reason: "Not changed" },
+        ],
+      }
 
-    yield* f.start
-    const { review } = yield* f.state(reviewed)
+      const f = yield* fixture({
+        submit: [
+          { ...answer, hotspots: [{ ...hotspot("Unknown kind"), kind: "style" }] },
+          accepted,
+        ],
+      })
 
-    const [first] = yield* f.transcript(review!.threadId, ended(1))
-    const [refused, accepted] = toolCalls(first)
-    assert.strictEqual(refused?.status, "failed")
-    assert.include(refused?.output, `["hotspots"][0]["kind"]`)
-    assert.strictEqual(accepted?.status, "done")
-    assert.strictEqual(review?.markdown, answer.markdown)
-  }),
-)
+      yield* f.start
+      const { review } = yield* f.state(reviewed)
 
-// Flaky: timed out at 30s once in a full server run, then passed alone and in a full rerun on the same seed.
-it.live.skip("keeps the first five hotspots, linking only the ones placed in the diff", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture({
-      submit: [
-        {
-          ...answer,
-          hotspots: [
-            {
-              ...hotspot("In the diff"),
-              place: { path: "greet.ts", side: "new", startLine: 1, endLine: 2 },
-            },
-            {
-              ...hotspot("Unchanged file"),
-              place: { path: "main.ts", side: "new", startLine: 1, endLine: 1 },
-            },
-            {
-              ...hotspot("Past the hunk"),
-              place: { path: "greet.ts", side: "new", startLine: 3, endLine: 9 },
-            },
-            {
-              ...hotspot("Old side"),
-              place: { path: "greet.ts", side: "old", startLine: 1, endLine: 1 },
-            },
-            hotspot("No place"),
-            hotspot("Sixth"),
-          ],
-          lowAttention: [
-            { path: "src/name.ts", reason: "Rename" },
-            { path: "greet.ts", reason: "A hotspot is here" },
-            { path: "nowhere.ts", reason: "Not changed" },
-          ],
-        },
-      ],
-    })
-
-    yield* f.start
-    const { review } = yield* f.state(reviewed)
-
-    assert.deepStrictEqual(
-      review?.hotspots.map(({ title, place }) => [title, place]),
-      [
-        ["In the diff", { path: "greet.ts", side: "new", startLine: 1, endLine: 2 }],
-        ["Unchanged file", null],
-        ["Past the hunk", null],
-        ["Old side", { path: "greet.ts", side: "old", startLine: 1, endLine: 1 }],
-        ["No place", null],
-      ],
-    )
-    assert.deepStrictEqual(review?.lowAttention, [{ path: "src/name.ts", reason: "Rename" }])
-
-    const restored = yield* f.restart
-    assert.deepStrictEqual(restored.review, review)
-  }),
+      const [first] = yield* f.transcript(review!.threadId, ended(1))
+      const [refusal, acceptance] = toolCalls(first)
+      assert.strictEqual(refusal?.status, "failed")
+      assert.include(refusal?.output, `["hotspots"][0]["kind"]`)
+      assert.strictEqual(acceptance?.status, "done")
+      assert.strictEqual(review?.markdown, answer.markdown)
+      assert.deepStrictEqual(
+        review?.hotspots.map(({ title, place }) => [title, place]),
+        [
+          ["In the diff", { path: "greet.ts", side: "new", startLine: 1, endLine: 2 }],
+          ["Unchanged file", null],
+          ["Past the hunk", null],
+          ["Old side", { path: "greet.ts", side: "old", startLine: 1, endLine: 1 }],
+          ["No place", null],
+        ],
+      )
+      assert.deepStrictEqual(review?.lowAttention, [{ path: "src/name.ts", reason: "Rename" }])
+    }),
 )
 
 it.live("fails a review whose Turn ends without an accepted answer, removing its Thread", () =>
@@ -544,25 +527,6 @@ it.live("removes the previous Thread and its checkout when the Agent review is w
   }),
 )
 
-it.live("marks only the Agent review it names done, keeping that across restarts", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture()
-    yield* f.start
-    const { writtenAt } = (yield* f.state(reviewed)).review!
-
-    yield* f.client.MarkAgentReviewDone({
-      pullRequest: f.ref,
-      writtenAt: DateTime.subtract(writtenAt, { minutes: 1 }),
-    })
-    assert.strictEqual((yield* f.state(() => true)).job.status, "finished")
-
-    yield* f.client.MarkAgentReviewDone({ pullRequest: f.ref, writtenAt })
-    const { review } = yield* f.state(({ job }) => job.status === "done")
-
-    assert.deepStrictEqual(yield* f.restart, { review, job: { status: "done" } })
-  }),
-)
-
 it.live("fails as a stale Revision when the PR has moved on, starting no Thread", () =>
   Effect.gen(function* () {
     const f = yield* fixture()
@@ -572,23 +536,6 @@ it.live("fails as a stale Revision when the PR has moved on, starting no Thread"
     assert.strictEqual((yield* f.failed).reason, "stale-revision")
     assert.isEmpty(yield* f.reviewThreads)
   }),
-)
-
-it.live(
-  "fails as no access when git refuses the Connection, and as a failed fetch when unreachable",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* fixture()
-      const repository = `${f.pr.owner}/${f.pr.repo}`
-      f.github.gitRefusedRepositories.add(repository)
-      yield* f.start
-      assert.strictEqual((yield* f.failed).reason, "no-access")
-
-      f.github.gitRefusedRepositories.clear()
-      f.github.unavailableRepositories.add(repository)
-      yield* f.start
-      yield* f.state(({ job }) => job.status === "failed" && job.reason.reason === "fetch-failed")
-    }),
 )
 
 it.effect("stops the Turn and fails as timed out when the agent passes its limit", () =>

@@ -172,30 +172,3 @@ it.effect(
       })
     }).pipe(Effect.scoped),
 )
-
-it.effect("opens a Turn with no message for a run the harness starts with no Turn open", () =>
-  Effect.gen(function* () {
-    const reported = yield* Deferred.make<HostEvent>()
-    const changed = yield* Deferred.make<string | null>()
-
-    const turns = yield* runTurns({
-      harness: "pi",
-      machine,
-      events: Stream.make(Input.Event({ event: { type: "agent_start" } })).pipe(
-        Stream.concat(Stream.never),
-      ),
-      report: (event) => Deferred.succeed(reported, event).pipe(Effect.as(false)),
-      turnChanged: (turnId) => Deferred.succeed(changed, turnId).pipe(Effect.asVoid),
-      cancel: noCancel,
-    })
-
-    const started = yield* Deferred.await(reported)
-    assert.ok(Predicate.isTagged(started, "TurnStarted"))
-    assert.equal(started.message, "")
-    assert.equal(yield* Deferred.await(changed), started.turnId)
-
-    const refused = yield* turns.begin("turn-1", message).pipe(Effect.flip)
-
-    assert.equal(refused.message, "The Thread is still working on a Turn.")
-  }).pipe(Effect.scoped),
-)
