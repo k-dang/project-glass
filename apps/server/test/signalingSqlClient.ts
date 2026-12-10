@@ -4,13 +4,13 @@ import { SqlClient, type SqlConnection, Statement } from "effect/sql"
 
 const afterMatching = (
   connection: SqlConnection.Connection,
-  matches: (sql: string) => boolean,
+  statement: RegExp,
   reached: Deferred.Deferred<void>,
 ): SqlConnection.Connection => {
   const signal = Deferred.succeed(reached, undefined)
 
   const around = <A, E, R>(sql: string, effect: Effect.Effect<A, E, R>) =>
-    matches(sql) ? Effect.tap(effect, () => signal) : effect
+    statement.test(sql) ? Effect.tap(effect, () => signal) : effect
 
   return {
     ...connection,
@@ -23,7 +23,10 @@ const afterMatching = (
   }
 }
 
-export const signalingSqlClient = (statement: string, reached: Deferred.Deferred<void>) =>
+// WARNING: Match a whole table name with \b, as in /^UPDATE thread_turn\b/, which skips thread_turn_part; a bare substring does not. No g or y flag.
+// WARNING: Run the migrator on the inner client; only statements sent through this wrapper signal, so migrations that UPDATE thread_turn never fire it.
+// WARNING: A statement inside sql.withTransaction signals before COMMIT; an interrupt-between-writes test must wait for the commit after the signal.
+export const signalingSqlClient = (statement: RegExp, reached: Deferred.Deferred<void>) =>
   Layer.effect(
     SqlClient.SqlClient,
     Effect.gen(function* () {
@@ -31,7 +34,7 @@ export const signalingSqlClient = (statement: string, reached: Deferred.Deferred
 
       return yield* SqlClient.make({
         acquirer: Effect.map(inner.reserve, (connection) =>
-          afterMatching(connection, (sql) => sql.includes(statement), reached),
+          afterMatching(connection, statement, reached),
         ),
         spanAttributes: [],
         compiler: Statement.makeCompilerSqlite(),
