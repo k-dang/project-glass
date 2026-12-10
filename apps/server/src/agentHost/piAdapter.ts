@@ -77,6 +77,8 @@ import { runTurns } from "./turnLoop"
 import { redelivery, SessionEntries } from "./piRedelivery"
 import piReviewToolsSource from "virtual:pi-review-tools"
 
+const WRITES_AT_ONCE = 8
+
 const thinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
 
 const modelId = ({ provider, id }: { provider: string; id: string }) => `${provider}/${id}`
@@ -190,13 +192,19 @@ const writtenFiles = Effect.fnUntraced(function* (
   const fs = yield* FileSystem.FileSystem
   const directory = yield* scopedFolder(piFilesFolder(folder))
 
-  const flags = yield* Effect.forEach(files, ({ flag, name, source, besideIt }) => {
-    const file = join(directory, name)
+  const flags = yield* Effect.forEach(
+    files,
+    ({ flag, name, source, besideIt }) => {
+      const file = join(directory, name)
 
-    return Effect.forEach(besideIt, (data) =>
-      fs.writeFileString(join(directory, data.name), data.source),
-    ).pipe(Effect.andThen(fs.writeFileString(file, source)), Effect.as([flag, file]))
-  })
+      return Effect.forEach(
+        besideIt,
+        (data) => fs.writeFileString(join(directory, data.name), data.source),
+        { concurrency: WRITES_AT_ONCE },
+      ).pipe(Effect.andThen(fs.writeFileString(file, source)), Effect.as([flag, file]))
+    },
+    { concurrency: WRITES_AT_ONCE },
+  )
 
   return flags.flat()
 })

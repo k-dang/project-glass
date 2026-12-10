@@ -122,6 +122,10 @@ import {
 } from "./reviewHosting"
 import { annotateUnit } from "./wideEvents"
 
+const STOPS_AT_ONCE = 4
+
+const NAMES_AT_ONCE = 4
+
 const changesOf = (files: ReadonlyArray<ChangedFile>) =>
   new ThreadChanges({
     id: changesId(files),
@@ -1129,7 +1133,7 @@ export class Threads extends Context.Service<
                       Effect.logWarning("Couldn't stop a background task while settling", cause),
                     ),
                   ),
-              { discard: true },
+              { concurrency: STOPS_AT_ONCE, discard: true },
             )
           }),
         )
@@ -1472,7 +1476,7 @@ export class Threads extends Context.Service<
           Predicate.isTagged(state, "Named") ? [] : [thread.id],
         ),
         branchNaming.name,
-        { discard: true },
+        { concurrency: NAMES_AT_ONCE, discard: true },
       )
 
       return Threads.of({

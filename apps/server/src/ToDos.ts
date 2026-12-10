@@ -31,6 +31,8 @@ import { ActivityLog } from "./ActivityLog"
 import { ServerConfig } from "./ServerConfig"
 import { annotateUnit } from "./wideEvents"
 
+const REMOVES_AT_ONCE = 4
+
 const decodeRows = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -201,6 +203,7 @@ export class ToDos extends Context.Service<
 
       const deletePaths = (paths: ReadonlyArray<string>) =>
         Effect.forEach(paths, (path) => fs.remove(path, { force: true }).pipe(Effect.ignore), {
+          concurrency: REMOVES_AT_ONCE,
           discard: true,
         })
 
