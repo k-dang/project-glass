@@ -12,8 +12,12 @@ import {
   TurnInterrupted,
   Update,
 } from "@glass/contracts"
+import { writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { DateTime, Effect, Option, Predicate, Stream } from "effect"
 import {
+  callsFrom,
+  type Fixture,
   threadsFixture,
   glassCalls,
   globalTurns,
@@ -24,9 +28,12 @@ import {
   repository,
   sendGlobal,
   settled,
+  writingReport,
 } from "../test/threadsFixture"
 import { eventually } from "../test/eventually"
-import { eventsTool } from "../test/pullRequestUpdates"
+import { gitIn } from "../test/gitRepositories"
+import { eventsTool, fail, failed, subscribe } from "../test/pullRequestUpdates"
+import { openPullRequest } from "../test/threadWithPullRequest"
 import { toldIn } from "./GlassSource"
 
 const hiddenFromScriptedAskUser = (json: string) => json.replaceAll("ask", "\\u0061sk")
@@ -43,6 +50,24 @@ const createThread = (message: string) =>
       message,
     }),
   )}`
+
+const commitIn = (folder: string, file: string) => {
+  writeFileSync(join(folder, file), `${file}\n`)
+  gitIn(folder, "add", file)
+  gitIn(folder, "commit", "--quiet", "-m", `Add ${file}`)
+}
+
+const startedThreadWithPullRequest = Effect.gen(function* () {
+  const f = yield* threadsFixture
+  yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
+  yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+  yield* sendGlobal(f.client, createThread("hold:open-7"))
+  yield* globalTurns(f.client, settled(1))
+  const [thread] = yield* f.threads
+  assert.isDefined(thread)
+
+  return { ...f, ...(yield* openPullRequest(f, thread, 7, {})) }
+})
 
 const startedWorkUpdates = (turns: ReadonlyArray<Turn>) =>
   turns.filter((turn) => startedWorkTold([turn]).length > 0)
@@ -190,3 +215,106 @@ it("marks finished work seen only once an Update that told it reached the agent"
   assert.deepStrictEqual(toldIn({ update, ended: { at, ending: TurnInterrupted.make({}) } }), [])
   assert.deepStrictEqual(toldIn(null), [])
 })
+
+const recordedFinishes = Effect.fnUntraced(function* (f: Fixture) {
+  const { events } = yield* eventsTool(f)
+
+  const finishes = events().pipe(
+    Effect.map((found) =>
+      found.flatMap((event) =>
+        Predicate.isTagged(event, "ThreadFinished") ? [DateTime.formatIso(event.endedAt)] : [],
+      ),
+    ),
+  )
+
+  const recorded = (count: number) =>
+    eventually(
+      finishes.pipe(
+        Effect.filterOrFail(
+          (found) => found.length === count,
+          () => `Glass hasn't recorded ${count} finishes yet`,
+        ),
+      ),
+    )
+
+  return { finishes, recorded }
+})
+
+const endedAt = (turns: ReadonlyArray<Turn>, at: ReadonlyArray<number>) =>
+  at.map((index) => DateTime.formatIso(turns[index]!.ended!.at))
+
+it.live(
+  "passes over a started Thread's finish that only an Update woke and that left its report as it was",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* startedThreadWithPullRequest
+      const { finishes, recorded } = yield* recordedFinishes(f)
+
+      yield* recorded(1)
+      yield* f.send(f.thread.id, subscribe("Keep it green", f.pullRequest, ["ChecksFailed"]))
+      yield* f.transcript(f.thread.id, settled(2))
+      yield* recorded(2)
+
+      fail(f.pullRequest, failed("lint"))
+      yield* f.client.ListPullRequests()
+      const woken = yield* f.transcript(f.thread.id, settled(3))
+      assert.strictEqual(woken[2]?.context?._tag, "Update")
+
+      yield* f.send(f.thread.id, "After")
+      const turns = yield* f.transcript(f.thread.id, settled(4))
+      yield* recorded(3)
+
+      assert.sameMembers(yield* finishes, endedAt(turns, [0, 1, 3]))
+    }),
+)
+
+it.live(
+  "tells a started Thread's finish that only an Update woke once its branch moved past its report",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* startedThreadWithPullRequest
+      const { finishes, recorded } = yield* recordedFinishes(f)
+
+      yield* recorded(1)
+      yield* callsFrom(
+        f,
+        f.thread.id,
+      )(writingReport({ changed: "Opened the PR.", checked: [], unchecked: [] }))
+      yield* recorded(2)
+      yield* f.send(f.thread.id, subscribe("Keep it green", f.pullRequest, ["ChecksFailed"]))
+      yield* f.transcript(f.thread.id, settled(3))
+      yield* recorded(3)
+
+      commitIn(f.worktree(f.thread.name), "fix.txt")
+      fail(f.pullRequest, failed("lint"))
+      yield* f.client.ListPullRequests()
+      const turns = yield* f.transcript(f.thread.id, settled(4))
+      assert.strictEqual(turns[3]?.context?._tag, "Update")
+      yield* recorded(4)
+
+      assert.sameMembers(yield* finishes, endedAt(turns, [0, 1, 2, 3]))
+    }),
+)
+
+it.live.each([
+  ["merges", "MERGED", "ThreadPullRequestMerged"],
+  ["closes", "CLOSED", "ThreadPullRequestClosed"],
+] as const)("tells the Global chat when the PR of a Thread it started %s", ([, state, kind]) =>
+  Effect.gen(function* () {
+    const f = yield* startedThreadWithPullRequest
+
+    f.pullRequest.edit({ state })
+    yield* f.client.ListPullRequests()
+
+    const turns = yield* globalTurns(f.client, (all) =>
+      threadEventsTold(all).some(([, told]) => told === kind),
+    )
+
+    assert.deepStrictEqual(
+      startedWorkTold(turns).flatMap(({ event }) =>
+        event._tag === kind ? [[event.threadId, event.pullRequest.number]] : [],
+      ),
+      [[f.thread.id, 7]],
+    )
+  }),
+)

@@ -25,7 +25,7 @@ type Fixture = Effect.Success<typeof threadsFixture>
 
 const gateOf = (number: number) => `open-${number}`
 
-const openPullRequest = Effect.fnUntraced(function* (
+export const openPullRequest = Effect.fnUntraced(function* (
   f: Fixture,
   thread: Thread,
   number: number,

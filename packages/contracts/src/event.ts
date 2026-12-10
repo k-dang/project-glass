@@ -89,6 +89,20 @@ export const ThreadFailedEvent = Schema.TaggedStruct("ThreadFailed", {
   reason: Schema.String,
 })
 
+export const ThreadPullRequestMergedEvent = Schema.TaggedStruct("ThreadPullRequestMerged", {
+  threadId: Schema.String,
+  name: Schema.String,
+  pullRequest: PullRequestRef,
+  mergedAt: Schema.DateTimeUtcFromString,
+})
+
+export const ThreadPullRequestClosedEvent = Schema.TaggedStruct("ThreadPullRequestClosed", {
+  threadId: Schema.String,
+  name: Schema.String,
+  pullRequest: PullRequestRef,
+  closedAt: Schema.DateTimeUtcFromString,
+})
+
 export const ThreadWaitingEvent = Schema.TaggedStruct("ThreadWaiting", {
   threadId: Schema.String,
   name: Schema.String,
@@ -130,6 +144,8 @@ export const Event = Schema.Union([
   ThreadFailedEvent,
   ThreadWaitingEvent,
   ThreadAskedEvent,
+  ThreadPullRequestMergedEvent,
+  ThreadPullRequestClosedEvent,
   AgentReviewFinishedEvent,
   AgentReviewFailedEvent,
   ScheduleDueEvent,
@@ -157,6 +173,8 @@ export const threadEventKinds = [
   "ThreadFailed",
   "ThreadAsked",
   "ThreadWaiting",
+  "ThreadPullRequestMerged",
+  "ThreadPullRequestClosed",
 ] as const satisfies ReadonlyArray<EventKind>
 
 export const agentReviewEventKinds = [
@@ -186,6 +204,8 @@ export const eventKindWords: Record<EventKind, string> = {
   ThreadFailed: "failed",
   ThreadAsked: "asks a Question",
   ThreadWaiting: "waiting on a Permission request",
+  ThreadPullRequestMerged: "its PR merged",
+  ThreadPullRequestClosed: "its PR closed",
   AgentReviewFinished: "written",
   AgentReviewFailed: "failed",
   ScheduleDue: "due",

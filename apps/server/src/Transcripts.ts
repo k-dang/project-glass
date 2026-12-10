@@ -341,6 +341,11 @@ export class Transcripts extends Context.Service<
       turnId: string | null,
     ) => Effect.Effect<boolean, ThreadError>
     readonly lastMessageTurn: (threadId: string) => Effect.Effect<string | null, ThreadError>
+    readonly messageTurnBetween: (
+      threadId: string,
+      after: DateTime.Utc,
+      until: DateTime.Utc,
+    ) => Effect.Effect<boolean, ThreadError>
     readonly unfinishedTurns: Effect.Effect<
       ReadonlyArray<{ readonly threadId: string; readonly turnId: string }>,
       ThreadError
@@ -383,6 +388,20 @@ export class Transcripts extends Context.Service<
     Transcripts,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
+
+      const messageReached = sql`(
+        (
+          t.unprompted = 0 AND (
+            t.context IS NULL
+            OR json_extract(t.context, '$._tag') IN ${sql.in(messageContextTags)}
+          )
+        )
+        OR EXISTS (
+          SELECT 1 FROM thread_turn_part p
+          WHERE p.turn_id = t.id AND json_extract(p.part, '$._tag') = 'Steer'
+        )
+      )`
+
       const published = yield* PubSub.unbounded<Published>()
       const redelivered = yield* PubSub.unbounded<StartedTurn>()
       const withThread = keyedLock().withLock
@@ -1265,22 +1284,26 @@ export class Transcripts extends Context.Service<
             "read the last Turn a message reached",
             sql`
               SELECT t.id FROM thread_turn t
-              WHERE t.thread_id = ${threadId} AND (
-                (
-                  t.unprompted = 0 AND (
-                    t.context IS NULL
-                    OR json_extract(t.context, '$._tag') IN ${sql.in(messageContextTags)}
-                  )
-                )
-                OR EXISTS (
-                  SELECT 1 FROM thread_turn_part p
-                  WHERE p.turn_id = t.id AND json_extract(p.part, '$._tag') = 'Steer'
-                )
-              )
+              WHERE t.thread_id = ${threadId} AND ${messageReached}
               ORDER BY t.rowid DESC LIMIT 1
             `.pipe(
               Effect.flatMap(decodeTurnIds),
               Effect.map(([turn]) => turn?.id ?? null),
+            ),
+          ),
+        messageTurnBetween: (threadId, after, until) =>
+          withStorageFailure(
+            "read whether a message reached a Thread",
+            sql`
+              SELECT t.id FROM thread_turn t
+              WHERE t.thread_id = ${threadId}
+                AND t.sent_at > ${DateTime.formatIso(after)}
+                AND t.sent_at <= ${DateTime.formatIso(until)}
+                AND ${messageReached}
+              LIMIT 1
+            `.pipe(
+              Effect.flatMap(decodeTurnIds),
+              Effect.map((turns) => turns.length > 0),
             ),
           ),
         unfinishedTurns: withStorageFailure(

@@ -29,7 +29,9 @@ export const PullRequestMerged = Schema.TaggedStruct("Merged", {
   mergedAt: Schema.DateTimeUtcFromString,
 })
 
-export const PullRequestClosed = Schema.TaggedStruct("Closed", {})
+export const PullRequestClosed = Schema.TaggedStruct("Closed", {
+  closedAt: Schema.DateTimeUtcFromString,
+})
 
 export const PullRequestEnded = Schema.Union([PullRequestMerged, PullRequestClosed])
 

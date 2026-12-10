@@ -100,6 +100,8 @@ DecidePassOverWhileWaiting(t) ==
     /\ ~SlotFree
     /\ PassOver(t)
 
+\* An Update carries the pending Events of the kinds the Subscription asked for; the cursor moves
+\* past the rest untold.
 StartUpdate(t) ==
     /\ Wakes(t)
     /\ Count(t) < GivesUpAfter
@@ -113,8 +115,8 @@ StartUpdate(t) ==
                /\ UNCHANGED unsaved
     /\ count' = [count EXCEPT ![t] = IF Mutant("NeverCount") THEN Count(t) ELSE Count(t) + 1]
     /\ afterNewMessage' = [afterNewMessage EXCEPT ![t] = FALSE]
-    /\ told' = [told EXCEPT ![t] = @ \cup Pending(t)]
-    /\ toldTwice' = (toldTwice \/ Pending(t) \cap told[t] # {})
+    /\ told' = [told EXCEPT ![t] = @ \cup (Pending(t) \cap wakes[t])]
+    /\ toldTwice' = (toldTwice \/ Pending(t) \cap wakes[t] \cap told[t] # {})
     /\ cutIn' = (cutIn \/ ~Idle(t))
     /\ streak' = [streak EXCEPT ![t] = @ + 1]
     /\ sinceMessage' = [sinceMessage EXCEPT ![t] = @ + 1]
