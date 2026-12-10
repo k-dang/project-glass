@@ -118,7 +118,7 @@ type SidePane =
 
 const SAVE_DELAY_MS = 400
 
-const KEPT_THREADS = 4
+const KEPT_THREADS = 8
 
 const lastSent = (
   turns: ReadonlyArray<Turn>,
