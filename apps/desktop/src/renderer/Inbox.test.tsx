@@ -1181,7 +1181,7 @@ const reportOf = async (report: ThreadReport) => {
   return within(await within(articleOf(thread.name)).findByRole("region", { name: "Report" }))
 }
 
-it("shows a finished Thread's Report with what it did not check, and marks it outdated once the branch moved on", async () => {
+it("leads a finished Thread's Report with what it did not check, and marks it outdated once the branch moved on", async () => {
   const report = await reportOf(
     ReportWritten.make({
       report: greetingReport([{ claim: "Names with accents.", why: "No test data has one." }]),
@@ -1189,30 +1189,37 @@ it("shows a finished Thread's Report with what it did not check, and marks it ou
     }),
   )
 
+  expect(report.getByRole("heading").textContent).toBe("1 thing not checked")
   expect(report.getByText("Outdated: written before the branch's latest commits.")).toBeTruthy()
-  const notChecked = within(report.getByRole("region", { name: "Not checked" }))
-  expect(notChecked.getByRole("listitem").textContent).toBe(
-    "Names with accents. No test data has one.",
+  expect(report.getByRole("list", { name: "Not checked" }).textContent).toBe(
+    "Names with accents.No test data has one.",
   )
-  expect(report.getByText("The greeting names the user.")).toBeTruthy()
-  expect(report.getByText(/^Written at/).textContent).toBe("Written at a1b2c3d · 3m")
+  expect(report.getByText(/^Report at/).textContent).toBe("Report at a1b2c3d · 3m")
 })
 
-it("says plainly when a Report left nothing unchecked, and shows no outdated mark on a current one", async () => {
+it("folds away what changed and what the agent checked until you open it", async () => {
   const report = await reportOf(ReportWritten.make({ report: greetingReport([]), outdated: false }))
 
-  expect(
-    within(report.getByRole("region", { name: "Not checked" })).getByText(
-      "Nothing. The agent says it checked everything.",
-    ),
-  ).toBeTruthy()
+  expect(report.getByRole("heading").textContent).toBe("The agent checked everything")
+  expect(report.queryByRole("list", { name: "Not checked" })).toBeNull()
   expect(report.queryByText(/Outdated/)).toBeNull()
+  expect(report.queryByText("The greeting names the user.")).toBeNull()
+
+  await userEvent.click(
+    report.getByRole("button", { name: "What changed, and what the agent checked (1)" }),
+  )
+
+  expect(report.getByText("The greeting names the user.")).toBeTruthy()
+  expect(report.getByRole("list", { name: "Checked" }).textContent).toBe(
+    "It greets Ada by name.Ran the greeter.",
+  )
 })
 
 it("says when a Thread with changes finished without a Report, and shows none for a Thread without changes", async () => {
   const report = await reportOf(NoReport.make({}))
 
-  expect(report.getByText("No Report. The agent changed files without writing one.")).toBeTruthy()
+  expect(report.getByRole("heading").textContent).toBe("No Report")
+  expect(report.getByText("The agent changed files without writing one.")).toBeTruthy()
 
   cleanup()
   mount(inboxRef([finishedThread]), { WatchThreadReport: reporting(null) })
@@ -1220,7 +1227,7 @@ it("says when a Thread with changes finished without a Report, and shows none fo
   expect(within(articleOf(thread.name)).queryByRole("region", { name: "Report" })).toBeNull()
 })
 
-it("shows the Report of the Thread whose PR a Lead asks to merge, beside the merge", async () => {
+it("shows the Report of the Thread whose PR a Lead asks to merge in the same card as the PR", async () => {
   const user = mount(inboxRef([askingToMerge("current", thread.id)]), {
     ...leadHandlers,
     ...mergeHandlers(() => Effect.void),
@@ -1230,10 +1237,9 @@ it("shows the Report of the Thread whose PR a Lead asks to merge, beside the mer
   await user.click(await screen.findByRole("option", { name: /Keep Schedules across a restart/ }))
   const detail = within(articleOf("Keep Schedules across a restart"))
 
+  const asked = within(detail.getByRole("region", { name: "Pull request to merge" }))
   expect(
-    within(await detail.findByRole("region", { name: "Report" })).getByText(
-      "No Report. The agent changed files without writing one.",
-    ),
-  ).toBeTruthy()
+    within(await asked.findByRole("region", { name: "Report" })).getByRole("heading").textContent,
+  ).toBe("No Report")
   expect(await detail.findByRole("button", { name: "Merge" })).toBeTruthy()
 })

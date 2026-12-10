@@ -23,6 +23,7 @@ import { cn } from "cn"
 import { DateTime, Match } from "effect"
 import { Atom } from "effect/reactivity"
 import { type ReactNode, useId, useState } from "react"
+import { GitPullRequest } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
@@ -37,7 +38,7 @@ import { ThreadChat, TranscriptProblem } from "./ThreadView"
 import { globalChat, globalChatOpenAtom } from "./globalChat"
 import { IssueThreads, useOpenIssue } from "./Leads"
 import { InboxMerge } from "./InboxMerge"
-import { ThreadReportCard } from "./Report"
+import { MergeAskReport, ThreadReportCard } from "./Report"
 import {
   contextOf,
   failingChecksOf,
@@ -378,48 +379,49 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
       <DetailHeader item={props.item} now={props.now} />
       <p className="text-sm whitespace-pre-wrap text-pretty break-words">{description}</p>
       {merge !== null && <MergeAsk lead={lead} merge={merge} />}
-      {merge !== null && merge.threadId !== null && <ThreadReportCard threadId={merge.threadId} />}
       <IssueThreads leadId={lead.id} number={number} />
     </DetailShell>
   )
 }
 
 function MergeAsk(props: { lead: IssueLead; merge: InboxMergeAsk }) {
-  const headingId = useId()
-  const { pullRequest, revision, state } = props.merge
+  const { pullRequest, revision, state, threadId } = props.merge
   const checks = checksLabels[pullRequest.checks]
 
   return (
     <section
-      aria-labelledby={headingId}
-      className="flex flex-col gap-1.5 rounded-lg border bg-card px-4 py-3 text-sm"
+      aria-label="Pull request to merge"
+      className="flex flex-col gap-3 rounded-lg border bg-card px-4 py-3 text-sm"
     >
-      <h3 id={headingId} className="text-xs font-medium text-muted-foreground">
-        Pull request to merge
-      </h3>
-      <Link
-        to="/reviews/$owner/$repo/$number"
-        params={pullRequest.ref}
-        className="font-medium text-pretty break-words underline-offset-4 hover:underline"
-      >
-        {pullRequest.title}
-      </Link>
-      <p className="flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
-        <span>
-          {referenceText(pullRequest.ref)} at {shortSha(revision.head)}
-        </span>
-        <span aria-hidden>·</span>
-        <span className="inline-flex items-center gap-1">
-          <StatusIcon status={checks} className="size-3.5" />
-          Checks {checks.label.toLowerCase()}
-        </span>
-      </p>
-      {state === "changed" && (
-        <p className={cn("text-pretty", warningTone)}>
-          The PR changed since {props.lead.name} asked. Read what changed in the PR before you merge
-          it.
+      <div className="flex flex-col gap-1">
+        <div className="flex items-start gap-2">
+          <GitPullRequest aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <Link
+            to="/reviews/$owner/$repo/$number"
+            params={pullRequest.ref}
+            className="font-medium text-pretty break-words underline-offset-4 hover:underline"
+          >
+            {pullRequest.title}
+          </Link>
+        </div>
+        <p className="flex flex-wrap items-center gap-x-1.5 pl-6 text-xs text-muted-foreground">
+          <span>
+            {referenceText(pullRequest.ref)} at {shortSha(revision.head)}
+          </span>
+          <span aria-hidden>·</span>
+          <span className="inline-flex items-center gap-1">
+            <StatusIcon status={checks} className="size-3.5" />
+            Checks {checks.label.toLowerCase()}
+          </span>
         </p>
-      )}
+        {state === "changed" && (
+          <p className={cn("pl-6 text-xs text-pretty", warningTone)}>
+            The PR changed since {props.lead.name} asked. Read what changed in the PR before you
+            merge it.
+          </p>
+        )}
+      </div>
+      {threadId !== null && <MergeAskReport threadId={threadId} />}
     </section>
   )
 }
