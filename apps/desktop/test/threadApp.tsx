@@ -1,4 +1,4 @@
-import { type AgentHarness, AgentModels, GitHubConnection } from "@glass/contracts"
+import { type AgentHarness, AgentModels, GitHubConnection, threadChanges } from "@glass/contracts"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Effect, Stream } from "effect"
@@ -32,7 +32,7 @@ export const mount = (
   const backend = testLayer({
     GetConnection: () =>
       Effect.succeed(new GitHubConnection({ login: "kevin", tokenSource: "gh" })),
-    WatchThreads: () => Stream.make([thread]),
+    WatchThreads: () => threadChanges(Stream.make([thread])),
     ListAgentModels: listModels,
     ...handlers,
   })

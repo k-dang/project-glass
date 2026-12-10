@@ -1,4 +1,4 @@
-import { GlassRpcs } from "@glass/contracts"
+import { GlassRpcs, threadChanges } from "@glass/contracts"
 import { Clock, Effect, Predicate, Stream } from "effect"
 import type { Rpc } from "effect/rpc"
 import { ActivityLog } from "./ActivityLog"
@@ -216,7 +216,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       AttachToDoImages: ({ id, images = [] }) => toDos.attach(id, images),
       RemoveToDoImage: ({ id }) => toDos.removeImage(id),
       ReadToDoImage: ({ id, size }) => toDos.readImage(id, size),
-      WatchThreads: tracingValues(() => threads.watch()),
+      WatchThreads: tracingValues(() => threads.watch().pipe(threadChanges)),
       WatchTranscript: tracingValues(({ threadId }) => threads.transcript(threadId)),
       LoadEarlierTurns: ({ threadId, before }) => threads.loadEarlierTurns(threadId, before),
       ListLocalCheckouts: () => checkouts.list(),

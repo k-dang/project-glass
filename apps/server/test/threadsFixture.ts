@@ -20,6 +20,7 @@ import {
   localPlace,
   Thread,
   type Turn,
+  threadLists,
 } from "@glass/contracts"
 import { Clock, Effect, Exit, Option, Predicate, Schema, Scope, Stream } from "effect"
 import { mkdirSync, writeFileSync } from "node:fs"
@@ -116,6 +117,7 @@ export const threadsFixtureWith = ({
       backend = client,
     ) =>
       backend.WatchThreads().pipe(
+        threadLists,
         Stream.map((threads) => threads.find(({ id }) => id === threadId)?.sandbox ?? null),
         Stream.filter((status): status is SandboxStatus => status !== null && until(status)),
         Stream.runHead,
@@ -229,7 +231,9 @@ export const threadsFixtureWith = ({
       github,
       baseUrl,
       mcpCredentials,
-      threads: client.WatchThreads().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
+      threads: client
+        .WatchThreads()
+        .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow)),
       home,
       clone,
       release: (name: string) => Effect.sync(() => writeFileSync(join(gates, name), "")),

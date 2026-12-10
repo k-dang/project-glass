@@ -47,6 +47,7 @@ import {
   TurnDone,
   TurnFinished,
   WaitingRequests,
+  threadChanges,
 } from "@glass/contracts"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -679,7 +680,7 @@ const restartIssue = issueItem(
 
 const leadHandlers: Partial<Handlers> = {
   ListAgentModels: () => Effect.succeed(new AgentModels({ defaultModel: null, models: [] })),
-  WatchThreads: () => Stream.make([desktopLead, serverLead, editingThread]),
+  WatchThreads: () => threadChanges(Stream.make([desktopLead, serverLead, editingThread])),
   WatchIssues: () =>
     Stream.make([
       new Issue({

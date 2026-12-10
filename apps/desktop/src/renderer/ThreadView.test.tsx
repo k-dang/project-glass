@@ -56,6 +56,7 @@ import {
   WaitingRequests,
   GitHubUnavailable,
   type FeedbackNote,
+  threadChanges,
 } from "@glass/contracts"
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -294,7 +295,7 @@ it("lists the newest 25 Settled Threads and 25 more on each ask, keeping the ope
 
   const user = mount(
     {
-      WatchThreads: () => Stream.make(settled),
+      WatchThreads: () => threadChanges(Stream.make(settled)),
       WatchSettledThreads: () => Stream.make(settled.map(({ id }) => id)),
       WatchTranscript: () =>
         Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
@@ -344,7 +345,7 @@ it("removes the Settled Threads, then the kept ones once you confirm again", asy
 
   const user = mount(
     {
-      WatchThreads: () => Stream.make([thread, clean]),
+      WatchThreads: () => threadChanges(Stream.make([thread, clean])),
       WatchSettledThreads: () => Stream.make([thread.id, clean.id]),
       RemoveSettledThreads: ({ threadIds, force }) =>
         Effect.sync(() => {
@@ -388,7 +389,7 @@ it("shows Settled Threads being removed until they're gone", async () => {
 
   const user = mount(
     {
-      WatchThreads: () => Stream.make([thread]),
+      WatchThreads: () => threadChanges(Stream.make([thread])),
       WatchSettledThreads: () => Stream.make([thread.id]),
       RemoveSettledThreads: () =>
         Deferred.await(release).pipe(
@@ -501,7 +502,7 @@ it("opens a Follow-up Thread and keeps it out of the Threads list", async () => 
 
   mount(
     {
-      WatchThreads: () => Stream.make([thread, reviewThread]),
+      WatchThreads: () => threadChanges(Stream.make([thread, reviewThread])),
       WatchTranscript: () =>
         Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
     },
@@ -652,7 +653,7 @@ it("stops and settles working Threads from their rows, the second while the firs
   const settled: Array<string> = []
 
   const user = mount({
-    WatchThreads: () => Stream.make([thread, other]),
+    WatchThreads: () => threadChanges(Stream.make([thread, other])),
     WatchWorkingThreads: () => Stream.make([thread.id, other.id]),
     SettleThread: ({ threadId }) =>
       Effect.gen(function* () {
@@ -674,7 +675,7 @@ it("lists a Thread Glass couldn't remove with the reason, and removes it again",
 
   const user = mount(
     {
-      WatchThreads: () => Stream.make([]),
+      WatchThreads: () => threadChanges(Stream.make([])),
       WatchFailedRemovals: () =>
         Stream.make([
           new FailedRemoval({ thread, reason: "Couldn't remove agent/swift-otter's worktree." }),
@@ -712,7 +713,7 @@ it("links the Thread's PR from its header, its details, and its row in the list"
 
       return Effect.succeed(workspace())
     },
-    WatchThreads: () => Stream.make([thread]),
+    WatchThreads: () => threadChanges(Stream.make([thread])),
     WatchThreadPullRequests: () => Stream.make([pullRequest]),
     WatchTranscript: () =>
       Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
@@ -749,7 +750,7 @@ it("loads the Thread's PR again when its pane opens after the early load failed"
         ? Effect.fail(new GitHubUnavailable({ message: "Try again later." }))
         : Effect.succeed(workspace())
     },
-    WatchThreads: () => Stream.make([thread]),
+    WatchThreads: () => threadChanges(Stream.make([thread])),
     WatchThreadPullRequests: () => Stream.make([pullRequest]),
     WatchTranscript: () =>
       Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
@@ -766,7 +767,7 @@ it("keeps a Thread as the user left it when they come back to it from another Th
   const other = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
 
   const user = mount({
-    WatchThreads: () => Stream.make([thread, other]),
+    WatchThreads: () => threadChanges(Stream.make([thread, other])),
   })
 
   await user.type(
@@ -796,7 +797,7 @@ it("keeps a Thread as the user left it when they come back to it from another Th
 
 it("names the shown Thread in the title strip, never one kept in the background", async () => {
   const other = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
-  const user = mount({ WatchThreads: () => Stream.make([thread, other]) })
+  const user = mount({ WatchThreads: () => threadChanges(Stream.make([thread, other])) })
   await screen.findByRole("heading", { name: thread.name })
 
   await user.click(screen.getByRole("link", { name: other.name }))
@@ -814,7 +815,7 @@ it("lists a Sandbox Thread's commands again once its Sandbox can be reached", as
       Stream.concat(
         Stream.make([inSandboxWith("connecting")]),
         Stream.fromEffect(Deferred.await(reached)).pipe(Stream.as([inSandboxWith("reachable")])),
-      ),
+      ).pipe(threadChanges),
     ListThreadCommands: () =>
       Effect.sync(() =>
         made ? [{ name: "local:grilling", description: "Ask hard questions." }] : [],
@@ -858,7 +859,7 @@ it("lists a Sandbox Thread under Sandboxes, and shows the step its Sandbox is at
 
   mount(
     {
-      WatchThreads: () => Stream.make([inSandbox, thread, onLamp, later]),
+      WatchThreads: () => threadChanges(Stream.make([inSandbox, thread, onLamp, later])),
       WatchTranscript: () =>
         Stream.make(
           TranscriptSnapshot.make({
@@ -1439,7 +1440,7 @@ it("changes a Claude Code Thread's Permission mode from the composer, and offers
   })
 
   const user = mount({
-    WatchThreads: () => Stream.make([claudeThread]),
+    WatchThreads: () => threadChanges(Stream.make([claudeThread])),
     WatchTranscript: () =>
       Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
     ChangePermissionMode: ({ permissionMode }) =>
@@ -1638,7 +1639,7 @@ it("saves what the user was still writing when they switch to another Thread", a
   const saved: Array<{ threadId: string; message: string }> = []
 
   const user = mount({
-    WatchThreads: () => Stream.make([thread, other]),
+    WatchThreads: () => threadChanges(Stream.make([thread, other])),
     WatchTranscript: () =>
       Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
     SaveUnsentMessage: ({ threadId, message }) =>
@@ -1670,7 +1671,7 @@ it("dims a Sandbox Thread Glass can't reach, and makes one whose Sandbox expired
   const reached: Array<string> = []
 
   const user = mount({
-    WatchThreads: () => Stream.make([inSandboxWith("unreachable")]),
+    WatchThreads: () => threadChanges(Stream.make([inSandboxWith("unreachable")])),
     WatchTranscript: noTranscript,
     ReachSandbox: ({ threadId }) =>
       Effect.sync(() => {
@@ -1692,7 +1693,7 @@ it("dims a Sandbox Thread Glass can't reach, and makes one whose Sandbox expired
 
   cleanup()
   mount({
-    WatchThreads: () => Stream.make([inSandboxWith("expired")]),
+    WatchThreads: () => threadChanges(Stream.make([inSandboxWith("expired")])),
     WatchTranscript: noTranscript,
   })
 
@@ -2285,7 +2286,7 @@ it("stops picking in the agent's page when the user closes its Browser pane", as
 })
 
 const appLinkTurn = (place: Thread["place"]) => ({
-  WatchThreads: () => Stream.make([new Thread({ ...threadFields, place })]),
+  WatchThreads: () => threadChanges(Stream.make([new Thread({ ...threadFields, place })])),
   WatchTranscript: () =>
     Stream.make(
       TranscriptSnapshot.make({
@@ -2319,7 +2320,7 @@ it("closes a Thread's Browser pane when the user leaves the Thread", async () =>
 
   const user = mount({
     ...appLinkTurn(thread.place),
-    WatchThreads: () => Stream.make([thread, other]),
+    WatchThreads: () => threadChanges(Stream.make([thread, other])),
   })
 
   await user.click(await screen.findByRole("link", { name: "the app" }))

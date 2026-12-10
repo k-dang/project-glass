@@ -24,6 +24,7 @@ import {
   TranscriptSnapshot,
   TurnDone,
   WaitingRequests,
+  threadChanges,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream, SubscriptionRef } from "effect"
@@ -84,7 +85,7 @@ const pullRequest = new ThreadPullRequest({
 })
 
 const leadHandlers = {
-  WatchThreads: () => Stream.make([lead, asking, working, ordinary]),
+  WatchThreads: () => threadChanges(Stream.make([lead, asking, working, ordinary])),
   WatchWorkingThreads: () => Stream.make([working.id]),
   WatchThreadPullRequests: () => Stream.make([pullRequest]),
   WatchTranscript: () =>
@@ -152,7 +153,7 @@ it("marks a Lead by its own Thread's state, counting its own Question and its Is
   mount(
     {
       ...leadHandlers,
-      WatchThreads: () => Stream.make([lead, asking, busy, finished]),
+      WatchThreads: () => threadChanges(Stream.make([lead, asking, busy, finished])),
       WatchWorkingThreads: () => Stream.make([busy.id]),
       WatchUnseenTurns: () =>
         Stream.make([{ threadId: finished.id, ended: { at: since, ending: TurnDone.make({}) } }]),
@@ -234,7 +235,7 @@ it("starts a Lead from its own dialog once it has a name and a Mandate, sending 
   const user = mount(
     {
       ...leadHandlers,
-      WatchThreads: () => SubscriptionRef.changes(threads),
+      WatchThreads: () => threadChanges(SubscriptionRef.changes(threads)),
       ListLocalCheckouts: () =>
         Effect.succeed([
           new LocalCheckout({ repository: threadFields.repository, path: "/src/greeter" }),
@@ -346,7 +347,7 @@ it("changes a Lead's mark, and retires it", async () => {
 
   const user = mount(
     {
-      WatchThreads: () => SubscriptionRef.changes(threads),
+      WatchThreads: () => threadChanges(SubscriptionRef.changes(threads)),
       WatchTranscript: () =>
         Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
       ChangeLead: ({ threadId, lead: changed }) => change(threadId, changed),

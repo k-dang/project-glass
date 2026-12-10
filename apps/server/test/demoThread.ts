@@ -12,6 +12,7 @@ import {
   RPC_PATH,
   localPlace,
   TOKEN_PARAM,
+  threadLists,
 } from "@glass/contracts"
 import { Effect, Predicate, Schema, Stream } from "effect"
 import { existsSync } from "node:fs"
@@ -470,6 +471,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     })
 
     yield* client.WatchThreads().pipe(
+      threadLists,
       Stream.filter(
         (threads) =>
           threads.filter((started) => started.startedBy === lead.id).length === asked.length,

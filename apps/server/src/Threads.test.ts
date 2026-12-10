@@ -9,6 +9,7 @@ import {
   type Thread,
   localPlace,
   toDoMention,
+  threadLists,
 } from "@glass/contracts"
 import { Deferred, Effect, Fiber, Layer, Option, Predicate, Schema, Stream } from "effect"
 import { existsSync } from "node:fs"
@@ -129,7 +130,7 @@ it.live(
 
       const [newest, listed] = yield* f.client
         .WatchThreads()
-        .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+        .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))
 
       assert.equal(newest?.id, other.id)
       assert.deepStrictEqual(
@@ -192,9 +193,9 @@ it.live(
         thread.name,
       )
       assert.deepStrictEqual(
-        (yield* f.client.WatchThreads().pipe(Stream.runHead, Effect.map(Option.getOrThrow))).map(
-          ({ id }) => id,
-        ),
+        (yield* f.client
+          .WatchThreads()
+          .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))).map(({ id }) => id),
         [going.id],
       )
 
@@ -511,7 +512,7 @@ it.live("finds a Thread's PR from the branch its agent left checked out, not a f
 
     const [listed] = yield* f.client
       .WatchThreads()
-      .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+      .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))
 
     assert.equal(listed?.branch, "feature/greeting")
   }),
@@ -671,6 +672,7 @@ it.live("keeps the branch a Local Thread's agent switched to before its name arr
 
     const listed = (until: (found: Thread) => boolean) =>
       f.client.WatchThreads().pipe(
+        threadLists,
         Stream.map((threads) => threads.find(({ id }) => id === thread.id)),
         Stream.filter((found): found is Thread => found !== undefined && until(found)),
         Stream.runHead,
@@ -705,6 +707,7 @@ it.live("names a Local Thread's branch after a restart cut its naming short", ()
     const client = yield* f.restart
 
     yield* client.WatchThreads().pipe(
+      threadLists,
       Stream.filter((threads) =>
         threads.some(
           ({ id, name, branch }) => id === thread.id && name === "fix/greeting" && branch === name,
@@ -906,6 +909,7 @@ it.live("names a Lead's branch but keeps the Lead's own name", () =>
     const lead = yield* f.startLead("Fix the greeting.")
 
     const named = yield* f.client.WatchThreads().pipe(
+      threadLists,
       Stream.map((threads) => threads.find(({ id }) => id === lead.id)),
       Stream.filter((found) => found?.branch === "fix/greeting"),
       Stream.runHead,
