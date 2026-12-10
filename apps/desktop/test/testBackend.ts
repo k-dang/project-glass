@@ -20,7 +20,7 @@ import {
   Stream,
 } from "effect"
 import { AtomRegistry } from "effect/reactivity"
-import { Rpc, type RpcGroup, RpcTest } from "effect/rpc"
+import { Rpc, type RpcClient, type RpcClientError, type RpcGroup, RpcTest } from "effect/rpc"
 import { expect } from "vite-plus/test"
 import { eventually } from "./eventually"
 import { Backend, backendLayerAtom } from "../src/renderer/backend"
@@ -78,8 +78,45 @@ const watchedToDos = (
   }
 }
 
+const lateTurns = Number(process.env.GLASS_TEST_LATE_REPLIES ?? 0)
+
+const eventLoopTurn = Effect.callback<void>((resume) => {
+  setImmediate(() => resume(Effect.void))
+})
+
+const late = Effect.forEach(Array.from({ length: lateTurns }), () => eventLoopTurn, {
+  concurrency: 1,
+  discard: true,
+})
+
+type Client = RpcClient.FromGroup<typeof GlassRpcs, RpcClientError.RpcClientError>
+
+type Reply = Effect.Effect<unknown, unknown, unknown> | Stream.Stream<unknown, unknown, unknown>
+
+type Call = (...args: ReadonlyArray<never>) => Reply
+
+/* oxlint-disable typescript/no-unsafe-type-assertion, anti-slop/require-safety-comment-for-type-assertion -- Prototype: the client's overloaded methods cannot be wrapped without casts. */
+const afterLateTurns = (result: Reply): Reply => {
+  if (Effect.isEffect(result)) return Effect.andThen(late, result)
+
+  if (Stream.isStream(result)) return Stream.mapEffect(result, (value) => Effect.as(late, value))
+
+  return result
+}
+
+const withLateReplies = (client: Client): Client =>
+  lateTurns === 0
+    ? client
+    : (Object.fromEntries(
+        Object.entries(client).map(([tag, method]) => [
+          tag,
+          (...args: ReadonlyArray<never>) => afterLateTurns((method as Call)(...args)),
+        ]),
+      ) as Client)
+/* oxlint-enable typescript/no-unsafe-type-assertion, anti-slop/require-safety-comment-for-type-assertion */
+
 export const testLayer = (handlers: Partial<Handlers>) =>
-  Layer.effect(Backend, RpcTest.makeClient(GlassRpcs)).pipe(
+  Layer.effect(Backend, Effect.map(RpcTest.makeClient(GlassRpcs), withLateReplies)).pipe(
     Layer.provide(
       GlassRpcs.toLayer<Handlers>({
         GetSavedPlaces: () => Effect.succeed([]),
