@@ -86,12 +86,11 @@ const children = new Set<ChildProcess>()
 const start = (
   command: string,
   args: Array<string>,
-  env: NodeJS.ProcessEnv = process.env,
-  cwd = root,
+  options: { readonly cwd?: string; readonly env?: NodeJS.ProcessEnv | undefined } = {},
 ) => {
   const child = spawn(command, args, {
-    cwd,
-    env,
+    cwd: root,
+    ...options,
     stdio: "inherit",
     detached: !isWindows,
   })
@@ -187,16 +186,20 @@ const builtDirs = new Set(built.map((file) => join(file, "..")))
 for (const dir of builtDirs) empty(dir)
 
 const vp = (dir: string, args: Array<string>, env?: NodeJS.ProcessEnv) =>
-  start(process.execPath, [join(dir, "node_modules", "vite-plus", "bin", "vp"), ...args], env, dir)
+  start(
+    process.execPath,
+    [join(dir, "node_modules", "vite-plus", "bin", "vp"), ...args, "--logLevel", "warn"],
+    { cwd: dir, env },
+  )
 
-vp(desktopDir, ["dev", "--port", String(RENDERER_PORT), "--logLevel", "warn"])
+vp(desktopDir, ["dev", "--port", String(RENDERER_PORT)])
 
-vp(serverDir, ["pack", "--watch", "--out-dir", serverBuild, "--no-clean", "--logLevel", "warn"], {
+vp(serverDir, ["pack", "--watch", "--out-dir", serverBuild, "--no-clean"], {
   ...process.env,
   GLASS_PACK_BACKEND: fake ? "fake" : "real",
 })
 
-vp(desktopDir, ["pack", "--watch", "--logLevel", "warn"])
+vp(desktopDir, ["pack", "--watch"])
 
 await waitFor("the Vite dev server", () => portIsOpen(RENDERER_PORT))
 
@@ -234,7 +237,7 @@ const launchElectron = () => {
   if (shuttingDown) return
 
   launched = fingerprint(installed)
-  const child = start(electronPath, electronArgs, electronEnv)
+  const child = start(electronPath, electronArgs, { env: electronEnv })
   electron = child
   child.once("exit", (code) => {
     if (electron !== child || shuttingDown) return
