@@ -1,5 +1,7 @@
 import {
   AgentModels,
+  AgentStatusesChanged,
+  expireRequest,
   PartSet,
   PermissionRequestPart,
   QuestionPart,
@@ -148,7 +150,14 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
         steersNotTakenIn: ReadonlyArray<MessageWithContext> = [],
       ) =>
         Effect.gen(function* () {
+          const waiting = turn?.waiting
           turn = null
+
+          if (waiting != null)
+            yield* report(
+              PartSet.make({ turnId, index: waiting.index, part: expireRequest(waiting.part) }),
+            )
+
           const ended = TurnEnded.make({ turnId, ended: { at: yield* DateTime.now, ending } })
           yield* report(steersNotTakenIn.length === 0 ? ended : { ...ended, steersNotTakenIn })
           yield* turnChanged(null)
@@ -336,6 +345,22 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
             )
           }
 
+          if (/start a background task/i.test(script))
+            yield* report(
+              AgentStatusesChanged.make({
+                agentStatuses: [],
+                backgroundTasks: [
+                  {
+                    taskId: "background-1",
+                    kind: "command",
+                    description: "npm run watch",
+                    toolCallId: null,
+                    startedAt: yield* DateTime.now,
+                  },
+                ],
+              }),
+            )
+
           if (
             prompt.includes("<glass_feedback>") ||
             prompt.includes("<glass_mandate>") ||
@@ -390,7 +415,8 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
           ),
         steer: (message) =>
           turn === null ? notRunning : Effect.sync(() => void turn!.steers.push(message)),
-        stopBackgroundTask: () => Effect.void,
+        stopBackgroundTask: () =>
+          report(AgentStatusesChanged.make({ agentStatuses: [], backgroundTasks: [] })),
         stopTurn: (turnId) =>
           Effect.gen(function* () {
             if (turn === null || turn.id !== turnId) return false

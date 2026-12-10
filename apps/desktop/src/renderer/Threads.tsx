@@ -28,6 +28,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Square,
   SquarePen,
   Trash2,
   Undo2,
@@ -645,13 +646,11 @@ function SettleButton(props: { thread: Thread }) {
     return standing === "working" || standing === "waiting"
   })
 
-  if (going) return null
-
   return (
     <RowAction
-      text="Settle"
+      text={going ? "Stop & settle" : "Settle"}
       threadName={props.thread.name}
-      icon={Check}
+      icon={going ? Square : Check}
       onClick={() => settle(props.thread.id)}
     />
   )

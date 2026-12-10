@@ -152,8 +152,9 @@ export const bringBackThreadAtom = backendRuntime.fn((threadId: string) =>
   Backend.use((backend) => backend.BringBackThread({ threadId })),
 )
 
-export const settleThreadAtom = backendRuntime.fn((threadId: string) =>
-  Backend.use((backend) => backend.SettleThread({ threadId })),
+export const settleThreadAtom = backendRuntime.fn(
+  (threadId: string) => Backend.use((backend) => backend.SettleThread({ threadId })),
+  { concurrent: true },
 )
 
 export const threadPullRequestsAtom = backendRuntime
