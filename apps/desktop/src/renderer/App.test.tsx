@@ -461,7 +461,7 @@ it("marks the rail while a Global chat reply is unseen, and shows an Update abou
 
   const chat = await screen.findByRole("dialog", { name: "Global chat" })
   await within(chat).findByText("The review on #42 is in.")
-  expect(within(chat).getByText("Update from Glass")).toBeTruthy()
+  expect(within(chat).getByRole("list", { name: "Update from Glass" })).toBeTruthy()
   expect(within(chat).getByText("Agent review on octo-org/glass#42: finished")).toBeTruthy()
   expect(within(rail).queryByText("Unread reply")).toBeNull()
   await waitFor(() => expect(seen).toEqual([DateTime.formatIso(at)]))
