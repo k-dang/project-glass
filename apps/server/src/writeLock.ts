@@ -1,0 +1,95 @@
+import { Context, Effect, Semaphore } from "effect"
+
+export interface Held<Lock extends string> {
+  readonly lock: Lock
+}
+
+export interface WriteStepPhases<
+  Checked,
+  Saved,
+  Committed,
+  E1,
+  R1,
+  E2,
+  E3,
+  R3,
+  Lock extends string,
+> {
+  readonly check: Effect.Effect<Checked, E1, R1>
+  readonly save: (checked: Checked) => Effect.Effect<Saved, E2, Held<Lock>>
+  readonly apply: (checked: Checked, saved: Saved) => Effect.Effect<Committed, never, Held<Lock>>
+  readonly after?: (committed: Committed) => Effect.Effect<void, E3, R3>
+}
+
+export interface WriteLock<Lock extends string> {
+  readonly step: <Checked, Saved, Committed, E1, R1, E2, E3 = never, R3 = never>(
+    key: string,
+    phases: WriteStepPhases<Checked, Saved, Committed, E1, R1, E2, E3, R3, Lock>,
+  ) => Effect.Effect<Committed, E1 | E2 | E3, R1 | R3>
+  readonly exclusive: <A, E, R>(
+    key: string,
+    effect: Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E, R>
+  readonly held: Context.Service<Held<Lock>, Held<Lock>>
+  readonly activeKeys: Effect.Effect<ReadonlyArray<string>>
+}
+
+interface Entry {
+  readonly semaphore: Semaphore.Semaphore
+  users: number
+}
+
+const keyed = <Lock extends string>(name: Lock): WriteLock<Lock> => {
+  const held = Context.Service<Held<Lock>>(`glass/Held/${name}`)
+  const entries = new Map<string, Entry>()
+
+  const enter = (key: string) =>
+    Effect.sync(() => {
+      const entry = entries.get(key) ?? { semaphore: Semaphore.makeUnsafe(1), users: 0 }
+
+      entry.users += 1
+      entries.set(key, entry)
+
+      return entry
+    })
+
+  const leave = (key: string, entry: Entry) =>
+    Effect.sync(() => {
+      entry.users -= 1
+
+      if (entry.users === 0) entries.delete(key)
+    })
+
+  const locked = <A, E, R>(key: string, body: Effect.Effect<A, E, R>) =>
+    Effect.acquireUseRelease(
+      enter(key),
+      ({ semaphore }) => semaphore.withPermits(1)(body),
+      (entry) => leave(key, entry),
+    )
+
+  return {
+    held,
+    exclusive: locked,
+    step: (key, { check, save, apply, after }) =>
+      locked(
+        key,
+        Effect.gen(function* () {
+          const checked = yield* check
+
+          const committed = yield* Effect.uninterruptible(
+            save(checked).pipe(
+              Effect.flatMap((saved) => apply(checked, saved)),
+              Effect.provideService(held, { lock: name }),
+            ),
+          )
+
+          if (after !== undefined) yield* after(committed)
+
+          return committed
+        }),
+      ),
+    activeKeys: Effect.sync(() => Array.from(entries.keys())),
+  }
+}
+
+export const WriteLock = { keyed }
