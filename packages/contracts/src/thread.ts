@@ -177,49 +177,74 @@ export class Thread extends Schema.Class<Thread>("Thread")({
   issue: Schema.NullOr(Schema.Int).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
 }) {}
 
-export const ThreadsChange = Schema.Struct({
+export const ThreadsListed = Schema.TaggedStruct("Listed", { threads: Schema.Array(Thread) })
+
+export const ThreadsChanged = Schema.TaggedStruct("Changed", {
   changed: Schema.Array(Thread),
   removed: Schema.Array(Schema.String),
 })
 
+export const ThreadsChange = Schema.Union([ThreadsListed, ThreadsChanged])
+
 export type ThreadsChange = typeof ThreadsChange.Type
+
+const keptUnchanged = (threads: ReadonlyArray<Thread>, listed: ReadonlyArray<Thread>) => {
+  const known = new Map(threads.map((thread) => [thread.id, thread]))
+
+  return listed.map((thread) => {
+    const old = known.get(thread.id)
+
+    return old !== undefined && Equal.equals(old, thread) ? old : thread
+  })
+}
 
 export const applyThreadsChange = (
   threads: ReadonlyArray<Thread>,
-  { changed, removed }: ThreadsChange,
-): ReadonlyArray<Thread> => {
-  const byId = new Map(changed.map((thread) => [thread.id, thread]))
-  const gone = new Set(removed)
-  const known = new Set(threads.map(({ id }) => id))
+  change: ThreadsChange,
+): ReadonlyArray<Thread> =>
+  Match.value(change).pipe(
+    Match.tagsExhaustive({
+      Listed: ({ threads: listed }) => keptUnchanged(threads, listed),
+      Changed: ({ changed, removed }) => {
+        const known = new Set(threads.map(({ id }) => id))
+        const byId = new Map(changed.map((thread) => [thread.id, thread]))
+        const gone = new Set(removed)
 
-  return [
-    ...changed.filter(({ id }) => !known.has(id)),
-    ...threads.flatMap((thread) => (gone.has(thread.id) ? [] : [byId.get(thread.id) ?? thread])),
-  ]
-}
+        return [
+          ...changed.filter(({ id }) => !known.has(id)),
+          ...threads.flatMap((thread) =>
+            gone.has(thread.id) ? [] : [byId.get(thread.id) ?? thread],
+          ),
+        ]
+      },
+    }),
+  )
 
-export const threadChanges = <E, R>(lists: Stream.Stream<ReadonlyArray<Thread>, E, R>) =>
+export const threadChanges = <E, R>(
+  lists: Stream.Stream<ReadonlyArray<Thread>, E, R>,
+): Stream.Stream<ThreadsChange, E, R> =>
   lists.pipe(
     Stream.mapAccum(
       (): ReadonlyArray<Thread> | null => null,
-      (previous, next) => {
-        if (previous === null) return [next, [{ changed: next, removed: [] }]] as const
+      (previous, next): readonly [ReadonlyArray<Thread>, ReadonlyArray<ThreadsChange>] => {
+        if (previous === null) return [next, [ThreadsListed.make({ threads: next })]]
 
         const before = new Map(previous.map((thread) => [thread.id, thread]))
         const listed = new Set(next.map(({ id }) => id))
 
-        const change: ThreadsChange = {
-          changed: next.filter((thread) => {
-            const old = before.get(thread.id)
+        const changed = next.filter((thread) => {
+          const old = before.get(thread.id)
 
-            return old === undefined || !Equal.equals(old, thread)
-          }),
-          removed: previous.flatMap(({ id }) => (listed.has(id) ? [] : [id])),
-        }
+          return old === undefined || !Equal.equals(old, thread)
+        })
+
+        const removed = previous.flatMap(({ id }) => (listed.has(id) ? [] : [id]))
 
         return [
           next,
-          change.changed.length === 0 && change.removed.length === 0 ? [] : [change],
+          changed.length === 0 && removed.length === 0
+            ? []
+            : [ThreadsChanged.make({ changed, removed })],
         ] as const
       },
     ),

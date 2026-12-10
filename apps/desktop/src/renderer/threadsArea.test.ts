@@ -1,5 +1,5 @@
-import { Thread, threadChanges, threadLists } from "@glass/contracts"
-import { Effect, Stream } from "effect"
+import { Thread, ThreadsListed, threadChanges, threadLists } from "@glass/contracts"
+import { Effect, Predicate, Stream } from "effect"
 import { expect, it } from "vite-plus/test"
 import { threadFields } from "../../test/thread"
 
@@ -22,11 +22,17 @@ it("sends only what changed and rebuilds each list, keeping unchanged Threads' o
     Stream.make(first, same, started, renamed, archived).pipe(threadChanges, Stream.runCollect),
   )
 
-  expect(changes.map((change) => [change.changed.map(({ id }) => id), change.removed])).toEqual([
-    [["b", "a"], []],
-    [["c"], []],
-    [["b"], []],
-    [[], ["a"]],
+  expect(
+    changes.map((change) =>
+      Predicate.isTagged(change, "Listed")
+        ? ["Listed", change.threads.map(({ id }) => id)]
+        : ["Changed", change.changed.map(({ id }) => id), change.removed],
+    ),
+  ).toEqual([
+    ["Listed", ["b", "a"]],
+    ["Changed", ["c"], []],
+    ["Changed", ["b"], []],
+    ["Changed", [], ["a"]],
   ])
 
   const lists = await Effect.runPromise(
@@ -41,4 +47,19 @@ it("sends only what changed and rebuilds each list, keeping unchanged Threads' o
   ])
   expect(lists[1]?.[1]).toBe(first[0])
   expect(lists[2]?.[2]).toBe(first[1])
+})
+
+it("replaces the list with a whole list, so a Thread gone while it wasn't watched doesn't linger", async () => {
+  const kept = threadOf("a", "agent/a")
+  const gone = threadOf("b", "agent/b")
+
+  const lists = await Effect.runPromise(
+    Stream.make(
+      ThreadsListed.make({ threads: [gone, kept] }),
+      ThreadsListed.make({ threads: [threadOf("a", "agent/a")] }),
+    ).pipe(threadLists, Stream.runCollect),
+  )
+
+  expect(lists[1]).toEqual([kept])
+  expect(lists[1]?.[0]).toBe(kept)
 })
