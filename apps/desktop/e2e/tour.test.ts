@@ -223,8 +223,7 @@ test("reads linked visuals without changing viewed progress", async ({
   await window.screenshot({ path: testInfo.outputPath("diagram-narrow.png") })
 })
 
-// Flaky: after a wheel scroll the docs.md button had an empty aria-current instead of "location"; passed on the CI rerun.
-test.skip("moves between Chapters from the keyboard and the sidebar in a tall window", async ({
+test("moves between Chapters from the keyboard and the sidebar in a tall window", async ({
   github,
   claude,
   window,
