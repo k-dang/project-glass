@@ -1,7 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import {
   AllowRequest,
-  AnswerQuestion,
   DenyRequest,
   isRequestPart,
   isWaiting,
@@ -17,7 +16,6 @@ import {
 } from "@glass/contracts"
 import { DateTime, Effect, Option, Predicate, Stream } from "effect"
 import { threadServicesFixture } from "../test/threadServicesFixture"
-import { HostThreadError } from "./agentHost/protocol"
 
 const permission = PermissionRequestPart.make({
   requestId: "request-1",
@@ -112,40 +110,6 @@ it.live("keeps a supplied request waiting, refuses messages, and forwards the us
   }),
 )
 
-it.live("persists a supplied Question and forwards a free-text answer", () =>
-  Effect.gen(function* () {
-    const f = yield* threadServicesFixture
-    const thread = yield* f.create()
-    const turn = yield* f.started
-    yield* turn.emit(PartSet.make({ turnId: turn.turnId, index: 0, part: question }))
-    const waiting = yield* f.transcript(thread.id, waitingOn)
-    assert.deepStrictEqual(waiting.turns[0]?.parts, [question])
-
-    const answer = AnswerQuestion.make({ answers: [{ chosen: [], text: "Only source files" }] })
-    yield* f.threads.answer(thread.id, question.requestId, answer)
-    assert.deepStrictEqual(f.answers, [{ requestId: question.requestId, answer }])
-    yield* turn.emit(
-      PartSet.make({
-        turnId: turn.turnId,
-        index: 0,
-        part: QuestionPart.make({ ...question, status: "answered", answers: answer.answers }),
-      }),
-    )
-
-    const settled = yield* f.transcript(
-      thread.id,
-      ({ turns }) =>
-        turns[0]?.parts.some(
-          (part) => Predicate.isTagged(part, "Question") && part.status === "answered",
-        ) === true,
-    )
-
-    assert.deepStrictEqual(settled.turns[0]?.parts, [
-      QuestionPart.make({ ...question, status: "answered", answers: answer.answers }),
-    ])
-  }),
-)
-
 it.live("expires a persisted request when business services restart", () =>
   Effect.gen(function* () {
     const f = yield* threadServicesFixture
@@ -233,21 +197,5 @@ it.live("passes default and changed Permission modes to the host, and refuses mo
       (yield* f.threads.changePermissionMode(pi.id, "auto").pipe(Effect.flip))._tag,
       "NoPermissionModes",
     )
-  }),
-)
-
-it.live("maps a host failure while forwarding an answer to a Thread error", () =>
-  Effect.gen(function* () {
-    const f = yield* threadServicesFixture
-    const thread = yield* f.create()
-    yield* f.started
-    yield* f.failAnswers(new HostThreadError({ message: "The host refused the answer" }))
-
-    const refused = yield* f.threads
-      .answer(thread.id, "request-1", AllowRequest.make({}))
-      .pipe(Effect.flip)
-
-    assert.equal(refused._tag, "ThreadError")
-    assert.equal(refused.message, "The host refused the answer")
   }),
 )

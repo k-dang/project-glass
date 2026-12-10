@@ -210,7 +210,7 @@ export const tourOverviewExamples: ReadonlyArray<TourOverviewExample> = [
   },
 ]
 
-export const tourOverviewFiles = (example: TourOverviewExample) =>
+const tourOverviewFiles = (example: TourOverviewExample) =>
   example.files.map(
     ({ path, base, head }) =>
       new ChangedFile({

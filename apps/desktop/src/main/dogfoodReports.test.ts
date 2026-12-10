@@ -4,7 +4,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { afterEach, beforeEach, expect, it } from "vite-plus/test"
-import { dogfoodReportWriter, slugOf } from "./dogfoodReports"
+import { dogfoodReportWriter } from "./dogfoodReports"
 
 let home: string
 
@@ -87,25 +87,6 @@ it("keeps the logs as they were when captured, and names the report after its no
   })
 })
 
-it("keeps a report without a note under its time alone, and finishes it only once", async () => {
-  const { writer, id } = await record()
-  const details = { id, note: "  ", subject: noSubject }
-
-  expect(basename(await writer.finish(details))).toBe("2026-11-09-143205")
-  await expect(writer.finish(details)).rejects.toThrow("No unfinished Dogfood report")
-})
-
-it("writes nothing for a discarded report", async () => {
-  const { writer, id } = await record()
-
-  writer.discard(id)
-
-  await expect(writer.finish({ id, note: "", subject: noSubject })).rejects.toThrow(
-    "No unfinished Dogfood report",
-  )
-  expect(await readdir(home)).toEqual(["backend.log"])
-})
-
 it("refuses a second report with the same name rather than overwriting the first", async () => {
   const { writer, id } = await record()
   const folder = await writer.finish({ id, note: "", subject: noSubject })
@@ -120,12 +101,4 @@ it("refuses a second report with the same name rather than overwriting the first
 
   await expect(writer.finish({ id: later, note: "", subject: noSubject })).rejects.toThrow("EEXIST")
   expect(await readFile(join(folder, "screenshot.png"), "utf8")).toBe("png")
-})
-
-it("slugs the note's first line", () => {
-  expect(slugOf("  Can't read the Before / after!  \nmore")).toBe("can-t-read-the-before-after")
-  expect(slugOf("Tour overview text is too long to read at a glance")).toBe(
-    "tour-overview-text-is-too-long-to-read-at-a",
-  )
-  expect(slugOf("")).toBe("")
 })

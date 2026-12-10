@@ -101,7 +101,7 @@ const idle: TourState = { tour: null, job: { status: "idle" } }
 const cancelled: TourState = { tour: null, job: { status: "cancelled" } }
 
 it.live(
-  "writes no Tour for the Queue until Tours are turned on, then only for PRs added after",
+  "writes no Tour for the Queue until Tours are turned on, then only for open PRs added after",
   () =>
     Effect.gen(function* () {
       const f = yield* fixture({ queueTours: false })
@@ -114,10 +114,14 @@ it.live(
 
       yield* f.client.SetQueueWork({ feature: "tours", enabled: true })
       const after = f.seed("Wave")
-      yield* f.client.AddToQueue({ references: [ref(after)] })
+      const finished = [f.seed("Merged", "MERGED"), f.seed("Closed", "CLOSED")]
+      yield* f.client.AddToQueue({ references: [...finished, after].map(ref) })
 
       assert.isNotNull((yield* tourState(f.client, after, hasTour)).tour)
       assert.deepStrictEqual(yield* tourState(f.client, before), idle)
+
+      for (const pr of finished) assert.deepStrictEqual(yield* tourState(f.client, pr), idle)
+
       assert.lengthOf(f.runners.runs, 1)
     }),
 )
@@ -144,59 +148,41 @@ it.live("turning Tours off cancels the Queue's Tours but not one the user starte
   }),
 )
 
-it.live("writes a Tour for every PR added to the Queue, two at a time", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture()
-    const prs = ["Greet", "Wave", "Fibers"].map((title) => f.seed(title))
-    yield* f.client.AddToQueue({ references: prs.map(ref) })
-    yield* f.runners.ran(2)
+it.effect(
+  "writes the Queue's Tours two at a time, starting a waiting Tour's timeout only once a slot is free",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      const prs = ["Greet", "Wave", "Fibers"].map((title) => f.seed(title))
+      yield* f.client.AddToQueue({ references: prs.map(ref) })
 
-    const states = yield* Effect.forEach(prs, (pr) => tourState(f.client, pr))
-    assert.deepStrictEqual(
-      states.map(({ job }) => job.status),
-      ["writing", "writing", "waiting"],
-    )
-    assert.lengthOf(f.runners.runs, 2)
+      yield* f.runners.ran(2)
+      const states = yield* Effect.forEach(prs, (pr) => tourState(f.client, pr))
+      assert.deepStrictEqual(
+        states.map(({ job }) => job.status),
+        ["writing", "writing", "waiting"],
+      )
+      yield* f.deadlineSet
+      yield* f.deadlineSet
+      yield* TestClock.adjust(deadline)
+      yield* f.runners.ran(3)
+      yield* f.deadlineSet
+      yield* TestClock.adjust(deadline)
 
-    yield* f.answer
-    const saved = yield* Effect.forEach(prs, (pr) => tourState(f.client, pr, hasTour))
+      const failed = yield* Effect.forEach(
+        prs,
+        (pr) => tourState(f.client, pr, (state) => state.job.status === "failed"),
+        { concurrency: "unbounded" },
+      )
 
-    assert.deepStrictEqual(
-      saved.map(({ tour }) => tour?.revision.head),
-      prs.map((pr) => pr.head.sha),
-    )
-    assert.lengthOf(f.runners.runs, 3)
-  }),
-)
+      assert.deepStrictEqual(
+        failed.map(({ job }) => (job.status === "failed" ? job.reason.reason : job.status)),
+        ["timeout", "timeout", "timeout"],
+      )
 
-it.effect("starts a waiting Tour's timeout only once a slot is free", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture()
-    const prs = ["Greet", "Wave", "Fibers"].map((title) => f.seed(title))
-    yield* f.client.AddToQueue({ references: prs.map(ref) })
-
-    yield* f.runners.ran(2)
-    yield* f.deadlineSet
-    yield* f.deadlineSet
-    yield* TestClock.adjust(deadline)
-    yield* f.runners.ran(3)
-    yield* f.deadlineSet
-    yield* TestClock.adjust(deadline)
-
-    const failed = yield* Effect.forEach(
-      prs,
-      (pr) => tourState(f.client, pr, (state) => state.job.status === "failed"),
-      { concurrency: "unbounded" },
-    )
-
-    assert.deepStrictEqual(
-      failed.map(({ job }) => (job.status === "failed" ? job.reason.reason : job.status)),
-      ["timeout", "timeout", "timeout"],
-    )
-
-    const lastQueued = prs.at(-1)!
-    assert.isTrue(f.runners.runs.some(({ task }) => task.prompt.includes(lastQueued.title)))
-  }),
+      const lastQueued = prs.at(-1)!
+      assert.isTrue(f.runners.runs.some(({ task }) => task.prompt.includes(lastQueued.title)))
+    }),
 )
 
 it.live("cancels the Tour of a PR leaving the Queue and starts the next one waiting", () =>
@@ -257,18 +243,4 @@ it.live(
       })
       assert.deepStrictEqual(yield* tourState(client, written), before)
     }),
-)
-
-it.live("writes no Tour for a merged or closed PR", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture()
-    yield* f.answer
-    const finished = [f.seed("Merged", "MERGED"), f.seed("Closed", "CLOSED")]
-    const open = f.seed("Open")
-    yield* f.client.AddToQueue({ references: [...finished, open].map(ref) })
-    yield* tourState(f.client, open, hasTour)
-
-    for (const pr of finished) assert.deepStrictEqual(yield* tourState(f.client, pr), idle)
-    assert.lengthOf(f.runners.runs, 1)
-  }),
 )

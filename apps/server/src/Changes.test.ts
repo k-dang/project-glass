@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node"
 import { assert, it } from "@effect/vitest"
 import { BinaryFile, ChangedFile, NoTextChanges, TextPatch } from "@glass/contracts"
 import { Effect, Layer } from "effect"
-import { writeFileSync } from "node:fs"
+import { utimesSync, writeFileSync } from "node:fs"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -73,16 +73,23 @@ it.effect(
     }).pipe(Effect.provide(ChangesLive)),
 )
 
-// Flaky: failed once in CI, missing the same-size edit to logo.bin, then passed on rerun.
-it.effect.skip(
-  "reads a renamed file and a changed binary file, and nothing on a clean branch",
+it.effect(
+  "reads a renamed file and a binary file changed at the same size and time as its commit, and nothing on a clean branch",
   () =>
     Effect.gen(function* () {
       const folder = yield* temporaryFolder
 
+      const committedAt = new Date("2026-01-01T00:00:00Z")
+
+      const writeLogo = (bytes: ReadonlyArray<number>) => {
+        writeFileSync(join(folder, "logo.bin"), Buffer.from(bytes))
+        utimesSync(join(folder, "logo.bin"), committedAt, committedAt)
+      }
+
       gitIn(folder, "init", "--quiet", "--initial-branch=main")
+      gitIn(folder, "config", "core.trustctime", "false")
       writeFileSync(join(folder, "old.md"), "same\n")
-      writeFileSync(join(folder, "logo.bin"), Buffer.from([0, 1]))
+      writeLogo([0, 1])
       gitIn(folder, "add", ".")
       gitIn(folder, "commit", "--quiet", "-m", "Start")
       gitIn(folder, "switch", "--quiet", "-c", "work")
@@ -92,7 +99,8 @@ it.effect.skip(
       assert.deepStrictEqual(yield* changes.since(folder, "main"), [])
 
       gitIn(folder, "mv", "old.md", "new.md")
-      writeFileSync(join(folder, "logo.bin"), Buffer.from([0, 2]))
+      writeLogo([0, 2])
+      utimesSync(join(folder, ".git", "index"), committedAt, committedAt)
 
       assert.deepStrictEqual(yield* changes.since(folder, "main"), [
         new ChangedFile({

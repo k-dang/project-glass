@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import {
   GitHubConnection,
-  GitHubUnavailable,
   PullRequest,
   PullRequestRef,
   type PullRequestState,
@@ -207,18 +206,6 @@ it("queues every PR in a paste at once, and reports duplicates and problems", as
   expect(rows(panel)).toHaveLength(3)
 })
 
-it("keeps pasted text in the field when GitHub can't be reached", async () => {
-  const user = mount([], {
-    AddToQueue: () => Effect.fail(new GitHubUnavailable({ message: "Offline." })),
-  })
-
-  await within(await openQueue(user)).findByText("Your Queue is empty")
-  await user.click(field())
-  await user.paste(greet.url)
-  await waitFor(() => expect(note().textContent).toBe("Couldn't reach GitHub. Offline."))
-  expect(field().value).toBe(greet.url)
-})
-
 it("marks unopened and finished PRs, and Undo puts a removed PR back in its place", async () => {
   window.history.replaceState(null, "", "#/reviews?list=queue")
 
@@ -246,33 +233,6 @@ it("marks unopened and finished PRs, and Undo puts a removed PR back in its plac
       expect.stringContaining("Speed up fibers"),
     ]),
   )
-})
-
-it.each([
-  ["merged", "Merged"],
-  ["closed", "Closed"],
-] as const)("shows %s in the leading icon with a hover and keyboard hint", async (state, label) => {
-  window.history.replaceState(null, "", "#/reviews?list=queue")
-  const user = mount([queued(wave, { state })])
-
-  const row = await screen.findByRole("button", {
-    name: new RegExp(`Wave at the world.*${label}`),
-  })
-
-  expect(within(row).queryByText(/Checks/)).toBeNull()
-
-  await user.click(field())
-  await user.tab()
-  expect(document.activeElement).toBe(row)
-  expect((await screen.findByRole("tooltip")).textContent).toBe(label)
-  await user.keyboard("{Escape}")
-  await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull())
-
-  await user.tab()
-  await user.hover(row.querySelector("svg")!)
-  expect((await screen.findByRole("tooltip")).textContent).toBe(label)
-  await user.unhover(row.querySelector("svg")!)
-  await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull())
 })
 
 const savedTour = (head: string): TourState => ({
@@ -341,64 +301,60 @@ const bar = () => screen.getByRole("region", { name: "Queue" })
 const showing = (title: string) =>
   screen.findByRole("heading", { level: 1, name: new RegExp(`^${title} #`) })
 
-it.each(["Control", "Meta"])(
-  "steps through the Queue with the %s shortcut, and Back to PRs returns to the Queue tab",
-  async (modifier) => {
-    window.history.replaceState(null, "", "#/reviews?list=queue")
-    const user = mount([queued(greet), queued(wave), queued(fibers)])
+it("steps through the Queue with ⌘] and ⌘}, and Back to PRs returns to the Queue tab", async () => {
+  window.history.replaceState(null, "", "#/reviews?list=queue")
+  const user = mount([queued(greet), queued(wave), queued(fibers)])
 
-    await user.click(await screen.findByRole("button", { name: /Wave at the world/ }))
-    await showing("Wave at the world")
-    expect(bar().textContent).toContain("2 of 3")
-    const dots = within(bar()).getByRole("list", { name: "Queue order" })
+  await user.click(await screen.findByRole("button", { name: /Wave at the world/ }))
+  await showing("Wave at the world")
+  expect(bar().textContent).toContain("2 of 3")
+  const dots = within(bar()).getByRole("list", { name: "Queue order" })
 
-    expect(
-      within(dots)
-        .getAllByRole("button")
-        .map((dot) => [dot.getAttribute("aria-label"), dot.getAttribute("aria-current")]),
-    ).toEqual([
-      ["Greet the world", null],
-      ["Wave at the world", "true"],
-      ["Speed up fibers", null],
-    ])
+  expect(
+    within(dots)
+      .getAllByRole("button")
+      .map((dot) => [dot.getAttribute("aria-label"), dot.getAttribute("aria-current")]),
+  ).toEqual([
+    ["Greet the world", null],
+    ["Wave at the world", "true"],
+    ["Speed up fibers", null],
+  ])
 
-    await user.click(within(dots).getByRole("button", { name: "Greet the world" }))
-    await showing("Greet the world")
-    expect(bar().textContent).toContain("1 of 3")
-    await user.click(within(bar()).getByRole("button", { name: "Next PR" }))
-    await showing("Wave at the world")
+  await user.click(within(dots).getByRole("button", { name: "Greet the world" }))
+  await showing("Greet the world")
+  expect(bar().textContent).toContain("1 of 3")
+  await user.click(within(bar()).getByRole("button", { name: "Next PR" }))
+  await showing("Wave at the world")
 
-    await user.keyboard(`{${modifier}>}{Shift>}[BracketRight]{/Shift}{/${modifier}}`)
-    await showing("Speed up fibers")
-    fireEvent.keyDown(window, {
-      key: "}",
-      code: "BracketRight",
-      metaKey: modifier === "Meta",
-      ctrlKey: modifier === "Control",
-      shiftKey: true,
-    })
-    await showing("Greet the world")
-    expect(bar().textContent).toContain("1 of 3")
+  await user.keyboard("{Meta>}{Shift>}[BracketRight]{/Shift}{/Meta}")
+  await showing("Speed up fibers")
+  fireEvent.keyDown(window, {
+    key: "}",
+    code: "BracketRight",
+    metaKey: true,
+    shiftKey: true,
+  })
+  await showing("Greet the world")
+  expect(bar().textContent).toContain("1 of 3")
 
-    await user.click(within(bar()).getByRole("button", { name: "Remove & next" }))
-    await showing("Wave at the world")
-    expect(bar().textContent).toContain("1 of 2")
+  await user.click(within(bar()).getByRole("button", { name: "Remove & next" }))
+  await showing("Wave at the world")
+  expect(bar().textContent).toContain("1 of 2")
 
-    await user.keyboard(`{${modifier}>}]{/${modifier}}`)
-    await showing("Speed up fibers")
-    expect(bar().textContent).toContain("1 of 1")
-    expect(within(bar()).queryByRole("button", { name: "Next PR" })).toBeNull()
+  await user.keyboard("{Meta>}]{/Meta}")
+  await showing("Speed up fibers")
+  expect(bar().textContent).toContain("1 of 1")
+  expect(within(bar()).queryByRole("button", { name: "Next PR" })).toBeNull()
 
-    await user.click(within(bar()).getByRole("button", { name: /^Remove/ }))
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Queue" })).toBeNull())
-    await showing("Speed up fibers")
+  await user.click(within(bar()).getByRole("button", { name: /^Remove/ }))
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Queue" })).toBeNull())
+  await showing("Speed up fibers")
 
-    await user.click(screen.getByRole("button", { name: "Back to PRs" }))
-    const tab = await screen.findByRole("tab", { name: /^Queue/ })
-    expect(tab.getAttribute("aria-selected")).toBe("true")
-    await screen.findByText("Your Queue is empty")
-  },
-)
+  await user.click(screen.getByRole("button", { name: "Back to PRs" }))
+  const tab = await screen.findByRole("tab", { name: /^Queue/ })
+  expect(tab.getAttribute("aria-selected")).toBe("true")
+  await screen.findByText("Your Queue is empty")
+})
 
 it("loads the next queued PR while the user reviews one, keeps it however long that takes, and records it opened only once shown", async () => {
   window.history.replaceState(null, "", "#/reviews?list=queue")

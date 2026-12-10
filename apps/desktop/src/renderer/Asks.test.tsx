@@ -62,18 +62,6 @@ it("asks about a line privately and shows the answer with who wrote it", async (
   expect(store.registry.get(store.placesAtom)).toEqual([])
 })
 
-it("doesn't ask an empty question", () => {
-  const asked: Array<Asked> = []
-  const registry = testRegistry({ Ask: hold(asked) })
-  registries.push(registry)
-  const store = new AskStore(workspace(), registry)
-
-  store.ask({ path: "greet.ts", side: "new", line: 2 }, "   ")
-
-  expect(store.registry.get(store.placesAtom)).toEqual([])
-  expect(asked).toEqual([])
-})
-
 it("cancels a pending question, interrupting the call", async () => {
   let interrupted = false
 

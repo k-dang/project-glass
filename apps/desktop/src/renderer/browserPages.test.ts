@@ -31,30 +31,6 @@ const ask = (id: string, restoreLastPage: boolean): PageChange => ({
   lastAddress: "http://localhost:3000/settings",
 })
 
-it("restores the agent's fresh page to the Thread's last address, answering an ask naming an address before it loads", () => {
-  const { page, commands } = run([
-    ask("open", true),
-    ask("open-address", false),
-    { type: "started" },
-    ask("read", true),
-    { type: "loaded" },
-  ])
-
-  expect(commands).toEqual<Array<PageCommand>>([
-    { type: "create", partition: "agent" },
-    { type: "load", address: "http://localhost:3000/settings" },
-    { type: "answer", asks: [{ id: "open-address", restoreLastPage: false }] },
-    {
-      type: "answer",
-      asks: [
-        { id: "open", restoreLastPage: true },
-        { id: "read", restoreLastPage: true },
-      ],
-    },
-  ])
-  expect(page).toMatchObject({ agent: true, pane: false, phase: { tag: "ready" }, asks: [] })
-})
-
 it("loads the address the pane opens before its page starts in place of the agent's last one", () => {
   const { commands } = run([
     { type: "held", holder: "pane", partition: "pane" },

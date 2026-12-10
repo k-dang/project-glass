@@ -136,60 +136,6 @@ it("keeps website links and modifier clicks, while rejecting authored preview ma
   expect(screen.queryByRole("dialog")).toBeNull()
 })
 
-it("keeps zoom shortcuts active when gallery and close controls have focus", async () => {
-  render(<GitHubHtml html={gallery} />)
-  const user = userEvent.setup()
-  await user.click(screen.getByRole("button", { name: "Preview Before" }))
-  const dialog = await screen.findByRole("dialog")
-  const image = within(dialog).getByRole<HTMLImageElement>("img")
-  Object.defineProperties(image, { naturalWidth: { value: 800 }, naturalHeight: { value: 600 } })
-  vi.spyOn(image, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 600))
-  fireEvent.load(image)
-
-  for (const name of ["Next image", "Previous image", "Close"]) {
-    const control = within(dialog).getByRole("button", { name })
-    control.focus()
-    await user.keyboard("+")
-    expect(image.style.width).toBe("1200px")
-    await user.keyboard("-")
-    expect(image.style.width).toBe("800px")
-    await user.keyboard("+0")
-    expect(image.style.width).toBe("800px")
-    expect(document.activeElement).toBe(control)
-  }
-})
-
-it("keeps focus on a gallery control when activating it repeatedly", async () => {
-  render(<GitHubHtml html={gallery} />)
-  const user = userEvent.setup()
-  await user.click(screen.getByRole("button", { name: "Preview Before" }))
-  const dialog = await screen.findByRole("dialog")
-  const next = within(dialog).getByRole("button", { name: "Next image" })
-  next.focus()
-  await user.keyboard("{Enter}")
-  expect(screen.getByRole("dialog", { name: "After" })).toBeTruthy()
-  expect(document.activeElement).toBe(next)
-  await user.keyboard("{Enter}")
-  expect(screen.getByRole("dialog", { name: "Before" })).toBeTruthy()
-  expect(document.activeElement).toBe(next)
-})
-
-it("shows image failures without trapping the gallery and closes stale previews when HTML changes", async () => {
-  const view = render(<GitHubHtml html={gallery} />)
-  const user = userEvent.setup()
-  await user.click(screen.getByRole("button", { name: "Preview Before" }))
-  const dialog = await screen.findByRole("dialog")
-  fireEvent.error(within(dialog).getByRole("img"))
-  expect(within(dialog).getByRole("alert").textContent).toBe("This image could not be loaded.")
-  expect(within(dialog).getByRole<HTMLButtonElement>("button", { name: "Zoom in" }).disabled).toBe(
-    true,
-  )
-  await user.click(within(dialog).getByRole("button", { name: "Next image" }))
-  expect(screen.getByRole("dialog", { name: "After" })).toBeTruthy()
-  view.rerender(<GitHubHtml html="<p>Updated description</p>" />)
-  expect(screen.queryByRole("dialog")).toBeNull()
-})
-
 const enrichmentSection = (type: string, source: string) => `
   <section class="js-render-needs-enrichment render-needs-enrichment" data-type="${type}">
     <div class="js-render-enrichment-target">

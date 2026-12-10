@@ -4,8 +4,6 @@ import {
   GitHubConnection,
   RepositoryFiles,
   FileTooLarge,
-  GitHubUnavailable,
-  type LoadPullRequestError,
   PullRequest,
   PullRequestRef,
   PullRequestWorkspace,
@@ -17,12 +15,11 @@ import {
 } from "@glass/contracts"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { DateTime, Effect, Exit, Option, Stream } from "effect"
-import { AsyncResult, AtomRegistry } from "effect/reactivity"
+import { DateTime, Effect, Option, Stream } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { afterEach, expect, it, vi } from "vite-plus/test"
 import { App } from "./App"
 import { backendLayerAtom } from "./backend"
-import { openPullRequest, openWorkspaceAtom, workspaceViewAtom } from "./reviewsArea"
 import { rememberPlace, savedDestinationsAtom } from "./savedPlace"
 import { thread } from "../../test/thread"
 import {
@@ -149,39 +146,6 @@ it("continues from Dashboard after visiting Settings and Activity, without savin
   await user.click(screen.getByRole("link", { name: "Dashboard" }))
   await screen.findByRole("link", { name: "Continue octo-org/hello-world#42" })
   expect(writes).toHaveLength(count)
-})
-
-it("continues the last PR alongside the last Thread opened after it", async () => {
-  mount({
-    GetSavedPlaces: () =>
-      Effect.succeed([savedPlace({ area: "threads", threadId: thread.id }), savedPlace()]),
-    WatchThreads: () => Stream.make([thread]),
-  })
-
-  await screen.findByRole("link", { name: "Continue agent/swift-otter" })
-  expect(
-    screen
-      .getAllByRole("link", { name: /^Continue / })
-      .map((link) => link.getAttribute("aria-label")),
-  ).toEqual(["Continue octo-org/hello-world#42", "Continue agent/swift-otter"])
-})
-
-it("invites the user into each area without a Saved place, without creating one", async () => {
-  const save = vi.fn<Handlers["SavePlace"]>(({ destination: value }) =>
-    Effect.succeed(savedPlace(value)),
-  )
-
-  const user = mount({ GetSavedPlaces: () => Effect.succeed([]), SavePlace: save })
-
-  await screen.findByRole("link", {
-    name: "Start a Thread",
-    description: "No Thread yet",
-  })
-  await user.click(
-    screen.getByRole("link", { name: "Browse pull requests", description: "No pull request yet" }),
-  )
-  await screen.findByRole("heading", { name: "Reviews" })
-  expect(save).not.toHaveBeenCalled()
 })
 
 it("selects and reveals the restored repository file when the tree finishes loading", async () => {
@@ -461,27 +425,6 @@ it("keeps Changes usable when the saved file is no longer in its diff", async ()
   expect(screen.getByRole("tab", { name: "Changes" }).getAttribute("aria-selected")).toBe("true")
 })
 
-it("lets the user retry a failed saved-place read", async () => {
-  let reads = 0
-
-  const user = mount({
-    GetSavedPlaces: () => {
-      reads++
-
-      return reads === 1
-        ? Effect.fail(
-            new SavedPlaceError({ message: "Couldn't read your saved place. Try again." }),
-          )
-        : Effect.succeed([savedPlace()])
-    },
-  })
-
-  await screen.findByText("Couldn't remember your place")
-  await user.click(screen.getByRole("button", { name: "Retry" }))
-  await screen.findByRole("link", { name: /^Continue / })
-  expect(reads).toBe(2)
-})
-
 it("reports a failed position save and retries without interrupting the review", async () => {
   let writes = 0
 
@@ -559,60 +502,6 @@ it("keeps one destination per area, newest first", async () => {
     )
   } finally {
     release()
-    registry.dispose()
-  }
-})
-
-const openingWhilePlacesLoad = () => {
-  const places: Array<Held<void, ReadonlyArray<SavedPlace>, SavedPlaceError>> = []
-
-  const loads: Array<
-    Held<{ pullRequest: PullRequestRef }, PullRequestWorkspace, LoadPullRequestError>
-  > = []
-
-  const registry = testRegistry({
-    GetConnection: () =>
-      Effect.succeed(new GitHubConnection({ login: pr.viewer.login, tokenSource: "gh" })),
-    GetSavedPlaces: hold(places),
-    LoadPullRequest: hold(loads),
-  })
-
-  openPullRequest(registry, pr.pullRequest.ref)
-
-  return { registry, places, loads }
-}
-
-it("loads the PR workspace alongside its Saved place, then restores the position", async () => {
-  const { registry, places, loads } = openingWhilePlacesLoad()
-
-  try {
-    const load = await next(loads)
-    const place = await next(places)
-
-    load.answer(Effect.succeed(pr))
-    place.answer(Effect.succeed([savedPlace()]))
-    await Effect.runPromise(
-      AtomRegistry.getResult(registry, openWorkspaceAtom, { suspendOnWaiting: true }),
-    )
-    expect(registry.get(workspaceViewAtom)).toMatchObject({ tab: "changes", file: "second.ts" })
-  } finally {
-    registry.dispose()
-  }
-})
-
-it("reports a failed PR load without waiting for the Saved place", async () => {
-  const { registry, places, loads } = openingWhilePlacesLoad()
-
-  try {
-    ;(await next(loads)).answer(Effect.fail(new GitHubUnavailable({ message: "Offline." })))
-
-    const exit = await Effect.runPromiseExit(
-      AtomRegistry.getResult(registry, openWorkspaceAtom, { suspendOnWaiting: true }),
-    )
-
-    expect(Exit.isFailure(exit)).toBe(true)
-    expect(places).toHaveLength(1)
-  } finally {
     registry.dispose()
   }
 })

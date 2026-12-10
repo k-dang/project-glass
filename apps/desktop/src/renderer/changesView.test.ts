@@ -100,14 +100,12 @@ describe("toItems", () => {
   const { files } = layOut([changedFile("a.ts"), changedFile("b.ts"), changedFile("c.ts")])
   const plain = toItems(files, notesOf(), choose())
 
-  it("redraws only the file whose Drafts changed", () => {
+  it("redraws only the file whose Drafts, Review threads, Replies, resolution or collapse changed", () => {
     const started = toItems(files, notesOf({ drafts: [draft("1", "b.ts")] }), choose())
 
     expect(redrawn(plain, started)).toEqual(["b.ts"])
     expect(redrawn(started, plain)).toEqual(["b.ts"])
-  })
 
-  it("redraws only the file whose Review threads changed", () => {
     const one = toItems(files, notesOf({ reviewThreads: [reviewThread("a.ts", 2)] }), choose())
 
     const two = toItems(
@@ -117,14 +115,6 @@ describe("toItems", () => {
     )
 
     expect(redrawn(one, two)).toEqual(["c.ts"])
-  })
-
-  it("redraws a Review thread's file when it gains a Reply or is resolved", () => {
-    const before = toItems(
-      files,
-      notesOf({ reviewThreads: [reviewThread("a.ts", 2), reviewThread("c.ts", 1)] }),
-      choose(),
-    )
 
     const replied = toItems(
       files,
@@ -138,11 +128,9 @@ describe("toItems", () => {
       choose(),
     )
 
-    expect(redrawn(before, replied)).toEqual(["a.ts"])
-    expect(redrawn(before, resolved)).toEqual(["a.ts"])
-  })
+    expect(redrawn(two, replied)).toEqual(["a.ts"])
+    expect(redrawn(two, resolved)).toEqual(["a.ts"])
 
-  it("redraws only the file that collapsed", () => {
     const closed = toItems(files, notesOf(), choose(new Map([["a.ts", false]])))
 
     expect(redrawn(plain, closed)).toEqual(["a.ts"])

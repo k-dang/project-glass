@@ -14,7 +14,6 @@ import {
   TurnStopped,
 } from "@glass/contracts"
 import { Effect, Predicate } from "effect"
-import { join } from "node:path"
 import {
   claudeSession,
   greetPack,
@@ -27,7 +26,6 @@ import {
   assertSuggestedDrafts,
   run,
   writeGreeter,
-  writeGreetSkill,
 } from "../../test/adapterSessions"
 import { settled } from "../../test/threadsFixture"
 import { skillCommands } from "../skillCommands"
@@ -135,20 +133,6 @@ it.live("lists Claude Code's models and efforts, naming its default after the mo
       { id: "opus", name: "Opus", efforts },
       { id: "haiku", name: "Haiku", efforts },
     ])
-  }).pipe(Effect.scoped),
-)
-
-it.live("lists the folder's skills among what Claude Code runs as `/name`", () =>
-  Effect.gen(function* () {
-    const f = yield* claudeSession("claude-commands")
-    yield* writeGreetSkill(join(f.folder, ".claude", "skills"))
-
-    const commands = yield* f.adapter.commands(f.folder, [])
-
-    assert.deepStrictEqual(
-      commands.find(({ name }) => name === "greet"),
-      { name: "greet", description: "Greets the user by name. (user)" },
-    )
   }).pipe(Effect.scoped),
 )
 

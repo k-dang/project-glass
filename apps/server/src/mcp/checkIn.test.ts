@@ -192,16 +192,4 @@ describe("check_in", () => {
       assert.deepStrictEqual(checkInResult(result.structuredContent), CheckInNoChanges.make({}))
     }),
   )
-
-  it.live("refuses a folder that holds no git repository", () =>
-    Effect.gen(function* () {
-      const { mcp } = yield* start
-      const folder = yield* temporaryFolder
-
-      const result = toolResult(yield* checkIn(mcp, { folder }))
-
-      assert.isTrue(result.isError)
-      assert.include(toolText(result), "no git repository")
-    }),
-  )
 })

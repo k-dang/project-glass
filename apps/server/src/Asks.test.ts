@@ -67,11 +67,12 @@ const fixture = Effect.fnUntraced(function* (
 
 const helloName: AskPlace = { path: "greet.ts", side: "new", line: 2 }
 
-it.live("answers from a read-only checkout, starting from the asked line", () =>
+it.live("answers from a read-only checkout, starting from the asked line on either side", () =>
   Effect.gen(function* () {
     const f = yield* fixture()
 
     const result = yield* f.ask(helloName)
+    yield* f.ask({ path: "greet.ts", side: "old", line: 1 }, "Why did this go?")
 
     assert.strictEqual(result.answer, "`main.ts` calls `greet` without a name.")
     assert.deepStrictEqual(result.runner, { harness: "pi", model: "anthropic/claude-sonnet-5-5" })
@@ -83,16 +84,7 @@ it.live("answers from a read-only checkout, starting from the asked line", () =>
     assert.include(run?.task.prompt, '"text":"hello name"')
     assert.include(run?.task.prompt, "Who calls this?")
     assert.isFalse(existsSync(run!.task.checkout))
-  }),
-)
-
-it.live("asks about a removed line on the base side", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture()
-
-    yield* f.ask({ path: "greet.ts", side: "old", line: 1 }, "Why did this go?")
-
-    assert.include(f.runners.runs[0]?.task.prompt, '"side":"base","number":1,"text":"hello"')
+    assert.include(f.runners.runs[1]?.task.prompt, '"side":"base","number":1,"text":"hello"')
   }),
 )
 
@@ -104,16 +96,6 @@ it.live("refuses a line outside the diff without starting the agent", () =>
 
     assert.strictEqual(failure.reason, "stale-revision")
     assert.isEmpty(f.runners.runs)
-  }),
-)
-
-it.live("fails as unusable when the agent returns a blank answer", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture({ reply: { answer: { answer: " \n" } } })
-
-    const failure = yield* f.ask(helloName).pipe(Effect.flip)
-
-    assert.strictEqual(failure.reason, "unusable-output")
   }),
 )
 

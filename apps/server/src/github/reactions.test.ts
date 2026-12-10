@@ -61,34 +61,23 @@ describe("Reactions", () => {
     }),
   )
 
-  it.live("reacts to a comment on the PR itself", () =>
+  it.live("reacts to a comment on the PR and to the PR's description", () =>
     Effect.gen(function* () {
       const { github, client } = yield* startSignedInBackend
       const pr = github.seedPullRequest({ base, head, changedFiles })
       const comment = pr.addComment({ author: "hubot", bodyHtml: "<p>Ship it</p>" })
+      pr.react(pr.id, "HEART", "hubot")
 
       yield* client.SetReaction({ subjectId: comment.id, reaction: "rocket", reacted: true })
+      yield* client.SetReaction({ subjectId: pr.id, reaction: "heart", reacted: true })
 
-      const { timeline } = yield* client.LoadPullRequest({ pullRequest: new PullRequestRef(pr) })
+      const { pullRequest, timeline } = yield* client.LoadPullRequest({
+        pullRequest: new PullRequestRef(pr),
+      })
 
       assert.deepStrictEqual(timeline.find((item) => item instanceof PublishedComment)?.reactions, [
         new ReactionGroup({ reaction: "rocket", count: 1, reacted: true }),
       ])
-    }),
-  )
-
-  it.live("reacts to the PR's description", () =>
-    Effect.gen(function* () {
-      const { github, client } = yield* startSignedInBackend
-      const pr = github.seedPullRequest({ base, head, changedFiles })
-      pr.react(pr.id, "HEART", "hubot")
-
-      yield* client.SetReaction({ subjectId: pr.id, reaction: "heart", reacted: true })
-
-      const { pullRequest } = yield* client.LoadPullRequest({
-        pullRequest: new PullRequestRef(pr),
-      })
-
       assert.deepStrictEqual(pullRequest.descriptionReactions, [
         new ReactionGroup({ reaction: "heart", count: 2, reacted: true }),
       ])

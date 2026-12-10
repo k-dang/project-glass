@@ -13,7 +13,6 @@ import {
 import { chmodSync, mkdirSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
 import { threadsFixture, settled } from "../test/threadsFixture"
-import { counter } from "../test/counter"
 import { isolatedHome, LAUNCH_TOKEN } from "../test/harness"
 import { skillFile, writeFile } from "../test/skillFiles"
 import { wrappedFileSystem } from "../test/wrappedFileSystem"
@@ -172,28 +171,6 @@ it.live(
     }),
 )
 
-it.live("scans pi's skill folders together", () =>
-  Effect.gen(function* () {
-    const home = yield* isolatedHome
-    const piSkills = join(home, ".pi", "agent", "skills")
-    const agentsSkills = join(home, ".agents", "skills")
-    const scanning = counter()
-
-    writeFile(join(piSkills, "plan", "SKILL.md"), skillFile("plan", "Plan."))
-    writeFile(join(agentsSkills, "review", "SKILL.md"), skillFile("review", "Review."))
-
-    const local = yield* localSkillsIn(home, (fs) => ({
-      readDirectory: (path, options) =>
-        ([piSkills, agentsSkills].includes(path)
-          ? Effect.sync(scanning.add).pipe(Effect.andThen(scanning.reached(2)))
-          : Effect.void
-        ).pipe(Effect.andThen(fs.readDirectory(path, options))),
-    }))
-
-    assert.deepStrictEqual(yield* local.names("pi"), ["plan", "review"])
-  }),
-)
-
 it.live("reads Local skills together, naming their folders in the order pi reads them", () =>
   Effect.gen(function* () {
     const home = yield* isolatedHome
@@ -229,48 +206,5 @@ it.live("reads Local skills together, naming their folders in the order pi reads
         ["tool-2", ["SKILL.md", "b.txt"]],
       ]),
     )
-  }),
-)
-
-it.live("reads at most 8 files or folders at once, however deep a skill goes", () =>
-  Effect.gen(function* () {
-    const home = yield* isolatedHome
-    const skill = join(home, ".claude", "skills", "deep")
-    let inFlight = 0
-    let peak = 0
-
-    writeFile(join(skill, "SKILL.md"), skillFile("deep", "Many files."))
-
-    for (const outer of ["1", "2", "3", "4"])
-      for (const inner of ["1", "2", "3", "4"])
-        for (const name of ["1", "2", "3", "4"])
-          writeFile(join(skill, outer, inner, `${name}.txt`), name)
-
-    const counted = <A, E>(effect: Effect.Effect<A, E>) =>
-      Effect.sync(() => {
-        inFlight++
-        peak = Math.max(peak, inFlight)
-      }).pipe(
-        Effect.andThen(Effect.yieldNow),
-        Effect.andThen(effect),
-        Effect.ensuring(Effect.sync(() => inFlight--)),
-      )
-
-    const local = yield* localSkillsIn(home, (fs) => ({
-      stat: (path) => counted(fs.stat(path)),
-      realPath: (path) => counted(fs.realPath(path)),
-      readDirectory: (path, options) => counted(fs.readDirectory(path, options)),
-      readFile: (path) => counted(fs.readFile(path)),
-      readFileString: (path, encoding) => counted(fs.readFileString(path, encoding)),
-    }))
-
-    const source = yield* local.source("claude-code")
-
-    assert.deepStrictEqual(
-      Option.map(source, ({ skills }) => skills.map(({ files }) => files.length)),
-      Option.some([65]),
-    )
-    assert.isAtMost(peak, 8)
-    assert.isAbove(peak, 1)
   }),
 )

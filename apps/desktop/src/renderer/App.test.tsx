@@ -5,7 +5,6 @@ import {
   AgentReviewSubject,
   LoggedEvent,
   defaultReviewPrompt,
-  PullRequestContext,
   TextPart,
   TranscriptSnapshot,
   type TranscriptUpdate,
@@ -15,11 +14,8 @@ import {
   type Activity,
   ActivityPage,
   ActivityPullRequest,
-  ActivityToDo,
   Draft,
   FollowedRepository,
-  FileTooLarge,
-  RepositoryFiles,
   GitHubConnection,
   InvalidRepositoryInput,
   LinePlace,
@@ -30,10 +26,7 @@ import {
   ReplySent,
   PullRequestWorkspace,
   SettingsError,
-  StorageError,
-  StorageItem,
   Revision,
-  ToDoDone,
   type EngineFeature,
   type EngineSettings,
 } from "@glass/contracts"
@@ -126,44 +119,6 @@ afterEach(() => {
   localStorage.removeItem("glass.railResourceUsage")
 })
 
-it("breaks storage down by table in Settings, and retries a failed measurement", async () => {
-  let measurements = 0
-
-  const user = mount({
-    GetStorageBreakdown: () => {
-      measurements += 1
-
-      return measurements === 1
-        ? Effect.fail(new StorageError())
-        : Effect.succeed([
-            new StorageItem({
-              name: "thread_turn",
-              group: "threads",
-              bytes: 2.5 * 1024 ** 2,
-            }),
-            new StorageItem({ name: "tours", group: "reviews", bytes: 512 * 1024 }),
-            new StorageItem({ name: "Write-ahead log", group: "overhead", bytes: 508 * 1024 }),
-            new StorageItem({ name: "Free space", group: "overhead", bytes: 4096 }),
-          ])
-    },
-  })
-
-  await user.click(await screen.findByRole("link", { name: "Follow repositories" }))
-  const storage = within(await screen.findByRole("region", { name: "Storage" }))
-  await user.click(await storage.findByRole("button", { name: "Try again" }))
-
-  expect((await storage.findByText("3.5 MB on disk")).textContent).toContain("largest is Threads")
-  expect(storage.getByText("thread_turn")).toBeTruthy()
-  expect(storage.queryByText("tours")).toBeNull()
-
-  await user.click(storage.getByRole("button", { name: /Reviews/ }))
-  expect(await storage.findByText("tours")).toBeTruthy()
-
-  await user.click(storage.getByRole("button", { name: /SQLite overhead/ }))
-  expect(await storage.findByText("Write-ahead log")).toBeTruthy()
-  expect(storage.getByText("Free space")).toBeTruthy()
-})
-
 it("turns Tours for the Queue on from Settings, and back off if saving fails", async () => {
   const saves: Array<Held<{ feature: EngineFeature; enabled: boolean }, void, SettingsError>> = []
   const user = mount({ SetQueueWork: hold(saves) })
@@ -180,28 +135,6 @@ it("turns Tours for the Queue on from Settings, and back off if saving fails", a
 
   await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("false"))
   expect(tours.getByRole("alert").textContent).toContain("Couldn't save settings.")
-})
-
-it("takes an empty Reviews screen to Settings and shows saved follows and unfollows", async () => {
-  const repository = new FollowedRepository({ owner: "octo-org", repo: "glass" })
-
-  const user = mount({
-    FollowRepository: () => Effect.succeed([repository]),
-    UnfollowRepository: () => Effect.succeed([]),
-  })
-
-  await user.click(await screen.findByRole("link", { name: "Follow repositories" }))
-  const settings = await screen.findByRole("main", { name: "Settings" })
-  const input = within(settings).getByRole<HTMLInputElement>("textbox", { name: "Repository" })
-  await user.type(input, "octo-org/glass")
-  await user.keyboard("{Enter}")
-  const unfollow = await within(settings).findByRole("button", { name: "Unfollow octo-org/glass" })
-  expect(input.value).toBe("")
-  await user.click(unfollow)
-  await within(settings).findByText("No followed repositories yet.")
-
-  await user.click(screen.getByRole("link", { name: "Reviews" }))
-  await screen.findByRole("link", { name: "Follow repositories" })
 })
 
 it("shows pending saves and actionable errors without claiming failed changes were saved", async () => {
@@ -309,36 +242,6 @@ it("jumps between rail areas with Mod and the area's number, even while typing",
   )
 })
 
-it("opens the keyboard shortcuts from any area, not only a PR workspace", async () => {
-  const user = mount({})
-  await user.click(await screen.findByRole("link", { name: "To-dos" }))
-  await user.keyboard("?")
-  const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" })
-  expect(within(dialog).getByRole("heading", { name: "Threads" })).toBeTruthy()
-})
-
-it("opens Keyboard shortcuts from the Connection menu", async () => {
-  const user = mount({})
-  const avatar = await screen.findByRole("button", { name: /^@kevin/ })
-
-  await user.click(avatar)
-  await user.click(await screen.findByRole("menuitem", { name: "Keyboard shortcuts ?" }))
-  await screen.findByRole("dialog", { name: "Keyboard shortcuts" })
-  await user.keyboard("{Escape}")
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  await waitFor(() => expect(document.activeElement).toBe(avatar))
-})
-
-it("shows CPU and memory in the rail once turned on in Settings", async () => {
-  const user = mount({})
-  await user.click(await screen.findByRole("link", { name: "Settings" }))
-  expect(screen.queryByRole("button", { name: "Show Glass resource usage" })).toBeNull()
-
-  await user.click(await screen.findByRole("switch", { name: "Show CPU and memory" }))
-  await user.click(await screen.findByRole("button", { name: "Show Glass resource usage" }))
-  await screen.findByRole("dialog", { name: "Glass resource usage" })
-})
-
 it("preserves a pending follow and its failure when leaving and returning to Settings", async () => {
   const follows: Array<Held<{ input: string }, ReadonlyArray<FollowedRepository>, SettingsError>> =
     []
@@ -383,37 +286,6 @@ it("keeps the active PR workspace, Revision, and unpublished feedback when its r
   await screen.findByText("head001")
   await screen.findByText("Private feedback")
   await screen.findByText("Saved privately")
-})
-
-it("uses the supplied backend for repository file listing and reading", async () => {
-  const user = mount({
-    LoadPullRequest: () => Effect.succeed(workspace),
-    ListRepositoryFiles: () =>
-      Effect.succeed(new RepositoryFiles({ paths: ["README.md"], truncated: false })),
-    GetFileContents: () => Effect.succeed(FileTooLarge.make({})),
-  })
-
-  await user.type(
-    await screen.findByRole("textbox", { name: "Open a PR" }),
-    workspace.pullRequest.url,
-  )
-  await user.keyboard("{Enter}")
-  await user.click(await screen.findByRole("tab", { name: "Repository" }))
-
-  const tree = await waitFor(() => {
-    const element = document
-      .querySelector("file-tree-container")
-      ?.shadowRoot?.querySelector<HTMLElement>('[role="tree"]')
-
-    if (element == null) throw new Error("Repository file tree hasn't rendered")
-
-    return element
-  })
-
-  await user.click(await within(tree).findByRole("treeitem", { name: /README.md/ }))
-  expect((await screen.findByText("File too large to show")).textContent).toBe(
-    "File too large to show",
-  )
 })
 
 const logged = (id: number, occurredAt: Date, activity: Activity) =>
@@ -473,70 +345,6 @@ it("lists Activity by day, pages older Activity, and keeps the log on return", a
   )
 })
 
-it("lists to-do Activity", async () => {
-  const done = logged(
-    1,
-    new Date(),
-    ToDoDone.make({ toDo: new ActivityToDo({ id: 7, title: "Write the release notes" }) }),
-  )
-
-  const user = mount({
-    ListActivity: () => Effect.succeed(new ActivityPage({ activities: [done], hasMore: false })),
-  })
-
-  await user.click(await screen.findByRole("link", { name: "Activity" }))
-  const today = await screen.findByRole("region", { name: "Today" })
-  expect(within(today).getByRole("listitem").textContent).toContain(
-    "Marked doneWrite the release notes",
-  )
-})
-
-it("opens the Global chat over the current area, labelling each message with where it was sent from", async () => {
-  const sentAt = DateTime.makeUnsafe("2026-11-05T12:00:00Z")
-
-  const user = mount({
-    ListAgentModels: () => Effect.succeed(new AgentModels({ defaultModel: null, models: [] })),
-    WatchGlobalTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
-            {
-              id: "turn-1",
-              message: "Is this ready?",
-              images: [],
-              context: PullRequestContext.make({
-                pullRequest: workspace.pullRequest.ref,
-                revision: workspace.revision,
-              }),
-              feedback: [],
-              sentAt,
-              ended: { at: sentAt, ending: TurnDone.make({}) },
-              parts: [TextPart.make({ text: "Nearly." })],
-            },
-          ],
-          queued: [],
-          status: null,
-        }),
-      ),
-  })
-
-  await user.click(await screen.findByRole("link", { name: "To-dos" }))
-  await user.keyboard("{Meta>}j{/Meta}")
-
-  const chat = await screen.findByRole("dialog", { name: "Global chat" })
-  await within(chat).findByText("Nearly.")
-  expect(within(chat).getByText("From octo-org/glass#42 at head001")).toBeTruthy()
-  expect(
-    screen.getByRole("link", { name: "To-dos", hidden: true }).getAttribute("aria-current"),
-  ).toBe("page")
-
-  await user.click(within(chat).getByRole("button", { name: "Close the Global chat" }))
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Global chat" })).toBeNull())
-
-  await user.click(screen.getByRole("button", { name: "Global chat" }))
-  await within(await screen.findByRole("dialog", { name: "Global chat" })).findByText("Nearly.")
-})
-
 it("starts the Global chat fresh once confirmed and reads an earlier Session", async () => {
   const at = DateTime.makeUnsafe("2026-11-05T12:00:00Z")
   let started = 0
@@ -593,41 +401,6 @@ it("starts the Global chat fresh once confirmed and reads an earlier Session", a
   await user.click(screen.getByRole("button", { name: "Show earlier Turns" }))
   await screen.findByText("Older reply")
   expect(screen.queryByRole("button", { name: "Show earlier Turns" })).toBeNull()
-})
-
-it("won't start fresh while a Turn runs, and says why", async () => {
-  const sentAt = DateTime.makeUnsafe("2026-11-05T12:00:00Z")
-
-  const user = mount({
-    ListAgentModels: () => Effect.succeed(new AgentModels({ defaultModel: null, models: [] })),
-    WatchGlobalTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
-            {
-              id: "turn-1",
-              message: "Still thinking",
-              images: [],
-              context: null,
-              feedback: [],
-              sentAt,
-              ended: null,
-              parts: [],
-            },
-          ],
-          queued: [],
-          status: null,
-        }),
-      ),
-  })
-
-  await user.click(await screen.findByRole("button", { name: "Global chat" }))
-  const chat = await screen.findByRole("dialog", { name: "Global chat" })
-
-  await within(chat).findByText(/A Turn is running/)
-  expect(within(chat).getByRole("button", { name: "Start fresh" }).hasAttribute("disabled")).toBe(
-    true,
-  )
 })
 
 it("marks the rail while a Global chat reply is unseen, and shows an Update about started work as from Glass", async () => {

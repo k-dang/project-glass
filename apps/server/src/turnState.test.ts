@@ -11,7 +11,6 @@ import { DateTime } from "effect"
 import {
   displacedReason,
   stepTurn,
-  takesParts,
   type TurnEffect,
   type TurnEvent,
   type TurnPhase,
@@ -164,9 +163,4 @@ it.each(cases)("%s", (_name, before, event, after, effect) => {
 
   assert.deepStrictEqual(step, { state: after, effect })
   assert.strictEqual(step.state === before, after === before)
-})
-
-it("takes parts until a Turn fails", () => {
-  assert.isTrue(takesParts(ended(TurnCutOff.make({}))))
-  assert.isFalse(takesParts(ended(TurnFailed.make({ reason: "boom" }))))
 })

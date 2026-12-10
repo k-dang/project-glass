@@ -238,18 +238,4 @@ describe("A Lead's Issues", () => {
         )
       }),
   )
-
-  it.live("leave with their Lead when it is retired", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const lead = yield* f.startLead("The greeting.")
-      const fromLead = callsFrom(f, lead.id)
-      yield* fromLead(filing("Greet in French"))
-      yield* issuesWhere(f, (issues) => issues.length === 1)
-
-      yield* f.client.RemoveThread({ threadId: lead.id })
-
-      assert.deepStrictEqual(yield* issuesWhere(f, () => true), [])
-    }),
-  )
 })

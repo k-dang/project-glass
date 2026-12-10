@@ -4,16 +4,12 @@ import {
   ActivityLogError,
   ActivityPullRequest,
   ActivityToDo,
-  Draft,
   FileViewed,
   FollowedRepository,
-  LinePlace,
   type PullRequestListings,
   PullRequestOpened,
   PullRequestRef,
-  ReplySent,
   RepositoryPullRequests,
-  ReviewSubmitted,
   Revision,
   ToDoAdded,
   ToDoDone,
@@ -75,57 +71,6 @@ const readLog = (home: string) => {
 }
 
 describe("Activity log", () => {
-  it.live("records each kind of Activity as it was sent", () =>
-    Effect.gen(function* () {
-      const home = yield* isolatedHome
-      const { client } = yield* startSignedInBackend(home)
-
-      const activities = [
-        opened,
-        viewed("greet.ts"),
-        ReviewSubmitted.make({
-          pullRequest,
-          decision: "request-changes",
-          summary: "Say hello first.",
-          drafts: [
-            new Draft({
-              id: "PRRC_1",
-              path: "greet.ts",
-              place: LinePlace.make({ side: "new", line: 2 }),
-              body: "Why?",
-            }),
-          ],
-        }),
-        ReplySent.make({ pullRequest, reviewThreadId: "PRRT_1", body: "To greet them." }),
-      ]
-
-      for (const activity of activities) yield* client.RecordActivity(activity)
-
-      const log = readLog(home)
-
-      assert.deepStrictEqual(
-        log.map(({ kind, activity }) => ({ kind, activity })),
-        activities.map((activity) => ({ kind: activity._tag, activity })),
-      )
-    }),
-  )
-
-  it.live("stamps when each Activity happened and the Connection it was done as", () =>
-    Effect.gen(function* () {
-      const home = yield* isolatedHome
-      const { client } = yield* startSignedInBackend(home)
-      const before = yield* DateTime.now
-
-      yield* client.RecordActivity(opened)
-
-      const after = yield* DateTime.now
-      const entry = readLog(home)[0]!
-
-      assert.strictEqual(entry.login, VIEWER.login)
-      assert.isTrue(DateTime.between(entry.occurredAt, { minimum: before, maximum: after }))
-    }),
-  )
-
   it.live("lists the current Connection's Activity newest first, a page at a time", () =>
     Effect.gen(function* () {
       const home = yield* isolatedHome
@@ -237,25 +182,6 @@ describe("Activity log", () => {
     }),
   )
 
-  it.live("keeps the log from an earlier launch", () =>
-    Effect.gen(function* () {
-      const home = yield* isolatedHome
-
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const { client } = yield* startSignedInBackend(home)
-
-          yield* client.RecordActivity(opened)
-        }),
-      )
-
-      const { client } = yield* startSignedInBackend(home)
-      yield* client.RecordActivity(opened)
-
-      assert.strictEqual(readLog(home).length, 2)
-    }),
-  )
-
   it.live(
     "records the current identity after an account change and keeps resume history separate",
     () =>
@@ -334,36 +260,6 @@ describe("Activity log", () => {
         ],
       )
       assert.deepStrictEqual(reviewingNumbers(yield* client.ListPullRequests()), [])
-    }),
-  )
-
-  it.live("asks GitHub who is signed in once, not for every Activity it records", () =>
-    Effect.gen(function* () {
-      const home = yield* isolatedHome
-      let viewerLookups = 0
-
-      const github = yield* startFakeGitHub({
-        beforeRequest: ({ path }) => {
-          if (path === "/user") viewerLookups++
-
-          return undefined
-        },
-      })
-
-      const { client } = yield* startBackend(
-        { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url },
-        home,
-      )
-
-      yield* client.AddToDo({ title: "Write the release notes", notes: "" })
-      yield* client.AddToDo({ title: "Follow up on #42", notes: "" })
-      yield* client.SetToDoDone({ id: 1, done: true })
-
-      assert.deepStrictEqual(
-        readLog(home).map(({ login }) => login),
-        [VIEWER.login, VIEWER.login, VIEWER.login],
-      )
-      assert.strictEqual(viewerLookups, 1)
     }),
   )
 

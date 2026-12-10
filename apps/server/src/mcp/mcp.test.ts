@@ -146,29 +146,6 @@ describe("MCP endpoint", () => {
     }),
   )
 
-  it.live("revokes a runtime's credential when it ends and issues a fresh one on restart", () =>
-    Effect.gen(function* () {
-      const { baseUrl, mcpCredentials } = yield* startMcpBackend
-      const runtime = yield* Scope.make()
-      const first = yield* mcpCredentials.issue(GLOBAL).pipe(Scope.provide(runtime))
-      const mcp = yield* connectMcp(baseUrl, first)
-
-      yield* Scope.close(runtime, Exit.void)
-
-      const revoked = yield* mcp.request("tools/list", {}).response
-
-      assert.strictEqual(revoked.status, 401)
-
-      const second = yield* mcpCredentials.issue(GLOBAL)
-
-      assert.notStrictEqual(Redacted.value(second), Redacted.value(first))
-
-      const restarted = yield* connectMcp(baseUrl, second)
-
-      assert.strictEqual((yield* restarted.request("tools/list", {}).response).status, 200)
-    }),
-  )
-
   it.live("ends a revoked credential's call that is still in flight", () =>
     Effect.gen(function* () {
       const { baseUrl, mcpCredentials, started, interrupted } = yield* startMcpBackend

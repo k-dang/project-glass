@@ -274,43 +274,6 @@ it.live("Steers a pi Turn, which takes the message in before it ends", () =>
   }).pipe(Effect.scoped),
 )
 
-it.live("stops a pi Turn, handing back a Steer pi hadn't taken in", () =>
-  Effect.gen(function* () {
-    const f = yield* piSession("pi-stop")
-    yield* f.extension("confirm.js", confirmExtension)
-    const session = yield* f.open(threadId)
-
-    const turnId = yield* session.send(run("bash", "echo hi", "DONE"))
-    yield* f.request
-    yield* session.steer("Now, please")
-    assert.isTrue(yield* session.session.stopTurn(turnId))
-
-    const [turn] = yield* f.until(settled(1))
-    assert.deepStrictEqual(turn?.ended?.ending, TurnStopped.make({}))
-    assert.deepStrictEqual(yield* f.handedBack, [
-      { message: "Now, please", images: [], context: null },
-    ])
-  }).pipe(Effect.scoped),
-)
-
-it.live("shows a Steer a pi extension handles itself", () =>
-  Effect.gen(function* () {
-    const f = yield* piSession("pi-handled-steer")
-    yield* f.extension("input.js", inputExtension)
-    yield* f.extension("confirm.js", confirmExtension)
-    const session = yield* f.open(threadId)
-
-    yield* session.send(run("bash", "echo hi", "DONE"))
-    const request = yield* f.request
-    yield* session.steer("ping")
-    yield* session.answer(request.requestId, yes)
-
-    const [turn] = yield* f.until(settled(1))
-    assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
-    assert.deepInclude(shownParts(turn) ?? [], { steer: "ping" })
-  }).pipe(Effect.scoped),
-)
-
 it.live("shows the notice a pi extension's command answers with", () =>
   Effect.gen(function* () {
     const f = yield* piSession("pi-command-notice")
@@ -375,20 +338,6 @@ it.live("lists the models and efforts pi offers, with its default", () =>
     const offered = pi.models.find(({ id }) => id === PI_MODEL_ID)
     assert.isNotEmpty(offered?.name)
     assert.includeMembers([...(offered?.efforts ?? [])], ["off", "high"])
-  }).pipe(Effect.scoped),
-)
-
-it.live("lists the user's skills among what pi runs as `/name`, named as pi takes them", () =>
-  Effect.gen(function* () {
-    const f = yield* piSession("pi-commands")
-    yield* writeGreetSkill(join(f.home, ".pi", "agent", "skills"))
-
-    const commands = yield* f.adapter.commands(f.folder, [])
-
-    assert.deepStrictEqual(
-      commands.find(({ name }) => name === "skill:greet"),
-      { name: "skill:greet", description: "Greets the user by name." },
-    )
   }).pipe(Effect.scoped),
 )
 

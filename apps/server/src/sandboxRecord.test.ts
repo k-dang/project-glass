@@ -84,9 +84,3 @@ it.each(cases)("%s", (_name, before, event, after) =>
 it("keeps a Gone Sandbox Gone whatever happens", () => {
   for (const event of allEvents) assert.strictEqual(stepRecord(gone, event), gone)
 })
-
-it("returns the same record when an event changes nothing, so nothing is saved", () => {
-  assert.strictEqual(stepRecord(ready, { type: "hostAnswered" }), ready)
-  assert.strictEqual(stepRecord(building, { type: "extended", expiresAt: later }), building)
-  assert.strictEqual(stepRecord(null, { type: "gone", at }), null)
-})

@@ -474,23 +474,6 @@ it.live("refuses to cancel a Queued message whose Turn started, leaving its feed
   }),
 )
 
-it.live("lists a Thread as working while its Turn runs, until the Turn ends", () =>
-  Effect.gen(function* () {
-    const f = yield* threadsFixture
-
-    const working = (until: (ids: ReadonlyArray<string>) => boolean) =>
-      f.client.WatchWorkingThreads().pipe(Stream.filter(until), Stream.runHead)
-
-    const thread = yield* f.start("hold:first")
-    yield* f.transcript(thread.id, holding)
-    yield* working((ids) => ids.includes(thread.id))
-
-    yield* f.release("first")
-    yield* f.transcript(thread.id, settled(1))
-    yield* working((ids) => !ids.includes(thread.id))
-  }),
-)
-
 it.live("finds a Thread's PR from the branch its agent left checked out, not a fork's", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
@@ -828,19 +811,29 @@ it.live("settles a Thread right after its PR is merged from Glass", () =>
   }),
 )
 
-it.live("settles a Thread by hand, until it is brought back", () =>
-  Effect.gen(function* () {
-    const f = yield* threadsFixture
+it.live(
+  "lists a Thread as working while its Turn runs, then settles it by hand once its Turn ends, until it is brought back",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
 
-    const thread = yield* f.start("Say hi")
-    yield* f.transcript(thread.id, settled(1))
+      const working = (until: (ids: ReadonlyArray<string>) => boolean) =>
+        f.client.WatchWorkingThreads().pipe(Stream.filter(until), Stream.runHead)
 
-    yield* f.client.SettleThread({ threadId: thread.id })
-    yield* settledIds(f, (ids) => ids.includes(thread.id))
+      const thread = yield* f.start("hold:first")
+      yield* f.transcript(thread.id, holding)
+      yield* working((ids) => ids.includes(thread.id))
 
-    yield* f.client.BringBackThread({ threadId: thread.id })
-    yield* settledIds(f, (ids) => !ids.includes(thread.id))
-  }),
+      yield* f.release("first")
+      yield* f.transcript(thread.id, settled(1))
+      yield* working((ids) => !ids.includes(thread.id))
+
+      yield* f.client.SettleThread({ threadId: thread.id })
+      yield* settledIds(f, (ids) => ids.includes(thread.id))
+
+      yield* f.client.BringBackThread({ threadId: thread.id })
+      yield* settledIds(f, (ids) => !ids.includes(thread.id))
+    }),
 )
 
 it.live(

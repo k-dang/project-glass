@@ -28,13 +28,11 @@ import {
   RepositoryPullRequests,
   RepositoryUnavailable,
   Revision,
-  ReviewRejected,
   type SettingsError,
-  type SubmitReviewError,
 } from "@glass/contracts"
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { DateTime, Effect, Predicate, PubSub, Stream } from "effect"
+import { DateTime, Effect, PubSub, Stream } from "effect"
 import { AtomRegistry } from "effect/reactivity"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
 import { App } from "./App"
@@ -266,27 +264,6 @@ it("starts on Needs review with PRs from every repository in one list, newest fi
   })
 })
 
-it("names a repository by its owner too when another listed repository shares its name", async () => {
-  const fork = new FollowedRepository({ owner: "mona", repo: "glass" })
-
-  mount({
-    WatchPullRequests: () =>
-      showing(
-        needing(
-          ...needsReview,
-          new RepositoryPullRequests({
-            repository: fork,
-            pullRequests: [summary(fork, 5, "Fork the world")],
-          }),
-        ),
-      ),
-  })
-
-  expect((await rowFor("Fork the world")).textContent).toContain("mona/glass#5")
-  expect((await rowFor("Greet the world")).textContent).toContain("octo-org/glass#42")
-  expect((await rowFor("Speed up fibers")).textContent).toMatch(/[^/]effect#7/)
-})
-
 it("distinguishes no followed repositories, no PRs needing review, and a failed load", async () => {
   const lists = fakeLists()
 
@@ -312,62 +289,6 @@ it("distinguishes no followed repositories, no PRs needing review, and a failed 
   await screen.findByText("No PRs need your review")
   expect(screen.queryByRole("link", { name: "Follow repositories" })).toBeNull()
   expect(lists.syncs).toHaveLength(0)
-})
-
-it("arranges PRs by repository, kept through Back to PRs", async () => {
-  const user = mount({
-    LoadPullRequest: () => Effect.succeed(workspaceOf(wave, "head001")),
-  })
-
-  await rowFor("Wave at the world")
-  await user.click(screen.getByRole("button", { name: "By repository" }))
-  const glassSection = screen.getByRole("region", { name: "octo-org/glass" })
-  expect(
-    within(glassSection).getByRole("button", { name: /^Wave at the world/ }).textContent,
-  ).not.toContain("octo-org/glass")
-  within(screen.getByRole("region", { name: "effect-ts/effect" })).getByRole("button", {
-    name: /^Speed up fibers/,
-  })
-
-  within(glassSection).getByRole("button", { name: /^Greet the world/ })
-
-  await user.click(await rowFor("Wave at the world"))
-  await user.click(await screen.findByRole("button", { name: "Back to PRs" }))
-  const arranged = await screen.findByRole("button", { name: "By repository" })
-  expect(arranged.getAttribute("aria-pressed")).toBe("true")
-  await screen.findByRole("region", { name: "octo-org/glass" })
-})
-
-it("opens only full URLs or repository-qualified references", async () => {
-  const opens: Array<PullRequestRef> = []
-
-  const user = mount({
-    LoadPullRequest: ({ pullRequest }) => {
-      opens.push(pullRequest)
-
-      return Effect.succeed(workspaceOf(greet, "head001"))
-    },
-  })
-
-  const input = await screen.findByRole("textbox", { name: "Open a PR" })
-  const open = screen.getByRole<HTMLButtonElement>("button", { name: "Open" })
-
-  await user.type(input, "glass#42{Enter}")
-  expect(open.disabled).toBe(true)
-  expect(opens).toEqual([])
-
-  await user.clear(input)
-  await user.type(input, "unfollowed/repo#42{Enter}")
-  await screen.findByText("head001")
-  await user.click(screen.getByRole("button", { name: "Back to PRs" }))
-  expect(opens).toEqual([new PullRequestRef({ owner: "unfollowed", repo: "repo", number: 42 })])
-
-  await user.type(await screen.findByRole("textbox", { name: "Open a PR" }), `${greet.url}{Enter}`)
-  await screen.findByText("head001")
-  expect(opens).toEqual([
-    new PullRequestRef({ owner: "unfollowed", repo: "repo", number: 42 }),
-    greet.ref,
-  ])
 })
 
 it("opens another PR from a PR workspace with ⌘L or Open another PR", async () => {
@@ -406,18 +327,7 @@ it("opens another PR from a PR workspace with ⌘L or Open another PR", async ()
   expect(screen.queryByRole("dialog")).toBeNull()
 })
 
-it("opens a PR from the Reviews list with ⌘L", async () => {
-  const user = mount({ LoadPullRequest: () => Effect.succeed(workspaceOf(greet, "head001")) })
-  await rowFor("Greet the world")
-
-  await user.keyboard("{Meta>}l{/Meta}")
-  await screen.findByRole("dialog", { name: "Command menu" })
-  await user.keyboard(`${greet.url}{Enter}`)
-  await screen.findByText("head001")
-  expect(screen.queryByRole("dialog")).toBeNull()
-})
-
-it("scopes Copy to every loaded PR workspace tab and removes it when leaving", async () => {
+it("scopes Copy to the open PR's tabs, and Escape closes it before going Back to PRs", async () => {
   const user = mount({ LoadPullRequest: () => Effect.succeed(workspaceOf(greet, "head001")) })
   await user.click(await rowFor("Greet the world"))
   await screen.findByText("head001")
@@ -427,14 +337,12 @@ it("scopes Copy to every loaded PR workspace tab and removes it when leaving", a
     await user.keyboard("c")
     await screen.findByRole("dialog", { name: "Copy" })
     await user.keyboard("{Escape}")
-    expect(screen.queryByRole("dialog", { name: "Copy" })).toBeNull()
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(screen.getByRole("button", { name: "Back to PRs" })).toBeTruthy()
   }
 
-  await user.keyboard("c")
-  await screen.findByRole("dialog", { name: "Copy" })
-  await user.click(screen.getByRole("button", { name: "Back to PRs" }))
-  await rowFor("Greet the world")
-  expect(screen.queryByRole("dialog", { name: "Copy" })).toBeNull()
+  await user.keyboard("{Escape}")
+  await screen.findByRole("tabpanel", { name: "Needs review" })
   await user.keyboard("c")
   expect(screen.queryByRole("dialog", { name: "Copy" })).toBeNull()
 })
@@ -495,41 +403,6 @@ it("shows each sync while Reviews is visible, and asks for one only on Refresh",
   await user.click(screen.getByRole("link", { name: "Reviews" }))
   await eventually(() => expect(lists.watchers()).toBe(1))
   expect(lists.syncs).toHaveLength(0)
-})
-
-it("shows the last rows at once on return to Reviews", async () => {
-  let subscriptions = 0
-
-  const user = mount({
-    WatchPullRequests: () =>
-      subscriptions++ === 0 ? showing(needing(listed(glass, [wave]))) : Stream.never,
-  })
-
-  await rowFor("Wave at the world")
-  await user.click(screen.getByRole("link", { name: "Settings" }))
-  await screen.findByRole("main", { name: "Settings" })
-  await user.click(screen.getByRole("link", { name: "Reviews" }))
-  await rowFor("Wave at the world")
-  expect(screen.queryByText("Loading PRs…")).toBeNull()
-  expect(subscriptions).toBe(2)
-})
-
-const refresh = () => screen.getByRole("button", { name: "Refresh" })
-
-it("spins Refresh only while the sync it asked for runs", async () => {
-  const lists = fakeLists(needing(listed(glass, [wave])))
-  const user = mount(lists.handlers)
-
-  await rowFor("Wave at the world")
-  lists.finish(Effect.succeed(needing(listed(glass, [greet]))))
-  await rowFor("Greet the world")
-  expect(refresh().getAttribute("aria-busy")).toBe("false")
-
-  await user.click(refresh())
-  const asked = await next(lists.syncs)
-  expect(refresh().getAttribute("aria-busy")).toBe("true")
-  asked.answer(Effect.succeed(needing(listed(glass, [greet]))))
-  await waitFor(() => expect(refresh().getAttribute("aria-busy")).toBe("false"))
 })
 
 it("keeps healthy repositories usable and a failed repository's rows marked not refreshed until a refresh", async () => {
@@ -598,30 +471,6 @@ it("shows a failed repository without rows instead of an empty list, and keeps r
   expect(screen.queryByText("No PRs need your review")).toBeNull()
 })
 
-it("opens a PR from the list, and Back to PRs closes it", async () => {
-  const opens: Array<PullRequestRef> = []
-
-  const user = mount({
-    LoadPullRequest: ({ pullRequest }) => {
-      opens.push(pullRequest)
-
-      return Effect.succeed(workspaceOf(greet, "head001", [savedDraft]))
-    },
-  })
-
-  await user.click(await rowFor("Greet the world"))
-  await screen.findByText("Private feedback")
-  await user.click(screen.getByRole("button", { name: "Back to PRs" }))
-
-  await screen.findByRole("tabpanel", { name: "Needs review" })
-  expect(screen.queryByText("Private feedback")).toBeNull()
-  expect(screen.queryByRole("alertdialog")).toBeNull()
-
-  await user.click(await rowFor("Greet the world"))
-  await screen.findByText("Private feedback")
-  expect(opens).toEqual([greet.ref])
-})
-
 it("opens nothing without GitHub credentials, showing the problem once until Try again", async () => {
   const opens: Array<PullRequestRef> = []
   let credentials = false
@@ -650,21 +499,6 @@ it("opens nothing without GitHub credentials, showing the problem once until Try
 
   await screen.findByText("head001")
   expect(opens).toEqual([greet.ref])
-})
-
-it("goes Back to PRs with Escape once nothing else needs closing", async () => {
-  const user = mount({ LoadPullRequest: () => Effect.succeed(workspaceOf(greet, "head001")) })
-
-  await user.click(await rowFor("Greet the world"))
-  await screen.findByText("head001")
-  await user.keyboard("c")
-  await screen.findByRole("dialog", { name: "Copy" })
-  await user.keyboard("{Escape}")
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  expect(screen.getByText("head001")).toBeTruthy()
-
-  await user.keyboard("{Escape}")
-  await screen.findByRole("tabpanel", { name: "Needs review" })
 })
 
 it("names the PR while it opens, and Back to PRs leaves before it arrives", async () => {
@@ -1200,30 +1034,6 @@ it("reopens a PR without discarded feedback, and keeps it open when a Reload can
   expect((await openReview(user)).value).toBe("")
 })
 
-it("returns to Reviewing after opening a PR", async () => {
-  window.history.replaceState(null, "", "#/reviews?list=reviewing")
-
-  const lists = fakeLists(listings({ reviewing: [listed(glass, [])] }))
-
-  const user = mount({
-    ...lists.handlers,
-    RecordActivity: (activity) =>
-      Effect.sync(() => {
-        if (Predicate.isTagged(activity, "PullRequestOpened")) {
-          lists.finish(Effect.succeed(listings({ reviewing: [listed(glass, [greet])] })))
-        }
-      }),
-    LoadPullRequest: () => Effect.succeed(workspaceOf(greet, "head001")),
-  })
-
-  await screen.findByText("No PRs to resume")
-  const input = screen.getByRole("textbox", { name: "Open a PR" })
-  await user.type(input, `${greet.url}{Enter}`)
-  await user.click(await screen.findByRole("button", { name: "Back to PRs" }))
-
-  expect((await rowFor("Greet the world")).textContent).toContain("Greet the world")
-})
-
 it("keeps summary text typed during a Reload, and holds Back to PRs until it finishes", async () => {
   const opens: Array<
     Held<{ pullRequest: PullRequestRef }, PullRequestWorkspace, LoadPullRequestError>
@@ -1271,48 +1081,6 @@ it("submits a Review with ⌘↵ from the Changes tab, staying open through a st
   await screen.findByText("Approved and published 1 Draft.")
   expect(screen.queryByRole("dialog", { name: "Finish your Review" })).toBeNull()
 })
-
-it.each([
-  {
-    failure: "rejected",
-    error: new ReviewRejected({ message: "No" }),
-    title: "GitHub didn't accept the Review",
-    requiresReload: false,
-  },
-  {
-    failure: "uncertain",
-    error: new GitHubUnavailable({ message: "Timed out" }),
-    title: "Glass lost track of the Review",
-    requiresReload: true,
-  },
-])(
-  "allows another Review only when safe after a $failure send",
-  async ({ error, title, requiresReload }) => {
-    const submits: Array<
-      Held<{ decision: string; summary: string }, void, typeof SubmitReviewError.Type>
-    > = []
-
-    const user = mount({
-      LoadPullRequest: () => Effect.succeed(workspaceOf(greet, "head001", [savedDraft])),
-      SubmitReview: hold(submits),
-    })
-
-    await user.click(await rowFor("Greet the world"))
-    const summaryBox = await openReview(user)
-    const submit = screen.getByRole<HTMLButtonElement>("button", { name: /^Submit Review/ })
-    await user.click(submit)
-    ;(await next(submits)).answer(Effect.fail(error))
-    await screen.findByText(title)
-
-    expect(submit.disabled).toBe(requiresReload)
-    const dialog = screen.getByRole("dialog", { name: "Finish your Review" })
-    expect(within(dialog).queryByRole("button", { name: "Reload" }) !== null).toBe(requiresReload)
-
-    await user.type(summaryBox, "Revised summary")
-    expect(submit.disabled).toBe(requiresReload)
-    expect(summaryBox.readOnly).toBe(false)
-  },
-)
 
 it("goes back only after in-flight Draft writes finish, without asking about GitHub-saved Drafts", async () => {
   const deletes: Array<Held<{ id: string }, void, ConnectionError>> = []

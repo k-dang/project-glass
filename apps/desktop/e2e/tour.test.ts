@@ -1,10 +1,6 @@
 import type { Page } from "@playwright/test"
 import type { TourAnswer } from "../../server/src/tourPrompt"
 import type { FakeGitHub } from "../../server/test/fakeGitHub"
-import {
-  seedTourOverviewPullRequests,
-  tourOverviewExamples,
-} from "../../server/test/demoTourOverviews"
 import { expect, openPullRequest, startLineDraft, test } from "./glass"
 
 test.use({ git: true })
@@ -81,42 +77,6 @@ const seedTourPullRequest = (github: FakeGitHub) =>
       { path: "notes.txt", status: "added", additions: 1, patch: added(["note"]) },
     ],
   })
-
-test("draws the overview diagram at wide and narrow widths and after a relaunch", async ({
-  github,
-  claude,
-  window,
-  relaunch,
-}, testInfo) => {
-  await window.setViewportSize({ width: 1500, height: 1100 })
-  const [pr] = seedTourOverviewPullRequests(github)
-  await claude.answer(tourOverviewExamples[0]!.tour)
-  await openPullRequest(window, pr!)
-  await writeTour(window)
-  const changes = window.getByRole("tabpanel", { name: "Changes" })
-  const overview = changes.getByRole("region", { name: "Tour overview", exact: true })
-  await expect(overview.getByRole("heading", { name: "Tour overview" })).toBeInViewport()
-  const diagram = overview.getByRole("region", { name: "Tour overview diagram" })
-  await expect(diagram.locator(".pele-node")).toHaveCount(6)
-  await expect(diagram.locator(".pele-node.added")).toHaveText([
-    "OpenCode service",
-    "Translate events and history",
-  ])
-  await window.screenshot({ path: testInfo.outputPath("overview-branching.png") })
-
-  await window.setViewportSize({ width: 800, height: 1000 })
-  await overview.getByRole("heading", { name: "Tour overview" }).scrollIntoViewIfNeeded()
-  await expect
-    .poll(() => overview.evaluate((element) => element.scrollWidth <= element.clientWidth))
-    .toBe(true)
-  await window.screenshot({ path: testInfo.outputPath("overview-narrow.png") })
-
-  const reopened = await relaunch()
-  await openPullRequest(reopened, pr!)
-  await expect(
-    reopened.getByRole("region", { name: "Tour overview diagram" }).locator(".pele-node"),
-  ).toHaveCount(6)
-})
 
 test("reads linked visuals without changing viewed progress", async ({
   github,
@@ -353,7 +313,7 @@ test("opens on the Tour overview and returns to it from the keyboard", async ({
   ).toBeInViewport()
 })
 
-test("moves on to the next Chapter once the one in view is viewed", async ({
+test("moves on to the next unviewed file, then the next Chapter, as each is viewed", async ({
   github,
   claude,
   window,
@@ -364,24 +324,6 @@ test("moves on to the next Chapter once the one in view is viewed", async ({
 
   const changes = window.getByRole("tabpanel", { name: "Changes" })
   const first = changes.getByRole("region", { name: "Spell out the greeting" })
-  await first.getByRole("checkbox", { name: "Chapter viewed: Spell out the greeting" }).click()
-
-  await expect(first.getByRole("button", { expanded: false })).not.toBeInViewport()
-  await expect(changes.getByRole("heading", { name: "Document the greeting" })).toBeInViewport()
-})
-
-test("moves on to the next unviewed file once a file is viewed", async ({
-  github,
-  claude,
-  window,
-}) => {
-  await claude.answer(tour)
-  await openPullRequest(window, seedTourPullRequest(github))
-  await writeTour(window)
-
-  const first = window
-    .getByRole("tabpanel", { name: "Changes" })
-    .getByRole("region", { name: "Spell out the greeting" })
 
   await first.getByRole("checkbox", { name: "Viewed: greet.ts", exact: true }).click()
 
@@ -392,6 +334,11 @@ test("moves on to the next unviewed file once a file is viewed", async ({
   await expect(
     first.getByRole("navigation", { name: /^Files in/ }).getByRole("button", { name: /big.ts/ }),
   ).toHaveAttribute("aria-current", "location")
+
+  await first.getByRole("checkbox", { name: "Chapter viewed: Spell out the greeting" }).click()
+
+  await expect(first.getByRole("button", { expanded: false })).not.toBeInViewport()
+  await expect(changes.getByRole("heading", { name: "Document the greeting" })).toBeInViewport()
 })
 
 test("finds matches across Chapters and Everything else", async ({ github, claude, window }) => {

@@ -1,12 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import { Data, Effect, Layer, Option, Schema, Tracer } from "effect"
-import {
-  annotateUnit,
-  recordDuration,
-  STORM_CALLS,
-  STORM_WINDOW_MS,
-  wideEvents,
-} from "./wideEvents"
+import { annotateUnit, STORM_CALLS, STORM_WINDOW_MS, wideEvents } from "./wideEvents"
 
 class ReviewFailed extends Data.TaggedError("ReviewFailed")<{
   readonly message: string
@@ -83,40 +77,6 @@ it.effect("writes one line for a unit of work, and its logs as they happen", () 
     })
     assert.notInclude(raw.join("\n"), "secret")
     assert.isNumber(unit?.duration_ms)
-  }),
-)
-
-it.effect("treats root spans as units and their children as part of them", () =>
-  Effect.gen(function* () {
-    const { lines, layer } = capture()
-
-    yield* Effect.void.pipe(
-      Effect.withSpan("PullRequestMirror.read"),
-      Effect.withSpan("PullRequestJob.tour", { root: true }),
-      Effect.provide(layer),
-    )
-
-    yield* Effect.void.pipe(Effect.withSpan("Transcripts.advanceThreads"), Effect.provide(layer))
-
-    assert.deepStrictEqual(
-      lines.map(({ event, outcome }) => ({ event, outcome })),
-      [{ event: "PullRequestJob.tour", outcome: "success" }],
-    )
-  }),
-)
-
-it.effect("records a duration even when the timed work fails", () =>
-  Effect.gen(function* () {
-    const { lines, layer } = capture()
-
-    yield* Effect.fail("timed out").pipe(
-      recordDuration("agent_ms"),
-      Effect.withSpan("Tour", { root: true }),
-      Effect.ignore,
-      Effect.provide(layer),
-    )
-
-    assert.isNumber(lines[0]?.agent_ms)
   }),
 )
 

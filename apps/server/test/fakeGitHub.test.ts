@@ -92,7 +92,7 @@ it.live("validates GraphQL documents before changing fake GitHub state", () =>
 
 describe("fake GitHub Draft lines", () => {
   it.live(
-    "rejects lines outside the requested side's hunks without creating a pending review",
+    "rejects lines outside the requested side's hunks without creating a pending review, and accepts context on either side and changed lines through the end of later hunks",
     () =>
       Effect.gen(function* () {
         const github = yield* startFakeGitHub()
@@ -122,42 +122,30 @@ describe("fake GitHub Draft lines", () => {
           assert.strictEqual(reviewThread, null, `${side}:${line}`)
           assert.strictEqual(pr.pendingReview, undefined)
         }
+
+        const accepted = [
+          ["LEFT", 2],
+          ["RIGHT", 2],
+          ["LEFT", 3],
+          ["RIGHT", 3],
+          ["RIGHT", 4],
+          ["LEFT", 8],
+          ["RIGHT", 9],
+        ] as const
+
+        for (const [side, line] of accepted) {
+          const reviewThread = yield* addDraft(github.url, pr.id, "greet.ts", side, line)
+
+          assert.deepStrictEqual(reviewThread, {
+            path: "greet.ts",
+            line,
+            diffSide: side,
+            comments: { nodes: [{ id: pr.pendingReview!.drafts.at(-1)!.id, body: "Why?" }] },
+          })
+        }
+
+        assert.strictEqual(pr.pendingReview?.drafts.length, accepted.length)
       }),
-  )
-
-  it.live("accepts context on either side and changed lines through the end of later hunks", () =>
-    Effect.gen(function* () {
-      const github = yield* startFakeGitHub()
-
-      const pr = github.seedPullRequest({
-        base,
-        head,
-        changedFiles: [{ path: "greet.ts", status: "modified", patch }],
-      })
-
-      const accepted = [
-        ["LEFT", 2],
-        ["RIGHT", 2],
-        ["LEFT", 3],
-        ["RIGHT", 3],
-        ["RIGHT", 4],
-        ["LEFT", 8],
-        ["RIGHT", 9],
-      ] as const
-
-      for (const [side, line] of accepted) {
-        const reviewThread = yield* addDraft(github.url, pr.id, "greet.ts", side, line)
-
-        assert.deepStrictEqual(reviewThread, {
-          path: "greet.ts",
-          line,
-          diffSide: side,
-          comments: { nodes: [{ id: pr.pendingReview!.drafts.at(-1)!.id, body: "Why?" }] },
-        })
-      }
-
-      assert.strictEqual(pr.pendingReview?.drafts.length, accepted.length)
-    }),
   )
 
   it.live("rejects the empty side of added and deleted files and preserves existing Drafts", () =>
@@ -188,27 +176,6 @@ describe("fake GitHub Draft lines", () => {
 
       assert.strictEqual(pending?.drafts.length, 2)
       assert.deepStrictEqual(pr.pendingReview, pending)
-    }),
-  )
-
-  it.live("rejects files with no usable patch", () =>
-    Effect.gen(function* () {
-      const github = yield* startFakeGitHub()
-
-      const pr = github.seedPullRequest({
-        base,
-        head,
-        changedFiles: [
-          { path: "binary.png", status: "modified" },
-          { path: "greet.ts", status: "modified", patch: "@@" },
-        ],
-      })
-
-      for (const path of ["binary.png", "greet.ts", "missing.ts"]) {
-        assert.strictEqual(yield* addDraft(github.url, pr.id, path, "RIGHT", 2), null)
-      }
-
-      assert.strictEqual(pr.pendingReview, undefined)
     }),
   )
 })

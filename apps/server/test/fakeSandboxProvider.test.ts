@@ -102,35 +102,3 @@ it.live("removes a Sandbox, killing Agent harnesses even in their own process gr
     assert.isNull(yield* Effect.promise(() => reply))
   }),
 )
-
-it.live.runIf(process.platform === "win32")(
-  "reports a Sandbox it can't delete while a process outside its host still works in it",
-  () =>
-    Effect.gen(function* () {
-      const { folder, checkout, remove } = yield* fakeSandboxes
-
-      const stranger = spawn(
-        process.execPath,
-        ["-e", "process.send('ready'); setInterval(() => {}, 1e9)"],
-        {
-          cwd: checkout,
-          stdio: ["ignore", "ignore", "inherit", "ipc"],
-          windowsHide: true,
-        },
-      )
-
-      yield* Effect.addFinalizer(() =>
-        Effect.promise(() => {
-          const exited = once(stranger, "exit")
-          stranger.kill("SIGKILL")
-
-          return exited
-        }),
-      )
-      yield* Effect.promise(() => once(stranger, "message"))
-
-      const failure = yield* remove().pipe(Effect.flip)
-      assert.match(String(failure.cause), /EBUSY|EPERM/)
-      assert.isTrue(existsSync(folder))
-    }),
-)

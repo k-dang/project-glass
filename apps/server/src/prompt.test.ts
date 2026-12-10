@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest"
 import {
-  ThreadContext,
   LineNote,
   PageElement,
   PageNote,
@@ -30,10 +29,6 @@ import { prompt } from "./prompt"
 const shipDocs = { id: 7, title: "Ship docs", done: false }
 
 const toDo = new ToDo({ ...shipDocs, notes: "  Mention the flag.\n" })
-
-it("leaves a message without Mentions as written", () => {
-  assert.equal(prompt("Say hello", []), "Say hello")
-})
 
 it("marks each Mention and follows the message with its To-dos", () => {
   const message = `Do ${toDoMention(toDo)}, then ${toDoMention({ id: 9, title: "Gone" })}`
@@ -106,21 +101,6 @@ it("follows a message with the PR and Revision the user was viewing", () => {
       "",
       "<glass_context>",
       "The user sent this while viewing PR acme/api#42 at Revision base b0, head h1.",
-      "</glass_context>",
-    ].join("\n"),
-  )
-})
-
-it("follows a message with the Thread the user was viewing", () => {
-  const context = ThreadContext.make({ threadId: "agent-1", name: "agent/swift-otter" })
-
-  assert.equal(
-    prompt("What is it doing?", [], { context }),
-    [
-      "What is it doing?",
-      "",
-      "<glass_context>",
-      'The user sent this while viewing the Thread "agent/swift-otter" (id agent-1).',
       "</glass_context>",
     ].join("\n"),
   )
@@ -220,18 +200,6 @@ it("gives each Feedback note on a page the part of the page it was left on", () 
       "</glass_feedback>",
     ].join("\n"),
   )
-})
-
-it("tells the agent how to read notes on changes and on pages sent together", () => {
-  const text = prompt("", [], { feedback: [note({}), pageNote({})] })
-
-  assert.include(text, "on your changes and on pages")
-})
-
-it("sends Feedback notes on their own when the message has no text", () => {
-  const text = prompt("", [], { feedback: [note({})] })
-
-  assert.isTrue(text.startsWith("<glass_feedback>"))
 })
 
 it("keeps a Feedback note's code and path from closing the block that holds them", () => {

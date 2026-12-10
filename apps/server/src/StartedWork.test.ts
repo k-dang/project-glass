@@ -62,10 +62,13 @@ it.live(
       yield* f.transcript(created.id, settled(1))
       yield* f.transcript(messaged.id, settled(2))
 
-      yield* globalTurns(f.client, (turns) =>
-        [created.id, messaged.id].every((id) =>
-          threadEventsTold(turns).some(([threadId]) => threadId === id),
-        ),
+      yield* globalTurns(
+        f.client,
+        (turns) =>
+          turns.every(({ ended }) => ended !== null) &&
+          [created.id, messaged.id].every((id) =>
+            threadEventsTold(turns).some(([threadId]) => threadId === id),
+          ),
       )
 
       const restarted = yield* f.restart

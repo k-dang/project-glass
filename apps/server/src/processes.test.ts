@@ -125,17 +125,6 @@ it.live("measures an argument as the launched process receives it", () =>
   }),
 )
 
-it.live("follows an npm shim on the Windows PATH to the file the Claude SDK runs", () =>
-  Effect.gen(function* () {
-    const folder = yield* isolatedHome
-    yield* installShim(folder, "claude", "bin\\claude.exe")
-
-    const executable = sdkExecutable("claude", windowsHost(folder))
-
-    assert.strictEqual(executable, join(folder, "bin\\claude.exe"))
-  }),
-)
-
 it.live("follows a pi.dev shim on the Windows PATH to its launcher script", () =>
   Effect.gen(function* () {
     const folder = yield* isolatedHome

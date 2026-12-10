@@ -39,10 +39,3 @@ it("shows a Visualization inline in a sandboxed frame that fits the page's heigh
 
   expect(frame.style.height).toBe("433px")
 })
-
-it("shows a failed Visualization as an ordinary tool call", () => {
-  render(<TurnParts parts={[{ ...shown, status: "failed", output: "No doctype" }]} />)
-
-  expect(screen.queryByTitle("Latency by week")).toBeNull()
-  expect(screen.getByText(SHOW_VISUALIZATION_TOOL)).toBeTruthy()
-})

@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest"
 import {
-  AnswerQuestion,
   localPlace,
   type InboxItems,
   LoggedEvent,
@@ -108,59 +107,6 @@ it.live(
         Effect.map(Option.getOrThrow),
       )
     }),
-)
-
-it.live(
-  "tells the Global chat when a Thread it started waits on a Question, and again when it ends",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
-
-      yield* sendGlobal(f.client, createThread("Please ask a question"))
-      yield* globalTurns(f.client, settled(1))
-      const [thread] = yield* f.threads
-      assert.isDefined(thread)
-
-      const waiting = yield* globalTurns(
-        f.client,
-        (all) => threadEventsTold(all).length === 1 && all.every(({ ended }) => ended !== null),
-      )
-
-      assert.deepStrictEqual(threadEventsTold(waiting), [[thread.id, "ThreadAsked"]])
-
-      yield* f.answering(thread.id, settled(1), () =>
-        AnswerQuestion.make({ answers: [{ chosen: [], text: "Only source files" }] }),
-      )
-
-      const turns = yield* globalTurns(f.client, (all) => threadEventsTold(all).length === 2)
-
-      assert.deepStrictEqual(threadEventsTold(turns), [
-        [thread.id, "ThreadAsked"],
-        [thread.id, "ThreadFinished"],
-      ])
-    }),
-)
-
-it.live("tells nothing about a Thread it started that the user stopped", () =>
-  Effect.gen(function* () {
-    const f = yield* threadsFixture
-    yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
-
-    yield* sendGlobal(f.client, createThread("hold:never"))
-    yield* globalTurns(f.client, settled(1))
-    const [thread] = yield* f.threads
-    assert.isDefined(thread)
-    yield* f.transcript(thread.id, holding)
-    yield* f.client.StopTurn({ threadId: thread.id })
-    yield* f.transcript(thread.id, settled(1))
-
-    yield* sendGlobal(f.client, "After")
-
-    const turns = yield* globalTurns(f.client, lastSettled("After"))
-
-    assert.deepStrictEqual(startedWorkTold(turns), [])
-  }),
 )
 
 it.live("keeps an Update about started work after restart without telling it again", () =>

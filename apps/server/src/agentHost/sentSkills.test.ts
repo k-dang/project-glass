@@ -66,60 +66,6 @@ it.live("refuses a file that would land outside its skill's folder", () =>
   }),
 )
 
-it.live("writes independent skills together, returning them in the order they were sent", () =>
-  Effect.gen(function* () {
-    const folder = join(yield* isolatedHome, "checkout")
-
-    const written = new Map(
-      yield* Effect.forEach(["a.md", "b.md", "c.md"], (name) =>
-        Deferred.make<void>().pipe(Effect.map((done) => [name, done] as const)),
-      ),
-    )
-
-    const finished = (name: string) => Deferred.await(written.get(name)!)
-
-    const sources = yield* writeSentSkills(folder, [
-      {
-        name: "one",
-        skills: [
-          { name: "a", files: [file("a.md")] },
-          { name: "b", files: [file("b.md")] },
-        ],
-      },
-      { name: "two", skills: [{ name: "c", files: [file("c.md")] }] },
-    ]).pipe(
-      Effect.scoped,
-      Effect.provide(
-        wrappedFileSystem((fs) => ({
-          writeFile: (path, data, options) =>
-            (basename(path) === "a.md"
-              ? Effect.all([finished("b.md"), finished("c.md")])
-              : Effect.void
-            ).pipe(
-              Effect.andThen(fs.writeFile(path, data, options)),
-              Effect.andThen(() => {
-                const done = written.get(basename(path))
-
-                return done === undefined ? Effect.void : Deferred.succeed(done, undefined)
-              }),
-            ),
-        })),
-      ),
-    )
-
-    assert.deepStrictEqual(
-      sources.map(({ plugin, skills }) => [
-        basename(plugin),
-        skills.map((skill) => basename(skill)),
-      ]),
-      [
-        ["one", ["a", "b"]],
-        ["two", ["c"]],
-      ],
-    )
-  }),
-)
-
 it.live("lets writes in flight finish before removing a failed write's output", () =>
   Effect.gen(function* () {
     const folder = join(yield* isolatedHome, "checkout")

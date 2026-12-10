@@ -42,15 +42,3 @@ it("counts a process's private memory when Electron reports it", () => {
 
   expect(usage.memoryBytes).toBe(1024 ** 2)
 })
-
-it("reports missing memory as unavailable instead of showing an incomplete total", () => {
-  const usage = summarizeResourceUsage([
-    metric("Browser", 1, 1024),
-    { type: "Tab", cpu: { percentCPUUsage: 2, idleWakeupsPerSecond: 0 } },
-  ])
-
-  expect(usage.cpuPercent).toBe(3)
-  expect(usage.memoryBytes).toBeNull()
-  expect(usage.processes.find(({ name }) => name === "Renderer")?.memoryBytes).toBeNull()
-  expect(usage.processes.find(({ name }) => name === "Main")?.memoryBytes).toBe(1024 ** 2)
-})

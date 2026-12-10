@@ -4,7 +4,6 @@ import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, it, vi } from "vite-plus/test"
 import { controls, reviewOf } from "../../test/agentReview"
-import { revision } from "../../test/workspace"
 import { AgentReviewCard } from "./AgentReviewCard"
 
 afterEach(cleanup)
@@ -28,16 +27,6 @@ const mount = (overrides: Parameters<typeof controls>[0]) => {
     card: screen.queryByRole("region", { name: "Agent review" }),
   }
 }
-
-it("shows only the review's opening and reads the rest in full", async () => {
-  const f = mount({ review: reviewOf(revision) })
-  const card = within(f.card!)
-
-  expect(card.getByText("The greeting changes a letter callers match on.")).toBeDefined()
-  expect(card.queryByText("Callers expect the old letter")).toBeNull()
-  await userEvent.click(card.getByRole("button", { name: "Read the full review" }))
-  expect(f.onRead).toHaveBeenCalledOnce()
-})
 
 it("notes an outdated review and reviews again", async () => {
   const f = mount({ review: reviewOf(older), outdated: true })

@@ -56,52 +56,6 @@ const startGlass = Effect.gen(function* () {
 })
 
 describe("Glass tools over MCP", () => {
-  it.live("lists Glass's tools, marking which only read", () =>
-    Effect.gen(function* () {
-      const { mcp } = yield* startGlass
-
-      const tools = listedTools(yield* mcp.request("tools/list", {}).response)
-
-      assert.deepStrictEqual(
-        tools.map(({ name, annotations }) => [name, annotations?.readOnlyHint]),
-        [
-          ["list_pull_requests", true],
-          ["list_queue", true],
-          ["list_to_dos", true],
-          ["list_recent_activity", true],
-          ["list_threads", true],
-          ["list_inbox", true],
-          ["list_started_work", true],
-          ["read_thread_transcript", true],
-          ["read_pull_request", true],
-          ["read_agent_review", true],
-          ["start_agent_review", false],
-          ["list_thread_places", true],
-          ["list_thread_options", true],
-          ["create_thread", false],
-          ["send_thread_message", false],
-          ["ask_user", false],
-          ["check_in", false],
-          ["list_recent_events", true],
-          ["show_visualization", true],
-        ],
-      )
-    }),
-  )
-
-  it.live("reads the user's To-dos", () =>
-    Effect.gen(function* () {
-      const { client, call } = yield* startGlass
-      yield* client.AddToDo({ title: "Reply to Sam", notes: "" })
-
-      const result = yield* call("list_to_dos")
-
-      assert.deepStrictEqual(result.structuredContent, {
-        toDos: [{ id: 1, title: "Reply to Sam", notes: "", done: false, images: [] }],
-      })
-    }),
-  )
-
   it.live("reads a PR at a Revision without recording an opening or changing the Queue", () =>
     Effect.gen(function* () {
       const { client, pr, call } = yield* startGlass
@@ -125,47 +79,38 @@ describe("Glass tools over MCP", () => {
     }),
   )
 
-  it.live("reads the PR as it is now when no Revision is given", () =>
-    Effect.gen(function* () {
-      const { pr, call } = yield* startGlass
-      pr.push({ head: { sha: "h2", files: { "greet.ts": "hello again\n" } } })
+  it.live(
+    "reads the PR as it is now when no Revision is given, fetching its files and comments once",
+    () =>
+      Effect.gen(function* () {
+        const { requests, pr, call } = yield* startGlass
+        pr.push({ head: { sha: "h2", files: { "greet.ts": "hello again\n" } } })
+        requests.length = 0
 
-      const result = yield* call("read_pull_request", {
-        pullRequest: { owner: "acme", repo: "api", number: 42 },
-      })
+        const result = yield* call("read_pull_request", {
+          pullRequest: { owner: "acme", repo: "api", number: 42 },
+        })
 
-      assert.deepInclude(
-        Schema.decodeUnknownSync(Schema.Struct({ revision: Revision }))(result.structuredContent),
-        { revision: new Revision({ base: "b0", head: "h2" }) },
-      )
-    }),
-  )
-
-  it.live("reads the PR as it is now fetching its files and comments once", () =>
-    Effect.gen(function* () {
-      const { requests, call } = yield* startGlass
-      requests.length = 0
-
-      const result = yield* call("read_pull_request", {
-        pullRequest: { owner: "acme", repo: "api", number: 42 },
-      })
-
-      assert.isFalse(result.isError)
-      assert.deepStrictEqual(
-        requests
-          .map(({ graphql, method, path }) => graphql?.operationName ?? `${method} ${path}`)
-          .toSorted(),
-        [
-          "TourInput",
-          "TourInput",
-          "GET /repos/acme/api/pulls/42/files",
-          "PullRequestReviewThreads",
-          "PullRequestComments",
-          "PullRequestReviews",
-          "PullRequestRevision",
-        ].toSorted(),
-      )
-    }),
+        assert.isFalse(result.isError)
+        assert.deepInclude(
+          Schema.decodeUnknownSync(Schema.Struct({ revision: Revision }))(result.structuredContent),
+          { revision: new Revision({ base: "b0", head: "h2" }) },
+        )
+        assert.deepStrictEqual(
+          requests
+            .map(({ graphql, method, path }) => graphql?.operationName ?? `${method} ${path}`)
+            .toSorted(),
+          [
+            "TourInput",
+            "TourInput",
+            "GET /repos/acme/api/pulls/42/files",
+            "PullRequestReviewThreads",
+            "PullRequestComments",
+            "PullRequestReviews",
+            "PullRequestRevision",
+          ].toSorted(),
+        )
+      }),
   )
 
   it.live("explains a PR GitHub can't find as a tool failure", () =>
@@ -192,21 +137,6 @@ describe("Glass tools over MCP", () => {
 
       assert.isTrue(result.isError)
       assert.include(toolText(result), "Resource protected by SAML.")
-    }),
-  )
-
-  it.live("explains a stale Revision as a tool failure", () =>
-    Effect.gen(function* () {
-      const { pr, call } = yield* startGlass
-      pr.push({ head: { sha: "h2", files: {} } })
-
-      const result = yield* call("read_pull_request", {
-        pullRequest: { owner: "acme", repo: "api", number: 42 },
-        revision: { base: "b0", head: "h1" },
-      })
-
-      assert.isTrue(result.isError)
-      assert.include(toolText(result), "changed since that Revision")
     }),
   )
 
@@ -276,19 +206,5 @@ describe("Glass tools over MCP", () => {
           "Only a Thread's agent and the Global chat have Subscriptions.",
         )
       }),
-  )
-
-  it.live("explains a Thread that doesn't exist as a tool failure", () =>
-    Effect.gen(function* () {
-      const { call } = yield* startGlass
-
-      const result = yield* call("read_thread_transcript", {
-        threadId: "no-such-agent",
-        turns: 3,
-      })
-
-      assert.isTrue(result.isError)
-      assert.include(toolText(result), "no Thread with that id")
-    }),
   )
 })

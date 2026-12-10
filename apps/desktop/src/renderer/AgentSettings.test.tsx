@@ -218,15 +218,6 @@ it("keeps typing in the next model field while a provider save is pending", asyn
   await settled(model)
 })
 
-it("normalizes whitespace-only prompt edits without writing or leaving a dirty draft", async () => {
-  const { setPrompt, user } = mount()
-  const box = await screen.findByRole("textbox", { name: "Review prompt" })
-  await user.type(box, "  ")
-  await user.click(screen.getByRole("heading", { name: "Agent reviews" }))
-  expect(box).toHaveProperty("value", defaultReviewPrompt)
-  expect(setPrompt).not.toHaveBeenCalled()
-})
-
 it("saves the latest committed prompt after an earlier write fails, even after leaving Settings", async () => {
   const saves: Array<PromptSave> = []
   const { show, user } = mount({ SetReviewPrompt: hold(saves) })

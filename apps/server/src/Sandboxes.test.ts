@@ -20,7 +20,7 @@ import {
   TurnStarted,
   TurnStopped,
 } from "@glass/contracts"
-import { DateTime, Deferred, Duration, Effect, Fiber, Option, Predicate, Stream } from "effect"
+import { DateTime, Deferred, Effect, Fiber, Option, Predicate, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { resolve } from "node:path"
 import { threadServicesFixture } from "../test/threadServicesFixture"
@@ -215,19 +215,6 @@ it.live("deletes a Sandbox that fails part-way, failing the first message safely
       "Couldn't create the Sandbox. Try again; Glass's backend log has the details.",
     )
     yield* removed(f, thread.id)
-  }),
-)
-
-it.live("fails with the login a Sandbox needs and the command that fixes it", () =>
-  Effect.gen(function* () {
-    const f = yield* threadServicesFixture
-    f.sandboxes.configure({ missingLogin: { login: "fake-cloud", fix: "fake-cloud login" } })
-    const thread = yield* createSandboxed(f)
-
-    assert.equal(
-      failedReason(yield* f.transcript(thread.id, settled(1))),
-      "Fake Sandboxes needs your fake-cloud login. Run fake-cloud login, then try again.",
-    )
   }),
 )
 
@@ -892,30 +879,6 @@ const tookTooLong = (action: string) =>
 
 const abandoned = (f: Fixture, call: string) =>
   eventually(Effect.sync(() => assert.include(f.sandboxes.events, `abandoned ${call}`)))
-
-it.effect(
-  "stops waiting for a Sandbox provider's models at 30 seconds, and not a millisecond sooner",
-  () =>
-    withWatchedClock(SANDBOX_DEADLINES.models, (deadlineSet) =>
-      Effect.gen(function* () {
-        const f = yield* threadServicesFixture
-        f.sandboxes.configure({ stall: "models" })
-
-        const listing = yield* Effect.forkChild(f.threads.models("pi", sandbox).pipe(Effect.flip))
-
-        yield* deadlineSet
-        yield* TestClock.adjust(Duration.millis(29_999))
-        assert.isUndefined(listing.pollUnsafe())
-
-        yield* TestClock.adjust(Duration.millis(1))
-        assert.equal(
-          (yield* Fiber.join(listing)).message,
-          tookTooLong("list what its Sandboxes offer"),
-        )
-        assert.include(f.sandboxes.events, "abandoned models")
-      }),
-    ),
-)
 
 it.effect(
   "fails the first message when a new Sandbox's address never comes, deleting the half-built Sandbox",

@@ -42,19 +42,19 @@ interface Open<T> extends Range {
   readonly chosen: T
 }
 
-export type PickerState = Data.TaggedEnum<{
+type PickerState = Data.TaggedEnum<{
   Closed: {}
   Open: { readonly trigger: string; readonly caret: Caret; readonly highlight: number }
   Dismissed: { readonly trigger: string }
 }>
 
-export const PickerState = Data.taggedEnum<PickerState>()
+const PickerState = Data.taggedEnum<PickerState>()
 
 const closed = PickerState.Closed()
 
 const isOpen = PickerState.$is("Open")
 
-export const seen = (state: PickerState, caret: Caret, trigger: string | null): PickerState => {
+const seen = (state: PickerState, caret: Caret, trigger: string | null): PickerState => {
   if (trigger === null) return closed
 
   if (PickerState.$is("Dismissed")(state) && state.trigger === trigger) return state
