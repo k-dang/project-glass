@@ -138,7 +138,11 @@ interface Waiting {
   readonly reject: (cause: Error) => void
 }
 
-const OFFSCREEN = -100_000
+// WARNING: Chromium paints no frames for a page outside the window, so a hidden page stays on screen and see-through, or the agent's screenshots of it hang or come out tiled.
+const hide = (view: HTMLWebViewElement) => {
+  view.style.opacity = "0"
+  view.style.pointerEvents = "none"
+}
 
 const rememberedKey = (threadId: string) => `glass.browserPane.${threadId}`
 
@@ -172,7 +176,8 @@ const createView = (threadId: string, partition: string) => {
   const view: HTMLWebViewElement = document.createElement("webview")
   view.setAttribute("partition", partition)
   view.setAttribute("src", "about:blank")
-  view.style.cssText = `position:absolute;pointer-events:auto;left:${OFFSCREEN}px;top:0;width:1280px;height:800px`
+  view.style.cssText = "position:absolute;left:0;top:0;width:1280px;height:800px"
+  hide(view)
 
   view.addEventListener("dom-ready", () => changeFrom(view, threadId, { type: "started" }))
   view.addEventListener("did-navigate", ({ url }) => remember(view, threadId, url))
@@ -294,11 +299,13 @@ const place = (page: LivePage) => {
   page.frame = frame
 
   if (frame === null) {
-    page.view.style.left = `${OFFSCREEN}px`
+    hide(page.view)
 
     return true
   }
 
+  page.view.style.opacity = ""
+  page.view.style.pointerEvents = "auto"
   page.view.style.left = `${frame.left}px`
   page.view.style.top = `${frame.top}px`
   page.view.style.width = `${frame.width}px`

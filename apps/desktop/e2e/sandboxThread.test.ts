@@ -272,6 +272,49 @@ test("lets a Sandbox Thread's agent open and picture localhost in its Browser pa
   ).toHaveLength(1)
 })
 
+test("lets a Sandbox Thread's agent picture its Browser page while the user looks elsewhere in Glass", async ({
+  pi: { model },
+  sandboxApp,
+  startPiSandboxThread,
+  window,
+}, testInfo) => {
+  testInfo.setTimeout(120_000)
+  await startPiSandboxThread()
+  await window.getByRole("link", { name: "Settings" }).click()
+  const asked: Array<FakeModelRequest> = []
+
+  const calls = [
+    { name: "open_browser", arguments: { url: `http://${sandboxApp}/` } },
+    { name: "screenshot_browser", arguments: {} },
+  ]
+
+  await Effect.runPromise(
+    model.release({
+      reply: (input) => {
+        asked.push(input)
+        const next = calls[toolResults(input).length]
+
+        return next === undefined
+          ? [{ text: checkedReply }]
+          : [
+              {
+                toolCall: {
+                  id: `browser-${asked.length}`,
+                  name: `${GLASS_MCP_PREFIX}${next.name}`,
+                  arguments: next.arguments,
+                },
+              },
+            ]
+      },
+    }),
+  )
+  await expect.poll(() => asked.length, { timeout: 90_000 }).toBe(3)
+
+  const [, pictured] = toolResults(asked.at(-1)!).map(textOf)
+
+  expect(pictured).toMatch(/Picture id [\da-f-]+\./)
+})
+
 // Flaky: failed once in a full e2e run on Windows, then passed in 17 reruns; error not kept.
 test.skip("removes a Sandbox Thread after pi has run, deleting its Sandbox and stopping its host", async ({
   home,
