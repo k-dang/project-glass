@@ -4,14 +4,22 @@ The Global chat and Threads heard about the work they started through a stream o
 read each started Thread's last Turn end and each Agent review's state, compared it with a time
 saved on the started record, and saved which Turn had told it: a second way to deliver news beside
 the Event log (ADR 0019). Now Glass is a Source too. When work the Global chat or a Thread started
-finishes, fails, or waits on the user, the `glass` Source reports an Event about it, and the
-starter hears it through a Subscription Glass makes when the work starts. A Started work update is
-an Update like any other, and it moves the same cursor.
+finishes with news, fails, waits on the user, or its PR merges or closes, the `glass` Source
+reports an Event about it, and the starter hears it through a Subscription Glass makes when the
+work starts. A Started work update is an Update like any other, and it moves the same cursor.
 
 The `glass` Source has two subjects: a Thread and the Agent review of a PR. A Thread reports
 `ThreadFinished`, `ThreadFailed` with the reason, `ThreadAsked` with the Question's text and choices
-when its agent asks a Question, and `ThreadWaiting` when it waits on a Permission request. A Turn
-the user stopped reports nothing. An Agent review reports `AgentReviewFinished` once the review is
+when its agent asks a Question, `ThreadWaiting` when it waits on a Permission request, and
+`ThreadPullRequestMerged` or `ThreadPullRequestClosed` when the Thread's PR ends, once for each PR.
+These name the Thread rather than repeat GitHub's `PullRequestMerged` and `PullRequestClosed`: the
+starter subscribes to the Thread, whose PR isn't known when the work starts and can change, and the
+PR's end is what settles its Issue. A Turn the user stopped reports nothing. A finish reports
+`ThreadFinished` only when it carries news: it is the Thread's first, the Thread wrote a new report
+since the last one reported, or a Turn someone sent it ran since then. A Thread wakes by itself for an Update or for background work that ended,
+and a finish after only those, with the report as it was, would spend the starter a Turn to learn
+nothing; a Lead that heard about every such finish also gave up on its Thread after three, holding
+back the news that came next. An Agent review reports `AgentReviewFinished` once the review is
 written and `AgentReviewFailed` with the reason, also when Glass quit while it ran, and both end its
 Subscription: reviewing again is new work and gets a Subscription of its own. An Agent review the
 user cancelled reports nothing, even when an earlier review is still saved. A started Thread's

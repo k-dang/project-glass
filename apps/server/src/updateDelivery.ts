@@ -78,7 +78,9 @@ const standingOf = (
 
   const deliveredThrough = Arr.lastNonEmpty(mine).id
 
-  if (!mine.some(({ event }) => state.kinds.includes(event._tag)))
+  const asked = mine.filter(({ event }) => state.kinds.includes(event._tag))
+
+  if (!Arr.isReadonlyArrayNonEmpty(asked))
     return PassesOver({
       next: nextWith({
         ...Struct.pick(state, ["updatesInARow", "afterMessage", "dueAfter"]),
@@ -89,7 +91,7 @@ const standingOf = (
   if (!isScheduleState(state) && updatesInARow >= GIVES_UP_AFTER) return Standing.GaveUp()
 
   return Tells({
-    events: mine,
+    events: asked,
     next: nextWith({
       deliveredThrough,
       updatesInARow: updatesInARow + 1,

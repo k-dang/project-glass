@@ -151,7 +151,12 @@ it.live(
   "waits until the Thread is idle, lets a Queued message go first, never steers the running Turn, and carries every Event since in order",
   () =>
     Effect.gen(function* () {
-      const f = yield* subscribedThread("Keep it green", ["MergeConflict"])
+      const f = yield* subscribedThread("Keep it green", [
+        "ChecksFailed",
+        "ChecksPassed",
+        "MergeConflict",
+      ])
+
       yield* f.send(f.thread.id, "hold:busy")
       yield* f.transcript(f.thread.id, holding)
 
@@ -189,7 +194,7 @@ it.live(
     }),
 )
 
-it.live("starts no Update for Events of kinds the Subscription didn't ask for", () =>
+it.live("tells only the Events of kinds the Subscription asked for", () =>
   Effect.gen(function* () {
     const f = yield* subscribedThread("Rebase when it conflicts", ["MergeConflict"])
 
@@ -199,7 +204,7 @@ it.live("starts no Update for Events of kinds the Subscription didn't ask for", 
     yield* f.client.ListPullRequests()
     const [, , update] = yield* f.transcript(f.thread.id, settled(3))
 
-    assert.include(kindsTold(update)?.[0]?.[1], "MergeConflict")
+    assert.deepStrictEqual(kindsTold(update), [["greeter#7", "MergeConflict"]])
   }),
 )
 

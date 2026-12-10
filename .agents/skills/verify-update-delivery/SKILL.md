@@ -5,7 +5,7 @@ description: Model-check how a Thread or the Global chat is sent Updates - only 
 
 # Verify Update delivery
 
-A subscriber, a Thread or the Global chat, is sent an Update when the Event log has Events about a Subscription's subject past its cursor (`delivered_through`) and at least one is of a kind it asked for. The Update carries every such Event, and the cursor moves past them in the transaction that starts the Turn. Each Subscription also keeps how many Updates in a row it got (`updates_in_a_row`) and the last Turn a message reached when it got the last one (`after_message`). An Update to the Global chat redelivers (`thread_turn.redelivers`), so a restart or a lost host delivers it again rather than ending it. Once a Turn ends, Glass marks the started work its subscriber's last Update told seen.
+A subscriber, a Thread or the Global chat, is sent an Update when the Event log has Events about a Subscription's subject past its cursor (`delivered_through`) and at least one is of a kind it asked for. The Update carries the pending Events of the kinds it asked for, and the cursor moves past every pending Event in the transaction that starts the Turn. Each Subscription also keeps how many Updates in a row it got (`updates_in_a_row`) and the last Turn a message reached when it got the last one (`after_message`). An Update to the Global chat redelivers (`thread_turn.redelivers`), so a restart or a lost host delivers it again rather than ending it. Once a Turn ends, Glass marks the started work its subscriber's last Update told seen.
 
 Two models check this:
 

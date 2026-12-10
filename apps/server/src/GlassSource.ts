@@ -5,19 +5,25 @@ import {
   jobFailure,
   jobFinished,
   type PullRequestRef,
+  referenceKey,
   ThreadFailedEvent,
   ThreadAskedEvent,
   ThreadFinishedEvent,
+  type ThreadPullRequest,
+  ThreadPullRequestClosedEvent,
+  ThreadPullRequestMergedEvent,
+  type ThreadReport,
   ThreadWaitingEvent,
   type TurnEnd,
   type TurnEnding,
 } from "@glass/contracts"
 import { DateTime, Effect, Layer, Match, Option, Predicate, Stream } from "effect"
 import { AgentReviews } from "./AgentReviews"
-import { EventLog, type NewEvent } from "./EventLog"
+import { EventLog, KEPT_FOR, type NewEvent } from "./EventLog"
 import { Reports } from "./Reports"
 import { StartedWork } from "./StartedWork"
 import { Subscriptions } from "./Subscriptions"
+import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { type EndedUpdate, Transcripts } from "./Transcripts"
 
@@ -57,6 +63,40 @@ const isTold = (event: Event): event is ToldEvent =>
   Predicate.isTagged(event, "ThreadFailed") ||
   Predicate.isTagged(event, "AgentReviewFinished")
 
+const reportWrittenAt = (report: ThreadReport | null | undefined) =>
+  report != null && Predicate.isTagged(report, "Written")
+    ? DateTime.formatIso(report.report.writtenAt)
+    : null
+
+const endedPullRequestEvents = (
+  { ref: pullRequest, state, threadId }: ThreadPullRequest,
+  name: string,
+  since: DateTime.Utc,
+): ReadonlyArray<NewEvent> => {
+  const ended = (kind: string, at: DateTime.Utc, event: Event) =>
+    DateTime.isGreaterThan(at, since)
+      ? [{ subject: threadId, once: `${kind}:${threadId}:${referenceKey(pullRequest)}`, event }]
+      : []
+
+  return Match.value(state).pipe(
+    Match.tagsExhaustive({
+      Open: () => [],
+      Merged: ({ mergedAt }) =>
+        ended(
+          "merged",
+          mergedAt,
+          ThreadPullRequestMergedEvent.make({ threadId, name, pullRequest, mergedAt }),
+        ),
+      Closed: ({ closedAt }) =>
+        ended(
+          "closed",
+          closedAt,
+          ThreadPullRequestClosedEvent.make({ threadId, name, pullRequest, closedAt }),
+        ),
+    }),
+  )
+}
+
 export const endedOnce = (threadId: string, ended: TurnEnd, since: DateTime.Utc) =>
   DateTime.isGreaterThan(ended.at, since) && !Predicate.isTagged(ended.ending, "Stopped")
     ? `ended:${threadId}:${DateTime.formatIso(ended.at)}`
@@ -80,6 +120,7 @@ export const GlassSource = Layer.effectDiscard(
     const agentReviews = yield* AgentReviews
     const startedWork = yield* StartedWork
     const reports = yield* Reports
+    const threadPullRequests = yield* ThreadPullRequests
 
     const covered = subscriptions.about("glass").pipe(
       Effect.map((states) => {
@@ -108,16 +149,55 @@ export const GlassSource = Layer.effectDiscard(
         Effect.andThen(reports.standing(threadId)),
       )
 
+    const passedOver = new Map<string, string>()
+
+    const finishWithNews = Effect.fnUntraced(function* (
+      once: string,
+      turn: { readonly threadId: string; readonly name: string; readonly endedAt: DateTime.Utc },
+    ) {
+      const [report, last] = yield* Effect.all(
+        [
+          reportAfter(turn.threadId),
+          eventLog
+            .last("glass", turn.threadId, "ThreadFinished")
+            .pipe(
+              Effect.map(Option.filter((event) => Predicate.isTagged(event, "ThreadFinished"))),
+            ),
+        ],
+        { concurrency: "unbounded" },
+      )
+
+      const news =
+        Option.isNone(last) || reportWrittenAt(last.value.report) !== reportWrittenAt(report)
+          ? true
+          : yield* transcripts.messageTurnBetween(turn.threadId, last.value.endedAt, turn.endedAt)
+
+      if (!news) {
+        passedOver.set(turn.threadId, once)
+
+        return null
+      }
+
+      return {
+        subject: turn.threadId,
+        once,
+        event: ThreadFinishedEvent.make(report === null ? turn : { ...turn, report }),
+      }
+    })
+
     const threadEvents = Effect.fnUntraced(function* (
       ofThreads: ReadonlyMap<string, Covered<string>>,
     ) {
       if (ofThreads.size === 0) return []
 
-      const [listed, ends, waiting] = yield* Effect.all(
+      const kept = DateTime.subtractDuration(yield* DateTime.now, KEPT_FOR)
+
+      const [listed, ends, waiting, pullRequests] = yield* Effect.all(
         [
           threads.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
           transcripts.lastEnds([...ofThreads.keys()]),
           transcripts.waitingNow,
+          threadPullRequests.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
         ],
         { concurrency: "unbounded" },
       )
@@ -148,20 +228,27 @@ export const GlassSource = Layer.effectDiscard(
             : [],
         )
 
+        const prEnded = pullRequests
+          .filter((pullRequest) => pullRequest.threadId === threadId)
+          .flatMap((pullRequest) =>
+            endedPullRequestEvents(pullRequest, name, DateTime.max(found.since, kept)),
+          )
+
+        const reportedNow = [...asked, ...prEnded]
         const ended = ends.get(threadId)
         const once = ended === undefined ? null : endedOnce(threadId, ended, found.since)
 
-        if (ended === undefined || once === null) return [{ events: asked, finished: [] }]
+        if (ended === undefined || once === null) return [{ events: reportedNow, finished: [] }]
 
         const reason = failureOf(ended.ending)
         const turn = { threadId, name, endedAt: ended.at }
 
         return [
           reason === null
-            ? { events: asked, finished: [{ once, turn }] }
+            ? { events: reportedNow, finished: [{ once, turn }] }
             : {
                 events: [
-                  ...asked,
+                  ...reportedNow,
                   { subject: threadId, once, event: ThreadFailedEvent.make({ ...turn, reason }) },
                 ],
                 finished: [],
@@ -177,19 +264,14 @@ export const GlassSource = Layer.effectDiscard(
       )
 
       const reported = yield* Effect.forEach(
-        finished,
-        ({ once, turn }) =>
-          (told.has(once) ? Effect.succeed(null) : reportAfter(turn.threadId)).pipe(
-            Effect.map((report): NewEvent => ({
-              subject: turn.threadId,
-              once,
-              event: ThreadFinishedEvent.make(report === null ? turn : { ...turn, report }),
-            })),
-          ),
+        finished.filter(
+          ({ once, turn }) => !told.has(once) && passedOver.get(turn.threadId) !== once,
+        ),
+        ({ once, turn }) => finishWithNews(once, turn),
         { concurrency: "unbounded" },
       )
 
-      return [...parts.flatMap(({ events }) => events), ...reported]
+      return [...parts.flatMap(({ events }) => events), ...reported.filter(Predicate.isNotNull)]
     })
 
     const reviewEvents = (ofReviews: ReadonlyMap<string, Covered<PullRequestRef>>) =>
@@ -270,6 +352,18 @@ export const GlassSource = Layer.effectDiscard(
                     [...ofThreads.keys()].map((threadId) => waiting.get(threadId)),
                   ),
                   Stream.changesWith((a, b) => a.every((one, index) => one === b[index])),
+                ),
+                threadPullRequests.watch().pipe(
+                  Stream.map((listed) =>
+                    listed
+                      .filter(
+                        ({ threadId, state }) =>
+                          ofThreads.has(threadId) && !Predicate.isTagged(state, "Open"),
+                      )
+                      .map(({ threadId, ref }) => `${threadId}:${referenceKey(ref)}`)
+                      .join(),
+                  ),
+                  Stream.changes,
                 ),
                 ...[...ofReviews.values()].map(({ subject }) =>
                   agentReviews.watch(subject).pipe(Stream.catch(() => Stream.empty)),

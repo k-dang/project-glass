@@ -134,6 +134,8 @@ const eventText = (event: Event) =>
     ThreadFailed: () => "failed",
     ThreadAsked: () => "asks a Question",
     ThreadWaiting: () => "is waiting on you",
+    ThreadPullRequestMerged: ({ pullRequest }) => `${referenceText(pullRequest)} merged`,
+    ThreadPullRequestClosed: ({ pullRequest }) => `${referenceText(pullRequest)} closed`,
     AgentReviewFinished: () => "finished",
     AgentReviewFailed: () => "failed",
     ScheduleDue: ({ late }) => (late ? "came due late" : "came due"),

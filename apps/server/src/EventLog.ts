@@ -1,4 +1,11 @@
-import { Event, EventLogError, EventPage, type EventSource, LoggedEvent } from "@glass/contracts"
+import {
+  Event,
+  EventLogError,
+  type EventKind,
+  EventPage,
+  type EventSource,
+  LoggedEvent,
+} from "@glass/contracts"
 import {
   Context,
   DateTime,
@@ -88,6 +95,11 @@ export class EventLog extends Context.Service<
       source: EventSource,
       once: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlySet<string>, EventLogError>
+    readonly last: (
+      source: EventSource,
+      subject: string,
+      kind: EventKind,
+    ) => Effect.Effect<Option.Option<Event>, EventLogError>
     readonly changes: Stream.Stream<unknown>
   }
 >()("@glass/server/EventLog") {
@@ -194,6 +206,17 @@ export class EventLog extends Context.Service<
                   Effect.map((rows) => new Set(rows.map((row) => row.once))),
                 ),
               ),
+        last: (source, subject, kind) =>
+          unavailable(
+            sql`
+              SELECT ${columns} FROM event
+              WHERE source = ${source} AND subject = ${subject} AND kind = ${kind}
+              ORDER BY id DESC LIMIT 1
+            `.pipe(
+              Effect.flatMap(readable),
+              Effect.map(([found]) => Option.fromNullishOr(found?.logged.event)),
+            ),
+          ),
         changes: SubscriptionRef.changes(recorded),
       })
     }),
