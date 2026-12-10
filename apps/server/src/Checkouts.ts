@@ -20,10 +20,12 @@ import { randomUUID } from "node:crypto"
 import { dirname, join } from "node:path"
 import { Git } from "./git"
 import { gitBasicAuthorization } from "./gitEnv"
-import { keyedLock } from "./keyedLock"
+import { WriteLock } from "./writeLock"
 import { GitHubAuth } from "./github/GitHubAuth"
 import { Deadlines, ServerConfig } from "./ServerConfig"
 import { annotateUnit } from "./wideEvents"
+
+const repositoryLock = WriteLock.keyed("Checkouts.repository")
 
 export class CheckoutFailure extends Data.TaggedError("CheckoutFailure")<{
   readonly reason: "unreachable" | "access-refused" | "fetch-failed" | "timeout" | "storage"
@@ -114,7 +116,6 @@ export class Checkouts extends Context.Service<
       const auth = yield* GitHubAuth
       const fs = yield* FileSystem.FileSystem
       const gitService = yield* Git
-      const repositoryLock = keyedLock()
 
       const git = (args: ReadonlyArray<string>, env: Record<string, string>) =>
         gitService.isolated(args, env).pipe(
@@ -237,7 +238,7 @@ export class Checkouts extends Context.Service<
             duration: deadlines.checkoutMs,
             orElse: () => Effect.fail(new CheckoutFailure({ reason: "timeout" })),
           }),
-          (effect) => repositoryLock.withLock(repository, effect),
+          (effect) => repositoryLock.exclusive(repository, effect),
         )
       })
 

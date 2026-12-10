@@ -74,7 +74,7 @@ import { SqlClient, type SqlError } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import { changesId } from "./Changes"
 import { boundHostCall } from "./hostControl"
-import { keyedLock } from "./keyedLock"
+import { WriteLock } from "./writeLock"
 import { Checkouts } from "./Checkouts"
 import { ActivityLog } from "./ActivityLog"
 import { firstFreeBranch } from "./BranchNames"
@@ -121,6 +121,10 @@ import {
   stopOnHost,
 } from "./reviewHosting"
 import { annotateUnit } from "./wideEvents"
+
+const branchLock = WriteLock.keyed("Threads.branch")
+
+const threadWriteLock = WriteLock.keyed("Threads.write")
 
 const STOPS_AT_ONCE = 4
 
@@ -416,8 +420,6 @@ export class Threads extends Context.Service<
       const fs = yield* FileSystem.FileSystem
       const checkouts = yield* Checkouts
       const lock = yield* Semaphore.make(1)
-      const branchLock = keyedLock()
-      const writeLock = keyedLock()
 
       const stored = yield* sql`
         SELECT t.id, t.name, t.sandbox_provider AS sandboxProvider, t.owner, t.repo,
@@ -469,7 +471,7 @@ export class Threads extends Context.Service<
         found: Effect.Effect<A, E>,
         write: (found: A) => Effect.Effect<B, E2>,
       ) =>
-        writeLock.withLock(
+        threadWriteLock.exclusive(
           threadId,
           found.pipe(
             Effect.tap(() => keepGoing(threadId)),
@@ -735,7 +737,7 @@ export class Threads extends Context.Service<
 
         const baseRef = yield* hosting.baseRef(row)
 
-        return yield* branchLock.withLock(
+        return yield* branchLock.exclusive(
           threadId,
           Effect.gen(function* () {
             const { branch, ...head } = yield* boundHostCall(
@@ -1100,7 +1102,7 @@ export class Threads extends Context.Service<
       })
 
       const settle = Effect.fn("Threads.settle")(function* (threadId: string) {
-        return yield* writeLock.withLock(
+        return yield* threadWriteLock.exclusive(
           threadId,
           Effect.gen(function* () {
             const row = yield* find(threadId)
@@ -1413,7 +1415,7 @@ export class Threads extends Context.Service<
         stillWanted: Effect.Effect<boolean>,
         discardUncommitted: boolean,
       ) {
-        const begun = yield* writeLock.withLock(
+        const begun = yield* threadWriteLock.exclusive(
           threadId,
           Effect.gen(function* () {
             if (!(yield* stillWanted)) return "unwanted" as const

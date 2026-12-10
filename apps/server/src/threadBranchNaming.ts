@@ -2,7 +2,7 @@ import type { Thread, ThreadError, ThreadNotFound } from "@glass/contracts"
 import { Data, Effect, Match, Option, Predicate, Schema, Scope, Semaphore } from "effect"
 import { BranchNames } from "./BranchNames"
 import { boundHostCall } from "./hostControl"
-import type { KeyedLock } from "./keyedLock"
+import type { WriteLock } from "./writeLock"
 import { asThreadError, type HostClient } from "./Placement"
 
 export const Naming = Schema.TaggedStruct("Naming", {
@@ -68,7 +68,7 @@ interface HostedFolder {
 type NamingError = ThreadError | ThreadNotFound
 
 export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
-  readonly branchLock: KeyedLock
+  readonly branchLock: Pick<WriteLock<string>, "exclusive">
   readonly current: (threadId: string) => Effect.Effect<BranchNaming, NamingError>
   readonly choose: (threadId: string, suggested: string) => Effect.Effect<string, NamingError>
   readonly preparedHost: (
@@ -92,7 +92,7 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
     )
 
   const rename = (threadId: string, { client, folder }: HostedFolder) =>
-    branchLock.withLock(
+    branchLock.exclusive(
       threadId,
       Effect.gen(function* () {
         const state = yield* current(threadId)
@@ -118,7 +118,7 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
     const suggested = yield* branchNames.suggest(request)
 
     const advanceLocked = (event: NamingEvent) =>
-      branchLock.withLock(threadId, advance(threadId, event))
+      branchLock.exclusive(threadId, advance(threadId, event))
 
     yield* Option.match(suggested, {
       onNone: () => advanceLocked(NamingEvent.NotSuggested()),
