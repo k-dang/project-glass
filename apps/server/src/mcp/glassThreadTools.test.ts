@@ -159,6 +159,22 @@ describe("Glass's Thread tools over MCP", () => {
     }),
   )
 
+  it.live("takes the default model's listed id as the harness's default", () =>
+    Effect.gen(function* () {
+      const f = yield* startGlass
+
+      const result = yield* f.call("create_thread", {
+        ...onThisDevice("Investigate"),
+        place: SandboxPlace.make({ providerId: "fake" }),
+        harness: "claude-code",
+        model: "default",
+      })
+
+      assert.isFalse(result.isError, toolText(result))
+      assert.isNull(decodeCreated(result.structuredContent).thread.model)
+    }),
+  )
+
   it.live(
     "queues a message for a busy Thread and starts a Turn for an idle one, saying which",
     () =>
