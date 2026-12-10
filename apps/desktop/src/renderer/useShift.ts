@@ -1,4 +1,7 @@
 import { type RefObject, useLayoutEffect, useRef } from "react"
+import { easeOut } from "./fadeIn"
+
+const MAX_ROWS_IN_OR_OUT = 40
 
 const offsetOf = (element: HTMLElement) => {
   const translate = getComputedStyle(element).translate
@@ -6,10 +9,43 @@ const offsetOf = (element: HTMLElement) => {
   return translate === "none" ? 0 : Number.parseFloat(translate.split(" ")[1] ?? "0")
 }
 
-const MAX_ROWS_IN_OR_OUT = 40
+const measure = (root: HTMLElement, items: ReadonlyArray<{ item: HTMLElement; key: string }>) => {
+  const origin = root.getBoundingClientRect().top
+
+  return items.map(({ item, key }) => {
+    const rect = item.getBoundingClientRect()
+    const offset = offsetOf(item)
+
+    return { item, key, rect, offset, top: rect.top - origin - offset }
+  })
+}
+
+const topsOf = (measured: ReadonlyArray<{ key: string; top: number }>) =>
+  new Map(measured.map(({ key, top }) => [key, top]))
+
+const afterPaint = (run: () => void) => {
+  let timeout: number | undefined
+
+  const frame = requestAnimationFrame(() => {
+    timeout = window.setTimeout(run)
+  })
+
+  return () => {
+    cancelAnimationFrame(frame)
+    clearTimeout(timeout)
+  }
+}
 
 export function useShift(container: RefObject<HTMLElement | null>) {
-  const last = useRef({ order: "", tops: new Map<string, number>() })
+  const last = useRef<{ order: string; tops: ReadonlyMap<string, number> | null }>({
+    order: "",
+    tops: null,
+  })
+
+  const shifts = useRef(new WeakMap<HTMLElement, Animation>())
+  const cancelMeasure = useRef(() => {})
+
+  useLayoutEffect(() => () => cancelMeasure.current(), [])
 
   useLayoutEffect(() => {
     const root = container.current
@@ -21,49 +57,57 @@ export function useShift(container: RefObject<HTMLElement | null>) {
       key: item.dataset.shiftKey ?? "",
     }))
 
-    const keys = items.map(({ key }) => key)
-    const order = keys.join("\n")
+    const order = items.map(({ key }) => key).join("\n")
 
     if (order === last.current.order) return
 
-    const shown = new Set(keys)
-    const entering = keys.filter((key) => !last.current.tops.has(key)).length
-    const leaving = [...last.current.tops.keys()].filter((key) => !shown.has(key)).length
+    cancelMeasure.current()
+
+    const before = last.current.tops
+    const shown = new Set(items.map(({ key }) => key))
 
     const still =
-      entering + leaving > MAX_ROWS_IN_OR_OUT ||
+      before === null ||
+      items.filter(({ key }) => !before.has(key)).length +
+        [...before.keys()].filter((key) => !shown.has(key)).length >
+        MAX_ROWS_IN_OR_OUT ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
-    const easing = getComputedStyle(document.documentElement).getPropertyValue("--ease-out")
-    const origin = root.getBoundingClientRect().top
-    const tops = new Map<string, number>()
-    const moves: Array<{ item: HTMLElement; from: number }> = []
-
-    for (const { item, key } of items) {
-      const offset = offsetOf(item)
-      const top = item.getBoundingClientRect().top - origin - offset
-      tops.set(key, top)
-
-      const before = last.current.tops.get(key)
-
-      if (still || before === undefined) continue
-
-      const from = before + offset - top
-
-      if (Math.abs(from) >= 1) moves.push({ item, from })
-    }
-
-    for (const { item, from } of moves) {
-      for (const running of item.getAnimations()) if (running.id === "shift") running.cancel()
-
-      const shift = item.animate([{ translate: `0 ${from}px` }, { translate: "0 0" }], {
-        duration: 200,
-        easing,
+    if (still) {
+      last.current = { order, tops: null }
+      cancelMeasure.current = afterPaint(() => {
+        last.current = { order, tops: topsOf(measure(root, items)) }
       })
 
-      shift.id = "shift"
+      return
     }
 
-    last.current = { order, tops }
+    const measured = measure(root, items)
+
+    for (const { item, key, rect, offset, top } of measured) {
+      const was = before.get(key)
+
+      if (was === undefined) continue
+
+      const from = was + offset - top
+      const place = rect.top - offset
+
+      const seen =
+        Math.min(place, place + from) < window.innerHeight &&
+        Math.max(place, place + from) + rect.height > 0
+
+      if (Math.abs(from) < 1 || !seen) continue
+
+      shifts.current.get(item)?.cancel()
+      shifts.current.set(
+        item,
+        item.animate([{ translate: `0 ${from}px` }, { translate: "0 0" }], {
+          duration: 200,
+          easing: easeOut(),
+        }),
+      )
+    }
+
+    last.current = { order, tops: topsOf(measured) }
   })
 }
