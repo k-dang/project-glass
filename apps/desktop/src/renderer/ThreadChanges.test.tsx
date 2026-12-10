@@ -9,6 +9,7 @@ import {
   TranscriptSnapshot,
   TurnDone,
   TurnEnded,
+  threadChanges,
 } from "@glass/contracts"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent, { PointerEventsCheckLevel } from "@testing-library/user-event"
@@ -63,7 +64,7 @@ const mountThread = (handlers: Parameters<typeof testLayer>[0]) => {
   const backend = testLayer({
     GetConnection: () =>
       Effect.succeed(new GitHubConnection({ login: "kevin", tokenSource: "gh" })),
-    WatchThreads: () => Stream.make([thread]),
+    WatchThreads: () => threadChanges(Stream.make([thread])),
     ListAgentModels: () => Effect.succeed(new AgentModels({ defaultModel: null, models: [] })),
     ...handlers,
   })

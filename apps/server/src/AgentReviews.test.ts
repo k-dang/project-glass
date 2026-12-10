@@ -11,6 +11,7 @@ import {
   acceptedSuggestedDraftOf,
   toDoMention,
   type Turn,
+  threadLists,
 } from "@glass/contracts"
 import { Clock, Effect, Exit, Option, Predicate, Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -159,6 +160,7 @@ const fixture = Effect.fnUntraced(function* (
 
   const reviewThreads = Effect.suspend(() =>
     client.WatchThreads().pipe(
+      threadLists,
       Stream.runHead,
       Effect.map(Option.getOrThrow),
       Effect.map((threads) => threads.filter(({ forReview }) => forReview)),

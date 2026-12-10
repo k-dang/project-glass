@@ -16,6 +16,7 @@ import {
   SkillPackSource,
   ToDo,
   TranscriptSnapshot,
+  threadChanges,
 } from "@glass/contracts"
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import { Deferred, Effect, Exit, Predicate, Stream, SubscriptionRef } from "effect"
@@ -67,7 +68,7 @@ const listedOnCreate = (
   const threads = Effect.runSync(SubscriptionRef.make(listed))
 
   return {
-    WatchThreads: () => SubscriptionRef.changes(threads),
+    WatchThreads: () => threadChanges(SubscriptionRef.changes(threads)),
     CreateThread: (input: NewThread) =>
       creating.pipe(
         Effect.andThen(Effect.sync(() => created.push(input))),
@@ -519,7 +520,7 @@ it("starts another Thread from New Thread while the first one is still starting"
 
   const user = mount(
     {
-      WatchThreads: () => SubscriptionRef.changes(threads),
+      WatchThreads: () => threadChanges(SubscriptionRef.changes(threads)),
       CreateThread: (input: NewThread) => {
         const made = created.length === 0 ? first : thread
         created.push(input.message)
@@ -1080,7 +1081,7 @@ it("opens on the last Thread's Sandbox when Sandbox providers and Threads load a
               new Thread({ ...threadFields, place: SandboxPlace.make({ providerId: "fake" }) }),
             ]),
           ),
-        ),
+        ).pipe(threadChanges),
       ListSandboxProviders: () =>
         Deferred.await(loaded).pipe(
           Effect.as([

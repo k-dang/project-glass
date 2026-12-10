@@ -5,6 +5,7 @@ import {
   type Thread,
   TextPart,
   localPlace,
+  threadLists,
 } from "@glass/contracts"
 import { Effect, Option, Predicate, Stream } from "effect"
 import { join } from "node:path"
@@ -85,7 +86,7 @@ it.live(
 
       const threads = yield* relaunched
         .WatchThreads()
-        .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+        .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))
 
       assert.deepStrictEqual(
         threads.map(({ skillPacks }) => skillPacks),

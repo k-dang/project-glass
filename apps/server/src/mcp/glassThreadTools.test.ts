@@ -8,6 +8,7 @@ import {
   localPlace,
   SandboxPlace,
   type Turn,
+  threadLists,
 } from "@glass/contracts"
 import { Effect, Option, Predicate, Schema, Stream } from "effect"
 import { mkdirSync } from "node:fs"
@@ -561,7 +562,7 @@ describe("A Lead", () => {
 
       const listed = yield* relaunched
         .WatchThreads()
-        .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+        .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))
 
       const starters = new Map(listed.map(({ id, startedBy }) => [id, startedBy]))
       assert.equal(starters.get(child.id), lead.id)

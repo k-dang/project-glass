@@ -1,5 +1,5 @@
 import { agentHarnesses } from "@glass/plugin"
-import { Effect, Match, Option, Predicate, Schema } from "effect"
+import { Effect, Equal, Match, Option, Predicate, Schema, Stream } from "effect"
 import { FeedbackNote } from "./feedbackNote"
 import { FollowedRepository } from "./followedRepository"
 import { MAX_NOTE_CHARS } from "./leadNote"
@@ -176,6 +176,91 @@ export class Thread extends Schema.Class<Thread>("Thread")({
   startedBy: Schema.NullOr(Schema.String).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   issue: Schema.NullOr(Schema.Int).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
 }) {}
+
+export const ThreadsListed = Schema.TaggedStruct("Listed", { threads: Schema.Array(Thread) })
+
+export const ThreadsChanged = Schema.TaggedStruct("Changed", {
+  changed: Schema.Array(Thread),
+  removed: Schema.Array(Schema.String),
+})
+
+export const ThreadsChange = Schema.Union([ThreadsListed, ThreadsChanged])
+
+export type ThreadsChange = typeof ThreadsChange.Type
+
+const keptUnchanged = (threads: ReadonlyArray<Thread>, listed: ReadonlyArray<Thread>) => {
+  const known = new Map(threads.map((thread) => [thread.id, thread]))
+
+  return listed.map((thread) => {
+    const old = known.get(thread.id)
+
+    return old !== undefined && Equal.equals(old, thread) ? old : thread
+  })
+}
+
+export const applyThreadsChange = (
+  threads: ReadonlyArray<Thread>,
+  change: ThreadsChange,
+): ReadonlyArray<Thread> =>
+  Match.value(change).pipe(
+    Match.tagsExhaustive({
+      Listed: ({ threads: listed }) => keptUnchanged(threads, listed),
+      Changed: ({ changed, removed }) => {
+        const known = new Set(threads.map(({ id }) => id))
+        const byId = new Map(changed.map((thread) => [thread.id, thread]))
+        const gone = new Set(removed)
+
+        return [
+          ...changed.filter(({ id }) => !known.has(id)),
+          ...threads.flatMap((thread) =>
+            gone.has(thread.id) ? [] : [byId.get(thread.id) ?? thread],
+          ),
+        ]
+      },
+    }),
+  )
+
+export const threadChanges = <E, R>(
+  lists: Stream.Stream<ReadonlyArray<Thread>, E, R>,
+): Stream.Stream<ThreadsChange, E, R> =>
+  lists.pipe(
+    Stream.mapAccum(
+      (): ReadonlyArray<Thread> | null => null,
+      (previous, next): readonly [ReadonlyArray<Thread>, ReadonlyArray<ThreadsChange>] => {
+        if (previous === null) return [next, [ThreadsListed.make({ threads: next })]]
+
+        const before = new Map(previous.map((thread) => [thread.id, thread]))
+        const listed = new Set(next.map(({ id }) => id))
+
+        const changed = next.filter((thread) => {
+          const old = before.get(thread.id)
+
+          return old === undefined || !Equal.equals(old, thread)
+        })
+
+        const removed = previous.flatMap(({ id }) => (listed.has(id) ? [] : [id]))
+
+        return [
+          next,
+          changed.length === 0 && removed.length === 0
+            ? []
+            : [ThreadsChanged.make({ changed, removed })],
+        ] as const
+      },
+    ),
+  )
+
+export const threadLists = <E, R>(changes: Stream.Stream<ThreadsChange, E, R>) =>
+  changes.pipe(
+    Stream.mapAccum(
+      (): ReadonlyArray<Thread> => [],
+      (threads, change) => {
+        const next = applyThreadsChange(threads, change)
+
+        return [next, [next]] as const
+      },
+    ),
+  )
 
 export const ImageMediaType = Schema.Literals([
   "image/png",

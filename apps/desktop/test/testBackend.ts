@@ -8,6 +8,7 @@ import {
   type ToDo,
   TranscriptSnapshot,
   ThreadChanges,
+  threadChanges,
 } from "@glass/contracts"
 import {
   type Cause,
@@ -144,7 +145,7 @@ export const testLayer = (handlers: Partial<Handlers>) =>
         AttachToDoImages: unused,
         RemoveToDoImage: unused,
         ReadToDoImage: unused,
-        WatchThreads: () => Stream.make([]),
+        WatchThreads: () => threadChanges(Stream.make([])),
         WatchFailedRemovals: () => Stream.make([]),
         WatchWorkingThreads: () => Stream.make([]),
         WatchUnseenTurns: () => Stream.make([]),
