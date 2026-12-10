@@ -470,7 +470,7 @@ export const compare = (fileA: string, fileB: string) => {
     const [toLow, toHigh] = quartiles(after)
     const apart = fromHigh < toLow || toHigh < fromLow
     const noisy = spread(before) > NOISY || spread(after) > NOISY
-    const changed = apart && Math.abs(to - from) >= MIN_CHANGE * Math.max(Math.abs(from), Math.abs(to))
+    const changed = apart && Math.abs(to - from) >= MIN_CHANGE * Math.abs(from)
     return [
       shown(from),
       shown(to),
