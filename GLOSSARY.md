@@ -258,8 +258,8 @@ _Avoid_: Scope, role, system prompt, instructions
 A piece of work a Lead has taken on, with a number, a title and a description in plain words.
 Every Thread the Lead starts works on one of its Issues. The Lead says where each Issue stands: in
 progress, needs the user with what for, or done. When what an Issue needs is a merge, the Lead names
-the PR of one of the Issue's Threads and the Revision it read. It is Glass's own record, not a GitHub
-issue.
+the PR of one of the Issue's Threads and the Revision it read, and once that PR merges Glass marks the
+Issue done. It is Glass's own record, not a GitHub issue.
 _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
 
 **Stalled**:

@@ -1,9 +1,19 @@
-import { Issue, IssueInProgress, IssueStanding, type Thread, ThreadError } from "@glass/contracts"
+import {
+  Issue,
+  IssueDone,
+  IssueInProgress,
+  IssueStanding,
+  type PullRequestRef,
+  referenceKey,
+  type Thread,
+  ThreadError,
+} from "@glass/contracts"
 import {
   Context,
   DateTime,
   Effect,
   Layer,
+  Predicate,
   Schema,
   Semaphore,
   Stream,
@@ -26,6 +36,9 @@ const couldNotSave = (cause: SqlError.SqlError) =>
       Effect.fail(new ThreadError({ message: "Couldn't save the Issue. Try again." })),
     ),
   )
+
+export const askedMerge = (standing: IssueStanding): PullRequestRef | undefined =>
+  Predicate.isTagged(standing, "NeedsYou") ? standing.merge?.pullRequest : undefined
 
 export interface IssueWording {
   readonly title?: string | undefined
@@ -51,6 +64,9 @@ export class Issues extends Context.Service<
       number: number,
       standing: IssueStanding,
     ) => Effect.Effect<Issue, ThreadError>
+    readonly completeMerged: (
+      merged: ReadonlyArray<PullRequestRef>,
+    ) => Effect.Effect<void, ThreadError>
     readonly forNewThread: (
       starter: Thread | null,
       issue: number | null,
@@ -116,6 +132,18 @@ export class Issues extends Context.Service<
         return issue
       })
 
+      const withStanding = (issue: Issue, standing: IssueStanding, changedAt: DateTime.Utc) =>
+        save(
+          new Issue({
+            leadId: issue.leadId,
+            number: issue.number,
+            title: issue.title,
+            description: issue.description,
+            standing,
+            changedAt,
+          }),
+        )
+
       const nextNumber = (leadId: string) =>
         SubscriptionRef.get(issues).pipe(
           Effect.map(
@@ -160,17 +188,23 @@ export class Issues extends Context.Service<
           )
         }, lock.withPermits(1)),
         stand: Effect.fn("Issues.stand")(function* (leadId, number, standing) {
-          const found = yield* find(leadId, number)
+          return yield* withStanding(yield* find(leadId, number), standing, yield* DateTime.now)
+        }, lock.withPermits(1)),
+        completeMerged: Effect.fn("Issues.completeMerged")(function* (merged) {
+          const keys = new Set(merged.map(referenceKey))
 
-          return yield* save(
-            new Issue({
-              leadId,
-              number,
-              title: found.title,
-              description: found.description,
-              standing,
-              changedAt: yield* DateTime.now,
-            }),
+          const answered = (yield* SubscriptionRef.get(issues)).filter(({ standing }) => {
+            const asked = askedMerge(standing)
+
+            return asked !== undefined && keys.has(referenceKey(asked))
+          })
+
+          const changedAt = yield* DateTime.now
+
+          yield* Effect.forEach(
+            answered,
+            (issue) => withStanding(issue, IssueDone.make({}), changedAt),
+            { discard: true },
           )
         }, lock.withPermits(1)),
         forNewThread: Effect.fnUntraced(function* (starter, issue) {

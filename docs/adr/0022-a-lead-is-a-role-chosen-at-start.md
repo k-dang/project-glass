@@ -14,7 +14,10 @@ never a Lead.
 
 A Lead says where each Issue stands, and Glass derives nothing: no list of conditions for done, and
 no recorded ruling on a Thread's work. What "done" means is the Lead's judgement, stated in its own
-words when it tells the user an Issue needs them.
+words when it tells the user an Issue needs them. The one thing Glass changes is an answered merge
+ask: a Lead asks the user to merge only when the merge is all that is left, so once that PR merges
+Glass marks the Issue done, and the Lead sets it back if work remains. Otherwise every view of the
+Issue would have to know to ignore a standing that is no longer true.
 
 A Lead gets one power a Thread lacks: it can answer a Question that a Thread it started asks.
 Glass wakes it with the Question in an Update, and it answers with a tool when its Mandate, its
