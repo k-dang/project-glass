@@ -16,6 +16,10 @@ const RENDERER_URL = "glass://app/index.html"
 
 const DEFAULT_SCALE = "threads=500,turns=40,files=150"
 const SETTLE_MS = 2000
+const QUIET_MS = 2000
+const MIN_CHANGE = 0.1
+const NOISY = 0.15
+const WARM_UP_ROUNDS = 2
 const READY_TIMEOUT_MS = 60_000
 
 type Numbers = Readonly<Record<string, number>>
@@ -34,10 +38,6 @@ const spans: Measurement = (spansFile) => {
   return async () => {
     const { summary } = await readWindow(spansFile, fromByte, fromMs)
     return {
-      sqlStatements: summary.sql.reduce((sum, group) => sum + group.calls, 0),
-      sqlMs: summary.sql.reduce((sum, group) => sum + group.totalMs, 0),
-      slowestRpcMs: summary.rpcs[0]?.durationMs ?? 0,
-      longestStallMs: summary.stalls[0]?.delayMs ?? 0,
       streamLaterKB: summary.streams.reduce((sum, stream) => sum + stream.laterBytes, 0) / 1024,
     }
   }
@@ -65,16 +65,20 @@ const memory: Measurement = () => async ({ page, cdpPort }) => {
 
 const MEASUREMENTS: ReadonlyArray<Measurement> = [spans, memory]
 
+// Startup's spans depend on which background refreshes land in its window, so it measures memory only.
+const STARTUP_MEASUREMENTS: ReadonlyArray<Measurement> = [memory]
+
 interface Step {
   readonly selector: string
   readonly text?: string
   readonly ready: string
 }
 
-/** Each step clicks, then waits for `ready`; only the last step is measured. */
+/** Each step clicks, then waits for `ready`; only the last of `steps` is measured, and `reset` puts back what Glass remembers. */
 interface Workload {
   readonly name: string
   readonly steps: ReadonlyArray<Step>
+  readonly reset?: ReadonlyArray<Step>
 }
 
 const someWith = (selector: string, text: string) =>
@@ -116,18 +120,28 @@ const WORKLOADS: ReadonlyArray<Workload> = [
         ready: `[...document.querySelectorAll("diffs-container")].some((diffs) => diffs.shadowRoot?.textContent.includes("// changed"))`,
       },
     ],
+    reset: [
+      {
+        selector: '[role="tab"]',
+        text: "Overview",
+        ready: someWith('[role="tab"][aria-selected="true"]', "Overview"),
+      },
+      { selector: 'button[aria-label="Back to PRs"]', ready: someWith("li button", WIDE_PR) },
+    ],
   },
 ]
 
-/** Glass reopens a PR on its last tab and the Dashboard shows the last place, so every launch ends the same way. */
-const RESET: ReadonlyArray<Step> = [
-  {
-    selector: "[role=\"tab\"]",
-    text: "Overview",
-    ready: someWith("[role=\"tab\"][aria-selected=\"true\"]", "Overview"),
-  },
-  { selector: rail("Dashboard"), ready: STARTUP_READY },
-]
+// Resolves once the renderer has gone QUIET_MS without a long task.
+const quietScript = `new Promise((resolve) => {
+  const started = performance.now()
+  let last = started
+  new PerformanceObserver(() => {
+    last = performance.now()
+  }).observe({ type: "longtask" })
+  const check = () =>
+    performance.now() - last >= ${QUIET_MS} ? resolve(performance.now() - started) : setTimeout(check, 100)
+  check()
+})`
 
 // Checks `ready` once a frame, then resolves after the frame that shows it has painted.
 const whenReady = (ready: string) => `new Promise((resolve) => {
@@ -165,9 +179,10 @@ const runStep = (page: Cdp, step: Step, measured: boolean) =>
 
 const measure = async (
   spansFile: string,
+  measurements: ReadonlyArray<Measurement>,
   action: () => Promise<{ readonly window: GlassWindow; readonly timing: Numbers }>,
 ) => {
-  const finishers = MEASUREMENTS.map((measurement) => measurement(spansFile))
+  const finishers = measurements.map((measurement) => measurement(spansFile))
   const { window, timing } = await action()
   await sleep(SETTLE_MS)
   const numbers = [timing]
@@ -175,15 +190,24 @@ const measure = async (
   return { window, numbers: Object.assign({}, ...numbers) as Numbers }
 }
 
-const runWorkload = async (window: GlassWindow, spansFile: string, { name, steps }: Workload) => {
+const warmUp = async (window: GlassWindow, { name, steps, reset = [] }: Workload) => {
+  try {
+    for (const step of [...steps, ...reset]) await runStep(window.page, step, false)
+  } catch (error) {
+    throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
+  }
+}
+
+const runWorkload = async (window: GlassWindow, spansFile: string, { name, steps, reset = [] }: Workload) => {
   const setup = steps.slice(0, -1)
   const last = steps.at(-1)!
   try {
     for (const step of setup) await runStep(window.page, step, false)
-    const { numbers } = await measure(spansFile, async () => ({
+    const { numbers } = await measure(spansFile, MEASUREMENTS, async () => ({
       window,
       timing: { readyMs: await runStep(window.page, last, true) },
     }))
+    for (const step of reset) await runStep(window.page, step, false)
     return numbers
   } catch (error) {
     throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
@@ -247,7 +271,7 @@ const startup = async (id: string, spansFile: string, start: () => Promise<void>
   const starting = start().catch((error: unknown) => {
     failure = error
   })
-  const measured = await measure(spansFile, async () => {
+  const measured = await measure(spansFile, STARTUP_MEASUREMENTS, async () => {
     for (;;) {
       if (failure !== undefined) throw failure
       const run = readRun(id)
@@ -277,6 +301,7 @@ const Summary = Schema.Struct({
   at: Schema.String,
   scale: Schema.String,
   launches: Schema.Int,
+  repeats: Schema.Int,
   metrics: Schema.Record(Schema.String, Schema.Array(Schema.Number)),
 })
 
@@ -291,6 +316,25 @@ const median = (values: ReadonlyArray<number>) => {
   return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2
 }
 
+const quartiles = (values: ReadonlyArray<number>) => {
+  const sorted = values.toSorted((a, b) => a - b)
+  const at = (fraction: number) => {
+    const position = (sorted.length - 1) * fraction
+    const below = sorted[Math.floor(position)]!
+    return below + (sorted[Math.ceil(position)]! - below) * (position - Math.floor(position))
+  }
+  return [at(0.25), at(0.75)] as const
+}
+
+/** The middle half of the samples, as a share of their median. */
+const spread = (values: ReadonlyArray<number>) => {
+  const [low, high] = quartiles(values)
+  const middle = median(values)
+  return middle === 0 ? 0 : (high - low) / middle
+}
+
+const percent = (fraction: number) => `${(fraction * 100).toFixed(0)}%`
+
 const shown = (value: number) => (Math.abs(value) >= 100 ? value.toFixed(0) : value.toFixed(1))
 
 const round = (value: number) => Math.round(value * 10) / 10
@@ -298,11 +342,13 @@ const round = (value: number) => Math.round(value * 10) / 10
 export const baseline = async (options: {
   readonly scale: string | undefined
   readonly launches: number
+  readonly repeats: number
   readonly noBuild: boolean
   readonly out: string | undefined
 }) => {
-  const { launches } = options
-  if (!Number.isInteger(launches) || launches < 2) throw new Error("--launches is at least 2: one cold, the rest warm")
+  const { launches, repeats } = options
+  if (!Number.isInteger(launches) || launches < 1) throw new Error("--launches is a positive integer")
+  if (!Number.isInteger(repeats) || repeats < 1) throw new Error("--repeats is a positive integer")
   const scale = options.scale ?? DEFAULT_SCALE
   const id = options.out ?? `baseline-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`
   const runDir = join(root, ".verify", id)
@@ -311,37 +357,41 @@ export const baseline = async (options: {
   mkdirSync(runDir, { recursive: true })
   mkdirSync(baselinesDir, { recursive: true })
 
-  const warm: Record<string, Array<number>> = {}
-  const cold: Record<string, Array<number>> = {}
-  const add = (into: Record<string, Array<number>>, prefix: string, numbers: Numbers) => {
-    for (const [key, value] of Object.entries(numbers)) (into[`${prefix}${key}`] ??= []).push(round(value))
+  const metrics: Record<string, Array<number>> = {}
+  const add = (prefix: string, numbers: Numbers) => {
+    for (const [key, value] of Object.entries(numbers)) (metrics[`${prefix}${key}`] ??= []).push(round(value))
   }
 
-  console.log(`Baseline ${id} at scale ${scale}: ${launches} launches, the first cold; log in ${log}`)
+  console.log(
+    `Baseline ${id} at scale ${scale}: a warm-up launch, then ${launches} measured, each with ${repeats} rounds of the workloads; log in ${log}`,
+  )
   try {
-    for (let launch = 0; launch < launches; launch++) {
-      const first = launch === 0
+    // The first launch seeds the fake backend's database and fills a fresh profile, so it only warms up.
+    for (let launch = 0; launch <= launches; launch++) {
       const { window, numbers } = await startup(id, spansFile, () =>
         runHelper(
-          first
+          launch === 0
             ? ["launch", "--backend", "fake", "--scale", scale, "--run", id, ...(options.noBuild ? ["--no-build"] : [])]
             : ["relaunch", "--run", id],
           log,
         ),
       )
       try {
-        if (first) add(cold, "cold.startup.", numbers)
-        else add(warm, "startup.", numbers)
-        // The cold launch runs the workloads unrecorded too, so every warm launch reopens the same places.
-        for (const workload of WORKLOADS) {
-          const measured = await runWorkload(window, spansFile, workload)
-          if (!first) add(warm, `${workload.name}.`, measured)
+        if (launch > 0) add("startup.", numbers)
+        await window.page.evaluate(quietScript, Schema.Number, READY_TIMEOUT_MS)
+        // A view's first visits in a renderer load its code and data and run slower, so unmeasured rounds go first.
+        for (let round = 0; round < WARM_UP_ROUNDS; round++) {
+          for (const workload of WORKLOADS) await warmUp(window, workload)
         }
-        for (const step of RESET) await runStep(window.page, step, false)
+        if (launch > 0) {
+          for (let round = 0; round < repeats; round++) {
+            for (const workload of WORKLOADS) add(`${workload.name}.`, await runWorkload(window, spansFile, workload))
+          }
+        }
       } finally {
         window.page.close()
       }
-      console.log(`Launch ${launch + 1} of ${launches} (${first ? "cold" : "warm"}) measured`)
+      console.log(`Launch ${launch} of ${launches}${launch === 0 ? " (warm-up)" : ""} measured`)
     }
   } finally {
     await runHelper(["stop", "--run", id], log).catch((error: unknown) => console.error(String(error)))
@@ -353,7 +403,8 @@ export const baseline = async (options: {
     at: new Date().toISOString(),
     scale,
     launches,
-    metrics: { ...warm, ...cold },
+    repeats,
+    metrics,
   }
   const file = join(baselinesDir, `${id}.json`)
   writeFileSync(file, `${JSON.stringify(summary, null, 2)}\n`)
@@ -361,16 +412,20 @@ export const baseline = async (options: {
     [
       "",
       ...table(
-        ["median", "min", "max", "metric"],
+        ["median", "spread", "n", "metric"],
         Object.entries(summary.metrics).map(([metric, values]) => [
           shown(median(values)),
-          shown(Math.min(...values)),
-          shown(Math.max(...values)),
+          percent(spread(values)),
+          String(values.length),
           metric,
         ]),
         { textLast: true },
       ),
       "",
+      "spread: the middle half of the samples as a share of the median.",
+      ...(Object.entries(summary.metrics).some(([metric, values]) => /Ms$/.test(metric) && spread(values) > NOISY)
+        ? [`WARNING: some timings spread over ${percent(NOISY)}; the machine was likely busy, so rerun when it's quiet.`]
+        : []),
       `Summary: ${file}`,
     ].join("\n"),
   )
@@ -382,7 +437,7 @@ const readSummary = (file: string) => {
 }
 
 const label = (summary: Summary) =>
-  `${summary.commit}${summary.dirty ? " (dirty)" : ""}, ${summary.at}, scale ${summary.scale}, ${summary.launches} launches`
+  `${summary.commit}${summary.dirty ? " (dirty)" : ""}, ${summary.at}, scale ${summary.scale}, ${summary.launches} launches, ${summary.repeats} repeats`
 
 export const compare = (fileA: string, fileB: string) => {
   const a = readSummary(fileA)
@@ -392,20 +447,23 @@ export const compare = (fileA: string, fileB: string) => {
     const before = a.metrics[metric] ?? []
     const after = b.metrics[metric] ?? []
     if (before.length === 0 || after.length === 0) {
-      return [before.length === 0 ? "-" : shown(median(before)), after.length === 0 ? "-" : shown(median(after)), "", "", "", metric]
+      return [before.length === 0 ? "-" : shown(median(before)), after.length === 0 ? "-" : shown(median(after)), "", "", "", "", "", metric]
     }
     const from = median(before)
     const to = median(after)
-    const apart =
-      before.length > 1 &&
-      after.length > 1 &&
-      (Math.max(...before) < Math.min(...after) || Math.max(...after) < Math.min(...before))
+    const [fromLow, fromHigh] = quartiles(before)
+    const [toLow, toHigh] = quartiles(after)
+    const apart = fromHigh < toLow || toHigh < fromLow
+    const noisy = spread(before) > NOISY || spread(after) > NOISY
+    const changed = apart && Math.abs(to - from) >= MIN_CHANGE * Math.max(Math.abs(from), Math.abs(to))
     return [
       shown(from),
       shown(to),
       `${to >= from ? "+" : ""}${shown(to - from)}`,
       from === 0 ? "" : `${to >= from ? "+" : ""}${(((to - from) / from) * 100).toFixed(0)}%`,
-      apart ? "*" : "",
+      percent(spread(before)),
+      percent(spread(after)),
+      noisy ? "noisy" : changed ? "*" : "",
       metric,
     ]
   })
@@ -415,9 +473,11 @@ export const compare = (fileA: string, fileB: string) => {
       `b: ${label(b)}`,
       ...(a.scale === b.scale ? [] : ["WARNING: the scales differ, so the numbers are not like for like"]),
       "",
-      ...table(["a", "b", "change", "%", "", "metric"], rows, { textLast: true }),
+      ...table(["a", "b", "change", "%", "spread a", "spread b", "", "metric"], rows, { textLast: true }),
       "",
-      "Medians. * marks a change whose samples don't overlap, on metrics with several samples on both sides.",
+      `Medians. spread is the middle half of a side's samples as a share of its median; a wide one means a noisy machine.`,
+      `* marks a change of at least ${percent(MIN_CHANGE)} where the middle halves of a's and b's samples don't overlap;`,
+      `noisy marks a metric whose spread is over ${percent(NOISY)} on either side, too wide to judge.`,
     ].join("\n"),
   )
 }

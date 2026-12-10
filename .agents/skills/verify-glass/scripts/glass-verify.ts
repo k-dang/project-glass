@@ -94,11 +94,13 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   kill-backend                           kill the backend process, as a crash would
   relaunch                               quit Glass and open it again on the same data
   stop                                   quit Glass, keep logs as evidence, delete run state
-  baseline [--scale <spec>] [--launches <n>] [--out <name>] [--no-build]
-                                         launch a fake-backend run, time its startup and each
-                                         named workload over <n> launches (default 4, the first
-                                         cold), write .verify/baselines/<name>.json, then stop
-  compare <a.json> <b.json>              print each baseline number of a and b with its change
+  baseline [--scale <spec>] [--launches <n>] [--repeats <n>] [--out <name>] [--no-build]
+                                         launch a fake-backend run, then relaunch it <n> times
+                                         (default 8), timing each startup and <repeats> rounds
+                                         (default 2) of each named workload; write
+                                         .verify/baselines/<name>.json, then stop
+  compare <a.json> <b.json>              print each baseline number of a and b with its change,
+                                         marking changes beyond the noise
   ps                                     list this checkout's node and Electron processes, naming
                                          the live run each belongs to
   list                                   show runs with live state
@@ -814,7 +816,8 @@ const main = async () => {
       gc: { type: "boolean", default: false },
       seconds: { type: "string", default: "30" },
       scale: { type: "string" },
-      launches: { type: "string", default: "4" },
+      launches: { type: "string", default: "8" },
+      repeats: { type: "string", default: "2" },
       out: { type: "string" },
       until: { type: "string" },
       by: { type: "string" },
@@ -852,7 +855,7 @@ const main = async () => {
     case "ps":
       return listProcesses()
     case "baseline":
-      return baseline({ scale: values.scale, launches: Number(values.launches), noBuild: values["no-build"], out: values.out })
+      return baseline({ scale: values.scale, launches: Number(values.launches), repeats: Number(values.repeats), noBuild: values["no-build"], out: values.out })
     case "compare":
       return compare(arg ?? fail("compare needs two summaries"), positionals[2] ?? fail("compare needs two summaries"))
     case undefined:
