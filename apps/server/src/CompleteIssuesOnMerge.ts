@@ -5,7 +5,7 @@ import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { askedMerge, Issues } from "./Issues"
 import { type Mirror, leftTheMirror, PullRequestMirror } from "./PullRequestMirror"
 
-export const ClearMergeAsksOnMerge = Layer.effectDiscard(
+export const CompleteIssuesOnMerge = Layer.effectDiscard(
   Effect.gen(function* () {
     const issues = yield* Issues
     const mirror = yield* PullRequestMirror
@@ -48,7 +48,7 @@ export const ClearMergeAsksOnMerge = Layer.effectDiscard(
           ]),
       )
 
-      if (merged.length > 0) yield* issues.clearMergeAsks(merged)
+      if (merged.length > 0) yield* issues.completeMerged(merged)
     })
 
     const asked = issues.watch().pipe(
@@ -68,9 +68,9 @@ export const ClearMergeAsksOnMerge = Layer.effectDiscard(
       Stream.runForEach(([pullRequests, mirrored]) =>
         clear(pullRequests, mirrored).pipe(
           Effect.catch((error) =>
-            Effect.logWarning("Couldn't clear an Issue's merge ask once its PR merged", error),
+            Effect.logWarning("Couldn't mark done an Issue whose asked merge happened", error),
           ),
-          Effect.withSpan("ClearMergeAsksOnMerge", { root: true }),
+          Effect.withSpan("CompleteIssuesOnMerge", { root: true }),
         ),
       ),
       Effect.forkScoped,

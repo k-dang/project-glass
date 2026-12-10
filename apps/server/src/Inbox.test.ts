@@ -964,7 +964,7 @@ hold:lead`,
   )
 
   it.live(
-    "says when a merge ask's PR changed, merges at the asked Revision, and sets the Issue back to in progress once the PR merges, even a PR opened before its Thread",
+    "says when a merge ask's PR changed, merges at the asked Revision, and marks the Issue done once the PR merges, even a PR opened before its Thread",
     () =>
       Effect.gen(function* () {
         const { f, lead, fromLead, pr } = yield* leadWithReadyPullRequest({
@@ -1015,15 +1015,13 @@ hold:lead`,
         yield* f.client.WatchIssues().pipe(
           Stream.filter((listed) =>
             listed.some(
-              ({ number, standing }) => number === 1 && Predicate.isTagged(standing, "InProgress"),
+              ({ number, standing }) => number === 1 && Predicate.isTagged(standing, "Done"),
             ),
           ),
           Stream.runHead,
         )
 
-        yield* inboxWhen(f.client, (items) =>
-          issuesListed(items).every(({ reason }) => reason === "Stalled"),
-        )
+        yield* inboxWhen(f.client, (items) => issuesListed(items).length === 0)
       }),
   )
 })

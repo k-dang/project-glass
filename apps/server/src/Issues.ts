@@ -1,5 +1,6 @@
 import {
   Issue,
+  IssueDone,
   IssueInProgress,
   IssueStanding,
   type PullRequestRef,
@@ -63,7 +64,7 @@ export class Issues extends Context.Service<
       number: number,
       standing: IssueStanding,
     ) => Effect.Effect<Issue, ThreadError>
-    readonly clearMergeAsks: (
+    readonly completeMerged: (
       merged: ReadonlyArray<PullRequestRef>,
     ) => Effect.Effect<void, ThreadError>
     readonly forNewThread: (
@@ -189,7 +190,7 @@ export class Issues extends Context.Service<
         stand: Effect.fn("Issues.stand")(function* (leadId, number, standing) {
           return yield* withStanding(yield* find(leadId, number), standing, yield* DateTime.now)
         }, lock.withPermits(1)),
-        clearMergeAsks: Effect.fn("Issues.clearMergeAsks")(function* (merged) {
+        completeMerged: Effect.fn("Issues.completeMerged")(function* (merged) {
           const keys = new Set(merged.map(referenceKey))
 
           const answered = (yield* SubscriptionRef.get(issues)).filter(({ standing }) => {
@@ -202,7 +203,7 @@ export class Issues extends Context.Service<
 
           yield* Effect.forEach(
             answered,
-            (issue) => withStanding(issue, IssueInProgress.make({}), changedAt),
+            (issue) => withStanding(issue, IssueDone.make({}), changedAt),
             { discard: true },
           )
         }, lock.withPermits(1)),
