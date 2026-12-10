@@ -38,11 +38,11 @@ import {
   X,
 } from "lucide-react"
 import {
-  Activity,
   Fragment,
   memo,
   type ReactNode,
   useCallback,
+  use,
   useContext,
   useEffect,
   useMemo,
@@ -105,6 +105,7 @@ import { FileLinks, FilePane, isHtmlFile, lastEndedOf, useFileLinks } from "./Th
 import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
 import { markTurnSeenAtom } from "./inboxArea"
 import { useWindowFocused } from "./useWindowFocused"
+import { Hidden } from "./hidden"
 
 type SidePane =
   | { kind: "picker" }
@@ -175,17 +176,28 @@ export function ThreadViews(props: { threadId: string | null }) {
           const thread = listed.find((listedThread) => listedThread.id === id)
           const starter = listed.find((listedThread) => listedThread.id === thread?.startedBy)
 
+          const hidden = id !== threadId
+
           return thread === undefined
             ? []
             : [
                 <Fragment key={id}>
                   <KeepTranscript threadId={id} />
-                  <Activity mode={id === threadId ? "visible" : "hidden"}>
-                    <OpenThread
-                      thread={thread}
-                      startedBy={starter !== undefined && isLead(starter) ? starter : undefined}
-                    />
-                  </Activity>
+                  <div
+                    inert={hidden}
+                    aria-hidden={hidden}
+                    className={cn(
+                      "absolute inset-0 flex flex-col",
+                      hidden && "[content-visibility:hidden]",
+                    )}
+                  >
+                    <Hidden value={hidden}>
+                      <OpenThread
+                        thread={thread}
+                        startedBy={starter !== undefined && isLead(starter) ? starter : undefined}
+                      />
+                    </Hidden>
+                  </div>
                 </Fragment>,
               ]
         })}
@@ -204,6 +216,7 @@ const OpenThread = memo(function OpenThread(props: {
   startedBy: LeadThread | undefined
 }) {
   const { thread, startedBy } = props
+  const hidden = use(Hidden)
   const atoms = threadAtoms(thread.id)
   const loaded = AsyncResult.value(useAtomValue(atoms.transcript))
   const { turns } = Option.getOrElse(loaded, () => emptyTranscript)
@@ -211,6 +224,9 @@ const OpenThread = memo(function OpenThread(props: {
   useMountWatch("OpenThread", thread.id)
 
   const [pane, setPane] = useState<SidePane>(thread.lead === null ? null : { kind: "overview" })
+
+  if (hidden && pane?.kind === "browser") setPane(null)
+
   const closePane = () => setPane(null)
 
   const browserPane = useRef<BrowserPaneHandle>(null)
@@ -228,9 +244,10 @@ const OpenThread = memo(function OpenThread(props: {
     else browserPane.current.open(address)
   }
 
-  useEffect(() => whenAgentHolds(thread.id, showBrowser), [thread.id, showBrowser])
-
-  useEffect(() => () => setPane((current) => (current?.kind === "browser" ? null : current)), [])
+  useEffect(
+    () => (hidden ? undefined : whenAgentHolds(thread.id, showBrowser)),
+    [hidden, thread.id, showBrowser],
+  )
 
   const openFile = (path: string) =>
     isHtmlFile(path)
@@ -312,17 +329,17 @@ const OpenThread = memo(function OpenThread(props: {
   const chatHidden = pane?.kind === "changes" && pane.wide
 
   useEffect(() => {
-    rememberPlace(registry, { area: "threads", threadId: thread.id })
-  }, [registry, thread.id])
+    if (!hidden) rememberPlace(registry, { area: "threads", threadId: thread.id })
+  }, [registry, thread.id, hidden])
 
   const markTurnSeen = useAtomSet(markTurnSeenAtom)
   const focused = useWindowFocused()
   const endedAt = turns.at(-1)?.ended?.at
 
   useEffect(() => {
-    if (focused && !chatHidden && endedAt !== undefined)
+    if (!hidden && focused && !chatHidden && endedAt !== undefined)
       markTurnSeen({ threadId: thread.id, endedAt })
-  }, [markTurnSeen, focused, chatHidden, endedAt, thread.id])
+  }, [markTurnSeen, hidden, focused, chatHidden, endedAt, thread.id])
 
   return (
     <ThreadAtomsContext value={atoms}>

@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { use, useEffect, useLayoutEffect, useRef } from "react"
+import { Hidden } from "./hidden"
 import { type Shortcut, useShortcuts } from "./useShortcuts"
 
 export const actionGroups = ["Pull request", "Thread", "Go to", "Glass"] as const
@@ -31,6 +32,7 @@ const sources = new Set<Source>()
 export function useActions(given: ReadonlyArray<Action | false>) {
   const actions = given.filter((action) => action !== false)
   const source = useRef(actions)
+  const hidden = use(Hidden)
 
   useShortcuts(
     actions.flatMap(({ shortcut, run }) => (shortcut === undefined ? [] : [{ ...shortcut, run }])),
@@ -41,12 +43,14 @@ export function useActions(given: ReadonlyArray<Action | false>) {
   })
 
   useEffect(() => {
+    if (hidden) return undefined
+
     sources.add(source)
 
     return () => {
       sources.delete(source)
     }
-  }, [source])
+  }, [source, hidden])
 }
 
 export const mountedActions = (): ReadonlyArray<Action> =>

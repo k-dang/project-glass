@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent } from "react"
+import { use, useEffect, useEffectEvent } from "react"
+import { Hidden } from "./hidden"
 
 export interface Shortcut {
   readonly key: string | ReadonlyArray<string>
@@ -11,6 +12,8 @@ export interface Shortcut {
 }
 
 export function useShortcuts(shortcuts: ReadonlyArray<Shortcut>) {
+  const hidden = use(Hidden)
+
   const handle = useEffectEvent((event: KeyboardEvent) => {
     const beforeWidgets = event.eventPhase === Event.CAPTURING_PHASE
 
@@ -46,6 +49,8 @@ export function useShortcuts(shortcuts: ReadonlyArray<Shortcut>) {
   })
 
   useEffect(() => {
+    if (hidden) return undefined
+
     window.addEventListener("keydown", handle, { capture: true })
     window.addEventListener("keydown", handle)
 
@@ -53,5 +58,5 @@ export function useShortcuts(shortcuts: ReadonlyArray<Shortcut>) {
       window.removeEventListener("keydown", handle, { capture: true })
       window.removeEventListener("keydown", handle)
     }
-  }, [])
+  }, [hidden])
 }
