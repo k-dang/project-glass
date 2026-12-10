@@ -1,6 +1,5 @@
-import babel from "@rolldown/plugin-babel"
 import tailwindcss from "@tailwindcss/vite"
-import react, { reactCompilerPreset } from "@vitejs/plugin-react"
+import react from "@vitejs/plugin-react"
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite-plus"
 import type { UserConfig } from "vite-plus/pack"
@@ -19,7 +18,7 @@ const bundle = (name: string): UserConfig => ({
 })
 
 export default defineConfig({
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
+  plugins: [react({ compiler: true }), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src/renderer", import.meta.url)) } },
   server: { host: "127.0.0.1", strictPort: true },
   build: { outDir: "dist/renderer", sourcemap: true },

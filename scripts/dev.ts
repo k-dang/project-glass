@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process"
+import { type ChildProcess, type SpawnOptions, spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import {
   cpSync,
@@ -15,7 +15,6 @@ import { createRequire } from "node:module"
 import { connect } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { stopAgentHost } from "../apps/server/test/glassHome.ts"
 
 const root = join(import.meta.dirname, "..")
 
@@ -24,10 +23,6 @@ const desktopDir = join(root, "apps", "desktop")
 const serverDir = join(root, "apps", "server")
 
 const isWindows = process.platform === "win32"
-
-const pnpmPath = process.env["npm_execpath"]
-
-if (!pnpmPath) throw new Error("Start the dev launcher with pnpm dev")
 
 const fake = process.argv.includes("--fake")
 
@@ -88,10 +83,14 @@ const empty = (dir: string) => {
 
 const children = new Set<ChildProcess>()
 
-const start = (command: string, args: Array<string>, env: NodeJS.ProcessEnv = process.env) => {
+const start = (
+  command: string,
+  args: Array<string>,
+  options: Pick<SpawnOptions, "cwd" | "env"> = {},
+) => {
   const child = spawn(command, args, {
     cwd: root,
-    env,
+    ...options,
     stdio: "inherit",
     detached: !isWindows,
   })
@@ -134,7 +133,10 @@ const shutdown = async (code: number) => {
     ),
   )
 
-  if (fakeHome) await stopAgentHost(fakeHome)
+  if (fakeHome) {
+    const { stopAgentHost } = await import("../apps/server/test/glassHome.ts")
+    await stopAgentHost(fakeHome)
+  }
 
   process.exit(code)
 }
@@ -183,34 +185,21 @@ const builtDirs = new Set(built.map((file) => join(file, "..")))
 
 for (const dir of builtDirs) empty(dir)
 
-start(process.execPath, [
-  pnpmPath,
-  "--filter",
-  "@glass/desktop",
-  "dev:renderer",
-  "--port",
-  String(RENDERER_PORT),
-  "--logLevel",
-  "warn",
-])
+const vp = (dir: string, args: Array<string>, env?: NodeJS.ProcessEnv) =>
+  start(
+    process.execPath,
+    [join(dir, "node_modules", "vite-plus", "bin", "vp"), ...args, "--logLevel", "warn"],
+    { cwd: dir, env },
+  )
 
-start(
-  process.execPath,
-  [
-    pnpmPath,
-    "--filter",
-    "@glass/server",
-    "dev",
-    "--out-dir",
-    serverBuild,
-    "--no-clean",
-    "--logLevel",
-    "warn",
-  ],
-  { ...process.env, GLASS_PACK_BACKEND: fake ? "fake" : "real" },
-)
+vp(desktopDir, ["dev", "--port", String(RENDERER_PORT)])
 
-start(process.execPath, [pnpmPath, "--filter", "@glass/desktop", "dev", "--logLevel", "warn"])
+vp(serverDir, ["pack", "--watch", "--out-dir", serverBuild, "--no-clean"], {
+  ...process.env,
+  GLASS_PACK_BACKEND: fake ? "fake" : "real",
+})
+
+vp(desktopDir, ["pack", "--watch"])
 
 await waitFor("the Vite dev server", () => portIsOpen(RENDERER_PORT))
 
@@ -248,7 +237,7 @@ const launchElectron = () => {
   if (shuttingDown) return
 
   launched = fingerprint(installed)
-  const child = start(electronPath, electronArgs, electronEnv)
+  const child = start(electronPath, electronArgs, { env: electronEnv })
   electron = child
   child.once("exit", (code) => {
     if (electron !== child || shuttingDown) return
