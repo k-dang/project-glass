@@ -122,7 +122,7 @@ const sandboxLine = ({ reach, expiresAt }: SandboxStatus) => {
 }
 
 const threadLink =
-  "flex flex-col gap-0.5 rounded-lg px-2 py-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:focus-visible:ring-0"
+  "flex flex-col gap-0.5 rounded-lg px-2 py-2 outline-none group-hover/row:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:focus-visible:ring-0"
 
 const panelId = "threads-panel"
 
@@ -611,19 +611,28 @@ function SettledSection(props: {
   )
 }
 
-function RowAction(props: { hint: string; label: string; icon: LucideIcon; onClick: () => void }) {
+const hiddenUnderRowAction =
+  "group-has-[[data-row-action]]/row:group-hover/row:opacity-0 group-has-[[data-row-action]:focus-visible]/row:opacity-0"
+
+function RowAction(props: {
+  text: string
+  threadName: string
+  icon: LucideIcon
+  onClick: () => void
+}) {
   return (
-    <TooltipHint content={props.hint}>
+    <div className="absolute top-1 right-0.5 rounded-md bg-accent opacity-0 group-hover/row:opacity-100 has-focus-visible:opacity-100">
       <Button
+        data-row-action
         variant="ghost"
-        size="icon-xs"
-        aria-label={props.label}
+        size="xs"
+        aria-label={`${props.text} ${props.threadName}`}
         onClick={props.onClick}
-        className="opacity-0 transition-none group-hover/row:opacity-100 focus-visible:opacity-100"
       >
-        <props.icon aria-hidden />
+        <props.icon data-icon="inline-start" aria-hidden />
+        {props.text}
       </Button>
-    </TooltipHint>
+    </div>
   )
 }
 
@@ -640,8 +649,8 @@ function SettleButton(props: { thread: Thread }) {
 
   return (
     <RowAction
-      hint="Settle"
-      label={`Settle ${props.thread.name}`}
+      text="Settle"
+      threadName={props.thread.name}
       icon={Check}
       onClick={() => settle(props.thread.id)}
     />
@@ -653,8 +662,8 @@ function BringBackButton(props: { thread: Thread }) {
 
   return (
     <RowAction
-      hint="Bring back"
-      label={`Bring back ${props.thread.name}`}
+      text="Bring back"
+      threadName={props.thread.name}
       icon={Undo2}
       onClick={() => bringBack(props.thread.id)}
     />
@@ -807,7 +816,7 @@ function StartedRow(props: { thread: Thread }) {
         params={{ threadId: thread.id }}
         aria-label={thread.name}
         aria-describedby={standingId}
-        className={cn(lineRow, "pr-7")}
+        className={cn(lineRow, "group-hover/row:bg-accent")}
       >
         <StandingIcon standing={standing} />
         <span id={standingId} className="sr-only">
@@ -816,12 +825,13 @@ function StartedRow(props: { thread: Thread }) {
         <ThreadName name={thread.name} className="min-w-0 flex-1 truncate text-sm" />
         <Age
           at={thread.createdAt}
-          className="shrink-0 text-xs text-muted-foreground tabular-nums group-hover/row:opacity-0"
+          className={cn(
+            "shrink-0 text-xs text-muted-foreground tabular-nums",
+            hiddenUnderRowAction,
+          )}
         />
       </Link>
-      <div className="absolute top-1 right-1">
-        <SettleButton thread={thread} />
-      </div>
+      <SettleButton thread={thread} />
     </li>
   )
 }
@@ -915,21 +925,23 @@ const ThreadRow = memo(function ThreadRow(props: {
           <span id={repositoryId} className="min-w-0 flex-1 truncate">
             {repositoryKey(thread.repository)}
           </span>
-          {marker === null ? (
-            <Age at={thread.createdAt} className="shrink-0 tabular-nums" />
-          ) : (
-            <span
-              key={marker.label}
-              id={markerId}
-              className={cn(
-                "flex shrink-0 items-center gap-1 font-medium transition-[opacity,filter] duration-200 ease-out starting:opacity-0 starting:blur-[2px]",
-                marker.tone,
-              )}
-            >
-              <MarkerIcon marker={marker} spins={showsWorking} />
-              {marker.label}
-            </span>
-          )}
+          <span className={cn("flex shrink-0", hiddenUnderRowAction)}>
+            {marker === null ? (
+              <Age at={thread.createdAt} className="tabular-nums" />
+            ) : (
+              <span
+                key={marker.label}
+                id={markerId}
+                className={cn(
+                  "flex items-center gap-1 font-medium transition-[opacity,filter] duration-200 ease-out starting:opacity-0 starting:blur-[2px]",
+                  marker.tone,
+                )}
+              >
+                <MarkerIcon marker={marker} spins={showsWorking} />
+                {marker.label}
+              </span>
+            )}
+          </span>
         </span>
         <ThreadName
           name={thread.name}
@@ -954,7 +966,7 @@ const ThreadRow = memo(function ThreadRow(props: {
               {sandboxText}
             </span>
           )}
-          <span className="flex shrink-0 items-center gap-1.5 group-hover/row:opacity-0 group-has-[button:focus-visible]/row:opacity-0">
+          <span className="flex shrink-0 items-center gap-1.5">
             {pullRequest !== undefined && (
               <ThreadPullRequestBadge id={pullRequestId} pullRequest={pullRequest} />
             )}
@@ -965,9 +977,7 @@ const ThreadRow = memo(function ThreadRow(props: {
           </span>
         </span>
       </Link>
-      <div className="absolute right-1 bottom-1 flex gap-0.5">
-        {props.settled ? <BringBackButton thread={thread} /> : <SettleButton thread={thread} />}
-      </div>
+      {props.settled ? <BringBackButton thread={thread} /> : <SettleButton thread={thread} />}
     </li>
   )
 })
