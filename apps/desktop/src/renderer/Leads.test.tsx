@@ -379,6 +379,14 @@ it("changes a Lead's mark, and retires it", async () => {
   expect(window.location.hash).not.toContain(lead.id)
 })
 
+it("names a Lead's repository in its title", async () => {
+  mount(leadHandlers, `/threads/${lead.id}`)
+
+  expect((await screen.findByRole("heading", { level: 1, name: /Desktop/ })).textContent).toContain(
+    "glass-demo/greeter",
+  )
+})
+
 it("names its Lead in a started Thread's title, linking to the Lead", async () => {
   const user = mount(leadHandlers, `/threads/${working.id}`)
   const list = await screen.findByRole("navigation", { name: "Threads list" })

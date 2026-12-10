@@ -5,6 +5,7 @@ import {
   type Lead,
   MANDATE_NOTE,
   type Note,
+  repositoryKey,
   type RequestPart,
   type Thread,
   type ThreadPullRequest,
@@ -13,7 +14,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { DateTime, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { Archive, CircleDot, type LucideIcon } from "lucide-react"
+import { Archive, CircleDot, FolderGit2, type LucideIcon } from "lucide-react"
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -69,6 +70,10 @@ export function LeadTitle(props: { thread: LeadThread }) {
         onChange={(mark) => change({ ...lead, mark })}
       />
       <span className="shrink-0 font-medium">{thread.name}</span>
+      <span className="flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">
+        <FolderGit2 aria-hidden className="size-3.5" />
+        {repositoryKey(thread.repository)}
+      </span>
       <span className="truncate text-xs text-muted-foreground" title={mandate}>
         {mandate}
       </span>
