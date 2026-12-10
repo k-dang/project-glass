@@ -887,6 +887,26 @@ it.live("settles a Thread with a background task once settling stops the task", 
   }),
 )
 
+it.live(
+  "settles a Thread whose background task won't stop, but keeps it out of Settled while the task runs",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const thread = yield* f.start("Please start a background task that won't stop")
+
+      yield* f.client.WatchWorkingThreads().pipe(
+        Stream.filter((ids) => ids.includes(thread.id)),
+        Stream.runHead,
+      )
+      yield* f.transcript(thread.id, settled(1))
+
+      yield* f.client.SettleThread({ threadId: thread.id })
+      const settledNow = yield* f.client.WatchSettledThreads().pipe(Stream.runHead)
+
+      assert.notInclude(Option.getOrThrow(settledNow), thread.id)
+    }),
+)
+
 it.live("names a Lead's branch but keeps the Lead's own name", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixtureWith({ agentRunners: fakeAgentRunners(() => "fix/greeting") })

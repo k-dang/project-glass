@@ -27,7 +27,12 @@ import { basename, dirname, join } from "node:path"
 import type { HarnessSession, PiHarnessAdapter, SessionStart } from "../src/agentHost/adapter"
 import type { DeliveredTurn } from "../src/agentHost/deliveredMessage"
 import { PI_CLIENT_NAME } from "../src/agentHost/piGlassTools"
-import { GlassToolsAccess, notRunning, type ReviewBrief } from "../src/agentHost/protocol"
+import {
+  GlassToolsAccess,
+  HostThreadError,
+  notRunning,
+  type ReviewBrief,
+} from "../src/agentHost/protocol"
 import type { WrittenSkills } from "../src/agentHost/sentSkills"
 import { MCP_PATH } from "../src/mcp/mcpHttp"
 import { filesIn } from "./filesIn"
@@ -102,6 +107,8 @@ const skillCommands = (written: ReadonlyArray<WrittenSkills>) =>
   written.flatMap(({ plugin, skills }) =>
     skills.map((skill) => ({ name: `${basename(plugin)}:${basename(skill)}`, description: "" })),
   )
+
+const stubbornTask = "stubborn"
 
 export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
   const currentStart = join(gates, "global-start.json")
@@ -351,7 +358,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
                 agentStatuses: [],
                 backgroundTasks: [
                   {
-                    taskId: "background-1",
+                    taskId: /won't stop/i.test(script) ? stubbornTask : "background-1",
                     kind: "command",
                     description: "npm run watch",
                     toolCallId: null,
@@ -415,8 +422,10 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
           ),
         steer: (message) =>
           turn === null ? notRunning : Effect.sync(() => void turn!.steers.push(message)),
-        stopBackgroundTask: () =>
-          report(AgentStatusesChanged.make({ agentStatuses: [], backgroundTasks: [] })),
+        stopBackgroundTask: (taskId) =>
+          taskId === stubbornTask
+            ? Effect.fail(new HostThreadError({ message: "That task won't stop." }))
+            : report(AgentStatusesChanged.make({ agentStatuses: [], backgroundTasks: [] })),
         stopTurn: (turnId) =>
           Effect.gen(function* () {
             if (turn === null || turn.id !== turnId) return false

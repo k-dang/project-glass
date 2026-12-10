@@ -1106,21 +1106,30 @@ export class Threads extends Context.Service<
                 message: "A Lead isn't settled. Retire it instead.",
               })
 
-            const thread = threadOf(row)
-
-            yield* turns.stop(thread)
-
-            for (const { taskId } of yield* transcripts.backgroundTasks(threadId))
-              yield* turns.stopBackgroundTask(thread, taskId)
-
             const now = yield* DateTime.now
 
             yield* sql`
               UPDATE thread SET settled_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
             `.pipe(Effect.catchTag("SqlError", couldNotSave))
-
-            return yield* SubscriptionRef.update(settledByHand, (current) =>
+            yield* SubscriptionRef.update(settledByHand, (current) =>
               new Map(current).set(threadId, now),
+            )
+
+            const thread = threadOf(row)
+
+            yield* turns.stop(thread)
+
+            return yield* Effect.forEach(
+              yield* transcripts.backgroundTasks(threadId),
+              ({ taskId }) =>
+                turns
+                  .stopBackgroundTask(thread, taskId)
+                  .pipe(
+                    Effect.catch((cause) =>
+                      Effect.logWarning("Couldn't stop a background task while settling", cause),
+                    ),
+                  ),
+              { discard: true },
             )
           }),
         )
