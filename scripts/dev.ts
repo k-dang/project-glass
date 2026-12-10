@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process"
+import { type ChildProcess, type SpawnOptions, spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import {
   cpSync,
@@ -86,7 +86,7 @@ const children = new Set<ChildProcess>()
 const start = (
   command: string,
   args: Array<string>,
-  options: { readonly cwd?: string; readonly env?: NodeJS.ProcessEnv | undefined } = {},
+  options: Pick<SpawnOptions, "cwd" | "env"> = {},
 ) => {
   const child = spawn(command, args, {
     cwd: root,
