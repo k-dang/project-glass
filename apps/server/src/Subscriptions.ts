@@ -136,6 +136,7 @@ export class Subscriptions extends Context.Service<
       subscriber: string,
       subscriptionId: string,
     ) => Effect.Effect<boolean, ThreadError>
+    readonly endAll: (subscriber: string) => Effect.Effect<void, ThreadError>
     readonly changes: Stream.Stream<unknown>
     readonly subscribers: Effect.Effect<ReadonlyArray<string>, ThreadError>
     readonly states: (
@@ -255,6 +256,14 @@ export class Subscriptions extends Context.Service<
         return ended.length > 0
       })
 
+      const endAll = Effect.fn("Subscriptions.endAll")(function* (subscriber: string) {
+        yield* sql`DELETE FROM subscription WHERE subscriber = ${subscriber}`.pipe(
+          Effect.catch(storageFailure),
+        )
+
+        yield* wrote
+      })
+
       const deliver = (delivered: ReadonlyArray<Delivered>) =>
         Effect.forEach(delivered, ({ subscriptionId, next }) =>
           Match.valueTags(next, {
@@ -298,6 +307,7 @@ export class Subscriptions extends Context.Service<
         follow,
         list,
         end,
+        endAll,
         deliver,
         moveDueAfter,
         watch: (subscriber) =>

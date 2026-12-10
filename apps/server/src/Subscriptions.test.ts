@@ -2,6 +2,7 @@ import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { assert, it } from "@effect/vitest"
 import {
   Event,
+  IssueDone,
   localPlace,
   PullRequestClosedEvent,
   PullRequestRef,
@@ -11,7 +12,18 @@ import {
 import { Context, DateTime, Effect, Layer, Option, Predicate, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { fail, failed, subscribe, subscribeArguments } from "../test/pullRequestUpdates"
-import { calledBy, glassCall, repository, settled, threadsFixture } from "../test/threadsFixture"
+import {
+  calledBy,
+  callsFrom,
+  createdBy,
+  filing,
+  forIssue,
+  glassCall,
+  repository,
+  sayingWhereIssueStands,
+  settled,
+  threadsFixture,
+} from "../test/threadsFixture"
 import { greeterPullRequest } from "../test/threadWithPullRequest"
 import { EventLog } from "./EventLog"
 import { migrationLoader } from "./Migrations"
@@ -174,6 +186,47 @@ it.live("lists a Thread's Subscriptions to its agent, which ends one by its id",
       text: "You have no Subscription with that id. list_subscriptions names the ones you have.",
     })
   }),
+)
+
+it.live("ends a Thread's Subscriptions when the user settles it", () =>
+  Effect.gen(function* () {
+    const f = yield* followingGreeter
+    const thread = yield* f.start(subscribe("Keep it green", greeter(7)))
+    yield* f.transcript(thread.id, settled(1))
+    yield* subscriptionsOf(f, thread.id, (all) => all.length === 1)
+
+    yield* f.client.SettleThread({ threadId: thread.id })
+
+    assert.deepStrictEqual(yield* subscriptionsOf(f, thread.id, (all) => all.length === 0), [])
+  }),
+)
+
+it.live(
+  "tells a Thread that settled on its own nothing but final news, ending its Subscriptions",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+      const pullRequest = f.github.seedPullRequest(greeterPullRequest(7, "feature/greet"))
+      const lead = yield* f.startLead("The greeting.")
+      const fromLead = callsFrom(f, lead.id)
+      yield* fromLead(filing("Keep the greeting green"))
+      const asked = forIssue(subscribe("Keep it green", greeter(7)), 1)
+      const thread = createdBy((yield* fromLead(glassCall("create_thread", asked))).text)
+      yield* f.transcript(thread.id, settled(1))
+      yield* subscriptionsOf(f, thread.id, (all) => all.length === 1)
+
+      yield* fromLead(sayingWhereIssueStands(1, IssueDone.make({})))
+      yield* f.client.WatchSettledThreads().pipe(
+        Stream.filter((ids) => ids.includes(thread.id)),
+        Stream.runHead,
+      )
+      fail(pullRequest, failed("lint"))
+      yield* f.client.ListPullRequests()
+
+      yield* subscriptionsOf(f, thread.id, (all) => all.length === 0)
+      assert.lengthOf(yield* f.transcript(thread.id, settled(1)), 1)
+    }),
 )
 
 const refusal = {

@@ -95,7 +95,12 @@ export const stalledIssues = Effect.gen(function* () {
 
     if (unreported.some((once) => !reported.has(once))) return true
 
-    const pending = yield* pendingOf(eventLog, states, yield* transcripts.lastMessageTurn(leadId))
+    const pending = yield* pendingOf(
+      eventLog,
+      states,
+      yield* transcripts.lastMessageTurn(leadId),
+      false,
+    )
 
     return pending.some(isTelling)
   })

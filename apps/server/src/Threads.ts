@@ -107,6 +107,7 @@ import {
   type Placement,
 } from "./Placement"
 import { Sandboxes } from "./Sandboxes"
+import { Subscriptions } from "./Subscriptions"
 import { LocalPlacement } from "./LocalPlacement"
 import { ReviewBrief, type SkillSource, ThreadHead } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
@@ -412,6 +413,7 @@ export class Threads extends Context.Service<
       const skillPacks = yield* SkillPacks
       const toDos = yield* ToDos
       const issues = yield* Issues
+      const subscriptions = yield* Subscriptions
       const localSkills = yield* LocalSkills
       const fs = yield* FileSystem.FileSystem
       const checkouts = yield* Checkouts
@@ -1112,6 +1114,7 @@ export class Threads extends Context.Service<
 
             const now = yield* DateTime.now
 
+            yield* subscriptions.endAll(threadId)
             yield* sql`
               UPDATE thread SET settled_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
             `.pipe(Effect.catchTag("SqlError", couldNotSave))

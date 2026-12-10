@@ -128,6 +128,7 @@ const ThreadsLive = followReattachedHost.pipe(
   Layer.provide(FeedbackNotes.layer),
   Layer.provideMerge(LeadNotes.layer),
   Layer.provide(LocalAgentHost.layer),
+  Layer.provideMerge(Subscriptions.layer),
   Layer.provideMerge(Transcripts.layer),
   Layer.provide(ToDos.layer),
   Layer.provideMerge(Issues.layer),
@@ -164,11 +165,7 @@ const services = (
           Layer.provideMerge(ThreadPullRequests.layer),
         ),
       ),
-      Layer.provideMerge(
-        Layer.merge(StartedWork.layer, ScheduleList.layer).pipe(
-          Layer.provideMerge(Subscriptions.layer),
-        ),
-      ),
+      Layer.provideMerge(Layer.merge(StartedWork.layer, ScheduleList.layer)),
       Layer.provide(PullRequestLists.layer),
       Layer.provide(PullRequestMirror.layer),
       Layer.provide(ToDos.layer),
