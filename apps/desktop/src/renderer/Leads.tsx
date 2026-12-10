@@ -5,6 +5,7 @@ import {
   type Lead,
   MANDATE_NOTE,
   type Note,
+  repositoryKey,
   type RequestPart,
   type Thread,
   type ThreadPullRequest,
@@ -13,7 +14,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { DateTime, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { Archive, CircleDot, type LucideIcon } from "lucide-react"
+import { Archive, CircleDot, FolderGit2, type LucideIcon } from "lucide-react"
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -69,6 +70,10 @@ export function LeadTitle(props: { thread: LeadThread }) {
         onChange={(mark) => change({ ...lead, mark })}
       />
       <span className="shrink-0 font-medium">{thread.name}</span>
+      <span className="flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">
+        <FolderGit2 aria-hidden className="size-3.5" />
+        {repositoryKey(thread.repository)}
+      </span>
       <span className="truncate text-xs text-muted-foreground" title={mandate}>
         {mandate}
       </span>
@@ -225,8 +230,8 @@ export const useOpenIssue = (leadId: string, openPane: () => void) => {
 export const needsYou = (issues: ReadonlyArray<Issue>) =>
   issues.filter(({ standing }) => Predicate.isTagged(standing, "NeedsYou"))
 
-function IssueRow(props: { issue: Issue; now: Date; described?: boolean; shown?: boolean }) {
-  const { issue, shown = false } = props
+function IssueRow(props: { issue: Issue; now: Date; detailed?: boolean; shown?: boolean }) {
+  const { issue, detailed = false, shown = false } = props
   const look = issueLooks[issue.standing._tag]
   const row = useRef<HTMLElement>(null)
 
@@ -239,35 +244,39 @@ function IssueRow(props: { issue: Issue; now: Date; described?: boolean; shown?:
       ref={row}
       aria-label={`Issue ${issue.number}: ${issue.title}`}
       aria-current={shown || undefined}
-      className="flex flex-col gap-1.5 rounded-md px-2 py-1.5 text-sm aria-[current]:bg-accent"
+      className="flex gap-2 rounded-md px-2 py-1.5 text-sm aria-[current]:bg-accent"
     >
-      <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto] gap-x-2">
-        <look.icon aria-hidden className={cn("mt-0.5 size-3.5", look.tone)} />
-        <span
-          className={cn(
-            "font-medium",
-            Predicate.isTagged(issue.standing, "Done") && "text-muted-foreground",
-          )}
-        >
-          {issue.title}
-        </span>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {ago(DateTime.toDateUtc(issue.changedAt), props.now)}
-        </span>
-        <span className="col-start-2 text-xs text-muted-foreground">
-          Issue {issue.number}
-          <span className="sr-only">, {look.label}</span>
-          {Predicate.isTagged(issue.standing, "NeedsYou") && (
-            <span className={cn("font-medium", look.tone)}> · {issue.standing.what}</span>
-          )}
-        </span>
-      </div>
-      {props.described && (
-        <p className="pl-6 text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
-          {issue.description}
-        </p>
+      {detailed && (
+        <look.icon aria-hidden className={cn("mt-0.5 size-3.5 w-4 shrink-0", look.tone)} />
       )}
-      <IssueThreads leadId={issue.leadId} number={issue.number} className="pl-4" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2">
+          <span
+            className={cn(
+              "font-medium",
+              Predicate.isTagged(issue.standing, "Done") && "text-muted-foreground",
+            )}
+          >
+            {issue.title}
+          </span>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {ago(DateTime.toDateUtc(issue.changedAt), props.now)}
+          </span>
+          <span className="text-xs text-muted-foreground">
+            Issue {issue.number}
+            <span className="sr-only">, {look.label}</span>
+            {Predicate.isTagged(issue.standing, "NeedsYou") && (
+              <span className={cn("font-medium", look.tone)}> · {issue.standing.what}</span>
+            )}
+          </span>
+        </div>
+        {detailed && (
+          <p className="text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
+            {issue.description}
+          </p>
+        )}
+        <IssueThreads leadId={issue.leadId} number={issue.number} className="-mx-2" />
+      </div>
     </article>
   )
 }
@@ -383,7 +392,7 @@ function IssuesTab(props: LeadWork) {
     <ul className="flex flex-col divide-y">
       {issues.map((issue) => (
         <li key={issue.number} className="py-1">
-          <IssueRow issue={issue} now={now} described shown={issue.number === shownIssue} />
+          <IssueRow issue={issue} now={now} detailed shown={issue.number === shownIssue} />
         </li>
       ))}
     </ul>

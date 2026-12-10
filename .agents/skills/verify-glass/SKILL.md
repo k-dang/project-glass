@@ -53,7 +53,7 @@ Read-only. Checks an Electron process serves the run's CDP port, that port belon
 | `snapshot <name>`                                | prints the accessibility tree as `role "name"` lines, saves `evidence/<name>.aria.txt`      |
 | `screenshot <name>`                              | saves `evidence/<name>.png`                                                                 |
 | `click --role <role> --name <name>`              | finds the element in the accessibility tree and dispatches a real mouse click at its center |
-| `js-click --selector <css> [--text <text>]`      | calls `click()` on the first element matching `<css>` whose text contains `<text>`; leaves accessibility off, for measuring |
+| `js-click --selector <css> [--text <text>] [--until <text>]` | calls `click()` on the first element matching `<css>` whose text contains `<text>`; leaves accessibility off, for measuring. `--until` waits for text the click brings and prints how long it took |
 | `type --role <role> --name <name> --text <text>` | clicks the element, then replaces its contents with `<text>` as a paste would               |
 | `press --key <key> [--meta] [--shift]`           | presses a key such as `Enter` or `ArrowUp` in the focused element, holding ⌘ with `--meta` and Shift with `--shift` |
 | `wait --text <text> [--timeout ms]`              | polls body text and accessible StaticText, including shadow-root diffs (default 15s); exit 1 on timeout                                      |
@@ -61,6 +61,7 @@ Read-only. Checks an Electron process serves the run's CDP port, that port belon
 | `memory [--samples n] [--interval ms] [--gc] [--out n]` | samples renderer, worker, and process memory into `evidence/<out>.jsonl`, then prints deltas |
 | `memory --sweep [--dwell n] [--gc] [--out n]`     | visits each rail area, samples it, and prints one row per area                              |
 | `trace [--seconds n] [--out n]`                  | records the backend's and agent host's spans for n seconds (default 30) into `evidence/<out>.jsonl`, then reports SQL, RPCs, stalls, and streams |
+| `profile [--seconds n] [--out n]`                | records the renderer for n seconds (default 30) into `evidence/<out>.trace.json` and `.cpuprofile`, then reports click-to-frame times, long tasks, and CPU self time |
 | `choose-folder <folder>`                         | answers the next "Choose folder…" pick with `<folder>`; see [Linking a Local checkout](#linking-a-local-checkout) |
 | `choose-folder --cancel`                         | makes the next "Choose folder…" pick return as a cancelled dialog                           |
 | `fake-github <mode>`                             | changes the fake GitHub's answer for the next request                                       |
@@ -138,6 +139,25 @@ Drive a measured workload with `js-click`, not `click` or `type`. Those find the
 - **Streams**: `stream.value` spans per subscription RPC: how many subscriptions started, the slowest first value (`since_subscribe_ms` of value 0), then the count, total bytes and largest of the values after it. Large later values on a busy stream mean it resends what didn't change.
 
 Spans reach the receiver within a second of ending, so `trace` waits briefly after the window before reading them. `otlp-receiver.log` in evidence notes any request it could not read.
+
+### Renderer
+
+`profile` measures the renderer's own time the same way: start it, then drive the workload with `js-click` from a second shell. Each `js-click` takes a few seconds to start, so leave the window room.
+
+```sh
+node $V js-click --selector 'nav a[aria-label="Dashboard"]'                     # start from elsewhere
+node $V profile --seconds 25 --out open-thread                                  # shell 1
+node $V js-click --selector 'nav a[aria-label="Threads"]' --until "scale/rate-limiter-499"   # shell 2
+node $V js-click --selector 'a[aria-label="scale/session-timeout-500"]' --until "Step 40:"
+```
+
+It records a CDP trace of the window with V8's CPU sampler on, saved as `evidence/<out>.trace.json` (open it in DevTools' Performance panel) and the main thread's samples as `evidence/<out>.cpuprofile`. The report has three sections:
+
+- **Clicks**: one row per `js-click` in the window, timed from the click to the first frame presented after the main thread's next commit (`next frame`), and with `--until`, to the first frame presented after the text appeared (`shown frame`). `js-click` leaves a `performance.mark` at the click and when the text appears; the frames come from the trace's `PipelineReporter` events, so a time is accurate to about a frame. `--until` text must not show before the click: `js-click` refuses it, since it would time nothing. Use `shown frame` for anything that loads data first, such as opening a Thread; `next frame` is only the first response.
+- **Long tasks**: main-thread tasks over 50ms, longest first, with the time in them spent on style and on layout and the script function with the most self time.
+- **CPU**: the main thread's self time by function, then by owner: `app` for `apps/desktop/src`, a package name for its `node_modules`, `native` for DOM and V8 built-ins. Functions are mapped to source through the renderer's source maps. A native function is shown with the script function that called it, so a forced style recalc reads as `getPropertyValue ← <caller>`. `(program)` is the browser's own work outside script (style, layout, paint); the long-task columns split it.
+
+React commit time is not measured: production React reports none, and React's own timing needs its profiling build, which Glass doesn't ship. The `react-dom` owner row is the stand-in. `--until` checks `document.body.textContent` on every DOM mutation until the text shows, which adds a little main-thread time to that click.
 
 ## Evidence
 

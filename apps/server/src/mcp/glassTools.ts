@@ -571,16 +571,17 @@ export const GlassToolHandlers = GlassTools.toLayer(
     const startedWork = yield* StartedWork
     const issues = yield* Issues
 
-    const refuseUnofferedModel = Effect.fnUntraced(function* ({
+    const offeredModel = Effect.fnUntraced(function* ({
       harness,
       place,
       model,
       effort,
     }: Tool.Parameters<typeof CreateThread>) {
       const { defaultModel, models } = yield* threads.models(harness, place)
-      const chosen = model === null ? defaultModel : models.find(({ id }) => id === model)
+      const asDefault = model === null || model === defaultModel?.id
+      const chosen = asDefault ? defaultModel : models.find(({ id }) => id === model)
 
-      if (model !== null && chosen === undefined)
+      if (!asDefault && chosen === undefined)
         yield* new ThreadError({
           message: `That place has no model "${model}". list_thread_options lists the models a place offers.`,
         })
@@ -589,6 +590,8 @@ export const GlassToolHandlers = GlassTools.toLayer(
         yield* new ThreadError({
           message: `That model has no Effort "${effort}". list_thread_options lists each model's Efforts.`,
         })
+
+      return asDefault ? null : model
     })
 
     return GlassTools.of({
@@ -698,9 +701,9 @@ export const GlassToolHandlers = GlassTools.toLayer(
         ).pipe(Effect.mapError(explained)),
       create_thread: ({ issue, ...input }) =>
         Effect.gen(function* () {
-          yield* refuseUnofferedModel(input)
+          const model = yield* offeredModel(input)
 
-          const created = { ...input, skillPacks: [], localSkills: false, images: [] }
+          const created = { ...input, model, skillPacks: [], localSkills: false, images: [] }
           const parent = yield* callingThreadId
 
           if (Option.isNone(parent)) yield* issues.forNewThread(null, issue ?? null)
