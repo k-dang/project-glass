@@ -139,6 +139,12 @@ const loadedAtom = Atom.make<ReadonlyMap<string, Loaded>>(new Map()).pipe(Atom.k
 const isFresh = ({ agingSince }: Loaded) =>
   agingSince === null || Date.now() - agingSince < LOADED_TTL
 
+const isShown = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
+  const target = registry.get(targetAtom)
+
+  return target !== null && sameRef(target, ref)
+}
+
 const remember = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef, open: OpenWorkspace) =>
   registry.update(loadedAtom, (loaded) => {
     const target = registry.get(targetAtom)
@@ -165,7 +171,9 @@ const remember = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef, open
 const recall = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
   const loaded = registry.get(loadedAtom).get(urlOf(ref))
 
-  return loaded !== undefined && isFresh(loaded) ? loaded.open : undefined
+  return loaded !== undefined && (isShown(registry, ref) || isFresh(loaded))
+    ? loaded.open
+    : undefined
 }
 
 export const openWorkspaceAtom = backendRuntime
@@ -317,26 +325,26 @@ const forget = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) =>
   })
 
 export const reloadPreloaded = async (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
-  const target = registry.get(targetAtom)
+  const openInReviews = Option.isSome(AsyncResult.value(registry.get(openWorkspaceAtom)))
 
-  if (target !== null && sameRef(target, ref)) await reloadPullRequest(registry)
+  if (isShown(registry, ref) && openInReviews) await reloadPullRequest(registry)
   else forget(registry, ref)
 
   registry.refresh(preloadAtom(ref))
 }
 
 export const openPullRequest = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
-  const target = registry.get(targetAtom)
+  if (isShown(registry, ref)) return
 
-  if (target !== null && sameRef(target, ref)) return
+  const loaded = recall(registry, ref)
+
+  if (loaded === undefined) forget(registry, ref)
 
   registry.set(targetAtom, ref)
   registry.set(reviewedOutAtom, null)
   registry.set(workspaceViewAtom, defaultWorkspaceView)
   registry.set(resumeNoticeAtom, null)
   registry.set(openWorkspaceAtom, Atom.Reset)
-
-  const loaded = recall(registry, ref)
 
   if (loaded === undefined) return registry.set(openWorkspaceAtom, { ref })
 
