@@ -752,6 +752,29 @@ it("settles a Thread from its row", async () => {
   await waitFor(() => expect(settled).toEqual([thread.id]))
 })
 
+it("stops and settles working Threads from their rows, the second while the first still stops", async () => {
+  const other = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
+  const secondAsked = Deferred.makeUnsafe<void>()
+  const settled: Array<string> = []
+
+  const user = mount({
+    WatchThreads: () => Stream.make([thread, other]),
+    WatchWorkingThreads: () => Stream.make([thread.id, other.id]),
+    SettleThread: ({ threadId }) =>
+      Effect.gen(function* () {
+        if (threadId === thread.id) yield* Deferred.await(secondAsked)
+        else yield* Deferred.succeed(secondAsked, undefined)
+
+        settled.push(threadId)
+      }),
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Stop & settle agent/swift-otter" }))
+  await user.click(screen.getByRole("button", { name: "Stop & settle agent/calm-heron" }))
+
+  await waitFor(() => expect(settled.toSorted()).toEqual([thread.id, other.id].toSorted()))
+})
+
 it("lists a Thread Glass couldn't remove with the reason, and removes it again", async () => {
   const removed: Array<string> = []
 

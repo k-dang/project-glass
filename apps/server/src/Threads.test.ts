@@ -29,6 +29,14 @@ import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
 import { gitIn } from "../test/gitRepositories"
 import { isolatedHome } from "../test/harness"
 
+const settledIds = (
+  f: Effect.Success<typeof threadsFixture>,
+  until: (ids: ReadonlyArray<string>) => boolean,
+) =>
+  f.client
+    .WatchSettledThreads()
+    .pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
+
 it.live("links a clone as the Local checkout of the GitHub repository it names, and keeps it", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
@@ -820,27 +828,83 @@ it.live("settles a Thread right after its PR is merged from Glass", () =>
   }),
 )
 
-it.live("settles a Thread by hand once its Turn ends, until it is brought back", () =>
+it.live("settles a Thread by hand, until it is brought back", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
-
-    const settledIds = (until: (ids: ReadonlyArray<string>) => boolean) =>
-      f.client.WatchSettledThreads().pipe(Stream.filter(until), Stream.runHead)
-
-    const going = yield* f.start("hold:never")
-    yield* f.transcript(going.id, holding)
-    const refused = yield* f.client.SettleThread({ threadId: going.id }).pipe(Effect.flip)
-    assert.equal(refused._tag, "ThreadError")
 
     const thread = yield* f.start("Say hi")
     yield* f.transcript(thread.id, settled(1))
 
     yield* f.client.SettleThread({ threadId: thread.id })
-    yield* settledIds((ids) => ids.includes(thread.id))
+    yield* settledIds(f, (ids) => ids.includes(thread.id))
 
     yield* f.client.BringBackThread({ threadId: thread.id })
-    yield* settledIds((ids) => !ids.includes(thread.id))
+    yield* settledIds(f, (ids) => !ids.includes(thread.id))
   }),
+)
+
+it.live(
+  "settles a going Thread by stopping its Turn, which expires the request waiting on the user",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+
+      const running = yield* f.start("hold:never")
+      yield* f.transcript(running.id, holding)
+      const asking = yield* f.start("Please ask a question")
+      yield* f.transcript(asking.id, (turns) =>
+        turns.some(({ parts }) => parts.some(Predicate.isTagged("Question"))),
+      )
+
+      yield* f.client.SettleThread({ threadId: running.id })
+      yield* f.client.SettleThread({ threadId: asking.id })
+      yield* settledIds(f, (ids) => ids.includes(running.id) && ids.includes(asking.id))
+
+      const [stopped] = yield* f.transcript(running.id, settled(1))
+      assert.strictEqual(stopped?.ended?.ending._tag, "Stopped")
+
+      const [asked] = yield* f.transcript(asking.id, settled(1))
+      assert.deepStrictEqual(
+        asked?.parts.flatMap((part) => (Predicate.isTagged(part, "Question") ? [part.status] : [])),
+        ["expired"],
+      )
+    }),
+)
+
+it.live("settles a Thread with a background task once settling stops the task", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const thread = yield* f.start("Please start a background task")
+
+    yield* f.client.WatchWorkingThreads().pipe(
+      Stream.filter((ids) => ids.includes(thread.id)),
+      Stream.runHead,
+    )
+    yield* f.transcript(thread.id, settled(1))
+
+    yield* f.client.SettleThread({ threadId: thread.id })
+    yield* settledIds(f, (ids) => ids.includes(thread.id))
+  }),
+)
+
+it.live(
+  "settles a Thread whose background task won't stop, but keeps it out of Settled while the task runs",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const thread = yield* f.start("Please start a background task that won't stop")
+
+      yield* f.client.WatchWorkingThreads().pipe(
+        Stream.filter((ids) => ids.includes(thread.id)),
+        Stream.runHead,
+      )
+      yield* f.transcript(thread.id, settled(1))
+
+      yield* f.client.SettleThread({ threadId: thread.id })
+      const settledNow = yield* f.client.WatchSettledThreads().pipe(Stream.runHead)
+
+      assert.notInclude(Option.getOrThrow(settledNow), thread.id)
+    }),
 )
 
 it.live("names a Lead's branch but keeps the Lead's own name", () =>
@@ -958,11 +1022,6 @@ it.live(
         return { pr, threadId: thread.id }
       })
 
-      const settledIds = (until: (ids: ReadonlyArray<string>) => boolean) =>
-        f.client
-          .WatchSettledThreads()
-          .pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
-
       const merge = (pr: FakePullRequest) =>
         Effect.sync(() => pr.edit({ state: "MERGED" })).pipe(
           Effect.andThen(f.client.ListPullRequests()),
@@ -970,10 +1029,10 @@ it.live(
 
       const written = yield* onPullRequest("written", 7)
       yield* merge(written.pr)
-      yield* settledIds((ids) => ids.includes(written.threadId))
+      yield* settledIds(f, (ids) => ids.includes(written.threadId))
 
       yield* f.send(written.threadId, "hold:again")
-      yield* settledIds((ids) => !ids.includes(written.threadId))
+      yield* settledIds(f, (ids) => !ids.includes(written.threadId))
       yield* f.release("again")
       yield* f.transcript(written.threadId, settled(2))
 
@@ -991,7 +1050,7 @@ it.live(
 
       const broughtBack = yield* onPullRequest("brought-back", 9)
       yield* merge(broughtBack.pr)
-      yield* settledIds((ids) => ids.includes(broughtBack.threadId))
+      yield* settledIds(f, (ids) => ids.includes(broughtBack.threadId))
 
       const settledAfterRestart = Effect.gen(function* () {
         const restarted = yield* f.restart

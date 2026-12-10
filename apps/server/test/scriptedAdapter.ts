@@ -1,5 +1,7 @@
 import {
   AgentModels,
+  AgentStatusesChanged,
+  expireRequest,
   PartSet,
   PermissionRequestPart,
   QuestionPart,
@@ -25,7 +27,12 @@ import { basename, dirname, join } from "node:path"
 import type { HarnessSession, PiHarnessAdapter, SessionStart } from "../src/agentHost/adapter"
 import type { DeliveredTurn } from "../src/agentHost/deliveredMessage"
 import { PI_CLIENT_NAME } from "../src/agentHost/piGlassTools"
-import { GlassToolsAccess, notRunning, type ReviewBrief } from "../src/agentHost/protocol"
+import {
+  GlassToolsAccess,
+  HostThreadError,
+  notRunning,
+  type ReviewBrief,
+} from "../src/agentHost/protocol"
 import type { WrittenSkills } from "../src/agentHost/sentSkills"
 import { MCP_PATH } from "../src/mcp/mcpHttp"
 import { filesIn } from "./filesIn"
@@ -101,6 +108,8 @@ const skillCommands = (written: ReadonlyArray<WrittenSkills>) =>
     skills.map((skill) => ({ name: `${basename(plugin)}:${basename(skill)}`, description: "" })),
   )
 
+const stubbornTask = "stubborn"
+
 export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
   const currentStart = join(gates, "global-start.json")
   const previousStart = join(gates, "previous-global-start.json")
@@ -148,7 +157,14 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
         steersNotTakenIn: ReadonlyArray<MessageWithContext> = [],
       ) =>
         Effect.gen(function* () {
+          const waiting = turn?.waiting
           turn = null
+
+          if (waiting != null)
+            yield* report(
+              PartSet.make({ turnId, index: waiting.index, part: expireRequest(waiting.part) }),
+            )
+
           const ended = TurnEnded.make({ turnId, ended: { at: yield* DateTime.now, ending } })
           yield* report(steersNotTakenIn.length === 0 ? ended : { ...ended, steersNotTakenIn })
           yield* turnChanged(null)
@@ -336,6 +352,22 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
             )
           }
 
+          if (/start a background task/i.test(script))
+            yield* report(
+              AgentStatusesChanged.make({
+                agentStatuses: [],
+                backgroundTasks: [
+                  {
+                    taskId: /won't stop/i.test(script) ? stubbornTask : "background-1",
+                    kind: "command",
+                    description: "npm run watch",
+                    toolCallId: null,
+                    startedAt: yield* DateTime.now,
+                  },
+                ],
+              }),
+            )
+
           if (
             prompt.includes("<glass_feedback>") ||
             prompt.includes("<glass_mandate>") ||
@@ -390,7 +422,10 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
           ),
         steer: (message) =>
           turn === null ? notRunning : Effect.sync(() => void turn!.steers.push(message)),
-        stopBackgroundTask: () => Effect.void,
+        stopBackgroundTask: (taskId) =>
+          taskId === stubbornTask
+            ? Effect.fail(new HostThreadError({ message: "That task won't stop." }))
+            : report(AgentStatusesChanged.make({ agentStatuses: [], backgroundTasks: [] })),
         stopTurn: (turnId) =>
           Effect.gen(function* () {
             if (turn === null || turn.id !== turnId) return false
