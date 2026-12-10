@@ -339,6 +339,21 @@ const shown = (value: number) => (Math.abs(value) >= 100 ? value.toFixed(0) : va
 
 const round = (value: number) => Math.round(value * 10) / 10
 
+const scaleEntries = (spec: string) =>
+  spec
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== "")
+    .map((entry) => [entry.split("=")[0]!.trim(), entry] as const)
+
+const withDefaults = (given: string | undefined) => {
+  const merged = new Map([...scaleEntries(DEFAULT_SCALE), ...scaleEntries(given ?? "")])
+  for (const key of ["threads", "files"]) {
+    if (/=\s*0*$/.test(merged.get(key) ?? "")) throw new Error(`--scale needs ${key} above 0 for the workloads`)
+  }
+  return [...merged.values()].join(",")
+}
+
 export const baseline = async (options: {
   readonly scale: string | undefined
   readonly launches: number
@@ -349,7 +364,7 @@ export const baseline = async (options: {
   const { launches, repeats } = options
   if (!Number.isInteger(launches) || launches < 1) throw new Error("--launches is a positive integer")
   if (!Number.isInteger(repeats) || repeats < 1) throw new Error("--repeats is a positive integer")
-  const scale = options.scale ?? DEFAULT_SCALE
+  const scale = withDefaults(options.scale)
   const id = options.out ?? `baseline-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`
   const runDir = join(root, ".verify", id)
   const spansFile = join(runDir, "evidence", "spans.jsonl")
