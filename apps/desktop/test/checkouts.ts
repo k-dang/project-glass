@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { join } from "node:path"
-import { gitIn, seedClone } from "../../server/test/gitRepositories"
+import { gitIn, seedClone } from "../../server/test/desktopTests"
 import { GlassHome, type TestBackend } from "./testBackend"
 
 interface Repository {

@@ -1,7 +1,10 @@
 import { PullRequestRef } from "@glass/contracts"
 import { Effect } from "effect"
-import type { FakeChangedFile, FakePullRequestSeed } from "../../server/test/fakePullRequest"
-import { FakeGitHub } from "../../server/test/rendererBackend"
+import {
+  type FakeChangedFile,
+  type FakePullRequestSeed,
+  FakeGitHub,
+} from "../../server/test/desktopTests"
 import { hunks, pullRequestFields, pullRequestRef, revision } from "./workspace"
 
 const before = "a\nb\nc\n"

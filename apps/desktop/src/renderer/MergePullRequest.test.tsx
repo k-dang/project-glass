@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event"
 import { Effect } from "effect"
 import { expect, it, vi } from "vite-plus/test"
 import { Toaster } from "@/components/ui/toast"
-import type { FakePullRequestSeed } from "../../../server/test/fakePullRequest"
+import type { FakePullRequestSeed } from "../../../server/test/desktopTests"
 import { MergePullRequest } from "./MergePullRequest"
 import {
   callBackend,

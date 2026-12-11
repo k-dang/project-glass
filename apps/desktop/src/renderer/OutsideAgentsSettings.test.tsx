@@ -2,7 +2,7 @@
 import { cleanup, screen } from "@testing-library/react"
 import { afterEach, expect, it } from "vite-plus/test"
 import { OutsideAgentsSettings } from "./OutsideAgentsSettings"
-import { signIn } from "../../../server/test/outsideAgent"
+import { signIn } from "../../../server/test/desktopTests"
 import { renderWithBackend } from "../../test/app"
 
 afterEach(cleanup)

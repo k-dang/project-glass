@@ -19,10 +19,15 @@ import { Effect, Layer, Predicate, Schema, Stream } from "effect"
 import { vi } from "vite-plus/test"
 import { App } from "../src/renderer/App"
 import { backendLayerAtom } from "../src/renderer/backend"
-import { type AgentFailure, agentFailure } from "../../server/src/agentFailure"
-import { type AgentTask, AgentRunners } from "../../server/src/agentRunners"
-import type { FakeChangedFile, FakePullRequest } from "../../server/test/fakePullRequest"
-import type { TourAnswer } from "../../server/src/tourPrompt"
+import {
+  type AgentFailure,
+  agentFailure,
+  type AgentTask,
+  AgentRunners,
+  type FakeChangedFile,
+  type FakePullRequest,
+  type TourAnswer,
+} from "../../server/test/desktopTests"
 import { renderedRegistry } from "./registry"
 import { threadFields, turnEvents } from "./thread"
 import {

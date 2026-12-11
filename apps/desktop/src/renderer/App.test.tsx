@@ -17,7 +17,7 @@ import {
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect } from "effect"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
-import { RECENT_TURNS } from "../../../server/src/Transcripts"
+import { RECENT_TURNS } from "../../../server/test/desktopTests"
 import { ACTIVITY_PAGE_SIZE } from "./ActivityLogPage"
 import { openReview } from "../../test/finishReview"
 import { turnEvents } from "../../test/thread"

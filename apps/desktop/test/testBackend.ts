@@ -4,7 +4,7 @@ import { AtomRegistry } from "effect/reactivity"
 import { type Rpc, type RpcClient, type RpcClientError, type RpcGroup, RpcTest } from "effect/rpc"
 import { expect } from "vite-plus/test"
 import { eventually } from "./eventually"
-import { disposedAfterTest } from "./registry"
+import { closedAfterTest, disposedAfterTest } from "./registry"
 import { Backend, backendLayerAtom, backendRuntime } from "../src/renderer/backend"
 import { pullRequestRef } from "./workspace"
 import {
@@ -12,7 +12,7 @@ import {
   GlassHome,
   type RendererBackendSeed,
   rendererBackend,
-} from "../../server/test/rendererBackend"
+} from "../../server/test/desktopTests"
 
 export {
   FakeGitHub,
@@ -37,9 +37,8 @@ export {
   seedTour,
   seedTranscript,
   type SeedServices,
-} from "../../server/test/rendererBackend"
-
-export { VIEWER } from "../../server/test/fakePullRequest"
+  VIEWER,
+} from "../../server/test/desktopTests"
 
 export type Handlers = {
   readonly [Current in RpcGroup.Rpcs<typeof GlassRpcs> as Current["_tag"]]: Rpc.ToHandlerFn<
@@ -68,20 +67,22 @@ const overriding = (handlers: Partial<Handlers>) =>
   )
 
 export const testLayer = ({ handlers = {}, setup, ...seed }: TestBackend = {}) =>
-  Layer.effectContext(
-    Effect.gen(function* () {
-      if (setup !== undefined) yield* Effect.orDie(setup(yield* RpcTest.makeClient(GlassRpcs)))
+  closedAfterTest(
+    Layer.effectContext(
+      Effect.gen(function* () {
+        if (setup !== undefined) yield* Effect.orDie(setup(yield* RpcTest.makeClient(GlassRpcs)))
 
-      const backend = yield* RpcTest.makeClient(GlassRpcs).pipe(
-        Effect.provide(overriding(handlers)),
-      )
+        const backend = yield* RpcTest.makeClient(GlassRpcs).pipe(
+          Effect.provide(overriding(handlers)),
+        )
 
-      return Context.make(Backend, backend).pipe(
-        Context.add(FakeGitHub, yield* FakeGitHub),
-        Context.add(GlassHome, yield* GlassHome),
-      )
-    }),
-  ).pipe(Layer.provide(rendererBackend(seed)))
+        return Context.make(Backend, backend).pipe(
+          Context.add(FakeGitHub, yield* FakeGitHub),
+          Context.add(GlassHome, yield* GlassHome),
+        )
+      }),
+    ).pipe(Layer.provide(rendererBackend(seed))),
+  )
 
 export const testRegistry = (backend?: TestBackend) =>
   disposedAfterTest(AtomRegistry.make({ initialValues: [[backendLayerAtom, testLayer(backend)]] }))

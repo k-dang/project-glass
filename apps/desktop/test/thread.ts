@@ -8,7 +8,7 @@ import {
   TurnStarted,
 } from "@glass/contracts"
 import { DateTime } from "effect"
-import { seedSettledThreads } from "../../server/test/rendererBackend"
+import { seedSettledThreads } from "../../server/test/desktopTests"
 
 export const threadFields = {
   id: "agent-1",

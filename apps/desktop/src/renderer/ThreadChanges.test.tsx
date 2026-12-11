@@ -12,7 +12,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import userEvent, { PointerEventsCheckLevel } from "@testing-library/user-event"
 import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
-import { FeedbackNotes, threadNotes } from "../../../server/src/FeedbackNotes"
+import { FeedbackNotes, threadNotes } from "../../../server/test/desktopTests"
 import { thread } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import { type Handlers, hold, next, type HeldCall } from "../../test/testBackend"

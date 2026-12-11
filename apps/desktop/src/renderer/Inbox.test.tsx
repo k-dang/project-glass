@@ -30,8 +30,13 @@ import { Cause, DateTime, Deferred, Effect, Exit, Predicate, Stream, Subscriptio
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vite-plus/test"
-import { seedClone } from "../../../server/test/gitRepositories"
-import { askToConnect, askUser, checkIn, signIn } from "../../../server/test/outsideAgent"
+import {
+  seedClone,
+  askToConnect,
+  askUser,
+  checkIn,
+  signIn,
+} from "../../../server/test/desktopTests"
 import { turnEvents, thread, threadFields } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import {

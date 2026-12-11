@@ -13,7 +13,7 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import { Effect, Stream } from "effect"
 import { AtomRegistry } from "effect/reactivity"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
-import type { FakePullRequest } from "../../../server/test/fakePullRequest"
+import type { FakePullRequest } from "../../../server/test/desktopTests"
 import {
   confirmLeave,
   discardPromptAtom,

@@ -25,6 +25,7 @@ export default defineConfig({
   pack: [bundle("main"), bundle("preload"), bundle("browserPreload")],
   test: {
     include: ["src/**/*.test.{ts,tsx}"],
+    globalSetup: ["../server/test/migratedDatabase.ts"],
     setupFiles: ["test/setup.ts"],
     testTimeout: 30_000,
     sequence: { shuffle: true },

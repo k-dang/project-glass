@@ -22,11 +22,12 @@ import { fetch } from "@effect/platform-node/Undici"
 import { Context, DateTime, Effect, Layer, References, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { copyFileSync, mkdirSync } from "node:fs"
 import { mkdtemp, realpath } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type HostEvent, ReviewBrief } from "../src/agentHost/protocol"
+import { inject } from "vite-plus/test"
 import { databaseFile, DatabaseLive } from "../src/Database"
 import { reviewColumns } from "../src/reviewHosting"
 import { RecordJson, type SandboxRecord } from "../src/sandboxRecord"
@@ -342,27 +343,6 @@ export const seedFollowedRepositories = (repositories: ReadonlyArray<FollowedRep
     settings.update((current) => ({ ...current, followedRepositories: repositories })),
   )
 
-let migrated: Promise<string> | undefined
-
-const migratedDatabase = () =>
-  (migrated ??= Effect.runPromise(
-    Effect.gen(function* () {
-      const home = mkdtempSync(join(tmpdir(), "glass-desktop-migrated-"))
-      process.once("exit", () => rmSync(home, { recursive: true, force: true }))
-
-      yield* Effect.scoped(
-        Layer.build(
-          DatabaseLive.pipe(
-            Layer.provide(testConfig({ GLASS_TOKEN: "desktop-test-token", GLASS_HOME: home })),
-            Layer.provide(NodeServices.layer),
-          ),
-        ),
-      )
-
-      return databaseFile(join(home, ".project-glass"))
-    }),
-  ))
-
 export const rendererBackend = ({ agentRunners, git = false, seed }: RendererBackendSeed = {}) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -373,10 +353,9 @@ export const rendererBackend = ({ agentRunners, git = false, seed }: RendererBac
         (directory) => Effect.promise(() => removeGlassHome(directory)),
       )
 
-      const template = yield* Effect.promise(migratedDatabase)
       const dataDirectory = join(home, ".project-glass")
       mkdirSync(dataDirectory)
-      copyFileSync(template, databaseFile(dataDirectory))
+      copyFileSync(inject("migratedDatabase"), databaseFile(dataDirectory))
 
       const github = yield* startFakeGitHub({ git })
 

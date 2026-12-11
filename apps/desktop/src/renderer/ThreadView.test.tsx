@@ -80,7 +80,7 @@ import {
   type HeldCall,
   fakePullRequest,
 } from "../../test/testBackend"
-import { Gone } from "../../../server/src/sandboxRecord"
+import { Gone } from "../../../server/test/desktopTests"
 import { BROWSER_PARTITION, PAGE_EVENT_CHANNEL } from "@glass/contracts/desktop"
 import { threadFileAddress } from "./browserAddress"
 import { agentHeldThreads, releaseBrowserPage } from "./browserPages"

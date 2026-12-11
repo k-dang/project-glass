@@ -14,6 +14,7 @@ import { rememberPlace, savedDestinationsAtom } from "./savedPlace"
 import { thread } from "../../test/thread"
 import { base, diff } from "../../test/pullRequests"
 import {
+  callBackend,
   combined,
   FakeGitHub,
   fakePullRequest,
@@ -24,6 +25,7 @@ import {
   seedPullRequestJob,
   seedSavedPlaces,
   seedTour,
+  started,
   type TestBackend,
   testRegistry,
   VIEWER,
@@ -382,6 +384,7 @@ it("keeps one destination per area, newest first", async () => {
     position: { tab: "files", file: "README.md" },
   }
 
+  await started(registry)
   rememberPlace(registry, destination)
   rememberPlace(registry, opened)
   rememberPlace(registry, later)
@@ -390,5 +393,14 @@ it("keeps one destination per area, newest first", async () => {
       later,
       opened,
     ]),
+  )
+  await waitFor(async () =>
+    expect(
+      new Set(
+        (await callBackend(registry, (backend) => backend.GetSavedPlaces())).map(
+          (place) => place.destination,
+        ),
+      ),
+    ).toEqual(new Set([later, opened])),
   )
 })

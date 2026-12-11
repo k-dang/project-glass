@@ -1,9 +1,12 @@
 import { RegistryContext, scheduleTask } from "@effect/atom-react"
 import { cleanup } from "@testing-library/react"
+import { Effect, Layer } from "effect"
 import { type Atom, AtomRegistry } from "effect/reactivity"
 import { type ReactNode, useState } from "react"
 
 const live = new Set<AtomRegistry.AtomRegistry>()
+
+const closing = new Set<Promise<void>>()
 
 const scheduled = new Map<() => void, () => void>()
 
@@ -44,7 +47,23 @@ export const disposedAfterTest = (registry: AtomRegistry.AtomRegistry) => {
   return registry
 }
 
-export const disposeRegistries = () => {
+export const closedAfterTest = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
+  Layer.effectContext(
+    Effect.gen(function* () {
+      const closed = Promise.withResolvers<void>()
+      closing.add(closed.promise)
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          closing.delete(closed.promise)
+          closed.resolve()
+        }),
+      )
+
+      return yield* Layer.build(layer)
+    }),
+  )
+
+export const disposeRegistries = async () => {
   cleanup()
 
   while (scheduled.size > 0)
@@ -56,4 +75,6 @@ export const disposeRegistries = () => {
   for (const registry of live) registry.dispose()
 
   live.clear()
+
+  await Promise.all(closing)
 }
