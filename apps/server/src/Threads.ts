@@ -137,6 +137,8 @@ const sameHeads = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schema.
 
 const sameUnseenTurns = Schema.toEquivalence(Schema.Array(UnseenTurn))
 
+const sameWorkingIds = Schema.toEquivalence(Schema.Array(Schema.String))
+
 const decodeMoments = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.String, at: Schema.DateTimeUtcFromString })),
 )
@@ -1447,19 +1449,22 @@ export class Threads extends Context.Service<
         return "removed" as const
       })
 
-      const placed = Stream.zipLatest(SubscriptionRef.changes(rows), sandboxes.statuses).pipe(
+      const rowChanges = SubscriptionRef.changes(rows)
+
+      const placed = Stream.zipLatest(rowChanges, sandboxes.statuses).pipe(
         Stream.map(([current, statuses]) =>
-          current.map((row) => ({
-            ...row,
-            thread: threadWith(row.thread, {
-              sandbox: statuses.get(row.thread.id) ?? null,
-            }),
-          })),
+          current.map((row) => {
+            const sandbox = statuses.get(row.thread.id) ?? null
+
+            return sandbox === row.thread.sandbox
+              ? row
+              : { ...row, thread: threadWith(row.thread, { sandbox }) }
+          }),
         ),
       )
 
-      const watchFinished = () =>
-        Stream.zipLatest(placed, transcripts.unseen).pipe(
+      const finishedFrom = (source: Stream.Stream<ReadonlyArray<ThreadRow>>) =>
+        Stream.zipLatest(source, transcripts.unseen).pipe(
           Stream.map(([current, unseen]) =>
             current.flatMap(({ thread }): ReadonlyArray<FinishedThread> => {
               const end = unseen.get(thread.id)
@@ -1489,7 +1494,7 @@ export class Threads extends Context.Service<
         settle,
         watch: () => placed.pipe(Stream.map((current) => current.map(({ thread }) => thread))),
         heads: () =>
-          SubscriptionRef.changes(rows).pipe(
+          rowChanges.pipe(
             Stream.map((current) => new Map(current.map(({ thread, head }) => [thread.id, head]))),
             Stream.changesWith(sameHeads),
           ),
@@ -1573,21 +1578,22 @@ export class Threads extends Context.Service<
               }),
             ),
           ),
-        watchFinished,
+        watchFinished: () => finishedFrom(placed),
         watchUnseenTurns: () =>
-          watchFinished().pipe(
+          finishedFrom(rowChanges).pipe(
             Stream.map((finished) =>
               finished.map(({ thread, ended }) => ({ threadId: thread.id, ended })),
             ),
             Stream.changesWith(sameUnseenTurns),
           ),
         watchWorking: () =>
-          Stream.zipLatestAll(placed, transcripts.running, transcripts.backgrounded).pipe(
+          Stream.zipLatestAll(rowChanges, transcripts.running, transcripts.backgrounded).pipe(
             Stream.map(([current, running, backgrounded]) =>
               current.flatMap(({ thread }) =>
                 running.has(thread.id) || backgrounded.has(thread.id) ? [thread.id] : [],
               ),
             ),
+            Stream.changesWith(sameWorkingIds),
           ),
         watchFailedRemovals: removals.watchFailed,
         markTurnSeen: transcripts.markSeen,

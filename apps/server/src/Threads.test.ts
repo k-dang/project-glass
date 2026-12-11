@@ -821,16 +821,17 @@ it.live(
     Effect.gen(function* () {
       const f = yield* threadsFixture
 
-      const working = (until: (ids: ReadonlyArray<string>) => boolean) =>
-        f.client.WatchWorkingThreads().pipe(Stream.filter(until), Stream.runHead)
+      const working = yield* Stream.toPull(f.client.WatchWorkingThreads())
+
+      assert.deepStrictEqual(yield* working, [[]])
 
       const thread = yield* f.start("hold:first")
       yield* f.transcript(thread.id, holding)
-      yield* working((ids) => ids.includes(thread.id))
+      assert.deepStrictEqual(yield* working, [[thread.id]])
 
       yield* f.release("first")
       yield* f.transcript(thread.id, settled(1))
-      yield* working((ids) => !ids.includes(thread.id))
+      assert.deepStrictEqual(yield* working, [[]])
 
       yield* f.client.SettleThread({ threadId: thread.id })
       yield* settledIds(f, (ids) => ids.includes(thread.id))

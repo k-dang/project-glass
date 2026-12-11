@@ -1,7 +1,7 @@
 import { type EventKind, isGone, type PullRequestRef, type Thread } from "@glass/contracts"
 import { Array as Arr, Context, Effect, Layer, Option, Predicate, Stream } from "effect"
 import { EventLog } from "./EventLog"
-import { Subscriptions } from "./Subscriptions"
+import { Subscriptions, type SubscriptionState } from "./Subscriptions"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
 import { isTelling } from "./updateDelivery"
@@ -30,11 +30,12 @@ export class PullRequestStandings extends Context.Service<
 
       const standingsOf = Effect.fnUntraced(function* (
         thread: Thread,
+        states: ReadonlyArray<SubscriptionState>,
         beingTold: ReadonlySet<string>,
       ) {
         const pending = yield* pendingOf(
           eventLog,
-          yield* subscriptions.states(thread.id),
+          states,
           yield* transcripts.lastMessageTurn(thread.id),
           false,
         )
@@ -59,10 +60,19 @@ export class PullRequestStandings extends Context.Service<
       })
 
       const standings = Effect.gen(function* () {
+        const bySubscriber = Map.groupBy(
+          yield* subscriptions.about("github"),
+          ({ subscriber }) => subscriber,
+        )
+
+        if (bySubscriber.size === 0) return []
+
         const listed = Option.getOrElse(
           yield* threads.watch().pipe(Stream.runHead),
           (): ReadonlyArray<Thread> => [],
         )
+
+        const byId = new Map(listed.map((thread) => [thread.id, thread]))
 
         const beingTold = new Set(
           (yield* transcripts.runningUpdates).flatMap(({ update }) =>
@@ -71,11 +81,14 @@ export class PullRequestStandings extends Context.Service<
         )
 
         return yield* Effect.forEach(yield* subscriptions.subscribers, (threadId) => {
-          const thread = listed.find(({ id }) => id === threadId)
+          const states = bySubscriber.get(threadId)
+          const thread = byId.get(threadId)
 
-          return thread === undefined || (thread.sandbox !== null && isGone(thread.sandbox.reach))
+          return states === undefined ||
+            thread === undefined ||
+            (thread.sandbox !== null && isGone(thread.sandbox.reach))
             ? Effect.succeed([])
-            : standingsOf(thread, beingTold)
+            : standingsOf(thread, states, beingTold)
         }).pipe(Effect.map(Arr.flatten))
       }).pipe(
         Effect.catch((cause) =>
