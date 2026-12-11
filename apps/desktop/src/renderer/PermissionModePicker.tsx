@@ -41,6 +41,7 @@ export function PermissionModePicker(props: {
   return (
     <Select
       value={permissionMode}
+      items={modes.map((mode) => ({ value: mode, label: permissionModeNames[mode] }))}
       onValueChange={(chosen) => {
         if (chosen !== null) props.onChange(chosen)
       }}

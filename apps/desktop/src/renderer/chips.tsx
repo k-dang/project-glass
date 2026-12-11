@@ -40,14 +40,22 @@ export function ChipSelect<Value extends string>(props: {
     props.items.find((item) => item.value === props.value)?.label ?? props.placeholder
 
   return (
-    <Select
+    <Select<Value | typeof ACTION_KEY>
       value={props.value}
-      items={props.items}
+      items={
+        props.action === undefined
+          ? props.items
+          : [
+              ...props.items,
+              { value: ACTION_KEY, label: props.action.label, disabled: props.action.disabled },
+            ]
+      }
       disabled={props.disabled}
       onOpenChange={props.onOpenChange}
-      onValueChange={(chosen) => {
-        if (chosen === ACTION_KEY) props.action?.onSelect()
-        else if (chosen !== null) props.onValueChange(chosen)
+      onValueChange={(chosen, change) => {
+        if (chosen === ACTION_KEY) {
+          if (change.reason !== "list-navigation") props.action?.onSelect()
+        } else if (chosen !== null) props.onValueChange(chosen)
       }}
     >
       <SelectTrigger
@@ -58,7 +66,7 @@ export function ChipSelect<Value extends string>(props: {
         className={cn(chip, props.className)}
       >
         {props.icon}
-        <SelectValue className="min-w-0" placeholder={props.placeholder}>
+        <SelectValue className="min-w-0">
           <span className="truncate">{valueLabel}</span>
         </SelectValue>
       </SelectTrigger>
