@@ -93,7 +93,7 @@ function TraceCollapsibleTrigger({
   className,
   children,
   ...props
-}: Styled<typeof CollapsibleTrigger>) {
+}: Styled<typeof CollapsibleTrigger, "children"> & { children?: React.ReactNode }) {
   return (
     <CollapsibleTrigger
       data-slot="trace-collapsible-trigger"
@@ -115,7 +115,7 @@ function TraceCollapsibleContent({
   className,
   children,
   ...props
-}: Styled<typeof CollapsibleContent>) {
+}: Styled<typeof CollapsibleContent, "children"> & { children?: React.ReactNode }) {
   return (
     <CollapsibleContent
       data-slot="trace-collapsible-content"

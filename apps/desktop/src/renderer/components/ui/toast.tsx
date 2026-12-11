@@ -19,12 +19,13 @@ import {
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 
-const icons: Partial<Record<ToastType, ReactNode>> = {
+const icons: Record<ToastType, ReactNode | null> = {
   success: <CircleCheckIcon className="text-added" aria-hidden="true" />,
   info: <InfoIcon aria-hidden="true" />,
   warning: <TriangleAlertIcon className="text-modified" aria-hidden="true" />,
   error: <OctagonXIcon className="text-destructive" aria-hidden="true" />,
   loading: <Loader2Icon className="animate-spin" aria-hidden="true" />,
+  default: null,
 }
 
 const toastClassName = [
@@ -46,14 +47,12 @@ function Toaster() {
   return (
     <ToastRegion className="pointer-events-none fixed inset-x-4 top-auto bottom-4 z-50 m-0 mx-auto h-0 w-auto max-w-sm overflow-visible border-0 bg-transparent p-0 outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full">
       {(item) => {
-        const icon = item.type === undefined ? undefined : icons[item.type]
-
         return (
           <Toast className={toastClassName}>
-            <div className="flex h-full items-center gap-3 overflow-hidden p-4 transition-opacity duration-150 ease-out [[data-slot=toast]:not([data-front],[data-expanded])_&]:opacity-0">
-              {icon !== undefined && (
+            <div className="flex h-full items-center gap-3 overflow-hidden p-4 transition-opacity duration-150 ease-out group-not-data-front/toast:group-not-data-expanded/toast:opacity-0">
+              {item.type !== undefined && icons[item.type] !== null && (
                 <span className="shrink-0 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4">
-                  {icon}
+                  {icons[item.type]}
                 </span>
               )}
               <div className="flex min-w-0 flex-1 flex-col gap-1">

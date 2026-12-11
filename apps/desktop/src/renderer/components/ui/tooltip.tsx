@@ -9,12 +9,12 @@ import { cn } from "cn"
 import type { ReactElement, ReactNode } from "react"
 import type { Styled } from "./styled"
 
-type ContentProps = Styled<typeof TooltipContentPrimitive>
+type ContentProps = Styled<typeof TooltipContentPrimitive, "children"> & { children?: ReactNode }
 
 function TooltipHint({
   children,
   content,
-  side,
+  side = "top",
 }: {
   children: ReactElement<object>
   content: ReactNode
@@ -27,7 +27,7 @@ function TooltipHint({
       }}
     >
       <TooltipTrigger render={children} />
-      <TooltipContent {...(side !== undefined && { side })}>{content}</TooltipContent>
+      <TooltipContent side={side}>{content}</TooltipContent>
     </Tooltip>
   )
 }
