@@ -93,7 +93,7 @@ const change = async <A>(
 
   if (Exit.isSuccess(exit)) return exit.value
 
-  toast.add({ type: "error", title: failed, description: problemText(problemOf(exit.cause)) })
+  toast({ type: "error", title: failed, description: problemText(problemOf(exit.cause)) })
 
   return null
 }
@@ -122,11 +122,11 @@ export const addToQueue = async (
   const title = queuedTitle(addition)
   const note = describeAddition(addition)
 
-  toast.add({
+  toast({
     type: title === null ? "info" : "success",
     title: title ?? note,
     description: title === null || note === "" ? undefined : note,
-    actionProps: { children: "View Queue", onClick: viewQueue },
+    action: { label: "View Queue", onAction: viewQueue },
   })
 }
 
@@ -142,11 +142,11 @@ export const removeFromQueue = async (
 
   if (removed === null) return
 
-  toast.add({
+  toast({
     type: "info",
     title: "Removed from the Queue",
     description: referenceText(removed.pullRequest.ref),
-    actionProps: { children: "Undo", onClick: () => void restore(registry, removed) },
+    action: { label: "Undo", onAction: () => void restore(registry, removed) },
   })
 }
 

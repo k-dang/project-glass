@@ -54,17 +54,14 @@ export function MergePullRequest(props: {
     if (Exit.isFailure(exit)) {
       const problem = problemOf(exit.cause)
 
-      const id = toast.add({
+      toast({
         type: "error",
         title: problem.title,
         description: problem.detail,
         ...(problem.fixedByReload && {
-          actionProps: {
-            children: "Reload",
-            onClick: () => {
-              toast.close(id)
-              props.onReload()
-            },
+          action: {
+            label: "Reload",
+            onAction: props.onReload,
           },
         }),
       })
@@ -73,7 +70,7 @@ export function MergePullRequest(props: {
     }
 
     setSent(JSON.stringify(action))
-    toast.add({ type: "success", title: `${done} #${pullRequest.ref.number}` })
+    toast({ type: "success", title: `${done} #${pullRequest.ref.number}` })
     props.onReload()
   }
 

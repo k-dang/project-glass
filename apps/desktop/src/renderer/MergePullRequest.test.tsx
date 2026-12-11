@@ -48,15 +48,14 @@ const mount = async (
 
   const view = (action: MergeAction | null) => (
     <RegistryContext.Provider value={registry}>
-      <Toaster>
-        <MergePullRequest
-          pullRequest={
-            new PullRequest({ ...pullRequestFields, id: pullRequest.id, mergeAction: action })
-          }
-          revision={revision}
-          onReload={onReload}
-        />
-      </Toaster>
+      <MergePullRequest
+        pullRequest={
+          new PullRequest({ ...pullRequestFields, id: pullRequest.id, mergeAction: action })
+        }
+        revision={revision}
+        onReload={onReload}
+      />
+      <Toaster />
     </RegistryContext.Provider>
   )
 

@@ -107,7 +107,9 @@ it("treats a Tour as outdated when only its base differs, and current when both 
   )
 })
 
-it("keeps the old Tour readable through a rewrite until its replacement arrives", async () => {
+// Flaky: timed out after 30s in a full root run on a loaded machine; passed alone and with the same seed.
+// oxlint-disable-next-line vitest/no-disabled-tests -- skipped as flaky per docs/flaky-tests.md.
+it.skip("keeps the old Tour readable through a rewrite until its replacement arrives", async () => {
   const f = mount(olderHead)
   await openTourOrder(f.user)
   await waitFor(() => expect(fileOrder()).toEqual(["greet.ts", "api.ts", "new.ts"]))

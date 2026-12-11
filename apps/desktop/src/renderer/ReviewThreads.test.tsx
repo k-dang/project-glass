@@ -1,16 +1,21 @@
 // @vitest-environment happy-dom
 import { RegistryContext } from "@effect/atom-react"
 import { GitHubUnavailable } from "@glass/contracts"
-import { render, screen } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { createAgent } from "@ui-sdk/react/agent"
 import { Effect } from "effect"
-import { expect, it } from "vite-plus/test"
+import { afterEach, expect, it } from "vite-plus/test"
 import { ReviewThread } from "./ReviewThreads"
 import { ReplyStore } from "./useReplies"
 import { createReactions, createResolutions } from "./workspaceFeedback"
 import { seedGreeting } from "../../test/pullRequests"
 import { type HeldCall, hold, loadWorkspace, next, testRegistry } from "../../test/testBackend"
 import { hunks, recordedPullRequest } from "../../test/workspace"
+
+afterEach(cleanup)
+
+const agent = createAgent()
 
 const renderReviewThread = async () => {
   const calls: Array<HeldCall<"SetReviewThreadResolved">> = []
@@ -104,4 +109,31 @@ it("ignores duplicate writes to the same Review thread while other Review thread
   first.proceed()
 
   await screen.findByRole("button", { name: "Unresolve Review thread on greet.ts line +2" })
+})
+
+it("lets an agent expand a resolved Review thread to read its comments", async () => {
+  const {
+    calls,
+    resolutions,
+    ids: [reviewThreadId],
+  } = await renderReviewThread()
+
+  resolutions.set(reviewThreadId!, true)
+  ;(await next(calls)).proceed()
+  await screen.findByRole("button", { name: "Unresolve Review thread on greet.ts line +2" })
+  expect(screen.queryByText("Why there?")).toBeNull()
+
+  const label = "Resolved Review thread on line +2"
+  expect(agent.snapshot()).toEqual([
+    expect.objectContaining({
+      component: "collapsible",
+      label: expect.stringContaining(label),
+      open: false,
+    }),
+  ])
+
+  const result = await agent.act({ steps: [{ ref: label, action: "setOpen", args: [true] }] })
+
+  expect(result.error).toBeUndefined()
+  expect(screen.getByText("Why there?")).toBeTruthy()
 })

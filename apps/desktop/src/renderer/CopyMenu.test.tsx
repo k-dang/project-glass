@@ -26,19 +26,18 @@ function mount() {
 
   const view = render(
     <RegistryProvider>
-      <Toaster>
-        <button>Before</button>
-        <button>After</button>
-        <textarea aria-label="Draft" />
-        <CommandMenu
-          current={pullRequest.ref}
-          onOpen={() => {}}
-          onOpenThread={() => {}}
-          onStartThread={() => {}}
-          onViewQueue={() => {}}
-        />
-        <CopyMenu pullRequest={pullRequest} />
-      </Toaster>
+      <button>Before</button>
+      <button>After</button>
+      <textarea aria-label="Draft" />
+      <CommandMenu
+        current={pullRequest.ref}
+        onOpen={() => {}}
+        onOpenThread={() => {}}
+        onStartThread={() => {}}
+        onViewQueue={() => {}}
+      />
+      <CopyMenu pullRequest={pullRequest} />
+      <Toaster />
     </RegistryProvider>,
   )
 

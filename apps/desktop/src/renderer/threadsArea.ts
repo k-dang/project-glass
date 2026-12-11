@@ -592,7 +592,7 @@ export const removeThread = async (registry: AtomRegistry.AtomRegistry, thread: 
   )
 
   if (Exit.isFailure(exit))
-    toast.add({
+    toast({
       type: "error",
       title: `Couldn't remove ${thread.name}`,
       description: problemOf(exit.cause).detail,
@@ -619,7 +619,7 @@ export const removeSettledThreads = async (
   )
 
   if (Exit.isFailure(exit)) {
-    toast.add({
+    toast({
       type: "error",
       title: "Couldn't remove the Settled Threads",
       description: problemOf(exit.cause).detail,
@@ -629,7 +629,7 @@ export const removeSettledThreads = async (
   }
 
   if (exit.value.removed.length > 0)
-    toast.add({ type: "success", title: `Removed ${settledThreads(exit.value.removed.length)}` })
+    toast({ type: "success", title: `Removed ${settledThreads(exit.value.removed.length)}` })
 
   return exit.value
 }

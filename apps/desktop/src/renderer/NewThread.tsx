@@ -138,7 +138,7 @@ function Draft(props: { setup: Setup }) {
       const problem = problemOf(exit.cause)
 
       if (left.current)
-        toast.add({
+        toast({
           type: "error",
           title: "Couldn't start the Thread",
           description: problem.detail,

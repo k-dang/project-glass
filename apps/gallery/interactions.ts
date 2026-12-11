@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test"
+import { settledPage } from "./inPage.ts"
 import {
   accountMenu,
   area,
@@ -7,6 +8,7 @@ import {
   newThread,
   pullRequest,
   reviewsList,
+  threadsList,
   workspaceTab,
 } from "./states.ts"
 
@@ -84,6 +86,21 @@ export const interactions: ReadonlyArray<Interaction> = [
       }
 
       await window.mouse.move(640, 400)
+    },
+  },
+  {
+    name: "Collapsible: toggle the Settled Threads twice",
+    run: async (window) => {
+      const settled = (await threadsList(window)).getByRole("button", { name: /^Settled/ })
+
+      for (const _ of [1, 2]) {
+        const expanded = await settled.getAttribute("aria-expanded")
+        await settled.click()
+        await settled
+          .and(window.locator(`[aria-expanded="${expanded === "true" ? "false" : "true"}"]`))
+          .waitFor()
+        await window.evaluate(settledPage, 5000)
+      }
     },
   },
   {

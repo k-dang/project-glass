@@ -65,7 +65,7 @@ const fileTab = async (window: Page, tab: string | RegExp) => {
   await window.getByRole("tablist", { name: "File panel" }).getByRole("tab", { name: tab }).click()
 }
 
-const threadsList = async (window: Page) => {
+export const threadsList = async (window: Page) => {
   await area(window, "Threads")
 
   return window.getByRole("navigation", { name: "Threads list" })
@@ -306,10 +306,7 @@ export const states: ReadonlyArray<State> = [
         .getByRole("region", { name: "Notifications" })
         .getByRole("button", { name: "Start reading" })
         .click()
-      await window
-        .getByRole("region", { name: "Notifications" })
-        .getByRole("dialog")
-        .waitFor({ state: "detached" })
+      await toast(window).waitFor({ state: "detached" })
     },
   },
   {

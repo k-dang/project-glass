@@ -48,7 +48,7 @@ const writeTour = async (window: Page) => {
 
   const notifications = window.getByRole("region", { name: "Notifications" })
   await notifications.getByRole("button", { name: "Start reading" }).click()
-  await expect(notifications.getByRole("dialog")).toHaveCount(0)
+  await expect(notifications.getByRole("listitem")).toHaveCount(0)
 }
 
 const seedTourPullRequest = (github: FakeGitHub) =>

@@ -202,11 +202,11 @@ function useToDoChanges() {
         save: Backend.use((backend) => backend.SetToDoDone({ id: toDo.id, done })),
         toggle: { id: toDo.id, done },
         onSaved: () => {
-          toast.add({
+          toast({
             type: "success",
             title: done ? "To-do completed" : "To-do reopened",
             description: toDo.title,
-            timeout: 2500,
+            duration: 2500,
           })
         },
       }),
@@ -229,7 +229,7 @@ const takePastedImages = (
   event.preventDefault()
   void readToDoImages(files).then(({ images, rejected }) => {
     for (const name of rejected) {
-      toast.add({
+      toast({
         type: "error",
         title: `${name} is too big to attach`,
         description: `The largest image is ${largestImage}.`,
@@ -745,7 +745,7 @@ function SavedImage(props: {
           return
         }
 
-        toast.add({ type: "error", title: "Couldn't open that image" })
+        toast({ type: "error", title: "Couldn't open that image" })
       })
   }
 

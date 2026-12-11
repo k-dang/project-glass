@@ -83,7 +83,7 @@ export function FinishReview(props: {
       store.setSummary("")
       setDecision("comment")
       setOpen(false)
-      toast.add({
+      toast({
         type: "success",
         title: "Review submitted",
         description:
