@@ -30,15 +30,18 @@ export const RegistryProvider = ({
   readonly initialValues?: Iterable<readonly [Atom.Atom<any>, any]>
   readonly children: ReactNode
 }) => {
-  const [registry] = useState(() => {
-    const created = AtomRegistry.make({ initialValues, scheduleTask: tracked })
-
-    live.add(created)
-
-    return created
-  })
+  const [registry] = useState(() => renderedRegistry(initialValues))
 
   return <RegistryContext.Provider value={registry}>{children}</RegistryContext.Provider>
+}
+
+export const renderedRegistry = (initialValues?: Iterable<readonly [Atom.Atom<any>, any]>) =>
+  disposedAfterTest(AtomRegistry.make({ initialValues, scheduleTask: tracked }))
+
+export const disposedAfterTest = (registry: AtomRegistry.AtomRegistry) => {
+  live.add(registry)
+
+  return registry
 }
 
 export const disposeRegistries = () => {

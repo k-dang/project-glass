@@ -1,5 +1,14 @@
-import { Thread, FollowedRepository, localPlace } from "@glass/contracts"
+import {
+  FollowedRepository,
+  localPlace,
+  PartSet,
+  Thread,
+  type Turn,
+  TurnEnded,
+  TurnStarted,
+} from "@glass/contracts"
 import { DateTime } from "effect"
+import { seedSettledThreads } from "../../server/test/rendererBackend"
 
 export const threadFields = {
   id: "agent-1",
@@ -19,3 +28,31 @@ export const threadFields = {
 } as const
 
 export const thread = new Thread(threadFields)
+
+export const otherThreadFields = {
+  ...threadFields,
+  id: "agent-2",
+  name: "agent/calm-heron",
+} as const
+
+export const otherThread = new Thread(otherThreadFields)
+
+type TurnSeed = Omit<Turn, "images" | "feedback"> & Partial<Pick<Turn, "images" | "feedback">>
+
+export const turnEvents = ({
+  id,
+  message,
+  images = [],
+  context,
+  feedback = [],
+  sentAt,
+  parts,
+  ended,
+}: TurnSeed) => [
+  TurnStarted.make({ turnId: id, message, images, context, feedback, sentAt }),
+  ...parts.map((part, index) => PartSet.make({ turnId: id, index, part })),
+  ...(ended === null ? [] : [TurnEnded.make({ turnId: id, ended })]),
+]
+
+export const settleThreads = (threadIds: ReadonlyArray<string>) =>
+  seedSettledThreads(threadIds, DateTime.add(threadFields.createdAt, { days: 1 }))

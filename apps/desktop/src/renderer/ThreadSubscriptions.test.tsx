@@ -18,15 +18,15 @@ import {
   type ScheduleWhen,
   Subscription,
   TextPart,
-  TranscriptSnapshot,
   TurnDone,
   Update,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
-import { DateTime, Duration, Effect, Stream, SubscriptionRef } from "effect"
+import { DateTime, Duration } from "effect"
 import { beforeEach, expect, it, vi } from "vite-plus/test"
-import { thread } from "../../test/thread"
+import { turnEvents, thread } from "../../test/thread"
 import { mount } from "../../test/threadApp"
+import { seedSubscriptions, seedTranscript } from "../../test/testBackend"
 
 const own = new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 264 })
 
@@ -56,18 +56,17 @@ const schedule = new Subscription({
   source: "clock",
   subject: ScheduleSubject.make({
     id: "schedule-1",
-    when: OnceSchedule.make({ at: DateTime.makeUnsafe("2026-11-28T17:20:00Z") }),
+    when: OnceSchedule.make({ at: DateTime.makeUnsafe("2027-11-28T17:20:00Z") }),
   }),
   kinds: ["ScheduleDue"],
   note: "Check whether CI is through\nThen tell me what failed",
-  nextDue: DateTime.makeUnsafe("2026-11-28T17:20:00Z"),
 })
 
 beforeEach(() => {
   vi.stubEnv("TZ", "America/Los_Angeles")
 })
 
-const repeating = (id: string, when: ScheduleWhen, note: string, nextDue: string) =>
+const repeating = (id: string, when: ScheduleWhen, note: string) =>
   new Subscription({
     id,
     subscriber: thread.id,
@@ -75,25 +74,17 @@ const repeating = (id: string, when: ScheduleWhen, note: string, nextDue: string
     subject: ScheduleSubject.make({ id: `${id}-schedule`, when }),
     kinds: ["ScheduleDue"],
     note,
-    nextDue: DateTime.makeUnsafe(nextDue),
+  })
+
+const subscribed = (subscriptions: ReadonlyArray<Subscription>) =>
+  seedSubscriptions(subscriptions, {
+    createdAt: thread.createdAt,
+    dueAfter: DateTime.makeUnsafe("2027-11-28T17:00:00Z"),
   })
 
 const mountSubscribed = (
   shown: ReadonlyArray<Subscription> = [ownSubscription, dependency, schedule],
-) => {
-  const subscriptions = Effect.runSync(SubscriptionRef.make(shown))
-
-  return mount({
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    WatchSubscriptions: ({ subscriber }) =>
-      SubscriptionRef.changes(subscriptions).pipe(
-        Stream.map((all) => all.filter((subscription) => subscription.subscriber === subscriber)),
-      ),
-    EndSubscription: ({ subscriptionId }) =>
-      SubscriptionRef.update(subscriptions, (all) => all.filter(({ id }) => id !== subscriptionId)),
-  })
-}
+) => mount({ seed: subscribed(shown) })
 
 const shownSubscriptions = async () => {
   const list = await screen.findByRole("list", { name: "Subscriptions" })
@@ -104,37 +95,28 @@ const shownSubscriptions = async () => {
 }
 
 it("shows a Thread's Subscriptions in its details: each PR with the kinds it asks for, and each Schedule with its note's first line, how it repeats, and when it is next due", async () => {
-  const user = mountSubscribed([
+  const { user } = mountSubscribed([
     ownSubscription,
     dependency,
     schedule,
-    repeating(
-      "every",
-      EverySchedule.make({ interval: Duration.minutes(90) }),
-      "Check the deploy",
-      "2026-11-28T18:30:00Z",
-    ),
-    repeating(
-      "cron",
-      CronSchedule.make({ line: "0 9 * * 1-5" }),
-      "Go through my PRs",
-      "2026-11-30T17:00:00Z",
-    ),
+    repeating("every", EverySchedule.make({ interval: Duration.minutes(90) }), "Check the deploy"),
+    repeating("cron", CronSchedule.make({ line: "0 9 * * 1-5" }), "Go through my PRs"),
   ])
 
   await user.click(await screen.findByRole("button", { name: "Details" }))
 
+  await waitFor(async () => expect(await shownSubscriptions()).toHaveLength(5))
   expect(await shownSubscriptions()).toEqual([
     "glass-demo/greeter#264failing checks, review feedback, changes requested, a merge conflict",
     "glass-demo/greeter#7merged",
     expect.stringMatching(/^Check whether CI is throughDue Nov 28, 9:20\b/),
     expect.stringMatching(/^Check the deployEvery 1h 30m · Due Nov 28, 10:30\b/),
-    expect.stringMatching(/^Go through my PRsCron 0 9 \* \* 1-5 · Due Nov 30, 9:00\b/),
+    expect.stringMatching(/^Go through my PRsCron 0 9 \* \* 1-5 · Due Nov 29, 9:00\b/),
   ])
 })
 
 it("ends a Subscription from the Thread's details", async () => {
-  const user = mountSubscribed()
+  const { user } = mountSubscribed()
   await user.click(await screen.findByRole("button", { name: "Details" }))
 
   await user.click(
@@ -153,85 +135,74 @@ it("shows an Update as a Turn Glass started, listing each PR with its Events and
     new LoggedEvent({ id, source: "github", occurredAt: at, event })
 
   mount({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
+    seed: seedTranscript(
+      thread.id,
+      turnEvents({
+        id: "update-1",
+        message: "",
+        context: Update.make({
+          subscriptions: [
             {
-              id: "update-1",
-              message: "",
-              images: [],
-              context: Update.make({
-                subscriptions: [
-                  {
-                    subscriptionId: ownSubscription.id,
-                    subject: ownSubscription.subject,
-                    note: ownSubscription.note,
-                    events: [
-                      logged(
-                        1,
-                        ChecksFailedEvent.make({
-                          pullRequest: own,
-                          head: "h1",
-                          checks: [
-                            { name: "lint", url: "https://ci.test/lint/1" },
-                            { name: "test", url: null },
-                          ],
-                        }),
-                      ),
-                      logged(2, ChecksPassedEvent.make({ pullRequest: own, head: "h1" })),
-                      logged(
-                        3,
-                        ReviewFeedbackEvent.make({
-                          pullRequest: own,
-                          reviewThreads: [
-                            { id: "PRRT_1", path: "src/greet.ts", line: 12, comments: [comment] },
-                          ],
-                        }),
-                      ),
-                      logged(
-                        4,
-                        ChangesRequestedEvent.make({ pullRequest: own, reviewers: ["alice"] }),
-                      ),
-                      logged(5, MergeConflictEvent.make({ pullRequest: own, base: "b0" })),
+              subscriptionId: ownSubscription.id,
+              subject: ownSubscription.subject,
+              note: ownSubscription.note,
+              events: [
+                logged(
+                  1,
+                  ChecksFailedEvent.make({
+                    pullRequest: own,
+                    head: "h1",
+                    checks: [
+                      { name: "lint", url: "https://ci.test/lint/1" },
+                      { name: "test", url: null },
                     ],
-                  },
-                  {
-                    subscriptionId: dependency.id,
-                    subject: dependency.subject,
-                    note: dependency.note,
-                    events: [
-                      logged(
-                        6,
-                        PullRequestMergedEvent.make({ pullRequest: dependencyRef, mergedAt: at }),
-                      ),
+                  }),
+                ),
+                logged(2, ChecksPassedEvent.make({ pullRequest: own, head: "h1" })),
+                logged(
+                  3,
+                  ReviewFeedbackEvent.make({
+                    pullRequest: own,
+                    reviewThreads: [
+                      { id: "PRRT_1", path: "src/greet.ts", line: 12, comments: [comment] },
                     ],
-                  },
-                  {
-                    subscriptionId: schedule.id,
-                    subject: schedule.subject,
-                    note: schedule.note,
-                    events: [
-                      new LoggedEvent({
-                        id: 7,
-                        source: "clock",
-                        occurredAt: at,
-                        event: ScheduleDueEvent.make({ dueAt: at, late: true }),
-                      }),
-                    ],
-                  },
-                ],
-              }),
-              feedback: [],
-              sentAt: at,
-              ended: { at, ending: TurnDone.make({}) },
-              parts: [TextPart.make({ text: "Fixed lint and renamed it." })],
+                  }),
+                ),
+                logged(4, ChangesRequestedEvent.make({ pullRequest: own, reviewers: ["alice"] })),
+                logged(5, MergeConflictEvent.make({ pullRequest: own, base: "b0" })),
+              ],
+            },
+            {
+              subscriptionId: dependency.id,
+              subject: dependency.subject,
+              note: dependency.note,
+              events: [
+                logged(
+                  6,
+                  PullRequestMergedEvent.make({ pullRequest: dependencyRef, mergedAt: at }),
+                ),
+              ],
+            },
+            {
+              subscriptionId: schedule.id,
+              subject: schedule.subject,
+              note: schedule.note,
+              events: [
+                new LoggedEvent({
+                  id: 7,
+                  source: "clock",
+                  occurredAt: at,
+                  event: ScheduleDueEvent.make({ dueAt: at, late: true }),
+                }),
+              ],
             },
           ],
-          queued: [],
-          status: null,
         }),
-      ),
+        sentAt: at,
+        ended: { at, ending: TurnDone.make({}) },
+        parts: [TextPart.make({ text: "Fixed lint and renamed it." })],
+      }),
+    ),
   })
 
   await screen.findByText("Fixed lint and renamed it.")

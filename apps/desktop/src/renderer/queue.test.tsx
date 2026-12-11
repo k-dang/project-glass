@@ -1,152 +1,80 @@
 // @vitest-environment happy-dom
 import {
-  GitHubConnection,
-  PullRequest,
+  type Activity,
+  ActivityPullRequest,
+  PullRequestOpened,
   PullRequestRef,
-  type PullRequestState,
-  PullRequestSummary,
-  PullRequestWorkspace,
-  QueueAddition,
-  QueuedPullRequest,
   referenceKey,
   Revision,
   TourFailure,
   type TourState,
 } from "@glass/contracts"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DateTime, Effect, Predicate, Stream, SubscriptionRef } from "effect"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
-import { App } from "./App"
-import { backendLayerAtom } from "./backend"
 import { openReview } from "../../test/finishReview"
-import { type Handlers, testLayer } from "../../test/testBackend"
-import { pullRequestFields, viewer } from "../../test/workspace"
-import { RegistryProvider } from "../../test/registry"
+import { ago, base, diff, known, type Known } from "../../test/pullRequests"
+import { combined, FakeGitHub, type TestBackend, recording } from "../../test/testBackend"
+import { mountApp } from "../../test/app"
 
-const summary = (owner: string, repo: string, number: number, title: string) =>
-  new PullRequestSummary({
-    ref: new PullRequestRef({ owner, repo, number }),
-    url: `https://github.com/${owner}/${repo}/pull/${number}`,
-    title,
-    author: "hubot",
-    isDraft: false,
-    checks: "passing",
-    updatedAt: DateTime.makeUnsafe(Date.now() - 60 * 60 * 1000),
+const greet = known({ owner: "octo-org", repo: "glass" }, 42, "Greet the world")
+
+const wave = known({ owner: "mona", repo: "elsewhere" }, 7, "Wave at the world")
+
+const fibers = known({ owner: "effect-ts", repo: "effect" }, 9, "Speed up fibers")
+
+const revisionOf = (pr: Known) => new Revision({ base: "base000", head: `head-${pr.ref.number}` })
+
+const seedPullRequests = (states: ReadonlyMap<Known, "CLOSED" | "MERGED"> = new Map()) =>
+  Effect.map(FakeGitHub, (github) => {
+    for (const pr of [greet, wave, fibers])
+      github.seedPullRequest({
+        owner: pr.ref.owner,
+        repo: pr.ref.repo,
+        number: pr.ref.number,
+        title: pr.title,
+        state: states.get(pr) ?? "OPEN",
+        updatedAt: ago(60 * 60 * 1000),
+        base: base(revisionOf(pr).base),
+        ...diff(revisionOf(pr).head),
+      })
   })
 
-const greet = summary("octo-org", "glass", 42, "Greet the world")
-
-const wave = summary("mona", "elsewhere", 7, "Wave at the world")
-
-const fibers = summary("effect-ts", "effect", 9, "Speed up fibers")
-
-let clock = Date.UTC(2026, 9, 1)
-
-const revisionOf = (pr: PullRequestSummary) =>
-  new Revision({ base: "base000", head: `head-${pr.ref.number}` })
-
-const queued = (
-  pullRequest: PullRequestSummary,
-  fields: { state?: PullRequestState; openedSinceQueued?: boolean } = {},
-) =>
-  new QueuedPullRequest({
-    id: `PR_${pullRequest.ref.number}`,
-    queuedAt: DateTime.makeUnsafe((clock += 1000)),
-    pullRequest,
-    state: fields.state ?? "open",
-    revision: revisionOf(pullRequest),
-    openedSinceQueued: fields.openedSinceQueued ?? false,
-    problem: null,
-  })
-
-const workspaceOf = (pr: PullRequestSummary) =>
-  new PullRequestWorkspace({
-    viewer,
-    pullRequest: new PullRequest({
-      ...pullRequestFields,
-      id: `PR_${pr.ref.number}`,
+const openedActivity = (pr: Known) =>
+  PullRequestOpened.make({
+    pullRequest: new ActivityPullRequest({
       ref: pr.ref,
-      url: pr.url,
       title: pr.title,
-      author: pr.author,
+      revision: revisionOf(pr),
     }),
-    revision: revisionOf(pr),
-    updatedAt: pr.updatedAt,
-    files: [],
-    viewedPaths: [],
-    lineReviewThreads: [],
-    outdatedReviewThreads: [],
-    timeline: [],
-    drafts: [],
   })
 
-const keyOf = (entry: QueuedPullRequest) => referenceKey(entry.pullRequest.ref)
+const mount = (
+  queued: ReadonlyArray<Known>,
+  {
+    states,
+    openedSinceQueued = [],
+    ...backend
+  }: TestBackend & {
+    readonly states?: ReadonlyMap<Known, "CLOSED" | "MERGED">
+    readonly openedSinceQueued?: ReadonlyArray<Known>
+  } = {},
+) => {
+  return mountApp(
+    combined(
+      {
+        seed: seedPullRequests(states),
+        setup: (client) =>
+          Effect.gen(function* () {
+            yield* client.AddToQueue({ references: queued.map(({ ref }) => ref) })
 
-const knownPullRequests = [greet, wave, fibers]
-
-const find = (ref: PullRequestRef) =>
-  knownPullRequests.find((pr) => referenceKey(pr.ref) === referenceKey(ref))
-
-const known = (ref: PullRequestRef) => workspaceOf(find(ref)!)
-
-const mount = (initial: ReadonlyArray<QueuedPullRequest>, handlers: Partial<Handlers> = {}) => {
-  let entries = [...initial]
-
-  const backend = testLayer({
-    GetConnection: () =>
-      Effect.succeed(new GitHubConnection({ login: "kevin", tokenSource: "gh" })),
-    ListFollowedRepositories: () => Effect.succeed([]),
-    ListSavedQueue: () => Effect.sync(() => entries),
-    RefreshQueue: () => Effect.void,
-    AddToQueue: ({ references }) =>
-      Effect.sync(() => {
-        const added: Array<PullRequestRef> = []
-        const alreadyQueued: Array<PullRequestRef> = []
-        const notFound: Array<PullRequestRef> = []
-        entries = [...entries]
-
-        for (const ref of references) {
-          const found = find(ref)
-
-          if (entries.some((entry) => keyOf(entry) === referenceKey(ref))) alreadyQueued.push(ref)
-          else if (found === undefined) notFound.push(ref)
-          else {
-            entries.push(queued(found))
-            added.push(found.ref)
-          }
-        }
-
-        return new QueueAddition({ added, alreadyQueued, notFound })
-      }),
-    RemoveFromQueue: ({ reference }) =>
-      Effect.sync(() => {
-        const removed = entries.find((entry) => keyOf(entry) === referenceKey(reference)) ?? null
-        entries = entries.filter((entry) => entry !== removed)
-
-        return removed
-      }),
-    RestoreToQueue: ({ queued: restored }) =>
-      Effect.sync(() => {
-        entries = [...entries, restored].toSorted(
-          (a, b) => DateTime.toEpochMillis(a.queuedAt) - DateTime.toEpochMillis(b.queuedAt),
-        )
-      }),
-    LoadPullRequest: ({ pullRequest }) => Effect.succeed(known(pullRequest)),
-    SubmitReview: ({ pullRequestId }) =>
-      Effect.sync(() => {
-        entries = entries.filter((entry) => entry.id !== pullRequestId)
-      }),
-    ...handlers,
-  })
-
-  render(
-    <RegistryProvider initialValues={[[backendLayerAtom, backend]]}>
-      <App />
-    </RegistryProvider>,
+            for (const pr of openedSinceQueued) yield* client.RecordActivity(openedActivity(pr))
+          }),
+      },
+      backend,
+    ),
   )
-
-  return userEvent.setup()
 }
 
 beforeEach(() => {
@@ -175,7 +103,7 @@ const rows = (panel: HTMLElement) =>
     .map((row) => row.textContent)
 
 it("queues every PR in a paste at once, and reports duplicates and problems", async () => {
-  const user = mount([])
+  const { user } = mount([])
   const tab = await screen.findByRole("tab", { name: /^Queue/ })
   expect(tab.textContent).toBe("Queue")
   const panel = await openQueue(user)
@@ -185,10 +113,12 @@ it("queues every PR in a paste at once, and reports duplicates and problems", as
   await user.paste(`Could you look at ${greet.url} and mona/elsewhere#7 today?`)
   await waitFor(() => expect(field().value).toBe(""))
   expect(note().textContent).toBe("")
-  expect(rows(panel)).toEqual([
-    expect.stringMatching(/Greet the worldglass#42/),
-    expect.stringMatching(/Wave at the worldelsewhere#7/),
-  ])
+  await waitFor(() =>
+    expect(rows(panel)).toEqual([
+      expect.stringMatching(/Greet the worldglass#42/),
+      expect.stringMatching(/Wave at the worldelsewhere#7/),
+    ]),
+  )
   expect(tab.textContent).toBe("Queue2")
 
   await user.paste(`OCTO-ORG/Glass#42 and ${fibers.url}`)
@@ -209,11 +139,13 @@ it("queues every PR in a paste at once, and reports duplicates and problems", as
 it("marks unopened and finished PRs, and Undo puts a removed PR back in its place", async () => {
   window.history.replaceState(null, "", "#/reviews?list=queue")
 
-  const user = mount([
-    queued(greet, { openedSinceQueued: true }),
-    queued(wave, { state: "merged" }),
-    queued(fibers, { state: "closed", openedSinceQueued: true }),
-  ])
+  const { user } = mount([greet, wave, fibers], {
+    states: new Map([
+      [wave, "MERGED"],
+      [fibers, "CLOSED"],
+    ]),
+    openedSinceQueued: [greet, fibers],
+  })
 
   const panel = await screen.findByRole("tabpanel", { name: /^Queue/ })
   await within(panel).findByRole("button", { name: /Greet the world/ })
@@ -238,7 +170,7 @@ it("marks unopened and finished PRs, and Undo puts a removed PR back in its plac
 const savedTour = (head: string): TourState => ({
   tour: {
     revision: new Revision({ base: "base000", head }),
-    writtenAt: DateTime.makeUnsafe(clock),
+    writtenAt: DateTime.makeUnsafe("2026-10-01T00:00:00Z"),
     intent: "Explain the change.",
     chapters: [],
     everythingElse: [],
@@ -271,8 +203,8 @@ it("shows where each queued PR's Tour stands as it changes", async () => {
     [referenceKey(fibers.ref), Stream.make(savedTour("older-head"))],
   ])
 
-  mount([queued(greet), queued(wave), queued(fibers)], {
-    WatchTour: ({ pullRequest }) => states.get(referenceKey(pullRequest))!,
+  mount([greet, wave, fibers], {
+    handlers: { WatchTour: ({ pullRequest }) => states.get(referenceKey(pullRequest))! },
   })
 
   const panel = await screen.findByRole("tabpanel", { name: /^Queue/ })
@@ -303,7 +235,7 @@ const showing = (title: string) =>
 
 it("steps through the Queue with ⌘] and ⌘}, and Back to PRs returns to the Queue tab", async () => {
   window.history.replaceState(null, "", "#/reviews?list=queue")
-  const user = mount([queued(greet), queued(wave), queued(fibers)])
+  const { user } = mount([greet, wave, fibers])
 
   await user.click(await screen.findByRole("button", { name: /Wave at the world/ }))
   await showing("Wave at the world")
@@ -339,11 +271,11 @@ it("steps through the Queue with ⌘] and ⌘}, and Back to PRs returns to the Q
 
   await user.click(within(bar()).getByRole("button", { name: "Remove & next" }))
   await showing("Wave at the world")
-  expect(bar().textContent).toContain("1 of 2")
+  await waitFor(() => expect(bar().textContent).toContain("1 of 2"))
 
   await user.keyboard("{Meta>}]{/Meta}")
   await showing("Speed up fibers")
-  expect(bar().textContent).toContain("1 of 1")
+  await waitFor(() => expect(bar().textContent).toContain("1 of 1"))
   expect(within(bar()).queryByRole("button", { name: "Next PR" })).toBeNull()
 
   await user.click(within(bar()).getByRole("button", { name: /^Remove/ }))
@@ -358,43 +290,39 @@ it("steps through the Queue with ⌘] and ⌘}, and Back to PRs returns to the Q
 
 it("loads the next queued PR while the user reviews one, keeps it however long that takes, and records it opened only once shown", async () => {
   window.history.replaceState(null, "", "#/reviews?list=queue")
-  const loaded: Array<string> = []
-  const opened: Array<string> = []
+  const loads: Array<{ pullRequest: PullRequestRef }> = []
+  const activities: Array<Activity> = []
 
-  const user = mount([queued(greet), queued(wave)], {
-    LoadPullRequest: ({ pullRequest }) =>
-      Effect.sync(() => {
-        const workspace = known(pullRequest)
-        loaded.push(workspace.pullRequest.title)
-
-        return workspace
-      }),
-    RecordActivity: (activity) =>
-      Effect.sync(() => {
-        if (Predicate.isTagged(activity, "PullRequestOpened"))
-          opened.push(activity.pullRequest.title)
-      }),
+  const { user } = mount([greet, wave], {
+    handlers: { LoadPullRequest: recording(loads), RecordActivity: recording(activities) },
   })
+
+  const loaded = () => loads.map(({ pullRequest }) => pullRequest.number)
+
+  const opened = () =>
+    activities.flatMap((activity) =>
+      Predicate.isTagged(activity, "PullRequestOpened") ? [activity.pullRequest.title] : [],
+    )
 
   await user.click(await screen.findByRole("button", { name: /Greet the world/ }))
   await showing("Greet the world")
-  await waitFor(() => expect(loaded).toEqual(["Greet the world", "Wave at the world"]))
-  expect(opened).toEqual(["Greet the world"])
+  await waitFor(() => expect(loaded()).toEqual([greet.ref.number, wave.ref.number]))
+  expect(opened()).toEqual(["Greet the world"])
 
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(Date.now() + 60 * 60_000)
 
   await user.click(within(bar()).getByRole("button", { name: "Next PR" }))
   await showing("Wave at the world")
-  await waitFor(() => expect(opened).toEqual(["Greet the world", "Wave at the world"]))
+  await waitFor(() => expect(opened()).toEqual(["Greet the world", "Wave at the world"]))
   await waitFor(() =>
-    expect(loaded).toEqual(["Greet the world", "Wave at the world", "Greet the world"]),
+    expect(loaded()).toEqual([greet.ref.number, wave.ref.number, greet.ref.number]),
   )
 })
 
 it("keeps the bar while a reviewed PR stays open, offering the next one, until the user leaves it", async () => {
   window.history.replaceState(null, "", "#/reviews?list=queue")
-  const user = mount([queued(greet), queued(wave)])
+  const { user } = mount([greet, wave])
 
   await user.click(await screen.findByRole("button", { name: /Greet the world/ }))
   await showing("Greet the world")
@@ -425,7 +353,7 @@ it("keeps the bar while a reviewed PR stays open, offering the next one, until t
 
 it("adds PRs to the Queue from the bar without leaving the PR under review", async () => {
   window.history.replaceState(null, "", "#/reviews?list=queue")
-  const user = mount([queued(greet)])
+  const { user } = mount([greet])
 
   await user.click(await screen.findByRole("button", { name: /Greet the world/ }))
   await showing("Greet the world")
@@ -446,7 +374,7 @@ it("adds PRs to the Queue from the bar without leaving the PR under review", asy
 
 it("offers the open PR's Queue actions in the Command menu, and drops them after leaving", async () => {
   window.history.replaceState(null, "", "#/reviews?list=queue")
-  const user = mount([queued(greet), queued(wave), queued(fibers)])
+  const { user } = mount([greet, wave, fibers])
 
   await user.click(await screen.findByRole("button", { name: /Wave at the world/ }))
   await showing("Wave at the world")
@@ -468,7 +396,7 @@ it("offers the open PR's Queue actions in the Command menu, and drops them after
 
 it("queues PRs pasted into the Command menu in any area: Mod Enter for one, Enter for several", async () => {
   window.history.replaceState(null, "", "#/settings")
-  const user = mount([queued(greet)])
+  const { user } = mount([greet])
 
   await screen.findByRole("heading", { name: "Settings" })
   await user.keyboard("{Control>}l{/Control}")

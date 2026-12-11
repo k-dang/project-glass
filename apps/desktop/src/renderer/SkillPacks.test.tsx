@@ -1,23 +1,18 @@
 // @vitest-environment happy-dom
-import {
-  Skill,
-  SkillPack,
-  SkillPackNameTaken,
-  SkillPackPreview,
-  SkillPackSource,
-  SkillPackUpdate,
-  SkippedSkill,
-} from "@glass/contracts"
-import { cleanup, render, screen, within } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
+import { SkillPackNameTaken, SkillPackSource } from "@glass/contracts"
+import { cleanup, screen, within } from "@testing-library/react"
 import { Effect } from "effect"
-import { afterEach, expect, it, vi } from "vite-plus/test"
-import { backendLayerAtom } from "./backend"
+import { afterEach, expect, it } from "vite-plus/test"
+import { skillFile } from "../../../server/test/skillFiles"
 import { SkillPacksSettings } from "./SkillPacks"
-import { type Handlers, testLayer } from "../../test/testBackend"
-import { RegistryProvider } from "../../test/registry"
+import { FakeGitHub, hold, next, type TestBackend, type HeldCall } from "../../test/testBackend"
+import { renderWithBackend } from "../../test/app"
 
 afterEach(cleanup)
+
+const acmeSkills = { owner: "acme", repo: "skills" }
+
+const teamUrl = "https://github.com/acme/skills/tree/main/skills/team"
 
 const source = new SkillPackSource({
   owner: "acme",
@@ -26,51 +21,28 @@ const source = new SkillPackSource({
   path: "skills/team",
 })
 
-const architect = new Skill({ name: "architect", description: "Shape a design." })
+const architect = skillFile("architect", "Shape a design.")
 
-const first = "ae5650f0000000000000000000000000000000000"
+const mount = (backend: TestBackend) => renderWithBackend(<SkillPacksSettings />, backend)
 
-const second = "b17c0de0000000000000000000000000000000000"
-
-const pack = (name: string, commit: string, skills: ReadonlyArray<Skill>) =>
-  new SkillPack({ name, source, commit, updatable: true, skills })
-
-const mount = (handlers: Partial<Handlers>) => {
-  render(
-    <RegistryProvider initialValues={[[backendLayerAtom, testLayer(handlers)]]}>
-      <SkillPacksSettings />
-    </RegistryProvider>,
-  )
-
-  return userEvent.setup()
-}
+const headOfMain = Effect.map(FakeGitHub, (github) => github.commit(acmeSkills, "main")!)
 
 it("previews a pack, refuses a taken name, and adds it under the chosen name", async () => {
-  const added = vi.fn<Handlers["AddSkillPack"]>(({ name, commit }) =>
-    Effect.succeed([pack("team", first, [architect]), pack(name, commit, [architect])]),
-  )
+  const { user, call } = mount({
+    setup: (client) =>
+      Effect.gen(function* () {
+        const commit = (yield* FakeGitHub).pushRepository(acmeSkills, "main", {
+          "skills/team/architect/SKILL.md": architect,
+          "skills/team/silent/SKILL.md": "---\nname: silent\n---\n",
+        })
 
-  const user = mount({
-    ListSkillPacks: () => Effect.succeed([pack("team", first, [architect])]),
-    PreviewSkillPack: () =>
-      Effect.succeed(
-        new SkillPackPreview({
-          source,
-          commit: first,
-          suggestedName: "team",
-          skills: [architect],
-          skipped: [
-            new SkippedSkill({ directory: "silent", reason: "SKILL.md has no description." }),
-          ],
-        }),
-      ),
-    AddSkillPack: added,
+        yield* client.AddSkillPack({ source, commit, name: "team" })
+      }),
   })
 
-  await user.type(
-    await screen.findByRole("textbox", { name: "GitHub URL" }),
-    "https://github.com/acme/skills/tree/main/skills/team",
-  )
+  const commit = await call(() => headOfMain)
+
+  await user.type(await screen.findByRole("textbox", { name: "GitHub URL" }), teamUrl)
   await user.click(screen.getByRole("button", { name: "Preview" }))
 
   const preview = within(await screen.findByRole("form", { name: "Skill pack preview" }))
@@ -90,29 +62,22 @@ it("previews a pack, refuses a taken name, and adds it under the chosen name", a
   await user.type(name, "team-two")
   await user.click(preview.getByRole("button", { name: "Add pack" }))
 
-  expect(added).toHaveBeenCalledWith({ source, commit: first, name: "team-two" }, expect.anything())
-  expect(await screen.findByText("team-two")).toBeDefined()
+  expect((await screen.findByText("team-two")).closest("li")?.textContent).toContain(
+    commit.slice(0, 7),
+  )
   expect(screen.queryByRole("form", { name: "Skill pack preview" })).toBeNull()
   expect(screen.getByRole("textbox", { name: "GitHub URL" })).toHaveProperty("value", "")
 })
 
 it("keeps the preview open with the problem when adding fails", async () => {
-  const user = mount({
-    ListSkillPacks: () => Effect.succeed([]),
-    PreviewSkillPack: () =>
-      Effect.succeed(
-        new SkillPackPreview({
-          source,
-          commit: first,
-          suggestedName: "team",
-          skills: [architect],
-          skipped: [],
-        }),
-      ),
-    AddSkillPack: ({ name }) => Effect.fail(new SkillPackNameTaken({ name })),
+  const { user } = mount({
+    seed: Effect.map(FakeGitHub, (github) =>
+      github.pushRepository(acmeSkills, "main", { "skills/team/architect/SKILL.md": architect }),
+    ),
+    handlers: { AddSkillPack: ({ name }) => Effect.fail(new SkillPackNameTaken({ name })) },
   })
 
-  await user.type(await screen.findByRole("textbox", { name: "GitHub URL" }), "acme/skills")
+  await user.type(await screen.findByRole("textbox", { name: "GitHub URL" }), teamUrl)
   await user.click(screen.getByRole("button", { name: "Preview" }))
   await user.click(await screen.findByRole("button", { name: "Add pack" }))
 
@@ -121,43 +86,48 @@ it("keeps the preview open with the problem when adding fails", async () => {
 })
 
 it("shows what an update changes and moves the pin only when confirmed", async () => {
-  const critic = new Skill({ name: "critic", description: "Find the flaws." })
+  const updates: Array<HeldCall<"UpdateSkillPack">> = []
 
-  const updated = vi.fn<Handlers["UpdateSkillPack"]>(({ commit }) =>
-    Effect.succeed([pack("team", commit, [architect, critic])]),
-  )
+  const { user, call } = mount({
+    setup: (client) =>
+      Effect.gen(function* () {
+        const github = yield* FakeGitHub
 
-  const user = mount({
-    ListSkillPacks: () => Effect.succeed([pack("team", first, [architect])]),
-    PreviewSkillPackUpdate: ({ name }) =>
-      Effect.succeed(
-        new SkillPackUpdate({
-          name,
-          from: first,
-          to: second,
-          added: [critic],
-          removed: [],
-          changed: [architect],
-          skipped: [],
-        }),
-      ),
-    UpdateSkillPack: updated,
+        const first = github.pushRepository(acmeSkills, "main", {
+          "skills/team/architect/SKILL.md": architect,
+        })
+
+        github.pushRepository(acmeSkills, "main", {
+          "skills/team/architect/SKILL.md": `${architect}\nAsk about the seams.\n`,
+          "skills/team/critic/SKILL.md": skillFile("critic", "Find the flaws."),
+        })
+
+        yield* client.AddSkillPack({ source, commit: first, name: "team" })
+      }),
+    handlers: { UpdateSkillPack: hold(updates) },
   })
+
+  const [first, second] = await call((client) =>
+    Effect.all([Effect.map(client.ListSkillPacks(), ([pack]) => pack!.commit), headOfMain]),
+  )
 
   await user.click(await screen.findByRole("button", { name: "Update team" }))
 
   const update = within(await screen.findByLabelText("Update team", { selector: "div" }))
 
-  expect(update.getByText("ae5650f → b17c0de")).toBeDefined()
+  expect(update.getByText(`${first.slice(0, 7)} → ${second.slice(0, 7)}`)).toBeDefined()
   expect(update.getByRole("list", { name: "Added" }).textContent).toBe("critic · Find the flaws.")
   expect(update.getByRole("list", { name: "Changed" }).textContent).toBe(
     "architect · Shape a design.",
   )
-  expect(updated).not.toHaveBeenCalled()
+  expect(updates).toHaveLength(0)
 
-  await user.click(update.getByRole("button", { name: "Update to b17c0de" }))
+  await user.click(update.getByRole("button", { name: `Update to ${second.slice(0, 7)}` }))
 
-  expect(updated).toHaveBeenCalledWith({ name: "team", commit: second }, expect.anything())
-  expect(await screen.findByText("b17c0de")).toBeDefined()
+  const moving = await next(updates)
+  expect(moving.payload).toEqual({ name: "team", commit: second })
+  moving.proceed()
+
+  expect(await screen.findByText(second.slice(0, 7))).toBeDefined()
   expect(screen.queryByLabelText("Update team", { selector: "div" })).toBeNull()
 })

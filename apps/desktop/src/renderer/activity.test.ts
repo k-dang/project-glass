@@ -1,22 +1,23 @@
-import { type Activity, FileViewed } from "@glass/contracts"
+import { FileViewed } from "@glass/contracts"
 import { Effect } from "effect"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { eventually } from "../../test/eventually"
 import { ActivityRecorder } from "./activity"
-import { testRuntime } from "../../test/testBackend"
+import { backendRuntimeOf } from "./backend"
+import { callBackend, testRegistry } from "../../test/testBackend"
 import { recordedPullRequest, workspace } from "../../test/workspace"
 
 const recorder = () => {
-  const recorded: Array<Activity> = []
+  const registry = testRegistry()
 
-  const RecordActivity = (activity: Activity) =>
-    Effect.sync(() => {
-      recorded.push(activity)
-    })
+  const recorded = () =>
+    callBackend(registry, (backend) =>
+      Effect.map(backend.ListActivity({ limit: 10 }), ({ activities }) =>
+        activities.map(({ activity }) => activity).toReversed(),
+      ),
+    )
 
-  const activity = new ActivityRecorder(workspace(), testRuntime({ RecordActivity }))
-
-  return { activity, recorded }
+  return { activity: new ActivityRecorder(workspace(), backendRuntimeOf(registry)), recorded }
 }
 
 const viewFor = (activity: ActivityRecorder, path: string, ms: number) => {
@@ -47,7 +48,7 @@ describe("ActivityRecorder", () => {
     viewFor(activity, "e.ts", 1000)
     vi.advanceTimersByTime(5000)
 
-    await eventually(() => expect(recorded).toEqual([viewed("c.ts")]))
+    await eventually(async () => expect(await recorded()).toEqual([viewed("c.ts")]))
   })
 
   it("records each file as viewed once per workspace load", async () => {
@@ -58,8 +59,8 @@ describe("ActivityRecorder", () => {
     viewFor(activity, "a.ts", 2000)
     viewFor(activity, "c.ts", 2000)
 
-    await eventually(() =>
-      expect(recorded).toEqual([viewed("a.ts"), viewed("b.ts"), viewed("c.ts")]),
+    await eventually(async () =>
+      expect(await recorded()).toEqual([viewed("a.ts"), viewed("b.ts"), viewed("c.ts")]),
     )
   })
 })

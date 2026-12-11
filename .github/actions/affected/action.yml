@@ -24,7 +24,7 @@ runs:
           while read -r path; do
             case "$path" in
               *.md | docs/* | examples/* | apps/gallery/*) ;;
-              apps/server/*) server=true ;;
+              apps/server/*) server=true desktop=true ;;
               apps/desktop/*) desktop=true ;;
               *) echo "$path affects every app"; server=true desktop=true ;;
             esac

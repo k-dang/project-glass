@@ -14,7 +14,7 @@ import { DateTime } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
 import { reviewOf } from "../../test/agentReview"
 import { mountTourWorkspace, openTourOrder, resetTourWorkspace } from "../../test/tourWorkspace"
-import { changedFile, revision, savedTour } from "../../test/workspace"
+import { changedFile, savedTour } from "../../test/workspace"
 
 afterEach(resetTourWorkspace)
 
@@ -66,7 +66,7 @@ const followUps: ReadonlyArray<Turn> = [
 it("reads the whole Agent review in a side panel without leaving Overview, until it is closed", async () => {
   const f = mountTourWorkspace({
     files,
-    agentReview: { review: reviewOf(revision), job: { status: "finished" } },
+    agentReview: reviewOf,
   })
 
   const card = await screen.findByRole("region", { name: "Agent review" })
@@ -83,7 +83,7 @@ it("reads the whole Agent review in a side panel without leaving Overview, until
 it("opens and closes the Agent review with Mod+D, even from its composer", async () => {
   const f = mountTourWorkspace({
     files,
-    agentReview: { review: reviewOf(revision), job: { status: "finished" } },
+    agentReview: reviewOf,
     reviewThreadTurns: followUps,
   })
 
@@ -100,17 +100,17 @@ it("opens and closes the Agent review with Mod+D, even from its composer", async
 it("keeps the Tour order and place while reading the Agent review", async () => {
   const f = mountTourWorkspace({
     files,
-    initial: {
-      tour: savedTour([
+    tour: (current) => ({
+      ...savedTour([
         {
           title: "Greet by name",
           explanation: "It takes a name.",
           files: [{ path: "greet.ts", summary: "Builds it." }],
         },
       ]),
-      job: { status: "finished" },
-    },
-    agentReview: { review: reviewOf(revision), job: { status: "finished" } },
+      revision: current,
+    }),
+    agentReview: reviewOf,
   })
 
   await openTourOrder(f.user)
@@ -135,10 +135,8 @@ it("keeps the Tour order and place while reading the Agent review", async () => 
 it("marks an outdated Agent review and still reads it", async () => {
   const f = mountTourWorkspace({
     files,
-    agentReview: {
-      review: reviewOf(new Revision({ base: "b0", head: "0123456789abcdef" })),
-      job: { status: "finished" },
-    },
+    agentReview: (current) =>
+      reviewOf(new Revision({ base: current.base, head: "0123456789abcdef" })),
   })
 
   await f.user.click(await screen.findByRole("tab", { name: "Changes" }))
@@ -159,7 +157,7 @@ const readFullReview = async (f: ReturnType<typeof mountTourWorkspace>) => {
 it("leaves out the Turn that wrote the Agent review, showing only its Follow-ups", async () => {
   const f = mountTourWorkspace({
     files,
-    agentReview: { review: reviewOf(revision), job: { status: "finished" } },
+    agentReview: reviewOf,
     reviewThreadTurns: [reviewTurn, ...followUps],
   })
 
@@ -173,7 +171,7 @@ it("leaves out the Turn that wrote the Agent review, showing only its Follow-ups
 it("recalls only Follow-ups with ↑, never the Turn that wrote the Agent review", async () => {
   const f = mountTourWorkspace({
     files,
-    agentReview: { review: reviewOf(revision), job: { status: "finished" } },
+    agentReview: reviewOf,
     reviewThreadTurns: [reviewTurn],
   })
 
@@ -191,7 +189,7 @@ const draftPrComments =
 it("sends Follow-ups and suggestions to the review's Thread", async () => {
   const f = mountTourWorkspace({
     files,
-    agentReview: { review: reviewOf(revision), job: { status: "finished" } },
+    agentReview: reviewOf,
     reviewThreadTurns: followUps,
   })
 
@@ -219,7 +217,7 @@ it("sends Follow-ups and suggestions to the review's Thread", async () => {
 it("adds a suggested Draft as the user edited it", async () => {
   const f = mountTourWorkspace({
     files,
-    agentReview: { review: reviewOf(revision), job: { status: "finished" } },
+    agentReview: reviewOf,
     reviewThreadTurns: followUps,
   })
 
@@ -237,23 +235,18 @@ it("adds a suggested Draft as the user edited it", async () => {
   await f.user.type(body, "Do callers still match?")
   await f.user.click(within(suggested).getByRole("button", { name: "Add Draft" }))
 
-  await waitFor(() => expect(f.createDraft).toHaveBeenCalledOnce())
-  expect(f.createDraft.mock.calls[0]?.[0]).toMatchObject({
-    path: "greet.ts",
-    side: "new",
-    line: 2,
-    body: "Do callers still match?",
-  })
-  expect(within(suggested).getByText("You have a Draft on this line.")).toBeDefined()
+  expect(await within(suggested).findByText("You have a Draft on this line.")).toBeDefined()
+  expect(await screen.findByText("Saved privately")).toBeDefined()
+  expect((await f.pullRequest()).pendingReview?.drafts).toMatchObject([
+    { path: "greet.ts", side: "RIGHT", line: 2, body: "Do callers still match?" },
+  ])
 })
 
 it("only reads the Follow-ups of an outdated Agent review", async () => {
   const f = mountTourWorkspace({
     files,
-    agentReview: {
-      review: reviewOf(new Revision({ base: "b0", head: "0123456789abcdef" })),
-      job: { status: "finished" },
-    },
+    agentReview: (current) =>
+      reviewOf(new Revision({ base: current.base, head: "0123456789abcdef" })),
     reviewThreadTurns: followUps,
   })
 

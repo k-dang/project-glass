@@ -7,7 +7,7 @@ import {
   RPC_PATH,
   TOKEN_PARAM,
 } from "@glass/contracts"
-import { ConfigProvider, Context, Effect, Layer, Option } from "effect"
+import { Context, Effect, Layer, Option } from "effect"
 import { HttpServer } from "effect/http"
 import { Socket } from "effect/socket"
 import { mkdtemp, realpath } from "node:fs/promises"
@@ -20,10 +20,9 @@ import { McpCredentials } from "../src/mcp/McpCredentials"
 import { OutsideAgents } from "../src/OutsideAgents"
 import { GlassMcpTools } from "../src/mcp/server"
 import { serve } from "../src/server"
-import { ServerConfig } from "../src/ServerConfig"
-import { AgentCommands } from "../src/SettingsStore"
 import { startFakeGitHub } from "./fakeGitHub"
 import { removeGlassHome } from "./glassHome"
+import { testConfig, testServer } from "./testServer"
 import { VIEWER } from "./fakePullRequest"
 
 export const LAUNCH_TOKEN = "test-launch-token"
@@ -69,27 +68,16 @@ export const startBackend = Effect.fnUntraced(function* (
       : { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: (yield* startFakeGitHub()).url }
 
   const services = yield* Layer.build(
-    serve(
-      agentRunners,
-      mcpTools,
-      Layer.succeed(AgentCommands, {
-        claudeCommand: "glass-missing-claude",
-        piCommand: "glass-missing-pi",
-      }),
-    ).pipe(
-      Layer.provide(ServerConfig.layer),
+    testServer(agentRunners, mcpTools).pipe(
       Layer.provide(
-        ConfigProvider.layer(
-          ConfigProvider.fromEnvRecord({
-            GLASS_PORT: "0",
-            GLASS_TOKEN: LAUNCH_TOKEN,
-            GLASS_ALLOWED_ORIGINS: RENDERER_ORIGIN,
-            GLASS_HOME: home,
-            GLASS_GIT_REMOTE: join(home, "no-git-remote"),
-            ...github,
-            ...env,
-          }),
-        ),
+        testConfig({
+          GLASS_TOKEN: LAUNCH_TOKEN,
+          GLASS_ALLOWED_ORIGINS: RENDERER_ORIGIN,
+          GLASS_HOME: home,
+          GLASS_GIT_REMOTE: join(home, "no-git-remote"),
+          ...github,
+          ...env,
+        }),
       ),
     ),
   ).pipe(Effect.provideService(Socket.WebSocketConstructor, webSocketConstructor))
