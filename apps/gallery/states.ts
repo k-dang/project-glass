@@ -306,10 +306,7 @@ export const states: ReadonlyArray<State> = [
         .getByRole("region", { name: "Notifications" })
         .getByRole("button", { name: "Start reading" })
         .click()
-      await window
-        .getByRole("region", { name: "Notifications" })
-        .getByRole("dialog")
-        .waitFor({ state: "detached" })
+      await toast(window).waitFor({ state: "detached" })
     },
   },
   {
