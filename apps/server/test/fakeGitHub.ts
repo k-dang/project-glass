@@ -1,4 +1,5 @@
-import { NodeHttpServer, NodeHttpServerRequest } from "@effect/platform-node"
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
+import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest"
 import { validate } from "@octokit/graphql-schema"
 import { absurd, Context, Effect, Layer, Schema } from "effect"
 import { getOperationAST, parse } from "graphql"

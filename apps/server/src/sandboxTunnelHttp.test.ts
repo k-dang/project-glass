@@ -1,4 +1,5 @@
-import { NodeHttpServer, NodeSocket } from "@effect/platform-node"
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
+import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { assert, it } from "@effect/vitest"
 import { NO_HOST_CONNECTION_STATUS, SANDBOX_TUNNEL_PATH, SandboxPlace } from "@glass/contracts"
 import { Context, Effect, Layer } from "effect"

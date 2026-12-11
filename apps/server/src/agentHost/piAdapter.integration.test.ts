@@ -10,7 +10,8 @@ import {
   TurnDone,
   TurnStopped,
 } from "@glass/contracts"
-import { NodeHttpServer, NodeServices } from "@effect/platform-node"
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import { Deferred, Effect, Fiber, Layer, Predicate, Redacted, Schema } from "effect"
 import { createServer } from "node:http"
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
