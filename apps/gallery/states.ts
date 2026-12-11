@@ -25,7 +25,7 @@ export const area = async (window: Page, name: string) => {
     .click()
 }
 
-const reviewsList = async (window: Page, list: string, arrangement = "Recent") => {
+export const reviewsList = async (window: Page, list: string, arrangement = "Recent") => {
   await area(window, "Reviews")
   const back = window.getByRole("button", { name: "Back to PRs" })
 

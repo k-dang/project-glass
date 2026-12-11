@@ -97,9 +97,7 @@ export function PullRequestListPage(props: {
               spacing={0}
               value={[props.search.view]}
               onValueChange={([view]) => {
-                const chosen = views.find(({ value }) => value === view)
-
-                if (chosen !== undefined) props.onSearch({ ...props.search, view: chosen.value })
+                if (view !== undefined) props.onSearch({ ...props.search, view })
               }}
               aria-label="Arrange PRs"
             >

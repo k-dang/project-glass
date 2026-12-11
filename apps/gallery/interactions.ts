@@ -6,6 +6,7 @@ import {
   displaySettings,
   newThread,
   pullRequest,
+  reviewsList,
   workspaceTab,
 } from "./states.ts"
 
@@ -131,6 +132,48 @@ export const interactions: ReadonlyArray<Interaction> = [
       await remove.click()
       await confirm.getByRole("button", { name: "Cancel" }).click()
       await confirm.waitFor({ state: "detached" })
+    },
+  },
+  {
+    name: "Tabs and toggle group: PR lists by keyboard",
+    run: async (window) => {
+      await reviewsList(window, "Needs review")
+      await window.getByRole("tab", { name: "Needs review" }).focus()
+      await window.keyboard.press("ArrowRight")
+      await window.keyboard.press("Enter")
+      await window.getByRole("tabpanel", { name: "My PRs" }).waitFor()
+      await window.keyboard.press("ArrowLeft")
+      await window.keyboard.press("Space")
+      await window.getByRole("tabpanel", { name: "Needs review" }).waitFor()
+
+      const arrange = window.getByRole("group", { name: "Arrange PRs" })
+      await arrange.getByRole("button", { name: "Recent" }).focus()
+      await window.keyboard.press("ArrowRight")
+      await window.keyboard.press("Space")
+      await arrange.getByRole("button", { name: "By repository", pressed: true }).waitFor()
+      await window.keyboard.press("ArrowLeft")
+      await window.keyboard.press("Enter")
+      await arrange.getByRole("button", { name: "Recent", pressed: true }).waitFor()
+    },
+  },
+  {
+    name: "Switch: Show CPU and memory by keyboard, then by mouse",
+    run: async (window) => {
+      await area(window, "Settings")
+      const name = "Show CPU and memory"
+      const setting = window.getByRole("switch", { name })
+      const checked = (on: boolean) => window.getByRole("switch", { name, checked: on }).waitFor()
+      const before = (await setting.getAttribute("aria-checked")) === "true"
+
+      await setting.focus()
+      await window.keyboard.press("Space")
+      await checked(!before)
+      await window.keyboard.press("Enter")
+      await checked(before)
+      await setting.click()
+      await checked(!before)
+      await setting.click()
+      await checked(before)
     },
   },
 ]

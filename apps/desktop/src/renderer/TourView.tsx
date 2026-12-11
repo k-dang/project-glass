@@ -790,8 +790,7 @@ function ChapterProgress(props: {
           >
             <Checkbox
               id={id}
-              checked={done}
-              indeterminate={count > 0 && !done}
+              checked={done ? true : count > 0 ? "indeterminate" : false}
               disabled={viewed.locked}
               aria-busy={props.paths.some((path) => viewed.saving.has(path))}
               aria-label={`Chapter viewed: ${props.title}`}
