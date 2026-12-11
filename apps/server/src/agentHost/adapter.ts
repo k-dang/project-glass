@@ -33,6 +33,7 @@ export interface SessionStart {
   readonly skills: ReadonlyArray<WrittenSkills>
   readonly report: (event: HostEvent) => Effect.Effect<boolean>
   readonly turnChanged: (turnId: string | null) => Effect.Effect<void>
+  readonly workingChanged: (working: boolean) => Effect.Effect<void>
 }
 
 export type StartedSession = Effect.Effect<HarnessSession, HostThreadError, Scope.Scope>
