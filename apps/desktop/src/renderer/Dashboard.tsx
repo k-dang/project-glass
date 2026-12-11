@@ -104,7 +104,9 @@ function Panel<A>(props: {
             />
           ))
           .orElse(() => (
-            <output className="block py-2 text-sm text-muted-foreground">{props.loading}</output>
+            <output aria-busy className="block py-2 text-sm text-muted-foreground">
+              {props.loading}
+            </output>
           ))}
       </div>
     </section>

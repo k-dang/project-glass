@@ -73,7 +73,7 @@ export function ChangesToolbar(props: {
   return (
     <div className="flex items-center gap-1 px-6 py-2 text-sm text-muted-foreground">
       {props.filePanelToggle}
-      <span>
+      <span aria-busy={props.fileCount === "loading"}>
         {props.fileCount === "loading"
           ? "Loading changes…"
           : `${plural(props.fileCount, "file")} changed`}

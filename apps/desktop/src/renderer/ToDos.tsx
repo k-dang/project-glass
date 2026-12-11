@@ -248,7 +248,7 @@ export function ToDos() {
     <div className="page-content flex flex-col gap-6 py-6">
       <h1 className="text-2xl font-semibold tracking-tight">To-dos</h1>
       {AsyncResult.builder(toDos)
-        .onInitial(() => <output>Loading to-dos…</output>)
+        .onInitial(() => <output aria-busy>Loading to-dos…</output>)
         .onFailure((cause) => (
           <ProblemAlert problem={streamProblem(cause)} action={{ label: "Retry", run: retry }} />
         ))
@@ -783,7 +783,9 @@ function ToDoThumbnail(props: { id: number }) {
   const result = useAtomValue(toDoThumbnailAtom(props.id))
 
   return AsyncResult.builder(result)
-    .onInitialOrWaiting(() => <span className="block size-14 rounded-md border bg-muted" />)
+    .onInitialOrWaiting(() => (
+      <span aria-busy className="block size-14 rounded-md border bg-muted" />
+    ))
     .onFailure(() => <span className="block size-14 rounded-md border bg-muted" />)
     .onSuccess((image) => (
       <img

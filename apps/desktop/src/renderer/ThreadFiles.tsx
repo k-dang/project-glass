@@ -302,7 +302,11 @@ export const FilePane = memo(function FilePane(props: {
       onClose={props.onClose}
     >
       {AsyncResult.builder(useAtomValue(atom))
-        .onInitial(() => <p className="p-5 text-sm text-muted-foreground">Loading…</p>)
+        .onInitial(() => (
+          <p aria-busy className="p-5 text-sm text-muted-foreground">
+            Loading…
+          </p>
+        ))
         .onFailure((cause) => (
           <div className="p-5">
             <ProblemAlert problem={problemOf(cause)} action={{ label: "Try again", run: retry }} />

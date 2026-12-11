@@ -128,7 +128,10 @@ export function ActivityChart() {
             <ProblemAlert problem={problemOf(cause)} action={{ label: "Retry", run: retry }} />
           ))
           .orElse(() => (
-            <output className="flex h-56 items-center justify-center text-sm text-muted-foreground">
+            <output
+              aria-busy
+              className="flex h-56 items-center justify-center text-sm text-muted-foreground"
+            >
               Loading your Activity…
             </output>
           ))}

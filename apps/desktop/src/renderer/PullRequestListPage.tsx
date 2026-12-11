@@ -247,7 +247,11 @@ function ListResults(props: {
     )
   }
 
-  return <output className="py-6 text-sm text-muted-foreground">Loading PRs…</output>
+  return (
+    <output aria-busy className="py-6 text-sm text-muted-foreground">
+      Loading PRs…
+    </output>
+  )
 }
 
 const updatedMillis = (pullRequest: PullRequestSummary) =>

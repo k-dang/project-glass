@@ -160,7 +160,9 @@ export function ActivityLogPage() {
           </div>
         ))
         .orElse(() => (
-          <output className="py-6 text-sm text-muted-foreground">Loading Activity…</output>
+          <output aria-busy className="py-6 text-sm text-muted-foreground">
+            Loading Activity…
+          </output>
         ))}
     </div>
   )

@@ -16,7 +16,9 @@ function ConnectionDetails() {
 
   return AsyncResult.builder(result)
     .onInitialOrWaiting(() => (
-      <p className="text-sm text-muted-foreground">Connecting to GitHub…</p>
+      <p aria-busy className="text-sm text-muted-foreground">
+        Connecting to GitHub…
+      </p>
     ))
     .onFailure((cause) => (
       <ProblemAlert problem={problemOf(cause)} action={{ label: "Try again", run: retry }} />
