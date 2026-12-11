@@ -174,7 +174,7 @@ export function CommandMenu(props: Destinations) {
       <DialogContent
         instant
         showCloseButton={false}
-        initialFocus={input}
+        initialFocus={() => input.current}
         className="top-[14vh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
       >
         <DialogTitle className="sr-only">Command menu</DialogTitle>

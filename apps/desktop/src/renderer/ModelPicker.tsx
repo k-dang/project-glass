@@ -84,7 +84,7 @@ export const ModelPicker = memo(function ModelPicker(props: {
             model={model}
             effort={effort}
             onChange={props.onChange}
-            onPick={() => setOpen(false)}
+            onClose={() => setOpen(false)}
             inputRef={search}
           />
         ),
@@ -119,7 +119,7 @@ export const ModelPicker = memo(function ModelPicker(props: {
         <PopoverContent
           side="top"
           align="end"
-          initialFocus={search}
+          initialFocus={() => search.current}
           className="h-96 max-h-(--available-height) w-80 max-w-(--available-width) gap-1 overflow-hidden p-1"
         >
           {harnessChoice !== undefined && (
@@ -166,7 +166,7 @@ function Models({
   model: string | null
   effort: string | null
   onChange: (choice: ModelChoice) => void
-  onPick: () => void
+  onClose: () => void
   inputRef: RefObject<HTMLInputElement | null>
 }) {
   const { defaultModel, models } = props.models
@@ -196,7 +196,7 @@ function Models({
       props.onChange({ model: next, effort: kept ? effort : null })
     }
 
-    props.onPick()
+    props.onClose()
   }
 
   return (
@@ -213,6 +213,9 @@ function Models({
           aria-label="Search models"
           placeholder="Search models"
           spellCheck={false}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !event.nativeEvent.isComposing) props.onClose()
+          }}
           className="h-8 min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
         />
       </div>

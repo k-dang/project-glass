@@ -1,4 +1,5 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
+import { supportsTopLayer } from "@ui-sdk/core"
 import { cn } from "cn"
 import { type ReactElement, type ReactNode, useId } from "react"
 
@@ -39,6 +40,11 @@ function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {
   return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
 }
 
+// WARNING: dialogs and popovers sit in the browser's top layer, so a tooltip opened from one must join it too.
+const showInTopLayer = (positioner: HTMLDivElement | null) => {
+  if (positioner !== null && supportsTopLayer()) positioner.showPopover()
+}
+
 function TooltipContent({
   className,
   side = "top",
@@ -56,7 +62,10 @@ function TooltipContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
-        className="isolate z-50"
+        positionMethod="fixed"
+        popover="manual"
+        ref={showInTopLayer}
+        className="isolate z-50 m-0 overflow-visible border-0 bg-transparent p-0"
       >
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"

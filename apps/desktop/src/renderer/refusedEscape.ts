@@ -1,11 +1,10 @@
-import type { Dialog } from "@base-ui/react/dialog"
+import type { DialogOpenChangeDetails } from "@ui-sdk/react/dialog"
 
-type OpenChangeDetails = Parameters<NonNullable<Dialog.Root.Props["onOpenChange"]>>[1]
-
-export const refusedEscape = (details: OpenChangeDetails) => {
+export const refusedEscape = (details: DialogOpenChangeDetails) => {
   const refused =
     details.reason === "escape-key" &&
-    (details.event.defaultPrevented || details.event.isComposing || details.event.repeat)
+    details.event !== undefined &&
+    (details.event.isComposing || details.event.repeat)
 
   if (refused) details.cancel()
 

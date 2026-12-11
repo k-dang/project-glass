@@ -18,6 +18,7 @@ const turns = (window: Page) =>
 
 export const area = async (window: Page, name: string) => {
   await window.keyboard.press("Escape")
+  await window.locator("[data-ending-style]").first().waitFor({ state: "detached" })
   await window
     .getByRole("navigation", { name: "App areas" })
     .getByRole("link", { name, exact: true })

@@ -162,7 +162,7 @@ export function DogfoodReports(props: { bridge: DogfoodReportsBridge }) {
 
   return (
     <Dialog open={pending !== null} onOpenChange={(open) => !open && discard()}>
-      <DialogContent initialFocus={noteRef} className="sm:max-w-lg">
+      <DialogContent initialFocus={() => noteRef.current} className="sm:max-w-lg">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>Dogfood report</DialogTitle>

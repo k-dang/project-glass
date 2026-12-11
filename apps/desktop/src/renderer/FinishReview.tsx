@@ -122,7 +122,7 @@ export function FinishReview(props: {
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        initialFocus={summaryRef}
+        initialFocus={() => summaryRef.current}
         className="max-h-(--available-height) w-[27rem] max-w-(--available-width) gap-3 overflow-y-auto p-4"
       >
         <div className="-mt-1 -mr-2 flex shrink-0 items-center justify-between">

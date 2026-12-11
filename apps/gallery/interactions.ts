@@ -113,4 +113,22 @@ export const interactions: ReadonlyArray<Interaction> = [
         .waitFor({ state: "detached" })
     },
   },
+  {
+    name: "Alert dialog: Remove Settled Threads by keyboard, then cancel by mouse",
+    run: async (window) => {
+      await area(window, "Threads")
+      const remove = window
+        .getByRole("navigation", { name: "Threads list" })
+        .getByRole("button", { name: "Remove Settled Threads" })
+      const confirm = window.getByRole("alertdialog", { name: /^Remove / })
+      await remove.click()
+      await confirm.waitFor()
+      await window.keyboard.press("Tab")
+      await window.keyboard.press("Escape")
+      await confirm.waitFor({ state: "detached" })
+      await remove.click()
+      await confirm.getByRole("button", { name: "Cancel" }).click()
+      await confirm.waitFor({ state: "detached" })
+    },
+  },
 ]
