@@ -863,6 +863,23 @@ it("names the shown Thread in the title strip, never one kept in the background"
   expect(screen.getByRole("heading", { name: other.name }).closest(".title-strip")).not.toBeNull()
 })
 
+it("opens the pane picker by shortcut in the shown Thread, never one kept in the background", async () => {
+  const other = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
+  const user = mount({ WatchThreads: () => threadChanges(Stream.make([thread, other])) })
+  await screen.findByRole("heading", { name: thread.name })
+
+  await user.click(screen.getByRole("link", { name: other.name }))
+  await screen.findByRole("heading", { name: other.name })
+  await user.keyboard("{Control>}d{/Control}")
+
+  const shown = screen.getByRole("region", { name: other.name })
+  expect(within(shown).getByRole("complementary", { name: "Pane picker" })).toBeTruthy()
+
+  await user.click(screen.getByRole("link", { name: thread.name }))
+  await screen.findByRole("heading", { name: thread.name })
+  expect(screen.queryByRole("complementary", { name: "Pane picker" })).toBeNull()
+})
+
 it("lists a Sandbox Thread's commands again once its Sandbox can be reached", async () => {
   const reached = Deferred.makeUnsafe<void>()
   let made = false

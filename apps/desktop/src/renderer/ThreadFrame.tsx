@@ -20,6 +20,7 @@ import {
 import { createPortal } from "react-dom"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { InBackground } from "./inBackground"
 import { ThreadPullRequestLink, PullRequestLink, PullRequestStatusIcon } from "./ThreadPullRequest"
 import { ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadsPanelToggle } from "./Threads"
@@ -120,13 +121,13 @@ export function ThreadFrame(props: {
   const wide = useSyncExternalStore(subscribeToWidth, isWide)
   const [pinned, setPinned] = useAtom(threadDetailsPinnedAtom)
   const island = use(DetailsIsland)
+  const background = use(InBackground)
   const { details } = props
   const rows = island?.rows ?? null
-  const pins = rows !== null && details !== null && wide && props.pinnable === true
+  const pins = !background && rows !== null && details !== null && wide && props.pinnable === true
   const pinnedLabel = pinned ? "Hide details" : "Show details"
   const titleSlot = useShellSlotHost(ShellTitleSlot)
 
-  // WARNING: only the shown Thread claims the island because Activity tears down background Threads' layout effects.
   useLayoutEffect(() => (pins ? island?.claim() : undefined), [pins, island])
 
   const header = (
@@ -159,7 +160,7 @@ export function ThreadFrame(props: {
       aria-label={props.label}
       className={cn("flex min-h-0 flex-1 flex-col", props.className)}
     >
-      {createPortal(header, titleSlot)}
+      {!background && createPortal(header, titleSlot)}
       {pins && createPortal(<ThreadDetails {...details} />, rows)}
       <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">{props.children}</div>
     </section>

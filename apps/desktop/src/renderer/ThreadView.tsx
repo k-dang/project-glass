@@ -1,7 +1,6 @@
 import {
   RegistryContext,
   useAtom,
-  useAtomMount,
   useAtomRefresh,
   useAtomSet,
   useAtomValue,
@@ -38,11 +37,10 @@ import {
   X,
 } from "lucide-react"
 import {
-  Activity,
-  Fragment,
   memo,
   type ReactNode,
   useCallback,
+  use,
   useContext,
   useEffect,
   useMemo,
@@ -78,7 +76,6 @@ import {
 } from "@/components/ui/queue"
 import {
   threadsAtom,
-  transcriptAtom,
   changeModelAtom,
   changePermissionModeAtom,
   writtenAtom,
@@ -105,6 +102,7 @@ import { FileLinks, FilePane, isHtmlFile, lastEndedOf, useFileLinks } from "./Th
 import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
 import { markTurnSeenAtom } from "./inboxArea"
 import { useWindowFocused } from "./useWindowFocused"
+import { InBackground, KeptView } from "./inBackground"
 
 type SidePane =
   | { kind: "picker" }
@@ -117,7 +115,7 @@ type SidePane =
 
 const SAVE_DELAY_MS = 400
 
-const KEPT_THREADS = 4
+const KEPT_THREADS = 8
 
 const lastSent = (
   turns: ReadonlyArray<Turn>,
@@ -150,8 +148,13 @@ export function ThreadViews(props: { threadId: string | null }) {
   const listed = Option.getOrElse(AsyncResult.value(threads), () => [])
   const listedShown = threadId !== null && listed.some(({ id }) => id === threadId)
   const kept = useKeptThreads(listedShown ? threadId : null, listed)
+  const registry = useContext(RegistryContext)
 
   useMountWatch("ThreadViews", null)
+
+  useEffect(() => {
+    if (listedShown) rememberPlace(registry, { area: "threads", threadId })
+  }, [registry, listedShown, threadId])
 
   return (
     <ThreadDetailsIsland>
@@ -178,25 +181,16 @@ export function ThreadViews(props: { threadId: string | null }) {
           return thread === undefined
             ? []
             : [
-                <Fragment key={id}>
-                  <KeepTranscript threadId={id} />
-                  <Activity mode={id === threadId ? "visible" : "hidden"}>
-                    <OpenThread
-                      thread={thread}
-                      startedBy={starter !== undefined && isLead(starter) ? starter : undefined}
-                    />
-                  </Activity>
-                </Fragment>,
+                <KeptView key={id} shown={id === threadId}>
+                  <OpenThread
+                    thread={thread}
+                    startedBy={starter !== undefined && isLead(starter) ? starter : undefined}
+                  />
+                </KeptView>,
               ]
         })}
     </ThreadDetailsIsland>
   )
-}
-
-function KeepTranscript(props: { threadId: string }) {
-  useAtomMount(transcriptAtom(props.threadId))
-
-  return null
 }
 
 const OpenThread = memo(function OpenThread(props: {
@@ -204,6 +198,7 @@ const OpenThread = memo(function OpenThread(props: {
   startedBy: LeadThread | undefined
 }) {
   const { thread, startedBy } = props
+  const background = use(InBackground)
   const atoms = threadAtoms(thread.id)
   const loaded = AsyncResult.value(useAtomValue(atoms.transcript))
   const { turns } = Option.getOrElse(loaded, () => emptyTranscript)
@@ -211,6 +206,9 @@ const OpenThread = memo(function OpenThread(props: {
   useMountWatch("OpenThread", thread.id)
 
   const [pane, setPane] = useState<SidePane>(thread.lead === null ? null : { kind: "overview" })
+
+  if (background && pane?.kind === "browser") setPane(null)
+
   const closePane = () => setPane(null)
 
   const browserPane = useRef<BrowserPaneHandle>(null)
@@ -228,9 +226,10 @@ const OpenThread = memo(function OpenThread(props: {
     else browserPane.current.open(address)
   }
 
-  useEffect(() => whenAgentHolds(thread.id, showBrowser), [thread.id, showBrowser])
-
-  useEffect(() => () => setPane((current) => (current?.kind === "browser" ? null : current)), [])
+  useEffect(
+    () => (background ? undefined : whenAgentHolds(thread.id, showBrowser)),
+    [background, thread.id, showBrowser],
+  )
 
   const openFile = (path: string) =>
     isHtmlFile(path)
@@ -254,8 +253,6 @@ const OpenThread = memo(function OpenThread(props: {
   }
 
   const pullRequest = useThreadPullRequest(thread.id)
-
-  const registry = useContext(RegistryContext)
 
   const paneChoices: ReadonlyArray<PaneChoice> = [
     ...(thread.lead === null
@@ -311,18 +308,14 @@ const OpenThread = memo(function OpenThread(props: {
 
   const chatHidden = pane?.kind === "changes" && pane.wide
 
-  useEffect(() => {
-    rememberPlace(registry, { area: "threads", threadId: thread.id })
-  }, [registry, thread.id])
-
   const markTurnSeen = useAtomSet(markTurnSeenAtom)
   const focused = useWindowFocused()
   const endedAt = turns.at(-1)?.ended?.at
 
   useEffect(() => {
-    if (focused && !chatHidden && endedAt !== undefined)
+    if (!background && focused && !chatHidden && endedAt !== undefined)
       markTurnSeen({ threadId: thread.id, endedAt })
-  }, [markTurnSeen, focused, chatHidden, endedAt, thread.id])
+  }, [markTurnSeen, background, focused, chatHidden, endedAt, thread.id])
 
   return (
     <ThreadAtomsContext value={atoms}>
