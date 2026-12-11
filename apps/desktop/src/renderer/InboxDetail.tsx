@@ -181,11 +181,7 @@ function OutsideQuestionDetail(props: DetailProps<OutsideQuestion>) {
         }}
       >
         {item.choices.length > 0 && (
-          <RadioGroup<string | null>
-            aria-labelledby={choicesId}
-            value={choice}
-            onValueChange={setChoice}
-          >
+          <RadioGroup aria-labelledby={choicesId} value={choice} onValueChange={setChoice}>
             <span id={choicesId} className="sr-only">
               Choices
             </span>

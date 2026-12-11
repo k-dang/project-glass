@@ -150,9 +150,7 @@ export function ChangesToolbar(props: {
               spacing={0}
               value={[display.indicators]}
               onValueChange={([indicators]) => {
-                const style = indicatorStyles.find(({ value }) => value === indicators)
-
-                if (style !== undefined) set({ indicators: style.value })
+                if (indicators !== undefined) set({ indicators })
               }}
               aria-label="Change markers"
             >
@@ -174,7 +172,7 @@ export function ChangesToolbar(props: {
           className="ml-2"
           value={[tourOrder.current]}
           onValueChange={([chosen]) => {
-            if (chosen === "path" || chosen === "tour") tourOrder.onChange(chosen)
+            if (chosen !== undefined) tourOrder.onChange(chosen)
           }}
         >
           <ToggleGroupItem value="path">

@@ -271,11 +271,11 @@ function QuestionView(props: {
                 )}
               </div>
             ) : (
-              <RadioGroup<string | null>
+              <RadioGroup
                 aria-labelledby={questionId}
                 className="gap-3"
                 value={props.chosen[0] ?? null}
-                onValueChange={(label) => props.onChoose(label === null ? [] : [label])}
+                onValueChange={(label) => props.onChoose([label])}
               >
                 {asked.options.map(({ label, description }) =>
                   option(label, description, <RadioGroupItem value={label} />),

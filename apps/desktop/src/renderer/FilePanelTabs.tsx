@@ -21,7 +21,7 @@ export function FilePanelTabTrigger(props: {
   return (
     <TabsTrigger
       value={props.value}
-      className="h-6 flex-none rounded-md px-2 text-xs font-normal transition-none data-active:bg-muted dark:data-active:border-transparent dark:data-active:bg-muted group-data-[variant=default]/tabs-list:data-active:shadow-none"
+      className="h-6 flex-none rounded-md px-2 text-xs font-normal transition-none aria-selected:bg-muted dark:aria-selected:border-transparent dark:aria-selected:bg-muted group-data-[variant=default]/tabs-list:aria-selected:shadow-none"
     >
       <props.icon aria-hidden className="size-3" />
       {props.children}

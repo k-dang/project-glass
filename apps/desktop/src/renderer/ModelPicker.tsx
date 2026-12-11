@@ -278,9 +278,7 @@ function HarnessChoice(props: {
       spacing={0}
       value={[props.harness]}
       onValueChange={([pressed]) => {
-        const chosen = props.options.find((harness) => harness === pressed)
-
-        if (chosen !== undefined && chosen !== props.harness) props.onChange(chosen)
+        if (pressed !== undefined) props.onChange(pressed)
       }}
       className="m-1 w-auto shrink-0 *:flex-1"
     >

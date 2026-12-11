@@ -16,7 +16,7 @@ export function SwitchSetting(props: {
       <Switch
         id={id}
         checked={props.checked}
-        disabled={props.disabled}
+        disabled={props.disabled === true}
         onCheckedChange={props.onCheckedChange}
         aria-describedby={`${id}-description`}
         className="-mt-0.5"
