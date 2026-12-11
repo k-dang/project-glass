@@ -11,7 +11,7 @@ import {
   type SelectValueChangeReason,
 } from "@ui-sdk/react/select"
 import { cn } from "cn"
-import type { Styled } from "@/components/ui/popup"
+import type { Styled } from "@/components/ui/styled"
 import { CheckIcon, ChevronDownIcon } from "lucide-react"
 
 interface ValueChange {

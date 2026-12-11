@@ -11,44 +11,48 @@ import {
   DialogTrigger,
 } from "@ui-sdk/react/dialog"
 import { cn } from "cn"
-import { backdropClass, type Styled } from "@/components/ui/popup"
+import { backdropClass } from "@/components/ui/popup"
+import type { Styled } from "@/components/ui/styled"
 
 import { Button } from "@/components/ui/button"
 import { InBackground } from "@/inBackground"
 import { XIcon } from "lucide-react"
 
-function Dialog({ open, ...props }: Omit<DialogProps, "container">) {
+function Dialog(props: Omit<DialogProps, "container">) {
   const background = React.use(InBackground)
-  const shown = background ? false : open
 
   return (
-    <DialogPrimitive
-      container={document.body}
-      {...(shown !== undefined && { open: shown })}
-      {...props}
-    />
+    <DialogPrimitive container={document.body} {...props} {...(background && { open: false })} />
   )
 }
 
-function DialogContent({
+function DialogContent<Payload = unknown>({
   className,
   children,
   showCloseButton = true,
   showOverlay = true,
   instant = false,
   ...props
-}: Styled<typeof DialogContentPrimitive, "children"> & {
-  children?: React.ReactNode
+}: Styled<typeof DialogContentPrimitive<Payload>> & {
   showCloseButton?: boolean
   showOverlay?: boolean
   instant?: boolean
 }) {
+  const close = showCloseButton && (
+    <DialogClose
+      render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}
+    >
+      <XIcon />
+      <span className="sr-only">Close</span>
+    </DialogClose>
+  )
+
   return (
     <>
       {showOverlay && (
         <DialogBackdrop data-instant={instant || undefined} className={backdropClass} />
       )}
-      <DialogContentPrimitive
+      <DialogContentPrimitive<Payload>
         data-instant={instant || undefined}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 popup-motion outline-none sm:max-w-sm",
@@ -56,14 +60,19 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
-        {showCloseButton && (
-          <DialogClose
-            render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}
-          >
-            <XIcon />
-            <span className="sr-only">Close</span>
-          </DialogClose>
+        {/* oxlint-disable-next-line anti-slop/no-runtime-typeof -- ui-sdk content children are nodes or a render function. */}
+        {typeof children === "function" ? (
+          (state) => (
+            <>
+              {children(state)}
+              {close}
+            </>
+          )
+        ) : (
+          <>
+            {children}
+            {close}
+          </>
         )}
       </DialogContentPrimitive>
     </>

@@ -36,7 +36,7 @@ import { type Action, actionGroups, mountedActions, shortcutKeys } from "./actio
 import { threadsAtom } from "./threadsArea"
 import { knownPullRequestsAtom } from "./pullRequestLists"
 import { addToQueue } from "./queue"
-import { refusedEscape } from "./refusedEscape"
+import { refusedHeldEscape } from "./refusedHeldEscape"
 import { sameRef } from "./reviewsArea"
 import { shortcutLabel } from "./shortcutLabel"
 import { useShortcuts } from "./useShortcuts"
@@ -160,7 +160,7 @@ export function CommandMenu(props: Destinations) {
     <Dialog
       open={open}
       onOpenChange={(next, details) => {
-        if (refusedEscape(details)) return
+        if (refusedHeldEscape(details)) return
 
         setOpen(next)
       }}

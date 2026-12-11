@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
-import { refusedEscape } from "./refusedEscape"
+import { refusedHeldEscape } from "./refusedHeldEscape"
 import { useShortcuts } from "./useShortcuts"
 
 interface ShortcutGroup {
@@ -150,7 +150,7 @@ export function ShortcutsDialog() {
     <Dialog
       controller={shortcutsDialog}
       onOpenChange={(next, details) => {
-        if (!refusedEscape(details) && next) setQuery("")
+        if (!refusedHeldEscape(details) && next) setQuery("")
       }}
     >
       <DialogContent

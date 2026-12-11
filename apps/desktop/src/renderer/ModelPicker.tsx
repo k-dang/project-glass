@@ -214,7 +214,8 @@ function Models({
           placeholder="Search models"
           spellCheck={false}
           onKeyDown={(event) => {
-            if (event.key === "Escape" && !event.nativeEvent.isComposing) props.onClose()
+            if (event.key === "Escape" && !event.nativeEvent.isComposing && !event.repeat)
+              props.onClose()
           }}
           className="h-8 min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
         />

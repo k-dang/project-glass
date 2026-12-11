@@ -7,7 +7,7 @@ import {
   PopoverTrigger,
 } from "@ui-sdk/react/popover"
 import { cn } from "cn"
-import type { Styled } from "@/components/ui/popup"
+import type { Styled } from "@/components/ui/styled"
 
 function PopoverContent({
   className,

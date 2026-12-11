@@ -9,20 +9,20 @@ import {
   AlertDialogTitle as AlertDialogTitlePrimitive,
 } from "@ui-sdk/react/alert-dialog"
 import { cn } from "cn"
-import { backdropClass, type Styled } from "@/components/ui/popup"
+import { backdropClass } from "@/components/ui/popup"
+import type { Styled } from "@/components/ui/styled"
 
 import { Button } from "@/components/ui/button"
 import { InBackground } from "@/inBackground"
 
-function AlertDialog({ open, ...props }: Omit<AlertDialogProps, "container">) {
+function AlertDialog(props: Omit<AlertDialogProps, "container">) {
   const background = React.use(InBackground)
-  const shown = background ? false : open
 
   return (
     <AlertDialogPrimitive
       container={document.body}
-      {...(shown !== undefined && { open: shown })}
       {...props}
+      {...(background && { open: false })}
     />
   )
 }

@@ -1,13 +1,4 @@
-import {
-  createDialogController,
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  type DialogController,
-  DialogDescription,
-  DialogTitle,
-} from "@ui-sdk/react/dialog"
+import { DialogClose, type DialogController } from "@ui-sdk/react/dialog"
 import { ChevronLeft, ChevronRight, Maximize, Minus, Plus, X } from "lucide-react"
 import {
   type Ref,
@@ -23,7 +14,13 @@ import {
 import { flushSync } from "react-dom"
 import { InBackground } from "./inBackground"
 import { Button } from "@/components/ui/button"
-import { backdropClass } from "@/components/ui/popup"
+import {
+  createDialogController,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog"
 
 export interface PreviewImage {
   readonly src: string
@@ -56,10 +53,10 @@ export function ImageViewer(props: { controller: ImageViewerController }) {
   }, [background, controller])
 
   return (
-    <Dialog controller={controller} container={document.body}>
-      <DialogBackdrop className={backdropClass} />
+    <Dialog controller={controller}>
       <DialogContent<ImagePreview>
-        className="fixed inset-0 z-50 m-auto grid h-[90vh] w-[94vw] grid-rows-[auto_minmax(0,1fr)] gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 popup-motion outline-none"
+        className="inset-0 m-auto h-[90vh] w-[94vw] max-w-none translate-none sm:max-w-none grid-rows-[auto_minmax(0,1fr)]"
+        showCloseButton={false}
         initialFocus={() => canvasRef.current?.element ?? null}
       >
         {({ payload }) => payload && <ImagePages preview={payload} canvasRef={canvasRef} />}

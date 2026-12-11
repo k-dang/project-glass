@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { copyText } from "./clipboard"
 import { useShortcuts } from "./useShortcuts"
-import { refusedEscape } from "./refusedEscape"
+import { refusedHeldEscape } from "./refusedHeldEscape"
 
 export function CopyMenu(props: { pullRequest: PullRequest }) {
   const [opener, setOpener] = useState<HTMLElement | null>(null)
@@ -99,7 +99,7 @@ function CopyPanel(props: { pullRequest: PullRequest; opener: HTMLElement; onClo
       onOpenChange={(open, details) => {
         if (open) return
 
-        if (refusedEscape(details)) return
+        if (refusedHeldEscape(details)) return
 
         if (details.reason === "outside-press") props.onClose()
         else closeToOpener()
