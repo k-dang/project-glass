@@ -55,6 +55,8 @@ import {
   TurnStopped,
   WaitingRequests,
   GitHubUnavailable,
+  Revision,
+  StaleRevision,
   type FeedbackNote,
   threadChanges,
 } from "@glass/contracts"
@@ -600,6 +602,61 @@ it("shows the PR as merged after merging it from the pane", async () => {
   await waitFor(() => expect(within(pane).queryByText("No conflicts")).toBeNull())
   expect(within(pane).getByText("Greet the world")).toBeTruthy()
   expect(loads).toHaveLength(2)
+})
+
+it("reloads the pane's PR after a stale merge while Reviews still has the PR open", async () => {
+  const pullRequestUrl = "https://github.com/octo-org/hello-world/pull/42"
+  let base = "b1"
+  let loads = 0
+  let merged = false
+
+  const user = mount({
+    LoadPullRequest: () =>
+      Effect.sync(() => {
+        loads++
+
+        return workspace([], {
+          revision: new Revision({ base, head: "h1" }),
+          pullRequest: { mergeAction: Merge.make({ method: "squash" }) },
+        })
+      }),
+    MergePullRequest: ({ revision }) =>
+      revision.base === base
+        ? Effect.sync(() => void (merged = true))
+        : Effect.fail(new StaleRevision()),
+    WatchTranscript: () => Stream.make(filedPullRequest(pullRequestUrl)),
+  })
+
+  const link = await screen.findByRole("link", { name: pullRequestUrl })
+  const threadHash = window.location.hash
+  await user.click(link)
+  const firstPane = await screen.findByRole("complementary", { name: "Pull request" })
+  await user.click(await within(firstPane).findByRole("button", { name: "Open review" }))
+  await waitFor(() => expect(window.location.hash).toBe("#/reviews/octo-org/hello-world/42"))
+  window.history.pushState(null, "", threadHash)
+  window.dispatchEvent(new PopStateEvent("popstate"))
+  await screen.findByRole("link", { name: pullRequestUrl })
+  const keptPane = screen.queryByRole("button", { name: "Close the Pull request" })
+
+  if (keptPane !== null) await user.click(keptPane)
+
+  const realNow = Date.now.bind(Date)
+  const now = vi.spyOn(Date, "now").mockImplementation(() => realNow() + 10 * 60_000)
+  onTestFinished(() => now.mockRestore())
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = await screen.findByRole("complementary", { name: "Pull request" })
+  await within(pane).findByRole("button", { name: "Merge" })
+  base = "b2"
+  await user.click(within(pane).getByRole("button", { name: "Merge" }))
+  await screen.findByText("The pull request has new commits")
+  const reload = within(pane).getByRole("button", { name: "Reload" })
+  await user.click(reload)
+
+  await waitFor(() => expect(loads).toBe(2))
+  await waitFor(() => expect(reload.hasAttribute("disabled")).toBe(false))
+  await user.click(within(pane).getByRole("button", { name: "Merge" }))
+  await waitFor(() => expect(merged).toBe(true))
 })
 
 it("keeps the hidden panel recoverable across Thread navigation", async () => {
