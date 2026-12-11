@@ -113,6 +113,11 @@ function CopyPanel(props: { pullRequest: PullRequest; opener: HTMLElement; onClo
         showOverlay={false}
         className="w-[calc(100%-2rem)] gap-2 p-3 sm:max-w-sm"
         onKeyDown={onKeyDown}
+        onBlur={(event) => {
+          const next = event.relatedTarget
+
+          if (next instanceof Node && !event.currentTarget.contains(next)) props.onClose()
+        }}
       >
         <header className="flex items-center justify-between px-1 pb-1">
           <DialogTitle>Copy</DialogTitle>
