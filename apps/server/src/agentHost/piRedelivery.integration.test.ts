@@ -1,5 +1,5 @@
 import { SessionManager } from "@earendil-works/pi-coding-agent"
-import { NodeServices } from "@effect/platform-node"
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
 import { LoggedEvent, TextPart, ThreadFinishedEvent, ThreadSubject, Update } from "@glass/contracts"
 import { DateTime, Deferred, Effect, Exit, Predicate, Redacted, Schema, Scope } from "effect"

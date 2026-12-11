@@ -1,14 +1,10 @@
 // @vitest-environment happy-dom
 import {
-  ActivityPage,
   type BackgroundTask,
   Thread,
   InboxThread,
-  ThreadPullRequest,
-  type ThreadPullRequestState,
   AnswerQuestion,
   DenyRequest,
-  Merge,
   AgentStatusesChanged,
   BackgroundWorkEnded,
   PermissionRequestPart,
@@ -26,18 +22,14 @@ import {
   type PageState,
   PageText,
   PartSet,
-  PublishedComment,
   PullRequestRef,
-  PullRequestOpen,
   KeptThread,
   ThreadsRemoved,
-  FailedRemoval,
   type ResumableDestination,
   ThreadError,
   SandboxPlace,
   type SandboxReach,
   SandboxStatus,
-  SavedPlace,
   ImageFile,
   TextFile,
   TextPart,
@@ -55,8 +47,6 @@ import {
   TurnStopped,
   WaitingRequests,
   GitHubUnavailable,
-  Revision,
-  StaleRevision,
   type FeedbackNote,
   threadChanges,
 } from "@glass/contracts"
@@ -64,17 +54,51 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DateTime, Deferred, Effect, Exit, Stream, SubscriptionRef } from "effect"
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
-import { thread, threadFields } from "../../test/thread"
-import { changedFile, workspace } from "../../test/workspace"
+import {
+  turnEvents,
+  otherThread,
+  otherThreadFields,
+  settleThreads,
+  thread,
+  threadFields,
+} from "../../test/thread"
 import { modelOption, mount, pixel } from "../../test/threadApp"
+import {
+  type Client,
+  combined,
+  FakeGitHub,
+  hold,
+  next,
+  recording,
+  seedAgentReview,
+  seedFailedRemoval,
+  seedSandboxRecord,
+  seedThreads,
+  seedTranscript,
+  type TestBackend,
+  VIEWER,
+  type HeldCall,
+  fakePullRequest,
+} from "../../test/testBackend"
+import { Gone } from "../../../server/test/desktopTests"
 import { BROWSER_PARTITION, PAGE_EVENT_CHANNEL } from "@glass/contracts/desktop"
 import { threadFileAddress } from "./browserAddress"
 import { agentHeldThreads, releaseBrowserPage } from "./browserPages"
+import { base, diff, seedGreeting } from "../../test/pullRequests"
+import { pullRequestRef, revision } from "../../test/workspace"
+
+const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
 const turnEnding = (text: string) => (_content: string, element: Element | null) =>
   element?.getAttribute("data-slot") === "trace-title" && element.textContent === text
 
-const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
+const seeded = (...events: Parameters<typeof seedTranscript>[1]) =>
+  seedTranscript(thread.id, events)
+
+const sending =
+  (sent: Array<string>) =>
+  ({ message }: { message: string }) =>
+    Effect.sync(() => void sent.push(message))
 
 const attachPage = () => {
   const page = document.querySelector("webview")!
@@ -127,38 +151,36 @@ it("shows the Thread under Local and its Turn's parts as they stream", async () 
   const turnId = "turn-1"
 
   mount({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({ turns: [], queued: [], status: null }),
-        TurnStarted.make({
-          turnId,
-          message: "Run echo",
-          images: [],
-          context: null,
-          feedback: [],
-          sentAt,
+    seed: seeded(
+      TurnStarted.make({
+        turnId,
+        message: "Run echo",
+        images: [],
+        context: null,
+        feedback: [],
+        sentAt,
+      }),
+      PartSet.make({ turnId, index: 0, part: ThinkingPart.make({ text: "I should " }) }),
+      PartAppended.make({ turnId, index: 0, text: "run echo." }),
+      PartSet.make({
+        turnId,
+        index: 1,
+        part: ToolCallPart.make({
+          toolCallId: "call-1",
+          name: "bash",
+          inputSummary: "echo hi",
+          input: '{ "command": "echo hi" }',
+          output: "hi",
+          status: "done",
+          parentToolCallId: null,
         }),
-        PartSet.make({ turnId, index: 0, part: ThinkingPart.make({ text: "I should " }) }),
-        PartAppended.make({ turnId, index: 0, text: "run echo." }),
-        PartSet.make({
-          turnId,
-          index: 1,
-          part: ToolCallPart.make({
-            toolCallId: "call-1",
-            name: "bash",
-            inputSummary: "echo hi",
-            input: '{ "command": "echo hi" }',
-            output: "hi",
-            status: "done",
-            parentToolCallId: null,
-          }),
-        }),
-        PartSet.make({ turnId, index: 2, part: TextPart.make({ text: "It says hi." }) }),
-        TurnEnded.make({
-          turnId,
-          ended: { at: DateTime.add(sentAt, { seconds: 3 }), ending: TurnDone.make({}) },
-        }),
-      ),
+      }),
+      PartSet.make({ turnId, index: 2, part: TextPart.make({ text: "It says hi." }) }),
+      TurnEnded.make({
+        turnId,
+        ended: { at: DateTime.add(sentAt, { seconds: 3 }), ending: TurnDone.make({}) },
+      }),
+    ),
   })
 
   const list = await screen.findByRole("navigation", { name: "Threads list" })
@@ -188,28 +210,16 @@ it("shows a failed Turn's reason", async () => {
   const reason = "The process that runs Threads took too long to answer. Try again."
 
   mount({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
-            {
-              id: "turn-1",
-              message: "Build it",
-              images: [],
-              context: null,
-              feedback: [],
-              sentAt,
-              parts: [],
-              ended: {
-                at: DateTime.add(sentAt, { seconds: 3 }),
-                ending: TurnFailed.make({ reason }),
-              },
-            },
-          ],
-          queued: [],
-          status: null,
-        }),
-      ),
+    seed: seeded(
+      ...turnEvents({
+        id: "turn-1",
+        message: "Build it",
+        context: null,
+        sentAt,
+        parts: [],
+        ended: { at: DateTime.add(sentAt, { seconds: 3 }), ending: TurnFailed.make({ reason }) },
+      }),
+    ),
   })
 
   const failed = await screen.findByRole("alert")
@@ -218,31 +228,21 @@ it("shows a failed Turn's reason", async () => {
 
 it("marks the finished Turn seen once Glass is focused on the Thread's Chat", async () => {
   const focused = vi.spyOn(document, "hasFocus").mockReturnValue(false)
-  const seen: Array<{ threadId: string; endedAt: string }> = []
+  const seen: Array<HeldCall<"MarkTurnSeen">> = []
   const endedAt = DateTime.add(sentAt, { seconds: 3 })
 
   mount({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
-            {
-              id: "turn-1",
-              message: "Run echo",
-              images: [],
-              context: null,
-              feedback: [],
-              sentAt,
-              parts: [TextPart.make({ text: "It says hi." })],
-              ended: { at: endedAt, ending: TurnDone.make({}) },
-            },
-          ],
-          queued: [],
-          status: null,
-        }),
-      ),
-    MarkTurnSeen: ({ threadId, endedAt: at }) =>
-      Effect.sync(() => void seen.push({ threadId, endedAt: DateTime.formatIso(at) })),
+    seed: seeded(
+      ...turnEvents({
+        id: "turn-1",
+        message: "Run echo",
+        context: null,
+        sentAt,
+        parts: [TextPart.make({ text: "It says hi." })],
+        ended: { at: endedAt, ending: TurnDone.make({}) },
+      }),
+    ),
+    handlers: { MarkTurnSeen: hold(seen) },
   })
 
   expect(await screen.findByText("It says hi.")).toBeTruthy()
@@ -251,29 +251,20 @@ it("marks the finished Turn seen once Glass is focused on the Thread's Chat", as
   focused.mockReturnValue(true)
   window.dispatchEvent(new Event("focus"))
 
-  await waitFor(() =>
-    expect(seen).toEqual([{ threadId: thread.id, endedAt: DateTime.formatIso(endedAt) }]),
-  )
+  const marked = await next(seen)
+  expect(marked.payload).toEqual({ threadId: thread.id, endedAt })
+  marked.proceed()
   focused.mockRestore()
 })
 
 it("lists Settled Threads apart from the ones still going, in a section that starts collapsed", async () => {
-  const broughtBack: Array<string> = []
-
-  mount(
-    {
-      WatchSettledThreads: () => Stream.make([thread.id]),
-      BringBackThread: ({ threadId }) => Effect.sync(() => void broughtBack.push(threadId)),
-    },
-    "/threads",
-  )
+  const { user } = mount({ seed: settleThreads([thread.id]) }, "/threads")
 
   const settled = await screen.findByRole("region", { name: "Settled" })
 
   expect(within(settled).queryByRole("link")).toBeNull()
   expect(screen.queryByRole("region", { name: "Local" })).toBeNull()
 
-  const user = userEvent.setup()
   const toggle = within(settled).getByRole("button", { name: "Settled 1" })
   await user.click(toggle)
   expect(await within(settled).findByRole("link", { name: thread.name })).toBeTruthy()
@@ -286,24 +277,28 @@ it("lists Settled Threads apart from the ones still going, in a section that sta
   await user.click(
     await within(settled).findByRole("button", { name: `Bring back ${thread.name}` }),
   )
-  await waitFor(() => expect(broughtBack).toEqual([thread.id]))
+
+  const local = await screen.findByRole("region", { name: "Local" })
+  expect(within(local).getByRole("link", { name: thread.name })).toBeTruthy()
 })
 
 it("lists the newest 25 Settled Threads and 25 more on each ask, keeping the open one listed", async () => {
   const settled = Array.from(
     { length: 60 },
     (_, index) =>
-      new Thread({ ...threadFields, id: `settled-${index}`, name: `agent/settled-${index}` }),
+      new Thread({
+        ...threadFields,
+        id: `settled-${index}`,
+        name: `agent/settled-${index}`,
+        createdAt: DateTime.subtract(threadFields.createdAt, { minutes: index }),
+      }),
   )
 
   const open = settled[40]!
 
-  const user = mount(
+  const { user } = mount(
     {
-      WatchThreads: () => threadChanges(Stream.make(settled)),
-      WatchSettledThreads: () => Stream.make(settled.map(({ id }) => id)),
-      WatchTranscript: () =>
-        Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
+      seed: seedThreads(settled).pipe(Effect.andThen(settleThreads(settled.map(({ id }) => id)))),
     },
     `/threads/${open.id}`,
   )
@@ -329,8 +324,10 @@ it("keeps the Threads list loading until it knows which Threads are Settled", as
 
   mount(
     {
-      WatchSettledThreads: () =>
-        Stream.fromEffect(Deferred.await(settledKnown).pipe(Effect.as([thread.id]))),
+      handlers: {
+        WatchSettledThreads: () =>
+          Stream.fromEffect(Deferred.await(settledKnown).pipe(Effect.as([thread.id]))),
+      },
     },
     "/threads",
   )
@@ -345,24 +342,26 @@ it("keeps the Threads list loading until it knows which Threads are Settled", as
 })
 
 it("removes the Settled Threads, then the kept ones once you confirm again", async () => {
-  const clean = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
   const removals: Array<{ threadIds: ReadonlyArray<string>; force: boolean }> = []
 
-  const user = mount(
+  const { user } = mount(
     {
-      WatchThreads: () => threadChanges(Stream.make([thread, clean])),
-      WatchSettledThreads: () => Stream.make([thread.id, clean.id]),
-      RemoveSettledThreads: ({ threadIds, force }) =>
-        Effect.sync(() => {
-          removals.push({ threadIds, force })
+      seed: seedThreads([otherThread]).pipe(
+        Effect.andThen(settleThreads([thread.id, otherThread.id])),
+      ),
+      handlers: {
+        RemoveSettledThreads: ({ threadIds, force }) =>
+          Effect.sync(() => {
+            removals.push({ threadIds, force })
 
-          return force
-            ? new ThreadsRemoved({ removed: threadIds, kept: [] })
-            : new ThreadsRemoved({
-                removed: [clean.id],
-                kept: [new KeptThread({ thread, reason: "uncommittedChanges" })],
-              })
-        }),
+            return force
+              ? new ThreadsRemoved({ removed: threadIds, kept: [] })
+              : new ThreadsRemoved({
+                  removed: [otherThread.id],
+                  kept: [new KeptThread({ thread, reason: "uncommittedChanges" })],
+                })
+          }),
+      },
     },
     "/threads",
   )
@@ -383,23 +382,19 @@ it("removes the Settled Threads, then the kept ones once you confirm again", asy
 
   await waitFor(() =>
     expect(removals).toEqual([
-      { threadIds: [thread.id, clean.id], force: false },
+      { threadIds: [thread.id, otherThread.id], force: false },
       { threadIds: [thread.id], force: true },
     ]),
   )
 })
 
 it("shows Settled Threads being removed until they're gone", async () => {
-  const release = Deferred.makeUnsafe<void>()
+  const removals: Array<HeldCall<"RemoveSettledThreads">> = []
 
-  const user = mount(
+  const { user } = mount(
     {
-      WatchThreads: () => threadChanges(Stream.make([thread])),
-      WatchSettledThreads: () => Stream.make([thread.id]),
-      RemoveSettledThreads: () =>
-        Deferred.await(release).pipe(
-          Effect.as(new ThreadsRemoved({ removed: [thread.id], kept: [] })),
-        ),
+      seed: settleThreads([thread.id]),
+      handlers: { RemoveSettledThreads: hold(removals) },
     },
     "/threads",
   )
@@ -409,12 +404,14 @@ it("shows Settled Threads being removed until they're gone", async () => {
     within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove Threads" }),
   )
 
+  const removal = await next(removals)
+
   expect(
     (await screen.findByRole<HTMLButtonElement>("button", { name: "Removing Settled Threads" }))
       .disabled,
   ).toBe(true)
 
-  await Effect.runPromise(Deferred.succeed(release, undefined))
+  removal.answer(Effect.succeed(new ThreadsRemoved({ removed: [thread.id], kept: [] })))
 
   await screen.findByText("Removed 1 Settled Thread")
 })
@@ -423,23 +420,25 @@ it("shows the statuses the Thread's extensions set while no Turn runs, until the
   const cleared = Deferred.makeUnsafe<void>()
 
   mount({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [],
-          queued: [],
-          status: null,
-          agentStatuses: ["Explore: Trace composer to harness"],
-        }),
-      ).pipe(
-        Stream.concat(
-          Stream.fromEffect(
-            Deferred.await(cleared).pipe(
-              Effect.as(AgentStatusesChanged.make({ agentStatuses: [] })),
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            turns: [],
+            queued: [],
+            status: null,
+            agentStatuses: ["Explore: Trace composer to harness"],
+          }),
+        ).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(cleared).pipe(
+                Effect.as(AgentStatusesChanged.make({ agentStatuses: [] })),
+              ),
             ),
           ),
         ),
-      ),
+    },
   })
 
   const statuses = await screen.findByRole("status", { name: "Agent statuses" })
@@ -452,47 +451,33 @@ it("shows the statuses the Thread's extensions set while no Turn runs, until the
 it("sends a message with Enter and clears the composer", async () => {
   const sent: Array<string> = []
 
-  const user = mount({
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    SendMessage: ({ message }) => Effect.sync(() => void sent.push(message)),
-  })
+  const { user } = mount({ handlers: { SendMessage: sending(sent) } })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
   await user.type(composer, "Add a test{Shift>}{Enter}{/Shift}for it{Enter}")
 
-  expect(sent).toEqual(["Add a test\nfor it"])
+  await waitFor(() => expect(sent).toEqual(["Add a test\nfor it"]))
   expect(composer).toHaveProperty("textContent", "")
 })
 
 it("keeps what you typed while a refused message was sending, and puts the message back once the composer is empty", async () => {
-  const answers: Array<Deferred.Deferred<void, ThreadError>> = []
+  const sends: Array<HeldCall<"SendMessage">> = []
 
-  const user = mount({
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    SendMessage: () =>
-      Effect.suspend(() => {
-        const answer = Deferred.makeUnsafe<void, ThreadError>()
-        answers.push(answer)
-
-        return Deferred.await(answer)
-      }),
-  })
+  const { user } = mount({ handlers: { SendMessage: hold(sends) } })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
   await user.type(composer, "First{Enter}")
-  await waitFor(() => expect(answers).toHaveLength(1))
+  const first = await next(sends)
   await user.type(composer, "Second")
 
-  Deferred.doneUnsafe(answers[0]!, Exit.fail(new ThreadError({ message: "Glass is busy." })))
+  first.answer(Effect.fail(new ThreadError({ message: "Glass is busy." })))
   await screen.findByText("Glass is busy.")
   expect(composer).toHaveProperty("textContent", "Second")
 
   await user.type(composer, "{Enter}")
-  await waitFor(() => expect(answers).toHaveLength(2))
+  const second = await next(sends)
   expect(composer).toHaveProperty("textContent", "")
-  Deferred.doneUnsafe(answers[1]!, Exit.fail(new ThreadError({ message: "Still busy." })))
+  second.answer(Effect.fail(new ThreadError({ message: "Still busy." })))
 
   await waitFor(() => expect(composer).toHaveProperty("textContent", "Second"))
 })
@@ -507,60 +492,50 @@ it("opens a Follow-up Thread and keeps it out of the Threads list", async () => 
 
   mount(
     {
-      WatchThreads: () => threadChanges(Stream.make([thread, reviewThread])),
-      WatchTranscript: () =>
-        Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
+      seed: Effect.andThen(
+        seedThreads([reviewThread]),
+        seedAgentReview(pullRequestRef, {
+          revision,
+          writtenAt: sentAt,
+          markdown: "Looks good.",
+          hotspots: [],
+          lowAttention: [],
+          threadId: reviewThread.id,
+        }),
+      ),
     },
     "/threads/review-agent",
   )
 
   expect(await screen.findByRole("heading", { name: reviewThread.name })).toBeTruthy()
+  expect(await screen.findByRole("link", { name: thread.name })).toBeTruthy()
   expect(
     screen.queryByText("This Thread is gone. Pick another Thread or start a new one."),
   ).toBeNull()
   expect(screen.queryByRole("link", { name: reviewThread.name })).toBeNull()
-  expect(screen.getByRole("link", { name: thread.name })).toBeTruthy()
 })
 
-const filedPullRequest = (pullRequestUrl: string) =>
-  TranscriptSnapshot.make({
-    turns: [
-      {
-        id: "turn-1",
-        message: "File the PR",
-        images: [],
-        context: null,
-        feedback: [],
-        sentAt,
-        parts: [TextPart.make({ text: `I filed the PR: ${pullRequestUrl}` })],
-        ended: { at: sentAt, ending: TurnDone.make({}) },
-      },
-    ],
-    queued: [],
-    status: null,
-  })
+const pullRequestUrl = "https://github.com/octo-org/hello-world/pull/42"
+
+const filedPullRequest = seeded(
+  ...turnEvents({
+    id: "turn-1",
+    message: "File the PR",
+    context: null,
+    sentAt,
+    parts: [TextPart.make({ text: `I filed the PR: ${pullRequestUrl}` })],
+    ended: { at: sentAt, ending: TurnDone.make({}) },
+  }),
+)
 
 it("opens a PR the agent links to in a pane beside the chat, with its comments, its diffs and its review", async () => {
-  const pullRequestUrl = "https://github.com/octo-org/hello-world/pull/42"
-
-  const user = mount({
-    LoadPullRequest: () =>
-      Effect.succeed(
-        workspace([], {
-          files: [changedFile("greet.ts")],
-          timeline: [
-            new PublishedComment({
-              id: "C1",
-              author: "hubot",
-              avatarUrl: null,
-              bodyHtml: "<p>Ship it after the rename.</p>",
-              createdAt: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
-              reactions: [],
-            }),
-          ],
-        }),
+  const { user } = mount({
+    seed: Effect.andThen(
+      Effect.map(seedGreeting(), (greeting) =>
+        greeting.addComment({ author: "hubot", bodyHtml: "<p>Ship it after the rename.</p>" }),
       ),
-    WatchTranscript: () => Stream.make(filedPullRequest(pullRequestUrl)),
+      filedPullRequest,
+    ),
   })
 
   const link = await screen.findByRole("link", { name: pullRequestUrl })
@@ -581,20 +556,8 @@ it("opens a PR the agent links to in a pane beside the chat, with its comments, 
 })
 
 it("shows the PR as merged after merging it from the pane", async () => {
-  const pullRequestUrl = "https://github.com/octo-org/hello-world/pull/42"
-  const loads: Array<number> = []
-
-  const user = mount({
-    LoadPullRequest: () =>
-      Effect.sync(() => {
-        loads.push(loads.length)
-
-        return loads.length === 1
-          ? workspace([], { pullRequest: { mergeAction: Merge.make({ method: "squash" }) } })
-          : workspace([], { pullRequest: { state: "merged" } })
-      }),
-    MergePullRequest: () => Effect.void,
-    WatchTranscript: () => Stream.make(filedPullRequest(pullRequestUrl)),
+  const { user } = mount({
+    seed: Effect.andThen(seedGreeting({ mergeMethods: ["SQUASH"] }), filedPullRequest),
   })
 
   await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
@@ -604,30 +567,11 @@ it("shows the PR as merged after merging it from the pane", async () => {
 
   await waitFor(() => expect(within(pane).queryByText("No conflicts")).toBeNull())
   expect(within(pane).getByText("Greet the world")).toBeTruthy()
-  expect(loads).toHaveLength(2)
 })
 
 it("reloads the pane's PR after a stale merge while Reviews still has the PR open", async () => {
-  const pullRequestUrl = "https://github.com/octo-org/hello-world/pull/42"
-  let base = "b1"
-  let loads = 0
-  let merged = false
-
-  const user = mount({
-    LoadPullRequest: () =>
-      Effect.sync(() => {
-        loads++
-
-        return workspace([], {
-          revision: new Revision({ base, head: "h1" }),
-          pullRequest: { mergeAction: Merge.make({ method: "squash" }) },
-        })
-      }),
-    MergePullRequest: ({ revision }) =>
-      revision.base === base
-        ? Effect.sync(() => void (merged = true))
-        : Effect.fail(new StaleRevision()),
-    WatchTranscript: () => Stream.make(filedPullRequest(pullRequestUrl)),
+  const { user, call } = mount({
+    seed: Effect.andThen(seedGreeting({ mergeMethods: ["SQUASH"] }), filedPullRequest),
   })
 
   const link = await screen.findByRole("link", { name: pullRequestUrl })
@@ -650,26 +594,20 @@ it("reloads the pane's PR after a stale merge while Reviews still has the PR ope
   await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
   const pane = await screen.findByRole("complementary", { name: "Pull request" })
   await within(pane).findByRole("button", { name: "Merge" })
-  base = "b2"
+  const pullRequest = await call(() => fakePullRequest())
+  pullRequest.push(diff("h2", ["greet.ts", "farewell.ts"]))
   await user.click(within(pane).getByRole("button", { name: "Merge" }))
   await screen.findByText("The pull request has new commits")
-  const reload = within(pane).getByRole("button", { name: "Reload" })
-  await user.click(reload)
-
-  await waitFor(() => expect(loads).toBe(2))
-  await waitFor(() => expect(reload.hasAttribute("disabled")).toBe(false))
+  await user.click(within(pane).getByRole("button", { name: "Reload" }))
+  await user.click(within(pane).getByRole("tab", { name: "Code" }))
+  await within(pane).findByRole("button", { name: "Hide farewell.ts" })
   await user.click(within(pane).getByRole("button", { name: "Merge" }))
-  await waitFor(() => expect(merged).toBe(true))
+  await waitFor(() => expect(within(pane).queryByText("No conflicts")).toBeNull())
+  expect(pullRequest.state).toBe("MERGED")
 })
 
 it("keeps the hidden panel recoverable across Thread navigation", async () => {
-  const user = mount(
-    {
-      WatchTranscript: () =>
-        Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    },
-    "/threads/missing",
-  )
+  const { user } = mount({}, "/threads/missing")
 
   await screen.findByText("This Thread is gone. Pick another Thread or start a new one.")
   const panel = screen.getByRole("complementary", { name: "Threads panel" })
@@ -696,139 +634,129 @@ it("keeps the hidden panel recoverable across Thread navigation", async () => {
 })
 
 it("settles a Thread from its row", async () => {
-  const settled: Array<string> = []
-
-  const user = mount({
-    SettleThread: ({ threadId }) => Effect.sync(() => void settled.push(threadId)),
-  })
+  const { user } = mount()
 
   await user.click(await screen.findByRole("button", { name: "Settle agent/swift-otter" }))
 
-  await waitFor(() => expect(settled).toEqual([thread.id]))
+  const settled = await screen.findByRole("region", { name: "Settled" })
+  expect(within(settled).getByRole("button", { name: "Settled 1" })).toBeTruthy()
+  expect(screen.queryByRole("region", { name: "Local" })).toBeNull()
 })
 
 it("stops and settles working Threads from their rows, the second while the first still stops", async () => {
-  const other = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
-  const secondAsked = Deferred.makeUnsafe<void>()
-  const settled: Array<string> = []
+  const settles: Array<HeldCall<"SettleThread">> = []
 
-  const user = mount({
-    WatchThreads: () => threadChanges(Stream.make([thread, other])),
-    WatchWorkingThreads: () => Stream.make([thread.id, other.id]),
-    SettleThread: ({ threadId }) =>
-      Effect.gen(function* () {
-        if (threadId === thread.id) yield* Deferred.await(secondAsked)
-        else yield* Deferred.succeed(secondAsked, undefined)
-
-        settled.push(threadId)
-      }),
+  const { user } = mount({
+    seed: seedThreads([otherThread]),
+    handlers: {
+      WatchWorkingThreads: () => Stream.make([thread.id, otherThread.id]),
+      SettleThread: hold(settles),
+    },
   })
 
   await user.click(await screen.findByRole("button", { name: "Stop & settle agent/swift-otter" }))
+  const first = await next(settles)
   await user.click(screen.getByRole("button", { name: "Stop & settle agent/calm-heron" }))
+  const second = await next(settles)
 
-  await waitFor(() => expect(settled.toSorted()).toEqual([thread.id, other.id].toSorted()))
+  expect([first.payload.threadId, second.payload.threadId]).toEqual([thread.id, otherThread.id])
+  first.proceed()
+  second.proceed()
 })
 
 it("lists a Thread Glass couldn't remove with the reason, and removes it again", async () => {
-  const removed: Array<string> = []
+  const removals: Array<HeldCall<"RemoveThread">> = []
 
-  const user = mount(
+  const { user } = mount(
     {
-      WatchThreads: () => threadChanges(Stream.make([])),
-      WatchFailedRemovals: () =>
-        Stream.make([
-          new FailedRemoval({ thread, reason: "Couldn't remove agent/swift-otter's worktree." }),
-        ]),
-      RemoveThread: ({ threadId }) => Effect.sync(() => void removed.push(threadId)),
+      seed: seedFailedRemoval(thread.id),
+      handlers: { RemoveThread: hold(removals) },
     },
     "/threads",
   )
 
   const failed = await screen.findByRole("region", { name: "Couldn't remove" })
-  within(failed).getByText("Couldn't remove agent/swift-otter's worktree.")
+  within(failed).getByText("Couldn't remove agent/swift-otter's worktree. Try again.")
   expect(within(failed).queryByRole("link")).toBeNull()
 
   await user.click(within(failed).getByRole("button", { name: "Remove agent/swift-otter again" }))
 
-  await waitFor(() => expect(removed).toEqual([thread.id]))
+  const removal = await next(removals)
+  expect(removal.payload.threadId).toBe(thread.id)
+  removal.proceed()
 })
 
-const threadPullRequest = (state: ThreadPullRequestState) =>
-  new ThreadPullRequest({
-    threadId: thread.id,
-    ref: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 264 }),
-    url: "https://github.com/glass-demo/greeter/pull/264",
-    title: "Greet by name",
-    state,
-  })
+const threadPullRequestUrl = "https://github.com/glass-demo/greeter/pull/264"
+
+const threadPullRequest: TestBackend = {
+  seed: Effect.map(FakeGitHub, (github) =>
+    github.seedPullRequest({
+      owner: "glass-demo",
+      repo: "greeter",
+      number: 264,
+      title: "Greet by name",
+      author: VIEWER.login,
+      headBranch: threadFields.branch,
+      checks: "SUCCESS",
+      base: base("b0"),
+      head: base("h1"),
+    }),
+  ),
+  setup: (client) =>
+    client
+      .FollowRepository({ input: "glass-demo/greeter" })
+      .pipe(Effect.andThen(client.ListPullRequests())),
+}
+
+type Loading = HeldCall<"LoadPullRequest">
 
 it("links the Thread's PR from its header, its details, and its row in the list", async () => {
-  const pullRequest = threadPullRequest(PullRequestOpen.make({ checks: "passing" }))
-  const loads: Array<PullRequestRef> = []
+  const loads: Array<Loading> = []
 
-  const user = mount({
-    LoadPullRequest: (payload) => {
-      loads.push(payload.pullRequest)
-
-      return Effect.succeed(workspace())
-    },
-    WatchThreads: () => threadChanges(Stream.make([thread])),
-    WatchThreadPullRequests: () => Stream.make([pullRequest]),
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-  })
+  const { user } = mount(
+    combined(threadPullRequest, { handlers: { LoadPullRequest: hold(loads) } }),
+  )
 
   const headerLink = await screen.findByRole("link", { name: "Open PR #264, checks passing" })
-  expect(headerLink.getAttribute("href")).toBe(pullRequest.url)
-  await waitFor(() => expect(loads).toEqual([pullRequest.ref]))
+  expect(headerLink.getAttribute("href")).toBe(threadPullRequestUrl)
+  const early = await next(loads)
+  expect(early.payload.pullRequest).toEqual(
+    new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 264 }),
+  )
+  early.proceed()
   expect(
-    screen.getByRole("link", { name: thread.name, description: /PR #264, checks passing/ }),
+    await screen.findByRole("link", { name: thread.name, description: /PR #264, checks passing/ }),
   ).toBeTruthy()
 
   await user.click(screen.getByRole("button", { name: "Details" }))
 
   const detailsLink = await screen.findByRole("link", { name: /Greet by name/ })
-  expect(detailsLink.getAttribute("href")).toBe(pullRequest.url)
+  expect(detailsLink.getAttribute("href")).toBe(threadPullRequestUrl)
 
   await user.click(detailsLink)
 
   const pane = await screen.findByRole("complementary", { name: "Pull request" })
-  expect(await within(pane).findByText("Greet the world")).toBeTruthy()
-  expect(loads).toHaveLength(1)
+  expect(await within(pane).findByRole("heading", { name: /Greet by name/ })).toBeTruthy()
+  expect(loads).toEqual([])
 })
 
 it("loads the Thread's PR again when its pane opens after the early load failed", async () => {
-  const pullRequest = threadPullRequest(PullRequestOpen.make({ checks: "passing" }))
-  let loads = 0
+  const loads: Array<Loading> = []
 
-  const user = mount({
-    LoadPullRequest: () => {
-      loads += 1
+  const { user } = mount(
+    combined(threadPullRequest, { handlers: { LoadPullRequest: hold(loads) } }),
+  )
 
-      return loads === 1
-        ? Effect.fail(new GitHubUnavailable({ message: "Try again later." }))
-        : Effect.succeed(workspace())
-    },
-    WatchThreads: () => threadChanges(Stream.make([thread])),
-    WatchThreadPullRequests: () => Stream.make([pullRequest]),
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-  })
-
-  await waitFor(() => expect(loads).toBe(1))
+  ;(await next(loads)).answer(Effect.fail(new GitHubUnavailable({ message: "Try again later." })))
   await user.click(await screen.findByRole("link", { name: "Open PR #264, checks passing" }))
+  ;(await next(loads)).proceed()
 
   const pane = await screen.findByRole("complementary", { name: "Pull request" })
-  expect(await within(pane).findByText("Greet the world")).toBeTruthy()
+  expect(await within(pane).findByRole("heading", { name: /Greet by name/ })).toBeTruthy()
 })
 
 it("keeps a Thread as the user left it when they come back to it from another Thread or a New Thread", async () => {
-  const other = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
-
-  const user = mount({
-    WatchThreads: () => threadChanges(Stream.make([thread, other])),
-  })
+  const { user } = mount({ seed: seedThreads([otherThread]) })
 
   await user.type(
     (await screen.findByRole("textbox", { name: "Message" })).firstElementChild!,
@@ -838,8 +766,8 @@ it("keeps a Thread as the user left it when they come back to it from another Th
   await user.click(await screen.findByRole("button", { name: "Changes" }))
   await screen.findByRole("complementary", { name: "Changes" })
 
-  await user.click(screen.getByRole("link", { name: other.name }))
-  await screen.findByRole("heading", { name: other.name })
+  await user.click(await screen.findByRole("link", { name: otherThread.name }))
+  await screen.findByRole("heading", { name: otherThread.name })
   expect(screen.queryByRole("complementary", { name: "Changes" })).toBeNull()
 
   await user.click(screen.getByRole("link", { name: thread.name }))
@@ -856,26 +784,25 @@ it("keeps a Thread as the user left it when they come back to it from another Th
 })
 
 it("names the shown Thread in the title strip, never one kept in the background", async () => {
-  const other = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
-  const user = mount({ WatchThreads: () => threadChanges(Stream.make([thread, other])) })
+  const { user } = mount({ seed: seedThreads([otherThread]) })
   await screen.findByRole("heading", { name: thread.name })
 
-  await user.click(screen.getByRole("link", { name: other.name }))
-  await screen.findByRole("heading", { name: other.name })
+  await user.click(await screen.findByRole("link", { name: otherThread.name }))
+  await screen.findByRole("heading", { name: otherThread.name })
   expect(screen.queryByRole("heading", { name: thread.name })).toBeNull()
-  expect(screen.getByRole("heading", { name: other.name }).closest(".title-strip")).not.toBeNull()
+  expect(
+    screen.getByRole("heading", { name: otherThread.name }).closest(".title-strip"),
+  ).not.toBeNull()
 })
 
 it("opens the pane picker by shortcut in the shown Thread, never one kept in the background", async () => {
-  const other = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
-  const user = mount({ WatchThreads: () => threadChanges(Stream.make([thread, other])) })
+  const { user } = mount({ seed: seedThreads([otherThread]) })
   await screen.findByRole("heading", { name: thread.name })
 
-  await user.click(screen.getByRole("link", { name: other.name }))
-  await screen.findByRole("heading", { name: other.name })
+  await user.click(await screen.findByRole("link", { name: otherThread.name }))
+  await screen.findByRole("heading", { name: otherThread.name })
   await user.keyboard("{Control>}d{/Control}")
-
-  const shown = screen.getByRole("region", { name: other.name })
+  const shown = screen.getByRole("region", { name: otherThread.name })
   expect(within(shown).getByRole("complementary", { name: "Pane picker" })).toBeTruthy()
 
   await user.click(screen.getByRole("link", { name: thread.name }))
@@ -887,18 +814,18 @@ it("lists a Sandbox Thread's commands again once its Sandbox can be reached", as
   const reached = Deferred.makeUnsafe<void>()
   let made = false
 
-  const user = mount({
-    WatchThreads: () =>
-      Stream.concat(
-        Stream.make([inSandboxWith("connecting")]),
-        Stream.fromEffect(Deferred.await(reached)).pipe(Stream.as([inSandboxWith("reachable")])),
-      ).pipe(threadChanges),
-    ListThreadCommands: () =>
-      Effect.sync(() =>
-        made ? [{ name: "local:grilling", description: "Ask hard questions." }] : [],
-      ),
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
+  const { user } = mount({
+    handlers: {
+      WatchThreads: () =>
+        Stream.concat(
+          Stream.make([inSandboxWith("connecting")]),
+          Stream.fromEffect(Deferred.await(reached)).pipe(Stream.as([inSandboxWith("reachable")])),
+        ).pipe(threadChanges),
+      ListThreadCommands: () =>
+        Effect.sync(() =>
+          made ? [{ name: "local:grilling", description: "Ask hard questions." }] : [],
+        ),
+    },
   })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
@@ -917,9 +844,7 @@ it("lists a Sandbox Thread's commands again once its Sandbox can be reached", as
 
 it("lists a Sandbox Thread under Sandboxes, and shows the step its Sandbox is at while it's made", async () => {
   const inSandbox = new Thread({
-    ...threadFields,
-    id: "agent-2",
-    name: "agent/calm-heron",
+    ...otherThreadFields,
     place: SandboxPlace.make({ providerId: "fake" }),
     harness: "claude-code",
     permissionMode: "bypassPermissions",
@@ -932,24 +857,32 @@ it("lists a Sandbox Thread under Sandboxes, and shows the step its Sandbox is at
     repository: new FollowedRepository({ owner: "glass-demo", repo: "lamp" }),
   })
 
-  const later = new Thread({ ...threadFields, id: "agent-4", name: "agent/slow-newt" })
+  const later = new Thread({
+    ...threadFields,
+    id: "agent-4",
+    name: "agent/slow-newt",
+    createdAt: DateTime.subtract(threadFields.createdAt, { hours: 1 }),
+  })
 
   mount(
     {
-      WatchThreads: () => threadChanges(Stream.make([inSandbox, thread, onLamp, later])),
-      WatchTranscript: () =>
-        Stream.make(
-          TranscriptSnapshot.make({
-            turns: [runningTurn],
-            queued: [],
-            status: "Cloning the repository",
-          }),
-        ),
+      seed: seedThreads([inSandbox, onLamp, later]),
+      handlers: {
+        WatchTranscript: () =>
+          Stream.make(
+            TranscriptSnapshot.make({
+              turns: [runningTurn],
+              queued: [],
+              status: "Cloning the repository",
+            }),
+          ),
+      },
     },
     `/threads/${inSandbox.id}`,
   )
 
   const list = await screen.findByRole("navigation", { name: "Threads list" })
+  await within(list).findByRole("region", { name: "Sandboxes" })
   const sections = within(list).getAllByRole("region")
   expect(sections.map((section) => section.getAttribute("aria-label"))).toEqual([
     "Leads",
@@ -970,22 +903,18 @@ it("lists a Sandbox Thread under Sandboxes, and shows the step its Sandbox is at
 })
 
 it("changes the open Thread's model from the composer, closing the picker", async () => {
-  const changes: Array<{ model: string | null; effort: string | null }> = []
+  const changes: Array<{ threadId: string; model: string | null; effort: string | null }> = []
 
-  const user = mount({
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    ChangeThreadModel: ({ model, effort }) =>
-      Effect.sync(() => changes.push({ model, effort })).pipe(
-        Effect.as(new Thread({ ...threadFields, model, effort })),
-      ),
-  })
+  const { user } = mount({ handlers: { ChangeThreadModel: recording(changes) } })
 
   await user.click(await screen.findByRole("button", { name: "pi: gpt-test" }))
   await user.click(await modelOption("Thinker"))
 
-  expect(changes).toEqual([{ model: "glass-test/thinker", effort: null }])
+  await waitFor(() =>
+    expect(changes).toEqual([{ threadId: thread.id, model: "glass-test/thinker", effort: null }]),
+  )
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(await screen.findByRole("button", { name: "pi: Thinker" })).toBeTruthy()
 })
 
 const backgroundTask = (
@@ -1009,26 +938,28 @@ const call = (toolCallId: string, name: string, parentToolCallId: string | null)
 it("nests a subagent's tool calls under the tool call that started it", async () => {
   const turnId = "turn-1"
 
-  const user = mount({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          queued: [],
-          status: null,
-          turns: [
-            {
-              id: turnId,
-              message: "Delegate",
-              images: [],
-              context: null,
-              feedback: [],
-              sentAt,
-              ended: null,
-              parts: [call("task-1", "Agent", null), call("bash-1", "Bash", "task-1")],
-            },
-          ],
-        }),
-      ),
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            queued: [],
+            status: null,
+            turns: [
+              {
+                id: turnId,
+                message: "Delegate",
+                images: [],
+                context: null,
+                feedback: [],
+                sentAt,
+                ended: null,
+                parts: [call("task-1", "Agent", null), call("bash-1", "Bash", "task-1")],
+              },
+            ],
+          }),
+        ),
+    },
   })
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
@@ -1041,30 +972,32 @@ it("nests a subagent's tool calls under the tool call that started it", async ()
 
 it("folds a run of steps into one line that only counts them while a tool call runs", async () => {
   mount({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          queued: [],
-          status: null,
-          turns: [
-            {
-              id: "turn-1",
-              message: "Fix it",
-              images: [],
-              context: null,
-              feedback: [],
-              sentAt,
-              ended: null,
-              parts: [
-                ThinkingPart.make({ text: "Look first." }),
-                call("read-1", "Read", null),
-                ToolCallPart.make({ ...call("bash-1", "Bash", null), status: "failed" }),
-                ToolCallPart.make({ ...call("bash-2", "Bash", null), status: "running" }),
-              ],
-            },
-          ],
-        }),
-      ),
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            queued: [],
+            status: null,
+            turns: [
+              {
+                id: "turn-1",
+                message: "Fix it",
+                images: [],
+                context: null,
+                feedback: [],
+                sentAt,
+                ended: null,
+                parts: [
+                  ThinkingPart.make({ text: "Look first." }),
+                  call("read-1", "Read", null),
+                  ToolCallPart.make({ ...call("bash-1", "Bash", null), status: "failed" }),
+                  ToolCallPart.make({ ...call("bash-2", "Bash", null), status: "running" }),
+                ],
+              },
+            ],
+          }),
+        ),
+    },
   })
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
@@ -1078,26 +1011,28 @@ it("folds a run of steps into one line that only counts them while a tool call r
 
 it("shows a replied Turn still running while its background work runs", async () => {
   mount({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          queued: [],
-          status: null,
-          backgroundTasks: [backgroundTask("task-1", "command", "Run the tests", "bash-1")],
-          turns: [
-            {
-              id: "turn-1",
-              message: "Test it",
-              images: [],
-              context: null,
-              feedback: [],
-              sentAt,
-              ended: { at: sentAt, ending: TurnDone.make({}) },
-              parts: [ThinkingPart.make({ text: "Run them." }), call("bash-1", "Bash", null)],
-            },
-          ],
-        }),
-      ),
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            queued: [],
+            status: null,
+            backgroundTasks: [backgroundTask("task-1", "command", "Run the tests", "bash-1")],
+            turns: [
+              {
+                id: "turn-1",
+                message: "Test it",
+                images: [],
+                context: null,
+                feedback: [],
+                sentAt,
+                ended: { at: sentAt, ending: TurnDone.make({}) },
+                parts: [ThinkingPart.make({ text: "Run them." }), call("bash-1", "Bash", null)],
+              },
+            ],
+          }),
+        ),
+    },
   })
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
@@ -1116,47 +1051,49 @@ it("stops each background task from its own Agent status after the Turn ended", 
   const stops: Array<{ threadId: string; taskId: string }> = []
   const stopped = Deferred.makeUnsafe<void>()
 
-  const user = mount({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          queued: [],
-          status: null,
-          backgroundTasks: [
-            backgroundTask("task-1", "command", "Run the tests", "bash-1"),
-            backgroundTask("task-2", "subagent", "Explore: Trace it", "agent-1"),
-          ],
-          turns: [
-            {
-              id: "turn-1",
-              message: "Test it",
-              images: [],
-              context: null,
-              feedback: [],
-              sentAt,
-              ended: { at: sentAt, ending: TurnDone.make({}) },
-              parts: [call("bash-1", "Bash", null), call("agent-1", "Agent", null)],
-            },
-          ],
-        }),
-      ).pipe(
-        Stream.concat(
-          Stream.fromEffect(
-            Deferred.await(stopped).pipe(
-              Effect.as(
-                AgentStatusesChanged.make({
-                  agentStatuses: [],
-                  backgroundTasks: [
-                    backgroundTask("task-2", "subagent", "Explore: Trace it", "agent-1"),
-                  ],
-                }),
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            queued: [],
+            status: null,
+            backgroundTasks: [
+              backgroundTask("task-1", "command", "Run the tests", "bash-1"),
+              backgroundTask("task-2", "subagent", "Explore: Trace it", "agent-1"),
+            ],
+            turns: [
+              {
+                id: "turn-1",
+                message: "Test it",
+                images: [],
+                context: null,
+                feedback: [],
+                sentAt,
+                ended: { at: sentAt, ending: TurnDone.make({}) },
+                parts: [call("bash-1", "Bash", null), call("agent-1", "Agent", null)],
+              },
+            ],
+          }),
+        ).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(stopped).pipe(
+                Effect.as(
+                  AgentStatusesChanged.make({
+                    agentStatuses: [],
+                    backgroundTasks: [
+                      backgroundTask("task-2", "subagent", "Explore: Trace it", "agent-1"),
+                    ],
+                  }),
+                ),
               ),
             ),
           ),
         ),
-      ),
-    StopBackgroundTask: (request) =>
-      Effect.sync(() => stops.push(request)).pipe(Effect.andThen(Deferred.await(stopped))),
+      StopBackgroundTask: (request) =>
+        Effect.sync(() => stops.push(request)).pipe(Effect.andThen(Deferred.await(stopped))),
+    },
   })
 
   const statuses = await screen.findByRole("list", { name: "Background tasks" })
@@ -1185,57 +1122,64 @@ it("marks a tool call running in the background until its work ends, then contin
   const ended = Deferred.makeUnsafe<void>()
 
   mount({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          queued: [],
-          status: null,
-          backgroundTasks: [
-            backgroundTask("task-1", "subagent", "general-purpose: Count", "agent-1"),
-          ],
-          turns: [
-            {
-              id: "turn-1",
-              message: "Start it",
-              images: [],
-              context: null,
-              feedback: [],
-              sentAt,
-              ended: { at: sentAt, ending: TurnDone.make({}) },
-              parts: [call("agent-1", "Agent", null)],
-            },
-          ],
-        }),
-      ).pipe(
-        Stream.concat(
-          Stream.fromEffect(
-            Deferred.await(ended).pipe(Effect.as(AgentStatusesChanged.make({ agentStatuses: [] }))),
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            queued: [],
+            status: null,
+            backgroundTasks: [
+              backgroundTask("task-1", "subagent", "general-purpose: Count", "agent-1"),
+            ],
+            turns: [
+              {
+                id: "turn-1",
+                message: "Start it",
+                images: [],
+                context: null,
+                feedback: [],
+                sentAt,
+                ended: { at: sentAt, ending: TurnDone.make({}) },
+                parts: [call("agent-1", "Agent", null)],
+              },
+            ],
+          }),
+        ).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(ended).pipe(
+                Effect.as(AgentStatusesChanged.make({ agentStatuses: [] })),
+              ),
+            ),
           ),
-        ),
-        Stream.concat(
-          Stream.make(
-            ToolCallStatusSet.make({ toolCallId: "agent-1", status: "failed" }),
-            TurnStarted.make({
-              turnId: "turn-2",
-              message: "",
-              images: [],
-              feedback: [],
-              sentAt,
-              context: BackgroundWorkEnded.make({
-                work: [
-                  { kind: "subagent", description: "general-purpose: Count", outcome: "failed" },
-                ],
+          Stream.concat(
+            Stream.make(
+              ToolCallStatusSet.make({ toolCallId: "agent-1", status: "failed" }),
+              TurnStarted.make({
+                turnId: "turn-2",
+                message: "",
+                images: [],
+                feedback: [],
+                sentAt,
+                context: BackgroundWorkEnded.make({
+                  work: [
+                    { kind: "subagent", description: "general-purpose: Count", outcome: "failed" },
+                  ],
+                }),
               }),
-            }),
-            PartSet.make({
-              turnId: "turn-2",
-              index: 0,
-              part: TextPart.make({ text: "It failed." }),
-            }),
-            TurnEnded.make({ turnId: "turn-2", ended: { at: sentAt, ending: TurnDone.make({}) } }),
+              PartSet.make({
+                turnId: "turn-2",
+                index: 0,
+                part: TextPart.make({ text: "It failed." }),
+              }),
+              TurnEnded.make({
+                turnId: "turn-2",
+                ended: { at: sentAt, ending: TurnDone.make({}) },
+              }),
+            ),
           ),
         ),
-      ),
+    },
   })
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
@@ -1250,54 +1194,42 @@ it("marks a tool call running in the background until its work ends, then contin
   expect(await within(transcript).findByText("It failed.")).toBeTruthy()
   expect(within(transcript).getByRole("button", { name: "Failed: Agent agent-1" })).toBeTruthy()
   expect(within(transcript).getByText("Subagent general-purpose: Count failed")).toBeTruthy()
-  expect(within(transcript).getAllByText(/^Done in/)).toHaveLength(1)
+  expect(await within(transcript).findAllByText(/^Done in/)).toHaveLength(1)
 })
 
 it("keeps the Turns Claude Code starts on its own with the Turn before them, under one ending", async () => {
   const later = DateTime.add(sentAt, { seconds: 65 })
   const done = { at: later, ending: TurnDone.make({}) }
 
-  const unprompted = (id: string, text: string, context: Turn["context"]) => ({
-    id,
-    message: "",
-    images: [],
-    context,
-    feedback: [],
-    sentAt: later,
-    ended: done,
-    parts: [TextPart.make({ text })],
-  })
+  const unprompted = (id: string, text: string, context: Turn["context"]) =>
+    turnEvents({
+      id,
+      message: "",
+      context,
+      sentAt: later,
+      ended: done,
+      parts: [TextPart.make({ text })],
+    })
 
   mount({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          queued: [],
-          status: null,
-          turns: [
-            {
-              id: "turn-1",
-              message: "Start them",
-              images: [],
-              context: null,
-              feedback: [],
-              sentAt,
-              ended: { at: sentAt, ending: TurnDone.make({}) },
-              parts: [TextPart.make({ text: "Started." })],
-            },
-            unprompted(
-              "turn-2",
-              "The first is back.",
-              BackgroundWorkEnded.make({
-                work: [
-                  { kind: "subagent", description: "Explore: Check it", outcome: "completed" },
-                ],
-              }),
-            ),
-            unprompted("turn-3", "The second is back.", null),
-          ],
+    seed: seeded(
+      ...turnEvents({
+        id: "turn-1",
+        message: "Start them",
+        context: null,
+        sentAt,
+        ended: { at: sentAt, ending: TurnDone.make({}) },
+        parts: [TextPart.make({ text: "Started." })],
+      }),
+      ...unprompted(
+        "turn-2",
+        "The first is back.",
+        BackgroundWorkEnded.make({
+          work: [{ kind: "subagent", description: "Explore: Check it", outcome: "completed" }],
         }),
       ),
+      ...unprompted("turn-3", "The second is back.", null),
+    ),
   })
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
@@ -1310,33 +1242,35 @@ it("keeps the Turns Claude Code starts on its own with the Turn before them, und
 })
 
 it("folds subagents started together into one line counting how they stand", async () => {
-  const user = mount({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          queued: [],
-          status: null,
-          backgroundTasks: [
-            backgroundTask("task-1", "subagent", "general-purpose: Review", "agent-1"),
-          ],
-          turns: [
-            {
-              id: "turn-1",
-              message: "Review it",
-              images: [],
-              context: null,
-              feedback: [],
-              sentAt,
-              ended: { at: sentAt, ending: TurnDone.make({}) },
-              parts: [
-                call("agent-1", "Agent", null),
-                ToolCallPart.make({ ...call("agent-2", "Agent", null), status: "failed" }),
-                call("agent-3", "Agent", null),
-              ],
-            },
-          ],
-        }),
-      ),
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            queued: [],
+            status: null,
+            backgroundTasks: [
+              backgroundTask("task-1", "subagent", "general-purpose: Review", "agent-1"),
+            ],
+            turns: [
+              {
+                id: "turn-1",
+                message: "Review it",
+                images: [],
+                context: null,
+                feedback: [],
+                sentAt,
+                ended: { at: sentAt, ending: TurnDone.make({}) },
+                parts: [
+                  call("agent-1", "Agent", null),
+                  ToolCallPart.make({ ...call("agent-2", "Agent", null), status: "failed" }),
+                  call("agent-3", "Agent", null),
+                ],
+              },
+            ],
+          }),
+        ),
+    },
   })
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
@@ -1356,20 +1290,13 @@ it("folds subagents started together into one line counting how they stand", asy
 })
 
 it("makes the open Thread the Saved place, which Activity leaves for Dashboard to continue", async () => {
-  const saved: Array<ResumableDestination> = []
+  const saved: Array<{ destination: ResumableDestination }> = []
 
-  const user = mount({
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    SavePlace: ({ destination }) => {
-      saved.push(destination)
+  const { user } = mount({ handlers: { SavePlace: recording(saved) } })
 
-      return Effect.succeed(new SavedPlace({ destination, savedAt: sentAt }))
-    },
-    ListActivity: () => Effect.succeed(new ActivityPage({ activities: [], hasMore: false })),
-  })
-
-  await waitFor(() => expect(saved).toEqual([{ area: "threads", threadId: thread.id }]))
+  await waitFor(() =>
+    expect(saved).toEqual([{ destination: { area: "threads", threadId: thread.id } }]),
+  )
 
   await user.click(screen.getByRole("link", { name: "Activity" }))
   await screen.findByText("No Activity yet")
@@ -1412,18 +1339,20 @@ const bashRequest = PermissionRequestPart.make({
 it("marks a Thread waiting on a Permission request, and denies it with a reason from its card", async () => {
   const answers: Array<{ requestId: string; answer: RequestAnswer }> = []
 
-  const user = mount({
-    WatchInbox: () =>
-      Stream.make([
-        InboxThread.make({
-          thread,
-          reasons: [WaitingRequests.make({ requests: [bashRequest] })],
-          since: sentAt,
-        }),
-      ]),
-    WatchTranscript: () => waitingTurn([bashRequest]),
-    AnswerRequest: ({ requestId, answer }) =>
-      Effect.sync(() => void answers.push({ requestId, answer })),
+  const { user } = mount({
+    handlers: {
+      WatchInbox: () =>
+        Stream.make([
+          InboxThread.make({
+            thread,
+            reasons: [WaitingRequests.make({ requests: [bashRequest] })],
+            since: sentAt,
+          }),
+        ]),
+      WatchTranscript: () => waitingTurn([bashRequest]),
+      AnswerRequest: ({ requestId, answer }) =>
+        Effect.sync(() => void answers.push({ requestId, answer })),
+    },
   })
 
   expect(
@@ -1444,9 +1373,11 @@ it("marks a Thread waiting on a Permission request, and denies it with a reason 
   )
   await user.click(within(card).getByRole("button", { name: "Deny" }))
 
-  expect(answers).toEqual([
-    { requestId: "bash-1", answer: DenyRequest.make({ reason: "Use git clean" }) },
-  ])
+  await waitFor(() =>
+    expect(answers).toEqual([
+      { requestId: "bash-1", answer: DenyRequest.make({ reason: "Use git clean" }) },
+    ]),
+  )
 })
 
 const options = (...labels: ReadonlyArray<string>) =>
@@ -1455,34 +1386,36 @@ const options = (...labels: ReadonlyArray<string>) =>
 it("answers a Question with an option for one and the user's own words for another", async () => {
   const answers: Array<RequestAnswer> = []
 
-  const user = mount({
-    WatchTranscript: () =>
-      waitingTurn([
-        QuestionPart.make({
-          requestId: "ask-1",
-          questions: [
-            {
-              header: "Indent",
-              question: "Tabs or spaces?",
-              detail: null,
-              options: options("Tabs", "Spaces"),
-              multiSelect: false,
-              freeText: true,
-            },
-            {
-              header: null,
-              question: "Which folders?",
-              detail: null,
-              options: options("src", "test"),
-              multiSelect: true,
-              freeText: true,
-            },
-          ],
-          status: "waiting",
-          answers: null,
-        }),
-      ]),
-    AnswerRequest: ({ answer }) => Effect.sync(() => void answers.push(answer)),
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        waitingTurn([
+          QuestionPart.make({
+            requestId: "ask-1",
+            questions: [
+              {
+                header: "Indent",
+                question: "Tabs or spaces?",
+                detail: null,
+                options: options("Tabs", "Spaces"),
+                multiSelect: false,
+                freeText: true,
+              },
+              {
+                header: null,
+                question: "Which folders?",
+                detail: null,
+                options: options("src", "test"),
+                multiSelect: true,
+                freeText: true,
+              },
+            ],
+            status: "waiting",
+            answers: null,
+          }),
+        ]),
+      AnswerRequest: ({ answer }) => Effect.sync(() => void answers.push(answer)),
+    },
   })
 
   const card = await screen.findByRole("region", { name: "The Thread asks you a few things" })
@@ -1497,44 +1430,43 @@ it("answers a Question with an option for one and the user's own words for anoth
   )
   await user.click(answer)
 
-  expect(answers).toEqual([
-    AnswerQuestion.make({
-      answers: [
-        { chosen: ["Spaces"], text: null },
-        { chosen: [], text: "Only the README" },
-      ],
-    }),
-  ])
+  await waitFor(() =>
+    expect(answers).toEqual([
+      AnswerQuestion.make({
+        answers: [
+          { chosen: ["Spaces"], text: null },
+          { chosen: [], text: "Only the README" },
+        ],
+      }),
+    ]),
+  )
 })
 
 it("changes a Claude Code Thread's Permission mode from the composer, and offers none for pi", async () => {
-  const changes: Array<string> = []
+  const changes: Array<{ threadId: string; permissionMode: string }> = []
 
   const claudeThread = new Thread({
-    ...threadFields,
+    ...otherThreadFields,
     harness: "claude-code",
     permissionMode: "default",
   })
 
-  const user = mount({
-    WatchThreads: () => threadChanges(Stream.make([claudeThread])),
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    ChangePermissionMode: ({ permissionMode }) =>
-      Effect.sync(() => changes.push(permissionMode)).pipe(
-        Effect.as(new Thread({ ...threadFields, harness: "claude-code", permissionMode })),
-      ),
-  })
+  const { user } = mount(
+    {
+      seed: seedThreads([claudeThread]),
+      handlers: { ChangePermissionMode: recording(changes) },
+    },
+    `/threads/${claudeThread.id}`,
+  )
 
   await user.click(await screen.findByRole("combobox", { name: "Permission mode" }))
   await user.click(await screen.findByRole("option", { name: "Auto" }))
-  expect(changes).toEqual(["auto"])
+  await waitFor(() =>
+    expect(changes).toEqual([{ threadId: claudeThread.id, permissionMode: "auto" }]),
+  )
 
   cleanup()
-  mount({
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-  })
+  mount()
   await screen.findByRole("button", { name: "pi: gpt-test" })
   expect(screen.queryByRole("combobox", { name: "Permission mode" })).toBeNull()
 })
@@ -1550,6 +1482,15 @@ const runningTurn = {
   parts: [],
 }
 
+const replied = (text: string) =>
+  seeded(
+    ...turnEvents({
+      ...runningTurn,
+      parts: [TextPart.make({ text })],
+      ended: { at: sentAt, ending: TurnDone.make({}) },
+    }),
+  )
+
 const running = (queued: ReadonlyArray<{ id: string; message: string }> = []) =>
   Stream.make(
     TranscriptSnapshot.make({
@@ -1562,21 +1503,29 @@ const running = (queued: ReadonlyArray<{ id: string; message: string }> = []) =>
 it("queues a message sent with Enter while a Turn runs, and Steers one sent with ⌘Enter", async () => {
   const sent: Array<{ message: string; steer: boolean }> = []
 
-  const user = mount({
-    WatchTranscript: () => running(),
-    SendMessage: ({ message }) => Effect.sync(() => void sent.push({ message, steer: false })),
-    Steer: ({ message }) => Effect.sync(() => void sent.push({ message, steer: true })),
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () => running(),
+      SendMessage: ({ message }) => Effect.sync(() => void sent.push({ message, steer: false })),
+      Steer: ({ message }) => Effect.sync(() => void sent.push({ message, steer: true })),
+    },
   })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
   await waitFor(() => expect(composer.getAttribute("aria-placeholder")).toContain("⌘Enter"))
   await user.type(composer, "Then add docs{Enter}")
-  await user.type(composer, "Use tabs{Meta>}{Enter}{/Meta}")
+  await user.type(composer, "Use tabs")
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", false),
+  )
+  await user.keyboard("{Meta>}{Enter}{/Meta}")
 
-  expect(sent).toEqual([
-    { message: "Then add docs", steer: false },
-    { message: "Use tabs", steer: true },
-  ])
+  await waitFor(() =>
+    expect(sent).toEqual([
+      { message: "Then add docs", steer: false },
+      { message: "Use tabs", steer: true },
+    ]),
+  )
 })
 
 it("lists Queued messages, cancels one, and sends one now once no Turn runs", async () => {
@@ -1595,71 +1544,77 @@ it("lists Queued messages, cancels one, and sends one now once no Turn runs", as
       Effect.sync(() => void sentNow.push(queuedMessageId)),
   }
 
-  const user = mount({ WatchTranscript: () => running(queued), ...handlers })
+  const { user } = mount({ handlers: { WatchTranscript: () => running(queued), ...handlers } })
 
   const list = await screen.findByRole("region", { name: "Queued messages" })
   expect(within(list).queryByRole("button", { name: "Send now: Then add docs" })).toBeNull()
   await user.click(within(list).getByRole("button", { name: "Cancel: Then add docs" }))
-  expect(cancelled).toEqual(["queued-1"])
+  await waitFor(() => expect(cancelled).toEqual(["queued-1"]))
 
   cleanup()
 
   const stopped = { ...runningTurn, ended: { at: sentAt, ending: TurnStopped.make({}) } }
 
-  const again = mount({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [stopped],
-          queued: queued.map((message) => ({
-            ...message,
-            images: [],
-            context: null,
-            feedback: [],
-          })),
-          status: null,
-        }),
-      ),
-    ...handlers,
+  const { user: again } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            turns: [stopped],
+            queued: queued.map((message) => ({
+              ...message,
+              images: [],
+              context: null,
+              feedback: [],
+            })),
+            status: null,
+          }),
+        ),
+      ...handlers,
+    },
   })
 
   await again.click(await screen.findByRole("button", { name: "Send now: Then add docs" }))
-  expect(sentNow).toEqual(["queued-1"])
+  await waitFor(() => expect(sentNow).toEqual(["queued-1"]))
 })
 
 it("stops the running Turn, which then shows it was stopped", async () => {
   const stops: Array<string> = []
   const ended = Deferred.makeUnsafe<void>()
 
-  const user = mount({
-    WatchTranscript: () =>
-      Stream.concat(
-        running(),
-        Stream.fromEffect(Deferred.await(ended)).pipe(
-          Stream.as(
-            TurnEnded.make({
-              turnId: runningTurn.id,
-              ended: { at: DateTime.add(sentAt, { seconds: 4 }), ending: TurnStopped.make({}) },
-            }),
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.concat(
+          running(),
+          Stream.fromEffect(Deferred.await(ended)).pipe(
+            Stream.as(
+              TurnEnded.make({
+                turnId: runningTurn.id,
+                ended: { at: DateTime.add(sentAt, { seconds: 4 }), ending: TurnStopped.make({}) },
+              }),
+            ),
           ),
         ),
-      ),
-    StopTurn: ({ threadId }) =>
-      Effect.sync(() => {
-        stops.push(threadId)
-        Deferred.doneUnsafe(ended, Exit.void)
-      }),
+      StopTurn: ({ threadId }) =>
+        Effect.sync(() => {
+          stops.push(threadId)
+          Deferred.doneUnsafe(ended, Exit.void)
+        }),
+    },
   })
 
   await user.click(await screen.findByRole("button", { name: "Stop" }))
 
-  expect(stops).toEqual([thread.id])
+  await waitFor(() => expect(stops).toEqual([thread.id]))
   expect(await screen.findByText(turnEnding("Stopped after 4s"))).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Stop" })).toBeNull()
 })
 
 it("recalls the last message with ↑ in an empty composer", async () => {
-  const user = mount({ WatchTranscript: () => running([{ id: "queued-1", message: "Then docs" }]) })
+  const { user } = mount({
+    handlers: { WatchTranscript: () => running([{ id: "queued-1", message: "Then docs" }]) },
+  })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
   await screen.findByRole("region", { name: "Queued messages" })
@@ -1672,10 +1627,10 @@ it("recalls the last message with ↑ in an empty composer", async () => {
 it("opens a pasted image large and sends it with the message", async () => {
   const sent: Array<{ message: string; images: ReadonlyArray<unknown> }> = []
 
-  const user = mount({
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    SendMessage: ({ message, images }) => Effect.sync(() => void sent.push({ message, images })),
+  const { user } = mount({
+    handlers: {
+      SendMessage: ({ message, images }) => Effect.sync(() => void sent.push({ message, images })),
+    },
   })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
@@ -1691,49 +1646,41 @@ it("opens a pasted image large and sends it with the message", async () => {
 
   await user.type(composer, "What's this?{Enter}")
 
-  expect(sent).toEqual([{ message: "What's this?", images: [pixel] }])
+  await waitFor(() => expect(sent).toEqual([{ message: "What's this?", images: [pixel] }]))
 })
 
 it("shows the Thread's unsent message from before and saves what the user writes", async () => {
-  const saved: Array<string> = []
+  const saved: Array<{ message: string }> = []
 
-  const user = mount({
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    GetUnsentMessage: () => Effect.succeed({ message: "Half a", images: [] }),
-    SaveUnsentMessage: ({ message }) => Effect.sync(() => void saved.push(message)),
+  const { user } = mount({
+    setup: (client) =>
+      client.SaveUnsentMessage({ threadId: thread.id, message: "Half a", images: [] }),
+    handlers: { SaveUnsentMessage: recording(saved) },
   })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
   await waitFor(() => expect(composer).toHaveProperty("textContent", "Half a"))
   await user.type(composer, " thought")
 
-  await waitFor(() => expect(saved.at(-1)).toBe("Half a thought"))
+  await waitFor(() => expect(saved.at(-1)?.message).toBe("Half a thought"))
 })
 
 it("saves what the user was still writing when they switch to another Thread", async () => {
-  const other = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
   const saved: Array<{ threadId: string; message: string }> = []
 
-  const user = mount({
-    WatchThreads: () => threadChanges(Stream.make([thread, other])),
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    SaveUnsentMessage: ({ threadId, message }) =>
-      Effect.sync(() => void saved.push({ threadId, message })),
+  const { user } = mount({
+    seed: seedThreads([otherThread]),
+    handlers: { SaveUnsentMessage: recording(saved) },
   })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
   await user.type(composer.firstElementChild!, "Half a thought")
-  await user.click(screen.getByRole("link", { name: other.name }))
+  await user.click(await screen.findByRole("link", { name: otherThread.name }))
 
   await waitFor(() =>
-    expect(saved.at(-1)).toEqual({ threadId: thread.id, message: "Half a thought" }),
+    expect(saved.at(-1)).toMatchObject({ threadId: thread.id, message: "Half a thought" }),
   )
 })
-
-const noTranscript = () =>
-  Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null }))
 
 const inSandboxWith = (reach: SandboxReach) =>
   new Thread({
@@ -1747,32 +1694,50 @@ const inSandboxWith = (reach: SandboxReach) =>
 it("dims a Sandbox Thread Glass can't reach, and makes one whose Sandbox expired read-only", async () => {
   const reached: Array<string> = []
 
-  const user = mount({
-    WatchThreads: () => threadChanges(Stream.make([inSandboxWith("unreachable")])),
-    WatchTranscript: noTranscript,
-    ReachSandbox: ({ threadId }) =>
-      Effect.sync(() => {
-        reached.push(threadId)
-      }),
+  const { user } = mount({
+    handlers: {
+      WatchThreads: () => threadChanges(Stream.make([inSandboxWith("unreachable")])),
+      ReachSandbox: ({ threadId }) =>
+        Effect.sync(() => {
+          reached.push(threadId)
+        }),
+    },
   })
 
   const link = await screen.findByRole("link", { description: /Can't reach its Sandbox · Expires/ })
   expect(link.className).toContain("opacity-60")
   expect(
-    screen.getByText(
+    await screen.findByText(
       /Glass can't reach this Thread's Sandbox. Once it answers, Glass fills in what its agent did./,
     ),
   ).toBeTruthy()
-  expect(screen.getByRole("textbox", { name: "Message" })).toBeTruthy()
+  expect(await screen.findByRole("textbox", { name: "Message" })).toBeTruthy()
 
   await user.click(screen.getByRole("button", { name: "Try again" }))
   await waitFor(() => expect(reached).toEqual([threadFields.id]))
 
   cleanup()
-  mount({
-    WatchThreads: () => threadChanges(Stream.make([inSandboxWith("expired")])),
-    WatchTranscript: noTranscript,
+
+  const expired = new Thread({
+    ...otherThreadFields,
+    place: SandboxPlace.make({ providerId: "fake" }),
+    harness: "claude-code",
+    permissionMode: "bypassPermissions",
   })
+
+  const gone = Gone.make({
+    state: null,
+    token: "host-token",
+    expiresAt: DateTime.makeUnsafe("2026-10-28T12:00:00Z"),
+    reason: "expired",
+  })
+
+  mount(
+    {
+      seed: Effect.andThen(seedThreads([expired]), seedSandboxRecord(expired.id, gone)),
+    },
+    `/threads/${expired.id}`,
+  )
 
   expect(
     await screen.findByText(
@@ -1780,34 +1745,39 @@ it("dims a Sandbox Thread Glass can't reach, and makes one whose Sandbox expired
     ),
   ).toBeTruthy()
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull()
-  expect(screen.getByRole("link", { description: /Sandbox expired/ })).toBeTruthy()
+  expect(await screen.findByRole("link", { description: /Sandbox expired/ })).toBeTruthy()
 })
 
-const flaky = new ToDo({ id: 3, title: "Fix the flaky test", notes: "", done: false })
+const flaky = new ToDo({ id: 1, title: "Fix the flaky test", notes: "", done: false })
+
+const addToDos =
+  (...titles: ReadonlyArray<string>) =>
+  (client: Client) =>
+    Effect.forEach(titles, (title) => client.AddToDo({ title, notes: "", images: [] }), {
+      discard: true,
+    })
 
 it("mentions an open To-do picked after @, and shows the Mention as its title", async () => {
   const sent: Array<string> = []
 
-  const user = mount({
-    WatchToDos: () =>
-      Stream.make([
-        flaky,
-        new ToDo({ id: 4, title: "Fix the docs", notes: "", done: true }),
-        new ToDo({ id: 5, title: "Write the release notes", notes: "", done: false }),
-      ]),
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({ turns: [], queued: [], status: null }),
-        TurnStarted.make({
-          turnId: "turn-1",
-          message: `Earlier: ${toDoMention(flaky)}`,
-          images: [],
-          context: null,
-          feedback: [],
-          sentAt,
-        }),
-      ),
-    SendMessage: ({ message }) => Effect.sync(() => void sent.push(message)),
+  const { user } = mount({
+    setup: (client) =>
+      addToDos(
+        flaky.title,
+        "Fix the docs",
+        "Write the release notes",
+      )(client).pipe(Effect.andThen(client.SetToDoDone({ id: 2, done: true }))),
+    seed: seeded(
+      ...turnEvents({
+        id: "turn-1",
+        message: `Earlier: ${toDoMention(flaky)}`,
+        context: null,
+        sentAt,
+        parts: [],
+        ended: { at: sentAt, ending: TurnDone.make({}) },
+      }),
+    ),
+    handlers: { SendMessage: sending(sent) },
   })
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
@@ -1816,55 +1786,52 @@ it("mentions an open To-do picked after @, and shows the Mention as its title", 
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
   await user.type(composer, "Look at @fix")
-  const choices = await screen.findByRole("listbox", { name: "Mentions" })
-  expect(
-    within(choices)
-      .getAllByRole("option")
-      .map((option) => option.textContent),
-  ).toEqual(["Fix the flaky test"])
+  await waitFor(async () =>
+    expect(
+      within(await screen.findByRole("listbox", { name: "Mentions" }))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Fix the flaky test"]),
+  )
 
   await user.keyboard("{Enter}")
   expect(screen.queryByRole("listbox", { name: "Mentions" })).toBeNull()
   await user.type(composer, "now{Enter}")
 
-  expect(sent).toEqual([`Look at ${toDoMention(flaky)} now`])
+  await waitFor(() => expect(sent).toEqual([`Look at ${toDoMention(flaky)} now`]))
 })
 
 it("offers the Thread's files after its To-dos, those named after what's typed first", async () => {
   const sent: Array<string> = []
 
-  const user = mount({
-    WatchToDos: () => Stream.make([flaky]),
-    ListThreadFiles: () => Effect.succeed(["fixtures/readme.md", "src/fix.ts", "docs/notes.md"]),
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    SendMessage: ({ message }) => Effect.sync(() => void sent.push(message)),
+  const { user } = mount({
+    setup: addToDos(flaky.title),
+    handlers: {
+      ListThreadFiles: () => Effect.succeed(["fixtures/readme.md", "src/fix.ts", "docs/notes.md"]),
+      SendMessage: sending(sent),
+    },
   })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
   await user.type(composer, "Open @fix")
-  const choices = await screen.findByRole("listbox", { name: "Mentions" })
-  expect(
-    within(choices)
-      .getAllByRole("option")
-      .map((option) => option.textContent),
-  ).toEqual(["Fix the flaky test", "fix.tssrc", "readme.mdfixtures"])
+  await waitFor(async () =>
+    expect(
+      within(await screen.findByRole("listbox", { name: "Mentions" }))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Fix the flaky test", "fix.tssrc", "readme.mdfixtures"]),
+  )
 
   await user.keyboard("{ArrowDown}{Enter}")
   await user.type(composer, "{Enter}")
 
-  expect(sent).toEqual([`Open ${fileMention("src/fix.ts")}`])
+  await waitFor(() => expect(sent).toEqual([`Open ${fileMention("src/fix.ts")}`]))
 })
 
 it("keeps the To-do choices closed after Escape, so Enter sends the @ as written", async () => {
   const sent: Array<string> = []
 
-  const user = mount({
-    WatchToDos: () => Stream.make([flaky]),
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    SendMessage: ({ message }) => Effect.sync(() => void sent.push(message)),
-  })
+  const { user } = mount({ setup: addToDos(flaky.title), handlers: { SendMessage: sending(sent) } })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
   await user.type(composer, "Ping @f")
@@ -1873,15 +1840,15 @@ it("keeps the To-do choices closed after Escape, so Enter sends the @ as written
   expect(screen.queryByRole("listbox", { name: "Mentions" })).toBeNull()
   await user.keyboard("{Enter}")
 
-  expect(sent).toEqual(["Ping @f"])
+  await waitFor(() => expect(sent).toEqual(["Ping @f"]))
 })
 
 it("offers the commands again for a / typed after an earlier / was dismissed", async () => {
-  const user = mount({
-    ListThreadCommands: () =>
-      Effect.succeed([{ name: "greet", description: "Greets the user by name." }]),
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
+  const { user } = mount({
+    handlers: {
+      ListThreadCommands: () =>
+        Effect.succeed([{ name: "greet", description: "Greets the user by name." }]),
+    },
   })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
@@ -1900,30 +1867,31 @@ it("offers the commands again for a / typed after an earlier / was dismissed", a
 it("offers the harness's commands after a leading /, and only there", async () => {
   const sent: Array<string> = []
 
-  const user = mount({
-    ListThreadCommands: () =>
-      Effect.succeed([
-        { name: "greet", description: "Greets the user by name." },
-        { name: "review", description: "Reviews the diff." },
-      ]),
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    SendMessage: ({ message }) => Effect.sync(() => void sent.push(message)),
+  const { user } = mount({
+    handlers: {
+      ListThreadCommands: () =>
+        Effect.succeed([
+          { name: "greet", description: "Greets the user by name." },
+          { name: "review", description: "Reviews the diff." },
+        ]),
+      SendMessage: sending(sent),
+    },
   })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
   await user.type(composer, "/gr")
-  const choices = await screen.findByRole("listbox", { name: "Commands" })
-  expect(
-    within(choices)
-      .getAllByRole("option")
-      .map((option) => option.textContent),
-  ).toEqual(["/greetGreets the user by name."])
+  await waitFor(async () =>
+    expect(
+      within(await screen.findByRole("listbox", { name: "Commands" }))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["/greetGreets the user by name."]),
+  )
 
   await user.keyboard("{Enter}")
   expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
   await user.type(composer, "Ada{Enter}")
-  expect(sent).toEqual(["/greet Ada"])
+  await waitFor(() => expect(sent).toEqual(["/greet Ada"]))
 
   await user.type(composer, "Run /gr")
   expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
@@ -1934,11 +1902,7 @@ it("keeps pasted lines and To-do mentions as written", async () => {
 
   const pasted = `First\n\nThen ${toDoMention(flaky)} after`
 
-  const user = mount({
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    SendMessage: ({ message }) => Effect.sync(() => void sent.push(message)),
-  })
+  const { user } = mount({ handlers: { SendMessage: sending(sent) } })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
   await user.click(composer)
@@ -1946,46 +1910,48 @@ it("keeps pasted lines and To-do mentions as written", async () => {
   expect(within(composer).getByText("Fix the flaky test")).toBeTruthy()
   await user.keyboard("{Enter}")
 
-  expect(sent).toEqual([pasted])
+  await waitFor(() => expect(sent).toEqual([pasted]))
 })
 
 it("links the files a Turn named once it ends, and opens HTML in the Browser pane from the Thread's folder", async () => {
   const ended = Deferred.makeUnsafe<void>()
   const asked: Array<ReadonlyArray<string>> = []
 
-  const user = mount({
-    FindThreadFiles: ({ paths }) =>
-      Effect.sync(() => {
-        asked.push(paths)
+  const { user } = mount({
+    handlers: {
+      FindThreadFiles: ({ paths }) =>
+        Effect.sync(() => {
+          asked.push(paths)
 
-        return paths.filter((path) => path.endsWith(".html"))
-      }),
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
-            {
-              ...runningTurn,
-              parts: [TextPart.make({ text: "Built `docs/explainer.html` from `notes.md`." })],
-            },
-          ],
-          queued: [],
-          status: null,
+          return paths.filter((path) => path.endsWith(".html"))
         }),
-      ).pipe(
-        Stream.concat(
-          Stream.fromEffect(
-            Deferred.await(ended).pipe(
-              Effect.as(
-                TurnEnded.make({
-                  turnId: runningTurn.id,
-                  ended: { at: DateTime.add(sentAt, { seconds: 3 }), ending: TurnDone.make({}) },
-                }),
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            turns: [
+              {
+                ...runningTurn,
+                parts: [TextPart.make({ text: "Built `docs/explainer.html` from `notes.md`." })],
+              },
+            ],
+            queued: [],
+            status: null,
+          }),
+        ).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(ended).pipe(
+                Effect.as(
+                  TurnEnded.make({
+                    turnId: runningTurn.id,
+                    ended: { at: DateTime.add(sentAt, { seconds: 3 }), ending: TurnDone.make({}) },
+                  }),
+                ),
               ),
             ),
           ),
         ),
-      ),
+    },
   })
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
@@ -2010,48 +1976,50 @@ it("shows a Turn's Markdown images and links to Windows paths in the Thread's fo
   const nextEnded = Deferred.makeUnsafe<void>()
   const nextTurn = { ...runningTurn, id: "turn-2" }
 
-  const user = mount({
-    FindThreadFiles: ({ paths }) => Effect.succeed(paths),
-    GetThreadFile: ({ path }) =>
-      Effect.sync(() => {
-        read.push(path)
+  const { user } = mount({
+    handlers: {
+      FindThreadFiles: ({ paths }) => Effect.succeed(paths),
+      GetThreadFile: ({ path }) =>
+        Effect.sync(() => {
+          read.push(path)
 
-        return path.endsWith(".png")
-          ? ImageFile.make({ mediaType: "image/png", data: `shot${read.length}` })
-          : TextFile.make({ text: "ran 3 tests" })
-      }),
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
-            {
-              ...runningTurn,
-              parts: [
-                TextPart.make({
-                  text: "![The picker](C:\\work\\.verify\\picker.png)\n\nSee [the log](C:\\work\\.verify\\run.log:12).",
-                }),
-              ],
-              ended: { at: sentAt, ending: TurnDone.make({}) },
-            },
-            nextTurn,
-          ],
-          queued: [],
-          status: null,
+          return path.endsWith(".png")
+            ? ImageFile.make({ mediaType: "image/png", data: `shot${read.length}` })
+            : TextFile.make({ text: "ran 3 tests" })
         }),
-      ).pipe(
-        Stream.concat(
-          Stream.fromEffect(
-            Deferred.await(nextEnded).pipe(
-              Effect.as(
-                TurnEnded.make({
-                  turnId: nextTurn.id,
-                  ended: { at: DateTime.add(sentAt, { seconds: 3 }), ending: TurnDone.make({}) },
-                }),
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            turns: [
+              {
+                ...runningTurn,
+                parts: [
+                  TextPart.make({
+                    text: "![The picker](C:\\work\\.verify\\picker.png)\n\nSee [the log](C:\\work\\.verify\\run.log:12).",
+                  }),
+                ],
+                ended: { at: sentAt, ending: TurnDone.make({}) },
+              },
+              nextTurn,
+            ],
+            queued: [],
+            status: null,
+          }),
+        ).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(nextEnded).pipe(
+                Effect.as(
+                  TurnEnded.make({
+                    turnId: nextTurn.id,
+                    ended: { at: DateTime.add(sentAt, { seconds: 3 }), ending: TurnDone.make({}) },
+                  }),
+                ),
               ),
             ),
           ),
         ),
-      ),
+    },
   })
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
@@ -2077,31 +2045,22 @@ it("shows a Turn's Markdown images and links to Windows paths in the Thread's fo
 
   const pane = await screen.findByRole("complementary", { name: "File" })
   expect(within(pane).getByRole("heading", { name: "run.log" })).toBeTruthy()
-  expect(read).toEqual([
-    "C:\\work\\.verify\\picker.png",
-    "C:\\work\\.verify\\picker.png",
-    "C:\\work\\.verify\\run.log",
-  ])
+  await waitFor(() =>
+    expect(read).toEqual([
+      "C:\\work\\.verify\\picker.png",
+      "C:\\work\\.verify\\picker.png",
+      "C:\\work\\.verify\\run.log",
+    ]),
+  )
 })
 
 it("opens an image in the File pane at full size in the image viewer", async () => {
-  const user = mount({
-    FindThreadFiles: ({ paths }) => Effect.succeed(paths),
-    GetThreadFile: () => Effect.succeed(ImageFile.make({ mediaType: "image/png", data: "shot" })),
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
-            {
-              ...runningTurn,
-              parts: [TextPart.make({ text: "Screenshot: `.verify/after.png`." })],
-              ended: { at: sentAt, ending: TurnDone.make({}) },
-            },
-          ],
-          queued: [],
-          status: null,
-        }),
-      ),
+  const { user } = mount({
+    seed: replied("Screenshot: `.verify/after.png`."),
+    handlers: {
+      FindThreadFiles: ({ paths }) => Effect.succeed(paths),
+      GetThreadFile: () => Effect.succeed(ImageFile.make({ mediaType: "image/png", data: "shot" })),
+    },
   })
 
   await user.click(await screen.findByRole("button", { name: ".verify/after.png" }))
@@ -2117,36 +2076,38 @@ it("reloads an HTML file in the Browser pane when the next Turn ends, as the age
   const nextEnded = Deferred.makeUnsafe<void>()
   const nextTurn = { ...runningTurn, id: "turn-2" }
 
-  const user = mount({
-    FindThreadFiles: ({ paths }) => Effect.succeed(paths),
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
-            {
-              ...runningTurn,
-              parts: [TextPart.make({ text: "Wrote `docs/plan.html`." })],
-              ended: { at: sentAt, ending: TurnDone.make({}) },
-            },
-            nextTurn,
-          ],
-          queued: [],
-          status: null,
-        }),
-      ).pipe(
-        Stream.concat(
-          Stream.fromEffect(
-            Deferred.await(nextEnded).pipe(
-              Effect.as(
-                TurnEnded.make({
-                  turnId: nextTurn.id,
-                  ended: { at: DateTime.add(sentAt, { seconds: 3 }), ending: TurnDone.make({}) },
-                }),
+  const { user } = mount({
+    handlers: {
+      FindThreadFiles: ({ paths }) => Effect.succeed(paths),
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            turns: [
+              {
+                ...runningTurn,
+                parts: [TextPart.make({ text: "Wrote `docs/plan.html`." })],
+                ended: { at: sentAt, ending: TurnDone.make({}) },
+              },
+              nextTurn,
+            ],
+            queued: [],
+            status: null,
+          }),
+        ).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(nextEnded).pipe(
+                Effect.as(
+                  TurnEnded.make({
+                    turnId: nextTurn.id,
+                    ended: { at: DateTime.add(sentAt, { seconds: 3 }), ending: TurnDone.make({}) },
+                  }),
+                ),
               ),
             ),
           ),
         ),
-      ),
+    },
   })
 
   await user.click(await screen.findByRole("button", { name: "docs/plan.html" }))
@@ -2162,22 +2123,9 @@ it("reloads an HTML file in the Browser pane when the next Turn ends, as the age
 })
 
 it("drops an unsaved Feedback note's editor when the page loads again, as its part is gone", async () => {
-  const user = mount({
-    FindThreadFiles: ({ paths }) => Effect.succeed(paths),
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
-            {
-              ...runningTurn,
-              parts: [TextPart.make({ text: "Wrote `docs/plan.html`." })],
-              ended: { at: sentAt, ending: TurnDone.make({}) },
-            },
-          ],
-          queued: [],
-          status: null,
-        }),
-      ),
+  const { user } = mount({
+    seed: replied("Wrote `docs/plan.html`."),
+    handlers: { FindThreadFiles: ({ paths }) => Effect.succeed(paths) },
   })
 
   await user.click(await screen.findByRole("button", { name: "docs/plan.html" }))
@@ -2225,19 +2173,19 @@ it("opens the Thread's Browser pane for its agent, answers once its last page lo
   })
 
   mount({
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    WatchWorkingThreads: () =>
-      Stream.make([thread.id]).pipe(
-        Stream.concat(Stream.fromEffect(Deferred.await(turnEnded).pipe(Effect.as([])))),
-      ),
-    WatchBrowserPageRequests: () =>
-      Stream.make([
-        pageRequest("open", true),
-        pageRequest("read", true),
-        pageRequest("open-address", false),
-      ]).pipe(Stream.concat(Stream.never)),
-    AnswerBrowserPageRequest: ({ id, answer }) => Effect.sync(() => void answers.set(id, answer)),
+    handlers: {
+      WatchWorkingThreads: () =>
+        Stream.make([thread.id]).pipe(
+          Stream.concat(Stream.fromEffect(Deferred.await(turnEnded).pipe(Effect.as([])))),
+        ),
+      WatchBrowserPageRequests: () =>
+        Stream.make([
+          pageRequest("open", true),
+          pageRequest("read", true),
+          pageRequest("open-address", false),
+        ]).pipe(Stream.concat(Stream.never)),
+      AnswerBrowserPageRequest: ({ id, answer }) => Effect.sync(() => void answers.set(id, answer)),
+    },
   })
 
   await screen.findByRole("complementary", { name: "Browser" })
@@ -2289,21 +2237,21 @@ it("shows the agent using the browser, takes it over when the user clicks or typ
   })
 
   mount({
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    WatchWorkingThreads: () => Stream.make([thread.id]).pipe(Stream.concat(Stream.never)),
-    WatchBrowserPageRequests: () =>
-      Stream.make([pageRequest("open", false)]).pipe(Stream.concat(Stream.never)),
-    AnswerBrowserPageRequest: ({ id, answer }) => Effect.sync(() => void answers.set(id, answer)),
-    WatchBrowserControl: () => SubscriptionRef.changes(controls),
-    TakeOverBrowser: ({ threadId }) =>
-      Effect.sync(() => void tookOver.push(threadId)).pipe(
-        Effect.andThen(SubscriptionRef.set(controls, control(false, true))),
-      ),
-    HandBackBrowser: ({ threadId }) =>
-      Effect.sync(() => void handedBack.push(threadId)).pipe(
-        Effect.andThen(SubscriptionRef.set(controls, [])),
-      ),
+    handlers: {
+      WatchWorkingThreads: () => Stream.make([thread.id]).pipe(Stream.concat(Stream.never)),
+      WatchBrowserPageRequests: () =>
+        Stream.make([pageRequest("open", false)]).pipe(Stream.concat(Stream.never)),
+      AnswerBrowserPageRequest: ({ id, answer }) => Effect.sync(() => void answers.set(id, answer)),
+      WatchBrowserControl: () => SubscriptionRef.changes(controls),
+      TakeOverBrowser: ({ threadId }) =>
+        Effect.sync(() => void tookOver.push(threadId)).pipe(
+          Effect.andThen(SubscriptionRef.set(controls, control(false, true))),
+        ),
+      HandBackBrowser: ({ threadId }) =>
+        Effect.sync(() => void handedBack.push(threadId)).pipe(
+          Effect.andThen(SubscriptionRef.set(controls, [])),
+        ),
+    },
   })
 
   await screen.findByRole("complementary", { name: "Browser" })
@@ -2341,12 +2289,12 @@ it("stops picking in the agent's page when the user closes its Browser pane", as
     onBrowserUserInput: () => undefined,
   })
 
-  const user = mount({
-    WatchTranscript: () =>
-      Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    WatchWorkingThreads: () => Stream.make([thread.id]).pipe(Stream.concat(Stream.never)),
-    WatchBrowserPageRequests: () =>
-      Stream.make([pageRequest("open", false)]).pipe(Stream.concat(Stream.never)),
+  const { user } = mount({
+    handlers: {
+      WatchWorkingThreads: () => Stream.make([thread.id]).pipe(Stream.concat(Stream.never)),
+      WatchBrowserPageRequests: () =>
+        Stream.make([pageRequest("open", false)]).pipe(Stream.concat(Stream.never)),
+    },
   })
 
   await screen.findByRole("complementary", { name: "Browser" })
@@ -2362,28 +2310,10 @@ it("stops picking in the agent's page when the user closes its Browser pane", as
   expect(toPage.at(-1)).toEqual({ notes: [], mode: { type: "reading" } })
 })
 
-const appLinkTurn = (place: Thread["place"]) => ({
-  WatchThreads: () => threadChanges(Stream.make([new Thread({ ...threadFields, place })])),
-  WatchTranscript: () =>
-    Stream.make(
-      TranscriptSnapshot.make({
-        turns: [
-          {
-            ...runningTurn,
-            parts: [
-              TextPart.make({ text: "It runs at [the app](http://localhost:3000/settings)." }),
-            ],
-            ended: { at: sentAt, ending: TurnDone.make({}) },
-          },
-        ],
-        queued: [],
-        status: null,
-      }),
-    ),
-})
+const appLinkTurn = replied("It runs at [the app](http://localhost:3000/settings).")
 
 it("opens a Turn's link to this device in a local Thread's Browser pane", async () => {
-  const user = mount(appLinkTurn(thread.place))
+  const { user } = mount({ seed: appLinkTurn })
 
   await user.click(await screen.findByRole("link", { name: "the app" }))
 
@@ -2393,19 +2323,14 @@ it("opens a Turn's link to this device in a local Thread's Browser pane", async 
 })
 
 it("closes a Thread's Browser pane when the user leaves the Thread", async () => {
-  const other = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
-
-  const user = mount({
-    ...appLinkTurn(thread.place),
-    WatchThreads: () => threadChanges(Stream.make([thread, other])),
-  })
+  const { user } = mount({ seed: Effect.andThen(seedThreads([otherThread]), appLinkTurn) })
 
   await user.click(await screen.findByRole("link", { name: "the app" }))
   const { loaded } = attachPage()
   await waitFor(() => expect(loaded).toEqual(["http://localhost:3000/settings"]))
 
-  await user.click(screen.getByRole("link", { name: other.name }))
-  await screen.findByRole("heading", { name: other.name })
+  await user.click(await screen.findByRole("link", { name: otherThread.name }))
+  await screen.findByRole("heading", { name: otherThread.name })
   await user.click(screen.getByRole("link", { name: thread.name }))
   await screen.findByRole("heading", { name: thread.name })
 
@@ -2413,29 +2338,17 @@ it("closes a Thread's Browser pane when the user leaves the Thread", async () =>
 })
 
 it("leaves a Feedback note on the part of a page in the Browser pane the page reports, and sends it with the next message", async () => {
-  let unsent: ReadonlyArray<FeedbackNote> = []
+  const saved: Array<{ note: FeedbackNote }> = []
   const sent: Array<{ message: string; feedback: ReadonlyArray<string> }> = []
 
-  const user = mount({
-    FindThreadFiles: ({ paths }) => Effect.succeed(paths),
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
-            {
-              ...runningTurn,
-              parts: [TextPart.make({ text: "Wrote `docs/plan.html`." })],
-              ended: { at: sentAt, ending: TurnDone.make({}) },
-            },
-          ],
-          queued: [],
-          status: null,
-        }),
-      ),
-    ListFeedbackNotes: () => Effect.sync(() => unsent),
-    SaveFeedbackNote: ({ note }) => Effect.sync(() => (unsent = [...unsent, note])),
-    SendMessage: ({ message, feedback }) =>
-      Effect.sync(() => void sent.push({ message, feedback })),
+  const { user } = mount({
+    seed: replied("Wrote `docs/plan.html`."),
+    handlers: {
+      FindThreadFiles: ({ paths }) => Effect.succeed(paths),
+      SaveFeedbackNote: recording(saved),
+      SendMessage: ({ message, feedback }) =>
+        Effect.sync(() => void sent.push({ message, feedback })),
+    },
   })
 
   await user.click(await screen.findByRole("button", { name: "docs/plan.html" }))
@@ -2466,10 +2379,12 @@ it("leaves a Feedback note on the part of a page in the Browser pane the page re
   expect(within(attached).getByText("docs/plan.html · “refill of five per minute”")).toBeTruthy()
   expect(within(attached).getByText("Make this ten")).toBeTruthy()
 
-  const [note] = unsent
-  expect(toPage.at(-1)).toEqual({ notes: [{ id: note?.id, part }], mode: { type: "reading" } })
+  const { note } = saved[0]!
+  await waitFor(() =>
+    expect(toPage.at(-1)).toEqual({ notes: [{ id: note.id, part }], mode: { type: "reading" } }),
+  )
 
-  fromPage({ type: "open", id: note!.id, rect: { top: 10, left: 10, bottom: 30, right: 200 } })
+  fromPage({ type: "open", id: note.id, rect: { top: 10, left: 10, bottom: 30, right: 200 } })
   await screen.findByRole("form", { name: "Edit Feedback note" })
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true),
@@ -2478,6 +2393,6 @@ it("leaves a Feedback note on the part of a page in the Browser pane the page re
   await user.click(screen.getByRole("button", { name: "Cancel" }))
   await user.type(screen.getByRole("textbox", { name: "Message" }), "{Enter}")
 
-  await waitFor(() => expect(sent).toEqual([{ message: "", feedback: [note?.id] }]))
+  await waitFor(() => expect(sent).toEqual([{ message: "", feedback: [note.id] }]))
   await waitFor(() => expect(toPage.at(-1)).toEqual({ notes: [], mode: { type: "reading" } }))
 })

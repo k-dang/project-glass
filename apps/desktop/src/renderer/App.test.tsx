@@ -1,112 +1,60 @@
 // @vitest-environment happy-dom
 import {
+  ActivityPullRequest,
   AgentModels,
   AgentReviewFinishedEvent,
   AgentReviewSubject,
   LoggedEvent,
-  defaultReviewPrompt,
-  TextPart,
-  TranscriptSnapshot,
-  type TranscriptUpdate,
-  EarlierTurns,
-  TurnDone,
-  Update,
-  type Activity,
-  ActivityPage,
-  ActivityPullRequest,
-  Draft,
-  FollowedRepository,
-  GitHubConnection,
-  InvalidRepositoryInput,
-  LinePlace,
-  LoggedActivity,
-  PullRequest,
   PullRequestOpened,
   PullRequestRef,
   ReplySent,
-  PullRequestWorkspace,
-  SettingsError,
   Revision,
-  type EngineFeature,
-  type EngineSettings,
+  SettingsError,
+  TextPart,
+  TurnDone,
+  Update,
 } from "@glass/contracts"
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
-import { DateTime, Effect, Queue, Stream } from "effect"
+import { cleanup, screen, waitFor, within } from "@testing-library/react"
+import { DateTime, Effect } from "effect"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
+import { RECENT_TURNS } from "../../../server/test/desktopTests"
 import { ACTIVITY_PAGE_SIZE } from "./ActivityLogPage"
-import { App } from "./App"
-import { backendLayerAtom } from "./backend"
 import { openReview } from "../../test/finishReview"
-import { type Held, hold, next, testLayer } from "../../test/testBackend"
-import { viewer } from "../../test/workspace"
-import { RegistryProvider } from "../../test/registry"
+import { turnEvents } from "../../test/thread"
+import { base, diff } from "../../test/pullRequests"
+import {
+  FakeGitHub,
+  hold,
+  next,
+  seedActivity,
+  seedGlobalChatSession,
+  seedTranscript,
+  type TestBackend,
+  recording,
+  type HeldCall,
+} from "../../test/testBackend"
+import { hunks } from "../../test/workspace"
+import { mountApp } from "../../test/app"
 
-const workspace = new PullRequestWorkspace({
-  viewer,
-  pullRequest: new PullRequest({
-    id: "PR_1",
-    ref: new PullRequestRef({ owner: "octo-org", repo: "glass", number: 42 }),
-    url: "https://github.com/octo-org/glass/pull/42",
+const pullRequest = new PullRequestRef({ owner: "octo-org", repo: "glass", number: 42 })
+
+const seedPullRequest = Effect.map(FakeGitHub, (github) =>
+  github.seedPullRequest({
+    owner: pullRequest.owner,
+    repo: pullRequest.repo,
+    number: pullRequest.number,
     title: "Greet the world",
-    author: "hubot",
-    baseBranch: "main",
-    headBranch: "greeting",
-    state: "open",
-    descriptionHtml: "",
-    descriptionReactions: [],
-    viewerIsAuthor: false,
-    approval: null,
-    reviewers: [],
-    checks: [],
-    mergeable: "mergeable",
-    mergeAction: null,
-    mergeUnderWay: null,
+    base: base("base000", ["greet.ts"]),
+    ...diff("head001", ["greet.ts"]),
+    pendingReview: {
+      drafts: [
+        { path: "greet.ts", line: 2, side: "RIGHT", diffHunk: hunks, body: "Private feedback" },
+      ],
+    },
   }),
-  revision: new Revision({ base: "base000", head: "head001" }),
-  updatedAt: DateTime.makeUnsafe("2026-10-01T00:00:00Z"),
-  files: [],
-  viewedPaths: [],
-  lineReviewThreads: [],
-  outdatedReviewThreads: [],
-  timeline: [],
-  drafts: [
-    new Draft({
-      id: "D1",
-      path: "greet.ts",
-      place: LinePlace.make({ side: "new", line: 2 }),
-      body: "Private feedback",
-    }),
-  ],
-})
+)
 
-const tourSettings: EngineSettings = {
-  harness: "claude-code",
-  models: {
-    "claude-code": "claude-sonnet-5-5",
-    pi: { provider: "anthropic", modelId: "claude-sonnet-5-5" },
-  },
-}
-
-const mount = (handlers: Parameters<typeof testLayer>[0]) => {
-  const backend = testLayer({
-    GetConnection: () =>
-      Effect.succeed(new GitHubConnection({ login: "kevin", tokenSource: "gh" })),
-    ListFollowedRepositories: () => Effect.succeed([]),
-    GetEngineSettings: ({ feature }) =>
-      Effect.succeed(feature === "tours" ? tourSettings : { ...tourSettings, harness: "pi" }),
-    GetReviewPrompt: () => Effect.succeed(defaultReviewPrompt),
-    ...handlers,
-  })
-
-  render(
-    <RegistryProvider initialValues={[[backendLayerAtom, backend]]}>
-      <App />
-    </RegistryProvider>,
-  )
-
-  return userEvent.setup()
-}
+const mount = (backend: TestBackend = {}) => mountApp(backend)
 
 beforeEach(() => {
   window.history.replaceState(null, "", "#/reviews")
@@ -119,9 +67,13 @@ afterEach(() => {
   localStorage.removeItem("glass.railResourceUsage")
 })
 
+const followed = () => screen.findByRole("region", { name: "Followed repositories" })
+
+type Follow = HeldCall<"FollowRepository">
+
 it("turns Tours for the Queue on from Settings, and back off if saving fails", async () => {
-  const saves: Array<Held<{ feature: EngineFeature; enabled: boolean }, void, SettingsError>> = []
-  const user = mount({ SetQueueWork: hold(saves) })
+  const saves: Array<HeldCall<"SetQueueWork">> = []
+  const { user } = mount({ handlers: { SetQueueWork: hold(saves) } })
   await user.click(await screen.findByRole("link", { name: "Follow repositories" }))
   const tours = within(await screen.findByRole("region", { name: "Tours" }))
   const toggle = tours.getByRole("switch", { name: "Tours for the Queue" })
@@ -138,32 +90,25 @@ it("turns Tours for the Queue on from Settings, and back off if saving fails", a
 })
 
 it("shows pending saves and actionable errors without claiming failed changes were saved", async () => {
-  const repository = new FollowedRepository({ owner: "octo-org", repo: "glass" })
+  const follows: Array<Follow> = []
 
-  const follows: Array<
-    Held<
-      { input: string },
-      ReadonlyArray<FollowedRepository>,
-      InvalidRepositoryInput | SettingsError
-    >
-  > = []
+  const unfollows: Array<HeldCall<"UnfollowRepository">> = []
 
-  const unfollows: Array<
-    Held<{ repository: FollowedRepository }, ReadonlyArray<FollowedRepository>, SettingsError>
-  > = []
+  const { user } = mount({
+    handlers: { FollowRepository: hold(follows), UnfollowRepository: hold(unfollows) },
+  })
 
-  const user = mount({ FollowRepository: hold(follows), UnfollowRepository: hold(unfollows) })
   await user.click(await screen.findByRole("link", { name: "Follow repositories" }))
-  const repositories = await screen.findByRole("region", { name: "Followed repositories" })
-  const input = within(repositories).getByRole("textbox", { name: "Repository" })
+  const repositories = await followed()
+  const input = await within(repositories).findByRole("textbox", { name: "Repository" })
   await user.type(input, "invalid")
   await user.keyboard("{Enter}")
   const invalid = await next(follows)
   expect(invalid.payload.input).toBe("invalid")
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Following…" }).disabled).toBe(true)
   expect(within(repositories).getByRole("status").textContent).toBe("Saving followed repositories…")
-  invalid.answer(Effect.fail(new InvalidRepositoryInput({ input: "invalid" })))
-  expect((await screen.findByRole("alert")).textContent).toContain("Enter owner/repo")
+  invalid.proceed()
+  expect((await within(repositories).findByRole("alert")).textContent).toContain("Enter owner/repo")
   expect(within(repositories).getByRole("status").textContent).toBe("")
 
   await user.clear(input)
@@ -176,7 +121,7 @@ it("shows pending saves and actionable errors without claiming failed changes we
       }),
     ),
   )
-  expect((await screen.findByRole("alert")).textContent).toContain(
+  expect((await within(repositories).findByRole("alert")).textContent).toContain(
     "Check that the directory is writable",
   )
   expect(screen.queryByRole("button", { name: "Unfollow octo-org/glass" })).toBeNull()
@@ -185,7 +130,7 @@ it("shows pending saves and actionable errors without claiming failed changes we
   )
 
   await user.click(screen.getByRole("button", { name: "Follow" }))
-  ;(await next(follows)).answer(Effect.succeed([repository]))
+  ;(await next(follows)).proceed()
   const unfollow = await screen.findByRole("button", { name: "Unfollow octo-org/glass" })
   await user.click(input)
   await user.tab()
@@ -198,16 +143,16 @@ it("shows pending saves and actionable errors without claiming failed changes we
   removal.answer(
     Effect.fail(new SettingsError({ message: "Couldn't save. Check free space and retry." })),
   )
-  expect((await screen.findByRole("alert")).textContent).toContain("Check free space")
+  expect((await within(repositories).findByRole("alert")).textContent).toContain("Check free space")
   expect(screen.getByRole("button", { name: "Unfollow octo-org/glass" }).textContent).toBe(
     "Unfollow",
   )
 })
 
 it("distinguishes configuration loading and failure from an empty configuration and supports Retry", async () => {
-  const reads: Array<Held<void, ReadonlyArray<FollowedRepository>, SettingsError>> = []
+  const reads: Array<HeldCall<"ListFollowedRepositories">> = []
 
-  const user = mount({ ListFollowedRepositories: hold(reads) })
+  const { user } = mount({ handlers: { ListFollowedRepositories: hold(reads) } })
   await user.click(await screen.findByRole("link", { name: "Settings" }))
   const first = await next(reads)
   const settings = await screen.findByRole("main", { name: "Settings" })
@@ -223,14 +168,16 @@ it("distinguishes configuration loading and failure from an empty configuration 
       }),
     ),
   )
-  expect((await screen.findByRole("alert")).textContent).toContain("Check file permissions")
-  await user.click(screen.getByRole("button", { name: "Retry" }))
-  ;(await next(reads)).answer(Effect.succeed([]))
+  expect((await within(repositories).findByRole("alert")).textContent).toContain(
+    "Check file permissions",
+  )
+  await user.click(within(repositories).getByRole("button", { name: "Retry" }))
+  ;(await next(reads)).proceed()
   await within(settings).findByText("No followed repositories yet.")
 })
 
 it("jumps between rail areas with Mod and the area's number, even while typing", async () => {
-  const user = mount({})
+  const { user } = mount()
   await user.type(await screen.findByRole("textbox", { name: "Open a PR" }), "octo")
   await user.keyboard("{Control>}4{/Control}")
   await waitFor(() =>
@@ -243,10 +190,9 @@ it("jumps between rail areas with Mod and the area's number, even while typing",
 })
 
 it("preserves a pending follow and its failure when leaving and returning to Settings", async () => {
-  const follows: Array<Held<{ input: string }, ReadonlyArray<FollowedRepository>, SettingsError>> =
-    []
+  const follows: Array<Follow> = []
 
-  const user = mount({ FollowRepository: hold(follows) })
+  const { user } = mount({ handlers: { FollowRepository: hold(follows) } })
   await user.click(await screen.findByRole("link", { name: "Follow repositories" }))
   await user.type(await screen.findByRole("textbox", { name: "Repository" }), "octo-org/glass")
   await user.keyboard("{Enter}")
@@ -255,24 +201,23 @@ it("preserves a pending follow and its failure when leaving and returning to Set
   await user.click(screen.getByRole("link", { name: "Settings" }))
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Following…" }).disabled).toBe(true)
   follow.answer(Effect.fail(new SettingsError({ message: "Check free space and retry." })))
-  expect((await screen.findByRole("alert")).textContent).toContain("Check free space")
+  expect((await within(await followed()).findByRole("alert")).textContent).toContain(
+    "Check free space",
+  )
   await user.click(screen.getByRole("link", { name: "Reviews" }))
   await user.click(screen.getByRole("link", { name: "Settings" }))
-  expect(screen.getByRole("alert").textContent).toContain("Check free space")
+  expect(within(await followed()).getByRole("alert").textContent).toContain("Check free space")
 })
 
 it("keeps the active PR workspace, Revision, and unpublished feedback when its repository is unfollowed", async () => {
-  const repository = new FollowedRepository({ owner: "octo-org", repo: "glass" })
-
-  const user = mount({
-    ListFollowedRepositories: () => Effect.succeed([repository]),
-    UnfollowRepository: () => Effect.succeed([]),
-    LoadPullRequest: () => Effect.succeed(workspace),
+  const { user } = mount({
+    seed: seedPullRequest,
+    setup: (client) => client.FollowRepository({ input: "octo-org/glass" }),
   })
 
   await user.type(
     await screen.findByRole("textbox", { name: "Open a PR" }),
-    workspace.pullRequest.url,
+    "https://github.com/octo-org/glass/pull/42",
   )
   await user.keyboard("{Enter}")
 
@@ -288,114 +233,112 @@ it("keeps the active PR workspace, Revision, and unpublished feedback when its r
   await screen.findByText("Saved privately")
 })
 
-const logged = (id: number, occurredAt: Date, activity: Activity) =>
-  new LoggedActivity({ id, occurredAt: DateTime.fromDateUnsafe(occurredAt), activity })
-
 const recorded = new ActivityPullRequest({
-  ref: workspace.pullRequest.ref,
-  title: workspace.pullRequest.title,
-  revision: workspace.revision,
+  ref: pullRequest,
+  title: "Greet the world",
+  revision: new Revision({ base: "base000", head: "head001" }),
 })
 
 it("lists Activity by day, pages older Activity, and keeps the log on return", async () => {
-  const limits: Array<number> = []
+  const limits: Array<{ limit: number }> = []
 
-  const reply = logged(
-    2,
-    new Date(),
-    ReplySent.make({ pullRequest: recorded, reviewThreadId: "PRRT_1", body: "Done." }),
-  )
+  const reply = ReplySent.make({ pullRequest: recorded, reviewThreadId: "PRRT_1", body: "Done." })
 
-  const opened = logged(
-    1,
-    new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
-    PullRequestOpened.make({ pullRequest: recorded }),
-  )
-
-  const user = mount({
-    ListActivity: ({ limit }) => {
-      limits.push(limit)
-
-      return Effect.succeed(
-        limit === ACTIVITY_PAGE_SIZE
-          ? new ActivityPage({ activities: [reply], hasMore: true })
-          : new ActivityPage({ activities: [reply, opened], hasMore: false }),
-      )
-    },
+  const { user } = mount({
+    seed: Effect.andThen(
+      seedActivity(
+        new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+        PullRequestOpened.make({ pullRequest: recorded }),
+      ),
+      Effect.forEach(Array.from({ length: ACTIVITY_PAGE_SIZE }), () =>
+        seedActivity(new Date(), reply),
+      ),
+    ),
+    handlers: { ListActivity: recording(limits) },
   })
 
   await user.click(await screen.findByRole("link", { name: "Activity" }))
   const today = await screen.findByRole("region", { name: "Today" })
-  expect(within(today).getByRole("listitem").textContent).toContain("Replied")
-  expect(within(today).getByRole("listitem").textContent).toContain("Done.")
+  const replies = within(today).getAllByRole("listitem")
+  expect(replies).toHaveLength(ACTIVITY_PAGE_SIZE)
+  expect(replies[0]!.textContent).toContain("Replied")
+  expect(replies[0]!.textContent).toContain("Done.")
+  expect(screen.queryByText("Opened")).toBeNull()
 
   await user.click(screen.getByRole("button", { name: "Load more" }))
   await screen.findByText("Opened")
-  expect(limits).toEqual([ACTIVITY_PAGE_SIZE, 2 * ACTIVITY_PAGE_SIZE])
+  expect(limits).toEqual([{ limit: ACTIVITY_PAGE_SIZE }, { limit: 2 * ACTIVITY_PAGE_SIZE }])
   expect(screen.queryByRole("button", { name: "Load more" })).toBeNull()
 
   await user.click(screen.getByRole("link", { name: "Reviews" }))
   await user.click(await screen.findByRole("link", { name: "Activity" }))
   await screen.findByText("Opened")
-  expect(limits).toEqual([ACTIVITY_PAGE_SIZE, 2 * ACTIVITY_PAGE_SIZE])
+  expect(limits).toHaveLength(2)
 
   await user.click(screen.getByRole("button", { name: "Refresh" }))
   await waitFor(() =>
-    expect(limits).toEqual([ACTIVITY_PAGE_SIZE, 2 * ACTIVITY_PAGE_SIZE, 2 * ACTIVITY_PAGE_SIZE]),
+    expect(limits).toEqual([
+      { limit: ACTIVITY_PAGE_SIZE },
+      { limit: 2 * ACTIVITY_PAGE_SIZE },
+      { limit: 2 * ACTIVITY_PAGE_SIZE },
+    ]),
   )
 })
 
+const noModels = () => Effect.succeed(new AgentModels({ defaultModel: null, models: [] }))
+
+const seedSession = (
+  id: string,
+  {
+    startedAt,
+    endedAt,
+  }: { readonly startedAt: DateTime.Utc; readonly endedAt: DateTime.Utc | null },
+  turns: ReadonlyArray<Parameters<typeof turnEvents>[0]>,
+) =>
+  Effect.andThen(
+    seedGlobalChatSession(id, { startedAt, endedAt }),
+    seedTranscript(id, turns.flatMap(turnEvents)),
+  )
+
 it("starts the Global chat fresh once confirmed and reads an earlier Session", async () => {
   const at = DateTime.makeUnsafe("2026-11-05T12:00:00Z")
-  let started = 0
-  const earlierPages = Effect.runSync(Queue.unbounded<TranscriptUpdate>())
 
   const pastTurn = (id: string, reply: string) => ({
     id,
     message: "Old question",
-    images: [],
     context: null,
-    feedback: [],
     sentAt: at,
     ended: { at, ending: TurnDone.make({}) },
     parts: [TextPart.make({ text: reply })],
   })
 
-  const user = mount({
-    ListAgentModels: () => Effect.succeed(new AgentModels({ defaultModel: null, models: [] })),
-    StartGlobalChatFresh: () => Effect.sync(() => void started++),
-    ListEndedGlobalChatSessions: () =>
-      Effect.succeed([{ id: "past-1", startedAt: at, endedAt: at }]),
-    WatchGlobalChatSession: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [pastTurn("turn-2", "Old reply")],
-          earlierTurns: 1,
-          queued: [],
-          status: null,
-          agentStatuses: [],
-        }),
-      ).pipe(Stream.concat(Stream.fromQueue(earlierPages))),
-    LoadEarlierGlobalChatSessionTurns: ({ before }) =>
-      Queue.offer(
-        earlierPages,
-        EarlierTurns.make({ before, turns: [pastTurn("turn-1", "Older reply")], earlierTurns: 0 }),
-      ).pipe(Effect.asVoid),
+  const { user } = mount({
+    seed: seedSession("past-1", { startedAt: at, endedAt: at }, [
+      pastTurn("turn-0", "Older reply"),
+      ...Array.from({ length: RECENT_TURNS - 1 }, (_, index) =>
+        pastTurn(`turn-${index + 1}`, `Reply ${index + 1}`),
+      ),
+      pastTurn(`turn-${RECENT_TURNS}`, "Old reply"),
+    ]),
+    handlers: { ListAgentModels: noModels },
   })
 
   await user.click(await screen.findByRole("button", { name: "Global chat" }))
   const chat = await screen.findByRole("dialog", { name: "Global chat" })
 
-  await user.click(within(chat).getByRole("button", { name: "Start fresh" }))
+  const startFresh = within(chat).getByRole<HTMLButtonElement>("button", { name: "Start fresh" })
+  await waitFor(() => expect(startFresh.disabled).toBe(false))
+  await user.click(startFresh)
   const confirm = await screen.findByRole("alertdialog", { name: "Start fresh?" })
   await user.click(within(confirm).getByRole("button", { name: "Start fresh" }))
-  await waitFor(() => expect(started).toBe(1))
 
   await user.click(within(chat).getByRole("button", { name: "Earlier Sessions" }))
   const past = await screen.findByRole("dialog", { name: "Earlier Sessions" })
-  await user.click(within(await within(past).findByRole("listitem")).getByRole("button"))
+  await waitFor(() => expect(within(past).getAllByRole("listitem")).toHaveLength(2))
+  await user.click(within(within(past).getAllByRole("listitem").at(-1)!).getByRole("button"))
 
   await screen.findByText("Old reply")
+  expect(screen.queryByText("Older reply")).toBeNull()
   expect(screen.queryByRole("textbox")).toBeNull()
 
   await user.click(screen.getByRole("button", { name: "Show earlier Turns" }))
@@ -407,51 +350,36 @@ it("marks the rail while a Global chat reply is unseen, and shows an Update abou
   vi.spyOn(document, "hasFocus").mockReturnValue(true)
   const at = DateTime.makeUnsafe("2026-11-05T12:00:00Z")
   const ended = { at, ending: TurnDone.make({}) }
-  const seen: Array<string> = []
+  const seen: Array<{ endedAt: DateTime.Utc }> = []
 
-  const user = mount({
-    ListAgentModels: () => Effect.succeed(new AgentModels({ defaultModel: null, models: [] })),
-    WatchGlobalUnseen: () => Stream.make(ended),
-    MarkGlobalTurnSeen: ({ endedAt }) =>
-      Effect.sync(() => void seen.push(DateTime.formatIso(endedAt))),
-    WatchGlobalTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
+  const { user } = mount({
+    seed: seedSession("current-1", { startedAt: at, endedAt: null }, [
+      {
+        id: "report-1",
+        message: "",
+        context: Update.make({
+          subscriptions: [
             {
-              id: "report-1",
-              message: "",
-              images: [],
-              context: Update.make({
-                subscriptions: [
-                  {
-                    subscriptionId: "review-42",
-                    subject: AgentReviewSubject.make({ pullRequest: workspace.pullRequest.ref }),
-                    note: "Review #42",
-                    events: [
-                      new LoggedEvent({
-                        id: 1,
-                        source: "glass",
-                        occurredAt: at,
-                        event: AgentReviewFinishedEvent.make({
-                          pullRequest: workspace.pullRequest.ref,
-                          writtenAt: at,
-                        }),
-                      }),
-                    ],
-                  },
-                ],
-              }),
-              feedback: [],
-              sentAt: at,
-              ended,
-              parts: [TextPart.make({ text: "The review on #42 is in." })],
+              subscriptionId: "review-42",
+              subject: AgentReviewSubject.make({ pullRequest }),
+              note: "Review #42",
+              events: [
+                new LoggedEvent({
+                  id: 1,
+                  source: "glass",
+                  occurredAt: at,
+                  event: AgentReviewFinishedEvent.make({ pullRequest, writtenAt: at }),
+                }),
+              ],
             },
           ],
-          queued: [],
-          status: null,
         }),
-      ),
+        sentAt: at,
+        ended,
+        parts: [TextPart.make({ text: "The review on #42 is in." })],
+      },
+    ]),
+    handlers: { ListAgentModels: noModels, MarkGlobalTurnSeen: recording(seen) },
   })
 
   const rail = await screen.findByRole("button", { name: /Global chat/ })
@@ -463,6 +391,6 @@ it("marks the rail while a Global chat reply is unseen, and shows an Update abou
   await within(chat).findByText("The review on #42 is in.")
   expect(within(chat).getByRole("list", { name: "Update from Glass" })).toBeTruthy()
   expect(within(chat).getByText("Agent review on octo-org/glass#42: finished")).toBeTruthy()
-  expect(within(rail).queryByText("Unread reply")).toBeNull()
-  await waitFor(() => expect(seen).toEqual([DateTime.formatIso(at)]))
+  await waitFor(() => expect(within(rail).queryByText("Unread reply")).toBeNull())
+  expect(seen.map(({ endedAt }) => DateTime.formatIso(endedAt))).toEqual([DateTime.formatIso(at)])
 })

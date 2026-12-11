@@ -1,97 +1,184 @@
 // @vitest-environment happy-dom
 import {
-  Thread,
-  ThreadError,
   AgentModels,
-  type ThreadPlace,
   FollowedRepository,
-  LocalCheckout,
   LocalSkillsError,
-  type NewThread,
   SandboxPlace,
   SandboxProviderInfo,
-  Skill,
-  localPlace,
-  SkillPack,
   SkillPackSource,
-  ToDo,
+  Thread,
+  ThreadError,
+  type ThreadPlace,
   TranscriptSnapshot,
+  TurnDone,
+  localPlace,
+  repositoryKey,
   threadChanges,
 } from "@glass/contracts"
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
-import { Deferred, Effect, Exit, Predicate, Stream, SubscriptionRef } from "effect"
+import { DateTime, Deferred, Effect, Exit, Predicate, Stream } from "effect"
+import { join } from "node:path"
 import { expect, it } from "vite-plus/test"
+import { gitIn, skillFile, writeFile } from "../../../server/test/desktopTests"
 import { placeKey } from "./threadsArea"
-import { thread, threadFields } from "../../test/thread"
+import { turnEvents, thread, threadFields } from "../../test/thread"
 import { choice, listModels, modelOption, mount, pixel } from "../../test/threadApp"
 import { eventually } from "../../test/eventually"
+import {
+  FakeGitHub,
+  GlassHome,
+  type Handlers,
+  type HeldCall,
+  hold,
+  next,
+  seedThreads,
+  seedTranscript,
+  combined,
+  passThrough,
+  type TestBackend,
+} from "../../test/testBackend"
+import { checkoutPath, linkedCheckout } from "../../test/checkouts"
 
-const pack = (name: string, commit: string, skills: ReadonlyArray<string> = []) =>
-  new SkillPack({
-    name,
-    source: new SkillPackSource({ owner: "acme", repo: "skills", ref: "main", path: name }),
-    commit,
-    updatable: true,
-    skills: skills.map((skill) => new Skill({ name: skill, description: `Use ${skill}.` })),
+const greeter = thread.repository
+
+const lamp = new FollowedRepository({ owner: "glass-demo", repo: "lamp" })
+
+const newest = new Thread({
+  ...threadFields,
+  id: "agent-0",
+  name: "agent/first-light",
+  harness: "claude-code",
+  createdAt: DateTime.makeUnsafe("2026-10-27T12:00:00Z"),
+})
+
+const lastWith = (fields: Partial<ConstructorParameters<typeof Thread>[0]>) =>
+  new Thread({
+    ...threadFields,
+    id: newest.id,
+    name: newest.name,
+    createdAt: newest.createdAt,
+    ...fields,
   })
 
-const branchesAt = ({
-  local = () => ["main", ["main"]],
-  sandbox = { defaultBranch: "main" },
-}: {
-  readonly local?: (repository: FollowedRepository) => readonly [string, ReadonlyArray<string>]
-  readonly sandbox?: {
-    readonly defaultBranch: string
-    readonly branches?: Effect.Effect<ReadonlyArray<string>>
-  }
-}) => ({
-  GetNewThreadDefaultBranch: ({ place, repository }: PlaceRepository) =>
-    Effect.succeed(
-      Predicate.isTagged(place, "sandbox") ? sandbox.defaultBranch : local(repository)[0],
-    ),
-  ListNewThreadBranches: ({ place, repository }: PlaceRepository) =>
-    Predicate.isTagged(place, "sandbox")
-      ? (sandbox.branches ?? Effect.succeed([sandbox.defaultBranch]))
-      : Effect.succeed(local(repository)[1]),
+const listed = (...threads: ReadonlyArray<Thread>): TestBackend => ({
+  seed: seedThreads(threads),
 })
 
-interface PlaceRepository {
-  readonly place: ThreadPlace
-  readonly repository: FollowedRepository
-}
+const followed = (...repositories: ReadonlyArray<FollowedRepository>): TestBackend => ({
+  setup: (client) =>
+    Effect.forEach(
+      repositories,
+      (repository) => client.FollowRepository({ input: repositoryKey(repository) }),
+      { discard: true },
+    ),
+})
 
-const listedOnCreate = (
-  created: Array<NewThread>,
-  listed: ReadonlyArray<Thread>,
-  creating: Effect.Effect<void> = Effect.void,
-) => {
-  const threads = Effect.runSync(SubscriptionRef.make(listed))
+const skillPacks = (packs: Readonly<Record<string, ReadonlyArray<string>>>): TestBackend => {
+  const source = { owner: "acme", repo: "skills" }
 
   return {
-    WatchThreads: () => threadChanges(SubscriptionRef.changes(threads)),
-    CreateThread: (input: NewThread) =>
-      creating.pipe(
-        Effect.andThen(Effect.sync(() => created.push(input))),
-        Effect.andThen(SubscriptionRef.update(threads, (all) => [...all, thread])),
-        Effect.as(thread),
-      ),
+    setup: (client) =>
+      Effect.gen(function* () {
+        const commit = (yield* FakeGitHub).pushRepository(
+          source,
+          "main",
+          Object.fromEntries(
+            Object.entries(packs).flatMap(([pack, skills]) =>
+              skills.map((skill) => [
+                `${pack}/${skill}/SKILL.md`,
+                skillFile(skill, `Use ${skill}.`),
+              ]),
+            ),
+          ),
+        )
+
+        yield* Effect.forEach(
+          Object.keys(packs),
+          (name) =>
+            client.AddSkillPack({
+              source: new SkillPackSource({ ...source, ref: "main", path: name }),
+              commit,
+              name,
+            }),
+          { discard: true },
+        )
+      }),
   }
 }
 
-const newThreadHandlers = (created: Array<NewThread>, threads: ReadonlyArray<Thread>) => ({
-  ...listedOnCreate(created, threads),
-  ListLocalCheckouts: () =>
-    Effect.succeed([new LocalCheckout({ repository: thread.repository, path: "/src/greeter" })]),
-  ...branchesAt({}),
-  WatchTranscript: () =>
-    Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
+const localSkills = (...names: ReadonlyArray<string>): TestBackend => ({
+  seed: Effect.gen(function* () {
+    const { directory } = yield* GlassHome
+
+    for (const name of names)
+      writeFile(
+        join(directory, ".claude", "skills", name, "SKILL.md"),
+        skillFile(name, `Use ${name}.`),
+      )
+  }),
 })
+
+const newThread = (
+  seeds: ReadonlyArray<TestBackend>,
+  handlers: Partial<Handlers> = {},
+  last: Thread = newest,
+) => mount(combined(listed(last), ...seeds, { handlers }), "/threads/new")
+
+const inSandbox = (place: ThreadPlace) => Predicate.isTagged(place, "sandbox")
+
+const sandbox = ({
+  harnesses = ["claude-code"],
+  defaultBranch = "main",
+  branches = Effect.succeed([defaultBranch]),
+}: {
+  readonly harnesses?: SandboxProviderInfo["harnesses"]
+  readonly defaultBranch?: string
+  readonly branches?: Effect.Effect<ReadonlyArray<string>>
+} = {}) =>
+  ({
+    ListSandboxProviders: () =>
+      Effect.succeed([new SandboxProviderInfo({ id: "fake", name: "Fake Sandboxes", harnesses })]),
+    GetNewThreadDefaultBranch: (payload, options) =>
+      inSandbox(payload.place) ? Effect.succeed(defaultBranch) : passThrough(payload, options),
+    ListNewThreadBranches: (payload, options) =>
+      inSandbox(payload.place) ? branches : passThrough(payload, options),
+  }) satisfies Partial<Handlers>
+
+type Creating = Array<HeldCall<"CreateThread">>
+
+const creatingIn = (creating: Creating) => ({ CreateThread: hold(creating) })
+
+const created = async (creating: Creating, as: Thread = thread) => {
+  const call = await next(creating)
+  call.answer(Effect.succeed(as))
+
+  return call.payload
+}
+
+const firstTurn = (threadId: string, message: string): TestBackend => ({
+  seed: seedTranscript(
+    threadId,
+    turnEvents({
+      id: `${threadId}-turn`,
+      message,
+      context: null,
+      sentAt: threadFields.createdAt,
+      parts: [],
+      ended: { at: threadFields.createdAt, ending: TurnDone.make({}) },
+    }),
+  ),
+})
+
+const opens = async (user: ReturnType<typeof mount>["user"], name: RegExp, message: string) => {
+  await user.click(screen.getByRole("link", { name }))
+  expect(await screen.findByText(message)).toBeTruthy()
+}
 
 const newThreadDraft = () => screen.getByRole("region", { name: "New Thread" })
 
 const findDraft = () => screen.findByRole("region", { name: "New Thread" })
 
-const send = async (user: ReturnType<typeof mount>, message?: string) => {
+const send = async (user: ReturnType<typeof mount>["user"], message?: string) => {
   const composer = within(newThreadDraft()).getByRole("textbox", { name: "Message" })
 
   if (message !== undefined) await user.type(composer, message)
@@ -114,22 +201,16 @@ const baseBranchShows = (branch: string) =>
     ).toBeTruthy(),
   )
 
-it("starts a Thread from its first message, on the repository's default branch", async () => {
-  const created: Array<NewThread> = []
-
-  const user = mount(
-    {
-      ...listedOnCreate(created, []),
-      ListLocalCheckouts: () =>
-        Effect.succeed([
-          new LocalCheckout({ repository: thread.repository, path: "/src/greeter" }),
-        ]),
-      ...branchesAt({ local: () => ["main", ["develop", "main"]] }),
-      WatchTranscript: () =>
-        Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    },
-    "/threads/new",
+const noneStarting = () =>
+  waitFor(() =>
+    expect(
+      screen.getByRole("navigation", { name: "Threads list" }).querySelector("[aria-busy]"),
+    ).toBeNull(),
   )
+
+it("starts a Thread from its first message, on the repository's default branch", async () => {
+  const creating: Creating = []
+  const { user } = newThread([linkedCheckout(greeter)], creatingIn(creating))
 
   const draft = await findDraft()
   const base = await within(draft).findByRole("combobox", { name: "Base branch" })
@@ -140,41 +221,30 @@ it("starts a Thread from its first message, on the repository's default branch",
 
   await send(user, "Fix the bug")
 
-  await waitFor(() =>
-    expect(created).toEqual([
-      {
-        repository: thread.repository,
-        baseBranch: "main",
-        harness: "claude-code",
-        model: null,
-        effort: null,
-        permissionMode: null,
-        place: localPlace,
-        skillPacks: [],
-        localSkills: false,
-        message: "Fix the bug",
-        images: [],
-      },
-    ]),
-  )
+  expect(await created(creating)).toEqual({
+    repository: greeter,
+    baseBranch: "main",
+    harness: "claude-code",
+    model: null,
+    effort: null,
+    permissionMode: null,
+    place: localPlace,
+    skillPacks: [],
+    localSkills: false,
+    message: "Fix the bug",
+    images: [],
+  })
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
 it("starts a Thread from a to-do by mentioning it", async () => {
-  const created: Array<NewThread> = []
+  const creating: Creating = []
 
-  const toDo = new ToDo({
-    id: 7,
-    title: "Fix spacing",
-    notes: "Looks off",
-    done: false,
-  })
-
-  const user = mount(
-    {
-      ...newThreadHandlers(created, []),
-      WatchToDos: () => Stream.make([toDo]),
-    },
+  const { user } = mount(
+    combined(listed(newest), linkedCheckout(greeter), {
+      setup: (client) => client.AddToDo({ title: "Fix spacing", notes: "Looks off", images: [] }),
+      handlers: creatingIn(creating),
+    }),
     "/to-dos",
   )
 
@@ -182,24 +252,18 @@ it("starts a Thread from a to-do by mentioning it", async () => {
   await findDraft()
   await send(user)
 
-  await waitFor(() =>
-    expect(created.map(({ message, images }) => ({ message, images }))).toEqual([
-      { message: "[Fix spacing](glass://to-do/7)", images: [] },
-    ]),
-  )
+  expect(await created(creating)).toMatchObject({
+    message: "[Fix spacing](glass://to-do/1)",
+    images: [],
+  })
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
 it("starts a Thread with the Skill packs picked, and picks the same ones next time", async () => {
-  const created: Array<NewThread> = []
+  const creating: Creating = []
+  const seeds = [linkedCheckout(greeter), skillPacks({ docs: ["write"], team: ["architect"] })]
 
-  const handlers = {
-    ...newThreadHandlers(created, []),
-    ListSkillPacks: () =>
-      Effect.succeed([pack("docs", "1111111aaaa"), pack("team", "ae5650fbbbb")]),
-  }
-
-  const user = mount(handlers, "/threads/new")
+  const { user } = newThread(seeds, creatingIn(creating))
 
   const packs = await within(await findDraft()).findByRole("combobox", { name: "Skill packs" })
 
@@ -209,19 +273,18 @@ it("starts a Thread with the Skill packs picked, and picks the same ones next ti
   await user.keyboard("{Escape}")
   expect(within(packs).getByText("team")).toBeTruthy()
   await send(user, "One")
+  expect((await created(creating)).skillPacks).toEqual(["team"])
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 
   cleanup()
-  const again = mount(handlers, "/threads/new")
+  const { user: again } = newThread(seeds, creatingIn(creating))
 
   const remembered = await within(await findDraft()).findByRole("combobox", { name: "Skill packs" })
 
-  expect(within(remembered).getByText("team")).toBeTruthy()
+  await waitFor(() => expect(within(remembered).getByText("team")).toBeTruthy())
   await send(again, "Two")
 
-  await waitFor(() =>
-    expect(created.map(({ skillPacks }) => skillPacks)).toEqual([["team"], ["team"]]),
-  )
+  expect((await created(creating)).skillPacks).toEqual(["team"])
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
@@ -230,71 +293,62 @@ it("offers the skills of the Skill packs picked as commands, before the Thread s
 
   const asked: Array<ReadonlyArray<string>> = []
 
-  const user = mount(
-    {
-      ...newThreadHandlers([], []),
-      ListSkillPacks: () => Effect.succeed([pack("team", "ae5650fbbbb", ["architect"])]),
-      ListNewThreadCommands: ({ skillPacks }) =>
-        Effect.sync(() => {
-          asked.push(skillPacks)
+  const { user } = newThread([linkedCheckout(greeter), skillPacks({ team: ["architect"] })], {
+    ListNewThreadCommands: ({ skillPacks: packs }) =>
+      Effect.sync(() => {
+        asked.push(packs)
 
-          return skillPacks.includes("team")
-            ? [{ name: "team:architect", description: "Shape a design." }]
-            : []
-        }),
-    },
-    "/threads/new",
-  )
+        return packs.includes("team")
+          ? [{ name: "team:architect", description: "Shape a design." }]
+          : []
+      }),
+  })
 
   const message = await within(await findDraft()).findByRole("textbox", { name: "Message" })
   await user.type(message, "/team")
 
   const choices = await screen.findByRole("listbox", { name: "Commands" })
 
-  expect(within(choices).getByRole("option").textContent).toBe("/team:architectShape a design.")
+  await waitFor(() =>
+    expect(within(choices).getByRole("option").textContent).toBe("/team:architectShape a design."),
+  )
   expect(asked).toContainEqual(["team"])
 })
 
 it("waits for the Skill packs to load before starting a Thread with the remembered ones", async () => {
-  const created: Array<NewThread> = []
-  const listed = Deferred.makeUnsafe<void>()
+  const creating: Creating = []
+  const listing: Array<HeldCall<"ListSkillPacks">> = []
   localStorage.setItem("glass.newConversation.skillPacks", JSON.stringify(["team"]))
 
-  const user = mount(
-    {
-      ...newThreadHandlers(created, []),
-      ListSkillPacks: () => Deferred.await(listed).pipe(Effect.as([pack("team", "ae5650fbbbb")])),
-    },
-    "/threads/new",
-  )
+  const { user } = newThread([linkedCheckout(greeter), skillPacks({ team: ["architect"] })], {
+    ...creatingIn(creating),
+    ListSkillPacks: hold(listing),
+  })
 
   const message = await within(await findDraft()).findByRole("textbox", { name: "Message" })
 
   await user.type(message, "Go{Enter}")
-  Deferred.doneUnsafe(listed, Exit.void)
+  ;(await next(listing)).proceed()
   await send(user)
 
+  expect((await created(creating)).skillPacks).toEqual(["team"])
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
-  expect(created.map(({ skillPacks }) => skillPacks)).toEqual([["team"]])
 })
 
 it("gives a Sandbox Thread the Local skills when picked, warning which skill names its sources share", async () => {
-  const created: Array<NewThread> = []
+  const creating: Creating = []
   localStorage.setItem("glass.newConversation.skillPacks", JSON.stringify(["team"]))
 
-  const handlers = {
-    ...newThreadHandlers(created, []),
-    ListSandboxProviders: () =>
-      Effect.succeed([
-        new SandboxProviderInfo({ id: "fake", name: "Fake Sandboxes", harnesses: ["claude-code"] }),
-      ]),
-    ListSkillPacks: () =>
-      Effect.succeed([pack("team", "ae5650fbbbb", ["architect", "grilling", "tdd"])]),
-    ListFollowedRepositories: () => Effect.succeed([thread.repository]),
-    ListLocalSkills: () => Effect.succeed(["grilling", "notes", "tdd"]),
-  }
+  const seeds = [
+    linkedCheckout(greeter),
+    followed(greeter),
+    skillPacks({ team: ["architect", "grilling", "tdd"] }),
+    localSkills("grilling", "notes", "tdd"),
+  ]
 
-  const user = mount(handlers, "/threads/new")
+  const handlers = { ...creatingIn(creating), ...sandbox() }
+
+  const { user } = newThread(seeds, handlers)
   const draft = await findDraft()
   await within(draft).findByRole("combobox", { name: "Skill packs" })
   expect(within(draft).queryByRole("checkbox", { name: "Local skills" })).toBeNull()
@@ -302,33 +356,35 @@ it("gives a Sandbox Thread the Local skills when picked, warning which skill nam
   await user.click(await within(draft).findByRole("combobox", { name: "Where the Thread runs" }))
   await user.click(await screen.findByRole("option", { name: "Fake Sandboxes" }))
 
-  const localSkills = await within(await findDraft()).findByRole("checkbox", {
+  const localSkillsBox = await within(await findDraft()).findByRole("checkbox", {
     name: "Local skills",
   })
 
   expect(within(newThreadDraft()).queryByRole("list", { name: "Shared skill names" })).toBeNull()
 
-  await user.click(localSkills)
+  await user.click(localSkillsBox)
 
   const shared = await within(await findDraft()).findByRole("list", {
     name: "Shared skill names",
   })
 
-  expect(
-    within(shared)
-      .getAllByRole("listitem")
-      .map(({ textContent }) => textContent),
-  ).toEqual([
-    "grilling is in Local skills and team. The Thread has each, as /local:grilling and /team:grilling.",
-    "tdd is in Local skills and team. The Thread has each, as /local:tdd and /team:tdd.",
-  ])
+  await waitFor(() =>
+    expect(
+      within(shared)
+        .getAllByRole("listitem")
+        .map(({ textContent }) => textContent),
+    ).toEqual([
+      "grilling is in Local skills and team. The Thread has each, as /local:grilling and /team:grilling.",
+      "tdd is in Local skills and team. The Thread has each, as /local:tdd and /team:tdd.",
+    ]),
+  )
 
   await send(user, "Fix the bug")
+  expect(await created(creating)).toMatchObject({ skillPacks: ["team"], localSkills: true })
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
-  expect(created).toMatchObject([{ skillPacks: ["team"], localSkills: true }])
 
   cleanup()
-  mount(handlers, "/threads/new")
+  newThread(seeds, handlers)
   const again = await findDraft()
   await user.click(await within(again).findByRole("combobox", { name: "Where the Thread runs" }))
   await user.click(await screen.findByRole("option", { name: "Fake Sandboxes" }))
@@ -340,27 +396,18 @@ it("gives a Sandbox Thread the Local skills when picked, warning which skill nam
 })
 
 it("shows when the Local skills can't be read, and still starts the Sandbox Thread", async () => {
-  const created: Array<NewThread> = []
+  const creating: Creating = []
   localStorage.setItem("glass.newConversation.localSkills", "true")
   localStorage.setItem("glass.newConversation.skillPacks", JSON.stringify(["team"]))
 
-  const user = mount(
+  const { user } = newThread(
+    [linkedCheckout(greeter), followed(greeter), skillPacks({ team: ["architect"] })],
     {
-      ...newThreadHandlers(created, []),
-      ListSandboxProviders: () =>
-        Effect.succeed([
-          new SandboxProviderInfo({
-            id: "fake",
-            name: "Fake Sandboxes",
-            harnesses: ["claude-code"],
-          }),
-        ]),
-      ListFollowedRepositories: () => Effect.succeed([thread.repository]),
-      ListSkillPacks: () => Effect.succeed([pack("team", "ae5650fbbbb", ["architect"])]),
+      ...creatingIn(creating),
+      ...sandbox(),
       ListLocalSkills: () =>
         Effect.fail(new LocalSkillsError({ message: "Glass couldn't read your Local skills." })),
     },
-    "/threads/new",
   )
 
   const draft = await findDraft()
@@ -369,26 +416,13 @@ it("shows when the Local skills can't be read, and still starts the Sandbox Thre
   expect(await within(await findDraft()).findByText("Couldn't read your Local skills")).toBeTruthy()
 
   await send(user, "Fix the bug")
+  expect(await created(creating)).toMatchObject({ skillPacks: ["team"], localSkills: true })
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
-  expect(created).toMatchObject([{ skillPacks: ["team"], localSkills: true }])
 })
 
 it("shows the first message at once while the Thread starts", async () => {
-  const started = Deferred.makeUnsafe<void>()
-
-  const user = mount(
-    {
-      ...listedOnCreate([], [], Deferred.await(started)),
-      ListLocalCheckouts: () =>
-        Effect.succeed([
-          new LocalCheckout({ repository: thread.repository, path: "/src/greeter" }),
-        ]),
-      ...branchesAt({}),
-      WatchTranscript: () =>
-        Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-    },
-    "/threads/new",
-  )
+  const creating: Creating = []
+  const { user } = newThread([linkedCheckout(greeter)], creatingIn(creating))
 
   const draft = await findDraft()
   const composer = within(draft).getByRole("textbox", { name: "Message" })
@@ -406,39 +440,33 @@ it("shows the first message at once while the Thread starts", async () => {
     "Starting",
   )
 
-  Deferred.doneUnsafe(started, Exit.void)
+  await created(creating)
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
   expect(within(local).getByRole("link", { name: thread.name })).toBeTruthy()
-  expect(list.querySelector("[aria-busy]")).toBeNull()
+  await noneStarting()
 })
 
 it("swaps a Thread's starting row for its real row as soon as it's listed", async () => {
+  const creating: Creating = []
   const loaded = Deferred.makeUnsafe<void>()
 
-  const user = mount(
-    {
-      ...listedOnCreate([], []),
-      ListLocalCheckouts: () =>
-        Effect.succeed([
-          new LocalCheckout({ repository: thread.repository, path: "/src/greeter" }),
-        ]),
-      ...branchesAt({}),
-      WatchTranscript: () =>
-        Stream.fromEffect(
-          Deferred.await(loaded).pipe(
-            Effect.as(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
-          ),
+  const { user } = newThread([linkedCheckout(greeter)], {
+    ...creatingIn(creating),
+    WatchTranscript: () =>
+      Stream.fromEffect(
+        Deferred.await(loaded).pipe(
+          Effect.as(TranscriptSnapshot.make({ turns: [], queued: [], status: null })),
         ),
-    },
-    "/threads/new",
-  )
+      ),
+  })
 
   await findDraft()
   await send(user, "Fix the bug")
+  await created(creating)
 
   const list = screen.getByRole("navigation", { name: "Threads list" })
-  expect(await within(list).findByRole("link", { name: thread.name })).toBeTruthy()
-  expect(list.querySelector("[aria-busy]")).toBeNull()
+  await noneStarting()
+  expect(within(list).getByRole("link", { name: thread.name })).toBeTruthy()
   expect(window.location.hash).toBe("#/threads/new")
 
   Deferred.doneUnsafe(loaded, Exit.void)
@@ -446,17 +474,9 @@ it("swaps a Thread's starting row for its real row as soon as it's listed", asyn
 })
 
 it("drops a Thread's starting row from the list when it fails to start", async () => {
-  const user = mount(
-    {
-      CreateThread: () => Effect.fail(new ThreadError({ message: "No worktree." })),
-      ListLocalCheckouts: () =>
-        Effect.succeed([
-          new LocalCheckout({ repository: thread.repository, path: "/src/greeter" }),
-        ]),
-      ...branchesAt({}),
-    },
-    "/threads/new",
-  )
+  const { user } = newThread([linkedCheckout(greeter)], {
+    CreateThread: () => Effect.fail(new ThreadError({ message: "No worktree." })),
+  })
 
   await findDraft()
   await send(user, "Fix the bug")
@@ -468,30 +488,16 @@ it("drops a Thread's starting row from the list when it fails to start", async (
       "Fix the bug",
     ),
   )
-  const list = screen.getByRole("navigation", { name: "Threads list" })
-  expect(list.querySelector("[aria-busy]")).toBeNull()
+  await noneStarting()
 })
 
 it("stays on the Thread you went to while the one you started was starting", async () => {
-  const started = Deferred.makeUnsafe<void>()
-  const watched: Array<string> = []
+  const creating: Creating = []
   const other = new Thread({ ...threadFields, id: "agent-2", name: "agent/quiet-heron" })
 
-  const user = mount(
-    {
-      ...listedOnCreate([], [other], Deferred.await(started)),
-      ListLocalCheckouts: () =>
-        Effect.succeed([
-          new LocalCheckout({ repository: thread.repository, path: "/src/greeter" }),
-        ]),
-      ...branchesAt({}),
-      WatchTranscript: ({ threadId }) => {
-        watched.push(threadId)
-
-        return Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null }))
-      },
-    },
-    "/threads/new",
+  const { user } = newThread(
+    [linkedCheckout(greeter), listed(other), firstTurn(thread.id, "Fix the bug")],
+    creatingIn(creating),
   )
 
   await findDraft()
@@ -499,93 +505,51 @@ it("stays on the Thread you went to while the one you started was starting", asy
   await user.click(await screen.findByRole("link", { name: /agent\/quiet-heron/ }))
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${other.id}`))
 
-  Deferred.doneUnsafe(started, Exit.void)
+  await created(creating)
 
-  expect(await screen.findByRole("link", { name: /agent\/swift-otter/ })).toBeTruthy()
-  await eventually(() => expect(watched).toContain(thread.id))
+  await noneStarting()
   expect(window.location.hash).toBe(`#/threads/${other.id}`)
-  await waitFor(() =>
-    expect(
-      screen.getByRole("navigation", { name: "Threads list" }).querySelector("[aria-busy]"),
-    ).toBeNull(),
-  )
+  await opens(user, /agent\/swift-otter/, "Fix the bug")
 })
 
 it("starts another Thread from New Thread while the first one is still starting", async () => {
-  const started = Deferred.makeUnsafe<void>()
+  const creating: Creating = []
   const first = new Thread({ ...threadFields, id: "agent-2", name: "agent/quiet-heron" })
-  const threads = Effect.runSync(SubscriptionRef.make<ReadonlyArray<Thread>>([]))
-  const watched: Array<string> = []
-  const created: Array<string> = []
 
-  const user = mount(
-    {
-      WatchThreads: () => threadChanges(SubscriptionRef.changes(threads)),
-      CreateThread: (input: NewThread) => {
-        const made = created.length === 0 ? first : thread
-        created.push(input.message)
-
-        return (made === first ? Deferred.await(started) : Effect.void).pipe(
-          Effect.andThen(SubscriptionRef.update(threads, (all) => [...all, made])),
-          Effect.as(made),
-        )
-      },
-      ListLocalCheckouts: () =>
-        Effect.succeed([
-          new LocalCheckout({ repository: thread.repository, path: "/src/greeter" }),
-        ]),
-      ...branchesAt({}),
-      WatchTranscript: ({ threadId }) => {
-        watched.push(threadId)
-
-        return Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null }))
-      },
-    },
-    "/threads/new",
+  const { user } = newThread(
+    [linkedCheckout(greeter), listed(first), firstTurn(first.id, "Fix the bug")],
+    creatingIn(creating),
   )
 
   await findDraft()
   await send(user, "Fix the bug")
+  const firstCall = await next(creating)
   await user.click(screen.getByRole("link", { name: "New Thread" }))
 
   await waitFor(() => expect(within(newThreadDraft()).queryByText("Fix the bug")).toBeNull())
   await send(user, "Write the docs")
+  expect((await created(creating)).message).toBe("Write the docs")
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 
-  Deferred.doneUnsafe(started, Exit.void)
+  firstCall.answer(Effect.succeed(first))
 
-  expect(await screen.findByRole("link", { name: /agent\/quiet-heron/ })).toBeTruthy()
-  await eventually(() => expect(watched).toContain(first.id))
-  expect(created).toEqual(["Fix the bug", "Write the docs"])
+  await noneStarting()
+  expect(firstCall.payload.message).toBe("Fix the bug")
   expect(window.location.hash).toBe(`#/threads/${thread.id}`)
-  await waitFor(() =>
-    expect(
-      screen.getByRole("navigation", { name: "Threads list" }).querySelector("[aria-busy]"),
-    ).toBeNull(),
-  )
+  await opens(user, /agent\/quiet-heron/, "Fix the bug")
 })
 
 it("gives a message back to New Thread when its Thread fails to start after you left its draft", async () => {
-  const answer = Deferred.makeUnsafe<Thread, ThreadError>()
-
-  const user = mount(
-    {
-      CreateThread: () => Deferred.await(answer),
-      ListLocalCheckouts: () =>
-        Effect.succeed([
-          new LocalCheckout({ repository: thread.repository, path: "/src/greeter" }),
-        ]),
-      ...branchesAt({}),
-    },
-    "/threads/new",
-  )
+  const creating: Creating = []
+  const { user } = newThread([linkedCheckout(greeter)], creatingIn(creating))
 
   await findDraft()
   await send(user, "Fix the bug")
+  const call = await next(creating)
   await user.click(screen.getByRole("link", { name: "New Thread" }))
   await waitFor(() => expect(within(newThreadDraft()).queryByText("Fix the bug")).toBeNull())
 
-  Deferred.doneUnsafe(answer, Exit.fail(new ThreadError({ message: "No worktree." })))
+  call.answer(Effect.fail(new ThreadError({ message: "No worktree." })))
 
   const failure = (await screen.findByText("Couldn't start the Thread")).closest<HTMLElement>(
     "[data-slot=toast]",
@@ -601,42 +565,30 @@ it("gives a message back to New Thread when its Thread fails to start after you 
   expect(window.location.hash).toBe("#/threads/new")
 })
 
-it("keeps local branch, harness, model, effort, and unsent work when exploring a Sandbox", async () => {
-  const created: Array<NewThread> = []
-
-  const user = mount(
-    {
-      ...newThreadHandlers(created, []),
-      ...branchesAt({
-        local: () => ["main", ["main", "develop"]],
-        sandbox: { defaultBranch: "trunk" },
-      }),
-      ListSandboxProviders: () =>
-        Effect.succeed([
-          new SandboxProviderInfo({
-            id: "fake",
-            name: "Fake Sandboxes",
-            harnesses: ["claude-code"],
-          }),
-        ]),
-      ListFollowedRepositories: () => Effect.succeed([thread.repository]),
-      ListAgentModels: ({ harness, place }) =>
-        Predicate.isTagged(place, "sandbox")
-          ? Effect.succeed(
-              new AgentModels({
-                defaultModel: { id: "remote", name: "Remote model", efforts: [] },
-                models: [],
-              }),
-            )
-          : listModels({ harness }),
-    },
-    "/threads/new",
-  )
-
-  const select = async (name: string, option: string) => {
+const selecting =
+  (user: ReturnType<typeof mount>["user"]) => async (name: string, option: string) => {
     await user.click(await within(await findDraft()).findByRole("combobox", { name }))
     await user.click(await screen.findByRole("option", { name: option }))
   }
+
+it("keeps local branch, harness, model, effort, and unsent work when exploring a Sandbox", async () => {
+  const creating: Creating = []
+
+  const { user } = newThread([linkedCheckout(greeter), followed(greeter)], {
+    ...creatingIn(creating),
+    ...sandbox({ defaultBranch: "trunk" }),
+    ListAgentModels: ({ harness, place }) =>
+      inSandbox(place)
+        ? Effect.succeed(
+            new AgentModels({
+              defaultModel: { id: "remote", name: "Remote model", efforts: [] },
+              models: [],
+            }),
+          )
+        : listModels({ harness }),
+  })
+
+  const select = selecting(user)
 
   await baseBranchShows("main")
   await select("Base branch", "develop")
@@ -681,46 +633,27 @@ it("keeps local branch, harness, model, effort, and unsent work when exploring a
     "Keep my choices",
   )
   await send(user)
-  await waitFor(() =>
-    expect(created).toMatchObject([
-      {
-        place: localPlace,
-        baseBranch: "develop",
-        harness: "pi",
-        model: "glass-test/thinker",
-        effort: "high",
-        permissionMode: null,
-        images: [pixel],
-      },
-    ]),
-  )
+  expect(await created(creating)).toMatchObject({
+    place: localPlace,
+    baseBranch: "develop",
+    harness: "pi",
+    model: "glass-test/thinker",
+    effort: "high",
+    permissionMode: null,
+    images: [pixel],
+  })
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
 it("restores each harness's choices and keeps local Permission mode separate from a Sandbox", async () => {
-  const created: Array<NewThread> = []
+  const creating: Creating = []
 
-  const user = mount(
-    {
-      ...newThreadHandlers(created, []),
-      ListSandboxProviders: () =>
-        Effect.succeed([
-          new SandboxProviderInfo({
-            id: "fake",
-            name: "Fake Sandboxes",
-            harnesses: ["claude-code"],
-          }),
-        ]),
-      ListFollowedRepositories: () => Effect.succeed([thread.repository]),
-      ...branchesAt({ sandbox: { defaultBranch: "main" } }),
-    },
-    "/threads/new",
-  )
+  const { user } = newThread([linkedCheckout(greeter), followed(greeter)], {
+    ...creatingIn(creating),
+    ...sandbox(),
+  })
 
-  const select = async (name: string, option: string) => {
-    await user.click(await within(await findDraft()).findByRole("combobox", { name }))
-    await user.click(await screen.findByRole("option", { name: option }))
-  }
+  const select = selecting(user)
 
   await user.click(
     await within(await findDraft()).findByRole("button", {
@@ -754,49 +687,24 @@ it("restores each harness's choices and keeps local Permission mode separate fro
     ),
   ).toBeTruthy()
   await send(user, "Fix it")
-  await waitFor(() =>
-    expect(created).toMatchObject([
-      { harness: "claude-code", model: "sonnet", effort: "high", permissionMode: "acceptEdits" },
-    ]),
-  )
+  expect(await created(creating)).toMatchObject({
+    harness: "claude-code",
+    model: "sonnet",
+    effort: "high",
+    permissionMode: "acceptEdits",
+  })
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
 it("keeps branches per repository and falls back when a remembered branch disappears", async () => {
-  const other = new FollowedRepository({ owner: "glass-demo", repo: "lamp" })
-  let localBranches = ["main", "develop"]
-  const created: Array<NewThread> = []
+  const creating: Creating = []
 
-  const user = mount(
-    {
-      ...newThreadHandlers(created, []),
-      ListLocalCheckouts: () =>
-        Effect.succeed(
-          [thread.repository, other].map(
-            (repository) => new LocalCheckout({ repository, path: `/src/${repository.repo}` }),
-          ),
-        ),
-      ...branchesAt({
-        local: (repository) =>
-          repository.repo === "lamp" ? ["trunk", ["trunk"]] : ["main", localBranches],
-      }),
-      ListSandboxProviders: () =>
-        Effect.succeed([
-          new SandboxProviderInfo({
-            id: "fake",
-            name: "Fake Sandboxes",
-            harnesses: ["claude-code"],
-          }),
-        ]),
-      ListFollowedRepositories: () => Effect.succeed([]),
-    },
-    "/threads/new",
+  const { user, call } = newThread(
+    [linkedCheckout(greeter), linkedCheckout(lamp, { only: "trunk" })],
+    { ...creatingIn(creating), ...sandbox() },
   )
 
-  const select = async (name: string, option: string) => {
-    await user.click(await within(await findDraft()).findByRole("combobox", { name }))
-    await user.click(await screen.findByRole("option", { name: option }))
-  }
+  const select = selecting(user)
 
   await baseBranchShows("main")
   await select("Base branch", "develop")
@@ -814,13 +722,11 @@ it("keeps branches per repository and falls back when a remembered branch disapp
     "disabled",
     true,
   )
-  localBranches = ["main"]
+  gitIn(await call(() => checkoutPath(greeter)), "update-ref", "-d", "refs/remotes/origin/develop")
   await select("Where the Thread runs", "Local")
   await baseBranchShows("main")
   await send(user, "Fix it")
-  await waitFor(() =>
-    expect(created).toMatchObject([{ repository: thread.repository, baseBranch: "main" }]),
-  )
+  expect(await created(creating)).toMatchObject({ repository: greeter, baseBranch: "main" })
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
@@ -830,54 +736,32 @@ it.each([
 ])(
   "uses valid defaults for unavailable model or effort: $model / $effort",
   async ({ model, effort, expectedModel, expectedEffort }) => {
-    const created: Array<NewThread> = []
+    const creating: Creating = []
 
-    const user = mount(
-      newThreadHandlers(created, [
-        new Thread({ ...threadFields, harness: "claude-code", model, effort }),
-      ]),
-      "/threads/new",
+    const { user } = newThread(
+      [linkedCheckout(greeter)],
+      creatingIn(creating),
+      lastWith({ harness: "claude-code", model, effort }),
     )
 
     await within(await findDraft()).findByRole("button", {
       name: `Claude Code: ${expectedModel === null ? "Opus 5.5" : "Sonnet 5.5"}`,
     })
     await send(user, "Fix it")
-    await waitFor(() =>
-      expect(created).toMatchObject([{ model: expectedModel, effort: expectedEffort }]),
-    )
+    expect(await created(creating)).toMatchObject({ model: expectedModel, effort: expectedEffort })
+    await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
   },
 )
 
 it("keeps an unlinked Local place blocked and never inherits Sandbox bypass permissions", async () => {
-  const sandbox = SandboxPlace.make({ providerId: "fake" })
-
-  const user = mount(
-    {
-      ...newThreadHandlers(
-        [],
-        [
-          new Thread({
-            ...threadFields,
-            place: sandbox,
-            harness: "claude-code",
-            permissionMode: "bypassPermissions",
-          }),
-        ],
-      ),
-      ListLocalCheckouts: () => Effect.succeed([]),
-      ListSandboxProviders: () =>
-        Effect.succeed([
-          new SandboxProviderInfo({
-            id: "fake",
-            name: "Fake Sandboxes",
-            harnesses: ["claude-code"],
-          }),
-        ]),
-      ListFollowedRepositories: () => Effect.succeed([thread.repository]),
-      ...branchesAt({ sandbox: { defaultBranch: "main" } }),
-    },
-    "/threads/new",
+  const { user } = newThread(
+    [followed(greeter)],
+    sandbox(),
+    lastWith({
+      place: SandboxPlace.make({ providerId: "fake" }),
+      harness: "claude-code",
+      permissionMode: "bypassPermissions",
+    }),
   )
 
   const where = await screen.findByRole("combobox", { name: "Where the Thread runs" })
@@ -907,41 +791,27 @@ it("keeps an unlinked Local place blocked and never inherits Sandbox bypass perm
 })
 
 it("starts a Sandbox Thread on the default branch, listing other branches only when asked", async () => {
-  const created: Array<NewThread> = []
+  const creating: Creating = []
   const listedModels: Array<string | null> = []
   let listedBranches = 0
-  const followed = new FollowedRepository({ owner: "glass-demo", repo: "lamp" })
 
-  const user = mount(
-    {
-      ...newThreadHandlers(created, []),
-      ListSandboxProviders: () =>
-        Effect.succeed([
-          new SandboxProviderInfo({
-            id: "fake",
-            name: "Fake Sandboxes",
-            harnesses: ["claude-code", "pi"],
-          }),
-        ]),
-      ListFollowedRepositories: () => Effect.succeed([followed]),
-      ...branchesAt({
-        sandbox: {
-          defaultBranch: "trunk",
-          branches: Effect.sync(() => {
-            listedBranches += 1
+  const { user } = newThread([linkedCheckout(greeter), followed(lamp)], {
+    ...creatingIn(creating),
+    ...sandbox({
+      harnesses: ["claude-code", "pi"],
+      defaultBranch: "trunk",
+      branches: Effect.sync(() => {
+        listedBranches += 1
 
-            return ["trunk", "release"]
-          }),
-        },
+        return ["trunk", "release"]
       }),
-      ListAgentModels: (payload) => {
-        listedModels.push(placeKey(payload.place))
+    }),
+    ListAgentModels: (payload) => {
+      listedModels.push(placeKey(payload.place))
 
-        return listModels(payload)
-      },
+      return listModels(payload)
     },
-    "/threads/new",
-  )
+  })
 
   const draft = await findDraft()
   await user.click(await within(draft).findByRole("combobox", { name: "Where the Thread runs" }))
@@ -950,7 +820,7 @@ it("starts a Sandbox Thread on the default branch, listing other branches only w
   await baseBranchShows("trunk")
   expect(within(newThreadDraft()).getByText("The agent works on a branch of its own.")).toBeTruthy()
   expect(within(newThreadDraft()).queryByRole("combobox", { name: "Permission mode" })).toBeNull()
-  expect(listedModels).toContain("sandbox:fake")
+  await eventually(() => expect(listedModels).toContain("sandbox:fake"))
   expect(listedBranches).toBe(0)
 
   await user.click(within(newThreadDraft()).getByRole("combobox", { name: "Base branch" }))
@@ -959,32 +829,19 @@ it("starts a Sandbox Thread on the default branch, listing other branches only w
 
   await send(user, "Fix the bug")
 
-  await waitFor(() =>
-    expect(created).toMatchObject([
-      {
-        repository: followed,
-        baseBranch: "release",
-        place: SandboxPlace.make({ providerId: "fake" }),
-        permissionMode: null,
-      },
-    ]),
-  )
+  expect(await created(creating)).toMatchObject({
+    repository: lamp,
+    baseBranch: "release",
+    place: SandboxPlace.make({ providerId: "fake" }),
+    permissionMode: null,
+  })
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
 it("offers only the Agent harnesses a Sandbox provider runs", async () => {
-  const user = mount(
-    {
-      ...newThreadHandlers([], []),
-      ListSandboxProviders: () =>
-        Effect.succeed([
-          new SandboxProviderInfo({ id: "fake", name: "Fake Sandboxes", harnesses: ["pi"] }),
-        ]),
-      ListFollowedRepositories: () =>
-        Effect.succeed([new FollowedRepository({ owner: "glass-demo", repo: "lamp" })]),
-      ...branchesAt({ sandbox: { defaultBranch: "trunk" } }),
-    },
-    "/threads/new",
+  const { user } = newThread(
+    [linkedCheckout(greeter), followed(lamp)],
+    sandbox({ harnesses: ["pi"], defaultBranch: "trunk" }),
   )
 
   const draft = await findDraft()
@@ -1006,17 +863,18 @@ it("offers only the Agent harnesses a Sandbox provider runs", async () => {
 })
 
 it("starts a Thread with the last one's harness, model, and effort, in the Default Permission mode", async () => {
-  const created: Array<NewThread> = []
+  const creating: Creating = []
 
-  const last = new Thread({
-    ...threadFields,
-    harness: "claude-code",
-    model: "sonnet",
-    effort: "high",
-    permissionMode: "bypassPermissions",
-  })
-
-  const user = mount(newThreadHandlers(created, [last]), "/threads/new")
+  const { user } = newThread(
+    [linkedCheckout(greeter)],
+    creatingIn(creating),
+    lastWith({
+      harness: "claude-code",
+      model: "sonnet",
+      effort: "high",
+      permissionMode: "bypassPermissions",
+    }),
+  )
 
   const draft = await findDraft()
   await within(draft).findByRole("button", { name: "Claude Code: Sonnet 5.5" })
@@ -1026,16 +884,17 @@ it("starts a Thread with the last one's harness, model, and effort, in the Defau
 
   await send(user, "Fix the bug")
 
-  await waitFor(() =>
-    expect(created).toMatchObject([
-      { harness: "claude-code", model: "sonnet", effort: "high", permissionMode: null },
-    ]),
-  )
+  expect(await created(creating)).toMatchObject({
+    harness: "claude-code",
+    model: "sonnet",
+    effort: "high",
+    permissionMode: null,
+  })
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
 it("narrows the models to every typed word, by name or id, and picks the match on Enter", async () => {
-  const user = mount(newThreadHandlers([], []), "/threads/new")
+  const { user } = newThread([linkedCheckout(greeter)])
 
   const draft = await findDraft()
   await user.click(await within(draft).findByRole("button", { name: "Claude Code: Opus 5.5" }))
@@ -1063,47 +922,22 @@ it("narrows the models to every typed word, by name or id, and picks the match o
 it("opens on the last Thread's Sandbox when Sandbox providers and Threads load after the checkouts", async () => {
   const loaded = Deferred.makeUnsafe<void>()
   const modelPlaces: Array<string> = []
-  let listedCheckouts = false
+  const last = lastWith({ place: SandboxPlace.make({ providerId: "fake" }) })
+  const { ListSandboxProviders, ...branches } = sandbox()
 
-  mount(
-    {
-      ...newThreadHandlers([], []),
-      ListLocalCheckouts: () =>
-        Effect.sync(() => {
-          listedCheckouts = true
+  newThread([linkedCheckout(greeter), followed(greeter)], {
+    ...branches,
+    ListLocalCheckouts: (payload, options) =>
+      Effect.ensuring(passThrough(payload, options), Deferred.done(loaded, Exit.void)),
+    WatchThreads: () =>
+      threadChanges(Stream.fromEffect(Deferred.await(loaded).pipe(Effect.as([last])))),
+    ListSandboxProviders: () => Deferred.await(loaded).pipe(Effect.andThen(ListSandboxProviders())),
+    ListAgentModels: (payload) => {
+      modelPlaces.push(placeKey(payload.place))
 
-          return [new LocalCheckout({ repository: thread.repository, path: "/src/greeter" })]
-        }),
-      WatchThreads: () =>
-        Stream.fromEffect(
-          Deferred.await(loaded).pipe(
-            Effect.as([
-              new Thread({ ...threadFields, place: SandboxPlace.make({ providerId: "fake" }) }),
-            ]),
-          ),
-        ).pipe(threadChanges),
-      ListSandboxProviders: () =>
-        Deferred.await(loaded).pipe(
-          Effect.as([
-            new SandboxProviderInfo({
-              id: "fake",
-              name: "Fake Sandboxes",
-              harnesses: ["claude-code"],
-            }),
-          ]),
-        ),
-      ListFollowedRepositories: () => Effect.succeed([thread.repository]),
-      ListAgentModels: (payload) => {
-        modelPlaces.push(placeKey(payload.place))
-
-        return listModels(payload)
-      },
+      return listModels(payload)
     },
-    "/threads/new",
-  )
-
-  await eventually(() => expect(listedCheckouts).toBe(true))
-  Deferred.doneUnsafe(loaded, Exit.void)
+  })
 
   const draft = await findDraft()
   const where = within(draft).getByRole("combobox", { name: "Where the Thread runs" })
@@ -1113,26 +947,14 @@ it("opens on the last Thread's Sandbox when Sandbox providers and Threads load a
 })
 
 it("keeps the New Thread region on screen when first switching to a Sandbox", async () => {
-  const user = mount(
-    {
-      ...newThreadHandlers([], []),
-      ListSandboxProviders: () =>
-        Effect.succeed([
-          new SandboxProviderInfo({
-            id: "fake",
-            name: "Fake Sandboxes",
-            harnesses: ["claude-code"],
-          }),
-        ]),
-      ListFollowedRepositories: () => Effect.yieldNow.pipe(Effect.as([thread.repository])),
-      ...branchesAt({ sandbox: { defaultBranch: "trunk" } }),
-    },
-    "/threads/new",
+  const { user } = newThread(
+    [linkedCheckout(greeter), followed(greeter)],
+    sandbox({ defaultBranch: "trunk" }),
   )
 
   const draft = await findDraft()
   await user.click(await within(draft).findByRole("combobox", { name: "Where the Thread runs" }))
-  const sandbox = await screen.findByRole("option", { name: "Fake Sandboxes" })
+  const sandboxOption = await screen.findByRole("option", { name: "Fake Sandboxes" })
   let vanished = false
 
   const observer = new MutationObserver(() => {
@@ -1140,7 +962,7 @@ it("keeps the New Thread region on screen when first switching to a Sandbox", as
   })
 
   observer.observe(document.body, { childList: true, subtree: true })
-  await user.click(sandbox)
+  await user.click(sandboxOption)
 
   await waitFor(() =>
     expect(
@@ -1154,21 +976,7 @@ it("keeps the New Thread region on screen when first switching to a Sandbox", as
 })
 
 it("keeps the same draft, glow and all, when switching between Local and a Sandbox", async () => {
-  const user = mount(
-    {
-      ...newThreadHandlers([], []),
-      ListSandboxProviders: () =>
-        Effect.succeed([
-          new SandboxProviderInfo({
-            id: "fake",
-            name: "Fake Sandboxes",
-            harnesses: ["claude-code"],
-          }),
-        ]),
-      ListFollowedRepositories: () => Effect.succeed([thread.repository]),
-    },
-    "/threads/new",
-  )
+  const { user } = newThread([linkedCheckout(greeter), followed(greeter)], sandbox())
 
   const heading = await screen.findByRole("heading", { name: "What should we work on?" })
 

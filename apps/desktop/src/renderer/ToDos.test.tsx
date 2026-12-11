@@ -1,132 +1,23 @@
 // @vitest-environment happy-dom
-import {
-  defaultReviewPrompt,
-  GitHubConnection,
-  ToDo,
-  ToDoError,
-  ToDoImage,
-  type ToDoImageUpload,
-} from "@glass/contracts"
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import { ToDoError } from "@glass/contracts"
+import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { Effect, Stream } from "effect"
+import { Effect } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
-import { App } from "./App"
-import { backendLayerAtom } from "./backend"
 import { maxToDoImageBytes } from "./pastedImages"
-import { type Handlers, type Held, hold, next, testLayer } from "../../test/testBackend"
-import { RegistryProvider } from "../../test/registry"
+import { type Client, type HeldCall, hold, next, type TestBackend } from "../../test/testBackend"
+import { mountApp } from "../../test/app"
 
-const mount = (handlers: Parameters<typeof testLayer>[0]) => {
-  const backend = testLayer({
-    GetConnection: () =>
-      Effect.succeed(new GitHubConnection({ login: "kevin", tokenSource: "gh" })),
-    ...handlers,
-  })
+const mount = (backend: TestBackend = {}) => mountApp(backend, "/to-dos")
 
-  window.history.replaceState(null, "", "#/to-dos")
-
-  render(
-    <RegistryProvider initialValues={[[backendLayerAtom, backend]]}>
-      <App />
-    </RegistryProvider>,
-  )
-
-  return userEvent.setup()
-}
-
-const fakeToDos = () => {
-  let toDos: ReadonlyArray<ToDo> = []
-  let nextId = 1
-
-  const sorted = () =>
-    Effect.succeed([...toDos.filter((toDo) => !toDo.done), ...toDos.filter((toDo) => toDo.done)])
-
-  const update = (id: number, change: Partial<Omit<ToDo, "id">>) => {
-    toDos = toDos.map((toDo) =>
-      toDo.id === id
-        ? new ToDo({
-            id,
-            title: change.title ?? toDo.title,
-            notes: change.notes ?? toDo.notes,
-            done: change.done ?? toDo.done,
-            images: change.images ?? toDo.images,
-          })
-        : toDo,
-    )
-
-    return sorted()
-  }
-
-  let nextImageId = 1
-  const stored = new Map<number, ToDoImageUpload>()
-
-  const remember = (images: ReadonlyArray<ToDoImageUpload>) =>
-    images.map((image) => {
-      const id = nextImageId++
-      stored.set(id, image)
-
-      return new ToDoImage({ id, mediaType: image.mediaType })
+const toDos =
+  (...titles: ReadonlyArray<string>) =>
+  (client: Client) =>
+    Effect.forEach(titles, (title) => client.AddToDo({ title, notes: "", images: [] }), {
+      discard: true,
     })
 
-  return {
-    ListToDos: sorted,
-    WatchToDos: () => Stream.fromEffect(sorted()),
-    AddToDo: ({ title, notes, images }) => {
-      toDos = [
-        ...toDos,
-        new ToDo({
-          id: nextId++,
-          title,
-          notes,
-          done: false,
-          images: remember(images ?? []),
-        }),
-      ]
-
-      return sorted()
-    },
-    EditToDo: ({ id, title, notes }) => update(id, { title, notes }),
-    SetToDoDone: ({ id, done }) => update(id, { done }),
-    DeleteToDo: ({ id }) => {
-      toDos = toDos.filter((toDo) => toDo.id !== id)
-
-      return sorted()
-    },
-    AttachToDoImages: ({ id, images }) =>
-      update(id, {
-        images: [
-          ...(toDos.find((toDo) => toDo.id === id)?.images ?? []),
-          ...remember(images ?? []),
-        ],
-      }),
-    RemoveToDoImage: ({ id }) => {
-      stored.delete(id)
-      toDos = toDos.map(
-        (toDo) =>
-          new ToDo({
-            id: toDo.id,
-            title: toDo.title,
-            notes: toDo.notes,
-            done: toDo.done,
-            images: toDo.images.filter((image) => image.id !== id),
-          }),
-      )
-
-      return sorted()
-    },
-    ReadToDoImage: ({ id, size }) => {
-      const image = stored.get(id)
-
-      return image === undefined
-        ? Effect.fail(new ToDoError({ message: "Couldn't open that image. Try again." }))
-        : Effect.succeed({
-            mediaType: size === "thumbnail" ? image.thumbnailMediaType : image.mediaType,
-            data: size === "thumbnail" ? image.thumbnail : image.data,
-          })
-    },
-  } satisfies Parameters<typeof testLayer>[0]
-}
+const failure = Effect.fail(new ToDoError({ message: "Couldn't save your to-do. Try again." }))
 
 afterEach(() => {
   cleanup()
@@ -134,50 +25,45 @@ afterEach(() => {
 })
 
 it("confirms completion and reopening only after saving succeeds", async () => {
-  const toDo = new ToDo({ id: 1, title: "Write release notes", notes: "", done: false })
-  const changes: Array<Held<{ id: number; done: boolean }, ReadonlyArray<ToDo>, ToDoError>> = []
-  const user = mount({ WatchToDos: () => Stream.make([toDo]), SetToDoDone: hold(changes) })
+  const title = "Write release notes"
+  const changes: Array<HeldCall<"SetToDoDone">> = []
+  const { user } = mount({ setup: toDos(title), handlers: { SetToDoDone: hold(changes) } })
 
-  await user.click(await screen.findByRole("checkbox", { name: toDo.title }))
+  await user.click(await screen.findByRole("checkbox", { name: title }))
   const failed = await next(changes)
-  expect(failed.payload).toEqual({ id: toDo.id, done: true })
+  expect(failed.payload).toEqual({ id: 1, done: true })
   const completing = screen.getByRole("list", { name: "Open to-dos" })
   expect(
-    within(completing).getByRole("checkbox", { name: toDo.title }).getAttribute("aria-checked"),
+    within(completing).getByRole("checkbox", { name: title }).getAttribute("aria-checked"),
   ).toBe("true")
-  expect(within(completing).getByText(toDo.title).classList.contains("line-through")).toBe(true)
+  expect(within(completing).getByText(title).classList.contains("line-through")).toBe(true)
   expect(screen.queryByText("To-do completed")).toBeNull()
-  failed.answer(Effect.fail(new ToDoError({ message: "Couldn't save your to-do. Try again." })))
+  failed.answer(failure)
   await screen.findByRole("alert")
   expect(screen.queryByText("To-do completed")).toBeNull()
-  expect(screen.getByRole("checkbox", { name: toDo.title }).getAttribute("aria-checked")).toBe(
-    "false",
-  )
+  expect(screen.getByRole("checkbox", { name: title }).getAttribute("aria-checked")).toBe("false")
 
-  await user.click(screen.getByRole("checkbox", { name: toDo.title }))
-  const complete = await next(changes)
-  complete.answer(
-    Effect.succeed([new ToDo({ id: toDo.id, title: toDo.title, notes: toDo.notes, done: true })]),
-  )
+  await user.click(screen.getByRole("checkbox", { name: title }))
+  ;(await next(changes)).proceed()
   await screen.findByText("To-do completed")
   await user.click(screen.getByText("Done (1)"))
   const done = screen.getByRole("list", { name: "Done to-dos" })
-  expect(
-    within(done).getByRole("checkbox", { name: toDo.title }).getAttribute("aria-checked"),
-  ).toBe("true")
+  expect(within(done).getByRole("checkbox", { name: title }).getAttribute("aria-checked")).toBe(
+    "true",
+  )
 
-  await user.click(within(done).getByRole("checkbox", { name: toDo.title }))
+  await user.click(within(done).getByRole("checkbox", { name: title }))
   const reopen = await next(changes)
-  expect(reopen.payload).toEqual({ id: toDo.id, done: false })
+  expect(reopen.payload).toEqual({ id: 1, done: false })
   expect(screen.queryByText("To-do reopened")).toBeNull()
-  reopen.answer(Effect.succeed([toDo]))
+  reopen.proceed()
   await screen.findByText("To-do reopened")
   const open = screen.getByRole("list", { name: "Open to-dos" })
-  expect(within(open).getByText(toDo.title)).toBeTruthy()
+  expect(within(open).getByText(title)).toBeTruthy()
 })
 
 it("adds, edits, completes, reopens, and deletes to-dos", async () => {
-  const user = mount(fakeToDos())
+  const { user } = mount()
   const page = await screen.findByRole("main", { name: "To-dos" })
   await within(page).findByText("Nothing to do.")
 
@@ -212,8 +98,8 @@ it("adds, edits, completes, reopens, and deletes to-dos", async () => {
 })
 
 it("keeps the typed to-do and shows the problem when saving fails", async () => {
-  const adds: Array<Held<{ title: string; notes: string }, ReadonlyArray<ToDo>, ToDoError>> = []
-  const user = mount({ WatchToDos: () => Stream.make([]), AddToDo: hold(adds) })
+  const adds: Array<HeldCall<"AddToDo">> = []
+  const { user } = mount({ handlers: { AddToDo: hold(adds) } })
   const page = await screen.findByRole("main", { name: "To-dos" })
 
   const input = await within(page).findByRole<HTMLInputElement>("textbox", { name: "New to-do" })
@@ -222,15 +108,15 @@ it("keeps the typed to-do and shows the problem when saving fails", async () => 
   expect(add.payload).toEqual({ title: "Rebase the branch", notes: "", images: [] })
   expect(within(page).getByRole<HTMLButtonElement>("button", { name: "Add" }).disabled).toBe(true)
 
-  add.answer(Effect.fail(new ToDoError({ message: "Couldn't save your to-do. Try again." })))
+  add.answer(failure)
   expect((await within(page).findByRole("alert")).textContent).toContain("Couldn't save your to-do")
   expect(input.value).toBe("Rebase the branch")
   expect(within(page).getByText("Nothing to do.")).toBeTruthy()
 })
 
 it("keeps text typed while an add is saving", async () => {
-  const adds: Array<Held<{ title: string; notes: string }, ReadonlyArray<ToDo>, ToDoError>> = []
-  const user = mount({ WatchToDos: () => Stream.make([]), AddToDo: hold(adds) })
+  const adds: Array<HeldCall<"AddToDo">> = []
+  const { user } = mount({ handlers: { AddToDo: hold(adds) } })
   const page = await screen.findByRole("main", { name: "To-dos" })
 
   const input = await within(page).findByRole<HTMLInputElement>("textbox", { name: "New to-do" })
@@ -238,33 +124,17 @@ it("keeps text typed while an add is saving", async () => {
   const add = await next(adds)
   await user.type(input, " onto main")
 
-  add.answer(
-    Effect.succeed([new ToDo({ id: 1, title: "Rebase the branch", notes: "", done: false })]),
-  )
+  add.proceed()
   await within(page).findByRole("list", { name: "Open to-dos" })
   expect(input.value).toBe("Rebase the branch onto main")
 })
 
 it("keeps an unfinished edit across areas and text typed while it saves", async () => {
-  const toDo = new ToDo({ id: 1, title: "Rebase the branch", notes: "", done: false })
+  const edits: Array<HeldCall<"EditToDo">> = []
 
-  const edits: Array<
-    Held<{ id: number; title: string; notes: string }, ReadonlyArray<ToDo>, ToDoError>
-  > = []
-
-  const user = mount({
-    WatchToDos: () => Stream.make([toDo]),
-    EditToDo: hold(edits),
-    ListFollowedRepositories: () => Effect.succeed([]),
-    GetEngineSettings: () =>
-      Effect.succeed({
-        harness: "claude-code",
-        models: {
-          "claude-code": "claude-sonnet-5-5",
-          pi: { provider: "anthropic", modelId: "claude-sonnet-5-5" },
-        },
-      }),
-    GetReviewPrompt: () => Effect.succeed(defaultReviewPrompt),
+  const { user } = mount({
+    setup: toDos("Rebase the branch"),
+    handlers: { EditToDo: hold(edits) },
   })
 
   await user.click(await screen.findByRole("button", { name: "Edit Rebase the branch" }))
@@ -285,7 +155,7 @@ it("keeps an unfinished edit across areas and text typed while it saves", async 
   const edit = await next(edits)
   expect(edit.payload.notes).toBe("Onto main")
   await user.type(notes(), ", then squash")
-  edit.answer(Effect.succeed([new ToDo({ ...edit.payload, done: false })]))
+  edit.proceed()
 
   await waitFor(() =>
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(false),
@@ -294,9 +164,9 @@ it("keeps an unfinished edit across areas and text typed while it saves", async 
 })
 
 it("saves notes typed while adding a to-do", async () => {
-  const user = mount(fakeToDos())
+  const { user } = mount()
   const page = await screen.findByRole("main", { name: "To-dos" })
-  const form = within(page).getByRole("form", { name: "Add a to-do" })
+  const form = await within(page).findByRole("form", { name: "Add a to-do" })
   const title = within(form).getByRole<HTMLInputElement>("textbox", { name: "New to-do" })
   const notes = within(form).getByRole<HTMLTextAreaElement>("textbox", { name: "Notes" })
   expect(notes.value).toBe("")
@@ -335,16 +205,11 @@ const pasteImage = async (user: ReturnType<typeof userEvent.setup>, name = "pixe
 }
 
 it("adds a to-do with pasted images and can drop one before saving", async () => {
-  const adds: Array<Held<Parameters<Handlers["AddToDo"]>[0], ReadonlyArray<ToDo>, ToDoError>> = []
+  const adds: Array<HeldCall<"AddToDo">> = []
+  const attaches: Array<HeldCall<"AttachToDoImages">> = []
 
-  const attaches: Array<
-    Held<Parameters<Handlers["AttachToDoImages"]>[0], ReadonlyArray<ToDo>, ToDoError>
-  > = []
-
-  const user = mount({
-    WatchToDos: () => Stream.make([]),
-    AddToDo: hold(adds),
-    AttachToDoImages: hold(attaches),
+  const { user } = mount({
+    handlers: { AddToDo: hold(adds), AttachToDoImages: hold(attaches) },
   })
 
   const form = within(await screen.findByRole("form", { name: "Add a to-do" }))
@@ -364,11 +229,7 @@ it("adds a to-do with pasted images and can drop one before saving", async () =>
   const add = await next(adds)
   expect(add.payload.title).toBe("Screenshot the dialog")
   expect(add.payload.images ?? []).toEqual([])
-  add.answer(
-    Effect.succeed([
-      new ToDo({ id: 1, title: "Screenshot the dialog", notes: "", done: false, images: [] }),
-    ]),
-  )
+  add.proceed()
 
   const attach = await next(attaches)
   const images = attach.payload.images ?? []
@@ -380,16 +241,11 @@ it("adds a to-do with pasted images and can drop one before saving", async () =>
 })
 
 it("sends each pasted image in its own message", async () => {
-  const adds: Array<Held<Parameters<Handlers["AddToDo"]>[0], ReadonlyArray<ToDo>, ToDoError>> = []
+  const adds: Array<HeldCall<"AddToDo">> = []
+  const attaches: Array<HeldCall<"AttachToDoImages">> = []
 
-  const attaches: Array<
-    Held<Parameters<Handlers["AttachToDoImages"]>[0], ReadonlyArray<ToDo>, ToDoError>
-  > = []
-
-  const user = mount({
-    WatchToDos: () => Stream.make([]),
-    AddToDo: hold(adds),
-    AttachToDoImages: hold(attaches),
+  const { user } = mount({
+    handlers: { AddToDo: hold(adds), AttachToDoImages: hold(attaches) },
   })
 
   const form = within(await screen.findByRole("form", { name: "Add a to-do" }))
@@ -403,41 +259,24 @@ it("sends each pasted image in its own message", async () => {
 
   const add = await next(adds)
   expect(add.payload.images ?? []).toEqual([])
-  add.answer(
-    Effect.succeed([new ToDo({ id: 4, title: "Two shots", notes: "", done: false, images: [] })]),
-  )
+  add.proceed()
 
   const first = await next(attaches)
   expect(first.payload.images).toHaveLength(1)
-  first.answer(
-    Effect.succeed([
-      new ToDo({
-        id: 4,
-        title: "Two shots",
-        notes: "",
-        done: false,
-        images: [new ToDoImage({ id: 1, mediaType: "image/png" })],
-      }),
-    ]),
-  )
+  first.proceed()
 
   const second = await next(attaches)
-  expect(second.payload.id).toBe(4)
+  expect(second.payload.id).toBe(1)
   expect(second.payload.images).toHaveLength(1)
   expect(attaches).toHaveLength(0)
 })
 
 it("keeps an image that failed to attach and retries it on the same to-do", async () => {
-  const adds: Array<Held<Parameters<Handlers["AddToDo"]>[0], ReadonlyArray<ToDo>, ToDoError>> = []
+  const adds: Array<HeldCall<"AddToDo">> = []
+  const attaches: Array<HeldCall<"AttachToDoImages">> = []
 
-  const attaches: Array<
-    Held<Parameters<Handlers["AttachToDoImages"]>[0], ReadonlyArray<ToDo>, ToDoError>
-  > = []
-
-  const user = mount({
-    WatchToDos: () => Stream.make([]),
-    AddToDo: hold(adds),
-    AttachToDoImages: hold(attaches),
+  const { user } = mount({
+    handlers: { AddToDo: hold(adds), AttachToDoImages: hold(attaches) },
   })
 
   const form = within(await screen.findByRole("form", { name: "Add a to-do" }))
@@ -449,28 +288,24 @@ it("keeps an image that failed to attach and retries it on the same to-do", asyn
   await user.click(form.getByRole("button", { name: "Add" }))
 
   const add = await next(adds)
-  add.answer(
-    Effect.succeed([
-      new ToDo({ id: 4, title: "Retry the shot", notes: "", done: false, images: [] }),
-    ]),
-  )
+  add.proceed()
 
   const failed = await next(attaches)
   expect(failed.payload.images).toHaveLength(1)
-  failed.answer(Effect.fail(new ToDoError({ message: "Couldn't save your to-do. Try again." })))
+  failed.answer(failure)
 
   expect(await form.findByText("Couldn't save every image. Try again.")).toBeTruthy()
   expect(form.getByRole("button", { name: "Open image 1" })).toBeTruthy()
   await user.click(form.getByRole("button", { name: "Try again" }))
 
   const retry = await next(attaches)
-  expect(retry.payload.id).toBe(4)
+  expect(retry.payload.id).toBe(1)
   expect(retry.payload.images).toHaveLength(1)
   expect(adds).toHaveLength(0)
 })
 
 it("tells you when a pasted image is too big to send and keeps the smaller ones", async () => {
-  const user = mount({ WatchToDos: () => Stream.make([]) })
+  const { user } = mount()
   const form = within(await screen.findByRole("form", { name: "Add a to-do" }))
   const huge = new File([pixel], "huge.png", { type: "image/png" })
   Object.defineProperty(huge, "size", { value: maxToDoImageBytes + 1 })
@@ -487,24 +322,20 @@ it("tells you when a pasted image is too big to send and keeps the smaller ones"
 })
 
 it("keeps a paste made while another to-do change is saving", async () => {
-  const toDo = new ToDo({ id: 1, title: "Write release notes", notes: "", done: false })
-  const changes: Array<Held<{ id: number; done: boolean }, ReadonlyArray<ToDo>, ToDoError>> = []
+  const title = "Write release notes"
+  const changes: Array<HeldCall<"SetToDoDone">> = []
+  const attaches: Array<HeldCall<"AttachToDoImages">> = []
 
-  const attaches: Array<
-    Held<Parameters<Handlers["AttachToDoImages"]>[0], ReadonlyArray<ToDo>, ToDoError>
-  > = []
-
-  const user = mount({
-    WatchToDos: () => Stream.make([toDo]),
-    SetToDoDone: hold(changes),
-    AttachToDoImages: hold(attaches),
+  const { user } = mount({
+    setup: toDos(title),
+    handlers: { SetToDoDone: hold(changes), AttachToDoImages: hold(attaches) },
   })
 
   const open = await screen.findByRole("list", { name: "Open to-dos" })
 
-  await user.click(within(open).getByRole("checkbox", { name: toDo.title }))
+  await user.click(within(open).getByRole("checkbox", { name: title }))
   const saving = await next(changes)
-  await user.click(within(open).getByText(toDo.title))
+  await user.click(within(open).getByText(title))
   await pasteImage(user)
 
   expect(
@@ -512,28 +343,22 @@ it("keeps a paste made while another to-do change is saving", async () => {
   ).toBeTruthy()
   expect(attaches).toHaveLength(0)
 
-  saving.answer(
-    Effect.succeed([new ToDo({ id: toDo.id, title: toDo.title, notes: toDo.notes, done: true })]),
-  )
+  saving.proceed()
   const attach = await next(attaches)
-  expect(attach.payload.id).toBe(toDo.id)
+  expect(attach.payload.id).toBe(1)
   expect(attach.payload.images).toHaveLength(1)
 })
 
 it("sends images pasted onto a to-do one at a time and holds them after a failure", async () => {
-  const toDo = new ToDo({ id: 1, title: "Write release notes", notes: "", done: false })
+  const attaches: Array<HeldCall<"AttachToDoImages">> = []
 
-  const attaches: Array<
-    Held<Parameters<Handlers["AttachToDoImages"]>[0], ReadonlyArray<ToDo>, ToDoError>
-  > = []
-
-  const user = mount({
-    WatchToDos: () => Stream.make([toDo]),
-    AttachToDoImages: hold(attaches),
+  const { user } = mount({
+    setup: toDos("Write release notes"),
+    handlers: { AttachToDoImages: hold(attaches) },
   })
 
   const open = await screen.findByRole("list", { name: "Open to-dos" })
-  await user.click(within(open).getByText(toDo.title))
+  await user.click(within(open).getByText("Write release notes"))
   await pasteImage(user, "one.png")
   await pasteImage(user, "two.png")
 
@@ -545,19 +370,18 @@ it("sends images pasted onto a to-do one at a time and holds them after a failur
 
   const failed = await next(attaches)
   expect(attaches).toHaveLength(0)
-  failed.answer(Effect.fail(new ToDoError({ message: "Couldn't save your to-do. Try again." })))
+  failed.answer(failure)
 
   const tryAgain = await within(open).findByRole("button", { name: "Try again" })
   expect(attaches).toHaveLength(0)
   expect(within(unsent).getAllByRole("listitem")).toHaveLength(2)
 
   await user.click(tryAgain)
-  const first = await next(attaches)
-  first.answer(Effect.succeed([toDo]))
+  ;(await next(attaches)).proceed()
 
   const second = await next(attaches)
-  expect(second.payload.id).toBe(toDo.id)
-  second.answer(Effect.succeed([toDo]))
+  expect(second.payload.id).toBe(1)
+  second.proceed()
 
   await waitFor(() =>
     expect(
@@ -568,18 +392,22 @@ it("sends images pasted onto a to-do one at a time and holds them after a failur
 })
 
 it("keeps finished to-dos collapsed and in the order the server sent", async () => {
-  const user = mount({
-    WatchToDos: () =>
-      Stream.make([
-        new ToDo({ id: 1, title: "Older errand", notes: "", done: false }),
-        new ToDo({ id: 2, title: "Newer errand", notes: "", done: false }),
-        new ToDo({ id: 4, title: "Finished just now", notes: "", done: true }),
-        new ToDo({ id: 3, title: "Finished earlier", notes: "", done: true }),
-      ]),
+  const { user } = mount({
+    setup: (client) =>
+      Effect.gen(function* () {
+        yield* toDos(
+          "Older errand",
+          "Newer errand",
+          "Finished just now",
+          "Finished earlier",
+        )(client)
+        yield* client.SetToDoDone({ id: 4, done: true })
+        yield* client.SetToDoDone({ id: 3, done: true })
+      }),
   })
 
   const page = await screen.findByRole("main", { name: "To-dos" })
-  const done = within(page).getByText("Done (2)").closest("details")
+  const done = (await within(page).findByText("Done (2)")).closest("details")
   expect(done instanceof HTMLDetailsElement && done.open).toBe(false)
   expect(
     within(page)
@@ -592,9 +420,9 @@ it("keeps finished to-dos collapsed and in the order the server sent", async () 
 })
 
 it("pastes an image onto an existing to-do, opens it, and removes it", async () => {
-  const user = mount(fakeToDos())
+  const { user } = mount()
   const page = await screen.findByRole("main", { name: "To-dos" })
-  const title = within(page).getByRole("textbox", { name: "New to-do" })
+  const title = await within(page).findByRole("textbox", { name: "New to-do" })
   await user.type(title, "Screenshot the dialog{Enter}")
   const open = await within(page).findByRole("list", { name: "Open to-dos" })
   const row = within(open).getByText("Screenshot the dialog")

@@ -119,7 +119,8 @@ export class DraftStore {
   })
   readonly summaryAtom = Atom.make("")
   readonly submissionAtom = Atom.map(this.#stateAtom, (state) => state.submission)
-  readonly dispose: () => void
+  readonly #unmount: () => void
+  #disposed = false
   #lastKey = 0
   #started: string | null = null
 
@@ -129,7 +130,7 @@ export class DraftStore {
     record: (activity: Activity) => void,
     summary = "",
   ) {
-    this.dispose = registry.mount(
+    this.#unmount = registry.mount(
       Atom.make((get) => {
         get(this.#entriesAtom)
         get(this.linePlacesAtom)
@@ -158,6 +159,11 @@ export class DraftStore {
   readonly submission = () => this.registry.get(this.submissionAtom)
 
   readonly #closed = () => this.locked() || this.submission().type === "submitted"
+
+  dispose() {
+    this.#disposed = true
+    this.#unmount()
+  }
 
   setSummary(summary: string) {
     this.registry.set(this.summaryAtom, summary)
@@ -432,6 +438,9 @@ export class DraftStore {
 
     const done = this.#runtime.runPromiseExit(this.#run(write)).then((exit) => {
       this.#draftCalls.delete(done)
+
+      if (this.#disposed) return
+
       this.#transition(
         key,
         Exit.isSuccess(exit)

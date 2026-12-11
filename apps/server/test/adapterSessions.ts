@@ -15,7 +15,8 @@ import {
   type Turn,
   TurnStarted,
 } from "@glass/contracts"
-import { NodeHttpServer, NodeServices } from "@effect/platform-node"
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import {
   Context,
   DateTime,

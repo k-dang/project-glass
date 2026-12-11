@@ -27,7 +27,7 @@ const browserPane = (threadId: string, sandbox: boolean, address: string) => {
   })
 
   render(
-    <RegistryProvider initialValues={[[backendLayerAtom, testLayer({})]]}>
+    <RegistryProvider initialValues={[[backendLayerAtom, testLayer()]]}>
       <BrowserPane
         threadId={threadId}
         sandbox={sandbox}

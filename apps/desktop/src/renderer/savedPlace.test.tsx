@@ -1,91 +1,69 @@
 // @vitest-environment happy-dom
 import {
-  ActivityPage,
-  GitHubConnection,
-  RepositoryFiles,
-  FileTooLarge,
-  PullRequest,
-  PullRequestRef,
-  PullRequestWorkspace,
+  type PullRequestRef,
+  ResumableDestination,
   Revision,
-  type ResumableDestination,
-  SavedPlace,
   SavedPlaceError,
   type TourState,
 } from "@glass/contracts"
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
-import { DateTime, Effect, Option, Stream } from "effect"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { Effect, Option, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { afterEach, expect, it, vi } from "vite-plus/test"
-import { App } from "./App"
-import { backendLayerAtom } from "./backend"
 import { rememberPlace, savedDestinationsAtom } from "./savedPlace"
 import { thread } from "../../test/thread"
+import { base, diff } from "../../test/pullRequests"
 import {
-  type Handlers,
+  callBackend,
+  combined,
+  FakeGitHub,
+  fakePullRequest,
   type Held,
   hold,
   next,
-  testLayer,
+  recording,
+  seedPullRequestJob,
+  seedSavedPlaces,
+  seedTour,
+  started,
+  type TestBackend,
   testRegistry,
+  VIEWER,
+  type HeldCall,
 } from "../../test/testBackend"
-import {
-  changedFile,
-  pullRequestFields,
-  savedTour,
-  tourChapter,
-  workspace,
-} from "../../test/workspace"
-import { RegistryProvider } from "../../test/registry"
+import { pullRequestRef, revision, savedTour, tourChapter } from "../../test/workspace"
+import { mountApp } from "../../test/app"
 
-const pr = workspace([], {
-  files: [changedFile("first.ts"), changedFile("second.ts"), changedFile("third.ts")],
-})
+const paths = ["first.ts", "second.ts", "third.ts"]
+
+const seedPullRequest = (files: Readonly<Record<string, string>> = {}) =>
+  Effect.map(FakeGitHub, (github) =>
+    github.seedPullRequest({
+      owner: pullRequestRef.owner,
+      repo: pullRequestRef.repo,
+      number: pullRequestRef.number,
+      title: "Greet the world",
+      base: base(revision.base, paths),
+      ...diff(revision.head, paths, files),
+    }),
+  )
 
 const destination: ResumableDestination = {
   area: "reviews",
-  login: pr.viewer.login,
-  pullRequest: pr.pullRequest.ref,
-  revision: pr.revision,
+  login: VIEWER.login,
+  pullRequest: pullRequestRef,
+  revision,
   position: { tab: "changes", file: "second.ts", order: "path" },
 }
 
-const savedPlace = (value: ResumableDestination = destination) =>
-  new SavedPlace({
-    destination: value,
-    savedAt: DateTime.makeUnsafe("2026-10-25T18:30:00Z"),
-  })
-
-const mount = (handlers: Partial<Handlers>) => {
-  window.history.replaceState(null, "", "#/dashboard")
-
-  render(
-    <RegistryProvider
-      initialValues={[
-        [
-          backendLayerAtom,
-          testLayer({
-            GetConnection: () =>
-              Effect.succeed(new GitHubConnection({ login: pr.viewer.login, tokenSource: "gh" })),
-            ListFollowedRepositories: () => Effect.succeed([]),
-            ListActivity: () =>
-              Effect.succeed(new ActivityPage({ activities: [], hasMore: false })),
-            GetSavedPlaces: () => Effect.succeed([savedPlace()]),
-            LoadPullRequest: () => Effect.succeed(pr),
-            HasPullRequestChanged: () => Effect.succeed(false),
-            RecordActivity: () => Effect.void,
-            ...handlers,
-          }),
-        ],
-      ]}
-    >
-      <App />
-    </RegistryProvider>,
+const mount = (
+  places: ReadonlyArray<ResumableDestination> = [destination],
+  { files, ...backend }: TestBackend & { readonly files?: Readonly<Record<string, string>> } = {},
+) =>
+  mountApp(
+    combined({ seed: Effect.andThen(seedPullRequest(files), seedSavedPlaces(places)) }, backend),
+    "/dashboard",
   )
-
-  return userEvent.setup()
-}
 
 afterEach(() => {
   cleanup()
@@ -94,23 +72,8 @@ afterEach(() => {
 })
 
 it("continues from Dashboard after visiting Settings and Activity, without saving those areas", async () => {
-  const writes: Array<ResumableDestination> = []
-
-  const user = mount({
-    SavePlace: ({ destination: value }) => {
-      writes.push(value)
-
-      return Effect.succeed(savedPlace(value))
-    },
-    GetEngineSettings: () =>
-      Effect.succeed({
-        harness: "claude-code",
-        models: {
-          "claude-code": "claude",
-          pi: { provider: "test", modelId: "test" },
-        },
-      }),
-  })
+  const writes: Array<{ destination: ResumableDestination }> = []
+  const { user } = mount([destination], { handlers: { SavePlace: recording(writes) } })
 
   await screen.findByRole("link", { name: "Continue octo-org/hello-world#42" })
   expect(screen.getByRole("main", { name: "Dashboard" }).textContent).toContain("second.ts")
@@ -131,7 +94,7 @@ it("continues from Dashboard after visiting Settings and Activity, without savin
   await waitFor(() =>
     expect(
       writes.some(
-        (value) =>
+        ({ destination: value }) =>
           value.area === "reviews" &&
           value.position.tab === "changes" &&
           value.position.file === "second.ts",
@@ -142,42 +105,32 @@ it("continues from Dashboard after visiting Settings and Activity, without savin
 
   await user.click(screen.getByRole("link", { name: "Activity" }))
   const count = writes.length
-  await screen.findByText("No Activity yet")
+  await screen.findByRole("heading", { name: "Activity" })
   await user.click(screen.getByRole("link", { name: "Dashboard" }))
   await screen.findByRole("link", { name: "Continue octo-org/hello-world#42" })
   expect(writes).toHaveLength(count)
 })
 
 it("selects and reveals the restored repository file when the tree finishes loading", async () => {
-  const listings: Array<
-    Held<{ pullRequest: PullRequestRef; revision: Revision }, RepositoryFiles, never>
-  > = []
+  const listings: Array<HeldCall<"ListRepositoryFiles">> = []
 
   const path = "src/components/Review.tsx"
 
-  const user = mount({
-    GetSavedPlaces: () =>
-      Effect.succeed([savedPlace({ ...destination, position: { tab: "files", file: path } })]),
-    ListRepositoryFiles: hold(listings),
-    GetFileContents: () => Effect.succeed(FileTooLarge.make({})),
+  const { user } = mount([{ ...destination, position: { tab: "files", file: path } }], {
+    files: Object.fromEntries(
+      ["README.md", "src/index.ts", "src/components/Panel.tsx", path, "other/hidden.ts"].map(
+        (file) => [file, `// ${file}\n`],
+      ),
+    ),
+    handlers: { ListRepositoryFiles: hold(listings) },
   })
 
   await user.click(await screen.findByRole("link", { name: /^Continue / }))
-  await screen.findByText("File too large to show")
   await screen.findByText("Loading files…")
   expect(screen.getByRole("tab", { name: "Repository" }).getAttribute("aria-selected")).toBe("true")
 
   const listing = await next(listings)
-  await act(async () =>
-    listing.answer(
-      Effect.succeed(
-        new RepositoryFiles({
-          paths: ["README.md", "src/index.ts", "src/components/Panel.tsx", path, "other/hidden.ts"],
-          truncated: false,
-        }),
-      ),
-    ),
-  )
+  await act(async () => listing.proceed())
 
   const tree = await waitFor(() => {
     const element = screen
@@ -218,41 +171,33 @@ const mockTourGeometry = () =>
     return this.classList.contains("overflow-auto") ? new DOMRect(0, 0, 1000, 800) : new DOMRect()
   })
 
+const chapters = [
+  tourChapter("First Chapter", ["first.ts"]),
+  tourChapter("Later Chapter", ["second.ts", "third.ts"]),
+]
+
 it("restores a later Chapter and file when the saved Tour arrives after the workspace", async () => {
   mockTourGeometry()
 
   const watches: Array<Held<{ pullRequest: PullRequestRef }, TourState, never>> = []
-  const writes: Array<ResumableDestination> = []
+  const writes: Array<{ destination: ResumableDestination }> = []
 
-  const resumed: ResumableDestination = {
-    ...destination,
-    position: { tab: "changes", file: "third.ts", order: "tour" },
-  }
-
-  const user = mount({
-    GetSavedPlaces: () => Effect.succeed([savedPlace(resumed)]),
-    WatchTour: (payload) => Stream.fromEffect(hold(watches)(payload)),
-    SavePlace: ({ destination: value }) => {
-      writes.push(value)
-
-      return Effect.succeed(savedPlace(value))
+  const { user } = mount(
+    [{ ...destination, position: { tab: "changes", file: "third.ts", order: "tour" } }],
+    {
+      handlers: {
+        WatchTour: (payload, options) => Stream.fromEffect(hold(watches)(payload, options)),
+        SavePlace: recording(writes),
+      },
     },
-  })
+  )
 
   await user.click(await screen.findByRole("link", { name: /^Continue / }))
   const watch = await next(watches)
   expect(screen.queryByRole("tabpanel", { name: "Changes" })).toBeNull()
 
   await act(async () =>
-    watch.answer(
-      Effect.succeed({
-        tour: savedTour([
-          tourChapter("First Chapter", ["first.ts"]),
-          tourChapter("Later Chapter", ["second.ts", "third.ts"]),
-        ]),
-        job: { status: "finished" },
-      }),
-    ),
+    watch.answer(Effect.succeed({ tour: savedTour(chapters), job: { status: "finished" } })),
   )
 
   const tour = await screen.findByLabelText("Tour Chapters")
@@ -265,10 +210,10 @@ it("restores a later Chapter and file when the saved Tour arrives after the work
       .getAttribute("aria-current"),
   ).toBe("location")
   fireEvent.scroll(tour)
-  expect(writes.length).toBeGreaterThan(0)
+  await waitFor(() => expect(writes.length).toBeGreaterThan(0))
   expect(
     writes.every(
-      (value) =>
+      ({ destination: value }) =>
         value.area === "reviews" &&
         value.position.tab === "changes" &&
         value.position.file === "third.ts",
@@ -279,50 +224,27 @@ it("restores a later Chapter and file when the saved Tour arrives after the work
 it("keeps tracking the Tour after Reload removes the selected file", async () => {
   mockTourGeometry()
 
-  const writes: Array<ResumableDestination> = []
+  const writes: Array<{ destination: ResumableDestination }> = []
 
-  const refreshed = new PullRequestWorkspace({
-    viewer: pr.viewer,
-    pullRequest: pr.pullRequest,
-    revision: new Revision({ base: "b0", head: "h2" }),
-    updatedAt: pr.updatedAt,
-    files: pr.files.filter(({ path }) => path !== "third.ts"),
-    viewedPaths: [],
-    lineReviewThreads: pr.lineReviewThreads,
-    outdatedReviewThreads: pr.outdatedReviewThreads,
-    timeline: pr.timeline,
-    drafts: [],
-  })
-
-  let opens = 0
-
-  const user = mount({
-    GetSavedPlaces: () =>
-      Effect.succeed([
-        savedPlace({
-          ...destination,
-          position: { tab: "changes", file: "third.ts", order: "tour" },
-        }),
-      ]),
-    LoadPullRequest: () => Effect.succeed(opens++ === 0 ? pr : refreshed),
-    WatchTour: () =>
-      Stream.make({
-        tour: savedTour([
-          tourChapter("First Chapter", ["first.ts"]),
-          tourChapter("Later Chapter", ["second.ts", "third.ts"]),
-        ]),
-        job: { status: "finished" },
-      }),
-    SavePlace: ({ destination: value }) => {
-      writes.push(value)
-
-      return Effect.succeed(savedPlace(value))
+  const { user, call } = mount(
+    [{ ...destination, position: { tab: "changes", file: "third.ts", order: "tour" } }],
+    {
+      seed: Effect.andThen(
+        seedTour(pullRequestRef, savedTour(chapters)),
+        seedPullRequestJob("tour", pullRequestRef, { status: "finished" }),
+      ),
+      handlers: { SavePlace: recording(writes) },
     },
-  })
+  )
 
   await user.click(await screen.findByRole("link", { name: /^Continue / }))
   const initial = await screen.findByLabelText("Tour Chapters")
   await waitFor(() => expect(initial.scrollTop).toBe(880))
+  await call(() =>
+    Effect.map(fakePullRequest(), (pullRequest) =>
+      pullRequest.push(diff("h2", ["first.ts", "second.ts"])),
+    ),
+  )
   await user.click(screen.getByRole("button", { name: "Reload" }))
   await waitFor(() => expect(screen.getByLabelText("Tour Chapters")).not.toBe(initial))
 
@@ -333,62 +255,55 @@ it("keeps tracking the Tour after Reload removes the selected file", async () =>
   fireEvent.scroll(tour)
 
   await waitFor(() =>
-    expect(writes.at(-1)).toMatchObject({
-      revision: refreshed.revision,
+    expect(writes.at(-1)?.destination).toMatchObject({
+      revision: { base: revision.base, head: "h2" },
       position: { tab: "changes", file: "second.ts", order: "tour" },
     }),
   )
 })
 
 it("continues the newest work even while an older destination is still saving", async () => {
-  const calls: Array<Held<{ destination: ResumableDestination }, SavedPlace, never>> = []
+  const calls: Array<HeldCall<"SavePlace">> = []
 
-  const other = new PullRequestWorkspace({
-    viewer: pr.viewer,
-    pullRequest: new PullRequest({
-      ...pullRequestFields,
-      ref: new PullRequestRef({ owner: "octo-org", repo: "hello-world", number: 43 }),
-      url: "https://github.com/octo-org/hello-world/pull/43",
-      title: "Another piece of work",
-    }),
-    revision: pr.revision,
-    updatedAt: pr.updatedAt,
-    files: pr.files,
-    viewedPaths: [],
-    lineReviewThreads: pr.lineReviewThreads,
-    outdatedReviewThreads: pr.outdatedReviewThreads,
-    timeline: pr.timeline,
-    drafts: [],
-  })
-
-  const user = mount({
-    SavePlace: hold(calls),
-    LoadPullRequest: ({ pullRequest }) => Effect.succeed(pullRequest.number === 43 ? other : pr),
+  const { user } = mount([destination], {
+    seed: Effect.map(FakeGitHub, (github) =>
+      github.seedPullRequest({
+        owner: pullRequestRef.owner,
+        repo: pullRequestRef.repo,
+        number: 43,
+        title: "Another piece of work",
+        base: base(revision.base, paths),
+        ...diff("h43", paths),
+      }),
+    ),
+    handlers: { SavePlace: hold(calls) },
   })
 
   await user.click(await screen.findByRole("link", { name: /^Continue / }))
   const first = await next(calls)
   await user.click(screen.getByRole("button", { name: "Back to PRs" }))
-  await user.type(await screen.findByRole("textbox", { name: "Open a PR" }), other.pullRequest.url)
+  await user.type(
+    await screen.findByRole("textbox", { name: "Open a PR" }),
+    "https://github.com/octo-org/hello-world/pull/43",
+  )
   await user.keyboard("{Enter}")
   await screen.findByRole("heading", { name: "Another piece of work #43" })
   await user.click(screen.getByRole("link", { name: "Dashboard" }))
   await screen.findByRole("link", { name: "Continue octo-org/hello-world#43" })
   expect(screen.queryByRole("link", { name: "Continue octo-org/hello-world#42" })).toBeNull()
 
-  first.answer(Effect.succeed(savedPlace(first.payload.destination)))
+  first.proceed()
   const second = await next(calls)
   expect(second.payload.destination).toMatchObject({ pullRequest: { number: 43 } })
   await user.click(screen.getByRole("link", { name: "Continue octo-org/hello-world#43" }))
   await screen.findByRole("heading", { name: "Another piece of work #43" })
-  second.answer(Effect.succeed(savedPlace(second.payload.destination)))
+  second.proceed()
 })
 
 it("opens Overview with an explanation when the saved Revision changed", async () => {
-  const user = mount({
-    GetSavedPlaces: () =>
-      Effect.succeed([savedPlace({ ...destination, revision: { base: "b0", head: "old" } })]),
-  })
+  const { user } = mount([
+    { ...destination, revision: new Revision({ base: revision.base, head: "old" }) },
+  ])
 
   await user.click(await screen.findByRole("link", { name: /^Continue / }))
   await screen.findByText(
@@ -398,9 +313,7 @@ it("opens Overview with an explanation when the saved Revision changed", async (
 })
 
 it("doesn't offer another GitHub identity's saved destination", async () => {
-  mount({
-    GetSavedPlaces: () => Effect.succeed([savedPlace({ ...destination, login: "someone-else" })]),
-  })
+  mount([{ ...destination, login: "someone-else" }])
 
   await screen.findByRole("link", {
     name: "Browse pull requests",
@@ -410,15 +323,9 @@ it("doesn't offer another GitHub identity's saved destination", async () => {
 })
 
 it("keeps Changes usable when the saved file is no longer in its diff", async () => {
-  const user = mount({
-    GetSavedPlaces: () =>
-      Effect.succeed([
-        savedPlace({
-          ...destination,
-          position: { tab: "changes", file: "missing.ts", order: "path" },
-        }),
-      ]),
-  })
+  const { user } = mount([
+    { ...destination, position: { tab: "changes", file: "missing.ts", order: "path" } },
+  ])
 
   await user.click(await screen.findByRole("link", { name: /^Continue / }))
   await screen.findByText("The saved file isn't in this diff. Opened Changes from the start.")
@@ -426,63 +333,50 @@ it("keeps Changes usable when the saved file is no longer in its diff", async ()
 })
 
 it("reports a failed position save and retries without interrupting the review", async () => {
-  let writes = 0
-
-  const user = mount({
-    SavePlace: ({ destination: value }) => {
-      writes++
-
-      return writes === 1
-        ? Effect.fail(new SavedPlaceError({ message: "Couldn't save your place. Try again." }))
-        : Effect.succeed(savedPlace(value))
-    },
-  })
+  const saves: Array<HeldCall<"SavePlace">> = []
+  const { user } = mount([destination], { handlers: { SavePlace: hold(saves) } })
 
   await user.click(await screen.findByRole("link", { name: /^Continue / }))
+  ;(await next(saves)).answer(
+    Effect.fail(new SavedPlaceError({ message: "Couldn't save your place. Try again." })),
+  )
   await screen.findByText("Couldn't save your place")
   await user.click(screen.getByRole("button", { name: "Retry" }))
-  await waitFor(() => expect(writes).toBe(2))
+  ;(await next(saves)).proceed()
   expect(screen.getByRole("tab", { name: "Changes" }).getAttribute("aria-selected")).toBe("true")
 })
 
 it("serializes saves and skips intermediate positions while an earlier save is in flight", async () => {
-  const calls: Array<Held<{ destination: ResumableDestination }, SavedPlace, never>> = []
-  const registry = testRegistry({ SavePlace: hold(calls) })
-  const release = registry.mount(savedDestinationsAtom)
+  const calls: Array<HeldCall<"SavePlace">> = []
+  const registry = testRegistry({ handlers: { SavePlace: hold(calls) } })
+  registry.mount(savedDestinationsAtom)
+  const saved = () => Option.getOrNull(AsyncResult.value(registry.get(savedDestinationsAtom)))
 
-  try {
-    rememberPlace(registry, destination)
-    const first = await next(calls)
-    rememberPlace(registry, { ...destination, position: { tab: "overview" } })
+  await waitFor(() => expect(saved()).toEqual([]))
+  rememberPlace(registry, destination)
+  const first = await next(calls)
+  rememberPlace(registry, { ...destination, position: { tab: "overview" } })
 
-    const last: ResumableDestination = {
-      ...destination,
-      position: { tab: "files", file: "README.md" },
-    }
-
-    rememberPlace(registry, last)
-    expect(calls).toHaveLength(0)
-    expect(Option.getOrNull(AsyncResult.value(registry.get(savedDestinationsAtom)))).toEqual([last])
-
-    first.answer(Effect.succeed(savedPlace(first.payload.destination)))
-    const second = await next(calls)
-    expect(second.payload.destination).toEqual(last)
-    expect(Option.getOrNull(AsyncResult.value(registry.get(savedDestinationsAtom)))).toEqual([last])
-    second.answer(Effect.succeed(savedPlace(last)))
-    await waitFor(() =>
-      expect(Option.getOrNull(AsyncResult.value(registry.get(savedDestinationsAtom)))).toEqual([
-        last,
-      ]),
-    )
-  } finally {
-    release()
-    registry.dispose()
+  const last: ResumableDestination = {
+    ...destination,
+    position: { tab: "files", file: "README.md" },
   }
+
+  rememberPlace(registry, last)
+  expect(calls).toHaveLength(0)
+  expect(saved()).toEqual([last])
+
+  first.proceed()
+  const second = await next(calls)
+  expect(second.payload.destination).toEqual(last)
+  expect(saved()).toEqual([last])
+  second.proceed()
+  await waitFor(() => expect(saved()).toEqual([last]))
 })
 
 it("keeps one destination per area, newest first", async () => {
-  const registry = testRegistry({})
-  const release = registry.mount(savedDestinationsAtom)
+  const registry = testRegistry()
+  registry.mount(savedDestinationsAtom)
   const opened: ResumableDestination = { area: "threads", threadId: thread.id }
 
   const later: ResumableDestination = {
@@ -490,18 +384,23 @@ it("keeps one destination per area, newest first", async () => {
     position: { tab: "files", file: "README.md" },
   }
 
-  try {
-    rememberPlace(registry, destination)
-    rememberPlace(registry, opened)
-    rememberPlace(registry, later)
-    await waitFor(() =>
-      expect(Option.getOrNull(AsyncResult.value(registry.get(savedDestinationsAtom)))).toEqual([
-        later,
-        opened,
-      ]),
-    )
-  } finally {
-    release()
-    registry.dispose()
-  }
+  await started(registry)
+  rememberPlace(registry, destination)
+  rememberPlace(registry, opened)
+  rememberPlace(registry, later)
+  await waitFor(() =>
+    expect(Option.getOrNull(AsyncResult.value(registry.get(savedDestinationsAtom)))).toEqual([
+      later,
+      opened,
+    ]),
+  )
+  await waitFor(async () =>
+    expect(
+      new Set(
+        (await callBackend(registry, (backend) => backend.GetSavedPlaces())).map(
+          (place) => place.destination,
+        ),
+      ),
+    ).toEqual(new Set([later, opened])),
+  )
 })

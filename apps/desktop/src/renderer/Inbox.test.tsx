@@ -1,68 +1,83 @@
 // @vitest-environment happy-dom
 import {
-  AgentModels,
-  Thread,
-  InboxThread,
-  NoReport,
-  Report,
-  ReportWritten,
-  type ThreadReport,
-  AgentReviewFinished,
   AllowRequest,
-  CheckIn,
-  type CheckInAnswer,
-  CheckInApprove,
-  CheckInChanges,
-  LineNote,
-  Merge,
+  AskUserAnswered,
+  AskUserResult,
+  CheckInApproved,
+  CheckInResult,
   emptyTranscript,
-  GitHubConnection,
-  InboxIssue,
+  FollowedRepository,
   type InboxItems,
-  type InboxMergeAsk,
+  InboxThread,
   Issue,
-  type IssueLead,
   IssueNeedsYou,
-  type IssueReason,
-  OutsideAgentRequest,
-  type OutsideAgentDecision,
-  OutsideChoice,
-  OutsideQuestion,
-  OutsideText,
+  IssueStanding,
+  LineNote,
   PermissionRequestPart,
-  PullRequest,
-  InboxPullRequest,
   PullRequestRef,
-  PullRequestStatus,
-  PullRequestSummary,
-  PullRequestWorkspace,
-  type OutsideQuestionAnswer,
-  ReadyToMerge,
-  type RequestAnswer,
+  Report,
   Revision,
   TextPart,
-  type Transcript,
+  Thread,
   TranscriptSnapshot,
   type Turn,
   TurnDone,
-  TurnFinished,
   WaitingRequests,
-  threadChanges,
 } from "@glass/contracts"
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { Cause, DateTime, Effect, Stream, SubscriptionRef } from "effect"
+import { Cause, DateTime, Deferred, Effect, Exit, Predicate, Stream, SubscriptionRef } from "effect"
+import { writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vite-plus/test"
-import { App } from "./App"
-import { reviewOf } from "../../test/agentReview"
-import { thread, threadFields } from "../../test/thread"
-import { changedFile, pullRequestFields, revision, viewer } from "../../test/workspace"
-import { backendLayerAtom } from "./backend"
-import { type Handlers, type Held, hold, next, testLayer } from "../../test/testBackend"
-import { RegistryProvider } from "../../test/registry"
+import {
+  seedClone,
+  askToConnect,
+  askUser,
+  checkIn,
+  signIn,
+} from "../../../server/test/desktopTests"
+import { turnEvents, thread, threadFields } from "../../test/thread"
+import { mount } from "../../test/threadApp"
+import {
+  combined,
+  FakeGitHub,
+  GlassHome,
+  type Handlers,
+  hold,
+  next,
+  run,
+  seedAgentReview,
+  seedIssues,
+  seedPullRequestJob,
+  seedReport,
+  seedThreadHead,
+  seedThreads,
+  seedTranscript,
+  type TestBackend,
+  VIEWER,
+  type HeldCall,
+} from "../../test/testBackend"
+import { base } from "../../test/pullRequests"
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 const ago = (parts: Partial<DateTime.DateTime.PartsForMath>) =>
   DateTime.subtract(DateTime.nowUnsafe(), parts)
+
+const iso = (at: DateTime.Utc) => DateTime.formatIso(at)
+
+const articleOf = (name: string) => {
+  const article = screen.getByRole("heading", { name }).closest("article")
+
+  if (article === null) throw new Error(`No article for ${name}`)
+
+  return article
+}
+
+const laterThread = new Thread({ ...threadFields, id: "agent-2", name: "agent/quiet-lynx" })
 
 const bashRequest = PermissionRequestPart.make({
   requestId: "bash-1",
@@ -73,554 +88,158 @@ const bashRequest = PermissionRequestPart.make({
   reason: null,
 })
 
-const waitingThread = InboxThread.make({
-  thread,
-  reasons: [WaitingRequests.make({ requests: [bashRequest] })],
-  since: ago({ days: 2 }),
-})
-
 const laterRequest = PermissionRequestPart.make({ ...bashRequest, requestId: "bash-2" })
 
-const laterThread = InboxThread.make({
-  thread: new Thread({
-    ...threadFields,
-    id: "agent-2",
-    name: "agent/quiet-lynx",
-  }),
-  reasons: [WaitingRequests.make({ requests: [laterRequest] })],
-  since: ago({ hours: 1 }),
-})
+const seeded = (threads: ReadonlyArray<Thread>) =>
+  seedThreads(threads.filter(({ id }) => id !== thread.id))
 
-const turnOf = (id: string, message: string, parts: Turn["parts"], ended: Turn["ended"]): Turn => ({
-  id,
-  message,
+const waitingOn = (
+  asker: Thread,
+  request: typeof PermissionRequestPart.Type,
+  since: DateTime.Utc,
+) =>
+  InboxThread.make({
+    thread: asker,
+    reasons: [WaitingRequests.make({ requests: [request] })],
+    since,
+  })
+
+const runningTurn = (request: typeof PermissionRequestPart.Type): Turn => ({
+  id: "turn-1",
+  message: "Run the tests",
   images: [],
   context: null,
   feedback: [],
   sentAt: ago({ days: 2 }),
-  parts,
-  ended,
+  parts: [request],
+  ended: null,
 })
 
-const runningTranscript = (request: typeof PermissionRequestPart.Type): Transcript => ({
-  ...emptyTranscript,
-  turns: [turnOf("turn-1", "Run the tests", [request], null)],
+const finishedTurn = (
+  finisher: Thread,
+  endedAt: DateTime.Utc,
+  replies: ReadonlyArray<string> = ["Fixed and tested."],
+): TestBackend => ({
+  seed: Effect.andThen(
+    seeded([finisher]),
+    seedTranscript(
+      finisher.id,
+      replies.flatMap((reply, index) =>
+        turnEvents({
+          id: `${finisher.id}-turn-${index}`,
+          message: `Message ${index}`,
+          context: null,
+          sentAt: ago({ days: 2 }),
+          parts: [TextPart.make({ text: reply })],
+          ended: {
+            at: index === replies.length - 1 ? endedAt : ago({ minutes: 9 }),
+            ending: TurnDone.make({}),
+          },
+        }),
+      ),
+    ),
+  ),
 })
 
-const transcripts = new Map([
-  [thread.id, runningTranscript(bashRequest)],
-  ["agent-2", runningTranscript(laterRequest)],
-])
+const glassRef = (number: number) =>
+  new PullRequestRef({ owner: "octo-org", repo: "glass", number })
 
-const ref = new PullRequestRef({ owner: "octo-org", repo: "glass", number: 42 })
-
-const summary = (
-  pullRequest: PullRequestRef,
-  title: string,
-  isDraft: boolean,
-  updatedAt: DateTime.Utc,
-) =>
-  new PullRequestSummary({
-    ref: pullRequest,
-    url: `https://github.com/${pullRequest.owner}/${pullRequest.repo}/pull/${pullRequest.number}`,
-    title,
-    author: "hubot",
-    isDraft,
-    checks: "passing",
-    updatedAt,
-  })
-
-const finished = (pullRequest: PullRequestSummary, writtenAt: DateTime.Utc) =>
-  InboxPullRequest.make({
-    pullRequest,
-    reasons: [
-      AgentReviewFinished.make({
-        writtenAt,
-        opening: "**The retry loses the upload's checksum.** It retries the whole upload on a 503.",
-      }),
-    ],
-    triedBy: [],
-    merge: null,
-    since: writtenAt,
-  })
-
-const finishedReview = finished(
-  summary(ref, "Retry flaky upload", false, ago({ hours: 5 })),
-  ago({ hours: 3 }),
-)
-
-const draftRef = new PullRequestRef({ owner: "octo-org", repo: "glass", number: 8 })
-
-const finishedDraft = finished(
-  summary(draftRef, "Sketch the empty state", true, ago({ hours: 1 })),
-  ago({ minutes: 12 }),
-)
-
-const inboxRef = (items: InboxItems) => Effect.runSync(SubscriptionRef.make(items))
-
-const setInbox = (inbox: SubscriptionRef.SubscriptionRef<InboxItems>, items: InboxItems) =>
-  Effect.runPromise(SubscriptionRef.set(inbox, items))
-
-const mount = (
-  inbox: SubscriptionRef.SubscriptionRef<InboxItems>,
-  handlers: Partial<Handlers> = {},
-  path = "/inbox",
-) => {
-  window.history.replaceState(null, "", `#${path}`)
-
-  render(
-    <RegistryProvider
-      initialValues={[
-        [
-          backendLayerAtom,
-          testLayer({
-            GetConnection: () =>
-              Effect.succeed(new GitHubConnection({ login: "kevin", tokenSource: "gh" })),
-            WatchInbox: () => SubscriptionRef.changes(inbox),
-            WatchTranscript: ({ threadId }) =>
-              Stream.make(TranscriptSnapshot.make(transcripts.get(threadId) ?? emptyTranscript)),
-            ...handlers,
-          }),
-        ],
-      ]}
-    >
-      <App />
-    </RegistryProvider>,
-  )
-
-  return userEvent.setup()
+interface QueuedReview {
+  readonly number: number
+  readonly title: string
+  readonly isDraft: boolean
+  readonly updatedAt: DateTime.Utc
+  readonly writtenAt: DateTime.Utc
 }
 
-const articleOf = (name: string) => {
-  const article = screen.getByRole("heading", { name }).closest("article")
-
-  if (article === null) throw new Error(`No article for ${name}`)
-
-  return article
+const retryReview: QueuedReview = {
+  number: 42,
+  title: "Retry flaky upload",
+  isDraft: false,
+  updatedAt: ago({ hours: 5 }),
+  writtenAt: ago({ hours: 3 }),
 }
 
-afterEach(() => {
-  cleanup()
-  vi.unstubAllGlobals()
-  window.history.replaceState(null, "", "#/")
-})
+const draftReview: QueuedReview = {
+  number: 8,
+  title: "Sketch the empty state",
+  isDraft: true,
+  updatedAt: ago({ hours: 1 }),
+  writtenAt: ago({ minutes: 12 }),
+}
 
-it("keeps a loading Inbox from reading as empty", async () => {
-  const user = mount(inboxRef([]), { WatchInbox: () => Stream.never }, "/")
+const ensureReview: QueuedReview = {
+  number: 9,
+  title: "Ensure retries back off",
+  isDraft: false,
+  updatedAt: ago({ hours: 2 }),
+  writtenAt: ago({ hours: 2 }),
+}
 
-  await screen.findByRole("main", { name: "Dashboard" })
-  expect(screen.queryByRole("link", { name: "Inbox", description: /waiting/ })).toBeNull()
-
-  await user.click(screen.getByRole("link", { name: "Inbox" }))
-
-  expect(await screen.findByText("Loading…")).toBeTruthy()
-  expect(screen.queryByText("Nothing needs you right now.")).toBeNull()
-  expect(screen.getByRole("heading", { name: "Inbox" }).textContent).not.toContain("0")
-})
-
-it("shows a failed Inbox as a failure, not as empty", async () => {
-  const user = mount(
-    inboxRef([]),
-    { WatchInbox: () => Stream.failCause(Cause.die("Inbox dropped")) },
-    "/",
-  )
-
-  await screen.findByRole("main", { name: "Dashboard" })
-
-  await user.click(screen.getByRole("link", { name: "Inbox" }))
-
-  expect(await screen.findByRole("alert")).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy()
-  expect(screen.queryByText("Nothing needs you right now.")).toBeNull()
-  expect(screen.queryByRole("heading", { name: "Inbox 0" })).toBeNull()
-})
-
-it("works a finished Thread from the Inbox: reads its latest reply, replies, or marks it done", async () => {
-  const endedAt = ago({ minutes: 2 })
-  const sent: Array<string> = []
-  const seen: Array<{ threadId: string; endedAt: DateTime.Utc }> = []
-
-  const user = mount(
-    inboxRef([
-      InboxThread.make({
-        thread,
-        reasons: [TurnFinished.make({ ended: { at: endedAt, ending: TurnDone.make({}) } })],
-        since: endedAt,
-      }),
-    ]),
-    {
-      WatchTranscript: () =>
-        Stream.make(
-          TranscriptSnapshot.make({
-            ...emptyTranscript,
-            turns: [
-              turnOf("turn-1", "Find the bug", [TextPart.make({ text: "It's in greet.ts." })], {
-                at: ago({ minutes: 9 }),
-                ending: TurnDone.make({}),
-              }),
-              turnOf("turn-2", "Fix it", [TextPart.make({ text: "Fixed and tested." })], {
-                at: endedAt,
-                ending: TurnDone.make({}),
-              }),
-            ],
+const finishedReviews = (...reviews: ReadonlyArray<QueuedReview>): TestBackend => ({
+  seed: Effect.forEach(
+    reviews,
+    ({ number, title, isDraft, updatedAt, writtenAt }) =>
+      Effect.andThen(
+        Effect.map(FakeGitHub, (github) =>
+          github.seedPullRequest({
+            owner: "octo-org",
+            repo: "glass",
+            number,
+            title,
+            author: "hubot",
+            isDraft,
+            updatedAt: iso(updatedAt),
+            base: base("b0"),
+            head: base(`h${number}`),
           }),
         ),
-      SendMessage: ({ message }) => Effect.sync(() => void sent.push(message)),
-      MarkTurnSeen: (payload) => Effect.sync(() => void seen.push(payload)),
-    },
-  )
-
-  await screen.findByRole("heading", { name: thread.name })
-  const detail = articleOf(thread.name)
-  expect(await within(detail).findByText("Fixed and tested.")).toBeTruthy()
-  expect(within(detail).queryByText("It's in greet.ts.")).toBeNull()
-
-  await user.click(within(detail).getByRole("button", { name: "Show earlier Turns" }))
-  expect(within(detail).getByText("It's in greet.ts.")).toBeTruthy()
-
-  await user.type(within(detail).getByRole("textbox", { name: "Reply" }), "Open a PR{Enter}")
-  expect(sent).toEqual(["Open a PR"])
-
-  await user.click(within(detail).getByRole("button", { name: "Done" }))
-  await user.keyboard("e")
-  expect(seen).toEqual([
-    { threadId: thread.id, endedAt },
-    { threadId: thread.id, endedAt },
-  ])
-})
-
-it("answers a permission in the detail pane or with a, selecting the next item when that one leaves", async () => {
-  const inbox = inboxRef([waitingThread, laterThread])
-  const answers: Array<{ threadId: string; requestId: string; answer: RequestAnswer }> = []
-
-  const user = mount(inbox, {
-    AnswerRequest: (payload) => Effect.sync(() => void answers.push(payload)),
-  })
-
-  await screen.findByRole("heading", { name: thread.name })
-  await user.click(await within(articleOf(thread.name)).findByRole("button", { name: "Allow" }))
-
-  expect(answers).toEqual([
-    { threadId: thread.id, requestId: "bash-1", answer: AllowRequest.make({}) },
-  ])
-
-  await setInbox(inbox, [laterThread])
-
-  const laterRow = await screen.findByRole("option", { name: /agent\/quiet-lynx/ })
-  expect(await screen.findByRole("heading", { name: "agent/quiet-lynx" })).toBeTruthy()
-  expect(screen.queryByRole("option", { name: /agent\/swift-otter/ })).toBeNull()
-  expect(laterRow.getAttribute("aria-selected")).toBe("true")
-
-  await user.keyboard("a")
-  expect(answers).toEqual([
-    { threadId: thread.id, requestId: "bash-1", answer: AllowRequest.make({}) },
-    { threadId: "agent-2", requestId: "bash-2", answer: AllowRequest.make({}) },
-  ])
-})
-
-const outsideQuestion = OutsideQuestion.make({
-  id: "ask-1",
-  question: "Ship the retry change?",
-  choices: ["Ship it", "Hold it"],
-  askedBy: "Claude Code",
-  since: ago({ minutes: 1 }),
-})
-
-it("approves an Outside agent request in Stopped on you", async () => {
-  const answers: Array<{ id: string; decision: OutsideAgentDecision }> = []
-
-  const request = OutsideAgentRequest.make({
-    id: "sign-in-1",
-    name: "Claude Code",
-    redirectHost: "127.0.0.1:53682",
-    since: ago({ minutes: 1 }),
-  })
-
-  const inbox = inboxRef([request, finishedReview])
-
-  const user = mount(inbox, {
-    AnswerOutsideAgentRequest: (payload) => Effect.sync(() => void answers.push(payload)),
-  })
-
-  const stopped = await screen.findByRole("region", { name: "Stopped on you" })
-  expect(within(stopped).getByRole("option", { name: /Claude Code wants to connect/ })).toBeTruthy()
-  expect(within(stopped).getByText("Sends the approval to 127.0.0.1:53682")).toBeTruthy()
-
-  await user.click(
-    within(articleOf("Claude Code wants to connect")).getByRole("button", { name: "Approve" }),
-  )
-
-  expect(answers).toEqual([{ id: "sign-in-1", decision: "approve" }])
-})
-
-it("opens a Check-in's changes on their own page and approves them, with the notes left on them", async () => {
-  const answers: Array<{ checkInId: string; answer: CheckInAnswer }> = []
-
-  const checkIn = CheckIn.make({
-    id: "check-1",
-    folder: "/Users/kevin/retry",
-    summary: "Retry three times\nThe backoff is in greet.ts.",
-    askedBy: "Claude Code",
-    since: ago({ minutes: 1 }),
-  })
-
-  const note = new LineNote({
-    id: "note-1",
-    path: "greet.ts",
-    side: "new",
-    start: 2,
-    end: 2,
-    code: "B",
-    changesId: "read-1",
-    text: "Rename B",
-  })
-
-  const user = mount(inboxRef([checkIn]), {
-    GetCheckInChanges: () =>
-      Effect.succeed(
-        new CheckInChanges({ id: "read-1", baseRef: "main", files: [changedFile("greet.ts")] }),
+        Effect.andThen(
+          seedAgentReview(glassRef(number), {
+            revision: new Revision({ base: "b0", head: `h${number}` }),
+            writtenAt,
+            markdown:
+              "**The retry loses the upload's checksum.** It retries the whole upload on a 503.",
+            hotspots: [],
+            lowAttention: [],
+            threadId: "review-agent",
+          }),
+          seedPullRequestJob("agent-review", glassRef(number), { status: "finished" }),
+        ),
       ),
-    ListCheckInNotes: () => Effect.succeed([note]),
-    AnswerCheckIn: (payload) => Effect.sync(() => void answers.push(payload)),
-  })
-
-  const stopped = await screen.findByRole("region", { name: "Stopped on you" })
-  expect(within(stopped).getByRole("option", { name: /Retry three times/ })).toBeTruthy()
-
-  const pane = within(articleOf("Retry three times"))
-  expect(pane.getByText("The backoff is in greet.ts.")).toBeTruthy()
-  await user.click(pane.getByRole("link", { name: "Read the changes" }))
-
-  const page = within(await screen.findByRole("main", { name: "Check-in" }))
-  expect(await page.findByText(/since main/)).toBeTruthy()
-  expect(await page.findByText(/1 Feedback note goes back with your answer/)).toBeTruthy()
-
-  await user.type(page.getByRole("textbox", { name: "Message to the agent" }), "Ship it")
-  await user.click(page.getByRole("button", { name: "Approve" }))
-
-  expect(answers).toEqual([
-    { checkInId: "check-1", answer: CheckInApprove.make({ message: "Ship it" }) },
-  ])
-  expect(await screen.findByRole("main", { name: "Inbox" })).toBeTruthy()
+    { discard: true },
+  ),
+  setup: (client) =>
+    client.AddToQueue({ references: reviews.map(({ number }) => glassRef(number)) }),
 })
 
-const checkInOf = (id: string, title: string) =>
-  CheckIn.make({
-    id,
-    folder: "/Users/kevin/retry",
-    summary: title,
-    askedBy: "Claude Code",
-    since: ago({ minutes: 1 }),
-  })
-
-it("brings Glass to the front on a new Check-in's page, but leaves waiting ones in the Inbox", async () => {
-  const bringToFront = vi.fn<() => Promise<void>>(() => Promise.resolve())
-  vi.stubGlobal("glass", { bringToFront })
-
-  const waiting = checkInOf("check-1", "Retry three times")
-  const inbox = inboxRef([waiting])
-
-  mount(inbox, {
-    GetCheckInChanges: () =>
-      Effect.succeed(
-        new CheckInChanges({ id: "read-2", baseRef: "main", files: [changedFile("greet.ts")] }),
-      ),
-    ListCheckInNotes: () => Effect.succeed([]),
-  })
-
-  const stopped = await screen.findByRole("region", { name: "Stopped on you" })
-  expect(within(stopped).getByRole("option", { name: /Retry three times/ })).toBeTruthy()
-  expect(bringToFront).not.toHaveBeenCalled()
-
-  await setInbox(inbox, [waiting, checkInOf("check-2", "Back off longer")])
-
-  const page = within(await screen.findByRole("main", { name: "Check-in" }))
-  expect(await page.findByText("Back off longer")).toBeTruthy()
-  expect(bringToFront).toHaveBeenCalledTimes(1)
-})
-
-it("starts the next outside question with an empty answer", async () => {
-  const answers: Array<{ id: string; answer: OutsideQuestionAnswer }> = []
-  const typed = OutsideQuestion.make({ ...outsideQuestion, id: "ask-3", choices: [] })
-
-  const chosen = OutsideQuestion.make({
-    ...outsideQuestion,
-    id: "ask-4",
-    question: "Merge it today?",
-    choices: ["Merge today", "Wait for CI"],
-  })
-
-  const inbox = inboxRef([typed, chosen])
-
-  const user = mount(inbox, {
-    AnswerOutsideQuestion: (payload) => Effect.sync(() => void answers.push(payload)),
-  })
-
-  await screen.findByRole("heading", { name: "Ship the retry change?" })
-  await user.type(
-    within(articleOf("Ship the retry change?")).getByRole("textbox", { name: "Your answer" }),
-    "release/2026-11",
-  )
-  await user.click(
-    within(articleOf("Ship the retry change?")).getByRole("button", { name: "Send" }),
-  )
-  await setInbox(inbox, [chosen])
-
-  await screen.findByRole("heading", { name: "Merge it today?" })
-  const pane = within(articleOf("Merge it today?"))
-  expect(pane.getByRole("textbox", { name: "Or type an answer" })).toHaveProperty("value", "")
-  await user.click(pane.getByRole("radio", { name: "Wait for CI" }))
-  await user.click(pane.getByRole("button", { name: "Send" }))
-
-  expect(answers).toEqual([
-    { id: "ask-3", answer: OutsideText.make({ text: "release/2026-11" }) },
-    { id: "ask-4", answer: OutsideChoice.make({ choice: "Wait for CI" }) },
-  ])
-})
-
-it("goes Back from an opened item to the Inbox with that item still selected", async () => {
-  const opened: Array<Held<{ readonly pullRequest: PullRequestRef }, never, never>> = []
-
-  const user = mount(inboxRef([waitingThread, finishedReview]), {
-    LoadPullRequest: hold(opened),
-  })
-
-  await user.click(await screen.findByRole("option", { name: /Retry flaky upload/ }))
-  await user.click(screen.getByRole("link", { name: "Open pull request" }))
-  await next(opened)
-
-  await user.click(screen.getByRole("button", { name: "Back" }))
-
-  await waitFor(() => expect(window.location.hash).toBe("#/inbox"))
-  const row = await screen.findByRole("option", { name: /Retry flaky upload/ })
-  expect(row.getAttribute("aria-selected")).toBe("true")
-
-  await user.click(screen.getByRole("button", { name: "Forward" }))
-  await waitFor(() => expect(window.location.hash).toBe("#/reviews/octo-org/glass/42"))
-})
-
-it("marks a finished Agent review done with Done or e, and e never jumps to a title starting with E", async () => {
-  const done: Array<{ readonly pullRequest: PullRequestRef; readonly writtenAt: DateTime.Utc }> = []
-  const ensureRef = new PullRequestRef({ owner: "octo-org", repo: "glass", number: 9 })
-
-  const ensure = finished(
-    summary(ensureRef, "Ensure retries back off", false, ago({ hours: 2 })),
-    ago({ hours: 2 }),
-  )
-
-  const user = mount(inboxRef([waitingThread, finishedReview, finishedDraft, ensure]), {
-    MarkAgentReviewDone: (payload) => Effect.sync(() => void done.push(payload)),
-  })
-
-  const waiting = await screen.findByRole("option", { name: /agent\/swift-otter/ })
-  await user.click(waiting)
-  await user.keyboard("e")
-  expect(waiting.getAttribute("aria-selected")).toBe("true")
-
-  await user.click(screen.getByRole("option", { name: /Sketch the empty state/ }))
-  await user.click(
-    within(articleOf("Sketch the empty state")).getByRole("button", { name: "Done" }),
-  )
-
-  await user.click(screen.getByRole("option", { name: /Retry flaky upload/ }))
-  await user.keyboard("e")
-
-  await waitFor(() =>
-    expect(done).toEqual([
-      { pullRequest: draftRef, writtenAt: finishedDraft.since },
-      { pullRequest: ref, writtenAt: finishedReview.since },
-    ]),
-  )
-})
-
-it("counts what waits in the Inbox on its link from another area, and dots Threads while a Thread waits", async () => {
-  const inbox = inboxRef([finishedReview])
-
-  mount(inbox, {}, "/to-dos")
-
-  await screen.findByRole("link", { name: "Inbox", description: "1 waiting" })
-  expect(screen.queryByRole("link", { name: "Dashboard", description: /waiting/ })).toBeNull()
-  expect(screen.getByRole("link", { name: "Threads" }).textContent).toBe("")
-
-  await setInbox(inbox, [waitingThread, finishedReview])
-
-  expect(await screen.findByRole("link", { name: "Inbox", description: "2 waiting" })).toBeTruthy()
-  expect(
-    await screen.findByRole("link", { name: "Threads", description: "In your Inbox" }),
-  ).toBeTruthy()
-
-  await setInbox(inbox, [])
-
-  await waitFor(() =>
-    expect(screen.queryByRole("link", { name: "Inbox", description: /waiting/ })).toBeNull(),
-  )
-  expect(screen.getByRole("link", { name: "Inbox" }).textContent).toBe("")
-  await waitFor(() => expect(screen.getByRole("link", { name: "Threads" }).textContent).toBe(""))
-})
-
-const loadedWorkspace = () =>
-  Effect.succeed(
-    new PullRequestWorkspace({
-      viewer,
-      pullRequest: new PullRequest({
-        ...pullRequestFields,
-        ref,
-        url: `https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`,
-      }),
-      revision,
-      updatedAt: DateTime.makeUnsafe("2026-10-01T00:00:00Z"),
-      files: [],
-      viewedPaths: [],
-      lineReviewThreads: [],
-      outdatedReviewThreads: [],
-      timeline: [],
-      drafts: [],
-    }),
-  )
-
-const reviewHandlers: Partial<Handlers> = {
-  HasPullRequestChanged: () => Effect.succeed(false),
-  WatchAgentReview: () => Stream.make({ review: reviewOf(revision), job: { status: "finished" } }),
+const following: TestBackend = {
+  setup: (client) =>
+    Effect.andThen(client.FollowRepository({ input: "octo-org/glass" }), client.ListPullRequests()),
 }
 
-it("opens the Agent review when the pull request is still loading", async () => {
-  const opened: Array<Held<{ readonly pullRequest: PullRequestRef }, PullRequestWorkspace, never>> =
-    []
+const readyToMerge = ({ number, title, head }: { number: number; title: string; head: string }) =>
+  Effect.map(FakeGitHub, (github) =>
+    github
+      .seedPullRequest({
+        owner: "octo-org",
+        repo: "glass",
+        number,
+        title,
+        author: VIEWER.login,
+        headBranch: `agent/${number}`,
+        checks: "SUCCESS",
+        mergeable: "MERGEABLE",
+        mergeStateStatus: "CLEAN",
+        updatedAt: iso(ago({ hours: 1 })),
+        base: base("b0"),
+        head: base(head),
+      })
+      .addReview({ author: "mona", state: "APPROVED" }),
+  )
 
-  const user = mount(inboxRef([finishedReview]), {
-    LoadPullRequest: hold(opened),
-    ...reviewHandlers,
-  })
-
-  await user.click(await screen.findByRole("link", { name: "Read Agent review" }))
-  expect(await screen.findByRole("status", { name: "Loading pull request" })).toBeTruthy()
-  expect(screen.queryByRole("complementary", { name: "Agent review" })).toBeNull()
-  expect(screen.queryByRole("tab", { name: "Changes" })).toBeNull()
-
-  ;(await next(opened)).answer(loadedWorkspace())
-
-  expect(await screen.findByRole("complementary", { name: "Agent review" })).toBeTruthy()
-  expect(screen.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected")).toBe("true")
-})
-
-it("moves through a group with the arrow keys, Home and End, opening each item", async () => {
-  const user = mount(inboxRef([finishedReview, finishedDraft]))
-
-  const reviews = within(await screen.findByRole("listbox", { name: "Agent reviews to read" }))
-  const first = reviews.getByRole("option", { name: /Retry flaky upload/ })
-  const last = reviews.getByRole("option", { name: /Sketch the empty state/ })
-  await user.click(first)
-
-  await user.keyboard("{ArrowDown}")
-  expect(last.getAttribute("aria-selected")).toBe("true")
-  expect(document.activeElement).toBe(last)
-  expect(screen.getByRole("heading", { name: "Sketch the empty state" })).toBeTruthy()
-
-  await user.keyboard("{Home}")
-  expect(first.getAttribute("aria-selected")).toBe("true")
-
-  await user.keyboard("{End}")
-  expect(last.getAttribute("aria-selected")).toBe("true")
+const trimTheLog: TestBackend = combined(following, {
+  seed: readyToMerge({ number: 52, title: "Trim the log", head: "h52" }),
 })
 
 const desktopLead = new Thread({
@@ -645,87 +264,528 @@ const editingThread = new Thread({
   issue: 2,
 })
 
-const issueItem = (
-  lead: IssueLead,
+const filed = (
+  lead: Thread,
   number: number,
   title: string,
-  reason: IssueReason,
-  since: DateTime.Utc,
+  standing: IssueStanding,
+  changedAt: DateTime.Utc,
 ) =>
-  InboxIssue.make({
-    lead,
+  new Issue({
+    leadId: lead.id,
     number,
     title,
     description: `${title}, as the user asked.`,
-    reason,
-    merge: null,
-    since,
+    standing,
+    changedAt,
   })
 
-const editingIssue = issueItem(
-  { id: desktopLead.id, name: desktopLead.name, mark: "compass" },
+const editingIssue = filed(
+  desktopLead,
   2,
   "Edit a Schedule's note",
   IssueNeedsYou.make({ what: "Ready for review" }),
   ago({ hours: 3 }),
 )
 
-const restartIssue = issueItem(
-  { id: serverLead.id, name: serverLead.name, mark: "anchor" },
+const restartIssue = filed(
+  serverLead,
   1,
   "Keep Schedules across a restart",
   IssueNeedsYou.make({ what: "merge #8357" }),
   ago({ hours: 1 }),
 )
 
-const leadHandlers: Partial<Handlers> = {
-  ListAgentModels: () => Effect.succeed(new AgentModels({ defaultModel: null, models: [] })),
-  WatchThreads: () => threadChanges(Stream.make([desktopLead, serverLead, editingThread])),
-  WatchIssues: () =>
-    Stream.make([
-      new Issue({
-        leadId: desktopLead.id,
-        number: 2,
-        title: editingIssue.title,
-        description: editingIssue.description,
-        standing: IssueNeedsYou.make({ what: "Ready for review" }),
-        changedAt: editingIssue.since,
-      }),
-    ]),
+const leading = (
+  issues: ReadonlyArray<Issue>,
+  workers: ReadonlyArray<Thread> = [],
+): TestBackend => ({
+  seed: Effect.andThen(seedThreads([desktopLead, serverLead, ...workers]), seedIssues(issues)),
+})
+
+const askedRevision = new Revision({ base: "b0", head: "a1b2c3d4e5" })
+
+const askingToMerge = (head: string, workers: ReadonlyArray<Thread> = []): TestBackend =>
+  combined(
+    leading(
+      [
+        filed(
+          serverLead,
+          restartIssue.number,
+          restartIssue.title,
+          IssueNeedsYou.make({
+            what: "merge #8357",
+            merge: { pullRequest: glassRef(8357), revision: askedRevision },
+          }),
+          restartIssue.changedAt,
+        ),
+      ],
+      workers,
+    ),
+    following,
+    { seed: readyToMerge({ number: 8357, title: "Keep Schedules across a restart", head }) },
+  )
+
+const reported = (
+  reporter: Thread,
+  head: { readonly commit: string; readonly changed: boolean },
+  report: Report | null,
+): TestBackend => ({
+  seed: Effect.andThen(
+    seedThreadHead(reporter.id, head),
+    report === null ? Effect.void : seedReport(reporter.id, report),
+  ),
+})
+
+const greetingReport = (unchecked: Report["unchecked"]) =>
+  new Report({
+    changed: "The greeting names the user.",
+    checked: [{ claim: "It greets Ada by name.", how: "Ran the greeter." }],
+    unchecked,
+    commit: "a1b2c3d4e5",
+    writtenAt: ago({ minutes: 3 }),
+  })
+
+const asksToConnect: TestBackend = {
+  setup: (client) => askToConnect(client),
 }
+
+const changedFolder = (name: string) =>
+  Effect.map(GlassHome, ({ directory }) => {
+    const { checkout } = seedClone(join(directory, "check-ins", name), "octo-org", "retry")
+    writeFileSync(join(checkout, "greet.ts"), "const B = 1\n")
+
+    return checkout
+  })
+
+it("keeps a loading Inbox from reading as empty", async () => {
+  const { user } = mount({ handlers: { WatchInbox: () => Stream.never } }, "/")
+
+  await screen.findByRole("main", { name: "Dashboard" })
+  expect(screen.queryByRole("link", { name: "Inbox", description: /waiting/ })).toBeNull()
+
+  await user.click(screen.getByRole("link", { name: "Inbox" }))
+
+  expect(await screen.findByText("Loading…")).toBeTruthy()
+  expect(screen.queryByText("Nothing needs you right now.")).toBeNull()
+  expect(screen.getByRole("heading", { name: "Inbox" }).textContent).not.toContain("0")
+})
+
+it("shows a failed Inbox as a failure, not as empty", async () => {
+  const { user } = mount(
+    { handlers: { WatchInbox: () => Stream.failCause(Cause.die("Inbox dropped")) } },
+    "/",
+  )
+
+  await screen.findByRole("main", { name: "Dashboard" })
+
+  await user.click(screen.getByRole("link", { name: "Inbox" }))
+
+  expect(await screen.findByRole("alert")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy()
+  expect(screen.queryByText("Nothing needs you right now.")).toBeNull()
+  expect(screen.queryByRole("heading", { name: "Inbox 0" })).toBeNull()
+})
+
+it("works a finished Thread from the Inbox: reads its latest reply, replies, or marks it done", async () => {
+  const sent: Array<string> = []
+
+  const { user } = mount(
+    combined(
+      finishedTurn(thread, ago({ minutes: 2 }), ["It's in greet.ts.", "Fixed and tested."]),
+      finishedTurn(laterThread, ago({ minutes: 1 })),
+      { handlers: { SendMessage: ({ message }) => Effect.sync(() => void sent.push(message)) } },
+    ),
+    "/inbox",
+  )
+
+  await screen.findByRole("heading", { name: thread.name })
+  const detail = articleOf(thread.name)
+  expect(await within(detail).findByText("Fixed and tested.")).toBeTruthy()
+  expect(within(detail).queryByText("It's in greet.ts.")).toBeNull()
+
+  await user.click(within(detail).getByRole("button", { name: "Show earlier Turns" }))
+  expect(within(detail).getByText("It's in greet.ts.")).toBeTruthy()
+
+  await user.type(within(detail).getByRole("textbox", { name: "Reply" }), "Open a PR{Enter}")
+  await waitFor(() => expect(sent).toEqual(["Open a PR"]))
+
+  await user.click(within(detail).getByRole("button", { name: "Done" }))
+  expect(await screen.findByRole("heading", { name: laterThread.name })).toBeTruthy()
+  expect(screen.queryByRole("option", { name: /agent\/swift-otter/ })).toBeNull()
+
+  await user.keyboard("e")
+  expect(await screen.findAllByText("Nothing needs you right now.")).not.toHaveLength(0)
+})
+
+it("answers a permission in the detail pane or with a, selecting the next item when that one leaves", async () => {
+  const answers: Array<Parameters<Handlers["AnswerRequest"]>[0]> = []
+
+  const inbox = Effect.runSync(
+    SubscriptionRef.make<InboxItems>([
+      waitingOn(thread, bashRequest, ago({ days: 2 })),
+      waitingOn(laterThread, laterRequest, ago({ hours: 1 })),
+    ]),
+  )
+
+  const turns = new Map([
+    [thread.id, [runningTurn(bashRequest)]],
+    [laterThread.id, [runningTurn(laterRequest)]],
+  ])
+
+  const { user } = mount(
+    {
+      seed: seeded([laterThread]),
+      handlers: {
+        WatchInbox: () => SubscriptionRef.changes(inbox),
+        WatchTranscript: ({ threadId }) =>
+          Stream.make(
+            TranscriptSnapshot.make({
+              ...emptyTranscript,
+              turns: turns.get(threadId) ?? [],
+            }),
+          ),
+        AnswerRequest: (payload) =>
+          Effect.sync(() => void answers.push(payload)).pipe(
+            Effect.andThen(
+              SubscriptionRef.update(inbox, (items) =>
+                items.filter(
+                  (item) =>
+                    !(Predicate.isTagged(item, "Thread") && item.thread.id === payload.threadId),
+                ),
+              ),
+            ),
+          ),
+      },
+    },
+    "/inbox",
+  )
+
+  await screen.findByRole("heading", { name: thread.name })
+  await user.click(await within(articleOf(thread.name)).findByRole("button", { name: "Allow" }))
+
+  const laterRow = await screen.findByRole("option", { name: /agent\/quiet-lynx/ })
+  expect(await screen.findByRole("heading", { name: "agent/quiet-lynx" })).toBeTruthy()
+  expect(screen.queryByRole("option", { name: /agent\/swift-otter/ })).toBeNull()
+  expect(laterRow.getAttribute("aria-selected")).toBe("true")
+
+  await user.keyboard("a")
+  await waitFor(() =>
+    expect(answers).toEqual([
+      { threadId: thread.id, requestId: "bash-1", answer: AllowRequest.make({}) },
+      { threadId: laterThread.id, requestId: "bash-2", answer: AllowRequest.make({}) },
+    ]),
+  )
+})
+
+it("approves an Outside agent request in Stopped on you", async () => {
+  const { user, call } = mount({}, "/inbox")
+  const asked = await call((client) => askToConnect(client))
+
+  const stopped = await screen.findByRole("region", { name: "Stopped on you" })
+  expect(within(stopped).getByRole("option", { name: /Claude Code wants to connect/ })).toBeTruthy()
+  expect(within(stopped).getByText("Sends the approval to 127.0.0.1:53682")).toBeTruthy()
+
+  await user.click(
+    within(articleOf("Claude Code wants to connect")).getByRole("button", { name: "Approve" }),
+  )
+
+  expect(await screen.findAllByText("Nothing needs you right now.")).not.toHaveLength(0)
+  expect((await run(asked.decision)).status).toBe(302)
+})
+
+it("opens a Check-in's changes on their own page and approves them, with the notes left on them", async () => {
+  const answered = Deferred.makeUnsafe<CheckInResult>()
+
+  const { user } = mount(
+    {
+      setup: (client) =>
+        Effect.gen(function* () {
+          const asked = yield* checkIn(
+            client,
+            yield* signIn(client),
+            yield* changedFolder("retry"),
+            "Retry three times\nThe backoff is in greet.ts.",
+          )
+
+          yield* Deferred.completeWith(answered, asked.answered)
+          const changes = yield* client.GetCheckInChanges({ checkInId: asked.id })
+
+          yield* client.SaveCheckInNote({
+            checkInId: asked.id,
+            note: new LineNote({
+              id: "note-1",
+              path: "greet.ts",
+              side: "new",
+              start: 1,
+              end: 1,
+              code: "const B = 1",
+              changesId: changes.id,
+              text: "Rename B",
+            }),
+          })
+        }),
+    },
+    "/inbox",
+  )
+
+  const stopped = await screen.findByRole("region", { name: "Stopped on you" })
+  expect(within(stopped).getByRole("option", { name: /Retry three times/ })).toBeTruthy()
+
+  const pane = within(articleOf("Retry three times"))
+  expect(pane.getByText("The backoff is in greet.ts.")).toBeTruthy()
+  await user.click(pane.getByRole("link", { name: "Read the changes" }))
+
+  const page = within(await screen.findByRole("main", { name: "Check-in" }))
+  expect(await page.findByText(/since main/)).toBeTruthy()
+  expect(await page.findByText(/1 Feedback note goes back with your answer/)).toBeTruthy()
+
+  await user.type(page.getByRole("textbox", { name: "Message to the agent" }), "Ship it")
+  await user.click(page.getByRole("button", { name: "Approve" }))
+
+  expect(await screen.findByRole("main", { name: "Inbox" })).toBeTruthy()
+  expect(await run(Deferred.await(answered))).toEqual(
+    CheckInApproved.make({
+      message: "Ship it",
+      notes: [
+        {
+          path: "greet.ts",
+          side: "new",
+          start: 1,
+          end: 1,
+          code: "const B = 1",
+          text: "Rename B",
+          outdated: false,
+        },
+      ],
+    }),
+  )
+})
+
+it("brings Glass to the front on a new Check-in's page, but leaves waiting ones in the Inbox", async () => {
+  const bringToFront = vi.fn<() => Promise<void>>(() => Promise.resolve())
+  vi.stubGlobal("glass", { bringToFront })
+  const later = Deferred.makeUnsafe<void>()
+
+  mount(
+    {
+      setup: (client) =>
+        Effect.gen(function* () {
+          const signedIn = yield* signIn(client)
+          yield* checkIn(client, signedIn, yield* changedFolder("retry"), "Retry three times")
+          const backoff = yield* changedFolder("backoff")
+
+          yield* Deferred.await(later).pipe(
+            Effect.andThen(checkIn(client, signedIn, backoff, "Back off longer")),
+            Effect.forkDetach,
+          )
+        }),
+    },
+    "/inbox",
+  )
+
+  const stopped = await screen.findByRole("region", { name: "Stopped on you" })
+  expect(within(stopped).getByRole("option", { name: /Retry three times/ })).toBeTruthy()
+  expect(bringToFront).not.toHaveBeenCalled()
+
+  Deferred.doneUnsafe(later, Exit.void)
+
+  const page = within(await screen.findByRole("main", { name: "Check-in" }))
+  expect(await page.findByText("Back off longer")).toBeTruthy()
+  expect(bringToFront).toHaveBeenCalledTimes(1)
+})
+
+it("starts the next outside question with an empty answer", async () => {
+  const shipping = Deferred.makeUnsafe<AskUserResult>()
+  const merging = Deferred.makeUnsafe<AskUserResult>()
+
+  const { user } = mount(
+    {
+      setup: (client) =>
+        Effect.gen(function* () {
+          const signedIn = yield* signIn(client)
+
+          yield* Deferred.completeWith(
+            shipping,
+            yield* askUser(client, signedIn, "Ship the retry change?"),
+          )
+          yield* Deferred.completeWith(
+            merging,
+            yield* askUser(client, signedIn, "Merge it today?", ["Merge today", "Wait for CI"]),
+          )
+        }),
+    },
+    "/inbox",
+  )
+
+  await screen.findByRole("heading", { name: "Ship the retry change?" })
+  await user.type(
+    within(articleOf("Ship the retry change?")).getByRole("textbox", { name: "Your answer" }),
+    "release/2026-11",
+  )
+  await user.click(
+    within(articleOf("Ship the retry change?")).getByRole("button", { name: "Send" }),
+  )
+
+  await screen.findByRole("heading", { name: "Merge it today?" })
+  const pane = within(articleOf("Merge it today?"))
+  expect(pane.getByRole("textbox", { name: "Or type an answer" })).toHaveProperty("value", "")
+  await user.click(pane.getByRole("radio", { name: "Wait for CI" }))
+  await user.click(pane.getByRole("button", { name: "Send" }))
+
+  expect(await run(Effect.all([Deferred.await(shipping), Deferred.await(merging)]))).toEqual([
+    AskUserAnswered.make({ answer: "release/2026-11", by: "text" }),
+    AskUserAnswered.make({ answer: "Wait for CI", by: "choice" }),
+  ])
+})
+
+it("goes Back from an opened item to the Inbox with that item still selected", async () => {
+  const { user } = mount(
+    combined(finishedTurn(thread, ago({ minutes: 2 })), finishedReviews(retryReview)),
+    "/inbox",
+  )
+
+  await user.click(await screen.findByRole("option", { name: /Retry flaky upload/ }))
+  await user.click(screen.getByRole("link", { name: "Open pull request" }))
+  await waitFor(() => expect(window.location.hash).toBe("#/reviews/octo-org/glass/42"))
+
+  await user.click(screen.getByRole("button", { name: "Back" }))
+
+  await waitFor(() => expect(window.location.hash).toBe("#/inbox"))
+  const row = await screen.findByRole("option", { name: /Retry flaky upload/ })
+  expect(row.getAttribute("aria-selected")).toBe("true")
+
+  await user.click(screen.getByRole("button", { name: "Forward" }))
+  await waitFor(() => expect(window.location.hash).toBe("#/reviews/octo-org/glass/42"))
+})
+
+it("marks a finished Agent review done with Done or e, and e never jumps to a title starting with E", async () => {
+  const { user } = mount(
+    combined(asksToConnect, finishedReviews(retryReview, draftReview, ensureReview)),
+    "/inbox",
+  )
+
+  const waiting = await screen.findByRole("option", { name: /Claude Code wants to connect/ })
+  await user.click(waiting)
+  await user.keyboard("e")
+  expect(waiting.getAttribute("aria-selected")).toBe("true")
+
+  await user.click(await screen.findByRole("option", { name: /Sketch the empty state/ }))
+  await user.click(
+    within(articleOf("Sketch the empty state")).getByRole("button", { name: "Done" }),
+  )
+  await waitFor(() =>
+    expect(screen.queryByRole("option", { name: /Sketch the empty state/ })).toBeNull(),
+  )
+
+  await user.click(screen.getByRole("option", { name: /Retry flaky upload/ }))
+  await user.keyboard("e")
+
+  const reviews = screen.getByRole("listbox", { name: "Agent reviews to read" })
+  await waitFor(() =>
+    expect(
+      within(reviews)
+        .getAllByRole("option")
+        .map(({ textContent }) => textContent),
+    ).toEqual([expect.stringContaining("Ensure retries back off")]),
+  )
+  expect(screen.getByRole("option", { name: /Claude Code wants to connect/ })).toBeTruthy()
+})
+
+it("counts what waits in the Inbox on its link from another area, and dots Threads while a Thread waits", async () => {
+  const endedAt = ago({ minutes: 2 })
+
+  const { call } = mount(
+    combined(finishedTurn(thread, endedAt), finishedReviews(retryReview)),
+    "/to-dos",
+  )
+
+  await screen.findByRole("link", { name: "Inbox", description: "2 waiting" })
+  expect(screen.queryByRole("link", { name: "Dashboard", description: /waiting/ })).toBeNull()
+  expect(
+    await screen.findByRole("link", { name: "Threads", description: "In your Inbox" }),
+  ).toBeTruthy()
+
+  await call((client) => client.MarkTurnSeen({ threadId: thread.id, endedAt }))
+
+  expect(await screen.findByRole("link", { name: "Inbox", description: "1 waiting" })).toBeTruthy()
+  await waitFor(() => expect(screen.getByRole("link", { name: "Threads" }).textContent).toBe(""))
+
+  await call((client) =>
+    client.MarkAgentReviewDone({
+      pullRequest: glassRef(retryReview.number),
+      writtenAt: retryReview.writtenAt,
+    }),
+  )
+
+  await waitFor(() =>
+    expect(screen.queryByRole("link", { name: "Inbox", description: /waiting/ })).toBeNull(),
+  )
+  expect(screen.getByRole("link", { name: "Inbox" }).textContent).toBe("")
+})
+
+type Loading = HeldCall<"LoadPullRequest">
+
+it("opens the Agent review when the pull request is still loading", async () => {
+  const opened: Array<Loading> = []
+
+  const { user } = mount(
+    combined(finishedReviews(retryReview), { handlers: { LoadPullRequest: hold(opened) } }),
+    "/inbox",
+  )
+
+  await user.click(await screen.findByRole("link", { name: "Read Agent review" }))
+  expect(await screen.findByRole("status", { name: "Loading pull request" })).toBeTruthy()
+  expect(screen.queryByRole("complementary", { name: "Agent review" })).toBeNull()
+  expect(screen.queryByRole("tab", { name: "Changes" })).toBeNull()
+
+  ;(await next(opened)).proceed()
+
+  expect(await screen.findByRole("complementary", { name: "Agent review" })).toBeTruthy()
+  expect(screen.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected")).toBe("true")
+})
+
+it("moves through a group with the arrow keys, Home and End, opening each item", async () => {
+  const { user } = mount(finishedReviews(retryReview, draftReview), "/inbox")
+
+  const reviews = within(await screen.findByRole("listbox", { name: "Agent reviews to read" }))
+  const first = await reviews.findByRole("option", { name: /Retry flaky upload/ })
+  const last = await reviews.findByRole("option", { name: /Sketch the empty state/ })
+  await user.click(first)
+
+  await user.keyboard("{ArrowDown}")
+  expect(last.getAttribute("aria-selected")).toBe("true")
+  expect(document.activeElement).toBe(last)
+  expect(screen.getByRole("heading", { name: "Sketch the empty state" })).toBeTruthy()
+
+  await user.keyboard("{Home}")
+  expect(first.getAttribute("aria-selected")).toBe("true")
+
+  await user.keyboard("{End}")
+  expect(last.getAttribute("aria-selected")).toBe("true")
+})
 
 it("groups the Inbox: what stopped on you, your Leads' Issues, Agent reviews to read, and your pull requests", async () => {
   mount(
-    inboxRef([
-      waitingThread,
-      editingIssue,
-      restartIssue,
-      InboxPullRequest.make({
-        pullRequest: summary(
-          new PullRequestRef({ owner: "octo-org", repo: "glass", number: 52 }),
-          "Trim the log",
-          false,
-          ago({ hours: 1 }),
-        ),
-        reasons: [ReadyToMerge.make({})],
-        triedBy: [],
-        merge: null,
-        since: ago({ hours: 1 }),
-      }),
-      finishedReview,
-      finishedDraft,
-    ]),
-    leadHandlers,
+    combined(
+      asksToConnect,
+      leading([editingIssue, restartIssue], [editingThread]),
+      trimTheLog,
+      finishedReviews(retryReview, draftReview),
+    ),
+    "/inbox",
   )
 
   const leads = await screen.findByRole("region", { name: "Your Leads need you" })
+  await screen.findByRole("region", { name: "Your pull requests" })
+  await screen.findByRole("option", { name: /Sketch the empty state/ })
   expect(screen.getAllByRole("listbox").map((group) => group.getAttribute("aria-label"))).toEqual([
     "Stopped on you",
     "Your Leads need you",
     "Agent reviews to read",
     "Your pull requests",
   ])
-  expect(screen.getByRole("heading", { name: thread.name })).toBeTruthy()
+  expect(screen.getByRole("heading", { name: "Claude Code wants to connect" })).toBeTruthy()
 
   const reviews = screen.getByRole("region", { name: "Agent reviews to read" })
   expect(within(reviews).getByRole("option", { name: /Retry flaky upload/ })).toBeTruthy()
@@ -741,7 +801,7 @@ it("groups the Inbox: what stopped on you, your Leads' Issues, Agent reviews to 
 })
 
 it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", async () => {
-  const user = mount(inboxRef([editingIssue]), leadHandlers, `/threads/${desktopLead.id}`)
+  const { user } = mount(leading([editingIssue], [editingThread]), `/threads/${desktopLead.id}`)
 
   await user.click(await screen.findByRole("button", { name: "Close the Lead pane" }))
   await user.click(screen.getByRole("link", { name: "Inbox" }))
@@ -751,7 +811,9 @@ it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", a
 
   const detail = articleOf("Edit a Schedule's note")
   expect(within(detail).getByText(editingIssue.description)).toBeTruthy()
-  expect(within(detail).getByRole("link", { name: `${editingThread.name}, Finished` })).toBeTruthy()
+  expect(
+    await within(detail).findByRole("link", { name: `${editingThread.name}, Finished` }),
+  ).toBeTruthy()
 
   await user.click(within(detail).getByRole("button", { name: "Open Desktop at this Issue" }))
 
@@ -765,77 +827,25 @@ it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", a
   ).toBeTruthy()
 })
 
-const squash = Merge.make({ method: "squash" })
-
-const mergeHandlers = (merge: Handlers["MergePullRequest"]): Partial<Handlers> => ({
-  GetPullRequestStatus: () =>
-    Effect.succeed(
-      new PullRequestStatus({
-        state: "open",
-        approval: null,
-        reviewers: [],
-        checks: [],
-        mergeable: "mergeable",
-        mergeAction: squash,
-        mergeUnderWay: null,
-      }),
-    ),
-  MergePullRequest: merge,
-})
-
-const askedRevision = new Revision({ base: "b0", head: "a1b2c3d4e5" })
-
-const askingToMerge = (state: InboxMergeAsk["state"], threadId: string | null = null) =>
-  InboxIssue.make({
-    ...restartIssue,
-    merge: {
-      pullRequestId: "PR_8357",
-      revision: askedRevision,
-      pullRequest: new PullRequestSummary({
-        ref: new PullRequestRef({ owner: "octo-org", repo: "glass", number: 8357 }),
-        url: "https://github.com/octo-org/glass/pull/8357",
-        title: "Keep Schedules across a restart",
-        author: "kevin",
-        isDraft: false,
-        checks: "unavailable",
-        updatedAt: ago({ hours: 1 }),
-      }),
-      state,
-      threadId,
-    },
-  })
-
 it("merges the PR a Lead asks to merge from its Issue's row, at the Revision the Lead read", async () => {
-  const merge = vi.fn<Handlers["MergePullRequest"]>(() => Effect.void)
-
-  const user = mount(inboxRef([askingToMerge("current")]), {
-    ...leadHandlers,
-    ...mergeHandlers(merge),
-  })
+  const { user } = mount(askingToMerge(askedRevision.head), "/inbox")
 
   await user.click(await screen.findByRole("option", { name: /Keep Schedules across a restart/ }))
   const detail = within(articleOf("Keep Schedules across a restart"))
-  const asked = within(detail.getByRole("region", { name: "Pull request to merge" }))
+  const asked = within(await detail.findByRole("region", { name: "Pull request to merge" }))
   expect(asked.getByText("octo-org/glass#8357 at a1b2c3d")).toBeTruthy()
-  expect(asked.getByText("Checks unavailable")).toBeTruthy()
+  expect(asked.getByText("Checks passing")).toBeTruthy()
 
   await user.click(await detail.findByRole("button", { name: "Merge" }))
 
-  await screen.findByText("Merged #8357")
-  expect(merge).toHaveBeenCalledWith(
-    { pullRequestId: "PR_8357", revision: askedRevision, action: squash },
-    expect.anything(),
-  )
+  expect(await screen.findByText("Merged #8357")).toBeTruthy()
 })
 
 it("says when the PR changed since its Lead asked, and links to the PR in place of Merge", async () => {
-  const user = mount(inboxRef([askingToMerge("changed")]), {
-    ...leadHandlers,
-    ...mergeHandlers(() => Effect.void),
-  })
+  const { user } = mount(askingToMerge("f00ba12345"), "/inbox")
 
   const row = await screen.findByRole("option", { name: /Keep Schedules across a restart/ })
-  expect(within(row).getByText("PR changed since Server asked")).toBeTruthy()
+  expect(await within(row).findByText("PR changed since Server asked")).toBeTruthy()
 
   await user.click(row)
   const detail = within(articleOf("Keep Schedules across a restart"))
@@ -848,54 +858,22 @@ it("says when the PR changed since its Lead asked, and links to the PR in place 
 })
 
 it("merges a ready PR from its row", async () => {
-  const merge = vi.fn<Handlers["MergePullRequest"]>(() => Effect.void)
-  const readyRef = new PullRequestRef({ owner: "octo-org", repo: "glass", number: 52 })
-
-  const user = mount(
-    inboxRef([
-      InboxPullRequest.make({
-        pullRequest: summary(readyRef, "Trim the log", false, ago({ hours: 1 })),
-        reasons: [ReadyToMerge.make({})],
-        triedBy: [],
-        merge: { pullRequestId: "PR_52", revision },
-        since: ago({ hours: 1 }),
-      }),
-    ]),
-    mergeHandlers(merge),
-  )
+  const { user } = mount(trimTheLog, "/inbox")
 
   await user.click(await screen.findByRole("option", { name: /Trim the log/ }))
   await user.click(await within(articleOf("Trim the log")).findByRole("button", { name: "Merge" }))
 
-  await screen.findByText("Merged #52")
-  expect(merge).toHaveBeenCalledWith(
-    { pullRequestId: "PR_52", revision, action: squash },
-    expect.anything(),
+  expect(await screen.findByText("Merged #52")).toBeTruthy()
+})
+
+const reportOf = async (head: string, report: Report | null) => {
+  mount(
+    combined(
+      finishedTurn(thread, ago({ minutes: 2 })),
+      reported(thread, { commit: head, changed: true }, report),
+    ),
+    "/inbox",
   )
-})
-
-const finishedThread = InboxThread.make({
-  thread,
-  reasons: [TurnFinished.make({ ended: { at: ago({ minutes: 2 }), ending: TurnDone.make({}) } })],
-  since: ago({ minutes: 2 }),
-})
-
-const reporting =
-  (report: ThreadReport | null): Handlers["WatchThreadReport"] =>
-  ({ threadId }) =>
-    Stream.make(threadId === thread.id ? report : null)
-
-const greetingReport = (unchecked: Report["unchecked"]) =>
-  new Report({
-    changed: "The greeting names the user.",
-    checked: [{ claim: "It greets Ada by name.", how: "Ran the greeter." }],
-    unchecked,
-    commit: "a1b2c3d4e5",
-    writtenAt: ago({ minutes: 3 }),
-  })
-
-const reportOf = async (report: ThreadReport) => {
-  mount(inboxRef([finishedThread]), { WatchThreadReport: reporting(report) })
   await screen.findByRole("heading", { name: thread.name })
 
   return within(await within(articleOf(thread.name)).findByRole("region", { name: "Report" }))
@@ -903,10 +881,8 @@ const reportOf = async (report: ThreadReport) => {
 
 it("leads a finished Thread's Report with what it did not check, and marks it outdated once the branch moved on", async () => {
   const report = await reportOf(
-    ReportWritten.make({
-      report: greetingReport([{ claim: "Names with accents.", why: "No test data has one." }]),
-      outdated: true,
-    }),
+    "f00ba12345",
+    greetingReport([{ claim: "Names with accents.", why: "No test data has one." }]),
   )
 
   expect(report.getByRole("heading").textContent).toBe("1 thing not checked")
@@ -918,7 +894,7 @@ it("leads a finished Thread's Report with what it did not check, and marks it ou
 })
 
 it("folds away what changed and what the agent checked until you open it", async () => {
-  const report = await reportOf(ReportWritten.make({ report: greetingReport([]), outdated: false }))
+  const report = await reportOf("a1b2c3d4e5", greetingReport([]))
 
   expect(report.getByRole("heading").textContent).toBe("The agent checked everything")
   expect(report.queryByRole("list", { name: "Not checked" })).toBeNull()
@@ -936,28 +912,46 @@ it("folds away what changed and what the agent checked until you open it", async
 })
 
 it("says when a Thread with changes finished without a Report, and shows none for a Thread without changes", async () => {
-  const report = await reportOf(NoReport.make({}))
+  const report = await reportOf("a1b2c3d4e5", null)
 
   expect(report.getByRole("heading").textContent).toBe("No Report")
   expect(report.getByText("The agent changed files without writing one.")).toBeTruthy()
 
   cleanup()
-  mount(inboxRef([finishedThread]), { WatchThreadReport: reporting(null) })
+  mount(
+    combined(
+      finishedTurn(thread, ago({ minutes: 2 })),
+      reported(thread, { commit: "a1b2c3d4e5", changed: false }, null),
+    ),
+    "/inbox",
+  )
   await screen.findByRole("heading", { name: thread.name })
   expect(within(articleOf(thread.name)).queryByRole("region", { name: "Report" })).toBeNull()
 })
 
 it("shows the Report of the Thread whose PR a Lead asks to merge in the same card as the PR", async () => {
-  const user = mount(inboxRef([askingToMerge("current", thread.id)]), {
-    ...leadHandlers,
-    ...mergeHandlers(() => Effect.void),
-    WatchThreadReport: reporting(NoReport.make({})),
+  const worker = new Thread({
+    ...threadFields,
+    id: "restart-1",
+    name: "agent/keep-schedules",
+    repository: new FollowedRepository({ owner: "octo-org", repo: "glass" }),
+    branch: "agent/8357",
+    startedBy: serverLead.id,
+    issue: 1,
   })
+
+  const { user } = mount(
+    combined(
+      askingToMerge(askedRevision.head, [worker]),
+      reported(worker, { commit: askedRevision.head, changed: true }, null),
+    ),
+    "/inbox",
+  )
 
   await user.click(await screen.findByRole("option", { name: /Keep Schedules across a restart/ }))
   const detail = within(articleOf("Keep Schedules across a restart"))
 
-  const asked = within(detail.getByRole("region", { name: "Pull request to merge" }))
+  const asked = within(await detail.findByRole("region", { name: "Pull request to merge" }))
   expect(
     within(await asked.findByRole("region", { name: "Report" })).getByRole("heading").textContent,
   ).toBe("No Report")

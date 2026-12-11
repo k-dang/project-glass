@@ -1,4 +1,5 @@
-import { NodeFileSystem, NodeSocket } from "@effect/platform-node"
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
+import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import {
   AgentHarness,

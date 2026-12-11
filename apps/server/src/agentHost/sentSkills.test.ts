@@ -1,4 +1,4 @@
-import { NodeFileSystem } from "@effect/platform-node"
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { assert, it } from "@effect/vitest"
 import { Deferred, Effect, Exit, PlatformError, Scope } from "effect"
 import { existsSync, statSync, writeFile } from "node:fs"
