@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Label } from "@/components/ui/label"
+import { backdropClass } from "@/components/ui/popup"
 import { ChangedFilesView, type ChangedFilesViewProps, type ViewHandle } from "./ChangedFilesView"
 import { annotationSides, type ParsedFile } from "./changesView"
 import { LineCounts, lineCountsOf } from "./LineCounts"
@@ -527,7 +528,7 @@ function ChapterDiagram(props: { source: string; title: string }) {
               className="flex justify-center [&>svg]:max-h-[40cqh] [&>svg]:max-w-full"
             />
           </DialogTrigger>
-          <DialogBackdrop className="fixed inset-0 isolate z-50 bg-black/10 backdrop-motion supports-backdrop-filter:backdrop-blur-xs" />
+          <DialogBackdrop className={backdropClass} />
           <DialogContent className="fixed inset-0 z-50 m-auto flex h-[90vh] w-[94vw] flex-col gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 popup-motion outline-none">
             <header className="flex items-center gap-3 pr-8">
               <DialogTitle className="min-w-0 flex-1 truncate text-base leading-none font-medium">

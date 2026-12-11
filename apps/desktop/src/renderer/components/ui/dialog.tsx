@@ -11,15 +11,11 @@ import {
   DialogTrigger,
 } from "@ui-sdk/react/dialog"
 import { cn } from "cn"
+import { backdropClass, type Styled } from "@/components/ui/popup"
 
 import { Button } from "@/components/ui/button"
 import { InBackground } from "@/inBackground"
 import { XIcon } from "lucide-react"
-
-type Styled<C extends React.ElementType, Also extends string = never> = Omit<
-  React.ComponentProps<C>,
-  "className" | Also
-> & { className?: string }
 
 function Dialog({ open, ...props }: Omit<DialogProps, "container">) {
   const background = React.use(InBackground)
@@ -50,10 +46,7 @@ function DialogContent({
   return (
     <>
       {showOverlay && (
-        <DialogBackdrop
-          data-instant={instant || undefined}
-          className="fixed inset-0 isolate z-50 bg-black/10 backdrop-motion supports-backdrop-filter:backdrop-blur-xs"
-        />
+        <DialogBackdrop data-instant={instant || undefined} className={backdropClass} />
       )}
       <DialogContentPrimitive
         data-instant={instant || undefined}

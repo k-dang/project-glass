@@ -73,8 +73,7 @@ function CopyPanel(props: { pullRequest: PullRequest; opener: HTMLElement; onClo
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.repeat) return
 
     if (event.key === "Tab") {
-      props.opener.focus({ preventScroll: true })
-      props.onClose()
+      closeToOpener()
 
       return
     }

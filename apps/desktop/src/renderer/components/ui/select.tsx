@@ -11,12 +11,8 @@ import {
   type SelectValueChangeReason,
 } from "@ui-sdk/react/select"
 import { cn } from "cn"
+import type { Styled } from "@/components/ui/popup"
 import { CheckIcon, ChevronDownIcon } from "lucide-react"
-
-type Styled<C extends React.ElementType, Also extends string = never> = Omit<
-  React.ComponentProps<C>,
-  "className" | Also
-> & { className?: string }
 
 interface ValueChange {
   reason: SelectValueChangeReason

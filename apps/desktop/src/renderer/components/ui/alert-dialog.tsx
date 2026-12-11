@@ -9,13 +9,10 @@ import {
   AlertDialogTitle as AlertDialogTitlePrimitive,
 } from "@ui-sdk/react/alert-dialog"
 import { cn } from "cn"
+import { backdropClass, type Styled } from "@/components/ui/popup"
 
 import { Button } from "@/components/ui/button"
 import { InBackground } from "@/inBackground"
-
-type Styled<C extends React.ElementType> = Omit<React.ComponentProps<C>, "className"> & {
-  className?: string
-}
 
 function AlertDialog({ open, ...props }: Omit<AlertDialogProps, "container">) {
   const background = React.use(InBackground)
@@ -33,7 +30,7 @@ function AlertDialog({ open, ...props }: Omit<AlertDialogProps, "container">) {
 function AlertDialogContent({ className, ...props }: Styled<typeof AlertDialogContentPrimitive>) {
   return (
     <>
-      <AlertDialogBackdrop className="fixed inset-0 isolate z-50 bg-black/10 backdrop-motion supports-backdrop-filter:backdrop-blur-xs" />
+      <AlertDialogBackdrop className={backdropClass} />
       <AlertDialogContentPrimitive
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-xs -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-popover-foreground ring-1 ring-foreground/10 popup-motion outline-none sm:max-w-sm",
@@ -90,10 +87,6 @@ function AlertDialogDescription({
   )
 }
 
-function AlertDialogAction(props: React.ComponentProps<typeof Button>) {
-  return <Button {...props} />
-}
-
 function AlertDialogCancel({
   variant = "outline",
   size = "default",
@@ -105,7 +98,6 @@ function AlertDialogCancel({
 
 export {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
