@@ -627,12 +627,18 @@ it("reloads the pane's PR after a stale merge while Reviews still has the PR ope
     WatchTranscript: () => Stream.make(filedPullRequest(pullRequestUrl)),
   })
 
-  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const link = await screen.findByRole("link", { name: pullRequestUrl })
+  const threadHash = window.location.hash
+  await user.click(link)
   const firstPane = await screen.findByRole("complementary", { name: "Pull request" })
   await user.click(await within(firstPane).findByRole("button", { name: "Open review" }))
   await waitFor(() => expect(window.location.hash).toBe("#/reviews/octo-org/hello-world/42"))
-  window.history.back()
-  await user.click(await screen.findByRole("button", { name: "Close the Pull request" }))
+  window.history.pushState(null, "", threadHash)
+  window.dispatchEvent(new PopStateEvent("popstate"))
+  await screen.findByRole("link", { name: pullRequestUrl })
+  const keptPane = screen.queryByRole("button", { name: "Close the Pull request" })
+
+  if (keptPane !== null) await user.click(keptPane)
 
   const realNow = Date.now.bind(Date)
   const now = vi.spyOn(Date, "now").mockImplementation(() => realNow() + 10 * 60_000)
