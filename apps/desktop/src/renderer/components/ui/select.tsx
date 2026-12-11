@@ -8,6 +8,7 @@ import {
   SelectTrigger as SelectTriggerPrimitive,
   SelectValue as SelectValuePrimitive,
   type ListItem,
+  type SelectValueChangeReason,
 } from "@ui-sdk/react/select"
 import { cn } from "cn"
 import { CheckIcon, ChevronDownIcon } from "lucide-react"
@@ -16,6 +17,10 @@ type Styled<C extends React.ElementType, Also extends string = never> = Omit<
   React.ComponentProps<C>,
   "className" | Also
 > & { className?: string }
+
+interface ValueChange {
+  reason: SelectValueChangeReason
+}
 
 interface SelectRootProps<T> {
   items?: ReadonlyArray<ListItem<T>> | undefined
@@ -28,14 +33,14 @@ function Select<T extends string>(
   props: SelectRootProps<T> & {
     multiple?: false
     value: T | null
-    onValueChange: (value: T | null) => void
+    onValueChange: (value: T | null, change: ValueChange) => void
   },
 ): React.JSX.Element
 function Select<T extends string>(
   props: SelectRootProps<T> & {
     multiple: true
     value: Array<T>
-    onValueChange: (value: Array<T>) => void
+    onValueChange: (value: Array<T>, change: ValueChange) => void
   },
 ): React.JSX.Element
 function Select({
@@ -45,8 +50,16 @@ function Select({
   ...rest
 }: SelectRootProps<string> &
   (
-    | { multiple?: false; value: string | null; onValueChange: (value: string | null) => void }
-    | { multiple: true; value: Array<string>; onValueChange: (value: Array<string>) => void }
+    | {
+        multiple?: false
+        value: string | null
+        onValueChange: (value: string | null, change: ValueChange) => void
+      }
+    | {
+        multiple: true
+        value: Array<string>
+        onValueChange: (value: Array<string>, change: ValueChange) => void
+      }
   )) {
   const options = {
     ...(items !== undefined && { items: [...items] }),

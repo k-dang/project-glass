@@ -52,9 +52,10 @@ export function ChipSelect<Value extends string>(props: {
       }
       disabled={props.disabled}
       onOpenChange={props.onOpenChange}
-      onValueChange={(chosen) => {
-        if (chosen === ACTION_KEY) props.action?.onSelect()
-        else if (chosen !== null) props.onValueChange(chosen)
+      onValueChange={(chosen, change) => {
+        if (chosen === ACTION_KEY) {
+          if (change.reason !== "list-navigation") props.action?.onSelect()
+        } else if (chosen !== null) props.onValueChange(chosen)
       }}
     >
       <SelectTrigger

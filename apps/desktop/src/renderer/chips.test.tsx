@@ -72,3 +72,22 @@ it("reaches the action by keyboard when there are no items", async () => {
 
   await waitFor(() => expect(onSelect).toHaveBeenCalledOnce())
 })
+
+it("doesn't start the action when typing on the closed chip", async () => {
+  const user = userEvent.setup()
+  const onSelect = vi.fn<() => void>()
+  render(
+    <ChipSelect
+      label="Repository"
+      value={null}
+      items={[{ value: "acme/app", label: "acme/app" }]}
+      onValueChange={() => {}}
+      action={{ label: "Choose folder…", icon: null, onSelect, disabled: false }}
+    />,
+  )
+
+  screen.getByRole("combobox", { name: "Repository" }).focus()
+  await user.keyboard("c")
+
+  expect(onSelect).not.toHaveBeenCalled()
+})
