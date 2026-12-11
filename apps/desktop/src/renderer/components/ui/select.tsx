@@ -89,23 +89,14 @@ function SelectTrigger({
 
 function SelectContent({
   className,
-  side = "bottom",
   sideOffset = 4,
-  align = "center",
-  alignOffset = 0,
-  alignItemWithTrigger = true,
   ...props
 }: Omit<React.ComponentProps<typeof SelectContentPrimitive>, "className"> & {
   className?: string
 }) {
   return (
     <SelectContentPrimitive
-      side={side}
       sideOffset={sideOffset}
-      align={align}
-      alignOffset={alignOffset}
-      alignItemWithTrigger={alignItemWithTrigger}
-      data-align-trigger={alignItemWithTrigger}
       className={cn(
         "relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 popup-motion",
         className,
@@ -126,7 +117,7 @@ function SelectItem({
   return (
     <SelectItemPrimitive
       className={cn(
-        "relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        "relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-highlighted:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
         className,
       )}
       {...props}
