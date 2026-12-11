@@ -25,7 +25,6 @@ import {
   seedPullRequestJob,
   seedSavedPlaces,
   seedTour,
-  started,
   type TestBackend,
   testRegistry,
   VIEWER,
@@ -384,7 +383,6 @@ it("keeps one destination per area, newest first", async () => {
     position: { tab: "files", file: "README.md" },
   }
 
-  await started(registry)
   rememberPlace(registry, destination)
   rememberPlace(registry, opened)
   rememberPlace(registry, later)
