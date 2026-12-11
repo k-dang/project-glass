@@ -13,7 +13,7 @@ import {
 import { useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
-  createDialogHandle,
+  createDialogController,
   Dialog,
   DialogClose,
   DialogContent,
@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
-import { refusedEscape } from "./refusedEscape"
+import { refusedHeldEscape } from "./refusedHeldEscape"
 import { useShortcuts } from "./useShortcuts"
 
 interface ShortcutGroup {
@@ -118,7 +118,7 @@ const groups: ReadonlyArray<ShortcutGroup> = [
   },
 ]
 
-export const shortcutsDialog = createDialogHandle()
+export const shortcutsDialog = createDialogController()
 
 export function ShortcutsDialog() {
   const [query, setQuery] = useState("")
@@ -144,18 +144,18 @@ export function ShortcutsDialog() {
     return key === "Escape" ? "Esc" : key
   }
 
-  useShortcuts([{ key: "?", shift: "any", run: () => shortcutsDialog.open(null) }])
+  useShortcuts([{ key: "?", shift: "any", run: () => void shortcutsDialog.open() }])
 
   return (
     <Dialog
-      handle={shortcutsDialog}
+      controller={shortcutsDialog}
       onOpenChange={(next, details) => {
-        if (!refusedEscape(details) && next) setQuery("")
+        if (!refusedHeldEscape(details) && next) setQuery("")
       }}
     >
       <DialogContent
         instant
-        initialFocus={search}
+        initialFocus={() => search.current}
         showCloseButton={false}
         className="flex max-h-[min(48rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
       >

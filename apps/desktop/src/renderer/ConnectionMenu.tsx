@@ -25,7 +25,7 @@ export function ConnectionMenu() {
             <Menu.Separator className="-mx-1.5 my-1 h-px bg-border" />
             <Menu.Item
               className="flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
-              onClick={() => shortcutsDialog.open(null)}
+              onClick={() => void shortcutsDialog.open()}
             >
               <Keyboard className="size-4 text-muted-foreground" aria-hidden />
               Keyboard shortcuts

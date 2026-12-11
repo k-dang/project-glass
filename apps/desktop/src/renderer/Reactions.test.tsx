@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { RegistryContext } from "@effect/atom-react"
 import { GitHubUnavailable, ReactionGroup } from "@glass/contracts"
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { createAgent } from "@ui-sdk/react/agent"
 import { Effect } from "effect"
 import { expect, it } from "vite-plus/test"
 import { ReactionsRow } from "./Reactions"
@@ -89,4 +90,21 @@ it("picks a new Reaction, and retries one GitHub refused", async () => {
   expect(await screen.findByRole("button", { name: "rocket: 1, including you" })).toBeTruthy()
   expect(screen.getByRole("button", { name: "thumbs up: 1" })).toBeTruthy()
   expect(screen.queryByText(/Couldn't add your rocket/)).toBeNull()
+})
+
+it("lets an agent find the Reaction picker and pick a Reaction inside it by name", async () => {
+  const { calls, subjectId } = await renderReactions()
+  const agent = createAgent()
+
+  expect(
+    agent.snapshot().find((component) => component.label === "React to hubot's comment"),
+  ).toMatchObject({ component: "popover", open: false })
+
+  const result = await agent.act({
+    steps: [{ ref: "React to hubot's comment", action: "press", args: ["rocket"] }],
+  })
+
+  expect(result.error).toBeUndefined()
+  expect((await next(calls)).payload).toEqual({ subjectId, reaction: "rocket", reacted: true })
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 })

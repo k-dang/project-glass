@@ -339,7 +339,7 @@ it("starts the Global chat fresh once confirmed and reads an earlier Session", a
 
   await screen.findByText("Old reply")
   expect(screen.queryByText("Older reply")).toBeNull()
-  expect(screen.queryByRole("textbox")).toBeNull()
+  expect(within(chat).queryByRole("textbox")).toBeNull()
 
   await user.click(screen.getByRole("button", { name: "Show earlier Turns" }))
   await screen.findByText("Older reply")

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { PullRequest } from "@glass/contracts"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, it, vi } from "vite-plus/test"
 import { Toaster } from "@/components/ui/toast"
@@ -83,6 +83,17 @@ it("dismisses on Escape, consumes unknown keys, and keeps normal Tab order", asy
   expect(screen.queryByRole("dialog", { name: "Copy" })).toBeNull()
   await waitFor(() => expect(document.activeElement).toBe(after))
   expect(write).not.toHaveBeenCalled()
+})
+
+it("closes when focus moves elsewhere and leaves focus there", async () => {
+  const { user } = mount()
+  await user.click(screen.getByRole("button", { name: "Before" }))
+  await user.keyboard("c")
+  await screen.findByRole("dialog", { name: "Copy" })
+  const draft = screen.getByRole("textbox", { name: "Draft" })
+  act(() => draft.focus())
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Copy" })).toBeNull())
+  expect(document.activeElement).toBe(draft)
 })
 
 it("leaves typing and other dialogs alone, and preserves Cmd/Ctrl+L from the menu", async () => {

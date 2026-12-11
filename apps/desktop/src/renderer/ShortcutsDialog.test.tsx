@@ -14,7 +14,7 @@ afterEach(() => {
 })
 
 function ShortcutsOpener() {
-  return <DialogTrigger handle={shortcutsDialog}>Keyboard shortcuts</DialogTrigger>
+  return <DialogTrigger controller={shortcutsDialog}>Keyboard shortcuts</DialogTrigger>
 }
 
 it("opens with Shift+? and Escape returns focus without leaving the PR workspace", async () => {

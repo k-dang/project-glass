@@ -10,7 +10,7 @@ import { cn } from "cn"
 import { Match, Option, Predicate, Stream } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { ChevronRight, CircleCheck, CircleDashed, FileQuestion } from "lucide-react"
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Age } from "./age"
@@ -225,7 +225,7 @@ const chipLabel = (report: ThreadReport) =>
 
 export function ThreadReportChip(props: { threadId: string }) {
   const report = useThreadReport(props.threadId)
-  const column = useRef<HTMLDivElement>(null)
+  const [column, setColumn] = useState<HTMLDivElement | null>(null)
 
   if (report === null) return null
 
@@ -233,7 +233,7 @@ export function ThreadReportChip(props: { threadId: string }) {
 
   return (
     <div className={cn(threadColumn, "w-full px-6 pb-1.5")}>
-      <div ref={column} className="flex justify-end">
+      <div ref={setColumn} className="flex justify-end">
         <Popover>
           <PopoverTrigger className="flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground">
             <verdict.icon aria-hidden className="size-3.5" />
