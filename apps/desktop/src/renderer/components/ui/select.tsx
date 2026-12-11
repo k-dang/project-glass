@@ -138,7 +138,7 @@ function SelectItem({
       )}
       {...props}
     >
-      <span className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{children}</span>
+      <div className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{children}</div>
       <SelectItemIndicator className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
         <CheckIcon className="pointer-events-none" />
       </SelectItemIndicator>
