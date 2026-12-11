@@ -502,7 +502,7 @@ function ChapterDiagram(props: { source: string; title: string }) {
         >
           <ChevronRight
             aria-hidden
-            className="transition-transform duration-200 ease-out group-data-panel-open/button:rotate-90 motion-reduce:transition-none"
+            className="transition-transform duration-200 ease-out group-data-open/button:rotate-90 motion-reduce:transition-none"
           />
           Diagram
         </CollapsibleTrigger>
@@ -566,7 +566,7 @@ function ChapterBeforeAfter(props: {
         >
           <ChevronRight
             aria-hidden
-            className="transition-transform duration-200 ease-out group-data-panel-open/button:rotate-90 motion-reduce:transition-none"
+            className="transition-transform duration-200 ease-out group-data-open/button:rotate-90 motion-reduce:transition-none"
           />
           Before / after
         </CollapsibleTrigger>

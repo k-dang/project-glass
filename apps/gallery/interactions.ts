@@ -7,6 +7,7 @@ import {
   newThread,
   pullRequest,
   reviewsList,
+  threadsList,
   workspaceTab,
 } from "./states.ts"
 
@@ -84,6 +85,25 @@ export const interactions: ReadonlyArray<Interaction> = [
       }
 
       await window.mouse.move(640, 400)
+    },
+  },
+  {
+    name: "Collapsible: toggle the Settled Threads twice",
+    run: async (window) => {
+      const settled = (await threadsList(window)).getByRole("button", { name: /^Settled/ })
+
+      const startsOpen = (await settled.getAttribute("aria-expanded")) === "true"
+
+      for (const expanded of startsOpen ? ["false", "true"] : ["true", "false"]) {
+        await settled.click()
+        await window
+          .locator(`[aria-expanded="${expanded}"]`)
+          .filter({ hasText: /^Settled/ })
+          .waitFor()
+        await window.waitForFunction(
+          () => !document.getAnimations().some((animation) => animation instanceof CSSTransition),
+        )
+      }
     },
   },
   {

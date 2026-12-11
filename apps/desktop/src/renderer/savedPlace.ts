@@ -59,13 +59,13 @@ const savePlace = (registry: AtomRegistry.AtomRegistry, destination: ResumableDe
           Effect.sync(() => {
             if (currentIn(registry, destination.area) !== destination) return
 
-            toast.add({
+            toast({
               type: "error",
               title: "Couldn't save your place",
               description: problemText(problemOf(cause)),
-              actionProps: {
-                children: "Retry",
-                onClick: () => retrySave(registry, destination.area),
+              action: {
+                label: "Retry",
+                onAction: () => retrySave(registry, destination.area),
               },
             })
           }),

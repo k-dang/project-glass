@@ -59,6 +59,7 @@ import {
   type HeldCall,
 } from "../../test/testBackend"
 import { base } from "../../test/pullRequests"
+import { shownAlert } from "../../test/alerts"
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -381,7 +382,7 @@ it("shows a failed Inbox as a failure, not as empty", async () => {
 
   await user.click(screen.getByRole("link", { name: "Inbox" }))
 
-  expect(await screen.findByRole("alert")).toBeTruthy()
+  expect(await screen.findByRole("alert", shownAlert)).toBeTruthy()
   expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy()
   expect(screen.queryByText("Nothing needs you right now.")).toBeNull()
   expect(screen.queryByRole("heading", { name: "Inbox 0" })).toBeNull()

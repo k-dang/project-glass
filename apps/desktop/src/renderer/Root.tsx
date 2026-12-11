@@ -18,9 +18,10 @@ export function Root() {
       {failure === null ? (
         <App />
       ) : (
-        <Toaster>
+        <>
           <BackendFailed failure={failure} />
-        </Toaster>
+          <Toaster />
+        </>
       )}
       <DogfoodReports bridge={window.glass.dogfoodReports} />
     </>

@@ -114,19 +114,16 @@ export const useTourReadyToast = (
   const announce = useEffectEvent(() => {
     if (reading === null) return undefined
 
-    const id = toast.add({
+    const id = toast({
       title: "Tour ready",
       description: `${plural(reading.chapters.length, "Chapter")}, most important first.`,
-      actionProps: {
-        children: "Start reading",
-        onClick: () => {
-          toast.close(id)
-          onStartReading()
-        },
+      action: {
+        label: "Start reading",
+        onAction: onStartReading,
       },
     })
 
-    return () => toast.close(id)
+    return () => toast.dismiss(id)
   })
 
   useEffect(() => {

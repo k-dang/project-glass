@@ -65,7 +65,7 @@ const fileTab = async (window: Page, tab: string | RegExp) => {
   await window.getByRole("tablist", { name: "File panel" }).getByRole("tab", { name: tab }).click()
 }
 
-const threadsList = async (window: Page) => {
+export const threadsList = async (window: Page) => {
   await area(window, "Threads")
 
   return window.getByRole("navigation", { name: "Threads list" })

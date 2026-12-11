@@ -125,7 +125,7 @@ function Written(props: { report: WrittenReport; outdated: boolean }) {
         <CollapsibleTrigger className="group/trigger flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
           <ChevronRight
             aria-hidden
-            className="size-3.5 transition-transform duration-200 ease-out group-data-panel-open/trigger:rotate-90 motion-reduce:transition-none"
+            className="size-3.5 transition-transform duration-200 ease-out group-data-open/trigger:rotate-90 motion-reduce:transition-none"
           />
           {checked.length === 0
             ? "What changed"

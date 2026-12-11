@@ -2,7 +2,7 @@ import type { PullRequestRef, PullRequestState, PullRequestSummary } from "@glas
 import { cn } from "cn"
 import { DateTime } from "effect"
 import { History } from "lucide-react"
-import { type ReactNode, useId, useState } from "react"
+import { type ReactNode, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipHint } from "@/components/ui/tooltip"
@@ -57,7 +57,6 @@ export function PullRequestRow(props: {
   onOpen: (pullRequest: PullRequestRef) => void
 }) {
   const { pullRequest } = props
-  const statusId = useId()
   const [statusHintOpen, setStatusHintOpen] = useState(false)
   const preloadOnHover = usePreloadOnHover(pullRequest.ref)
 
@@ -89,8 +88,8 @@ export function PullRequestRow(props: {
     >
       {props.marker}
       <span className="col-start-2 flex items-center gap-1.5">
-        <Tooltip open={statusHintOpen} onOpenChange={setStatusHintOpen} triggerId={statusId}>
-          <TooltipTrigger id={statusId} render={<span aria-hidden />}>
+        <Tooltip open={statusHintOpen} onOpenChange={setStatusHintOpen}>
+          <TooltipTrigger render={<span aria-hidden />}>
             <StatusIcon className={cn("size-4", status.tone)} />
           </TooltipTrigger>
           <TooltipContent>

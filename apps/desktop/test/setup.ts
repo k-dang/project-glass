@@ -1,10 +1,16 @@
 import { configure } from "@testing-library/react"
 import { afterEach } from "vite-plus/test"
+import { toast } from "../src/renderer/components/ui/toast"
 import { disposeRegistries } from "./registry"
 
-configure({ asyncUtilTimeout: 25_000 })
+configure({
+  asyncUtilTimeout: 25_000,
+  defaultIgnore: "script, style, [data-slot=tooltip-content][hidden], [data-ui-sdk-announcer]",
+})
 
 afterEach(disposeRegistries)
+
+afterEach(() => toast.dismiss())
 
 if ("document" in globalThis && !("startViewTransition" in document))
   Object.defineProperty(document, "startViewTransition", {

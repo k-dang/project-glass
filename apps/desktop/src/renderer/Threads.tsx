@@ -547,7 +547,7 @@ function SettledSection(props: {
             <span className="tabular-nums">{props.threads.length}</span>
             <ChevronRight
               aria-hidden
-              className="size-3.5 transition-transform duration-200 ease-out group-data-panel-open/trigger:rotate-90 motion-reduce:transition-none"
+              className="size-3.5 transition-transform duration-200 ease-out group-data-open/trigger:rotate-90 motion-reduce:transition-none"
             />
           </CollapsibleTrigger>
         </h2>

@@ -86,6 +86,7 @@ import { threadFileAddress } from "./browserAddress"
 import { agentHeldThreads, releaseBrowserPage } from "./browserPages"
 import { base, diff, seedGreeting } from "../../test/pullRequests"
 import { pullRequestRef, revision } from "../../test/workspace"
+import { shownAlert } from "../../test/alerts"
 
 const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
@@ -222,7 +223,7 @@ it("shows a failed Turn's reason", async () => {
     ),
   })
 
-  const failed = await screen.findByRole("alert")
+  const failed = await screen.findByRole("alert", shownAlert)
   expect(failed.textContent).toBe(`Failed after 3s: ${reason}`)
 })
 
