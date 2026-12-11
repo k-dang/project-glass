@@ -13,7 +13,6 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { isLoopback } from "./browserAddress"
 import { BrowserLinks } from "./BrowserPane"
 import { useOpenPullRequest } from "./ThreadPullRequest"
-import { InBackground } from "./inBackground"
 
 const MIN_HEIGHT = 80
 
@@ -105,8 +104,6 @@ function VisualizationFrame(props: VisualizationProps) {
 export const Visualization = memo(function Visualization(props: VisualizationProps) {
   const [expanded, setExpanded] = useState(false)
   const dialog = useRef<HTMLDivElement>(null)
-
-  if (use(InBackground) && expanded) setExpanded(false)
 
   return (
     <div className="group/visualization relative">
