@@ -56,7 +56,7 @@ const schedule = new Subscription({
   source: "clock",
   subject: ScheduleSubject.make({
     id: "schedule-1",
-    when: OnceSchedule.make({ at: DateTime.makeUnsafe("2027-11-28T17:20:00Z") }),
+    when: OnceSchedule.make({ at: DateTime.makeUnsafe("2094-11-28T17:20:00Z") }),
   }),
   kinds: ["ScheduleDue"],
   note: "Check whether CI is through\nThen tell me what failed",
@@ -79,7 +79,7 @@ const repeating = (id: string, when: ScheduleWhen, note: string) =>
 const subscribed = (subscriptions: ReadonlyArray<Subscription>) =>
   seedSubscriptions(subscriptions, {
     createdAt: thread.createdAt,
-    dueAfter: DateTime.makeUnsafe("2027-11-28T17:00:00Z"),
+    dueAfter: DateTime.makeUnsafe("2094-11-28T17:00:00Z"),
   })
 
 const mountSubscribed = (

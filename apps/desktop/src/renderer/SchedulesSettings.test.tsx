@@ -42,9 +42,9 @@ const mountSettings = () =>
             "ci",
             thread.id,
             "Check whether CI is through\nThen tell me what failed",
-            "2027-11-28T17:20:00Z",
+            "2094-11-28T17:20:00Z",
           ),
-          schedule("prs", globalChat, "Go through my open PRs", "2027-11-29T17:00:00Z"),
+          schedule("prs", globalChat, "Go through my open PRs", "2094-11-29T17:00:00Z"),
         ],
         { createdAt: created, dueAfter: created },
       )
