@@ -17,7 +17,8 @@ import {
   XIcon,
 } from "lucide-react"
 import type { ReactNode } from "react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@ui-sdk/react/button"
+import { buttonVariants } from "@/components/ui/button"
 
 const icons: Record<ToastType, ReactNode | null> = {
   success: <CircleCheckIcon className="text-added" aria-hidden="true" />,
@@ -59,11 +60,27 @@ function Toaster() {
                 <ToastTitle className="text-sm font-medium" />
                 <ToastDescription className="text-sm text-muted-foreground" />
               </div>
-              <ToastAction render={<Button variant="outline" size="sm" />} className="shrink-0" />
+              <ToastAction
+                render={
+                  <Button
+                    data-slot="button"
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  />
+                }
+              />
               <ToastClose
                 aria-label="Close toast"
-                render={<Button variant="ghost" size="icon-sm" />}
-                className="relative shrink-0 text-muted-foreground after:absolute after:-inset-2 after:content-[''] hover:text-foreground"
+                render={
+                  <Button
+                    data-slot="button"
+                    className={buttonVariants({
+                      variant: "ghost",
+                      size: "icon-sm",
+                      className:
+                        "relative text-muted-foreground after:absolute after:-inset-2 after:content-[''] hover:text-foreground",
+                    })}
+                  />
+                }
               >
                 <XIcon aria-hidden="true" />
               </ToastClose>
