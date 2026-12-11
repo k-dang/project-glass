@@ -1,25 +1,44 @@
 import { _electron, type ElectronApplication, type Locator, type Page } from "@playwright/test"
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, rmSync, watch, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join, resolve } from "node:path"
+import { parseArgs } from "node:util"
 import { removeGlassHome } from "../server/test/glassHome.ts"
 import { galleryPage } from "./page.ts"
-import type { Shot, Size } from "./shot.ts"
-import { replayedStates, replays, states } from "./states.ts"
+import { scrubVaryingText, settledPage, storageSizes, varyingText } from "./inPage.ts"
+import { interactions } from "./interactions.ts"
+import type { GalleryData, Shot, Size, Video } from "./shot.ts"
+import { area, replayedStates, replays, states } from "./states.ts"
 
 const desktopDir = join(import.meta.dirname, "..", "desktop")
 
-const out = join(import.meta.dirname, "..", "..", ".gallery")
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: { only: { type: "string" } },
+})
+
+const out = resolve(process.env.INIT_CWD ?? process.cwd(), positionals[0] ?? ".gallery")
+
+const capturedOn = new Date().toDateString()
+
+const only = values.only === undefined ? null : new RegExp(values.only, "i")
+
+const chosen = (label: string) => only === null || only.test(label)
 
 const viewport = { width: 1280, height: 800 }
 
 const shots: Array<Shot> = []
 
+const videos: Array<Video> = []
+
 const failures: Array<string> = []
 
 const firstLine = (text: string) => text.split("\n")[0]
+
+const fileId = (index: number, label: string) =>
+  `${String(index + 1).padStart(2, "0")}-${label.toLowerCase().replaceAll(/\W+/g, "-")}`
 
 const fitTranscript = async (window: Page) => {
   const hidden = await window
@@ -68,16 +87,85 @@ const writeThumbnail = async (app: ElectronApplication, from: string, to: string
   writeFileSync(to, Buffer.from(thumbnail, "base64"))
 }
 
+const failed = async (window: Page, id: string, reason: string) => {
+  failures.push(reason)
+  console.error(`✗ ${reason}`)
+  await window.screenshot({ path: join(out, "failures", `${id}.png`) }).catch(() => undefined)
+}
+
+const demoReady = () =>
+  new Promise<void>((settled, reject) => {
+    const marker = join(home, ".project-glass", "demo-ready")
+
+    const ready = () => {
+      if (!existsSync(marker)) return
+
+      clearTimeout(timeout)
+      watcher.close()
+      settled()
+    }
+
+    const watcher = watch(dirname(marker), ready)
+
+    const timeout = setTimeout(() => {
+      watcher.close()
+      reject(new Error("The demo wasn't ready after 5 minutes"))
+    }, 300_000)
+
+    ready()
+  })
+
+const settle = async (window: Page) => {
+  try {
+    await demoReady()
+  } catch (error) {
+    await window.screenshot({ path: join(out, "failures", "settle.png") })
+    throw error
+  }
+
+  await area(window, "Threads")
+  await window.evaluate(settledPage, 5000)
+}
+
+// WARNING: Mid-animation screenshots, times, agent/<random> branches, UUIDs and replays' temp folders differ every run.
+const steady = async (window: Page) => {
+  await window.evaluate(settledPage, 5000)
+  await window.evaluate(scrubVaryingText, [varyingText.source, storageSizes.source] as const)
+}
+
+const writeTree = async (window: Page, path: string) => {
+  const tree = await window.locator("body").ariaSnapshot()
+  const focus = window.locator("*:focus")
+
+  const focused =
+    (await focus.count()) === 0 ? "nothing" : (await focus.ariaSnapshot()).split("\n")[0]
+
+  const steadyTree = `focused: ${focused}\n${tree}\n`.replaceAll(varyingText, (id) =>
+    id.replaceAll(/[0-9A-Za-z]/g, "0"),
+  )
+
+  writeFileSync(path, steadyTree)
+}
+
+// WARNING: Shader surfaces animate on the GPU, so no two screenshots of them match.
+const shadersHidden = '[data-slot="shader-surface"] { visibility: hidden }'
+
 const capture = async (app: ElectronApplication) => {
   const thumbnails: Array<Promise<void>> = []
   const window = await app.firstWindow()
   window.setDefaultTimeout(60_000)
+  window.on("crash", () => console.error("✗ The window's renderer crashed"))
   await window.getByRole("main", { name: "Dashboard" }).waitFor()
-  const all = [...states, ...replayedStates(await replays(window))]
+  console.log("Waiting for the demo to settle...")
+  await settle(window)
+
+  const all = [...states, ...replayedStates(await replays(window))].filter((state) =>
+    chosen(`${state.area} / ${state.name}`),
+  )
 
   for (const [index, state] of all.entries()) {
     const label = `${state.area} / ${state.name}`
-    const id = `${String(index + 1).padStart(2, "0")}-${`${state.area}-${state.name}`.toLowerCase().replaceAll(/\W+/g, "-")}`
+    const id = fileId(index, `${state.area}-${state.name}`)
 
     try {
       if ((await state.reach(window)) === "nothing new") {
@@ -86,12 +174,19 @@ const capture = async (app: ElectronApplication) => {
       }
 
       await window
-        .getByText(/^Loading\b.*…$/)
+        .getByText(/^(Loading|Measuring)\b.*…$/)
         .filter({ visible: true })
         .first()
         .waitFor({ state: "detached" })
 
-      if (state.wholeTranscript) await fitTranscript(window)
+      if (state.wholeTranscript) {
+        await window.evaluate(settledPage, 5000)
+        await fitTranscript(window)
+      }
+
+      await window.emulateMedia({ colorScheme: "light" })
+      await steady(window)
+      await writeTree(window, join(out, "shots", `${id}.aria.yml`))
 
       const size = window.viewportSize() ?? viewport
 
@@ -101,7 +196,10 @@ const capture = async (app: ElectronApplication) => {
           : await clipAround(state.focus(window), state.focusPadding ?? 16, size)
 
       for (const scheme of ["light", "dark"] as const) {
-        await window.emulateMedia({ colorScheme: scheme })
+        if (scheme === "dark") {
+          await window.emulateMedia({ colorScheme: scheme })
+          await steady(window)
+        }
 
         const framings = [
           { path: join(out, "shots", `${id}-${scheme}`), options: {} },
@@ -115,6 +213,8 @@ const capture = async (app: ElectronApplication) => {
             path: `${framing.path}.png`,
             ...framing.options,
             animations: "disabled",
+            mask: [window.locator("time")],
+            style: shadersHidden,
           })
           thumbnails.push(
             writeThumbnail(app, `${framing.path}.png`, `${framing.path}-thumb.png`).catch(
@@ -133,17 +233,42 @@ const capture = async (app: ElectronApplication) => {
         ...size,
         focus: clip === null ? null : { width: clip.width, height: clip.height },
       })
+      await state.after?.(window)
       console.log(`✓ ${label}`)
     } catch (error) {
-      const reason = `${label}: ${firstLine(String(error))}`
-      failures.push(reason)
-      console.error(`✗ ${reason}`)
+      await failed(window, id, `${label}: ${firstLine(String(error))}`)
     } finally {
       if (state.wholeTranscript) await window.setViewportSize(viewport)
     }
   }
 
   await Promise.all(thumbnails)
+  await record(window)
+}
+
+const record = async (window: Page) => {
+  await window.emulateMedia({ colorScheme: "light" })
+  await window.screencast.showActions({ position: "top" })
+
+  for (const [index, interaction] of interactions.filter(({ name }) => chosen(name)).entries()) {
+    const id = fileId(index, interaction.name)
+    const video = join(out, "videos", `${id}.webm`)
+    let recorded = false
+    await window.screencast.start({ path: video, size: viewport })
+
+    try {
+      await interaction.run(window)
+      recorded = true
+      videos.push({ id, name: interaction.name })
+      console.log(`✓ ${interaction.name}`)
+    } catch (error) {
+      await failed(window, id, `${interaction.name}: ${firstLine(String(error))}`)
+    } finally {
+      await window.screencast.stop()
+    }
+
+    if (!recorded) rmSync(video, { force: true })
+  }
 }
 
 const home = mkdtempSync(join(tmpdir(), "glass-gallery-"))
@@ -161,11 +286,10 @@ try {
 
   console.log("Replaying the recorded Claude Code and pi sessions...")
 
-  const replay = spawnSync("pnpm --filter @glass/server exec vp test run Adapter.integration", {
-    env,
-    encoding: "utf8",
-    shell: true,
-  })
+  const replay = spawnSync(
+    "pnpm --filter @glass/server exec vp test run Adapter.integration --sequence.shuffle=false --no-file-parallelism",
+    { env, encoding: "utf8", shell: true },
+  )
 
   if (replay.status !== 0) {
     console.error(replay.stdout, replay.stderr)
@@ -174,8 +298,10 @@ try {
 
   mkdirSync(out, { recursive: true })
 
-  for (const entry of readdirSync(out)) rmSync(join(out, entry), { recursive: true, force: true })
-  mkdirSync(join(out, "shots"))
+  for (const entry of ["shots", "videos", "failures", "index.html", "gallery.json"])
+    rmSync(join(out, entry), { recursive: true, force: true })
+
+  for (const folder of ["shots", "videos"]) mkdirSync(join(out, folder))
 
   const app = await _electron.launch({
     executablePath: createRequire(join(desktopDir, "package.json"))("electron"),
@@ -197,12 +323,21 @@ try {
   await removeGlassHome(home)
 }
 
-writeFileSync(
-  join(out, "index.html"),
-  galleryPage({ shots, capturedAt: new Date().toLocaleString() }),
-)
+const gallery: GalleryData = {
+  shots,
+  videos,
+  only: values.only ?? null,
+  capturedAt: new Date().toLocaleString(),
+  capturedOn,
+}
 
-console.log(`\n${shots.length} states captured: ${join(out, "index.html")}`)
+writeFileSync(join(out, "gallery.json"), JSON.stringify(gallery))
+
+writeFileSync(join(out, "index.html"), galleryPage(gallery))
+
+console.log(
+  `\n${shots.length} states and ${videos.length} interactions captured: ${join(out, "index.html")}`,
+)
 
 if (failures.length > 0) {
   console.error(`\nNot captured:\n${failures.map((failure) => `  ${failure}`).join("\n")}`)

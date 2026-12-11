@@ -36,8 +36,9 @@ pnpm start           # build everything and run the app as it ships
 pnpm dist            # package an installer into apps/desktop/release
 pnpm test            # backend, renderer, and verification helper tests, at once on half the cores each
 pnpm test:e2e        # build, then drive the Electron app with Playwright
-pnpm gallery:capture # build, then screenshot every app state on the demo data into .gallery/index.html
-pnpm gallery:show    # open the last gallery in your browser
+pnpm gallery:capture [dir] [--only <regex>]  # build, then screenshot and record the accessibility tree of every app state, and record each interaction, on the demo data into .gallery (or dir); --only keeps the matching states and interactions
+pnpm gallery:diff <before> <after>  # compare two captures (taken with the same --only) pixel by pixel and tree by tree into .gallery-diff/index.html, with the interaction videos side by side
+pnpm gallery:show                   # open the last gallery in your browser
 pnpm check           # format check, type-aware lint, and type check
 pnpm fix             # apply format and lint fixes
 ```

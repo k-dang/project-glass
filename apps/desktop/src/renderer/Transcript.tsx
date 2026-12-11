@@ -307,7 +307,11 @@ const elapsed = (sentAt: DateTime.Utc, ended: TurnEnd) => {
     (DateTime.toEpochMillis(ended.at) - DateTime.toEpochMillis(sentAt)) / 1000,
   )
 
-  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+  return (
+    <time dateTime={`PT${seconds}S`}>
+      {seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`}
+    </time>
+  )
 }
 
 function TurnEnding(props: {

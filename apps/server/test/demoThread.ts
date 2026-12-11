@@ -1,14 +1,18 @@
 import {
   GlassRpcs,
   type Image,
+  applyTranscriptUpdate,
+  emptyTranscript,
   IssueDone,
+  jobFailure,
   IssueInProgress,
   IssueNeedsYou,
   type IssueStanding,
   type NewLead,
   RULES_NOTE,
   type NewThread,
-  type PullRequestRef,
+  Merge,
+  PullRequestRef,
   RPC_PATH,
   localPlace,
   TOKEN_PARAM,
@@ -20,6 +24,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { SUBMIT_REVIEW_TOOL } from "../src/agentHost/submitReviewTool"
 import { connectRpcClient } from "../src/rpcSocket"
+import type { FakePullRequest } from "./fakePullRequest"
 import { artifactsThread } from "./demoArtifacts"
 import { syntheticReview } from "./demoAgentReview"
 import { longThread } from "./demoLongThread"
@@ -484,19 +489,46 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
 
   const [merged, ...settled] = settledPullRequests
 
-  const scripted = ({ name, images, opening, followUps }: ScriptedThread) =>
-    thread(name, "pi", opening, images()).pipe(
-      Effect.flatMap(({ id }) =>
+  // WARNING: The Inbox lists finished Threads by when they finished, so each pi Thread finishes before the next starts for the gallery to see one order.
+  const finishedThread = ({
+    name,
+    opening,
+    images = [],
+    followUps = [],
+  }: {
+    readonly name: string
+    readonly opening: string
+    readonly images?: ReadonlyArray<Image>
+    readonly followUps?: ReadonlyArray<string>
+  }) =>
+    thread(name, "pi", opening, images).pipe(
+      Effect.tap(({ id }) =>
         Effect.forEach(
           followUps,
           (message) => client.SendMessage({ threadId: id, message, images: [], feedback: [] }),
           { discard: true },
         ),
       ),
+      Effect.flatMap(({ id }) =>
+        client.WatchTranscript({ threadId: id }).pipe(
+          Stream.scan(() => emptyTranscript, applyTranscriptUpdate),
+          Stream.filter(
+            ({ queued, turns }) =>
+              queued.length === 0 &&
+              turns.length === 1 + followUps.length &&
+              turns.every((turn) => turn.ended !== null),
+          ),
+          Stream.runHead,
+        ),
+      ),
     )
 
-  yield* thread("demo/look-around", "pi", "Show me around this repository.")
-  yield* Effect.forEach(showcase.seeded, scripted, { discard: true })
+  yield* finishedThread({ name: "demo/look-around", opening: "Show me around this repository." })
+  yield* Effect.forEach(
+    showcase.seeded,
+    (scripted) => finishedThread({ ...scripted, images: scripted.images() }),
+    { discard: true },
+  )
 
   const greeter = yield* startedBy(
     {
@@ -619,22 +651,42 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     ],
     [{ name: "demo/lead-running-locally", message: draftRunningLocally, issue: 1 }],
   )
-  yield* Effect.forEach(settled, (pr) => thread(`demo/${settledBranch(pr)}`, "pi", pr.title), {
+  yield* Effect.forEach(
+    settled,
+    (pr) => finishedThread({ name: `demo/${settledBranch(pr)}`, opening: pr.title }),
+    { discard: true },
+  )
+  yield* thread("demo/keeps-working", "pi", keepWorkingPrompt)
+
+  const asking = [
+    { name: "demo/claude-permission", message: "Run `pnpm test` and tell me what fails." },
+    { name: "demo/claude-question", message: "Ask me which part of the code to look at first." },
+  ]
+
+  yield* Effect.forEach(asking, ({ name, message }) => thread(name, "claude-code", message), {
     discard: true,
   })
-  yield* thread("demo/keeps-working", "pi", keepWorkingPrompt)
-  yield* thread("demo/claude-permission", "claude-code", "Run `pnpm test` and tell me what fails.")
-  yield* thread(
-    "demo/claude-question",
-    "claude-code",
-    "Ask me which part of the code to look at first.",
-  )
   yield* thread("demo/claude-fails", "claude-code", `${failingPrompt} to its latest major version.`)
 
   yield* Effect.forEach(
     Array.from({ length: busy }, (_, index) => index + 1),
     (number) => thread(`scale/busy-${number}`, "pi", `${busyPrompt} (${number} of ${busy})`),
     { discard: true },
+  )
+
+  // WARNING: The Inbox orders asks by arrival, so the Global chat asks last for the gallery to see one order.
+  yield* client.WatchInbox().pipe(
+    Stream.filter((items) =>
+      asking.every(({ name }) =>
+        items.some(
+          (item) =>
+            Predicate.isTagged(item, "Thread") &&
+            item.thread.name === name &&
+            item.reasons.some(Predicate.isTagged("WaitingRequests")),
+        ),
+      ),
+    ),
+    Stream.runHead,
   )
 
   yield* client.SendGlobalMessage({
@@ -650,5 +702,56 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     ({ pullRequest }) => pullRequest.ref.number === reviewed.number,
   )?.revision
 
-  if (revision) yield* client.StartAgentReview({ pullRequest: reviewed, revision })
+  if (!revision) return
+
+  yield* client.StartAgentReview({ pullRequest: reviewed, revision })
+
+  // WARNING: The review's Inbox item lands well after it starts, and the gallery waits for the demo to be done.
+  yield* client.WatchAgentReview({ pullRequest: reviewed }).pipe(
+    Stream.filter(({ review, job }) => review !== null || jobFailure(job) !== null),
+    Stream.runHead,
+  )
+})
+
+export const mergeDemoPullRequests = Effect.fnUntraced(function* (
+  port: number,
+  token: string,
+  pullRequests: ReadonlyArray<{ readonly title: string; readonly pr: FakePullRequest }>,
+) {
+  const client = yield* connectRpcClient(
+    GlassRpcs,
+    `ws://127.0.0.1:${port}${RPC_PATH}?${TOKEN_PARAM}=${token}`,
+  )
+
+  yield* Effect.forEach(
+    pullRequests,
+    ({ pr }) =>
+      client.LoadPullRequest({ pullRequest: new PullRequestRef(pr) }).pipe(
+        Effect.flatMap(({ pullRequest, revision }) =>
+          client.MergePullRequest({
+            pullRequestId: pullRequest.id,
+            revision,
+            action: Merge.make({ method: "merge" }),
+          }),
+        ),
+      ),
+    { discard: true },
+  )
+
+  const merged = new Set(pullRequests.map(({ title }) => `demo/${settledBranch({ title })}`))
+
+  yield* Stream.zipLatest(
+    client.WatchThreads().pipe(threadLists),
+    client.WatchSettledThreads(),
+  ).pipe(
+    Stream.filter(([threads, settled]) => {
+      const mergedThreads = threads.filter((thread) => merged.has(thread.name))
+
+      return (
+        mergedThreads.length === merged.size &&
+        mergedThreads.every((thread) => settled.includes(thread.id))
+      )
+    }),
+    Stream.runHead,
+  )
 })

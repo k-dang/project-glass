@@ -11,12 +11,15 @@ export function Elapsed(props: { startedAt: number }) {
     return () => window.clearInterval(timer)
   }, [])
 
+  const seconds = Math.max(0, Math.floor((now - props.startedAt) / 1000))
+
   return (
-    <span
+    <time
       aria-label="Time elapsed"
+      dateTime={`PT${seconds}S`}
       className="font-mono text-xs text-muted-foreground tabular-nums"
     >
-      {clock(Math.max(0, Math.floor((now - props.startedAt) / 1000)))}
-    </span>
+      {clock(seconds)}
+    </time>
   )
 }
