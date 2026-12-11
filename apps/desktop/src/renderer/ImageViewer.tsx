@@ -1,4 +1,4 @@
-import { DialogClose, type DialogController } from "@ui-sdk/react/dialog"
+import type { DialogController } from "@ui-sdk/react/dialog"
 import { ChevronLeft, ChevronRight, Maximize, Minus, Plus, X } from "lucide-react"
 import {
   type Ref,
@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import {
   createDialogController,
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogTitle,
