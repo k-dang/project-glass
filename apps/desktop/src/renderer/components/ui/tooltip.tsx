@@ -6,15 +6,10 @@ import {
   type TooltipProps,
 } from "@ui-sdk/react/tooltip"
 import { cn } from "cn"
-import type { ComponentProps, ReactElement, ReactNode } from "react"
+import type { ReactElement, ReactNode } from "react"
+import type { Styled } from "./styled"
 
-type ContentProps = Omit<
-  ComponentProps<typeof TooltipContentPrimitive>,
-  "className" | "children"
-> & {
-  className?: string
-  children?: ReactNode
-}
+type ContentProps = Styled<typeof TooltipContentPrimitive>
 
 function TooltipHint({
   children,

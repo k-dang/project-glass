@@ -17,6 +17,7 @@ import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent, { PointerEventsCheckLevel } from "@testing-library/user-event"
 import { Effect, Layer, Predicate, Schema, Stream } from "effect"
 import { vi } from "vite-plus/test"
+import { Toaster } from "../src/renderer/components/ui/toast"
 import { App } from "../src/renderer/App"
 import { backendLayerAtom } from "../src/renderer/backend"
 import {
@@ -285,6 +286,7 @@ export const mountTourWorkspace = (
   render(
     <RegistryContext.Provider value={registry}>
       <App />
+      <Toaster />
     </RegistryContext.Provider>,
   )
 

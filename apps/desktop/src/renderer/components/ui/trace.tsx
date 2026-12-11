@@ -4,11 +4,7 @@ import { cn } from "cn"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { useHoldScrollPosition } from "@/components/message-scroller"
 import { ChevronRightIcon } from "lucide-react"
-
-type Styled<C extends React.ElementType> = Omit<
-  React.ComponentProps<C>,
-  "className" | "children"
-> & { className?: string; children?: React.ReactNode }
+import type { Styled } from "./styled"
 
 function Trace({ className, ...props }: React.ComponentProps<"div">) {
   return (

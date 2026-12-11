@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test"
+import { settledPage } from "./inPage.ts"
 import {
   accountMenu,
   area,
@@ -92,17 +93,13 @@ export const interactions: ReadonlyArray<Interaction> = [
     run: async (window) => {
       const settled = (await threadsList(window)).getByRole("button", { name: /^Settled/ })
 
-      const startsOpen = (await settled.getAttribute("aria-expanded")) === "true"
-
-      for (const expanded of startsOpen ? ["false", "true"] : ["true", "false"]) {
+      for (const _ of [1, 2]) {
+        const expanded = await settled.getAttribute("aria-expanded")
         await settled.click()
-        await window
-          .locator(`[aria-expanded="${expanded}"]`)
-          .filter({ hasText: /^Settled/ })
+        await settled
+          .and(window.locator(`[aria-expanded="${expanded === "true" ? "false" : "true"}"]`))
           .waitFor()
-        await window.waitForFunction(
-          () => !document.getAnimations().some((animation) => animation instanceof CSSTransition),
-        )
+        await window.evaluate(settledPage, 5000)
       }
     },
   },

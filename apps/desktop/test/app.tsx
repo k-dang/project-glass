@@ -3,6 +3,7 @@ import { render } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Effect } from "effect"
 import type { ReactElement } from "react"
+import { Toaster } from "../src/renderer/components/ui/toast"
 import { App } from "../src/renderer/App"
 import { backendLayerAtom } from "../src/renderer/backend"
 import { renderedRegistry } from "./registry"
@@ -29,5 +30,11 @@ export const renderWithBackend = (element: ReactElement, backend: TestBackend = 
 export const mountApp = (backend: TestBackend = {}, path?: string) => {
   if (path !== undefined) window.history.replaceState(null, "", `#${path}`)
 
-  return renderWithBackend(<App />, backend)
+  return renderWithBackend(
+    <>
+      <App />
+      <Toaster />
+    </>,
+    backend,
+  )
 }

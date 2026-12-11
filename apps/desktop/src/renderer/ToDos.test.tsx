@@ -7,7 +7,6 @@ import { afterEach, expect, it } from "vite-plus/test"
 import { maxToDoImageBytes } from "./pastedImages"
 import { type Client, type HeldCall, hold, next, type TestBackend } from "../../test/testBackend"
 import { mountApp } from "../../test/app"
-import { shownAlert } from "../../test/alerts"
 
 const mount = (backend: TestBackend = {}) => mountApp(backend, "/to-dos")
 
@@ -40,7 +39,7 @@ it("confirms completion and reopening only after saving succeeds", async () => {
   expect(within(completing).getByText(title).classList.contains("line-through")).toBe(true)
   expect(screen.queryByText("To-do completed")).toBeNull()
   failed.answer(failure)
-  await screen.findByRole("alert", shownAlert)
+  await screen.findByRole("alert")
   expect(screen.queryByText("To-do completed")).toBeNull()
   expect(screen.getByRole("checkbox", { name: title }).getAttribute("aria-checked")).toBe("false")
 

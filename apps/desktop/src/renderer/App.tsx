@@ -1,7 +1,6 @@
 import { RegistryContext } from "@effect/atom-react"
 import { RouterProvider } from "@tanstack/react-router"
 import { useContext, useState } from "react"
-import { Toaster } from "@/components/ui/toast"
 import { useRendererEvents } from "./rendererEvents"
 import { createAppRouter } from "./routes"
 
@@ -11,10 +10,5 @@ export function App() {
 
   useRendererEvents()
 
-  return (
-    <>
-      <RouterProvider router={router} />
-      <Toaster />
-    </>
-  )
+  return <RouterProvider router={router} />
 }

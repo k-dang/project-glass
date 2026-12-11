@@ -5,7 +5,6 @@ import { DateTime, Deferred, Effect } from "effect"
 import { afterEach, expect, it, vi } from "vite-plus/test"
 import { mountTourWorkspace, resetTourWorkspace, writeOnPi } from "../../test/tourWorkspace"
 import { pullRequestRef } from "../../test/workspace"
-import { shownAlert } from "../../test/alerts"
 
 afterEach(() => {
   vi.useRealTimers()
@@ -53,7 +52,7 @@ it("explains a runner failure and retries from the same sidebar", async () => {
   })
 
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
-  expect(await screen.findByRole("alert", shownAlert)).toBeDefined()
+  expect(await screen.findByRole("alert")).toBeDefined()
   expect(
     screen.getByText("Claude Code's login could not be verified. Run claude auth login."),
   ).toBeDefined()
@@ -90,7 +89,7 @@ it.each(["write", "cancel"] as const)(
     await f.user.click(screen.getByRole("button", { name: labels[second] }))
     await waitFor(() => {
       expect(f[second]).toHaveBeenCalledTimes(1)
-      expect(screen.queryByRole("alert", shownAlert)).toBeNull()
+      expect(screen.queryByRole("alert")).toBeNull()
 
       for (const name of Object.values(labels))
         expect(screen.getByRole("button", { name }).hasAttribute("disabled")).toBe(true)
@@ -101,13 +100,13 @@ it.each(["write", "cancel"] as const)(
       await Effect.runPromise(Deferred.fail(response, commandFailure("Second command failed")))
     })
     expect(await screen.findByText("Second command failed")).toBeDefined()
-    expect(screen.getAllByRole("alert", shownAlert)).toHaveLength(1)
+    expect(screen.getAllByRole("alert")).toHaveLength(1)
     expect(screen.queryByText("First command failed")).toBeNull()
 
     await f.user.click(screen.getByRole("button", { name: "Try again" }))
     await waitFor(() => expect(f[second]).toHaveBeenCalledTimes(2))
     expect(f[first]).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole("alert", shownAlert)).toBeNull()
+    expect(screen.queryByRole("alert")).toBeNull()
   },
 )
 

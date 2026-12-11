@@ -12,6 +12,13 @@ afterEach(disposeRegistries)
 
 afterEach(() => toast.dismiss())
 
+// WARNING: ui-sdk's screen reader announcers stay on the body as an empty role="alert" and role="status", which would answer any unscoped alert query.
+if ("document" in globalThis)
+  new MutationObserver(() => {
+    for (const announcer of document.querySelectorAll("[data-ui-sdk-announcer]"))
+      announcer.setAttribute("aria-hidden", "true")
+  }).observe(document.body, { childList: true })
+
 if ("document" in globalThis && !("startViewTransition" in document))
   Object.defineProperty(document, "startViewTransition", {
     configurable: true,
