@@ -102,7 +102,7 @@ import { FileLinks, FilePane, isHtmlFile, lastEndedOf, useFileLinks } from "./Th
 import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
 import { markTurnSeenAtom } from "./inboxArea"
 import { useWindowFocused } from "./useWindowFocused"
-import { Hidden } from "./hidden"
+import { InBackground, KeptView } from "./inBackground"
 
 type SidePane =
   | { kind: "picker" }
@@ -178,27 +178,15 @@ export function ThreadViews(props: { threadId: string | null }) {
           const thread = listed.find((listedThread) => listedThread.id === id)
           const starter = listed.find((listedThread) => listedThread.id === thread?.startedBy)
 
-          const hidden = id !== threadId
-
           return thread === undefined
             ? []
             : [
-                <div
-                  key={id}
-                  inert={hidden}
-                  aria-hidden={hidden}
-                  className={cn(
-                    "absolute inset-0 flex flex-col",
-                    hidden && "[content-visibility:hidden]",
-                  )}
-                >
-                  <Hidden value={hidden}>
-                    <OpenThread
-                      thread={thread}
-                      startedBy={starter !== undefined && isLead(starter) ? starter : undefined}
-                    />
-                  </Hidden>
-                </div>,
+                <KeptView key={id} shown={id === threadId}>
+                  <OpenThread
+                    thread={thread}
+                    startedBy={starter !== undefined && isLead(starter) ? starter : undefined}
+                  />
+                </KeptView>,
               ]
         })}
     </ThreadDetailsIsland>
@@ -210,7 +198,7 @@ const OpenThread = memo(function OpenThread(props: {
   startedBy: LeadThread | undefined
 }) {
   const { thread, startedBy } = props
-  const hidden = use(Hidden)
+  const background = use(InBackground)
   const atoms = threadAtoms(thread.id)
   const loaded = AsyncResult.value(useAtomValue(atoms.transcript))
   const { turns } = Option.getOrElse(loaded, () => emptyTranscript)
@@ -219,7 +207,7 @@ const OpenThread = memo(function OpenThread(props: {
 
   const [pane, setPane] = useState<SidePane>(thread.lead === null ? null : { kind: "overview" })
 
-  if (hidden && pane?.kind === "browser") setPane(null)
+  if (background && pane?.kind === "browser") setPane(null)
 
   const closePane = () => setPane(null)
 
@@ -239,8 +227,8 @@ const OpenThread = memo(function OpenThread(props: {
   }
 
   useEffect(
-    () => (hidden ? undefined : whenAgentHolds(thread.id, showBrowser)),
-    [hidden, thread.id, showBrowser],
+    () => (background ? undefined : whenAgentHolds(thread.id, showBrowser)),
+    [background, thread.id, showBrowser],
   )
 
   const openFile = (path: string) =>
@@ -325,9 +313,9 @@ const OpenThread = memo(function OpenThread(props: {
   const endedAt = turns.at(-1)?.ended?.at
 
   useEffect(() => {
-    if (!hidden && focused && !chatHidden && endedAt !== undefined)
+    if (!background && focused && !chatHidden && endedAt !== undefined)
       markTurnSeen({ threadId: thread.id, endedAt })
-  }, [markTurnSeen, hidden, focused, chatHidden, endedAt, thread.id])
+  }, [markTurnSeen, background, focused, chatHidden, endedAt, thread.id])
 
   return (
     <ThreadAtomsContext value={atoms}>
