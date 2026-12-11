@@ -46,6 +46,7 @@ export function LoadMore(props: {
         variant="outline"
         size="sm"
         disabled={props.disabled}
+        aria-busy={props.loading}
         onClick={props.onMore}
       >
         {props.loading ? "Loading more…" : props.label}

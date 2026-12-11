@@ -76,7 +76,9 @@ interface GroupRows {
 function InboxRows(props: { status: InboxResult; onRetry: () => void; children: ReactNode }) {
   return AsyncResult.match(props.status, {
     onInitial: () => (
-      <output className="block px-4 py-3 text-sm text-muted-foreground">Loading…</output>
+      <output aria-busy className="block px-4 py-3 text-sm text-muted-foreground">
+        Loading…
+      </output>
     ),
     onFailure: ({ cause }) => (
       <div className="px-4 py-3">

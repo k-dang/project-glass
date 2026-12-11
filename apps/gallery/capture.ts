@@ -174,7 +174,7 @@ const capture = async (app: ElectronApplication) => {
       }
 
       await window
-        .getByText(/^(Loading|Measuring)\b.*…$/)
+        .locator('[aria-busy="true"]')
         .filter({ visible: true })
         .first()
         .waitFor({ state: "detached" })

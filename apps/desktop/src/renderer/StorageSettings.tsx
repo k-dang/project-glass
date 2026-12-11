@@ -177,7 +177,11 @@ export function StorageSettings() {
   const reload = useAtomRefresh(breakdownAtom)
 
   const details = AsyncResult.builder(result)
-    .onInitialOrWaiting(() => <p className="text-sm text-muted-foreground">Measuring storage…</p>)
+    .onInitialOrWaiting(() => (
+      <p aria-busy className="text-sm text-muted-foreground">
+        Measuring storage…
+      </p>
+    ))
     .onFailure((cause) => (
       <ProblemAlert problem={problemOf(cause)} action={{ label: "Try again", run: reload }} />
     ))

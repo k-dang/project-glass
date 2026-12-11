@@ -58,7 +58,7 @@ export const ModelPicker = memo(function ModelPicker(props: {
       summary: "Loading models…",
       efforts: [],
       body: (
-        <p className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+        <p aria-busy className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
           <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
           Loading models…
         </p>
@@ -105,6 +105,7 @@ export const ModelPicker = memo(function ModelPicker(props: {
               size="sm"
               className={cn(chip, "text-foreground")}
               aria-label={`${harnessNames[props.harness]}: ${summary}`}
+              aria-busy={AsyncResult.isInitial(listed)}
               title={summary}
             />
           }

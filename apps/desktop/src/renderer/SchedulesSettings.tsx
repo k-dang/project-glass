@@ -55,7 +55,11 @@ export function SchedulesSettings() {
       description="The set times a Thread's agent or the Global chat added for itself, each with a note on what to do then. Ending one cancels it."
     >
       {AsyncResult.builder(schedules)
-        .onInitial(() => <p className="text-sm text-muted-foreground">Loading Schedules…</p>)
+        .onInitial(() => (
+          <p aria-busy className="text-sm text-muted-foreground">
+            Loading Schedules…
+          </p>
+        ))
         .onFailure((cause) => <ProblemAlert problem={streamProblem(cause)} />)
         .onSuccess((listed) =>
           listed.length === 0 ? (

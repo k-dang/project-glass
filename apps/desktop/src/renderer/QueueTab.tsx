@@ -59,7 +59,9 @@ export function QueueTab(props: { onOpen: (pullRequest: PullRequestRef) => void 
       )}
       {AsyncResult.builder(saved)
         .onInitial(() => (
-          <output className="py-6 text-sm text-muted-foreground">Loading the Queue…</output>
+          <output aria-busy className="py-6 text-sm text-muted-foreground">
+            Loading the Queue…
+          </output>
         ))
         .onFailure((cause) => (
           <ProblemAlert problem={problemOf(cause)} action={{ label: "Retry", run: retry }} />

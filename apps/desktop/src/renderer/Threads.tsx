@@ -258,7 +258,9 @@ const rowsLoadedAtom = Atom.make((get) =>
 )
 
 const loadingThreads = (
-  <output className="px-2 text-sm text-muted-foreground">Loading Threads…</output>
+  <output aria-busy className="px-2 text-sm text-muted-foreground">
+    Loading Threads…
+  </output>
 )
 
 function ThreadList() {

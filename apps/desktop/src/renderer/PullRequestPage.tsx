@@ -97,7 +97,7 @@ function LoadingState(props: { pullRequest: PullRequestRef; onBack: () => void }
   const { owner, repo, number } = props.pullRequest
 
   return (
-    <output aria-label="Loading pull request" className="flex min-h-0 flex-1 flex-col">
+    <output aria-label="Loading pull request" aria-busy className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-col gap-2 border-b px-6 pt-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:flex-nowrap">
           <BackToPullRequests onBack={props.onBack} />

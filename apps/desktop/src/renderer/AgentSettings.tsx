@@ -80,7 +80,7 @@ function SettingLoader<A>(props: {
   return AsyncResult.isFailure(saved) ? (
     <ProblemAlert problem={problemOf(saved.cause)} action={{ label: "Retry", run: retry }} />
   ) : (
-    <output>Loading {props.label}…</output>
+    <output aria-busy>Loading {props.label}…</output>
   )
 }
 

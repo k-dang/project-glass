@@ -156,7 +156,9 @@ export function TourSidebar(props: {
             action={{ label: "Try again", run: tour.reconnect }}
           />
         ) : (
-          <p className="py-4 text-muted-foreground">Loading Tour…</p>
+          <p aria-busy className="py-4 text-muted-foreground">
+            Loading Tour…
+          </p>
         )}
       </div>
     )
