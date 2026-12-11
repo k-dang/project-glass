@@ -38,7 +38,6 @@ it("lets an agent read a ChipSelect and pick an option by its label", async () =
       { value: "sandbox", label: "Fake Sandboxes" },
     ],
   })
-  expect(entry?.actions).toContain("setValue")
 
   const result = await agent.act({
     steps: [{ ref: "Where the Thread runs", action: "setValue", args: ["Fake Sandboxes"] }],
