@@ -865,7 +865,7 @@ it("names the shown Thread in the title strip, never one kept in the background"
 
 it("opens the pane picker by shortcut in the shown Thread, never one kept in the background", async () => {
   const other = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
-  const user = mount({ WatchThreads: () => Stream.make([thread, other]) })
+  const user = mount({ WatchThreads: () => threadChanges(Stream.make([thread, other])) })
   await screen.findByRole("heading", { name: thread.name })
 
   await user.click(screen.getByRole("link", { name: other.name }))
