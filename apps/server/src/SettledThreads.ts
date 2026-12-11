@@ -76,6 +76,7 @@ export class SettledThreads extends Context.Service<
   SettledThreads,
   {
     readonly watch: () => Stream.Stream<ReadonlyArray<string>>
+    readonly isSettled: (threadId: string) => Effect.Effect<boolean>
     readonly removeAll: (
       threadIds: ReadonlyArray<string>,
       force: boolean,
@@ -123,25 +124,22 @@ export class SettledThreads extends Context.Service<
         Effect.map(Option.getOrElse((): ReadonlyArray<Thread> => [])),
       )
 
+      const settledById = (threadId: string) =>
+        settledNow.pipe(Effect.map((all) => all.some(({ id }) => id === threadId)))
+
       const removeOne = (thread: Thread, force: boolean) =>
-        threads
-          .removeIf(
-            thread.id,
-            settledNow.pipe(Effect.map((all) => all.some(({ id }) => id === thread.id))),
-            force,
-          )
-          .pipe(
-            Effect.map((outcome) => {
-              if (outcome === "removed") return thread.id
+        threads.removeIf(thread.id, settledById(thread.id), force).pipe(
+          Effect.map((outcome) => {
+            if (outcome === "removed") return thread.id
 
-              if (outcome === "unwanted") return null
+            if (outcome === "unwanted") return null
 
-              return new KeptThread({ thread, reason: outcome })
-            }),
-            Effect.catchCause((cause) =>
-              Effect.logWarning("Couldn't remove a Settled Thread", cause).pipe(Effect.as(null)),
-            ),
-          )
+            return new KeptThread({ thread, reason: outcome })
+          }),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Couldn't remove a Settled Thread", cause).pipe(Effect.as(null)),
+          ),
+        )
 
       const removeAll = Effect.fn("SettledThreads.removeAll")(function* (
         threadIds: ReadonlyArray<string>,
@@ -164,6 +162,7 @@ export class SettledThreads extends Context.Service<
             Stream.map((all) => all.map(({ id }) => id)),
             Stream.changesWith(sameIds),
           ),
+        isSettled: settledById,
         removeAll,
       })
     }),

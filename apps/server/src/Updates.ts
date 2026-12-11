@@ -2,6 +2,7 @@ import { ThreadError, Update, type UpdatedSubscription } from "@glass/contracts"
 import { Array as Arr, DateTime, Effect, Exit, Layer, Predicate, Ref, Stream } from "effect"
 import { EventLog } from "./EventLog"
 import { GlobalChat } from "./GlobalChat"
+import { SettledThreads } from "./SettledThreads"
 import { Subscriptions, type SubscriptionState } from "./Subscriptions"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
@@ -27,6 +28,7 @@ export const pendingOf = Effect.fnUntraced(function* (
   eventLog: EventLog["Service"],
   states: ReadonlyArray<SubscriptionState>,
   lastMessageTurn: string | null,
+  settled: boolean,
 ) {
   const events = yield* eventLog
     .after(cursorsOf(states))
@@ -34,7 +36,7 @@ export const pendingOf = Effect.fnUntraced(function* (
 
   const now = yield* DateTime.now
 
-  return states.map((state) => pendingFor(state, events, lastMessageTurn, now))
+  return states.map((state) => pendingFor(state, events, lastMessageTurn, now, settled))
 })
 
 const updated = ({ state, standing: { events } }: Telling): UpdatedSubscription => ({
@@ -88,6 +90,7 @@ export const Updates = Layer.effectDiscard(
     const subscriptions = yield* Subscriptions
     const transcripts = yield* Transcripts
     const eventLog = yield* EventLog
+    const settledThreads = yield* SettledThreads
 
     const whenIdleFor = (subscriber: string): (typeof GlobalChat.Service)["whenIdle"] =>
       subscriber === global.id ? global.whenIdle : (effect) => threads.whenIdle(subscriber, effect)
@@ -101,6 +104,7 @@ export const Updates = Layer.effectDiscard(
             eventLog,
             yield* subscriptions.states(subscriber),
             lastMessageTurn,
+            yield* settledThreads.isSettled(subscriber),
           )
 
           const told = pending.filter(isTelling)
@@ -158,6 +162,7 @@ export const Updates = Layer.effectDiscard(
       subscriptions.changes,
       eventLog.changes,
       yield* transcripts.subscribeMaybeIdle,
+      settledThreads.watch(),
     ]).pipe(
       Stream.runForEach(() => sendUpdates),
       Effect.forkScoped,

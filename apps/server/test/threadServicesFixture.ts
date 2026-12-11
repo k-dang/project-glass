@@ -60,6 +60,8 @@ import { GitHubClient } from "../src/github/GitHubClient"
 import { LocalPlacement } from "../src/LocalPlacement"
 import { ToDos } from "../src/ToDos"
 import { Issues } from "../src/Issues"
+import { Subscriptions } from "../src/Subscriptions"
+import { EventLog } from "../src/EventLog"
 import { Transcripts } from "../src/Transcripts"
 import { isolatedHome } from "./harness"
 import { inProcessSandboxes } from "./inProcessSandboxes"
@@ -299,6 +301,7 @@ export const threadServicesFixture = Effect.gen(function* () {
           Layer.provide(ThreadTurns.layer),
           Layer.provide(FeedbackNotes.layer),
           Layer.provide(LeadNotes.layer),
+          Layer.provide(Subscriptions.layer.pipe(Layer.provide(EventLog.layer))),
           Layer.provideMerge(Transcripts.layer),
           Layer.provide(Layer.succeed(LocalPlacement, placement)),
           Layer.provideMerge(ToDos.layer),

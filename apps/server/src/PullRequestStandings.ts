@@ -36,6 +36,7 @@ export class PullRequestStandings extends Context.Service<
           eventLog,
           yield* subscriptions.states(thread.id),
           yield* transcripts.lastMessageTurn(thread.id),
+          false,
         )
 
         return pending.flatMap((one): ReadonlyArray<PullRequestStanding> => {
