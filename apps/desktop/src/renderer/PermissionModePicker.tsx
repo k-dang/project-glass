@@ -41,6 +41,7 @@ export function PermissionModePicker(props: {
   return (
     <Select
       value={permissionMode}
+      items={modes.map((mode) => ({ value: mode, label: permissionModeNames[mode] }))}
       onValueChange={(chosen) => {
         if (chosen !== null) props.onChange(chosen)
       }}
@@ -65,7 +66,6 @@ export function PermissionModePicker(props: {
             <SelectItem
               key={mode}
               value={mode}
-              label={permissionModeNames[mode]}
               aria-label={permissionModeNames[mode]}
               aria-description={descriptions[mode]}
               className="items-start py-1.5 text-xs *:first:whitespace-normal"
