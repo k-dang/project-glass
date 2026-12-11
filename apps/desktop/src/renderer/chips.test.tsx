@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { useState } from "react"
-import { afterEach, expect, it } from "vite-plus/test"
+import { afterEach, expect, it, vi } from "vite-plus/test"
 import { ChipSelect } from "./chips"
 
 afterEach(cleanup)
@@ -49,4 +50,26 @@ it("lets an agent read a ChipSelect and pick an option by its label", async () =
       "Fake Sandboxes",
     ),
   )
+})
+
+it("reaches the action by keyboard when there are no items", async () => {
+  const user = userEvent.setup()
+  const onSelect = vi.fn<() => void>()
+  render(
+    <ChipSelect
+      label="Repository"
+      value={null}
+      items={[]}
+      placeholder="No repository"
+      onValueChange={() => {}}
+      action={{ label: "Choose folder…", icon: null, onSelect, disabled: false }}
+    />,
+  )
+
+  screen.getByRole("combobox", { name: "Repository" }).focus()
+  await user.keyboard("{Enter}")
+  await screen.findByRole("listbox")
+  await user.keyboard("{Enter}")
+
+  await waitFor(() => expect(onSelect).toHaveBeenCalledOnce())
 })

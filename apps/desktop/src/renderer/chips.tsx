@@ -40,9 +40,16 @@ export function ChipSelect<Value extends string>(props: {
     props.items.find((item) => item.value === props.value)?.label ?? props.placeholder
 
   return (
-    <Select
+    <Select<Value | typeof ACTION_KEY>
       value={props.value}
-      items={props.items}
+      items={
+        props.action === undefined
+          ? props.items
+          : [
+              ...props.items,
+              { value: ACTION_KEY, label: props.action.label, disabled: props.action.disabled },
+            ]
+      }
       disabled={props.disabled}
       onOpenChange={props.onOpenChange}
       onValueChange={(chosen) => {
