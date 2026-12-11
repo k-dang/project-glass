@@ -60,13 +60,6 @@ export const accountMenu = (window: Page) =>
 
 export const toast = (window: Page) => window.locator('[data-slot="toast"]')
 
-export const copyPullRequestLink = async (window: Page) => {
-  await pullRequest(window, "Fix the typo in the README")
-  await window.keyboard.press("c")
-  await window.keyboard.press("g")
-  await toast(window).waitFor()
-}
-
 const fileTab = async (window: Page, tab: string | RegExp) => {
   await window.getByRole("tablist", { name: "File panel" }).getByRole("tab", { name: tab }).click()
 }
@@ -111,8 +104,11 @@ const workingRow = (list: Locator) =>
 const openRow = async (window: Page, row: (list: Locator) => Locator) => {
   const list = await threadsList(window)
   const href = await row(list).getAttribute("href")
-  await row(list).click()
-  await list.locator(`a[href="${href}"][aria-current="page"]`).waitFor()
+  const opened = list.locator(`a[href="${href}"]`)
+  await opened.click()
+  await opened.and(list.locator('[aria-current="page"]')).waitFor()
+
+  return { list, opened }
 }
 
 const thread = async (window: Page, name: string) => {
@@ -122,6 +118,18 @@ const thread = async (window: Page, name: string) => {
 
 const dialog = (name?: string | RegExp) => (window: Page) =>
   window.getByRole("dialog", name === undefined ? {} : { name })
+
+const openCopyMenu = async (window: Page) => {
+  await pullRequest(window, "Fix the typo in the README")
+  await window.keyboard.press("c")
+  await dialog("Copy")(window).and(window.locator(":focus")).waitFor()
+}
+
+export const copyPullRequestLink = async (window: Page) => {
+  await openCopyMenu(window)
+  await window.keyboard.press("g")
+  await toast(window).waitFor()
+}
 
 export const displaySettings = (window: Page) =>
   window.getByRole("dialog").filter({ hasText: "Word wrap" })
@@ -364,7 +372,10 @@ export const states: ReadonlyArray<State> = [
         .and(list.locator('a:not([aria-current="page"])'))
         .filter({ hasNotText: markers }),
     async (window) => {
-      await openRow(window, (list) => finishedRows(list).last())
+      const { list, opened } = await openRow(window, (rows) => finishedRows(rows).last())
+      await opened.and(list.getByRole("link", { description: /Finished/ })).waitFor({
+        state: "detached",
+      })
       await openRow(window, workingRow)
     },
   ),
@@ -452,11 +463,7 @@ export const states: ReadonlyArray<State> = [
     area: "Overlays",
     name: "Copy menu",
     focus: dialog("Copy"),
-    reach: async (window) => {
-      await pullRequest(window, "Fix the typo in the README")
-      await window.keyboard.press("c")
-      await visible(window, "dialog", "Copy")
-    },
+    reach: openCopyMenu,
   },
   {
     area: "Popups",

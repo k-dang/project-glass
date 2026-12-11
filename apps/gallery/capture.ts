@@ -123,6 +123,8 @@ const settle = async (window: Page) => {
     throw error
   }
 
+  // WARNING: The window read the Queue before the demo filled it and only rereads on a 30s poll, so reload.
+  await window.reload()
   await area(window, "Threads")
   await window.evaluate(settledPage, 5000)
 }
@@ -286,14 +288,17 @@ try {
 
   console.log("Replaying the recorded Claude Code and pi sessions...")
 
-  const replay = spawnSync(
-    "pnpm --filter @glass/server exec vp test run Adapter.integration --sequence.shuffle=false --no-file-parallelism",
-    { env, encoding: "utf8", shell: true },
-  )
+  // WARNING: The Inbox orders replayed Turns by when they replayed and Vitest orders files by past durations, so replay each adapter alone in a fixed order.
+  for (const adapter of ["claudeAdapter", "piAdapter"]) {
+    const replay = spawnSync(
+      `pnpm --filter @glass/server exec vp test run ${adapter}.integration --sequence.shuffle=false`,
+      { env, encoding: "utf8", shell: true },
+    )
 
-  if (replay.status !== 0) {
-    console.error(replay.stdout, replay.stderr)
-    throw new Error("Replaying the recorded sessions failed")
+    if (replay.status !== 0) {
+      console.error(replay.stdout, replay.stderr)
+      throw new Error(`Replaying the ${adapter} sessions failed`)
+    }
   }
 
   mkdirSync(out, { recursive: true })
