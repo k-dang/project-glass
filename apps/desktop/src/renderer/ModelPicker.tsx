@@ -53,9 +53,10 @@ export const ModelPicker = memo(function ModelPicker(props: {
   const search = useRef<HTMLInputElement>(null)
   const { model, effort, harnessChoice } = props
 
-  const { summary, body, efforts } = AsyncResult.builder(listed)
+  const { summary, busy, body, efforts } = AsyncResult.builder(listed)
     .onInitial(() => ({
       summary: "Loading models…",
+      busy: true,
       efforts: [],
       body: (
         <p aria-busy className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
@@ -66,6 +67,7 @@ export const ModelPicker = memo(function ModelPicker(props: {
     }))
     .onFailure((cause) => ({
       summary: "Couldn't list models",
+      busy: false,
       efforts: [],
       body: <ProblemAlert problem={problemOf(cause)} action={{ label: "Retry", run: retry }} />,
     }))
@@ -74,6 +76,7 @@ export const ModelPicker = memo(function ModelPicker(props: {
 
       return {
         summary: current?.name ?? model ?? "Default model",
+        busy: false,
         efforts: current?.efforts ?? [],
         body: (
           <Models
@@ -105,7 +108,7 @@ export const ModelPicker = memo(function ModelPicker(props: {
               size="sm"
               className={cn(chip, "text-foreground")}
               aria-label={`${harnessNames[props.harness]}: ${summary}`}
-              aria-busy={AsyncResult.isInitial(listed)}
+              aria-busy={busy}
               title={summary}
             />
           }
