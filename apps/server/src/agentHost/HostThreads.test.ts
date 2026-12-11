@@ -610,12 +610,12 @@ it.effect("keeps a Thread's Agent harness while a Turn or background work runs",
     yield* first.hooks.turnChanged("turn-1")
     yield* TestClock.adjust(releaseIdleAfter)
     yield* first.hooks.turnChanged(null)
-    yield* first.hooks.report(AgentStatusesChanged.make({ agentStatuses: ["Running a subagent"] }))
+    yield* first.hooks.workingChanged(true)
     yield* TestClock.adjust(releaseIdleAfter)
 
     assert.equal(yield* threads.start(request("a")), "alreadyRunning")
 
-    yield* first.hooks.report(AgentStatusesChanged.make({ agentStatuses: [] }))
+    yield* first.hooks.workingChanged(false)
     yield* TestClock.adjust(releaseIdleAfter)
     yield* Deferred.await(first.closed)
   }).pipe(Effect.scoped),

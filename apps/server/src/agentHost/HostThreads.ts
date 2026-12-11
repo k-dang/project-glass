@@ -15,7 +15,6 @@ import {
   FiberHandle,
   FileSystem,
   Layer,
-  Predicate,
   Scope,
   SubscriptionRef,
 } from "effect"
@@ -172,23 +171,22 @@ export class HostThreads extends Context.Service<
             ).pipe(Effect.asVoid)
           })
 
-          const saw = (event: HostEvent) => {
-            if (!Predicate.isTagged(event, "AgentStatusesChanged")) return Effect.void
-
-            return Effect.suspend(() => {
-              working = event.agentStatuses.length > 0 || event.backgroundTasks.length > 0
+          const workingChanged = (now: boolean) =>
+            Effect.suspend(() => {
+              working = now
 
               return touch
             })
-          }
 
-          return { touch, saw }
+          return { touch, workingChanged }
         })
 
         const open = Effect.fnUntraced(
           function* (
             threadId: string,
-            startSession: (hooks: Pick<SessionStart, "report" | "turnChanged">) => StartedSession,
+            startSession: (
+              hooks: Pick<SessionStart, "report" | "turnChanged" | "workingChanged">,
+            ) => StartedSession,
           ) {
             const current = running.get(threadId)
 
@@ -213,13 +211,16 @@ export class HostThreads extends Context.Service<
 
             const idle = yield* idleRelease(threadId, scope)
 
-            const report = (event: HostEvent) =>
-              journal.append(threadId, event).pipe(Effect.tap(() => idle.saw(event)))
+            const report = (event: HostEvent) => journal.append(threadId, event)
 
             const turnChanged = (turnId: string | null) =>
               setTurn(threadId, turnId).pipe(Effect.andThen(idle.touch))
 
-            const session = yield* startSession({ report, turnChanged }).pipe(
+            const session = yield* startSession({
+              report,
+              turnChanged,
+              workingChanged: idle.workingChanged,
+            }).pipe(
               Scope.provide(scope),
               Effect.onError(() => Scope.close(scope, Exit.void)),
             )

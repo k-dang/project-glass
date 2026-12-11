@@ -1,4 +1,6 @@
 // WARNING: Follows pi-subagents' documented lifecycle events, which its terminal widget shows but pi's RPC mode drops.
+export const piSubagentStatusKey = "glass-subagents"
+
 export const piSubagentStatusExtension = `
 export default function (pi) {
   const running = new Map()
@@ -7,7 +9,7 @@ export default function (pi) {
   const show = () => {
     const shown = [...running.values()]
     ui?.setStatus(
-      "glass-subagents",
+      "${piSubagentStatusKey}",
       shown.length === 0
         ? undefined
         : "Running " + (shown.length === 1 ? "a subagent" : shown.length + " subagents") + ": " + shown.join(", "),

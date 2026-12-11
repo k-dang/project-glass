@@ -390,7 +390,7 @@ const handshake = (sdk: ClaudeSdk, command: string, folder: string, options: Opt
 const startSession = Effect.fnUntraced(function* (
   sdk: ClaudeSdk,
   command: string,
-  { folder, thread, skills, report, turnChanged }: SessionStart,
+  { folder, thread, skills, report, turnChanged, workingChanged }: SessionStart,
   setup: Setup,
 ) {
   const prompts = yield* Queue.unbounded<SDKUserMessage>()
@@ -459,7 +459,9 @@ const startSession = Effect.fnUntraced(function* (
 
       shown = activity
 
-      return report(activity)
+      return workingChanged(activity.backgroundTasks.length > 0).pipe(
+        Effect.andThen(report(activity)),
+      )
     })
 
   const follow = (message: SDKMessage) =>
