@@ -4,6 +4,7 @@ import { AgentStatusesChanged } from "@glass/contracts"
 import {
   Context,
   Deferred,
+  Duration,
   Effect,
   Fiber,
   Layer,
@@ -13,8 +14,9 @@ import {
   Stream,
   SubscriptionRef,
 } from "effect"
+import { TestClock } from "effect/testing"
 import type { HarnessSession, PiHarnessAdapter, SessionStart, StartedSession } from "./adapter"
-import { HostThreads } from "./HostThreads"
+import { HostThreads, releaseIdleAfter } from "./HostThreads"
 import { HostGlassTools } from "./HostGlassTools"
 import { Journal, JournalBudget } from "./Journal"
 import { HostThreadError, type ThreadStart, type HostEvent, type StartOutcome } from "./protocol"
@@ -563,5 +565,75 @@ it.effect("finishes starting a Turn that Glass stops waiting for", () =>
     yield* Fiber.join(interrupting)
 
     assert.isTrue(delivered)
+  }).pipe(Effect.scoped),
+)
+
+const recordedSessions = Effect.gen(function* () {
+  const sessions = yield* Queue.unbounded<{
+    readonly hooks: SessionStart
+    readonly closed: Deferred.Deferred<void>
+  }>()
+
+  const { threads } = yield* hostWith((hooks) =>
+    Effect.gen(function* () {
+      const closed = yield* Deferred.make<void>()
+      yield* Effect.addFinalizer(() => Deferred.succeed(closed, undefined))
+      yield* Queue.offer(sessions, { hooks, closed })
+
+      return session(yield* Deferred.make<void>())
+    }),
+  )
+
+  return { threads, next: Queue.take(sessions) }
+})
+
+it.effect("releases an idle Thread's Agent harness, and starts it again when asked", () =>
+  Effect.gen(function* () {
+    const { threads, next } = yield* recordedSessions
+    const first = yield* next
+
+    yield* first.hooks.turnChanged("turn-1")
+    yield* first.hooks.turnChanged(null)
+    yield* TestClock.adjust(releaseIdleAfter)
+    yield* Deferred.await(first.closed)
+
+    assert.equal(yield* threads.start(request("a")), "started")
+    yield* next
+  }).pipe(Effect.scoped),
+)
+
+it.effect("keeps a Thread's Agent harness while a Turn or background work runs", () =>
+  Effect.gen(function* () {
+    const { threads, next } = yield* recordedSessions
+    const first = yield* next
+
+    yield* first.hooks.turnChanged("turn-1")
+    yield* TestClock.adjust(releaseIdleAfter)
+    yield* first.hooks.turnChanged(null)
+    yield* first.hooks.report(AgentStatusesChanged.make({ agentStatuses: ["Running a subagent"] }))
+    yield* TestClock.adjust(releaseIdleAfter)
+
+    assert.equal(yield* threads.start(request("a")), "alreadyRunning")
+
+    yield* first.hooks.report(AgentStatusesChanged.make({ agentStatuses: [] }))
+    yield* TestClock.adjust(releaseIdleAfter)
+    yield* Deferred.await(first.closed)
+  }).pipe(Effect.scoped),
+)
+
+it.effect("waits a full idle period again once Glass starts a running Thread", () =>
+  Effect.gen(function* () {
+    const { threads, next } = yield* recordedSessions
+    const first = yield* next
+
+    yield* TestClock.adjust(Duration.subtract(releaseIdleAfter, Duration.seconds(1)))
+    assert.equal(yield* threads.start(request("a")), "alreadyRunning")
+    yield* TestClock.adjust(Duration.seconds(1))
+
+    assert.equal(yield* threads.start(request("a")), "alreadyRunning")
+    assert.isFalse(yield* Deferred.isDone(first.closed))
+
+    yield* TestClock.adjust(releaseIdleAfter)
+    yield* Deferred.await(first.closed)
   }).pipe(Effect.scoped),
 )
