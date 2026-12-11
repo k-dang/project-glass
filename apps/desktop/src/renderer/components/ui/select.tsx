@@ -12,6 +12,11 @@ import {
 import { cn } from "cn"
 import { CheckIcon, ChevronDownIcon } from "lucide-react"
 
+type Styled<C extends React.ElementType, Also extends string = never> = Omit<
+  React.ComponentProps<C>,
+  "className" | Also
+> & { className?: string }
+
 interface SelectRootProps<T> {
   items?: ReadonlyArray<ListItem<T>> | undefined
   disabled?: boolean | undefined
@@ -33,29 +38,31 @@ function Select<T extends string>(
     onValueChange: (value: Array<T>) => void
   },
 ): React.JSX.Element
-function Select(props: SelectRootProps<string>) {
-  const defined = Object.fromEntries(
-    Object.entries(props).filter(([, value]) => value !== undefined),
-  )
+function Select({
+  items,
+  disabled,
+  onOpenChange,
+  ...rest
+}: SelectRootProps<string> &
+  (
+    | { multiple?: false; value: string | null; onValueChange: (value: string | null) => void }
+    | { multiple: true; value: Array<string>; onValueChange: (value: Array<string>) => void }
+  )) {
+  const options = {
+    ...(items !== undefined && { items: [...items] }),
+    ...(disabled !== undefined && { disabled }),
+    ...(onOpenChange !== undefined && { onOpenChange }),
+  }
 
-  return <SelectPrimitive {...defined} />
+  return rest.multiple === true ? (
+    <SelectPrimitive {...options} {...rest} />
+  ) : (
+    <SelectPrimitive {...options} {...rest} />
+  )
 }
 
-function SelectValue({
-  className,
-  placeholder,
-  ...props
-}: Omit<React.ComponentProps<typeof SelectValuePrimitive>, "className" | "placeholder"> & {
-  className?: string
-  placeholder?: string | undefined
-}) {
-  return (
-    <SelectValuePrimitive
-      className={cn("flex flex-1 text-left", className)}
-      {...(placeholder !== undefined && { placeholder })}
-      {...props}
-    />
-  )
+function SelectValue({ className, ...props }: Styled<typeof SelectValuePrimitive>) {
+  return <SelectValuePrimitive className={cn("flex flex-1 text-left", className)} {...props} />
 }
 
 function SelectTrigger({
@@ -64,8 +71,7 @@ function SelectTrigger({
   indicator = true,
   children,
   ...props
-}: Omit<React.ComponentProps<typeof SelectTriggerPrimitive>, "className" | "children"> & {
-  className?: string
+}: Styled<typeof SelectTriggerPrimitive, "children"> & {
   children?: React.ReactNode
   size?: "sm" | "default"
   indicator?: boolean | undefined
@@ -91,9 +97,7 @@ function SelectContent({
   className,
   sideOffset = 4,
   ...props
-}: Omit<React.ComponentProps<typeof SelectContentPrimitive>, "className"> & {
-  className?: string
-}) {
+}: Styled<typeof SelectContentPrimitive>) {
   return (
     <SelectContentPrimitive
       sideOffset={sideOffset}
@@ -110,8 +114,7 @@ function SelectItem({
   className,
   children,
   ...props
-}: Omit<React.ComponentProps<typeof SelectItemPrimitive>, "className" | "children"> & {
-  className?: string
+}: Styled<typeof SelectItemPrimitive, "children"> & {
   children?: React.ReactNode
 }) {
   return (
@@ -130,12 +133,7 @@ function SelectItem({
   )
 }
 
-function SelectSeparator({
-  className,
-  ...props
-}: Omit<React.ComponentProps<typeof SelectSeparatorPrimitive>, "className"> & {
-  className?: string
-}) {
+function SelectSeparator({ className, ...props }: Styled<typeof SelectSeparatorPrimitive>) {
   return (
     <SelectSeparatorPrimitive
       className={cn("pointer-events-none -mx-1 my-1 h-px bg-border", className)}

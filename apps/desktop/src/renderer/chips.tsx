@@ -58,7 +58,7 @@ export function ChipSelect<Value extends string>(props: {
         className={cn(chip, props.className)}
       >
         {props.icon}
-        <SelectValue className="min-w-0" placeholder={props.placeholder}>
+        <SelectValue className="min-w-0">
           <span className="truncate">{valueLabel}</span>
         </SelectValue>
       </SelectTrigger>
