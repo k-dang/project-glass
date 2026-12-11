@@ -1,5 +1,6 @@
 import { cn } from "cn"
-import { useEffect, useRef, useSyncExternalStore } from "react"
+import { use, useEffect, useRef, useSyncExternalStore } from "react"
+import { Hidden } from "./hidden"
 import { darkScheme } from "./theme"
 import { useWindowFocused } from "./useWindowFocused"
 
@@ -223,7 +224,8 @@ export function ShaderSurface(props: { definition: ShaderDefinition; className?:
   const surface = useRef<Surface | null>(null)
   const focused = useWindowFocused()
   const reduced = useSyncExternalStore(subscribeToMotion, prefersReducedMotion)
-  const moving = focused && !reduced
+  const hidden = use(Hidden)
+  const moving = focused && !reduced && !hidden
   const movingAtMount = useRef(moving)
 
   useEffect(() => {

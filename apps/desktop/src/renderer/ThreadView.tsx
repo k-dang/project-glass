@@ -1,7 +1,6 @@
 import {
   RegistryContext,
   useAtom,
-  useAtomMount,
   useAtomRefresh,
   useAtomSet,
   useAtomValue,
@@ -38,7 +37,6 @@ import {
   X,
 } from "lucide-react"
 import {
-  Fragment,
   memo,
   type ReactNode,
   useCallback,
@@ -78,7 +76,6 @@ import {
 } from "@/components/ui/queue"
 import {
   threadsAtom,
-  transcriptAtom,
   changeModelAtom,
   changePermissionModeAtom,
   writtenAtom,
@@ -151,8 +148,13 @@ export function ThreadViews(props: { threadId: string | null }) {
   const listed = Option.getOrElse(AsyncResult.value(threads), () => [])
   const listedShown = threadId !== null && listed.some(({ id }) => id === threadId)
   const kept = useKeptThreads(listedShown ? threadId : null, listed)
+  const registry = useContext(RegistryContext)
 
   useMountWatch("ThreadViews", null)
+
+  useEffect(() => {
+    if (listedShown) rememberPlace(registry, { area: "threads", threadId })
+  }, [registry, listedShown, threadId])
 
   return (
     <ThreadDetailsIsland>
@@ -181,34 +183,26 @@ export function ThreadViews(props: { threadId: string | null }) {
           return thread === undefined
             ? []
             : [
-                <Fragment key={id}>
-                  <KeepTranscript threadId={id} />
-                  <div
-                    inert={hidden}
-                    aria-hidden={hidden}
-                    className={cn(
-                      "absolute inset-0 flex flex-col",
-                      hidden && "[content-visibility:hidden]",
-                    )}
-                  >
-                    <Hidden value={hidden}>
-                      <OpenThread
-                        thread={thread}
-                        startedBy={starter !== undefined && isLead(starter) ? starter : undefined}
-                      />
-                    </Hidden>
-                  </div>
-                </Fragment>,
+                <div
+                  key={id}
+                  inert={hidden}
+                  aria-hidden={hidden}
+                  className={cn(
+                    "absolute inset-0 flex flex-col",
+                    hidden && "[content-visibility:hidden]",
+                  )}
+                >
+                  <Hidden value={hidden}>
+                    <OpenThread
+                      thread={thread}
+                      startedBy={starter !== undefined && isLead(starter) ? starter : undefined}
+                    />
+                  </Hidden>
+                </div>,
               ]
         })}
     </ThreadDetailsIsland>
   )
-}
-
-function KeepTranscript(props: { threadId: string }) {
-  useAtomMount(transcriptAtom(props.threadId))
-
-  return null
 }
 
 const OpenThread = memo(function OpenThread(props: {
@@ -272,8 +266,6 @@ const OpenThread = memo(function OpenThread(props: {
 
   const pullRequest = useThreadPullRequest(thread.id)
 
-  const registry = useContext(RegistryContext)
-
   const paneChoices: ReadonlyArray<PaneChoice> = [
     ...(thread.lead === null
       ? []
@@ -327,10 +319,6 @@ const OpenThread = memo(function OpenThread(props: {
   ])
 
   const chatHidden = pane?.kind === "changes" && pane.wide
-
-  useEffect(() => {
-    if (!hidden) rememberPlace(registry, { area: "threads", threadId: thread.id })
-  }, [registry, thread.id, hidden])
 
   const markTurnSeen = useAtomSet(markTurnSeenAtom)
   const focused = useWindowFocused()

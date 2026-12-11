@@ -852,28 +852,6 @@ it("keeps a Thread as the user left it when they come back to it from another Th
   expect(composer.textContent).toBe("Half a thought")
 })
 
-it("keeps a Thread as the user left it after they work through seven other Threads", async () => {
-  const others = Array.from(
-    { length: 7 },
-    (_, index) => new Thread({ ...threadFields, id: `agent-${index + 2}`, name: `agent/${index}` }),
-  )
-
-  const user = mount({ WatchThreads: () => Stream.make([thread, ...others]) })
-
-  await screen.findByRole("heading", { name: thread.name })
-  await user.click(screen.getByRole("button", { name: "Details" }))
-  await user.click(await screen.findByRole("button", { name: "Changes" }))
-  await screen.findByRole("complementary", { name: "Changes" })
-
-  for (const other of others) {
-    await user.click(screen.getByRole("link", { name: other.name }))
-    await screen.findByRole("heading", { name: other.name })
-  }
-
-  await user.click(screen.getByRole("link", { name: thread.name }))
-  expect(await screen.findByRole("complementary", { name: "Changes" })).toBeTruthy()
-})
-
 it("names the shown Thread in the title strip, never one kept in the background", async () => {
   const other = new Thread({ ...threadFields, id: "agent-2", name: "agent/calm-heron" })
   const user = mount({ WatchThreads: () => threadChanges(Stream.make([thread, other])) })

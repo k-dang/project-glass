@@ -1,15 +1,22 @@
-import { useEffect, useState } from "react"
+import { use, useEffect, useState } from "react"
+import { Hidden } from "./hidden"
 
 const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 
 export function Elapsed(props: { startedAt: number }) {
   const [now, setNow] = useState(Date.now)
+  const hidden = use(Hidden)
+
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    if (hidden) return undefined
+
+    const tick = () => setNow(Date.now())
+    const timer = window.setInterval(tick, 1000)
+    tick()
 
     return () => window.clearInterval(timer)
-  }, [])
+  }, [hidden])
 
   return (
     <span
