@@ -13,6 +13,16 @@ import {
   SubscriptionRef,
 } from "effect"
 import { SqlClient } from "effect/sql"
+import { WriteLock } from "./writeLock"
+
+const jobsLock = WriteLock.keyed("PullRequestJobs.jobs")
+
+const jobLock = WriteLock.keyed("PullRequestJobs.job")
+
+const holdingJobs = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.andThen(jobsLock.held, effect)
+
+const holdingJob = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.andThen(jobLock.held, effect)
 
 export type Lifecycle<P, F> =
   | { readonly status: "idle" | "waiting" | "finished" | "done" | "cancelled" | "interrupted" }
@@ -122,7 +132,6 @@ const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row))
 export interface PullRequestJob<O, P, F> {
   readonly pr: PullRequestRef
   readonly state: SubscriptionRef.SubscriptionRef<JobState<O, P, F>>
-  readonly lock: Semaphore.Semaphore
   fiber: Fiber.Fiber<void> | null
 }
 
@@ -137,7 +146,6 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
   const sql = yield* SqlClient.SqlClient
   const scope = yield* Scope.Scope
   const jobs = new Map<string, PullRequestJob<O, P, F>>()
-  const jobsLock = yield* Semaphore.make(1)
   const backgroundSlots = yield* Semaphore.make(options.backgroundSlots)
   const encodeFailure = Schema.encodeEffect(options.failure)
   const decodeFailure = Schema.decodeEffect(options.failure)
@@ -196,53 +204,71 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
       `
     })
 
-  const jobFor = Effect.fnUntraced(function* (pr: PullRequestRef) {
+  const jobFor = (pr: PullRequestRef) => {
     const key = referenceKey(pr)
-    const existing = jobs.get(key)
 
-    if (existing !== undefined) return existing
+    return jobsLock.step(key, {
+      check: Effect.gen(function* () {
+        const existing = jobs.get(key)
 
-    const [output, stored] = yield* storageFailed(
-      Effect.all([options.load(pr), readStored(pr)], { concurrency: "unbounded" }),
-    )
+        if (existing !== undefined) return { kind: "existing" as const, job: existing }
 
-    const loaded = transition<O, P, F>(idle, JobEvent.Load({ output, stored }))
+        const [output, stored] = yield* storageFailed(
+          Effect.all([options.load(pr), readStored(pr)], { concurrency: "unbounded" }),
+        )
 
-    if (stored !== null && isActive(stored)) yield* bestEffort(write(pr, loaded.lifecycle))
+        return {
+          kind: "new" as const,
+          stored,
+          loaded: transition<O, P, F>(idle, JobEvent.Load({ output, stored })),
+        }
+      }),
+      save: (checked) =>
+        checked.kind === "new" && checked.stored !== null && isActive(checked.stored)
+          ? holdingJobs(bestEffort(write(pr, checked.loaded.lifecycle)).pipe(Effect.as(checked)))
+          : holdingJobs(Effect.succeed(checked)),
+      apply: (checked) =>
+        holdingJobs(
+          Effect.gen(function* () {
+            if (checked.kind === "existing") return checked.job
 
-    const job: PullRequestJob<O, P, F> = {
-      pr,
-      state: yield* SubscriptionRef.make(loaded),
-      lock: yield* Semaphore.make(1),
-      fiber: null,
-    }
+            const job: PullRequestJob<O, P, F> = {
+              pr,
+              state: yield* SubscriptionRef.make(checked.loaded),
+              fiber: null,
+            }
 
-    jobs.set(key, job)
+            jobs.set(key, job)
 
-    return job
-  }, jobsLock.withPermits(1))
+            return job
+          }),
+        ),
+    })
+  }
 
-  const locked = <A, E, R>(job: PullRequestJob<O, P, F>, change: Effect.Effect<A, E, R>) =>
-    Effect.interruptible(job.lock.withPermit(Effect.uninterruptible(change)))
-
-  const apply = <E>(
+  // WARNING: The wait stays interruptible, or a replacement cannot stop work that is already waiting to commit.
+  const changeJob = <E>(
     job: PullRequestJob<O, P, F>,
-    happened: Effect.Effect<JobEvent<O, P, F>>,
+    happened: Effect.Effect<JobEvent<O, P, F>, E>,
     saved: (write: Effect.Effect<void, unknown>) => Effect.Effect<void, E>,
     around: (set: Effect.Effect<void>) => Effect.Effect<void> = (set) => set,
   ) =>
-    locked(
-      job,
-      Effect.gen(function* () {
-        const current = yield* SubscriptionRef.get(job.state)
-        const after = transition(current, yield* happened)
+    Effect.interruptible(
+      jobLock.step(referenceKey(job.pr), {
+        check: Effect.gen(function* () {
+          const current = yield* SubscriptionRef.get(job.state)
+          const after = transition(current, yield* happened)
 
-        if (after === current) return false
-
-        yield* saved(write(job.pr, after.lifecycle))
-        yield* around(SubscriptionRef.set(job.state, after))
-
-        return true
+          return { after, changed: after !== current }
+        }),
+        save: ({ after, changed }) =>
+          changed
+            ? holdingJob(saved(write(job.pr, after.lifecycle)).pipe(Effect.as(after)))
+            : holdingJob(Effect.succeed(after)),
+        apply: ({ after, changed }) =>
+          changed
+            ? holdingJob(around(SubscriptionRef.set(job.state, after)).pipe(Effect.as(true)))
+            : holdingJob(Effect.succeed(false)),
       }),
     )
 
@@ -250,7 +276,7 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
     job: PullRequestJob<O, P, F>,
     event: JobEvent<O, P, F>,
     saved: (write: Effect.Effect<void, unknown>) => Effect.Effect<void, E>,
-  ) => apply(job, Effect.succeed(event), saved)
+  ) => changeJob(job, Effect.succeed(event), saved)
 
   const stopWork = Effect.fnUntraced(function* (job: PullRequestJob<O, P, F>) {
     const { fiber } = job
@@ -278,7 +304,7 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
   ) {
     const job = yield* jobFor(pr)
 
-    yield* apply(
+    yield* changeJob(
       job,
       Effect.map(started, (progress) => JobEvent.Start({ progress })),
       storageFailed,
@@ -302,13 +328,13 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
       }),
     )
 
-    yield* apply(job, Effect.succeed(JobEvent.Queue()), storageFailed, (set) =>
+    yield* changeJob(job, Effect.succeed(JobEvent.Queue()), storageFailed, (set) =>
       set.pipe(Effect.andThen(fork(job, waitForSlot))),
     )
   })
 
   const stopJob = (job: PullRequestJob<O, P, F>, onlyBackground: boolean) =>
-    apply(job, Effect.succeed(JobEvent.Cancel({ onlyBackground })), bestEffort, (set) =>
+    changeJob(job, Effect.succeed(JobEvent.Cancel({ onlyBackground })), bestEffort, (set) =>
       stopWork(job).pipe(Effect.andThen(set)),
     )
 

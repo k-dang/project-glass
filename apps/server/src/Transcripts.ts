@@ -306,10 +306,16 @@ type SavedEvent = Exclude<HostEvent, AgentStatusesChanged>
 
 type SavedTurnEnded = Extract<SavedEvent, { readonly _tag: "TurnEnded" }>
 
+interface TurnFollowUp {
+  readonly cleared: boolean
+  readonly deliver: StartedTurn | null
+}
+
 interface Written<A> {
   readonly decided: A
   readonly written: ReadonlyArray<SavedEvent>
   readonly handedBack?: ReadonlyArray<MessageWithContext>
+  readonly follow?: TurnFollowUp
 }
 
 interface WrittenStep {
@@ -319,6 +325,8 @@ interface WrittenStep {
   readonly deliver: StartedTurn | null
   readonly handsBackSteers: boolean
 }
+
+const publishNoClear = (_threadId: string): Effect.Effect<void> => Effect.void
 
 export class Transcripts extends Context.Service<
   Transcripts,
@@ -920,6 +928,8 @@ export class Transcripts extends Context.Service<
         return { outcome, updates: yield* execute(threadId, writes) }
       })
 
+      let publishCleared = publishNoClear
+
       const mirrorsAfter = (threadId: string, updates: ReadonlyArray<TranscriptUpdate>) =>
         Effect.gen(function* () {
           const turn = updates.some(startsOrEndsTurn)
@@ -936,7 +946,7 @@ export class Transcripts extends Context.Service<
       const changeWith = <A, E, R>(
         threadId: string,
         effect: Effect.Effect<
-          readonly [A, ReadonlyArray<TranscriptUpdate>, ReadonlyArray<AgentEvent>?],
+          readonly [A, ReadonlyArray<TranscriptUpdate>, ReadonlyArray<AgentEvent>?, TurnFollowUp?],
           E,
           R
         >,
@@ -946,7 +956,7 @@ export class Transcripts extends Context.Service<
           save: () =>
             underLock(
               sql.withTransaction(effect).pipe(
-                Effect.flatMap(([decided, decidedUpdates, reported = []]) => {
+                Effect.flatMap(([decided, decidedUpdates, reported = [], follow]) => {
                   const updates: ReadonlyArray<TranscriptUpdate> = [...reported, ...decidedUpdates]
 
                   return Effect.map(mirrorsAfter(threadId, updates), (mirrors) => ({
@@ -954,11 +964,12 @@ export class Transcripts extends Context.Service<
                     updates,
                     reported: reported.length,
                     mirrors,
+                    follow,
                   }))
                 }),
               ),
             ),
-          apply: (_checked, { decided, updates, reported, mirrors }) =>
+          apply: (_checked, { decided, updates, reported, mirrors, follow }) =>
             Effect.gen(function* () {
               if (mirrors.waiting !== undefined) yield* markWaiting(threadId, mirrors.waiting)
 
@@ -975,6 +986,24 @@ export class Transcripts extends Context.Service<
                   reported: index < reported,
                 })),
               )
+
+              if (follow?.cleared) {
+                yield* refreshWaiting(threadId).pipe(
+                  Effect.catch((cause) =>
+                    Effect.logWarning("Couldn't refresh waiting requests", cause),
+                  ),
+                )
+                yield* publishCleared(threadId)
+              }
+
+              if (follow !== undefined && follow.deliver !== null) {
+                statuses.delete(threadId)
+                yield* PubSub.publish(published, {
+                  threadId,
+                  update: StatusChanged.make({ status: null }),
+                })
+                yield* PubSub.publish(redelivered, follow.deliver)
+              }
 
               return decided
             }),
@@ -1042,7 +1071,7 @@ export class Transcripts extends Context.Service<
                 `,
               )
 
-            const { decided, written, handedBack = [] } = yield* write
+            const { decided, written, handedBack = [], follow } = yield* write
 
             const ended = written.filter((event) => Predicate.isTagged(event, "TurnEnded"))
 
@@ -1067,11 +1096,11 @@ export class Transcripts extends Context.Service<
                 : event,
             )
 
-            return [
-              [decided, ended] as const,
-              [...next.flatMap(({ updates }) => updates), ...requeued],
-              reported,
-            ] as const
+            const nextUpdates = [...next.flatMap(({ updates }) => updates), ...requeued]
+
+            return follow === undefined
+              ? ([[decided, ended] as const, nextUpdates, reported] as const)
+              : ([[decided, ended] as const, nextUpdates, reported, follow] as const)
           }),
         ).pipe(
           Effect.tapError((cause) => Effect.logWarning("Couldn't save a transcript", cause)),
@@ -1124,35 +1153,21 @@ export class Transcripts extends Context.Service<
         )
       }
 
-      const afterStep = Effect.fnUntraced(function* (
-        threadId: string,
-        { cleared, deliver }: WrittenStep,
-      ) {
-        if (cleared)
-          yield* withThread(
-            threadId,
-            Effect.gen(function* () {
-              yield* refreshWaiting(threadId)
-              yield* PubSub.publish(published, { threadId, update: yield* snapshot(threadId) })
-            }),
-          ).pipe(Effect.mapError(storageFailure))
-
-        if (deliver === null) return
-
-        yield* setStatus(threadId, null)
-        yield* PubSub.publish(redelivered, deliver)
-      })
-
       const advance = (threadId: string, turnId: string, event: TurnEvent) =>
         settle(
           threadId,
           writeStep(threadId, turnId, event).pipe(
-            Effect.map((written) => ({ decided: written, written: written?.events ?? [] })),
+            Effect.map((written) =>
+              written === null
+                ? { decided: written, written: [] }
+                : {
+                    decided: written,
+                    written: written.events,
+                    follow: { cleared: written.cleared, deliver: written.deliver },
+                  },
+            ),
           ),
-        ).pipe(
-          Effect.tap((written) => (written === null ? Effect.void : afterStep(threadId, written))),
-          Effect.map((written) => written?.change ?? null),
-        )
+        ).pipe(Effect.map((written) => written?.change ?? null))
 
       const turnPage = Effect.fnUntraced(function* (
         threadId: string,
@@ -1224,6 +1239,12 @@ export class Transcripts extends Context.Service<
           backgroundTasks: agentStatuses.get(threadId)?.backgroundTasks ?? [],
         })
       })
+
+      publishCleared = (threadId) =>
+        snapshot(threadId).pipe(
+          Effect.flatMap((update) => PubSub.publish(published, { threadId, update })),
+          Effect.catch((cause) => Effect.logWarning("Couldn't publish a cleared Turn", cause)),
+        )
 
       const advanceThreads = Effect.fn("Transcripts.advanceThreads")(function* (
         threadIds: ReadonlyArray<string>,
