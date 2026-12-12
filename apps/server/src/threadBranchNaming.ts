@@ -1,9 +1,11 @@
 import type { Thread, ThreadError, ThreadNotFound } from "@glass/contracts"
-import { Data, Effect, Match, Option, Predicate, Schema, Scope, Semaphore } from "effect"
+import { Data, Effect, Match, Option, Predicate, Schema, Scope } from "effect"
 import { BranchNames } from "./BranchNames"
 import { boundHostCall } from "./hostControl"
-import type { WriteLock } from "./writeLock"
+import { WriteLock } from "./writeLock"
 import { asThreadError, type HostClient } from "./Placement"
+
+const choosingLock = WriteLock.keyed("ThreadBranchNaming.choosing")
 
 export const Naming = Schema.TaggedStruct("Naming", {
   placeholder: Schema.String,
@@ -79,7 +81,6 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
   const { branchLock, current, choose, preparedHost, save } = dependencies
   const branchNames = yield* BranchNames
   const scope = yield* Scope.Scope
-  const choosing = yield* Semaphore.make(1)
 
   const advance = (threadId: string, event: NamingEvent) =>
     current(threadId).pipe(
@@ -123,7 +124,8 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
     yield* Option.match(suggested, {
       onNone: () => advanceLocked(NamingEvent.NotSuggested()),
       onSome: (branch) =>
-        choosing.withPermits(1)(
+        choosingLock.exclusive(
+          "choose",
           choose(threadId, branch).pipe(
             Effect.map((chosen) => NamingEvent.Suggested({ branch: chosen })),
             Effect.catch((cause) =>

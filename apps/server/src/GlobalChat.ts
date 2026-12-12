@@ -22,7 +22,6 @@ import {
   Layer,
   Option,
   Schema,
-  Semaphore,
   Stream,
   SubscriptionRef,
 } from "effect"
@@ -56,6 +55,8 @@ const hostGone = new ThreadError({
 const sessionLock = WriteLock.keyed("GlobalChat.session")
 
 const modelLock = WriteLock.keyed("GlobalChat.model")
+
+const startingLock = WriteLock.keyed("GlobalChat.starting")
 
 const holdingSession = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.andThen(sessionLock.held, effect)
@@ -159,12 +160,11 @@ export class GlobalChat extends Context.Service<
 
       yield* fs.makeDirectory(folder, { recursive: true }).pipe(Effect.orDie)
 
-      const starting = yield* Semaphore.make(1)
-
       const callerOf = (sessionId: string) => GlobalChatCaller.make({ globalChatId: id, sessionId })
 
       const start = (sessionId: string) => (client: ThreadHost) =>
-        starting.withPermits(1)(
+        startingLock.exclusive(
+          "host",
           Effect.gen(function* () {
             const lifetime = yield* host.lifetimeOf(client).pipe(
               Effect.flatMap(Effect.fromOption),
@@ -178,7 +178,8 @@ export class GlobalChat extends Context.Service<
         )
 
       const stopProgram = (sessionId: string) =>
-        starting.withPermits(1)(
+        startingLock.exclusive(
+          "host",
           Effect.gen(function* () {
             const running = yield* host.running
 
