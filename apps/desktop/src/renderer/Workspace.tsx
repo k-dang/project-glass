@@ -32,6 +32,7 @@ import { AgentWork } from "./AgentWork"
 import { AgentReviewCard } from "./AgentReviewCard"
 import { lineCountsOf } from "./LineCounts"
 import { AgentReviewPanel, AgentReviewSidePanel } from "./AgentReviewPanel"
+import { SidePanelLayout } from "./SidePanel"
 import { BackToPullRequests } from "./BackToPullRequests"
 import { annotationSides, type CollapseChoices, layOut, type ShowNote } from "./changesView"
 import { ChangedFilesTree } from "./ChangedFilesTree"
@@ -521,124 +522,136 @@ export function Workspace(props: {
               </table>
             </details>
           </aside>
-          <TabsContent value="overview" keepMounted className="flex min-h-0 min-w-0 flex-col">
-            <div className="flex items-center gap-1 px-6 py-2 text-sm text-muted-foreground">
-              {filePanelToggle}
-              <span>PR overview</span>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-              <div className="flex flex-col gap-8 px-6 py-8">
-                <AgentReviewCard
+          <SidePanelLayout
+            label="Side panel layout"
+            main={
+              <>
+                <TabsContent value="overview" keepMounted className="flex min-h-0 min-w-0 flex-col">
+                  <div className="flex items-center gap-1 px-6 py-2 text-sm text-muted-foreground">
+                    {filePanelToggle}
+                    <span>PR overview</span>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+                    <div className="flex flex-col gap-8 px-6 py-8">
+                      <AgentReviewCard
+                        controls={agentReview}
+                        onRead={() => setReviewOpen(true)}
+                        onReadHotspot={showInReview}
+                      />
+                      <Description pullRequest={pullRequest} reactions={reactions} />
+                      <DraftList store={drafts} onShow={(draft) => showDraft(show, draft)} />
+                      <Timeline items={timeline} reactions={reactions} />
+                      <OutdatedReviewThreads
+                        reviewThreads={outdatedReviewThreads}
+                        replies={replies}
+                        resolutions={resolutions}
+                        reactions={reactions}
+                      />
+                    </div>
+                  </div>
+                </TabsContent>
+                <TabsContent value="changes" className="flex min-w-0 flex-col">
+                  <ChangesToolbar
+                    filePanelToggle={tourInChanges ? null : filePanelToggle}
+                    fileCount={files.length}
+                    viewedCount={viewed.viewed.size}
+                    display={display}
+                    onDisplayChange={setDisplay}
+                    all={all}
+                    onAllChange={showAll}
+                    tourOrder={
+                      reading === null ? null : { current: chosenOrder, onChange: showOrder }
+                    }
+                    expand={{ label: "Full screen", on: fullScreen, onChange: setFullScreen }}
+                    agentWork={fullScreen && agentWork}
+                  />
+                  {tourShown !== null ? (
+                    <TourView
+                      key={revisionKey}
+                      initialPath={currentPath}
+                      ref={tourView}
+                      reading={tourShown}
+                      onShowInReview={showInReview}
+                      lowAttention={lowAttention}
+                      reviewThreads={lineReviewThreads}
+                      drafts={drafts}
+                      asks={asks}
+                      replies={replies}
+                      resolutions={resolutions}
+                      reactions={reactions}
+                      onReload={props.onReload}
+                      viewedFiles={props.viewedFiles}
+                      onViewedChange={setViewed}
+                      display={display}
+                      loadDiffFiles={fullFiles.loadDiffFiles}
+                      opened={opened}
+                      all={all}
+                      onOpenChange={setFileOpen}
+                      onCurrentPathChange={setCurrentPath}
+                    />
+                  ) : (
+                    files.length > 0 && (
+                      <ChangedFilesView
+                        key={revisionKey}
+                        initialPath={currentPath}
+                        ref={view}
+                        files={shown}
+                        reviewThreads={lineReviewThreads}
+                        drafts={drafts}
+                        asks={asks}
+                        replies={replies}
+                        resolutions={resolutions}
+                        reactions={reactions}
+                        onReload={props.onReload}
+                        viewedFiles={props.viewedFiles}
+                        onViewedChange={setViewed}
+                        display={display}
+                        loadDiffFiles={fullFiles.loadDiffFiles}
+                        opened={opened}
+                        all={all}
+                        onOpenChange={setFileOpen}
+                        onCurrentPathChange={setCurrentPath}
+                        summaries={null}
+                        lowAttention={lowAttention}
+                      />
+                    )
+                  )}
+                </TabsContent>
+                <TabsContent value="files" keepMounted className="flex min-w-0">
+                  {browsed && (
+                    <RepositoryBrowser
+                      key={revisionKey}
+                      pullRequest={pullRequest.ref}
+                      revision={revision}
+                      changedFiles={files}
+                      path={repositoryFile}
+                      onSelect={(path) =>
+                        setView((previous) => ({ ...previous, repositoryFile: path }))
+                      }
+                    />
+                  )}
+                </TabsContent>
+              </>
+            }
+          >
+            {reviewOpen && agentReview.review !== null && (
+              <AgentReviewSidePanel onClose={() => setReviewOpen(false)}>
+                <AgentReviewPanel
+                  review={agentReview.review}
                   controls={agentReview}
-                  onRead={() => setReviewOpen(true)}
-                  onReadHotspot={showInReview}
-                />
-                <Description pullRequest={pullRequest} reactions={reactions} />
-                <DraftList store={drafts} onShow={(draft) => showDraft(show, draft)} />
-                <Timeline items={timeline} reactions={reactions} />
-                <OutdatedReviewThreads
-                  reviewThreads={outdatedReviewThreads}
-                  replies={replies}
-                  resolutions={resolutions}
-                  reactions={reactions}
-                />
-              </div>
-            </div>
-          </TabsContent>
-          <TabsContent value="changes" className="flex min-w-0 flex-col">
-            <ChangesToolbar
-              filePanelToggle={tourInChanges ? null : filePanelToggle}
-              fileCount={files.length}
-              viewedCount={viewed.viewed.size}
-              display={display}
-              onDisplayChange={setDisplay}
-              all={all}
-              onAllChange={showAll}
-              tourOrder={reading === null ? null : { current: chosenOrder, onChange: showOrder }}
-              expand={{ label: "Full screen", on: fullScreen, onChange: setFullScreen }}
-              agentWork={fullScreen && agentWork}
-            />
-            {tourShown !== null ? (
-              <TourView
-                key={revisionKey}
-                initialPath={currentPath}
-                ref={tourView}
-                reading={tourShown}
-                onShowInReview={showInReview}
-                lowAttention={lowAttention}
-                reviewThreads={lineReviewThreads}
-                drafts={drafts}
-                asks={asks}
-                replies={replies}
-                resolutions={resolutions}
-                reactions={reactions}
-                onReload={props.onReload}
-                viewedFiles={props.viewedFiles}
-                onViewedChange={setViewed}
-                display={display}
-                loadDiffFiles={fullFiles.loadDiffFiles}
-                opened={opened}
-                all={all}
-                onOpenChange={setFileOpen}
-                onCurrentPathChange={setCurrentPath}
-              />
-            ) : (
-              files.length > 0 && (
-                <ChangedFilesView
-                  key={revisionKey}
-                  initialPath={currentPath}
-                  ref={view}
-                  files={shown}
-                  reviewThreads={lineReviewThreads}
                   drafts={drafts}
-                  asks={asks}
-                  replies={replies}
-                  resolutions={resolutions}
-                  reactions={reactions}
-                  onReload={props.onReload}
-                  viewedFiles={props.viewedFiles}
-                  onViewedChange={setViewed}
-                  display={display}
-                  loadDiffFiles={fullFiles.loadDiffFiles}
-                  opened={opened}
-                  all={all}
-                  onOpenChange={setFileOpen}
-                  onCurrentPathChange={setCurrentPath}
-                  summaries={null}
-                  lowAttention={lowAttention}
+                  show={show}
+                  hotspotLinks={{
+                    onShowPlace: (place) => showPlace(place),
+                    chapterOf: (rank) =>
+                      reading?.hotspots?.find((entry) => entry.rank === rank)?.chapter ?? null,
+                    onShowInTour: (place) => showPlace(place, "tour"),
+                    focus: hotspotFocus,
+                  }}
                 />
-              )
+              </AgentReviewSidePanel>
             )}
-          </TabsContent>
-          <TabsContent value="files" keepMounted className="flex min-w-0">
-            {browsed && (
-              <RepositoryBrowser
-                key={revisionKey}
-                pullRequest={pullRequest.ref}
-                revision={revision}
-                changedFiles={files}
-                path={repositoryFile}
-                onSelect={(path) => setView((previous) => ({ ...previous, repositoryFile: path }))}
-              />
-            )}
-          </TabsContent>
-          {reviewOpen && agentReview.review !== null && (
-            <AgentReviewSidePanel onClose={() => setReviewOpen(false)}>
-              <AgentReviewPanel
-                review={agentReview.review}
-                controls={agentReview}
-                drafts={drafts}
-                show={show}
-                hotspotLinks={{
-                  onShowPlace: (place) => showPlace(place),
-                  chapterOf: (rank) =>
-                    reading?.hotspots?.find((entry) => entry.rank === rank)?.chapter ?? null,
-                  onShowInTour: (place) => showPlace(place, "tour"),
-                  focus: hotspotFocus,
-                }}
-              />
-            </AgentReviewSidePanel>
-          )}
+          </SidePanelLayout>
         </div>
       )}
     </Tabs>
