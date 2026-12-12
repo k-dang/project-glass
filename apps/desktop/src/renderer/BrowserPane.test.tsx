@@ -5,6 +5,7 @@ import { expect, it } from "vite-plus/test"
 import { backendLayerAtom } from "./backend"
 import { holdBrowserPage } from "./browserPages"
 import { BrowserPane } from "./BrowserPane"
+import { SidePanelLayout } from "./SidePanel"
 import { testLayer } from "../../test/testBackend"
 import { RegistryProvider } from "../../test/registry"
 
@@ -28,14 +29,16 @@ const browserPane = (threadId: string, sandbox: boolean, address: string) => {
 
   render(
     <RegistryProvider initialValues={[[backendLayerAtom, testLayer()]]}>
-      <BrowserPane
-        threadId={threadId}
-        sandbox={sandbox}
-        address={address}
-        lastEnded={null}
-        onClose={() => undefined}
-        ref={null}
-      />
+      <SidePanelLayout label="Pane layout">
+        <BrowserPane
+          threadId={threadId}
+          sandbox={sandbox}
+          address={address}
+          lastEnded={null}
+          onClose={() => undefined}
+          ref={null}
+        />
+      </SidePanelLayout>
     </RegistryProvider>,
   )
 

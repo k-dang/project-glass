@@ -3,9 +3,13 @@ import { settledPage } from "./inPage.ts"
 import {
   accountMenu,
   area,
+  closePanePicker,
   copyPullRequestLink,
   displaySettings,
+  focusPaneDivider,
   newThread,
+  openPanePicker,
+  paneDivider,
   pullRequest,
   reviewsList,
   threadsList,
@@ -225,6 +229,30 @@ export const interactions: ReadonlyArray<Interaction> = [
       await checked(!before)
       await setting.click()
       await checked(before)
+    },
+  },
+  {
+    name: "Side panel: resize by keyboard, then drag the divider",
+    run: async (window) => {
+      await openPanePicker(window)
+      await focusPaneDivider(window)
+
+      for (const key of ["ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowRight", "ArrowRight"])
+        await window.keyboard.press(key, { delay: 120 })
+
+      const box = await paneDivider(window).boundingBox()
+
+      if (box === null) throw new Error("The pane divider has no box")
+
+      const x = box.x + box.width / 2
+      const y = box.y + box.height / 2
+      await window.mouse.move(x, y)
+      await window.mouse.down()
+      await window.mouse.move(x - 160, y, { steps: 20 })
+      await window.mouse.move(x + 80, y, { steps: 20 })
+      await window.mouse.up()
+      await window.mouse.move(640, 400)
+      await closePanePicker(window)
     },
   },
 ]
