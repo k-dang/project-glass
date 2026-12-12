@@ -11,8 +11,6 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-export const warningTone = "text-modified"
-
 export interface StatusLabel {
   readonly label: string
   readonly icon: LucideIcon
@@ -22,7 +20,7 @@ export interface StatusLabel {
 export const checksLabels: Record<Checks, StatusLabel> = {
   passing: { label: "Passing", icon: CircleCheck, tone: "text-added" },
   failing: { label: "Failing", icon: CircleX, tone: "text-deleted" },
-  running: { label: "Running", icon: CircleDotDashed, tone: warningTone },
+  running: { label: "Running", icon: CircleDotDashed, tone: "text-modified" },
   unavailable: { label: "Unavailable", icon: CircleDashed, tone: "text-muted-foreground/60" },
 }
 

@@ -37,7 +37,6 @@ import {
   repositoryLabeller,
   subgridRow,
 } from "./PullRequestRow"
-import { warningTone } from "./status"
 import { type Group, Health, Latest, listingsAtom, syncListingsAtom } from "./pullRequestLists"
 import { queueRefreshAtom } from "./queue"
 import { QueueTab, QueueTabTrigger } from "./QueueTab"
@@ -342,7 +341,7 @@ function UnavailableRow(props: {
   return (
     <Item variant="outline" size="xs" className="col-span-full border-dashed">
       <ItemMedia variant="icon">
-        <TriangleAlert className={warningTone} aria-hidden />
+        <TriangleAlert className="text-modified" aria-hidden />
       </ItemMedia>
       <ItemContent>
         <ItemTitle>

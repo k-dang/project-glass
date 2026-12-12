@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { threadsInInboxAtom } from "./inboxArea"
-import { mergedLabel, warningTone } from "./status"
+import { mergedLabel } from "./status"
 import { threadPullRequestsAtom, workingThreadsAtom } from "./threadsArea"
 
 interface Look {
@@ -22,7 +22,7 @@ interface Look {
 export type Standing = "waiting" | "working" | "merged" | "pullRequest" | "finished"
 
 export const standingLooks: Record<Standing, Look> = {
-  waiting: { label: "Waiting on you", icon: CircleHelp, tone: warningTone },
+  waiting: { label: "Waiting on you", icon: CircleHelp, tone: "text-modified" },
   working: { label: "Working", icon: CircleDashed, tone: "text-info" },
   merged: { ...mergedLabel, label: "Merged" },
   pullRequest: { label: "PR open", icon: GitPullRequest, tone: "text-added" },

@@ -27,12 +27,12 @@ import { Badge } from "@/components/ui/badge"
 import { fileName } from "./fileName"
 import { Mark } from "./leadMark"
 import { ago } from "./age"
-import { turnEndingLooks, warningTone } from "./status"
+import { turnEndingLooks } from "./status"
 
 type Tone = "warning" | "danger" | "review" | "success" | "neutral"
 
 const toneClass: Record<Tone, string> = {
-  warning: warningTone,
+  warning: "text-modified",
   danger: "text-deleted",
   review: "text-viewed",
   success: "text-added",
@@ -40,8 +40,8 @@ const toneClass: Record<Tone, string> = {
 }
 
 export const groupLooks: Record<InboxGroup, { readonly label: string; readonly tone: string }> = {
-  stopped: { label: "Stopped on you", tone: warningTone },
-  issues: { label: "Your Leads need you", tone: warningTone },
+  stopped: { label: "Stopped on you", tone: "text-modified" },
+  issues: { label: "Your Leads need you", tone: "text-modified" },
   reviews: { label: "Agent reviews to read", tone: "text-muted-foreground" },
   mine: { label: "Your pull requests", tone: "text-muted-foreground" },
   finished: { label: "Threads that finished", tone: "text-muted-foreground" },
@@ -128,7 +128,7 @@ const reasonsOf = (item: InboxItem): ReadonlyArray<Reason> =>
           Stalled: () => ({ label: "Stalled", tone: toneClass.danger }),
         }),
         ...(merge?.state === "changed"
-          ? [{ label: `PR changed since ${lead.name} asked`, tone: warningTone }]
+          ? [{ label: `PR changed since ${lead.name} asked`, tone: "text-modified" }]
           : []),
       ],
       OutsideQuestion: () => [{ label: "Question", tone: toneClass.warning }],

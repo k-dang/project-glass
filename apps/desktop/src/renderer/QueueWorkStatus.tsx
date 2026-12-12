@@ -18,7 +18,6 @@ import {
   TriangleAlert,
 } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { warningTone } from "./status"
 import { agentReviewStates } from "./useAgentReview"
 import { tourStates } from "./useTour"
 
@@ -57,7 +56,7 @@ const writtenStatus = (
   current: Revision | null,
 ): WorkStatus =>
   current !== null && !Equal.equals(writtenFor, current)
-    ? { label: `${label} outdated`, icon, tone: warningTone }
+    ? { label: `${label} outdated`, icon, tone: "text-modified" }
     : { label: `${label} ready`, icon, tone: "text-foreground/70" }
 
 const tourStatus = ({ tour, job }: TourState, revision: Revision | null) => {
