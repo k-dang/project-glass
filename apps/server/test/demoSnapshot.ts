@@ -33,6 +33,9 @@ const KEPT_UNUSED_FOR = 7 * 24 * 60 * 60 * 1000
 
 const NOT_KEPT = new Set(["backend.log", PREPARE_LOG])
 
+// WARNING: The agent host exits once the seeding backend leaves, and deletes each session's scratch folder beside its worktree while this copies, so those folders stay out.
+const SESSION_SCRATCH = /.\.(?:pi|skills-[\da-f-]+)$/
+
 const About = Schema.Struct({ dataDirectory: Schema.String, takenAt: Schema.Number })
 
 type About = typeof About.Type
@@ -73,7 +76,7 @@ export const saveDemoSnapshot = (key: string, dataDirectory: string) => {
     filter: (source) => {
       const name = basename(source)
 
-      return !NOT_KEPT.has(name) && name !== record
+      return !NOT_KEPT.has(name) && name !== record && !SESSION_SCRATCH.test(name)
     },
   })
 
