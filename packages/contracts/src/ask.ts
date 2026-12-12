@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { CheckoutRunReason } from "./checkoutRun"
 import { DiffSide } from "./comment"
-import { AgentRunnerIdentity } from "./engine"
+import { EngineSettings } from "./engine"
 
 export const AskQuestion = Schema.Trimmed.check(Schema.isNonEmpty())
 
@@ -15,7 +15,7 @@ export type AskPlace = typeof AskPlace.Type
 
 export const AskAnswer = Schema.Struct({
   answer: Schema.String,
-  runner: AgentRunnerIdentity,
+  runner: EngineSettings,
 })
 
 export type AskAnswer = typeof AskAnswer.Type
@@ -23,5 +23,5 @@ export type AskAnswer = typeof AskAnswer.Type
 export class AskFailure extends Schema.TaggedError<AskFailure>()("AskFailure", {
   reason: CheckoutRunReason,
   message: Schema.String,
-  runner: Schema.NullOr(AgentRunnerIdentity),
+  runner: Schema.NullOr(EngineSettings),
 }) {}

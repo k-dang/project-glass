@@ -1,4 +1,4 @@
-import { type AgentRunnerIdentity, harnessDefinitions } from "@glass/contracts"
+import { type EngineSettings, harnessDefinitions } from "@glass/contracts"
 
-export const runnerLabel = ({ harness, model }: AgentRunnerIdentity) =>
-  `${harnessDefinitions[harness].name} · ${model}`
+export const runnerLabel = ({ harness, model }: EngineSettings) =>
+  `${harnessDefinitions[harness].name} · ${model ?? "Default model"}`

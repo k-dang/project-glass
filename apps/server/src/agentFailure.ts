@@ -1,4 +1,4 @@
-import { AgentRunnerIdentity } from "@glass/contracts"
+import { EngineSettings } from "@glass/contracts"
 import { Schema } from "effect"
 
 export class AgentFailure extends Schema.TaggedError<AgentFailure>()("AgentFailure", {
@@ -11,13 +11,13 @@ export class AgentFailure extends Schema.TaggedError<AgentFailure>()("AgentFailu
     "failed",
   ]),
   message: Schema.String,
-  runner: Schema.NullOr(AgentRunnerIdentity),
+  runner: Schema.NullOr(EngineSettings),
 }) {}
 
 export const agentFailure = (
   reason: AgentFailure["reason"],
   message: string,
-  runner: AgentRunnerIdentity | null = null,
+  runner: EngineSettings | null = null,
 ) => new AgentFailure({ reason, message, runner })
 
 export const saysSignInFailed = (said: string) =>

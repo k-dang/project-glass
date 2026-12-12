@@ -1,4 +1,4 @@
-import { type AgentHarness, runnerIdentity } from "@glass/contracts"
+import type { AgentHarness } from "@glass/contracts"
 import { Deferred, Effect, Layer, Schema } from "effect"
 import { agentFailure, type AgentFailure } from "../src/agentFailure"
 import { type AgentTask, AgentRunners } from "../src/agentRunners"
@@ -60,7 +60,7 @@ export const scriptedAgentRunners = Effect.fnUntraced(function* (initial: Script
 
           if (ready !== "ready")
             return yield* agentFailure(ready, `The scripted runner isn't ready: ${ready}.`)
-          const identity = runnerIdentity(engineSettings)
+          const identity = engineSettings
 
           return {
             identity,

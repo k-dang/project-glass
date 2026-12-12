@@ -1,9 +1,7 @@
 import {
-  AgentHarness,
   defaultReviewPrompt,
   type EngineFeature,
-  EngineModels,
-  type EngineSettings,
+  EngineSettings,
   FollowedRepository,
   ReviewPrompt,
   SettingsError,
@@ -15,24 +13,18 @@ import { ServerConfig } from "./ServerConfig"
 
 const defaultAgentCommands = { claudeCommand: "claude", piCommand: "pi" }
 
-const defaultPiModel = Effect.succeed({ provider: "anthropic", modelId: "claude-sonnet-5-5" })
-
-const SavedModels = Schema.Struct({
-  "claude-code": EngineModels.fields["claude-code"].pipe(
-    Schema.withDecodingDefaultKey(Effect.succeed("claude-sonnet-5-5")),
-  ),
-  pi: EngineModels.fields.pi.pipe(Schema.withDecodingDefaultKey(defaultPiModel)),
-}).pipe(Schema.withDecodingDefaultKey(Effect.succeed({})))
+const savedEngine = (harness: EngineSettings["harness"]) =>
+  EngineSettings.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed({ harness, model: null, effort: null })),
+  )
 
 const Settings = Schema.Struct({
   followedRepositories: Schema.Array(FollowedRepository).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed([])),
   ),
-  tourModels: SavedModels,
-  tourEngine: AgentHarness.pipe(Schema.withDecodingDefaultKey(Effect.succeed("claude-code"))),
+  tourEngine: savedEngine("claude-code"),
   queueTours: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-  agentReviewModels: SavedModels,
-  agentReviewEngine: AgentHarness.pipe(Schema.withDecodingDefaultKey(Effect.succeed("pi"))),
+  agentReviewEngine: savedEngine("pi"),
   queueAgentReviews: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   reviewPrompt: ReviewPrompt.pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(defaultReviewPrompt)),
@@ -48,16 +40,9 @@ const Settings = Schema.Struct({
 export type Settings = typeof Settings.Type
 
 const featureKeys = {
-  tours: { harness: "tourEngine", models: "tourModels", queue: "queueTours" },
-  agentReviews: {
-    harness: "agentReviewEngine",
-    models: "agentReviewModels",
-    queue: "queueAgentReviews",
-  },
-} as const satisfies Record<
-  EngineFeature,
-  { harness: keyof Settings; models: keyof Settings; queue: keyof Settings }
->
+  tours: { engine: "tourEngine", queue: "queueTours" },
+  agentReviews: { engine: "agentReviewEngine", queue: "queueAgentReviews" },
+} as const satisfies Record<EngineFeature, { engine: keyof Settings; queue: keyof Settings }>
 
 export const queueWorkOf = (settings: Settings, feature: EngineFeature): boolean =>
   settings[featureKeys[feature].queue]
@@ -68,21 +53,14 @@ export const withQueueWork = (
   enabled: boolean,
 ): Settings => ({ ...settings, [featureKeys[feature].queue]: enabled })
 
-export const engineSettingsOf = (settings: Settings, feature: EngineFeature): EngineSettings => {
-  const keys = featureKeys[feature]
-
-  return { harness: settings[keys.harness], models: settings[keys.models] }
-}
+export const engineSettingsOf = (settings: Settings, feature: EngineFeature): EngineSettings =>
+  settings[featureKeys[feature].engine]
 
 export const withEngineSettings = (
   settings: Settings,
   feature: EngineFeature,
-  { harness, models }: EngineSettings,
-): Settings => {
-  const keys = featureKeys[feature]
-
-  return { ...settings, [keys.harness]: harness, [keys.models]: models }
-}
+  engine: EngineSettings,
+): Settings => ({ ...settings, [featureKeys[feature].engine]: engine })
 
 const decodeSettings = Schema.decodeUnknownEffect(Schema.fromJsonString(Settings))
 

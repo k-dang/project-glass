@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
-import type { EngineModels } from "@glass/contracts"
+import type { EngineSettings } from "@glass/contracts"
 import { Effect, Schema } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { spawnSync } from "node:child_process"
@@ -45,7 +45,9 @@ if (values.help || values["pi-model"] === undefined || pnpmPath === undefined) {
   process.exit(values.help ? 0 : 1)
 }
 
-const [provider, ...modelId] = values["pi-model"].split("/")
+const piModel = values["pi-model"]
+
+const [provider] = piModel.split("/")
 
 const repository = fileURLToPath(new URL("../../..", import.meta.url)).toLowerCase()
 
@@ -86,12 +88,14 @@ const withEnv = <A>(env: Readonly<Record<string, string | undefined>>, run: () =
 }
 
 const record = async (scenario: RunnerScenario) => {
-  const pi = { provider: provider!, modelId: scenario.piModelId ?? modelId.join("/") }
-
-  const models: EngineModels =
+  const engine: EngineSettings =
     scenario.harness === "pi"
-      ? { "claude-code": "unused", pi }
-      : { "claude-code": values["claude-model"], pi: { provider: "unused", modelId: "unused" } }
+      ? {
+          harness: "pi",
+          model: scenario.piModelId === undefined ? piModel : `${provider}/${scenario.piModelId}`,
+          effort: null,
+        }
+      : { harness: "claude-code", model: values["claude-model"], effort: null }
 
   const checkout = mkdtempSync(join(tmpdir(), "glass-recording-"))
   seedCheckout(checkout)
@@ -100,7 +104,7 @@ const record = async (scenario: RunnerScenario) => {
   const outcome = await withEnv(scenario.recordEnv ?? {}, () =>
     Effect.runPromise(
       Effect.gen(function* () {
-        const runner = yield* (yield* AgentRunners).select({ harness: scenario.harness, models })
+        const runner = yield* (yield* AgentRunners).select(engine)
 
         return yield* runner.run(scenarioTask(scenario, checkout))
       }).pipe(
@@ -127,7 +131,7 @@ const record = async (scenario: RunnerScenario) => {
   const recording = Schema.encodeSync(Recording)({
     scenario: scenario.name,
     program: await version(commands[scenario.harness]),
-    models,
+    engine,
     outcome,
     spawns: recorder.spawns,
   })

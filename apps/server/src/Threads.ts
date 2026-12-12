@@ -212,6 +212,7 @@ interface NewReviewThread {
   readonly revision: Revision
   readonly harness: AgentHarness
   readonly model: string | null
+  readonly effort: string | null
   readonly checkout: string
   readonly review: ReviewBrief
   readonly message: string
@@ -921,7 +922,7 @@ export class Threads extends Context.Service<
           branch: null,
           harness: input.harness,
           model: input.model,
-          effort: null,
+          effort: input.effort,
           permissionMode: null,
           skillPacks: [],
           localSkills: false,

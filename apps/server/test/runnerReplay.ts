@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
-import { EngineModels } from "@glass/contracts"
+import { EngineSettings } from "@glass/contracts"
 import { Effect, Layer, Option, Predicate, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -131,7 +131,7 @@ type Spawn = typeof Spawn.Type
 export const Recording = Schema.Struct({
   scenario: Schema.String,
   program: Schema.String,
-  models: EngineModels,
+  engine: EngineSettings,
   outcome: Schema.Union([
     Schema.Struct({ answer: Summary }),
     Schema.Struct({ failure: AgentFailure.fields.reason }),

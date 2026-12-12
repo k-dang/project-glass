@@ -60,7 +60,7 @@ const seedDemoSettings = (dataDirectory: string) => {
     settings,
     JSON.stringify({
       followedRepositories: [DEMO_REPOSITORY, DEMO_GATEWAY_REPOSITORY],
-      agentReviewModels: { pi: FAKE_PI_MODEL },
+      agentReviewEngine: { harness: "pi", model: FAKE_PI_MODEL, effort: null },
     }),
   )
 }

@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { defaultReviewPrompt, PullRequestRef, Revision, runnerIdentity } from "@glass/contracts"
+import { defaultReviewPrompt, PullRequestRef, Revision } from "@glass/contracts"
 import { Deferred, Effect, Fiber, Layer, Schema } from "effect"
 import { agentFailure, type AgentFailure } from "./agentFailure"
 import { AgentRunners } from "./agentRunners"
@@ -7,25 +7,18 @@ import { CheckoutFailure, Checkouts } from "./Checkouts"
 import { CheckoutRuns } from "./CheckoutRuns"
 import { engineSettingsOf, type Settings, SettingsStore } from "./SettingsStore"
 
-const models = {
-  "claude-code": "claude-sonnet-5-5",
-  pi: { provider: "anthropic", modelId: "claude-sonnet-5-5" },
-}
-
 const settings: Settings = {
   followedRepositories: [],
-  tourModels: models,
-  tourEngine: "claude-code",
+  tourEngine: { harness: "claude-code", model: "claude-sonnet-5-5", effort: null },
   queueTours: false,
-  agentReviewModels: models,
-  agentReviewEngine: "pi",
+  agentReviewEngine: { harness: "pi", model: "anthropic/claude-sonnet-5-5", effort: null },
   queueAgentReviews: false,
   reviewPrompt: defaultReviewPrompt,
   claudeCommand: "claude",
   piCommand: "pi",
 }
 
-const identity = runnerIdentity(engineSettingsOf(settings, "tours"))
+const identity = engineSettingsOf(settings, "tours")
 
 const gate = <A, E = never>() =>
   Effect.all({

@@ -3,7 +3,6 @@ import {
   defaultReviewPrompt,
   type EngineFeature,
   type EngineSettings,
-  harnessDefinitions,
   ReviewPrompt,
 } from "@glass/contracts"
 import { Equal, identity, Schema } from "effect"
@@ -11,7 +10,7 @@ import { AsyncResult, Atom } from "effect/reactivity"
 import type { ReactNode } from "react"
 import { autosaveSetting } from "./autosaveSetting"
 import { Backend } from "./backend"
-import { EnginePicker, missingModel } from "./EnginePicker"
+import { EnginePicker } from "./EnginePicker"
 import { ProblemAlert } from "./ProblemAlert"
 import { problemOf, streamProblem } from "./problems"
 import { QueueWorkSetting } from "./QueueWorkSetting"
@@ -115,28 +114,24 @@ function EngineSetting(props: { feature: EngineFeature }) {
 
 function EngineEditor(props: { feature: EngineFeature; saved: EngineSettings }) {
   const setting = useSetting(engineAtoms(props.feature), props.saved)
-  const name = props.feature === "tours" ? "Tour engine" : "Agent review engine"
-  const missing = missingModel(setting.value)
-  const invalid = missing ? `The ${harnessDefinitions[missing].name} ${name} needs a model.` : null
-
-  const commit = (value: EngineSettings) => {
-    if (!missingModel(value)) setting.commit(value)
-  }
 
   return (
     <div className="flex flex-col gap-3" aria-busy={setting.save.waiting}>
       <EnginePicker
-        legend={name}
+        legend={props.feature === "tours" ? "Tour engine" : "Agent review engine"}
         description={
           props.feature === "tours"
             ? "Writes Queue Tours and the Tours you start from a PR."
             : "Runs every Agent review and answers Ask."
         }
         value={setting.value}
-        onChange={setting.change}
-        onCommit={commit}
+        onChange={setting.commit}
       />
-      <SettingProblems setting={setting} invalid={invalid} retry={() => commit(setting.value)} />
+      <SettingProblems
+        setting={setting}
+        invalid={null}
+        retry={() => setting.commit(setting.value)}
+      />
     </div>
   )
 }

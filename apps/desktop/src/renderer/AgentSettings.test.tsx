@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { defaultReviewPrompt, type EngineSettings, SettingsError } from "@glass/contracts"
+import { defaultReviewPrompt, SettingsError } from "@glass/contracts"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Effect } from "effect"
@@ -8,6 +8,7 @@ import { AgentSettings } from "./AgentSettings"
 import { backendLayerAtom } from "./backend"
 import { type Handlers, hold, next, testLayer, type HeldCall } from "../../test/testBackend"
 import { RegistryProvider } from "../../test/registry"
+import { choice, listModels, modelOption } from "../../test/threadApp"
 
 afterEach(cleanup)
 
@@ -15,19 +16,11 @@ type EngineSettingsSave = HeldCall<"SetEngineSettings">
 
 type PromptSave = HeldCall<"SetReviewPrompt">
 
-const tourSettings: EngineSettings = {
-  harness: "claude-code",
-  models: {
-    "claude-code": "claude-sonnet-5-5",
-    pi: { provider: "anthropic", modelId: "claude-sonnet-5-5" },
-  },
-}
-
 const settled = (field: HTMLElement) =>
   waitFor(() => expect(field.closest("[aria-busy]")?.getAttribute("aria-busy")).toBe("false"))
 
 const mount = (handlers: Partial<Handlers> = {}) => {
-  const backend = testLayer({ handlers })
+  const backend = testLayer({ handlers: { ListAgentModels: listModels, ...handlers } })
 
   const tree = (show: boolean) => (
     <RegistryProvider initialValues={[[backendLayerAtom, backend]]}>
@@ -43,55 +36,42 @@ const mount = (handlers: Partial<Handlers> = {}) => {
   }
 }
 
-it("saves engine choices immediately and model edits on blur, without saving other settings", async () => {
+const openTourEngine = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+  const tours = within(await screen.findByRole("region", { name: "Tours" }))
+  await user.click(await tours.findByRole("button", { name }))
+
+  return { tours, picker: await screen.findByRole("dialog") }
+}
+
+it("saves each chosen harness and model immediately, without saving other settings", async () => {
   const saves: Array<EngineSettingsSave> = []
   const prompts: Array<PromptSave> = []
   const { user } = mount({ SetEngineSettings: hold(saves), SetReviewPrompt: hold(prompts) })
-  const tours = within(await screen.findByRole("region", { name: "Tours" }))
-  await tours.findByRole("textbox", { name: "Claude Code model" })
+  const { tours, picker } = await openTourEngine(user, "Claude Code: Opus 5.5")
 
-  await user.click(tours.getByRole("radio", { name: "pi" }))
-  const saving = await next(saves)
-  expect(saving.payload).toEqual({
+  await user.click(choice(picker, "Agent harness", "pi"))
+  const harness = await next(saves)
+  expect(harness.payload).toEqual({
     feature: "tours",
-    engineSettings: { ...tourSettings, harness: "pi" },
+    engineSettings: { harness: "pi", model: null, effort: null },
   })
-  const model = tours.getByRole("textbox", { name: "pi model" })
-  expect(model.closest("[aria-busy]")?.getAttribute("aria-busy")).toBe("true")
-  saving.proceed()
-  await settled(model)
+  const engine = tours.getByRole("group", { name: "Tour engine" })
+  expect(engine.closest("[aria-busy]")?.getAttribute("aria-busy")).toBe("true")
+  harness.proceed()
+  await settled(engine)
 
-  await user.clear(model)
-  await user.type(model, " gpt-test ")
-  expect(saves).toHaveLength(0)
-  await user.tab()
-  const edit = await next(saves)
-  expect(edit.payload.engineSettings.models.pi).toEqual({
-    provider: "anthropic",
-    modelId: "gpt-test",
+  expect(tours.getByRole("button", { name: "pi: gpt-test" })).toBeDefined()
+  await user.click(await modelOption("Thinker"))
+  const model = await next(saves)
+  expect(model.payload.engineSettings).toEqual({
+    harness: "pi",
+    model: "glass-test/thinker",
+    effort: null,
   })
-  edit.proceed()
-  await settled(model)
+  model.proceed()
+  await settled(engine)
+  expect(tours.getByRole("button", { name: "pi: Thinker" })).toBeDefined()
   expect(prompts).toHaveLength(0)
-})
-
-it("keeps incomplete model edits local while other settings can save", async () => {
-  const saves: Array<EngineSettingsSave> = []
-  const { user } = mount({ SetEngineSettings: hold(saves) })
-  const tours = within(await screen.findByRole("region", { name: "Tours" }))
-  const model = await tours.findByRole("textbox", { name: "Claude Code model" })
-  await user.clear(model)
-  await user.tab()
-  expect(saves).toHaveLength(0)
-  expect(tours.getByText("The Claude Code Tour engine needs a model.")).toBeDefined()
-
-  const reviews = within(screen.getByRole("region", { name: "Agent reviews" }))
-  await user.click(await reviews.findByRole("radio", { name: "Claude Code" }))
-  const saving = await next(saves)
-  expect(saving.payload.feature).toBe("agentReviews")
-  saving.proceed()
-  await settled(reviews.getByRole("radio", { name: "Claude Code" }))
-  expect(saves).toHaveLength(0)
 })
 
 it("refuses an empty prompt, saves edits trimmed on blur, and restores the default immediately", async () => {
@@ -129,13 +109,12 @@ it("keeps failed edits visible and retries them without repeating another settin
   const saves: Array<EngineSettingsSave> = []
   const prompts: Array<PromptSave> = []
   const { user } = mount({ SetEngineSettings: hold(saves), SetReviewPrompt: hold(prompts) })
-  const tours = within(await screen.findByRole("region", { name: "Tours" }))
-  await tours.findByRole("textbox", { name: "Claude Code model" })
-  await user.click(tours.getByRole("radio", { name: "pi" }))
+  const { tours, picker } = await openTourEngine(user, "Claude Code: Opus 5.5")
+  await user.click(choice(picker, "Agent harness", "pi"))
   const saving = await next(saves)
   saving.answer(Effect.fail(new SettingsError({ message: "Disk full." })))
   expect((await tours.findByRole("alert")).textContent).toContain("Disk full.")
-  expect(tours.getByRole<HTMLInputElement>("radio", { name: "pi" }).checked).toBe(true)
+  expect(tours.getByRole("button", { name: "pi: gpt-test" })).toBeDefined()
   await user.click(tours.getByRole("button", { name: "Retry" }))
   const retry = await next(saves)
   expect(retry.payload).toEqual(saving.payload)
@@ -153,54 +132,28 @@ it("keeps an unfinished edit when leaving Settings and returning", async () => {
   expect(await screen.findByRole("textbox", { name: "Review prompt" })).toHaveProperty("value", "")
 })
 
-it("keeps a visible engine selection made while the previous model saves", async () => {
+it("keeps a visible harness chosen while the previous model saves", async () => {
   const saves: Array<EngineSettingsSave> = []
   const { user } = mount({ SetEngineSettings: hold(saves) })
-  const tours = within(await screen.findByRole("region", { name: "Tours" }))
-  const model = await tours.findByRole("textbox", { name: "Claude Code model" })
-  await user.type(model, "-updated")
-  await user.click(tours.getByText("pi", { selector: "span" }))
-  expect(tours.getByRole<HTMLInputElement>("radio", { name: "pi" }).checked).toBe(true)
+  await openTourEngine(user, "Claude Code: Opus 5.5")
+  await user.click(await modelOption("Sonnet 5.5"))
+  const { tours, picker } = await openTourEngine(user, "Claude Code: Sonnet 5.5")
+  await user.click(choice(picker, "Agent harness", "pi"))
+  expect(await tours.findByRole("button", { name: "pi: gpt-test" })).toBeDefined()
 
   const previous = await next(saves)
-  expect(previous.payload.engineSettings.harness).toBe("claude-code")
+  expect(previous.payload.engineSettings).toEqual({
+    harness: "claude-code",
+    model: "sonnet",
+    effort: null,
+  })
   expect(saves).toHaveLength(0)
   previous.proceed()
 
   const latest = await next(saves)
-  expect(latest.payload.engineSettings).toEqual({
-    ...tourSettings,
-    harness: "pi",
-    models: { ...tourSettings.models, "claude-code": "claude-sonnet-5-5-updated" },
-  })
+  expect(latest.payload.engineSettings).toEqual({ harness: "pi", model: null, effort: null })
   latest.proceed()
-  await settled(tours.getByRole("radio", { name: "pi" }))
-})
-
-it("keeps typing in the next model field while a provider save is pending", async () => {
-  const saves: Array<EngineSettingsSave> = []
-  const { user } = mount({ SetEngineSettings: hold(saves) })
-  const reviews = within(await screen.findByRole("region", { name: "Agent reviews" }))
-  const provider = await reviews.findByRole("textbox", { name: "pi provider" })
-  const model = reviews.getByRole("textbox", { name: "pi model" })
-  await user.type(provider, "-updated")
-  await user.click(model)
-  const saving = await next(saves)
-  await user.type(model, "-new")
-  expect(model).toHaveProperty("value", "claude-sonnet-5-5-new")
-
-  saving.proceed()
-  await settled(model)
-  expect(model).toHaveProperty("value", "claude-sonnet-5-5-new")
-  expect(saves).toHaveLength(0)
-  await user.tab()
-  const latest = await next(saves)
-  expect(latest.payload.engineSettings.models.pi).toEqual({
-    provider: "anthropic-updated",
-    modelId: "claude-sonnet-5-5-new",
-  })
-  latest.proceed()
-  await settled(model)
+  await settled(tours.getByRole("group", { name: "Tour engine" }))
 })
 
 it("saves the latest committed prompt after an earlier write fails, even after leaving Settings", async () => {

@@ -2,7 +2,7 @@ import {
   AgentReview,
   AgentReviewFailure,
   type AgentReviewState,
-  AgentRunnerIdentity,
+  EngineSettings,
   applyTranscriptUpdate,
   type ChangedFile,
   type DiffSide,
@@ -11,8 +11,6 @@ import {
   LowAttentionFile,
   PullRequestRef,
   Revision,
-  runnerIdentity,
-  threadModelOf,
   type TurnEnding,
 } from "@glass/contracts"
 import {
@@ -87,7 +85,7 @@ const encodeLowAttention = Schema.encodeSync(LowAttentionJson)
 interface Run {
   readonly threadId: string
   readonly revision: Revision
-  readonly runner: AgentRunnerIdentity
+  readonly runner: EngineSettings
   readonly files: ReadonlyArray<ChangedFile>
 }
 
@@ -120,7 +118,7 @@ const fitToDiff = (answer: AgentReviewAnswer, files: ReadonlyArray<ChangedFile>)
 const failure = (
   reason: AgentReviewFailure["reason"],
   message: string,
-  runner: AgentRunnerIdentity | null = null,
+  runner: EngineSettings | null = null,
 ) => new AgentReviewFailure({ reason, message, runner })
 
 const storageFailure = () =>
@@ -129,17 +127,17 @@ const storageFailure = () =>
 const fromCheckoutRunFailure = ({ reason, message, runner }: CheckoutRunFailure) =>
   failure(reason, message, runner)
 
-const stoppedRunner = (runner: AgentRunnerIdentity | null) =>
+const stoppedRunner = (runner: EngineSettings | null) =>
   failure(
     "runner",
     "The agent runner stopped unexpectedly. Check its installation and try again.",
     runner,
   )
 
-const lost = (runner: AgentRunnerIdentity) =>
+const lost = (runner: EngineSettings) =>
   failure("runner", "Glass lost the agent before it finished. Try again.", runner)
 
-const unfinished = (ending: TurnEnding, runner: AgentRunnerIdentity) =>
+const unfinished = (ending: TurnEnding, runner: EngineSettings) =>
   Match.valueTags(ending, {
     Done: () =>
       failure(
@@ -297,7 +295,7 @@ export class AgentReviews extends Context.Service<
 
       const reviewSettings = settings.read().pipe(
         Effect.map((saved) => ({
-          runner: runnerIdentity(engineSettingsOf(saved, "agentReviews")),
+          runner: engineSettingsOf(saved, "agentReviews"),
           instructions: agentReviewInstructions(saved.reviewPrompt),
         })),
         Effect.mapError((error) => failure("not-ready", error.message)),
@@ -394,7 +392,8 @@ export class AgentReviews extends Context.Service<
                   pullRequest: pr,
                   revision,
                   harness: runner.harness,
-                  model: threadModelOf(runner),
+                  model: runner.model,
+                  effort: runner.effort,
                   checkout: folder,
                   review: {
                     instructions,

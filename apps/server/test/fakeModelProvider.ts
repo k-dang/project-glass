@@ -89,7 +89,7 @@ export const runCommands =
           },
         ]
 
-export const FAKE_PI_MODEL = { provider: "glass-test", modelId: "gpt-test" }
+export const FAKE_PI_MODEL = "glass-test/gpt-test"
 
 export interface FakeModelSettings {
   readonly output?: string | ((input: typeof request.Type) => string)
@@ -261,8 +261,7 @@ export const fakeModelProvider = Effect.fnUntraced(function* (
     await writeFile(
       join(home, ".project-glass", "settings.json"),
       JSON.stringify({
-        tourModels: { pi: FAKE_PI_MODEL },
-        agentReviewModels: { pi: FAKE_PI_MODEL },
+        agentReviewEngine: { harness: "pi", model: FAKE_PI_MODEL, effort: null },
       }),
     )
   })

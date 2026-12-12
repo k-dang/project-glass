@@ -3,7 +3,7 @@ import { acceptedCallInput } from "./thread"
 import { Revision } from "./revision"
 import { CheckoutRunReason } from "./checkoutRun"
 import { DiffSide } from "./comment"
-import { AgentRunnerIdentity } from "./engine"
+import { EngineSettings } from "./engine"
 import { TourCodeTarget, type TourState } from "./tour"
 import { PullRequestRef } from "./pullRequest"
 
@@ -86,7 +86,7 @@ export class AgentReviewFailure extends Schema.TaggedError<AgentReviewFailure>()
   {
     reason: CheckoutRunReason,
     message: Schema.String,
-    runner: Schema.NullOr(AgentRunnerIdentity),
+    runner: Schema.NullOr(EngineSettings),
   },
 ) {}
 
@@ -98,7 +98,7 @@ export const AgentReviewState = Schema.Struct({
     Schema.Struct({
       status: Schema.Literal("reviewing"),
       startedAt: Schema.Number,
-      runner: Schema.NullOr(AgentRunnerIdentity),
+      runner: Schema.NullOr(EngineSettings),
     }),
     Schema.Struct({ status: Schema.Literal("finished") }),
     Schema.Struct({ status: Schema.Literal("done") }),
