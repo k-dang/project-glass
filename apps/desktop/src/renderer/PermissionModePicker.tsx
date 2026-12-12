@@ -1,4 +1,4 @@
-import { type AgentHarness, harnessCapabilities, type PermissionMode } from "@glass/contracts"
+import { type AgentHarness, harnessDefinitions, type PermissionMode } from "@glass/contracts"
 import { cn } from "cn"
 import { Lock, type LucideIcon, PencilLine, ShieldOff, Sparkles } from "lucide-react"
 import {
@@ -30,7 +30,7 @@ export function PermissionModePicker(props: {
   permissionMode: PermissionMode | null
   onChange: (permissionMode: PermissionMode) => void
 }) {
-  const modes = harnessCapabilities[props.harness].permissionModes
+  const modes = harnessDefinitions[props.harness].permissionModes
 
   if (modes.length === 0) return null
 

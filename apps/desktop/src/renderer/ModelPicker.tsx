@@ -1,5 +1,10 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
-import type { AgentHarness, AgentModels, ModelChoice } from "@glass/contracts"
+import {
+  type AgentHarness,
+  type AgentModels,
+  harnessDefinitions,
+  type ModelChoice,
+} from "@glass/contracts"
 import {
   Command,
   CommandEmpty,
@@ -18,7 +23,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { agentModelsAtom } from "./threadsArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
-import { harnessNames } from "./harnesses"
 import { chip, ChipSelect } from "./chips"
 import { ProblemAlert } from "./ProblemAlert"
 import { problemOf } from "./problems"
@@ -107,7 +111,7 @@ export const ModelPicker = memo(function ModelPicker(props: {
               variant="ghost"
               size="sm"
               className={cn(chip, "text-foreground")}
-              aria-label={`${harnessNames[props.harness]}: ${summary}`}
+              aria-label={`${harnessDefinitions[props.harness].name}: ${summary}`}
               aria-busy={busy}
               title={summary}
             />
@@ -289,7 +293,7 @@ function HarnessChoice(props: {
           className="gap-1.5 text-xs font-normal hover:bg-accent hover:text-accent-foreground aria-pressed:bg-accent"
         >
           <AgentHarnessIcon harness={harness} />
-          {harnessNames[harness]}
+          {harnessDefinitions[harness].name}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

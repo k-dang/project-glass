@@ -3,6 +3,7 @@ import {
   defaultReviewPrompt,
   type EngineFeature,
   type EngineSettings,
+  harnessDefinitions,
   ReviewPrompt,
 } from "@glass/contracts"
 import { Equal, identity, Schema } from "effect"
@@ -11,7 +12,6 @@ import type { ReactNode } from "react"
 import { autosaveSetting } from "./autosaveSetting"
 import { Backend } from "./backend"
 import { EnginePicker, missingModel } from "./EnginePicker"
-import { harnessNames } from "./harnesses"
 import { ProblemAlert } from "./ProblemAlert"
 import { problemOf, streamProblem } from "./problems"
 import { QueueWorkSetting } from "./QueueWorkSetting"
@@ -117,7 +117,7 @@ function EngineEditor(props: { feature: EngineFeature; saved: EngineSettings }) 
   const setting = useSetting(engineAtoms(props.feature), props.saved)
   const name = props.feature === "tours" ? "Tour engine" : "Agent review engine"
   const missing = missingModel(setting.value)
-  const invalid = missing ? `The ${harnessNames[missing]} ${name} needs a model.` : null
+  const invalid = missing ? `The ${harnessDefinitions[missing].name} ${name} needs a model.` : null
 
   const commit = (value: EngineSettings) => {
     if (!missingModel(value)) setting.commit(value)

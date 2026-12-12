@@ -1,5 +1,6 @@
 import { Schema } from "effect"
-import { AgentHarness, PlaceTag } from "./thread"
+import { AgentHarness } from "./harness"
+import { PlaceTag } from "./thread"
 import { Draft } from "./draft"
 import { FollowedRepository } from "./followedRepository"
 import { PullRequestRef } from "./pullRequest"

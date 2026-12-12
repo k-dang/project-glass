@@ -1,0 +1,72 @@
+// SKETCH, not product code; stored as .txt so `pnpm check` skips it. Backs docs/design/atomic-step.md.
+// To run: copy to apps/server/src/atomicStep.sketch.ts, drop the .txt, `pnpm --filter @glass/server exec vp test run src/atomicStep.sketch.test.ts`.
+import { Context, Effect, Semaphore } from "effect"
+
+export interface Held<Lock extends string> {
+  readonly lock: Lock
+}
+
+export interface Phases<Checked, Saved, Committed, E1, R1, E2, E3, R3, Lock extends string> {
+  readonly check: Effect.Effect<Checked, E1, R1>
+  readonly save: (checked: Checked) => Effect.Effect<Saved, E2, Held<Lock>>
+  readonly apply: (checked: Checked, saved: Saved) => Effect.Effect<Committed, never, Held<Lock>>
+  readonly after?: (committed: Committed) => Effect.Effect<void, E3, R3>
+}
+
+export interface WriteLock<Lock extends string> {
+  readonly held: Context.Service<Held<Lock>, Held<Lock>>
+  readonly step: <Checked, Saved, Committed, E1, R1, E2, E3 = never, R3 = never>(
+    key: string,
+    phases: Phases<Checked, Saved, Committed, E1, R1, E2, E3, R3, Lock>,
+  ) => Effect.Effect<Committed, E1 | E2 | E3, R1 | R3>
+  readonly activeKeys: Effect.Effect<ReadonlyArray<string>>
+}
+
+export const writeLock = <Lock extends string>(name: Lock): WriteLock<Lock> => {
+  const held = Context.Service<Held<Lock>>(`glass/Held/${name}`)
+  const locks = new Map<string, { readonly semaphore: Semaphore.Semaphore; users: number }>()
+
+  const enter = (key: string) =>
+    Effect.sync(() => {
+      const entry = locks.get(key) ?? { semaphore: Semaphore.makeUnsafe(1), users: 0 }
+
+      entry.users += 1
+      locks.set(key, entry)
+
+      return entry
+    })
+
+  const leave = (key: string, entry: { users: number }) =>
+    Effect.sync(() => {
+      entry.users -= 1
+
+      if (entry.users === 0) locks.delete(key)
+    })
+
+  return {
+    held,
+    step: (key, { check, save, apply, after }) =>
+      Effect.acquireUseRelease(
+        enter(key),
+        ({ semaphore }) =>
+          semaphore.withPermits(1)(
+            Effect.gen(function* () {
+              const checked = yield* check
+
+              const committed = yield* Effect.uninterruptible(
+                save(checked).pipe(
+                  Effect.flatMap((saved) => apply(checked, saved)),
+                  Effect.provideService(held, { lock: name }),
+                ),
+              )
+
+              if (after !== undefined) yield* after(committed)
+
+              return committed
+            }),
+          ),
+        (entry) => leave(key, entry),
+      ),
+    activeKeys: Effect.sync(() => Array.from(locks.keys())),
+  }
+}

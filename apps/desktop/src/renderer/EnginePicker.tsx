@@ -1,16 +1,43 @@
-import { AgentHarness, type EngineSettings, type PiModel } from "@glass/contracts"
-import { cn } from "cn"
-import { useId } from "react"
+import {
+  AgentHarness,
+  type EngineModels,
+  type EngineSettings,
+  harnessDefinitions,
+  type PiModel,
+} from "@glass/contracts"
+import { type ReactNode, useId } from "react"
 import { Input } from "@/components/ui/input"
-import { harnessNames } from "./harnesses"
 
-const hasModel = (harness: AgentHarness, models: EngineSettings["models"]) =>
-  harness === "claude-code"
-    ? models["claude-code"] !== ""
-    : models[harness].provider !== "" && models[harness].modelId !== ""
+interface ModelSetting {
+  readonly isSet: (models: EngineModels) => boolean
+  readonly inputs: (
+    models: EngineModels,
+    setModels: (changed: Partial<EngineModels>) => void,
+  ) => ReactNode
+}
+
+const modelSettings: Record<AgentHarness, ModelSetting> = {
+  "claude-code": {
+    isSet: (models) => models["claude-code"] !== "",
+    inputs: (models, setModels) => (
+      <ModelInput
+        label="Model"
+        name="Claude Code model"
+        value={models["claude-code"]}
+        onChange={(model) => setModels({ "claude-code": model })}
+      />
+    ),
+  },
+  pi: {
+    isSet: ({ pi }) => pi.provider !== "" && pi.modelId !== "",
+    inputs: (models, setModels) => (
+      <PiModelInputs value={models.pi} onChange={(model) => setModels({ pi: model })} />
+    ),
+  },
+}
 
 export const missingModel = (settings: EngineSettings) =>
-  AgentHarness.literals.find((harness) => !hasModel(harness, settings.models))
+  AgentHarness.literals.find((harness) => !modelSettings[harness].isSet(settings.models))
 
 export function EnginePicker(props: {
   legend: string
@@ -22,7 +49,7 @@ export function EnginePicker(props: {
   const id = useId()
   const { harness, models } = props.value
 
-  const setModels = (changed: Partial<EngineSettings["models"]>) =>
+  const setModels = (changed: Partial<EngineModels>) =>
     props.onChange({ ...props.value, models: { ...models, ...changed } })
 
   return (
@@ -47,8 +74,8 @@ export function EnginePicker(props: {
               className="peer sr-only"
             />
             <span className="block cursor-pointer rounded-md px-3.5 py-1 text-sm font-medium text-muted-foreground peer-checked:bg-card peer-checked:text-foreground peer-checked:shadow-sm peer-checked:ring-1 peer-checked:ring-border peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-ring">
-              {harnessNames[option]}
-              {!hasModel(option, models) && (
+              {harnessDefinitions[option].name}
+              {!modelSettings[option].isSet(models) && (
                 <>
                   <span aria-hidden className="ml-1 text-destructive">
                     •
@@ -62,31 +89,19 @@ export function EnginePicker(props: {
       </div>
       <div
         onBlur={() => props.onCommit(props.value)}
-        className={cn(
-          "grid gap-2.5 rounded-lg border bg-card p-3",
-          harness !== "claude-code" && "grid-cols-[minmax(6rem,10rem)_1fr] max-sm:grid-cols-1",
-        )}
+        className="grid gap-2.5 rounded-lg border bg-card p-3"
       >
-        {harness === "claude-code" ? (
-          <ModelInput
-            label="Model"
-            name="Claude Code model"
-            value={models["claude-code"]}
-            onChange={(model) => setModels({ "claude-code": model })}
-          />
-        ) : (
-          <PiModelInputs value={models.pi} onChange={(model) => setModels({ pi: model })} />
-        )}
+        {modelSettings[harness].inputs(models, setModels)}
       </div>
     </fieldset>
   )
 }
 
 function PiModelInputs(props: { value: PiModel; onChange: (value: PiModel) => void }) {
-  const label = harnessNames.pi
+  const label = harnessDefinitions.pi.name
 
   return (
-    <>
+    <div className="grid grid-cols-[minmax(6rem,10rem)_1fr] gap-2.5 max-sm:grid-cols-1">
       <ModelInput
         label="Provider"
         name={`${label} provider`}
@@ -99,7 +114,7 @@ function PiModelInputs(props: { value: PiModel; onChange: (value: PiModel) => vo
         value={props.value.modelId}
         onChange={(modelId) => props.onChange({ ...props.value, modelId })}
       />
-    </>
+    </div>
   )
 }
 

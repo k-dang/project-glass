@@ -1,17 +1,13 @@
-import { agentHarnesses } from "@glass/plugin"
 import { Effect, Equal, Match, Option, Predicate, Schema, Stream } from "effect"
 import { FeedbackNote } from "./feedbackNote"
 import { FollowedRepository } from "./followedRepository"
+import { AgentHarness, defaultPermissionMode, harnessDefinitions, PermissionMode } from "./harness"
 import { MAX_NOTE_CHARS } from "./leadNote"
 import { AskedQuestion, QuestionReply } from "./question"
 import { BinaryFile, ChangedFile, PullRequestRef } from "./pullRequest"
 import { Update } from "./update"
 import { FileTooLarge, TextFile } from "./repository"
 import { Revision } from "./revision"
-
-export const AgentHarness = Schema.Literals(agentHarnesses)
-
-export type AgentHarness = typeof AgentHarness.Type
 
 const LocalPlace = Schema.TaggedStruct("local", {})
 
@@ -50,32 +46,12 @@ export const AgentModel = Schema.Struct({
 
 export type AgentModel = typeof AgentModel.Type
 
-export const PermissionMode = Schema.Literals([
-  "default",
-  "acceptEdits",
-  "auto",
-  "bypassPermissions",
-])
-
-export type PermissionMode = typeof PermissionMode.Type
-
-export const defaultPermissionMode: PermissionMode = "auto"
-
-interface AgentCapabilities {
-  readonly permissionModes: ReadonlyArray<PermissionMode>
-}
-
-export const harnessCapabilities: Record<AgentHarness, AgentCapabilities> = {
-  "claude-code": { permissionModes: PermissionMode.literals },
-  pi: { permissionModes: [] },
-}
-
 export const startingPermissionMode = (
   place: ThreadPlace,
   harness: AgentHarness,
   requested: PermissionMode | null,
 ): PermissionMode | null => {
-  if (harnessCapabilities[harness].permissionModes.length === 0) return null
+  if (harnessDefinitions[harness].permissionModes.length === 0) return null
 
   return asksPermission(place) ? (requested ?? defaultPermissionMode) : "bypassPermissions"
 }

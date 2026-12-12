@@ -44,8 +44,7 @@ import {
 
 const threadLock = WriteLock.keyed("HostThreads.thread")
 
-export interface Harnesses {
-  readonly "claude-code": HarnessAdapter
+export type Harnesses = Readonly<Record<AgentHarness, HarnessAdapter>> & {
   readonly pi: PiHarnessAdapter
 }
 

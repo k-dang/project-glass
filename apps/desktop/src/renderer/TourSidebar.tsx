@@ -1,4 +1,4 @@
-import { jobBusy, jobFailure, type TourState } from "@glass/contracts"
+import { harnessDefinitions, jobBusy, jobFailure, type TourState } from "@glass/contracts"
 import { cn } from "cn"
 import { Equal } from "effect"
 import {
@@ -20,7 +20,7 @@ import { ProblemAlert } from "./ProblemAlert"
 import type { TourChapter, TourReading } from "./tourReading"
 import { twoDigits, useProgress } from "./tourProgress"
 import { plural } from "./plural"
-import { harnessNames, runnerLabel } from "./harnesses"
+import { runnerLabel } from "./harnesses"
 import { TourText } from "./TourText"
 import type { ViewedFilesStore } from "./useViewedFiles"
 import type { useTour } from "./useTour"
@@ -224,7 +224,7 @@ export function TourSidebar(props: {
           </div>
           {job.runner !== null && (
             <p className="space-y-1 text-xs text-muted-foreground">
-              <span className="block">{harnessNames[job.runner.harness]}</span>
+              <span className="block">{harnessDefinitions[job.runner.harness].name}</span>
               <span className="block break-all font-mono">{job.runner.model}</span>
             </p>
           )}

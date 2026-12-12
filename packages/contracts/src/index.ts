@@ -12,6 +12,8 @@ export * from "./checkoutRun"
 
 export * from "./thread"
 
+export * from "./harness"
+
 export * from "./connection"
 
 export * from "./desktop"

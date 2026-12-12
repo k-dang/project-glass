@@ -7,6 +7,7 @@ import {
 } from "@effect/atom-react"
 import {
   type FailedRemoval,
+  harnessDefinitions,
   type KeptThread,
   type Thread,
   isGone,
@@ -79,7 +80,6 @@ import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { ThreadPullRequestBadge, useThreadPullRequest } from "./ThreadPullRequest"
 import { Age } from "./age"
 import { type StatusLabel, turnEndingLooks } from "./status"
-import { harnessNames } from "./harnesses"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { ThreadName } from "./ThreadName"
 import { fadeIn } from "./fadeIn"
@@ -869,7 +869,7 @@ function StartingRow(props: { starting: StartingThread }) {
         <GitBranch aria-hidden className="size-3.5 shrink-0" />
         <span className="min-w-0 flex-1 truncate">from {input.baseBranch}</span>
         <AgentHarnessIcon harness={input.harness} className="size-3 shrink-0" />
-        <span className="sr-only">{harnessNames[input.harness]}</span>
+        <span className="sr-only">{harnessDefinitions[input.harness].name}</span>
       </span>
     </li>
   )
@@ -978,7 +978,7 @@ const ThreadRow = memo(function ThreadRow(props: {
             )}
             <AgentHarnessIcon harness={thread.harness} className="size-3" />
             <span id={harnessId} className="sr-only">
-              {harnessNames[thread.harness]}
+              {harnessDefinitions[thread.harness].name}
             </span>
           </span>
         </span>

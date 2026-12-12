@@ -105,12 +105,12 @@ const settle = async (window: Page) => {
   // WARNING: The window read the Queue before the demo filled it and only rereads on a 30s poll, so reload.
   await window.reload()
   await area(window, "Threads")
-  await window.evaluate(settledPage, 5000)
+  await window.evaluate(settledPage)
 }
 
 // WARNING: Mid-animation screenshots, times, agent/<random> branches, UUIDs and replays' temp folders differ every run.
 const steady = async (window: Page) => {
-  await window.evaluate(settledPage, 5000)
+  await window.evaluate(settledPage)
   await window.evaluate(scrubVaryingText, [varyingText.source, storageSizes.source] as const)
 }
 
@@ -161,7 +161,7 @@ const capture = async (app: ElectronApplication) => {
         .waitFor({ state: "detached" })
 
       if (state.wholeTranscript) {
-        await window.evaluate(settledPage, 5000)
+        await window.evaluate(settledPage)
         await fitTranscript(window)
       }
 
