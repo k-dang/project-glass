@@ -19,10 +19,12 @@ import {
 } from "@glass/contracts"
 import {
   Clock,
+  Context,
   DateTime,
   Deferred,
   Duration,
   Effect,
+  Exit,
   Fiber,
   Layer,
   Option,
@@ -62,6 +64,7 @@ import {
   watchGlobal,
 } from "../test/threadsFixture"
 import { runningHost } from "../test/agentHostProcesses"
+import { signalingSqlClient } from "../test/signalingSqlClient"
 
 const onPullRequest = PullRequestContext.make({
   pullRequest: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 }),
@@ -331,7 +334,12 @@ const stallableHost = (calls: {
     ),
   )
 
-const openGlobal = (client: HostClient, scope: Scope.Scope, reattached = false) => {
+const openGlobal = <E>(
+  client: HostClient,
+  scope: Scope.Scope,
+  reattached = false,
+  database?: Layer.Layer<SqlClient.SqlClient, E>,
+) => {
   const home = mkdtempSync(join(tmpdir(), "glass-host-"))
 
   const host = LocalAgentHost.of({
@@ -378,12 +386,45 @@ const openGlobal = (client: HostClient, scope: Scope.Scope, reattached = false) 
     Layer.provide(ThreadTurns.layer),
     Layer.provideMerge(Transcripts.layer),
     Layer.provideMerge(Layer.mock(ToDos)({})),
-    Layer.provideMerge(SqliteMigrator.layer({ loader: migrationLoader })),
-    Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
   )
 
-  return layer
+  return database === undefined
+    ? layer.pipe(
+        Layer.provideMerge(SqliteMigrator.layer({ loader: migrationLoader })),
+        Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
+      )
+    : layer.pipe(Layer.provideMerge(database))
 }
+
+const interruptedAt = <A, E>(effect: Effect.Effect<A, E>, reached: Deferred.Deferred<void>) =>
+  Effect.gen(function* () {
+    const fiber = yield* Effect.forkChild(effect)
+
+    yield* Deferred.await(reached)
+    yield* Fiber.interrupt(fiber)
+
+    return yield* Fiber.await(fiber)
+  })
+
+const signaledGlobal = (statement: RegExp, reached: Deferred.Deferred<void>) =>
+  Effect.gen(function* () {
+    const innerContext = yield* Layer.build(SqliteClient.layer({ filename: ":memory:" }))
+    const inner = Layer.succeed(SqlClient.SqlClient, Context.get(innerContext, SqlClient.SqlClient))
+
+    yield* Layer.build(SqliteMigrator.layer({ loader: migrationLoader }).pipe(Layer.provide(inner)))
+
+    const client = yield* stallableHost({
+      startTurn: () => Effect.void,
+      stopTurn: () => Effect.succeed(false),
+    })
+
+    return openGlobal(
+      client,
+      yield* Scope.Scope,
+      false,
+      signalingSqlClient(statement, reached).pipe(Layer.provide(inner)),
+    )
+  })
 
 it.effect(
   "stops pi on a host left running at quit, whose Glass tools credential died with it",
@@ -592,5 +633,81 @@ it.effect("finishes Start fresh, mark-seen, and Stop when StopThread never answe
       yield* Fiber.join(seen)
       yield* Fiber.join(stopping)
     }).pipe(Effect.provide(layer), Effect.provideService(Clock.Clock, watched))
+  }),
+)
+
+it.effect("lands the model when interrupted after the update", () =>
+  Effect.gen(function* () {
+    const reached = yield* Deferred.make<void>()
+    const layer = yield* signaledGlobal(/^\s*UPDATE global_chat\b/, reached)
+    const choice = { model: "opus", effort: "high" }
+
+    yield* Effect.gen(function* () {
+      const global = yield* GlobalChat
+      const sql = yield* SqlClient.SqlClient
+
+      assert.isFalse(yield* Deferred.isDone(reached))
+
+      const exit = yield* interruptedAt(global.changeModel(choice), reached)
+
+      assert.isTrue(Exit.hasInterrupts(exit))
+      assert.deepStrictEqual(yield* global.model, choice)
+
+      const next = { model: "sonnet", effort: null }
+
+      yield* global.changeModel(next)
+      assert.deepStrictEqual(yield* global.model, next)
+      assert.deepStrictEqual(
+        yield* sql<{ readonly model: string | null; readonly effort: string | null }>`
+          SELECT model, effort FROM global_chat
+        `,
+        [next],
+      )
+    }).pipe(Effect.provide(layer))
+  }),
+)
+
+it.effect("lands the new Session when interrupted after the commit", () =>
+  Effect.gen(function* () {
+    const reached = yield* Deferred.make<void>()
+    const layer = yield* signaledGlobal(/^COMMIT\b/, reached)
+
+    yield* Effect.gen(function* () {
+      const global = yield* GlobalChat
+      const sql = yield* SqlClient.SqlClient
+
+      const open = sql<{ readonly id: string }>`
+        SELECT id FROM global_chat_session WHERE ended_at IS NULL
+      `
+
+      assert.isFalse(yield* Deferred.isDone(reached))
+
+      const [before] = yield* open
+
+      assert.isDefined(before)
+
+      const exit = yield* interruptedAt(global.startFresh, reached)
+
+      assert.isTrue(Exit.hasInterrupts(exit))
+
+      const [current] = yield* open
+
+      assert.isDefined(current)
+      assert.notStrictEqual(current.id, before.id)
+
+      yield* global.startFresh
+
+      const openSessions = yield* open
+
+      const ended = yield* sql<{ readonly id: string }>`
+        SELECT id FROM global_chat_session WHERE ended_at IS NOT NULL ORDER BY started_at
+      `
+
+      assert.equal(openSessions.length, 1)
+      assert.deepStrictEqual(
+        ended.map(({ id }) => id),
+        [before.id, current.id],
+      )
+    }).pipe(Effect.provide(layer))
   }),
 )
