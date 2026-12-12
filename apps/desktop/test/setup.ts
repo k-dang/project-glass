@@ -1,4 +1,5 @@
 import { configure } from "@testing-library/react"
+import { prepareAnnouncements } from "@ui-sdk/core"
 import { afterEach } from "vite-plus/test"
 import { toast } from "../src/renderer/components/ui/toast"
 import { disposeRegistries } from "./registry"
@@ -12,12 +13,17 @@ afterEach(disposeRegistries)
 
 afterEach(() => toast.dismiss())
 
-// WARNING: ui-sdk's screen reader announcers stay on the body as an empty role="alert" and role="status", which would answer any unscoped alert query.
-if ("document" in globalThis)
-  new MutationObserver(() => {
-    for (const announcer of document.querySelectorAll("[data-ui-sdk-announcer]"))
-      announcer.setAttribute("aria-hidden", "true")
-  }).observe(document.body, { childList: true })
+// WARNING: ui-sdk's screen reader announcers stay on the body as an empty role="alert" and role="status", which would answer any unscoped alert query. They're made here, before any test, because one made during a render is still visible to the query that follows it.
+const hideAnnouncers = () => {
+  for (const announcer of document.querySelectorAll("[data-ui-sdk-announcer]"))
+    announcer.setAttribute("aria-hidden", "true")
+}
+
+if ("document" in globalThis) {
+  prepareAnnouncements(document)
+  hideAnnouncers()
+  new MutationObserver(hideAnnouncers).observe(document.body, { childList: true })
+}
 
 if ("document" in globalThis && !("startViewTransition" in document))
   Object.defineProperty(document, "startViewTransition", {

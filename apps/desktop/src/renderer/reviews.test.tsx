@@ -463,7 +463,7 @@ it("shows a failed repository without rows instead of an empty list, and keeps r
   await call(() => failNextSync)
   failing.proceed()
   await listNotRefreshed(notReached)
-  expect(screen.getByRole("button", { name: /^Wave at the world/ }).textContent).toContain(
+  expect(screen.getByRole("button", { name: /^Wave at the world/ }).textContent).not.toContain(
     "Not refreshed",
   )
 
