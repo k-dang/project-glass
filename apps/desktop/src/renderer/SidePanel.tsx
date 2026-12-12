@@ -88,7 +88,7 @@ export function SidePanel(props: {
       <ResizablePanel
         defaultSize={`${width}px`}
         minSize="20rem"
-        maxSize="60%"
+        maxSize={`${Math.round(window.innerWidth * 0.6)}px`}
         render={<aside ref={panel} aria-label={props.name} />}
         className={cn("flex flex-col bg-background", mainHidden ? "grow!" : "border-l")}
       >
