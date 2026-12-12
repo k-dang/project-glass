@@ -99,7 +99,9 @@ const removeUnusedSnapshots = () => {
     const folder = join(SNAPSHOTS, name)
     const used = existsSync(join(folder, ABOUT)) ? join(folder, ABOUT) : folder
 
-    if (statSync(used).mtimeMs < before) rmSync(folder, { recursive: true, force: true })
+    const stat = statSync(used, { throwIfNoEntry: false })
+
+    if (stat && stat.mtimeMs < before) rmSync(folder, { recursive: true, force: true })
   }
 }
 
