@@ -813,7 +813,7 @@ it("opens the pane picker by shortcut in the shown Thread, never one kept in the
   expect(screen.queryByRole("complementary", { name: "Pane picker" })).toBeNull()
 })
 
-it("lists a Sandbox Thread's commands again once its Sandbox can be reached", async () => {
+it("opens the typed commands picker once a Sandbox Thread's commands arrive", async () => {
   const reached = Deferred.makeUnsafe<void>()
   let made = false
 
@@ -837,12 +837,11 @@ it("lists a Sandbox Thread's commands again once its Sandbox can be reached", as
 
   made = true
   Deferred.doneUnsafe(reached, Exit.void)
-  await user.type(composer, "{Backspace}/gr")
+  const commands = await screen.findByRole("listbox", { name: "Commands" })
 
-  expect(
-    within(await screen.findByRole("listbox", { name: "Commands" })).getByRole("option")
-      .textContent,
-  ).toBe("/local:grillingAsk hard questions.")
+  expect(within(commands).getByRole("option").textContent).toBe(
+    "/local:grillingAsk hard questions.",
+  )
 })
 
 it("lists a Sandbox Thread under Sandboxes, and shows the step its Sandbox is at while it's made", async () => {

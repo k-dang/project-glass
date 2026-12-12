@@ -56,6 +56,7 @@ const sourceFor = (sources: ReadonlyArray<PickerSource>, trigger: string | null)
 
 const tiptapAdapter = (editor: Editor, menu: TriggerMenuController) => {
   let sources: ReadonlyArray<PickerSource> = []
+  const listeners = new Set<Parameters<TextEditorAdapter["subscribe"]>[0]>()
 
   // WARNING: ui-sdk's agent bridge can only insert text, so inserting a listed choice's key chooses it.
   const chosen = (value: string) => {
@@ -128,11 +129,13 @@ const tiptapAdapter = (editor: Editor, menu: TriggerMenuController) => {
         })
 
       const { dom } = editor.view
+      listeners.add(listener)
       editor.on("transaction", onTransaction)
       dom.addEventListener("compositionstart", onComposition)
       dom.addEventListener("compositionend", onComposition)
 
       return () => {
+        listeners.delete(listener)
         editor.off("transaction", onTransaction)
         dom.removeEventListener("compositionstart", onComposition)
         dom.removeEventListener("compositionend", onComposition)
@@ -144,7 +147,19 @@ const tiptapAdapter = (editor: Editor, menu: TriggerMenuController) => {
   return {
     adapter,
     setSources: (current: ReadonlyArray<PickerSource>) => {
+      const changed =
+        current.length !== sources.length ||
+        current.some((source, index) => source !== sources[index])
+
       sources = current
+
+      if (!changed) return
+
+      const { head } = editor.state.selection
+
+      // WARNING: ui-sdk matches the trigger only on input, so an empty edit at the caret re-checks it once choices arrive.
+      for (const listener of listeners)
+        listener({ type: "input", range: { start: head, end: head }, inserted: "", user: true })
     },
   }
 }
