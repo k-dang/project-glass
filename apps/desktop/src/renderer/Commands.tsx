@@ -6,9 +6,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view"
 import { type Editor } from "@tiptap/react"
 import { useLayoutEffect, useMemo } from "react"
 import { CHIP } from "./composerDocument"
-import { type Caret, usePicker } from "./composerPicker"
-
-const TYPING = /\/(\S*)$/
+import { type Choice, type PickerSource } from "./composerPicker"
 
 const messageStart = (doc: ProseMirrorNode) => {
   let at = 0
@@ -32,14 +30,6 @@ export const leadingCommand = (doc: ProseMirrorNode, names: Pick<ReadonlySet<str
   return start !== null && name !== undefined && names.has(name)
     ? { name, from: start.from, to: start.from + 1 + name.length }
     : null
-}
-
-const typedCommand = ({ before, at }: Caret, doc: ProseMirrorNode) => {
-  const typed = TYPING.exec(before)?.[1]
-
-  return typed !== undefined && messageStart(doc)?.from === at - typed.length - 1
-    ? typed
-    : undefined
 }
 
 type Descriptions = ReadonlyMap<string, string>
@@ -79,7 +69,21 @@ export const CommandHighlight = Extension.create({
   ],
 })
 
-export function useCommandPicker(editor: Editor, commands: ReadonlyArray<AgentCommand>) {
+const commandChoice = ({ name, description }: AgentCommand): Choice => ({
+  key: name,
+  content: (
+    <>
+      <span className="shrink-0 font-mono">/{name}</span>
+      <span className="truncate text-muted-foreground">{description}</span>
+    </>
+  ),
+  insert: (target, range) => target.chain().focus().insertContentAt(range, `/${name} `).run(),
+})
+
+export function useCommandSource(
+  editor: Editor,
+  commands: ReadonlyArray<AgentCommand>,
+): PickerSource | null {
   const descriptions = useMemo(
     () => new Map(commands.map(({ name, description }) => [name, description])),
     [commands],
@@ -89,23 +93,15 @@ export function useCommandPicker(editor: Editor, commands: ReadonlyArray<AgentCo
     editor.view.dispatch(editor.state.tr.setMeta(key, descriptions).setMeta("addToHistory", false))
   }, [editor, descriptions])
 
-  return usePicker<AgentCommand>(
-    editor,
-    commands.length === 0
-      ? null
-      : {
-          label: "Commands",
-          typed: typedCommand,
-          choices: (typed) => commands.filter(({ name }) => name.toLowerCase().includes(typed)),
-          key: ({ name }) => name,
-          insert: (target, range, { name }) =>
-            target.chain().focus().insertContentAt(range, `/${name} `).run(),
-          render: ({ name, description }) => (
-            <>
-              <span className="shrink-0 font-mono">/{name}</span>
-              <span className="truncate text-muted-foreground">{description}</span>
-            </>
+  return commands.length === 0
+    ? null
+    : {
+        trigger: { char: "/", pattern: /\S/u },
+        label: "Commands",
+        opensAt: (doc, start) => messageStart(doc)?.from === start,
+        choices: (typed) =>
+          commands.flatMap((command) =>
+            command.name.toLowerCase().includes(typed) ? [commandChoice(command)] : [],
           ),
-        },
-  )
+      }
 }
