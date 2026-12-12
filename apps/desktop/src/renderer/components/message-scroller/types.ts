@@ -39,6 +39,7 @@ type MessageScrollerMode =
   | "free-scrolling" // reader scrolled away; position left alone (prepends still preserved).
   | "anchored-to-message" // holding a turn at the reading line while it streams.
   | "settling-jump" // a programmatic jump is animating; intent detection suppressed until it settles.
+  | "holding-jump" // an instant jump holds its target in place while the rows around it render, until the reader scrolls.
   | "holding-position"
 
 // Where a saved transcript opens on the first non-empty render.

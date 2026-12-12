@@ -29,11 +29,13 @@ function useMessageScrollerCommands({
 }) {
   const {
     streamingTurnRef,
+    heldJumpRef,
     autoScrollRef,
     autoscrollingRef,
     autoscrollingTimeoutRef,
     contentRef,
     itemCountRef,
+    lastScrollTopRef,
     messageElementsRef,
     modeRef,
     pendingScrollToMessageRef,
@@ -226,10 +228,13 @@ function useMessageScrollerCommands({
         ? "anchored-to-message"
         : behavior === "smooth"
           ? "settling-jump"
-          : "free-scrolling"
+          : "holding-jump"
       streamingTurnRef.current = keepPreviousPeek ? element : null
+      heldJumpRef.current =
+        modeRef.current === "holding-jump" ? { element, align, scrollMargin } : null
 
       scrollToPosition(scrollTop, { behavior })
+      lastScrollTopRef.current = viewport.scrollTop
       scheduleVisibilitySync()
 
       return true
@@ -247,6 +252,19 @@ function useMessageScrollerCommands({
     // Re-run the placement so the tail spacer is recomputed for the new content
     // height and the turn is held at the reading line.
     return scrollToElement(element, { align: "start" }, { keepPreviousPeek: true })
+  }, [scrollToElement])
+
+  // Rows that have never rendered sit at an estimated height until they come
+  // into view, so a jump past them lands short until they render. Re-placing on
+  // each resize keeps the target where the jump put it.
+  const reholdJump = React.useCallback(() => {
+    const jump = heldJumpRef.current
+
+    if (!jump || !jump.element.isConnected || modeRef.current !== "holding-jump") {
+      return false
+    }
+
+    return scrollToElement(jump.element, { align: jump.align, scrollMargin: jump.scrollMargin })
   }, [scrollToElement])
 
   // The target row may not be mounted yet (e.g. an async-loaded transcript).
@@ -318,6 +336,7 @@ function useMessageScrollerCommands({
   return {
     flushPendingScrollToMessage,
     reanchorToAnchoredMessage,
+    reholdJump,
     scrollToElement,
     scrollToEnd,
     scrollToMessage,
