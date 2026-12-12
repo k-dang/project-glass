@@ -1,6 +1,7 @@
-import { Button as ButtonPrimitive } from "@base-ui/react/button"
+import { Button as ButtonPrimitive } from "@ui-sdk/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import type { Styled } from "./styled"
 import { TooltipHint } from "./tooltip"
 
 const buttonVariants = cva(
@@ -45,12 +46,14 @@ function Button({
   variant = "default",
   size = "default",
   title,
+  onClick,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: Styled<typeof ButtonPrimitive> & VariantProps<typeof buttonVariants>) {
   const button = (
     <ButtonPrimitive
-      data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
+      // WARNING: ui-sdk keeps a button pending while the Promise its onClick returns runs, and many callers return one they don't mean as a pending action.
+      {...(onClick && { onClick: (event, details) => void onClick(event, details) })}
       {...props}
     />
   )

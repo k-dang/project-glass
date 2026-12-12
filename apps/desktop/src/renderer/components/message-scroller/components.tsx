@@ -1,7 +1,6 @@
 import * as React from "react"
 
-import { mergeProps } from "@base-ui/react/merge-props"
-import { useRender } from "@base-ui/react/use-render"
+import { mergeProps, renderElement } from "@ui-sdk/react/primitive"
 
 import { USER_SCROLL_KEYS } from "./types"
 import type {
@@ -421,29 +420,23 @@ function MessageScrollerButton({
     [behavior, direction, isActive, onClickRef, scrollToEnd, scrollToStart],
   )
 
-  return useRender({
-    defaultTagName: "button",
-    props: mergeProps<"button">(
+  return renderElement(
+    "button",
+    mergeProps(
       {
         type,
         inert: !isActive,
         tabIndex: isActive ? tabIndex : -1,
         children: children ?? <span>Scroll to {direction}</span>,
         onClick: handleClick,
+        "data-active": isActive ? "true" : "false",
+        "data-direction": direction,
       },
       props,
     ),
     render,
-    state: {
-      active: isActive,
-      direction,
-    },
-    stateAttributesMapping: {
-      active: (value) => ({
-        "data-active": value ? "true" : "false",
-      }),
-    },
-  })
+    { active: isActive, direction },
+  )
 }
 
 export {

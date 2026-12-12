@@ -117,7 +117,7 @@ export function FeedbackNoteCard(props: {
         <Button
           variant="ghost"
           size="xs"
-          onClick={props.onEdit ?? undefined}
+          onClick={() => props.onEdit?.()}
           disabled={removing || props.onEdit === null}
         >
           <PenLine data-icon="inline-start" aria-hidden />

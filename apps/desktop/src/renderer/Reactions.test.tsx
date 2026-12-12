@@ -96,12 +96,14 @@ it("lets an agent find the Reaction picker and pick a Reaction inside it by name
   const { calls, subjectId } = await renderReactions()
   const agent = createAgent()
 
-  expect(
-    agent.snapshot().find((component) => component.label === "React to hubot's comment"),
-  ).toMatchObject({ component: "popover", open: false })
+  const picker = agent
+    .snapshot()
+    .find((entry) => entry.component === "popover" && entry.label === "React to hubot's comment")
+
+  expect(picker).toMatchObject({ open: false })
 
   const result = await agent.act({
-    steps: [{ ref: "React to hubot's comment", action: "press", args: ["rocket"] }],
+    steps: [{ ref: picker!.ref, action: "press", args: ["rocket"] }],
   })
 
   expect(result.error).toBeUndefined()
