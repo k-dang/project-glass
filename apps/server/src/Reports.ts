@@ -154,9 +154,9 @@ export class Reports extends Context.Service<
       const write = Effect.fn("Reports.write")(function* (threadId: string, input: ReportInput) {
         const listed = yield* threads.watch().pipe(Stream.runHead)
 
-        if (
-          Option.getOrElse(listed, () => []).find(({ id }) => id === threadId)?.forReview === true
-        )
+        const thread = Option.getOrElse(listed, () => []).find(({ id }) => id === threadId)
+
+        if (thread?.forReview)
           return yield* new ReportRefused({
             message: "A review Thread writes no Report: it reviews a PR and changes no files.",
           })
@@ -207,7 +207,9 @@ export class Reports extends Context.Service<
             INSERT INTO thread_report ${sql.insert({ thread_id: threadId, report: encoded })}
             ON CONFLICT (thread_id) DO UPDATE SET report = excluded.report
           `
-          yield* sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`
+
+          if (thread?.startedBy == null)
+            yield* sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`
 
           if (pictures.size > 0)
             yield* sql`

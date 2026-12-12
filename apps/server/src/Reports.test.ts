@@ -288,7 +288,14 @@ describe("A Thread's Report", () => {
         yield* f.release("silent")
         yield* f.transcript(reporting.id, settled(1))
         yield* f.transcript(silent.id, settled(1))
-        yield* callsFrom(f, reporting.id)(writingReport(greeted))
+        writeFileSync(join(f.worktree(reporting.name), "after.png"), png)
+        const fromReporting = callsFrom(f, reporting.id)
+        yield* fromReporting(
+          writingReport({
+            ...greeted,
+            checked: [{ ...greeted.checked[0]!, after: "after.png" }],
+          }),
+        )
 
         const turns = yield* f.transcript(
           lead.id,
@@ -300,6 +307,12 @@ describe("A Thread's Report", () => {
           [written(lastTold(turns, reporting))?.report.changed, lastTold(turns, silent)],
           [greeted.changed, NoReport.make({})],
         )
+
+        const picture = written(lastTold(turns, reporting))?.report.checked[0]?.after
+        assert.isDefined(picture)
+        yield* fromReporting(writingReport(greeted))
+        yield* picturedClaims(f, reporting.id, 0)
+        assert.strictEqual(yield* pictureRead(f, picture), "image/png")
       }),
   )
 
