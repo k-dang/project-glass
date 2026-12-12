@@ -24,7 +24,7 @@ export function useIdentity(): Identity {
     .onSuccess((connection) => ({
       label: `@${connection.login} · via ${describeSource(connection.tokenSource)}`,
       initial: connection.login.slice(0, 1).toUpperCase(),
-      dot: "bg-emerald-500",
+      dot: "bg-added",
     }))
     .render()
 }

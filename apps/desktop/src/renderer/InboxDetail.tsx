@@ -54,7 +54,7 @@ import { settledProblem } from "./problems"
 import { ago } from "./age"
 import { CheckList } from "./PullRequestStatus"
 import { RequestCard } from "./RequestCard"
-import { checksLabels, StatusIcon, warningTone } from "./status"
+import { checksLabels, StatusIcon } from "./status"
 
 interface DetailProps<Item> {
   readonly item: Item
@@ -411,7 +411,7 @@ function MergeAsk(props: { lead: IssueLead; merge: InboxMergeAsk }) {
           </span>
         </p>
         {state === "changed" && (
-          <p className={cn("pl-6 text-xs text-pretty", warningTone)}>
+          <p className="pl-6 text-xs text-pretty text-modified">
             The PR changed since {props.lead.name} asked. Read what changed in the PR before you
             merge it.
           </p>

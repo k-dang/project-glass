@@ -17,7 +17,6 @@ import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { toast } from "@/components/ui/toast"
 import { Elapsed } from "./Elapsed"
 import { ProblemAlert } from "./ProblemAlert"
-import { warningTone } from "./status"
 import type { TourChapter, TourReading } from "./tourReading"
 import { twoDigits, useProgress } from "./tourProgress"
 import { plural } from "./plural"
@@ -263,7 +262,7 @@ export function TourSidebar(props: {
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               {tour.outdated !== null && (
                 <>
-                  <span className={cn("flex items-center gap-1", warningTone)}>
+                  <span className="flex items-center gap-1 text-modified">
                     <TriangleAlert aria-hidden className="size-3.5" />
                     Outdated
                   </span>

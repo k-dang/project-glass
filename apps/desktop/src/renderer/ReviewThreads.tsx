@@ -118,7 +118,7 @@ function ReviewThreadTitle(props: { resolved: boolean; location: ReactNode }) {
   return (
     <>
       {props.resolved ? (
-        <CircleCheck className="size-4 text-violet-500" aria-hidden />
+        <CircleCheck className="size-4 text-viewed" aria-hidden />
       ) : (
         <CircleDot className="size-4 text-modified" aria-hidden />
       )}

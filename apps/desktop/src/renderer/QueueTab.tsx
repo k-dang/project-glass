@@ -131,7 +131,7 @@ function QueueRow(props: {
         marker={
           !openedSinceQueued && (
             <span className="relative col-start-1 self-center">
-              <span className="absolute top-1/2 -left-3 size-1.5 -translate-y-1/2 rounded-full bg-sky-500" />
+              <span className="absolute top-1/2 -left-3 size-1.5 -translate-y-1/2 rounded-full bg-info" />
               <span className="sr-only">Not opened</span>
             </span>
           )

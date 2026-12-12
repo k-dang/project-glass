@@ -34,7 +34,7 @@ import {
   noPullRequests,
   waitingRequests,
 } from "./standing"
-import { checksLabels, StatusIcon, warningTone } from "./status"
+import { checksLabels, StatusIcon } from "./status"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { useThreadPullRequest } from "./ThreadPullRequest"
 import {
@@ -213,7 +213,7 @@ function Retire(props: { thread: Thread }) {
 }
 
 const issueLooks: Record<IssueStanding["_tag"], Look> = {
-  NeedsYou: { label: "Needs you", icon: CircleDot, tone: warningTone },
+  NeedsYou: { label: "Needs you", icon: CircleDot, tone: "text-modified" },
   InProgress: { ...standingLooks.working, label: "In progress" },
   Done: { ...standingLooks.finished, label: "Done" },
 }

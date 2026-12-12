@@ -90,7 +90,7 @@ export function QueueBar(props: {
                   onClick={() => props.onOpen(entry.pullRequest.ref)}
                   className={cn(
                     "block size-2.5 rounded-full",
-                    entry.openedSinceQueued ? "bg-sky-500" : "bg-muted-foreground/30",
+                    entry.openedSinceQueued ? "bg-info" : "bg-muted-foreground/30",
                     index === position &&
                       "ring-2 ring-foreground ring-offset-1 ring-offset-background",
                   )}

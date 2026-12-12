@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipHint } from "@/components/ui/tooltip"
 import { type Problem, problemText } from "./problems"
-import { checksLabels, finishedStates, warningTone } from "./status"
+import { checksLabels, finishedStates } from "./status"
 import { usePreloadOnHover } from "./preloadPullRequest"
 import { ago } from "./age"
 
@@ -17,7 +17,7 @@ export function NotRefreshed(props: { problem: Problem; showLabel?: boolean }) {
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="flex shrink-0 items-center gap-1.5" />}>
-        <History className={cn("size-3.5", warningTone)} aria-hidden />
+        <History className="size-3.5 text-modified" aria-hidden />
         <span className={props.showLabel ? undefined : "sr-only"}>Not refreshed</span>
         <span className="sr-only">: {reason}</span>
       </TooltipTrigger>

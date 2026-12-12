@@ -72,7 +72,7 @@ export function SharedSkillNames(props: { shared: ReadonlyArray<string> }) {
     >
       {props.shared.map((line) => (
         <li key={line} className="flex items-start gap-1.5">
-          <TriangleAlert aria-hidden className="mt-0.5 size-3 shrink-0 text-amber-500" />
+          <TriangleAlert aria-hidden className="mt-0.5 size-3 shrink-0 text-modified" />
           {line}
         </li>
       ))}

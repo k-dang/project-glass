@@ -18,7 +18,6 @@ import { TooltipHint } from "@/components/ui/tooltip"
 import { closedReason, failureOf } from "./AgentReviewCard"
 import { Elapsed } from "./Elapsed"
 import { plural } from "./plural"
-import { warningTone } from "./status"
 import { ShortSha } from "./shortSha"
 import type { TourReading } from "./tourReading"
 import type { AgentReviewControls } from "./useAgentReview"
@@ -195,7 +194,7 @@ function Summary(props: { jobs: ReadonlyArray<AgentJob> }) {
       <Sparkles aria-hidden className="size-3.5" />
       Threads
       {props.jobs.some((job) => job.saved?.outdatedHead != null) && (
-        <span aria-hidden className="size-1.5 rounded-full bg-amber-500" />
+        <span aria-hidden className="size-1.5 rounded-full bg-modified" />
       )}
     </>
   )
@@ -224,7 +223,7 @@ const describe = ({ status, saved, closed }: AgentJob) => {
 
   if (saved?.outdatedHead != null)
     return {
-      state: <span className={warningTone}>Outdated</span>,
+      state: <span className="text-modified">Outdated</span>,
       note: (
         <>
           Written for head <ShortSha sha={saved.outdatedHead} />
