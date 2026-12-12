@@ -18,7 +18,7 @@ import {
   TOKEN_PARAM,
   threadLists,
 } from "@glass/contracts"
-import { Effect, Predicate, Schema, Stream } from "effect"
+import { Effect, Option, Predicate, Schema, Stream } from "effect"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -696,7 +696,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   })
 
   yield* client.AddToQueue({ references: [reviewed] })
-  const queued = yield* client.ListSavedQueue()
+  const queued = yield* client.WatchQueue().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
   const revision = queued.find(
     ({ pullRequest }) => pullRequest.ref.number === reviewed.number,

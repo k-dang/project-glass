@@ -5,21 +5,15 @@ import {
   referenceKey,
   referenceText,
 } from "@glass/contracts"
-import { Effect, Exit, Option } from "effect"
+import { Effect, Exit, Option, Stream } from "effect"
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity"
 import { toast } from "@/components/ui/toast"
 import { Backend, type BackendError, backendRuntime, backendRuntimeOf } from "./backend"
 import { problemOf, problemText } from "./problems"
 import { watched } from "./watched"
 
-export const reviewingRevisionAtom = Atom.make(0).pipe(Atom.keepAlive)
-
 export const savedQueueAtom = backendRuntime
-  .atom((get) => {
-    get(reviewingRevisionAtom)
-
-    return Backend.use((backend) => backend.ListSavedQueue())
-  })
+  .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchQueue())))
   .pipe(Atom.keepAlive)
 
 export const reviewedOutAtom = Atom.make<{
@@ -27,26 +21,19 @@ export const reviewedOutAtom = Atom.make<{
   readonly position: number
 } | null>(null).pipe(Atom.keepAlive)
 
-export const takeReviewedOut = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
+export const queuePosition = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
   const entries = Option.getOrElse(AsyncResult.value(registry.get(savedQueueAtom)), () => [])
 
   const position = entries.findIndex(
     (queued) => referenceKey(queued.pullRequest.ref) === referenceKey(ref),
   )
 
-  if (position !== -1) registry.set(reviewedOutAtom, { ref, position })
-
-  registry.refresh(savedQueueAtom)
+  return position === -1 ? null : { ref, position }
 }
-
-const reread = (registry: AtomRegistry.AtomRegistry) =>
-  Effect.sync(() => registry.refresh(savedQueueAtom))
 
 export const queueRefreshAtom = watched(
   backendRuntime
-    .atom((get) =>
-      Backend.use((backend) => backend.RefreshQueue()).pipe(Effect.andThen(reread(get.registry))),
-    )
+    .atom(Backend.use((backend) => backend.RefreshQueue()))
     .pipe(Atom.setIdleTTL("5 minutes")),
 )
 
@@ -56,10 +43,8 @@ export const watchedQueueAtom = Atom.make((get) => {
   return get(savedQueueAtom)
 })
 
-export const addToQueueAtom = backendRuntime.fn((references: ReadonlyArray<PullRequestRef>, get) =>
-  Backend.use((backend) => backend.AddToQueue({ references })).pipe(
-    Effect.tap(reread(get.registry)),
-  ),
+export const addToQueueAtom = backendRuntime.fn((references: ReadonlyArray<PullRequestRef>) =>
+  Backend.use((backend) => backend.AddToQueue({ references })),
 )
 
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" })
@@ -87,9 +72,7 @@ const change = async <A>(
   call: (backend: Backend["Service"]) => Effect.Effect<A, BackendError>,
   failed: string,
 ) => {
-  const exit = await backendRuntimeOf(registry).runPromiseExit(
-    Backend.use(call).pipe(Effect.tap(reread(registry))),
-  )
+  const exit = await backendRuntimeOf(registry).runPromiseExit(Backend.use(call))
 
   if (Exit.isSuccess(exit)) return exit.value
 

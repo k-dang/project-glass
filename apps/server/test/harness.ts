@@ -7,7 +7,7 @@ import {
   RPC_PATH,
   TOKEN_PARAM,
 } from "@glass/contracts"
-import { Context, Effect, Layer, Option } from "effect"
+import { Context, Effect, Layer, Option, Stream } from "effect"
 import { HttpServer } from "effect/http"
 import { Socket } from "effect/socket"
 import { mkdtemp, realpath } from "node:fs/promises"
@@ -113,6 +113,9 @@ export const startSignedInBackend = Effect.gen(function* () {
 })
 
 type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]
+
+export const savedQueue = (client: Client) =>
+  client.WatchQueue().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
 export const openPullRequest = Effect.fnUntraced(function* (client: Client, ref: PullRequestRef) {
   const workspace = yield* client.LoadPullRequest({ pullRequest: ref })

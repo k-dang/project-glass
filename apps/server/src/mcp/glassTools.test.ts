@@ -4,7 +4,7 @@ import { PullRequestRef, Revision } from "@glass/contracts"
 import { Effect, Schema } from "effect"
 import { type FakeGitHubRequest, startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
-import { isolatedHome, startBackend } from "../../test/harness"
+import { isolatedHome, savedQueue, startBackend } from "../../test/harness"
 import { connectMcp, listedTools, toolText } from "../../test/mcpClient"
 import { subscribeArguments } from "../../test/pullRequestUpdates"
 
@@ -73,7 +73,7 @@ describe("Glass tools over MCP", () => {
       assert.include(toolText(result), "hello name")
       assert.deepStrictEqual(yield* client.ListActivity({ limit: 10 }), before)
 
-      const [queued] = yield* client.ListSavedQueue()
+      const [queued] = yield* savedQueue(client)
 
       assert.isFalse(queued?.openedSinceQueued)
     }),
