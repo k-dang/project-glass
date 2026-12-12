@@ -1,5 +1,5 @@
 import { AgentHarness, ThreadError, type FollowedRepository } from "@glass/contracts"
-import { Context, Effect, FileSystem, Layer, Option } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Semaphore } from "effect"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import { placeholderBranch } from "./BranchNames"
@@ -32,6 +32,8 @@ export class LocalPlacement extends Context.Service<
       const git = yield* Git
       const checkouts = yield* LocalCheckouts
       const host = yield* LocalAgentHost
+      // WARNING: Git fails a worktree add that runs while a fetch or another worktree add changes the same checkout.
+      const placing = yield* Semaphore.make(1)
 
       const place = Effect.fn("LocalPlacement.place")(function* (
         repository: FollowedRepository,
@@ -40,14 +42,6 @@ export class LocalPlacement extends Context.Service<
         const checkout = yield* checkouts.get(repository)
         const name = placeholderBranch()
 
-        yield* git
-          .run(checkout.path, ["fetch", checkout.remote, baseBranch])
-          .pipe(
-            gitFailure(
-              `Couldn't fetch ${baseBranch} from ${checkout.remote}. Check the branch and your connection, then try again.`,
-            ),
-          )
-
         const folder = join(
           config.dataDirectory,
           "worktrees",
@@ -55,6 +49,15 @@ export class LocalPlacement extends Context.Service<
           repository.repo,
           name,
         )
+
+        yield* git
+          .run(checkout.path, ["fetch", checkout.remote, baseBranch])
+          .pipe(
+            gitFailure(
+              `Couldn't fetch ${baseBranch} from ${checkout.remote}. Check the branch and your connection, then try again.`,
+            ),
+            placing.withPermits(1),
+          )
 
         yield* git
           .run(checkout.path, [
@@ -66,7 +69,10 @@ export class LocalPlacement extends Context.Service<
             folder,
             `${checkout.remote}/${baseBranch}`,
           ])
-          .pipe(gitFailure(`Couldn't make a worktree for ${name}. Try again.`))
+          .pipe(
+            gitFailure(`Couldn't make a worktree for ${name}. Try again.`),
+            placing.withPermits(1),
+          )
 
         const discard = git
           .run(checkout.path, ["worktree", "remove", "--force", folder])
