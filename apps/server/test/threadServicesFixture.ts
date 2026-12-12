@@ -23,6 +23,7 @@ import {
   Layer,
   Option,
   Queue,
+  Ref,
   Scope,
   Stream,
 } from "effect"
@@ -67,6 +68,51 @@ import { Transcripts } from "../src/Transcripts"
 import { isolatedHome } from "./harness"
 import { inProcessSandboxes } from "./inProcessSandboxes"
 import { reportingTurns } from "./reportingTurns"
+import { signalingSqlClient } from "./signalingSqlClient"
+
+export class SqlStepGate extends Context.Service<
+  SqlStepGate,
+  {
+    readonly statement: RegExp
+    readonly reached: Deferred.Deferred<void>
+    readonly held: Deferred.Deferred<void>
+    readonly release: Deferred.Deferred<void>
+    readonly writes: Ref.Ref<number>
+  }
+>()("@glass/test/SqlStepGate") {}
+
+const holdSqlClient = ({
+  statement,
+  held,
+  release,
+  writes,
+}: {
+  readonly statement: RegExp
+  readonly held: Deferred.Deferred<void>
+  readonly release: Deferred.Deferred<void>
+  readonly writes: Ref.Ref<number>
+}) => {
+  // WARNING: Park after the statement effect returns, once its connection reservation is released.
+  const afterStatement = Effect.gen(function* () {
+    const count = yield* Ref.updateAndGet(writes, (n) => n + 1)
+
+    yield* Deferred.succeed(held, undefined)
+
+    if (count === 1) yield* Deferred.await(release)
+  })
+
+  return Layer.effect(
+    SqlClient.SqlClient,
+    Effect.map(SqlClient.SqlClient, (inner) =>
+      Object.assign((strings: TemplateStringsArray, ...args: Array<unknown>) => {
+        const query = inner(strings, ...args)
+        const [text] = query.compile()
+
+        return statement.test(text) ? Effect.tap(query, afterStatement) : query
+      }, inner),
+    ),
+  )
+}
 
 interface Started {
   readonly threadId: string
@@ -79,11 +125,30 @@ interface Started {
 export const threadServicesFixture = Effect.gen(function* () {
   const home = yield* isolatedHome
 
-  const database = yield* Layer.build(
+  const sqlite = yield* Layer.build(
     SqliteMigrator.layer({ loader: migrationLoader }).pipe(
       Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
     ),
   )
+
+  const stepGate = yield* Effect.serviceOption(SqlStepGate)
+
+  const database = Option.isNone(stepGate)
+    ? sqlite
+    : Context.add(
+        SqlClient.SqlClient,
+        yield* Layer.build(
+          holdSqlClient(stepGate.value).pipe(
+            Layer.provide(
+              signalingSqlClient(stepGate.value.statement, stepGate.value.reached).pipe(
+                Layer.provide(
+                  Layer.succeed(SqlClient.SqlClient, Context.get(sqlite, SqlClient.SqlClient)),
+                ),
+              ),
+            ),
+          ),
+        ).pipe(Effect.map((context) => Context.get(context, SqlClient.SqlClient))),
+      )(sqlite)
 
   const started = yield* Queue.unbounded<Started>()
   const answers: Array<{ readonly requestId: string; readonly answer: HostAnswer }> = []

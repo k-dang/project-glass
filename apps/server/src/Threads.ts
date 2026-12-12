@@ -57,6 +57,7 @@ import {
   Context,
   Data,
   DateTime,
+  Deferred,
   Effect,
   Fiber,
   FileSystem,
@@ -65,7 +66,6 @@ import {
   Predicate,
   Result,
   Schema,
-  Semaphore,
   Stream,
   Struct,
   SubscriptionRef,
@@ -125,7 +125,12 @@ import { annotateUnit } from "./wideEvents"
 
 const branchLock = WriteLock.keyed("Threads.branch")
 
-const threadWriteLock = WriteLock.keyed("Threads.write")
+const threadWriteLock = WriteLock.keyed("ThreadWrite")
+
+const threadRowsLock = WriteLock.keyed("ThreadRows")
+
+// WARNING: One shared key, so insert and begin cannot rewrite the row list together.
+const threadRowsKey = "rows"
 
 const STOPS_AT_ONCE = 4
 
@@ -430,7 +435,6 @@ export class Threads extends Context.Service<
       const localSkills = yield* LocalSkills
       const fs = yield* FileSystem.FileSystem
       const checkouts = yield* Checkouts
-      const lock = yield* Semaphore.make(1)
 
       const stored = yield* sql`
         SELECT t.id, t.name, t.sandbox_provider AS sandboxProvider, t.owner, t.repo,
@@ -468,6 +472,15 @@ export class Threads extends Context.Service<
       const setKeptGoing = (threadId: string, at: DateTime.Utc) =>
         SubscriptionRef.update(keptGoing, (current) => new Map(current).set(threadId, at))
 
+      const recordSettled = (threadId: string, at: DateTime.Utc) =>
+        Effect.gen(function* () {
+          yield* threadWriteLock.held
+
+          yield* SubscriptionRef.update(settledByHand, (current) =>
+            new Map(current).set(threadId, at),
+          )
+        })
+
       const keepGoing = Effect.fnUntraced(function* (threadId: string) {
         const now = yield* DateTime.now
 
@@ -482,13 +495,19 @@ export class Threads extends Context.Service<
         found: Effect.Effect<A, E>,
         write: (found: A) => Effect.Effect<B, E2>,
       ) =>
-        threadWriteLock.exclusive(
-          threadId,
-          found.pipe(
-            Effect.tap(() => keepGoing(threadId)),
-            Effect.flatMap(write),
-          ),
-        )
+        Effect.gen(function* () {
+          const delivered = yield* Deferred.make<B>()
+
+          yield* threadWriteLock.step(threadId, {
+            check: found,
+            save: (checked) => keepGoing(threadId).pipe(Effect.as(checked)),
+            apply: (_checked, saved) => Effect.succeed(saved),
+            after: (checked) =>
+              write(checked).pipe(Effect.flatMap((result) => Deferred.succeed(delivered, result))),
+          })
+
+          return yield* Deferred.await(delivered)
+        })
 
       const rowFor = Effect.fnUntraced(function* (threadId: string) {
         return (yield* SubscriptionRef.get(rows)).find(({ thread }) => thread.id === threadId)
@@ -530,21 +549,22 @@ export class Threads extends Context.Service<
         row.forReview ? review.hosting : placementFor(row.thread.place)
 
       const saveBranch = (threadId: string, change: BranchChange, naming?: BranchNaming) =>
-        lock.withPermits(1)(
-          Effect.gen(function* () {
+        threadRowsLock.step(threadRowsKey, {
+          check: Effect.gen(function* () {
             const found = yield* find(threadId)
-            const branchNaming = naming ?? found.branchNaming
-            const branch_naming = encodeBranchNaming(branchNaming)
 
-            yield* sql`UPDATE thread SET ${sql.update({ ...change, branch_naming })} WHERE id = ${threadId}`.pipe(
+            return { found, branchNaming: naming ?? found.branchNaming }
+          }),
+          save: ({ branchNaming }) =>
+            sql`UPDATE thread SET ${sql.update({ ...change, branch_naming: encodeBranchNaming(branchNaming) })} WHERE id = ${threadId}`.pipe(
               Effect.tapError((cause) =>
                 Effect.logWarning("Couldn't save a Thread's branch", cause),
               ),
               Effect.mapError(storageFailure),
-            )
-            yield* replaceRow({ ...found, thread: threadWith(found.thread, change), branchNaming })
-          }),
-        )
+            ),
+          apply: ({ found, branchNaming }) =>
+            replaceRow({ ...found, thread: threadWith(found.thread, change), branchNaming }),
+        })
 
       const chooseBranch = Effect.fnUntraced(function* (threadId: string, suggested: string) {
         const { thread } = yield* find(threadId)
@@ -710,27 +730,35 @@ export class Threads extends Context.Service<
       })
 
       const replaceRow = (replaced: ThreadRow) =>
-        SubscriptionRef.update(rows, (current) =>
-          current.map((row) => (row.thread.id === replaced.thread.id ? replaced : row)),
-        )
+        Effect.gen(function* () {
+          yield* threadRowsLock.held
+
+          yield* SubscriptionRef.update(rows, (current) =>
+            current.map((row) => (row.thread.id === replaced.thread.id ? replaced : row)),
+          )
+        })
 
       const replace = (thread: Thread) =>
-        SubscriptionRef.update(rows, (current) =>
-          current.map((row) => (row.thread.id === thread.id ? { ...row, thread } : row)),
-        )
+        Effect.gen(function* () {
+          yield* threadRowsLock.held
+
+          yield* SubscriptionRef.update(rows, (current) =>
+            current.map((row) => (row.thread.id === thread.id ? { ...row, thread } : row)),
+          )
+        })
 
       const saveHead = (threadId: string, head: ThreadHead) =>
-        lock.withPermits(1)(
-          Effect.gen(function* () {
-            yield* sql`UPDATE thread SET ${sql.update({ head: head.commit, changed: head.changed ? 1 : 0 })} WHERE id = ${threadId}`.pipe(
+        threadRowsLock.step(threadRowsKey, {
+          check: find(threadId),
+          save: () =>
+            sql`UPDATE thread SET ${sql.update({ head: head.commit, changed: head.changed ? 1 : 0 })} WHERE id = ${threadId}`.pipe(
               Effect.tapError((cause) =>
                 Effect.logWarning("Couldn't save the head of a Thread's branch", cause),
               ),
               Effect.mapError(storageFailure),
-            )
-            yield* replaceRow({ ...(yield* find(threadId)), head })
-          }),
-        )
+            ),
+          apply: (found) => replaceRow({ ...found, head }),
+        })
 
       const readBranch = Effect.fnUntraced(function* (
         threadId: string,
@@ -784,8 +812,9 @@ export class Threads extends Context.Service<
           current.filter((kept) => kept.thread.id !== id),
         )
 
-        return lock
-          .withPermits(1)(
+        return threadRowsLock
+          .exclusive(
+            threadRowsKey,
             Effect.gen(function* () {
               const purposed = Purpose.$match(purpose, {
                 Work: ({ packs, first, lead, naming }) => ({
@@ -1115,44 +1144,49 @@ export class Threads extends Context.Service<
       })
 
       const settle = Effect.fn("Threads.settle")(function* (threadId: string) {
-        return yield* threadWriteLock.exclusive(
-          threadId,
-          Effect.gen(function* () {
-            const row = yield* find(threadId)
+        yield* threadWriteLock.step(threadId, {
+          check: Effect.gen(function* () {
+            const found = yield* find(threadId)
 
-            if (row.thread.lead !== null)
+            if (found.thread.lead !== null)
               return yield* new ThreadError({
                 message: "A Lead isn't settled. Retire it instead.",
               })
 
-            const now = yield* DateTime.now
-
-            yield* subscriptions.endAll(threadId)
-            yield* sql`
-              UPDATE thread SET settled_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
-            `.pipe(Effect.catchTag("SqlError", couldNotSave))
-            yield* SubscriptionRef.update(settledByHand, (current) =>
-              new Map(current).set(threadId, now),
-            )
-
-            const thread = threadOf(row)
-
-            yield* turns.stop(thread)
-
-            return yield* Effect.forEach(
-              yield* transcripts.backgroundTasks(threadId),
-              ({ taskId }) =>
-                turns
-                  .stopBackgroundTask(thread, taskId)
-                  .pipe(
-                    Effect.catch((cause) =>
-                      Effect.logWarning("Couldn't stop a background task while settling", cause),
-                    ),
-                  ),
-              { concurrency: STOPS_AT_ONCE, discard: true },
-            )
+            return found
           }),
-        )
+          save: () =>
+            Effect.gen(function* () {
+              const now = yield* DateTime.now
+
+              yield* subscriptions.endAll(threadId)
+              yield* sql`
+                UPDATE thread SET settled_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
+              `.pipe(Effect.catchTag("SqlError", couldNotSave))
+
+              return now
+            }),
+          apply: (found, now) => recordSettled(threadId, now).pipe(Effect.as(found)),
+          after: (found) =>
+            Effect.gen(function* () {
+              const thread = threadOf(found)
+
+              yield* turns.stop(thread)
+
+              yield* Effect.forEach(
+                yield* transcripts.backgroundTasks(threadId),
+                ({ taskId }) =>
+                  turns
+                    .stopBackgroundTask(thread, taskId)
+                    .pipe(
+                      Effect.catch((cause) =>
+                        Effect.logWarning("Couldn't stop a background task while settling", cause),
+                      ),
+                    ),
+                { concurrency: STOPS_AT_ONCE, discard: true },
+              )
+            }),
+        })
       })
 
       const sendQueued = Effect.fn("Threads.sendQueued")(function* (
@@ -1258,26 +1292,23 @@ export class Threads extends Context.Service<
         threadId: string,
         change: Partial<Pick<Thread, "model" | "effort" | "permissionMode">>,
       ) {
-        return yield* lock.withPermits(1)(
-          Effect.gen(function* () {
-            const found = yield* find(threadId)
-            const thread = threadWith(found.thread, change)
-
-            yield* sql`
-              UPDATE thread SET model = ${thread.model}, effort = ${thread.effort},
-                permission_mode = ${thread.permissionMode}
+        const saved = yield* threadRowsLock.step(threadRowsKey, {
+          check: find(threadId).pipe(Effect.map((found) => threadWith(found.thread, change))),
+          save: (next) =>
+            sql`
+              UPDATE thread SET model = ${next.model}, effort = ${next.effort},
+                permission_mode = ${next.permissionMode}
               WHERE id = ${threadId}
             `.pipe(
               Effect.tapError((cause) =>
                 Effect.logWarning("Couldn't save a Thread's settings", cause),
               ),
               Effect.mapError(storageFailure),
-            )
-            yield* replace(thread)
+            ),
+          apply: (next) => replace(next).pipe(Effect.as(next)),
+        })
 
-            return yield* withSandbox(thread)
-          }),
-        )
+        return yield* withSandbox(saved)
       })
 
       const findLead = Effect.fnUntraced(function* (threadId: string) {
@@ -1290,22 +1321,19 @@ export class Threads extends Context.Service<
       })
 
       const changeLead = Effect.fn("Threads.changeLead")(function* (threadId: string, lead: Lead) {
-        return yield* lock.withPermits(1)(
-          Effect.gen(function* () {
-            const found = yield* findLead(threadId)
-            const thread = threadWith(found, { lead })
-
-            yield* sql`
-              UPDATE lead SET mark = ${lead.mark} WHERE thread_id = ${threadId}
+        const saved = yield* threadRowsLock.step(threadRowsKey, {
+          check: findLead(threadId).pipe(Effect.map((found) => threadWith(found, { lead }))),
+          save: (next) =>
+            sql`
+              UPDATE lead SET mark = ${lead.mark} WHERE thread_id = ${next.id}
             `.pipe(
               Effect.tapError((cause) => Effect.logWarning("Couldn't save a Lead", cause)),
               Effect.mapError(storageFailure),
-            )
-            yield* replace(thread)
+            ),
+          apply: (next) => replace(next).pipe(Effect.as(next)),
+        })
 
-            return yield* withSandbox(thread)
-          }),
-        )
+        return yield* withSandbox(saved)
       })
 
       const changePermissionMode = Effect.fn("Threads.changePermissionMode")(function* (
@@ -1394,7 +1422,8 @@ export class Threads extends Context.Service<
 
       const removals = yield* threadRemovals({
         sql,
-        lock,
+        lock: threadRowsLock,
+        rowsKey: threadRowsKey,
         rows,
         saved: removing,
         find,

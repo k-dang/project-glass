@@ -10,8 +10,22 @@ import {
   localPlace,
   toDoMention,
   threadLists,
+  TurnDone,
+  TurnEnded,
 } from "@glass/contracts"
-import { Deferred, Effect, Fiber, Layer, Option, Predicate, Schema, Stream } from "effect"
+import {
+  DateTime,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  Predicate,
+  Ref,
+  Schema,
+  Stream,
+} from "effect"
 import { existsSync } from "node:fs"
 import { mkdir, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
@@ -23,6 +37,7 @@ import {
   scriptedHost,
   settled,
 } from "../test/threadsFixture"
+import { SqlStepGate, threadServicesFixture } from "../test/threadServicesFixture"
 import { AgentRunners } from "./agentRunners"
 import { eventually } from "../test/eventually"
 import { fakeAgentRunners } from "../test/fakeAgentRunners"
@@ -1085,4 +1100,103 @@ it.live(
       yield* restarted.client.BringBackThread({ threadId: broughtBack.threadId })
       assert.deepStrictEqual((yield* settledAfterRestart).ids, [])
     }),
+)
+
+const settledAt = /UPDATE\s+thread\s+SET\s+settled_at\b/
+
+const settleGate = Effect.gen(function* () {
+  const reached = yield* Deferred.make<void>()
+  const held = yield* Deferred.make<void>()
+  const release = yield* Deferred.make<void>()
+  const writes = yield* Ref.make(0)
+
+  yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined).pipe(Effect.asVoid))
+
+  const f = yield* threadServicesFixture.pipe(
+    Effect.provideService(SqlStepGate, {
+      statement: settledAt,
+      reached,
+      held,
+      release,
+      writes,
+    }),
+  )
+
+  const thread = yield* f.create()
+  const turn = yield* f.started
+
+  yield* turn.emit(
+    TurnEnded.make({
+      turnId: turn.turnId,
+      ended: { at: yield* DateTime.now, ending: TurnDone.make({}) },
+    }),
+  )
+  yield* f.transcript(thread.id, ({ turns }) => Predicate.isNotNullish(turns[0]?.ended))
+  yield* f.threads.watchWorking().pipe(
+    Stream.filter((ids) => !ids.includes(thread.id)),
+    Stream.runHead,
+  )
+
+  const recorded = f.threads.settledByHand.pipe(
+    Stream.filter((moments) => moments.has(thread.id)),
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+  )
+
+  return { f, thread, reached, held, release, writes, recorded }
+})
+
+it.live(
+  "interrupting Settle after its row commits still lists the Thread once its Turn has ended, and settling again works",
+  () =>
+    Effect.gen(function* () {
+      const { f, thread, reached, held, release, recorded } = yield* settleGate
+      const settling = yield* Effect.forkChild(f.threads.settle(thread.id))
+
+      yield* Deferred.await(held)
+      assert.isTrue(yield* Deferred.isDone(reached))
+
+      const interrupting = yield* Fiber.interrupt(settling).pipe(
+        Effect.forkChild({ startImmediately: true }),
+      )
+
+      yield* Deferred.succeed(release, undefined)
+      yield* Fiber.join(interrupting)
+
+      const exit = yield* Fiber.await(settling)
+
+      assert.isTrue(Exit.hasInterrupts(exit))
+      yield* recorded
+      yield* f.threads.watchWorking().pipe(
+        Stream.filter((ids) => !ids.includes(thread.id)),
+        Stream.runHead,
+      )
+
+      const [row] = yield* f.sql<{ readonly at: string | null }>`
+        SELECT settled_at AS at FROM thread WHERE id = ${thread.id}
+      `
+
+      assert.isString(row?.at)
+      yield* f.threads.settle(thread.id)
+      yield* recorded
+    }),
+)
+
+it.live("a second Settle waits while the first still holds the Thread", () =>
+  Effect.gen(function* () {
+    const { f, thread, reached, held, release, writes } = yield* settleGate
+    const first = yield* Effect.forkChild(f.threads.settle(thread.id))
+
+    yield* Deferred.await(held)
+    assert.isTrue(yield* Deferred.isDone(reached))
+
+    const second = yield* Effect.forkChild(f.threads.settle(thread.id), { startImmediately: true })
+
+    yield* f.sql`SELECT 1 AS ok`
+    assert.strictEqual(yield* Ref.get(writes), 1)
+    yield* Deferred.succeed(release, undefined)
+    yield* Fiber.join(first)
+    yield* Fiber.join(second)
+    assert.strictEqual(yield* Ref.get(writes), 2)
+  }),
 )
