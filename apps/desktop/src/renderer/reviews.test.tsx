@@ -497,8 +497,9 @@ it("opens nothing without GitHub credentials, showing the problem once until Try
     },
   })
 
-  expect((await screen.findByRole("alert")).textContent).toContain("No GitHub credentials found")
-  expect(screen.getAllByRole("alert")).toHaveLength(1)
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toContain("No GitHub credentials found"),
+  )
   screen.getByRole("button", { name: "Copy gh auth login" })
   expect(opens).toEqual([])
 
