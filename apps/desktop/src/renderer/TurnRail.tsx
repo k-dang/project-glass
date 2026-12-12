@@ -26,14 +26,15 @@ export function TurnRail(props: {
 }) {
   const { currentAnchorId, visibleMessageIds } = useMessageScrollerVisibility()
   const { scrollToMessage } = useMessageScroller()
-  const [active, setActive] = useState<number | null>(null)
+  const [active, setActive] = useState<string | null>(null)
   const [preview] = useState(() => createTooltipController<number>())
-  const [previewed, setPreviewed] = useState<number | null>(null)
-  const shown = previewed === null ? undefined : props.turns[previewed]
+  const [previewed, setPreviewed] = useState<string | null>(null)
+  const shown = props.turns.find((turn) => turn.id === previewed)
+  const activeIndex = props.turns.findIndex((turn) => turn.id === active)
 
-  const show = (index: number) => {
-    setActive(index)
-    setPreviewed(index)
+  const show = (id: string) => {
+    setActive(id)
+    setPreviewed(id)
   }
 
   const rail = useRef<HTMLDivElement>(null)
@@ -78,16 +79,16 @@ export function TurnRail(props: {
             aria-label={`Turn ${index + 1}: ${turn.label}`}
             aria-current={turn.id === currentAnchorId}
             data-visible={visibleMessageIds.includes(turn.id) ? "" : undefined}
-            data-active={index === active ? "" : undefined}
-            className="group relative flex min-h-0.5 w-6 shrink basis-2 items-center outline-none"
+            data-active={turn.id === active ? "" : undefined}
+            className="group relative flex min-h-0 w-6 shrink basis-2 items-center outline-none"
             onClick={() => scrollToMessage(turn.id, { scrollMargin: turnPeek })}
-            onPointerEnter={() => show(index)}
-            onFocus={() => show(index)}
+            onPointerEnter={() => show(turn.id)}
+            onFocus={() => show(turn.id)}
           >
             <span
               className={cn(
                 "relative h-0.5 w-6 origin-left rounded-full bg-muted-foreground/25 transition-transform duration-150 ease-out after:absolute after:inset-0 after:rounded-full after:bg-foreground/55 after:opacity-0 after:transition-opacity after:duration-150 group-data-active:bg-muted-foreground/60 group-data-visible:after:opacity-100 group-aria-[current=true]:after:bg-foreground group-aria-[current=true]:after:opacity-100 motion-reduce:transition-none motion-reduce:after:transition-none",
-                (active === null ? undefined : magnified[Math.abs(index - active)]) ??
+                (activeIndex === -1 ? undefined : magnified[Math.abs(index - activeIndex)]) ??
                   "scale-x-[0.333]",
               )}
             />

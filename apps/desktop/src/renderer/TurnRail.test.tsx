@@ -35,20 +35,27 @@ const turns = [
 const renderTranscript = (props: Partial<Parameters<typeof Transcript>[0]> = {}) => {
   const onShowEarlier = vi.fn<(before: string) => void>()
 
-  render(
+  const transcript = (more: Partial<Parameters<typeof Transcript>[0]>) => (
     <Transcript
       turns={turns}
       earlierTurns={0}
       onShowEarlier={onShowEarlier}
       status="Reading files"
       {...props}
-    />,
+      {...more}
+    />
   )
+
+  const { rerender } = render(transcript({}))
 
   const viewport = document.querySelector<HTMLElement>("[data-slot=message-scroller-viewport]")!
   const scrollTo = vi.spyOn(viewport, "scrollTo")
 
-  return { onShowEarlier, scrollTo }
+  return {
+    onShowEarlier,
+    scrollTo,
+    rerender: (more: Partial<Parameters<typeof Transcript>[0]>) => rerender(transcript(more)),
+  }
 }
 
 const placeTurn = (id: string, top: number) =>
@@ -77,6 +84,15 @@ it("previews a Turn's first line, final reply and ending on hover", async () => 
   expect((await screen.findByRole("tooltip")).textContent).toBe(
     "Then bump the versionOn it.Failed after 1m 15s: No network",
   )
+})
+
+it("keeps previewing the same Turn when earlier Turns load above it", async () => {
+  const { rerender } = renderTranscript({ earlierTurns: 1 })
+
+  await userEvent.hover(screen.getByRole("button", { name: "Turn 2: Then bump the version" }))
+  rerender({ turns: [turn("turn-0", { message: "Start here" }), ...turns], earlierTurns: 0 })
+
+  expect((await screen.findByRole("tooltip")).textContent).toContain("Then bump the version")
 })
 
 it("leaves the rail out of a Thread with one Turn", () => {
