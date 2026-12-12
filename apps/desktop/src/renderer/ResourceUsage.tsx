@@ -172,7 +172,7 @@ function ResourceUsagePopover(props: {
         aria-label="Show Glass resource usage"
         aria-description={describe(props.usage)}
         className={cn(
-          "flex items-center text-[11px] text-muted-foreground tabular-nums",
+          "flex items-center text-2xs text-muted-foreground tabular-nums",
           props.className,
         )}
       >
@@ -198,7 +198,7 @@ export function RailResourceUsage() {
       usage={usage}
       side="right"
       sideOffset={8}
-      className="w-12 flex-col gap-2.5 rounded-md py-2 text-[10px] outline-none hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-white/5"
+      className="w-12 flex-col gap-2.5 rounded-md py-2 text-2xs outline-none hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-white/5"
     >
       <RailReading kind="cpu" usage={usage} trend={trend} />
       <RailReading kind="ram" usage={usage} trend={trend} />
@@ -221,11 +221,11 @@ function ResourceUsagePanel(props: { usage: Usage | null }) {
       </div>
       <div className="grid grid-cols-2 gap-4 border-y py-3 tabular-nums">
         <div>
-          <p className="text-[11px] text-muted-foreground">CPU</p>
+          <p className="text-2xs text-muted-foreground">CPU</p>
           <p className="mt-1 text-xl font-medium">{cpu}</p>
         </div>
         <div>
-          <p className="text-[11px] text-muted-foreground">Memory</p>
+          <p className="text-2xs text-muted-foreground">Memory</p>
           <p className="mt-1 text-xl font-medium">{memory}</p>
         </div>
       </div>
@@ -257,7 +257,7 @@ function ResourceUsagePanel(props: { usage: Usage | null }) {
           </tbody>
         </table>
       )}
-      <p className="text-[10px] leading-relaxed text-muted-foreground">
+      <p className="text-2xs leading-relaxed text-muted-foreground">
         CPU is a share of this computer’s total capacity. RAM leaves out memory shared between
         processes on Windows, but can include it elsewhere. External agents aren’t included.
       </p>

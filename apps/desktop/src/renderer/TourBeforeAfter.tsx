@@ -65,7 +65,7 @@ function Line(props: {
           onClick={() => props.onSelect(target)}
         >
           {content}
-          <span className="shrink-0 pt-px text-[10px] text-muted-foreground">
+          <span className="shrink-0 pt-px text-2xs text-muted-foreground">
             {locationOf(target)}
           </span>
         </button>

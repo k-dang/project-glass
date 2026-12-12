@@ -767,7 +767,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
             </span>
           )}
           {needing > 0 && (
-            <Badge aria-hidden className="h-4 min-w-4 rounded-full px-1 text-[10px] tabular-nums">
+            <Badge aria-hidden className="h-4 min-w-4 rounded-full px-1 text-2xs tabular-nums">
               {needing}
             </Badge>
           )}

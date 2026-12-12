@@ -41,7 +41,7 @@ function HotspotRank(props: { rank: number; className?: string }) {
     <span
       aria-label={`Hotspot ${props.rank}`}
       className={cn(
-        "flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-[11px] font-semibold text-background tabular-nums",
+        "flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-2xs font-semibold text-background tabular-nums",
         props.className,
       )}
     >
@@ -192,7 +192,7 @@ export function HotspotSummary(props: {
 
 function TourHotspotsHeading(props: { children: ReactNode }) {
   return (
-    <h3 className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-normal tracking-wider text-muted-foreground uppercase">
+    <h3 className="mb-2 flex items-center gap-1.5 font-mono text-2xs font-normal tracking-wider text-muted-foreground uppercase">
       <Flame aria-hidden className="size-3" />
       {props.children}
     </h3>
@@ -208,7 +208,7 @@ export function TourHotspots(props: {
     <nav className="mt-6 max-w-[80ch] border-t pt-4" aria-label="Where to look first">
       <TourHotspotsHeading>Where to look first</TourHotspotsHeading>
       {props.hotspots.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           The Agent review found nothing that stands out. Read the Chapters in order.
         </p>
       ) : (
@@ -222,14 +222,14 @@ export function TourHotspots(props: {
                     ? props.onShowInReview(entry.rank)
                     : props.onShowPlace(entry.hotspot.place)
                 }
-                className="group flex w-full items-start gap-2.5 px-1 py-2 text-left text-[12.5px] leading-5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                className="group flex w-full items-start gap-2.5 px-1 py-2 text-left text-xs leading-5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               >
                 <HotspotRank rank={entry.rank} className="mt-px" />
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="block text-foreground">
                     <TourText text={entry.hotspot.title} />
                   </span>
-                  <span className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="flex flex-wrap items-center gap-1.5 text-2xs">
                     <RiskKindBadge kind={entry.hotspot.kind} />
                     {entry.chapter !== null && <span>Chapter {twoDigits(entry.chapter + 1)}</span>}
                   </span>
@@ -256,7 +256,7 @@ export function ChapterHotspots(props: {
       <TourHotspotsHeading>Hotspots</TourHotspotsHeading>
       <ol className="space-y-2">
         {props.hotspots.map(({ rank, hotspot }) => (
-          <li key={rank} className="rounded-md border bg-background p-2.5 text-[12.5px] leading-5">
+          <li key={rank} className="rounded-md border bg-background p-2.5 text-xs leading-5">
             <button
               type="button"
               onClick={() => props.onShowPlace(hotspot.place)}
@@ -293,11 +293,11 @@ export function AttentionMark(props: { chapter: TourChapter }) {
 
   if (hotspots.length > 0)
     return (
-      <span className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+      <span className="flex items-center gap-1 font-mono text-2xs text-muted-foreground">
         <Flame aria-hidden className="size-3" />
         {plural(hotspots.length, "hotspot")}
       </span>
     )
 
-  return lowAttention ? <LowAttentionMark className="font-mono text-[11px]" /> : null
+  return lowAttention ? <LowAttentionMark className="font-mono text-2xs" /> : null
 }

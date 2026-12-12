@@ -45,6 +45,7 @@ export default defineConfig({
       "glass/effect-runners": "error",
       "glass/module-casing": "error",
       "glass/test-waits": "error",
+      "glass/text-sizes": "error",
       "react/react-in-jsx-scope": "off",
       "no-underscore-dangle": "off",
       "import/no-unassigned-import": ["error", { allow: ["**/*.css"] }],
