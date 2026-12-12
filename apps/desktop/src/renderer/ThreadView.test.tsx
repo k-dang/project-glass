@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { createAgent } from "@ui-sdk/react/agent"
 import {
   type BackgroundTask,
   Thread,
@@ -50,7 +51,7 @@ import {
   type FeedbackNote,
   threadChanges,
 } from "@glass/contracts"
-import { cleanup, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DateTime, Deferred, Effect, Exit, Stream, SubscriptionRef } from "effect"
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
@@ -812,7 +813,7 @@ it("opens the pane picker by shortcut in the shown Thread, never one kept in the
   expect(screen.queryByRole("complementary", { name: "Pane picker" })).toBeNull()
 })
 
-it("lists a Sandbox Thread's commands again once its Sandbox can be reached", async () => {
+it("opens the typed commands picker once a Sandbox Thread's commands arrive", async () => {
   const reached = Deferred.makeUnsafe<void>()
   let made = false
 
@@ -836,12 +837,11 @@ it("lists a Sandbox Thread's commands again once its Sandbox can be reached", as
 
   made = true
   Deferred.doneUnsafe(reached, Exit.void)
-  await user.type(composer, "{Backspace}/gr")
+  const commands = await screen.findByRole("listbox", { name: "Commands" })
 
-  expect(
-    within(await screen.findByRole("listbox", { name: "Commands" })).getByRole("option")
-      .textContent,
-  ).toBe("/local:grillingAsk hard questions.")
+  expect(within(commands).getByRole("option").textContent).toBe(
+    "/local:grillingAsk hard questions.",
+  )
 })
 
 it("lists a Sandbox Thread under Sandboxes, and shows the step its Sandbox is at while it's made", async () => {
@@ -1838,7 +1838,7 @@ it("keeps the To-do choices closed after Escape, so Enter sends the @ as written
   const composer = await screen.findByRole("textbox", { name: "Message" })
   await user.type(composer, "Ping @f")
   await screen.findByRole("listbox", { name: "Mentions" })
-  await user.keyboard("{Escape}")
+  fireEvent.keyDown(composer, { key: "Escape", keyCode: 27 })
   expect(screen.queryByRole("listbox", { name: "Mentions" })).toBeNull()
   await user.keyboard("{Enter}")
 
@@ -1897,6 +1897,63 @@ it("offers the harness's commands after a leading /, and only there", async () =
 
   await user.type(composer, "Run /gr")
   expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
+})
+
+it("lets an agent read the open commands picker and choose a command by inserting its value", async () => {
+  const sent: Array<string> = []
+
+  const { user } = mount({
+    handlers: {
+      ListThreadCommands: () =>
+        Effect.succeed([
+          { name: "greet", description: "Greets the user by name." },
+          { name: "review", description: "Reviews the diff." },
+        ]),
+      SendMessage: sending(sent),
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(composer, "/")
+  await screen.findByRole("listbox", { name: "Commands" })
+  const agent = createAgent()
+
+  expect(agent.snapshot().find(({ label }) => label === "Commands")).toMatchObject({
+    component: "trigger-menu",
+    open: true,
+  })
+  expect(await agent.query({ within: "Commands" })).toMatchObject([
+    { items: [{ value: "greet" }, { value: "review" }] },
+  ])
+
+  const result = await agent.act({
+    steps: [{ ref: "Commands", action: "insert", args: ["review"] }],
+  })
+
+  expect(result.error).toBeUndefined()
+  expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
+  await user.type(composer, "{Enter}")
+  await waitFor(() => expect(sent).toEqual(["/review"]))
+})
+
+it("closes the commands picker once nothing matches, so Enter sends what was typed", async () => {
+  const sent: Array<string> = []
+
+  const { user } = mount({
+    handlers: {
+      ListThreadCommands: () =>
+        Effect.succeed([{ name: "greet", description: "Greets the user by name." }]),
+      SendMessage: sending(sent),
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(composer, "/")
+  await screen.findByRole("listbox", { name: "Commands" })
+  await user.type(composer, "z")
+  await waitFor(() => expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull())
+  await user.type(composer, "{Enter}")
+  await waitFor(() => expect(sent).toEqual(["/z"]))
 })
 
 it("keeps pasted lines and To-do mentions as written", async () => {
