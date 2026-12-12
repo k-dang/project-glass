@@ -1,0 +1,104 @@
+// @vitest-environment happy-dom
+import { type Turn, TextPart, TurnDone, TurnFailed } from "@glass/contracts"
+import { cleanup, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { createAgent } from "@ui-sdk/react/agent"
+import { DateTime } from "effect"
+import { afterEach, expect, it, vi } from "vite-plus/test"
+import { Transcript } from "./Transcript"
+
+afterEach(cleanup)
+
+const sentAt = DateTime.makeUnsafe(0)
+
+const turn = (id: string, fields: Partial<Turn>): Turn => ({
+  id,
+  message: "",
+  images: [],
+  context: null,
+  feedback: [],
+  sentAt,
+  ended: { at: DateTime.makeUnsafe(12_000), ending: TurnDone.make({}) },
+  parts: [TextPart.make({ text: "On it." })],
+  ...fields,
+})
+
+const turns = [
+  turn("turn-1", { message: "Rename the greeting\nand keep the tests green" }),
+  turn("turn-2", {
+    message: "Then bump the version",
+    ended: { at: DateTime.makeUnsafe(75_000), ending: TurnFailed.make({ reason: "No network" }) },
+  }),
+  turn("turn-3", { message: "Try again", ended: null, parts: [] }),
+]
+
+const renderTranscript = (props: Partial<Parameters<typeof Transcript>[0]> = {}) => {
+  const onShowEarlier = vi.fn<(before: string) => void>()
+
+  render(
+    <Transcript
+      turns={turns}
+      earlierTurns={0}
+      onShowEarlier={onShowEarlier}
+      status="Reading files"
+      {...props}
+    />,
+  )
+
+  const viewport = document.querySelector<HTMLElement>("[data-slot=message-scroller-viewport]")!
+  const scrollTo = vi.spyOn(viewport, "scrollTo")
+
+  return { onShowEarlier, scrollTo }
+}
+
+const placeTurn = (id: string, top: number) =>
+  vi
+    .spyOn(
+      document.querySelector<HTMLElement>(`[data-message-id="${id}"]`)!,
+      "getBoundingClientRect",
+    )
+    .mockReturnValue(DOMRect.fromRect({ y: top, height: 80 }))
+
+it("marks each Turn on a rail by its first line", () => {
+  renderTranscript()
+
+  expect(
+    within(screen.getByRole("toolbar", { name: "Turns" }))
+      .getAllByRole("button")
+      .map((tick) => tick.getAttribute("aria-label")),
+  ).toEqual(["Turn 1: Rename the greeting", "Turn 2: Then bump the version", "Turn 3: Try again"])
+})
+
+it("leaves the rail out of a Thread with one Turn", () => {
+  renderTranscript({ turns: turns.slice(0, 1) })
+
+  expect(screen.queryByRole("toolbar", { name: "Turns" })).toBeNull()
+})
+
+it("loads earlier Turns from the top of the rail", async () => {
+  const { onShowEarlier } = renderTranscript({ turns: turns.slice(0, 1), earlierTurns: 40 })
+
+  await userEvent.click(screen.getByRole("button", { name: "Show 40 earlier Turns" }))
+
+  expect(onShowEarlier).toHaveBeenCalledWith("turn-1")
+})
+
+it("lets an agent find each Turn on the rail by name and jump to one", async () => {
+  const { scrollTo } = renderTranscript()
+  placeTurn("turn-2", 500)
+  const agent = createAgent()
+  const components = agent.snapshot().filter((entry) => !entry.offPage)
+
+  for (const entry of components) {
+    expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
+  }
+
+  expect(components.map((entry) => entry.label)).toContain("Turns")
+
+  const result = await agent.act({
+    steps: [{ ref: "Turns", action: "press", args: ["Turn 2: Then bump the version"] }],
+  })
+
+  expect(result.error).toBeUndefined()
+  expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 484 }))
+})

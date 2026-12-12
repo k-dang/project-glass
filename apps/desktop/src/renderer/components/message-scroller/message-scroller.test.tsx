@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import {
   MessageScroller as MessageScrollerPrimitive,
   useHoldScrollPosition,
+  useMessageScroller,
   useMessageScrollerScrollable,
 } from "."
 
@@ -35,6 +36,7 @@ type TestScrollerOptions = {
 }
 
 type TestScrollerApi = {
+  commands: ReturnType<typeof useMessageScroller>
   holdPosition: ReturnType<typeof useHoldScrollPosition>
 }
 
@@ -679,6 +681,35 @@ describe("MessageScroller", () => {
     expect(rendered.button().dataset.active).toBe("true")
   })
 
+  it("leaves the reader in place when a new anchor arrives after they jump to an earlier message", async () => {
+    const rendered = await renderTestScroller({
+      autoScroll: true,
+      messages: [
+        { id: "message-1", height: 80 },
+        { id: "message-2", height: 80 },
+        { id: "message-3", height: 80 },
+      ],
+    })
+
+    await act(async () => {
+      rendered.api().commands.scrollToMessage("message-2", { scrollMargin: 16 })
+      await flushAnimationFrames()
+    })
+    const jumpedTo = rendered.viewport().scrollTop
+
+    await rendered.rerender(
+      [
+        { id: "message-1", height: 80 },
+        { id: "message-2", height: 80 },
+        { id: "message-3", height: 80 },
+        { id: "message-4", height: 40, scrollAnchor: true },
+      ],
+      { autoScroll: true },
+    )
+
+    expect(rendered.viewport().scrollTop).toBe(jumpedTo)
+  })
+
   it("anchors a new turn when the reader wheeled at the end without leaving it", async () => {
     const rendered = await renderTestScroller({
       autoScroll: true,
@@ -966,7 +997,7 @@ function TestScroller({
 }
 
 function MessageScrollerApiProbe({ apiRef }: { apiRef: React.RefObject<TestScrollerApi | null> }) {
-  apiRef.current = { holdPosition: useHoldScrollPosition() }
+  apiRef.current = { commands: useMessageScroller(), holdPosition: useHoldScrollPosition() }
 
   return null
 }
