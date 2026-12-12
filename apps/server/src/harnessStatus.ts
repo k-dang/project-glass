@@ -7,7 +7,7 @@ import {
   HarnessUnusable,
   HarnessUsable,
 } from "@glass/contracts"
-import { Effect, FiberMap, Option, Predicate, Stream, SubscriptionRef } from "effect"
+import { Effect, FiberMap, SubscriptionRef } from "effect"
 
 export const harnessProbes = Effect.fnUntraced(function* (starting: HarnessStatuses) {
   const statuses = yield* SubscriptionRef.make(starting)
@@ -42,10 +42,3 @@ export const harnessProbes = Effect.fnUntraced(function* (starting: HarnessStatu
       ),
   }
 })
-
-export const settled = <E, R>(statuses: Stream.Stream<HarnessStatuses, E, R>) =>
-  statuses.pipe(
-    Stream.filter((all) => !Object.values(all).some(Predicate.isTagged("Checking"))),
-    Stream.runHead,
-    Effect.map(Option.getOrElse((): HarnessStatuses => ({}))),
-  )

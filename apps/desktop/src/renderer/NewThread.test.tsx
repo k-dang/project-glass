@@ -241,7 +241,7 @@ it("starts a Thread from its first message, on the repository's default branch",
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
-it("offers only the Agent harnesses that can run, and says so when none can", async () => {
+it("offers the Agent harnesses that are on, and says so when none is", async () => {
   const claudeMissing = HarnessUnusable.make({
     problem: "Claude Code isn't installed. Install it, or set its command in Settings.",
   })
@@ -267,16 +267,16 @@ it("offers only the Agent harnesses that can run, and says so when none can", as
     within(harnesses)
       .getAllByRole("button")
       .map((button) => button.textContent),
-  ).toEqual(["pi"])
+  ).toEqual(["Claude Code", "pi"])
 
   Effect.runSync(
-    SubscriptionRef.set(statuses, { "claude-code": claudeMissing, pi: HarnessOff.make({}) }),
+    SubscriptionRef.set(statuses, { "claude-code": HarnessOff.make({}), pi: HarnessOff.make({}) }),
   )
 
   expect(await within(newThreadDraft()).findByText("No Agent harness can run here")).toBeTruthy()
   expect(
     within(newThreadDraft()).getByText(
-      "Claude Code isn't installed. Install it, or set its command in Settings. pi is turned off in Settings.",
+      "Claude Code is turned off in Settings. pi is turned off in Settings.",
     ),
   ).toBeTruthy()
 })

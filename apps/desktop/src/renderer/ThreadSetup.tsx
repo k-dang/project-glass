@@ -7,7 +7,7 @@ import {
   type ChosenSkills,
   defaultPermissionMode,
   type FollowedRepository,
-  harnessProblem,
+  turnedOff,
   type HarnessStatuses,
   type LocalCheckout,
   type ModelChoice,
@@ -185,23 +185,11 @@ const useChooseFolder = (onLinked: (key: string) => void) => {
 const offeredHarnesses = (
   declared: ReadonlyArray<AgentHarness>,
   statuses: HarnessStatuses | null,
-) =>
-  declared.filter((harness) => {
-    const status = statuses?.[harness]
+) => declared.filter((harness) => !Predicate.isTagged(statuses?.[harness], "Off"))
 
-    return (
-      status === undefined ||
-      Predicate.isTagged(status, "Usable") ||
-      Predicate.isTagged(status, "Checking")
-    )
-  })
-
-const noUsableHarness = (
-  declared: ReadonlyArray<AgentHarness>,
-  statuses: HarnessStatuses | null,
-): Problem => ({
+const everyHarnessOff = (declared: ReadonlyArray<AgentHarness>): Problem => ({
   title: "No Agent harness can run here",
-  detail: declared.map((harness) => harnessProblem(harness, statuses?.[harness])).join(" "),
+  detail: declared.map(turnedOff).join(" "),
 })
 
 interface Choices extends SetupProps {
@@ -248,9 +236,13 @@ function ChoosePlace(
   const offered = offeredHarnesses(where.harnesses, statuses)
   const preferredHarness = harnesses[placeContext] ?? newest?.harness ?? "claude-code"
 
-  const harness = offered.includes(preferredHarness)
-    ? preferredHarness
-    : (offered[0] ?? where.harnesses[0])
+  const runs = (offeredHarness: AgentHarness) =>
+    !Predicate.isTagged(statuses?.[offeredHarness], "Unusable")
+
+  const harness =
+    offered.includes(preferredHarness) && runs(preferredHarness)
+      ? preferredHarness
+      : (offered.find(runs) ?? offered[0] ?? where.harnesses[0])
 
   const harnessContext = JSON.stringify([placeContext, harness])
   const inherits = newest?.harness === harness && placeKey(newest.place) === placeContext
@@ -266,7 +258,7 @@ function ChoosePlace(
     providers,
     where,
     offered,
-    noHarness: offered.length === 0 ? noUsableHarness(where.harnesses, statuses) : null,
+    noHarness: offered.length === 0 ? everyHarnessOff(where.harnesses) : null,
     onPlaceChange: setChosenPlace,
     choice,
     setChoice: (chosen) => {

@@ -251,10 +251,10 @@ export class HostThreads extends Context.Service<
         skills,
         lead,
       }: ThreadStart) {
+        const adapter = yield* harnesses.adapter(harness)
+
         return yield* open(threadId, (hooks) =>
           Effect.gen(function* () {
-            const adapter = yield* harnesses.adapter(harness)
-
             const options = {
               folder,
               thread: threadId,
@@ -284,14 +284,10 @@ ${leadNotesInstructions}`
         folder,
         tools,
       }: GlobalChatStart) {
+        const pi = yield* harnesses.adapter("pi")
+
         return yield* open(threadId, (hooks) =>
-          harnesses
-            .adapter("pi")
-            .pipe(
-              Effect.flatMap((pi) =>
-                pi.startGlobalChat({ folder, thread: threadId, skills: [], tools, ...hooks }),
-              ),
-            ),
+          pi.startGlobalChat({ folder, thread: threadId, skills: [], tools, ...hooks }),
         ).pipe(Effect.tapError(() => harnesses.recheck("pi")))
       })
 

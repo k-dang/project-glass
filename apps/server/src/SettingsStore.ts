@@ -1,13 +1,10 @@
 import {
-  type AgentHarness,
-  defaultHarnessSettings,
   defaultReviewPrompt,
   type EngineFeature,
   type EngineHarness,
   EngineSettings,
   FollowedRepository,
   harnessDefinitions,
-  type HarnessSetting,
   ReviewPrompt,
   SettingsError,
 } from "@glass/contracts"
@@ -17,9 +14,11 @@ import {
   FileSystem,
   Layer,
   Option,
+  PubSub,
   Record as Records,
   Schema,
   Semaphore,
+  Stream,
 } from "effect"
 import { join } from "node:path"
 import { writeDataFile } from "./dataFiles"
@@ -131,6 +130,7 @@ export class SettingsStore extends Context.Service<
     readonly update: (
       change: (settings: Settings) => Settings,
     ) => Effect.Effect<Settings, SettingsError>
+    readonly changes: Stream.Stream<Settings>
   }
 >()("@glass/server/SettingsStore") {
   static readonly layer = Layer.effect(
@@ -138,6 +138,7 @@ export class SettingsStore extends Context.Service<
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const lock = yield* Semaphore.make(1)
+      const changed = yield* PubSub.unbounded<Settings>()
       const { dataDirectory } = yield* ServerConfig
       const path = join(dataDirectory, "settings.json")
 
@@ -181,32 +182,14 @@ export class SettingsStore extends Context.Service<
           function* (change) {
             const updated = change(yield* load())
             yield* write(updated)
+            yield* PubSub.publish(changed, updated)
 
             return updated
           },
           Effect.uninterruptible,
           lock.withPermits(1),
         ),
-      })
-    }),
-  )
-}
-
-export class AgentCommands extends Context.Service<
-  AgentCommands,
-  { readonly setting: (harness: AgentHarness) => Effect.Effect<HarnessSetting> }
->()("@glass/server/AgentCommands") {
-  static readonly layer = Layer.effect(
-    AgentCommands,
-    Effect.gen(function* () {
-      const settings = yield* SettingsStore
-
-      return AgentCommands.of({
-        setting: (harness) =>
-          settings.read().pipe(
-            Effect.map(({ harnesses }) => harnesses[harness]),
-            Effect.orElseSucceed(() => defaultHarnessSettings[harness]),
-          ),
+        changes: Stream.fromPubSub(changed),
       })
     }),
   )

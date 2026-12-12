@@ -1,10 +1,8 @@
 import {
   AgentHarness,
-  defaultHarnessSettings,
   HarnessChecking,
   HarnessOff,
-  type HarnessSettings,
-  type HarnessStatus,
+  HarnessSettings,
   type HarnessStatuses,
   harnessStatuses,
   HarnessUnusable,
@@ -45,7 +43,13 @@ import {
   RecordedHost,
   SHUTDOWN_PATH,
 } from "./agentHost/hostAddress"
-import { AgentHostRpcs, hostPort, type HostReplaced, newHostToken } from "./agentHost/protocol"
+import {
+  AgentHostRpcs,
+  type HarnessesProbed,
+  hostPort,
+  type HostReplaced,
+  newHostToken,
+} from "./agentHost/protocol"
 import { writeDataFile } from "./dataFiles"
 import { followHost, greet } from "./hostJournal"
 import {
@@ -84,6 +88,8 @@ const unavailable = () =>
     message:
       "Glass couldn't start the process that runs Threads. Try again; Glass's backend log has the details.",
   })
+
+const sameHarnesses = Schema.toEquivalence(HarnessSettings)
 
 const hostUrl = (port: number, path: string) => `http://127.0.0.1:${port}${path}`
 
@@ -142,7 +148,6 @@ export class LocalAgentHost extends Context.Service<
     >
     readonly harnesses: Stream.Stream<HarnessStatuses>
     readonly refreshHarness: (harness: AgentHarness) => Effect.Effect<void>
-    readonly configureHarnesses: (harnesses: HarnessSettings) => Effect.Effect<void>
   }
 >()("@glass/server/LocalAgentHost") {
   static readonly layer = Layer.effect(
@@ -161,28 +166,29 @@ export class LocalAgentHost extends Context.Service<
       const recordPath = hostRecordPath(config.dataDirectory)
       let host = noHost<Attached>()
 
-      let harnessSettings = yield* settings.read().pipe(
-        Effect.map(({ harnesses }) => harnesses),
-        Effect.tapError((cause) => Effect.logWarning("Couldn't read the harness settings", cause)),
-        Effect.orElseSucceed(() => defaultHarnessSettings),
+      const savedHarnesses = settings.read().pipe(Effect.map(({ harnesses }) => harnesses))
+
+      const statuses = yield* SubscriptionRef.make(
+        harnessStatuses(AgentHarness.literals, () => HarnessChecking.make({})),
       )
 
-      const enabledAs = (status: HarnessStatus) =>
-        harnessStatuses(AgentHarness.literals, (harness) =>
-          harnessSettings[harness].enabled ? status : HarnessOff.make({}),
-        )
-
-      const statuses = yield* SubscriptionRef.make(enabledAs(HarnessChecking.make({})))
-
       const hostless = (problem: string) =>
-        Effect.suspend(() =>
-          SubscriptionRef.set(statuses, enabledAs(HarnessUnusable.make({ problem }))),
+        savedHarnesses.pipe(
+          Effect.map((saved) => (harness: AgentHarness) => saved[harness].enabled),
+          Effect.orElseSucceed(() => () => true),
+          Effect.flatMap((enabled) =>
+            SubscriptionRef.set(
+              statuses,
+              harnessStatuses(AgentHarness.literals, (harness) =>
+                enabled(harness) ? HarnessUnusable.make({ problem }) : HarnessOff.make({}),
+              ),
+            ),
+          ),
         )
 
-      const configure = (client: HostClient) =>
-        Effect.suspend(() => client.ConfigureHarnesses({ harnesses: harnessSettings })).pipe(
-          Effect.tapError((cause) => Effect.logWarning("Couldn't configure the harnesses", cause)),
-          Effect.ignore,
+      const configure = (client: HostClient, probe: HarnessesProbed) =>
+        savedHarnesses.pipe(
+          Effect.flatMap((harnesses) => client.ConfigureHarnesses({ harnesses, probe })),
         )
 
       const step = (event: LocalHostEvent<Attached>) => {
@@ -238,7 +244,7 @@ export class LocalAgentHost extends Context.Service<
 
             const hostId = yield* greet(client)
 
-            yield* configure(client)
+            yield* configure(client, "all")
 
             yield* client.WatchHarnesses().pipe(
               Stream.runForEach((watched) => SubscriptionRef.set(statuses, watched)),
@@ -467,6 +473,26 @@ export class LocalAgentHost extends Context.Service<
         Effect.asVoid,
       )
 
+      yield* settings.changes.pipe(
+        Stream.map(({ harnesses }) => harnesses),
+        Stream.changesWith(sameHarnesses),
+        Stream.runForEach(() =>
+          hostOrProblem.pipe(
+            Effect.andThen(
+              withRunning((client) =>
+                configure(client, "changed").pipe(
+                  Effect.tapError((cause) =>
+                    Effect.logWarning("Couldn't configure the harnesses", cause),
+                  ),
+                  Effect.ignore,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Effect.forkIn(backendScope),
+      )
+
       return LocalAgentHost.of({
         client: clientHosting(null),
         clientFor: clientHosting,
@@ -502,10 +528,6 @@ export class LocalAgentHost extends Context.Service<
               ),
             ),
           ),
-        configureHarnesses: (harnesses) =>
-          Effect.sync(() => {
-            harnessSettings = harnesses
-          }).pipe(Effect.andThen(withRunning(configure))),
       })
     }),
   )

@@ -3,8 +3,7 @@ import { AgentRunners } from "../src/agentRunners"
 import { GlassMcpTools } from "../src/mcp/server"
 import { serve } from "../src/server"
 import { ServerConfig } from "../src/ServerConfig"
-import { AgentCommands } from "../src/SettingsStore"
-import { fixedCommands } from "./fixedCommands"
+import { withCommands } from "./fixedSettings"
 
 export const testConfig = (env: Readonly<Record<string, string>>) =>
   ServerConfig.layer.pipe(
@@ -14,14 +13,8 @@ export const testConfig = (env: Readonly<Record<string, string>>) =>
   )
 
 export const testServer = (
-  agentRunners: Parameters<typeof serve>[0] = AgentRunners.layer,
+  agentRunners: Parameters<typeof serve>[0] = AgentRunners.layer.pipe(
+    Layer.provide(withCommands({ "claude-code": "glass-missing-claude", pi: "glass-missing-pi" })),
+  ),
   mcpTools: Parameters<typeof serve>[1] = GlassMcpTools,
-) =>
-  serve(
-    agentRunners,
-    mcpTools,
-    Layer.succeed(
-      AgentCommands,
-      fixedCommands({ "claude-code": "glass-missing-claude", pi: "glass-missing-pi" }),
-    ),
-  )
+) => serve(agentRunners, mcpTools)

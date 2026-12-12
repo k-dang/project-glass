@@ -33,6 +33,7 @@ import {
   threadLists,
   nothingUnsent,
   harnessProblem,
+  isSettledHarness,
   ThreadError,
 } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
@@ -281,7 +282,7 @@ const modelsOf = (
   harness: AgentHarness,
   status: HarnessStatus | undefined,
 ): AsyncResult.AsyncResult<AgentModels, BackendError> => {
-  if (Predicate.isTagged(status, "Checking")) return AsyncResult.initial(true)
+  if (!isSettledHarness(status)) return AsyncResult.initial(true)
 
   if (Predicate.isTagged(status, "Usable")) return AsyncResult.success(status.models)
 

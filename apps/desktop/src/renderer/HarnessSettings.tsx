@@ -40,12 +40,20 @@ const localKey = placeKey(localPlace)
 
 const checking = { text: "Checking…", problem: false }
 
+const watchProblem = {
+  title: "Glass couldn't check the Agent harnesses",
+  detail: "Their status below may be out of date.",
+}
+
 export function HarnessSettings() {
   const result = useAtomValue(settingsAtom)
   const [saved, save] = useAtom(saveAtom)
   const reload = useAtomRefresh(settingsAtom)
   const refresh = useAtomSet(refreshHarnessAtom)
-  const statuses = AsyncResult.value(useAtomValue(harnessStatusesAtom(localKey)))
+  const watched = useAtomValue(harnessStatusesAtom(localKey))
+  const reloadStatuses = useAtomRefresh(harnessStatusesAtom(localKey))
+  const statuses = AsyncResult.value(watched)
+  const watchFailed = AsyncResult.isFailure(watched) && !watched.waiting
   const settings = Option.getOrNull(AsyncResult.value(result))
   const loadProblem = settledProblem(result)
   const saveProblem = settledProblem(saved)
@@ -53,7 +61,7 @@ export function HarnessSettings() {
   return (
     <SettingsSection
       title="Agent harnesses"
-      description="The Agent harnesses Threads can run on this device. Glass never starts one you turn off."
+      description="The Agent harnesses Threads can run on this device. Glass never starts one you turn off, and the Global chat needs pi."
     >
       {loadProblem !== null && (
         <ProblemAlert problem={loadProblem} action={{ label: "Try again", run: reload }} />
@@ -74,6 +82,9 @@ export function HarnessSettings() {
         </div>
       )}
       {saveProblem !== null && <ProblemAlert problem={saveProblem} />}
+      {watchFailed && (
+        <ProblemAlert problem={watchProblem} action={{ label: "Try again", run: reloadStatuses }} />
+      )}
       <div>
         <Button
           type="button"
@@ -159,7 +170,7 @@ function HarnessStatusLine(props: { id: string; status: HarnessStatus | undefine
           Match.tagsExhaustive({
             Checking: () => checking,
             Usable: ({ models }) => ({
-              text: `Ready, with ${models.models.length} models.`,
+              text: `Ready, with ${models.models.length === 1 ? "1 model" : `${models.models.length} models`}.`,
               problem: false,
             }),
             Unusable: ({ problem }) => ({ text: problem, problem: true }),

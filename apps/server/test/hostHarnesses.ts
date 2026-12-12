@@ -1,7 +1,14 @@
 import { defaultHarnessSettings, type HarnessStatuses } from "@glass/contracts"
-import { Effect, Predicate } from "effect"
+import { Effect, Option, Predicate, Stream } from "effect"
 import { HostHarnesses } from "../src/agentHost/HostHarnesses"
 import type { Harnesses } from "../src/agentHost/HostThreads"
+
+export const settled = <E, R>(statuses: Stream.Stream<HarnessStatuses, E, R>) =>
+  statuses.pipe(
+    Stream.filter((all) => !Object.values(all).some(Predicate.isTagged("Checking"))),
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+  )
 
 export const shown = (statuses: HarnessStatuses) =>
   Object.entries(statuses).map(

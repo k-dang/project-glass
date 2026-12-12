@@ -1,10 +1,12 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
+import { defaultHarnessSettings } from "@glass/contracts"
 import { Effect, Fiber, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { mkdirSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { vi } from "vite-plus/test"
+import { fixedSettings } from "../test/fixedSettings"
 import { isolatedHome } from "../test/harness"
 import {
   type Recording,
@@ -17,7 +19,6 @@ import {
   seedCheckout,
 } from "../test/runnerReplay"
 import { AgentRunners } from "./agentRunners"
-import { AgentCommands } from "./SettingsStore"
 
 const scenarioNamed = (name: string) => runnerScenarios.find((scenario) => scenario.name === name)!
 
@@ -226,12 +227,10 @@ it.live("refuses an Agent harness turned off in Settings without starting it", (
     Effect.provide(
       AgentRunners.layer.pipe(
         Layer.provide(
-          Layer.succeed(
-            AgentCommands,
-            AgentCommands.of({
-              setting: () => Effect.succeed({ enabled: false, command: "glass-missing-pi" }),
-            }),
-          ),
+          fixedSettings({
+            ...defaultHarnessSettings,
+            pi: { enabled: false, command: "glass-missing-pi" },
+          }),
         ),
         Layer.provide(NodeServices.layer),
       ),

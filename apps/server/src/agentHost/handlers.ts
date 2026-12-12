@@ -18,7 +18,7 @@ export const AgentHostHandlers = AgentHostRpcs.toLayer(
 
     return AgentHostRpcs.of({
       Hello: () => Effect.succeed({ host: journal.host, protocol: HOST_PROTOCOL }),
-      ConfigureHarnesses: ({ harnesses: settings }) => harnesses.configure(settings),
+      ConfigureHarnesses: ({ harnesses: settings, probe }) => harnesses.configure(settings, probe),
       WatchHarnesses: () => harnesses.statuses,
       RecheckHarness: ({ harness }) => harnesses.recheck(harness),
       ListCommands: ({ harness, folder, skills }) => threads.commands(harness, folder, skills),

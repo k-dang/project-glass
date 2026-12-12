@@ -1,4 +1,4 @@
-import { ThreadError, type FollowedRepository, type HarnessSettings } from "@glass/contracts"
+import { ThreadError, type FollowedRepository } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option } from "effect"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
@@ -22,7 +22,6 @@ export class LocalPlacement extends Context.Service<
   Placement & {
     readonly subscribeLost: SubscribeLost
     readonly resume: Effect.Effect<CarriedOn>
-    readonly configureHarnesses: (harnesses: HarnessSettings) => Effect.Effect<void>
   }
 >()("@glass/server/LocalPlacement") {
   static readonly layer = Layer.effect(
@@ -136,7 +135,6 @@ export class LocalPlacement extends Context.Service<
       return LocalPlacement.of({
         harnesses: host.harnesses,
         refreshHarness: host.refreshHarness,
-        configureHarnesses: host.configureHarnesses,
         commands: Effect.fnUntraced(function* (harness, repository, skills) {
           const { path } = yield* checkouts.get(repository)
 

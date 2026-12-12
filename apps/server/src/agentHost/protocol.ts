@@ -185,9 +185,15 @@ export const ThreadBranch = Schema.Struct({
 
 export type ThreadBranch = typeof ThreadBranch.Type
 
+export const HarnessesProbed = Schema.Literals(["all", "changed"])
+
+export type HarnessesProbed = typeof HarnessesProbed.Type
+
 export class AgentHostRpcs extends RpcGroup.make(
   Hello,
-  Rpc.make("ConfigureHarnesses", { payload: { harnesses: HarnessSettings } }),
+  Rpc.make("ConfigureHarnesses", {
+    payload: { harnesses: HarnessSettings, probe: HarnessesProbed },
+  }),
   Rpc.make("WatchHarnesses", { success: HarnessStatuses, stream: true }),
   Rpc.make("RecheckHarness", { payload: { harness: AgentHarness } }),
   Rpc.make("ListCommands", {

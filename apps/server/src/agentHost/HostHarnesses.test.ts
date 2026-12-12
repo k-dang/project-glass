@@ -2,8 +2,7 @@ import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { assert, it } from "@effect/vitest"
 import { AgentModels, defaultHarnessSettings, type HarnessSettings } from "@glass/contracts"
 import { Context, Effect, Layer, Option, Predicate, Stream } from "effect"
-import { shown } from "../../test/hostHarnesses"
-import { settled } from "../harnessStatus"
+import { settled, shown } from "../../test/hostHarnesses"
 import type { PiHarnessAdapter } from "./adapter"
 import { HostGlassTools } from "./HostGlassTools"
 import { HostHarnesses, type MakeHarnesses } from "./HostHarnesses"
@@ -57,7 +56,7 @@ it.live("probes each enabled harness when configured, and never one turned off",
       }),
     )
 
-    yield* harnesses.configure(piOnly("my-pi"))
+    yield* harnesses.configure(piOnly("my-pi"), "all")
 
     assert.deepStrictEqual(shown(yield* settled(harnesses.statuses)), [
       "claude-code: Off",
@@ -79,13 +78,13 @@ it.live("pushes a harness's problem, then its models once its command is fixed",
       return Effect.succeed({ "claude-code": pi, pi })
     })
 
-    yield* harnesses.configure(piOnly("missing"))
+    yield* harnesses.configure(piOnly("missing"), "all")
     assert.deepStrictEqual(shown(yield* settled(harnesses.statuses)), [
       "claude-code: Off",
       "pi: missing isn't installed.",
     ])
 
-    yield* harnesses.configure(piOnly("pi"))
+    yield* harnesses.configure(piOnly("pi"), "changed")
     assert.deepStrictEqual(shown(yield* settled(harnesses.statuses)), [
       "claude-code: Off",
       "pi: Usable",
@@ -124,7 +123,7 @@ it.live("checks a harness again when a Thread fails to start on it", () =>
     const threads = Context.get(context, HostThreads)
     yield* Context.get(context, HostGlassTools).listening(0)
 
-    yield* harnesses.configure(piOnly("pi"))
+    yield* harnesses.configure(piOnly("pi"), "all")
     assert.deepStrictEqual(shown(yield* settled(harnesses.statuses)), [
       "claude-code: Off",
       "pi: Usable",

@@ -75,6 +75,7 @@ it.live("starts agents without the variables Glass gave it, or any it inherited"
         "claude-code": { enabled: false, command: "claude" },
         pi: { enabled: true, command: pi },
       },
+      probe: "all",
     })
 
     yield* client.WatchHarnesses().pipe(

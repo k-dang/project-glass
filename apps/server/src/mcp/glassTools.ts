@@ -39,7 +39,6 @@ import {
   ThreadPlace,
   localPlace,
 } from "@glass/contracts"
-import { settled } from "../harnessStatus"
 import {
   Context,
   DateTime,
@@ -684,12 +683,10 @@ export const GlassToolHandlers = GlassTools.toLayer(
         Effect.gen(function* () {
           return {
             local: {
-              harnesses: yield* settled(threads.harnesses(localPlace)).pipe(
-                Effect.map((statuses) =>
-                  AgentHarness.literals.filter((harness) =>
-                    Predicate.isTagged(statuses[harness], "Usable"),
-                  ),
-                ),
+              harnesses: yield* Effect.filter(
+                AgentHarness.literals,
+                (harness) => Effect.isSuccess(threads.models(harness, localPlace)),
+                { concurrency: "unbounded" },
               ),
               localCheckouts: yield* checkouts.list(),
             },

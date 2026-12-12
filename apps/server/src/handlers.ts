@@ -233,10 +233,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       SetHarnessSettings: ({ harnesses }) =>
         settings
           .update((current) => ({ ...current, harnesses }))
-          .pipe(
-            Effect.map((updated) => updated.harnesses),
-            Effect.tap(threads.configureLocalHarnesses),
-          ),
+          .pipe(Effect.map((updated) => updated.harnesses)),
       ListNewThreadCommands: ({
         harness,
         place,

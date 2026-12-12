@@ -111,12 +111,23 @@ export const harnessStatuses = (
 export const turnedOff = (harness: AgentHarness) =>
   `${harnessDefinitions[harness].name} is turned off in Settings.`
 
-export const harnessProblem = (harness: AgentHarness, status: HarnessStatus | undefined) =>
+export type SettledHarness = Exclude<HarnessStatus, typeof HarnessChecking.Type>
+
+export const isSettledHarness = (
+  status: HarnessStatus | undefined,
+): status is SettledHarness | undefined => !Predicate.isTagged(status, "Checking")
+
+export const harnessProblem = (
+  harness: AgentHarness,
+  status: typeof HarnessUnusable.Type | typeof HarnessOff.Type | undefined,
+) =>
   status === undefined
     ? "This place doesn't run that Agent harness. Pick another."
     : Match.value(status).pipe(
-        Match.tag("Unusable", ({ problem }) => problem),
-        Match.orElse(() => turnedOff(harness)),
+        Match.tagsExhaustive({
+          Unusable: ({ problem }) => problem,
+          Off: () => turnedOff(harness),
+        }),
       )
 
 export const ModelChoice = Schema.Struct({

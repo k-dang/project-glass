@@ -24,7 +24,7 @@ import { type AgentFailure, agentFailure, runnerFailureReason } from "./agentFai
 import { argumentLength, launchCommand } from "./processes"
 import { type AgentTools, claudeTools, piLoadsNothing, piTools } from "./agentTools"
 import { parsePiModelId, piModelId } from "./piModelId"
-import { AgentCommands } from "./SettingsStore"
+import { SettingsStore } from "./SettingsStore"
 
 export interface AgentTask<A> {
   readonly subject: string
@@ -157,7 +157,7 @@ const logFailedRun = <A, E, R>(run: Effect.Effect<A, E, R>, command: string) =>
   )
 
 const runnerStrategies = Effect.gen(function* () {
-  const commands = yield* AgentCommands
+  const settings = yield* SettingsStore
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const fs = yield* FileSystem.FileSystem
 
@@ -453,12 +453,17 @@ const runnerStrategies = Effect.gen(function* () {
   }
 
   return Effect.fn("selectAgentRunner")((engine: EngineSettings) =>
-    commands.setting(engine.harness).pipe(
-      Effect.flatMap(({ enabled, command }) =>
-        enabled
-          ? runners[engine.harness](engine, command)
-          : Effect.fail(agentFailure("not-ready", turnedOff(engine.harness))),
+    settings.read().pipe(
+      Effect.mapError(() =>
+        agentFailure("not-ready", "Glass couldn't read its settings. Try again."),
       ),
+      Effect.flatMap(({ harnesses }) => {
+        const { enabled, command } = harnesses[engine.harness]
+
+        return enabled
+          ? runners[engine.harness](engine, command)
+          : Effect.fail(agentFailure("not-ready", turnedOff(engine.harness)))
+      }),
       Effect.timeoutOrElse({
         duration: "30 seconds",
         orElse: () =>

@@ -355,7 +355,6 @@ const openGlobal = <E>(
     subscribeStopped: Effect.succeed(Stream.empty),
     harnesses: Stream.die("This test does not watch harnesses"),
     refreshHarness: () => Effect.die("This test does not refresh harnesses"),
-    configureHarnesses: () => Effect.die("This test does not configure harnesses"),
   })
 
   const layer = GlobalChat.layer.pipe(
