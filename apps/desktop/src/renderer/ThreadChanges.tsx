@@ -29,13 +29,7 @@ export function ChangesPane(props: {
   ])
 
   return (
-    <SidePanel
-      name="Changes"
-      heading="Changes"
-      width={threadPaneWidthAtom}
-      wide={wide}
-      onClose={props.onClose}
-    >
+    <SidePanel name="Changes" heading="Changes" width={threadPaneWidthAtom} onClose={props.onClose}>
       <ThreadChanges
         thread={props.thread}
         turns={props.turns}
