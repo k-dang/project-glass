@@ -170,7 +170,7 @@ const capture = async (app: ElectronApplication) => {
       }
 
       await window
-        .locator('[aria-busy="true"]')
+        .locator('[aria-busy="true"], [data-loading-status="loading"]')
         .filter({ visible: true })
         .first()
         .waitFor({ state: "detached" })

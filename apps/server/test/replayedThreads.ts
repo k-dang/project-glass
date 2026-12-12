@@ -109,6 +109,7 @@ export const seedReplayedThreads = (directory: string, folder: string) =>
         owner: DEMO_REPOSITORY.owner,
         repo: DEMO_REPOSITORY.repo,
         base_branch: "main",
+        branch: "main",
         harness,
         folder,
         created_at: createdAt,
