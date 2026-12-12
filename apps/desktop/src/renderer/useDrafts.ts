@@ -25,6 +25,7 @@ import {
   stepDraft,
 } from "./draftSync"
 import { type Problem, problemOf } from "./problems"
+import { queuePosition, reviewedOutAtom } from "./queue"
 
 type SubmitOutcome =
   | { readonly type: "submitted"; readonly published: number }
@@ -313,6 +314,8 @@ export class DraftStore {
 
     this.#setSubmission({ type: "submitting", done })
 
+    const queued = queuePosition(this.registry, pullRequest.ref)
+
     const exit = await this.#runtime.runPromiseExit(
       Backend.use((backend) =>
         backend.SubmitReview({ pullRequestId: pullRequest.id, revision, decision, summary }),
@@ -320,6 +323,8 @@ export class DraftStore {
     )
 
     if (Exit.isSuccess(exit)) {
+      if (queued !== null) this.registry.set(reviewedOutAtom, queued)
+
       const drafts = [...this.registry.get(this.#entriesAtom).values()].flatMap(
         ({ path, place, saved }) =>
           saved === null ? [] : [new Draft({ id: saved.id, path, place, body: saved.body })],

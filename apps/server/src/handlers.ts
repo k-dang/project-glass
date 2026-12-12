@@ -1,5 +1,5 @@
-import { GlassRpcs, threadChanges } from "@glass/contracts"
-import { Clock, Effect, Predicate, Stream } from "effect"
+import { GlassRpcs, Queue as SavedQueue, threadChanges } from "@glass/contracts"
+import { Clock, Effect, Predicate, Schema, Stream } from "effect"
 import type { Rpc } from "effect/rpc"
 import { ActivityLog } from "./ActivityLog"
 import { AgentReviews } from "./AgentReviews"
@@ -36,6 +36,8 @@ import { SkillPacks } from "./SkillPacks"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
 import { Tours } from "./Tours"
+
+const sameQueue = Schema.toEquivalence(SavedQueue)
 
 export const tracingValues =
   <P, A, E, R>(watch: (payload: P) => Stream.Stream<A, E, R>) =>
@@ -154,7 +156,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ListPullRequests: () =>
         lists.list().pipe(Effect.provideService(BackgroundGitHubRequest, true)),
       WatchPullRequests: tracingValues(() => lists.watch()),
-      ListSavedQueue: () => queue.saved(),
+      WatchQueue: tracingValues(() => queue.watch().pipe(Stream.changesWith(sameQueue))),
       RefreshQueue: () =>
         queue.refresh().pipe(Effect.provideService(BackgroundGitHubRequest, true)),
       AddToQueue: ({ references }) => queue.add(references),

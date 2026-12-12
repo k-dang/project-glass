@@ -1,16 +1,11 @@
-import {
-  type Activity,
-  PullRequestList,
-  PullRequestRef,
-  type PullRequestWorkspace,
-} from "@glass/contracts"
+import { PullRequestList, PullRequestRef, type PullRequestWorkspace } from "@glass/contracts"
 import { linkOptions } from "@tanstack/react-router"
-import { Effect, Fiber, Option, Predicate, Schema, Stream } from "effect"
+import { Effect, Fiber, Option, Schema, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { ActivityRecorder } from "./activity"
 import { Backend, backendRuntime, backendRuntimeOf } from "./backend"
 import { connectionAtom } from "./connection"
-import { reviewedOutAtom, reviewingRevisionAtom, takeReviewedOut } from "./queue"
+import { reviewedOutAtom } from "./queue"
 import { WorkspaceFeedback, type ReloadFeedback } from "./workspaceFeedback"
 import { savedDestinationsAtom, savedIn } from "./savedPlace"
 import { restoreReviewPosition } from "./reviewPosition"
@@ -203,9 +198,7 @@ export const openWorkspaceAtom = backendRuntime
         concurrency: "unbounded",
       })
 
-      void open.activity
-        .opened()
-        .finally(() => get.registry.update(reviewingRevisionAtom, (revision) => revision + 1))
+      void open.activity.opened()
 
       if (destination !== undefined && request.previous === undefined) {
         const restored = restoreReviewPosition(open.workspace, destination)
@@ -423,16 +416,9 @@ const build = (
   const runtime = backendRuntimeOf(registry)
   const activity = new ActivityRecorder(workspace, runtime)
 
-  const record = (recorded: Activity) => {
-    activity.record(recorded)
-
-    if (Predicate.isTagged(recorded, "ReviewSubmitted"))
-      takeReviewedOut(registry, workspace.pullRequest.ref)
-  }
-
   return {
     workspace,
     activity,
-    feedback: new WorkspaceFeedback(workspace, registry, record, previous),
+    feedback: new WorkspaceFeedback(workspace, registry, activity.record, previous),
   }
 }

@@ -9,13 +9,28 @@ import {
   TourFailure,
   type TourState,
 } from "@glass/contracts"
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  waitForElementToBeRemoved,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DateTime, Effect, Predicate, Stream, SubscriptionRef } from "effect"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
 import { openReview } from "../../test/finishReview"
 import { ago, base, diff, known, type Known } from "../../test/pullRequests"
-import { combined, FakeGitHub, type TestBackend, recording } from "../../test/testBackend"
+import {
+  combined,
+  FakeGitHub,
+  type HeldCall,
+  hold,
+  next,
+  type TestBackend,
+  recording,
+} from "../../test/testBackend"
 import { mountApp } from "../../test/app"
 
 const greet = known({ owner: "octo-org", repo: "glass" }, 42, "Greet the world")
@@ -318,6 +333,41 @@ it("loads the next queued PR while the user reviews one, keeps it however long t
   await waitFor(() =>
     expect(loaded()).toEqual([greet.ref.number, wave.ref.number, greet.ref.number]),
   )
+})
+
+it.each(["Queue", "Review"])("keeps the next PR when the %s arrives first", async (first) => {
+  window.history.replaceState(null, "", "#/reviews?list=queue")
+  const submissions: Array<HeldCall<"SubmitReview">> = []
+
+  const { user, call } = mount([greet, wave, fibers], {
+    handlers: { SubmitReview: hold(submissions) },
+  })
+
+  await user.click(await screen.findByRole("button", { name: /Wave at the world/ }))
+  await showing("Wave at the world")
+  const queueBar = bar()
+
+  await user.type(await openReview(user), "Looks good")
+  await user.click(screen.getByRole("button", { name: /^Submit Review/ }))
+  const submission = await next(submissions)
+
+  const remove = () => call((client) => client.RemoveFromQueue({ reference: wave.ref }))
+
+  if (first === "Queue") {
+    const removed = waitForElementToBeRemoved(queueBar)
+
+    await remove()
+    await removed
+    submission.answer(Effect.void)
+  } else {
+    submission.answer(Effect.void)
+    await screen.findByText("Review submitted")
+    await remove()
+  }
+
+  await waitFor(() => expect(bar().textContent).toContain("Reviewed · out of the Queue"))
+  await user.click(within(bar()).getByRole("button", { name: "Next PR" }))
+  await showing("Speed up fibers")
 })
 
 it("keeps the bar while a reviewed PR stays open, offering the next one, until the user leaves it", async () => {

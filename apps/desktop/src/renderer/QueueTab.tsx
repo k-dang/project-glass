@@ -15,7 +15,14 @@ import { Input } from "@/components/ui/input"
 import { TabsTrigger } from "@/components/ui/tabs"
 import { Count, Empty } from "./Lists"
 import { ProblemAlert } from "./ProblemAlert"
-import { describeError, type Problem, problemOf, problemText, settledProblem } from "./problems"
+import {
+  describeError,
+  type Problem,
+  problemOf,
+  problemText,
+  settledProblem,
+  streamProblem,
+} from "./problems"
 import {
   NotRefreshed,
   PullRequestRow,
@@ -64,7 +71,7 @@ export function QueueTab(props: { onOpen: (pullRequest: PullRequestRef) => void 
           </output>
         ))
         .onFailure((cause) => (
-          <ProblemAlert problem={problemOf(cause)} action={{ label: "Retry", run: retry }} />
+          <ProblemAlert problem={streamProblem(cause)} action={{ label: "Retry", run: retry }} />
         ))
         .onSuccess((entries) =>
           entries.length === 0 ? (
