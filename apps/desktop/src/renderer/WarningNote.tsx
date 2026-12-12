@@ -9,7 +9,7 @@ export function WarningNote(props: { children: ReactNode; action?: ReactNode }) 
     <Alert role="note">
       <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="flex min-w-0 flex-1 basis-48 items-start gap-2">
-          <TriangleAlert aria-hidden className={"size-4 shrink-0 translate-y-0.5 text-modified"} />
+          <TriangleAlert aria-hidden className="size-4 shrink-0 translate-y-0.5 text-modified" />
           <span className="min-w-0 break-words">{props.children}</span>
         </span>
         {props.action}

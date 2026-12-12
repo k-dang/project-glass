@@ -2,9 +2,7 @@ import { defineRule, type ESTree } from "vite-plus/lint/plugins"
 import { projectPath } from "./paths.ts"
 
 const palette =
-  /\b(?:bg|text|border(?:-[xytrblse])?|ring|ring-offset|outline|fill|stroke|from|via|to|decoration|divide|shadow|accent|caret|placeholder)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-(?:50|[1-9]00|950)\b/
-
-const exempt = new Set(["apps/desktop/src/renderer/leadMark.tsx"])
+  /\b(?:bg|text|border(?:-[xytrblse])?|ring|ring-offset|outline|fill|stroke|from|via|to|decoration|divide|shadow|accent|caret|placeholder)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe)-(?:50|[1-9]00|950)\b/
 
 export const themeColors = defineRule({
   meta: {
@@ -21,7 +19,7 @@ export const themeColors = defineRule({
     if (
       !filename.startsWith("apps/desktop/src/renderer/") ||
       filename.startsWith("apps/desktop/src/renderer/components/ui/") ||
-      exempt.has(filename)
+      filename === "apps/desktop/src/renderer/leadMark.tsx"
     )
       return {}
 

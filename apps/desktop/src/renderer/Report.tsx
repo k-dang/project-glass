@@ -96,7 +96,7 @@ function Written(props: { report: WrittenReport; outdated: boolean }) {
   return (
     <>
       {props.outdated && (
-        <p className={"text-xs text-pretty text-modified"}>
+        <p className="text-xs text-pretty text-modified">
           Outdated: written before the branch's latest commits.
         </p>
       )}
@@ -134,7 +134,7 @@ function Written(props: { report: WrittenReport; outdated: boolean }) {
             <ul aria-label="Checked" className="flex flex-col gap-2">
               {checked.map(({ claim, how }, index) => (
                 <li key={index} className="flex gap-2">
-                  <CircleCheck aria-hidden className={"mt-0.5 size-4 shrink-0 text-added"} />
+                  <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-added" />
                   <div className="flex flex-col">
                     <span className="text-pretty break-words">{claim}</span>
                     <span className="text-xs text-pretty break-words text-muted-foreground">

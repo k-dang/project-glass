@@ -411,7 +411,7 @@ function MergeAsk(props: { lead: IssueLead; merge: InboxMergeAsk }) {
           </span>
         </p>
         {state === "changed" && (
-          <p className={"pl-6 text-xs text-pretty text-modified"}>
+          <p className="pl-6 text-xs text-pretty text-modified">
             The PR changed since {props.lead.name} asked. Read what changed in the PR before you
             merge it.
           </p>

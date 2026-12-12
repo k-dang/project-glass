@@ -262,7 +262,7 @@ export function TourSidebar(props: {
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               {tour.outdated !== null && (
                 <>
-                  <span className={"flex items-center gap-1 text-modified"}>
+                  <span className="flex items-center gap-1 text-modified">
                     <TriangleAlert aria-hidden className="size-3.5" />
                     Outdated
                   </span>

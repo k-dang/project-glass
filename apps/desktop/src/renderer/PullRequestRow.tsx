@@ -17,7 +17,7 @@ export function NotRefreshed(props: { problem: Problem; showLabel?: boolean }) {
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="flex shrink-0 items-center gap-1.5" />}>
-        <History className={"size-3.5 text-modified"} aria-hidden />
+        <History className="size-3.5 text-modified" aria-hidden />
         <span className={props.showLabel ? undefined : "sr-only"}>Not refreshed</span>
         <span className="sr-only">: {reason}</span>
       </TooltipTrigger>
