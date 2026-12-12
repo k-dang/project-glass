@@ -17,7 +17,6 @@ import {
   Layer,
   Order,
   Schema,
-  Semaphore,
   Stream,
   Ref,
   SubscriptionRef,
@@ -36,6 +35,14 @@ import {
   SubscribedDetails,
 } from "./github/repositoryPullRequests"
 import { ServerConfig } from "./ServerConfig"
+import { WriteLock } from "./writeLock"
+
+const mirrorLock = WriteLock.keyed("PullRequestMirror.sync")
+
+const mirrorKey = "mirror"
+
+const holdingMirror = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.andThen(mirrorLock.held, effect)
 
 const FULL_READ_INTERVAL = Duration.minutes(10)
 
@@ -158,7 +165,6 @@ export class PullRequestMirror extends Context.Service<
       const events = yield* EventLog
       const { dataDirectory } = yield* ServerConfig
       const path = join(dataDirectory, "pull-requests.json")
-      const lock = yield* Semaphore.make(1)
       const detailed = yield* Ref.make<InDetail>(() => Effect.succeed([]))
 
       const loaded = yield* fs.readFileString(path).pipe(
@@ -171,13 +177,11 @@ export class PullRequestMirror extends Context.Service<
 
       const state = yield* SubscriptionRef.make<Mirror | undefined>(loaded)
 
-      const commit = Effect.fnUntraced(function* (mirror: Mirror) {
-        yield* SubscriptionRef.set(state, mirror)
-        yield* encodeMirror(mirror).pipe(
+      const writeMirrorFile = (mirror: Mirror) =>
+        encodeMirror(mirror).pipe(
           Effect.flatMap((json) => writeDataFile(fs, path, json)),
           Effect.catch((error) => Effect.logWarning("Couldn't save the PR lists", error)),
         )
-      })
 
       const allPages = Effect.fnUntraced(function* (
         pageAt: (cursor: string | null) => Effect.Effect<CandidatesPage, ConnectionError>,
@@ -389,93 +393,117 @@ export class PullRequestMirror extends Context.Service<
         }
       })
 
-      const sync = Effect.fn("PullRequestMirror.sync")(function* (
-        viewer: string,
-        followed: ReadonlyArray<FollowedRepository>,
-        shown: (mirror: Mirror) => ReadonlyArray<MirroredPullRequest>,
-      ) {
-        const now = yield* DateTime.now
-        const current = yield* SubscriptionRef.get(state)
+      const sync = Effect.fn("PullRequestMirror.sync")(
+        (
+          viewer: string,
+          followed: ReadonlyArray<FollowedRepository>,
+          shown: (mirror: Mirror) => ReadonlyArray<MirroredPullRequest>,
+        ) =>
+          mirrorLock.step(mirrorKey, {
+            check: Effect.gen(function* () {
+              const now = yield* DateTime.now
+              const current = yield* SubscriptionRef.get(state)
 
-        const previous =
-          current?.viewer.toLowerCase() === viewer.toLowerCase() ? current : undefined
+              const previous =
+                current?.viewer.toLowerCase() === viewer.toLowerCase() ? current : undefined
 
-        const plans = followed.map((repository) => {
-          const before = previous === undefined ? undefined : mirrorOf(previous, repository)
+              const plans = followed.map((repository) => {
+                const before = previous === undefined ? undefined : mirrorOf(previous, repository)
 
-          const full =
-            before === undefined ||
-            Duration.isGreaterThanOrEqualTo(
-              DateTime.distance(before.fullyReadAt, now),
-              FULL_READ_INTERVAL,
-            )
+                const full =
+                  before === undefined ||
+                  Duration.isGreaterThanOrEqualTo(
+                    DateTime.distance(before.fullyReadAt, now),
+                    FULL_READ_INTERVAL,
+                  )
 
-          return {
-            repository,
-            before,
-            full,
-            read:
-              before === undefined || full
-                ? readAll(viewer, repository, before, now)
-                : catchUp(viewer, before, now),
-          }
-        })
+                return {
+                  repository,
+                  before,
+                  full,
+                  read:
+                    before === undefined || full
+                      ? readAll(viewer, repository, before, now)
+                      : catchUp(viewer, before, now),
+                }
+              })
 
-        const repositories = Effect.forEach(
-          plans,
-          ({ repository, before, read }) =>
-            read.pipe(
-              Effect.map((mirror) => ({ repository, mirror, failure: undefined })),
-              Effect.catchTag("GitHubUnavailable", (failure) =>
-                Effect.succeed({ repository, mirror: before, failure }),
+              const repositories = Effect.forEach(
+                plans,
+                ({ repository, before, read }) =>
+                  read.pipe(
+                    Effect.map((mirror) => ({ repository, mirror, failure: undefined })),
+                    Effect.catchTag("GitHubUnavailable", (failure) =>
+                      Effect.succeed({ repository, mirror: before, failure }),
+                    ),
+                  ),
+                { concurrency: 4 },
+              )
+
+              const teams =
+                previous === undefined || plans.some(({ full }) => full)
+                  ? Effect.map(github.viewerTeams, (memberships) => [...memberships])
+                  : Effect.succeed(previous.teams)
+
+              const [results, memberships] = yield* Effect.all([repositories, teams], {
+                concurrency: "unbounded",
+              })
+
+              const synced: Mirror = {
+                viewer,
+                teams: memberships,
+                repositories: results.flatMap((result) =>
+                  result.mirror === undefined ? [] : [result.mirror],
+                ),
+              }
+
+              const { mirror, failures } = yield* withLatestStatus(synced, shown(synced))
+
+              return {
+                mirror,
+                recordedEvents: recorded(eventsBetween(previous, mirror)),
+                failures: new Map([
+                  ...failures,
+                  ...results.flatMap(({ repository, failure }) =>
+                    failure === undefined ? [] : [[repositoryKey(repository), failure] as const],
+                  ),
+                ]),
+              }
+            }),
+            save: ({ mirror, recordedEvents, failures }) =>
+              holdingMirror(
+                events
+                  .record("github", recordedEvents)
+                  .pipe(Effect.andThen(writeMirrorFile(mirror)), Effect.as({ mirror, failures })),
               ),
-            ),
-          { concurrency: 4 },
-        )
+            apply: ({ mirror, failures }) =>
+              holdingMirror(
+                SubscriptionRef.set(state, mirror).pipe(
+                  Effect.as({ mirror, failures } satisfies Synced),
+                ),
+              ),
+          }),
+      )
 
-        const teams =
-          previous === undefined || plans.some(({ full }) => full)
-            ? Effect.map(github.viewerTeams, (memberships) => [...memberships])
-            : Effect.succeed(previous.teams)
-
-        const [results, memberships] = yield* Effect.all([repositories, teams], {
-          concurrency: "unbounded",
-        })
-
-        const synced: Mirror = {
-          viewer,
-          teams: memberships,
-          repositories: results.flatMap((result) =>
-            result.mirror === undefined ? [] : [result.mirror],
+      const forgetRepositories = mirrorLock.step(mirrorKey, {
+        check: SubscriptionRef.get(state),
+        save: (current) =>
+          holdingMirror(
+            current !== undefined && current.repositories.length > 0
+              ? writeMirrorFile({ ...current, repositories: [] }).pipe(Effect.as(current))
+              : Effect.succeed(current),
           ),
-        }
-
-        const { mirror, failures } = yield* withLatestStatus(synced, shown(synced))
-        yield* events.record("github", recorded(eventsBetween(previous, mirror)))
-        yield* commit(mirror)
-
-        return {
-          mirror,
-          failures: new Map([
-            ...failures,
-            ...results.flatMap(({ repository, failure }) =>
-              failure === undefined ? [] : [[repositoryKey(repository), failure] as const],
-            ),
-          ]),
-        } satisfies Synced
-      }, lock.withPermits(1))
-
-      const forgetRepositories = Effect.gen(function* () {
-        const current = yield* SubscriptionRef.get(state)
-
-        if (current !== undefined && current.repositories.length > 0) {
-          yield* commit({ ...current, repositories: [] })
-        }
-      }).pipe(lock.withPermits(1))
+        apply: (current) =>
+          holdingMirror(
+            current !== undefined && current.repositories.length > 0
+              ? SubscriptionRef.set(state, { ...current, repositories: [] })
+              : Effect.void,
+          ),
+      })
 
       return PullRequestMirror.of({
         saved: SubscriptionRef.get(state),
-        afterSync: SubscriptionRef.get(state).pipe(lock.withPermits(1)),
+        afterSync: mirrorLock.exclusive(mirrorKey, SubscriptionRef.get(state)),
         changes: SubscriptionRef.changes(state),
         forgetRepositories,
         readInDetail: (which) => Ref.set(detailed, which),
