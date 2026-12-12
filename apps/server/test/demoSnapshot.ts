@@ -1,0 +1,241 @@
+import { Effect, type Layer, Predicate, Schema } from "effect"
+import { SqlClient } from "effect/sql"
+import { createHash, randomUUID } from "node:crypto"
+import {
+  closeSync,
+  cpSync,
+  ftruncateSync,
+  openSync,
+  writeSync,
+  existsSync,
+  globSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { basename, join, relative } from "node:path"
+import { hostRecordPath } from "../src/agentHost/hostAddress.ts"
+import type { FakeScale } from "./demoScale.ts"
+import { PREPARE_LOG } from "./demoHome.ts"
+
+const SNAPSHOTS = join(tmpdir(), "glass-demo-snapshots")
+
+const DATA = "data"
+
+const ABOUT = "snapshot.json"
+
+const KEPT_UNUSED_FOR = 7 * 24 * 60 * 60 * 1000
+
+const NOT_KEPT = new Set(["backend.log", PREPARE_LOG])
+
+// WARNING: The agent host exits once the seeding backend leaves, and deletes each session's scratch folder beside its worktree while this copies, so those folders stay out.
+const SESSION_SCRATCH = /.\.(?:pi|skills-[\da-f-]+)$/
+
+const About = Schema.Struct({ dataDirectory: Schema.String, takenAt: Schema.Number })
+
+type About = typeof About.Type
+
+const decodeAbout = Schema.decodeUnknownSync(Schema.fromJsonString(About))
+
+type Cell = string | number | bigint | Uint8Array | null
+
+const filesUnder = (
+  path: string,
+): ReadonlyArray<{ readonly name: string; readonly file: string }> =>
+  statSync(path).isDirectory()
+    ? readdirSync(path, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => join(entry.parentPath, entry.name))
+        .toSorted()
+        .map((file) => ({ name: relative(path, file), file }))
+    : [{ name: basename(path), file: path }]
+
+export const demoSnapshotKey = (inputs: ReadonlyArray<string>, scale: FakeScale) => {
+  const hash = createHash("sha256").update(JSON.stringify(scale))
+
+  for (const input of inputs)
+    for (const { name, file } of filesUnder(input))
+      hash.update(`\0${name}\0`).update(readFileSync(file))
+
+  return hash.digest("base64url").slice(0, 24)
+}
+
+export const hasDemoSnapshot = (key: string) => existsSync(join(SNAPSHOTS, key, ABOUT))
+
+export const saveDemoSnapshot = (key: string, dataDirectory: string) => {
+  const partial = join(SNAPSHOTS, `${key}.${randomUUID()}.partial`)
+  const record = basename(hostRecordPath(dataDirectory))
+
+  cpSync(dataDirectory, join(partial, DATA), {
+    recursive: true,
+    filter: (source) => {
+      const name = basename(source)
+
+      return !NOT_KEPT.has(name) && name !== record && !SESSION_SCRATCH.test(name)
+    },
+  })
+
+  const about: About = { dataDirectory, takenAt: Date.now() }
+  writeFileSync(join(partial, ABOUT), JSON.stringify(about))
+
+  // WARNING: Checkouts share these snapshots and may save the same one at once, so a saved snapshot is never replaced: the first rename wins, and the others drop their copy.
+  try {
+    renameSync(partial, join(SNAPSHOTS, key))
+  } catch (error) {
+    rmSync(partial, { recursive: true, force: true })
+
+    if (!hasDemoSnapshot(key)) throw error
+  }
+
+  removeUnusedSnapshots()
+}
+
+const removeUnusedSnapshots = () => {
+  const before = Date.now() - KEPT_UNUSED_FOR
+
+  for (const name of readdirSync(SNAPSHOTS)) {
+    const folder = join(SNAPSHOTS, name)
+    const used = existsSync(join(folder, ABOUT)) ? join(folder, ABOUT) : folder
+
+    const stat = statSync(used, { throwIfNoEntry: false })
+
+    if (stat && stat.mtimeMs < before) rmSync(folder, { recursive: true, force: true })
+  }
+}
+
+interface Moved {
+  readonly from: string
+  readonly to: string
+  readonly by: number
+}
+
+const pathForms = (path: string) => [
+  path.replaceAll("\\", "\\\\"),
+  path,
+  path.replaceAll("\\", "/"),
+]
+
+const ISO_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g
+
+const relocated = ({ from, to, by }: Moved, text: string) => {
+  const to_ = pathForms(to)
+
+  const moved = pathForms(from).reduce(
+    (current, form, index) => current.replaceAll(form, to_[index]!),
+    text,
+  )
+
+  return moved.replace(ISO_TIME, (time) => new Date(Date.parse(time) + by).toISOString())
+}
+
+const relocateFile = (moved: Moved, file: string) => {
+  const text = readFileSync(file, "utf8")
+  const next = relocated(moved, text)
+
+  if (next === text) return
+
+  // WARNING: Git marks a worktree's .git file hidden, and Windows refuses to open a hidden file for a fresh write, so this writes over it in place.
+  const handle = openSync(file, "r+")
+
+  try {
+    writeSync(handle, next, 0)
+    ftruncateSync(handle, Buffer.byteLength(next))
+  } finally {
+    closeSync(handle)
+  }
+}
+
+const sessionFolderOf = (path: string) => path.replaceAll(/[\\/:]/g, "-")
+
+// WARNING: Every text cell gets the same rewrite as the files, Turn content included, so times and paths a transcript quotes move with the demo it describes.
+const relocateDatabase = Effect.fnUntraced(function* (moved: Moved) {
+  const sql = yield* SqlClient.SqlClient
+
+  const tables = yield* sql<{ readonly name: string }>`
+    SELECT name FROM sqlite_master
+    WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+  `
+
+  yield* sql.withTransaction(
+    Effect.forEach(
+      tables,
+      Effect.fnUntraced(function* ({ name }) {
+        const rows = yield* sql.unsafe<Record<string, Cell>>(
+          `SELECT rowid AS glass_rowid, * FROM "${name}"`,
+        )
+
+        yield* Effect.forEach(
+          rows,
+          ({ glass_rowid, ...row }) => {
+            const changed = Object.entries(row).flatMap(([column, value]) => {
+              if (!Predicate.isString(value)) return []
+
+              const next = relocated(moved, value)
+
+              return next === value ? [] : [[column, next] as const]
+            })
+
+            return changed.length === 0
+              ? Effect.void
+              : sql
+                  .unsafe(
+                    `UPDATE "${name}" SET ${changed.map(([column]) => `"${column}" = ?`).join(", ")} WHERE rowid = ?`,
+                    [...changed.map(([, next]) => next), glass_rowid],
+                  )
+                  .pipe(Effect.asVoid)
+          },
+          { discard: true },
+        )
+      }),
+      { discard: true },
+    ),
+  )
+})
+
+// WARNING: Git worktrees and pi's sessions name their folders by absolute path, so a restored home rewrites them before git or pi reads them.
+export const restoreDemoSnapshot = Effect.fnUntraced(function* (
+  key: string,
+  dataDirectory: string,
+  database: Layer.Layer<SqlClient.SqlClient, unknown>,
+) {
+  const snapshot = join(SNAPSHOTS, key)
+  const about = decodeAbout(readFileSync(join(snapshot, ABOUT), "utf8"))
+  const now = new Date()
+  utimesSync(join(snapshot, ABOUT), now, now)
+
+  cpSync(join(snapshot, DATA), dataDirectory, { recursive: true })
+
+  const moved: Moved = {
+    from: about.dataDirectory,
+    to: dataDirectory,
+    by: Date.now() - about.takenAt,
+  }
+
+  const sessions = globSync("demo/pi/**/sessions/*", { cwd: dataDirectory })
+  const [fromFolder, toFolder] = [sessionFolderOf(moved.from), sessionFolderOf(moved.to)]
+
+  for (const session of sessions)
+    if (session.includes(fromFolder))
+      renameSync(
+        join(dataDirectory, session),
+        join(dataDirectory, session.replace(fromFolder, toFolder)),
+      )
+
+  for (const file of globSync(
+    [
+      "worktrees/**/.git",
+      "demo/repositories/*/.git/config",
+      "demo/repositories/*/.git/worktrees/*/gitdir",
+      "demo/pi/**/sessions/**/*.jsonl",
+    ],
+    { cwd: dataDirectory },
+  ))
+    if (statSync(join(dataDirectory, file)).isFile()) relocateFile(moved, join(dataDirectory, file))
+
+  yield* relocateDatabase(moved).pipe(Effect.provide(database))
+})
