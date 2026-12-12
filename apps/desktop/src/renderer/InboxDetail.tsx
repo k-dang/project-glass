@@ -3,7 +3,6 @@ import {
   type CheckIn,
   type InboxIssue,
   type InboxMergeAsk,
-  type IssueLead,
   type InboxThread,
   type InboxGlobalChat,
   type InboxItem,
@@ -351,18 +350,7 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
       actions={props.actions}
       buttons={
         <>
-          {merge?.state === "current" && (
-            <InboxMerge merge={merge} pullRequest={merge.pullRequest.ref} />
-          )}
-          {merge?.state === "changed" && (
-            <Link
-              to="/reviews/$owner/$repo/$number"
-              params={merge.pullRequest.ref}
-              className={buttonVariants()}
-            >
-              Open pull request
-            </Link>
-          )}
+          {merge !== null && <InboxMerge merge={merge} pullRequest={merge.pullRequest.ref} />}
           <Button
             variant={merge === null ? "default" : "outline"}
             onClick={() => openIssue(number)}
@@ -374,14 +362,14 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
     >
       <DetailHeader item={props.item} now={props.now} />
       <p className="text-sm whitespace-pre-wrap text-pretty break-words">{description}</p>
-      {merge !== null && <MergeAsk lead={lead} merge={merge} />}
+      {merge !== null && <MergeAsk merge={merge} />}
       <IssueThreads leadId={lead.id} number={number} />
     </DetailShell>
   )
 }
 
-function MergeAsk(props: { lead: IssueLead; merge: InboxMergeAsk }) {
-  const { pullRequest, revision, state, threadId } = props.merge
+function MergeAsk(props: { merge: InboxMergeAsk }) {
+  const { pullRequest, revision, threadId } = props.merge
   const checks = checksLabels[pullRequest.checks]
 
   return (
@@ -410,12 +398,6 @@ function MergeAsk(props: { lead: IssueLead; merge: InboxMergeAsk }) {
             Checks {checks.label.toLowerCase()}
           </span>
         </p>
-        {state === "changed" && (
-          <p className="pl-6 text-xs text-pretty text-modified">
-            The PR changed since {props.lead.name} asked. Read what changed in the PR before you
-            merge it.
-          </p>
-        )}
       </div>
       {threadId !== null && <MergeAskReport threadId={threadId} />}
     </section>

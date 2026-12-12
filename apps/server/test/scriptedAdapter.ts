@@ -252,7 +252,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
             const { ended, name, args = "{}" } = scripted.groups!
 
             const argsWithIds = Predicate.isTagged(context, "Update")
-              ? args.replaceAll("$subscriptionId", context.subscriptions[0].subscriptionId)
+              ? args.replaceAll("$subscriptionId", context.subscriptions[0]?.subscriptionId ?? "")
               : args
 
             yield* called(

@@ -88,7 +88,7 @@ function Pictures(props: { claim: CheckedClaim; viewer: ImageViewerController })
   )
 }
 
-function Written(props: { report: WrittenReport; outdated: boolean }) {
+function Written(props: { report: WrittenReport; outdated: boolean; expanded: boolean }) {
   const { changed, checked, unchecked } = props.report
   const [viewer] = useState(createImageViewer)
   const pictured = checked.filter((claim) => picturesOf(claim).length > 0)
@@ -118,7 +118,7 @@ function Written(props: { report: WrittenReport; outdated: boolean }) {
           <Pictures claim={claim} viewer={viewer} />
         </figure>
       ))}
-      <Collapsible>
+      <Collapsible defaultOpen={props.expanded}>
         <CollapsibleTrigger className="group/trigger flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
           <ChevronRight
             aria-hidden
@@ -152,7 +152,7 @@ function Written(props: { report: WrittenReport; outdated: boolean }) {
   )
 }
 
-export function ReportSummary(props: { report: ThreadReport }) {
+export function ReportSummary(props: { report: ThreadReport; expanded?: boolean }) {
   const verdict = verdictOf(props.report)
   const { report } = props
 
@@ -176,7 +176,11 @@ export function ReportSummary(props: { report: ThreadReport }) {
         )}
       </div>
       {Predicate.isTagged(report, "Written") ? (
-        <Written report={report.report} outdated={report.outdated} />
+        <Written
+          report={report.report}
+          outdated={report.outdated}
+          expanded={props.expanded ?? false}
+        />
       ) : (
         <p className="text-pretty text-muted-foreground">
           The agent changed files without writing one.

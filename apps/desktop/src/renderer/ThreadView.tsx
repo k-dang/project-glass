@@ -50,6 +50,7 @@ import { ThreadReportChip } from "./Report"
 import { ThreadName } from "./ThreadName"
 import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
 import { IssueLinks } from "./glassLinks"
+import { LeadDock } from "./LeadDock"
 import { PullRequestPanes, useThreadPullRequest } from "./ThreadPullRequest"
 import { SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
@@ -442,11 +443,15 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
           earlierTurns={earlierTurns}
           onShowEarlier={loadEarlier}
           status={status}
+          lead={isLead(thread) ? thread : null}
           latestOnly={props.place === "inbox"}
         />
       </BackgroundToolCalls>
       {props.place === "thread" && <ThreadReportChip threadId={thread.id} />}
       <AgentStatuses threadId={thread.id} statuses={agentStatuses} tasks={backgroundTasks} />
+      {props.place === "thread" && isLead(thread) && (
+        <LeadDock key={thread.id} leadId={thread.id} />
+      )}
       {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
       {readOnly !== null ? (
         <output
@@ -562,6 +567,7 @@ function Composer(props: {
       turns={props.turns}
       queued={props.queued}
       feedback={feedback}
+      idlePlaceholder={isLead(thread) ? `Message ${thread.name}` : "Message the Thread"}
       beam
       problem={settledProblem(changed) ?? settledProblem(modeChanged)}
       pickers={

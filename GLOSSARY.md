@@ -263,14 +263,17 @@ _Avoid_: Scope, role, system prompt, instructions
 A piece of work a Lead has taken on, with a number, a title and a description in plain words.
 Every Thread the Lead starts works on one of its Issues. The Lead says where each Issue stands: in
 progress, needs the user with what for, or done. When what an Issue needs is a merge, the Lead names
-the PR of one of the Issue's Threads and the Revision it read, and once that PR merges Glass marks the
-Issue done. It is Glass's own record, not a GitHub issue.
+the PR of one of the Issue's Threads and the Revision it read. If the base or head changes, Glass
+returns the Issue to in progress and sends the Lead an Update to review it again. If the PR closes without merging,
+Glass withdraws the request and asks the Lead how to proceed. Once the PR merges,
+Glass marks the Issue done. It is Glass's own record, not a GitHub issue.
 _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
 
 **Stalled**:
 An Issue in progress with nothing working on it: none of its Threads has a Turn running or waiting
 on the user or has an open PR, and its Lead is idle with no one-time Schedule to come. Glass
-notices this; the Lead does not say it.
+also flags a review that ended without a decision once the Lead and the Issue’s Threads are idle,
+even when the PR is still open. The user can ask the Lead to try again.
 _Avoid_: Stuck, idle, blocked
 
 **Notes**:

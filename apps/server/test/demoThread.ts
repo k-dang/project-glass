@@ -36,7 +36,14 @@ import {
   onboardingNoteThread,
   README_ISSUE,
 } from "./demoReports"
-import { bash, glassTool, type ScriptedThread, type Tool } from "./demoScript"
+import {
+  bash,
+  glassTool,
+  scriptedThread,
+  type ScriptedTurn,
+  type ScriptedThread,
+  type Tool,
+} from "./demoScript"
 import {
   DEMO_REPOSITORY,
   SLOW_QUERY_TITLE,
@@ -75,7 +82,7 @@ const workingSlowly = ({ messages }: FakeModelRequest) => textOf(messages.at(-1)
 
 const keepWorkingPrompt = "Keep working until I stop you."
 
-const keepsWorking = (input: FakeModelRequest) => lastUserText(input) === keepWorkingPrompt
+const keepsWorking = (input: FakeModelRequest) => lastUserText(input).startsWith(keepWorkingPrompt)
 
 const busyPrompt = "Stay busy until I stop you."
 
@@ -140,7 +147,24 @@ const leadUpdateReply = (
 
   if (!isUpdate(update)) return undefined
 
-  const heard = asks.filter((ask) => update.includes(ask.heard))
+  const heard = asks.flatMap((ask) => {
+    if (ask.afterReview && update.includes("Review Issue " + ask.issue + " again."))
+      return [
+        {
+          ...ask,
+          standing: ask.afterReview(),
+          reply:
+            "I rechecked the [health check](glass://issue/5). It now returns a JSON object with status set to ok. The updated PR is ready to merge.",
+        },
+      ]
+
+    return update.includes(ask.heard) ? [ask] : []
+  })
+
+  if (heard.length === 0)
+    return update.includes("asks a Question")
+      ? [{ text: "I need your call on how broadly to search. Answer in Needs you below." }]
+      : []
 
   const calls = heard.map(({ issue, standing }) =>
     glassTool("say_where_issue_stands", { number: issue, standing: encodeStanding(standing) }),
@@ -154,10 +178,7 @@ const leadUpdateReply = (
       "demo-update-",
     ) ?? [
       {
-        text:
-          heard.length === 0
-            ? "Read what Glass told me. Nothing needs you yet."
-            : heard.map(({ reply }) => reply).join("\n\n"),
+        text: heard.map(({ reply }) => reply).join("\n\n"),
       },
     ]
   )
@@ -213,11 +234,13 @@ const reviewReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | u
 }
 
 export interface DemoShowcase {
+  readonly leads: Array<ScriptedThread>
   readonly seeded: ReadonlyArray<ScriptedThread>
   readonly asks: ReadonlyArray<MergeAsk>
 }
 
 export const demoShowcase = (site: string, asks: ReadonlyArray<MergeAsk>): DemoShowcase => ({
+  leads: [],
   seeded: [
     longThread,
     artifactsThread,
@@ -229,12 +252,34 @@ export const demoShowcase = (site: string, asks: ReadonlyArray<MergeAsk>): DemoS
 })
 
 const writeNote = (name: string, text: string) =>
-  `call:write_note ${JSON.stringify({ name, text, version: null })}`
+  glassTool("write_note", { name, text, version: null })
+
+const readmeNotes = scriptedThread({
+  name: "demo/lead-takes-notes",
+  turns: [
+    [
+      "Record the README spelling fix in Notes.",
+      [
+        {
+          tools: [
+            writeNote(
+              "readme-typo-notes.md",
+              "The README opening should say Hello. Check the rendered heading when editing it.",
+            ),
+          ],
+        },
+        { text: "Saved the heading check in Notes." },
+      ],
+    ],
+  ],
+})
+
+const rememberGreeter = "Save the entry point and CI details for the next Thread."
 
 const draftRunningLocally = "Draft docs/running-locally.md from what you can find."
 
 const demoReply = (showcase: DemoShowcase) => {
-  const scripts = [...showcase.seeded, ...showcase.asks.map(({ thread }) => thread)]
+  const scripts = [readmeNotes, ...showcase.seeded, ...showcase.asks.map(({ thread }) => thread)]
 
   return (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => {
     if (isGlobalChat(input)) return globalChatReply(input)
@@ -249,7 +294,7 @@ const demoReply = (showcase: DemoShowcase) => {
 
     if (glassCall !== undefined) return glassCall
 
-    for (const script of scripts) {
+    for (const script of [...showcase.leads, ...scripts]) {
       const scripted = script.reply(input)
 
       if (scripted !== undefined) return scripted
@@ -409,8 +454,8 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   }
 
   const createThread = ({ message, issue, harness = "pi" }: Asked) =>
-    `call:create_thread ${JSON.stringify({
-      repository: linked.repository,
+    glassTool("create_thread", {
+      repository: { owner: linked.repository.owner, repo: linked.repository.repo },
       baseBranch: "main",
       place: localPlace,
       harness,
@@ -418,15 +463,22 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       effort: null,
       message,
       issue,
-    })}`
+    })
 
   const fileIssue = ({ title, description }: Filed) =>
-    `call:file_issue ${JSON.stringify({ title, description })}`
+    glassTool("file_issue", { title, description })
 
   const sayWhereIssueStands = ({ standing }: Filed, index: number) =>
     Predicate.isTagged(standing, "InProgress")
       ? []
-      : [`call:say_where_issue_stands ${JSON.stringify({ number: index + 1, standing })}`]
+      : [
+          glassTool("say_where_issue_stands", {
+            number: index + 1,
+            standing: Predicate.isTagged(standing, "NeedsYou")
+              ? encodeStanding(standing)
+              : standing,
+          }),
+        ]
 
   const startedBy = Effect.fnUntraced(function* (
     {
@@ -435,9 +487,15 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       mandate,
       branch,
       rules,
+      brief,
+      reply,
+      followUps = [],
     }: Pick<NewLead, "name" | "mark" | "mandate"> & {
       readonly branch: string
       readonly rules: string
+      readonly brief: string
+      readonly reply: string
+      readonly followUps?: ReadonlyArray<ScriptedTurn>
     },
     filed: ReadonlyArray<Filed>,
     asked: ReadonlyArray<Asked>,
@@ -465,13 +523,24 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
 
     yield* client.WriteNote({ threadId: lead.id, name: RULES_NOTE, text: rules, version: 1 })
 
+    const tools = [
+      ...filed.map(fileIssue),
+      ...asked.map(createThread),
+      ...filed.flatMap(sayWhereIssueStands),
+    ]
+
+    showcase.leads.push(
+      scriptedThread({
+        name,
+        turns: [
+          [brief, [...tools.map((tool) => ({ tools: [tool] })), { text: reply }]],
+          ...followUps,
+        ],
+      }),
+    )
     yield* client.SendMessage({
       threadId: lead.id,
-      message: [
-        ...filed.map(fileIssue),
-        ...asked.map(createThread),
-        ...filed.flatMap(sayWhereIssueStands),
-      ].join("\n"),
+      message: brief,
       images: [],
       feedback: [],
     })
@@ -534,6 +603,28 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   const greeter = yield* startedBy(
     {
       name: "Greeter",
+      brief:
+        "Get the greeting tests unstuck, check the README and health check PRs, and record what we learned from the Node upgrade and code walkthrough.",
+      reply:
+        "I’ve split this into five Issues. I’ll keep the [tests](glass://issue/1) running while I review the [README](glass://issue/2) and [health check](glass://issue/5) changes.",
+      followUps: [
+        [
+          rememberGreeter,
+          [
+            {
+              tools: [
+                writeNote(
+                  "greeter.md",
+                  "The greeter has one entry point, greet.ts. Check the README against it. CI runs the tests on every push.",
+                ),
+              ],
+            },
+            {
+              text: "Saved the entry point and CI details in greeter.md. You can find them in Notes.",
+            },
+          ],
+        ],
+      ],
       mark: "compass",
       branch: "demo/greeter",
       mandate:
@@ -578,6 +669,12 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         issue: 1,
         harness: "claude-code",
       },
+      {
+        name: "demo/check-test-command",
+        message: "Check how the test suite starts.",
+        issue: 1,
+        harness: "claude-code",
+      },
       ...showcase.asks.map(({ issue, thread: { name, opening } }) => ({
         name,
         message: opening,
@@ -588,14 +685,36 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         : [{ name: `demo/${settledBranch(merged)}`, message: merged.title, issue: 3 }]),
       { name: "demo/lead-looks-around", message: "Show me around the greeter.", issue: 4 },
       {
-        name: "demo/lead-takes-notes",
-        message: writeNote(
-          "readme-typo-notes.md",
-          "The README typo is in the second paragraph: 'recieve'. The fix is one word, on its own branch.",
-        ),
+        name: readmeNotes.name,
+        message: readmeNotes.opening,
         issue: README_ISSUE,
       },
     ],
+  )
+
+  yield* client.WatchThreads().pipe(
+    threadLists,
+    Stream.map((threads) =>
+      threads.find(
+        (started) => started.startedBy === greeter.id && started.name === "demo/check-test-command",
+      ),
+    ),
+    Stream.filter(Predicate.isNotUndefined),
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+    Effect.flatMap(({ id }) =>
+      client.ChangePermissionMode({ threadId: id, permissionMode: "default" }).pipe(
+        Effect.andThen(
+          client.SendMessage({
+            threadId: id,
+            message: "Run `pnpm test` to reproduce the cold start.",
+            images: [],
+            feedback: [],
+          }),
+        ),
+      ),
+    ),
+    Effect.forkScoped,
   )
 
   yield* Effect.forEach(
@@ -622,16 +741,37 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
 
   yield* client.SendMessage({
     threadId: greeter.id,
-    message: writeNote(
-      "greeter.md",
-      "What I know about the greeter: one entry point, greet.ts, and a README that drifts from it. CI runs the tests on every push.",
-    ),
+    message: rememberGreeter,
     images: [],
     feedback: [],
   })
   yield* startedBy(
     {
       name: "Docs",
+      brief: "Write a local setup guide and check where we should keep future guides.",
+      reply:
+        "The [setup guide](glass://issue/1) is underway. For [Issue 2](glass://issue/2), should we put future guides in docs/ or guides/? Reply with either folder.",
+      followUps: ["docs/", "guides/"].flatMap((folder) =>
+        [folder, folder.slice(0, -1), "For Issue 2, I choose " + folder].map(
+          (answer): ScriptedTurn => {
+            return [
+              answer,
+              [
+                { tools: [writeNote("guides.md", "Keep new guides in " + folder + ".")] },
+                {
+                  tools: [
+                    glassTool("say_where_issue_stands", {
+                      number: 2,
+                      standing: IssueDone.make({}),
+                    }),
+                  ],
+                },
+                { text: "Recorded " + folder + " in Notes and closed [Issue 2](glass://issue/2)." },
+              ],
+            ]
+          },
+        ),
+      ),
       mark: "leaf",
       branch: "demo/docs",
       mandate: "The docs folder: keep it accurate and short.",
@@ -647,7 +787,10 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       {
         title: "Decide where the guides live",
         description: "Guides sit in two folders. Pick one before more are written.",
-        standing: IssueNeedsYou.make({ what: "choose docs/ or guides/" }),
+        standing: IssueNeedsYou.make({
+          what: "Where should new guides go?",
+          choices: ["docs/", "guides/"],
+        }),
       },
     ],
     [{ name: "demo/lead-running-locally", message: draftRunningLocally, issue: 1 }],

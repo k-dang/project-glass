@@ -1,28 +1,79 @@
-import { type PullRequestRef, referenceKey } from "@glass/contracts"
-import { Array as Arr, Effect, Layer, Ref, Stream } from "effect"
+import { type Issue, type IssueMerge, referenceKey } from "@glass/contracts"
+import { Array as Arr, Effect, Layer, Stream, Equal, Predicate } from "effect"
 import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { askedMerge, Issues } from "./Issues"
-import { type Mirror, leftTheMirror, PullRequestMirror } from "./PullRequestMirror"
+import {
+  type Mirror,
+  mirroredPullRequest,
+  mirroredRevision,
+  leftTheMirror,
+  PullRequestMirror,
+} from "./PullRequestMirror"
 
 export const CompleteIssuesOnMerge = Layer.effectDiscard(
   Effect.gen(function* () {
     const issues = yield* Issues
     const mirror = yield* PullRequestMirror
     const github = yield* GitHubClient
-    const closed = yield* Ref.make<ReadonlySet<string>>(new Set())
+
+    const reviewChanged = Effect.fnUntraced(function* (
+      asks: Arr.NonEmptyArray<{ issue: Issue; merge: IssueMerge }>,
+      mirrored: Mirror,
+    ) {
+      const { pullRequest } = asks[0].merge
+      const pr = mirroredPullRequest(mirrored, pullRequest)
+
+      if (!pr) return
+
+      const seen = mirroredRevision(pr)
+      const changed = asks.filter(({ merge }) => !Equal.equals(merge.revision, seen))
+
+      if (changed.length === 0) return
+
+      const current = yield* github
+        .currentRevision(pr.id)
+        .pipe(Effect.provideService(BackgroundGitHubRequest, true))
+
+      for (const { issue, merge } of changed) {
+        if (!Equal.equals(merge.revision, current))
+          yield* issues.requestReview(issue, { pullRequest, revision: current })
+      }
+    })
 
     const clear = Effect.fnUntraced(function* (
-      asked: ReadonlyArray<PullRequestRef>,
+      listed: ReadonlyArray<Issue>,
       mirrored: Mirror | undefined,
     ) {
       if (mirrored === undefined) return
 
-      const known = yield* Ref.get(closed)
+      const requests = listed.flatMap((issue) => {
+        const { standing } = issue
 
-      const gone = asked.filter(
-        (pullRequest) =>
-          !known.has(referenceKey(pullRequest)) && leftTheMirror(mirrored, pullRequest),
+        return Predicate.isTagged(standing, "NeedsYou") && standing.merge
+          ? [{ issue, merge: standing.merge }]
+          : []
+      })
+
+      const groups = Arr.groupBy(requests, ({ merge }) => referenceKey(merge.pullRequest))
+
+      yield* Effect.forEach(
+        Object.values(groups),
+        (group) =>
+          reviewChanged(group, mirrored).pipe(
+            Effect.catch((error) => Effect.logWarning("Couldn't check a merge request", error)),
+          ),
+        { discard: true, concurrency: 4 },
+      )
+
+      const asked = listed.flatMap(({ standing }) => {
+        if (Predicate.isTagged(standing, "InProgress") && standing.review?.closed) return []
+
+        return askedMerge(standing) ?? []
+      })
+
+      const gone = Arr.dedupeWith(asked, (a, b) => referenceKey(a) === referenceKey(b)).filter(
+        (pullRequest) => leftTheMirror(mirrored, pullRequest),
       )
 
       if (gone.length === 0) return
@@ -37,36 +88,34 @@ export const CompleteIssuesOnMerge = Layer.effectDiscard(
         lookedUp?.state === "merged" ? [pullRequest] : [],
       )
 
-      yield* Ref.update(
-        closed,
-        (before) =>
-          new Set([
-            ...before,
-            ...ended.flatMap(([pullRequest, lookedUp]) =>
-              lookedUp?.state === "closed" ? [referenceKey(pullRequest)] : [],
-            ),
-          ]),
+      const closed = new Set(
+        ended.flatMap(([pr, result]) => (result?.state === "closed" ? [referenceKey(pr)] : [])),
       )
+
+      for (const issue of listed) {
+        const { standing } = issue
+
+        const request = Predicate.isTagged(standing, "NeedsYou")
+          ? standing.merge
+          : Predicate.isTagged(standing, "InProgress")
+            ? standing.review
+            : undefined
+
+        if (request && closed.has(referenceKey(request.pullRequest))) {
+          yield* issues.requestReview(issue, {
+            pullRequest: request.pullRequest,
+            revision: request.revision,
+            closed: true,
+          })
+        }
+      }
 
       if (merged.length > 0) yield* issues.completeMerged(merged)
     })
 
-    const asked = issues.watch().pipe(
-      Stream.map((listed) =>
-        Arr.dedupeWith(
-          listed.flatMap(({ standing }) => {
-            const pullRequest = askedMerge(standing)
-
-            return pullRequest === undefined ? [] : [pullRequest]
-          }),
-          (a, b) => referenceKey(a) === referenceKey(b),
-        ),
-      ),
-    )
-
-    yield* Stream.zipLatest(asked, mirror.changes).pipe(
-      Stream.runForEach(([pullRequests, mirrored]) =>
-        clear(pullRequests, mirrored).pipe(
+    yield* Stream.zipLatest(issues.watch(), mirror.changes).pipe(
+      Stream.runForEach(([listed, mirrored]) =>
+        clear(listed, mirrored).pipe(
           Effect.catch((error) =>
             Effect.logWarning("Couldn't mark done an Issue whose asked merge happened", error),
           ),

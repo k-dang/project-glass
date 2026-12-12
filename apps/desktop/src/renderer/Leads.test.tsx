@@ -2,18 +2,27 @@
 import {
   AnswerQuestion,
   InboxThread,
+  InboxIssue,
   Issue,
   IssueDone,
   IssueInProgress,
   IssueNeedsYou,
   IssueStanding,
+  LoggedEvent,
   MAX_NOTE_CHARS,
   Note,
   QuestionPart,
+  Report,
+  ReportWritten,
   type RequestAnswer,
   TextPart,
   Thread,
   ThreadError,
+  ThreadFinishedEvent,
+  ThreadPullRequestMergedEvent,
+  NoReport,
+  ThreadSubject,
+  Update,
   TurnDone,
   WaitingRequests,
 } from "@glass/contracts"
@@ -113,6 +122,20 @@ const waitingOn = (...threads: ReadonlyArray<Thread>) =>
     ),
   )
 
+const withListing = (...threads: Thread[]) =>
+  Stream.map(waitingOn(...threads), (items) => [
+    ...items,
+    InboxIssue.make({
+      lead: { id: lead.id, name: lead.name, mark: "compass" },
+      number: 1,
+      title: listing.title,
+      description: listing.description,
+      reason: IssueNeedsYou.make({ what: "merge #512" }),
+      merge: null,
+      since,
+    }),
+  ])
+
 const agentHost = {
   WatchWorkingThreads: () => Stream.make([working.id]),
   WatchInbox: () => waitingOn(asking),
@@ -187,7 +210,7 @@ it("marks a Lead by its own Thread's state, counting its own Question and its Is
       ]),
       handlers: {
         WatchWorkingThreads: () => Stream.make([busy.id]),
-        WatchInbox: () => waitingOn(lead, asking),
+        WatchInbox: () => withListing(lead, asking),
       },
     },
     "/threads",
@@ -292,7 +315,7 @@ it("keeps the New Lead dialog open with why a Lead couldn't start, and forgets i
   expect(within(reopened).queryByRole("alert")).toBeNull()
 })
 
-it("opens a Lead beside its Overview, answering its Thread's Question there and opening a PR in the PR workspace", async () => {
+it("opens a Lead beside its Overview, answering its Thread's Question above the composer and opening a PR in the PR workspace", async () => {
   const answers: Array<{ threadId: string; answer: RequestAnswer }> = []
 
   const { user } = mount(
@@ -310,7 +333,7 @@ it("opens a Lead beside its Overview, answering its Thread's Question there and 
 
   const overview = await screen.findByRole("complementary", { name: "Lead pane" })
 
-  const needsYou = await within(overview).findByRole("region", { name: "Needs you" })
+  const needsYou = await screen.findByRole("region", { name: "Lead requests" })
   const card = within(needsYou).getByRole("region", { name: "The Thread asks" })
   await user.click(within(card).getByRole("radio", { name: "Keep it" }))
   await user.click(within(card).getByRole("button", { name: "Answer" }))
@@ -388,6 +411,180 @@ const naming = issueOf(4, "Name the Schedules", IssueDone.make({}), 30)
 const issueNames = (articles: ReadonlyArray<HTMLElement>) =>
   articles.map((article) => article.getAttribute("aria-label"))
 
+it("attributes a Report snapshot to the renamed Thread and opens its evidence in the Lead", async () => {
+  const report = new Report({
+    changed: "Kept the next run on Monday.",
+    checked: [],
+    unchecked: [{ claim: "Daylight saving time", why: "The fixture uses UTC." }],
+    commit: "abc1234",
+    writtenAt: since,
+  })
+
+  const event = ThreadFinishedEvent.make({
+    threadId: working.id,
+    name: "agent/temporary",
+    endedAt: since,
+    report: ReportWritten.make({ report, outdated: true }),
+  })
+
+  const { user } = mount(
+    {
+      seed: Effect.andThen(
+        leadThreads,
+        seedTranscript(
+          lead.id,
+          turnEvents({
+            id: "update",
+            message: "",
+            sentAt: since,
+            ended: { at: since, ending: TurnDone.make({}) },
+            parts: [TextPart.make({ text: "Check the timezone first." })],
+            context: Update.make({
+              subscriptions: [
+                {
+                  subscriptionId: "sub",
+                  subject: ThreadSubject.make({ threadId: working.id }),
+                  note: "",
+                  events: [
+                    new LoggedEvent({ id: 1, source: "glass", occurredAt: since, event }),
+                    new LoggedEvent({
+                      id: 3,
+                      source: "glass",
+                      occurredAt: since,
+                      event: ThreadFinishedEvent.make({
+                        threadId: working.id,
+                        name: working.name,
+                        endedAt: since,
+                        report: NoReport.make({}),
+                      }),
+                    }),
+                    new LoggedEvent({
+                      id: 2,
+                      source: "glass",
+                      occurredAt: since,
+                      event: ThreadFinishedEvent.make({
+                        threadId: working.id,
+                        name: working.name,
+                        endedAt: since,
+                      }),
+                    }),
+                  ],
+                },
+              ],
+            }),
+          }),
+        ),
+      ),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const update = within(await screen.findByRole("list", { name: "Update from Glass" }))
+  expect(screen.getByText("Check the timezone first.")).toBeTruthy()
+  expect(update.queryByText(report.changed)).toBeNull()
+  expect(screen.getByRole("button", { name: /1 background update/ })).toBeTruthy()
+  expect(update.queryByText(/finished/)).toBeNull()
+  await user.click(update.getByRole("button", { name: /Report.*schedule-list.*Issue 1.*Outdated/ }))
+  expect(await update.findByRole("link", { name: working.name + " · Issue 1" })).toBeTruthy()
+  expect(update.getByText(report.changed)).toBeTruthy()
+  expect(update.getByText("The fixture uses UTC.")).toBeTruthy()
+  await user.click(update.getByRole("button", { name: /No Report/ }))
+  expect(await update.findByText("The agent changed files without writing one.")).toBeTruthy()
+})
+
+it("folds adjacent routine Lead turns, keeping merges and substantive replies visible", async () => {
+  const finished = ThreadFinishedEvent.make({
+    threadId: working.id,
+    name: working.name,
+    endedAt: since,
+  })
+
+  const merged = ThreadPullRequestMergedEvent.make({
+    threadId: working.id,
+    name: working.name,
+    mergedAt: since,
+    pullRequest: { owner: "glass-demo", repo: "greeter", number: 512 },
+  })
+
+  const events = [finished, merged, finished, finished].flatMap((event, i) =>
+    turnEvents({
+      id: "turn-" + i,
+      message: "",
+      sentAt: since,
+      ended: { at: since, ending: TurnDone.make(i === 2 ? {} : { quiet: true }) },
+      parts: i === 2 ? [TextPart.make({ text: "No action needed." })] : [],
+      context: Update.make({
+        subscriptions: [
+          {
+            subscriptionId: "sub",
+            subject: ThreadSubject.make({ threadId: working.id }),
+            note: "",
+            events: [new LoggedEvent({ id: i + 1, source: "glass", occurredAt: since, event })],
+          },
+        ],
+      }),
+    }),
+  )
+
+  const { user } = mount(
+    { seed: Effect.andThen(leadThreads, seedTranscript(lead.id, events)) },
+    `/threads/${lead.id}`,
+  )
+
+  const first = await screen.findByRole("button", { name: "2 background updates · #512 merged" })
+  expect(screen.getByText("No action needed.")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "1 background update" })).toBeTruthy()
+
+  await user.click(first)
+  expect(await screen.findByText(/glass-demo\/greeter#512 merged/)).toBeTruthy()
+})
+
+it("keeps an unfinished answer while paging through a Lead’s requests and routes it to the asking Thread", async () => {
+  const replies: string[] = []
+  const messages: string[] = []
+
+  const { user } = mount(
+    {
+      seed: leadThreads,
+      handlers: {
+        ...agentHost,
+        WatchInbox: () =>
+          Stream.map(waitingOn(asking), (items) => [
+            ...items,
+            InboxIssue.make({
+              lead: { id: lead.id, name: lead.name, mark: "compass" },
+              number: 1,
+              title: listing.title,
+              description: listing.description,
+              reason: IssueNeedsYou.make({
+                what: "Choose the default time",
+                choices: ["Morning", "Evening"],
+              }),
+              since,
+              merge: null,
+            }),
+          ]),
+        SendMessage: ({ threadId, message }) =>
+          Effect.sync(() => void messages.push(threadId + " " + message)),
+        AnswerRequest: ({ threadId }) => Effect.sync(() => void replies.push(threadId)),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
+  const live = within(await screen.findByRole("region", { name: "Working Threads" }))
+  expect(live.getByRole("link", { name: working.name })).toBeTruthy()
+  expect(live.queryByRole("link", { name: asking.name })).toBeNull()
+  await user.click(dock.getByRole("radio", { name: "Keep it" }))
+  await user.click(dock.getByRole("button", { name: "Next request" }))
+  await user.click(dock.getByRole("button", { name: "Morning" }))
+  await waitFor(() => expect(messages).toEqual([lead.id + " For Issue 1, I choose Morning"]))
+  await user.click(dock.getByRole("button", { name: "Previous request" }))
+  await user.click(dock.getByRole("button", { name: "Answer" }))
+  await waitFor(() => expect(replies).toEqual([asking.id]))
+})
+
 it("groups a Lead's Overview by Issue, leaving out empty groups and saying what an Issue needs from you", async () => {
   mount(
     {
@@ -397,7 +594,7 @@ it("groups a Lead's Overview by Issue, leaving out empty groups and saying what 
         seedIssues([naming, listing, restarting]),
       ]),
       setup: (client) => client.FollowRepository({ input: "glass-demo/greeter" }),
-      handlers: agentHost,
+      handlers: { ...agentHost, WatchInbox: () => withListing(asking) },
     },
     `/threads/${lead.id}`,
   )
@@ -407,7 +604,9 @@ it("groups a Lead's Overview by Issue, leaving out empty groups and saying what 
   const listed = await within(needsYou).findByRole("article", { name: /^Issue 1:/ })
   expect(within(listed).getByText(/merge #512/)).toBeTruthy()
   expect(await within(listed).findByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
-  expect(within(needsYou).getByRole("region", { name: "The Thread asks" })).toBeTruthy()
+  expect(
+    within(needsYou).getByRole("link", { name: `${asking.name}, Waiting on you` }),
+  ).toBeTruthy()
 
   expect(await within(pane).findByRole("region", { name: "Pull requests" })).toBeTruthy()
   expect(
