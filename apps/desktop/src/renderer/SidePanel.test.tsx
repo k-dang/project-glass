@@ -3,13 +3,16 @@ import { RegistryContext } from "@effect/atom-react"
 import { render, screen } from "@testing-library/react"
 import { createAgent } from "@ui-sdk/react/agent"
 import { expect, it } from "vite-plus/test"
-import { SidePanel, SidePanelLayout, threadPaneWidthAtom } from "./SidePanel"
+import { SidePanel, SidePanelLayout, SidePanelMain, threadPaneWidthAtom } from "./SidePanel"
 import { testRegistry } from "../../test/testBackend"
 
 it("lets an agent read the pane divider and resize the pane", async () => {
   render(
     <RegistryContext.Provider value={testRegistry()}>
-      <SidePanelLayout label="Pane layout" main={<p>Chat</p>}>
+      <SidePanelLayout label="Pane layout">
+        <SidePanelMain>
+          <p>Chat</p>
+        </SidePanelMain>
         <SidePanel
           name="Pane picker"
           heading="Open a pane"

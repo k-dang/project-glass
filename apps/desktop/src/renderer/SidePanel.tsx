@@ -8,12 +8,22 @@ import { Button } from "@/components/ui/button"
 
 export const threadPaneWidthAtom = Atom.make(560).pipe(Atom.keepAlive)
 
-const Layout = createContext({ onCommit: (_save: () => void) => () => {}, mainHidden: false })
+const Layout = createContext<{
+  onCommit: (save: () => void) => () => void
+  mainHidden: boolean
+} | null>(null)
+
+const useLayout = () => {
+  const layout = use(Layout)
+
+  if (layout === null) throw new Error("A side panel must be inside a SidePanelLayout")
+
+  return layout
+}
 
 export function SidePanelLayout(props: {
   label: string
   mainHidden?: boolean
-  main: ReactNode
   children: ReactNode
 }) {
   const committed = useRef<() => void>(undefined)
@@ -32,11 +42,16 @@ export function SidePanelLayout(props: {
       onLayoutCommit={() => committed.current?.()}
       className="min-h-0 min-w-0 flex-1"
     >
-      <ResizablePanel minSize="20rem" hidden={props.mainHidden} className="flex min-h-0">
-        {props.main}
-      </ResizablePanel>
       <Layout value={{ onCommit, mainHidden: props.mainHidden ?? false }}>{props.children}</Layout>
     </Resizable>
+  )
+}
+
+export function SidePanelMain(props: { children: ReactNode }) {
+  return (
+    <ResizablePanel minSize="20rem" hidden={useLayout().mainHidden} className="flex min-h-0">
+      {props.children}
+    </ResizablePanel>
   )
 }
 
@@ -51,7 +66,7 @@ export function SidePanel(props: {
   const registry = use(RegistryContext)
   const [width] = useState(() => registry.get(props.width))
   const setWidth = useAtomSet(props.width)
-  const { onCommit, mainHidden } = use(Layout)
+  const { onCommit, mainHidden } = useLayout()
   const panel = useRef<HTMLElement>(null)
 
   useEffect(

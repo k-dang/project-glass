@@ -61,7 +61,7 @@ import { ThreadName } from "./ThreadName"
 import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
 import { IssueLinks } from "./glassLinks"
 import { PullRequestPanes, useThreadPullRequest } from "./ThreadPullRequest"
-import { SidePanelLayout } from "./SidePanel"
+import { SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
 import { PullRequestPane } from "./PullRequestPane"
 import { type PaneChoice, PanePicker } from "./PanePicker"
@@ -358,10 +358,8 @@ const OpenThread = memo(function OpenThread(props: {
           }}
         >
           <TranscriptProblem />
-          <SidePanelLayout
-            label="Pane layout"
-            mainHidden={chatHidden}
-            main={
+          <SidePanelLayout label="Pane layout" mainHidden={chatHidden}>
+            <SidePanelMain>
               <FileLinks value={fileLinks}>
                 <BrowserLinks value={browserLinks}>
                   <IssueLinks value={isLead(thread) ? openIssue : null}>
@@ -369,8 +367,7 @@ const OpenThread = memo(function OpenThread(props: {
                   </IssueLinks>
                 </BrowserLinks>
               </FileLinks>
-            }
-          >
+            </SidePanelMain>
             {pane?.kind === "picker" && <PanePicker choices={paneChoices} onClose={closePane} />}
             {pane?.kind === "overview" && isLead(thread) && (
               <LeadPane lead={thread} onClose={closePane} />
