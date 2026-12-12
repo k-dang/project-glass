@@ -86,7 +86,7 @@ it("keeps incomplete model edits local while other settings can save", async () 
   expect(tours.getByText("The Claude Code Tour engine needs a model.")).toBeDefined()
 
   const reviews = within(screen.getByRole("region", { name: "Agent reviews" }))
-  await user.click(reviews.getByRole("radio", { name: "Claude Code" }))
+  await user.click(await reviews.findByRole("radio", { name: "Claude Code" }))
   const saving = await next(saves)
   expect(saving.payload.feature).toBe("agentReviews")
   saving.proceed()

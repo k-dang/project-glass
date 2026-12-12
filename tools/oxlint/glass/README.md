@@ -1,7 +1,7 @@
 # Glass boundary and wait checks
 
 `pnpm check` runs `glass/architecture`, `glass/effect-concurrency`, `glass/effect-runners`,
-`glass/module-casing`, and `glass/test-waits` through the root
+`glass/module-casing`, `glass/test-waits`, and `glass/text-sizes` through the root
 Vite+/Oxlint configuration.
 
 ## Imports
@@ -110,6 +110,13 @@ These checks prevent the short-default Vitest wait removed from the Review threa
 Testing Library's `waitFor` is the desktop DOM tests' wait and is outside this rule; its
 generous limit comes from `asyncUtilTimeout` in `apps/desktop/test/setup.ts`. It needs a DOM,
 so tests in the Node environment use `eventually`.
+
+## Text sizes
+
+[text-sizes.ts](text-sizes.ts) rejects arbitrary font sizes such as `text-[11px]` or
+`text-[0.8rem]`, with or without a variant prefix, in any string or template literal under
+`apps/desktop/src/renderer/`. Sizes come from the theme scale; a size the scale lacks becomes a
+`--text-*` token in `@theme inline` in `apps/desktop/src/renderer/styles.css`.
 
 ## Review still required
 

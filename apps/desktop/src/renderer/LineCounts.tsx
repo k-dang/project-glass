@@ -12,7 +12,7 @@ export const lineCountsOf = (files: ReadonlyArray<Counted>): Counted => ({
 
 export function LineCounts(props: Counted) {
   return (
-    <span className="flex shrink-0 gap-1 font-mono text-[10px]">
+    <span className="flex shrink-0 gap-1 font-mono text-2xs">
       {props.deletions > 0 && (
         <span aria-hidden className="text-deleted">
           −{props.deletions}

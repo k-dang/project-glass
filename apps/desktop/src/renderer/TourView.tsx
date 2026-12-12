@@ -37,7 +37,7 @@ import { useViewedFiles, type ViewedFilesStore } from "./useViewedFiles"
 type ScrollBehavior = "smooth" | "instant"
 
 const tourProse =
-  "max-w-[80ch] text-[13px] leading-[1.8] text-muted-foreground wrap-anywhere [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-inherit"
+  "max-w-[80ch] text-sm leading-[1.8] text-muted-foreground wrap-anywhere [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-inherit"
 
 const tourCard =
   "overflow-clip rounded-[10px] border bg-[color-mix(in_oklch,var(--muted)_35%,var(--background))]"
@@ -435,7 +435,7 @@ function TourOverview(props: {
         <h2 id={heading} className="text-base leading-6 font-semibold">
           Tour overview
         </h2>
-        <p className="mt-2.5 mb-5 font-mono text-[11px] text-muted-foreground uppercase">
+        <p className="mt-2.5 mb-5 font-mono text-2xs text-muted-foreground uppercase">
           {plural(props.chapterCount, "Chapter")} · {plural(props.fileCount, "file")}
         </p>
         <p className={tourProse}>
@@ -475,7 +475,7 @@ function TourOverview(props: {
 
 function DiagramLegend() {
   return (
-    <div className="flex gap-3 text-[10px] text-muted-foreground" aria-label="Change legend">
+    <div className="flex gap-3 text-2xs text-muted-foreground" aria-label="Change legend">
       <span>Unchanged</span>
       <span className="text-added">+ Added</span>
       <span className="text-deleted">− Removed</span>
@@ -642,7 +642,7 @@ function ChapterCard(props: {
             <Check className="size-3" strokeWidth={3} />
           </span>
           {chapter !== null && (
-            <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+            <span className="shrink-0 font-mono text-2xs text-muted-foreground">
               {twoDigits(chapter.index + 1)}
             </span>
           )}
@@ -652,10 +652,10 @@ function ChapterCard(props: {
           >
             {title}
           </span>
-          <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground @max-[700px]/tour:hidden [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-inherit">
+          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground @max-[700px]/tour:hidden [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-inherit">
             <TourText text={paragraphs[0]!} />
           </span>
-          <span className="flex shrink-0 gap-2.5 font-mono text-[11px] text-muted-foreground">
+          <span className="flex shrink-0 gap-2.5 font-mono text-2xs text-muted-foreground">
             {plural(files.length, "file")}
             <LineCounts {...lineCountsOf(files.map(({ file }) => file))} />
           </span>
@@ -777,7 +777,7 @@ function ChapterProgress(props: {
   return (
     <div className="mt-2.5 mb-5 flex flex-wrap items-center gap-x-3 gap-y-2">
       {props.chapter !== null && (
-        <span className="font-mono text-[11px] text-muted-foreground">
+        <span className="font-mono text-2xs text-muted-foreground">
           CHAPTER {twoDigits(props.chapter.index + 1)} / {twoDigits(props.count)}
         </span>
       )}
@@ -799,7 +799,7 @@ function ChapterProgress(props: {
             />
             {done ? "Viewed" : "Mark viewed"}
           </Label>
-          <span className="font-mono text-[10px] text-muted-foreground" aria-live="polite">
+          <span className="font-mono text-2xs text-muted-foreground" aria-live="polite">
             {count}/{props.paths.length} viewed
           </span>
         </>
@@ -853,7 +853,7 @@ function ChapterFiles(props: {
           {viewed.viewed.has(file.path) && (
             <Check aria-label="Viewed" className="size-3 shrink-0 text-(--viewed)" />
           )}
-          <span className="font-mono text-[11px] font-medium whitespace-nowrap">
+          <span className="font-mono text-2xs font-medium whitespace-nowrap">
             {names.get(file.path)}
           </span>
           <LineCounts additions={file.additions} deletions={file.deletions} />
@@ -890,7 +890,7 @@ function ChapterCallouts(props: {
 }) {
   return (
     <nav className="mt-5 max-w-[80ch]" aria-label={`Code callouts for ${props.title}`}>
-      <h3 className="mb-2 font-mono text-[10px] font-normal tracking-wider text-muted-foreground uppercase">
+      <h3 className="mb-2 font-mono text-2xs font-normal tracking-wider text-muted-foreground uppercase">
         Callouts
       </h3>
       <ol className="divide-y border-y">
@@ -898,16 +898,16 @@ function ChapterCallouts(props: {
           <li key={index}>
             <button
               type="button"
-              className="group flex w-full cursor-pointer items-start gap-2.5 px-1 py-2 text-left text-[12.5px] leading-5 wrap-anywhere text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              className="group flex w-full cursor-pointer items-start gap-2.5 px-1 py-2 text-left text-xs leading-5 wrap-anywhere text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               onClick={() => props.onShowTarget(callout.target)}
             >
               <span
                 aria-hidden
-                className="mt-px w-4 shrink-0 font-mono text-[11px] text-(--viewed) tabular-nums"
+                className="mt-px w-4 shrink-0 font-mono text-2xs text-(--viewed) tabular-nums"
               >
                 {index + 1}
               </span>
-              <span className="min-w-0 flex-1 [&_code]:text-[11.5px]">
+              <span className="min-w-0 flex-1 [&_code]:text-xs">
                 <TourText text={callout.label} />
               </span>
               <span

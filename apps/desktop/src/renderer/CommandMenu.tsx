@@ -292,7 +292,7 @@ function MenuBody({
             event.preventDefault()
             onRun(pasted.queue)
           }}
-          className="h-12 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground"
+          className="h-12 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
         />
       </div>
       <CommandList className="max-h-[min(24rem,60vh)] overflow-y-auto overscroll-contain p-1.5">
@@ -341,7 +341,7 @@ function MenuSection(props: { section: Section }) {
 
   return (
     <CommandGroup className="not-first:mt-1.5">
-      <CommandGroupLabel className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium text-muted-foreground">
+      <CommandGroupLabel className="px-2.5 pt-1.5 pb-1 text-2xs font-medium text-muted-foreground">
         {label}
       </CommandGroupLabel>
       {entries.map(({ value, row }) => (
