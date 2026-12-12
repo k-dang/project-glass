@@ -1,14 +1,14 @@
-import { useAtom } from "@effect/atom-react"
+import { RegistryContext, useAtomSet } from "@effect/atom-react"
 import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/react/resizable"
 import { cn } from "cn"
 import { Atom } from "effect/reactivity"
 import { X } from "lucide-react"
-import { createContext, type ReactNode, use, useCallback, useEffect, useRef } from "react"
+import { createContext, type ReactNode, use, useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 
 export const threadPaneWidthAtom = Atom.make(560).pipe(Atom.keepAlive)
 
-const LayoutCommit = createContext((_onCommit: () => void) => () => {})
+const Layout = createContext({ onCommit: (_save: () => void) => () => {}, mainHidden: false })
 
 export function SidePanelLayout(props: {
   label: string
@@ -22,7 +22,7 @@ export function SidePanelLayout(props: {
     committed.current = save
 
     return () => {
-      if (committed.current === save) committed.current = undefined
+      committed.current = undefined
     }
   }, [])
 
@@ -35,7 +35,7 @@ export function SidePanelLayout(props: {
       <ResizablePanel minSize="20rem" hidden={props.mainHidden} className="flex min-h-0">
         {props.main}
       </ResizablePanel>
-      <LayoutCommit value={onCommit}>{props.children}</LayoutCommit>
+      <Layout value={{ onCommit, mainHidden: props.mainHidden ?? false }}>{props.children}</Layout>
     </Resizable>
   )
 }
@@ -45,25 +45,26 @@ export function SidePanel(props: {
   heading: ReactNode
   actions?: ReactNode
   width: Atom.Writable<number>
-  wide?: boolean
   onClose: () => void
   children: ReactNode
 }) {
-  const [width, setWidth] = useAtom(props.width)
-  const onCommit = use(LayoutCommit)
+  const registry = use(RegistryContext)
+  const [width] = useState(() => registry.get(props.width))
+  const setWidth = useAtomSet(props.width)
+  const { onCommit, mainHidden } = use(Layout)
   const panel = useRef<HTMLElement>(null)
 
   useEffect(
     () =>
       onCommit(() => {
-        if (panel.current !== null) setWidth(Math.round(panel.current.offsetWidth))
+        if (panel.current !== null) setWidth(panel.current.offsetWidth)
       }),
     [onCommit, setWidth],
   )
 
   return (
     <>
-      {!props.wide && (
+      {!mainHidden && (
         <ResizableHandle
           aria-label={`Resize the ${props.name}`}
           className="relative z-10 -mr-px w-px outline-none focus-visible:bg-ring data-dragging:bg-ring data-hovering:bg-ring"
@@ -71,10 +72,10 @@ export function SidePanel(props: {
       )}
       <ResizablePanel
         defaultSize={`${width}px`}
-        minSize="320px"
+        minSize="20rem"
         maxSize="60%"
         render={<aside ref={panel} aria-label={props.name} />}
-        className={cn("flex flex-col bg-background", props.wide ? "grow!" : "border-l")}
+        className={cn("flex flex-col bg-background", mainHidden ? "grow!" : "border-l")}
       >
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-5">
           <h2 className="min-w-0 flex-1 truncate font-medium">{props.heading}</h2>
