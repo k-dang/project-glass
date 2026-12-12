@@ -6,6 +6,7 @@ import {
   closePanePicker,
   copyPullRequestLink,
   displaySettings,
+  focusPaneDivider,
   newThread,
   openPanePicker,
   paneDivider,
@@ -234,15 +235,12 @@ export const interactions: ReadonlyArray<Interaction> = [
     name: "Side panel: resize by keyboard, then drag the divider",
     run: async (window) => {
       await openPanePicker(window)
-      const divider = paneDivider(window)
-      await window.keyboard.press("Shift+Tab")
-      await window.keyboard.press("Shift+Tab")
-      await divider.and(window.locator(":focus")).waitFor()
+      await focusPaneDivider(window)
 
       for (const key of ["ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowRight", "ArrowRight"])
         await window.keyboard.press(key, { delay: 120 })
 
-      const box = await divider.boundingBox()
+      const box = await paneDivider(window).boundingBox()
 
       if (box === null) throw new Error("The pane divider has no box")
 

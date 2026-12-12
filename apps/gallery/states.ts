@@ -112,13 +112,12 @@ const openRow = async (window: Page, row: (list: Locator) => Locator) => {
   return { list, opened }
 }
 
-export const thread = async (window: Page, name: string) => {
+const thread = async (window: Page, name: string) => {
   await (await threadsList(window)).getByRole("link", { name, exact: true }).click()
   await transcript(window).waitFor()
 }
 
-export const panePicker = (window: Page) =>
-  window.getByRole("complementary", { name: "Pane picker" })
+const panePicker = (window: Page) => window.getByRole("complementary", { name: "Pane picker" })
 
 export const openPanePicker = async (window: Page) => {
   await thread(window, "demo/look-around")
@@ -133,6 +132,12 @@ export const closePanePicker = async (window: Page) => {
 
 export const paneDivider = (window: Page) =>
   window.getByRole("separator", { name: "Resize the Pane picker" })
+
+export const focusPaneDivider = async (window: Page) => {
+  await window.keyboard.press("Shift+Tab")
+  await window.keyboard.press("Shift+Tab")
+  await paneDivider(window).and(window.locator(":focus-visible")).waitFor()
+}
 
 const dialog = (name?: string | RegExp) => (window: Page) =>
   window.getByRole("dialog", name === undefined ? {} : { name })
@@ -432,9 +437,7 @@ export const states: ReadonlyArray<State> = [
     name: "Pane divider focused",
     reach: async (window) => {
       await openPanePicker(window)
-      await window.keyboard.press("Shift+Tab")
-      await window.keyboard.press("Shift+Tab")
-      await paneDivider(window).and(window.locator(":focus-visible")).waitFor()
+      await focusPaneDivider(window)
     },
     after: closePanePicker,
   },
