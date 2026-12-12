@@ -63,7 +63,7 @@ import {
 } from "./threadState"
 import type { HostEvent } from "./agentHost/protocol"
 import type { SavedThrough } from "./hostJournal"
-import { WriteLock } from "./writeLock"
+import { type Held, WriteLock } from "./writeLock"
 import {
   stateOf,
   stepTurn,
@@ -75,6 +75,16 @@ import {
 import { recordUnit } from "./wideEvents"
 
 const threadLock = WriteLock.keyed("Transcripts.thread")
+
+type TranscriptsLock = Held<"Transcripts.thread">
+
+const writing = <A, E, R>(statement: Effect.Effect<A, E, R>) =>
+  Effect.flatMap(threadLock.held, () => statement)
+
+const underLock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  // SAFETY: WriteLock.step provides TranscriptsLock. check keeps every other service in R on the fiber; save's callback cannot name that remainder.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- See SAFETY above.
+  effect as Effect.Effect<A, E, TranscriptsLock>
 
 const encodePart = Schema.encodeSync(Schema.fromJsonString(TurnPart))
 
@@ -587,18 +597,20 @@ export class Transcripts extends Context.Service<
         redelivers: boolean,
         unprompted = false,
       ) =>
-        sql`INSERT INTO thread_turn ${sql.insert({
-          id: turnId,
-          thread_id: threadId,
-          message,
-          images: encodeImages(images),
-          context: encodeContext(context),
-          feedback: encodeFeedback(feedback),
-          sent_at: DateTime.formatIso(sentAt),
-          phase: unprompted ? "delivered" : "sent",
-          redelivers: redelivers ? 1 : 0,
-          unprompted: unprompted ? 1 : 0,
-        })}`
+        writing(
+          sql`INSERT INTO thread_turn ${sql.insert({
+            id: turnId,
+            thread_id: threadId,
+            message,
+            images: encodeImages(images),
+            context: encodeContext(context),
+            feedback: encodeFeedback(feedback),
+            sent_at: DateTime.formatIso(sentAt),
+            phase: unprompted ? "delivered" : "sent",
+            redelivers: redelivers ? 1 : 0,
+            unprompted: unprompted ? 1 : 0,
+          })}`,
+        )
 
       const states = (threadId: string, which: Statement.Fragment) =>
         sql`
@@ -638,11 +650,13 @@ export class Transcripts extends Context.Service<
         )
 
       const setPart = (turnId: string, index: number, part: TurnPart) =>
-        sql`
-          INSERT INTO thread_turn_part (turn_id, position, part)
-          VALUES (${turnId}, ${index}, ${encodePart(part)})
-          ON CONFLICT (turn_id, position) DO UPDATE SET part = excluded.part
-        `
+        writing(
+          sql`
+            INSERT INTO thread_turn_part (turn_id, position, part)
+            VALUES (${turnId}, ${index}, ${encodePart(part)})
+            ON CONFLICT (turn_id, position) DO UPDATE SET part = excluded.part
+          `,
+        )
 
       const turnParts = (turnId: string) =>
         sql`
@@ -654,14 +668,20 @@ export class Transcripts extends Context.Service<
         )
 
       const persistState = (turnId: string, state: TurnState) =>
-        sql`
-          UPDATE thread_turn SET ${sql.update(
-            state.phase === "ended"
-              ? { phase: null, ended: encodeEnd(state.ended), host_ended: state.hostEnded ? 1 : 0 }
-              : { phase: state.phase, ended: null },
-          )}
-          WHERE id = ${turnId}
-        `
+        writing(
+          sql`
+            UPDATE thread_turn SET ${sql.update(
+              state.phase === "ended"
+                ? {
+                    phase: null,
+                    ended: encodeEnd(state.ended),
+                    host_ended: state.hostEnded ? 1 : 0,
+                  }
+                : { phase: state.phase, ended: null },
+            )}
+            WHERE id = ${turnId}
+          `,
+        )
 
       const writeStep = Effect.fnUntraced(function* (
         threadId: string,
@@ -688,7 +708,7 @@ export class Transcripts extends Context.Service<
 
         const cleared = effect === "clearParts" || effect === "redeliver"
 
-        if (cleared) yield* sql`DELETE FROM thread_turn_part WHERE turn_id = ${turnId}`
+        if (cleared) yield* writing(sql`DELETE FROM thread_turn_part WHERE turn_id = ${turnId}`)
 
         const written = {
           ...unchanged,
@@ -714,7 +734,7 @@ export class Transcripts extends Context.Service<
       const whenTakesParts = (
         threadId: string,
         turnId: string,
-        write: Effect.Effect<ReadonlyArray<SavedEvent>, StorageError>,
+        write: Effect.Effect<ReadonlyArray<SavedEvent>, StorageError, TranscriptsLock>,
       ) =>
         stateOfTurn(threadId, turnId).pipe(
           Effect.flatMap((state) =>
@@ -729,7 +749,9 @@ export class Transcripts extends Context.Service<
 
       const writeApplied = (threadId: string, event: Exclude<SavedEvent, SavedTurnEnded>) =>
         Match.value(event).pipe(
-          Match.withReturnType<Effect.Effect<ReadonlyArray<SavedEvent>, StorageError>>(),
+          Match.withReturnType<
+            Effect.Effect<ReadonlyArray<SavedEvent>, StorageError, TranscriptsLock>
+          >(),
           Match.tagsExhaustive({
             TurnStarted: (started) =>
               Effect.gen(function* () {
@@ -754,12 +776,14 @@ export class Transcripts extends Context.Service<
               whenTakesParts(
                 threadId,
                 turnId,
-                sql`
-                  UPDATE thread_turn_part
-                  SET part = json_set(part, '$.text', json_extract(part, '$.text') || ${text})
-                  WHERE turn_id = ${turnId} AND position = ${index}
-                  RETURNING turn_id
-                `.pipe(Effect.map((rows) => (rows.length > 0 ? [event] : []))),
+                writing(
+                  sql`
+                    UPDATE thread_turn_part
+                    SET part = json_set(part, '$.text', json_extract(part, '$.text') || ${text})
+                    WHERE turn_id = ${turnId} AND position = ${index}
+                    RETURNING turn_id
+                  `,
+                ).pipe(Effect.map((rows) => (rows.length > 0 ? [event] : []))),
               ),
             ToolCallStatusSet: ({ toolCallId, status }) =>
               Effect.gen(function* () {
@@ -773,14 +797,16 @@ export class Transcripts extends Context.Service<
 
                 if (owners.length === 0) return []
 
-                yield* sql`
-                  UPDATE thread_turn_part SET part = json_set(part, '$.status', ${status})
-                  WHERE ${toolCallPart(toolCallId)}
-                    AND ${sql.in(
-                      "turn_id",
-                      owners.map(({ id }) => id),
-                    )}
-                `
+                yield* writing(
+                  sql`
+                    UPDATE thread_turn_part SET part = json_set(part, '$.status', ${status})
+                    WHERE ${toolCallPart(toolCallId)}
+                      AND ${sql.in(
+                        "turn_id",
+                        owners.map(({ id }) => id),
+                      )}
+                  `,
+                )
 
                 return [event]
               }),
@@ -807,15 +833,17 @@ export class Transcripts extends Context.Service<
         )
 
       const insertQueued = (threadId: string, position: number, input: QueuedMessage) =>
-        sql`INSERT INTO thread_queued_message ${sql.insert({
-          id: input.id,
-          thread_id: threadId,
-          position,
-          message: input.message,
-          images: encodeImages(input.images),
-          context: encodeContext(input.context),
-          feedback: encodeFeedback(input.feedback),
-        })}`
+        writing(
+          sql`INSERT INTO thread_queued_message ${sql.insert({
+            id: input.id,
+            thread_id: threadId,
+            position,
+            message: input.message,
+            images: encodeImages(input.images),
+            context: encodeContext(input.context),
+            feedback: encodeFeedback(input.feedback),
+          })}`,
+        )
 
       const queuedPositions = (threadId: string) =>
         sql`
@@ -868,7 +896,7 @@ export class Transcripts extends Context.Service<
             }
 
             case "dequeue":
-              yield* sql`DELETE FROM thread_queued_message WHERE id = ${write.queuedId}`
+              yield* writing(sql`DELETE FROM thread_queued_message WHERE id = ${write.queuedId}`)
               break
           }
 
@@ -890,6 +918,19 @@ export class Transcripts extends Context.Service<
         return { outcome, updates: yield* execute(threadId, writes) }
       })
 
+      const mirrorsAfter = (threadId: string, updates: ReadonlyArray<TranscriptUpdate>) =>
+        Effect.gen(function* () {
+          const turn = updates.some(startsOrEndsTurn)
+
+          return {
+            waiting: updates.some(changesRequest)
+              ? (yield* waitingParts(threadId)).map(({ part }) => part)
+              : undefined,
+            unseen: turn ? ((yield* unseenEnds(threadId))[0] ?? null) : undefined,
+            running: turn ? (yield* runningTurn(threadId)) !== null : undefined,
+          }
+        })
+
       const changeWith = <A, E, R>(
         threadId: string,
         effect: Effect.Effect<
@@ -898,31 +939,44 @@ export class Transcripts extends Context.Service<
           R
         >,
       ) =>
-        withThread(
-          threadId,
-          Effect.gen(function* () {
-            const [decided, decidedUpdates, reported = []] = yield* sql.withTransaction(effect)
-            const updates: ReadonlyArray<TranscriptUpdate> = [...reported, ...decidedUpdates]
+        threadLock.step(threadId, {
+          check: Effect.asVoid(Effect.context<Exclude<R, TranscriptsLock>>()),
+          save: () =>
+            underLock(
+              sql.withTransaction(effect).pipe(
+                Effect.flatMap(([decided, decidedUpdates, reported = []]) => {
+                  const updates: ReadonlyArray<TranscriptUpdate> = [...reported, ...decidedUpdates]
 
-            if (updates.some(changesRequest)) yield* refreshWaiting(threadId)
+                  return Effect.map(mirrorsAfter(threadId, updates), (mirrors) => ({
+                    decided,
+                    updates,
+                    reported: reported.length,
+                    mirrors,
+                  }))
+                }),
+              ),
+            ),
+          apply: (_checked, { decided, updates, reported, mirrors }) =>
+            Effect.gen(function* () {
+              if (mirrors.waiting !== undefined) yield* markWaiting(threadId, mirrors.waiting)
 
-            if (updates.some(startsOrEndsTurn)) {
-              yield* refreshUnseen(threadId)
-              yield* setRunning(threadId, (yield* runningTurn(threadId)) !== null)
-            }
+              if (mirrors.running !== undefined) {
+                yield* setUnseen(threadId, mirrors.unseen ?? undefined)
+                yield* setRunning(threadId, mirrors.running)
+              }
 
-            yield* PubSub.publishAll(
-              published,
-              updates.map((update, index) => ({
-                threadId,
-                update,
-                reported: index < reported.length,
-              })),
-            )
+              yield* PubSub.publishAll(
+                published,
+                updates.map((update, index) => ({
+                  threadId,
+                  update,
+                  reported: index < reported,
+                })),
+              )
 
-            return decided
-          }),
-        )
+              return decided
+            }),
+        })
 
       const change = <E, R>(
         threadId: string,
@@ -972,17 +1026,19 @@ export class Transcripts extends Context.Service<
 
       const settle = <A>(
         threadId: string,
-        write: Effect.Effect<Written<A>, StorageError>,
+        write: Effect.Effect<Written<A>, StorageError, TranscriptsLock>,
         journal?: SavedThrough,
       ) =>
         changeWith(
           threadId,
           Effect.gen(function* () {
             if (journal !== undefined)
-              yield* sql`
-                UPDATE thread SET journal_host = ${journal.host}, journal_saved = ${journal.through}
-                WHERE id = ${threadId}
-              `
+              yield* writing(
+                sql`
+                  UPDATE thread SET journal_host = ${journal.host}, journal_saved = ${journal.through}
+                  WHERE id = ${threadId}
+                `,
+              )
 
             const { decided, written, handedBack = [] } = yield* write
 

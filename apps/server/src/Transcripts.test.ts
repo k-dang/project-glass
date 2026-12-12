@@ -16,8 +16,22 @@ import {
   TurnFailed,
   TurnStarted,
 } from "@glass/contracts"
-import { DateTime, Effect, Layer, Option, Predicate, Schema, Stream } from "effect"
+import {
+  Context,
+  DateTime,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  Predicate,
+  Schema,
+  Stream,
+} from "effect"
+import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
+import { signalingSqlClient } from "../test/signalingSqlClient"
 import { migrationLoader } from "./Migrations"
 import { RECENT_TURNS, Transcripts } from "./Transcripts"
 import { wideEvents } from "./wideEvents"
@@ -382,4 +396,72 @@ it.effect(
       assert.equal(textOf(transcript, "cut-off"), "Hello!")
       assert.deepStrictEqual(transcript.turns[0]?.ended?.ending, TurnDone.make({}))
     }).pipe(Effect.scoped, Effect.provide(transcriptsLayer)),
+)
+
+const current = <A>(stream: Stream.Stream<A>) =>
+  Stream.runHead(stream).pipe(Effect.map(Option.getOrThrow))
+
+it.effect(
+  "keeps an ended Turn after an interrupt once its commit has signaled, and stops listing that Thread as working",
+  () =>
+    Effect.gen(function* () {
+      const reached = yield* Deferred.make<void>()
+
+      const inner = yield* Layer.build(
+        SqliteMigrator.layer({ loader: migrationLoader }).pipe(
+          Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
+        ),
+      )
+
+      const innerSql = Context.get(inner, SqlClient.SqlClient)
+
+      yield* innerSql`INSERT INTO thread ${innerSql.insert({
+        id: "agent-1",
+        name: "agent-1",
+        owner: "glass-demo",
+        repo: "greeter",
+        base_branch: "main",
+        harness: "pi",
+        folder: "agent-1",
+        created_at: "2026-11-20T00:00:00.000Z",
+      })}`
+      yield* innerSql`
+        INSERT INTO thread_turn (id, thread_id, message, sent_at, phase)
+        VALUES ('turn-1', 'agent-1', 'Build it', '2026-11-20T00:00:00.000Z', 'delivered')
+      `
+
+      // WARNING: Match COMMIT. An UPDATE inside the transaction signals before COMMIT, and an interrupt there rolls the write back.
+      const signaled = signalingSqlClient(/^COMMIT$/, reached).pipe(
+        Layer.provide(Layer.succeed(SqlClient.SqlClient, innerSql)),
+      )
+
+      const { transcripts, sql } = yield* Effect.gen(function* () {
+        return { transcripts: yield* Transcripts, sql: yield* SqlClient.SqlClient }
+      }).pipe(Effect.provide(Transcripts.layer.pipe(Layer.provideMerge(signaled))))
+
+      assert.isTrue((yield* current(transcripts.running)).has("agent-1"))
+      assert.isFalse((yield* current(transcripts.unseen)).has("agent-1"))
+      assert.isFalse(yield* Deferred.isDone(reached))
+
+      const fiber = yield* Effect.forkChild(
+        transcripts.advance("agent-1", "turn-1", {
+          type: "hostEnded",
+          ended: { at: yield* DateTime.now, ending: TurnDone.make({}) },
+        }),
+      )
+
+      yield* Deferred.await(reached)
+      yield* Fiber.interrupt(fiber)
+      const exit = yield* Fiber.await(fiber)
+
+      assert.isTrue(Exit.hasInterrupts(exit))
+
+      const [row] = yield* sql<{ readonly ended: string | null }>`
+        SELECT ended FROM thread_turn WHERE id = 'turn-1'
+      `
+
+      assert.isNotNull(row?.ended)
+      assert.isFalse((yield* current(transcripts.running)).has("agent-1"))
+      assert.isTrue((yield* current(transcripts.unseen)).has("agent-1"))
+    }),
 )
