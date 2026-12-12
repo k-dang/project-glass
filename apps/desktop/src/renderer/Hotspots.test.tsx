@@ -52,7 +52,9 @@ const startReading = async (f: ReturnType<typeof mount>) => {
   )
 }
 
-it("ranks the Agent review's hotspots and links a placed one to its Tour Chapter", async () => {
+// Flaky: the Agent review card never showed in a full root `pnpm test`; passed in the next full run.
+// oxlint-disable-next-line vitest/no-disabled-tests -- skipped as flaky per docs/flaky-tests.md.
+it.skip("ranks the Agent review's hotspots and links a placed one to its Tour Chapter", async () => {
   const scrolled = vi.spyOn(Element.prototype, "scrollIntoView")
   const f = mount()
   const card = await screen.findByRole("region", { name: "Agent review" })
