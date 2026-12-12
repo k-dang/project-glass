@@ -1937,6 +1937,26 @@ it("lets an agent read the open commands picker and choose a command by insertin
   await waitFor(() => expect(sent).toEqual(["/review"]))
 })
 
+it("closes the commands picker once nothing matches, so Enter sends what was typed", async () => {
+  const sent: Array<string> = []
+
+  const { user } = mount({
+    handlers: {
+      ListThreadCommands: () =>
+        Effect.succeed([{ name: "greet", description: "Greets the user by name." }]),
+      SendMessage: sending(sent),
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(composer, "/")
+  await screen.findByRole("listbox", { name: "Commands" })
+  await user.type(composer, "z")
+  await waitFor(() => expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull())
+  await user.type(composer, "{Enter}")
+  await waitFor(() => expect(sent).toEqual(["/z"]))
+})
+
 it("keeps pasted lines and To-do mentions as written", async () => {
   const sent: Array<string> = []
 

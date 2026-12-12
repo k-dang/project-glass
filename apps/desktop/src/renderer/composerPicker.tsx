@@ -223,8 +223,19 @@ function MountedPicker(props: PickerProps) {
         const source = sourceFor(sources, details.trigger)
         const start = menu.getMatch()?.start
 
-        if (open && (start === undefined || source?.opensAt(editor.state.doc, start) !== true))
+        if (
+          open &&
+          (start === undefined ||
+            source?.opensAt(editor.state.doc, start) !== true ||
+            listed(source, menu.getQuery()).length === 0)
+        )
           details.cancel()
+      }}
+      onQueryChange={(query, details) => {
+        const source = sourceFor(sources, details.trigger)
+
+        // WARNING: ui-sdk keeps the menu open while the choices it last saw unmount, so nothing matching closes it here.
+        if (source !== undefined && listed(source, query).length === 0) menu.close()
       }}
     >
       <TriggerMenuStatus className="sr-only" />
