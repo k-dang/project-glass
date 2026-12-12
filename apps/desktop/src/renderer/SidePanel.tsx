@@ -3,7 +3,16 @@ import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/react/resiza
 import { cn } from "cn"
 import { Atom } from "effect/reactivity"
 import { X } from "lucide-react"
-import { createContext, type ReactNode, use, useCallback, useEffect, useRef, useState } from "react"
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { Button } from "@/components/ui/button"
 
 export const threadPaneWidthAtom = Atom.make(560).pipe(Atom.keepAlive)
@@ -47,6 +56,14 @@ export function SidePanelLayout(props: {
   )
 }
 
+const onWindowResize = (change: () => void) => {
+  window.addEventListener("resize", change)
+
+  return () => window.removeEventListener("resize", change)
+}
+
+const windowWidth = () => window.innerWidth
+
 export function SidePanelMain(props: { children: ReactNode }) {
   return (
     <ResizablePanel minSize="20rem" hidden={useLayout().mainHidden} className="flex min-h-0">
@@ -68,6 +85,7 @@ export function SidePanel(props: {
   const setWidth = useAtomSet(props.width)
   const { onCommit, mainHidden } = useLayout()
   const panel = useRef<HTMLElement>(null)
+  const maxWidth = Math.round(useSyncExternalStore(onWindowResize, windowWidth) * 0.6)
 
   useEffect(
     () =>
@@ -88,7 +106,7 @@ export function SidePanel(props: {
       <ResizablePanel
         defaultSize={`${width}px`}
         minSize="20rem"
-        maxSize={`${Math.round(window.innerWidth * 0.6)}px`}
+        maxSize={`${maxWidth}px`}
         render={<aside ref={panel} aria-label={props.name} />}
         className={cn("flex flex-col bg-background", mainHidden ? "grow!" : "border-l")}
       >
