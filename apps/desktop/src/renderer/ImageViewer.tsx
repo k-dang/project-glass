@@ -280,8 +280,8 @@ function ImageCanvas({
 
   return (
     <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-3">
-      <button
-        type="button"
+      <Button
+        variant="bare"
         ref={viewportRef}
         aria-label={`${previewImage.name}, zoomable image`}
         aria-pressed={zoom > 1}
@@ -363,7 +363,7 @@ function ImageCanvas({
             />
           )}
         </span>
-      </button>
+      </Button>
       <div className="flex items-center justify-center gap-2">
         <Button
           variant="ghost"

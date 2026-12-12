@@ -153,8 +153,8 @@ export function LeadNotes(props: { lead: Thread; notes: ReadonlyArray<Note> }) {
       <ul aria-label="Notes" className="flex flex-col gap-0.5">
         {notes.map((note) => (
           <li key={note.name}>
-            <button
-              type="button"
+            <Button
+              variant="bare"
               aria-current={note.name === openName}
               className={noteRow}
               onClick={() => setOpenName(note.name)}
@@ -163,7 +163,7 @@ export function LeadNotes(props: { lead: Thread; notes: ReadonlyArray<Note> }) {
               <span className="max-w-1/2 truncate text-xs text-muted-foreground">
                 {changedBy(note)} · {ago(DateTime.toDateUtc(note.changedAt), now)}
               </span>
-            </button>
+            </Button>
           </li>
         ))}
       </ul>

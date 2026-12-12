@@ -1,7 +1,7 @@
 # Glass boundary and wait checks
 
 `pnpm check` runs `glass/architecture`, `glass/effect-concurrency`, `glass/effect-runners`,
-`glass/module-casing`, `glass/test-waits`, `glass/text-sizes`, and `glass/theme-colors` through the root
+`glass/module-casing`, `glass/shared-buttons`, `glass/test-waits`, `glass/text-sizes`, and `glass/theme-colors` through the root
 Vite+/Oxlint configuration.
 
 ## Imports
@@ -83,6 +83,13 @@ the baseline is lowered. It does not see independent effects written as consecut
 extension, differs only in case from a sibling's, such as `inbox.ts` beside
 `Inbox.tsx`. Linux resolves each import to its own file, but macOS's case-insensitive
 file system can load the wrong one, so the renderer build failed only on macOS.
+
+## Shared buttons
+
+[shared-buttons.ts](shared-buttons.ts) rejects a raw `<button>` in renderer code outside
+`components/ui/`. Use the part that fits: `Toggle` for a pressed control, `CollapsibleTrigger`
+for a fold, otherwise `Button`, so every control carries the same behavior and tooltip.
+`variant="bare"` drops Button's look for a clickable row, card or inline link that styles itself. Tests may render raw buttons as fixtures.
 
 ## Test waits
 

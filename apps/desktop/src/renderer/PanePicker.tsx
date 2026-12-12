@@ -1,6 +1,7 @@
 import { cn } from "cn"
 import type { LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
+import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { SidePanel, threadPaneWidthAtom } from "./SidePanel"
 import { actionRow } from "./ThreadFrame"
@@ -32,9 +33,9 @@ export function PanePicker(props: { choices: ReadonlyArray<PaneChoice>; onClose:
       <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-3">
         {props.choices.map(({ id, label, icon: Icon, key, detail, open }, index) => (
           <li key={id}>
-            <button
+            <Button
+              variant="bare"
               ref={index === 0 ? focusOnMount : undefined}
-              type="button"
               onClick={open}
               aria-keyshortcuts={key?.toUpperCase()}
               className={cn(
@@ -46,7 +47,7 @@ export function PanePicker(props: { choices: ReadonlyArray<PaneChoice>; onClose:
               <span className="min-w-0 flex-1 truncate">{label}</span>
               {detail}
               {key !== undefined && <Kbd>{key.toUpperCase()}</Kbd>}
-            </button>
+            </Button>
           </li>
         ))}
       </ul>

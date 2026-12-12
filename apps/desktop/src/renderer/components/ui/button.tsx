@@ -41,6 +41,11 @@ const buttonVariants = cva(
   },
 )
 
+type ButtonVariants = VariantProps<typeof buttonVariants>
+
+type ButtonProps = Styled<typeof ButtonPrimitive> &
+  Omit<ButtonVariants, "variant"> & { variant?: ButtonVariants["variant"] | "bare" }
+
 function Button({
   className,
   variant = "default",
@@ -48,10 +53,10 @@ function Button({
   title,
   onClick,
   ...props
-}: Styled<typeof ButtonPrimitive> & VariantProps<typeof buttonVariants>) {
+}: ButtonProps) {
   const button = (
     <ButtonPrimitive
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(variant === "bare" ? className : buttonVariants({ variant, size, className }))}
       // WARNING: ui-sdk keeps a button pending on a returned Promise and swallows a throw into its state, so callers' Promises are dropped and throws reported.
       {...(onClick && {
         onClick: (event, details) => {

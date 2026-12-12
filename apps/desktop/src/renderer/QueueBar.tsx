@@ -1,4 +1,3 @@
-import { TooltipHint } from "@/components/ui/tooltip"
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react"
 import { type PullRequestRef, referenceKey } from "@glass/contracts"
 import { Link, useNavigate } from "@tanstack/react-router"
@@ -82,20 +81,19 @@ export function QueueBar(props: {
         >
           {entries.map((entry, index) => (
             <li key={entry.pullRequest.url}>
-              <TooltipHint content={entry.pullRequest.title}>
-                <button
-                  type="button"
-                  aria-label={entry.pullRequest.title}
-                  aria-current={index === position || undefined}
-                  onClick={() => props.onOpen(entry.pullRequest.ref)}
-                  className={cn(
-                    "block size-2.5 rounded-full",
-                    entry.openedSinceQueued ? "bg-info" : "bg-muted-foreground/30",
-                    index === position &&
-                      "ring-2 ring-foreground ring-offset-1 ring-offset-background",
-                  )}
-                />
-              </TooltipHint>
+              <Button
+                variant="bare"
+                title={entry.pullRequest.title}
+                aria-label={entry.pullRequest.title}
+                aria-current={index === position || undefined}
+                onClick={() => props.onOpen(entry.pullRequest.ref)}
+                className={cn(
+                  "block size-2.5 rounded-full",
+                  entry.openedSinceQueued ? "bg-info" : "bg-muted-foreground/30",
+                  index === position &&
+                    "ring-2 ring-foreground ring-offset-1 ring-offset-background",
+                )}
+              />
             </li>
           ))}
         </ol>
