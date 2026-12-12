@@ -37,10 +37,7 @@ const browserPane = (threadId: string, sandbox: boolean, address: string | null)
     send: () => undefined,
   })
 
-  act(() => {
-    navigate(page.getAttribute("src")!)
-    page.dispatchEvent(new Event("dom-ready"))
-  })
+  act(() => void page.dispatchEvent(new Event("dom-ready")))
 
   return {
     page,
@@ -84,5 +81,6 @@ it("opens a Thread's Browser pane at the last address it showed", () => {
 
   const { page } = browserPane("thread-remembered", false, null)
 
-  expect(page.getAttribute("src")).toBe("http://localhost:3000/docs")
+  expect(page.getAttribute("src")).toBe("about:blank")
+  expect(addressBar().value).toBe("http://localhost:3000/docs")
 })

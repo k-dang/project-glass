@@ -77,7 +77,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
   const [state, dispatch] = useReducer(browserPane, first, browserPaneOf)
   const [view, setView] = useState<HTMLWebViewElement | null>(null)
   const [started, setStarted] = useState(false)
-  const pending = useRef<string | null>(null)
+  const pending = useRef(first)
   const [draft, setDraft] = useState<string | null>(null)
   const [title, setTitle] = useState("")
   const [history, setHistory] = useState({ back: false, forward: false })
@@ -313,7 +313,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
           <webview
             ref={setView}
             partition={browserPartitionOf(threadId, sandbox)}
-            src={first ?? "about:blank"}
+            src="about:blank"
             className="absolute inset-0 size-full"
           />
           {view !== null && started && page !== null && (
