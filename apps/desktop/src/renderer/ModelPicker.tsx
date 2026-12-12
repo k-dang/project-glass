@@ -17,7 +17,7 @@ import {
 import { AsyncResult } from "effect/reactivity"
 import { cn } from "cn"
 import { Check, LoaderCircle, Search } from "lucide-react"
-import { memo, useRef, useState, type RefObject } from "react"
+import { useRef, useState, type RefObject } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -38,15 +38,15 @@ const effortName = (level: string) => level.charAt(0).toUpperCase() + level.slic
 const find = (listed: AgentModels, id: string | null) =>
   id === null ? listed.defaultModel : listed.models.find((m) => m.id === id)
 
-export const ModelPicker = memo(function ModelPicker(props: {
-  harness: AgentHarness
+export function ModelPicker<H extends AgentHarness>(props: {
+  harness: H
   placeKey: string
   model: string | null
   effort: string | null
   onChange: (choice: ModelChoice) => void
   harnessChoice?: {
-    readonly options: ReadonlyArray<AgentHarness>
-    readonly onChange: (harness: AgentHarness) => void
+    readonly options: ReadonlyArray<H>
+    readonly onChange: (harness: H) => void
   }
 }) {
   const listed = useAtomValue(agentModelsAtom(props.harness, props.placeKey))
@@ -148,7 +148,7 @@ export const ModelPicker = memo(function ModelPicker(props: {
       )}
     </>
   )
-})
+}
 
 function Models({
   inputRef,
@@ -257,10 +257,10 @@ const everyWord: ListFilter = (item, query) => {
     .every((word) => text.includes(word))
 }
 
-function HarnessChoice(props: {
-  harness: AgentHarness
-  options: ReadonlyArray<AgentHarness>
-  onChange: (harness: AgentHarness) => void
+function HarnessChoice<H extends AgentHarness>(props: {
+  harness: H
+  options: ReadonlyArray<H>
+  onChange: (harness: H) => void
 }) {
   return (
     <ToggleGroup

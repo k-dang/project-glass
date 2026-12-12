@@ -1,10 +1,7 @@
 import { EngineHarness, type EngineSettings, localPlace } from "@glass/contracts"
-import { Schema } from "effect"
 import { useId } from "react"
 import { ModelPicker } from "./ModelPicker"
 import { placeKey } from "./threadsArea"
-
-const isEngineHarness = Schema.is(EngineHarness)
 
 export function EnginePicker(props: {
   legend: string
@@ -30,10 +27,7 @@ export function EnginePicker(props: {
           onChange={(choice) => props.onChange({ harness, ...choice })}
           harnessChoice={{
             options: EngineHarness.literals,
-            onChange: (chosen) => {
-              if (isEngineHarness(chosen))
-                props.onChange({ harness: chosen, model: null, effort: null })
-            },
+            onChange: (chosen) => props.onChange({ harness: chosen, model: null, effort: null }),
           }}
         />
       </div>
