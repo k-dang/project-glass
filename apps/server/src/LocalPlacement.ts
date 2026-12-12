@@ -1,5 +1,5 @@
 import { AgentHarness, ThreadError, type FollowedRepository } from "@glass/contracts"
-import { Context, Effect, FileSystem, Layer, Option, Semaphore } from "effect"
+import { Context, Effect, FileSystem, Layer, Option } from "effect"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import { placeholderBranch } from "./BranchNames"
@@ -8,6 +8,7 @@ import { type CarriedOn, LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { asThreadError, type Placement, type PlacedThread, type SubscribeLost } from "./Placement"
 import { ServerConfig } from "./ServerConfig"
+import { WriteLock } from "./writeLock"
 
 const gitFailure =
   (message: string) =>
@@ -16,6 +17,9 @@ const gitFailure =
       Effect.tapError((cause) => Effect.logWarning(message, cause)),
       Effect.mapError(() => new ThreadError({ message })),
     )
+
+// WARNING: Git fails a worktree add that runs while a fetch or another worktree add changes the same checkout.
+const placingLock = WriteLock.keyed("LocalPlacement.placing")
 
 export class LocalPlacement extends Context.Service<
   LocalPlacement,
@@ -32,8 +36,6 @@ export class LocalPlacement extends Context.Service<
       const git = yield* Git
       const checkouts = yield* LocalCheckouts
       const host = yield* LocalAgentHost
-      // WARNING: Git fails a worktree add that runs while a fetch or another worktree add changes the same checkout.
-      const placing = yield* Semaphore.make(1)
 
       const place = Effect.fn("LocalPlacement.place")(function* (
         repository: FollowedRepository,
@@ -42,6 +44,15 @@ export class LocalPlacement extends Context.Service<
         const checkout = yield* checkouts.get(repository)
         const name = placeholderBranch()
 
+        yield* git
+          .run(checkout.path, ["fetch", checkout.remote, baseBranch])
+          .pipe(
+            gitFailure(
+              `Couldn't fetch ${baseBranch} from ${checkout.remote}. Check the branch and your connection, then try again.`,
+            ),
+            (effect) => placingLock.exclusive(checkout.path, effect),
+          )
+
         const folder = join(
           config.dataDirectory,
           "worktrees",
@@ -49,15 +60,6 @@ export class LocalPlacement extends Context.Service<
           repository.repo,
           name,
         )
-
-        yield* git
-          .run(checkout.path, ["fetch", checkout.remote, baseBranch])
-          .pipe(
-            gitFailure(
-              `Couldn't fetch ${baseBranch} from ${checkout.remote}. Check the branch and your connection, then try again.`,
-            ),
-            placing.withPermits(1),
-          )
 
         yield* git
           .run(checkout.path, [
@@ -69,9 +71,8 @@ export class LocalPlacement extends Context.Service<
             folder,
             `${checkout.remote}/${baseBranch}`,
           ])
-          .pipe(
-            gitFailure(`Couldn't make a worktree for ${name}. Try again.`),
-            placing.withPermits(1),
+          .pipe(gitFailure(`Couldn't make a worktree for ${name}. Try again.`), (effect) =>
+            placingLock.exclusive(checkout.path, effect),
           )
 
         const discard = git
