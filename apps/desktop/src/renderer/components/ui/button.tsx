@@ -52,8 +52,16 @@ function Button({
   const button = (
     <ButtonPrimitive
       className={cn(buttonVariants({ variant, size, className }))}
-      // WARNING: ui-sdk keeps a button pending while the Promise its onClick returns runs, and many callers return one they don't mean as a pending action.
-      {...(onClick && { onClick: (event, details) => void onClick(event, details) })}
+      // WARNING: ui-sdk keeps a button pending on a returned Promise and swallows a throw into its state, so callers' Promises are dropped and throws reported.
+      {...(onClick && {
+        onClick: (event, details) => {
+          try {
+            void onClick(event, details)
+          } catch (error) {
+            reportError(error)
+          }
+        },
+      })}
       {...props}
     />
   )
