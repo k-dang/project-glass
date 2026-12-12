@@ -24,12 +24,13 @@ import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/i
 import { Suggestion, Suggestions } from "@/components/ui/suggestion"
 import { threadColumn } from "./threadColumn"
 import { noCommands, noFiles } from "./threadsArea"
-import { CommandHighlight, useCommandPicker } from "./Commands"
+import { CommandHighlight, useCommandSource } from "./Commands"
 import { pastedSlice, toContent, Mention, toMessage } from "./composerDocument"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
 import { imageFiles, imageSrc, readImages } from "./pastedImages"
 import { MarkdownStyling } from "./markdownStyling"
-import { useMentionPicker } from "./Mentions"
+import { useMentionSource } from "./Mentions"
+import { ComposerPicker } from "./composerPicker"
 import { type Problem } from "./problems"
 import { ProblemAlert } from "./ProblemAlert"
 
@@ -175,9 +176,9 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const awaiting = sending === "held" || sending === "untouched"
   const blocked = props.blocked || sending !== null
 
-  const mentions = useMentionPicker(editor, !props.textOnly, props.files ?? noFiles)
-  const commands = useCommandPicker(editor, props.commands ?? noCommands)
-  const picker = mentions.activeDescendant === null ? commands : mentions
+  const mentions = useMentionSource(!props.textOnly, props.files ?? noFiles)
+  const commands = useCommandSource(editor, props.commands ?? noCommands)
+  const [pickerAnchor, setPickerAnchor] = useState<HTMLDivElement | null>(null)
 
   useLayoutEffect(() => {
     if (composed.message === toMessage(editor.state.doc.content)) return
@@ -239,8 +240,6 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.isComposing) return false
 
-    if (picker.onKeyDown(event)) return true
-
     if (event.key === "Enter" && event.shiftKey) {
       event.preventDefault()
 
@@ -295,19 +294,12 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   })
 
   const { label, placeholder } = props
-  const { activeDescendant, listbox } = picker
 
   useLayoutEffect(() => {
-    const combobox =
-      activeDescendant === null
-        ? {}
-        : { "aria-controls": listbox, "aria-activedescendant": activeDescendant }
-
     editor.setOptions({
       editable: !awaiting,
       editorProps: {
         attributes: {
-          ...combobox,
           role: "textbox",
           "aria-multiline": "true",
           "aria-label": label,
@@ -322,7 +314,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
         clipboardTextSerializer: (slice) => toMessage(slice.content),
       },
     })
-  }, [editor, label, placeholder, awaiting, activeDescendant, listbox])
+  }, [editor, label, placeholder, awaiting])
 
   return (
     <>
@@ -356,10 +348,8 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
               ))}
             </Suggestions>
           )}
-          <div className="relative">
-            {picker.choices !== null && (
-              <div className="absolute inset-x-0 bottom-full z-50 mb-2">{picker.choices}</div>
-            )}
+          <div ref={setPickerAnchor}>
+            <ComposerPicker editor={editor} sources={[mentions, commands]} anchor={pickerAnchor} />
             <InputGroup className="has-[[data-slot=input-group-control]:focus-visible]:border-foreground/25 has-[[data-slot=input-group-control]:focus-visible]:ring-0">
               {composed.images.length > 0 && (
                 <InputGroupAddon align="block-start" className="flex-wrap gap-2">

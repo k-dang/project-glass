@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { createAgent } from "@ui-sdk/react/agent"
 import {
   type BackgroundTask,
   Thread,
@@ -50,7 +51,7 @@ import {
   type FeedbackNote,
   threadChanges,
 } from "@glass/contracts"
-import { cleanup, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DateTime, Deferred, Effect, Exit, Stream, SubscriptionRef } from "effect"
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
@@ -1836,7 +1837,7 @@ it("keeps the To-do choices closed after Escape, so Enter sends the @ as written
   const composer = await screen.findByRole("textbox", { name: "Message" })
   await user.type(composer, "Ping @f")
   await screen.findByRole("listbox", { name: "Mentions" })
-  await user.keyboard("{Escape}")
+  fireEvent.keyDown(composer, { key: "Escape", keyCode: 27 })
   expect(screen.queryByRole("listbox", { name: "Mentions" })).toBeNull()
   await user.keyboard("{Enter}")
 
@@ -1895,6 +1896,43 @@ it("offers the harness's commands after a leading /, and only there", async () =
 
   await user.type(composer, "Run /gr")
   expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
+})
+
+it("lets an agent read the open commands picker and choose a command by inserting its value", async () => {
+  const sent: Array<string> = []
+
+  const { user } = mount({
+    handlers: {
+      ListThreadCommands: () =>
+        Effect.succeed([
+          { name: "greet", description: "Greets the user by name." },
+          { name: "review", description: "Reviews the diff." },
+        ]),
+      SendMessage: sending(sent),
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(composer, "/")
+  await screen.findByRole("listbox", { name: "Commands" })
+  const agent = createAgent()
+
+  expect(agent.snapshot().find(({ label }) => label === "Commands")).toMatchObject({
+    component: "trigger-menu",
+    open: true,
+  })
+  expect(await agent.query({ within: "Commands" })).toMatchObject([
+    { items: [{ value: "greet" }, { value: "review" }] },
+  ])
+
+  const result = await agent.act({
+    steps: [{ ref: "Commands", action: "insert", args: ["review"] }],
+  })
+
+  expect(result.error).toBeUndefined()
+  expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
+  await user.type(composer, "{Enter}")
+  await waitFor(() => expect(sent).toEqual(["/review"]))
 })
 
 it("keeps pasted lines and To-do mentions as written", async () => {

@@ -5,8 +5,8 @@ import { AsyncResult } from "effect/reactivity"
 import { type Editor } from "@tiptap/react"
 import { FileText, ListTodo } from "lucide-react"
 import { Fragment } from "react"
-import { Mention } from "./composerDocument"
-import { MAX_CHOICES, type Range, usePicker } from "./composerPicker"
+import { CHIP, Mention } from "./composerDocument"
+import { MAX_CHOICES, type PickerSource, type Range } from "./composerPicker"
 import { fileName } from "./fileName"
 import { MentionChip, mentionLabel } from "./MentionChip"
 import { openToDosAtom } from "./toDoList"
@@ -19,8 +19,6 @@ export function MessageText(props: { text: string }) {
     mention: (mentioned, key) => <MentionChip key={key} mentioned={mentioned} />,
   })
 }
-
-const TRIGGER = /(?:^|\s)@([^\s@[\]()]*)$/
 
 const folderOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0))
 
@@ -56,40 +54,47 @@ const insertMention = (editor: Editor, { from, to }: Range, mentioned: Mentioned
     .run()
 }
 
-export function useMentionPicker(editor: Editor, enabled: boolean, files: ReadonlyArray<string>) {
+const mentionContent = (mentioned: Mentioned) =>
+  mentioned.kind === "toDo" ? (
+    <>
+      <ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <span className="truncate">{mentioned.title}</span>
+    </>
+  ) : (
+    <>
+      <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <span className="shrink-0">{fileName(mentioned.path)}</span>
+      <span className="truncate text-muted-foreground">{folderOf(mentioned.path)}</span>
+    </>
+  )
+
+export function useMentionSource(
+  enabled: boolean,
+  files: ReadonlyArray<string>,
+): PickerSource | null {
   const openToDos = Option.getOrElse(AsyncResult.value(useAtomValue(openToDosAtom)), () => [])
 
-  return usePicker<Mentioned>(
-    editor,
-    enabled
-      ? {
-          label: "Mentions",
-          typed: ({ before }) => TRIGGER.exec(before)?.[1],
-          choices: (typed) => {
-            const toDos = openToDos
-              .filter(({ title }) => title.toLowerCase().includes(typed))
-              .map(({ id, title }): Mentioned => ({ kind: "toDo", id, title }))
+  return enabled
+    ? {
+        trigger: { char: "@", pattern: /[^\s@[\]()]/u },
+        label: "Mentions",
+        opensAt: (doc, start) => /^\s?$/.test(doc.textBetween(start - 1, start, undefined, CHIP)),
+        choices: (typed) => {
+          const toDos = openToDos
+            .filter(({ title }) => title.toLowerCase().includes(typed))
+            .map(({ id, title }): Mentioned => ({ kind: "toDo", id, title }))
 
-            return toDos.length >= MAX_CHOICES
+          const mentioned =
+            toDos.length >= MAX_CHOICES
               ? toDos
               : [...toDos, ...matchingFiles(files, typed, MAX_CHOICES - toDos.length)]
-          },
-          key: mentionLink,
-          insert: insertMention,
-          render: (mentioned) =>
-            mentioned.kind === "toDo" ? (
-              <>
-                <ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                <span className="truncate">{mentioned.title}</span>
-              </>
-            ) : (
-              <>
-                <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                <span className="shrink-0">{fileName(mentioned.path)}</span>
-                <span className="truncate text-muted-foreground">{folderOf(mentioned.path)}</span>
-              </>
-            ),
-        }
-      : null,
-  )
+
+          return mentioned.map((choice) => ({
+            key: mentionLink(choice),
+            content: mentionContent(choice),
+            insert: (editor, range) => insertMention(editor, range, choice),
+          }))
+        },
+      }
+    : null
 }
