@@ -138,6 +138,24 @@ export const displaySettings = (window: Page) =>
 const visible = (window: Page, role: Parameters<Page["getByRole"]>[0], name: string | RegExp) =>
   window.getByRole(role, { name }).first().waitFor()
 
+const composer = (window: Page) => window.getByRole("textbox", { name: "Message" })
+
+const composerPicker = (name: string) => (window: Page) =>
+  window.getByRole("listbox", { name }).or(composer(window))
+
+export const typeInNewThread = async (window: Page, typed: string, picker: string, delay = 0) => {
+  await newThread(window)
+  await composer(window).click()
+  await window.keyboard.type(typed, { delay })
+  await window.getByRole("listbox", { name: picker }).getByRole("option").first().waitFor()
+}
+
+export const clearComposer = async (window: Page) => {
+  await window.keyboard.press("Escape")
+  await window.keyboard.press("ControlOrMeta+A")
+  await window.keyboard.press("Delete")
+}
+
 export const states: ReadonlyArray<State> = [
   {
     area: "Dashboard",
@@ -535,6 +553,22 @@ export const states: ReadonlyArray<State> = [
       await window.getByRole("button", { name: /^(Claude Code|pi): / }).click()
       await window.getByLabel("Agent harness").waitFor()
     },
+  },
+  {
+    area: "Popups",
+    name: "Mentions picker",
+    focus: composerPicker("Mentions"),
+    focusPadding: 48,
+    reach: (window) => typeInNewThread(window, "@", "Mentions"),
+    after: clearComposer,
+  },
+  {
+    area: "Popups",
+    name: "Commands picker",
+    focus: composerPicker("Commands"),
+    focusPadding: 48,
+    reach: (window) => typeInNewThread(window, "/", "Commands"),
+    after: clearComposer,
   },
 ]
 
