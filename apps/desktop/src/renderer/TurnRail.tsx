@@ -58,7 +58,6 @@ export function TurnRail(props: {
           if (!event.currentTarget.contains(event.relatedTarget)) setActive(null)
         }}
       >
-        <span aria-hidden className="absolute inset-y-0 left-3 w-px bg-border/15" />
         {props.earlierTurns > 0 && (
           <Tooltip delay={0}>
             <ToolbarButton
