@@ -69,6 +69,16 @@ it("marks each Turn on a rail by its first line", () => {
   ).toEqual(["Turn 1: Rename the greeting", "Turn 2: Then bump the version", "Turn 3: Try again"])
 })
 
+it("previews a Turn's first line, final reply and ending on hover", async () => {
+  renderTranscript()
+
+  await userEvent.hover(screen.getByRole("button", { name: "Turn 2: Then bump the version" }))
+
+  expect((await screen.findByRole("tooltip")).textContent).toBe(
+    "Then bump the versionOn it.Failed after 1m 15s: No network",
+  )
+})
+
 it("leaves the rail out of a Thread with one Turn", () => {
   renderTranscript({ turns: turns.slice(0, 1) })
 

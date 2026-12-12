@@ -269,6 +269,16 @@ const turnLabel = (turn: Turn) =>
         BackgroundWorkEnded: ({ work }) => work.map(backgroundWorkText).join(", "),
       })
 
+const replyOf = (parts: ReadonlyArray<TurnPart>) => {
+  const reply = parts
+    .findLast((part) => Predicate.isTagged(part, "Text"))
+    ?.text.slice(0, 600)
+    .replace(/\s+/g, " ")
+    .trim()
+
+  return reply === undefined || reply === "" ? null : reply
+}
+
 const railTurnsOf = (
   chains: ReadonlyArray<Chain>,
   status: string | null,
@@ -276,11 +286,12 @@ const railTurnsOf = (
 ) =>
   chains.map((chain, index): RailTurn => {
     const first = Arr.headNonEmpty(chain)
+    const parts = chain.flatMap((turn) => turn.parts)
 
     const ending = endingOf(
       first.sentAt,
       Arr.lastNonEmpty(chain).ended,
-      chain.flatMap((turn) => turn.parts),
+      parts,
       index === chains.length - 1 ? status : null,
       backgroundCalls,
     )
@@ -288,6 +299,7 @@ const railTurnsOf = (
     return {
       id: first.id,
       label: turnLabel(first),
+      reply: replyOf(parts),
       ending: ending.title,
       running: ending.look === "Working" || ending.look === "StillRunning",
     }
