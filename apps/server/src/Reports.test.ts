@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import {
   NoReport,
+  picturesOf,
   type ReportInput,
   type Thread,
   type ThreadReport,
@@ -84,10 +85,7 @@ const picturedClaims = (f: Fixture, threadId: string, pictures: number) =>
   reportWhen(
     f,
     threadId,
-    (report) =>
-      (
-        written(report)?.report.checked.flatMap(({ before, after }) => [before, after]) ?? []
-      ).filter((id) => id !== undefined).length === pictures,
+    (report) => (written(report)?.report.checked.flatMap(picturesOf) ?? []).length === pictures,
   ).pipe(Effect.map((report) => written(report)?.report.checked ?? []))
 
 const pictureRead = (f: Fixture, id: string) =>

@@ -8,6 +8,7 @@ import {
   ThreadError,
   type ThreadNotFound,
   ThreadReport,
+  picturesOf,
 } from "@glass/contracts"
 import {
   Context,
@@ -147,24 +148,26 @@ export class Reports extends Context.Service<
             message: "A review Thread writes no Report: it reviews a PR and changes no files.",
           })
 
-        const paths = [
-          ...new Set(input.checked.flatMap(({ before, after }) => [before, after])),
-        ].filter((path) => path !== undefined)
+        const paths = [...new Set(input.checked.flatMap(picturesOf).map(({ id }) => id))]
 
-        const pictures = new Map(
-          yield* Effect.forEach(
-            paths,
-            (path) =>
-              readPicture(threadId, path).pipe(
-                Effect.map((png) => [path, { id: randomUUID(), png }] as const),
-              ),
-            { concurrency: 4 },
-          ),
+        const [read, head] = yield* Effect.all(
+          [
+            Effect.forEach(
+              paths,
+              (path) =>
+                readPicture(threadId, path).pipe(
+                  Effect.map((png) => [path, { id: randomUUID(), png }] as const),
+                ),
+              { concurrency: 4 },
+            ),
+            threads.followBranch(threadId),
+          ],
+          { concurrency: "unbounded" },
         )
 
-        const idOf = (path: string) => pictures.get(path)!.id
+        const pictures = new Map(read)
 
-        const head = yield* threads.followBranch(threadId)
+        const idOf = (path: string) => pictures.get(path)!.id
 
         if (Option.isNone(head))
           return yield* new ReportRefused({

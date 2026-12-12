@@ -34,20 +34,14 @@ const editorWidth = 320
 
 const gap = 8
 
-export interface PageArea {
-  readonly width: number
-  readonly height: number
-}
-
 export function PageNotes(props: {
   view: HTMLWebViewElement
   threadId: string
   page: PageLocation
   notes: PaneNotes
-  area: PageArea
   dispatch: Dispatch<BrowserPaneEvent>
 }) {
-  const { view, threadId, page, notes, area, dispatch } = props
+  const { view, threadId, page, notes, dispatch } = props
   const store = useFeedbackNotes(threadId)
 
   const pageNotes = useMemo(
@@ -144,7 +138,7 @@ export function PageNotes(props: {
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10">
-      <div className="pointer-events-auto absolute" style={placement(editor.rect, area)}>
+      <div className="pointer-events-auto absolute" style={placement(editor.rect, view)}>
         <FeedbackEditor
           place={pagePartLabel(editor.tag === "drafting" ? editor.part : editor.note.part)}
           about="page"
@@ -160,10 +154,9 @@ export function PageNotes(props: {
   )
 }
 
-const placement = (rect: PageRect, area: PageArea) => {
-  const width = Math.min(editorWidth, area.width - gap * 2)
-  const { height } = area
-  const left = Math.max(gap, Math.min(rect.left, area.width - width - gap))
+const placement = (rect: PageRect, { clientWidth, clientHeight: height }: HTMLWebViewElement) => {
+  const width = Math.min(editorWidth, clientWidth - gap * 2)
+  const left = Math.max(gap, Math.min(rect.left, clientWidth - width - gap))
 
   if (rect.bottom + gap <= height * 0.6)
     return { left, width, top: Math.max(gap, rect.bottom + gap) }

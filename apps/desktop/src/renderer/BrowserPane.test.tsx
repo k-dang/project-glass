@@ -25,17 +25,13 @@ const browserPane = (threadId: string, sandbox: boolean, address: string) => {
   )
 
   const page = document.querySelector("webview")!
-  let url = "about:blank"
 
   const navigate = (next: string) => {
-    url = next
     page.dispatchEvent(Object.assign(new Event("did-navigate"), { url: next }))
   }
 
   Object.assign(page, {
     loadURL: async (next: string) => navigate(next),
-    getURL: () => url,
-    getTitle: () => "",
     canGoBack: () => false,
     canGoForward: () => false,
     send: () => undefined,
