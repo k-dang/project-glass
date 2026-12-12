@@ -17,7 +17,7 @@
       "frames": [
         {
           "out": {
-            "request_id": "xzoxsbe8hxa",
+            "request_id": "qgyimcites",
             "type": "control_request",
             "request": {
               "subtype": "initialize"
@@ -29,7 +29,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "xzoxsbe8hxa",
+              "request_id": "qgyimcites",
               "response": {
                 "commands": [
                   {

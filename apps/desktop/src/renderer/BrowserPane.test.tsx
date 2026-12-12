@@ -8,7 +8,7 @@ import { SidePanelLayout } from "./SidePanel"
 import { testLayer } from "../../test/testBackend"
 import { RegistryProvider } from "../../test/registry"
 
-const browserPane = (threadId: string, sandbox: boolean, address: string) => {
+const browserPane = (threadId: string, sandbox: boolean, address: string | null) => {
   render(
     <RegistryProvider initialValues={[[backendLayerAtom, testLayer()]]}>
       <SidePanelLayout label="Pane layout">
@@ -25,17 +25,13 @@ const browserPane = (threadId: string, sandbox: boolean, address: string) => {
   )
 
   const page = document.querySelector("webview")!
-  let url = "about:blank"
 
   const navigate = (next: string) => {
-    url = next
     page.dispatchEvent(Object.assign(new Event("did-navigate"), { url: next }))
   }
 
   Object.assign(page, {
     loadURL: async (next: string) => navigate(next),
-    getURL: () => url,
-    getTitle: () => "",
     canGoBack: () => false,
     canGoForward: () => false,
     send: () => undefined,
@@ -44,6 +40,7 @@ const browserPane = (threadId: string, sandbox: boolean, address: string) => {
   act(() => void page.dispatchEvent(new Event("dom-ready")))
 
   return {
+    page,
     navigates: (next: string) => act(() => navigate(next)),
     failsToLoad: (validatedURL: string) =>
       act(
@@ -77,4 +74,13 @@ it("keeps what you are typing in the address bar while the page navigates", asyn
   await user.click(pickElement())
 
   expect(addressBar().value).toBe("http://localhost:3000/settings")
+})
+
+it("opens a Thread's Browser pane at the last address it showed", () => {
+  localStorage.setItem("glass.browserPane.thread-remembered", "http://localhost:3000/docs")
+
+  const { page } = browserPane("thread-remembered", false, null)
+
+  expect(page.getAttribute("src")).toBe("about:blank")
+  expect(addressBar().value).toBe("http://localhost:3000/docs")
 })

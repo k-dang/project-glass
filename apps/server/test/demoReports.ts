@@ -68,7 +68,7 @@ export const greetingHeadingThread = (site: string) =>
         [
           {
             thinking: "I'll take a picture of the page on main first.",
-            tools: [screenshot(`${site}/main/`, "before.png")],
+            tools: [screenshot(`${site}/main/`, ".glass/before.png")],
           },
           {
             tools: [
@@ -83,7 +83,7 @@ export const greetingHeadingThread = (site: string) =>
               ),
             ],
           },
-          { tools: [screenshot(`${site}/fix-the-greeting-heading/`, "after.png")] },
+          { tools: [screenshot(`${site}/fix-the-greeting-heading/`, ".glass/after.png")] },
           {
             tools: [
               report({
@@ -92,8 +92,8 @@ export const greetingHeadingThread = (site: string) =>
                   {
                     claim: "The heading reads Hello, world on my branch.",
                     how: "Took a screenshot of the page on main and on my branch.",
-                    before: "before.png",
-                    after: "after.png",
+                    before: ".glass/before.png",
+                    after: ".glass/after.png",
                   },
                 ],
                 unchecked: [

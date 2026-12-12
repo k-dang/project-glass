@@ -2,6 +2,7 @@ import {
   type CheckedClaim,
   type Image,
   NoReport,
+  PictureId,
   Report,
   type ReportInput,
   ReportWritten,
@@ -29,6 +30,19 @@ import { Threads } from "./Threads"
 export class ReportRefused extends Schema.TaggedError<ReportRefused>()("ReportRefused", {
   message: Schema.String,
 }) {}
+
+const withPictureIds = (
+  { before, after, ...claim }: ReportInput["checked"][number],
+  idOf: (path: string) => PictureId,
+): CheckedClaim => {
+  const stored: Mutable<CheckedClaim> = claim
+
+  if (before !== undefined) stored.before = idOf(before)
+
+  if (after !== undefined) stored.after = idOf(after)
+
+  return stored
+}
 
 export const standingOf = (
   report: Report | undefined,
@@ -131,7 +145,7 @@ export class Reports extends Context.Service<
                   new ReportRefused({
                     message: Predicate.isTagged(file, "FileTooLarge")
                       ? `${path} is too large to attach.`
-                      : `${path} isn't a PNG picture. Attach PNG files from your Thread's folder.`,
+                      : `${path} isn't a PNG picture. Attach PNG files you saved in .glass/.`,
                   }),
                 ),
           ),
@@ -148,23 +162,31 @@ export class Reports extends Context.Service<
           })
 
         const paths = [
-          ...new Set(input.checked.flatMap(({ before, after }) => [before, after])),
-        ].filter((path) => path !== undefined)
-
-        const pictures = new Map(
-          yield* Effect.forEach(
-            paths,
-            (path) =>
-              readPicture(threadId, path).pipe(
-                Effect.map((png) => [path, { id: randomUUID(), png }] as const),
-              ),
-            { concurrency: 4 },
+          ...new Set(
+            input.checked
+              .flatMap(({ before, after }) => [before, after])
+              .filter(Predicate.isNotUndefined),
           ),
+        ]
+
+        const [read, head] = yield* Effect.all(
+          [
+            Effect.forEach(
+              paths,
+              (path) =>
+                readPicture(threadId, path).pipe(
+                  Effect.map((png) => [path, { id: PictureId.make(randomUUID()), png }] as const),
+                ),
+              { concurrency: 4 },
+            ),
+            threads.followBranch(threadId),
+          ],
+          { concurrency: "unbounded" },
         )
 
-        const idOf = (path: string) => pictures.get(path)!.id
+        const pictures = new Map(read)
 
-        const head = yield* threads.followBranch(threadId)
+        const idOf = (path: string) => pictures.get(path)!.id
 
         if (Option.isNone(head))
           return yield* new ReportRefused({
@@ -173,15 +195,7 @@ export class Reports extends Context.Service<
 
         const report = new Report({
           ...input,
-          checked: input.checked.map(({ before, after, ...claim }) => {
-            const stored: Mutable<CheckedClaim> = claim
-
-            if (before !== undefined) stored.before = idOf(before)
-
-            if (after !== undefined) stored.after = idOf(after)
-
-            return stored
-          }),
+          checked: input.checked.map((claim) => withPictureIds(claim, idOf)),
           commit: head.value.commit,
           writtenAt: yield* DateTime.now,
         })

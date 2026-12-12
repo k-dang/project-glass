@@ -117,10 +117,6 @@ const attachPage = () => {
     send: (_channel: string, state: PageState) => Promise.resolve(void toPage.push(state)),
     canGoBack: () => false,
     canGoForward: () => false,
-    getURL: () => "about:blank",
-    getTitle: () => "",
-    getWebContentsId: () => 7,
-    isWaitingForResponse: () => false,
   })
   page.dispatchEvent(new Event("dom-ready"))
 

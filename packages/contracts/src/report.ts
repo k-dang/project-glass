@@ -6,7 +6,7 @@ const Prose = Schema.Trimmed.check(Schema.isNonEmpty())
 
 const PicturePath = Schema.Trimmed.check(Schema.isNonEmpty()).annotate({
   description:
-    "A PNG file in your Thread's folder, by its path from the folder's root, such as a screenshot you took with your own browser.",
+    "A PNG file you saved in .glass/, by its path from your Thread's folder, such as .glass/before.png: a screenshot you took with your own browser.",
 })
 
 const claimFields = {
@@ -16,7 +16,7 @@ const claimFields = {
   }),
 }
 
-export const CheckedClaimInput = Schema.Struct({
+const CheckedClaimInput = Schema.Struct({
   ...claimFields,
   before: Schema.optionalKey(
     PicturePath.annotate({ description: "A picture from before the change, by its path." }),
@@ -26,12 +26,14 @@ export const CheckedClaimInput = Schema.Struct({
   ),
 })
 
-export type CheckedClaimInput = typeof CheckedClaimInput.Type
+export const PictureId = Schema.String.pipe(Schema.brand("PictureId"))
+
+export type PictureId = typeof PictureId.Type
 
 export const CheckedClaim = Schema.Struct({
   ...claimFields,
-  before: Schema.optionalKey(Schema.String),
-  after: Schema.optionalKey(Schema.String),
+  before: Schema.optionalKey(PictureId),
+  after: Schema.optionalKey(PictureId),
 })
 
 export type CheckedClaim = typeof CheckedClaim.Type

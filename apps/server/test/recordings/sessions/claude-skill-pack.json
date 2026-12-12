@@ -12,13 +12,13 @@
         "--permission-prompt-tool=stdio",
         "--allow-dangerously-skip-permissions",
         "--include-partial-messages",
-        "--plugin-dir-no-mcp=<folder>.skills-202f0f91-6baf-4552-8b3d-0e8a0a0c2473/team"
+        "--plugin-dir-no-mcp=<folder>.skills-6fe59109-27ed-439a-8801-457791dab08b/team"
       ],
       "cwd": "<folder>",
       "frames": [
         {
           "out": {
-            "request_id": "ji6bbthn7xq",
+            "request_id": "qinr7mxsmjm",
             "type": "control_request",
             "request": {
               "subtype": "initialize"
@@ -30,7 +30,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "ji6bbthn7xq",
+              "request_id": "qinr7mxsmjm",
               "response": {
                 "commands": [
                   {

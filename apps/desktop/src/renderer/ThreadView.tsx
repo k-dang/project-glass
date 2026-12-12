@@ -36,17 +36,7 @@ import {
   PanelRightOpen,
   X,
 } from "lucide-react"
-import {
-  memo,
-  type ReactNode,
-  useCallback,
-  use,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { memo, type ReactNode, use, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
@@ -213,13 +203,10 @@ const OpenThread = memo(function OpenThread(props: {
 
   const browserPane = useRef<BrowserPaneHandle>(null)
 
-  const showBrowser = useCallback(
-    () =>
-      setPane((current) =>
-        current?.kind === "browser" ? current : { kind: "browser", address: null },
-      ),
-    [setPane],
-  )
+  const showBrowser = () =>
+    setPane((current) =>
+      current?.kind === "browser" ? current : { kind: "browser", address: null },
+    )
 
   const openBrowser = (address: string) => {
     if (browserPane.current === null) setPane({ kind: "browser", address })

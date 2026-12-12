@@ -29,7 +29,7 @@ import { Toggle } from "@/components/ui/toggle"
 import { addressOf, isLoopback, pageOf, webAddress } from "./browserAddress"
 import { browserPane, browserPaneOf, canPick, noteEditorOf } from "./browserPaneState"
 import { fileName } from "./fileName"
-import { type PageArea, PageNotes } from "./PageNotes"
+import { PageNotes } from "./PageNotes"
 import { SidePanel, threadPaneWidthAtom } from "./SidePanel"
 
 export const BrowserLinks = createContext<{
@@ -78,8 +78,6 @@ export const BrowserPane = memo(function BrowserPane(props: {
   const [view, setView] = useState<HTMLWebViewElement | null>(null)
   const [started, setStarted] = useState(false)
   const pending = useRef(first)
-  const slot = useRef<HTMLDivElement>(null)
-  const [area, setArea] = useState<PageArea | null>(null)
   const [draft, setDraft] = useState<string | null>(null)
   const [title, setTitle] = useState("")
   const [history, setHistory] = useState({ back: false, forward: false })
@@ -200,20 +198,6 @@ export const BrowserPane = memo(function BrowserPane(props: {
     if (event.key === "Escape") dispatch({ type: "pickToggled", on: false })
   }
 
-  useEffect(() => {
-    const measured = slot.current
-
-    if (measured === null) return undefined
-
-    const measure = () => setArea({ width: measured.clientWidth, height: measured.clientHeight })
-    const observer = new ResizeObserver(measure)
-
-    measure()
-    observer.observe(measured)
-
-    return () => observer.disconnect()
-  }, [])
-
   const web = webAddress(address)
   const file = showsFile ? fileName(page.path) : null
   const pickable = view !== null && page !== null && canPick(state)
@@ -325,20 +309,19 @@ export const BrowserPane = memo(function BrowserPane(props: {
               : "Select text, or pick an element, to leave a Feedback note."}
           </p>
         )}
-        <div ref={slot} className="relative min-h-0 flex-1">
+        <div className="relative min-h-0 flex-1">
           <webview
             ref={setView}
             partition={browserPartitionOf(threadId, sandbox)}
             src="about:blank"
             className="absolute inset-0 size-full"
           />
-          {view !== null && started && page !== null && area !== null && (
+          {view !== null && started && page !== null && (
             <PageNotes
               view={view}
               threadId={threadId}
               page={page}
               notes={notes}
-              area={area}
               dispatch={dispatch}
             />
           )}
