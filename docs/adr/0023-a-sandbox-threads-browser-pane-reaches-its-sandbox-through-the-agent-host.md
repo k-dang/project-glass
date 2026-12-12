@@ -35,7 +35,7 @@ never reloads a page on its own when the agent host comes back.
 - **The tunnel as agent host RPCs**: one route fewer, but every byte would be wrapped in JSON, and
   the RPC has no stream from Glass to the host.
 - **One partition for all Sandbox Threads, with the Thread named by the page**: fewer listeners,
-  but a page could then name another Thread's Sandbox, and one Thread's agent could use what the
+  but a page could then name another Thread's Sandbox, and one Thread's page could use what the
   user signed in to for another.
 - **All of the pane's traffic through the Sandbox**: public sites would stop loading whenever the
   Sandbox sleeps, and would be subject to its firewall.

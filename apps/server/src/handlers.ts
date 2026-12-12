@@ -4,7 +4,6 @@ import type { Rpc } from "effect/rpc"
 import { ActivityLog } from "./ActivityLog"
 import { AgentReviews } from "./AgentReviews"
 import { Asks } from "./Asks"
-import { BrowserPages } from "./BrowserPages"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Reports } from "./Reports"
 import { Threads } from "./Threads"
@@ -84,7 +83,6 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const threads = yield* Threads
     const issues = yield* Issues
     const leadNotes = yield* LeadNotes
-    const browserPages = yield* BrowserPages
     const globalChat = yield* GlobalChat
     const sandboxes = yield* Sandboxes
     const checkouts = yield* LocalCheckouts
@@ -102,19 +100,6 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const outsideAgents = yield* OutsideAgents
     const oauth = yield* McpOAuth
     const mcpCredentials = yield* McpCredentials
-
-    const handingBack =
-      (threadId: string) =>
-      <A, E, R>(sent: Effect.Effect<A, E, R>) =>
-        browserPages
-          .handBack(threadId)
-          .pipe(
-            Effect.flatMap((tookOver) =>
-              sent.pipe(
-                Effect.tapError(() => (tookOver ? browserPages.takeOver(threadId) : Effect.void)),
-              ),
-            ),
-          )
 
     return GlassRpcs.of({
       GetSavedPlaces: () => savedPlaces.list(),
@@ -252,11 +237,6 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchIssues: tracingValues(() => issues.watch()),
       WatchWorkingThreads: tracingValues(() => threads.watchWorking()),
       WatchUnseenTurns: tracingValues(() => threads.watchUnseenTurns()),
-      WatchBrowserPageRequests: tracingValues(() => browserPages.requests),
-      AnswerBrowserPageRequest: ({ id, answer }) => browserPages.answer(id, answer),
-      WatchBrowserControl: tracingValues(() => browserPages.control),
-      TakeOverBrowser: ({ threadId }) => browserPages.takeOver(threadId),
-      HandBackBrowser: ({ threadId }) => browserPages.handBack(threadId).pipe(Effect.asVoid),
       WatchThreadPullRequests: tracingValues(() => threadPullRequests.watch()),
       WatchThreadReport: tracingValues(({ threadId }) => reports.watchThread(threadId)),
       ReadReportPicture: ({ id }) => reports.picture(id),
@@ -286,15 +266,12 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       AnswerRequest: ({ threadId, requestId, answer }) =>
         threads.answer(threadId, requestId, answer),
       SendMessage: ({ threadId, message, images, feedback }) =>
-        threads
-          .send(threadId, { message, images }, feedback)
-          .pipe(handingBack(threadId), Effect.asVoid),
-      Steer: ({ threadId, message, images }) =>
-        threads.steer(threadId, { message, images }).pipe(handingBack(threadId)),
+        threads.send(threadId, { message, images }, feedback).pipe(Effect.asVoid),
+      Steer: ({ threadId, message, images }) => threads.steer(threadId, { message, images }),
       CancelQueuedMessage: ({ threadId, queuedMessageId }) =>
         threads.cancelQueued(threadId, queuedMessageId),
       SendQueuedMessage: ({ threadId, queuedMessageId }) =>
-        threads.sendQueued(threadId, queuedMessageId).pipe(handingBack(threadId)),
+        threads.sendQueued(threadId, queuedMessageId),
       StopTurn: ({ threadId }) => threads.stop(threadId),
       StopBackgroundTask: ({ threadId, taskId }) => threads.stopBackgroundTask(threadId, taskId),
       ReachSandbox: ({ threadId }) => threads.reachSandbox(threadId),

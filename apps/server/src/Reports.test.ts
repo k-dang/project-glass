@@ -6,10 +6,9 @@ import {
   type ThreadReport,
   type Turn,
 } from "@glass/contracts"
-import { Effect, Option, Predicate, Schema, Stream } from "effect"
+import { Effect, Option, Predicate, Stream } from "effect"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { answeringBrowserPanes } from "../test/browserPane"
 import { VIEWER } from "../test/fakePullRequest"
 import { gitIn } from "../test/gitRepositories"
 import { inboxWhen, issueItem } from "../test/inboxWhen"
@@ -24,7 +23,6 @@ import {
   filing,
   forIssue,
   glassCall,
-  glassCalls,
   holding,
   reportWhen,
   settled,
@@ -58,17 +56,6 @@ const finishTurn = Effect.fnUntraced(function* (f: Fixture, thread: Thread, turn
   yield* f.transcript(thread.id, settled(turns))
 })
 
-const decodeContent = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Array(Schema.Struct({ text: Schema.optional(Schema.String) }))),
-)
-
-const pictureIdIn = (turn: Turn | undefined) => {
-  const [called] = glassCalls(turn) ?? []
-  const texts = decodeContent(called?.output).flatMap(({ text }) => text ?? [])
-
-  return /Picture id ([\da-f-]+)\./.exec(texts.join())?.[1]
-}
-
 const finishedTold = (turns: ReadonlyArray<Turn>) =>
   startedWorkTold(turns).flatMap(({ event }) =>
     Predicate.isTagged(event, "ThreadFinished") ? [event] : [],
@@ -87,6 +74,21 @@ const calling = (f: Fixture, threadId: string) => {
     return callsIn(yield* f.transcript(threadId, callsSettled(made))).at(-1)
   })
 }
+
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+)
+
+const picturedClaims = (f: Fixture, threadId: string, pictures: number) =>
+  reportWhen(
+    f,
+    threadId,
+    (report) =>
+      (
+        written(report)?.report.checked.flatMap(({ before, after }) => [before, after]) ?? []
+      ).filter((id) => id !== undefined).length === pictures,
+  ).pipe(Effect.map((report) => written(report)?.report.checked ?? []))
 
 const pictureRead = (f: Fixture, id: string) =>
   f.client
@@ -163,62 +165,58 @@ describe("A Thread's Report", () => {
       }),
   )
 
-  // Flaky: timed out after 30s in CI's server shard 2/2; passed alone locally three times and on the CI rerun.
-  it.live.skip(
-    "attaches pictures by the ids screenshot_browser returned, refuses others, and drops the ones no Report keeps",
+  it.live(
+    "attaches PNG files from the Thread's folder as pictures, refuses other files, and keeps only the last Report's",
     () =>
       Effect.gen(function* () {
         const f = yield* threadsFixture
-        yield* answeringBrowserPanes(f)
         const thread = yield* f.start("Say hello")
         yield* f.transcript(thread.id, settled(1))
+        const folder = f.worktree(thread.name)
+        writeFileSync(join(folder, "before.png"), png)
+        writeFileSync(join(folder, "after.png"), png)
+        writeFileSync(join(folder, "notes.txt"), "Not a picture\n")
         const call = calling(f, thread.id)
-
-        yield* call(glassCall("open_browser", { url: f.baseUrl }))
-        const before = pictureIdIn(yield* call(glassCall("screenshot_browser", {})))
-        const after = pictureIdIn(yield* call(glassCall("screenshot_browser", {})))
-        const dropped = pictureIdIn(yield* call(glassCall("screenshot_browser", {})))
-        assert.isDefined(before)
-        assert.isDefined(after)
-        assert.isDefined(dropped)
 
         const refused = calledBy(
           yield* call(
             writingReport({
               ...greeted,
-              checked: [{ ...greeted.checked[0]!, before: "not-a-picture" }],
+              checked: [{ ...greeted.checked[0]!, before: "notes.txt" }],
             }),
           ),
         )
 
         assert.deepStrictEqual(refused, {
           status: "failed",
-          text: "Glass keeps no picture of yours with the id not-a-picture. Attach only ids from the last 20 pictures screenshot_browser returned since your last Report, or ones that Report attached.",
+          text: "notes.txt isn't a PNG picture. Attach PNG files from your Thread's folder.",
         })
-
-        const pictured = { ...greeted.checked[0]!, before: before, after: after }
-        yield* call(writingReport({ ...greeted, checked: [pictured] }))
-
-        assert.deepStrictEqual(
-          yield* Effect.forEach([before, after, dropped], (id) => pictureRead(f, id)),
-          ["image/png", "image/png", "gone"],
-        )
 
         yield* call(
           writingReport({
             ...greeted,
-            checked: [{ claim: pictured.claim, how: pictured.how, after: after }],
+            checked: [{ ...greeted.checked[0]!, before: "before.png", after: "after.png" }],
           }),
         )
+        const [first] = yield* picturedClaims(f, thread.id, 2)
 
-        assert.deepStrictEqual(yield* Effect.forEach([before, after], (id) => pictureRead(f, id)), [
-          "gone",
-          "image/png",
-        ])
+        assert.deepStrictEqual(
+          yield* Effect.forEach([first?.before, first?.after], (id) => pictureRead(f, id!)),
+          ["image/png", "image/png"],
+        )
 
         yield* call(writingReport(greeted))
+        yield* reportWhen(
+          f,
+          thread.id,
+          (report) =>
+            written(report)?.report.checked.every(({ after }) => after === undefined) ?? false,
+        )
 
-        assert.strictEqual(yield* pictureRead(f, after), "gone")
+        assert.deepStrictEqual(
+          yield* Effect.forEach([first?.before, first?.after], (id) => pictureRead(f, id!)),
+          ["gone", "gone"],
+        )
       }),
   )
 
@@ -241,37 +239,28 @@ describe("A Thread's Report", () => {
     }),
   )
 
-  // Flaky: timed out after 30s in three full local server runs; passed alone with the same seed.
-  it.live.skip(
-    "is written by a Thread in a Sandbox, stamped at its branch's head there, with the picture it takes of its Browser pane",
+  it.live(
+    "is written by a Thread in a Sandbox, stamped at its branch's head there, with a picture from its folder",
     () =>
       Effect.gen(function* () {
         const f = yield* threadsFixture
-        yield* answeringBrowserPanes(f)
         const thread = yield* f.startSandbox("Say hello")
         yield* f.transcript(thread.id, settled(1))
-        const head = commitIn(f.sandboxes.checkout(thread.id), "greeting.txt")
-        const call = calling(f, thread.id)
+        const checkout = f.sandboxes.checkout(thread.id)
+        const head = commitIn(checkout, "greeting.txt")
+        writeFileSync(join(checkout, "after.png"), png)
 
-        yield* call(glassCall("open_browser", { url: f.baseUrl }))
-        const taken = pictureIdIn(yield* call(glassCall("screenshot_browser", {})))
-        assert.isDefined(taken)
-
-        yield* call(
-          writingReport({ ...greeted, checked: [{ ...greeted.checked[0]!, after: taken }] }),
-        )
-
-        assert.strictEqual(yield* pictureRead(f, taken), "image/png")
+        yield* calling(
+          f,
+          thread.id,
+        )(writingReport({ ...greeted, checked: [{ ...greeted.checked[0]!, after: "after.png" }] }))
 
         const report = written(yield* reportWhen(f, thread.id, (shown) => !!written(shown)))
+        const after = report?.report.checked[0]?.after
 
         assert.deepStrictEqual(
-          [
-            report?.report.commit,
-            report?.outdated,
-            report?.report.checked.map(({ after }) => after),
-          ],
-          [head, false, [taken]],
+          [report?.report.commit, report?.outdated, yield* pictureRead(f, after!)],
+          [head, false, "image/png"],
         )
       }),
   )

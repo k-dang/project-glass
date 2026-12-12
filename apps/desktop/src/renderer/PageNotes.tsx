@@ -10,8 +10,6 @@ import {
 import { PAGE_EVENT_CHANNEL, PAGE_STATE_CHANNEL } from "@glass/contracts/desktop"
 import { Option, Schema } from "effect"
 import { type Dispatch, useEffect, useEffectEvent, useMemo } from "react"
-import { createPortal } from "react-dom"
-import { liveBrowserPage, useBrowserPageFrame } from "./browserPages"
 import {
   type BrowserPaneEvent,
   type NoteEditor,
@@ -36,14 +34,20 @@ const editorWidth = 320
 
 const gap = 8
 
+export interface PageArea {
+  readonly width: number
+  readonly height: number
+}
+
 export function PageNotes(props: {
   view: HTMLWebViewElement
   threadId: string
   page: PageLocation
   notes: PaneNotes
+  area: PageArea
   dispatch: Dispatch<BrowserPaneEvent>
 }) {
-  const { view, threadId, page, notes, dispatch } = props
+  const { view, threadId, page, notes, area, dispatch } = props
   const store = useFeedbackNotes(threadId)
 
   const pageNotes = useMemo(
@@ -70,9 +74,9 @@ export function PageNotes(props: {
 
   useEffect(
     () => () => {
-      if (liveBrowserPage(threadId) === view) sendState(view, [], reading)
+      if (view.isConnected) sendState(view, [], reading)
     },
-    [threadId, view],
+    [view],
   )
 
   const onMessage = useEffectEvent(
@@ -123,8 +127,6 @@ export function PageNotes(props: {
     }
   }, [view])
 
-  const frame = useBrowserPageFrame(threadId)
-
   const save = async (saving: NoteEditor, text: string) => {
     const note =
       saving.tag === "drafting"
@@ -138,11 +140,11 @@ export function PageNotes(props: {
     return problem
   }
 
-  if (editor === null || frame === null) return null
+  if (editor === null) return null
 
-  return createPortal(
-    <div className="pointer-events-none fixed z-20" style={frame}>
-      <div className="pointer-events-auto absolute" style={placement(editor.rect, frame)}>
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10">
+      <div className="pointer-events-auto absolute" style={placement(editor.rect, area)}>
         <FeedbackEditor
           place={pagePartLabel(editor.tag === "drafting" ? editor.part : editor.note.part)}
           about="page"
@@ -154,12 +156,11 @@ export function PageNotes(props: {
           onCancel={() => dispatch({ type: "closed", of: editor.of })}
         />
       </div>
-    </div>,
-    document.body,
+    </div>
   )
 }
 
-const placement = (rect: PageRect, area: { readonly width: number; readonly height: number }) => {
+const placement = (rect: PageRect, area: PageArea) => {
   const width = Math.min(editorWidth, area.width - gap * 2)
   const { height } = area
   const left = Math.max(gap, Math.min(rect.left, area.width - width - gap))

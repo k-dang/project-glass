@@ -4,21 +4,34 @@ export const WRITE_REPORT_TOOL = "write_report"
 
 const Prose = Schema.Trimmed.check(Schema.isNonEmpty())
 
-export const PictureId = Schema.String.annotate({
-  description: "The picture id screenshot_browser returned with the picture.",
+const PicturePath = Schema.Trimmed.check(Schema.isNonEmpty()).annotate({
+  description:
+    "A PNG file in your Thread's folder, by its path from the folder's root, such as a screenshot you took with your own browser.",
 })
 
-export const CheckedClaim = Schema.Struct({
+const claimFields = {
   claim: Prose.annotate({ description: "What you claim works, in one sentence." }),
   how: Prose.annotate({
     description: "How you checked it, such as the command you ran or what you did in the page.",
   }),
+}
+
+export const CheckedClaimInput = Schema.Struct({
+  ...claimFields,
   before: Schema.optionalKey(
-    PictureId.annotate({ description: "A picture from before the change, by its id." }),
+    PicturePath.annotate({ description: "A picture from before the change, by its path." }),
   ),
   after: Schema.optionalKey(
-    PictureId.annotate({ description: "A picture from after the change, by its id." }),
+    PicturePath.annotate({ description: "A picture from after the change, by its path." }),
   ),
+})
+
+export type CheckedClaimInput = typeof CheckedClaimInput.Type
+
+export const CheckedClaim = Schema.Struct({
+  ...claimFields,
+  before: Schema.optionalKey(Schema.String),
+  after: Schema.optionalKey(Schema.String),
 })
 
 export type CheckedClaim = typeof CheckedClaim.Type
@@ -35,9 +48,9 @@ export const UncheckedClaim = Schema.Struct({
 
 export type UncheckedClaim = typeof UncheckedClaim.Type
 
-export const ReportInput = Schema.Struct({
+const reportFields = <Claim extends Schema.Top>(claim: Claim) => ({
   changed: Prose.annotate({ description: "What changed, as short prose." }),
-  checked: Schema.Array(CheckedClaim).annotate({
+  checked: Schema.Array(claim).annotate({
     description: "What you checked, each claim with how you checked it.",
   }),
   unchecked: Schema.Array(UncheckedClaim).annotate({
@@ -46,10 +59,12 @@ export const ReportInput = Schema.Struct({
   }),
 })
 
+export const ReportInput = Schema.Struct(reportFields(CheckedClaimInput))
+
 export type ReportInput = typeof ReportInput.Type
 
 export class Report extends Schema.Class<Report>("Report")({
-  ...ReportInput.fields,
+  ...reportFields(CheckedClaim),
   commit: Schema.String,
   writtenAt: Schema.DateTimeUtcFromString,
 }) {}

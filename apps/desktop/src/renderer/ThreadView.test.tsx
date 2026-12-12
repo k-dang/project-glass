@@ -15,10 +15,6 @@ import {
   type TurnPart,
   FollowedRepository,
   PartAppended,
-  type BrowserPageAnswer,
-  BrowserControl,
-  BrowserPageReady,
-  BrowserPageRequest,
   type PageEvent,
   type PageState,
   PageText,
@@ -53,7 +49,7 @@ import {
 } from "@glass/contracts"
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { DateTime, Deferred, Effect, Exit, Stream, SubscriptionRef } from "effect"
+import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
 import {
   turnEvents,
@@ -84,7 +80,6 @@ import {
 import { Gone } from "../../../server/test/desktopTests"
 import { BROWSER_PARTITION, PAGE_EVENT_CHANNEL } from "@glass/contracts/desktop"
 import { threadFileAddress } from "./browserAddress"
-import { agentHeldThreads, releaseBrowserPage } from "./browserPages"
 import { base, diff, seedGreeting } from "../../test/pullRequests"
 import { pullRequestRef, revision } from "../../test/workspace"
 
@@ -146,8 +141,6 @@ const attachPage = () => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-
-  for (const threadId of agentHeldThreads()) releaseBrowserPage(threadId, "agent")
 })
 
 it("shows the Thread under Local and its Turn's parts as they stream", async () => {
@@ -2214,159 +2207,6 @@ it("drops an unsaved Feedback note's editor when the page loads again, as its pa
       screen.queryByRole("textbox", { name: "Feedback on the selected part of the page" }),
     ).toBeNull(),
   )
-})
-
-const pageRequest = (id: string, restoreLastPage: boolean, sandbox = false) =>
-  new BrowserPageRequest({ id, threadId: thread.id, sandbox, restoreLastPage })
-
-it("opens the Thread's Browser pane for its agent, answers once its last page loads unless the agent names another, and lets go when the Turn ends", async () => {
-  const answers = new Map<string, BrowserPageAnswer>()
-  const loaded: Array<string> = []
-  const lastPageLoaded = Promise.withResolvers<void>()
-  localStorage.setItem(`glass.browserPane.${thread.id}`, "http://localhost:3000/settings")
-  const turnEnded = Deferred.makeUnsafe<void>()
-
-  vi.stubGlobal("glass", {
-    browserRelay: (webContentsId: number) => Promise.resolve(`ws://relay/${webContentsId}`),
-    onBrowserUserInput: () => undefined,
-  })
-
-  mount({
-    handlers: {
-      WatchWorkingThreads: () =>
-        Stream.make([thread.id]).pipe(
-          Stream.concat(Stream.fromEffect(Deferred.await(turnEnded).pipe(Effect.as([])))),
-        ),
-      WatchBrowserPageRequests: () =>
-        Stream.make([
-          pageRequest("open", true),
-          pageRequest("read", true),
-          pageRequest("open-address", false),
-        ]).pipe(Stream.concat(Stream.never)),
-      AnswerBrowserPageRequest: ({ id, answer }) => Effect.sync(() => void answers.set(id, answer)),
-    },
-  })
-
-  await screen.findByRole("complementary", { name: "Browser" })
-
-  const page = document.querySelector("webview")!
-  Object.assign(page, {
-    getWebContentsId: () => 7,
-    getURL: () => "about:blank",
-    loadURL: (url: string) => {
-      loaded.push(url)
-
-      return lastPageLoaded.promise
-    },
-  })
-  page.dispatchEvent(new Event("dom-ready"))
-
-  const ready = BrowserPageReady.make({ endpoint: "ws://relay/7" })
-
-  await waitFor(() => expect([...answers]).toEqual([["open-address", ready]]))
-  expect(loaded).toEqual(["http://localhost:3000/settings"])
-
-  lastPageLoaded.resolve()
-
-  await waitFor(() => expect(answers.size).toBe(3))
-  expect([answers.get("open"), answers.get("read")]).toEqual([ready, ready])
-
-  await userEvent.click(screen.getByRole("button", { name: "Close the Browser" }))
-  expect(document.querySelector("webview")).toBe(page)
-
-  Deferred.doneUnsafe(turnEnded, Exit.void)
-
-  await waitFor(() => expect(document.querySelector("webview")).toBeNull())
-})
-
-const control = (agentUsing: boolean, userTookOver: boolean) => [
-  new BrowserControl({ threadId: thread.id, agentUsing, userTookOver }),
-]
-
-it("shows the agent using the browser, takes it over when the user clicks or types in the agent's page, stopping the agent's page load, and hands it back", async () => {
-  const answers = new Map<string, BrowserPageAnswer>()
-  const controls = Effect.runSync(SubscriptionRef.make<ReadonlyArray<BrowserControl>>([]))
-  const tookOver: Array<string> = []
-  const handedBack: Array<string> = []
-  const userInput = Promise.withResolvers<(webContentsId: number) => void>()
-
-  vi.stubGlobal("glass", {
-    browserRelay: (webContentsId: number) => Promise.resolve(`ws://relay/${webContentsId}`),
-    onBrowserUserInput: (listener: (webContentsId: number) => void) => userInput.resolve(listener),
-  })
-
-  mount({
-    handlers: {
-      WatchWorkingThreads: () => Stream.make([thread.id]).pipe(Stream.concat(Stream.never)),
-      WatchBrowserPageRequests: () =>
-        Stream.make([pageRequest("open", false)]).pipe(Stream.concat(Stream.never)),
-      AnswerBrowserPageRequest: ({ id, answer }) => Effect.sync(() => void answers.set(id, answer)),
-      WatchBrowserControl: () => SubscriptionRef.changes(controls),
-      TakeOverBrowser: ({ threadId }) =>
-        Effect.sync(() => void tookOver.push(threadId)).pipe(
-          Effect.andThen(SubscriptionRef.set(controls, control(false, true))),
-        ),
-      HandBackBrowser: ({ threadId }) =>
-        Effect.sync(() => void handedBack.push(threadId)).pipe(
-          Effect.andThen(SubscriptionRef.set(controls, [])),
-        ),
-    },
-  })
-
-  await screen.findByRole("complementary", { name: "Browser" })
-
-  const { page } = attachPage()
-  let stops = 0
-
-  await waitFor(() => expect(answers.has("open")).toBe(true))
-
-  await Effect.runPromise(SubscriptionRef.set(controls, control(true, false)))
-  await screen.findByRole("status", { name: "Agent is using the browser" })
-  expect(screen.queryByRole("button", { name: "Hand back to agent" })).toBeNull()
-
-  const onUserInput = await userInput.promise
-  onUserInput(8)
-  Object.assign(page, { isWaitingForResponse: () => true, stop: () => void stops++ })
-  onUserInput(7)
-
-  const handBack = await screen.findByRole("button", { name: "Hand back to agent" })
-  onUserInput(7)
-  await userEvent.click(handBack)
-  expect(tookOver).toEqual([thread.id])
-  expect(stops).toBe(1)
-  expect(screen.queryByText("Agent is using the browser")).toBeNull()
-
-  await waitFor(() =>
-    expect(screen.queryByRole("button", { name: "Hand back to agent" })).toBeNull(),
-  )
-  expect(handedBack).toEqual([thread.id])
-})
-
-it("stops picking in the agent's page when the user closes its Browser pane", async () => {
-  vi.stubGlobal("glass", {
-    browserRelay: (webContentsId: number) => Promise.resolve(`ws://relay/${webContentsId}`),
-    onBrowserUserInput: () => undefined,
-  })
-
-  const { user } = mount({
-    handlers: {
-      WatchWorkingThreads: () => Stream.make([thread.id]).pipe(Stream.concat(Stream.never)),
-      WatchBrowserPageRequests: () =>
-        Stream.make([pageRequest("open", false)]).pipe(Stream.concat(Stream.never)),
-    },
-  })
-
-  await screen.findByRole("complementary", { name: "Browser" })
-  const { page, navigate, toPage } = attachPage()
-  navigate("http://localhost:3000/")
-
-  await user.click(await screen.findByRole("button", { name: "Pick element" }))
-  await waitFor(() => expect(toPage.at(-1)?.mode).toEqual({ type: "picking" }))
-
-  await user.click(screen.getByRole("button", { name: "Close the Browser" }))
-
-  expect(document.querySelector("webview")).toBe(page)
-  expect(toPage.at(-1)).toEqual({ notes: [], mode: { type: "reading" } })
 })
 
 const appLinkTurn = replied("It runs at [the app](http://localhost:3000/settings).")

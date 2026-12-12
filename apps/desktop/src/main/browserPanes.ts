@@ -1,7 +1,6 @@
 import type { PlaceTag } from "@glass/contracts"
 import {
   BROWSER_PARTITION,
-  BROWSER_RELAY_CHANNEL,
   FORGET_SANDBOX_BROWSER_CHANNEL,
   GLASS_ID,
   SANDBOX_STOPPED_CHANNEL,
@@ -227,20 +226,6 @@ export const setUpBrowserPanes = (options: {
     await Promise.all([browser.clearStorageData(), browser.clearCache(), browser.clearAuthCache()])
   })
 
-  // WARNING: Relays load Effect, which would delay the window if imported before it shows.
-  let relays: Promise<ReturnType<typeof import("./pageRelays").pageRelays>> | undefined
-
-  ipcMain.handle(BROWSER_RELAY_CHANNEL, async (event, webContentsId: number) => {
-    const pane = webContents.fromId(webContentsId)
-
-    if (pane?.hostWebContents !== event.sender || !isPaneSession(pane.session))
-      throw new Error("Only a Thread's Browser pane can be driven")
-
-    relays ??= import("./pageRelays").then(({ pageRelays }) => pageRelays())
-
-    return (await relays)(pane)
-  })
-
   app.on("web-contents-created", (_event, contents) => {
     const inSandbox = sandboxSessions.has(contents.session)
 
@@ -270,9 +255,7 @@ export const setUpBrowserPanes = (options: {
       webPreferences.contextIsolation = true
       webPreferences.nodeIntegration = false
       webPreferences.sandbox = true
-      // WARNING: A covered or minimized window hides its pages, and a hidden page stops painting, so the agent's clicks would wait on it.
-      webPreferences.backgroundThrottling = false
-      // WARNING: Electron leaves a page that sets no background transparent, and its screenshots with it, so the page paints its own as a browser would.
+      // WARNING: Electron leaves a page that sets no background transparent, so the page paints its own as a browser would.
       webPreferences.transparent = false
     })
   })

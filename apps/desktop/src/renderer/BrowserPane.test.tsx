@@ -3,14 +3,28 @@ import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it } from "vite-plus/test"
 import { backendLayerAtom } from "./backend"
-import { holdBrowserPage } from "./browserPages"
 import { BrowserPane } from "./BrowserPane"
 import { SidePanelLayout } from "./SidePanel"
 import { testLayer } from "../../test/testBackend"
 import { RegistryProvider } from "../../test/registry"
 
 const browserPane = (threadId: string, sandbox: boolean, address: string) => {
-  const page = holdBrowserPage(threadId, "pane", "test")
+  render(
+    <RegistryProvider initialValues={[[backendLayerAtom, testLayer()]]}>
+      <SidePanelLayout label="Pane layout">
+        <BrowserPane
+          threadId={threadId}
+          sandbox={sandbox}
+          address={address}
+          lastEnded={null}
+          onClose={() => undefined}
+          ref={null}
+        />
+      </SidePanelLayout>
+    </RegistryProvider>,
+  )
+
+  const page = document.querySelector("webview")!
   let url = "about:blank"
 
   const navigate = (next: string) => {
@@ -27,25 +41,10 @@ const browserPane = (threadId: string, sandbox: boolean, address: string) => {
     send: () => undefined,
   })
 
-  render(
-    <RegistryProvider initialValues={[[backendLayerAtom, testLayer()]]}>
-      <SidePanelLayout label="Pane layout">
-        <BrowserPane
-          threadId={threadId}
-          sandbox={sandbox}
-          address={address}
-          lastEnded={null}
-          onClose={() => undefined}
-          ref={null}
-        />
-      </SidePanelLayout>
-    </RegistryProvider>,
-  )
-
-  page.dispatchEvent(new Event("dom-ready"))
+  act(() => void page.dispatchEvent(new Event("dom-ready")))
 
   return {
-    agentNavigates: (next: string) => act(() => navigate(next)),
+    navigates: (next: string) => act(() => navigate(next)),
     failsToLoad: (validatedURL: string) =>
       act(
         () =>
@@ -64,14 +63,14 @@ const addressBar = () => screen.getByRole<HTMLInputElement>("textbox", { name: "
 
 const pickElement = () => screen.getByRole<HTMLButtonElement>("button", { name: "Pick element" })
 
-it("keeps what you are typing in the address bar while the agent navigates", async () => {
+it("keeps what you are typing in the address bar while the page navigates", async () => {
   const pane = browserPane("thread-typing", false, "http://localhost:3000/")
   const user = userEvent.setup()
 
   await waitFor(() => expect(pickElement().disabled).toBe(false))
   await user.clear(addressBar())
   await user.type(addressBar(), "localhost:51")
-  pane.agentNavigates("http://localhost:3000/settings")
+  pane.navigates("http://localhost:3000/settings")
 
   expect(addressBar().value).toBe("localhost:51")
 

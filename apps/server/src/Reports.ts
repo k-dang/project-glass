@@ -2,7 +2,6 @@ import {
   type CheckedClaim,
   type Image,
   NoReport,
-  picturesOf,
   Report,
   type ReportInput,
   ReportWritten,
@@ -10,7 +9,18 @@ import {
   type ThreadNotFound,
   ThreadReport,
 } from "@glass/contracts"
-import { Context, DateTime, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
+import {
+  Context,
+  DateTime,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Schema,
+  Stream,
+  SubscriptionRef,
+} from "effect"
+import type { Mutable } from "effect/Types"
 import { SqlClient, type SqlError } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import type { ThreadHead } from "./agentHost/protocol"
@@ -33,11 +43,6 @@ export const standingOf = (
   return head?.changed === true ? NoReport.make({}) : null
 }
 
-const UNATTACHED_KEPT = 20
-
-const pictureIds = (checked: ReadonlyArray<CheckedClaim>) =>
-  checked.flatMap((claim) => picturesOf(claim).map(({ id }) => id))
-
 const sameStandings = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, ThreadReport))
 
 const sameStanding = Schema.toEquivalence(Schema.NullOr(ThreadReport))
@@ -47,8 +52,6 @@ const ReportJson = Schema.fromJsonString(Report)
 const decodeReports = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ thread_id: Schema.String, report: ReportJson })),
 )
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.String })))
 
 const decodePictures = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ png: Schema.Uint8Array })),
@@ -66,7 +69,6 @@ const storageFailure = (cause: SqlError.SqlError | Schema.SchemaError) =>
 export class Reports extends Context.Service<
   Reports,
   {
-    readonly keepPicture: (threadId: string, png: Uint8Array) => Effect.Effect<string, ThreadError>
     readonly write: (
       threadId: string,
       input: ReportInput,
@@ -120,6 +122,21 @@ export class Reports extends Context.Service<
         Stream.changesWith(sameStandings),
       )
 
+      const readPicture = (threadId: string, path: string) =>
+        threads.file(threadId, path).pipe(
+          Effect.flatMap((file) =>
+            Predicate.isTagged(file, "ImageFile") && file.mediaType === "image/png"
+              ? Effect.succeed(Buffer.from(file.data, "base64"))
+              : Effect.fail(
+                  new ReportRefused({
+                    message: Predicate.isTagged(file, "FileTooLarge")
+                      ? `${path} is too large to attach.`
+                      : `${path} isn't a PNG picture. Attach PNG files from your Thread's folder.`,
+                  }),
+                ),
+          ),
+        )
+
       const write = Effect.fn("Reports.write")(function* (threadId: string, input: ReportInput) {
         const listed = yield* threads.watch().pipe(Stream.runHead)
 
@@ -130,7 +147,22 @@ export class Reports extends Context.Service<
             message: "A review Thread writes no Report: it reviews a PR and changes no files.",
           })
 
-        const attached = pictureIds(input.checked)
+        const paths = [
+          ...new Set(input.checked.flatMap(({ before, after }) => [before, after])),
+        ].filter((path) => path !== undefined)
+
+        const pictures = new Map(
+          yield* Effect.forEach(
+            paths,
+            (path) =>
+              readPicture(threadId, path).pipe(
+                Effect.map((png) => [path, { id: randomUUID(), png }] as const),
+              ),
+            { concurrency: 4 },
+          ),
+        )
+
+        const idOf = (path: string) => pictures.get(path)!.id
 
         const head = yield* threads.followBranch(threadId)
 
@@ -141,6 +173,15 @@ export class Reports extends Context.Service<
 
         const report = new Report({
           ...input,
+          checked: input.checked.map(({ before, after, ...claim }) => {
+            const stored: Mutable<CheckedClaim> = claim
+
+            if (before !== undefined) stored.before = idOf(before)
+
+            if (after !== undefined) stored.after = idOf(after)
+
+            return stored
+          }),
           commit: head.value.commit,
           writtenAt: yield* DateTime.now,
         })
@@ -148,33 +189,19 @@ export class Reports extends Context.Service<
         const encoded = yield* encodeReport(report).pipe(Effect.orDie)
 
         yield* Effect.gen(function* () {
-          const keptPictures = new Set(
-            (yield* sql`SELECT id FROM thread_picture WHERE thread_id = ${threadId}`.pipe(
-              Effect.flatMap(decodeIds),
-            )).map(({ id }) => id),
-          )
-
-          const unknown = attached.filter((id) => !keptPictures.has(id))
-
-          if (unknown.length > 0)
-            yield* new ReportRefused({
-              message: `Glass keeps no picture of yours with the id ${unknown.join(", ")}. Attach only ids from the last ${UNATTACHED_KEPT} pictures screenshot_browser returned since your last Report, or ones that Report attached.`,
-            })
-
           yield* sql`
             INSERT INTO thread_report ${sql.insert({ thread_id: threadId, report: encoded })}
             ON CONFLICT (thread_id) DO UPDATE SET report = excluded.report
           `
-          yield* attached.length === 0
-            ? sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`
-            : sql`
-                DELETE FROM thread_picture
-                WHERE thread_id = ${threadId} AND id NOT IN ${sql.in(attached)}
-              `
-        }).pipe(
-          sql.withTransaction,
-          Effect.catchTags({ SqlError: storageFailure, SchemaError: storageFailure }),
-        )
+          yield* sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`
+
+          if (pictures.size > 0)
+            yield* sql`
+              INSERT INTO thread_picture ${sql.insert(
+                [...pictures.values()].map(({ id, png }) => ({ id, thread_id: threadId, png })),
+              )}
+            `
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", storageFailure))
 
         const replaced = yield* SubscriptionRef.modify(reports, (all) => [
           all.has(threadId),
@@ -194,38 +221,6 @@ export class Reports extends Context.Service<
           )
 
       return Reports.of({
-        keepPicture: Effect.fn("Reports.keepPicture")(function* (threadId, png) {
-          const id = randomUUID()
-
-          yield* Effect.gen(function* () {
-            const [saved] = yield* sql`
-              SELECT thread_id, report FROM thread_report WHERE thread_id = ${threadId}
-            `.pipe(Effect.flatMap(decodeReports))
-
-            const attached = new Set(saved === undefined ? [] : pictureIds(saved.report.checked))
-
-            yield* sql`
-              INSERT INTO thread_picture ${sql.insert({ id, thread_id: threadId, png })}
-            `
-
-            const kept = yield* sql`
-              SELECT id FROM thread_picture WHERE thread_id = ${threadId} ORDER BY rowid DESC
-            `.pipe(Effect.flatMap(decodeIds))
-
-            const dropped = kept
-              .filter((picture) => !attached.has(picture.id))
-              .slice(UNATTACHED_KEPT)
-              .map((picture) => picture.id)
-
-            if (dropped.length > 0)
-              yield* sql`DELETE FROM thread_picture WHERE id IN ${sql.in(dropped)}`
-          }).pipe(
-            sql.withTransaction,
-            Effect.catchTags({ SqlError: storageFailure, SchemaError: storageFailure }),
-          )
-
-          return id
-        }),
         write,
         picture: Effect.fn("Reports.picture")(function* (id) {
           const [found] = yield* sql`SELECT png FROM thread_picture WHERE id = ${id}`.pipe(

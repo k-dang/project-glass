@@ -11,7 +11,6 @@ import { ActivityLog } from "./ActivityLog"
 import { EventLog } from "./EventLog"
 import { AgentReviews } from "./AgentReviews"
 import { Asks } from "./Asks"
-import { BrowserPages } from "./BrowserPages"
 import { CheckoutRuns } from "./CheckoutRuns"
 import { Checkouts } from "./Checkouts"
 import { CompleteIssuesOnMerge } from "./CompleteIssuesOnMerge"
@@ -190,7 +189,6 @@ const services = (
     .pipe(
       Layer.provide(BranchNames.layer),
       Layer.provide(agentRunners),
-      Layer.provide(BrowserPages.layer),
       Layer.provide(agentCommands),
       Layer.provide(Layer.mergeAll(ActivityLog.layer, EventLog.layer, Storage.layer)),
       Layer.provideMerge(OutsideAgents.layer),

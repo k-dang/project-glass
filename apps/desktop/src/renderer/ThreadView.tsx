@@ -98,7 +98,6 @@ import { type Action, useActions } from "./actions"
 import { useComposerFeedback } from "./useComposerFeedback"
 import { BrowserLinks, BrowserPane, type BrowserPaneHandle } from "./BrowserPane"
 import { threadFileAddress } from "./browserAddress"
-import { whenAgentHolds } from "./browserPages"
 import { FileLinks, FilePane, isHtmlFile, lastEndedOf, useFileLinks } from "./ThreadFiles"
 import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
 import { markTurnSeenAtom } from "./inboxArea"
@@ -226,11 +225,6 @@ const OpenThread = memo(function OpenThread(props: {
     if (browserPane.current === null) setPane({ kind: "browser", address })
     else browserPane.current.open(address)
   }
-
-  useEffect(
-    () => (background ? undefined : whenAgentHolds(thread.id, showBrowser)),
-    [background, thread.id, showBrowser],
-  )
 
   const openFile = (path: string) =>
     isHtmlFile(path)

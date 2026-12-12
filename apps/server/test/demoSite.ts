@@ -1,6 +1,13 @@
 import { Effect } from "effect"
+import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { portOf } from "./ports.ts"
+
+// WARNING: Climbs to test/ so it resolves both from this source and from the bundled dist-fake/fakeBackend.mjs.
+const screenshots = {
+  main: new URL("../test/demoHeadingBefore.png", import.meta.url),
+  fixed: new URL("../test/demoHeadingAfter.png", import.meta.url),
+}
 
 const page = (greeting: string) =>
   [
@@ -17,8 +24,17 @@ const page = (greeting: string) =>
 export const startDemoSite = Effect.acquireRelease(
   Effect.promise(() => {
     const server = createServer((req, res) => {
+      const main = req.url?.startsWith("/main/") === true
+
+      if (req.url?.endsWith("/screenshot.png") === true) {
+        res.writeHead(200, { "content-type": "image/png" })
+        res.end(readFileSync(main ? screenshots.main : screenshots.fixed))
+
+        return
+      }
+
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" })
-      res.end(page(req.url?.startsWith("/main/") ? "Helo" : "Hello"))
+      res.end(page(main ? "Helo" : "Hello"))
     })
 
     return new Promise<typeof server>((resolve) =>

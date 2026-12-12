@@ -55,7 +55,6 @@ catalog:
   marked: 18.1.2
   pele: 1.13.0
   pixelmatch: 8.0.0
-  playwright-core: 1.64.1
   pngjs: 7.0.0
   react: 19.3.0
   react-dom: 19.3.0

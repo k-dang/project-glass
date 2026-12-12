@@ -315,7 +315,7 @@ _Avoid_: Run, execution, exchange
 
 **Report**:
 A Thread's agent's own statement of the work in its folder: what changed, what it checked and how,
-with pictures from its Browser pane, and what it did not check. A Thread has at most one, replaced
+with pictures it saved in its folder, and what it did not check. A Thread has at most one, replaced
 by the next and outdated once its branch moves on. It is kept on this device and never published. A
 Thread with changes can finish without one, and Glass says so.
 _Avoid_: Evidence, handover, summary
@@ -336,17 +336,11 @@ named. An HTML file opens in the Browser pane instead.
 _Avoid_: Artifact, preview, viewer
 
 **Browser pane**:
-A web page shown beside a Thread, at an address the user or the Thread's agent opened. A Thread
+A web page shown beside a Thread, at an address the user opened. A Thread
 has at most one. What the user signs in to in one Browser pane stays signed in for every Thread on
 this device. A Thread in a Sandbox keeps its own sign-ins, and `localhost` in its Browser pane is
 its Sandbox, never this device.
 _Avoid_: Preview, webview, browser tab
-
-**Taking over the browser**:
-The user clicking or typing in the page of a Thread's Browser pane while its agent uses it. Until
-the user hands it back or sends the Thread their next message, the agent can still read the page
-but can't open another or act on it.
-_Avoid_: Pausing the agent, locking the browser
 
 **Queued message**:
 A message sent while a Turn runs, waiting to start the next Turn.
