@@ -55,9 +55,8 @@ export const storageSizes = /\d+(?:\.\d+)? ?(?:B|KB|MB|GB)\b|\b\d+%/g
 export const scrubVaryingText = ([varyingSource, storageSource]: readonly [string, string]) => {
   const varying = new RegExp(varyingSource, "g")
   const storage = new RegExp(storageSource, "g")
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
 
-  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+  const steady = (node: Node) => {
     const parent = node.parentElement
     const inStorage = parent?.closest("section")?.querySelector("h2")?.textContent === "Storage"
     const text = node.nodeValue?.replaceAll(varying, (id) => id.replaceAll(/[0-9A-Za-z]/g, "0"))
@@ -71,4 +70,23 @@ export const scrubVaryingText = ([varyingSource, storageSource]: readonly [strin
 
     if (steadyText !== undefined && steadyText !== node.nodeValue) node.nodeValue = steadyText
   }
+
+  const scrubWithin = (root: Node) => {
+    if (root.nodeType === Node.TEXT_NODE) return steady(root)
+
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) steady(node)
+  }
+
+  scrubWithin(document.body)
+
+  if (document.body.dataset["scrubbing"] !== undefined) return
+
+  document.body.dataset["scrubbing"] = ""
+
+  // WARNING: Ticking times rerender over the scrubbed text, so the scrub keeps watching and redoes it before the next paint.
+  new MutationObserver((records) => {
+    for (const record of records) scrubWithin(record.target)
+  }).observe(document.body, { subtree: true, childList: true, characterData: true })
 }

@@ -88,6 +88,21 @@ const writeThumbnail = async (app: ElectronApplication, from: string, to: string
   writeFileSync(to, Buffer.from(thumbnail, "base64"))
 }
 
+const writeCrop = async (
+  app: ElectronApplication,
+  from: string,
+  to: string,
+  clip: Size & { readonly x: number; readonly y: number },
+) => {
+  const cropped = await app.evaluate(
+    ({ nativeImage }, [path, rectangle]) =>
+      nativeImage.createFromPath(path).crop(rectangle).toPNG().toString("base64"),
+    [from, clip] as const,
+  )
+
+  writeFileSync(to, Buffer.from(cropped, "base64"))
+}
+
 const failed = async (window: Page, id: string, reason: string) => {
   failures.push(reason)
   console.error(`✗ ${reason}`)
@@ -160,8 +175,9 @@ const capture = async (app: ElectronApplication) => {
         .first()
         .waitFor({ state: "detached" })
 
+      // WARNING: A transcript measured before the page settles can come out a pixel taller.
       if (state.wholeTranscript) {
-        await window.evaluate(settledPage)
+        await steady(window)
         await fitTranscript(window)
       }
 
@@ -182,29 +198,25 @@ const capture = async (app: ElectronApplication) => {
           await steady(window)
         }
 
-        const framings = [
-          { path: join(out, "shots", `${id}-${scheme}`), options: {} },
-          ...(clip === null
-            ? []
-            : [{ path: join(out, "shots", `${id}-${scheme}-focus`), options: { clip } }]),
-        ]
+        const whole = join(out, "shots", `${id}-${scheme}`)
 
-        for (const framing of framings) {
-          await window.screenshot({
-            path: `${framing.path}.png`,
-            ...framing.options,
-            animations: "disabled",
-            mask: [window.locator("time")],
-            style: shadersHidden,
-          })
+        await window.screenshot({
+          path: `${whole}.png`,
+          scale: "css",
+          animations: "disabled",
+          mask: [window.locator("time")],
+          style: shadersHidden,
+        })
+
+        // WARNING: A second, clipped screenshot rasterizes edges a shade differently now and then, so the focus is cut from the whole one.
+        if (clip !== null) await writeCrop(app, `${whole}.png`, `${whole}-focus.png`, clip)
+
+        for (const framing of clip === null ? [whole] : [whole, `${whole}-focus`])
           thumbnails.push(
-            writeThumbnail(app, `${framing.path}.png`, `${framing.path}-thumb.png`).catch(
-              (error) => {
-                failures.push(`${label} thumbnail: ${firstLine(String(error))}`)
-              },
-            ),
+            writeThumbnail(app, `${framing}.png`, `${framing}-thumb.png`).catch((error) => {
+              failures.push(`${label} thumbnail: ${firstLine(String(error))}`)
+            }),
           )
-        }
       }
 
       shots.push({
