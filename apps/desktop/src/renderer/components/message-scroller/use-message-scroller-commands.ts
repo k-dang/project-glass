@@ -222,7 +222,11 @@ function useMessageScrollerCommands({
         viewportTop: getElementViewportTop(element, viewport),
       }
 
-      modeRef.current = keepPreviousPeek ? "anchored-to-message" : "settling-jump"
+      modeRef.current = keepPreviousPeek
+        ? "anchored-to-message"
+        : behavior === "smooth"
+          ? "settling-jump"
+          : "free-scrolling"
       streamingTurnRef.current = keepPreviousPeek ? element : null
 
       scrollToPosition(scrollTop, { behavior })

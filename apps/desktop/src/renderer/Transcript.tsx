@@ -20,7 +20,7 @@ import {
   SquareTerminal,
   Unplug,
 } from "lucide-react"
-import { memo, type ReactNode, useCallback, useContext, useMemo, useState } from "react"
+import { memo, type ReactNode, use, useCallback, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Message, MessageContent, MessageGroup } from "@/components/ui/message"
 import {
@@ -35,6 +35,8 @@ import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
 import { BackgroundToolCalls, callStatus, toolCallsOf, TurnParts } from "./TurnParts"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
+import { InBackground } from "./inBackground"
+import { type RailTurn, TurnRail, turnPeek } from "./TurnRail"
 import { firstLine } from "./firstLine"
 import { plural } from "./plural"
 
@@ -48,7 +50,11 @@ export function Transcript(props: {
 }) {
   const [revealed, setRevealed] = useState(!props.latestOnly)
   const chains = useMemo(() => chainsOf(props.turns), [props.turns])
-  const collapsed = !revealed && (chains.length > 1 || props.earlierTurns > 0)
+  const many = chains.length > 1 || props.earlierTurns > 0
+  const collapsed = !revealed && many
+  const background = use(InBackground)
+  const backgroundCalls = use(BackgroundToolCalls)
+  const railed = revealed && many && !background
   const shown = collapsed ? chains.slice(-1) : chains
   const before = props.turns[0]?.id
   const { onShowEarlier } = props
@@ -73,7 +79,7 @@ export function Transcript(props: {
   )
 
   return (
-    <MessageScrollerProvider autoScroll scrollPreviousItemPeek={16}>
+    <MessageScrollerProvider autoScroll scrollPreviousItemPeek={turnPeek}>
       <section aria-label="Transcript" className="flex min-h-0 flex-1 flex-col">
         <MessageScroller className="min-h-0 flex-1">
           <MessageScrollerViewport className="px-6 py-4">
@@ -110,6 +116,13 @@ export function Transcript(props: {
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <MessageScrollerButton />
+          {railed && (
+            <TurnRail
+              turns={railTurnsOf(chains, props.status, backgroundCalls)}
+              earlierTurns={props.earlierTurns}
+              onShowEarlier={showEarlier}
+            />
+          )}
         </MessageScroller>
       </section>
     </MessageScrollerProvider>
@@ -237,6 +250,61 @@ const chainsOf = (turns: ReadonlyArray<Turn>) =>
     return chains
   }, [])
 
+const messageLabel = (turn: Turn) => {
+  const line = firstLine(turn.message)
+
+  return line !== "" ? line : turn.images.length > 0 ? "Image" : "Continued on its own"
+}
+
+const turnLabel = (turn: Turn) =>
+  turn.context === null
+    ? messageLabel(turn)
+    : Match.valueTags(turn.context, {
+        PullRequest: () => messageLabel(turn),
+        Thread: () => messageLabel(turn),
+        StartedByLead: () => messageLabel(turn),
+        Update: ({ subscriptions }) =>
+          `Update from Glass: ${subscriptions.map(subjectText).join(", ")}`,
+        AgentReview: () => "Agent review",
+        BackgroundWorkEnded: ({ work }) => work.map(backgroundWorkText).join(", "),
+      })
+
+const replyOf = (parts: ReadonlyArray<TurnPart>) => {
+  const reply = parts
+    .findLast((part) => Predicate.isTagged(part, "Text"))
+    ?.text.slice(0, 600)
+    .replace(/\s+/g, " ")
+    .trim()
+
+  return reply === undefined || reply === "" ? null : reply
+}
+
+const railTurnsOf = (
+  chains: ReadonlyArray<Chain>,
+  status: string | null,
+  backgroundCalls: ReadonlySet<string>,
+) =>
+  chains.map((chain, index): RailTurn => {
+    const first = Arr.headNonEmpty(chain)
+    const parts = chain.flatMap((turn) => turn.parts)
+
+    const ending = endingOf(
+      first.sentAt,
+      Arr.lastNonEmpty(chain).ended,
+      parts,
+      index === chains.length - 1 ? status : null,
+      backgroundCalls,
+    )
+
+    return {
+      id: first.id,
+      label: turnLabel(first),
+      reply: replyOf(parts),
+      ending: ending.title,
+      running: ending.look === "Working" || ending.look === "StillRunning",
+    }
+  })
+
 const sameTurns = Arr.makeEquivalence(Equivalence.strictEqual<Turn>())
 
 function ChainedTurn(props: { turn: Turn; last: boolean }) {
@@ -250,7 +318,7 @@ function ChainedTurn(props: { turn: Turn; last: boolean }) {
       <TurnParts parts={turn.parts} />
       {!props.last && turn.ended !== null && !Predicate.isTagged(turn.ended.ending, "Done") && (
         <Trace>
-          <TurnEnding sentAt={turn.sentAt} ended={turn.ended} parts={turn.parts} />
+          <TurnEnding sentAt={turn.sentAt} ended={turn.ended} parts={turn.parts} status={null} />
         </Trace>
       )}
     </>
@@ -273,22 +341,12 @@ const TurnChain = memo(
                 <ChainedTurn key={turn.id} turn={turn} last={turn === last} />
               ))}
               <Trace>
-                {last.ended === null ? (
-                  <TraceLine status="running">
-                    <TraceIcon>
-                      <LoaderCircle className="animate-spin" />
-                    </TraceIcon>
-                    <TraceTitle>
-                      {props.status === null ? "Working…" : `${props.status}…`}
-                    </TraceTitle>
-                  </TraceLine>
-                ) : (
-                  <TurnEnding
-                    sentAt={first.sentAt}
-                    ended={last.ended}
-                    parts={turns.flatMap((turn) => turn.parts)}
-                  />
-                )}
+                <TurnEnding
+                  sentAt={first.sentAt}
+                  ended={last.ended}
+                  parts={turns.flatMap((turn) => turn.parts)}
+                  status={props.status}
+                />
               </Trace>
             </MessageContent>
           </Message>
@@ -314,70 +372,85 @@ const elapsed = (sentAt: DateTime.Utc, ended: TurnEnd) => {
   )
 }
 
+type Ending = {
+  look: "Working" | "StillRunning" | TurnEnd["ending"]["_tag"]
+  title: ReactNode
+}
+
+const endingOf = (
+  sentAt: DateTime.Utc,
+  ended: TurnEnd | null,
+  parts: ReadonlyArray<TurnPart>,
+  status: string | null,
+  inBackground: ReadonlySet<string>,
+): Ending => {
+  if (ended === null) return { look: "Working", title: `${status ?? "Working"}…` }
+
+  const duration = elapsed(sentAt, ended)
+
+  if (
+    Predicate.isTagged(ended.ending, "Done") &&
+    toolCallsOf(parts).some((call) => callStatus(call, inBackground) === "background")
+  )
+    return {
+      look: "StillRunning",
+      title: <>Replied in {duration}, still running in the background…</>,
+    }
+
+  return {
+    look: ended.ending._tag,
+    title: Match.valueTags(ended.ending, {
+      Done: () => <>Done in {duration}</>,
+      Failed: ({ reason }) => (
+        <>
+          Failed after {duration}: {reason}
+        </>
+      ),
+      Stopped: () => <>Stopped after {duration}</>,
+      CutOff: () => <>Cut off after {duration} when Glass lost the Thread</>,
+      Interrupted: () => "Interrupted when Glass quit",
+    }),
+  }
+}
+
+const endingLooks: Record<
+  Ending["look"],
+  { icon: ReactNode; status: "running" | "error" | undefined }
+> = {
+  Working: { icon: <LoaderCircle className="animate-spin" />, status: "running" },
+  StillRunning: { icon: <LoaderCircle className="animate-spin" />, status: "running" },
+  Done: { icon: <CircleCheck />, status: undefined },
+  Failed: { icon: <CircleX />, status: "error" },
+  Stopped: { icon: <CircleStop />, status: undefined },
+  CutOff: { icon: <Unplug />, status: "error" },
+  Interrupted: { icon: <CirclePause />, status: undefined },
+}
+
 function TurnEnding(props: {
   sentAt: DateTime.Utc
-  ended: TurnEnd
+  ended: TurnEnd | null
   parts: ReadonlyArray<TurnPart>
+  status: string | null
 }) {
-  const inBackground = useContext(BackgroundToolCalls)
-  const duration = elapsed(props.sentAt, props.ended)
-
-  const stillRunning = toolCallsOf(props.parts).some(
-    (call) => callStatus(call, inBackground) === "background",
+  const ending = endingOf(
+    props.sentAt,
+    props.ended,
+    props.parts,
+    props.status,
+    use(BackgroundToolCalls),
   )
 
-  return Match.value(props.ended.ending).pipe(
-    Match.tagsExhaustive({
-      Done: () =>
-        stillRunning ? (
-          <TraceLine status="running">
-            <TraceIcon>
-              <LoaderCircle className="animate-spin" />
-            </TraceIcon>
-            <TraceTitle>Replied in {duration}, still running in the background…</TraceTitle>
-          </TraceLine>
-        ) : (
-          <TraceLine>
-            <TraceIcon>
-              <CircleCheck />
-            </TraceIcon>
-            <TraceTitle>Done in {duration}</TraceTitle>
-          </TraceLine>
-        ),
-      Failed: ({ reason }) => (
-        <TraceLine status="error" role="alert" className="items-start">
-          <TraceIcon className="mt-0.5">
-            <CircleX />
-          </TraceIcon>
-          <span className="min-w-0 whitespace-normal">
-            Failed after {duration}: {reason}
-          </span>
-        </TraceLine>
-      ),
-      Stopped: () => (
-        <TraceLine>
-          <TraceIcon>
-            <CircleStop />
-          </TraceIcon>
-          <TraceTitle>Stopped after {duration}</TraceTitle>
-        </TraceLine>
-      ),
-      CutOff: () => (
-        <TraceLine status="error">
-          <TraceIcon>
-            <Unplug />
-          </TraceIcon>
-          <TraceTitle>Cut off after {duration} when Glass lost the Thread</TraceTitle>
-        </TraceLine>
-      ),
-      Interrupted: () => (
-        <TraceLine>
-          <TraceIcon>
-            <CirclePause />
-          </TraceIcon>
-          <TraceTitle>Interrupted when Glass quit</TraceTitle>
-        </TraceLine>
-      ),
-    }),
+  const { icon, status } = endingLooks[ending.look]
+
+  return ending.look === "Failed" ? (
+    <TraceLine status="error" role="alert" className="items-start">
+      <TraceIcon className="mt-0.5">{icon}</TraceIcon>
+      <span className="min-w-0 whitespace-normal">{ending.title}</span>
+    </TraceLine>
+  ) : (
+    <TraceLine status={status}>
+      <TraceIcon>{icon}</TraceIcon>
+      <TraceTitle>{ending.title}</TraceTitle>
+    </TraceLine>
   )
 }
