@@ -60,7 +60,6 @@ const fixture = Effect.gen(function* () {
             select: () =>
               pass(readiness).pipe(
                 Effect.as({
-                  identity,
                   run: (task) =>
                     Effect.suspend(() => {
                       agentTasks.push({ prompt: task.prompt, checkout: task.checkout })

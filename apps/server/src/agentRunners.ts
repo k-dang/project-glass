@@ -18,6 +18,7 @@ import { join } from "node:path"
 import { type AgentFailure, agentFailure, runnerFailureReason } from "./agentFailure"
 import { argumentLength, launchCommand } from "./processes"
 import { type AgentTools, claudeTools, piLoadsNothing, piTools } from "./agentTools"
+import { parsePiModelId } from "./piModelId"
 import { AgentCommands } from "./SettingsStore"
 
 export interface AgentTask<A> {
@@ -30,7 +31,6 @@ export interface AgentTask<A> {
 }
 
 interface AgentRunner {
-  readonly identity: EngineSettings
   readonly run: <A>(task: AgentTask<A>) => Effect.Effect<A, AgentFailure>
 }
 
@@ -134,18 +134,10 @@ const listedModelIds = (listing: string) =>
     .slice(1)
     .map((row) => row.trim().split(/\s+/, 2).join("/"))
 
-const piModelOf = (model: string) => {
-  const [provider = "", ...modelId] = model.split("/")
-
-  return { provider, modelId: modelId.join("/") }
-}
-
 const piModelFlags = (model: string | null) => {
-  if (model === null) return []
+  const chosen = model === null ? undefined : parsePiModelId(model)
 
-  const { provider, modelId } = piModelOf(model)
-
-  return ["--provider", provider, "--model", modelId]
+  return chosen === undefined ? [] : ["--provider", chosen.provider, "--model", chosen.id]
 }
 
 const optionalFlag = (name: string, value: string | null) => (value === null ? [] : [name, value])
@@ -311,7 +303,6 @@ const runnerStrategies = Effect.gen(function* () {
       )
 
     return {
-      identity,
       run: runClaudeCode(instructionsWriter(cwd, identity, claudeCodeName), identity),
     } satisfies AgentRunner
   })
@@ -411,7 +402,8 @@ const runnerStrategies = Effect.gen(function* () {
   const piCliRunner = Effect.fnUntraced(function* (identity: EngineSettings) {
     const cwd = yield* workingDirectory
     const { model } = identity
-    const search = model === null ? [] : [piModelOf(model).modelId]
+    const chosen = model === null ? undefined : parsePiModelId(model)
+    const search = chosen === undefined ? [] : [chosen.id]
 
     const listed = yield* execute(
       commands.piCommand,
@@ -432,7 +424,6 @@ const runnerStrategies = Effect.gen(function* () {
       )
 
     return {
-      identity,
       run: runPiCli(instructionsWriter(cwd, identity, piName), identity),
     } satisfies AgentRunner
   })

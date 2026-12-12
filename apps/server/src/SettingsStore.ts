@@ -9,6 +9,7 @@ import {
 import { Context, Effect, FileSystem, Layer, Option, Schema, Semaphore } from "effect"
 import { join } from "node:path"
 import { writeDataFile } from "./dataFiles"
+import { piModelId } from "./piModelId"
 import { ServerConfig } from "./ServerConfig"
 
 const defaultAgentCommands = { claudeCommand: "claude", piCommand: "pi" }
@@ -63,7 +64,7 @@ export const withEngineSettings = (
 ): Settings => ({ ...settings, [featureKeys[feature].engine]: engine })
 
 const EngineBeforeOneModel = Schema.Struct({
-  harness: EngineSettings.fields.harness,
+  harness: Schema.Literals(["claude-code", "pi"]),
   models: Schema.Struct({
     "claude-code": Schema.String,
     pi: Schema.Struct({ provider: Schema.String, modelId: Schema.String }),
@@ -81,7 +82,10 @@ const carriedOver = (saved: typeof SavedFile.Type) => {
       onSome: ({ harness, models }) => ({
         [harnessKey]: {
           harness,
-          model: harness === "pi" ? `${models.pi.provider}/${models.pi.modelId}` : models[harness],
+          model:
+            harness === "pi"
+              ? piModelId({ provider: models.pi.provider, id: models.pi.modelId })
+              : models[harness],
           effort: null,
         },
       }),
@@ -94,7 +98,9 @@ const carriedOver = (saved: typeof SavedFile.Type) => {
   }
 }
 
-const decodeSettings = (contents: string) =>
+const decodeSettings = Schema.decodeUnknownEffect(Schema.fromJsonString(Settings))
+
+const decodeCarriedOver = (contents: string) =>
   Schema.decodeUnknownEffect(SavedFile)(contents).pipe(
     Effect.map(carriedOver),
     Effect.flatMap(Schema.decodeUnknownEffect(Settings)),
@@ -119,10 +125,10 @@ export class SettingsStore extends Context.Service<
       const { dataDirectory } = yield* ServerConfig
       const path = join(dataDirectory, "settings.json")
 
-      const load = Effect.fn("SettingsStore.load")(() =>
+      const loadWith = (decode: typeof decodeCarriedOver) =>
         fs.readFileString(path).pipe(
           Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("{}")),
-          Effect.flatMap(decodeSettings),
+          Effect.flatMap(decode),
           Effect.tapError((cause) => Effect.logWarning("Couldn't read the settings file", cause)),
           Effect.mapError(
             () =>
@@ -130,8 +136,9 @@ export class SettingsStore extends Context.Service<
                 message: `Couldn't read settings from ${path}. Check that the file is valid and readable, then retry.`,
               }),
           ),
-        ),
-      )
+        )
+
+      const load = Effect.fn("SettingsStore.load")(() => loadWith(decodeSettings))
 
       const write = Effect.fn("SettingsStore.write")(
         function* (settings: Settings) {
@@ -147,7 +154,7 @@ export class SettingsStore extends Context.Service<
         ),
       )
 
-      yield* load().pipe(
+      yield* loadWith(decodeCarriedOver).pipe(
         Effect.flatMap(write),
         Effect.catch((error) => Effect.logWarning("Couldn't fill in the settings file", error)),
       )

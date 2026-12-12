@@ -666,9 +666,8 @@ const heldNamer = (answer: Effect.Effect<string>) =>
   Layer.succeed(
     AgentRunners,
     AgentRunners.of({
-      select: (identity) =>
+      select: () =>
         Effect.succeed({
-          identity,
           run: (task) =>
             answer.pipe(
               Effect.flatMap((branch) => Schema.decodeUnknownEffect(task.answer)({ branch })),

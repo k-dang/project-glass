@@ -84,7 +84,6 @@ const agentRunners = () => {
   const running: Array<Waiting<unknown>> = []
 
   const runner = (identity: EngineSettings): Runner => ({
-    identity,
     run: <A,>(task: AgentTask<A>) =>
       Effect.callback<A, AgentFailure>((resume) =>
         waitIn(running, {

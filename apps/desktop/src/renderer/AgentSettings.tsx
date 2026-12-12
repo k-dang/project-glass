@@ -127,11 +127,7 @@ function EngineEditor(props: { feature: EngineFeature; saved: EngineSettings }) 
         value={setting.value}
         onChange={setting.commit}
       />
-      <SettingProblems
-        setting={setting}
-        invalid={null}
-        retry={() => setting.commit(setting.value)}
-      />
+      <SettingProblems setting={setting} retry={() => setting.commit(setting.value)} />
     </div>
   )
 }
@@ -164,7 +160,7 @@ function TextSettingEditor(props: { setting: TextSetting; saved: string; separat
 
 function SettingProblems<A>(props: {
   setting: ReturnType<typeof useSetting<A>>
-  invalid: string | null
+  invalid?: string | null
   retry: () => void
 }) {
   const save = props.setting.save
