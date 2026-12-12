@@ -112,10 +112,27 @@ const openRow = async (window: Page, row: (list: Locator) => Locator) => {
   return { list, opened }
 }
 
-const thread = async (window: Page, name: string) => {
+export const thread = async (window: Page, name: string) => {
   await (await threadsList(window)).getByRole("link", { name, exact: true }).click()
   await transcript(window).waitFor()
 }
+
+export const panePicker = (window: Page) =>
+  window.getByRole("complementary", { name: "Pane picker" })
+
+export const openPanePicker = async (window: Page) => {
+  await thread(window, "demo/look-around")
+  await window.keyboard.press("ControlOrMeta+D")
+  await panePicker(window).waitFor()
+}
+
+export const closePanePicker = async (window: Page) => {
+  await window.keyboard.press("ControlOrMeta+D")
+  await panePicker(window).waitFor({ state: "detached" })
+}
+
+export const paneDivider = (window: Page) =>
+  window.getByRole("separator", { name: "Resize the Pane picker" })
 
 const dialog = (name?: string | RegExp) => (window: Page) =>
   window.getByRole("dialog", name === undefined ? {} : { name })
@@ -409,6 +426,17 @@ export const states: ReadonlyArray<State> = [
     name: "Failed",
     focus: turns,
     reach: (window) => thread(window, "demo/claude-fails"),
+  },
+  {
+    area: "Threads",
+    name: "Pane divider focused",
+    reach: async (window) => {
+      await openPanePicker(window)
+      await window.keyboard.press("Shift+Tab")
+      await window.keyboard.press("Shift+Tab")
+      await paneDivider(window).and(window.locator(":focus-visible")).waitFor()
+    },
+    after: closePanePicker,
   },
   {
     area: "Activity",
