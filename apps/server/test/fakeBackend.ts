@@ -149,7 +149,7 @@ const main = Effect.gen(function* () {
   for (let thread = 0; thread < scale.settled; thread++)
     seedMergedPullRequest(github, scaledSettledPullRequest(thread))
 
-  writeAgentCommands(config.dataDirectory, { claudeCommand, piCommand: bundledPi })
+  writeAgentCommands(config.dataDirectory, { "claude-code": claudeCommand, pi: bundledPi })
 
   const threadNames = demoThreadNames()
 

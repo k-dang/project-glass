@@ -303,7 +303,8 @@ const stallableHost = (calls: {
         Effect.succeed(
           AgentHostRpcs.of({
             Hello: () => Effect.succeed({ host: "test-host", protocol: HOST_PROTOCOL }),
-            ListModels: () => Effect.die("This test does not call ListModels"),
+            ConfigureHarnesses: () => Effect.die("This test does not call ConfigureHarnesses"),
+            WatchHarnesses: () => Stream.die("This test does not call WatchHarnesses"),
             ListCommands: () => Effect.die("This test does not call ListCommands"),
             StartThread: () => Effect.succeed("started" as const),
             StartGlobalChat: () => Effect.succeed("started" as const),
@@ -351,6 +352,8 @@ const openGlobal = <E>(
     followReattached: Effect.void,
     lifetimeOf: () => Effect.succeed(Option.some(scope)),
     subscribeStopped: Effect.succeed(Stream.empty),
+    harnesses: Stream.die("This test does not watch harnesses"),
+    refreshHarnesses: Effect.die("This test does not refresh harnesses"),
   })
 
   const layer = GlobalChat.layer.pipe(

@@ -1,24 +1,43 @@
 import {
+  type AgentHarness,
   defaultReviewPrompt,
   type EngineFeature,
   type EngineHarness,
   EngineSettings,
   FollowedRepository,
+  harnessDefinitions,
   ReviewPrompt,
   SettingsError,
 } from "@glass/contracts"
-import { Context, Effect, FileSystem, Layer, Option, Schema, Semaphore } from "effect"
+import {
+  Context,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  PubSub,
+  Schema,
+  type Scope,
+  Semaphore,
+  Stream,
+} from "effect"
 import { join } from "node:path"
 import { writeDataFile } from "./dataFiles"
 import { piModelId } from "./piModelId"
 import { ServerConfig } from "./ServerConfig"
 
-const defaultAgentCommands = { claudeCommand: "claude", piCommand: "pi" }
-
 const savedEngine = (harness: EngineHarness) =>
   EngineSettings.pipe(
     Schema.withDecodingDefaultKey(Effect.succeed({ harness, model: null, effort: null })),
   )
+
+const savedHarness = (harness: AgentHarness) =>
+  Schema.Struct({
+    enabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+    command: Schema.String.pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed(harnessDefinitions[harness].command)),
+    ),
+  }).pipe(Schema.withDecodingDefaultKey(Effect.succeed({})))
 
 const Settings = Schema.Struct({
   followedRepositories: Schema.Array(FollowedRepository).pipe(
@@ -31,12 +50,10 @@ const Settings = Schema.Struct({
   reviewPrompt: ReviewPrompt.pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(defaultReviewPrompt)),
   ),
-  claudeCommand: Schema.String.pipe(
-    Schema.withDecodingDefaultKey(Effect.succeed(defaultAgentCommands.claudeCommand)),
-  ),
-  piCommand: Schema.String.pipe(
-    Schema.withDecodingDefaultKey(Effect.succeed(defaultAgentCommands.piCommand)),
-  ),
+  harnesses: Schema.Struct({
+    "claude-code": savedHarness("claude-code"),
+    pi: savedHarness("pi"),
+  }).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
 })
 
 export type Settings = typeof Settings.Type
@@ -116,6 +133,7 @@ export class SettingsStore extends Context.Service<
     readonly update: (
       change: (settings: Settings) => Settings,
     ) => Effect.Effect<Settings, SettingsError>
+    readonly subscribe: Effect.Effect<Stream.Stream<Settings>, never, Scope.Scope>
   }
 >()("@glass/server/SettingsStore") {
   static readonly layer = Layer.effect(
@@ -123,6 +141,7 @@ export class SettingsStore extends Context.Service<
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const lock = yield* Semaphore.make(1)
+      const updated = yield* PubSub.unbounded<Settings>()
       const { dataDirectory } = yield* ServerConfig
       const path = join(dataDirectory, "settings.json")
 
@@ -164,14 +183,16 @@ export class SettingsStore extends Context.Service<
         read: Effect.fn("SettingsStore.read")(() => lock.withPermit(load())),
         update: Effect.fn("SettingsStore.update")(
           function* (change) {
-            const updated = change(yield* load())
-            yield* write(updated)
+            const next = change(yield* load())
+            yield* write(next)
+            yield* PubSub.publish(updated, next)
 
-            return updated
+            return next
           },
           Effect.uninterruptible,
           lock.withPermits(1),
         ),
+        subscribe: PubSub.subscribe(updated).pipe(Effect.map(Stream.fromSubscription)),
       })
     }),
   )
@@ -179,18 +200,20 @@ export class SettingsStore extends Context.Service<
 
 export class AgentCommands extends Context.Service<
   AgentCommands,
-  { readonly claudeCommand: string; readonly piCommand: string }
+  { readonly command: (harness: AgentHarness) => Effect.Effect<string> }
 >()("@glass/server/AgentCommands") {
   static readonly layer = Layer.effect(
     AgentCommands,
     Effect.gen(function* () {
       const settings = yield* SettingsStore
 
-      const { claudeCommand, piCommand } = yield* settings
-        .read()
-        .pipe(Effect.orElseSucceed(() => defaultAgentCommands))
-
-      return AgentCommands.of({ claudeCommand, piCommand })
+      return AgentCommands.of({
+        command: (harness) =>
+          settings.read().pipe(
+            Effect.map(({ harnesses }) => harnesses[harness].command),
+            Effect.orElseSucceed(() => harnessDefinitions[harness].command),
+          ),
+      })
     }),
   )
 }

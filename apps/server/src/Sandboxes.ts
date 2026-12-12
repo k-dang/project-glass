@@ -2,6 +2,11 @@ import {
   AgentHarness,
   ThreadError,
   AgentModels,
+  HarnessChecking,
+  type HarnessStatus,
+  type HarnessStatuses,
+  HarnessUnusable,
+  HarnessUsable,
   type GoneReach,
   goneExplanation,
   isOutOfReach,
@@ -17,6 +22,7 @@ import {
   Deferred,
   Effect,
   Fiber,
+  FiberHandle,
   Layer,
   Option,
   Predicate,
@@ -83,6 +89,60 @@ const decodeStored = Schema.decodeUnknownEffect(
 )
 
 const decodeModels = Schema.decodeUnknownEffect(AgentModels)
+
+interface OfferedHarnesses {
+  readonly harnesses: Stream.Stream<HarnessStatuses>
+  readonly refreshHarnesses: Effect.Effect<void>
+}
+
+const providerHarnesses = Effect.fnUntraced(function* (provider: SandboxProvider) {
+  const checking = provider.harnesses.map((harness) => HarnessChecking.make({ harness }))
+  const statuses = yield* SubscriptionRef.make<HarnessStatuses>(checking)
+  const listing = yield* FiberHandle.make()
+
+  const show = (status: HarnessStatus) =>
+    SubscriptionRef.update(statuses, (all) =>
+      all.map((shown) => (shown.harness === status.harness ? status : shown)),
+    )
+
+  const list = (harness: AgentHarness) =>
+    listModels(provider, harness).pipe(
+      Effect.flatMap((models) =>
+        decodeModels(models).pipe(
+          Effect.tapError((cause) =>
+            Effect.logWarning(`${provider.name} listed models Glass can't read`, cause),
+          ),
+          Effect.mapError(
+            () =>
+              new ThreadError({ message: `Couldn't list what ${provider.name} offer. Try again.` }),
+          ),
+        ),
+      ),
+      Effect.match({
+        onSuccess: (models) => HarnessUsable.make({ harness, models }),
+        onFailure: ({ message }) => HarnessUnusable.make({ harness, problem: message }),
+      }),
+      Effect.flatMap(show),
+    )
+
+  const refreshHarnesses = FiberHandle.clear(listing).pipe(
+    Effect.andThen(SubscriptionRef.set(statuses, checking)),
+    Effect.andThen(
+      FiberHandle.run(
+        listing,
+        Effect.forEach(provider.harnesses, list, { concurrency: "unbounded", discard: true }),
+      ),
+    ),
+    Effect.asVoid,
+  )
+
+  const listed = yield* Effect.cached(refreshHarnesses)
+
+  return {
+    harnesses: Stream.unwrap(listed.pipe(Effect.as(SubscriptionRef.changes(statuses)))),
+    refreshHarnesses,
+  } satisfies OfferedHarnesses
+})
 
 const unreachable = () =>
   new ThreadError({ message: "Glass couldn't reach the Thread's Sandbox. Try again." })
@@ -179,15 +239,14 @@ const orderedReports = Effect.gen(function* () {
 })
 
 const notInstalled = (providerId: string): Placement => {
-  const failure = Effect.fail(
-    new ThreadError({
-      message: `The Sandbox provider "${providerId}" isn't installed. Add its Plugin to Glass's plugins folder.`,
-    }),
-  )
+  const problem = `The Sandbox provider "${providerId}" isn't installed. Add its Plugin to Glass's plugins folder.`
+  const failure = Effect.fail(new ThreadError({ message: problem }))
 
   return {
-    harnesses: AgentHarness.literals,
-    models: () => failure,
+    harnesses: Stream.make(
+      AgentHarness.literals.map((harness) => HarnessUnusable.make({ harness, problem })),
+    ),
+    refreshHarnesses: Effect.void,
     commands: () => Effect.succeed([]),
     defaultBranch: () => failure,
     branches: () => failure,
@@ -395,7 +454,7 @@ export class Sandboxes extends Context.Service<
         },
       })
 
-      const makePlacement = (provider: SandboxProvider) => {
+      const makePlacement = (provider: SandboxProvider, offered: OfferedHarnesses) => {
         const provision = ({ thread, folder }: PlacedThread) =>
           Effect.gen(function* () {
             const { record: left } = yield* knownOf(thread.id)
@@ -691,23 +750,7 @@ export class Sandboxes extends Context.Service<
         }
 
         const placement: Placement = {
-          harnesses: provider.harnesses,
-          models: (harness) =>
-            listModels(provider, harness).pipe(
-              Effect.flatMap((models) =>
-                decodeModels(models).pipe(
-                  Effect.tapError((cause) =>
-                    Effect.logWarning(`${provider.name} listed models Glass can't read`, cause),
-                  ),
-                  Effect.mapError(
-                    () =>
-                      new ThreadError({
-                        message: `Couldn't list what ${provider.name} offer. Try again.`,
-                      }),
-                  ),
-                ),
-              ),
-            ),
+          ...offered,
           commands: (harness, _repository, skills) =>
             Effect.succeed(skillCommands(harness, skills)),
           defaultBranch: github.repositoryDefaultBranch,
@@ -786,7 +829,14 @@ export class Sandboxes extends Context.Service<
       }
 
       const placed = new Map(
-        Array.from(sandboxProviders, ([id, provider]) => [id, makePlacement(provider)]),
+        yield* Effect.forEach(
+          sandboxProviders,
+          ([id, provider]) =>
+            providerHarnesses(provider).pipe(
+              Effect.map((offered) => [id, makePlacement(provider, offered)] as const),
+            ),
+          { concurrency: "unbounded" },
+        ),
       )
 
       const launchedAt = yield* DateTime.now

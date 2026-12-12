@@ -1,6 +1,11 @@
 import { assert, it } from "@effect/vitest"
-import { defaultReviewPrompt, PullRequestRef, Revision } from "@glass/contracts"
-import { Deferred, Effect, Fiber, Layer, Schema } from "effect"
+import {
+  defaultHarnessSettings,
+  defaultReviewPrompt,
+  PullRequestRef,
+  Revision,
+} from "@glass/contracts"
+import { Deferred, Effect, Fiber, Layer, Schema, Stream } from "effect"
 import { agentFailure, type AgentFailure } from "./agentFailure"
 import { AgentRunners } from "./agentRunners"
 import { CheckoutFailure, Checkouts } from "./Checkouts"
@@ -14,8 +19,7 @@ const settings: Settings = {
   agentReviewEngine: { harness: "pi", model: "anthropic/claude-sonnet-5-5", effort: null },
   queueAgentReviews: false,
   reviewPrompt: defaultReviewPrompt,
-  claudeCommand: "claude",
-  piCommand: "pi",
+  harnesses: defaultHarnessSettings,
 }
 
 const engine = engineSettingsOf(settings, "tours")
@@ -52,6 +56,7 @@ const fixture = Effect.gen(function* () {
           SettingsStore.of({
             read: () => Effect.succeed(settings),
             update: () => Effect.die("unused"),
+            subscribe: Effect.succeed(Stream.never),
           }),
         ),
         Layer.succeed(

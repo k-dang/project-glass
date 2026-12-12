@@ -203,8 +203,7 @@ export const startPiRpc = Effect.fnUntraced(function* (
       Effect.mapError((error) =>
         Predicate.isTagged(error.reason, "NotFound")
           ? new HostThreadError({
-              message:
-                "pi isn't installed. Install it, or set piCommand in Glass's settings.json to its path and restart Glass.",
+              message: "pi isn't installed. Install it, or set its command in Settings.",
             })
           : new HostThreadError({ message: "pi could not start. Check its installation." }),
       ),

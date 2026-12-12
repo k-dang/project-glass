@@ -2,7 +2,7 @@ import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import {
-  AgentHarness,
+  defaultHarnessSettings,
   AgentModels,
   type ThreadPlace,
   applyTranscriptUpdate,
@@ -35,6 +35,7 @@ import { Changes } from "../src/Changes"
 import { FolderFiles } from "../src/agentHost/FolderFiles"
 import { AgentHostHandlers } from "../src/agentHost/handlers"
 import { HostThreads } from "../src/agentHost/HostThreads"
+import { fixedHarnesses } from "./hostHarnesses"
 import { HostGlassTools } from "../src/agentHost/HostGlassTools"
 import { Journal } from "../src/agentHost/Journal"
 import {
@@ -270,7 +271,8 @@ export const threadServicesFixture = Effect.gen(function* () {
 
   const hostServices = () =>
     Layer.mergeAll(
-      HostThreads.make({ "claude-code": adapter, pi: adapter }).pipe(
+      HostThreads.layer.pipe(
+        Layer.provideMerge(fixedHarnesses({ "claude-code": adapter, pi: adapter })),
         Layer.provideMerge(HostGlassTools.layer),
         Layer.provideMerge(Journal.layer),
         Layer.provide(NodeFileSystem.layer),
@@ -295,9 +297,15 @@ export const threadServicesFixture = Effect.gen(function* () {
         Effect.provideContext(hostContext),
       )
 
+      const configureHarnesses = client
+        .ConfigureHarnesses({ harnesses: defaultHarnessSettings })
+        .pipe(Effect.orDie)
+
+      yield* configureHarnesses
+
       const placement = LocalPlacement.of({
-        harnesses: AgentHarness.literals,
-        models: () => models,
+        harnesses: client.WatchHarnesses().pipe(Stream.orDie),
+        refreshHarnesses: configureHarnesses,
         commands: (harness) =>
           client.ListCommands({ harness, folder: "checkout", skills: [] }).pipe(Effect.orDie),
         defaultBranch: () => Effect.succeed(null),

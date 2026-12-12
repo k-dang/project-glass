@@ -227,7 +227,13 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
         threads.newThreadDefaultBranch(place, repository),
       ListNewThreadBranches: ({ place, repository }) =>
         threads.newThreadBranches(place, repository),
-      ListAgentModels: ({ harness, place }) => threads.models(harness, place),
+      WatchHarnesses: ({ place }) => threads.harnesses(place),
+      RefreshHarnesses: ({ place }) => threads.refreshHarnesses(place),
+      GetHarnessSettings: () => settings.read().pipe(Effect.map(({ harnesses }) => harnesses)),
+      SetHarnessSettings: ({ harnesses }) =>
+        settings
+          .update((current) => ({ ...current, harnesses }))
+          .pipe(Effect.map((updated) => updated.harnesses)),
       ListNewThreadCommands: ({
         harness,
         place,

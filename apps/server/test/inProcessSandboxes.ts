@@ -20,6 +20,7 @@ import { createServer } from "node:http"
 import type { Socket } from "node:net"
 import { Changes } from "../src/Changes"
 import type { FolderFiles } from "../src/agentHost/FolderFiles"
+import type { HostHarnesses } from "../src/agentHost/HostHarnesses"
 import type { HostThreads } from "../src/agentHost/HostThreads"
 import type { HostGlassTools } from "../src/agentHost/HostGlassTools"
 import { Journal } from "../src/agentHost/Journal"
@@ -100,7 +101,9 @@ const otherHost = (
       )
 
 export const inProcessSandboxes = Effect.fnUntraced(function* (
-  host: () => Layer.Layer<HostThreads | HostGlassTools | Journal | Changes | FolderFiles>,
+  host: () => Layer.Layer<
+    HostThreads | HostHarnesses | HostGlassTools | Journal | Changes | FolderFiles
+  >,
 ) {
   const clock = yield* Clock.Clock
   const context = yield* Effect.context()

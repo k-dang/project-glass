@@ -80,6 +80,43 @@ export class AgentModels extends Schema.Class<AgentModels>("AgentModels")({
   models: Schema.Array(AgentModel),
 }) {}
 
+const OfHarness = { harness: AgentHarness }
+
+export const HarnessChecking = Schema.TaggedStruct("Checking", OfHarness)
+
+export const HarnessUsable = Schema.TaggedStruct("Usable", { ...OfHarness, models: AgentModels })
+
+export const HarnessUnusable = Schema.TaggedStruct("Unusable", {
+  ...OfHarness,
+  problem: Schema.String,
+})
+
+export const HarnessOff = Schema.TaggedStruct("Off", OfHarness)
+
+export const HarnessStatus = Schema.Union([
+  HarnessChecking,
+  HarnessUsable,
+  HarnessUnusable,
+  HarnessOff,
+])
+
+export type HarnessStatus = typeof HarnessStatus.Type
+
+export const HarnessStatuses = Schema.Array(HarnessStatus)
+
+export type HarnessStatuses = typeof HarnessStatuses.Type
+
+export const turnedOff = (harness: AgentHarness) =>
+  `${harnessDefinitions[harness].name} is turned off in Settings.`
+
+export const harnessProblem = (harness: AgentHarness, status: HarnessStatus | undefined) =>
+  status === undefined
+    ? "This place doesn't run that Agent harness. Pick another."
+    : Match.value(status).pipe(
+        Match.tag("Unusable", ({ problem }) => problem),
+        Match.orElse(() => turnedOff(harness)),
+      )
+
 export const ModelChoice = Schema.Struct({
   model: Schema.NullOr(Schema.String),
   effort: Schema.NullOr(Schema.String),

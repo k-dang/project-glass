@@ -5,6 +5,8 @@ import {
   type ThreadPullRequest,
   type AgentCommand,
   type AgentHarness,
+  type AgentModels,
+  type HarnessStatus,
   type ThreadMessageInput,
   type ThreadPlace,
   applyTranscriptUpdate,
@@ -30,9 +32,11 @@ import {
   localPlace,
   threadLists,
   nothingUnsent,
+  harnessProblem,
+  ThreadError,
 } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
-import { Data, DateTime, Effect, Exit, Option, Predicate, Stream } from "effect"
+import { Cause, Data, DateTime, Effect, Exit, Option, Predicate, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { Cloud, Laptop, type LucideIcon } from "lucide-react"
 import { toast } from "@/components/ui/toast"
@@ -256,14 +260,51 @@ class HarnessPlace extends Data.Class<{
   readonly placeKey: string
 }> {}
 
-const harnessModelsAtom = Atom.family((harness: HarnessPlace) =>
+export const harnessStatusesAtom = Atom.family((key: string) =>
   backendRuntime
     .atom(
-      Backend.use((backend) =>
-        backend.ListAgentModels({ harness: harness.harness, place: placeOfKey(harness.placeKey) }),
+      Stream.unwrap(
+        Backend.useSync((backend) => backend.WatchHarnesses({ place: placeOfKey(key) })),
       ),
     )
     .pipe(Atom.keepAlive),
+)
+
+export const refreshHarnessesAtom = backendRuntime.fn((key: string) =>
+  Backend.use((backend) => backend.RefreshHarnesses({ place: placeOfKey(key) })),
+)
+
+const modelsOf = (
+  harness: AgentHarness,
+  status: HarnessStatus | undefined,
+): AsyncResult.AsyncResult<AgentModels, BackendError> => {
+  if (Predicate.isTagged(status, "Checking")) return AsyncResult.initial(true)
+
+  if (Predicate.isTagged(status, "Usable")) return AsyncResult.success(status.models)
+
+  return AsyncResult.fail(new ThreadError({ message: harnessProblem(harness, status) }))
+}
+
+const harnessModelsAtom = Atom.family((at: HarnessPlace) =>
+  Atom.make((get): AsyncResult.AsyncResult<AgentModels, BackendError> => {
+    const listed = get(harnessStatusesAtom(at.placeKey))
+
+    if (AsyncResult.isFailure(listed))
+      return AsyncResult.failure(
+        Cause.map(listed.cause, (error) =>
+          Cause.isNoSuchElementError(error)
+            ? new ThreadError({ message: "Glass stopped listing Agent harnesses. Try again." })
+            : error,
+        ),
+      )
+
+    if (AsyncResult.isInitial(listed)) return AsyncResult.initial(true)
+
+    return modelsOf(
+      at.harness,
+      listed.value.find(({ harness }) => harness === at.harness),
+    )
+  }),
 )
 
 export const agentModelsAtom = (harness: AgentHarness, key: string) =>

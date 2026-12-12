@@ -41,10 +41,7 @@ const fixture = Effect.fnUntraced(function* (
   }).pipe(
     Effect.scoped,
     Effect.provide(
-      runnersLayer(
-        { claudeCommand: join(home, "claude"), piCommand: join(home, "pi") },
-        replay.layer,
-      ),
+      runnersLayer({ "claude-code": join(home, "claude"), pi: join(home, "pi") }, replay.layer),
     ),
   )
 
@@ -201,7 +198,7 @@ it.live("reports a runner whose executable is missing as not installed", () =>
         Effect.scoped,
         Effect.flip,
         Effect.provide(
-          runnersLayer({ claudeCommand: "glass-missing-claude", piCommand: "glass-missing-pi" }),
+          runnersLayer({ "claude-code": "glass-missing-claude", pi: "glass-missing-pi" }),
         ),
       ),
     )

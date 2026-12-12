@@ -17,6 +17,7 @@ import {
 import { TestClock } from "effect/testing"
 import type { HarnessSession, PiHarnessAdapter, SessionStart, StartedSession } from "./adapter"
 import { HostThreads, releaseIdleAfter } from "./HostThreads"
+import { fixedHarnesses } from "../../test/hostHarnesses"
 import { HostGlassTools } from "./HostGlassTools"
 import { Journal, JournalBudget } from "./Journal"
 import { HostThreadError, type ThreadStart, type HostEvent, type StartOutcome } from "./protocol"
@@ -114,7 +115,7 @@ const hosted = Effect.gen(function* () {
     })
 
   const adapter = {
-    models: Effect.die("This test does not list models"),
+    models: Effect.never,
     commands: () => Effect.die("This test does not list commands"),
     start: startSession,
     startReview: startSession,
@@ -122,7 +123,8 @@ const hosted = Effect.gen(function* () {
   } satisfies PiHarnessAdapter
 
   const context = yield* Layer.build(
-    HostThreads.make({ "claude-code": adapter, pi: adapter }).pipe(
+    HostThreads.layer.pipe(
+      Layer.provideMerge(fixedHarnesses({ "claude-code": adapter, pi: adapter })),
       Layer.provideMerge(HostGlassTools.layer),
       Layer.provideMerge(Journal.layer),
       Layer.provide(NodeFileSystem.layer),
@@ -330,7 +332,7 @@ const BUDGET = 1_000
 const hostWith = (startSession: (start: SessionStart) => StartedSession, budget?: number) =>
   Effect.gen(function* () {
     const adapter: PiHarnessAdapter = {
-      models: Effect.die("This test does not list models"),
+      models: Effect.never,
       commands: () => Effect.die("This test does not list commands"),
       start: startSession,
       startReview: startSession,
@@ -338,7 +340,8 @@ const hostWith = (startSession: (start: SessionStart) => StartedSession, budget?
     }
 
     const context = yield* Layer.build(
-      HostThreads.make({ "claude-code": adapter, pi: adapter }).pipe(
+      HostThreads.layer.pipe(
+        Layer.provideMerge(fixedHarnesses({ "claude-code": adapter, pi: adapter })),
         Layer.provideMerge(HostGlassTools.layer),
         Layer.provideMerge(Journal.layer),
         Layer.provide(NodeFileSystem.layer),

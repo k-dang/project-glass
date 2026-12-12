@@ -9,6 +9,8 @@ import { AgentFailure } from "../src/agentFailure"
 import { AgentRunners, argumentLimit } from "../src/agentRunners"
 import type { AgentTools } from "../src/agentTools"
 import { AgentCommands } from "../src/SettingsStore"
+import type { Commands } from "./agentCommands"
+import { fixedCommands } from "./fixedCommands"
 import { counter } from "./counter"
 import {
   decodeJson,
@@ -150,7 +152,7 @@ export const readRecording = (scenario: string) =>
   )
 
 export const runnersLayer = (
-  commands: AgentCommands["Service"],
+  commands: Commands,
   spawner: Layer.Layer<
     ChildProcessSpawner.ChildProcessSpawner,
     never,
@@ -162,7 +164,7 @@ export const runnersLayer = (
 ) =>
   AgentRunners.layer.pipe(
     Layer.provide(spawner),
-    Layer.provide(Layer.succeed(AgentCommands, commands)),
+    Layer.provide(Layer.succeed(AgentCommands, fixedCommands(commands))),
     Layer.provide(NodeServices.layer),
     Layer.orDie,
   )

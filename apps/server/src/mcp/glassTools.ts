@@ -683,7 +683,17 @@ export const GlassToolHandlers = GlassTools.toLayer(
         Effect.gen(function* () {
           return {
             local: {
-              harnesses: threads.harnesses(localPlace),
+              harnesses: yield* threads.harnesses(localPlace).pipe(
+                Stream.filter((statuses) =>
+                  statuses.every((status) => !Predicate.isTagged(status, "Checking")),
+                ),
+                Stream.runHead,
+                Effect.map((settled) =>
+                  Option.getOrElse(settled, () => []).flatMap((status) =>
+                    Predicate.isTagged(status, "Usable") ? [status.harness] : [],
+                  ),
+                ),
+              ),
               localCheckouts: yield* checkouts.list(),
             },
             sandboxProviders: sandboxes.providers,

@@ -2,6 +2,10 @@
 import {
   AgentModels,
   FollowedRepository,
+  HarnessOff,
+  type HarnessStatuses,
+  HarnessUnusable,
+  HarnessUsable,
   LocalSkillsError,
   SandboxPlace,
   SandboxProviderInfo,
@@ -16,13 +20,13 @@ import {
   threadChanges,
 } from "@glass/contracts"
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
-import { DateTime, Deferred, Effect, Exit, Predicate, Stream } from "effect"
+import { DateTime, Deferred, Effect, Exit, Predicate, Stream, SubscriptionRef } from "effect"
 import { join } from "node:path"
 import { expect, it } from "vite-plus/test"
 import { gitIn, skillFile, writeFile } from "../../../server/test/desktopTests"
 import { placeKey } from "./threadsArea"
 import { turnEvents, thread, threadFields } from "../../test/thread"
-import { choice, listModels, modelOption, mount, pixel } from "../../test/threadApp"
+import { choice, modelOf, modelOption, mount, pixel, usableHarnesses } from "../../test/threadApp"
 import { eventually } from "../../test/eventually"
 import {
   FakeGitHub,
@@ -235,6 +239,45 @@ it("starts a Thread from its first message, on the repository's default branch",
     images: [],
   })
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
+})
+
+it("offers only the Agent harnesses that can run, and says so when none can", async () => {
+  const claudeMissing = HarnessUnusable.make({
+    harness: "claude-code",
+    problem: "Claude Code isn't installed. Install it, or set its command in Settings.",
+  })
+
+  const statuses = Effect.runSync(
+    SubscriptionRef.make<HarnessStatuses>([
+      claudeMissing,
+      HarnessUsable.make({ harness: "pi", models: modelOf("pi") }),
+    ]),
+  )
+
+  const { user } = newThread([linkedCheckout(greeter)], {
+    WatchHarnesses: () => SubscriptionRef.changes(statuses),
+  })
+
+  await user.click(await within(await findDraft()).findByRole("button", { name: "pi: gpt-test" }))
+
+  const harnesses = within(await screen.findByRole("dialog")).getByRole("group", {
+    name: "Agent harness",
+  })
+
+  expect(
+    within(harnesses)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["pi"])
+
+  Effect.runSync(SubscriptionRef.set(statuses, [claudeMissing, HarnessOff.make({ harness: "pi" })]))
+
+  expect(await within(newThreadDraft()).findByText("No Agent harness can run here")).toBeTruthy()
+  expect(
+    within(newThreadDraft()).getByText(
+      "Claude Code isn't installed. Install it, or set its command in Settings. pi is turned off in Settings.",
+    ),
+  ).toBeTruthy()
 })
 
 it("starts a Thread from a to-do by mentioning it", async () => {
@@ -577,15 +620,17 @@ it("keeps local branch, harness, model, effort, and unsent work when exploring a
   const { user } = newThread([linkedCheckout(greeter), followed(greeter)], {
     ...creatingIn(creating),
     ...sandbox({ defaultBranch: "trunk" }),
-    ListAgentModels: ({ harness, place }) =>
+    WatchHarnesses: ({ place }) =>
       inSandbox(place)
-        ? Effect.succeed(
-            new AgentModels({
-              defaultModel: { id: "remote", name: "Remote model", efforts: [] },
-              models: [],
-            }),
+        ? usableHarnesses(
+            () =>
+              new AgentModels({
+                defaultModel: { id: "remote", name: "Remote model", efforts: [] },
+                models: [],
+              }),
+            ["claude-code"],
           )
-        : listModels({ harness }),
+        : usableHarnesses(),
   })
 
   const select = selecting(user)
@@ -806,10 +851,10 @@ it("starts a Sandbox Thread on the default branch, listing other branches only w
         return ["trunk", "release"]
       }),
     }),
-    ListAgentModels: (payload) => {
+    WatchHarnesses: (payload) => {
       listedModels.push(placeKey(payload.place))
 
-      return listModels(payload)
+      return usableHarnesses()
     },
   })
 
@@ -932,10 +977,10 @@ it("opens on the last Thread's Sandbox when Sandbox providers and Threads load a
     WatchThreads: () =>
       threadChanges(Stream.fromEffect(Deferred.await(loaded).pipe(Effect.as([last])))),
     ListSandboxProviders: () => Deferred.await(loaded).pipe(Effect.andThen(ListSandboxProviders())),
-    ListAgentModels: (payload) => {
+    WatchHarnesses: (payload) => {
       modelPlaces.push(placeKey(payload.place))
 
-      return listModels(payload)
+      return usableHarnesses()
     },
   })
 

@@ -221,12 +221,13 @@ const runnerStrategies = Effect.gen(function* () {
   ): AgentRunner["run"] =>
     Effect.fn("runClaudeCode")(function* <A>(task: AgentTask<A>) {
       const unusable = unusableFailure(claudeCodeName, task.subject, engine)
-      const channel = claudeAnswer(commands.claudeCommand, task)
+      const claudeCommand = yield* commands.command("claude-code")
+      const channel = claudeAnswer(claudeCommand, task)
 
       const instructions = yield* writeInstructions(task.instructions)
 
       const result = yield* execute(
-        commands.claudeCommand,
+        claudeCommand,
         [
           "-p",
           ...claudeToolFlags[task.tools],
@@ -273,11 +274,12 @@ const runnerStrategies = Effect.gen(function* () {
 
   const claudeRunner = Effect.fnUntraced(function* (engine: EngineSettings) {
     const cwd = yield* workingDirectory
+    const claudeCommand = yield* commands.command("claude-code")
 
     const [status, help] = yield* Effect.all(
       [
-        execute(commands.claudeCommand, ["auth", "status", "--json"], cwd).pipe(Effect.result),
-        execute(commands.claudeCommand, ["--help"], cwd).pipe(Effect.result),
+        execute(claudeCommand, ["auth", "status", "--json"], cwd).pipe(Effect.result),
+        execute(claudeCommand, ["--help"], cwd).pipe(Effect.result),
       ],
       { concurrency: "unbounded" },
     )
@@ -347,7 +349,7 @@ const runnerStrategies = Effect.gen(function* () {
       const instructions = yield* writeInstructions(task.instructions)
 
       const result = yield* execute(
-        commands.piCommand,
+        yield* commands.command("pi"),
         [
           "-p",
           "--mode",
@@ -417,7 +419,7 @@ const runnerStrategies = Effect.gen(function* () {
     const search = model === null ? [] : [model.id]
 
     const listed = yield* execute(
-      commands.piCommand,
+      yield* commands.command("pi"),
       ["--offline", "--list-models", ...search],
       cwd,
     ).pipe(Effect.mapError(startFailure(piName)))

@@ -1,5 +1,6 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
 import * as NodeServices from "@effect/platform-node/NodeServices"
+import { defaultHarnessSettings } from "@glass/contracts"
 import { Config, Effect } from "effect"
 import { writeFileSync } from "node:fs"
 import { serveAgentHost } from "../src/agentHost/serve"
@@ -18,7 +19,7 @@ const harnesses = Config.String("GLASS_SCRIPTED_GATES").pipe(
   }),
 )
 
-serveAgentHost(harnesses).pipe(
+serveAgentHost(Effect.succeed(defaultHarnessSettings), () => harnesses.pipe(Effect.orDie)).pipe(
   Effect.scoped,
   Effect.provide(NodeServices.layer),
   NodeRuntime.runMain,

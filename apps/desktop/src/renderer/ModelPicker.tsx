@@ -1,4 +1,4 @@
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
+import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type AgentHarness,
   type AgentModels,
@@ -21,7 +21,7 @@ import { memo, useRef, useState, type RefObject } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { agentModelsAtom } from "./threadsArea"
+import { agentModelsAtom, refreshHarnessesAtom } from "./threadsArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { chip, ChipSelect } from "./chips"
 import { ProblemAlert } from "./ProblemAlert"
@@ -49,10 +49,9 @@ export const ModelPicker = memo(function ModelPicker(props: {
     readonly onChange: (harness: AgentHarness) => void
   }
 }) {
-  const offered = agentModelsAtom(props.harness, props.placeKey)
-
-  const listed = useAtomValue(offered)
-  const retry = useAtomRefresh(offered)
+  const listed = useAtomValue(agentModelsAtom(props.harness, props.placeKey))
+  const refresh = useAtomSet(refreshHarnessesAtom)
+  const retry = () => refresh(props.placeKey)
   const [open, setOpen] = useState(false)
   const search = useRef<HTMLInputElement>(null)
   const { model, effort, harnessChoice } = props
@@ -98,11 +97,6 @@ export const ModelPicker = memo(function ModelPicker(props: {
 
   return (
     <>
-      {harnessChoice?.options
-        .filter((harness) => harness !== props.harness)
-        .map((harness) => (
-          <PrefetchModels key={harness} harness={harness} placeKey={props.placeKey} />
-        ))}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
@@ -155,12 +149,6 @@ export const ModelPicker = memo(function ModelPicker(props: {
     </>
   )
 })
-
-function PrefetchModels(props: { harness: AgentHarness; placeKey: string }) {
-  useAtomValue(agentModelsAtom(props.harness, props.placeKey))
-
-  return null
-}
 
 function Models({
   inputRef,
