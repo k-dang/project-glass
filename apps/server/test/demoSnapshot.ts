@@ -1,6 +1,6 @@
 import { Effect, Predicate, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import {
   closeSync,
   cpSync,
@@ -14,10 +14,11 @@ import {
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { basename, join } from "node:path"
+import { basename, join, relative } from "node:path"
 import { hostRecordPath } from "../src/agentHost/hostAddress.ts"
 
 const SNAPSHOTS = join(tmpdir(), "glass-demo-snapshots")
@@ -26,7 +27,15 @@ const DATA = "data"
 
 const ABOUT = "snapshot.json"
 
-const NOT_KEPT = new Set(["backend.log", "prepare.log", "demo-ready", "demo-prepared"])
+const KEPT_UNUSED_FOR = 7 * 24 * 60 * 60 * 1000
+
+const NOT_KEPT = new Set([
+  "backend.log",
+  "prepare.log",
+  "demo-ready",
+  "demo-failed",
+  "demo-prepared",
+])
 
 const About = Schema.Struct({ dataDirectory: Schema.String, takenAt: Schema.Number })
 
@@ -36,13 +45,16 @@ const decodeAbout = Schema.decodeUnknownSync(Schema.fromJsonString(About))
 
 type Cell = string | number | bigint | Uint8Array | null
 
-const filesUnder = (path: string): ReadonlyArray<string> =>
+const filesUnder = (
+  path: string,
+): ReadonlyArray<{ readonly name: string; readonly file: string }> =>
   statSync(path).isDirectory()
     ? readdirSync(path, { recursive: true, withFileTypes: true })
         .filter((entry) => entry.isFile())
         .map((entry) => join(entry.parentPath, entry.name))
         .toSorted()
-    : [path]
+        .map((file) => ({ name: relative(path, file), file }))
+    : [{ name: basename(path), file: path }]
 
 export const demoSnapshotKey = (
   inputs: ReadonlyArray<string>,
@@ -51,7 +63,8 @@ export const demoSnapshotKey = (
   const hash = createHash("sha256").update(JSON.stringify(settings))
 
   for (const input of inputs)
-    for (const file of filesUnder(input)) hash.update(`\0${file}\0`).update(readFileSync(file))
+    for (const { name, file } of filesUnder(input))
+      hash.update(`\0${name}\0`).update(readFileSync(file))
 
   return hash.digest("base64url").slice(0, 24)
 }
@@ -59,7 +72,7 @@ export const demoSnapshotKey = (
 export const hasDemoSnapshot = (key: string) => existsSync(join(SNAPSHOTS, key, ABOUT))
 
 export const saveDemoSnapshot = (key: string, dataDirectory: string) => {
-  const partial = join(SNAPSHOTS, `${key}.${process.pid}.partial`)
+  const partial = join(SNAPSHOTS, `${key}.${randomUUID()}.partial`)
   const record = basename(hostRecordPath(dataDirectory))
 
   cpSync(dataDirectory, join(partial, DATA), {
@@ -74,10 +87,27 @@ export const saveDemoSnapshot = (key: string, dataDirectory: string) => {
   const about: About = { dataDirectory, takenAt: Date.now() }
   writeFileSync(join(partial, ABOUT), JSON.stringify(about))
 
-  for (const old of readdirSync(SNAPSHOTS))
-    if (old !== basename(partial)) rmSync(join(SNAPSHOTS, old), { recursive: true, force: true })
+  // WARNING: Checkouts share these snapshots and may save the same one at once, so a saved snapshot is never replaced: the first rename wins, and the others drop their copy.
+  try {
+    renameSync(partial, join(SNAPSHOTS, key))
+  } catch (error) {
+    rmSync(partial, { recursive: true, force: true })
 
-  renameSync(partial, join(SNAPSHOTS, key))
+    if (!hasDemoSnapshot(key)) throw error
+  }
+
+  removeUnusedSnapshots()
+}
+
+const removeUnusedSnapshots = () => {
+  const before = Date.now() - KEPT_UNUSED_FOR
+
+  for (const name of readdirSync(SNAPSHOTS)) {
+    const folder = join(SNAPSHOTS, name)
+    const used = existsSync(join(folder, ABOUT)) ? join(folder, ABOUT) : folder
+
+    if (statSync(used).mtimeMs < before) rmSync(folder, { recursive: true, force: true })
+  }
 }
 
 export interface Moved {
@@ -128,6 +158,8 @@ const sessionFolderOf = (path: string) => path.replaceAll(/[\\/:]/g, "-")
 export const restoreDemoSnapshot = (key: string, dataDirectory: string): Moved => {
   const snapshot = join(SNAPSHOTS, key)
   const about = decodeAbout(readFileSync(join(snapshot, ABOUT), "utf8"))
+  const now = new Date()
+  utimesSync(join(snapshot, ABOUT), now, now)
 
   cpSync(join(snapshot, DATA), dataDirectory, { recursive: true })
 

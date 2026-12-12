@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
-import { ConfigProvider, Context, Duration, Effect, Layer, Redacted } from "effect"
+import { Cause, ConfigProvider, Context, Duration, Effect, Layer, Redacted } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -47,6 +47,7 @@ import { startDemoSite } from "./demoSite"
 import { startFakeGitHub } from "./fakeGitHub"
 import { VIEWER } from "./fakePullRequest"
 import { fakeAgentRunners } from "./fakeAgentRunners"
+import { DEMO_FAILED, DEMO_READY } from "./glassHome"
 import { fakeScale, seedScaledThreads } from "./demoScale"
 import {
   demoSnapshotKey,
@@ -124,6 +125,7 @@ const main = Effect.gen(function* () {
   const replayed = process.env["GLASS_REPLAYED_TRANSCRIPTS"]
   const built = dirname(fileURLToPath(import.meta.url))
 
+  // WARNING: The key covers every built server bundle, so any backend edit seeds the demo again: a narrower key would miss changes to migrations, seeding, the agent host or the fakes that the snapshot holds.
   const snapshot = demoSnapshotKey(
     [
       ...readdirSync(built)
@@ -253,9 +255,7 @@ const main = Effect.gen(function* () {
 
       if (settled) saveDemoSnapshot(snapshot, config.dataDirectory)
       else yield* Effect.logWarning("A demo Turn was still working, so no demo snapshot was saved")
-    }).pipe(
-      Effect.catchCause((cause) => Effect.logWarning("Couldn't seed the settled demo", cause)),
-    )
+    })
 
   if (prepare) {
     if (seeding !== "none") writeFileSync(prepared, "")
@@ -263,7 +263,12 @@ const main = Effect.gen(function* () {
     return yield* Effect.void
   }
 
-  rmSync(prepared, { force: true })
+  for (const marker of [
+    prepared,
+    join(config.dataDirectory, DEMO_READY),
+    join(config.dataDirectory, DEMO_FAILED),
+  ])
+    rmSync(marker, { force: true })
 
   const running = yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured))
 
@@ -289,10 +294,6 @@ const main = Effect.gen(function* () {
     })
     .pipe(Effect.forkScoped)
 
-  yield* seedDemoToDos(config.port, Redacted.value(config.token)).pipe(
-    Effect.catchCause((cause) => Effect.logWarning("Couldn't seed the demo to-dos", cause)),
-  )
-
   const live =
     seeding !== "none"
       ? seedDemoThreads(
@@ -303,8 +304,6 @@ const main = Effect.gen(function* () {
           threadNames.named,
           scale.busy,
           showcase,
-        ).pipe(
-          Effect.catchCause((cause) => Effect.logWarning("Couldn't start the demo Threads", cause)),
         )
       : Effect.void
 
@@ -314,13 +313,22 @@ const main = Effect.gen(function* () {
     pr: seedReadyPullRequest(github, pr),
   }))
 
-  const merging = mergeDemoPullRequests(config.port, Redacted.value(config.token), ready).pipe(
-    Effect.catchCause((cause) => Effect.logWarning("Couldn't merge the demo PRs", cause)),
-  )
+  const merging = mergeDemoPullRequests(config.port, Redacted.value(config.token), ready)
 
-  // WARNING: The gallery capture waits for the demo-ready file, written once the demo Threads are seeded and these merged PRs' Threads are Settled.
-  yield* Effect.all([live, merging], { concurrency: "unbounded", discard: true })
-  writeFileSync(join(config.dataDirectory, "demo-ready"), "")
+  // WARNING: Launchers wait for the demo-ready file, written once the demo Threads are seeded and these merged PRs' Threads are Settled, or the demo-failed file.
+  yield* seedDemoToDos(config.port, Redacted.value(config.token)).pipe(
+    Effect.andThen(Effect.all([live, merging], { concurrency: "unbounded", discard: true })),
+    Effect.andThen(Effect.sync(() => writeFileSync(join(config.dataDirectory, DEMO_READY), ""))),
+    Effect.catchCause((cause) =>
+      Effect.logError("Couldn't seed the demo", cause).pipe(
+        Effect.andThen(
+          Effect.sync(() =>
+            writeFileSync(join(config.dataDirectory, DEMO_FAILED), Cause.pretty(cause)),
+          ),
+        ),
+      ),
+    ),
+  )
 
   return yield* Effect.never
 })

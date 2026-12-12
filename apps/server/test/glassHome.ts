@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { spawnSync } from "node:child_process"
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs"
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, watch } from "node:fs"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import {
@@ -28,12 +28,39 @@ export const stopAgentHost = async (home: string) => {
 export const removeFolder = (folder: string) =>
   rm(folder, { recursive: true, force: true, maxRetries: 20 })
 
+export const DEMO_READY = "demo-ready"
+
+export const DEMO_FAILED = "demo-failed"
+
+export const demoSeeded = (home: string) =>
+  new Promise<void>((seeded, failed) => {
+    const data = join(home, ".project-glass")
+
+    const check = () => {
+      if (existsSync(join(data, DEMO_FAILED))) {
+        watcher.close()
+        failed(
+          new Error(`Seeding the demo failed:\n${readFileSync(join(data, DEMO_FAILED), "utf8")}`),
+        )
+      } else if (existsSync(join(data, DEMO_READY))) {
+        watcher.close()
+        seeded()
+      }
+    }
+
+    const watcher = watch(data, check)
+
+    check()
+  })
+
 export const removeGlassHome = async (home: string) => {
   await stopAgentHost(home)
   await removeFolder(home)
 }
 
 // WARNING: The desktop gives the fake backend 20 seconds to report ready, too little to seed the demo without a snapshot, so launchers seed it into the home first.
+const PREPARE_TIMEOUT_MS = 300_000
+
 export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
   const home = env["GLASS_HOME"]
 
@@ -47,11 +74,17 @@ export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
     const prepared = spawnSync(
       process.execPath,
       [join(import.meta.dirname, "..", "dist-fake", "fakeBackend.mjs"), "--prepare"],
-      { env: { ...env, GLASS_PORT: "0", GLASS_TOKEN: "prepare" }, stdio: ["ignore", log, log] },
+      {
+        env: { ...env, GLASS_PORT: "0", GLASS_TOKEN: "prepare" },
+        stdio: ["ignore", log, log],
+        timeout: PREPARE_TIMEOUT_MS,
+      },
     )
 
     if (prepared.status !== 0)
-      throw new Error(`Preparing the fake Glass home failed; see ${join(data, "prepare.log")}`)
+      throw new Error(
+        `Preparing the fake Glass home failed or took over 5 minutes; see ${join(data, "prepare.log")}`,
+      )
   } finally {
     closeSync(log)
   }
