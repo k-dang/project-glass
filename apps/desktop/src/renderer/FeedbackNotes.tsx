@@ -98,13 +98,13 @@ export function FeedbackNoteCard(props: {
         {props.onShow === null ? (
           <span className="min-w-0 truncate">{props.location}</span>
         ) : (
-          <button
-            type="button"
+          <Button
+            variant="bare"
             className="min-w-0 truncate hover:text-foreground hover:underline"
             onClick={props.onShow}
           >
             {props.location}
-          </button>
+          </Button>
         )}
         {props.snippet === "older" && <OlderVersion />}
       </div>

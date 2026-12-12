@@ -7,18 +7,9 @@ import {
   RULES_NOTE,
   ThreadError,
 } from "@glass/contracts"
-import {
-  Context,
-  DateTime,
-  Effect,
-  Layer,
-  Option,
-  Schema,
-  Semaphore,
-  Stream,
-  SubscriptionRef,
-} from "effect"
+import { Context, DateTime, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
+import { WriteLock } from "./writeLock"
 
 export const MAX_NOTES = 50
 
@@ -46,6 +37,11 @@ const storageFailure = (cause: SqlError.SqlError | Schema.SchemaError) =>
   Effect.logWarning("Couldn't read or save a Lead's Notes", cause).pipe(
     Effect.andThen(Effect.fail(new ThreadError({ message: "Couldn't read or save the Notes." }))),
   )
+
+const notesLock = WriteLock.keyed("LeadNotes.lead")
+
+const underNotes = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.andThen(notesLock.held, effect)
 
 const refuse = (message: string) => Effect.fail(new NoteRefused({ message }))
 
@@ -103,7 +99,6 @@ export class LeadNotes extends Context.Service<
     LeadNotes,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
-      const lock = yield* Semaphore.make(1)
       const writes = yield* SubscriptionRef.make(0)
 
       const wrote = SubscriptionRef.update(writes, (written) => written + 1)
@@ -131,41 +126,39 @@ export class LeadNotes extends Context.Service<
             changed_at = excluded.changed_at, version = excluded.version
         `
 
-      const write = Effect.fnUntraced(function* (
-        leadId: string,
-        { name, text, version, writer }: NoteWrite,
-      ) {
-        yield* refuseNote(name, text, writer)
+      const write = (leadId: string, { name, text, version, writer }: NoteWrite) =>
+        notesLock.step(leadId, {
+          check: Effect.gen(function* () {
+            yield* refuseNote(name, text, writer)
 
-        const [room] = yield* sql`
-          SELECT EXISTS (SELECT 1 FROM lead WHERE thread_id = ${leadId}) AS isLead,
-            (SELECT version FROM lead_note WHERE lead_id = ${leadId} AND name = ${name}) AS version,
-            (SELECT COUNT(*) FROM lead_note WHERE lead_id = ${leadId}) AS notes
-        `.pipe(Effect.flatMap(decodeRoom), Effect.catch(storageFailure))
+            const [room] = yield* sql`
+              SELECT EXISTS (SELECT 1 FROM lead WHERE thread_id = ${leadId}) AS isLead,
+                (SELECT version FROM lead_note WHERE lead_id = ${leadId} AND name = ${name}) AS version,
+                (SELECT COUNT(*) FROM lead_note WHERE lead_id = ${leadId}) AS notes
+            `.pipe(Effect.flatMap(decodeRoom), Effect.catch(storageFailure))
 
-        if (room === undefined || !room.isLead)
-          return yield* new ThreadError({ message: "This Thread isn't a Lead." })
+            if (room === undefined || !room.isLead)
+              return yield* new ThreadError({ message: "This Thread isn't a Lead." })
 
-        if (room.version !== version) return yield* new NoteChanged({ name })
+            if (room.version !== version) return yield* new NoteChanged({ name })
 
-        if (version === null && room.notes >= MAX_NOTES)
-          return yield* refuse(
-            `A Lead keeps at most ${MAX_NOTES} Notes, and this one has ${room.notes}. Write into one of them instead.`,
-          )
+            if (version === null && room.notes >= MAX_NOTES)
+              return yield* refuse(
+                `A Lead keeps at most ${MAX_NOTES} Notes, and this one has ${room.notes}. Write into one of them instead.`,
+              )
 
-        const note = new Note({
-          name,
-          text: name === MANDATE_NOTE ? text.trim() : text,
-          changedBy: writer,
-          changedAt: yield* DateTime.now,
-          version: (room.version ?? 0) + 1,
+            return new Note({
+              name,
+              text: name === MANDATE_NOTE ? text.trim() : text,
+              changedBy: writer,
+              changedAt: yield* DateTime.now,
+              version: (room.version ?? 0) + 1,
+            })
+          }),
+          save: (note) =>
+            underNotes(insert(leadId, note).pipe(Effect.catch(storageFailure), Effect.as(note))),
+          apply: (note) => underNotes(Effect.as(wrote, note)),
         })
-
-        yield* insert(leadId, note).pipe(Effect.catch(storageFailure))
-        yield* wrote
-
-        return note
-      })
 
       return LeadNotes.of({
         leadOf: (threadId) =>
@@ -197,7 +190,7 @@ export class LeadNotes extends Context.Service<
           notes(leadId, name).pipe(Effect.map(([found]) => Option.fromUndefinedOr(found))),
         text: (leadId, name) =>
           notes(leadId, name).pipe(Effect.map(([found]) => found?.text ?? "")),
-        write: (leadId, note) => lock.withPermits(1)(write(leadId, note)),
+        write,
         start: (leadId, mandate, at) =>
           Effect.forEach(
             [

@@ -271,8 +271,8 @@ export function ThreadDetailsAction(props: { onNavigate: () => void; children: R
   const close = use(ClosePopover)
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="bare"
       onClick={() => {
         close()
         props.onNavigate()
@@ -280,6 +280,6 @@ export function ThreadDetailsAction(props: { onNavigate: () => void; children: R
       className={cn(fact, actionRow)}
     >
       {props.children}
-    </button>
+    </Button>
   )
 }

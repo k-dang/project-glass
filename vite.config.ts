@@ -44,6 +44,7 @@ export default defineConfig({
       "glass/effect-concurrency": "error",
       "glass/effect-runners": "error",
       "glass/module-casing": "error",
+      "glass/shared-buttons": "error",
       "glass/test-waits": "error",
       "glass/text-sizes": "error",
       "glass/theme-colors": "error",

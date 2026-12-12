@@ -98,15 +98,15 @@ function SuggestedDraftCard(props: {
       )}
     >
       <header className="flex items-center gap-2 px-3 pt-2 text-xs text-muted-foreground">
-        <button
-          type="button"
+        <Button
+          variant="bare"
           title={draft.path}
           className="flex min-w-0 items-center gap-1.5 text-left hover:text-foreground"
           onClick={() => props.show.line(draft.path, draft.side, draft.line)}
         >
           <span className="truncate font-medium">{fileName(draft.path)}</span>
           <LineLocation side={draft.side} line={draft.line} />
-        </button>
+        </Button>
         <span className="ml-auto shrink-0">Suggested Draft</span>
       </header>
       {editing && props.addable && !onLine ? (

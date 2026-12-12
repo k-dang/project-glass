@@ -36,8 +36,8 @@ function ChapterRow(props: {
 
   return (
     <Item render={<li />} size="xs" className="p-0">
-      <button
-        type="button"
+      <Button
+        variant="bare"
         className="flex w-full items-start gap-2 rounded-lg px-1 py-2 text-left outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
         onClick={() => props.onShow(chapter.index)}
       >
@@ -70,7 +70,7 @@ function ChapterRow(props: {
             </span>
           )
         )}
-      </button>
+      </Button>
     </Item>
   )
 }

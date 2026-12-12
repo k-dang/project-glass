@@ -228,6 +228,12 @@ export interface FinishedThread {
   readonly update: boolean
 }
 
+export interface SettlementHistory {
+  readonly thread: Thread
+  readonly keptGoing: DateTime.Utc | undefined
+  readonly settledByHand: DateTime.Utc | undefined
+}
+
 const sendsLocalSkills = (place: ThreadPlace, picked: boolean) =>
   Predicate.isTagged(place, "sandbox") && picked
 
@@ -243,6 +249,7 @@ export class Threads extends Context.Service<
     readonly keptGoing: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
     readonly bringBack: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly settledByHand: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
+    readonly settlementHistory: (threadId: string) => Effect.Effect<SettlementHistory | undefined>
     readonly settle: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly markTurnSeen: (
       threadId: string,
@@ -502,10 +509,12 @@ export class Threads extends Context.Service<
           return yield* Deferred.await(delivered)
         })
 
+      const rowFor = Effect.fnUntraced(function* (threadId: string) {
+        return (yield* SubscriptionRef.get(rows)).find(({ thread }) => thread.id === threadId)
+      })
+
       const find = Effect.fnUntraced(function* (threadId: string) {
-        const found = (yield* SubscriptionRef.get(rows)).find(
-          ({ thread }) => thread.id === threadId,
-        )
+        const found = yield* rowFor(threadId)
 
         if (found === undefined) return yield* new ThreadNotFound({ threadId })
 
@@ -1522,6 +1531,17 @@ export class Threads extends Context.Service<
         keptGoing: SubscriptionRef.changes(keptGoing),
         bringBack,
         settledByHand: SubscriptionRef.changes(settledByHand),
+        settlementHistory: Effect.fnUntraced(function* (threadId) {
+          const row = yield* rowFor(threadId)
+
+          if (row === undefined) return undefined
+
+          return {
+            thread: row.thread,
+            keptGoing: (yield* SubscriptionRef.get(keptGoing)).get(threadId),
+            settledByHand: (yield* SubscriptionRef.get(settledByHand)).get(threadId),
+          }
+        }),
         settle,
         watch: () => placed.pipe(Stream.map((current) => current.map(({ thread }) => thread))),
         heads: () =>

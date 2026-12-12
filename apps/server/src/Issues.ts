@@ -15,11 +15,11 @@ import {
   Layer,
   Predicate,
   Schema,
-  Semaphore,
   Stream,
   SubscriptionRef,
 } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
+import { WriteLock } from "./writeLock"
 
 const StoredIssue = Schema.Struct({
   ...Issue.fields,
@@ -29,6 +29,13 @@ const StoredIssue = Schema.Struct({
 const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredIssue))
 
 const encodeStanding = Schema.encodeSync(Schema.fromJsonString(IssueStanding))
+
+const issuesLock = WriteLock.keyed("Issues.write")
+
+const issuesKey = "issues"
+
+const underIssues = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.andThen(issuesLock.held, effect)
 
 const couldNotSave = (cause: SqlError.SqlError) =>
   Effect.logWarning("Couldn't save an Issue", cause).pipe(
@@ -49,6 +56,7 @@ export class Issues extends Context.Service<
   Issues,
   {
     readonly watch: () => Stream.Stream<ReadonlyArray<Issue>>
+    readonly lookup: (leadId: string, number: number) => Effect.Effect<Issue | undefined>
     readonly find: (leadId: string, number: number) => Effect.Effect<Issue, ThreadError>
     readonly file: (
       leadId: string,
@@ -78,7 +86,6 @@ export class Issues extends Context.Service<
     Issues,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
-      const lock = yield* Semaphore.make(1)
 
       const stored = yield* sql`
         SELECT lead_id AS leadId, number, title, description, standing, changed_at AS changedAt
@@ -91,10 +98,14 @@ export class Issues extends Context.Service<
 
       const issues = yield* SubscriptionRef.make<ReadonlyArray<Issue>>(stored)
 
-      const find = Effect.fnUntraced(function* (leadId: string, number: number) {
-        const found = (yield* SubscriptionRef.get(issues)).find(
+      const lookup = Effect.fnUntraced(function* (leadId: string, number: number) {
+        return (yield* SubscriptionRef.get(issues)).find(
           (issue) => issue.leadId === leadId && issue.number === number,
         )
+      })
+
+      const find = Effect.fnUntraced(function* (leadId: string, number: number) {
+        const found = yield* lookup(leadId, number)
 
         if (found === undefined)
           return yield* new ThreadError({
@@ -104,11 +115,11 @@ export class Issues extends Context.Service<
         return found
       })
 
-      const save = Effect.fnUntraced(function* (issue: Issue) {
+      const writeRow = (issue: Issue) => {
         const changedAt = DateTime.formatIso(issue.changedAt)
         const standing = encodeStanding(issue.standing)
 
-        yield* sql`
+        return sql`
           INSERT INTO issue ${sql.insert({
             lead_id: issue.leadId,
             number: issue.number,
@@ -120,29 +131,26 @@ export class Issues extends Context.Service<
           ON CONFLICT (lead_id, number) DO UPDATE SET title = excluded.title,
             description = excluded.description, standing = excluded.standing,
             changed_at = excluded.changed_at
-        `.pipe(Effect.catch(couldNotSave))
+        `
+      }
 
-        yield* SubscriptionRef.update(issues, (current) => [
-          issue,
-          ...current.filter(
-            ({ leadId, number }) => leadId !== issue.leadId || number !== issue.number,
+      const mirror = (updates: ReadonlyArray<Issue>) =>
+        SubscriptionRef.update(issues, (current) =>
+          updates.reduce(
+            (all, issue) => [
+              issue,
+              ...all.filter(
+                ({ leadId, number }) => leadId !== issue.leadId || number !== issue.number,
+              ),
+            ],
+            current,
           ),
-        ])
-
-        return issue
-      })
-
-      const withStanding = (issue: Issue, standing: IssueStanding, changedAt: DateTime.Utc) =>
-        save(
-          new Issue({
-            leadId: issue.leadId,
-            number: issue.number,
-            title: issue.title,
-            description: issue.description,
-            standing,
-            changedAt,
-          }),
         )
+
+      const persist = (issue: Issue) =>
+        underIssues(writeRow(issue).pipe(Effect.catch(couldNotSave), Effect.as(issue)))
+
+      const publish = (issue: Issue) => underIssues(mirror([issue]).pipe(Effect.as(issue)))
 
       const nextNumber = (leadId: string) =>
         SubscriptionRef.get(issues).pipe(
@@ -157,56 +165,98 @@ export class Issues extends Context.Service<
 
       return Issues.of({
         watch: () => SubscriptionRef.changes(issues),
+        lookup,
         find,
         file: Effect.fn("Issues.file")(function* (leadId, { title, description }) {
-          return yield* save(
-            new Issue({
-              leadId,
-              number: yield* nextNumber(leadId),
-              title,
-              description,
-              standing: IssueInProgress.make({}),
-              changedAt: yield* DateTime.now,
+          return yield* issuesLock.step(issuesKey, {
+            check: Effect.gen(function* () {
+              return new Issue({
+                leadId,
+                number: yield* nextNumber(leadId),
+                title,
+                description,
+                standing: IssueInProgress.make({}),
+                changedAt: yield* DateTime.now,
+              })
             }),
-          )
-        }, lock.withPermits(1)),
-        describe: Effect.fn("Issues.describe")(function* (leadId, number, { title, description }) {
-          if (title === undefined && description === undefined)
-            return yield* new ThreadError({ message: "Pass a title or a description." })
-
-          const found = yield* find(leadId, number)
-
-          return yield* save(
-            new Issue({
-              leadId,
-              number,
-              title: title ?? found.title,
-              description: description ?? found.description,
-              standing: found.standing,
-              changedAt: yield* DateTime.now,
-            }),
-          )
-        }, lock.withPermits(1)),
-        stand: Effect.fn("Issues.stand")(function* (leadId, number, standing) {
-          return yield* withStanding(yield* find(leadId, number), standing, yield* DateTime.now)
-        }, lock.withPermits(1)),
-        completeMerged: Effect.fn("Issues.completeMerged")(function* (merged) {
-          const keys = new Set(merged.map(referenceKey))
-
-          const answered = (yield* SubscriptionRef.get(issues)).filter(({ standing }) => {
-            const asked = askedMerge(standing)
-
-            return asked !== undefined && keys.has(referenceKey(asked))
+            save: persist,
+            apply: publish,
           })
+        }),
+        describe: Effect.fn("Issues.describe")(function* (leadId, number, { title, description }) {
+          return yield* issuesLock.step(issuesKey, {
+            check: Effect.gen(function* () {
+              if (title === undefined && description === undefined)
+                return yield* new ThreadError({ message: "Pass a title or a description." })
 
-          const changedAt = yield* DateTime.now
+              const found = yield* find(leadId, number)
 
-          yield* Effect.forEach(
-            answered,
-            (issue) => withStanding(issue, IssueDone.make({}), changedAt),
-            { discard: true },
-          )
-        }, lock.withPermits(1)),
+              return new Issue({
+                leadId,
+                number,
+                title: title ?? found.title,
+                description: description ?? found.description,
+                standing: found.standing,
+                changedAt: yield* DateTime.now,
+              })
+            }),
+            save: persist,
+            apply: publish,
+          })
+        }),
+        stand: Effect.fn("Issues.stand")(function* (leadId, number, standing) {
+          return yield* issuesLock.step(issuesKey, {
+            check: Effect.gen(function* () {
+              const found = yield* find(leadId, number)
+
+              return new Issue({
+                leadId: found.leadId,
+                number: found.number,
+                title: found.title,
+                description: found.description,
+                standing,
+                changedAt: yield* DateTime.now,
+              })
+            }),
+            save: persist,
+            apply: publish,
+          })
+        }),
+        completeMerged: Effect.fn("Issues.completeMerged")(function* (merged) {
+          yield* issuesLock.step(issuesKey, {
+            check: Effect.gen(function* () {
+              const keys = new Set(merged.map(referenceKey))
+              const changedAt = yield* DateTime.now
+
+              return (yield* SubscriptionRef.get(issues)).flatMap((issue) => {
+                const asked = askedMerge(issue.standing)
+
+                if (asked === undefined || !keys.has(referenceKey(asked))) return []
+
+                return [
+                  new Issue({
+                    leadId: issue.leadId,
+                    number: issue.number,
+                    title: issue.title,
+                    description: issue.description,
+                    standing: IssueDone.make({}),
+                    changedAt,
+                  }),
+                ]
+              })
+            }),
+            save: (updates) =>
+              updates.length === 0
+                ? underIssues(Effect.succeed(updates))
+                : underIssues(
+                    sql
+                      .withTransaction(Effect.forEach(updates, writeRow, { discard: true }))
+                      .pipe(Effect.catch(couldNotSave), Effect.as(updates)),
+                  ),
+            apply: (updates) =>
+              updates.length === 0 ? underIssues(Effect.void) : underIssues(mirror(updates)),
+          })
+        }),
         forNewThread: Effect.fnUntraced(function* (starter, issue) {
           if (starter === null || starter.lead === null) {
             if (issue !== null)

@@ -36,6 +36,7 @@ import { boundHostCall } from "./hostControl"
 import { ServerConfig } from "./ServerConfig"
 import { Transcripts, type WaitingRequest } from "./Transcripts"
 import { annotateUnit } from "./wideEvents"
+import { WriteLock } from "./writeLock"
 
 const StoredGlobalChat = Schema.Struct({
   id: Schema.String,
@@ -51,6 +52,16 @@ const decodeEnded = Schema.decodeUnknownEffect(Schema.Array(EndedGlobalChatSessi
 const hostGone = new ThreadError({
   message: "Glass lost the process that runs Threads. Try again.",
 })
+
+const sessionLock = WriteLock.keyed("GlobalChat.session")
+
+const modelLock = WriteLock.keyed("GlobalChat.model")
+
+const holdingSession = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.andThen(sessionLock.held, effect)
+
+const holdingModel = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.andThen(modelLock.held, effect)
 
 const storageFailure = () =>
   new ThreadError({ message: "Couldn't read or save the Global chat. Try again." })
@@ -141,8 +152,6 @@ export class GlobalChat extends Context.Service<
 
       const session = yield* SubscriptionRef.make(firstSession)
 
-      const sessionLock = yield* Semaphore.make(1)
-
       const model = yield* SubscriptionRef.make<ModelChoice>({
         model: saved?.model ?? null,
         effort: saved?.effort ?? null,
@@ -202,8 +211,8 @@ export class GlobalChat extends Context.Service<
 
       const currentSessions = currentSession.pipe(Effect.map((sessionId) => [sessionId]))
 
-      const inSession = <A, E>(effect: (sessionId: string) => Effect.Effect<A, E>) =>
-        sessionLock.withPermits(1)(currentSession.pipe(Effect.flatMap(effect)))
+      const inSession = <A, E, R>(effect: (sessionId: string) => Effect.Effect<A, E, R>) =>
+        sessionLock.exclusive(id, currentSession.pipe(Effect.flatMap(effect)))
 
       const inThread = <A, E>(effect: (current: ClaimedThread) => Effect.Effect<A, E>) =>
         inSession((sessionId) => threadOf(sessionId).pipe(Effect.flatMap(effect)))
@@ -232,15 +241,21 @@ export class GlobalChat extends Context.Service<
       })
 
       const changeModel = Effect.fn("GlobalChat.changeModel")(function* (choice: ModelChoice) {
-        yield* stored(
-          "save the Global chat's model",
-          sql`
-            UPDATE global_chat
-            SET model = ${choice.model}, effort = ${choice.effort}
-            WHERE id = ${id}
-          `,
-        )
-        yield* SubscriptionRef.set(model, choice)
+        yield* modelLock.step(id, {
+          check: Effect.void,
+          save: () =>
+            holdingModel(
+              stored(
+                "save the Global chat's model",
+                sql`
+                  UPDATE global_chat
+                  SET model = ${choice.model}, effort = ${choice.effort}
+                  WHERE id = ${id}
+                `,
+              ),
+            ),
+          apply: () => holdingModel(SubscriptionRef.set(model, choice)),
+        })
       })
 
       const refusal = (sessionId: string) =>
@@ -254,32 +269,41 @@ export class GlobalChat extends Context.Service<
           return null
         })
 
-      const startFresh = inSession((ending) =>
-        Effect.gen(function* () {
-          const reason = yield* refusal(ending)
+      const startFresh = sessionLock
+        .step(id, {
+          check: Effect.gen(function* () {
+            const ending = yield* currentSession
+            const reason = yield* refusal(ending)
 
-          if (reason !== null) yield* new StartFreshRefused({ reason })
+            if (reason !== null) return yield* new StartFreshRefused({ reason })
 
-          const next = randomUUID()
-          const at = DateTime.formatIso(yield* DateTime.now)
+            const next = randomUUID()
+            const at = DateTime.formatIso(yield* DateTime.now)
 
-          yield* stopProgram(ending)
-          yield* stored(
-            "start the Global chat fresh",
-            sql.withTransaction(
-              Effect.all(
-                [
-                  sql`UPDATE global_chat_session SET ended_at = ${at} WHERE id = ${ending}`,
-                  sql`INSERT INTO global_chat_session ${sql.insert({ id: next, started_at: at })}`,
-                ],
-                { discard: true },
-              ),
+            yield* stopProgram(ending)
+
+            return { ending, next, at }
+          }),
+          save: ({ ending, next, at }) =>
+            holdingSession(
+              stored(
+                "start the Global chat fresh",
+                sql.withTransaction(
+                  Effect.all(
+                    [
+                      sql`UPDATE global_chat_session SET ended_at = ${at} WHERE id = ${ending}`,
+                      sql`INSERT INTO global_chat_session ${sql.insert({ id: next, started_at: at })}`,
+                    ],
+                    { discard: true },
+                  ),
+                ),
+              ).pipe(Effect.as({ next })),
             ),
-          )
-          yield* SubscriptionRef.set(session, next)
-          yield* annotateUnit({ thread_id: next })
-        }),
-      ).pipe(Effect.withSpan("GlobalChat.startFresh"))
+          apply: (_checked, { next }) =>
+            holdingSession(SubscriptionRef.set(session, next).pipe(Effect.as(next))),
+          after: (next) => annotateUnit({ thread_id: next }),
+        })
+        .pipe(Effect.asVoid, Effect.withSpan("GlobalChat.startFresh"))
 
       const endedSessions = stored(
         "read the Global chat's ended Sessions",

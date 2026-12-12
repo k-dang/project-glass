@@ -3,14 +3,13 @@ import {
   Toggle as TogglePrimitive,
   ToggleGroup as ToggleGroupPrimitive,
 } from "@ui-sdk/react/toggle"
-import { type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
-import { toggleVariants } from "@/components/ui/toggle"
+import { type ToggleLook, toggleVariants } from "@/components/ui/toggle"
 import type { Styled } from "@/components/ui/styled"
 
 const ToggleGroupContext = React.createContext<
-  VariantProps<typeof toggleVariants> & {
+  ToggleLook & {
     spacing?: number
   }
 >({
@@ -27,7 +26,7 @@ function ToggleGroup<T extends string>({
   children,
   ...props
 }: Styled<typeof ToggleGroupPrimitive<T>, "children"> &
-  VariantProps<typeof toggleVariants> & {
+  ToggleLook & {
     spacing?: number
     children?: React.ReactNode
   }) {
@@ -56,20 +55,18 @@ function ToggleGroupItem({
   variant = "default",
   size = "default",
   ...props
-}: Styled<typeof TogglePrimitive> & VariantProps<typeof toggleVariants>) {
+}: Styled<typeof TogglePrimitive> & ToggleLook) {
   const context = React.useContext(ToggleGroupContext)
+  const look = context.variant || variant
 
   return (
     <TogglePrimitive
-      data-variant={context.variant || variant}
+      data-variant={look}
       data-size={context.size || size}
       data-spacing={context.spacing}
       className={cn(
         "shrink-0 group-data-[spacing=0]/toggle-group:rounded-none group-data-[spacing=0]/toggle-group:px-2 focus:z-10 focus-visible:z-10 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t",
-        toggleVariants({
-          variant: context.variant || variant,
-          size: context.size || size,
-        }),
+        look !== "bare" && toggleVariants({ variant: look, size: context.size || size }),
         className,
       )}
       {...props}

@@ -3,6 +3,7 @@ import { architecture } from "./architecture.ts"
 import { effectConcurrency } from "./effect-concurrency.ts"
 import { effectRunners } from "./effect-runners.ts"
 import { moduleCasing } from "./module-casing.ts"
+import { sharedButtons } from "./shared-buttons.ts"
 import { testWaits } from "./test-waits.ts"
 import { textSizes } from "./text-sizes.ts"
 import { themeColors } from "./theme-colors.ts"
@@ -14,6 +15,7 @@ export default definePlugin({
     "effect-concurrency": effectConcurrency,
     "effect-runners": effectRunners,
     "module-casing": moduleCasing,
+    "shared-buttons": sharedButtons,
     "test-waits": testWaits,
     "text-sizes": textSizes,
     "theme-colors": themeColors,
