@@ -139,7 +139,7 @@ export const interactions: ReadonlyArray<Interaction> = [
         await settled
           .and(window.locator(`[aria-expanded="${expanded === "true" ? "false" : "true"}"]`))
           .waitFor()
-        await window.evaluate(settledPage, 5000)
+        await window.evaluate(settledPage)
       }
     },
   },
