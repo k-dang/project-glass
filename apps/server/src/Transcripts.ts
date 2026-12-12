@@ -306,10 +306,16 @@ type SavedEvent = Exclude<HostEvent, AgentStatusesChanged>
 
 type SavedTurnEnded = Extract<SavedEvent, { readonly _tag: "TurnEnded" }>
 
+interface TurnFollowUp {
+  readonly cleared: boolean
+  readonly deliver: StartedTurn | null
+}
+
 interface Written<A> {
   readonly decided: A
   readonly written: ReadonlyArray<SavedEvent>
   readonly handedBack?: ReadonlyArray<MessageWithContext>
+  readonly follow?: TurnFollowUp
 }
 
 interface WrittenStep {
@@ -320,18 +326,7 @@ interface WrittenStep {
   readonly handsBackSteers: boolean
 }
 
-interface TurnFollowUp {
-  readonly cleared: boolean
-  readonly deliver: StartedTurn | null
-}
-
-const isWrittenStep = (value: object): value is WrittenStep =>
-  "cleared" in value && "deliver" in value && "change" in value
-
-const followUp = <A>(decided: A): TurnFollowUp | undefined =>
-  decided !== null && typeof decided === "object" && isWrittenStep(decided)
-    ? { cleared: decided.cleared, deliver: decided.deliver }
-    : undefined
+const publishNoClear = (_threadId: string): Effect.Effect<void> => Effect.void
 
 export class Transcripts extends Context.Service<
   Transcripts,
@@ -933,8 +928,7 @@ export class Transcripts extends Context.Service<
         return { outcome, updates: yield* execute(threadId, writes) }
       })
 
-      // Assigned once snapshot exists. changeWith runs only after this layer finishes building.
-      let publishCleared = (_threadId: string): Effect.Effect<void> => Effect.void
+      let publishCleared = publishNoClear
 
       const mirrorsAfter = (threadId: string, updates: ReadonlyArray<TranscriptUpdate>) =>
         Effect.gen(function* () {
@@ -952,12 +946,7 @@ export class Transcripts extends Context.Service<
       const changeWith = <A, E, R>(
         threadId: string,
         effect: Effect.Effect<
-          readonly [
-            A,
-            ReadonlyArray<TranscriptUpdate>,
-            ReadonlyArray<AgentEvent>?,
-            TurnFollowUp?,
-          ],
+          readonly [A, ReadonlyArray<TranscriptUpdate>, ReadonlyArray<AgentEvent>?, TurnFollowUp?],
           E,
           R
         >,
@@ -1082,7 +1071,7 @@ export class Transcripts extends Context.Service<
                 `,
               )
 
-            const { decided, written, handedBack = [] } = yield* write
+            const { decided, written, handedBack = [], follow } = yield* write
 
             const ended = written.filter((event) => Predicate.isTagged(event, "TurnEnded"))
 
@@ -1107,12 +1096,11 @@ export class Transcripts extends Context.Service<
                 : event,
             )
 
-            return [
-              [decided, ended] as const,
-              [...next.flatMap(({ updates }) => updates), ...requeued],
-              reported,
-              followUp(decided),
-            ] as const
+            const nextUpdates = [...next.flatMap(({ updates }) => updates), ...requeued]
+
+            return follow === undefined
+              ? ([[decided, ended] as const, nextUpdates, reported] as const)
+              : ([[decided, ended] as const, nextUpdates, reported, follow] as const)
           }),
         ).pipe(
           Effect.tapError((cause) => Effect.logWarning("Couldn't save a transcript", cause)),
@@ -1169,7 +1157,15 @@ export class Transcripts extends Context.Service<
         settle(
           threadId,
           writeStep(threadId, turnId, event).pipe(
-            Effect.map((written) => ({ decided: written, written: written?.events ?? [] })),
+            Effect.map((written) =>
+              written === null
+                ? { decided: written, written: [] }
+                : {
+                    decided: written,
+                    written: written.events,
+                    follow: { cleared: written.cleared, deliver: written.deliver },
+                  },
+            ),
           ),
         ).pipe(Effect.map((written) => written?.change ?? null))
 

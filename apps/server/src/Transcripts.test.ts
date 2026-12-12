@@ -557,6 +557,7 @@ it.effect(
         const [row] = yield* sql<{ readonly phase: string | null; readonly ended: string | null }>`
           SELECT phase, ended FROM thread_turn WHERE id = 'turn-1'
         `
+
         const parts = yield* sql`SELECT part FROM thread_turn_part WHERE turn_id = 'turn-1'`
 
         assert.equal(row?.phase, "sent")
@@ -571,9 +572,6 @@ it.effect(
 
         assert.equal(again.turnId, "turn-1")
         assert.equal(again.threadId, "agent-1")
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(Transcripts.layer.pipe(Layer.provideMerge(signaled))),
-      )
+      }).pipe(Effect.scoped, Effect.provide(Transcripts.layer.pipe(Layer.provideMerge(signaled))))
     }),
 )
