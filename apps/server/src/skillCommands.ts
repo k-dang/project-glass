@@ -10,7 +10,7 @@ const described = ({ name, files }: SentSkill) => {
 }
 
 // WARNING: must match how each harness names a sent skill; claude-skill-pack and pi-skill-pack recordings pin it.
-const namers: Record<
+const commandsBy: Record<
   AgentHarness,
   (sources: ReadonlyArray<SkillSource>) => ReadonlyArray<AgentCommand>
 > = {
@@ -38,4 +38,4 @@ const namers: Record<
 export const skillCommands = (
   harness: AgentHarness,
   sources: ReadonlyArray<SkillSource>,
-): ReadonlyArray<AgentCommand> => namers[harness](sources)
+): ReadonlyArray<AgentCommand> => commandsBy[harness](sources)
