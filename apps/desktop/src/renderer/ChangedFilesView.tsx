@@ -484,7 +484,7 @@ function ViewedCheckbox(props: {
     >
       <Checkbox
         id={id}
-        className="data-checked:border-(--viewed) data-checked:bg-(--viewed) data-checked:text-background dark:data-checked:bg-(--viewed)"
+        className="data-checked:border-viewed data-checked:bg-viewed data-checked:text-background dark:data-checked:bg-viewed"
         checked={viewed.viewed.has(props.path)}
         disabled={viewed.locked}
         aria-label={`Viewed: ${props.path}`}

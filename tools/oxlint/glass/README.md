@@ -1,7 +1,7 @@
 # Glass boundary and wait checks
 
 `pnpm check` runs `glass/architecture`, `glass/effect-concurrency`, `glass/effect-runners`,
-`glass/module-casing`, `glass/test-waits`, and `glass/text-sizes` through the root
+`glass/module-casing`, `glass/test-waits`, `glass/text-sizes`, and `glass/theme-colors` through the root
 Vite+/Oxlint configuration.
 
 ## Imports
@@ -117,6 +117,17 @@ so tests in the Node environment use `eventually`.
 `text-[0.8rem]`, with or without a variant prefix, in any string or template literal under
 `apps/desktop/src/renderer/`. Sizes come from the theme scale; a size the scale lacks becomes a
 `--text-*` token in `@theme inline` in `apps/desktop/src/renderer/styles.css`.
+
+## Theme colors
+
+[theme-colors.ts](theme-colors.ts) rejects Tailwind palette color classes, such as `text-sky-600` or
+`hover:bg-amber-500/10`, in string literals and template text under `apps/desktop/src/renderer/`.
+Those colors stay the same in every theme, so a status drawn with one ignores catppuccin's or
+linear's own colors. Use the tokens in `styles.css` (`added`, `modified`, `deleted`, `viewed`,
+`info`, `destructive`, …), or add a token to every theme and expose it through `@theme inline`.
+
+`components/ui/` (vendored components) and `leadMark.tsx` are exempt: lead mark hues only tell
+marks apart and mean nothing about status. `white` and `black` overlays are allowed.
 
 ## Review still required
 

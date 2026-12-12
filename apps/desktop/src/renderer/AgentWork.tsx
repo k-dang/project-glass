@@ -195,7 +195,7 @@ function Summary(props: { jobs: ReadonlyArray<AgentJob> }) {
       <Sparkles aria-hidden className="size-3.5" />
       Threads
       {props.jobs.some((job) => job.saved?.outdatedHead != null) && (
-        <span aria-hidden className="size-1.5 rounded-full bg-amber-500" />
+        <span aria-hidden className="size-1.5 rounded-full bg-modified" />
       )}
     </>
   )

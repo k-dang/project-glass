@@ -31,7 +31,7 @@ const pictureAtom = Atom.family((id: string) =>
   backendRuntime.atom(Backend.use((backend) => backend.ReadReportPicture({ id }))),
 )
 
-const okTone = "text-emerald-600 dark:text-emerald-400"
+const okTone = "text-added"
 
 const SIDES = { before: "Before", after: "After" } as const
 

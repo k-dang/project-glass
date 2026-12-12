@@ -11,7 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-export const warningTone = "text-amber-600 dark:text-amber-400"
+export const warningTone = "text-modified"
 
 export interface StatusLabel {
   readonly label: string
@@ -20,8 +20,8 @@ export interface StatusLabel {
 }
 
 export const checksLabels: Record<Checks, StatusLabel> = {
-  passing: { label: "Passing", icon: CircleCheck, tone: "text-emerald-600 dark:text-emerald-400" },
-  failing: { label: "Failing", icon: CircleX, tone: "text-red-600 dark:text-red-400" },
+  passing: { label: "Passing", icon: CircleCheck, tone: "text-added" },
+  failing: { label: "Failing", icon: CircleX, tone: "text-deleted" },
   running: { label: "Running", icon: CircleDotDashed, tone: warningTone },
   unavailable: { label: "Unavailable", icon: CircleDashed, tone: "text-muted-foreground/60" },
 }
@@ -29,13 +29,13 @@ export const checksLabels: Record<Checks, StatusLabel> = {
 export const mergedLabel: StatusLabel = {
   label: "Merged",
   icon: GitMerge,
-  tone: "text-violet-600 dark:text-violet-400",
+  tone: "text-viewed",
 }
 
 export const closedLabel: StatusLabel = {
   label: "Closed",
   icon: GitPullRequestClosed,
-  tone: "text-red-600 dark:text-red-400",
+  tone: "text-deleted",
 }
 
 export const finishedStates: Partial<Record<PullRequestState, StatusLabel>> = {

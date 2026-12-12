@@ -48,7 +48,7 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; onClose: (
               href={pullRequest.url}
               target="_blank"
               rel="noreferrer"
-              className="text-emerald-500 hover:underline"
+              className="text-added hover:underline"
             >
               #{number}
             </a>

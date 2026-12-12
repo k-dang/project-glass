@@ -95,10 +95,14 @@ const states: Record<
   PullRequestState,
   { readonly label: string; readonly icon: LucideIcon; readonly className: string }
 > = {
-  open: { label: "Open", icon: GitPullRequest, className: "bg-emerald-600 text-white" },
-  draft: { label: "Draft", icon: GitPullRequestDraft, className: "bg-zinc-500 text-white" },
-  closed: { label: "Closed", icon: GitPullRequestClosed, className: "bg-red-600 text-white" },
-  merged: { label: "Merged", icon: GitMerge, className: "bg-violet-600 text-white" },
+  open: { label: "Open", icon: GitPullRequest, className: "bg-added text-background" },
+  draft: {
+    label: "Draft",
+    icon: GitPullRequestDraft,
+    className: "bg-muted-foreground text-background",
+  },
+  closed: { label: "Closed", icon: GitPullRequestClosed, className: "bg-deleted text-background" },
+  merged: { label: "Merged", icon: GitMerge, className: "bg-viewed text-background" },
 }
 
 export function PullRequestStateIcon(props: { pullRequest: PullRequest }) {
@@ -303,13 +307,13 @@ const mergesUnderWay: Record<MergeUnderWay, HintedSummary> = {
   "auto-merge": {
     label: "Auto-merge on",
     icon: GitMerge,
-    tone: "text-violet-500",
+    tone: "text-viewed",
     title: "GitHub merges this PR once required checks and Reviews pass.",
   },
   "merge-queue": {
     label: "In merge queue",
     icon: GitMerge,
-    tone: "text-violet-500",
+    tone: "text-viewed",
     title: "GitHub's merge queue merges this PR after its checks pass.",
   },
 }
@@ -347,7 +351,7 @@ function ConflictsChip(props: { pullRequest: PullRequest; look: Look }) {
     behind: {
       label: `Behind ${baseBranch}`,
       icon: TriangleAlert,
-      tone: "text-amber-500",
+      tone: "text-modified",
       title: `${baseBranch} has moved ahead. Update this branch on GitHub before it can merge.`,
     },
     conflicting: {

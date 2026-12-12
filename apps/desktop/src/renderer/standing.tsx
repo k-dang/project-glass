@@ -23,7 +23,7 @@ export type Standing = "waiting" | "working" | "merged" | "pullRequest" | "finis
 
 export const standingLooks: Record<Standing, Look> = {
   waiting: { label: "Waiting on you", icon: CircleHelp, tone: warningTone },
-  working: { label: "Working", icon: CircleDashed, tone: "text-sky-600 dark:text-sky-400" },
+  working: { label: "Working", icon: CircleDashed, tone: "text-info" },
   merged: { ...mergedLabel, label: "Merged" },
   pullRequest: { label: "PR open", icon: GitPullRequest, tone: "text-added" },
   finished: { label: "Finished", icon: CircleCheck, tone: "text-muted-foreground" },

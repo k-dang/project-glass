@@ -34,7 +34,7 @@ type Tone = "warning" | "danger" | "review" | "success" | "neutral"
 const toneClass: Record<Tone, string> = {
   warning: warningTone,
   danger: "text-deleted",
-  review: "text-violet-600 dark:text-violet-400",
+  review: "text-viewed",
   success: "text-added",
   neutral: "text-muted-foreground",
 }
