@@ -379,7 +379,9 @@ export class Transcripts extends Context.Service<
     readonly isWaiting: (threadId: string) => Effect.Effect<boolean>
     readonly unseen: Stream.Stream<UnseenByThread>
     readonly running: Stream.Stream<ReadonlySet<string>>
+    readonly runningNow: Effect.Effect<ReadonlySet<string>>
     readonly backgrounded: Stream.Stream<ReadonlySet<string>>
+    readonly backgroundedNow: Effect.Effect<ReadonlySet<string>>
     readonly backgroundTasks: (threadId: string) => Effect.Effect<ReadonlyArray<BackgroundTask>>
     readonly markSeen: (threadId: string, endedAt: DateTime.Utc) => Effect.Effect<void, ThreadError>
     readonly setStatus: (threadId: string, status: string | null) => Effect.Effect<void>
@@ -1462,7 +1464,9 @@ export class Transcripts extends Context.Service<
           SubscriptionRef.get(waiting).pipe(Effect.map((current) => current.has(threadId))),
         unseen: SubscriptionRef.changes(unseen),
         running: SubscriptionRef.changes(runningThreads),
+        runningNow: SubscriptionRef.get(runningThreads),
         backgrounded: SubscriptionRef.changes(backgroundedThreads),
+        backgroundedNow: SubscriptionRef.get(backgroundedThreads),
         backgroundTasks: (threadId) =>
           Effect.sync(() => agentStatuses.get(threadId)?.backgroundTasks ?? []),
         markSeen: (threadId, endedAt) => {
