@@ -187,7 +187,7 @@ describe("A Thread's Report", () => {
 
         assert.deepStrictEqual(refused, {
           status: "failed",
-          text: "notes.txt isn't a PNG picture. Attach PNG files from your Thread's folder.",
+          text: "notes.txt isn't a PNG picture. Attach PNG files you saved in .glass/.",
         })
 
         yield* call(

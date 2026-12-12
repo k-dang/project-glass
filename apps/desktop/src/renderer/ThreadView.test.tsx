@@ -107,13 +107,12 @@ const attachPage = () => {
 
   onTestFinished(() => laidOut.mockRestore())
 
-  const loaded: Array<string> = []
   const toPage: Array<PageState> = []
   let reloads = 0
 
   Object.assign(page, {
     reload: () => void reloads++,
-    loadURL: (url: string) => Promise.resolve(void loaded.push(url)),
+    loadURL: () => Promise.resolve(),
     send: (_channel: string, state: PageState) => Promise.resolve(void toPage.push(state)),
     canGoBack: () => false,
     canGoForward: () => false,
@@ -122,7 +121,6 @@ const attachPage = () => {
 
   return {
     page,
-    loaded,
     toPage,
     reloads: () => reloads,
     navigate: (url: string) =>
@@ -2013,10 +2011,10 @@ it("links the files a Turn named once it ends, and opens HTML in the Browser pan
   expect(asked).toContainEqual(["docs/explainer.html", "notes.md"])
 
   await screen.findByRole("complementary", { name: "Browser" })
-  const { page, loaded } = attachPage()
+  const { page } = attachPage()
 
   expect(page.getAttribute("partition")).toBe(BROWSER_PARTITION)
-  await waitFor(() => expect(loaded).toEqual([threadFileAddress(thread.id, "docs/explainer.html")]))
+  expect(page.getAttribute("src")).toBe(threadFileAddress(thread.id, "docs/explainer.html"))
 })
 
 it("shows a Turn's Markdown images and links to Windows paths in the Thread's folder, rereading images when a Turn ends", async () => {
@@ -2212,17 +2210,17 @@ it("opens a Turn's link to this device in a local Thread's Browser pane", async 
 
   await user.click(await screen.findByRole("link", { name: "the app" }))
 
-  const { loaded } = attachPage()
+  const { page } = attachPage()
 
-  await waitFor(() => expect(loaded).toEqual(["http://localhost:3000/settings"]))
+  expect(page.getAttribute("src")).toBe("http://localhost:3000/settings")
 })
 
 it("closes a Thread's Browser pane when the user leaves the Thread", async () => {
   const { user } = mount({ seed: Effect.andThen(seedThreads([otherThread]), appLinkTurn) })
 
   await user.click(await screen.findByRole("link", { name: "the app" }))
-  const { loaded } = attachPage()
-  await waitFor(() => expect(loaded).toEqual(["http://localhost:3000/settings"]))
+  const { page } = attachPage()
+  expect(page.getAttribute("src")).toBe("http://localhost:3000/settings")
 
   await user.click(await screen.findByRole("link", { name: otherThread.name }))
   await screen.findByRole("heading", { name: otherThread.name })

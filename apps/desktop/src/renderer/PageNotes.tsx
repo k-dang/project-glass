@@ -30,9 +30,9 @@ const picking: PageMode = { type: "picking" }
 const sendState = (view: HTMLWebViewElement, notes: PageState["notes"], mode: PageMode) =>
   void view.send(PAGE_STATE_CHANNEL, { notes, mode } satisfies PageState)
 
-const editorWidth = 320
-
 const gap = 8
+
+const width = `min(320px, calc(100% - ${gap * 2}px))`
 
 export function PageNotes(props: {
   view: HTMLWebViewElement
@@ -65,13 +65,6 @@ export function PageNotes(props: {
   }, [gone, dispatch])
 
   useEffect(() => sendState(view, parts, mode), [view, parts, mode])
-
-  useEffect(
-    () => () => {
-      if (view.isConnected) sendState(view, [], reading)
-    },
-    [view],
-  )
 
   const onMessage = useEffectEvent(
     (message: { readonly channel: string; readonly args: ReadonlyArray<unknown> }) => {
@@ -138,7 +131,10 @@ export function PageNotes(props: {
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10">
-      <div className="pointer-events-auto absolute" style={placement(editor.rect, view)}>
+      <div
+        className="pointer-events-auto absolute"
+        style={placement(editor.rect, view.clientHeight)}
+      >
         <FeedbackEditor
           place={pagePartLabel(editor.tag === "drafting" ? editor.part : editor.note.part)}
           about="page"
@@ -154,14 +150,14 @@ export function PageNotes(props: {
   )
 }
 
-const placement = (rect: PageRect, { clientWidth, clientHeight: height }: HTMLWebViewElement) => {
-  const width = Math.min(editorWidth, clientWidth - gap * 2)
-  const left = Math.max(gap, Math.min(rect.left, clientWidth - width - gap))
+const placement = (rect: PageRect, height: number) => {
+  const left = `clamp(${gap}px, ${rect.left}px, calc(100% - ${width} - ${gap}px))`
 
   if (rect.bottom + gap <= height * 0.6)
     return { left, width, top: Math.max(gap, rect.bottom + gap) }
 
-  if (rect.top - gap >= height * 0.4) return { left, width, bottom: height - rect.top + gap }
+  if (rect.top - gap >= height * 0.4)
+    return { left, width, bottom: `calc(100% - ${rect.top - gap}px)` }
 
   return { left, width, top: gap }
 }

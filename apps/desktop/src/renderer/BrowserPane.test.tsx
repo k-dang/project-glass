@@ -8,7 +8,7 @@ import { SidePanelLayout } from "./SidePanel"
 import { testLayer } from "../../test/testBackend"
 import { RegistryProvider } from "../../test/registry"
 
-const browserPane = (threadId: string, sandbox: boolean, address: string) => {
+const browserPane = (threadId: string, sandbox: boolean, address: string | null) => {
   render(
     <RegistryProvider initialValues={[[backendLayerAtom, testLayer()]]}>
       <SidePanelLayout label="Pane layout">
@@ -37,9 +37,13 @@ const browserPane = (threadId: string, sandbox: boolean, address: string) => {
     send: () => undefined,
   })
 
-  act(() => void page.dispatchEvent(new Event("dom-ready")))
+  act(() => {
+    navigate(page.getAttribute("src")!)
+    page.dispatchEvent(new Event("dom-ready"))
+  })
 
   return {
+    page,
     navigates: (next: string) => act(() => navigate(next)),
     failsToLoad: (validatedURL: string) =>
       act(
@@ -73,4 +77,12 @@ it("keeps what you are typing in the address bar while the page navigates", asyn
   await user.click(pickElement())
 
   expect(addressBar().value).toBe("http://localhost:3000/settings")
+})
+
+it("opens a Thread's Browser pane at the last address it showed", () => {
+  localStorage.setItem("glass.browserPane.thread-remembered", "http://localhost:3000/docs")
+
+  const { page } = browserPane("thread-remembered", false, null)
+
+  expect(page.getAttribute("src")).toBe("http://localhost:3000/docs")
 })
