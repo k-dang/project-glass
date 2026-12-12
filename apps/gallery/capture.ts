@@ -108,7 +108,7 @@ const settle = async (window: Page) => {
   await window.evaluate(settledPage)
 }
 
-// WARNING: Mid-animation screenshots, times, agent/<random> branches, UUIDs and replays' temp folders differ every run.
+// WARNING: Mid-animation screenshots, times, ports, Storage sizes and replays' temp folders differ every run.
 const steady = async (window: Page) => {
   await window.evaluate(settledPage)
   await window.evaluate(scrubVaryingText, [varyingText.source, storageSizes.source] as const)

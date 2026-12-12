@@ -71,7 +71,6 @@ import {
   SubscriptionRef,
 } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
-import { randomUUID } from "node:crypto"
 import { changesId } from "./Changes"
 import { boundHostCall } from "./hostControl"
 import { WriteLock } from "./writeLock"
@@ -109,6 +108,7 @@ import {
 import { Sandboxes } from "./Sandboxes"
 import { Subscriptions } from "./Subscriptions"
 import { LocalPlacement } from "./LocalPlacement"
+import { NewId } from "./NewId"
 import { ReviewBrief, type SkillSource, ThreadHead } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
 import { SkillPacks } from "./SkillPacks"
@@ -435,6 +435,7 @@ export class Threads extends Context.Service<
       const localSkills = yield* LocalSkills
       const fs = yield* FileSystem.FileSystem
       const checkouts = yield* Checkouts
+      const newId = yield* NewId
 
       const stored = yield* sql`
         SELECT t.id, t.name, t.sandbox_provider AS sandboxProvider, t.owner, t.repo,
@@ -971,7 +972,7 @@ export class Threads extends Context.Service<
         const { branch, folder, discard } = yield* placement.place(repository, baseBranch)
 
         const thread = new Thread({
-          id: randomUUID(),
+          id: newId(),
           name: lead?.name ?? branch,
           place,
           repository,

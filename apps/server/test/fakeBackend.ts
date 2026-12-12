@@ -13,6 +13,7 @@ import { DatabaseLive, databaseFile } from "../src/Database"
 import { EventLoopStalls } from "../src/eventLoopStalls"
 import { ASK_TIMEOUT_SECONDS, OutsideQuestions } from "../src/OutsideQuestions"
 import { GlassMcpTools } from "../src/mcp/server"
+import { NewId } from "../src/NewId"
 import { serve } from "../src/server"
 import { ServerConfig } from "../src/ServerConfig"
 import { Transcripts } from "../src/Transcripts"
@@ -75,6 +76,12 @@ const seedDemoSettings = (dataDirectory: string) => {
       agentReviewModels: { pi: FAKE_PI_MODEL },
     }),
   )
+}
+
+const countedIds = () => {
+  let count = 0
+
+  return () => `${(++count).toString(16).padStart(8, "0")}-0000-4000-8000-000000000000`
 }
 
 const prepare = process.argv.includes("--prepare")
@@ -343,6 +350,7 @@ const runDemo = Effect.gen(function* () {
 const main = prepare ? prepareDemo : runDemo
 
 main.pipe(
+  Effect.provideService(NewId, countedIds()),
   Effect.provide(NodeSocket.layerWebSocketConstructor),
   Effect.provide(EventLoopStalls),
   Effect.scoped,

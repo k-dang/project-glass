@@ -48,8 +48,7 @@ export const settledPage = () =>
     requestAnimationFrame(frame)
   })
 
-export const varyingText =
-  /(?<=agent\/)[0-9a-f]{8}\b|(?<=glass-test-)[0-9A-Za-z]{6}\b|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?<=127\.0\.0\.1:)\d+/g
+export const varyingText = /(?<=glass-test-)[0-9A-Za-z]{6}\b|(?<=127\.0\.0\.1:)\d+/g
 
 export const storageSizes = /\d+(?:\.\d+)? ?(?:B|KB|MB|GB)\b|\b\d+%/g
 
