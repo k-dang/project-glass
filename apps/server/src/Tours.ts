@@ -148,7 +148,7 @@ export class Tours extends Context.Service<
             .select("tours")
             .pipe(Effect.mapError(fromCheckoutRunFailure))
 
-          const runner = selected.identity
+          const runner = selected.engine
 
           const { input, answer } = yield* selected
             .run({

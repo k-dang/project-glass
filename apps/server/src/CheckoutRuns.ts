@@ -71,7 +71,7 @@ interface CheckoutCopy<I> {
 }
 
 interface CheckoutRunner {
-  readonly identity: EngineSettings
+  readonly engine: EngineSettings
   readonly run: <I, A>(
     run: CheckoutRun<I, A>,
   ) => Effect.Effect<CheckoutAnswer<I, A>, CheckoutRunFailure>
@@ -84,7 +84,7 @@ const readMaterial = <I>(
     subject,
     read,
   }: Pick<CheckoutRun<I, unknown>, "pr" | "revision" | "subject" | "read">,
-  identity: EngineSettings | null,
+  engine: EngineSettings | null,
 ) =>
   read(pr, revision).pipe(
     Effect.tapError((cause) =>
@@ -92,20 +92,20 @@ const readMaterial = <I>(
     ),
     Effect.mapError((error) =>
       Predicate.isTagged(error, "StaleRevision")
-        ? checkoutRunFailure(...checkoutProblem(error), identity)
+        ? checkoutRunFailure(...checkoutProblem(error), engine)
         : checkoutRunFailure(
             "github",
             "Couldn't read the PR from GitHub. Check your connection, then try again.",
-            identity,
+            engine,
           ),
     ),
   )
 
 const checkoutError =
-  (identity: EngineSettings | null) => (error: CheckoutFailure | StaleRevision | NoCredentials) => {
+  (engine: EngineSettings | null) => (error: CheckoutFailure | StaleRevision | NoCredentials) => {
     const [reason, message] = checkoutProblem(error)
 
-    return checkoutRunFailure(reason, message, identity)
+    return checkoutRunFailure(reason, message, engine)
   }
 
 export class CheckoutRuns extends Context.Service<
@@ -139,7 +139,7 @@ export class CheckoutRuns extends Context.Service<
       })
 
       const select = Effect.fnUntraced(function* (feature: EngineFeature) {
-        const identity = yield* settings.read().pipe(
+        const engine = yield* settings.read().pipe(
           Effect.map((current) => engineSettingsOf(current, feature)),
           Effect.mapError((error) => checkoutRunFailure("not-ready", error.message)),
         )
@@ -154,10 +154,10 @@ export class CheckoutRuns extends Context.Service<
           ready = Effect.void,
         }: CheckoutRun<I, A>) {
           const readiness = runners
-            .select(identity)
+            .select(engine)
             .pipe(Effect.mapError(fromAgentFailure), Effect.tap(ready))
 
-          const prepare = readMaterial({ pr, revision, subject, read }, identity).pipe(
+          const prepare = readMaterial({ pr, revision, subject, read }, engine).pipe(
             Effect.flatMap((input) =>
               task(input).pipe(Effect.map((prepared) => ({ input, prepared }))),
             ),
@@ -165,11 +165,11 @@ export class CheckoutRuns extends Context.Service<
 
           const checkOut = checkouts
             .checkout(pr, revision)
-            .pipe(Effect.mapError(checkoutError(identity)), recordDuration("checkout_ms"))
+            .pipe(Effect.mapError(checkoutError(engine)), recordDuration("checkout_ms"))
 
           yield* annotateUnit({
-            harness: identity.harness,
-            model: identity.model,
+            harness: engine.harness,
+            model: engine.model,
             head: revision.head,
           })
 
@@ -189,14 +189,14 @@ export class CheckoutRuns extends Context.Service<
                   checkoutRunFailure(
                     "timeout",
                     `The agent took too long writing the ${subject}. Try again.`,
-                    identity,
+                    engine,
                   ),
                 ),
             }),
           )
         }, Effect.scoped)
 
-        return { identity, run } satisfies CheckoutRunner
+        return { engine, run } satisfies CheckoutRunner
       })
 
       return CheckoutRuns.of({ select, copy })

@@ -1,6 +1,7 @@
 import {
   defaultReviewPrompt,
   type EngineFeature,
+  type EngineHarness,
   EngineSettings,
   FollowedRepository,
   ReviewPrompt,
@@ -14,7 +15,7 @@ import { ServerConfig } from "./ServerConfig"
 
 const defaultAgentCommands = { claudeCommand: "claude", piCommand: "pi" }
 
-const savedEngine = (harness: EngineSettings["harness"]) =>
+const savedEngine = (harness: EngineHarness) =>
   EngineSettings.pipe(
     Schema.withDecodingDefaultKey(Effect.succeed({ harness, model: null, effort: null })),
   )

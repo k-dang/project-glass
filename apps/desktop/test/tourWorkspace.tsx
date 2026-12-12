@@ -83,7 +83,7 @@ const agentRunners = () => {
   const selecting: Array<Waiting<Runner> & { readonly settings: EngineSettings }> = []
   const running: Array<Waiting<unknown>> = []
 
-  const runner = (identity: EngineSettings): Runner => ({
+  const runner = (engine: EngineSettings): Runner => ({
     run: <A,>(task: AgentTask<A>) =>
       Effect.callback<A, AgentFailure>((resume) =>
         waitIn(running, {
@@ -92,9 +92,7 @@ const agentRunners = () => {
               Effect.flatMap(result, (answer) =>
                 Effect.orDie(Schema.decodeUnknownEffect(task.answer)(answer)),
               ).pipe(
-                Effect.mapError((failure) =>
-                  agentFailure(failure.reason, failure.message, identity),
-                ),
+                Effect.mapError((failure) => agentFailure(failure.reason, failure.message, engine)),
               ),
             ),
         }),

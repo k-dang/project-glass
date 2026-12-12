@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
-import type { EngineSettings } from "@glass/contracts"
+import type { EngineHarness, EngineSettings } from "@glass/contracts"
 import { Effect, Schema } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { spawnSync } from "node:child_process"
@@ -9,6 +9,7 @@ import { delimiter, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import { AgentRunners } from "../src/agentRunners"
+import { piModelId } from "../src/piModelId"
 import { launchCommand, sdkExecutable } from "../src/processes"
 import {
   Recording,
@@ -47,7 +48,7 @@ if (values.help || values["pi-model"] === undefined || pnpmPath === undefined) {
 
 const piModel = values["pi-model"]
 
-const [provider] = piModel.split("/")
+const [provider = ""] = piModel.split("/")
 
 const repository = fileURLToPath(new URL("../../..", import.meta.url)).toLowerCase()
 
@@ -88,9 +89,10 @@ const withEnv = <A>(env: Readonly<Record<string, string | undefined>>, run: () =
 }
 
 const record = async (scenario: RunnerScenario) => {
-  const models: Record<EngineSettings["harness"], string> = {
+  const models: Record<EngineHarness, string> = {
     "claude-code": values["claude-model"],
-    pi: scenario.piModelId === undefined ? piModel : `${provider}/${scenario.piModelId}`,
+    pi:
+      scenario.piModelId === undefined ? piModel : piModelId({ provider, id: scenario.piModelId }),
   }
 
   const engine: EngineSettings = {

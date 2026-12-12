@@ -18,7 +18,7 @@ const settings: Settings = {
   piCommand: "pi",
 }
 
-const identity = engineSettingsOf(settings, "tours")
+const engine = engineSettingsOf(settings, "tours")
 
 const gate = <A, E = never>() =>
   Effect.all({
@@ -175,7 +175,7 @@ it.effect("a checkout failure stops the readiness check and the PR material read
     const failure = yield* Fiber.join(f.running).pipe(Effect.flip)
 
     assert.strictEqual(failure.reason, "fetch-failed")
-    assert.deepStrictEqual(failure.runner, identity)
+    assert.deepStrictEqual(failure.runner, engine)
     assert.isTrue(yield* Deferred.isDone(f.readiness.stopped))
     assert.isTrue(yield* Deferred.isDone(f.material.stopped))
     assert.isEmpty(f.agentTasks)
