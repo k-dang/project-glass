@@ -403,7 +403,10 @@ export class Transcripts extends Context.Service<
     readonly backgroundTasks: (threadId: string) => Effect.Effect<ReadonlyArray<BackgroundTask>>
     readonly markSeen: (threadId: string, endedAt: DateTime.Utc) => Effect.Effect<void, ThreadError>
     readonly setStatus: (threadId: string, status: string | null) => Effect.Effect<void>
-    readonly remove: (threadId: string) => Effect.Effect<void, ThreadError>
+    readonly remove: <E, R>(
+      threadId: string,
+      effect: Effect.Effect<void, E, R>,
+    ) => Effect.Effect<void, ThreadError, R>
   }
 >()("@glass/server/Transcripts") {
   static readonly layer = Layer.effect(
@@ -1570,7 +1573,10 @@ export class Transcripts extends Context.Service<
           )
         },
         setStatus,
-        remove: Effect.fn("Transcripts.remove")(function* (threadId: string) {
+        remove: Effect.fn("Transcripts.remove")(function* <E, R>(
+          threadId: string,
+          effect: Effect.Effect<void, E, R>,
+        ) {
           yield* withThread(
             threadId,
             Effect.gen(function* () {
@@ -1581,6 +1587,7 @@ export class Transcripts extends Context.Service<
               yield* sql`DELETE FROM thread_turn WHERE thread_id = ${threadId}`
               yield* sql`DELETE FROM thread_queued_message WHERE thread_id = ${threadId}`
               yield* sql`DELETE FROM visualization WHERE thread_id = ${threadId}`
+              yield* effect
             }).pipe(sql.withTransaction),
           )
           statuses.delete(threadId)
