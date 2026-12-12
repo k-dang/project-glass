@@ -271,10 +271,14 @@ export const harnessStatusesAtom = Atom.family((key: string) =>
     .pipe(Atom.keepAlive),
 )
 
-export const refreshHarnessAtom = backendRuntime.fn(
-  (at: { readonly harness: AgentHarness; readonly placeKey: string }) =>
+export const refreshHarnessesAtom = backendRuntime.fn(
+  (at: { readonly harnesses: ReadonlyArray<AgentHarness>; readonly placeKey: string }) =>
     Backend.use((backend) =>
-      backend.RefreshHarness({ harness: at.harness, place: placeOfKey(at.placeKey) }),
+      Effect.forEach(
+        at.harnesses,
+        (harness) => backend.RefreshHarness({ harness, place: placeOfKey(at.placeKey) }),
+        { concurrency: "unbounded", discard: true },
+      ),
     ),
 )
 

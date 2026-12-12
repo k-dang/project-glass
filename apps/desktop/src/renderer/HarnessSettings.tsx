@@ -21,7 +21,7 @@ import { Backend, backendRuntime } from "./backend"
 import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
 import { SettingsSection } from "./SettingsSection"
-import { harnessStatusesAtom, placeKey, refreshHarnessAtom } from "./threadsArea"
+import { harnessStatusesAtom, placeKey, refreshHarnessesAtom } from "./threadsArea"
 
 const settingsAtom = Atom.optimistic(
   backendRuntime.atom(Backend.use((backend) => backend.GetHarnessSettings())),
@@ -49,7 +49,7 @@ export function HarnessSettings() {
   const result = useAtomValue(settingsAtom)
   const [saved, save] = useAtom(saveAtom)
   const reload = useAtomRefresh(settingsAtom)
-  const refresh = useAtomSet(refreshHarnessAtom)
+  const refresh = useAtomSet(refreshHarnessesAtom)
   const watched = useAtomValue(harnessStatusesAtom(localKey))
   const reloadStatuses = useAtomRefresh(harnessStatusesAtom(localKey))
   const statuses = AsyncResult.value(watched)
@@ -90,9 +90,7 @@ export function HarnessSettings() {
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => {
-            for (const harness of AgentHarness.literals) refresh({ harness, placeKey: localKey })
-          }}
+          onClick={() => refresh({ harnesses: AgentHarness.literals, placeKey: localKey })}
         >
           <RefreshCw aria-hidden />
           Check again

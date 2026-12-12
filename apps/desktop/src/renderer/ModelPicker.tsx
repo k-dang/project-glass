@@ -22,7 +22,7 @@ import { useRef, useState, type RefObject } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { agentModelsAtom, harnessStatusesAtom, refreshHarnessAtom } from "./threadsArea"
+import { agentModelsAtom, harnessStatusesAtom, refreshHarnessesAtom } from "./threadsArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { chip, ChipSelect } from "./chips"
 import { ProblemAlert } from "./ProblemAlert"
@@ -51,8 +51,8 @@ export function ModelPicker<H extends AgentHarness>(props: {
   }
 }) {
   const listed = useAtomValue(agentModelsAtom(props.harness, props.placeKey))
-  const refresh = useAtomSet(refreshHarnessAtom)
-  const retry = () => refresh({ harness: props.harness, placeKey: props.placeKey })
+  const refresh = useAtomSet(refreshHarnessesAtom)
+  const retry = () => refresh({ harnesses: [props.harness], placeKey: props.placeKey })
   const statuses = AsyncResult.value(useAtomValue(harnessStatusesAtom(props.placeKey)))
   const off = Predicate.isTagged(Option.getOrUndefined(statuses)?.[props.harness], "Off")
   const [open, setOpen] = useState(false)

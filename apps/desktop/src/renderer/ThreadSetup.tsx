@@ -234,15 +234,18 @@ function ChoosePlace(
   )
 
   const offered = offeredHarnesses(where.harnesses, statuses)
-  const preferredHarness = harnesses[placeContext] ?? newest?.harness ?? "claude-code"
+  const picked = harnesses[placeContext]
+  const usual = newest?.harness ?? "claude-code"
 
   const runs = (offeredHarness: AgentHarness) =>
     !Predicate.isTagged(statuses?.[offeredHarness], "Unusable")
 
-  const harness =
-    offered.includes(preferredHarness) && runs(preferredHarness)
-      ? preferredHarness
+  const fallback =
+    offered.includes(usual) && runs(usual)
+      ? usual
       : (offered.find(runs) ?? offered[0] ?? where.harnesses[0])
+
+  const harness = picked !== undefined && offered.includes(picked) ? picked : fallback
 
   const harnessContext = JSON.stringify([placeContext, harness])
   const inherits = newest?.harness === harness && placeKey(newest.place) === placeContext

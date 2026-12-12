@@ -48,6 +48,7 @@ export type Harnesses = Readonly<Record<AgentHarness, HarnessAdapter>> & {
 }
 
 interface Running {
+  readonly harness: AgentHarness
   readonly scope: Scope.Closeable
   readonly session: HarnessSession
   readonly touch: Effect.Effect<void>
@@ -182,6 +183,7 @@ export class HostThreads extends Context.Service<
       const open = Effect.fnUntraced(
         function* (
           threadId: string,
+          harness: AgentHarness,
           startSession: (
             hooks: Pick<SessionStart, "report" | "turnChanged" | "workingChanged">,
           ) => StartedSession,
@@ -224,6 +226,7 @@ export class HostThreads extends Context.Service<
           )
 
           const thread: Running = {
+            harness,
             scope,
             session,
             touch: idle.touch,
@@ -253,7 +256,7 @@ export class HostThreads extends Context.Service<
       }: ThreadStart) {
         const adapter = yield* harnesses.adapter(harness)
 
-        return yield* open(threadId, (hooks) =>
+        return yield* open(threadId, harness, (hooks) =>
           Effect.gen(function* () {
             const options = {
               folder,
@@ -286,7 +289,7 @@ ${leadNotesInstructions}`
       }: GlobalChatStart) {
         const pi = yield* harnesses.adapter("pi")
 
-        return yield* open(threadId, (hooks) =>
+        return yield* open(threadId, "pi", (hooks) =>
           pi.startGlobalChat({ folder, thread: threadId, skills: [], tools, ...hooks }),
         ).pipe(Effect.tapError(() => harnesses.recheck("pi")))
       })
@@ -316,6 +319,7 @@ ${leadNotesInstructions}`
         startGlobalChat,
         startTurn: Effect.fnUntraced(function* (threadId, turnId, message, settings) {
           const thread = yield* find(threadId)
+          yield* harnesses.adapter(thread.harness)
 
           if (!sameSettings(thread.applied, settings)) {
             yield* thread.session.configure(settings)
