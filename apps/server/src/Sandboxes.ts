@@ -746,7 +746,11 @@ export class Sandboxes extends Context.Service<
             ),
           place: (repository) =>
             Effect.sync(() => {
-              return { branch: placeholderBranch(newId()), folder: repository.repo, discard: Effect.void }
+              return {
+                branch: placeholderBranch(newId()),
+                folder: repository.repo,
+                discard: Effect.void,
+              }
             }),
           takenBranches: (repository, prefix) =>
             github.repositoryBranches(repository, prefix).pipe(
