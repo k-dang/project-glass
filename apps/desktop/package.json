@@ -14,7 +14,6 @@
     "dist": "electron-builder"
   },
   "devDependencies": {
-    "@base-ui/react": "catalog:",
     "@effect/atom-react": "catalog:",
     "@effect/vitest": "catalog:",
     "@fontsource-variable/geist": "catalog:",

@@ -70,6 +70,40 @@ export const interactions: ReadonlyArray<Interaction> = [
     },
   },
   {
+    name: "Menu: Account menu by typeahead, then Keyboard shortcuts",
+    run: async (window) => {
+      await area(window, "Dashboard")
+      await accountMenu(window)
+      await window.getByRole("menuitem").first().waitFor()
+      await window.keyboard.press("k")
+      await window.keyboard.press("Enter")
+      const shortcuts = window.getByRole("dialog", { name: "Keyboard shortcuts" })
+      await shortcuts.waitFor()
+      await window.keyboard.press("Escape")
+      await shortcuts.waitFor({ state: "detached" })
+    },
+  },
+  {
+    name: "Button and input: type a repository to follow, then clear it",
+    run: async (window) => {
+      await area(window, "Settings")
+      const input = window.getByRole("textbox", { name: "Repository" })
+
+      const follow = (disabled: boolean) =>
+        window.getByRole("button", { name: "Follow", exact: true, disabled })
+
+      await input.click()
+      await window.keyboard.type("octo/demo", { delay: 80 })
+      await follow(false).waitFor()
+      await window.keyboard.press("Tab")
+      await follow(false).hover()
+      await input.click()
+      await window.keyboard.press("ControlOrMeta+A")
+      await window.keyboard.press("Backspace")
+      await follow(true).waitFor()
+    },
+  },
+  {
     name: "Tooltip: hover down the App areas",
     run: async (window) => {
       await area(window, "Dashboard")

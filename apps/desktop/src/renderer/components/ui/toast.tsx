@@ -61,18 +61,12 @@ function Toaster() {
                 <ToastDescription className="text-sm text-muted-foreground" />
               </div>
               <ToastAction
-                render={
-                  <Button
-                    data-slot="button"
-                    className={buttonVariants({ variant: "outline", size: "sm" })}
-                  />
-                }
+                render={<Button className={buttonVariants({ variant: "outline", size: "sm" })} />}
               />
               <ToastClose
                 aria-label="Close toast"
                 render={
                   <Button
-                    data-slot="button"
                     className={buttonVariants({
                       variant: "ghost",
                       size: "icon-sm",

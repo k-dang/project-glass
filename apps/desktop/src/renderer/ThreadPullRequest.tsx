@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
 import type { ThreadPullRequest, ThreadPullRequestState, PullRequestRef } from "@glass/contracts"
-import { mergeProps } from "@base-ui/react/merge-props"
 import { useNavigate } from "@tanstack/react-router"
+import { mergeProps } from "@ui-sdk/react/primitive"
 import { cn } from "cn"
 import { Equal, Match, Option } from "effect"
 import { type ComponentProps, createContext, use } from "react"
@@ -60,10 +60,11 @@ export function PullRequestLink({
 }: ComponentProps<"a"> & { href: string; pullRequest: PullRequestRef }) {
   const openPullRequest = useOpenPullRequest()
   const preloadOnHover = usePreloadOnHover(pullRequest)
+  const linkProps: ComponentProps<"a"> = mergeProps(props, preloadOnHover)
 
   return (
     <a
-      {...mergeProps<"a">(props, preloadOnHover)}
+      {...linkProps}
       href={href}
       rel="noreferrer"
       target="_blank"

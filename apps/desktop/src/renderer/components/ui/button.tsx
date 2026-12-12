@@ -1,6 +1,7 @@
-import { Button as ButtonPrimitive } from "@base-ui/react/button"
+import { Button as ButtonPrimitive } from "@ui-sdk/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import type { Styled } from "./styled"
 import { TooltipHint } from "./tooltip"
 
 const buttonVariants = cva(
@@ -45,12 +46,22 @@ function Button({
   variant = "default",
   size = "default",
   title,
+  onClick,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: Styled<typeof ButtonPrimitive> & VariantProps<typeof buttonVariants>) {
   const button = (
     <ButtonPrimitive
-      data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
+      // WARNING: ui-sdk keeps a button pending on a returned Promise and swallows a throw into its state, so callers' Promises are dropped and throws reported.
+      {...(onClick && {
+        onClick: (event, details) => {
+          try {
+            void onClick(event, details)
+          } catch (error) {
+            reportError(error)
+          }
+        },
+      })}
       {...props}
     />
   )

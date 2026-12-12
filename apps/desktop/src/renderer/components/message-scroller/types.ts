@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import type { useRender } from "@base-ui/react/use-render"
+import type { PartProps } from "@ui-sdk/react/primitive"
 
 // Default scrollEdgeThreshold. Sub-pixel tolerance so edge detection does not
 // flicker across engines that round scrollTop differently.
@@ -126,10 +126,7 @@ type MessageScrollerButtonRenderState = {
 }
 
 // Scroll control for the start or end of the transcript.
-type MessageScrollerButtonProps = useRender.ComponentProps<
-  "button",
-  MessageScrollerButtonRenderState
-> & {
+type MessageScrollerButtonProps = PartProps<"button", MessageScrollerButtonRenderState> & {
   // Native scroll behavior when clicked. Defaults to "smooth".
   behavior?: ScrollBehavior
   // Transcript edge to scroll toward. Defaults to "end".

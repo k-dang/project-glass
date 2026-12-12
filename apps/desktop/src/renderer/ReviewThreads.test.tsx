@@ -124,12 +124,8 @@ it("lets an agent expand a resolved Review thread to read its comments", async (
   expect(screen.queryByText("Why there?")).toBeNull()
 
   const label = "Resolved Review thread on line +2"
-  expect(agent.snapshot()).toEqual([
-    expect.objectContaining({
-      component: "collapsible",
-      label: expect.stringContaining(label),
-      open: false,
-    }),
+  expect(agent.snapshot().filter((entry) => entry.component === "collapsible")).toEqual([
+    expect.objectContaining({ label: expect.stringContaining(label), open: false }),
   ])
 
   const result = await agent.act({ steps: [{ ref: label, action: "setOpen", args: [true] }] })

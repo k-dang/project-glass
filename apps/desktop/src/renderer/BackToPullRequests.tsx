@@ -3,7 +3,10 @@ import { Button } from "@/components/ui/button"
 import { TooltipHint } from "@/components/ui/tooltip"
 import { useShortcuts } from "./useShortcuts"
 
-export function BackToPullRequests(props: {
+export function BackToPullRequests({
+  disabled = false,
+  ...props
+}: {
   onBack: () => void
   disabled?: boolean
   iconOnly?: boolean
@@ -12,7 +15,7 @@ export function BackToPullRequests(props: {
     {
       key: "Escape",
       run: () => {
-        if (!props.disabled) props.onBack()
+        if (!disabled) props.onBack()
       },
     },
   ])
@@ -26,7 +29,7 @@ export function BackToPullRequests(props: {
           aria-label="Back to PRs"
           aria-keyshortcuts="Escape"
           onClick={props.onBack}
-          disabled={props.disabled}
+          disabled={disabled}
         >
           <ArrowLeft aria-hidden />
         </Button>
@@ -38,7 +41,7 @@ export function BackToPullRequests(props: {
       variant="outline"
       size="sm"
       onClick={props.onBack}
-      disabled={props.disabled}
+      disabled={disabled}
       aria-keyshortcuts="Escape"
       title="Back to PRs (Esc)"
     >
