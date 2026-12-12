@@ -6,7 +6,7 @@ import {
   ReviewPrompt,
   SettingsError,
 } from "@glass/contracts"
-import { Context, Effect, FileSystem, Layer, Schema, Semaphore } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Schema, Semaphore } from "effect"
 import { join } from "node:path"
 import { writeDataFile } from "./dataFiles"
 import { ServerConfig } from "./ServerConfig"
@@ -62,7 +62,43 @@ export const withEngineSettings = (
   engine: EngineSettings,
 ): Settings => ({ ...settings, [featureKeys[feature].engine]: engine })
 
-const decodeSettings = Schema.decodeUnknownEffect(Schema.fromJsonString(Settings))
+const EngineBeforeOneModel = Schema.Struct({
+  harness: EngineSettings.fields.harness,
+  models: Schema.Struct({
+    "claude-code": Schema.String,
+    pi: Schema.Struct({ provider: Schema.String, modelId: Schema.String }),
+  }),
+})
+
+const engineBeforeOneModel = Schema.decodeUnknownOption(EngineBeforeOneModel)
+
+const SavedFile = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json))
+
+const carriedOver = (saved: typeof SavedFile.Type) => {
+  const engine = (harnessKey: string, modelsKey: string) =>
+    Option.match(engineBeforeOneModel({ harness: saved[harnessKey], models: saved[modelsKey] }), {
+      onNone: () => ({}),
+      onSome: ({ harness, models }) => ({
+        [harnessKey]: {
+          harness,
+          model: harness === "pi" ? `${models.pi.provider}/${models.pi.modelId}` : models[harness],
+          effort: null,
+        },
+      }),
+    })
+
+  return {
+    ...saved,
+    ...engine("tourEngine", "tourModels"),
+    ...engine("agentReviewEngine", "agentReviewModels"),
+  }
+}
+
+const decodeSettings = (contents: string) =>
+  Schema.decodeUnknownEffect(SavedFile)(contents).pipe(
+    Effect.map(carriedOver),
+    Effect.flatMap(Schema.decodeUnknownEffect(Settings)),
+  )
 
 const encodeSettings = Schema.encodeEffect(Settings)
 

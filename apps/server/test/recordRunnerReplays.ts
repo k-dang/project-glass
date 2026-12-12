@@ -88,14 +88,16 @@ const withEnv = <A>(env: Readonly<Record<string, string | undefined>>, run: () =
 }
 
 const record = async (scenario: RunnerScenario) => {
-  const engine: EngineSettings =
-    scenario.harness === "pi"
-      ? {
-          harness: "pi",
-          model: scenario.piModelId === undefined ? piModel : `${provider}/${scenario.piModelId}`,
-          effort: null,
-        }
-      : { harness: "claude-code", model: values["claude-model"], effort: null }
+  const models: Record<EngineSettings["harness"], string> = {
+    "claude-code": values["claude-model"],
+    pi: scenario.piModelId === undefined ? piModel : `${provider}/${scenario.piModelId}`,
+  }
+
+  const engine: EngineSettings = {
+    harness: scenario.harness,
+    model: models[scenario.harness],
+    effort: null,
+  }
 
   const checkout = mkdtempSync(join(tmpdir(), "glass-recording-"))
   seedCheckout(checkout)
