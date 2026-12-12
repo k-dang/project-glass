@@ -27,7 +27,11 @@ import { record, SPAN_EXPORT_DELAY_MS } from "./trace.ts"
 import { CLICK_MARK, profile, SHOWN_MARK } from "./profile.ts"
 import { baseline, compare } from "./baseline.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
-import { removeFolder, stopAgentHost } from "../../../../apps/server/test/glassHome.ts"
+import {
+  prepareFakeHome,
+  removeFolder,
+  stopAgentHost,
+} from "../../../../apps/server/test/glassHome.ts"
 import { VIEWER } from "../../../../apps/server/test/fakePullRequest.ts"
 
 const root = join(import.meta.dirname, "..", "..", "..", "..")
@@ -516,6 +520,12 @@ const launch = async (options: {
     }
     if (agentsOff) {
       console.log("Agents: off, so no model charges. Use --backend fake for synthetic runners.")
+    }
+
+    if (fakeBackend) {
+      const started = Date.now()
+      prepareFakeHome(env)
+      console.log(`Demo prepared in ${((Date.now() - started) / 1000).toFixed(1)}s`)
     }
 
     if (!fakeBackend && github === "fake") {

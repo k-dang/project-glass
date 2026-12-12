@@ -217,12 +217,12 @@ const releaseAskers = Layer.effectDiscard(
 
 const reportListening = Layer.effectDiscard(HttpServer.HttpServer.pipe(Effect.andThen(reportReady)))
 
-export const serve = (
+export const listen = (
   agentRunners: AgentRunnersLayer,
   mcpTools: McpToolsLayer,
   agentCommands: AgentCommandsLayer = AgentCommands.layer,
 ) =>
-  Layer.merge(releaseAskers, reportListening).pipe(
+  releaseAskers.pipe(
     Layer.provideMerge(
       HttpRouter.serve(Layer.mergeAll(RendererRoutes, McpRoutes, OAuthRoutes), {
         disableLogger: true,
@@ -236,5 +236,11 @@ export const serve = (
       ),
     ),
   )
+
+export const serve = (
+  agentRunners: AgentRunnersLayer,
+  mcpTools: McpToolsLayer,
+  agentCommands: AgentCommandsLayer = AgentCommands.layer,
+) => reportListening.pipe(Layer.provideMerge(listen(agentRunners, mcpTools, agentCommands)))
 
 export const ServerLive = serve(AgentRunners.layer, GlassMcpTools)

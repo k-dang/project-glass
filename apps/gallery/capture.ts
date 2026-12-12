@@ -5,7 +5,7 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
-import { removeGlassHome } from "../server/test/glassHome.ts"
+import { prepareFakeHome, removeGlassHome } from "../server/test/glassHome.ts"
 import { galleryPage } from "./page.ts"
 import { scrubVaryingText, settledPage, storageSizes, varyingText } from "./inPage.ts"
 import { interactions } from "./interactions.ts"
@@ -300,6 +300,8 @@ try {
       throw new Error(`Replaying the ${adapter} sessions failed`)
     }
   }
+
+  prepareFakeHome(env)
 
   mkdirSync(out, { recursive: true })
 

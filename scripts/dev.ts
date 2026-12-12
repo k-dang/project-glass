@@ -219,6 +219,8 @@ if (fake) {
   electronEnv["GLASS_HOME"] = fakeHome
   electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
   console.log(`[dev] Fakes: GitHub and Tour runners; data in ${fakeHome}`)
+  const { prepareFakeHome } = await import("../apps/server/test/glassHome.ts")
+  prepareFakeHome(electronEnv)
 }
 
 let electron: ChildProcess | undefined

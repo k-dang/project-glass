@@ -1,5 +1,6 @@
 import { Schema } from "effect"
-import { existsSync, readFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import {
@@ -30,4 +31,28 @@ export const removeFolder = (folder: string) =>
 export const removeGlassHome = async (home: string) => {
   await stopAgentHost(home)
   await removeFolder(home)
+}
+
+// WARNING: The desktop gives the fake backend 20 seconds to report ready, too little to seed the demo without a snapshot, so launchers seed it into the home first.
+export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
+  const home = env["GLASS_HOME"]
+
+  if (home === undefined) throw new Error("Preparing a fake Glass home needs GLASS_HOME")
+
+  const data = join(home, ".project-glass")
+  mkdirSync(data, { recursive: true })
+  const log = openSync(join(data, "prepare.log"), "a")
+
+  try {
+    const prepared = spawnSync(
+      process.execPath,
+      [join(import.meta.dirname, "..", "dist-fake", "fakeBackend.mjs"), "--prepare"],
+      { env: { ...env, GLASS_PORT: "0", GLASS_TOKEN: "prepare" }, stdio: ["ignore", log, log] },
+    )
+
+    if (prepared.status !== 0)
+      throw new Error(`Preparing the fake Glass home failed; see ${join(data, "prepare.log")}`)
+  } finally {
+    closeSync(log)
+  }
 }

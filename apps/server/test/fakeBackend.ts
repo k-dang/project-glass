@@ -3,8 +3,9 @@ import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { ConfigProvider, Context, Duration, Effect, Layer, Redacted } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"
+import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -12,7 +13,7 @@ import { DatabaseLive } from "../src/Database"
 import { EventLoopStalls } from "../src/eventLoopStalls"
 import { ASK_TIMEOUT_SECONDS, OutsideQuestions } from "../src/OutsideQuestions"
 import { GlassMcpTools } from "../src/mcp/server"
-import { serve } from "../src/server"
+import { listen, serve } from "../src/server"
 import { ServerConfig } from "../src/ServerConfig"
 import { Transcripts } from "../src/Transcripts"
 import { runMain, wideEventsToStdoutAndOtlp } from "../src/wideEvents"
@@ -21,8 +22,11 @@ import {
   bundledPi,
   demoCheckout,
   demoShowcase,
+  backdateDemoHistory,
   demoThreadNames,
   mergeDemoPullRequests,
+  seedDemoHistory,
+  seedDemoLeads,
   seedDemoThreads,
   startDemoClaude,
   startDemoPi,
@@ -44,11 +48,30 @@ import { startFakeGitHub } from "./fakeGitHub"
 import { VIEWER } from "./fakePullRequest"
 import { fakeAgentRunners } from "./fakeAgentRunners"
 import { fakeScale, seedScaledThreads } from "./demoScale"
+import {
+  demoSnapshotKey,
+  hasDemoSnapshot,
+  relocateDemoDatabase,
+  restoreDemoSnapshot,
+  saveDemoSnapshot,
+} from "./demoSnapshot"
 import { seedDemoToDos } from "./demoToDos"
 import { seedTourOverviewPullRequests } from "./demoTourOverviews"
 import { FAKE_PI_MODEL } from "./fakeModelProvider"
 import { installFakeSandboxProvider } from "./fakeSandboxProvider"
+import { portOf } from "./ports"
 import { seedReplayedThreads } from "./replayedThreads"
+
+const freePort = Effect.promise(
+  () =>
+    new Promise<number>((resolve) => {
+      const server = createServer()
+      server.listen(0, "127.0.0.1", () => {
+        const port = portOf(server)
+        server.close(() => resolve(port))
+      })
+    }),
+)
 
 const seedDemoSettings = (dataDirectory: string) => {
   const settings = join(dataDirectory, "settings.json")
@@ -65,6 +88,8 @@ const seedDemoSettings = (dataDirectory: string) => {
   )
 }
 
+const prepare = process.argv.includes("--prepare")
+
 const main = Effect.gen(function* () {
   const scale = yield* fakeScale
   const github = yield* startFakeGitHub({ git: true })
@@ -80,14 +105,14 @@ const main = Effect.gen(function* () {
 
   const claudeCommand = yield* startDemoClaude(claudeDirectory)
 
-  const configured = ConfigProvider.layer(
-    ConfigProvider.fromEnvRecord({
-      ...process.env,
-      GH_TOKEN: VIEWER.token,
-      GLASS_GITHUB_API_URL: github.url,
-      GLASS_GIT_REMOTE: github.gitUrl,
-    }),
-  )
+  const environment = {
+    ...process.env,
+    GH_TOKEN: VIEWER.token,
+    GLASS_GITHUB_API_URL: github.url,
+    GLASS_GIT_REMOTE: github.gitUrl,
+  }
+
+  const configured = ConfigProvider.layer(ConfigProvider.fromEnvRecord(environment))
 
   const config = yield* ServerConfig.pipe(
     Effect.provide(ServerConfig.layer),
@@ -95,6 +120,26 @@ const main = Effect.gen(function* () {
   )
 
   const demo = join(config.dataDirectory, "demo")
+  const prepared = join(config.dataDirectory, "demo-prepared")
+  const replayed = process.env["GLASS_REPLAYED_TRANSCRIPTS"]
+  const built = dirname(fileURLToPath(import.meta.url))
+
+  const snapshot = demoSnapshotKey(
+    [
+      ...readdirSync(built)
+        .filter((file) => file.endsWith(".mjs"))
+        .map((file) => join(built, file)),
+      bundledPi,
+      ...(replayed === undefined ? [] : [replayed]),
+    ],
+    { scale: process.env["GLASS_FAKE_SCALE"] },
+  )
+
+  const moved =
+    !existsSync(join(config.dataDirectory, "glass.db")) && hasDemoSnapshot(snapshot)
+      ? restoreDemoSnapshot(snapshot, config.dataDirectory)
+      : undefined
+
   const showcase = demoShowcase(yield* startDemoSite, mergeAsks(readmeFix, health))
   yield* startDemoPi(join(demo, "pi"), showcase)
 
@@ -122,19 +167,25 @@ const main = Effect.gen(function* () {
   seedDemoSettings(config.dataDirectory)
 
   const checkout = demoCheckout(join(demo, "repositories"))
-  const replayed = process.env["GLASS_REPLAYED_TRANSCRIPTS"]
 
-  const fresh = yield* Effect.gen(function* () {
+  const seeding = yield* Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
+
+    if (moved !== undefined) {
+      yield* relocateDemoDatabase(moved)
+
+      return "live"
+    }
+
     const existing = yield* sql`SELECT 1 FROM thread LIMIT 1`
 
-    if (existing.length > 0) return false
+    if (existing.length > 0) return existsSync(prepared) ? "live" : "none"
 
     if (replayed !== undefined) yield* seedReplayedThreads(replayed, checkout)
 
     yield* seedScaledThreads(scale, checkout)
 
-    return true
+    return "all"
   }).pipe(
     Effect.provide(
       Transcripts.layer.pipe(
@@ -153,12 +204,68 @@ const main = Effect.gen(function* () {
 
   const threadNames = demoThreadNames()
 
-  const running = yield* Layer.build(
-    serve(fakeAgentRunners(threadNames.branchFor), GlassMcpTools).pipe(
-      Layer.provide(ServerConfig.layer),
-      Layer.provide(configured),
-    ),
+  const served = <A, E, R>(server: Layer.Layer<A, E, R>, provider: typeof configured) =>
+    server.pipe(Layer.provide(ServerConfig.layer), Layer.provide(provider))
+
+  const agentRunners = fakeAgentRunners(threadNames.branchFor)
+
+  const database = DatabaseLive.pipe(
+    Layer.provide(NodeServices.layer),
+    Layer.provide(ServerConfig.layer),
+    Layer.provide(configured),
   )
+
+  // WARNING: The desktop gives the backend 20 seconds to report ready, longer than seeding the settled demo takes, so launchers run this with --prepare first, which restores the snapshot or seeds and saves one on a backend that reports nothing.
+  if (seeding === "all")
+    yield* Effect.gen(function* () {
+      const port = yield* freePort
+      const token = Redacted.value(config.token)
+
+      const [history] = yield* Layer.build(
+        served(
+          listen(agentRunners, GlassMcpTools),
+          ConfigProvider.layer(
+            ConfigProvider.fromEnvRecord({ ...environment, GLASS_PORT: String(port) }),
+          ),
+        ),
+      ).pipe(
+        Effect.andThen(
+          Effect.all(
+            [
+              seedDemoHistory(port, token, checkout, threadNames.named, showcase),
+              seedDemoLeads(port, token, checkout, threadNames, showcase),
+            ],
+            { concurrency: "unbounded" },
+          ),
+        ),
+        Effect.scoped,
+      )
+
+      const settled = yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+
+        yield* backdateDemoHistory(history)
+
+        const working = yield* sql`SELECT 1 FROM thread_turn WHERE ended IS NULL LIMIT 1`
+
+        return working.length === 0
+      }).pipe(Effect.provide(database))
+
+      if (settled) saveDemoSnapshot(snapshot, config.dataDirectory)
+      else yield* Effect.logWarning("A demo Turn was still working, so no demo snapshot was saved")
+    }).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("Couldn't seed the settled demo", cause)),
+    )
+
+  if (prepare) {
+    if (seeding !== "none") writeFileSync(prepared, "")
+
+    return yield* Effect.void
+  }
+
+  rmSync(prepared, { force: true })
+
+  const running = yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured))
 
   const questions = Context.get(running, OutsideQuestions)
 
@@ -186,18 +293,20 @@ const main = Effect.gen(function* () {
     Effect.catchCause((cause) => Effect.logWarning("Couldn't seed the demo to-dos", cause)),
   )
 
-  if (fresh)
-    yield* seedDemoThreads(
-      config.port,
-      Redacted.value(config.token),
-      checkout,
-      reviewed,
-      threadNames.named,
-      scale.busy,
-      showcase,
-    ).pipe(
-      Effect.catchCause((cause) => Effect.logWarning("Couldn't start the demo Threads", cause)),
-    )
+  const live =
+    seeding !== "none"
+      ? seedDemoThreads(
+          config.port,
+          Redacted.value(config.token),
+          checkout,
+          reviewed,
+          threadNames.named,
+          scale.busy,
+          showcase,
+        ).pipe(
+          Effect.catchCause((cause) => Effect.logWarning("Couldn't start the demo Threads", cause)),
+        )
+      : Effect.void
 
   // WARNING: Glass links a merged PR only when it was opened after its Thread, so these follow the demo Threads.
   const ready = settledPullRequests.map((pr) => ({
@@ -205,11 +314,13 @@ const main = Effect.gen(function* () {
     pr: seedReadyPullRequest(github, pr),
   }))
 
-  // WARNING: The gallery capture waits for the demo-ready file, written once these merged PRs' Threads are Settled.
-  yield* mergeDemoPullRequests(config.port, Redacted.value(config.token), ready).pipe(
-    Effect.andThen(Effect.sync(() => writeFileSync(join(config.dataDirectory, "demo-ready"), ""))),
+  const merging = mergeDemoPullRequests(config.port, Redacted.value(config.token), ready).pipe(
     Effect.catchCause((cause) => Effect.logWarning("Couldn't merge the demo PRs", cause)),
   )
+
+  // WARNING: The gallery capture waits for the demo-ready file, written once the demo Threads are seeded and these merged PRs' Threads are Settled.
+  yield* Effect.all([live, merging], { concurrency: "unbounded", discard: true })
+  writeFileSync(join(config.dataDirectory, "demo-ready"), "")
 
   return yield* Effect.never
 })
