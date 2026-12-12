@@ -219,7 +219,7 @@ if (fake) {
   electronEnv["GLASS_HOME"] = fakeHome
   electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
   console.log(`[dev] Fakes: GitHub and Tour runners; data in ${fakeHome}`)
-  const { demoSeeded, prepareFakeHome } = await import("../apps/server/test/glassHome.ts")
+  const { demoSeeded, prepareFakeHome } = await import("../apps/server/test/demoHome.ts")
   prepareFakeHome(electronEnv)
   demoSeeded(fakeHome).then(
     () => console.log("[dev] Demo ready: its Threads are seeded"),

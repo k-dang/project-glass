@@ -3,9 +3,9 @@ import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { Cause, ConfigProvider, Context, Duration, Effect, Layer, Redacted } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
+import { randomUUID } from "node:crypto"
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"
-import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -47,12 +47,11 @@ import { startDemoSite } from "./demoSite"
 import { startFakeGitHub } from "./fakeGitHub"
 import { VIEWER } from "./fakePullRequest"
 import { fakeAgentRunners } from "./fakeAgentRunners"
-import { DEMO_FAILED, DEMO_PREPARED, DEMO_READY } from "./glassHome"
-import { fakeScale, seedScaledThreads } from "./demoScale"
+import { DEMO_FAILED, DEMO_PREPARED, DEMO_READY } from "./demoHome"
+import { type FakeScale, fakeScale, seedScaledThreads } from "./demoScale"
 import {
   demoSnapshotKey,
   hasDemoSnapshot,
-  relocateDemoDatabase,
   restoreDemoSnapshot,
   saveDemoSnapshot,
 } from "./demoSnapshot"
@@ -60,19 +59,8 @@ import { seedDemoToDos } from "./demoToDos"
 import { seedTourOverviewPullRequests } from "./demoTourOverviews"
 import { FAKE_PI_MODEL } from "./fakeModelProvider"
 import { installFakeSandboxProvider } from "./fakeSandboxProvider"
-import { portOf } from "./ports"
+import { freePort } from "./ports"
 import { seedReplayedThreads } from "./replayedThreads"
-
-const freePort = Effect.promise(
-  () =>
-    new Promise<number>((resolve) => {
-      const server = createServer()
-      server.listen(0, "127.0.0.1", () => {
-        const port = portOf(server)
-        server.close(() => resolve(port))
-      })
-    }),
-)
 
 const seedDemoSettings = (dataDirectory: string) => {
   const settings = join(dataDirectory, "settings.json")
@@ -102,7 +90,7 @@ const databaseOf = (provider: ReturnType<typeof providerOf>) =>
   )
 
 // WARNING: The key covers every built server bundle, so any backend edit seeds the demo again: a narrower key would miss changes to migrations, seeding, the agent host or the fakes that the snapshot holds. Replays key on their recordings, since each replay stamps its own times.
-const demoSnapshot = () => {
+const demoSnapshot = (scale: FakeScale) => {
   const built = dirname(fileURLToPath(import.meta.url))
 
   return demoSnapshotKey(
@@ -115,11 +103,11 @@ const demoSnapshot = () => {
         ? []
         : [fileURLToPath(new URL("../test/recordings/", import.meta.url))]),
     ],
-    { scale: process.env["GLASS_FAKE_SCALE"] },
+    scale,
   )
 }
 
-const startFakes = Effect.gen(function* () {
+const startFakes = Effect.fnUntraced(function* (base: Record<string, string | undefined>) {
   const scale = yield* fakeScale
   const github = yield* startFakeGitHub({ git: true })
   const { reviewed, readmeFix, health } = seedDemoPullRequests(github)
@@ -135,7 +123,7 @@ const startFakes = Effect.gen(function* () {
   const claudeCommand = yield* startDemoClaude(claudeDirectory)
 
   const environment = {
-    ...process.env,
+    ...base,
     GH_TOKEN: VIEWER.token,
     GLASS_GITHUB_API_URL: github.url,
     GLASS_GIT_REMOTE: github.gitUrl,
@@ -199,9 +187,12 @@ const startFakes = Effect.gen(function* () {
 const served = <A, E, R>(server: Layer.Layer<A, E, R>, provider: ReturnType<typeof providerOf>) =>
   server.pipe(Layer.provide(ServerConfig.layer), Layer.provide(provider))
 
-const seedSettledDemo = Effect.fnUntraced(function* (snapshot: string) {
-  const { scale, environment, configured, config, showcase, checkout, threadNames, agentRunners } =
-    yield* startFakes
+const seedSettledDemo = Effect.fnUntraced(function* (
+  snapshot: string,
+  base: Record<string, string | undefined>,
+) {
+  const { scale, configured, config, showcase, checkout, threadNames, agentRunners } =
+    yield* startFakes(base)
 
   const database = databaseOf(configured)
   const replayed = process.env["GLASS_REPLAYED_TRANSCRIPTS"]
@@ -212,15 +203,10 @@ const seedSettledDemo = Effect.fnUntraced(function* (snapshot: string) {
     yield* seedScaledThreads(scale, checkout)
   }).pipe(Effect.provide(Transcripts.layer.pipe(Layer.provideMerge(database))))
 
-  const port = yield* freePort
+  const { port } = config
   const token = Redacted.value(config.token)
 
-  const [history] = yield* Layer.build(
-    served(
-      serve(agentRunners, GlassMcpTools),
-      providerOf({ ...environment, GLASS_PORT: String(port) }),
-    ),
-  ).pipe(
+  const [history] = yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured)).pipe(
     Effect.andThen(
       Effect.all(
         [
@@ -248,7 +234,13 @@ const seedSettledDemo = Effect.fnUntraced(function* (snapshot: string) {
 })
 
 const prepareDemo = Effect.gen(function* () {
-  const local = providerOf(process.env)
+  const base = {
+    ...process.env,
+    GLASS_PORT: String(yield* Effect.promise(freePort)),
+    GLASS_TOKEN: randomUUID(),
+  }
+
+  const local = providerOf(base)
 
   const { dataDirectory } = yield* ServerConfig.pipe(
     Effect.provide(ServerConfig.layer),
@@ -257,13 +249,11 @@ const prepareDemo = Effect.gen(function* () {
 
   if (existsSync(databaseFile(dataDirectory))) return
 
-  const snapshot = demoSnapshot()
+  const snapshot = demoSnapshot(yield* fakeScale)
 
   if (hasDemoSnapshot(snapshot))
-    yield* relocateDemoDatabase(restoreDemoSnapshot(snapshot, dataDirectory)).pipe(
-      Effect.provide(databaseOf(local)),
-    )
-  else yield* seedSettledDemo(snapshot)
+    yield* restoreDemoSnapshot(snapshot, dataDirectory, databaseOf(local))
+  else yield* seedSettledDemo(snapshot, base)
 
   writeFileSync(join(dataDirectory, DEMO_PREPARED), "")
 })
@@ -279,7 +269,7 @@ const runDemo = Effect.gen(function* () {
     checkout,
     threadNames,
     agentRunners,
-  } = yield* startFakes
+  } = yield* startFakes(process.env)
 
   const marker = (name: string) => join(config.dataDirectory, name)
 

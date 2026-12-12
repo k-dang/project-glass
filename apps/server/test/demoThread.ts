@@ -76,7 +76,7 @@ const workingSlowly = ({ messages }: FakeModelRequest) => textOf(messages.at(-1)
 
 const keepWorkingPrompt = "Keep working until I stop you."
 
-const keepsWorking = (input: FakeModelRequest) => lastUserText(input) === keepWorkingPrompt
+const keepsWorking = (input: FakeModelRequest) => lastUserText(input).startsWith(keepWorkingPrompt)
 
 const busyPrompt = "Stay busy until I stop you."
 
@@ -296,7 +296,7 @@ const unscriptedReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta>
 const failingPrompt = "Upgrade every dependency"
 
 const chunkDelay =
-  (scripted: (input: FakeModelRequest) => ReadonlyArray<FakeModelDelta> | undefined) =>
+  (scripted: ReturnType<typeof scriptedReply>) =>
   (input: FakeModelRequest): number => {
     if (staysBusy(input)) return 100
 
@@ -327,14 +327,7 @@ export const startDemoClaude = Effect.fnUntraced(function* (directory: string) {
 })
 
 export const startDemoPi = Effect.fnUntraced(function* (directory: string, showcase: DemoShowcase) {
-  const script = scriptedReply(showcase)
-  const replies = new WeakMap<FakeModelRequest, ReturnType<typeof script>>()
-
-  const scripted = (input: FakeModelRequest) => {
-    if (!replies.has(input)) replies.set(input, script(input))
-
-    return replies.get(input)
-  }
+  const scripted = scriptedReply(showcase)
 
   yield* fakeModelProvider(directory, {
     reply: (input) => scripted(input) ?? unscriptedReply(input),
@@ -359,6 +352,9 @@ export const demoThreadNames = () => {
     chosen: (name: string) => [...names.values()].includes(name),
     named: <A, E, R>(name: string, message: string, create: Effect.Effect<A, E, R>) =>
       Effect.sync(() => {
+        if (names.has(message))
+          throw new Error(`${name} and ${names.get(message)} open with the same message`)
+
         names.set(message, name)
       }).pipe(Effect.andThen(create)),
   }
@@ -549,13 +545,13 @@ const createThread =
 
 const leadKeepsWorking: Asked = {
   name: "demo/lead-keeps-working",
-  message: keepWorkingPrompt,
+  message: `${keepWorkingPrompt} Start with the greeting tests.`,
   issue: 1,
 }
 
 const leadAsks: Asked = {
   name: "demo/lead-asks",
-  message: "Ask me which part of the code to look at first.",
+  message: "Ask me which greeting test to fix first.",
   issue: 1,
   harness: "claude-code",
 }
@@ -811,7 +807,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     { discard: true },
   )
 
-  // WARNING: The Inbox orders asks by arrival, so they ask one after another and the Global chat asks last, for the gallery to see one order; the Greeter's ask also comes first because demo/claude-question opens with the same message, which names its Thread.
+  // WARNING: The Inbox orders asks by arrival, so they ask one after another and the Global chat asks last, for the gallery to see one order.
   const untilAsking = (names: ReadonlyArray<string>) =>
     client.WatchInbox().pipe(
       Stream.filter((items) =>

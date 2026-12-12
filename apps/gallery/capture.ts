@@ -5,7 +5,8 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
-import { demoSeeded, prepareFakeHome, removeGlassHome } from "../server/test/glassHome.ts"
+import { demoSeeded, prepareFakeHome } from "../server/test/demoHome.ts"
+import { removeGlassHome } from "../server/test/glassHome.ts"
 import { galleryPage } from "./page.ts"
 import { scrubVaryingText, settledPage, storageSizes, varyingText } from "./inPage.ts"
 import { interactions } from "./interactions.ts"
@@ -93,23 +94,9 @@ const failed = async (window: Page, id: string, reason: string) => {
   await window.screenshot({ path: join(out, "failures", `${id}.png`) }).catch(() => undefined)
 }
 
-const demoReady = () => {
-  let timeout: NodeJS.Timeout | undefined
-
-  return Promise.race([
-    demoSeeded(home),
-    new Promise<never>((_, reject) => {
-      timeout = setTimeout(
-        () => reject(new Error("The demo wasn't ready after 5 minutes")),
-        300_000,
-      )
-    }),
-  ]).finally(() => clearTimeout(timeout))
-}
-
 const settle = async (window: Page) => {
   try {
-    await demoReady()
+    await demoSeeded(home)
   } catch (error) {
     await window.screenshot({ path: join(out, "failures", "settle.png") })
     throw error

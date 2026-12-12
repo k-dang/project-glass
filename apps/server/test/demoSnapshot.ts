@@ -1,4 +1,4 @@
-import { Effect, Predicate, Schema } from "effect"
+import { Effect, type Layer, Predicate, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { createHash, randomUUID } from "node:crypto"
 import {
@@ -20,7 +20,8 @@ import {
 import { tmpdir } from "node:os"
 import { basename, join, relative } from "node:path"
 import { hostRecordPath } from "../src/agentHost/hostAddress.ts"
-import { PREPARE_LOG } from "./glassHome.ts"
+import type { FakeScale } from "./demoScale.ts"
+import { PREPARE_LOG } from "./demoHome.ts"
 
 const SNAPSHOTS = join(tmpdir(), "glass-demo-snapshots")
 
@@ -51,11 +52,8 @@ const filesUnder = (
         .map((file) => ({ name: relative(path, file), file }))
     : [{ name: basename(path), file: path }]
 
-export const demoSnapshotKey = (
-  inputs: ReadonlyArray<string>,
-  settings: Readonly<Record<string, string | undefined>>,
-) => {
-  const hash = createHash("sha256").update(JSON.stringify(settings))
+export const demoSnapshotKey = (inputs: ReadonlyArray<string>, scale: FakeScale) => {
+  const hash = createHash("sha256").update(JSON.stringify(scale))
 
   for (const input of inputs)
     for (const { name, file } of filesUnder(input))
@@ -105,7 +103,7 @@ const removeUnusedSnapshots = () => {
   }
 }
 
-export interface Moved {
+interface Moved {
   readonly from: string
   readonly to: string
   readonly by: number
@@ -149,52 +147,13 @@ const relocateFile = (moved: Moved, file: string) => {
 
 const sessionFolderOf = (path: string) => path.replaceAll(/[\\/:]/g, "-")
 
-// WARNING: Git worktrees and pi's sessions name their folders by absolute path, so a restored home rewrites them before git or pi reads them.
-export const restoreDemoSnapshot = (key: string, dataDirectory: string): Moved => {
-  const snapshot = join(SNAPSHOTS, key)
-  const about = decodeAbout(readFileSync(join(snapshot, ABOUT), "utf8"))
-  const now = new Date()
-  utimesSync(join(snapshot, ABOUT), now, now)
-
-  cpSync(join(snapshot, DATA), dataDirectory, { recursive: true })
-
-  const moved: Moved = {
-    from: about.dataDirectory,
-    to: dataDirectory,
-    by: Date.now() - about.takenAt,
-  }
-
-  const sessions = globSync("demo/pi/**/sessions/*", { cwd: dataDirectory })
-  const [fromFolder, toFolder] = [sessionFolderOf(moved.from), sessionFolderOf(moved.to)]
-
-  for (const session of sessions)
-    if (session.includes(fromFolder))
-      renameSync(
-        join(dataDirectory, session),
-        join(dataDirectory, session.replace(fromFolder, toFolder)),
-      )
-
-  for (const file of globSync(
-    [
-      "worktrees/**/.git",
-      "demo/repositories/*/.git/config",
-      "demo/repositories/*/.git/worktrees/*/gitdir",
-      "demo/pi/**/sessions/**/*.jsonl",
-    ],
-    { cwd: dataDirectory },
-  ))
-    if (statSync(join(dataDirectory, file)).isFile()) relocateFile(moved, join(dataDirectory, file))
-
-  return moved
-}
-
-export const relocateDemoDatabase = Effect.fnUntraced(function* (moved: Moved) {
+// WARNING: Every text cell gets the same rewrite as the files, Turn content included, so times and paths a transcript quotes move with the demo it describes.
+const relocateDatabase = Effect.fnUntraced(function* (moved: Moved) {
   const sql = yield* SqlClient.SqlClient
 
   const tables = yield* sql<{ readonly name: string }>`
     SELECT name FROM sqlite_master
-    WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL%'
-      AND sql NOT LIKE '%WITHOUT ROWID%'
+    WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
   `
 
   yield* sql.withTransaction(
@@ -231,4 +190,47 @@ export const relocateDemoDatabase = Effect.fnUntraced(function* (moved: Moved) {
       { discard: true },
     ),
   )
+})
+
+// WARNING: Git worktrees and pi's sessions name their folders by absolute path, so a restored home rewrites them before git or pi reads them.
+export const restoreDemoSnapshot = Effect.fnUntraced(function* (
+  key: string,
+  dataDirectory: string,
+  database: Layer.Layer<SqlClient.SqlClient, unknown>,
+) {
+  const snapshot = join(SNAPSHOTS, key)
+  const about = decodeAbout(readFileSync(join(snapshot, ABOUT), "utf8"))
+  const now = new Date()
+  utimesSync(join(snapshot, ABOUT), now, now)
+
+  cpSync(join(snapshot, DATA), dataDirectory, { recursive: true })
+
+  const moved: Moved = {
+    from: about.dataDirectory,
+    to: dataDirectory,
+    by: Date.now() - about.takenAt,
+  }
+
+  const sessions = globSync("demo/pi/**/sessions/*", { cwd: dataDirectory })
+  const [fromFolder, toFolder] = [sessionFolderOf(moved.from), sessionFolderOf(moved.to)]
+
+  for (const session of sessions)
+    if (session.includes(fromFolder))
+      renameSync(
+        join(dataDirectory, session),
+        join(dataDirectory, session.replace(fromFolder, toFolder)),
+      )
+
+  for (const file of globSync(
+    [
+      "worktrees/**/.git",
+      "demo/repositories/*/.git/config",
+      "demo/repositories/*/.git/worktrees/*/gitdir",
+      "demo/pi/**/sessions/**/*.jsonl",
+    ],
+    { cwd: dataDirectory },
+  ))
+    if (statSync(join(dataDirectory, file)).isFile()) relocateFile(moved, join(dataDirectory, file))
+
+  yield* relocateDatabase(moved).pipe(Effect.provide(database))
 })
