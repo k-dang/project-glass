@@ -32,7 +32,6 @@ const transportOwners = new Set([
   "threadFilesHttp.ts",
   "sandboxTunnelHttp.ts",
   "tunnel.ts",
-  "mcp/browserTools.ts",
   "visualizationsHttp.ts",
 ])
 

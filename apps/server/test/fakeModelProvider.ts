@@ -95,7 +95,7 @@ export interface FakeModelSettings {
   readonly output?: string | ((input: typeof request.Type) => string)
   readonly reply?: (input: FakeModelRequest) => ReadonlyArray<FakeModelDelta>
   readonly failFirst?: number
-  readonly hang?: boolean | ((input: FakeModelRequest) => boolean)
+  readonly hang?: boolean
   readonly finishReason?: "stop" | "length"
   readonly chunkDelay?: (input: FakeModelRequest) => number
 }
@@ -204,7 +204,7 @@ export const fakeModelProvider = Effect.fnUntraced(function* (
     res.writeHead(200, { "content-type": "text/event-stream" })
     res.flushHeaders()
 
-    if (Predicate.isFunction(current.hang) ? current.hang(input) : current.hang) {
+    if (current.hang === true) {
       hung.push({ input, res })
 
       return

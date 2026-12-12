@@ -141,7 +141,7 @@ describe("Glass tools over MCP", () => {
   )
 
   it.live(
-    "refuses the browser tools to a caller that isn't a Thread, even one naming itself a Thread's host",
+    "refuses a Thread's tools to a caller that isn't a Thread, even one naming itself a Thread's host",
     () =>
       Effect.gen(function* () {
         const { baseUrl, mcpCredentials } = yield* startGlass
@@ -154,10 +154,14 @@ describe("Glass tools over MCP", () => {
           "glass-agent-host",
         )
 
-        const result = yield* posing.call("open_browser", { url: "http://localhost:3000/" })
+        const result = yield* posing.call("write_report", {
+          changed: "The greeting names the user.",
+          checked: [],
+          unchecked: [],
+        })
 
         assert.isTrue(result.isError)
-        assert.include(toolText(result), "Only a Thread's agent has a Browser pane")
+        assert.include(toolText(result), "Only a Thread's agent writes a Report.")
       }),
   )
 

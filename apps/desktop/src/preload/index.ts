@@ -2,8 +2,6 @@ import {
   BACKEND_ENDPOINT_CHANNEL,
   BACKEND_FAILURE_CHANNEL,
   BRING_TO_FRONT_CHANNEL,
-  BROWSER_RELAY_CHANNEL,
-  BROWSER_USER_INPUT_CHANNEL,
   CHOOSE_FOLDER_CHANNEL,
   type DesktopBridge,
   DISCARD_DOGFOOD_REPORT_CHANNEL,
@@ -25,11 +23,6 @@ const bridge: DesktopBridge = {
   resourceUsage: () => ipcRenderer.invoke(RESOURCE_USAGE_CHANNEL),
   chooseFolder: () => ipcRenderer.invoke(CHOOSE_FOLDER_CHANNEL),
   bringToFront: () => ipcRenderer.invoke(BRING_TO_FRONT_CHANNEL),
-  browserRelay: (webContentsId) => ipcRenderer.invoke(BROWSER_RELAY_CHANNEL, webContentsId),
-  onBrowserUserInput: (listener) =>
-    void ipcRenderer.on(BROWSER_USER_INPUT_CHANNEL, (_event, webContentsId: number) =>
-      listener(webContentsId),
-    ),
   sandboxStopped: (threadId) => ipcRenderer.invoke(SANDBOX_STOPPED_CHANNEL, threadId),
   forgetSandboxBrowser: (threadId) => ipcRenderer.invoke(FORGET_SANDBOX_BROWSER_CHANNEL, threadId),
   dogfoodReports: {

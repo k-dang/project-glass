@@ -28,6 +28,7 @@ import {
   Stream,
 } from "effect"
 import { RpcTest } from "effect/rpc"
+import { join } from "node:path"
 import { SqlClient } from "effect/sql"
 import type { HarnessSession, PiHarnessAdapter, SessionStart } from "../src/agentHost/adapter"
 import type { DeliveredTurn } from "../src/agentHost/deliveredMessage"
@@ -307,7 +308,7 @@ export const threadServicesFixture = Effect.gen(function* () {
           Effect.sync(() => {
             const name = `agent/test-${++nextName}`
 
-            return { branch: name, folder: name, discard: Effect.void }
+            return { branch: name, folder: join(home, name), discard: Effect.void }
           }),
         takenBranches: () => Effect.succeed([]),
         prepareHost: () => Effect.succeed(client),

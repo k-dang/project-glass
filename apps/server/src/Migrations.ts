@@ -46,6 +46,7 @@ import leadNoteVersion from "./migrations/0045_lead_note_version"
 import turnHostEnded from "./migrations/0046_turn_host_ended"
 import threadReports from "./migrations/0047_thread_reports"
 import threadSettledAt from "./migrations/0048_thread_settled_at"
+import unattachedPictures from "./migrations/0049_unattached_pictures"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -95,6 +96,7 @@ const migrations = {
   "0046_turn_host_ended": turnHostEnded,
   "0047_thread_reports": threadReports,
   "0048_thread_settled_at": threadSettledAt,
+  "0049_unattached_pictures": unattachedPictures,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)
