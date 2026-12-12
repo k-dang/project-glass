@@ -21,7 +21,7 @@ import { Backend, backendRuntime } from "./backend"
 import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
 import { SettingsSection } from "./SettingsSection"
-import { harnessStatusesAtom, placeKey, refreshHarnessesAtom } from "./threadsArea"
+import { harnessStatusesAtom, placeKey, refreshHarnessAtom } from "./threadsArea"
 
 const settingsAtom = Atom.optimistic(
   backendRuntime.atom(Backend.use((backend) => backend.GetHarnessSettings())),
@@ -44,14 +44,11 @@ export function HarnessSettings() {
   const result = useAtomValue(settingsAtom)
   const [saved, save] = useAtom(saveAtom)
   const reload = useAtomRefresh(settingsAtom)
-  const refresh = useAtomSet(refreshHarnessesAtom)
+  const refresh = useAtomSet(refreshHarnessAtom)
   const statuses = AsyncResult.value(useAtomValue(harnessStatusesAtom(localKey)))
   const settings = Option.getOrNull(AsyncResult.value(result))
   const loadProblem = settledProblem(result)
   const saveProblem = settledProblem(saved)
-
-  const statusOf = (harness: AgentHarness) =>
-    Option.getOrUndefined(statuses)?.find((status) => status.harness === harness)
 
   return (
     <SettingsSection
@@ -70,7 +67,7 @@ export function HarnessSettings() {
               key={harness}
               harness={harness}
               setting={settings[harness]}
-              status={statusOf(harness)}
+              status={Option.getOrUndefined(statuses)?.[harness]}
               onChange={(setting) => save({ ...settings, [harness]: setting })}
             />
           ))}
@@ -78,7 +75,14 @@ export function HarnessSettings() {
       )}
       {saveProblem !== null && <ProblemAlert problem={saveProblem} />}
       <div>
-        <Button type="button" variant="outline" size="sm" onClick={() => refresh(localKey)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            for (const harness of AgentHarness.literals) refresh({ harness, placeKey: localKey })
+          }}
+        >
           <RefreshCw aria-hidden />
           Check again
         </Button>

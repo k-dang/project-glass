@@ -1,12 +1,9 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { assert, it } from "@effect/vitest"
-import {
-  AgentModels,
-  defaultHarnessSettings,
-  type HarnessSettings,
-  type HarnessStatuses,
-} from "@glass/contracts"
+import { AgentModels, defaultHarnessSettings, type HarnessSettings } from "@glass/contracts"
 import { Context, Effect, Layer, Option, Predicate, Stream } from "effect"
+import { shown } from "../../test/hostHarnesses"
+import { settled } from "../harnessStatus"
 import type { PiHarnessAdapter } from "./adapter"
 import { HostGlassTools } from "./HostGlassTools"
 import { HostHarnesses, type MakeHarnesses } from "./HostHarnesses"
@@ -40,22 +37,6 @@ const hostHarnesses = (make: MakeHarnesses) =>
     Effect.map((context) => Context.get(context, HostHarnesses)),
   )
 
-const settled = (harnesses: HostHarnesses["Service"]) =>
-  harnesses.statuses.pipe(
-    Stream.filter((statuses) =>
-      statuses.every((status) => !Predicate.isTagged(status, "Checking")),
-    ),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
-  )
-
-const shown = (statuses: HarnessStatuses) =>
-  statuses.map((status) =>
-    Predicate.isTagged(status, "Unusable")
-      ? `${status.harness}: ${status.problem}`
-      : `${status.harness}: ${status._tag}`,
-  )
-
 it.live("probes each enabled harness when configured, and never one turned off", () =>
   Effect.gen(function* () {
     const probed: Array<string> = []
@@ -78,7 +59,10 @@ it.live("probes each enabled harness when configured, and never one turned off",
 
     yield* harnesses.configure(piOnly("my-pi"))
 
-    assert.deepStrictEqual(shown(yield* settled(harnesses)), ["claude-code: Off", "pi: Usable"])
+    assert.deepStrictEqual(shown(yield* settled(harnesses.statuses)), [
+      "claude-code: Off",
+      "pi: Usable",
+    ])
     assert.deepStrictEqual(probed, ["my-pi"])
   }).pipe(Effect.scoped),
 )
@@ -96,13 +80,16 @@ it.live("pushes a harness's problem, then its models once its command is fixed",
     })
 
     yield* harnesses.configure(piOnly("missing"))
-    assert.deepStrictEqual(shown(yield* settled(harnesses)), [
+    assert.deepStrictEqual(shown(yield* settled(harnesses.statuses)), [
       "claude-code: Off",
       "pi: missing isn't installed.",
     ])
 
     yield* harnesses.configure(piOnly("pi"))
-    assert.deepStrictEqual(shown(yield* settled(harnesses)), ["claude-code: Off", "pi: Usable"])
+    assert.deepStrictEqual(shown(yield* settled(harnesses.statuses)), [
+      "claude-code: Off",
+      "pi: Usable",
+    ])
   }).pipe(Effect.scoped),
 )
 
@@ -138,7 +125,10 @@ it.live("checks a harness again when a Thread fails to start on it", () =>
     yield* Context.get(context, HostGlassTools).listening(0)
 
     yield* harnesses.configure(piOnly("pi"))
-    assert.deepStrictEqual(shown(yield* settled(harnesses)), ["claude-code: Off", "pi: Usable"])
+    assert.deepStrictEqual(shown(yield* settled(harnesses.statuses)), [
+      "claude-code: Off",
+      "pi: Usable",
+    ])
 
     installed = false
 
@@ -156,9 +146,7 @@ it.live("checks a harness again when a Thread fails to start on it", () =>
     assert.strictEqual(started.message, "pi isn't installed.")
 
     const rechecked = yield* harnesses.statuses.pipe(
-      Stream.filter((statuses) =>
-        statuses.some((status) => Predicate.isTagged(status, "Unusable")),
-      ),
+      Stream.filter((statuses) => Predicate.isTagged(statuses.pi, "Unusable")),
       Stream.runHead,
       Effect.map(Option.getOrThrow),
     )

@@ -1,7 +1,13 @@
-import { defaultHarnessSettings } from "@glass/contracts"
-import { Effect } from "effect"
+import { defaultHarnessSettings, type HarnessStatuses } from "@glass/contracts"
+import { Effect, Predicate } from "effect"
 import { HostHarnesses } from "../src/agentHost/HostHarnesses"
 import type { Harnesses } from "../src/agentHost/HostThreads"
+
+export const shown = (statuses: HarnessStatuses) =>
+  Object.entries(statuses).map(
+    ([harness, status]) =>
+      `${harness}: ${Predicate.isTagged(status, "Unusable") ? status.problem : status._tag}`,
+  )
 
 export const fixedHarnesses = (adapters: Harnesses) =>
   HostHarnesses.make(() => Effect.succeed(adapters), defaultHarnessSettings)

@@ -21,7 +21,7 @@ import { useRef, useState, type RefObject } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { agentModelsAtom, refreshHarnessesAtom } from "./threadsArea"
+import { agentModelsAtom, refreshHarnessAtom } from "./threadsArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { chip, ChipSelect } from "./chips"
 import { ProblemAlert } from "./ProblemAlert"
@@ -50,8 +50,8 @@ export function ModelPicker<H extends AgentHarness>(props: {
   }
 }) {
   const listed = useAtomValue(agentModelsAtom(props.harness, props.placeKey))
-  const refresh = useAtomSet(refreshHarnessesAtom)
-  const retry = () => refresh(props.placeKey)
+  const refresh = useAtomSet(refreshHarnessAtom)
+  const retry = () => refresh({ harness: props.harness, placeKey: props.placeKey })
   const [open, setOpen] = useState(false)
   const search = useRef<HTMLInputElement>(null)
   const { model, effort, harnessChoice } = props

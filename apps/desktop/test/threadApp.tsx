@@ -1,4 +1,4 @@
-import { AgentHarness, AgentModels, HarnessUsable } from "@glass/contracts"
+import { AgentHarness, AgentModels, harnessStatuses, HarnessUsable } from "@glass/contracts"
 import { cleanup, screen, within } from "@testing-library/react"
 import { Stream } from "effect"
 import { afterEach } from "vite-plus/test"
@@ -27,7 +27,7 @@ export const usableHarnesses = (
   harnesses: ReadonlyArray<AgentHarness> = AgentHarness.literals,
 ) =>
   Stream.make(
-    harnesses.map((harness) => HarnessUsable.make({ harness, models: models(harness) })),
+    harnessStatuses(harnesses, (harness) => HarnessUsable.make({ models: models(harness) })),
   ).pipe(Stream.concat(Stream.never))
 
 export const mount = (backend: TestBackend = {}, path = `/threads/${thread.id}`) =>

@@ -1,5 +1,6 @@
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
-import { Effect, Fiber } from "effect"
+import { Effect, Fiber, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { mkdirSync, readdirSync } from "node:fs"
 import { join } from "node:path"
@@ -16,6 +17,7 @@ import {
   seedCheckout,
 } from "../test/runnerReplay"
 import { AgentRunners } from "./agentRunners"
+import { AgentCommands } from "./SettingsStore"
 
 const scenarioNamed = (name: string) => runnerScenarios.find((scenario) => scenario.name === name)!
 
@@ -208,4 +210,31 @@ it.live("reports a runner whose executable is missing as not installed", () =>
       ["not-installed", "not-installed"],
     )
   }),
+)
+
+it.live("refuses an Agent harness turned off in Settings without starting it", () =>
+  Effect.gen(function* () {
+    const failure = yield* (yield* AgentRunners)
+      .select({ harness: "pi", model: null, effort: null })
+      .pipe(Effect.scoped, Effect.flip)
+
+    assert.deepStrictEqual(
+      [failure.reason, failure.message],
+      ["not-ready", "pi is turned off in Settings."],
+    )
+  }).pipe(
+    Effect.provide(
+      AgentRunners.layer.pipe(
+        Layer.provide(
+          Layer.succeed(
+            AgentCommands,
+            AgentCommands.of({
+              setting: () => Effect.succeed({ enabled: false, command: "glass-missing-pi" }),
+            }),
+          ),
+        ),
+        Layer.provide(NodeServices.layer),
+      ),
+    ),
+  ),
 )

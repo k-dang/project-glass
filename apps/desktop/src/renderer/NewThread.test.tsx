@@ -243,15 +243,14 @@ it("starts a Thread from its first message, on the repository's default branch",
 
 it("offers only the Agent harnesses that can run, and says so when none can", async () => {
   const claudeMissing = HarnessUnusable.make({
-    harness: "claude-code",
     problem: "Claude Code isn't installed. Install it, or set its command in Settings.",
   })
 
   const statuses = Effect.runSync(
-    SubscriptionRef.make<HarnessStatuses>([
-      claudeMissing,
-      HarnessUsable.make({ harness: "pi", models: modelOf("pi") }),
-    ]),
+    SubscriptionRef.make<HarnessStatuses>({
+      "claude-code": claudeMissing,
+      pi: HarnessUsable.make({ models: modelOf("pi") }),
+    }),
   )
 
   const { user } = newThread([linkedCheckout(greeter)], {
@@ -270,7 +269,9 @@ it("offers only the Agent harnesses that can run, and says so when none can", as
       .map((button) => button.textContent),
   ).toEqual(["pi"])
 
-  Effect.runSync(SubscriptionRef.set(statuses, [claudeMissing, HarnessOff.make({ harness: "pi" })]))
+  Effect.runSync(
+    SubscriptionRef.set(statuses, { "claude-code": claudeMissing, pi: HarnessOff.make({}) }),
+  )
 
   expect(await within(newThreadDraft()).findByText("No Agent harness can run here")).toBeTruthy()
   expect(

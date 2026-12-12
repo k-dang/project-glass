@@ -529,7 +529,7 @@ export class GlassRpcs extends RpcGroup.make(
     success: HarnessStatuses,
     stream: true,
   }),
-  Rpc.make("RefreshHarnesses", { payload: { place: ThreadPlace } }),
+  Rpc.make("RefreshHarness", { payload: { harness: AgentHarness, place: ThreadPlace } }),
   Rpc.make("GetHarnessSettings", { success: HarnessSettings, error: SettingsError }),
   Rpc.make("SetHarnessSettings", {
     payload: { harnesses: HarnessSettings },

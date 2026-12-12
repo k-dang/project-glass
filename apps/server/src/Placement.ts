@@ -59,7 +59,7 @@ export interface ThreadHosting {
 
 export interface Placement extends ThreadHosting {
   readonly harnesses: Stream.Stream<HarnessStatuses>
-  readonly refreshHarnesses: Effect.Effect<void>
+  readonly refreshHarness: (harness: AgentHarness) => Effect.Effect<void>
   readonly commands: (
     harness: AgentHarness,
     repository: FollowedRepository,

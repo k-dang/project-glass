@@ -1,4 +1,4 @@
-import { Effect, Equal, Match, Option, Predicate, Schema, Stream } from "effect"
+import { Effect, Equal, Match, Option, Predicate, Record as Records, Schema, Stream } from "effect"
 import { FeedbackNote } from "./feedbackNote"
 import { FollowedRepository } from "./followedRepository"
 import { AgentHarness, defaultPermissionMode, harnessDefinitions, PermissionMode } from "./harness"
@@ -80,18 +80,13 @@ export class AgentModels extends Schema.Class<AgentModels>("AgentModels")({
   models: Schema.Array(AgentModel),
 }) {}
 
-const OfHarness = { harness: AgentHarness }
+export const HarnessChecking = Schema.TaggedStruct("Checking", {})
 
-export const HarnessChecking = Schema.TaggedStruct("Checking", OfHarness)
+export const HarnessUsable = Schema.TaggedStruct("Usable", { models: AgentModels })
 
-export const HarnessUsable = Schema.TaggedStruct("Usable", { ...OfHarness, models: AgentModels })
+export const HarnessUnusable = Schema.TaggedStruct("Unusable", { problem: Schema.String })
 
-export const HarnessUnusable = Schema.TaggedStruct("Unusable", {
-  ...OfHarness,
-  problem: Schema.String,
-})
-
-export const HarnessOff = Schema.TaggedStruct("Off", OfHarness)
+export const HarnessOff = Schema.TaggedStruct("Off", {})
 
 export const HarnessStatus = Schema.Union([
   HarnessChecking,
@@ -102,9 +97,16 @@ export const HarnessStatus = Schema.Union([
 
 export type HarnessStatus = typeof HarnessStatus.Type
 
-export const HarnessStatuses = Schema.Array(HarnessStatus)
+export const HarnessStatuses = Schema.Struct(
+  Records.map(harnessDefinitions, () => Schema.optionalKey(HarnessStatus)),
+)
 
 export type HarnessStatuses = typeof HarnessStatuses.Type
+
+export const harnessStatuses = (
+  harnesses: ReadonlyArray<AgentHarness>,
+  status: (harness: AgentHarness) => HarnessStatus,
+): HarnessStatuses => Object.fromEntries(harnesses.map((harness) => [harness, status(harness)]))
 
 export const turnedOff = (harness: AgentHarness) =>
   `${harnessDefinitions[harness].name} is turned off in Settings.`

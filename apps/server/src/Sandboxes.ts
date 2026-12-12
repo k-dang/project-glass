@@ -3,10 +3,8 @@ import {
   ThreadError,
   AgentModels,
   HarnessChecking,
-  type HarnessStatus,
-  type HarnessStatuses,
+  harnessStatuses,
   HarnessUnusable,
-  HarnessUsable,
   type GoneReach,
   goneExplanation,
   isOutOfReach,
@@ -22,7 +20,6 @@ import {
   Deferred,
   Effect,
   Fiber,
-  FiberHandle,
   Layer,
   Option,
   Predicate,
@@ -43,6 +40,7 @@ import { newHostToken } from "./agentHost/protocol"
 import { placeholderBranch } from "./BranchNames"
 import { GitHubClient } from "./github/GitHubClient"
 import { followHost, greet, type JournalPosition } from "./hostJournal"
+import { harnessProbes } from "./harnessStatus"
 import { GlassToolRelay, ToolCallOrigin } from "./mcp/GlassToolRelay"
 import type { HostClient, LostThreadIds, PlacedThread, Placement, SubscribeLost } from "./Placement"
 import { Plugins } from "./Plugins"
@@ -90,22 +88,14 @@ const decodeStored = Schema.decodeUnknownEffect(
 
 const decodeModels = Schema.decodeUnknownEffect(AgentModels)
 
-interface OfferedHarnesses {
-  readonly harnesses: Stream.Stream<HarnessStatuses>
-  readonly refreshHarnesses: Effect.Effect<void>
-}
+type OfferedHarnesses = Pick<Placement, "harnesses" | "refreshHarness">
 
 const providerHarnesses = Effect.fnUntraced(function* (provider: SandboxProvider) {
-  const checking = provider.harnesses.map((harness) => HarnessChecking.make({ harness }))
-  const statuses = yield* SubscriptionRef.make<HarnessStatuses>(checking)
-  const listing = yield* FiberHandle.make()
+  const probes = yield* harnessProbes(
+    harnessStatuses(provider.harnesses, () => HarnessChecking.make({})),
+  )
 
-  const show = (status: HarnessStatus) =>
-    SubscriptionRef.update(statuses, (all) =>
-      all.map((shown) => (shown.harness === status.harness ? status : shown)),
-    )
-
-  const list = (harness: AgentHarness) =>
+  const listing = (harness: AgentHarness) =>
     listModels(provider, harness).pipe(
       Effect.flatMap((models) =>
         decodeModels(models).pipe(
@@ -118,29 +108,18 @@ const providerHarnesses = Effect.fnUntraced(function* (provider: SandboxProvider
           ),
         ),
       ),
-      Effect.match({
-        onSuccess: (models) => HarnessUsable.make({ harness, models }),
-        onFailure: ({ message }) => HarnessUnusable.make({ harness, problem: message }),
-      }),
-      Effect.flatMap(show),
     )
 
-  const refreshHarnesses = FiberHandle.clear(listing).pipe(
-    Effect.andThen(SubscriptionRef.set(statuses, checking)),
-    Effect.andThen(
-      FiberHandle.run(
-        listing,
-        Effect.forEach(provider.harnesses, list, { concurrency: "unbounded", discard: true }),
-      ),
-    ),
-    Effect.asVoid,
+  const refreshHarness = (harness: AgentHarness) =>
+    provider.harnesses.includes(harness) ? probes.probe(harness, listing(harness)) : Effect.void
+
+  const listed = yield* Effect.cached(
+    Effect.forEach(provider.harnesses, refreshHarness, { concurrency: 1, discard: true }),
   )
 
-  const listed = yield* Effect.cached(refreshHarnesses)
-
   return {
-    harnesses: Stream.unwrap(listed.pipe(Effect.as(SubscriptionRef.changes(statuses)))),
-    refreshHarnesses,
+    harnesses: Stream.unwrap(listed.pipe(Effect.as(probes.statuses))),
+    refreshHarness,
   } satisfies OfferedHarnesses
 })
 
@@ -244,9 +223,9 @@ const notInstalled = (providerId: string): Placement => {
 
   return {
     harnesses: Stream.make(
-      AgentHarness.literals.map((harness) => HarnessUnusable.make({ harness, problem })),
+      harnessStatuses(AgentHarness.literals, () => HarnessUnusable.make({ problem })),
     ),
-    refreshHarnesses: Effect.void,
+    refreshHarness: () => Effect.void,
     commands: () => Effect.succeed([]),
     defaultBranch: () => failure,
     branches: () => failure,
@@ -835,7 +814,7 @@ export class Sandboxes extends Context.Service<
             providerHarnesses(provider).pipe(
               Effect.map((offered) => [id, makePlacement(provider, offered)] as const),
             ),
-          { concurrency: "unbounded" },
+          { concurrency: 1 },
         ),
       )
 

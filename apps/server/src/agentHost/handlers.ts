@@ -20,6 +20,7 @@ export const AgentHostHandlers = AgentHostRpcs.toLayer(
       Hello: () => Effect.succeed({ host: journal.host, protocol: HOST_PROTOCOL }),
       ConfigureHarnesses: ({ harnesses: settings }) => harnesses.configure(settings),
       WatchHarnesses: () => harnesses.statuses,
+      RecheckHarness: ({ harness }) => harnesses.recheck(harness),
       ListCommands: ({ harness, folder, skills }) => threads.commands(harness, folder, skills),
       StartThread: (start) => threads.start(start),
       StartGlobalChat: (start) => threads.startGlobalChat(start),

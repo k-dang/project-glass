@@ -187,7 +187,7 @@ const offeredHarnesses = (
   statuses: HarnessStatuses | null,
 ) =>
   declared.filter((harness) => {
-    const status = statuses?.find((shown) => shown.harness === harness)
+    const status = statuses?.[harness]
 
     return (
       status === undefined ||
@@ -196,9 +196,12 @@ const offeredHarnesses = (
     )
   })
 
-const noUsableHarness = (statuses: HarnessStatuses | null): Problem => ({
+const noUsableHarness = (
+  declared: ReadonlyArray<AgentHarness>,
+  statuses: HarnessStatuses | null,
+): Problem => ({
   title: "No Agent harness can run here",
-  detail: (statuses ?? []).map((status) => harnessProblem(status.harness, status)).join(" "),
+  detail: declared.map((harness) => harnessProblem(harness, statuses?.[harness])).join(" "),
 })
 
 interface Choices extends SetupProps {
@@ -263,7 +266,7 @@ function ChoosePlace(
     providers,
     where,
     offered,
-    noHarness: offered.length === 0 ? noUsableHarness(statuses) : null,
+    noHarness: offered.length === 0 ? noUsableHarness(where.harnesses, statuses) : null,
     onPlaceChange: setChosenPlace,
     choice,
     setChoice: (chosen) => {

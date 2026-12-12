@@ -305,6 +305,7 @@ const stallableHost = (calls: {
             Hello: () => Effect.succeed({ host: "test-host", protocol: HOST_PROTOCOL }),
             ConfigureHarnesses: () => Effect.die("This test does not call ConfigureHarnesses"),
             WatchHarnesses: () => Stream.die("This test does not call WatchHarnesses"),
+            RecheckHarness: () => Effect.die("This test does not call RecheckHarness"),
             ListCommands: () => Effect.die("This test does not call ListCommands"),
             StartThread: () => Effect.succeed("started" as const),
             StartGlobalChat: () => Effect.succeed("started" as const),
@@ -353,7 +354,8 @@ const openGlobal = <E>(
     lifetimeOf: () => Effect.succeed(Option.some(scope)),
     subscribeStopped: Effect.succeed(Stream.empty),
     harnesses: Stream.die("This test does not watch harnesses"),
-    refreshHarnesses: Effect.die("This test does not refresh harnesses"),
+    refreshHarness: () => Effect.die("This test does not refresh harnesses"),
+    configureHarnesses: () => Effect.die("This test does not configure harnesses"),
   })
 
   const layer = GlobalChat.layer.pipe(

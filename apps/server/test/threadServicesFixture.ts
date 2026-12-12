@@ -297,15 +297,13 @@ export const threadServicesFixture = Effect.gen(function* () {
         Effect.provideContext(hostContext),
       )
 
-      const configureHarnesses = client
-        .ConfigureHarnesses({ harnesses: defaultHarnessSettings })
-        .pipe(Effect.orDie)
-
-      yield* configureHarnesses
+      yield* client.ConfigureHarnesses({ harnesses: defaultHarnessSettings }).pipe(Effect.orDie)
 
       const placement = LocalPlacement.of({
         harnesses: client.WatchHarnesses().pipe(Stream.orDie),
-        refreshHarnesses: configureHarnesses,
+        refreshHarness: (harness) => client.RecheckHarness({ harness }).pipe(Effect.orDie),
+        configureHarnesses: (harnesses) =>
+          client.ConfigureHarnesses({ harnesses }).pipe(Effect.orDie),
         commands: (harness) =>
           client.ListCommands({ harness, folder: "checkout", skills: [] }).pipe(Effect.orDie),
         defaultBranch: () => Effect.succeed(null),

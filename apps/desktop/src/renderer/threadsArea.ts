@@ -270,8 +270,11 @@ export const harnessStatusesAtom = Atom.family((key: string) =>
     .pipe(Atom.keepAlive),
 )
 
-export const refreshHarnessesAtom = backendRuntime.fn((key: string) =>
-  Backend.use((backend) => backend.RefreshHarnesses({ place: placeOfKey(key) })),
+export const refreshHarnessAtom = backendRuntime.fn(
+  (at: { readonly harness: AgentHarness; readonly placeKey: string }) =>
+    Backend.use((backend) =>
+      backend.RefreshHarness({ harness: at.harness, place: placeOfKey(at.placeKey) }),
+    ),
 )
 
 const modelsOf = (
@@ -300,10 +303,7 @@ const harnessModelsAtom = Atom.family((at: HarnessPlace) =>
 
     if (AsyncResult.isInitial(listed)) return AsyncResult.initial(true)
 
-    return modelsOf(
-      at.harness,
-      listed.value.find(({ harness }) => harness === at.harness),
-    )
+    return modelsOf(at.harness, listed.value[at.harness])
   }),
 )
 

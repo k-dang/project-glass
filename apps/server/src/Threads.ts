@@ -11,6 +11,7 @@ import {
   type AgentCommand,
   AgentModels,
   harnessProblem,
+  type HarnessSettings,
   type HarnessStatuses,
   type ChosenSkills,
   type LocalSkillsError,
@@ -240,19 +241,15 @@ export interface SettlementHistory {
 const sendsLocalSkills = (place: ThreadPlace, picked: boolean) =>
   Predicate.isTagged(place, "sandbox") && picked
 
-const settledStatus = (placement: Placement, harness: AgentHarness) =>
-  placement.harnesses.pipe(
-    Stream.map((statuses) => statuses.find((status) => status.harness === harness)),
-    Stream.filter((status) => !Predicate.isTagged(status, "Checking")),
-    Stream.runHead,
-    Effect.map(Option.getOrUndefined),
-  )
-
 const usableModels = (
   placement: Placement,
   harness: AgentHarness,
 ): Effect.Effect<AgentModels, ThreadError> =>
-  settledStatus(placement, harness).pipe(
+  placement.harnesses.pipe(
+    Stream.map((statuses) => statuses[harness]),
+    Stream.filter((status) => !Predicate.isTagged(status, "Checking")),
+    Stream.runHead,
+    Effect.map(Option.getOrUndefined),
     Effect.flatMap((status) =>
       Predicate.isTagged(status, "Usable")
         ? Effect.succeed(status.models)
@@ -290,7 +287,8 @@ export class Threads extends Context.Service<
       threadId: string,
     ) => Stream.Stream<TranscriptUpdate, ThreadNotFound | ThreadError>
     readonly harnesses: (place: ThreadPlace) => Stream.Stream<HarnessStatuses>
-    readonly refreshHarnesses: (place: ThreadPlace) => Effect.Effect<void>
+    readonly refreshHarness: (harness: AgentHarness, place: ThreadPlace) => Effect.Effect<void>
+    readonly configureLocalHarnesses: (harnesses: HarnessSettings) => Effect.Effect<void>
     readonly models: (
       harness: AgentHarness,
       place: ThreadPlace,
@@ -558,12 +556,15 @@ export class Threads extends Context.Service<
       ): Effect.Effect<Placement, ThreadError> => {
         const placement = placementFor(place)
 
-        return settledStatus(placement, harness).pipe(
-          Effect.flatMap((status) =>
-            status === undefined || Predicate.isTagged(status, "Off")
+        return placement.harnesses.pipe(
+          Stream.runHead,
+          Effect.flatMap((shown) => {
+            const status = Option.getOrUndefined(shown)?.[harness]
+
+            return status === undefined || Predicate.isTagged(status, "Off")
               ? Effect.fail(new ThreadError({ message: harnessProblem(harness, status) }))
-              : Effect.succeed(placement),
-          ),
+              : Effect.succeed(placement)
+          }),
         )
       }
 
@@ -1580,7 +1581,8 @@ export class Threads extends Context.Service<
         loadEarlierTurns: (threadId, before) =>
           find(threadId).pipe(Effect.andThen(transcripts.loadEarlier(threadId, before))),
         harnesses: (place) => placementFor(place).harnesses,
-        refreshHarnesses: (place) => placementFor(place).refreshHarnesses,
+        refreshHarness: (harness, place) => placementFor(place).refreshHarness(harness),
+        configureLocalHarnesses: localPlacement.configureHarnesses,
         models: (harness, place) => usableModels(placementFor(place), harness),
         newThreadCommands: (harness, place, repository, chosen) =>
           placementRunning(place, harness).pipe(

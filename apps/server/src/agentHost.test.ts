@@ -1,7 +1,7 @@
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { assert, it } from "@effect/vitest"
 import { RPC_PATH } from "@glass/contracts"
-import { Effect, Stream } from "effect"
+import { Effect, Predicate, Stream } from "effect"
 import { spawn } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -78,9 +78,7 @@ it.live("starts agents without the variables Glass gave it, or any it inherited"
     })
 
     yield* client.WatchHarnesses().pipe(
-      Stream.filter((statuses) =>
-        statuses.some(({ harness, _tag }) => harness === "pi" && _tag !== "Checking"),
-      ),
+      Stream.filter((statuses) => !Predicate.isTagged(statuses.pi, "Checking")),
       Stream.runHead,
     )
 

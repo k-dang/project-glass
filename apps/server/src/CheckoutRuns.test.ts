@@ -5,7 +5,7 @@ import {
   PullRequestRef,
   Revision,
 } from "@glass/contracts"
-import { Deferred, Effect, Fiber, Layer, Schema, Stream } from "effect"
+import { Deferred, Effect, Fiber, Layer, Schema } from "effect"
 import { agentFailure, type AgentFailure } from "./agentFailure"
 import { AgentRunners } from "./agentRunners"
 import { CheckoutFailure, Checkouts } from "./Checkouts"
@@ -56,7 +56,6 @@ const fixture = Effect.gen(function* () {
           SettingsStore.of({
             read: () => Effect.succeed(settings),
             update: () => Effect.die("unused"),
-            subscribe: Effect.succeed(Stream.never),
           }),
         ),
         Layer.succeed(

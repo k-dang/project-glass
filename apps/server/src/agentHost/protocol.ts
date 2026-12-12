@@ -189,6 +189,7 @@ export class AgentHostRpcs extends RpcGroup.make(
   Hello,
   Rpc.make("ConfigureHarnesses", { payload: { harnesses: HarnessSettings } }),
   Rpc.make("WatchHarnesses", { success: HarnessStatuses, stream: true }),
+  Rpc.make("RecheckHarness", { payload: { harness: AgentHarness } }),
   Rpc.make("ListCommands", {
     payload: { harness: AgentHarness, folder: HostFolder, skills: Schema.Array(SkillSource) },
     success: Schema.Array(AgentCommand),
