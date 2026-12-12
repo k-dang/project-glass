@@ -722,7 +722,6 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
   const [folded, setFolded] = useAtom(foldedLeadsAtom)
   const standingOf = useAtomValue(standingsAtom)
   const open = !folded.has(lead.id)
-  const nestedId = useId()
   const markerId = useId()
   const needsYouId = useId()
   const { marker, showsWorking } = useThreadMarker(lead.id)
@@ -743,7 +742,12 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
     })
 
   return (
-    <li ref={arrival} data-shift-key={lead.id}>
+    <Collapsible
+      open={open}
+      onOpenChange={fold}
+      render={<li ref={arrival} />}
+      data-shift-key={lead.id}
+    >
       <div className="relative">
         <Link
           to="/threads/$threadId"
@@ -776,13 +780,9 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
           </span>
         </Link>
         {started.length > 0 && (
-          <button
-            type="button"
+          <CollapsibleTrigger
             aria-label={open ? `Hide Threads of ${lead.name}` : `Show Threads of ${lead.name}`}
-            aria-expanded={open}
-            aria-controls={nestedId}
             className="absolute top-2 left-1 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={fold}
           >
             <ChevronRight
               aria-hidden
@@ -791,22 +791,22 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
                 open && "rotate-90",
               )}
             />
-          </button>
+          </CollapsibleTrigger>
         )}
       </div>
       {started.length > 0 && (
-        <ul
-          id={nestedId}
-          hidden={!open}
+        <CollapsibleContent
+          keepMounted
+          render={<ul />}
           aria-label={`Threads of ${lead.name}`}
           className="ml-3 flex flex-col gap-0.5 border-l pl-1"
         >
           {started.map((thread) => (
             <StartedRow key={thread.id} thread={thread} />
           ))}
-        </ul>
+        </CollapsibleContent>
       )}
-    </li>
+    </Collapsible>
   )
 }
 

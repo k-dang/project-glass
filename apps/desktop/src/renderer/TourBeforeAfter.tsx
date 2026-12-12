@@ -1,5 +1,6 @@
 import type { TourBeforeAfter as BeforeAfter, TourCodeTarget } from "@glass/contracts"
 import { cn } from "cn"
+import { Button } from "@/components/ui/button"
 import { fileName } from "./fileName"
 import { LineCounts } from "./LineCounts"
 
@@ -54,8 +55,8 @@ function Line(props: {
       {target === null ? (
         <div className={row}>{content}</div>
       ) : (
-        <button
-          type="button"
+        <Button
+          variant="bare"
           title={`${target.path}:${target.startLine} (${target.side})`}
           aria-label={`${line.text}, ${line.change}. Show ${locationOf(target)}`}
           className={cn(
@@ -68,7 +69,7 @@ function Line(props: {
           <span className="shrink-0 pt-px text-2xs text-muted-foreground">
             {locationOf(target)}
           </span>
-        </button>
+        </Button>
       )}
     </li>
   )

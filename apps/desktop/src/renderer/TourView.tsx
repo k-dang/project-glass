@@ -1,5 +1,6 @@
 import type { TourCodeTarget } from "@glass/contracts"
 import { cn } from "cn"
+import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Check, ChevronRight, ChevronUp } from "lucide-react"
 import { useAtomValue } from "@effect/atom-react"
@@ -17,7 +18,6 @@ import {
   useState,
 } from "react"
 import { flushSync } from "react-dom"
-import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Label } from "@/components/ui/label"
@@ -627,8 +627,8 @@ function ChapterCard(props: {
       ref={(element) => props.register(element, view)}
     >
       {props.collapsed ? (
-        <button
-          type="button"
+        <Button
+          variant="bare"
           ref={toggle}
           aria-expanded={false}
           onClick={props.onOpen}
@@ -659,7 +659,7 @@ function ChapterCard(props: {
             {plural(files.length, "file")}
             <LineCounts {...lineCountsOf(files.map(({ file }) => file))} />
           </span>
-        </button>
+        </Button>
       ) : (
         <>
           <aside
@@ -841,8 +841,8 @@ function ChapterFiles(props: {
       aria-label={`Files in ${props.title}`}
     >
       {props.files.map(({ file }) => (
-        <button
-          type="button"
+        <Button
+          variant="bare"
           key={file.path}
           className="flex shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-background px-2.5 py-1.5 transition-transform duration-150 ease-out hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:scale-[0.98] aria-[current=location]:border-(--viewed) aria-[current=location]:bg-[color-mix(in_oklch,var(--viewed)_10%,var(--background))]"
           aria-current={props.path === file.path ? "location" : undefined}
@@ -857,7 +857,7 @@ function ChapterFiles(props: {
             {names.get(file.path)}
           </span>
           <LineCounts additions={file.additions} deletions={file.deletions} />
-        </button>
+        </Button>
       ))}
     </nav>
   )
@@ -896,8 +896,8 @@ function ChapterCallouts(props: {
       <ol className="divide-y border-y">
         {props.callouts.map((callout, index) => (
           <li key={index}>
-            <button
-              type="button"
+            <Button
+              variant="bare"
               className="group flex w-full cursor-pointer items-start gap-2.5 px-1 py-2 text-left text-xs leading-5 wrap-anywhere text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               onClick={() => props.onShowTarget(callout.target)}
             >
@@ -916,7 +916,7 @@ function ChapterCallouts(props: {
               >
                 ↗
               </span>
-            </button>
+            </Button>
           </li>
         ))}
       </ol>

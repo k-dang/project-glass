@@ -751,8 +751,8 @@ function SavedImage(props: {
 
   return (
     <li className="flex items-start gap-0.5">
-      <button
-        type="button"
+      <Button
+        variant="bare"
         ref={setElement}
         aria-label={`Open image ${number} of ${props.title}`}
         className="rounded-md"
@@ -763,7 +763,7 @@ function SavedImage(props: {
         ) : (
           <span className="block size-14 rounded-md border bg-muted" />
         )}
-      </button>
+      </Button>
       <Button
         type="button"
         variant="ghost"

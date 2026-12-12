@@ -25,6 +25,7 @@ import {
   SquarePen,
 } from "lucide-react"
 import { type ComponentType, type ReactNode, useContext, useEffect, useId, useState } from "react"
+import { Toggle } from "@/components/ui/toggle"
 import { TooltipHint } from "@/components/ui/tooltip"
 import { backendReachableAtom } from "./backend"
 import { type Action, useActions } from "./actions"
@@ -269,13 +270,13 @@ function AreaRail(props: {
         ))}
       </nav>
       <TooltipHint content="Global chat" side="right">
-        <button
-          type="button"
+        <Toggle
+          variant="bare"
           aria-label="Global chat"
-          aria-pressed={props.chatting}
+          pressed={props.chatting}
           aria-keyshortcuts="Meta+J Control+J"
           className={railLink}
-          onClick={props.onToggleChatting}
+          onPressedChange={props.onToggleChatting}
         >
           <MessagesSquare className="size-4" aria-hidden />
           {unread && (
@@ -283,7 +284,7 @@ function AreaRail(props: {
               <span className="sr-only">Unread reply</span>
             </span>
           )}
-        </button>
+        </Toggle>
       </TooltipHint>
       <ConnectionMenu />
     </>

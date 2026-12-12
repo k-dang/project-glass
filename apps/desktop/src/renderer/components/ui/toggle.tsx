@@ -25,13 +25,24 @@ const toggleVariants = cva(
   },
 )
 
+type ToggleVariants = VariantProps<typeof toggleVariants>
+
+type ToggleLook = Omit<ToggleVariants, "variant"> & {
+  variant?: ToggleVariants["variant"] | "bare"
+}
+
 function Toggle({
   className,
   variant = "default",
   size = "default",
   ...props
-}: Styled<typeof TogglePrimitive> & VariantProps<typeof toggleVariants>) {
-  return <TogglePrimitive className={cn(toggleVariants({ variant, size, className }))} {...props} />
+}: Styled<typeof TogglePrimitive> & ToggleLook) {
+  return (
+    <TogglePrimitive
+      className={cn(variant === "bare" ? className : toggleVariants({ variant, size, className }))}
+      {...props}
+    />
+  )
 }
 
-export { Toggle, toggleVariants }
+export { Toggle, toggleVariants, type ToggleLook }
