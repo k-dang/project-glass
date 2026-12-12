@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import {
   MessageScroller as MessageScrollerPrimitive,
   useHoldScrollPosition,
+  useMessageScroller,
   useMessageScrollerScrollable,
 } from "."
 
@@ -35,6 +36,7 @@ type TestScrollerOptions = {
 }
 
 type TestScrollerApi = {
+  commands: ReturnType<typeof useMessageScroller>
   holdPosition: ReturnType<typeof useHoldScrollPosition>
 }
 
@@ -679,6 +681,80 @@ describe("MessageScroller", () => {
     expect(rendered.button().dataset.active).toBe("true")
   })
 
+  it("leaves the reader in place when a new anchor arrives after they jump to an earlier message", async () => {
+    const rendered = await renderTestScroller({
+      autoScroll: true,
+      messages: [
+        { id: "message-1", height: 80 },
+        { id: "message-2", height: 80 },
+        { id: "message-3", height: 80 },
+      ],
+    })
+
+    await act(async () => {
+      rendered.api().commands.scrollToMessage("message-2", { scrollMargin: 16 })
+      await flushAnimationFrames()
+    })
+    const jumpedTo = rendered.viewport().scrollTop
+
+    await rendered.rerender(
+      [
+        { id: "message-1", height: 80 },
+        { id: "message-2", height: 80 },
+        { id: "message-3", height: 80 },
+        { id: "message-4", height: 40, scrollAnchor: true },
+      ],
+      { autoScroll: true },
+    )
+
+    expect(rendered.viewport().scrollTop).toBe(jumpedTo)
+  })
+
+  it("keeps a jumped-to message in place while the messages above it render at their real height", async () => {
+    const rendered = await renderTestScroller({
+      autoScroll: true,
+      messages: [
+        { id: "message-1", height: 80 },
+        { id: "message-2", height: 80 },
+        { id: "message-3", height: 80 },
+        { id: "message-4", height: 80 },
+      ],
+    })
+
+    await act(async () => {
+      rendered.api().commands.scrollToMessage("message-3", { scrollMargin: 16 })
+      await flushAnimationFrames()
+    })
+    rendered.message("message-2").dataset.testHeight = "200"
+    await triggerResize(rendered.content())
+
+    expect(rendered.message("message-3").getBoundingClientRect().top).toBe(16)
+  })
+
+  it("lets the reader drag away from a jumped-to message", async () => {
+    const rendered = await renderTestScroller({
+      autoScroll: true,
+      messages: [
+        { id: "message-1", height: 80 },
+        { id: "message-2", height: 80 },
+        { id: "message-3", height: 80 },
+        { id: "message-4", height: 80 },
+      ],
+    })
+
+    await act(async () => {
+      rendered.api().commands.scrollToMessage("message-3", { scrollMargin: 16 })
+      await flushAnimationFrames()
+      rendered.viewport().scrollTop = 20
+      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
+      await flushAnimationFrames()
+    })
+    rendered.message("message-2").dataset.testHeight = "200"
+    await triggerResize(rendered.content())
+
+    expect(rendered.viewport().scrollTop).toBe(20)
+  })
+
   it("anchors a new turn when the reader wheeled at the end without leaving it", async () => {
     const rendered = await renderTestScroller({
       autoScroll: true,
@@ -966,7 +1042,7 @@ function TestScroller({
 }
 
 function MessageScrollerApiProbe({ apiRef }: { apiRef: React.RefObject<TestScrollerApi | null> }) {
-  apiRef.current = { holdPosition: useHoldScrollPosition() }
+  apiRef.current = { commands: useMessageScroller(), holdPosition: useHoldScrollPosition() }
 
   return null
 }

@@ -8,12 +8,19 @@ import {
 import { EMPTY_MESSAGE_SCROLLER_SCROLLABLE } from "./types"
 import type {
   MessageScrollerDefaultScrollPosition,
+  MessageScrollerScrollAlign,
   MessageScrollerMode,
   MessageScrollerScrollable,
   MessageScrollerScrollOptions,
   MessageScrollerStore,
   MessageScrollerVisibilityStore,
 } from "./types"
+
+type HeldJump = {
+  element: HTMLElement
+  align: MessageScrollerScrollAlign
+  scrollMargin: number
+}
 
 // Shared mutable ref bag for one MessageScroller, closed over by both the
 // controller and the commands so writes are visible across them without prop
@@ -23,6 +30,7 @@ type MessageScrollerRefs = {
   autoscrollingRef: React.RefObject<boolean>
   autoscrollingTimeoutRef: React.RefObject<number | null>
   streamingTurnRef: React.RefObject<HTMLElement | null>
+  heldJumpRef: React.RefObject<HeldJump | null>
   contentRef: React.RefObject<HTMLDivElement | null>
   defaultScrollPositionAppliedRef: React.RefObject<boolean>
   firstItemRef: React.RefObject<HTMLElement | null>
@@ -105,6 +113,7 @@ function useMessageScrollerRefs({
   // The turn held at the reading line so a reply streaming in below it can re-pin
   // it instead of letting scrollTop clamp it loose.
   const streamingTurnRef = React.useRef<HTMLElement | null>(null)
+  const heldJumpRef = React.useRef<HeldJump | null>(null)
   const scrollPreviousItemPeekRef = React.useRef(scrollPreviousItemPeek)
   const preserveScrollOnPrependRef = React.useRef(true)
   const rootRef = React.useRef<HTMLDivElement | null>(null)
@@ -154,6 +163,7 @@ function useMessageScrollerRefs({
     autoscrollingRef,
     autoscrollingTimeoutRef,
     streamingTurnRef,
+    heldJumpRef,
     contentRef,
     defaultScrollPositionAppliedRef,
     firstItemRef,

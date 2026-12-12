@@ -146,7 +146,7 @@ function useMessageScrollerController({
     const scrolledUp = scrollTop < lastScrollTopRef.current - SCROLL_POSITION_EPSILON
 
     if (
-      modeRef.current === "holding-position" &&
+      (modeRef.current === "holding-position" || modeRef.current === "holding-jump") &&
       Math.abs(scrollTop - lastScrollTopRef.current) > SCROLL_POSITION_EPSILON
     ) {
       modeRef.current = "free-scrolling"
@@ -159,6 +159,7 @@ function useMessageScrollerController({
       !scrollable.end &&
       spacerHeightRef.current === 0 &&
       modeRef.current !== "settling-jump" &&
+      modeRef.current !== "holding-jump" &&
       modeRef.current !== "anchored-to-message" &&
       modeRef.current !== "holding-position"
     ) {
@@ -241,6 +242,7 @@ function useMessageScrollerController({
   const {
     flushPendingScrollToMessage,
     reanchorToAnchoredMessage,
+    reholdJump,
     scrollToElement,
     scrollToEnd,
     scrollToMessage,
@@ -456,7 +458,11 @@ function useMessageScrollerController({
             getElementTop(firstAppended, viewport) - spacerGapRef.current <=
               viewport.scrollTop + viewport.clientHeight + scrollEdgeThresholdRef.current
 
-          if (autoScrollRef.current && modeRef.current === "free-scrolling" && !wasAtEnd) {
+          if (
+            autoScrollRef.current &&
+            (modeRef.current === "free-scrolling" || modeRef.current === "holding-jump") &&
+            !wasAtEnd
+          ) {
             commitScrollState()
             scheduleVisibilitySync()
 
@@ -522,6 +528,7 @@ function useMessageScrollerController({
       modeRef.current === "following-bottom" ||
       modeRef.current === "anchored-to-message" ||
       modeRef.current === "settling-jump" ||
+      modeRef.current === "holding-jump" ||
       modeRef.current === "holding-position" ||
       autoscrollingRef.current
     ) {
@@ -584,6 +591,10 @@ function useMessageScrollerController({
       return
     }
 
+    if (reholdJump()) {
+      return
+    }
+
     drainReleasedSpacer()
     scheduleStateCommit()
     scheduleVisibilitySync()
@@ -591,6 +602,7 @@ function useMessageScrollerController({
     drainReleasedSpacer,
     followEndBeforePaint,
     reanchorToAnchoredMessage,
+    reholdJump,
     scheduleStateCommit,
     scheduleVisibilitySync,
     scrollToEnd,
@@ -689,6 +701,7 @@ function useMessageScrollerController({
       modeRef.current === "following-bottom" ||
       modeRef.current === "anchored-to-message" ||
       modeRef.current === "settling-jump" ||
+      modeRef.current === "holding-jump" ||
       modeRef.current === "holding-position"
     ) {
       // A deliberate gesture releases auto-follow, turn-anchoring, an in-flight
