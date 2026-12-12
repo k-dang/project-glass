@@ -9,11 +9,11 @@ import {
   Result,
   Schema,
   Scope,
-  type Semaphore,
   Stream,
   SubscriptionRef,
 } from "effect"
 import type { SqlClient } from "effect/sql"
+import type { WriteLock } from "./writeLock"
 import type { PlacedThread, ThreadHosting } from "./Placement"
 import { stopOnHost } from "./reviewHosting"
 
@@ -70,7 +70,8 @@ interface Held {
 
 export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThread>(services: {
   readonly sql: SqlClient.SqlClient
-  readonly lock: Semaphore.Semaphore
+  readonly lock: WriteLock<"ThreadRows">
+  readonly rowsKey: string
   readonly rows: SubscriptionRef.SubscriptionRef<ReadonlyArray<Row>>
   readonly saved: ReadonlyArray<PlacedThread>
   readonly find: (threadId: string) => Effect.Effect<PlacedThread, ThreadNotFound>
@@ -78,7 +79,7 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
   readonly forget: (threadId: string) => Effect.Effect<void, ThreadError>
   readonly storageFailure: () => ThreadError
 }) {
-  const { sql, lock, rows, find, hostingOf, forget, storageFailure } = services
+  const { sql, lock, rowsKey, rows, find, hostingOf, forget, storageFailure } = services
   const scope = yield* Scope.Scope
 
   const held = yield* SubscriptionRef.make<ReadonlyMap<string, Held>>(
@@ -137,37 +138,40 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
     )
 
   const begin = (threadId: string, stopped: boolean) =>
-    lock.withPermits(1)(
-      Effect.gen(function* () {
+    lock.step(rowsKey, {
+      check: Effect.gen(function* () {
         const active = yield* find(threadId).pipe(Effect.option)
+        const all = yield* SubscriptionRef.get(held)
+        const found = Option.orElse(active, () => Option.fromNullishOr(all.get(threadId)?.row))
 
-        const row = yield* SubscriptionRef.modifyEffect(held, (all) =>
-          Effect.gen(function* () {
-            const found = Option.orElse(active, () => Option.fromNullishOr(all.get(threadId)?.row))
+        if (Option.isNone(found)) return yield* new ThreadNotFound({ threadId })
 
-            if (Option.isNone(found)) return yield* new ThreadNotFound({ threadId })
+        if (Result.isFailure(heldAfter(all, found.value, RemovalEvent.Remove())))
+          return yield* new ThreadNotFound({ threadId })
 
-            const next = heldAfter(all, found.value, RemovalEvent.Remove())
+        return { active, row: found.value }
+      }),
+      save: ({ active }) =>
+        Option.isSome(active)
+          ? save(
+              sql`UPDATE thread SET removing = 1 WHERE id = ${threadId}`,
+              "save that a Thread is being removed",
+            )
+          : Effect.void,
+      apply: ({ row }) =>
+        Effect.gen(function* () {
+          yield* lock.held
 
-            if (Result.isFailure(next)) return yield* new ThreadNotFound({ threadId })
+          yield* SubscriptionRef.update(held, (all) =>
+            Result.getOrThrow(heldAfter(all, row, RemovalEvent.Remove())),
+          )
+          yield* SubscriptionRef.update(rows, (current) =>
+            current.filter(({ thread }) => thread.id !== threadId),
+          )
 
-            if (Option.isSome(active))
-              yield* save(
-                sql`UPDATE thread SET removing = 1 WHERE id = ${threadId}`,
-                "save that a Thread is being removed",
-              )
-
-            return [found.value, next.success] as const
-          }),
-        )
-
-        yield* SubscriptionRef.update(rows, (current) =>
-          current.filter(({ thread }) => thread.id !== threadId),
-        )
-
-        return yield* finish(row, stopped)
-      }).pipe(Effect.uninterruptible),
-    )
+          return yield* finish(row, stopped)
+        }),
+    })
 
   return {
     begin,
