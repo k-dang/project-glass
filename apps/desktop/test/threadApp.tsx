@@ -20,7 +20,7 @@ const claudeModels = new AgentModels({
 })
 
 export const listModels = ({ harness }: { harness: AgentHarness }) =>
-  Effect.succeed(harness === "pi" ? piModels : claudeModels)
+  Effect.succeed({ "claude-code": claudeModels, pi: piModels }[harness])
 
 export const mount = (backend: TestBackend = {}, path = `/threads/${thread.id}`) =>
   mountApp(

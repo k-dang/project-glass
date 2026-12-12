@@ -15,6 +15,7 @@ import {
   PullRequestRef,
   RPC_PATH,
   localPlace,
+  startingPermissionMode,
   TOKEN_PARAM,
   threadLists,
 } from "@glass/contracts"
@@ -385,7 +386,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         harness,
         model: null,
         effort: null,
-        permissionMode: harness === "claude-code" ? "default" : null,
+        permissionMode: startingPermissionMode(localPlace, harness, "default"),
         place: localPlace,
         message,
         images,

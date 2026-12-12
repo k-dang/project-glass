@@ -39,6 +39,15 @@ interface ChosenSource {
 
 const listed = new Intl.ListFormat("en", { type: "conjunction" })
 
+const sharedSkillOutcome: Record<
+  AgentHarness,
+  (name: string, having: ReadonlyArray<ChosenSource>) => string
+> = {
+  "claude-code": (name, having) =>
+    `The Thread has each, as ${listed.format(having.map(({ claudeCodePrefix }) => `/${claudeCodePrefix}${name}`))}.`,
+  pi: (_, having) => `The Thread uses the one in ${having[0]!.label}.`,
+}
+
 const sharedSkillNames = (harness: AgentHarness, sources: ReadonlyArray<ChosenSource>) => {
   const names = [...new Set(sources.flatMap(({ skills }) => skills))].toSorted()
 
@@ -49,11 +58,7 @@ const sharedSkillNames = (harness: AgentHarness, sources: ReadonlyArray<ChosenSo
 
     const where = `${name} is in ${listed.format(having.map(({ label }) => label))}.`
 
-    return harness === "pi"
-      ? [`${where} The Thread uses the one in ${having[0]!.label}.`]
-      : [
-          `${where} The Thread has each, as ${listed.format(having.map(({ claudeCodePrefix }) => `/${claudeCodePrefix}${name}`))}.`,
-        ]
+    return [`${where} ${sharedSkillOutcome[harness](name, having)}`]
   })
 }
 

@@ -3,6 +3,7 @@ import {
   type AgentRunnerIdentity,
   type EngineModels,
   type EngineSettings,
+  harnessDefinitions,
   type PiModel,
   runnerIdentity,
 } from "@glass/contracts"
@@ -40,6 +41,10 @@ interface AgentRunner {
   readonly identity: AgentRunnerIdentity
   readonly run: <A>(task: AgentTask<A>) => Effect.Effect<A, AgentFailure>
 }
+
+const claudeCodeName = harnessDefinitions["claude-code"].name
+
+const piName = harnessDefinitions.pi.name
 
 const answerSchema = (answer: Schema.Decoder<unknown>): JsonSchema.JsonSchema => {
   const document = Schema.toJsonSchemaDocument(answer)
@@ -213,7 +218,7 @@ const runnerStrategies = Effect.gen(function* () {
     identity: AgentRunnerIdentity,
   ): AgentRunner["run"] =>
     Effect.fn("runClaudeCode")(function* <A>(task: AgentTask<A>) {
-      const unusable = unusableFailure("Claude Code", task.subject, identity)
+      const unusable = unusableFailure(claudeCodeName, task.subject, identity)
       const channel = claudeAnswer(commands.claudeCommand, task)
 
       const instructions = yield* writeInstructions(task.instructions)
@@ -276,7 +281,7 @@ const runnerStrategies = Effect.gen(function* () {
       { concurrency: "unbounded" },
     )
 
-    if (Result.isFailure(status)) return yield* startFailure("Claude Code")(status.failure)
+    if (Result.isFailure(status)) return yield* startFailure(claudeCodeName)(status.failure)
 
     const loginFailure = agentFailure(
       "not-ready",
@@ -303,7 +308,7 @@ const runnerStrategies = Effect.gen(function* () {
 
     return {
       identity,
-      run: runClaudeCode(instructionsWriter(cwd, identity, "Claude Code"), model, identity),
+      run: runClaudeCode(instructionsWriter(cwd, identity, claudeCodeName), model, identity),
     } satisfies AgentRunner
   })
 
@@ -371,7 +376,7 @@ const runnerStrategies = Effect.gen(function* () {
         return yield* failed(runnerFailureReason(result.stderr))
       }
 
-      const unusable = unusableFailure("pi", task.subject, identity)
+      const unusable = unusableFailure(piName, task.subject, identity)
 
       const end = Arr.findLast(result.stdout.split("\n"), (line) => decodePiCliEnd(line))
 
@@ -412,7 +417,7 @@ const runnerStrategies = Effect.gen(function* () {
       commands.piCommand,
       ["--offline", "--list-models", selection.modelId],
       cwd,
-    ).pipe(Effect.mapError(startFailure("pi")))
+    ).pipe(Effect.mapError(startFailure(piName)))
 
     if (listed.code !== 0)
       return yield* agentFailure(
@@ -430,7 +435,7 @@ const runnerStrategies = Effect.gen(function* () {
 
     return {
       identity,
-      run: runPiCli(instructionsWriter(cwd, identity, "pi"), selection, identity),
+      run: runPiCli(instructionsWriter(cwd, identity, piName), selection, identity),
     } satisfies AgentRunner
   })
 
