@@ -45,12 +45,12 @@ export function TurnRail(props: {
             <ToolbarButton
               render={<TooltipTrigger />}
               aria-label={`Show ${earlier}`}
-              className="mb-1.5 flex h-3.5 w-4 shrink-0 items-center justify-end outline-none"
+              className="mb-1.5 flex h-3.5 w-4 shrink-0 items-center justify-start outline-none"
               onClick={props.onShowEarlier}
             >
               <span className="size-1.5 rounded-full border border-dashed border-muted-foreground" />
             </ToolbarButton>
-            <TooltipContent side="left">{earlier} not loaded</TooltipContent>
+            <TooltipContent side="right">{earlier} not loaded</TooltipContent>
           </Tooltip>
         )}
         {props.turns.map((turn, index) => (
@@ -60,16 +60,16 @@ export function TurnRail(props: {
               aria-label={`Turn ${index + 1}: ${turn.label}`}
               aria-current={turn.id === currentAnchorId}
               data-visible={visibleMessageIds.includes(turn.id) ? "" : undefined}
-              className="group flex min-h-0.5 shrink basis-3 items-center justify-end outline-none"
+              className="group flex min-h-0.5 shrink basis-3 items-center justify-start outline-none"
               onClick={() => scrollToMessage(turn.id, { scrollMargin: turnPeek })}
             >
               <span className="relative h-0.5 w-1.5 rounded-full bg-muted-foreground/35 transition-[width,background-color] duration-150 ease-out group-hover:w-4 group-hover:bg-primary group-focus-visible:w-4 group-focus-visible:bg-primary group-data-visible:w-2.5 group-data-visible:bg-muted-foreground group-aria-[current=true]:w-4 group-aria-[current=true]:bg-foreground motion-reduce:transition-none">
                 {turn.running && (
-                  <span className="absolute -top-0.5 -start-2 size-1.5 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
+                  <span className="absolute -top-0.5 -end-2 size-1.5 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
                 )}
               </span>
             </ToolbarButton>
-            <TooltipContent side="left" className="flex-col items-start gap-0.5">
+            <TooltipContent side="right" className="flex-col items-start gap-0.5">
               <span className="line-clamp-2">{turn.label}</span>
               <span className="opacity-70">{turn.ending}</span>
             </TooltipContent>
