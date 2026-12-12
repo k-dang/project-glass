@@ -3,12 +3,14 @@ import { settledPage } from "./inPage.ts"
 import {
   accountMenu,
   area,
+  clearComposer,
   copyPullRequestLink,
   displaySettings,
   newThread,
   pullRequest,
   reviewsList,
   threadsList,
+  typeInNewThread,
   workspaceTab,
 } from "./states.ts"
 
@@ -225,6 +227,37 @@ export const interactions: ReadonlyArray<Interaction> = [
       await checked(!before)
       await setting.click()
       await checked(before)
+    },
+  },
+  {
+    name: "Mentions picker: type @, filter, pick by keyboard, then Escape",
+    run: async (window) => {
+      const mentions = window.getByRole("listbox", { name: "Mentions" })
+      await typeInNewThread(window, "@re", "Mentions", 80)
+      await window.keyboard.press("ArrowDown")
+      await window.keyboard.press("ArrowUp")
+      await window.keyboard.press("Enter")
+      await mentions.waitFor({ state: "detached" })
+      await window.keyboard.type("and @", { delay: 80 })
+      await mentions.waitFor()
+      await window.keyboard.press("Escape")
+      await mentions.waitFor({ state: "detached" })
+      await clearComposer(window)
+    },
+  },
+  {
+    name: "Commands picker: type /, filter, pick by Tab, then by mouse",
+    run: async (window) => {
+      const commands = window.getByRole("listbox", { name: "Commands" })
+      await typeInNewThread(window, "/de", "Commands", 80)
+      await window.keyboard.press("ArrowDown")
+      await window.keyboard.press("Tab")
+      await commands.waitFor({ state: "detached" })
+      await clearComposer(window)
+      await window.keyboard.type("/", { delay: 80 })
+      await commands.getByRole("option").nth(1).click()
+      await commands.waitFor({ state: "detached" })
+      await clearComposer(window)
     },
   },
 ]
