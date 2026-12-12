@@ -28,7 +28,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Empty } from "./Lists"
 import { plural } from "./plural"
 import { ProblemAlert } from "./ProblemAlert"
-import { type Problem, problemText, streamProblem } from "./problems"
+import { type Problem, problemText, settledProblem, streamProblem } from "./problems"
 import {
   columns,
   columnsWithRepository,
@@ -88,7 +88,6 @@ export function PullRequestListPage(props: {
       <div className="page-content flex flex-col py-6">
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">Reviews</h1>
-          {props.search.list !== "queue" && <NotRefreshedNote list={props.search.list} />}
           <span className="ml-auto flex items-center gap-2">
             <PullRequestUrlForm onOpen={props.onOpen} />
             <ToggleGroup
@@ -107,13 +106,20 @@ export function PullRequestListPage(props: {
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-            <RefreshButton
-              results={[synced, queue]}
-              onRefresh={() => {
-                sync()
-                refreshQueue()
-              }}
-            />
+            <span className="flex items-center gap-1">
+              {props.search.list === "queue" ? (
+                <QueueNotRefreshedNote />
+              ) : (
+                <ListNotRefreshedNote list={props.search.list} />
+              )}
+              <RefreshButton
+                results={[synced, queue]}
+                onRefresh={() => {
+                  sync()
+                  refreshQueue()
+                }}
+              />
+            </span>
           </span>
         </div>
         <Tabs
@@ -182,18 +188,31 @@ function RefreshButton(props: {
   )
 }
 
-function NotRefreshedNote(props: { list: PullRequestList }) {
+function ListNotRefreshedNote(props: { list: PullRequestList }) {
   const result = useAtomValue(listingsAtom)
 
   if (!AsyncResult.isSuccess(result) || !Latest.$is("Listed")(result.value)) return null
 
   const { notRefreshed } = result.value.listings[props.list]
 
-  if (notRefreshed === undefined) return null
+  return <NotRefreshedNote label="List status" problem={notRefreshed} />
+}
+
+function QueueNotRefreshedNote() {
+  const problem = settledProblem(useAtomValue(queueRefreshAtom)) ?? undefined
+
+  return <NotRefreshedNote label="Queue status" problem={problem} />
+}
+
+function NotRefreshedNote(props: { label: string; problem: Problem | undefined }) {
+  if (props.problem === undefined) return null
 
   return (
-    <output aria-label="List status" className="text-xs whitespace-nowrap text-muted-foreground">
-      <NotRefreshed problem={notRefreshed} showLabel />
+    <output
+      aria-label={props.label}
+      className="pl-1 text-xs whitespace-nowrap text-muted-foreground"
+    >
+      <NotRefreshed problem={props.problem} showLabel />
     </output>
   )
 }
@@ -307,12 +326,18 @@ function LoadedList(props: {
             )}
             <RecencySections
               rows={shown.flatMap(rowsOf)}
+              failed={props.failed}
               repositoryLabel={repositoryLabeller(props.groups.map(({ repository }) => repository))}
               onOpen={props.onOpen}
             />
           </>
         ) : (
-          <RepositorySections groups={shown} onRefresh={props.onRefresh} onOpen={props.onOpen} />
+          <RepositorySections
+            groups={shown}
+            failed={props.failed}
+            onRefresh={props.onRefresh}
+            onOpen={props.onOpen}
+          />
         )}
       </div>
       {shown.length === 0 && props.problem === undefined && !props.failed && (
@@ -375,6 +400,7 @@ const rowsOf = (group: Group): ReadonlyArray<Row> => {
 
 function RepositorySections(props: {
   groups: ReadonlyArray<Group>
+  failed: boolean
   onRefresh: () => void
   onOpen: (pullRequest: PullRequestRef) => void
 }) {
@@ -387,7 +413,7 @@ function RepositorySections(props: {
       <section key={name} aria-label={name} className={cn(subgridRow, "pb-2.5")}>
         <h2 className="col-span-full flex items-center gap-2 px-2.5 pt-3 pb-1 text-xs text-muted-foreground">
           <span className="font-medium text-foreground">{name}</span>
-          {Health.$is("NotRefreshed")(group.health) && (
+          {!props.failed && Health.$is("NotRefreshed")(group.health) && (
             <NotRefreshed problem={group.health.problem} showLabel />
           )}
         </h2>
@@ -418,6 +444,7 @@ function RepositorySections(props: {
 
 function RecencySections(props: {
   rows: ReadonlyArray<Row>
+  failed: boolean
   repositoryLabel: (ref: PullRequestRef) => string
   onOpen: (pullRequest: PullRequestRef) => void
 }) {
@@ -444,7 +471,7 @@ function RecencySections(props: {
               <PullRequestRow
                 pullRequest={row.pullRequest}
                 dimmed={row.notRefreshed !== undefined}
-                notRefreshed={row.notRefreshed}
+                notRefreshed={props.failed ? undefined : row.notRefreshed}
                 now={now}
                 repository={props.repositoryLabel(row.pullRequest.ref)}
                 onOpen={props.onOpen}

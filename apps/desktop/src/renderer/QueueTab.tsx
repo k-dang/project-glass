@@ -23,13 +23,7 @@ import {
   settledProblem,
   streamProblem,
 } from "./problems"
-import {
-  NotRefreshed,
-  PullRequestRow,
-  queueColumns,
-  repositoryLabeller,
-  subgridRow,
-} from "./PullRequestRow"
+import { PullRequestRow, queueColumns, repositoryLabeller, subgridRow } from "./PullRequestRow"
 import {
   addToQueueAtom,
   describeAddition,
@@ -59,11 +53,6 @@ export function QueueTab(props: { onOpen: (pullRequest: PullRequestRef) => void 
   return (
     <div className="flex flex-col gap-2 pt-4">
       <QueueField />
-      {notRefreshed !== undefined && (
-        <output aria-label="Queue status" className="px-1 text-xs text-muted-foreground">
-          <NotRefreshed problem={notRefreshed} showLabel />
-        </output>
-      )}
       {AsyncResult.builder(saved)
         .onInitial(() => (
           <output aria-busy className="py-6 text-sm text-muted-foreground">
@@ -105,7 +94,8 @@ function QueueRows(props: {
       key={queued.pullRequest.url}
       queued={queued}
       repository={repositoryLabel(queued.pullRequest.ref)}
-      notRefreshed={queued.problem === null ? props.notRefreshed : describeError(queued.problem)}
+      problem={queued.problem === null ? undefined : describeError(queued.problem)}
+      dimmed={queued.problem !== null || props.notRefreshed !== undefined}
       now={now}
       onOpen={props.onOpen}
     />
@@ -115,7 +105,8 @@ function QueueRows(props: {
 function QueueRow(props: {
   queued: QueuedPullRequest
   repository: string
-  notRefreshed: Problem | undefined
+  problem: Problem | undefined
+  dimmed: boolean
   now: Date
   onOpen: (pullRequest: PullRequestRef) => void
 }) {
@@ -132,8 +123,8 @@ function QueueRow(props: {
       <PullRequestRow
         pullRequest={pullRequest}
         state={state}
-        dimmed={props.notRefreshed !== undefined}
-        notRefreshed={props.notRefreshed}
+        dimmed={props.dimmed}
+        notRefreshed={props.problem}
         now={props.now}
         repository={props.repository}
         onOpen={props.onOpen}
