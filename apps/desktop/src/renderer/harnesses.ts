@@ -1,9 +1,4 @@
-import type { AgentHarness, AgentRunnerIdentity } from "@glass/contracts"
-
-export const harnessNames: Record<AgentHarness, string> = {
-  "claude-code": "Claude Code",
-  pi: "pi",
-}
+import { type AgentRunnerIdentity, harnessDefinitions } from "@glass/contracts"
 
 export const runnerLabel = ({ harness, model }: AgentRunnerIdentity) =>
-  `${harnessNames[harness]} · ${model}`
+  `${harnessDefinitions[harness].name} · ${model}`

@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { AgentHarness } from "./thread"
+import { AgentHarness } from "./harness"
 
 export const AgentRunnerIdentity = Schema.Struct({
   harness: AgentHarness,
@@ -27,19 +27,30 @@ export type EngineSettings = typeof EngineSettings.Type
 
 const CLAUDE_PROVIDER = "anthropic/"
 
-export const runnerIdentity = ({ harness, models }: EngineSettings): AgentRunnerIdentity => {
-  if (harness === "claude-code")
-    return { harness, model: `${CLAUDE_PROVIDER}${models["claude-code"]}` }
-
-  const { provider, modelId } = models[harness]
-
-  return { harness, model: `${provider}/${modelId}` }
+interface RunnerModel {
+  readonly of: (models: EngineModels) => string
+  readonly threadModel: (model: string) => string
 }
 
+const runnerModels: Record<AgentHarness, RunnerModel> = {
+  "claude-code": {
+    of: (models) => `${CLAUDE_PROVIDER}${models["claude-code"]}`,
+    threadModel: (model) =>
+      model.startsWith(CLAUDE_PROVIDER) ? model.slice(CLAUDE_PROVIDER.length) : model,
+  },
+  pi: {
+    of: ({ pi }) => `${pi.provider}/${pi.modelId}`,
+    threadModel: (model) => model,
+  },
+}
+
+export const runnerIdentity = ({ harness, models }: EngineSettings): AgentRunnerIdentity => ({
+  harness,
+  model: runnerModels[harness].of(models),
+})
+
 export const threadModelOf = ({ harness, model }: AgentRunnerIdentity) =>
-  harness === "claude-code" && model.startsWith(CLAUDE_PROVIDER)
-    ? model.slice(CLAUDE_PROVIDER.length)
-    : model
+  runnerModels[harness].threadModel(model)
 
 export const EngineFeature = Schema.Literals(["tours", "agentReviews"])
 

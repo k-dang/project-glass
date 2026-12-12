@@ -4,13 +4,13 @@ import { Activity, ActivityKind, ActivityLogError, ActivityPage, ActivityStamp }
 import { AgentReviewDone, AgentReviewFailure, AgentReviewState, ReviewPrompt } from "./agentReview"
 import { AskAnswer, AskFailure, AskPlace, AskQuestion } from "./ask"
 import { RendererEvent } from "./diagnostics"
+import { AgentHarness, PermissionMode } from "./harness"
 import {
   Thread,
   ThreadsChange,
   ThreadBusy,
   ThreadChanges,
   AgentCommand,
-  AgentHarness,
   ThreadError,
   AgentModels,
   ChosenSkills,
@@ -29,7 +29,6 @@ import {
   NewLead,
   NewThread,
   NoPermissionModes,
-  PermissionMode,
   QueuedMessageStarted,
   FailedRemoval,
   RequestAnswer,

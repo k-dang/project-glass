@@ -10,24 +10,32 @@ const described = ({ name, files }: SentSkill) => {
 }
 
 // WARNING: must match how each harness names a sent skill; claude-skill-pack and pi-skill-pack recordings pin it.
-export const skillCommands = (
-  harness: AgentHarness,
-  sources: ReadonlyArray<SkillSource>,
-): ReadonlyArray<AgentCommand> => {
-  if (harness === "claude-code") {
-    return sources.flatMap(({ name, skills }) =>
+const namers: Record<
+  AgentHarness,
+  (sources: ReadonlyArray<SkillSource>) => ReadonlyArray<AgentCommand>
+> = {
+  "claude-code": (sources) =>
+    sources.flatMap(({ name, skills }) =>
       skills.flatMap(described).map(({ folder, skill }) => ({
         name: `${name}:${folder}`,
         description: `(${name}) ${skill.description}`,
       })),
-    )
-  }
+    ),
+  pi: (sources) => {
+    const kept = new Map<string, Skill>()
 
-  const kept = new Map<string, Skill>()
+    for (const { skill } of sources.flatMap(({ skills }) => skills.flatMap(described))) {
+      if (!kept.has(skill.name)) kept.set(skill.name, skill)
+    }
 
-  for (const { skill } of sources.flatMap(({ skills }) => skills.flatMap(described))) {
-    if (!kept.has(skill.name)) kept.set(skill.name, skill)
-  }
-
-  return [...kept.values()].map(({ name, description }) => ({ name: `skill:${name}`, description }))
+    return [...kept.values()].map(({ name, description }) => ({
+      name: `skill:${name}`,
+      description,
+    }))
+  },
 }
+
+export const skillCommands = (
+  harness: AgentHarness,
+  sources: ReadonlyArray<SkillSource>,
+): ReadonlyArray<AgentCommand> => namers[harness](sources)
