@@ -338,6 +338,7 @@ export const threadServicesFixture = Effect.gen(function* () {
 
       return {
         threads: Context.get(services, Threads),
+        transcripts,
         sandboxes: Context.get(services, Sandboxes),
         toDos: Context.get(services, ToDos),
       }
@@ -347,6 +348,7 @@ export const threadServicesFixture = Effect.gen(function* () {
 
     return {
       threads: built.threads,
+      transcripts: built.transcripts,
       sandboxProviders: built.sandboxes.providers,
       sandboxesService: built.sandboxes,
       toDos: built.toDos,
