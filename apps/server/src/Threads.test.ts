@@ -1192,6 +1192,7 @@ it.live("a second Settle waits while the first still holds the Thread", () =>
 
     const second = yield* Effect.forkChild(f.threads.settle(thread.id), { startImmediately: true })
 
+    yield* f.sql`SELECT 1 AS ok`
     assert.strictEqual(yield* Ref.get(writes), 1)
     yield* Deferred.succeed(release, undefined)
     yield* Fiber.join(first)

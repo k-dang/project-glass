@@ -27,9 +27,8 @@ import {
   Scope,
   Stream,
 } from "effect"
-import * as Reactivity from "effect/reactivity/Reactivity"
 import { RpcTest } from "effect/rpc"
-import { SqlClient, type SqlConnection, Statement } from "effect/sql"
+import { SqlClient } from "effect/sql"
 import type { HarnessSession, PiHarnessAdapter, SessionStart } from "../src/agentHost/adapter"
 import type { DeliveredTurn } from "../src/agentHost/deliveredMessage"
 import { Changes } from "../src/Changes"
@@ -93,45 +92,25 @@ const holdSqlClient = ({
   readonly release: Deferred.Deferred<void>
   readonly writes: Ref.Ref<number>
 }) => {
-  const around = <A, E, R>(sql: string, effect: Effect.Effect<A, E, R>) => {
-    if (!statement.test(sql)) return effect
+  // WARNING: Park after the statement effect returns, once its connection reservation is released.
+  const afterStatement = Effect.gen(function* () {
+    const count = yield* Ref.updateAndGet(writes, (n) => n + 1)
 
-    return effect.pipe(
-      Effect.tap(() =>
-        Effect.gen(function* () {
-          const count = yield* Ref.updateAndGet(writes, (n) => n + 1)
+    yield* Deferred.succeed(held, undefined)
 
-          yield* Deferred.succeed(held, undefined)
-
-          if (count === 1) yield* Deferred.await(release)
-        }),
-      ),
-    )
-  }
-
-  const holding = (connection: SqlConnection.Connection): SqlConnection.Connection => ({
-    ...connection,
-    execute: (sql, params, transformRows) =>
-      around(sql, connection.execute(sql, params, transformRows)),
-    executeRaw: (sql, params) => around(sql, connection.executeRaw(sql, params)),
-    executeValues: (sql, params) => around(sql, connection.executeValues(sql, params)),
-    executeUnprepared: (sql, params, transformRows) =>
-      around(sql, connection.executeUnprepared(sql, params, transformRows)),
+    if (count === 1) yield* Deferred.await(release)
   })
 
   return Layer.effect(
     SqlClient.SqlClient,
-    Effect.gen(function* () {
-      const inner = yield* SqlClient.SqlClient
+    Effect.map(SqlClient.SqlClient, (inner) =>
+      Object.assign((strings: TemplateStringsArray, ...args: Array<unknown>) => {
+        const query = inner(strings, ...args)
+        const [text] = query.compile()
 
-      return yield* SqlClient.make({
-        acquirer: Effect.map(inner.reserve, holding),
-        spanAttributes: [],
-        compiler: Statement.makeCompilerSqlite(),
-        beginTransaction: "BEGIN IMMEDIATE",
-        releaseSavepoint: (name) => `RELEASE SAVEPOINT ${name}`,
-      })
-    }).pipe(Effect.provide(Reactivity.layer)),
+        return statement.test(text) ? Effect.tap(query, afterStatement) : query
+      }, inner),
+    ),
   )
 }
 
