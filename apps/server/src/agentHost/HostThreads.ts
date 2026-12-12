@@ -27,7 +27,7 @@ import type {
 } from "./adapter"
 import type { DeliveredMessage, DeliveredTurn } from "./deliveredMessage"
 import { HostGlassTools } from "./HostGlassTools"
-import { keyedLock } from "../keyedLock"
+import { WriteLock } from "../writeLock"
 import { Journal } from "./Journal"
 import { writeSentSkills } from "./sentSkills"
 import {
@@ -40,6 +40,8 @@ import {
   type SkillSource,
   type TurnSettings,
 } from "./protocol"
+
+const threadLock = WriteLock.keyed("HostThreads.thread")
 
 export interface Harnesses {
   readonly "claude-code": HarnessAdapter
@@ -124,7 +126,7 @@ export class HostThreads extends Context.Service<
         const runningTurn = (threadId: string) =>
           SubscriptionRef.get(runningTurns).pipe(Effect.map((turns) => turns.get(threadId) ?? null))
 
-        const withThread = keyedLock().withLock
+        const withThread = threadLock.exclusive
 
         const retire = (threadId: string, thread: Running | undefined) =>
           Effect.suspend(() => {

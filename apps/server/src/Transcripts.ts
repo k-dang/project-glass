@@ -63,7 +63,7 @@ import {
 } from "./threadState"
 import type { HostEvent } from "./agentHost/protocol"
 import type { SavedThrough } from "./hostJournal"
-import { keyedLock } from "./keyedLock"
+import { WriteLock } from "./writeLock"
 import {
   stateOf,
   stepTurn,
@@ -73,6 +73,8 @@ import {
   type TurnState,
 } from "./turnState"
 import { recordUnit } from "./wideEvents"
+
+const threadLock = WriteLock.keyed("Transcripts.thread")
 
 const encodePart = Schema.encodeSync(Schema.fromJsonString(TurnPart))
 
@@ -404,7 +406,7 @@ export class Transcripts extends Context.Service<
 
       const published = yield* PubSub.unbounded<Published>()
       const redelivered = yield* PubSub.unbounded<StartedTurn>()
-      const withThread = keyedLock().withLock
+      const withThread = threadLock.exclusive
       const statuses = new Map<string, string>()
       const agentStatuses = new Map<string, AgentStatusesChanged>()
       const backgroundedThreads = yield* SubscriptionRef.make<ReadonlySet<string>>(new Set())

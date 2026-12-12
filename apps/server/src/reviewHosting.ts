@@ -3,9 +3,11 @@ import { Effect, type FileSystem, Option, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 import { ReviewBrief } from "./agentHost/protocol"
 import { checkoutProblem, type Checkouts } from "./Checkouts"
-import { keyedLock } from "./keyedLock"
+import { WriteLock } from "./writeLock"
 import type { LocalPlacement } from "./LocalPlacement"
 import type { PlacedThread, ThreadHosting } from "./Placement"
+
+const checkoutLock = WriteLock.keyed("reviewHosting.checkout")
 
 const ReviewedRevision = Schema.Struct({ pullRequest: PullRequestRef, revision: Revision })
 
@@ -49,7 +51,6 @@ export const reviewThreadHosting = (services: {
   readonly storageFailure: () => ThreadError
 }) => {
   const { sql, fs, checkouts, localPlacement, storageFailure } = services
-  const checkoutLock = keyedLock()
 
   const review = (threadId: string) =>
     sql`SELECT review_brief AS brief, reviewed_revision AS reviewed FROM thread WHERE id = ${threadId}`.pipe(
@@ -67,7 +68,7 @@ export const reviewThreadHosting = (services: {
 
   // WARNING: Both harnesses find a session by its folder, so an Agent review's Thread whose checkout was dropped gets it back at the same path.
   const checkedOut = ({ thread, folder }: PlacedThread) =>
-    checkoutLock.withLock(
+    checkoutLock.exclusive(
       thread.id,
       Effect.gen(function* () {
         if (yield* fs.exists(folder).pipe(Effect.orElseSucceed(() => false))) return
@@ -86,7 +87,7 @@ export const reviewThreadHosting = (services: {
     connectedHost: localPlacement.connectedHost,
     baseRef: localPlacement.baseRef,
     remove: ({ thread, folder }) =>
-      checkoutLock.withLock(
+      checkoutLock.exclusive(
         thread.id,
         fs.remove(folder, { recursive: true, force: true }).pipe(
           Effect.tapError((cause) =>
