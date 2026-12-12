@@ -296,7 +296,7 @@ const unscriptedReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta>
 const failingPrompt = "Upgrade every dependency"
 
 const chunkDelay =
-  (scripted: ReturnType<typeof scriptedReply>) =>
+  (scripted: (input: FakeModelRequest) => ReadonlyArray<FakeModelDelta> | undefined) =>
   (input: FakeModelRequest): number => {
     if (staysBusy(input)) return 100
 
@@ -327,7 +327,14 @@ export const startDemoClaude = Effect.fnUntraced(function* (directory: string) {
 })
 
 export const startDemoPi = Effect.fnUntraced(function* (directory: string, showcase: DemoShowcase) {
-  const scripted = scriptedReply(showcase)
+  const script = scriptedReply(showcase)
+  const replies = new WeakMap<FakeModelRequest, ReturnType<typeof script>>()
+
+  const scripted = (input: FakeModelRequest) => {
+    if (!replies.has(input)) replies.set(input, script(input))
+
+    return replies.get(input)
+  }
 
   yield* fakeModelProvider(directory, {
     reply: (input) => scripted(input) ?? unscriptedReply(input),
@@ -397,7 +404,7 @@ const connectDemo = Effect.fnUntraced(function* (
   return { client, linked, thread }
 })
 
-const [mergedPullRequest, ...settledHistory] = settledPullRequests
+const [merged, ...settledHistory] = settledPullRequests
 
 const untilTurnsEnd = (
   client: Effect.Success<ReturnType<typeof connectDemo>>["client"],
@@ -636,8 +643,6 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
 
     return lead
   })
-
-  const merged = mergedPullRequest
 
   const greeter = yield* startedBy(
     {
@@ -903,17 +908,19 @@ export const mergeDemoPullRequests = Effect.fnUntraced(function* (
     { discard: true },
   )
 
-  const merged = new Set(pullRequests.map(({ title }) => `demo/${settledBranch({ title })}`))
+  const mergedBranches = new Set(
+    pullRequests.map(({ title }) => `demo/${settledBranch({ title })}`),
+  )
 
   yield* Stream.zipLatest(
     client.WatchThreads().pipe(threadLists),
     client.WatchSettledThreads(),
   ).pipe(
     Stream.filter(([threads, settled]) => {
-      const mergedThreads = threads.filter((thread) => merged.has(thread.name))
+      const mergedThreads = threads.filter((thread) => mergedBranches.has(thread.name))
 
       return (
-        mergedThreads.length === merged.size &&
+        mergedThreads.length === mergedBranches.size &&
         mergedThreads.every((thread) => settled.includes(thread.id))
       )
     }),

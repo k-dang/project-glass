@@ -32,6 +32,10 @@ export const DEMO_READY = "demo-ready"
 
 export const DEMO_FAILED = "demo-failed"
 
+export const DEMO_PREPARED = "demo-prepared"
+
+export const PREPARE_LOG = "prepare.log"
+
 export const demoSeeded = (home: string) =>
   new Promise<void>((seeded, failed) => {
     const data = join(home, ".project-glass")
@@ -48,7 +52,9 @@ export const demoSeeded = (home: string) =>
       }
     }
 
-    const watcher = watch(data, check)
+    const watcher = watch(data, (_event, name) => {
+      if (name === DEMO_READY || name === DEMO_FAILED) check()
+    })
 
     check()
   })
@@ -58,9 +64,9 @@ export const removeGlassHome = async (home: string) => {
   await removeFolder(home)
 }
 
-// WARNING: The desktop gives the fake backend 20 seconds to report ready, too little to seed the demo without a snapshot, so launchers seed it into the home first.
-const PREPARE_TIMEOUT_MS = 300_000
+const PREPARE_MINUTES = 5
 
+// WARNING: The desktop gives the fake backend 20 seconds to report ready, too little to seed the demo without a snapshot, so launchers seed it into the home first.
 export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
   const home = env["GLASS_HOME"]
 
@@ -68,7 +74,7 @@ export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
 
   const data = join(home, ".project-glass")
   mkdirSync(data, { recursive: true })
-  const log = openSync(join(data, "prepare.log"), "a")
+  const log = openSync(join(data, PREPARE_LOG), "a")
 
   try {
     const prepared = spawnSync(
@@ -77,13 +83,13 @@ export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
       {
         env: { ...env, GLASS_PORT: "0", GLASS_TOKEN: "prepare" },
         stdio: ["ignore", log, log],
-        timeout: PREPARE_TIMEOUT_MS,
+        timeout: PREPARE_MINUTES * 60_000,
       },
     )
 
     if (prepared.status !== 0)
       throw new Error(
-        `Preparing the fake Glass home failed or took over 5 minutes; see ${join(data, "prepare.log")}`,
+        `Preparing the fake Glass home failed or took over ${PREPARE_MINUTES} minutes; see ${join(data, PREPARE_LOG)}`,
       )
   } finally {
     closeSync(log)

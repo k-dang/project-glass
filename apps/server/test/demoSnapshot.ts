@@ -20,6 +20,7 @@ import {
 import { tmpdir } from "node:os"
 import { basename, join, relative } from "node:path"
 import { hostRecordPath } from "../src/agentHost/hostAddress.ts"
+import { PREPARE_LOG } from "./glassHome.ts"
 
 const SNAPSHOTS = join(tmpdir(), "glass-demo-snapshots")
 
@@ -29,13 +30,7 @@ const ABOUT = "snapshot.json"
 
 const KEPT_UNUSED_FOR = 7 * 24 * 60 * 60 * 1000
 
-const NOT_KEPT = new Set([
-  "backend.log",
-  "prepare.log",
-  "demo-ready",
-  "demo-failed",
-  "demo-prepared",
-])
+const NOT_KEPT = new Set(["backend.log", PREPARE_LOG])
 
 const About = Schema.Struct({ dataDirectory: Schema.String, takenAt: Schema.Number })
 
