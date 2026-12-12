@@ -28,7 +28,9 @@ export class GitHubAuth extends Context.Service<
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
 
-      const fromGhCli = spawner.string(launchCommand("gh", ["auth", "token"])).pipe(
+      const fromGhCli = Effect.suspend(() =>
+        spawner.string(launchCommand("gh", ["auth", "token"])),
+      ).pipe(
         Effect.map((output) => output.trim()),
         Effect.map((token) =>
           token.length > 0

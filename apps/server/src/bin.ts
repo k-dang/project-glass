@@ -1,4 +1,4 @@
-import { NodeSocket } from "@effect/platform-node"
+import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { EventLoopStalls } from "./eventLoopStalls"

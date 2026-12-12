@@ -10,7 +10,7 @@ import { cn } from "cn"
 import { Match, Option, Predicate, Stream } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { ChevronRight, CircleCheck, CircleDashed, FileQuestion } from "lucide-react"
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Age } from "./age"
@@ -19,7 +19,6 @@ import { createImageViewer, ImageViewer, type ImageViewerController } from "./Im
 import { imageSrc } from "./pastedImages"
 import { ShortSha } from "./shortSha"
 import { threadColumn } from "./threadColumn"
-import { warningTone } from "./status"
 
 const threadReportAtom = Atom.family((threadId: string) =>
   backendRuntime.atom(
@@ -30,8 +29,6 @@ const threadReportAtom = Atom.family((threadId: string) =>
 const pictureAtom = Atom.family((id: string) =>
   backendRuntime.atom(Backend.use((backend) => backend.ReadReportPicture({ id }))),
 )
-
-const okTone = "text-emerald-600 dark:text-emerald-400"
 
 const SIDES = { before: "Before", after: "After" } as const
 
@@ -99,7 +96,7 @@ function Written(props: { report: WrittenReport; outdated: boolean }) {
   return (
     <>
       {props.outdated && (
-        <p className={cn("text-xs text-pretty", warningTone)}>
+        <p className="text-xs text-pretty text-modified">
           Outdated: written before the branch's latest commits.
         </p>
       )}
@@ -125,7 +122,7 @@ function Written(props: { report: WrittenReport; outdated: boolean }) {
         <CollapsibleTrigger className="group/trigger flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
           <ChevronRight
             aria-hidden
-            className="size-3.5 transition-transform duration-200 ease-out group-data-panel-open/trigger:rotate-90 motion-reduce:transition-none"
+            className="size-3.5 transition-transform duration-200 ease-out group-data-open/trigger:rotate-90 motion-reduce:transition-none"
           />
           {checked.length === 0
             ? "What changed"
@@ -137,7 +134,7 @@ function Written(props: { report: WrittenReport; outdated: boolean }) {
             <ul aria-label="Checked" className="flex flex-col gap-2">
               {checked.map(({ claim, how }, index) => (
                 <li key={index} className="flex gap-2">
-                  <CircleCheck aria-hidden className={cn("mt-0.5 size-4 shrink-0", okTone)} />
+                  <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-added" />
                   <div className="flex flex-col">
                     <span className="text-pretty break-words">{claim}</span>
                     <span className="text-xs text-pretty break-words text-muted-foreground">
@@ -165,7 +162,7 @@ export function ReportSummary(props: { report: ThreadReport }) {
         <h3
           className={cn(
             "flex items-center gap-1.5 font-medium",
-            verdict.warns ? warningTone : okTone,
+            verdict.warns ? "text-modified" : "text-added",
           )}
         >
           <verdict.icon aria-hidden className="size-4 shrink-0" />
@@ -225,7 +222,7 @@ const chipLabel = (report: ThreadReport) =>
 
 export function ThreadReportChip(props: { threadId: string }) {
   const report = useThreadReport(props.threadId)
-  const column = useRef<HTMLDivElement>(null)
+  const [column, setColumn] = useState<HTMLDivElement | null>(null)
 
   if (report === null) return null
 
@@ -233,7 +230,7 @@ export function ThreadReportChip(props: { threadId: string }) {
 
   return (
     <div className={cn(threadColumn, "w-full px-6 pb-1.5")}>
-      <div ref={column} className="flex justify-end">
+      <div ref={setColumn} className="flex justify-end">
         <Popover>
           <PopoverTrigger className="flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground">
             <verdict.icon aria-hidden className="size-3.5" />

@@ -1,4 +1,4 @@
-import { NodeFileSystem } from "@effect/platform-node"
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { assert, it } from "@effect/vitest"
 import { Effect, Layer, Option } from "effect"
 import { type ScriptedReply, scriptedAgentRunners } from "../test/scriptedAgentRunners"

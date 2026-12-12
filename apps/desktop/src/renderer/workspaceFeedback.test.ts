@@ -1,233 +1,200 @@
-import {
-  type ConnectionError,
-  Draft,
-  LinePlace,
-  OutdatedReviewThread,
-  PullRequestWorkspace,
-  PublishedComment,
-} from "@glass/contracts"
-import { DateTime, Effect, Exit } from "effect"
-import { AtomRegistry } from "effect/reactivity"
+import { Effect, Exit } from "effect"
 import { expect, it, vi } from "vite-plus/test"
 import { eventually } from "../../test/eventually"
-import { type Held, hold, next, testRegistry } from "../../test/testBackend"
-import { workspace } from "../../test/workspace"
-import { backendRuntime } from "./backend"
+import { seedGreeting } from "../../test/pullRequests"
+import {
+  type Handlers,
+  type HeldCall,
+  hold,
+  loadWorkspace,
+  next,
+  park,
+  type Parked,
+  testRegistry,
+} from "../../test/testBackend"
+import { hunks } from "../../test/workspace"
 import { WorkspaceFeedback, type ReloadFeedback } from "./workspaceFeedback"
 
-const savedDraft = new Draft({
-  id: "D1",
-  path: "greet.ts",
-  place: LinePlace.make({ side: "new", line: 2 }),
-  body: "Saved",
-})
-
-const withReviewThread = () => {
-  const original = workspace([savedDraft])
-
-  return new PullRequestWorkspace({
-    viewer: original.viewer,
-    pullRequest: original.pullRequest,
-    revision: original.revision,
-    updatedAt: original.updatedAt,
-    files: original.files,
-    viewedPaths: original.viewedPaths,
-    drafts: original.drafts,
-    lineReviewThreads: [],
-    outdatedReviewThreads: [
-      new OutdatedReviewThread({
-        id: "T1",
-        path: "greet.ts",
-        originalLine: 2,
-        diffHunk: "",
-        resolved: false,
-        comments: [
-          new PublishedComment({
-            id: "C1",
-            author: "hubot",
-            avatarUrl: null,
-            bodyHtml: "Why?",
-            createdAt: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
-            reactions: [],
-          }),
-        ],
+const seeded = async (handlers: Partial<Handlers> = {}) => {
+  const registry = testRegistry({
+    seed: Effect.map(
+      seedGreeting({
+        pendingReview: {
+          drafts: [{ path: "greet.ts", line: 2, side: "RIGHT", diffHunk: hunks, body: "Saved" }],
+        },
       }),
-    ],
-    timeline: [],
+      (pullRequest) => {
+        const { id } = pullRequest.addReviewThread({
+          path: "greet.ts",
+          line: 2,
+          diffHunk: hunks,
+          comments: [{ author: "hubot", bodyHtml: "Why?" }],
+        })
+
+        pullRequest.push({ outdatedReviewThreads: [id] })
+      },
+    ),
+    handlers,
   })
+
+  const workspace = await loadWorkspace(registry)
+
+  return {
+    registry,
+    workspace,
+    draft: workspace.drafts[0]!.id,
+    reviewThread: workspace.outdatedReviewThreads[0]!.id,
+  }
 }
 
 it("drains pending and newer Draft saves and other writes before replacing, carrying current unsent feedback", async () => {
-  const updates: Array<Held<{ id: string; body: string }, void, ConnectionError>> = []
-  const viewed: Array<Held<void, void, never>> = []
-  const resolves: Array<Held<void, boolean, never>> = []
-  const replacements: Array<Held<ReloadFeedback, void, never>> = []
+  const updates: Array<HeldCall<"UpdateDraft">> = []
+  const viewed: Array<HeldCall<"SetFileViewed">> = []
+  const resolves: Array<HeldCall<"SetReviewThreadResolved">> = []
+
+  const replacements: Array<Parked<ReloadFeedback, void>> = []
 
   const confirm = vi.fn<(lost: ReadonlyArray<string>) => Effect.Effect<boolean>>(() =>
     Effect.succeed(true),
   )
 
-  const registry = testRegistry({
+  const { registry, workspace, draft, reviewThread } = await seeded({
     UpdateDraft: hold(updates),
-    SetFileViewed: () => hold(viewed)(undefined),
-    SetReviewThreadResolved: () => hold(resolves)(undefined),
+    SetFileViewed: hold(viewed),
+    SetReviewThreadResolved: hold(resolves),
   })
 
-  try {
-    const feedback = new WorkspaceFeedback(withReviewThread(), registry, () => {})
+  const feedback = new WorkspaceFeedback(workspace, registry, () => {})
 
-    feedback.drafts.edit("D1", "First save")
-    feedback.drafts.save("D1")
-    const first = await next(updates)
+  feedback.drafts.edit(draft, "First save")
+  feedback.drafts.save(draft)
+  const first = await next(updates)
 
-    feedback.drafts.edit("D1", "Latest text")
-    feedback.drafts.setSummary("Looks")
-    feedback.replies.edit("T1", "Keep this Reply")
-    feedback.replies.edit("gone", "Review thread removed by GitHub")
-    feedback.viewedFiles.set("greet.ts", true)
-    feedback.resolutions.set("T1", true)
-    const viewing = await next(viewed)
-    const resolving = await next(resolves)
-    const reloading = Effect.runPromise(feedback.prepareReload(confirm, hold(replacements)))
+  feedback.drafts.edit(draft, "Latest text")
+  feedback.drafts.setSummary("Looks")
+  feedback.replies.edit(reviewThread, "Keep this Reply")
+  feedback.replies.edit("gone", "Review thread removed by GitHub")
+  feedback.viewedFiles.set("greet.ts", true)
+  feedback.resolutions.set(reviewThread, true)
+  const viewing = await next(viewed)
+  const resolving = await next(resolves)
+  const reloading = Effect.runPromise(feedback.prepareReload(confirm, park(replacements)))
 
-    first.answer(Effect.void)
-    const latest = await next(updates)
+  first.proceed()
+  const latest = await next(updates)
 
-    expect(latest.payload.body).toBe("Latest text")
-    latest.answer(Effect.void)
-    viewing.answer(Effect.void)
-    await eventually(() => expect(feedback.viewedFiles.snapshot().saving.size).toBe(0))
-    expect(replacements).toHaveLength(0)
-    expect(confirm).not.toHaveBeenCalled()
+  expect(latest.payload.body).toBe("Latest text")
+  latest.proceed()
+  viewing.proceed()
+  await eventually(() => expect(feedback.viewedFiles.snapshot().saving.size).toBe(0))
+  expect(replacements).toHaveLength(0)
+  expect(confirm).not.toHaveBeenCalled()
 
-    resolving.answer(Effect.succeed(true))
-    const replacement = await next(replacements)
+  resolving.proceed()
+  const replacement = await next(replacements)
 
-    feedback.drafts.setSummary("Looks close")
+  feedback.drafts.setSummary("Looks close")
 
-    const nextFeedback = new WorkspaceFeedback(
-      withReviewThread(),
-      registry,
-      () => {},
-      replacement.payload,
-    )
+  const nextFeedback = new WorkspaceFeedback(workspace, registry, () => {}, replacement.payload)
 
-    expect(nextFeedback.drafts.summary()).toBe("Looks close")
-    expect(nextFeedback.replies.view("T1").body).toBe("Keep this Reply")
-    expect(nextFeedback.replies.view("gone").body).toBe("")
-    expect(confirm).toHaveBeenCalledExactlyOnceWith([])
-    feedback.dispose()
-    replacement.answer(Effect.void)
-    await reloading
-    nextFeedback.dispose()
-  } finally {
-    registry.dispose()
-  }
+  expect(nextFeedback.drafts.summary()).toBe("Looks close")
+  expect(nextFeedback.replies.view(reviewThread).body).toBe("Keep this Reply")
+  expect(nextFeedback.replies.view("gone").body).toBe("")
+  expect(confirm).toHaveBeenCalledExactlyOnceWith([])
+  feedback.dispose()
+  replacement.answer(Effect.void)
+  await reloading
+  nextFeedback.dispose()
 })
 
 it("releases a cancelled Reload without releasing the overlapping leave hold", async () => {
-  const viewed: Array<Held<void, void, never>> = []
-  const choices: Array<Held<ReadonlyArray<string>, boolean, never>> = []
+  const viewed: Array<HeldCall<"SetFileViewed">> = []
+
+  const choices: Array<Parked<ReadonlyArray<string>, boolean>> = []
   const replace = vi.fn<() => Effect.Effect<void>>(() => Effect.void)
   const cancellation = new AbortController()
-  const registry = testRegistry({ SetFileViewed: () => hold(viewed)(undefined) })
+  const { registry, workspace, draft, reviewThread } = await seeded({ SetFileViewed: hold(viewed) })
 
-  try {
-    const feedback = new WorkspaceFeedback(withReviewThread(), registry, () => {})
+  const feedback = new WorkspaceFeedback(workspace, registry, () => {})
 
-    feedback.replies.edit("T1", "Unsent")
-    feedback.viewedFiles.set("greet.ts", true)
-    const viewing = await next(viewed)
+  feedback.replies.edit(reviewThread, "Unsent")
+  feedback.viewedFiles.set("greet.ts", true)
+  const viewing = await next(viewed)
 
-    const reloading = Effect.runPromiseExit(
-      feedback.prepareReload(() => Effect.succeed(true), replace),
-      { signal: cancellation.signal },
-    )
+  const reloading = Effect.runPromiseExit(
+    feedback.prepareReload(() => Effect.succeed(true), replace),
+    { signal: cancellation.signal },
+  )
 
-    const leaving = Effect.runPromise(feedback.prepareLeave(hold(choices)))
-    const choice = await next(choices)
+  const leaving = Effect.runPromise(feedback.prepareLeave(park(choices)))
+  const choice = await next(choices)
 
-    cancellation.abort()
-    expect(Exit.isFailure(await reloading)).toBe(true)
-    feedback.drafts.edit("D1", "Ignored")
-    feedback.replies.edit("T1", "Ignored")
-    expect(feedback.drafts.view("D1")?.body).toBe("Saved")
-    expect(feedback.replies.view("T1").body).toBe("Unsent")
-    expect(feedback.viewedFiles.snapshot().locked).toBe(false)
-    expect(registry.get(feedback.resolutions.lockedAtom)).toBe(false)
+  cancellation.abort()
+  expect(Exit.isFailure(await reloading)).toBe(true)
+  feedback.drafts.edit(draft, "Ignored")
+  feedback.replies.edit(reviewThread, "Ignored")
+  expect(feedback.drafts.view(draft)?.body).toBe("Saved")
+  expect(feedback.replies.view(reviewThread).body).toBe("Unsent")
+  expect(feedback.viewedFiles.snapshot().locked).toBe(false)
+  expect(registry.get(feedback.resolutions.lockedAtom)).toBe(false)
 
-    choice.answer(Effect.succeed(false))
-    expect(await leaving).toBe(false)
-    feedback.drafts.edit("D1", "Editable")
-    feedback.replies.edit("T1", "Editable")
-    expect(feedback.drafts.view("D1")?.body).toBe("Editable")
-    expect(feedback.replies.view("T1").body).toBe("Editable")
-    viewing.answer(Effect.void)
-    await eventually(() => expect(feedback.viewedFiles.snapshot().saving.size).toBe(0))
-    expect(replace).not.toHaveBeenCalled()
-    feedback.dispose()
-  } finally {
-    registry.dispose()
-  }
+  choice.answer(Effect.succeed(false))
+  expect(await leaving).toBe(false)
+  feedback.drafts.edit(draft, "Editable")
+  feedback.replies.edit(reviewThread, "Editable")
+  expect(feedback.drafts.view(draft)?.body).toBe("Editable")
+  expect(feedback.replies.view(reviewThread).body).toBe("Editable")
+  viewing.proceed()
+  await eventually(() => expect(feedback.viewedFiles.snapshot().saving.size).toBe(0))
+  expect(replace).not.toHaveBeenCalled()
+  feedback.dispose()
 })
 
 it("releases holds when confirmation defects or is interrupted", async () => {
-  const registry = testRegistry({})
+  const { registry, workspace, draft, reviewThread } = await seeded()
 
-  try {
-    const feedback = new WorkspaceFeedback(withReviewThread(), registry, () => {})
+  const feedback = new WorkspaceFeedback(workspace, registry, () => {})
 
-    const failure = await Effect.runPromiseExit(
-      feedback.prepareLeave(() => Effect.die("Prompt failed")),
-    )
+  const failure = await Effect.runPromiseExit(
+    feedback.prepareLeave(() => Effect.die("Prompt failed")),
+  )
 
-    expect(Exit.isFailure(failure)).toBe(true)
-    const choices: Array<Held<ReadonlyArray<string>, boolean, never>> = []
-    const cancellation = new AbortController()
+  expect(Exit.isFailure(failure)).toBe(true)
+  const choices: Array<Parked<ReadonlyArray<string>, boolean>> = []
+  const cancellation = new AbortController()
 
-    const leaving = Effect.runPromiseExit(feedback.prepareLeave(hold(choices)), {
-      signal: cancellation.signal,
-    })
+  const leaving = Effect.runPromiseExit(feedback.prepareLeave(park(choices)), {
+    signal: cancellation.signal,
+  })
 
-    await next(choices)
-    cancellation.abort()
-    expect(Exit.isFailure(await leaving)).toBe(true)
-    feedback.drafts.edit("D1", "Editable")
-    feedback.replies.edit("T1", "Editable")
-    expect(feedback.drafts.view("D1")?.body).toBe("Editable")
-    expect(feedback.replies.view("T1").body).toBe("Editable")
-    feedback.dispose()
-  } finally {
-    registry.dispose()
-  }
+  await next(choices)
+  cancellation.abort()
+  expect(Exit.isFailure(await leaving)).toBe(true)
+  feedback.drafts.edit(draft, "Editable")
+  feedback.replies.edit(reviewThread, "Editable")
+  expect(feedback.drafts.view(draft)?.body).toBe("Editable")
+  expect(feedback.replies.view(reviewThread).body).toBe("Editable")
+  feedback.dispose()
 })
 
 it("disposes its stores, cancelling an Ask and releasing workspace atoms", async () => {
+  const asks: Array<HeldCall<"Ask">> = []
   const interrupted = vi.fn<() => void>()
-  const asking = Promise.withResolvers<void>()
 
-  const registry = testRegistry({
-    Ask: () =>
-      Effect.sync(() => asking.resolve()).pipe(
-        Effect.andThen(Effect.never),
-        Effect.onInterrupt(() => Effect.sync(interrupted)),
-      ),
+  const { registry, workspace } = await seeded({
+    Ask: (payload, options) =>
+      hold(asks)(payload, options).pipe(Effect.onInterrupt(() => Effect.sync(interrupted))),
   })
 
-  try {
-    await Effect.runPromise(AtomRegistry.getResult(registry, backendRuntime))
-    const baseline = registry.getNodes().size
-    const askAnswersKeptPerRevision = 1
-    const feedback = new WorkspaceFeedback(withReviewThread(), registry, () => {})
+  const baseline = registry.getNodes().size
+  const askAnswersKeptPerRevision = 1
+  const feedback = new WorkspaceFeedback(workspace, registry, () => {})
 
-    feedback.asks.ask({ path: "greet.ts", side: "new", line: 2 }, "Why?")
-    await asking.promise
-    feedback.dispose()
-    await eventually(() => expect(interrupted).toHaveBeenCalledOnce())
-    await eventually(() =>
-      expect(registry.getNodes().size).toBe(baseline + askAnswersKeptPerRevision),
-    )
-  } finally {
-    registry.dispose()
-  }
+  feedback.asks.ask({ path: "greet.ts", side: "new", line: 2 }, "Why?")
+  await next(asks)
+  feedback.dispose()
+  await eventually(() => expect(interrupted).toHaveBeenCalledOnce())
+  await eventually(() =>
+    expect(registry.getNodes().size).toBe(baseline + askAnswersKeptPerRevision),
+  )
 })

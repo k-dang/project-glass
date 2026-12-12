@@ -2,12 +2,12 @@ import type { PullRequestRef, PullRequestState, PullRequestSummary } from "@glas
 import { cn } from "cn"
 import { DateTime } from "effect"
 import { History } from "lucide-react"
-import { type ReactNode, useId, useState } from "react"
+import { type ReactNode, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipHint } from "@/components/ui/tooltip"
 import { type Problem, problemText } from "./problems"
-import { checksLabels, finishedStates, warningTone } from "./status"
+import { checksLabels, finishedStates } from "./status"
 import { usePreloadOnHover } from "./preloadPullRequest"
 import { ago } from "./age"
 
@@ -17,7 +17,7 @@ export function NotRefreshed(props: { problem: Problem; showLabel?: boolean }) {
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="flex shrink-0 items-center gap-1.5" />}>
-        <History className={cn("size-3.5", warningTone)} aria-hidden />
+        <History className="size-3.5 text-modified" aria-hidden />
         <span className={props.showLabel ? undefined : "sr-only"}>Not refreshed</span>
         <span className="sr-only">: {reason}</span>
       </TooltipTrigger>
@@ -57,7 +57,6 @@ export function PullRequestRow(props: {
   onOpen: (pullRequest: PullRequestRef) => void
 }) {
   const { pullRequest } = props
-  const statusId = useId()
   const [statusHintOpen, setStatusHintOpen] = useState(false)
   const preloadOnHover = usePreloadOnHover(pullRequest.ref)
 
@@ -89,8 +88,8 @@ export function PullRequestRow(props: {
     >
       {props.marker}
       <span className="col-start-2 flex items-center gap-1.5">
-        <Tooltip open={statusHintOpen} onOpenChange={setStatusHintOpen} triggerId={statusId}>
-          <TooltipTrigger id={statusId} render={<span aria-hidden />}>
+        <Tooltip open={statusHintOpen} onOpenChange={setStatusHintOpen}>
+          <TooltipTrigger render={<span aria-hidden />}>
             <StatusIcon className={cn("size-4", status.tone)} />
           </TooltipTrigger>
           <TooltipContent>

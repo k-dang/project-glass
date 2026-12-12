@@ -1,33 +1,24 @@
 // @vitest-environment happy-dom
 import { RegistryContext } from "@effect/atom-react"
 import { type AskAnswer, AskFailure, Revision } from "@glass/contracts"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Effect } from "effect"
-import { afterEach, expect, it } from "vite-plus/test"
+import { expect, it } from "vite-plus/test"
 import { LineAsk } from "./Asks"
 import { AskStore } from "./useAsks"
-import { type Handlers, hold, type Held, next, testRegistry } from "../../test/testBackend"
+import { type Handlers, hold, next, testRegistry, type HeldCall } from "../../test/testBackend"
 import { workspace } from "../../test/workspace"
 
-type Asked = Held<Parameters<Handlers["Ask"]>[0], AskAnswer, AskFailure>
+type Asked = HeldCall<"Ask">
 
 const answer: AskAnswer = {
   answer: "`main.ts` calls `greet` without a name.",
   runner: { harness: "claude-code", model: "anthropic/claude-sonnet-5-5" },
 }
 
-const registries: Array<ReturnType<typeof testRegistry>> = []
-
-afterEach(() => {
-  cleanup()
-
-  for (const registry of registries.splice(0)) registry.dispose()
-})
-
 const setup = (handlers: Partial<Handlers>) => {
-  const registry = testRegistry(handlers)
-  registries.push(registry)
+  const registry = testRegistry({ handlers })
   const store = new AskStore(workspace(), registry)
   store.ask({ path: "greet.ts", side: "new", line: 2 }, "  Who calls this?\n")
   const key = store.registry.get(store.placesAtom)[0]!.key
@@ -63,12 +54,17 @@ it("asks about a line privately and shows the answer with who wrote it", async (
 })
 
 it("cancels a pending question, interrupting the call", async () => {
+  const asked: Array<Asked> = []
   let interrupted = false
 
   const { store, user } = setup({
-    Ask: () => Effect.never.pipe(Effect.onInterrupt(() => Effect.sync(() => (interrupted = true)))),
+    Ask: (payload, options) =>
+      hold(asked)(payload, options).pipe(
+        Effect.onInterrupt(() => Effect.sync(() => (interrupted = true))),
+      ),
   })
 
+  await next(asked)
   await user.click(
     await screen.findByRole("button", { name: "Cancel question on greet.ts line +2" }),
   )
@@ -98,10 +94,11 @@ it("says why a question failed and retries it", async () => {
 
 it("keeps answered questions whenever the PR opens again on its Revision", async () => {
   const registry = testRegistry({
-    Ask: ({ place }) => (place.line === 2 ? Effect.succeed(answer) : Effect.never),
+    handlers: {
+      Ask: ({ place }) => (place.line === 2 ? Effect.succeed(answer) : Effect.never),
+    },
   })
 
-  registries.push(registry)
   const first = new AskStore(workspace(), registry)
 
   first.ask({ path: "greet.ts", side: "new", line: 2 }, "Who calls this?")

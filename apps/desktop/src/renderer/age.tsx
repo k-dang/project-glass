@@ -32,5 +32,11 @@ export const ago = (date: Date, now: Date) => {
 export function Age(props: { at: DateTime.Utc; className: string }) {
   const now = useMinuteClock()
 
-  return <span className={props.className}>{ago(DateTime.toDateUtc(props.at), now)}</span>
+  const at = DateTime.toDateUtc(props.at)
+
+  return (
+    <time dateTime={at.toISOString()} className={props.className}>
+      {ago(at, now)}
+    </time>
+  )
 }

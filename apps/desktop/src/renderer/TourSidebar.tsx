@@ -17,7 +17,6 @@ import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { toast } from "@/components/ui/toast"
 import { Elapsed } from "./Elapsed"
 import { ProblemAlert } from "./ProblemAlert"
-import { warningTone } from "./status"
 import type { TourChapter, TourReading } from "./tourReading"
 import { twoDigits, useProgress } from "./tourProgress"
 import { plural } from "./plural"
@@ -37,8 +36,8 @@ function ChapterRow(props: {
 
   return (
     <Item render={<li />} size="xs" className="p-0">
-      <button
-        type="button"
+      <Button
+        variant="bare"
         className="flex w-full items-start gap-2 rounded-lg px-1 py-2 text-left outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
         onClick={() => props.onShow(chapter.index)}
       >
@@ -71,7 +70,7 @@ function ChapterRow(props: {
             </span>
           )
         )}
-      </button>
+      </Button>
     </Item>
   )
 }
@@ -114,19 +113,16 @@ export const useTourReadyToast = (
   const announce = useEffectEvent(() => {
     if (reading === null) return undefined
 
-    const id = toast.add({
+    const id = toast({
       title: "Tour ready",
       description: `${plural(reading.chapters.length, "Chapter")}, most important first.`,
-      actionProps: {
-        children: "Start reading",
-        onClick: () => {
-          toast.close(id)
-          onStartReading()
-        },
+      action: {
+        label: "Start reading",
+        onAction: onStartReading,
       },
     })
 
-    return () => toast.close(id)
+    return () => toast.dismiss(id)
   })
 
   useEffect(() => {
@@ -156,7 +152,9 @@ export function TourSidebar(props: {
             action={{ label: "Try again", run: tour.reconnect }}
           />
         ) : (
-          <p className="py-4 text-muted-foreground">Loading Tour…</p>
+          <p aria-busy className="py-4 text-muted-foreground">
+            Loading Tour…
+          </p>
         )}
       </div>
     )
@@ -264,7 +262,7 @@ export function TourSidebar(props: {
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               {tour.outdated !== null && (
                 <>
-                  <span className={cn("flex items-center gap-1", warningTone)}>
+                  <span className="flex items-center gap-1 text-modified">
                     <TriangleAlert aria-hidden className="size-3.5" />
                     Outdated
                   </span>

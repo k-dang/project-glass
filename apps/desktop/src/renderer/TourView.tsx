@@ -1,14 +1,8 @@
 import type { TourCodeTarget } from "@glass/contracts"
 import { cn } from "cn"
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-  DialogTrigger,
-} from "@ui-sdk/react/dialog"
-import { Check, ChevronRight, ChevronUp, X } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Check, ChevronRight, ChevronUp } from "lucide-react"
 import { useAtomValue } from "@effect/atom-react"
 import { DateTime } from "effect"
 import {
@@ -24,7 +18,6 @@ import {
   useState,
 } from "react"
 import { flushSync } from "react-dom"
-import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Label } from "@/components/ui/label"
@@ -44,7 +37,7 @@ import { useViewedFiles, type ViewedFilesStore } from "./useViewedFiles"
 type ScrollBehavior = "smooth" | "instant"
 
 const tourProse =
-  "max-w-[80ch] text-[13px] leading-[1.8] text-muted-foreground wrap-anywhere [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-inherit"
+  "max-w-[80ch] text-sm leading-[1.8] text-muted-foreground wrap-anywhere [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-inherit"
 
 const tourCard =
   "overflow-clip rounded-[10px] border bg-[color-mix(in_oklch,var(--muted)_35%,var(--background))]"
@@ -442,7 +435,7 @@ function TourOverview(props: {
         <h2 id={heading} className="text-base leading-6 font-semibold">
           Tour overview
         </h2>
-        <p className="mt-2.5 mb-5 font-mono text-[11px] text-muted-foreground uppercase">
+        <p className="mt-2.5 mb-5 font-mono text-2xs text-muted-foreground uppercase">
           {plural(props.chapterCount, "Chapter")} · {plural(props.fileCount, "file")}
         </p>
         <p className={tourProse}>
@@ -482,7 +475,7 @@ function TourOverview(props: {
 
 function DiagramLegend() {
   return (
-    <div className="flex gap-3 text-[10px] text-muted-foreground" aria-label="Change legend">
+    <div className="flex gap-3 text-2xs text-muted-foreground" aria-label="Change legend">
       <span>Unchanged</span>
       <span className="text-added">+ Added</span>
       <span className="text-deleted">− Removed</span>
@@ -509,7 +502,7 @@ function ChapterDiagram(props: { source: string; title: string }) {
         >
           <ChevronRight
             aria-hidden
-            className="transition-transform duration-200 ease-out group-data-panel-open/button:rotate-90 motion-reduce:transition-none"
+            className="transition-transform duration-200 ease-out group-data-open/button:rotate-90 motion-reduce:transition-none"
           />
           Diagram
         </CollapsibleTrigger>
@@ -527,8 +520,7 @@ function ChapterDiagram(props: { source: string; title: string }) {
               className="flex justify-center [&>svg]:max-h-[40cqh] [&>svg]:max-w-full"
             />
           </DialogTrigger>
-          <DialogBackdrop className="fixed inset-0 isolate z-50 bg-black/10 backdrop-motion supports-backdrop-filter:backdrop-blur-xs" />
-          <DialogContent className="fixed inset-0 z-50 m-auto flex h-[90vh] w-[94vw] flex-col gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 popup-motion outline-none">
+          <DialogContent className="inset-0 m-auto h-[90vh] w-[94vw] max-w-none translate-none sm:max-w-none flex flex-col">
             <header className="flex items-center gap-3 pr-8">
               <DialogTitle className="min-w-0 flex-1 truncate text-base leading-none font-medium">
                 {props.title}
@@ -540,12 +532,6 @@ function ChapterDiagram(props: { source: string; title: string }) {
               zoom="always"
               className="min-h-0 flex-1 [&>svg]:mx-auto"
             />
-            <DialogClose
-              aria-label="Close"
-              render={<Button variant="ghost" size="icon-sm" className="absolute top-2 right-2" />}
-            >
-              <X aria-hidden />
-            </DialogClose>
           </DialogContent>
         </Dialog>
       </CollapsibleContent>
@@ -580,7 +566,7 @@ function ChapterBeforeAfter(props: {
         >
           <ChevronRight
             aria-hidden
-            className="transition-transform duration-200 ease-out group-data-panel-open/button:rotate-90 motion-reduce:transition-none"
+            className="transition-transform duration-200 ease-out group-data-open/button:rotate-90 motion-reduce:transition-none"
           />
           Before / after
         </CollapsibleTrigger>
@@ -641,8 +627,8 @@ function ChapterCard(props: {
       ref={(element) => props.register(element, view)}
     >
       {props.collapsed ? (
-        <button
-          type="button"
+        <Button
+          variant="bare"
           ref={toggle}
           aria-expanded={false}
           onClick={props.onOpen}
@@ -656,7 +642,7 @@ function ChapterCard(props: {
             <Check className="size-3" strokeWidth={3} />
           </span>
           {chapter !== null && (
-            <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+            <span className="shrink-0 font-mono text-2xs text-muted-foreground">
               {twoDigits(chapter.index + 1)}
             </span>
           )}
@@ -666,14 +652,14 @@ function ChapterCard(props: {
           >
             {title}
           </span>
-          <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground @max-[700px]/tour:hidden [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-inherit">
+          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground @max-[700px]/tour:hidden [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-inherit">
             <TourText text={paragraphs[0]!} />
           </span>
-          <span className="flex shrink-0 gap-2.5 font-mono text-[11px] text-muted-foreground">
+          <span className="flex shrink-0 gap-2.5 font-mono text-2xs text-muted-foreground">
             {plural(files.length, "file")}
             <LineCounts {...lineCountsOf(files.map(({ file }) => file))} />
           </span>
-        </button>
+        </Button>
       ) : (
         <>
           <aside
@@ -791,7 +777,7 @@ function ChapterProgress(props: {
   return (
     <div className="mt-2.5 mb-5 flex flex-wrap items-center gap-x-3 gap-y-2">
       {props.chapter !== null && (
-        <span className="font-mono text-[11px] text-muted-foreground">
+        <span className="font-mono text-2xs text-muted-foreground">
           CHAPTER {twoDigits(props.chapter.index + 1)} / {twoDigits(props.count)}
         </span>
       )}
@@ -804,8 +790,7 @@ function ChapterProgress(props: {
           >
             <Checkbox
               id={id}
-              checked={done}
-              indeterminate={count > 0 && !done}
+              checked={done ? true : count > 0 ? "indeterminate" : false}
               disabled={viewed.locked}
               aria-busy={props.paths.some((path) => viewed.saving.has(path))}
               aria-label={`Chapter viewed: ${props.title}`}
@@ -814,7 +799,7 @@ function ChapterProgress(props: {
             />
             {done ? "Viewed" : "Mark viewed"}
           </Label>
-          <span className="font-mono text-[10px] text-muted-foreground" aria-live="polite">
+          <span className="font-mono text-2xs text-muted-foreground" aria-live="polite">
             {count}/{props.paths.length} viewed
           </span>
         </>
@@ -856,8 +841,8 @@ function ChapterFiles(props: {
       aria-label={`Files in ${props.title}`}
     >
       {props.files.map(({ file }) => (
-        <button
-          type="button"
+        <Button
+          variant="bare"
           key={file.path}
           className="flex shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-background px-2.5 py-1.5 transition-transform duration-150 ease-out hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:scale-[0.98] aria-[current=location]:border-(--viewed) aria-[current=location]:bg-[color-mix(in_oklch,var(--viewed)_10%,var(--background))]"
           aria-current={props.path === file.path ? "location" : undefined}
@@ -868,11 +853,11 @@ function ChapterFiles(props: {
           {viewed.viewed.has(file.path) && (
             <Check aria-label="Viewed" className="size-3 shrink-0 text-(--viewed)" />
           )}
-          <span className="font-mono text-[11px] font-medium whitespace-nowrap">
+          <span className="font-mono text-2xs font-medium whitespace-nowrap">
             {names.get(file.path)}
           </span>
           <LineCounts additions={file.additions} deletions={file.deletions} />
-        </button>
+        </Button>
       ))}
     </nav>
   )
@@ -905,24 +890,24 @@ function ChapterCallouts(props: {
 }) {
   return (
     <nav className="mt-5 max-w-[80ch]" aria-label={`Code callouts for ${props.title}`}>
-      <h3 className="mb-2 font-mono text-[10px] font-normal tracking-wider text-muted-foreground uppercase">
+      <h3 className="mb-2 font-mono text-2xs font-normal tracking-wider text-muted-foreground uppercase">
         Callouts
       </h3>
       <ol className="divide-y border-y">
         {props.callouts.map((callout, index) => (
           <li key={index}>
-            <button
-              type="button"
-              className="group flex w-full cursor-pointer items-start gap-2.5 px-1 py-2 text-left text-[12.5px] leading-5 wrap-anywhere text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            <Button
+              variant="bare"
+              className="group flex w-full cursor-pointer items-start gap-2.5 px-1 py-2 text-left text-xs leading-5 wrap-anywhere text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               onClick={() => props.onShowTarget(callout.target)}
             >
               <span
                 aria-hidden
-                className="mt-px w-4 shrink-0 font-mono text-[11px] text-(--viewed) tabular-nums"
+                className="mt-px w-4 shrink-0 font-mono text-2xs text-(--viewed) tabular-nums"
               >
                 {index + 1}
               </span>
-              <span className="min-w-0 flex-1 [&_code]:text-[11.5px]">
+              <span className="min-w-0 flex-1 [&_code]:text-xs">
                 <TourText text={callout.label} />
               </span>
               <span
@@ -931,7 +916,7 @@ function ChapterCallouts(props: {
               >
                 ↗
               </span>
-            </button>
+            </Button>
           </li>
         ))}
       </ol>

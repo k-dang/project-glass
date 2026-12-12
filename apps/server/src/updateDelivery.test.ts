@@ -90,6 +90,7 @@ it("is up to date with nothing past its cursor, its own or another subject's", (
     [logged(1, onThePullRequest, merged), logged(2, everyHour, due)],
     "message-turn",
     NOW,
+    false,
   )
 
   assert.strictEqual(standing._tag, "UpToDate")
@@ -101,6 +102,7 @@ it("passes over Events it didn't ask for, keeping its count", () => {
     [logged(2, onThePullRequest, passed), logged(3, onThePullRequest, passed)],
     "message-turn",
     NOW,
+    false,
   )
 
   assert.deepStrictEqual(
@@ -126,6 +128,7 @@ it("tells a waking Event, counting it after the last message and counting on fro
     [dueEvent],
     "message-turn",
     NOW,
+    false,
   )
 
   assert.deepStrictEqual(
@@ -148,8 +151,8 @@ it("gives up at the limit and holds its Events, until a message reaches the subs
   const atTheLimit = pullRequestState({ updatesInARow: GIVES_UP_AFTER })
   const events = [logged(2, onThePullRequest, merged)]
 
-  const gaveUp = pendingFor(atTheLimit, events, "message-turn", NOW)
-  const afterMessage = pendingFor(atTheLimit, events, "later-message-turn", NOW)
+  const gaveUp = pendingFor(atTheLimit, events, "message-turn", NOW, false)
+  const afterMessage = pendingFor(atTheLimit, events, "later-message-turn", NOW, false)
 
   assert.strictEqual(gaveUp.standing._tag, "GaveUp")
   assert.deepStrictEqual(deliveredOf([gaveUp]), [])
@@ -163,6 +166,7 @@ it("never gives up on a Schedule", () => {
     [logged(2, everyHour, due)],
     "message-turn",
     NOW,
+    false,
   )
 
   assert.strictEqual(standing._tag, "Tells")
@@ -174,6 +178,7 @@ it("ends on a final Event, told or passed over, and a one-off Schedule ends once
     [logged(2, onThePullRequest, merged)],
     null,
     NOW,
+    false,
   )
 
   const mergedPassedOver = pendingFor(
@@ -181,9 +186,10 @@ it("ends on a final Event, told or passed over, and a one-off Schedule ends once
     [logged(2, onThePullRequest, merged)],
     null,
     NOW,
+    false,
   )
 
-  const onceTold = pendingFor(scheduleState(once), [logged(2, once, due)], null, NOW)
+  const onceTold = pendingFor(scheduleState(once), [logged(2, once, due)], null, NOW, false)
 
   assert.deepStrictEqual(
     deliveredOf([mergedTold, mergedPassedOver, onceTold]).map(({ next }) => next),
@@ -192,5 +198,56 @@ it("ends on a final Event, told or passed over, and a one-off Schedule ends once
   assert.deepStrictEqual(
     [mergedTold, mergedPassedOver, onceTold].map(({ standing }) => standing._tag),
     ["Tells", "PassesOver", "Tells"],
+  )
+})
+
+it("tells a Settled subscriber only that its PR merged or closed, and ends each Subscription an Event reaches", () => {
+  const asking = pullRequestState({ kinds: ["ChecksPassed", "PullRequestMerged"] })
+
+  const mergedTold = pendingFor(
+    asking,
+    [logged(2, onThePullRequest, passed), logged(3, onThePullRequest, merged)],
+    "message-turn",
+    NOW,
+    true,
+  )
+
+  const passedOver = pendingFor(
+    asking,
+    [logged(2, onThePullRequest, passed)],
+    "message-turn",
+    NOW,
+    true,
+  )
+
+  const dueOver = pendingFor(
+    scheduleState(everyHour),
+    [logged(2, everyHour, due)],
+    "message-turn",
+    NOW,
+    true,
+  )
+
+  const upToDate = pendingFor(asking, [], "message-turn", NOW, true)
+
+  const pastTheLimit = pendingFor(
+    pullRequestState({ updatesInARow: GIVES_UP_AFTER }),
+    [logged(2, onThePullRequest, merged)],
+    "message-turn",
+    NOW,
+    true,
+  )
+
+  assert.deepStrictEqual(
+    [mergedTold, passedOver, dueOver, upToDate, pastTheLimit].map(({ standing }) => standing._tag),
+    ["Tells", "PassesOver", "PassesOver", "UpToDate", "Tells"],
+  )
+  assert.deepStrictEqual(
+    mergedTold.standing,
+    Tells({ events: [logged(3, onThePullRequest, merged).logged], next: Ends() }),
+  )
+  assert.deepStrictEqual(
+    deliveredOf([mergedTold, passedOver, dueOver, pastTheLimit]).map(({ next }) => next),
+    [Ends(), Ends(), Ends(), Ends()],
   )
 })

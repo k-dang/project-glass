@@ -1,4 +1,5 @@
-import { NodeHttpServer, NodeServices } from "@effect/platform-node"
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import { GlassRpcs, RPC_PATH, TOKEN_PARAM } from "@glass/contracts"
 import { Effect, type FileSystem, Layer } from "effect"
 import { HttpRouter, HttpServer, HttpServerResponse, UrlParams } from "effect/http"
@@ -128,6 +129,7 @@ const ThreadsLive = followReattachedHost.pipe(
   Layer.provide(FeedbackNotes.layer),
   Layer.provideMerge(LeadNotes.layer),
   Layer.provide(LocalAgentHost.layer),
+  Layer.provideMerge(Subscriptions.layer),
   Layer.provideMerge(Transcripts.layer),
   Layer.provide(ToDos.layer),
   Layer.provideMerge(Issues.layer),
@@ -164,11 +166,7 @@ const services = (
           Layer.provideMerge(ThreadPullRequests.layer),
         ),
       ),
-      Layer.provideMerge(
-        Layer.merge(StartedWork.layer, ScheduleList.layer).pipe(
-          Layer.provideMerge(Subscriptions.layer),
-        ),
-      ),
+      Layer.provideMerge(Layer.merge(StartedWork.layer, ScheduleList.layer)),
       Layer.provide(PullRequestLists.layer),
       Layer.provide(PullRequestMirror.layer),
       Layer.provide(ToDos.layer),

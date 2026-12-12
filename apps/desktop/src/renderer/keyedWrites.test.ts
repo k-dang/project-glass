@@ -1,41 +1,55 @@
 import { Effect } from "effect"
-import { AtomRegistry } from "effect/reactivity"
 import { expect, it, vi } from "vite-plus/test"
 import { eventually } from "../../test/eventually"
-import { backendRuntime } from "./backend"
 import { createResolutions } from "./workspaceFeedback"
-import { type Held, hold, next, testRegistry } from "../../test/testBackend"
+import {
+  callBackend,
+  FakeGitHub,
+  fakePullRequest,
+  type HeldCall,
+  hold,
+  next,
+  testRegistry,
+} from "../../test/testBackend"
+import { pullRequestRef } from "../../test/workspace"
+import { base } from "../../test/pullRequests"
 
 it("lets a write finish after its store is disposed, then releases its atom state", async () => {
-  const calls: Array<Held<{ reviewThreadId: string; resolved: boolean }, boolean, never>> = []
+  const calls: Array<HeldCall<"SetReviewThreadResolved">> = []
   const finished = vi.fn<() => void>()
   const interrupted = vi.fn<() => void>()
 
   const registry = testRegistry({
-    SetReviewThreadResolved: (payload) =>
-      hold(calls)(payload).pipe(
-        Effect.tap(() => Effect.sync(finished)),
-        Effect.onInterrupt(() => Effect.sync(interrupted)),
-      ),
+    seed: Effect.map(FakeGitHub, (github) =>
+      github
+        .seedPullRequest({ number: pullRequestRef.number, base: base("b0"), head: base("h1") })
+        .addReviewThread({ path: "greet.ts", line: 2, comments: [] }),
+    ),
+    handlers: {
+      SetReviewThreadResolved: (payload, options) =>
+        hold(calls)(payload, options).pipe(
+          Effect.tap(() => Effect.sync(finished)),
+          Effect.onInterrupt(() => Effect.sync(interrupted)),
+        ),
+    },
   })
 
-  try {
-    await Effect.runPromise(AtomRegistry.getResult(registry, backendRuntime))
-    const baseline = registry.getNodes().size
+  const reviewThreadId = await callBackend(registry, () =>
+    Effect.map(fakePullRequest(), ({ reviewThreads }) => reviewThreads[0]!.id),
+  )
 
-    const writes = createResolutions(registry)
+  const baseline = registry.getNodes().size
 
-    writes.set("T1", true)
-    const call = await next(calls)
-    writes.dispose()
-    await Promise.resolve()
+  const writes = createResolutions(registry)
 
-    expect(interrupted).not.toHaveBeenCalled()
-    call.answer(Effect.succeed(true))
+  writes.set(reviewThreadId, true)
+  const call = await next(calls)
+  writes.dispose()
+  await Promise.resolve()
 
-    await eventually(() => expect(finished).toHaveBeenCalledOnce())
-    await eventually(() => expect(registry.getNodes().size).toBe(baseline))
-  } finally {
-    registry.dispose()
-  }
+  expect(interrupted).not.toHaveBeenCalled()
+  call.proceed()
+
+  await eventually(() => expect(finished).toHaveBeenCalledOnce())
+  await eventually(() => expect(registry.getNodes().size).toBe(baseline))
 })

@@ -1,29 +1,26 @@
 // @vitest-environment happy-dom
 import {
-  ThreadChanges,
-  ThreadError,
-  AgentModels,
   type FeedbackNote,
   LineNote,
-  GitHubConnection,
+  ThreadChanges,
+  ThreadError,
   TranscriptSnapshot,
   TurnDone,
   TurnEnded,
 } from "@glass/contracts"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent, { PointerEventsCheckLevel } from "@testing-library/user-event"
 import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
-import { App } from "./App"
-import { backendLayerAtom } from "./backend"
+import { FeedbackNotes, threadNotes } from "../../../server/test/desktopTests"
 import { thread } from "../../test/thread"
-import { testLayer } from "../../test/testBackend"
+import { mount } from "../../test/threadApp"
+import { type Handlers, hold, next, type HeldCall } from "../../test/testBackend"
 import { changedFile } from "../../test/workspace"
-import { RegistryProvider } from "../../test/registry"
 
 const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
 
-const idle = () => Stream.make(TranscriptSnapshot.make({ turns: [], queued: [], status: null }))
+const threadId = thread.id
 
 const note = (id: string, changesId: string, text: string) =>
   new LineNote({
@@ -37,57 +34,56 @@ const note = (id: string, changesId: string, text: string) =>
     text,
   })
 
-const savedNotes = (...initial: ReadonlyArray<FeedbackNote>) => {
-  let current = initial
+const oneFile = new ThreadChanges({ id: "read-1", files: [changedFile("greet.ts")] })
 
-  const write = (kept: ReadonlyArray<FeedbackNote>) => Effect.sync(() => (current = kept))
+const twoFiles = new ThreadChanges({
+  id: "read-2",
+  files: [changedFile("greet.ts"), changedFile("farewell.ts")],
+})
+
+const mountThread = ({
+  changes = oneFile,
+  notes = [],
+  unsent,
+  handlers = {},
+}: {
+  readonly changes?: ThreadChanges
+  readonly notes?: ReadonlyArray<FeedbackNote>
+  readonly unsent?: string
+  readonly handlers?: Partial<Handlers>
+} = {}) => {
+  const host = { changes }
+
+  const { call } = mount({
+    seed: Effect.flatMap(FeedbackNotes, (saved) =>
+      Effect.forEach(notes, (saving) => saved.save(threadNotes(threadId), saving)),
+    ).pipe(Effect.provide(FeedbackNotes.layer)),
+    setup: (client) =>
+      unsent === undefined
+        ? Effect.void
+        : client.SaveUnsentMessage({ threadId, message: unsent, images: [] }),
+    handlers: { GetThreadChanges: () => Effect.sync(() => host.changes), ...handlers },
+  })
 
   return {
-    current: () => current,
-    handlers: {
-      ListFeedbackNotes: () => Effect.sync(() => current),
-      SaveFeedbackNote: ({ note: written }) =>
-        write(
-          current.some(({ id }) => id === written.id)
-            ? current.map((kept) => (kept.id === written.id ? written : kept))
-            : [...current, written],
-        ),
-      RemoveFeedbackNote: ({ noteId }) => write(current.filter(({ id }) => id !== noteId)),
-    } satisfies Parameters<typeof testLayer>[0],
+    host,
+    user: userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never }),
+    saved: () => call((client) => client.ListFeedbackNotes({ threadId })),
+    restore: (restored: FeedbackNote) =>
+      call((client) => client.SaveFeedbackNote({ threadId, note: restored })),
   }
 }
 
-const changes = (id: string) => new ThreadChanges({ id, files: [changedFile("greet.ts")] })
-
-const mountThread = (handlers: Parameters<typeof testLayer>[0]) => {
-  const backend = testLayer({
-    GetConnection: () =>
-      Effect.succeed(new GitHubConnection({ login: "kevin", tokenSource: "gh" })),
-    WatchThreads: () => Stream.make([thread]),
-    ListAgentModels: () => Effect.succeed(new AgentModels({ defaultModel: null, models: [] })),
-    ...handlers,
-  })
-
-  window.history.replaceState(null, "", `#/threads/${thread.id}`)
-
-  render(
-    <RegistryProvider initialValues={[[backendLayerAtom, backend]]}>
-      <App />
-    </RegistryProvider>,
-  )
-
-  return userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
-}
-
-const openChanges = async (handlers: Parameters<typeof testLayer>[0]) => {
-  const user = mountThread(handlers)
+const openChanges = async (options: Parameters<typeof mountThread>[0] = {}) => {
+  const mounted = mountThread(options)
+  const { user } = mounted
   await user.click(await screen.findByRole("textbox", { name: "Message" }))
   await user.keyboard("{Control>}d{/Control}")
   await screen.findByRole("complementary", { name: "Pane picker" })
   await user.keyboard("d")
   const region = await screen.findByRole("complementary", { name: "Changes" })
 
-  return { user, region }
+  return { ...mounted, region }
 }
 
 const startNote = async (user: ReturnType<typeof userEvent.setup>, region: HTMLElement) => {
@@ -99,32 +95,41 @@ const startNote = async (user: ReturnType<typeof userEvent.setup>, region: HTMLE
   return within(region).findByRole("textbox", { name: "Feedback on selected code" })
 }
 
-const twoFiles = new ThreadChanges({
-  id: "read-2",
-  files: [changedFile("greet.ts"), changedFile("farewell.ts")],
-})
-
-const twoFilesOnce = (reread: Deferred.Deferred<void>) =>
-  Deferred.await(reread).pipe(Effect.as(twoFiles))
-
-const openFromCount = async (rereads: ReadonlyArray<Effect.Effect<ThreadChanges, ThreadError>>) => {
-  const reads = [Effect.succeed(changes("read-1")), ...rereads]
-
-  const user = mountThread({
-    WatchTranscript: idle,
-    GetThreadChanges: () => reads.shift()!,
-    ...savedNotes().handlers,
-  })
+const openFromCount = async () => {
+  const reads: Array<HeldCall<"GetThreadChanges">> = []
+  const { user } = mountThread({ handlers: { GetThreadChanges: hold(reads) } })
 
   await user.click(await screen.findByRole("button", { name: "Details" }))
+  ;(await next(reads)).answer(Effect.succeed(oneFile))
   await user.click(
     await screen.findByRole("button", { name: "Changes 1 line added, 1 line removed" }),
   )
 
   const region = await screen.findByRole("complementary", { name: "Changes" })
 
-  return { user, region }
+  return { user, region, reread: await next(reads) }
 }
+
+const runningTurn = (message: string, feedback: ReadonlyArray<FeedbackNote> = []) => ({
+  id: "t",
+  message,
+  images: [],
+  context: null,
+  feedback,
+  sentAt,
+  ended: null,
+  parts: [],
+})
+
+const endingTurn = (turnEnded: Deferred.Deferred<void>) => () =>
+  Stream.concat(
+    Stream.make(
+      TranscriptSnapshot.make({ turns: [runningTurn("Work")], queued: [], status: null }),
+    ),
+    Stream.fromEffect(Deferred.await(turnEnded)).pipe(
+      Stream.as(TurnEnded.make({ turnId: "t", ended: { at: sentAt, ending: TurnDone.make({}) } })),
+    ),
+  )
 
 afterEach(() => {
   cleanup()
@@ -142,12 +147,8 @@ const openAttachment = async (user: ReturnType<typeof userEvent.setup>) => {
 }
 
 it("edits and removes Feedback notes, listing older ones only on the composer with their code", async () => {
-  const store = savedNotes(note("current", "read-2", "Rename B"), note("older", "read-1", "Drop B"))
-
-  const { user, region } = await openChanges({
-    WatchTranscript: idle,
-    GetThreadChanges: () => Effect.succeed(changes("read-2")),
-    ...store.handlers,
+  const { user, region, saved } = await openChanges({
+    notes: [note("current", oneFile.id, "Rename B"), note("older", "read-0", "Drop B")],
   })
 
   const current = await within(region).findByRole("article", {
@@ -171,102 +172,68 @@ it("edits and removes Feedback notes, listing older ones only on the composer wi
 
   await user.click(within(older!).getByRole("button", { name: "Remove" }))
   await waitFor(() => expect(within(attached).queryByText("Drop B")).toBeNull())
-  expect(store.current()).toEqual([note("current", "read-2", "Rename B to Greeting")])
+  expect(await saved()).toEqual([note("current", oneFile.id, "Rename B to Greeting")])
 })
 
 it("keeps what the user wrote when a Feedback note can't be saved, until a retry saves it", async () => {
-  let attempts = 0
-  const { handlers } = savedNotes(note("current", "read-1", "Rename B"))
+  const saves: Array<HeldCall<"SaveFeedbackNote">> = []
 
   const { user, region } = await openChanges({
-    WatchTranscript: idle,
-    GetThreadChanges: () => Effect.succeed(changes("read-1")),
-    ...handlers,
-    SaveFeedbackNote: (payload) =>
-      ++attempts === 1
-        ? Effect.fail(new ThreadError({ message: "Disk is full." }))
-        : handlers.SaveFeedbackNote(payload),
+    notes: [note("current", oneFile.id, "Rename B")],
+    handlers: { SaveFeedbackNote: hold(saves) },
   })
 
   await user.click(await within(region).findByRole("button", { name: "Edit" }))
   const editor = within(region).getByRole("textbox", { name: "Feedback on selected code" })
   await user.type(editor, " to Greeting")
   await user.keyboard("{Control>}{Enter}{/Control}")
+  ;(await next(saves)).answer(Effect.fail(new ThreadError({ message: "Disk is full." })))
 
   expect(await within(region).findByText("Disk is full.")).toBeTruthy()
   expect(editor).toHaveProperty("value", "Rename B to Greeting")
 
   await user.click(within(region).getByRole("button", { name: "Save changes" }))
+  ;(await next(saves)).proceed()
   expect(await within(region).findByText("Rename B to Greeting")).toBeTruthy()
   expect(within(region).queryByText("Disk is full.")).toBeNull()
 })
 
 it("keeps the displayed Changes and their notes when reading the latest fails, then offers the latest once a retry reads it", async () => {
   const turnEnded = Deferred.makeUnsafe<void>()
-
-  const reads: Array<Effect.Effect<ThreadChanges, ThreadError>> = [
-    Effect.succeed(changes("read-1")),
-    Effect.succeed(changes("read-1")),
-    Effect.fail(new ThreadError({ message: "The Sandbox didn't answer." })),
-    Effect.succeed(changes("read-2")),
-  ]
+  let latest: Effect.Effect<ThreadChanges, ThreadError> = Effect.succeed(oneFile)
 
   const { user, region } = await openChanges({
-    WatchTranscript: () =>
-      Stream.concat(
-        Stream.make(
-          TranscriptSnapshot.make({
-            turns: [
-              {
-                id: "t",
-                message: "Work",
-                images: [],
-                context: null,
-                feedback: [],
-                sentAt,
-                ended: null,
-                parts: [],
-              },
-            ],
-            queued: [],
-            status: null,
-          }),
-        ),
-        Stream.fromEffect(Deferred.await(turnEnded)).pipe(
-          Stream.as(
-            TurnEnded.make({ turnId: "t", ended: { at: sentAt, ending: TurnDone.make({}) } }),
-          ),
-        ),
-      ),
-    GetThreadChanges: () => reads.shift()!,
-    ListFeedbackNotes: () => Effect.succeed([note("current", "read-1", "Rename B")]),
+    notes: [note("current", oneFile.id, "Rename B")],
+    handlers: { WatchTranscript: endingTurn(turnEnded), GetThreadChanges: () => latest },
   })
 
   const listed = await within(region).findByRole("article", {
     name: "Feedback on greet.ts New line 2",
   })
 
+  latest = Effect.fail(new ThreadError({ message: "The Sandbox didn't answer." }))
   Deferred.doneUnsafe(turnEnded, Exit.void)
 
   expect(await within(region).findByText("The Sandbox didn't answer.")).toBeTruthy()
   expect(listed.isConnected).toBe(true)
 
+  latest = Effect.succeed(twoFiles)
   await user.click(within(region).getByRole("button", { name: "Retry" }))
   await user.click(await within(region).findByRole("button", { name: "Show latest" }))
   await waitFor(() => expect(within(region).queryByText("Rename B")).toBeNull())
 })
 
 it("shows the Changes while Feedback notes can't load, then the notes once a retry reads them", async () => {
-  const lists: Array<Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>> = [
-    Effect.fail(new ThreadError({ message: "Couldn't read your Feedback notes. Try again." })),
-    Effect.succeed([note("current", "read-1", "Rename B")]),
-  ]
+  const lists: Array<HeldCall<"ListFeedbackNotes">> = []
 
   const { user, region } = await openChanges({
-    WatchTranscript: idle,
-    GetThreadChanges: () => Effect.succeed(changes("read-1")),
-    ListFeedbackNotes: () => lists.shift()!,
+    notes: [note("current", oneFile.id, "Rename B")],
+    handlers: { ListFeedbackNotes: hold(lists) },
   })
+
+  ;(await next(lists)).answer(
+    Effect.fail(new ThreadError({ message: "Couldn't read your Feedback notes. Try again." })),
+  )
 
   expect(
     await within(region).findByText("Couldn't read your Feedback notes. Try again."),
@@ -275,15 +242,13 @@ it("shows the Changes while Feedback notes can't load, then the notes once a ret
   expect(within(region).queryByText(/No feedback yet/)).toBeNull()
 
   await user.click(within(region).getByRole("button", { name: "Retry" }))
+  ;(await next(lists)).proceed()
   expect(await within(region).findByText("Rename B")).toBeTruthy()
 })
 
 it("keeps the note being edited, and holds the message, until it's saved or cancelled", async () => {
   const { user, region } = await openChanges({
-    WatchTranscript: idle,
-    GetThreadChanges: () => Effect.succeed(changes("read-1")),
-    ListFeedbackNotes: () =>
-      Effect.succeed([note("first", "read-1", "Rename B"), note("second", "read-1", "Test B")]),
+    notes: [note("first", oneFile.id, "Rename B"), note("second", oneFile.id, "Test B")],
   })
 
   const [first, second] = await within(region).findAllByRole("article", {
@@ -308,19 +273,12 @@ it("keeps the note being edited, and holds the message, until it's saved or canc
 })
 
 it("attaches saved Feedback notes beside the unsent text and sends them as one message once accepted", async () => {
-  const store = savedNotes(note("first", "read-1", "Rename B"), note("second", "read-1", "Test B"))
-  const sent: Array<{ message: string; feedback: ReadonlyArray<string> }> = []
-  let attempts = 0
+  const sends: Array<HeldCall<"SendMessage">> = []
 
-  const { user, region } = await openChanges({
-    WatchTranscript: idle,
-    GetThreadChanges: () => Effect.succeed(changes("read-1")),
-    GetUnsentMessage: () => Effect.succeed({ message: "Also add docs", images: [] }),
-    ...store.handlers,
-    SendMessage: ({ message, feedback }) =>
-      ++attempts === 1
-        ? Effect.fail(new ThreadError({ message: "Couldn't read or save the transcript." }))
-        : Effect.sync(() => void sent.push({ message, feedback })),
+  const { user, region, saved } = await openChanges({
+    notes: [note("first", oneFile.id, "Rename B"), note("second", oneFile.id, "Test B")],
+    unsent: "Also add docs",
+    handlers: { SendMessage: hold(sends) },
   })
 
   const attached = await openAttachment(user)
@@ -333,46 +291,41 @@ it("attaches saved Feedback notes beside the unsent text and sends them as one m
   expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true)
   await user.click(within(attached).getByRole("button", { name: "Save changes" }))
   expect(await within(attached).findByText("Rename B!")).toBeTruthy()
-  expect(store.current()[0]).toEqual(note("first", "read-1", "Rename B!"))
+  expect((await saved())[0]).toEqual(note("first", oneFile.id, "Rename B!"))
 
   await user.click(screen.getByRole("button", { name: "Send" }))
+  ;(await next(sends)).answer(
+    Effect.fail(new ThreadError({ message: "Couldn't read or save the transcript." })),
+  )
   expect(await screen.findByText("Couldn't read or save the transcript.")).toBeTruthy()
   expect(within(attached).getAllByRole("article")).toHaveLength(2)
   expect(screen.getByRole("textbox", { name: "Message" }).textContent).toBe("Also add docs")
 
   await user.click(screen.getByRole("button", { name: "Send" }))
+  const send = await next(sends)
+  expect(send.payload).toMatchObject({ message: "Also add docs", feedback: ["first", "second"] })
+  send.answer(Effect.void)
   await waitFor(() =>
     expect(screen.queryByRole("region", { name: "Feedback attached to this message" })).toBeNull(),
   )
-  expect(sent).toEqual([{ message: "Also add docs", feedback: ["first", "second"] }])
   expect(screen.getByRole("textbox", { name: "Message" }).textContent).toBe("")
   expect(within(region).queryByRole("article")).toBeNull()
 })
 
 it("shows sent and Queued Feedback notes with the code they were left on", async () => {
-  const feedback = [note("first", "read-1", "Rename B")]
+  const feedback = [note("first", oneFile.id, "Rename B")]
 
   await openChanges({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
-            {
-              id: "turn-1",
-              message: "",
-              images: [],
-              context: null,
-              feedback,
-              sentAt,
-              ended: null,
-              parts: [],
-            },
-          ],
-          queued: [{ id: "queued-1", message: "", images: [], context: null, feedback }],
-          status: null,
-        }),
-      ),
-    GetThreadChanges: () => Effect.succeed(changes("read-1")),
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            turns: [runningTurn("", feedback)],
+            queued: [{ id: "queued-1", message: "", images: [], context: null, feedback }],
+            status: null,
+          }),
+        ),
+    },
   })
 
   const queue = await screen.findByRole("region", { name: "Queued messages" })
@@ -385,41 +338,28 @@ it("shows sent and Queued Feedback notes with the code they were left on", async
 })
 
 it("returns a canceled Queued message's Feedback notes beside newer work once a retry cancels it", async () => {
-  const store = savedNotes(note("newer", "read-2", "Newer"))
-  const queuedNote = note("queued", "read-1", "Cap the attempts")
-  let attempts = 0
+  const newer = note("newer", twoFiles.id, "Newer")
+  const queuedNote = note("queued", oneFile.id, "Cap the attempts")
 
-  const queued = [
-    { id: "queued-1", message: "", images: [], context: null, feedback: [queuedNote] },
-  ]
+  const cancels: Array<HeldCall<"CancelQueuedMessage">> = []
 
-  const { user, region } = await openChanges({
-    WatchTranscript: () =>
-      Stream.make(
-        TranscriptSnapshot.make({
-          turns: [
-            {
-              id: "turn-1",
-              message: "Build it",
-              images: [],
-              context: null,
-              feedback: [],
-              sentAt,
-              ended: null,
-              parts: [],
-            },
-          ],
-          queued,
-          status: null,
-        }),
-      ),
-    GetThreadChanges: () => Effect.succeed(changes("read-2")),
-    GetUnsentMessage: () => Effect.succeed({ message: "Also add docs", images: [] }),
-    ...store.handlers,
-    CancelQueuedMessage: () =>
-      ++attempts === 1
-        ? Effect.fail(new ThreadError({ message: "Couldn't cancel a Queued message." }))
-        : store.handlers.SaveFeedbackNote({ threadId: thread.id, note: queuedNote }),
+  const { user, region, restore } = await openChanges({
+    changes: twoFiles,
+    notes: [newer],
+    unsent: "Also add docs",
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            turns: [runningTurn("Build it")],
+            queued: [
+              { id: "queued-1", message: "", images: [], context: null, feedback: [queuedNote] },
+            ],
+            status: null,
+          }),
+        ),
+      CancelQueuedMessage: hold(cancels),
+    },
   })
 
   const attached = await openAttachment(user)
@@ -427,12 +367,17 @@ it("returns a canceled Queued message's Feedback notes beside newer work once a 
   const queue = await screen.findByRole("region", { name: "Queued messages" })
   const cancelFeedback = "Cancel: Feedback notes without a message"
   await user.click(within(queue).getByRole("button", { name: cancelFeedback }))
+  ;(await next(cancels)).answer(
+    Effect.fail(new ThreadError({ message: "Couldn't cancel a Queued message." })),
+  )
   expect(await screen.findByText("Couldn't cancel a Queued message.")).toBeTruthy()
 
   await user.click(within(queue).getByRole("button", { name: cancelFeedback }))
-  await waitFor(() => expect(store.current()).toHaveLength(2))
+  const cancel = await next(cancels)
+  cancel.answer(Effect.succeed(await restore(queuedNote)))
 
-  const [, restored] = await within(attached).findAllByRole("article")
+  await waitFor(() => expect(within(attached).getAllByRole("article")).toHaveLength(2))
+  const [, restored] = within(attached).getAllByRole("article")
   expect(within(restored!).getByText("Cap the attempts")).toBeTruthy()
   expect(within(restored!).getByText("B")).toBeTruthy()
   expect(screen.getByRole("textbox", { name: "Message" }).textContent).toBe("Also add docs")
@@ -441,11 +386,7 @@ it("returns a canceled Queued message's Feedback notes beside newer work once a 
 })
 
 it("selects lines with Shift+Arrow keys and starts a Feedback note on them with Enter", async () => {
-  const { user, region } = await openChanges({
-    WatchTranscript: idle,
-    GetThreadChanges: () => Effect.succeed(changes("read-1")),
-    ...savedNotes().handlers,
-  })
+  const { user, region } = await openChanges()
 
   const editor = await startNote(user, region)
   await user.type(editor, "Rename A")
@@ -456,50 +397,14 @@ it("selects lines with Shift+Arrow keys and starts a Feedback note on them with 
 
 it("counts the Thread's changed lines on its Changes action, again each time a Turn ends", async () => {
   const turnEnded = Deferred.makeUnsafe<void>()
-
-  const reads = [
-    new ThreadChanges({ id: "read-1", files: [changedFile("greet.ts")] }),
-    new ThreadChanges({
-      id: "read-2",
-      files: [changedFile("greet.ts"), changedFile("farewell.ts")],
-    }),
-  ]
-
-  const user = mountThread({
-    WatchTranscript: () =>
-      Stream.concat(
-        Stream.make(
-          TranscriptSnapshot.make({
-            turns: [
-              {
-                id: "t",
-                message: "Work",
-                images: [],
-                context: null,
-                feedback: [],
-                sentAt,
-                ended: null,
-                parts: [],
-              },
-            ],
-            queued: [],
-            status: null,
-          }),
-        ),
-        Stream.fromEffect(Deferred.await(turnEnded)).pipe(
-          Stream.as(
-            TurnEnded.make({ turnId: "t", ended: { at: sentAt, ending: TurnDone.make({}) } }),
-          ),
-        ),
-      ),
-    GetThreadChanges: () => Effect.sync(() => reads.shift()!),
-  })
+  const { user, host } = mountThread({ handlers: { WatchTranscript: endingTurn(turnEnded) } })
 
   await user.click(await screen.findByRole("button", { name: "Details" }))
   expect(
     await screen.findByRole("button", { name: "Changes 1 line added, 1 line removed" }),
   ).toBeTruthy()
 
+  host.changes = twoFiles
   Deferred.doneUnsafe(turnEnded, Exit.void)
   expect(
     await screen.findByRole("button", { name: "Changes 2 lines added, 2 lines removed" }),
@@ -507,24 +412,22 @@ it("counts the Thread's changed lines on its Changes action, again each time a T
 })
 
 it("shows the Changes the count already read while reading them again, then the latest", async () => {
-  const reread = Deferred.makeUnsafe<void>()
-  const { region } = await openFromCount([twoFilesOnce(reread)])
+  const { region, reread } = await openFromCount()
 
   expect(await within(region).findByText("1 file changed")).toBeTruthy()
 
-  Deferred.doneUnsafe(reread, Exit.void)
+  reread.answer(Effect.succeed(twoFiles))
   expect(await within(region).findByText("2 files changed")).toBeTruthy()
   expect(within(region).queryByRole("button", { name: "Show latest" })).toBeNull()
 })
 
 it("keeps a Feedback note being written when the reread finds newer Changes, and offers the latest", async () => {
-  const reread = Deferred.makeUnsafe<void>()
-  const { user, region } = await openFromCount([twoFilesOnce(reread)])
+  const { user, region, reread } = await openFromCount()
 
   const editor = await startNote(user, region)
   await user.type(editor, "Rename A")
 
-  Deferred.doneUnsafe(reread, Exit.void)
+  reread.answer(Effect.succeed(twoFiles))
   expect(await within(region).findByRole("button", { name: "Show latest" })).toBeTruthy()
   expect(editor.isConnected).toBe(true)
   expect(editor).toHaveProperty("value", "Rename A")

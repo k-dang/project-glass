@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, expect, it, vi } from "vite-plus/test"
 import { Button } from "@/components/ui/button"
 import { DialogTrigger } from "@/components/ui/dialog"
-import { TooltipProvider } from "@/components/ui/tooltip"
 import { BackToPullRequests } from "./BackToPullRequests"
 import { shortcutsDialog, ShortcutsDialog } from "./ShortcutsDialog"
 
@@ -14,7 +13,7 @@ afterEach(() => {
 })
 
 function ShortcutsOpener() {
-  return <DialogTrigger handle={shortcutsDialog}>Keyboard shortcuts</DialogTrigger>
+  return <DialogTrigger controller={shortcutsDialog}>Keyboard shortcuts</DialogTrigger>
 }
 
 it("opens with Shift+? and Escape returns focus without leaving the PR workspace", async () => {
@@ -45,10 +44,10 @@ it("opens with Shift+? and Escape returns focus without leaving the PR workspace
 it("shows an opener's tooltip on hover, not when tabbing to it or closing back to it", async () => {
   const user = userEvent.setup()
   render(
-    <TooltipProvider>
+    <>
       <Button title="Read the diff">Read diff</Button>
       <ShortcutsDialog />
-    </TooltipProvider>,
+    </>,
   )
   const opener = screen.getByRole("button", { name: "Read diff" })
 

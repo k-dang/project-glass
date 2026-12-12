@@ -15,14 +15,15 @@ import { Input } from "@/components/ui/input"
 import { TabsTrigger } from "@/components/ui/tabs"
 import { Count, Empty } from "./Lists"
 import { ProblemAlert } from "./ProblemAlert"
-import { describeError, type Problem, problemOf, problemText, settledProblem } from "./problems"
 import {
-  NotRefreshed,
-  PullRequestRow,
-  queueColumns,
-  repositoryLabeller,
-  subgridRow,
-} from "./PullRequestRow"
+  describeError,
+  type Problem,
+  problemOf,
+  problemText,
+  settledProblem,
+  streamProblem,
+} from "./problems"
+import { PullRequestRow, queueColumns, repositoryLabeller, subgridRow } from "./PullRequestRow"
 import {
   addToQueueAtom,
   describeAddition,
@@ -52,17 +53,14 @@ export function QueueTab(props: { onOpen: (pullRequest: PullRequestRef) => void 
   return (
     <div className="flex flex-col gap-2 pt-4">
       <QueueField />
-      {notRefreshed !== undefined && (
-        <output aria-label="Queue status" className="px-1 text-xs text-muted-foreground">
-          <NotRefreshed problem={notRefreshed} showLabel />
-        </output>
-      )}
       {AsyncResult.builder(saved)
         .onInitial(() => (
-          <output className="py-6 text-sm text-muted-foreground">Loading the Queue…</output>
+          <output aria-busy className="py-6 text-sm text-muted-foreground">
+            Loading the Queue…
+          </output>
         ))
         .onFailure((cause) => (
-          <ProblemAlert problem={problemOf(cause)} action={{ label: "Retry", run: retry }} />
+          <ProblemAlert problem={streamProblem(cause)} action={{ label: "Retry", run: retry }} />
         ))
         .onSuccess((entries) =>
           entries.length === 0 ? (
@@ -96,7 +94,8 @@ function QueueRows(props: {
       key={queued.pullRequest.url}
       queued={queued}
       repository={repositoryLabel(queued.pullRequest.ref)}
-      notRefreshed={queued.problem === null ? props.notRefreshed : describeError(queued.problem)}
+      problem={queued.problem === null ? undefined : describeError(queued.problem)}
+      dimmed={queued.problem !== null || props.notRefreshed !== undefined}
       now={now}
       onOpen={props.onOpen}
     />
@@ -106,7 +105,8 @@ function QueueRows(props: {
 function QueueRow(props: {
   queued: QueuedPullRequest
   repository: string
-  notRefreshed: Problem | undefined
+  problem: Problem | undefined
+  dimmed: boolean
   now: Date
   onOpen: (pullRequest: PullRequestRef) => void
 }) {
@@ -123,15 +123,15 @@ function QueueRow(props: {
       <PullRequestRow
         pullRequest={pullRequest}
         state={state}
-        dimmed={props.notRefreshed !== undefined}
-        notRefreshed={props.notRefreshed}
+        dimmed={props.dimmed}
+        notRefreshed={props.problem}
         now={props.now}
         repository={props.repository}
         onOpen={props.onOpen}
         marker={
           !openedSinceQueued && (
             <span className="relative col-start-1 self-center">
-              <span className="absolute top-1/2 -left-3 size-1.5 -translate-y-1/2 rounded-full bg-sky-500" />
+              <span className="absolute top-1/2 -left-3 size-1.5 -translate-y-1/2 rounded-full bg-info" />
               <span className="sr-only">Not opened</span>
             </span>
           )

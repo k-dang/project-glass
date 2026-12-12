@@ -1,4 +1,5 @@
-import { NodeHttpServer, NodeHttpServerRequest } from "@effect/platform-node"
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
+import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest"
 import { validate } from "@octokit/graphql-schema"
 import { absurd, Context, Effect, Layer, Schema } from "effect"
 import { getOperationAST, parse } from "graphql"
@@ -462,6 +463,11 @@ export interface FakeGitHub {
   readonly url: string
   readonly gitUrl: string
   seedPullRequest(seed: FakePullRequestSeed): FakePullRequest
+  pullRequest(reference: {
+    readonly owner: string
+    readonly repo: string
+    readonly number: number
+  }): FakePullRequest
   seedBranches(
     repository: { readonly owner: string; readonly repo: string },
     seed: { readonly defaultBranch: string | null; readonly branches: ReadonlyArray<string> },
@@ -471,6 +477,10 @@ export interface FakeGitHub {
     ref: string,
     files: FakeFiles,
   ): string
+  commit(
+    repository: { readonly owner: string; readonly repo: string },
+    revision: string,
+  ): string | null | undefined
   failNext(path: string, failure: FakeFailure): void
   failNextGraphQL(error: FakeGraphQLError): void
   beforeNext(path: string, action: () => void): void
@@ -1220,8 +1230,16 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
 
       return pr
     },
+    pullRequest: ({ owner, repo, number }) => {
+      const found = pullRequests.find((pr) => inRepo(owner, repo)(pr) && pr.number === number)
+
+      if (found === undefined) throw new Error(`No fake PR ${owner}/${repo}#${number}`)
+
+      return found
+    },
     seedBranches: repositories.seedBranches,
     pushRepository: repositories.push,
+    commit: ({ owner, repo }, revision) => repositories.commit(owner, repo, revision),
     failNext: (path, failure) => {
       failures.push({ path, failure })
     },

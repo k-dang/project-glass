@@ -5,7 +5,7 @@ import { TestClock } from "effect/testing"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestState, VIEWER } from "../test/fakePullRequest"
 import { watchDeadlines } from "../test/deadlines"
-import { isolatedHome, startBackend } from "../test/harness"
+import { isolatedHome, savedQueue, startBackend } from "../test/harness"
 import { scriptedAgentRunners } from "../test/scriptedAgentRunners"
 import { Deadlines } from "./ServerConfig"
 
@@ -224,7 +224,7 @@ it.live(
 
       written.push({ head: { sha: "h-pushed", files: { "greet.ts": "hello again" } } })
       yield* f.client.RefreshQueue()
-      assert.strictEqual((yield* f.client.ListSavedQueue())[0]?.revision?.head, written.head.sha)
+      assert.strictEqual((yield* savedQueue(f.client))[0]?.revision?.head, written.head.sha)
 
       yield* f.runners.configure({ reply: "hold" })
       const interrupted = f.seed("Wave")

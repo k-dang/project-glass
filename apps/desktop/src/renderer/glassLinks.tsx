@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router"
 import type { Nodes, Root } from "mdast"
 import { createContext, type ReactNode, use } from "react"
+import { Button } from "@/components/ui/button"
 import { childrenOf } from "./ThreadFiles"
 
 export const IssueLinks = createContext<((number: number) => void) | null>(null)
@@ -55,8 +56,8 @@ export function GlassLink(props: {
   if (openIssue === null) return props.children
 
   return (
-    <button type="button" className={props.className} onClick={() => openIssue(link.number)}>
+    <Button variant="bare" className={props.className} onClick={() => openIssue(link.number)}>
       {props.children}
-    </button>
+    </Button>
   )
 }

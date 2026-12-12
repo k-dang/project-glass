@@ -1,47 +1,13 @@
 // @vitest-environment happy-dom
-import {
-  PullRequestRef,
-  PullRequestSummary,
-  QueuedPullRequest,
-  Revision,
-  ToDo,
-} from "@glass/contracts"
-import { cleanup, render, screen, within } from "@testing-library/react"
-import { DateTime, Effect, Stream } from "effect"
+import { PullRequestRef } from "@glass/contracts"
+import { cleanup, screen, within } from "@testing-library/react"
+import { Effect } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
-import { App } from "./App"
-import { backendLayerAtom } from "./backend"
-import { type Handlers, testLayer } from "../../test/testBackend"
-import { RegistryProvider } from "../../test/registry"
+import { FakeGitHub, type TestBackend } from "../../test/testBackend"
+import { base } from "../../test/pullRequests"
+import { mountApp } from "../../test/app"
 
-const queued = (number: number, title: string) =>
-  new QueuedPullRequest({
-    id: `PR_${number}`,
-    queuedAt: DateTime.makeUnsafe("2026-10-30T12:00:00Z"),
-    pullRequest: new PullRequestSummary({
-      ref: new PullRequestRef({ owner: "octo-org", repo: "glass", number }),
-      url: `https://github.com/octo-org/glass/pull/${number}`,
-      title,
-      author: "hubot",
-      isDraft: false,
-      checks: "passing",
-      updatedAt: DateTime.makeUnsafe("2026-10-30T11:00:00Z"),
-    }),
-    state: "open",
-    revision: new Revision({ base: "base000", head: `head-${number}` }),
-    openedSinceQueued: false,
-    problem: null,
-  })
-
-const mount = (handlers: Partial<Handlers>) => {
-  window.history.replaceState(null, "", "#/")
-
-  render(
-    <RegistryProvider initialValues={[[backendLayerAtom, testLayer(handlers)]]}>
-      <App />
-    </RegistryProvider>,
-  )
-}
+const mount = (backend: TestBackend) => mountApp(backend, "/")
 
 afterEach(() => {
   cleanup()
@@ -50,13 +16,37 @@ afterEach(() => {
 
 it("lists the Queue and the open To-dos", async () => {
   mount({
-    ListSavedQueue: () => Effect.succeed([queued(42, "Greet the world"), queued(7, "Wave")]),
-    WatchToDos: () =>
-      Stream.make([
-        new ToDo({ id: 1, title: "Reply to Mona", notes: "", done: false }),
-        new ToDo({ id: 3, title: "Rebase the branch", notes: "", done: false }),
-        new ToDo({ id: 2, title: "Ship the flag", notes: "", done: true }),
-      ]),
+    seed: Effect.map(FakeGitHub, (github) => {
+      github.seedPullRequest({
+        owner: "octo-org",
+        repo: "glass",
+        number: 42,
+        title: "Greet the world",
+        base: base("b0"),
+        head: base("h42"),
+      })
+      github.seedPullRequest({
+        owner: "octo-org",
+        repo: "glass",
+        number: 7,
+        title: "Wave",
+        base: base("b0"),
+        head: base("h7"),
+      })
+    }),
+    setup: (client) =>
+      Effect.gen(function* () {
+        yield* client.AddToQueue({
+          references: [42, 7].map(
+            (number) => new PullRequestRef({ owner: "octo-org", repo: "glass", number }),
+          ),
+        })
+
+        for (const title of ["Reply to Mona", "Ship the flag", "Rebase the branch"])
+          yield* client.AddToDo({ title, notes: "", images: [] })
+
+        yield* client.SetToDoDone({ id: 2, done: true })
+      }),
   })
 
   const queue = await screen.findByRole("list", { name: "Queue" })

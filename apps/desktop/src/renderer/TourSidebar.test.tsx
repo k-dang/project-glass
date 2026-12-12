@@ -1,60 +1,54 @@
 // @vitest-environment happy-dom
-import { TourFailure, type TourState } from "@glass/contracts"
+import { TourFailure } from "@glass/contracts"
 import { act, screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Deferred, Effect } from "effect"
 import { afterEach, expect, it, vi } from "vite-plus/test"
-import { mountTourWorkspace, resetTourWorkspace } from "../../test/tourWorkspace"
-import { pullRequestRef, revision } from "../../test/workspace"
+import { mountTourWorkspace, resetTourWorkspace, writeOnPi } from "../../test/tourWorkspace"
+import { pullRequestRef } from "../../test/workspace"
 
 afterEach(() => {
   vi.useRealTimers()
   resetTourWorkspace()
 })
 
-const mount = (initial: TourState = { tour: null, job: { status: "idle" } }) =>
-  mountTourWorkspace({ initial })
-
 const commandFailure = (message: string) =>
   new TourFailure({ reason: "storage", runner: null, message })
 
 it("writes only on request", async () => {
   vi.useFakeTimers({ toFake: ["Date"] })
-  const f = mount()
+  const f = mountTourWorkspace({ setup: writeOnPi })
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
   expect(f.write).not.toHaveBeenCalled()
   await f.user.click(await screen.findByRole("button", { name: "Write Tour" }))
-  expect(f.write).toHaveBeenCalledWith({ pullRequest: pullRequestRef, revision }, expect.anything())
   expect(await screen.findByText("Checking agent…")).toBeDefined()
-  await f.publish({
-    tour: null,
-    job: {
-      status: "writing",
-      startedAt: Date.now() - 65_000,
-      runner: { harness: "pi", model: "openai/gpt-test" },
-    },
-  })
+  expect(f.write).toHaveBeenCalledWith(
+    { pullRequest: pullRequestRef, revision: await f.revision() },
+    expect.anything(),
+  )
+
+  await f.runners.ready()
   expect(await screen.findByText("Writing Tour…")).toBeDefined()
   expect(screen.getByText("openai/gpt-test")).toBeDefined()
+  vi.setSystemTime(Date.now() + 65_000)
+  await f.user.click(screen.getByRole("tab", { name: /^Notes/ }))
+  await f.user.click(screen.getByRole("tab", { name: "Tour" }))
   expect(
-    within(screen.getByRole("tabpanel", { name: "Tour" })).getByLabelText("Time elapsed")
+    within(await screen.findByRole("tabpanel", { name: "Tour" })).getByLabelText("Time elapsed")
       .textContent,
   ).toBe("1:05")
+
   await f.user.click(screen.getByRole("button", { name: "Cancel" }))
   await waitFor(() => expect(f.cancel).toHaveBeenCalled())
   expect(await screen.findByRole("button", { name: "Write Tour" })).toBeDefined()
 })
 
 it("explains a runner failure and retries from the same sidebar", async () => {
-  const f = mount({
-    tour: null,
-    job: {
-      status: "failed",
-      reason: new TourFailure({
-        reason: "not-ready",
-        runner: null,
-        message: "Claude Code's login could not be verified. Run claude auth login.",
-      }),
-    },
+  const f = mountTourWorkspace({
+    tourFailure: new TourFailure({
+      reason: "not-ready",
+      runner: null,
+      message: "Claude Code's login could not be verified. Run claude auth login.",
+    }),
   })
 
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
@@ -65,26 +59,22 @@ it("explains a runner failure and retries from the same sidebar", async () => {
   await f.user.click(screen.getByRole("button", { name: "Try again" }))
   expect(await screen.findByText("Checking agent…")).toBeDefined()
   expect(f.write).toHaveBeenCalledTimes(1)
-  expect(f.write).toHaveBeenCalledWith({ pullRequest: pullRequestRef, revision }, expect.anything())
-  await f.publish({
-    tour: null,
-    job: {
-      status: "failed",
-      reason: new TourFailure({
-        reason: "not-ready",
-        runner: null,
-        message: "Claude Code is not signed in.",
-      }),
-    },
-  })
+  expect(f.write).toHaveBeenCalledWith(
+    { pullRequest: pullRequestRef, revision: await f.revision() },
+    expect.anything(),
+  )
+
+  await f.runners.refuse("not-ready", "Claude Code is not signed in.")
+  expect(await screen.findByText("Claude Code is not signed in.")).toBeDefined()
   await f.user.click(screen.getByRole("button", { name: "Try again" }))
+  expect(await screen.findByText("Checking agent…")).toBeDefined()
   expect(f.write).toHaveBeenCalledTimes(2)
 })
 
 it.each(["write", "cancel"] as const)(
   "replaces a failed %s command when the other action is requested",
   async (first) => {
-    const f = mount({ tour: null, job: { status: "waiting" } })
+    const f = mountTourWorkspace({ waiting: true })
     const second = first === "write" ? "cancel" : "write"
     const labels = { write: "Write now", cancel: "Cancel" }
     const response = Effect.runSync(Deferred.make<void, TourFailure>())
@@ -121,8 +111,8 @@ it.each(["write", "cancel"] as const)(
 )
 
 it("restores the intent and ordered Chapters using safe inline formatting", async () => {
-  const f = mount({
-    tour: {
+  const f = mountTourWorkspace({
+    tour: (revision) => ({
       revision,
       writtenAt: DateTime.makeUnsafe("2026-10-22T00:00:00Z"),
       intent: "Fix **names** with `Person`. <img src=x> [link](https://example.com)",
@@ -135,8 +125,7 @@ it("restores the intent and ordered Chapters using safe inline formatting", asyn
         { title: "Document usage", explanation: "Show an example.", files: [] },
       ],
       everythingElse: [],
-    },
-    job: { status: "finished" },
+    }),
   })
 
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
@@ -154,19 +143,15 @@ it("restores the intent and ordered Chapters using safe inline formatting", asyn
 })
 
 it("receives the saved Tour while reviewing another sidebar tab", async () => {
-  const f = mount()
+  const f = mountTourWorkspace()
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
   await f.user.click(await screen.findByRole("button", { name: "Write Tour" }))
   await f.user.click(screen.getByRole("tab", { name: /^Notes/ }))
-  await f.publish({
-    tour: {
-      revision,
-      writtenAt: DateTime.makeUnsafe("2026-10-22T00:00:00Z"),
-      intent: "Explain the greeting.",
-      chapters: [{ title: "Greeting", explanation: "What changed.", files: [] }],
-      everythingElse: [],
-    },
-    job: { status: "finished" },
+  await f.runners.ready()
+  await f.runners.answer({
+    intent: "Explain the greeting.",
+    chapters: [{ title: "Greeting", explanation: "What changed.", files: [] }],
+    unplacedFiles: [],
   })
   await f.user.click(screen.getByRole("tab", { name: "Tour" }))
   const sidebar = await screen.findByRole("region", { name: "Saved Tour" })

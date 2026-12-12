@@ -48,7 +48,7 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; onClose: (
               href={pullRequest.url}
               target="_blank"
               rel="noreferrer"
-              className="text-emerald-500 hover:underline"
+              className="text-added hover:underline"
             >
               #{number}
             </a>
@@ -104,7 +104,11 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; onClose: (
           <ProblemAlert problem={problem} action={{ label: "Try again", run: reload }} />
         </div>
       ) : (
-        <output aria-label="Loading pull request" className="flex flex-col gap-3 px-5 py-4">
+        <output
+          aria-label="Loading pull request"
+          aria-busy
+          className="flex flex-col gap-3 px-5 py-4"
+        >
           <Skeleton className="h-5 w-3/5" />
           <Skeleton className="h-4 w-2/5" />
           <Skeleton className="h-16 w-full" />

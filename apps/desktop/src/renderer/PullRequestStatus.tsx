@@ -29,7 +29,7 @@ import {
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
-import { type StatusLabel, warningTone } from "./status"
+import type { StatusLabel } from "./status"
 
 const approved: StatusLabel = { label: "Approved", icon: CircleCheck, tone: "text-added" }
 
@@ -42,7 +42,7 @@ const changesRequested: StatusLabel = {
 const approvalSummaries: Record<Approval, StatusLabel> = {
   approved,
   "changes-requested": changesRequested,
-  "review-required": { label: "Review required", icon: Users, tone: warningTone },
+  "review-required": { label: "Review required", icon: Users, tone: "text-modified" },
 }
 
 const reviewersSummary = (reviewers: ReadonlyArray<Reviewer>): StatusLabel => {
@@ -52,7 +52,7 @@ const reviewersSummary = (reviewers: ReadonlyArray<Reviewer>): StatusLabel => {
 
   if (has("approved")) return approved
 
-  if (has("requested")) return { label: "Review requested", icon: Users, tone: warningTone }
+  if (has("requested")) return { label: "Review requested", icon: Users, tone: "text-modified" }
 
   return { label: "No reviews", icon: Users, tone: "text-muted-foreground" }
 }
@@ -73,12 +73,12 @@ const checksSummary = (checks: ReadonlyArray<Check>): StatusLabel => {
 const reviewerStates: Record<ReviewerState, StatusLabel> = {
   approved,
   "changes-requested": changesRequested,
-  requested: { label: "Awaiting review", icon: CircleDotDashed, tone: warningTone },
+  requested: { label: "Awaiting review", icon: CircleDotDashed, tone: "text-modified" },
 }
 
 const checkStates: Record<CheckState, StatusLabel> = {
   failed: { label: "Failed", icon: CircleX, tone: "text-deleted" },
-  running: { label: "Running", icon: CircleDotDashed, tone: warningTone },
+  running: { label: "Running", icon: CircleDotDashed, tone: "text-modified" },
   passed: { label: "Passed", icon: CircleCheck, tone: "text-added" },
   skipped: { label: "Skipped", icon: CircleMinus, tone: "text-muted-foreground" },
 }
@@ -95,10 +95,14 @@ const states: Record<
   PullRequestState,
   { readonly label: string; readonly icon: LucideIcon; readonly className: string }
 > = {
-  open: { label: "Open", icon: GitPullRequest, className: "bg-emerald-600 text-white" },
-  draft: { label: "Draft", icon: GitPullRequestDraft, className: "bg-zinc-500 text-white" },
-  closed: { label: "Closed", icon: GitPullRequestClosed, className: "bg-red-600 text-white" },
-  merged: { label: "Merged", icon: GitMerge, className: "bg-violet-600 text-white" },
+  open: { label: "Open", icon: GitPullRequest, className: "bg-added text-background" },
+  draft: {
+    label: "Draft",
+    icon: GitPullRequestDraft,
+    className: "bg-muted-foreground text-background",
+  },
+  closed: { label: "Closed", icon: GitPullRequestClosed, className: "bg-deleted text-background" },
+  merged: { label: "Merged", icon: GitMerge, className: "bg-viewed text-background" },
 }
 
 export function PullRequestStateIcon(props: { pullRequest: PullRequest }) {
@@ -303,13 +307,13 @@ const mergesUnderWay: Record<MergeUnderWay, HintedSummary> = {
   "auto-merge": {
     label: "Auto-merge on",
     icon: GitMerge,
-    tone: "text-violet-500",
+    tone: "text-viewed",
     title: "GitHub merges this PR once required checks and Reviews pass.",
   },
   "merge-queue": {
     label: "In merge queue",
     icon: GitMerge,
-    tone: "text-violet-500",
+    tone: "text-viewed",
     title: "GitHub's merge queue merges this PR after its checks pass.",
   },
 }
@@ -343,12 +347,11 @@ function ConflictsChip(props: { pullRequest: PullRequest; look: Look }) {
       label: "No conflicts",
       icon: CircleCheck,
       tone: "text-added",
-      title: `No conflicts with ${baseBranch}`,
     },
     behind: {
       label: `Behind ${baseBranch}`,
       icon: TriangleAlert,
-      tone: "text-amber-500",
+      tone: "text-modified",
       title: `${baseBranch} has moved ahead. Update this branch on GitHub before it can merge.`,
     },
     conflicting: {

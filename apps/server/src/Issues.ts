@@ -49,6 +49,7 @@ export class Issues extends Context.Service<
   Issues,
   {
     readonly watch: () => Stream.Stream<ReadonlyArray<Issue>>
+    readonly lookup: (leadId: string, number: number) => Effect.Effect<Issue | undefined>
     readonly find: (leadId: string, number: number) => Effect.Effect<Issue, ThreadError>
     readonly file: (
       leadId: string,
@@ -91,10 +92,14 @@ export class Issues extends Context.Service<
 
       const issues = yield* SubscriptionRef.make<ReadonlyArray<Issue>>(stored)
 
-      const find = Effect.fnUntraced(function* (leadId: string, number: number) {
-        const found = (yield* SubscriptionRef.get(issues)).find(
+      const lookup = Effect.fnUntraced(function* (leadId: string, number: number) {
+        return (yield* SubscriptionRef.get(issues)).find(
           (issue) => issue.leadId === leadId && issue.number === number,
         )
+      })
+
+      const find = Effect.fnUntraced(function* (leadId: string, number: number) {
+        const found = yield* lookup(leadId, number)
 
         if (found === undefined)
           return yield* new ThreadError({
@@ -157,6 +162,7 @@ export class Issues extends Context.Service<
 
       return Issues.of({
         watch: () => SubscriptionRef.changes(issues),
+        lookup,
         find,
         file: Effect.fn("Issues.file")(function* (leadId, { title, description }) {
           return yield* save(

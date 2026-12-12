@@ -5,6 +5,8 @@ import {
   type FakePullRequest,
   type FakePullRequestSeed,
   VIEWER,
+  wideFiles,
+  wideTitle,
 } from "./fakePullRequest"
 
 export const DEMO_REPOSITORY = { owner: "octo-org", repo: "hello-world" } as const
@@ -316,7 +318,7 @@ export const settledPullRequests: ReadonlyArray<SettledPullRequest> = [
   },
 ]
 
-export const settledBranch = ({ title }: SettledPullRequest) => slug(title)
+export const settledBranch = ({ title }: { readonly title: string }) => slug(title)
 
 export const scaledSettledPullRequest = (thread: number): SettledPullRequest => ({
   title: `Finish scaled work ${thread + 1}`,
@@ -324,9 +326,10 @@ export const scaledSettledPullRequest = (thread: number): SettledPullRequest => 
   files: [added(`src/scaled/work-${thread + 1}.ts`, [`export const work${thread + 1} = true`])],
 })
 
-export const seedMergedPullRequest = (
+const seedApproved = (
   github: FakeGitHub,
   { title, body, files }: SettledPullRequest,
+  state: "OPEN" | "MERGED",
 ) =>
   seed(
     github,
@@ -334,12 +337,18 @@ export const seedMergedPullRequest = (
       title,
       body,
       author: VIEWER.login,
-      state: "MERGED",
+      state,
       reviewDecision: "APPROVED",
       checkRuns: [["build", "SUCCESS"]],
     },
     files,
   )
+
+export const seedMergedPullRequest = (github: FakeGitHub, pr: SettledPullRequest) =>
+  seedApproved(github, pr, "MERGED")
+
+export const seedReadyPullRequest = (github: FakeGitHub, pr: SettledPullRequest) =>
+  seedApproved(github, pr, "OPEN")
 
 export const seedDemoPullRequests = (github: FakeGitHub) => {
   const rateLimit = seed(
@@ -665,6 +674,23 @@ const scaledCheckRuns: ReadonlyArray<ReadonlyArray<CheckRun>> = [
     ["test", "IN_PROGRESS"],
   ],
 ]
+
+export const seedWidePullRequest = (github: FakeGitHub, count: number) => {
+  if (count === 0) return
+
+  seed(
+    github,
+    {
+      ...DEMO_GATEWAY_REPOSITORY,
+      title: wideTitle(count),
+      author: "monalisa",
+      body: `Touches ${count} generated files.`,
+      requestedReviewers: [VIEWER.login],
+      checkRuns: [["build", "SUCCESS"]],
+    },
+    wideFiles(count),
+  )
+}
 
 export const seedScaledPullRequests = (github: FakeGitHub, count: number) => {
   const now = Date.now()

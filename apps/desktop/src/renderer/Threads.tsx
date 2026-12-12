@@ -258,7 +258,9 @@ const rowsLoadedAtom = Atom.make((get) =>
 )
 
 const loadingThreads = (
-  <output className="px-2 text-sm text-muted-foreground">Loading Threads…</output>
+  <output aria-busy className="px-2 text-sm text-muted-foreground">
+    Loading Threads…
+  </output>
 )
 
 function ThreadList() {
@@ -305,6 +307,26 @@ function useArrival<E extends HTMLElement>(animates: boolean) {
   return ref
 }
 
+const sidebarGroups = (shown: ReadonlyArray<Thread>, settledIds: ReadonlySet<string>) => {
+  const leads = shown.filter(isLead)
+  const leadsById = new Map(leads.map((lead) => [lead.id, lead]))
+  const startedByLead = new Map(leads.map(({ id }) => [id, new Array<Thread>()]))
+  const ordinary: Array<Thread> = []
+  const settled: Array<Thread> = []
+
+  for (const thread of shown) {
+    if (isLead(thread)) continue
+
+    const started = thread.startedBy === null ? undefined : startedByLead.get(thread.startedBy)
+
+    if (settledIds.has(thread.id)) settled.push(thread)
+    else if (started !== undefined) started.push(thread)
+    else ordinary.push(thread)
+  }
+
+  return { leads, leadsById, startedByLead, ordinary, settled }
+}
+
 function ThreadNav(props: {
   list: ReadonlyArray<Thread>
   failed: ReadonlyArray<FailedRemoval>
@@ -330,16 +352,7 @@ function ThreadNav(props: {
     }
   }, [])
 
-  const leads = shown.filter(isLead)
-  const leadsById = new Map(leads.map((lead) => [lead.id, lead]))
-
-  const apart = shown.filter(
-    ({ id, lead, startedBy }) =>
-      lead === null && (startedBy === null || !leadsById.has(startedBy) || settledIds.has(id)),
-  )
-
-  const ordinary = apart.filter(({ id }) => !settledIds.has(id))
-  const settled = apart.filter(({ id }) => settledIds.has(id))
+  const { leads, leadsById, startedByLead, ordinary, settled } = sidebarGroups(shown, settledIds)
 
   return (
     <ListMounted value={mounted}>
@@ -353,13 +366,7 @@ function ThreadNav(props: {
           {leads.length > 0 && (
             <ul className="flex flex-col gap-0.5">
               {leads.map((lead) => (
-                <LeadRow
-                  key={lead.id}
-                  lead={lead}
-                  started={shown.filter(
-                    ({ id, startedBy }) => startedBy === lead.id && !settledIds.has(id),
-                  )}
-                />
+                <LeadRow key={lead.id} lead={lead} started={startedByLead.get(lead.id)!} />
               ))}
             </ul>
           )}
@@ -545,7 +552,7 @@ function SettledSection(props: {
             <span className="tabular-nums">{props.threads.length}</span>
             <ChevronRight
               aria-hidden
-              className="size-3.5 transition-transform duration-200 ease-out group-data-panel-open/trigger:rotate-90 motion-reduce:transition-none"
+              className="size-3.5 transition-transform duration-200 ease-out group-data-open/trigger:rotate-90 motion-reduce:transition-none"
             />
           </CollapsibleTrigger>
         </h2>
@@ -715,7 +722,6 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
   const [folded, setFolded] = useAtom(foldedLeadsAtom)
   const standingOf = useAtomValue(standingsAtom)
   const open = !folded.has(lead.id)
-  const nestedId = useId()
   const markerId = useId()
   const needsYouId = useId()
   const { marker, showsWorking } = useThreadMarker(lead.id)
@@ -736,7 +742,12 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
     })
 
   return (
-    <li ref={arrival} data-shift-key={lead.id}>
+    <Collapsible
+      open={open}
+      onOpenChange={fold}
+      render={<li ref={arrival} />}
+      data-shift-key={lead.id}
+    >
       <div className="relative">
         <Link
           to="/threads/$threadId"
@@ -760,7 +771,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
             </span>
           )}
           {needing > 0 && (
-            <Badge aria-hidden className="h-4 min-w-4 rounded-full px-1 text-[10px] tabular-nums">
+            <Badge aria-hidden className="h-4 min-w-4 rounded-full px-1 text-2xs tabular-nums">
               {needing}
             </Badge>
           )}
@@ -769,13 +780,9 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
           </span>
         </Link>
         {started.length > 0 && (
-          <button
-            type="button"
+          <CollapsibleTrigger
             aria-label={open ? `Hide Threads of ${lead.name}` : `Show Threads of ${lead.name}`}
-            aria-expanded={open}
-            aria-controls={nestedId}
             className="absolute top-2 left-1 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={fold}
           >
             <ChevronRight
               aria-hidden
@@ -784,22 +791,22 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
                 open && "rotate-90",
               )}
             />
-          </button>
+          </CollapsibleTrigger>
         )}
       </div>
       {started.length > 0 && (
-        <ul
-          id={nestedId}
-          hidden={!open}
+        <CollapsibleContent
+          keepMounted
+          render={<ul />}
           aria-label={`Threads of ${lead.name}`}
           className="ml-3 flex flex-col gap-0.5 border-l pl-1"
         >
           {started.map((thread) => (
             <StartedRow key={thread.id} thread={thread} />
           ))}
-        </ul>
+        </CollapsibleContent>
       )}
-    </li>
+    </Collapsible>
   )
 }
 

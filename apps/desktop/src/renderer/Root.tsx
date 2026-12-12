@@ -15,14 +15,9 @@ export function Root() {
 
   return (
     <>
-      {failure === null ? (
-        <App />
-      ) : (
-        <Toaster>
-          <BackendFailed failure={failure} />
-        </Toaster>
-      )}
+      {failure === null ? <App /> : <BackendFailed failure={failure} />}
       <DogfoodReports bridge={window.glass.dogfoodReports} />
+      <Toaster />
     </>
   )
 }

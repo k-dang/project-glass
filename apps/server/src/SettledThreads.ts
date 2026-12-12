@@ -8,29 +8,30 @@ import {
 import { Context, DateTime, Effect, Layer, Option, Predicate, Schema, Stream } from "effect"
 import { Issues } from "./Issues"
 import { ThreadPullRequests } from "./ThreadPullRequests"
-import { Threads } from "./Threads"
+import { type SettlementHistory, Threads } from "./Threads"
 import { Transcripts, type WaitingByThread } from "./Transcripts"
 
 const sameIds = Schema.toEquivalence(Schema.Array(Schema.String))
 
 type DoneIssues = ReadonlyMap<string, ReadonlyMap<number, DateTime.Utc>>
 
-interface World {
-  readonly pullRequests: ReadonlyMap<string, ThreadPullRequest["state"]>
-  readonly done: DoneIssues
-  readonly running: ReadonlySet<string>
-  readonly backgrounded: ReadonlySet<string>
-  readonly waiting: WaitingByThread
-  readonly keptGoing: ReadonlyMap<string, DateTime.Utc>
-  readonly settledByHand: ReadonlyMap<string, DateTime.Utc>
+interface SettlementFacts extends SettlementHistory {
+  readonly pullRequest: ThreadPullRequest["state"] | undefined
+  readonly issueDoneAt: DateTime.Utc | undefined
 }
+
+const doneAt = (issue: Issue) =>
+  Predicate.isTagged(issue.standing, "Done") ? issue.changedAt : undefined
 
 const doneIssues = (issues: ReadonlyArray<Issue>): DoneIssues => {
   const done = new Map<string, Map<number, DateTime.Utc>>()
 
-  for (const { leadId, number, standing, changedAt } of issues)
-    if (Predicate.isTagged(standing, "Done"))
-      done.set(leadId, (done.get(leadId) ?? new Map()).set(number, changedAt))
+  for (const issue of issues) {
+    const at = doneAt(issue)
+
+    if (at !== undefined)
+      done.set(issue.leadId, (done.get(issue.leadId) ?? new Map()).set(issue.number, at))
+  }
 
   return done
 }
@@ -38,44 +39,44 @@ const doneIssues = (issues: ReadonlyArray<Issue>): DoneIssues => {
 const statesByThread = (listed: ReadonlyArray<ThreadPullRequest>) =>
   new Map(listed.map(({ threadId, state }) => [threadId, state] as const))
 
-const finishedOnItsOwnAt = ({ id, startedBy, issue }: Thread, { pullRequests, done }: World) => {
-  const state = pullRequests.get(id)
+const finishedOnItsOwnAt = ({ pullRequest, issueDoneAt }: SettlementFacts) => {
+  if (pullRequest === undefined) return issueDoneAt
 
-  if (state !== undefined) return Predicate.isTagged(state, "Merged") ? state.mergedAt : undefined
-
-  return startedBy === null || issue === null ? undefined : done.get(startedBy)?.get(issue)
+  return Predicate.isTagged(pullRequest, "Merged") ? pullRequest.mergedAt : undefined
 }
 
-const finishedAt = (thread: Thread, world: World) => {
-  const onItsOwn = finishedOnItsOwnAt(thread, world)
-  const byHand = world.settledByHand.get(thread.id)
+const finishedAt = (facts: SettlementFacts) => {
+  const onItsOwn = finishedOnItsOwnAt(facts)
+  const byHand = facts.settledByHand
 
   if (onItsOwn === undefined || byHand === undefined) return onItsOwn ?? byHand
 
   return DateTime.max(onItsOwn, byHand)
 }
 
-const isSettled = (thread: Thread, world: World) => {
-  if (
-    thread.lead !== null ||
-    world.running.has(thread.id) ||
-    world.backgrounded.has(thread.id) ||
-    world.waiting.has(thread.id)
-  )
-    return false
+const isSettled = (
+  facts: SettlementFacts,
+  running: ReadonlySet<string>,
+  backgrounded: ReadonlySet<string>,
+  waiting: WaitingByThread,
+) => {
+  const {
+    thread: { id, lead },
+    keptGoing,
+  } = facts
 
-  const at = finishedAt(thread, world)
-  const lastKeptGoing = world.keptGoing.get(thread.id)
+  if (lead !== null || running.has(id) || backgrounded.has(id) || waiting.has(id)) return false
 
-  return (
-    at !== undefined && (lastKeptGoing === undefined || DateTime.isGreaterThan(at, lastKeptGoing))
-  )
+  const at = finishedAt(facts)
+
+  return at !== undefined && (keptGoing === undefined || DateTime.isGreaterThan(at, keptGoing))
 }
 
 export class SettledThreads extends Context.Service<
   SettledThreads,
   {
     readonly watch: () => Stream.Stream<ReadonlyArray<string>>
+    readonly isSettled: (threadId: string) => Effect.Effect<boolean>
     readonly removeAll: (
       threadIds: ReadonlyArray<string>,
       force: boolean,
@@ -102,19 +103,26 @@ export class SettledThreads extends Context.Service<
           threads.settledByHand,
         ).pipe(
           Stream.map(
-            ([all, states, done, running, backgrounded, waiting, keptGoing, settledByHand]) => {
-              const world = {
-                pullRequests: states,
-                done,
-                running,
-                backgrounded,
-                waiting,
-                keptGoing,
-                settledByHand,
-              }
+            ([all, states, done, running, backgrounded, waiting, keptGoing, settledByHand]) =>
+              all.filter((thread) => {
+                const { id, startedBy, issue } = thread
 
-              return all.filter((thread) => isSettled(thread, world))
-            },
+                return isSettled(
+                  {
+                    thread,
+                    pullRequest: states.get(id),
+                    issueDoneAt:
+                      startedBy === null || issue === null
+                        ? undefined
+                        : done.get(startedBy)?.get(issue),
+                    keptGoing: keptGoing.get(id),
+                    settledByHand: settledByHand.get(id),
+                  },
+                  running,
+                  backgrounded,
+                  waiting,
+                )
+              }),
           ),
         )
 
@@ -123,32 +131,53 @@ export class SettledThreads extends Context.Service<
         Effect.map(Option.getOrElse((): ReadonlyArray<Thread> => [])),
       )
 
+      const settledById = Effect.fnUntraced(function* (threadId: string) {
+        const history = yield* threads.settlementHistory(threadId)
+
+        if (history === undefined) return false
+
+        const { startedBy, issue } = history.thread
+        const pullRequest = yield* pullRequests.forThread(threadId)
+
+        const linked =
+          pullRequest === undefined && startedBy !== null && issue !== null
+            ? yield* issues.lookup(startedBy, issue)
+            : undefined
+
+        return isSettled(
+          {
+            ...history,
+            pullRequest: pullRequest?.state,
+            issueDoneAt: linked === undefined ? undefined : doneAt(linked),
+          },
+          yield* transcripts.runningNow,
+          yield* transcripts.backgroundedNow,
+          yield* transcripts.waitingNow,
+        )
+      })
+
       const removeOne = (thread: Thread, force: boolean) =>
-        threads
-          .removeIf(
-            thread.id,
-            settledNow.pipe(Effect.map((all) => all.some(({ id }) => id === thread.id))),
-            force,
-          )
-          .pipe(
-            Effect.map((outcome) => {
-              if (outcome === "removed") return thread.id
+        threads.removeIf(thread.id, settledById(thread.id), force).pipe(
+          Effect.map((outcome) => {
+            if (outcome === "removed") return thread.id
 
-              if (outcome === "unwanted") return null
+            if (outcome === "unwanted") return null
 
-              return new KeptThread({ thread, reason: outcome })
-            }),
-            Effect.catchCause((cause) =>
-              Effect.logWarning("Couldn't remove a Settled Thread", cause).pipe(Effect.as(null)),
-            ),
-          )
+            return new KeptThread({ thread, reason: outcome })
+          }),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Couldn't remove a Settled Thread", cause).pipe(Effect.as(null)),
+          ),
+        )
 
       const removeAll = Effect.fn("SettledThreads.removeAll")(function* (
         threadIds: ReadonlyArray<string>,
         force: boolean,
       ) {
+        const requested = new Set(threadIds)
+
         const outcomes = yield* Effect.forEach(
-          (yield* settledNow).filter(({ id }) => threadIds.includes(id)),
+          (yield* settledNow).filter(({ id }) => requested.has(id)),
           (thread) => removeOne(thread, force),
         )
 
@@ -164,6 +193,7 @@ export class SettledThreads extends Context.Service<
             Stream.map((all) => all.map(({ id }) => id)),
             Stream.changesWith(sameIds),
           ),
+        isSettled: settledById,
         removeAll,
       })
     }),

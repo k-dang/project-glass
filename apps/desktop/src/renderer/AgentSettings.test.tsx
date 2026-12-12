@@ -1,28 +1,19 @@
 // @vitest-environment happy-dom
-import {
-  defaultReviewPrompt,
-  type EngineFeature,
-  type EngineSettings,
-  SettingsError,
-} from "@glass/contracts"
+import { defaultReviewPrompt, type EngineSettings, SettingsError } from "@glass/contracts"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Effect } from "effect"
-import { afterEach, expect, it, vi } from "vite-plus/test"
+import { afterEach, expect, it } from "vite-plus/test"
 import { AgentSettings } from "./AgentSettings"
 import { backendLayerAtom } from "./backend"
-import { type Handlers, type Held, hold, next, testLayer } from "../../test/testBackend"
+import { type Handlers, hold, next, testLayer, type HeldCall } from "../../test/testBackend"
 import { RegistryProvider } from "../../test/registry"
 
 afterEach(cleanup)
 
-type EngineSettingsSave = Held<
-  { feature: EngineFeature; engineSettings: EngineSettings },
-  EngineSettings,
-  SettingsError
->
+type EngineSettingsSave = HeldCall<"SetEngineSettings">
 
-type PromptSave = Held<{ prompt: string }, string, SettingsError>
+type PromptSave = HeldCall<"SetReviewPrompt">
 
 const tourSettings: EngineSettings = {
   harness: "claude-code",
@@ -36,20 +27,7 @@ const settled = (field: HTMLElement) =>
   waitFor(() => expect(field.closest("[aria-busy]")?.getAttribute("aria-busy")).toBe("false"))
 
 const mount = (handlers: Partial<Handlers> = {}) => {
-  const setEngine = vi.fn<Handlers["SetEngineSettings"]>(({ engineSettings }) =>
-    Effect.succeed(engineSettings),
-  )
-
-  const setPrompt = vi.fn<Handlers["SetReviewPrompt"]>(({ prompt }) => Effect.succeed(prompt))
-
-  const backend = testLayer({
-    GetEngineSettings: ({ feature }) =>
-      Effect.succeed(feature === "tours" ? tourSettings : { ...tourSettings, harness: "pi" }),
-    SetEngineSettings: setEngine,
-    GetReviewPrompt: () => Effect.succeed(defaultReviewPrompt),
-    SetReviewPrompt: setPrompt,
-    ...handlers,
-  })
+  const backend = testLayer({ handlers })
 
   const tree = (show: boolean) => (
     <RegistryProvider initialValues={[[backendLayerAtom, backend]]}>
@@ -60,8 +38,6 @@ const mount = (handlers: Partial<Handlers> = {}) => {
   const view = render(tree(true))
 
   return {
-    setEngine,
-    setPrompt,
     user: userEvent.setup(),
     show: (show: boolean) => view.rerender(tree(show)),
   }
@@ -69,7 +45,8 @@ const mount = (handlers: Partial<Handlers> = {}) => {
 
 it("saves engine choices immediately and model edits on blur, without saving other settings", async () => {
   const saves: Array<EngineSettingsSave> = []
-  const { setPrompt, user } = mount({ SetEngineSettings: hold(saves) })
+  const prompts: Array<PromptSave> = []
+  const { user } = mount({ SetEngineSettings: hold(saves), SetReviewPrompt: hold(prompts) })
   const tours = within(await screen.findByRole("region", { name: "Tours" }))
   await tours.findByRole("textbox", { name: "Claude Code model" })
 
@@ -81,7 +58,7 @@ it("saves engine choices immediately and model edits on blur, without saving oth
   })
   const model = tours.getByRole("textbox", { name: "pi model" })
   expect(model.closest("[aria-busy]")?.getAttribute("aria-busy")).toBe("true")
-  saving.answer(Effect.succeed(saving.payload.engineSettings))
+  saving.proceed()
   await settled(model)
 
   await user.clear(model)
@@ -93,57 +70,65 @@ it("saves engine choices immediately and model edits on blur, without saving oth
     provider: "anthropic",
     modelId: "gpt-test",
   })
-  edit.answer(Effect.succeed(edit.payload.engineSettings))
+  edit.proceed()
   await settled(model)
-  expect(setPrompt).not.toHaveBeenCalled()
+  expect(prompts).toHaveLength(0)
 })
 
 it("keeps incomplete model edits local while other settings can save", async () => {
-  const { setEngine, user } = mount()
+  const saves: Array<EngineSettingsSave> = []
+  const { user } = mount({ SetEngineSettings: hold(saves) })
   const tours = within(await screen.findByRole("region", { name: "Tours" }))
   const model = await tours.findByRole("textbox", { name: "Claude Code model" })
   await user.clear(model)
   await user.tab()
-  expect(setEngine).not.toHaveBeenCalled()
+  expect(saves).toHaveLength(0)
   expect(tours.getByText("The Claude Code Tour engine needs a model.")).toBeDefined()
 
   const reviews = within(screen.getByRole("region", { name: "Agent reviews" }))
-  await user.click(reviews.getByRole("radio", { name: "Claude Code" }))
-  await waitFor(() => expect(setEngine).toHaveBeenCalledTimes(1))
-  expect(setEngine).toHaveBeenCalledWith(
-    expect.objectContaining({ feature: "agentReviews" }),
-    expect.anything(),
-  )
+  await user.click(await reviews.findByRole("radio", { name: "Claude Code" }))
+  const saving = await next(saves)
+  expect(saving.payload.feature).toBe("agentReviews")
+  saving.proceed()
+  await settled(reviews.getByRole("radio", { name: "Claude Code" }))
+  expect(saves).toHaveLength(0)
 })
 
 it("refuses an empty prompt, saves edits trimmed on blur, and restores the default immediately", async () => {
-  const { setPrompt, user } = mount()
+  const prompts: Array<PromptSave> = []
+  const { user } = mount({ SetReviewPrompt: hold(prompts) })
   const box = await screen.findByRole("textbox", { name: "Review prompt" })
   await user.clear(box)
   await user.click(screen.getByRole("heading", { name: "Agent reviews" }))
-  expect(setPrompt).not.toHaveBeenCalled()
+  expect(prompts).toHaveLength(0)
   expect(
     screen.getByText("Write a review prompt. Agent reviews need it to know how you review."),
   ).toBeDefined()
 
   await user.type(box, "  Look only at naming.\n")
-  expect(setPrompt).not.toHaveBeenCalled()
+  expect(prompts).toHaveLength(0)
   await user.click(screen.getByRole("heading", { name: "Agent reviews" }))
+  const edit = await next(prompts)
+  expect(edit.payload).toEqual({ prompt: "Look only at naming." })
+  edit.proceed()
   await waitFor(() => expect(box).toHaveProperty("value", "Look only at naming."))
-  expect(setPrompt).toHaveBeenCalledWith({ prompt: "Look only at naming." }, expect.anything())
+  await settled(box)
+
   await user.click(
     within(screen.getByRole("region", { name: "Agent reviews" })).getByRole("button", {
       name: "Restore default",
     }),
   )
-  await waitFor(() =>
-    expect(setPrompt).toHaveBeenLastCalledWith({ prompt: defaultReviewPrompt }, expect.anything()),
-  )
+  const restore = await next(prompts)
+  expect(restore.payload).toEqual({ prompt: defaultReviewPrompt })
+  restore.proceed()
+  await waitFor(() => expect(box).toHaveProperty("value", defaultReviewPrompt))
 })
 
 it("keeps failed edits visible and retries them without repeating another setting's save", async () => {
   const saves: Array<EngineSettingsSave> = []
-  const { setPrompt, user } = mount({ SetEngineSettings: hold(saves) })
+  const prompts: Array<PromptSave> = []
+  const { user } = mount({ SetEngineSettings: hold(saves), SetReviewPrompt: hold(prompts) })
   const tours = within(await screen.findByRole("region", { name: "Tours" }))
   await tours.findByRole("textbox", { name: "Claude Code model" })
   await user.click(tours.getByRole("radio", { name: "pi" }))
@@ -154,9 +139,9 @@ it("keeps failed edits visible and retries them without repeating another settin
   await user.click(tours.getByRole("button", { name: "Retry" }))
   const retry = await next(saves)
   expect(retry.payload).toEqual(saving.payload)
-  retry.answer(Effect.succeed(retry.payload.engineSettings))
+  retry.proceed()
   await waitFor(() => expect(tours.queryByRole("alert")).toBeNull())
-  expect(setPrompt).not.toHaveBeenCalled()
+  expect(prompts).toHaveLength(0)
 })
 
 it("keeps an unfinished edit when leaving Settings and returning", async () => {
@@ -180,7 +165,7 @@ it("keeps a visible engine selection made while the previous model saves", async
   const previous = await next(saves)
   expect(previous.payload.engineSettings.harness).toBe("claude-code")
   expect(saves).toHaveLength(0)
-  previous.answer(Effect.succeed(previous.payload.engineSettings))
+  previous.proceed()
 
   const latest = await next(saves)
   expect(latest.payload.engineSettings).toEqual({
@@ -188,7 +173,7 @@ it("keeps a visible engine selection made while the previous model saves", async
     harness: "pi",
     models: { ...tourSettings.models, "claude-code": "claude-sonnet-5-5-updated" },
   })
-  latest.answer(Effect.succeed(latest.payload.engineSettings))
+  latest.proceed()
   await settled(tours.getByRole("radio", { name: "pi" }))
 })
 
@@ -204,7 +189,7 @@ it("keeps typing in the next model field while a provider save is pending", asyn
   await user.type(model, "-new")
   expect(model).toHaveProperty("value", "claude-sonnet-5-5-new")
 
-  saving.answer(Effect.succeed(saving.payload.engineSettings))
+  saving.proceed()
   await settled(model)
   expect(model).toHaveProperty("value", "claude-sonnet-5-5-new")
   expect(saves).toHaveLength(0)
@@ -214,7 +199,7 @@ it("keeps typing in the next model field while a provider save is pending", asyn
     provider: "anthropic-updated",
     modelId: "claude-sonnet-5-5-new",
   })
-  latest.answer(Effect.succeed(latest.payload.engineSettings))
+  latest.proceed()
   await settled(model)
 })
 
@@ -237,7 +222,7 @@ it("saves the latest committed prompt after an earlier write fails, even after l
 
   const latest = await next(saves)
   expect(latest.payload.prompt).toBe(`${defaultReviewPrompt} First edit. Second edit. Latest edit.`)
-  latest.answer(Effect.succeed(latest.payload.prompt))
+  latest.proceed()
   show(true)
   const reviews = within(await screen.findByRole("region", { name: "Agent reviews" }))
   const returned = await screen.findByRole("textbox", { name: "Review prompt" })
@@ -256,7 +241,7 @@ it("retains the last successful value when a later queued write fails", async ()
   const first = await next(saves)
   await user.type(box, " Second edit.")
   await leaveField()
-  first.answer(Effect.succeed(first.payload.prompt))
+  first.proceed()
   const second = await next(saves)
   second.answer(Effect.fail(new SettingsError({ message: "Second write failed." })))
   expect((await screen.findByRole("alert")).textContent).toContain("Second write failed.")

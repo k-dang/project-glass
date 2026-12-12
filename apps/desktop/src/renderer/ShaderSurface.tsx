@@ -1,5 +1,6 @@
 import { cn } from "cn"
-import { useEffect, useRef, useSyncExternalStore } from "react"
+import { use, useEffect, useRef, useSyncExternalStore } from "react"
+import { InBackground } from "./inBackground"
 import { darkScheme } from "./theme"
 import { useWindowFocused } from "./useWindowFocused"
 
@@ -223,7 +224,8 @@ export function ShaderSurface(props: { definition: ShaderDefinition; className?:
   const surface = useRef<Surface | null>(null)
   const focused = useWindowFocused()
   const reduced = useSyncExternalStore(subscribeToMotion, prefersReducedMotion)
-  const moving = focused && !reduced
+  const background = use(InBackground)
+  const moving = focused && !reduced && !background
   const movingAtMount = useRef(moving)
 
   useEffect(() => {
@@ -253,5 +255,12 @@ export function ShaderSurface(props: { definition: ShaderDefinition; className?:
     return current.pause
   }, [moving])
 
-  return <div ref={host} aria-hidden className={cn("pointer-events-none", props.className)} />
+  return (
+    <div
+      ref={host}
+      aria-hidden
+      data-slot="shader-surface"
+      className={cn("pointer-events-none", props.className)}
+    />
+  )
 }

@@ -4,6 +4,7 @@ import { cn } from "cn"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { useHoldScrollPosition } from "@/components/message-scroller"
 import { ChevronRightIcon } from "lucide-react"
+import type { Styled } from "./styled"
 
 function Trace({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -72,18 +73,7 @@ function TraceDescription({ className, ...props }: React.ComponentProps<"span">)
   )
 }
 
-function TraceCollapsible({
-  className,
-  onOpenChange,
-  ...props
-}: Omit<React.ComponentProps<typeof Collapsible>, "open"> &
-  (
-    | { open?: undefined }
-    | {
-        open: boolean
-        onOpenChange: NonNullable<React.ComponentProps<typeof Collapsible>["onOpenChange"]>
-      }
-  )) {
+function TraceCollapsible({ className, onOpenChange, ...props }: Styled<typeof Collapsible>) {
   const holdScrollPosition = useHoldScrollPosition()
 
   return (
@@ -103,7 +93,7 @@ function TraceCollapsibleTrigger({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof CollapsibleTrigger>) {
+}: Styled<typeof CollapsibleTrigger, "children"> & { children?: React.ReactNode }) {
   return (
     <CollapsibleTrigger
       data-slot="trace-collapsible-trigger"
@@ -125,7 +115,7 @@ function TraceCollapsibleContent({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof CollapsibleContent>) {
+}: Styled<typeof CollapsibleContent, "children"> & { children?: React.ReactNode }) {
   return (
     <CollapsibleContent
       data-slot="trace-collapsible-content"

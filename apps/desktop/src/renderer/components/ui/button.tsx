@@ -1,6 +1,7 @@
-import { Button as ButtonPrimitive } from "@base-ui/react/button"
+import { Button as ButtonPrimitive } from "@ui-sdk/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import type { Styled } from "./styled"
 import { TooltipHint } from "./tooltip"
 
 const buttonVariants = cva(
@@ -23,7 +24,7 @@ const buttonVariants = cva(
         default:
           "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         xs: "h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
+        sm: "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         icon: "size-8",
         "icon-xs":
@@ -40,17 +41,32 @@ const buttonVariants = cva(
   },
 )
 
+type ButtonVariants = VariantProps<typeof buttonVariants>
+
+type ButtonProps = Styled<typeof ButtonPrimitive> &
+  Omit<ButtonVariants, "variant"> & { variant?: ButtonVariants["variant"] | "bare" }
+
 function Button({
   className,
   variant = "default",
   size = "default",
   title,
+  onClick,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonProps) {
   const button = (
     <ButtonPrimitive
-      data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(variant === "bare" ? className : buttonVariants({ variant, size, className }))}
+      // WARNING: ui-sdk keeps a button pending on a returned Promise and swallows a throw into its state, so callers' Promises are dropped and throws reported.
+      {...(onClick && {
+        onClick: (event, details) => {
+          try {
+            void onClick(event, details)
+          } catch (error) {
+            reportError(error)
+          }
+        },
+      })}
       {...props}
     />
   )

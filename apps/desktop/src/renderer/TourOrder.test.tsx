@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
-import { BinaryFile, type Tour, TourFailure } from "@glass/contracts"
+import { BinaryFile, type Tour } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
-import { DateTime } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
 import {
   chapter,
@@ -11,7 +10,8 @@ import {
   openTourOrder,
   resetTourWorkspace,
 } from "../../test/tourWorkspace"
-import { changedFile, revision, savedTour } from "../../test/workspace"
+import { eventually } from "../../test/eventually"
+import { changedFile, savedTour } from "../../test/workspace"
 
 afterEach(resetTourWorkspace)
 
@@ -52,7 +52,9 @@ const toggles = (...paths: Array<string>) =>
   )
 
 const mount = (saved: Tour | null = tour) =>
-  mountTourWorkspace({ files, initial: { tour: saved, job: { status: "finished" } } })
+  mountTourWorkspace(
+    saved === null ? { files } : { files, tour: (current) => ({ ...saved, revision: current }) },
+  )
 
 it("reads Changes in Tour order, with Chapter explanations beside continuous diffs", async () => {
   const f = mount()
@@ -122,31 +124,31 @@ it("saves Chapter and file progress", async () => {
   )
 
   await f.user.click(mark)
-  await waitFor(() => expect(f.setViewed).toHaveBeenCalledTimes(2))
-  expect(f.setViewed.mock.calls.map(([payload]) => payload)).toEqual([
-    { pullRequestId: "PR_1", revision, path: "greet.ts", viewed: true },
-    { pullRequestId: "PR_1", revision, path: "greet.test.ts", viewed: true },
-  ])
+  await eventually(async () =>
+    expect((await f.pullRequest()).viewedPaths).toEqual(new Set(["greet.ts", "greet.test.ts"])),
+  )
   expect(within(sidebar).getByLabelText("All files viewed")).toBeDefined()
 
   await f.user.click(within(chapter("Greet by name")).getByRole("button", { expanded: false }))
   expect(chapter("Greet by name").textContent).toContain("2/2 viewed")
 
   await f.user.click(within(changes()).getByRole("checkbox", { name: "Viewed: greet.ts" }))
-  await waitFor(() => expect(f.setViewed).toHaveBeenCalledTimes(3))
-  expect(f.setViewed.mock.calls[2]![0]).toMatchObject({ path: "greet.ts", viewed: false })
+  await eventually(async () =>
+    expect((await f.pullRequest()).viewedPaths).toEqual(new Set(["greet.test.ts"])),
+  )
   expect(chapter("Greet by name").textContent).toContain("1/2 viewed")
 
   await f.user.click(within(changes()).getByRole("checkbox", { name: "Viewed: api.ts" }))
   expect(chapter("Expose the greeting").textContent).toContain("1/2 viewed")
   expect(within(sidebar).getAllByLabelText("1 of 2 files viewed")).toHaveLength(2)
+  await eventually(async () => expect((await f.pullRequest()).viewedPaths).toContain("api.ts"))
 })
 
 it("collapses a saved viewed Chapter to one row until reopened", async () => {
   const f = mountTourWorkspace({
     files,
     viewedPaths: ["greet.ts", "greet.test.ts"],
-    initial: { tour, job: { status: "finished" } },
+    tour: (current) => ({ ...tour, revision: current }),
   })
 
   await openTourOrder(f.user)
@@ -178,38 +180,35 @@ it("folds a file when marked Viewed and unfolds it when unmarked", async () => {
 
   await f.user.click(viewed)
   expect(toggles("api.ts")).toEqual(["Show api.ts"])
+  await eventually(async () =>
+    expect((await f.pullRequest()).viewedPaths).toEqual(new Set(["api.ts"])),
+  )
 
   await f.user.click(viewed)
   expect(toggles("api.ts")).toEqual(["Hide api.ts"])
+  await eventually(async () => expect((await f.pullRequest()).viewedPaths).toEqual(new Set()))
 })
 
 it("announces a Tour that finishes writing, but not one already saved, cancelled or failed", async () => {
-  const writing = { status: "writing" as const, startedAt: Date.now(), runner: null }
   const f = mount()
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
-  await screen.findByRole("region", { name: "Saved Tour" })
+  const sidebar = await screen.findByRole("region", { name: "Saved Tour" })
   expect(screen.queryByText("Tour ready")).toBeNull()
 
-  await f.publish({ tour, job: writing })
-  await f.publish({ tour, job: { status: "cancelled" } })
+  await f.user.click(within(sidebar).getByRole("button", { name: "Rewrite" }))
+  await screen.findByText("Checking agent…")
+  await f.user.click(screen.getByRole("button", { name: "Cancel" }))
+  await within(sidebar).findByRole("button", { name: "Rewrite" })
   expect(screen.queryByText("Tour ready")).toBeNull()
 
-  await f.publish({ tour, job: writing })
-  await f.publish({
-    tour,
-    job: {
-      status: "failed",
-      reason: new TourFailure({ reason: "runner", runner: null, message: "The runner quit." }),
-    },
-  })
+  await f.user.click(within(sidebar).getByRole("button", { name: "Rewrite" }))
+  await f.runners.refuse("failed", "The runner quit.")
+  await screen.findByText("The runner quit.")
   expect(screen.queryByText("Tour ready")).toBeNull()
 
-  await f.publish({ tour, job: writing })
-
-  await f.publish({
-    tour: { ...tour, writtenAt: DateTime.makeUnsafe("2026-10-23T00:00:00Z") },
-    job: { status: "finished" },
-  })
+  await f.user.click(screen.getByRole("button", { name: "Try again" }))
+  await f.runners.ready()
+  await f.runners.answer({ intent: tour.intent, chapters: tour.chapters, unplacedFiles: [] })
   const toast = (await screen.findByText("Tour ready")).closest<HTMLElement>("[data-slot=toast]")!
   expect(toast.textContent).toContain("2 Chapters")
 

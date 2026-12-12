@@ -202,11 +202,11 @@ function useToDoChanges() {
         save: Backend.use((backend) => backend.SetToDoDone({ id: toDo.id, done })),
         toggle: { id: toDo.id, done },
         onSaved: () => {
-          toast.add({
+          toast({
             type: "success",
             title: done ? "To-do completed" : "To-do reopened",
             description: toDo.title,
-            timeout: 2500,
+            duration: 2500,
           })
         },
       }),
@@ -229,7 +229,7 @@ const takePastedImages = (
   event.preventDefault()
   void readToDoImages(files).then(({ images, rejected }) => {
     for (const name of rejected) {
-      toast.add({
+      toast({
         type: "error",
         title: `${name} is too big to attach`,
         description: `The largest image is ${largestImage}.`,
@@ -248,7 +248,7 @@ export function ToDos() {
     <div className="page-content flex flex-col gap-6 py-6">
       <h1 className="text-2xl font-semibold tracking-tight">To-dos</h1>
       {AsyncResult.builder(toDos)
-        .onInitial(() => <output>Loading to-dos…</output>)
+        .onInitial(() => <output aria-busy>Loading to-dos…</output>)
         .onFailure((cause) => (
           <ProblemAlert problem={streamProblem(cause)} action={{ label: "Retry", run: retry }} />
         ))
@@ -745,14 +745,14 @@ function SavedImage(props: {
           return
         }
 
-        toast.add({ type: "error", title: "Couldn't open that image" })
+        toast({ type: "error", title: "Couldn't open that image" })
       })
   }
 
   return (
     <li className="flex items-start gap-0.5">
-      <button
-        type="button"
+      <Button
+        variant="bare"
         ref={setElement}
         aria-label={`Open image ${number} of ${props.title}`}
         className="rounded-md"
@@ -763,7 +763,7 @@ function SavedImage(props: {
         ) : (
           <span className="block size-14 rounded-md border bg-muted" />
         )}
-      </button>
+      </Button>
       <Button
         type="button"
         variant="ghost"
@@ -783,7 +783,9 @@ function ToDoThumbnail(props: { id: number }) {
   const result = useAtomValue(toDoThumbnailAtom(props.id))
 
   return AsyncResult.builder(result)
-    .onInitialOrWaiting(() => <span className="block size-14 rounded-md border bg-muted" />)
+    .onInitialOrWaiting(() => (
+      <span aria-busy className="block size-14 rounded-md border bg-muted" />
+    ))
     .onFailure(() => <span className="block size-14 rounded-md border bg-muted" />)
     .onSuccess((image) => (
       <img

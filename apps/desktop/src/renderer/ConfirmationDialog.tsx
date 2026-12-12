@@ -1,7 +1,6 @@
 import type { ReactNode } from "react"
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -9,6 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Button } from "@/components/ui/button"
 
 export function ConfirmationDialog(props: {
   open: boolean
@@ -35,12 +35,9 @@ export function ConfirmationDialog(props: {
         {props.children}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            variant={props.confirmVariant ?? "destructive"}
-            onClick={props.onConfirm}
-          >
+          <Button variant={props.confirmVariant ?? "destructive"} onClick={props.onConfirm}>
             {props.confirmLabel}
-          </AlertDialogAction>
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

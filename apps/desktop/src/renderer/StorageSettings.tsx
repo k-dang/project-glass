@@ -112,7 +112,7 @@ function StorageRow(props: { row: Row; total: number; index: number }) {
     >
       <CollapsibleTrigger className="group flex w-full items-center gap-3 py-3 text-left text-sm tabular-nums">
         <ChevronRight
-          className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ease-out group-data-panel-open:rotate-90"
+          className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ease-out group-data-open:rotate-90"
           aria-hidden
         />
         <UsageCells
@@ -177,7 +177,11 @@ export function StorageSettings() {
   const reload = useAtomRefresh(breakdownAtom)
 
   const details = AsyncResult.builder(result)
-    .onInitialOrWaiting(() => <p className="text-sm text-muted-foreground">Measuring storage…</p>)
+    .onInitialOrWaiting(() => (
+      <p aria-busy className="text-sm text-muted-foreground">
+        Measuring storage…
+      </p>
+    ))
     .onFailure((cause) => (
       <ProblemAlert problem={problemOf(cause)} action={{ label: "Try again", run: reload }} />
     ))

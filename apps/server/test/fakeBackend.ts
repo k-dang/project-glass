@@ -1,4 +1,5 @@
-import { NodeServices, NodeSocket } from "@effect/platform-node"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { ConfigProvider, Context, Duration, Effect, Layer, Redacted } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
@@ -21,6 +22,7 @@ import {
   demoCheckout,
   demoShowcase,
   demoThreadNames,
+  mergeDemoPullRequests,
   seedDemoThreads,
   startDemoClaude,
   startDemoPi,
@@ -31,7 +33,9 @@ import {
   seedDemoPullRequests,
   seedMergedPullRequest,
   scaledSettledPullRequest,
+  seedReadyPullRequest,
   seedScaledPullRequests,
+  seedWidePullRequest,
   settledPullRequests,
 } from "./demoPullRequests"
 import { mergeAsks } from "./demoReports"
@@ -67,6 +71,7 @@ const main = Effect.gen(function* () {
   const { reviewed, readmeFix, health } = seedDemoPullRequests(github)
   seedTourOverviewPullRequests(github)
   seedScaledPullRequests(github, scale.prs)
+  seedWidePullRequest(github, scale.files)
 
   const claudeDirectory = yield* Effect.acquireRelease(
     Effect.promise(() => mkdtemp(join(tmpdir(), "glass-fake-claude-"))),
@@ -195,7 +200,16 @@ const main = Effect.gen(function* () {
     )
 
   // WARNING: Glass links a merged PR only when it was opened after its Thread, so these follow the demo Threads.
-  for (const pr of settledPullRequests) seedMergedPullRequest(github, pr)
+  const ready = settledPullRequests.map((pr) => ({
+    title: pr.title,
+    pr: seedReadyPullRequest(github, pr),
+  }))
+
+  // WARNING: The gallery capture waits for the demo-ready file, written once these merged PRs' Threads are Settled.
+  yield* mergeDemoPullRequests(config.port, Redacted.value(config.token), ready).pipe(
+    Effect.andThen(Effect.sync(() => writeFileSync(join(config.dataDirectory, "demo-ready"), ""))),
+    Effect.catchCause((cause) => Effect.logWarning("Couldn't merge the demo PRs", cause)),
+  )
 
   return yield* Effect.never
 })

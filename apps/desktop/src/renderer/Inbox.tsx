@@ -12,6 +12,7 @@ import { AsyncResult, Atom } from "effect/reactivity"
 import { Listbox, ListboxItem, ListboxItemIcon } from "@ui-sdk/react/listbox"
 import { ChevronDown, Inbox as InboxIcon } from "lucide-react"
 import { type ReactNode, useState } from "react"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ThreadRequest, answerRequestAtom } from "./threadsArea"
 import { InboxHeadingCount } from "./InboxCount"
 import { InboxDetail } from "./InboxDetail"
@@ -76,7 +77,9 @@ interface GroupRows {
 function InboxRows(props: { status: InboxResult; onRetry: () => void; children: ReactNode }) {
   return AsyncResult.match(props.status, {
     onInitial: () => (
-      <output className="block px-4 py-3 text-sm text-muted-foreground">Loading…</output>
+      <output aria-busy className="block px-4 py-3 text-sm text-muted-foreground">
+        Loading…
+      </output>
     ),
     onFailure: ({ cause }) => (
       <div className="px-4 py-3">
@@ -108,16 +111,20 @@ function InboxGroups(props: {
     const { label } = groupLooks[group]
 
     return (
-      <section key={group} aria-label={label} className="pb-1">
+      <Collapsible
+        key={group}
+        open={open}
+        onOpenChange={() => props.onFold(group)}
+        render={<section />}
+        aria-label={label}
+        className="pb-1"
+      >
         <h2>
-          <button
-            type="button"
-            aria-expanded={open}
+          <CollapsibleTrigger
             className={cn(
               "flex w-full items-center gap-2 px-4 pt-3 pb-1.5 text-left text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
               groupLooks[group].tone,
             )}
-            onClick={() => props.onFold(group)}
           >
             {label}
             <span className="font-normal text-muted-foreground tabular-nums">{rows.length}</span>
@@ -125,9 +132,9 @@ function InboxGroups(props: {
               className={cn("ml-auto size-3.5 transition-transform", !open && "-rotate-90")}
               aria-hidden
             />
-          </button>
+          </CollapsibleTrigger>
         </h2>
-        {open && (
+        <CollapsibleContent>
           <Listbox
             aria-label={label}
             loop={false}
@@ -139,8 +146,8 @@ function InboxGroups(props: {
               <InboxRow key={inboxItemKey(item)} item={item} now={props.now} />
             ))}
           </Listbox>
-        )}
-      </section>
+        </CollapsibleContent>
+      </Collapsible>
     )
   })
 }

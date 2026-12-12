@@ -1,4 +1,4 @@
-import { NodeServices } from "@effect/platform-node"
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it, vi } from "@effect/vitest"
 import { Effect, Predicate, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"

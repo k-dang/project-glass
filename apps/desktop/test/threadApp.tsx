@@ -1,13 +1,10 @@
-import { type AgentHarness, AgentModels, GitHubConnection } from "@glass/contracts"
-import { cleanup, render, screen, within } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
-import { Effect, Stream } from "effect"
+import { type AgentHarness, AgentModels } from "@glass/contracts"
+import { cleanup, screen, within } from "@testing-library/react"
+import { Effect } from "effect"
 import { afterEach } from "vite-plus/test"
-import { App } from "../src/renderer/App"
-import { backendLayerAtom } from "../src/renderer/backend"
 import { thread } from "./thread"
-import { testLayer } from "./testBackend"
-import { RegistryProvider } from "./registry"
+import { combined, seedThreads, type TestBackend } from "./testBackend"
+import { mountApp } from "./app"
 
 const piModels = new AgentModels({
   defaultModel: { id: "glass-test/gpt-test", name: "gpt-test", efforts: [] },
@@ -25,28 +22,11 @@ const claudeModels = new AgentModels({
 export const listModels = ({ harness }: { harness: AgentHarness }) =>
   Effect.succeed(harness === "pi" ? piModels : claudeModels)
 
-export const mount = (
-  handlers: Parameters<typeof testLayer>[0],
-  path = `/threads/${thread.id}`,
-) => {
-  const backend = testLayer({
-    GetConnection: () =>
-      Effect.succeed(new GitHubConnection({ login: "kevin", tokenSource: "gh" })),
-    WatchThreads: () => Stream.make([thread]),
-    ListAgentModels: listModels,
-    ...handlers,
-  })
-
-  window.history.replaceState(null, "", `#${path}`)
-
-  render(
-    <RegistryProvider initialValues={[[backendLayerAtom, backend]]}>
-      <App />
-    </RegistryProvider>,
+export const mount = (backend: TestBackend = {}, path = `/threads/${thread.id}`) =>
+  mountApp(
+    combined({ seed: seedThreads([thread]), handlers: { ListAgentModels: listModels } }, backend),
+    path,
   )
-
-  return userEvent.setup()
-}
 
 afterEach(() => {
   cleanup()

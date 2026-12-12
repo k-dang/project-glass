@@ -15,7 +15,8 @@ import {
   type Turn,
   TurnStarted,
 } from "@glass/contracts"
-import { NodeHttpServer, NodeServices } from "@effect/platform-node"
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import {
   Context,
   DateTime,
@@ -125,6 +126,7 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
   const turns = yield* SubscriptionRef.make<ReadonlyArray<Turn>>([])
   const events: Array<AgentEvent> = []
   const activity = yield* SubscriptionRef.make(AgentStatusesChanged.make({ agentStatuses: [] }))
+  let working = false
   const reported: Array<HostEvent> = []
 
   if (replayedTranscripts !== undefined)
@@ -175,7 +177,17 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
   )
 
   const open = (thread: string) =>
-    start({ folder, thread, skills: [], report, turnChanged: () => Effect.void }).pipe(
+    start({
+      folder,
+      thread,
+      skills: [],
+      report,
+      turnChanged: () => Effect.void,
+      workingChanged: (now) =>
+        Effect.sync(() => {
+          working = now
+        }),
+    }).pipe(
       Effect.map((session: HarnessSession) => ({
         session,
         configure: (settings: Partial<TurnSettings>) =>
@@ -213,6 +225,7 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
       ),
     ),
     statuses: SubscriptionRef.get(activity).pipe(Effect.map(({ agentStatuses }) => agentStatuses)),
+    working: Effect.sync(() => working),
     until,
     untilActivity,
     request,

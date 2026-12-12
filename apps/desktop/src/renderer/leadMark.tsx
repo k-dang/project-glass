@@ -12,7 +12,9 @@ import {
   Rocket,
 } from "lucide-react"
 import { useState } from "react"
+import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 const leadMarks: Record<
   LeadMark,
@@ -57,8 +59,8 @@ export function MarkPicker(props: {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <button
-            type="button"
+          <Button
+            variant="bare"
             aria-label={props.label}
             className="shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
@@ -67,23 +69,27 @@ export function MarkPicker(props: {
         <Mark mark={props.mark} className={props.className} />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-2">
-        <fieldset aria-label="Marks" className="grid grid-cols-4 gap-1">
+        <ToggleGroup<LeadMark>
+          aria-label="Marks"
+          variant="bare"
+          value={[props.mark]}
+          onValueChange={([mark]) => {
+            if (mark !== undefined) props.onChange(mark)
+          }}
+          className="grid grid-cols-4 gap-1"
+        >
           {LeadMark.literals.map((mark) => (
-            <button
+            <ToggleGroupItem
               key={mark}
-              type="button"
+              value={mark}
               aria-label={leadMarks[mark].label}
-              aria-pressed={mark === props.mark}
+              onClick={() => setOpen(false)}
               className="rounded-md p-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent"
-              onClick={() => {
-                setOpen(false)
-                props.onChange(mark)
-              }}
             >
               <Mark mark={mark} className="size-6" />
-            </button>
+            </ToggleGroupItem>
           ))}
-        </fieldset>
+        </ToggleGroup>
       </PopoverContent>
     </Popover>
   )

@@ -1,5 +1,5 @@
 import { SessionManager } from "@earendil-works/pi-coding-agent"
-import { NodeServices } from "@effect/platform-node"
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
 import { LoggedEvent, TextPart, ThreadFinishedEvent, ThreadSubject, Update } from "@glass/contracts"
 import { DateTime, Deferred, Effect, Exit, Predicate, Redacted, Schema, Scope } from "effect"
@@ -66,6 +66,7 @@ const fixture = Effect.gen(function* () {
           skills: [],
           tools,
           turnChanged: () => Effect.void,
+          workingChanged: () => Effect.void,
           report: (event) =>
             Effect.sync(() => events.push(event)).pipe(
               Effect.andThen(
@@ -261,6 +262,7 @@ it.live(
         skills: [],
         tools: unusedTools,
         turnChanged: () => Effect.void,
+        workingChanged: () => Effect.void,
         report: (event) =>
           Effect.sync(() => {
             events.push(event)

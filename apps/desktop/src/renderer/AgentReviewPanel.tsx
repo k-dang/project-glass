@@ -37,7 +37,7 @@ export function AgentReviewMarkdown(props: { markdown: string; className?: strin
     <Streamdown
       className={cn(
         "text-sm leading-relaxed break-words [&_h2]:mt-5 [&_h2]:mb-1 [&_h2]:text-sm [&_h2]:font-semibold",
-        "[&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0 [&_:not(pre)>code]:text-[0.8125rem] [&_:not(pre)>code]:[box-decoration-break:clone]",
+        "[&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0 [&_:not(pre)>code]:text-xs [&_:not(pre)>code]:[box-decoration-break:clone]",
         props.className,
       )}
     >
@@ -98,15 +98,15 @@ function SuggestedDraftCard(props: {
       )}
     >
       <header className="flex items-center gap-2 px-3 pt-2 text-xs text-muted-foreground">
-        <button
-          type="button"
+        <Button
+          variant="bare"
           title={draft.path}
           className="flex min-w-0 items-center gap-1.5 text-left hover:text-foreground"
           onClick={() => props.show.line(draft.path, draft.side, draft.line)}
         >
           <span className="truncate font-medium">{fileName(draft.path)}</span>
           <LineLocation side={draft.side} line={draft.line} />
-        </button>
+        </Button>
         <span className="ml-auto shrink-0">Suggested Draft</span>
       </header>
       {editing && props.addable && !onLine ? (

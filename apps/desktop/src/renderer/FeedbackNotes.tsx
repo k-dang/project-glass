@@ -98,13 +98,13 @@ export function FeedbackNoteCard(props: {
         {props.onShow === null ? (
           <span className="min-w-0 truncate">{props.location}</span>
         ) : (
-          <button
-            type="button"
+          <Button
+            variant="bare"
             className="min-w-0 truncate hover:text-foreground hover:underline"
             onClick={props.onShow}
           >
             {props.location}
-          </button>
+          </Button>
         )}
         {props.snippet === "older" && <OlderVersion />}
       </div>
@@ -117,7 +117,7 @@ export function FeedbackNoteCard(props: {
         <Button
           variant="ghost"
           size="xs"
-          onClick={props.onEdit ?? undefined}
+          onClick={() => props.onEdit?.()}
           disabled={removing || props.onEdit === null}
         >
           <PenLine data-icon="inline-start" aria-hidden />

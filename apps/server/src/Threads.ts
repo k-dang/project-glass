@@ -74,7 +74,7 @@ import { SqlClient, type SqlError } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import { changesId } from "./Changes"
 import { boundHostCall } from "./hostControl"
-import { keyedLock } from "./keyedLock"
+import { WriteLock } from "./writeLock"
 import { Checkouts } from "./Checkouts"
 import { ActivityLog } from "./ActivityLog"
 import { firstFreeBranch } from "./BranchNames"
@@ -107,6 +107,7 @@ import {
   type Placement,
 } from "./Placement"
 import { Sandboxes } from "./Sandboxes"
+import { Subscriptions } from "./Subscriptions"
 import { LocalPlacement } from "./LocalPlacement"
 import { ReviewBrief, type SkillSource, ThreadHead } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
@@ -122,6 +123,10 @@ import {
 } from "./reviewHosting"
 import { annotateUnit } from "./wideEvents"
 
+const branchLock = WriteLock.keyed("Threads.branch")
+
+const threadWriteLock = WriteLock.keyed("Threads.write")
+
 const STOPS_AT_ONCE = 4
 
 const NAMES_AT_ONCE = 4
@@ -135,6 +140,8 @@ const changesOf = (files: ReadonlyArray<ChangedFile>) =>
 const sameHeads = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schema.NullOr(ThreadHead)))
 
 const sameUnseenTurns = Schema.toEquivalence(Schema.Array(UnseenTurn))
+
+const sameWorkingIds = Schema.toEquivalence(Schema.Array(Schema.String))
 
 const decodeMoments = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.String, at: Schema.DateTimeUtcFromString })),
@@ -216,6 +223,12 @@ export interface FinishedThread {
   readonly update: boolean
 }
 
+export interface SettlementHistory {
+  readonly thread: Thread
+  readonly keptGoing: DateTime.Utc | undefined
+  readonly settledByHand: DateTime.Utc | undefined
+}
+
 const sendsLocalSkills = (place: ThreadPlace, picked: boolean) =>
   Predicate.isTagged(place, "sandbox") && picked
 
@@ -231,6 +244,7 @@ export class Threads extends Context.Service<
     readonly keptGoing: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
     readonly bringBack: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly settledByHand: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
+    readonly settlementHistory: (threadId: string) => Effect.Effect<SettlementHistory | undefined>
     readonly settle: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly markTurnSeen: (
       threadId: string,
@@ -412,12 +426,11 @@ export class Threads extends Context.Service<
       const skillPacks = yield* SkillPacks
       const toDos = yield* ToDos
       const issues = yield* Issues
+      const subscriptions = yield* Subscriptions
       const localSkills = yield* LocalSkills
       const fs = yield* FileSystem.FileSystem
       const checkouts = yield* Checkouts
       const lock = yield* Semaphore.make(1)
-      const branchLock = keyedLock()
-      const writeLock = keyedLock()
 
       const stored = yield* sql`
         SELECT t.id, t.name, t.sandbox_provider AS sandboxProvider, t.owner, t.repo,
@@ -469,7 +482,7 @@ export class Threads extends Context.Service<
         found: Effect.Effect<A, E>,
         write: (found: A) => Effect.Effect<B, E2>,
       ) =>
-        writeLock.withLock(
+        threadWriteLock.exclusive(
           threadId,
           found.pipe(
             Effect.tap(() => keepGoing(threadId)),
@@ -477,10 +490,12 @@ export class Threads extends Context.Service<
           ),
         )
 
+      const rowFor = Effect.fnUntraced(function* (threadId: string) {
+        return (yield* SubscriptionRef.get(rows)).find(({ thread }) => thread.id === threadId)
+      })
+
       const find = Effect.fnUntraced(function* (threadId: string) {
-        const found = (yield* SubscriptionRef.get(rows)).find(
-          ({ thread }) => thread.id === threadId,
-        )
+        const found = yield* rowFor(threadId)
 
         if (found === undefined) return yield* new ThreadNotFound({ threadId })
 
@@ -735,7 +750,7 @@ export class Threads extends Context.Service<
 
         const baseRef = yield* hosting.baseRef(row)
 
-        return yield* branchLock.withLock(
+        return yield* branchLock.exclusive(
           threadId,
           Effect.gen(function* () {
             const { branch, ...head } = yield* boundHostCall(
@@ -1100,7 +1115,7 @@ export class Threads extends Context.Service<
       })
 
       const settle = Effect.fn("Threads.settle")(function* (threadId: string) {
-        return yield* writeLock.withLock(
+        return yield* threadWriteLock.exclusive(
           threadId,
           Effect.gen(function* () {
             const row = yield* find(threadId)
@@ -1112,6 +1127,7 @@ export class Threads extends Context.Service<
 
             const now = yield* DateTime.now
 
+            yield* subscriptions.endAll(threadId)
             yield* sql`
               UPDATE thread SET settled_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
             `.pipe(Effect.catchTag("SqlError", couldNotSave))
@@ -1413,7 +1429,7 @@ export class Threads extends Context.Service<
         stillWanted: Effect.Effect<boolean>,
         discardUncommitted: boolean,
       ) {
-        const begun = yield* writeLock.withLock(
+        const begun = yield* threadWriteLock.exclusive(
           threadId,
           Effect.gen(function* () {
             if (!(yield* stillWanted)) return "unwanted" as const
@@ -1444,19 +1460,22 @@ export class Threads extends Context.Service<
         return "removed" as const
       })
 
-      const placed = Stream.zipLatest(SubscriptionRef.changes(rows), sandboxes.statuses).pipe(
+      const rowChanges = SubscriptionRef.changes(rows)
+
+      const placed = Stream.zipLatest(rowChanges, sandboxes.statuses).pipe(
         Stream.map(([current, statuses]) =>
-          current.map((row) => ({
-            ...row,
-            thread: threadWith(row.thread, {
-              sandbox: statuses.get(row.thread.id) ?? null,
-            }),
-          })),
+          current.map((row) => {
+            const sandbox = statuses.get(row.thread.id) ?? null
+
+            return sandbox === row.thread.sandbox
+              ? row
+              : { ...row, thread: threadWith(row.thread, { sandbox }) }
+          }),
         ),
       )
 
-      const watchFinished = () =>
-        Stream.zipLatest(placed, transcripts.unseen).pipe(
+      const finishedFrom = (source: Stream.Stream<ReadonlyArray<ThreadRow>>) =>
+        Stream.zipLatest(source, transcripts.unseen).pipe(
           Stream.map(([current, unseen]) =>
             current.flatMap(({ thread }): ReadonlyArray<FinishedThread> => {
               const end = unseen.get(thread.id)
@@ -1483,10 +1502,21 @@ export class Threads extends Context.Service<
         keptGoing: SubscriptionRef.changes(keptGoing),
         bringBack,
         settledByHand: SubscriptionRef.changes(settledByHand),
+        settlementHistory: Effect.fnUntraced(function* (threadId) {
+          const row = yield* rowFor(threadId)
+
+          if (row === undefined) return undefined
+
+          return {
+            thread: row.thread,
+            keptGoing: (yield* SubscriptionRef.get(keptGoing)).get(threadId),
+            settledByHand: (yield* SubscriptionRef.get(settledByHand)).get(threadId),
+          }
+        }),
         settle,
         watch: () => placed.pipe(Stream.map((current) => current.map(({ thread }) => thread))),
         heads: () =>
-          SubscriptionRef.changes(rows).pipe(
+          rowChanges.pipe(
             Stream.map((current) => new Map(current.map(({ thread, head }) => [thread.id, head]))),
             Stream.changesWith(sameHeads),
           ),
@@ -1570,21 +1600,22 @@ export class Threads extends Context.Service<
               }),
             ),
           ),
-        watchFinished,
+        watchFinished: () => finishedFrom(placed),
         watchUnseenTurns: () =>
-          watchFinished().pipe(
+          finishedFrom(rowChanges).pipe(
             Stream.map((finished) =>
               finished.map(({ thread, ended }) => ({ threadId: thread.id, ended })),
             ),
             Stream.changesWith(sameUnseenTurns),
           ),
         watchWorking: () =>
-          Stream.zipLatestAll(placed, transcripts.running, transcripts.backgrounded).pipe(
+          Stream.zipLatestAll(rowChanges, transcripts.running, transcripts.backgrounded).pipe(
             Stream.map(([current, running, backgrounded]) =>
               current.flatMap(({ thread }) =>
                 running.has(thread.id) || backgrounded.has(thread.id) ? [thread.id] : [],
               ),
             ),
+            Stream.changesWith(sameWorkingIds),
           ),
         watchFailedRemovals: removals.watchFailed,
         markTurnSeen: transcripts.markSeen,

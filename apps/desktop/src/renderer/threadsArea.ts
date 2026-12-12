@@ -28,10 +28,11 @@ import {
   type TranscriptUpdate,
   repositoryKey,
   localPlace,
+  threadLists,
   nothingUnsent,
 } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
-import { Data, DateTime, Effect, Equal, Exit, Option, Predicate, Stream } from "effect"
+import { Data, DateTime, Effect, Exit, Option, Predicate, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { Cloud, Laptop, type LucideIcon } from "lucide-react"
 import { toast } from "@/components/ui/toast"
@@ -73,34 +74,8 @@ export const TRANSCRIPT_IDLE_TTL = "5 minutes"
 
 const FRAME = "16 millis"
 
-const keptUnchanged = (
-  previous: ReadonlyArray<Thread>,
-  next: ReadonlyArray<Thread>,
-): ReadonlyArray<Thread> => {
-  const before = new Map(previous.map((thread) => [thread.id, thread]))
-
-  return next.map((thread) => {
-    const old = before.get(thread.id)
-
-    return old !== undefined && Equal.equals(old, thread) ? old : thread
-  })
-}
-
-const keepUnchangedThreads = <E, R>(values: Stream.Stream<ReadonlyArray<Thread>, E, R>) =>
-  values.pipe(
-    Stream.mapAccum(
-      (): ReadonlyArray<Thread> => [],
-      (previous, next) => {
-        const kept = keptUnchanged(previous, next)
-
-        return [kept, [kept]] as const
-      },
-    ),
-    Stream.changes,
-  )
-
 export const threadsAtom = backendRuntime
-  .atom(keepUnchangedThreads(Stream.unwrap(Backend.useSync((backend) => backend.WatchThreads()))))
+  .atom(threadLists(Stream.unwrap(Backend.useSync((backend) => backend.WatchThreads()))))
   .pipe(Atom.keepAlive)
 
 export const failedRemovalsAtom = backendRuntime
@@ -617,7 +592,7 @@ export const removeThread = async (registry: AtomRegistry.AtomRegistry, thread: 
   )
 
   if (Exit.isFailure(exit))
-    toast.add({
+    toast({
       type: "error",
       title: `Couldn't remove ${thread.name}`,
       description: problemOf(exit.cause).detail,
@@ -644,7 +619,7 @@ export const removeSettledThreads = async (
   )
 
   if (Exit.isFailure(exit)) {
-    toast.add({
+    toast({
       type: "error",
       title: "Couldn't remove the Settled Threads",
       description: problemOf(exit.cause).detail,
@@ -654,7 +629,7 @@ export const removeSettledThreads = async (
   }
 
   if (exit.value.removed.length > 0)
-    toast.add({ type: "success", title: `Removed ${settledThreads(exit.value.removed.length)}` })
+    toast({ type: "success", title: `Removed ${settledThreads(exit.value.removed.length)}` })
 
   return exit.value
 }

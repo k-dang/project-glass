@@ -1,58 +1,46 @@
 // @vitest-environment happy-dom
 import { RegistryContext } from "@effect/atom-react"
-import { GitHubUnavailable, LineReviewThread, PublishedComment } from "@glass/contracts"
+import { GitHubUnavailable } from "@glass/contracts"
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { DateTime, Effect } from "effect"
+import { createAgent } from "@ui-sdk/react/agent"
+import { Effect } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
 import { ReviewThread } from "./ReviewThreads"
 import { ReplyStore } from "./useReplies"
 import { createReactions, createResolutions } from "./workspaceFeedback"
-import { type Held, hold, next, testRegistry } from "../../test/testBackend"
-import { recordedPullRequest } from "../../test/workspace"
+import { seedGreeting } from "../../test/pullRequests"
+import { type HeldCall, hold, loadWorkspace, next, testRegistry } from "../../test/testBackend"
+import { hunks, recordedPullRequest } from "../../test/workspace"
 
-const reviewThread = (resolved: boolean) =>
-  new LineReviewThread({
-    id: "T1",
-    path: "greet.ts",
-    side: "new",
-    line: 2,
-    resolved,
-    comments: [
-      new PublishedComment({
-        id: "C1",
-        author: "hubot",
-        avatarUrl: null,
-        bodyHtml: "<p>Why there?</p>",
-        createdAt: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
-        reactions: [],
-      }),
-    ],
+afterEach(cleanup)
+
+const agent = createAgent()
+
+const renderReviewThread = async () => {
+  const calls: Array<HeldCall<"SetReviewThreadResolved">> = []
+
+  const registry = testRegistry({
+    seed: Effect.map(seedGreeting(), (pullRequest) => {
+      for (const line of [2, 3])
+        pullRequest.addReviewThread({
+          path: "greet.ts",
+          line,
+          diffHunk: hunks,
+          comments: [{ author: "hubot", bodyHtml: "<p>Why there?</p>" }],
+        })
+    }),
+    handlers: { SetReviewThreadResolved: hold(calls) },
   })
 
-const registries: Array<ReturnType<typeof testRegistry>> = []
-
-afterEach(() => {
-  cleanup()
-
-  for (const registry of registries.splice(0)) registry.dispose()
-})
-
-const renderReviewThread = (resolved: boolean) => {
-  const calls: Array<
-    Held<{ reviewThreadId: string; resolved: boolean }, boolean, GitHubUnavailable>
-  > = []
-
-  const registry = testRegistry({ SetReviewThreadResolved: hold(calls) })
-
-  registries.push(registry)
+  const { lineReviewThreads } = await loadWorkspace(registry)
 
   const resolutions = createResolutions(registry)
 
   render(
     <RegistryContext.Provider value={registry}>
       <ReviewThread
-        reviewThread={reviewThread(resolved)}
+        reviewThread={lineReviewThreads[0]!}
         replies={new ReplyStore(registry, recordedPullRequest, () => {})}
         resolutions={resolutions}
         reactions={createReactions(registry)}
@@ -60,13 +48,17 @@ const renderReviewThread = (resolved: boolean) => {
     </RegistryContext.Provider>,
   )
 
-  return { calls, resolutions }
+  return { calls, resolutions, ids: lineReviewThreads.map(({ id }) => id) }
 }
 
 const offline = () => new GitHubUnavailable({ message: "Offline" })
 
 it("keeps an unresolved Review thread unresolved until GitHub confirms, then retries a failed resolve", async () => {
-  const { calls } = renderReviewThread(false)
+  const {
+    calls,
+    ids: [reviewThreadId],
+  } = await renderReviewThread()
+
   const user = userEvent.setup()
   const resolve = { name: "Resolve Review thread on greet.ts line +2" }
 
@@ -75,7 +67,7 @@ it("keeps an unresolved Review thread unresolved until GitHub confirms, then ret
 
   const failed = await next(calls)
 
-  expect(failed.payload).toEqual({ reviewThreadId: "T1", resolved: true })
+  expect(failed.payload).toEqual({ reviewThreadId, resolved: true })
   expect(screen.getByText("Resolving…")).toBeTruthy()
   expect(screen.getByText(/Unresolved Review thread/)).toBeTruthy()
   failed.answer(Effect.fail(offline()))
@@ -89,9 +81,9 @@ it("keeps an unresolved Review thread unresolved until GitHub confirms, then ret
   )
   const retry = await next(calls)
 
-  expect(retry.payload).toEqual({ reviewThreadId: "T1", resolved: true })
+  expect(retry.payload).toEqual({ reviewThreadId, resolved: true })
   expect(screen.getByText("Resolving…")).toBeTruthy()
-  retry.answer(Effect.succeed(true))
+  retry.proceed()
 
   await screen.findByRole("button", { name: "Unresolve Review thread on greet.ts line +2" })
   expect(screen.getByText(/Resolved Review thread/)).toBeTruthy()
@@ -99,16 +91,45 @@ it("keeps an unresolved Review thread unresolved until GitHub confirms, then ret
 })
 
 it("ignores duplicate writes to the same Review thread while other Review threads can resolve", async () => {
-  const { calls, resolutions } = renderReviewThread(false)
+  const {
+    calls,
+    resolutions,
+    ids: [shown, other],
+  } = await renderReviewThread()
 
-  resolutions.set("T1", true)
+  resolutions.set(shown!, true)
   const first = await next(calls)
-  resolutions.set("T1", false)
-  resolutions.set("T2", true)
+  resolutions.set(shown!, false)
+  resolutions.set(other!, true)
 
-  expect((await next(calls)).payload).toEqual({ reviewThreadId: "T2", resolved: true })
+  const second = await next(calls)
+  expect(second.payload).toEqual({ reviewThreadId: other, resolved: true })
   expect(calls).toHaveLength(0)
-  first.answer(Effect.succeed(true))
+  second.proceed()
+  first.proceed()
 
   await screen.findByRole("button", { name: "Unresolve Review thread on greet.ts line +2" })
+})
+
+it("lets an agent expand a resolved Review thread to read its comments", async () => {
+  const {
+    calls,
+    resolutions,
+    ids: [reviewThreadId],
+  } = await renderReviewThread()
+
+  resolutions.set(reviewThreadId!, true)
+  ;(await next(calls)).proceed()
+  await screen.findByRole("button", { name: "Unresolve Review thread on greet.ts line +2" })
+  expect(screen.queryByText("Why there?")).toBeNull()
+
+  const label = "Resolved Review thread on line +2"
+  expect(agent.snapshot().filter((entry) => entry.component === "collapsible")).toEqual([
+    expect.objectContaining({ label: expect.stringContaining(label), open: false }),
+  ])
+
+  const result = await agent.act({ steps: [{ ref: label, action: "setOpen", args: [true] }] })
+
+  expect(result.error).toBeUndefined()
+  expect(screen.getByText("Why there?")).toBeTruthy()
 })

@@ -8,6 +8,7 @@ export interface State {
   readonly focus?: (window: Page) => Locator
   readonly focusPadding?: number
   readonly wholeTranscript?: true
+  readonly after?: (window: Page) => Promise<void>
 }
 
 const transcript = (window: Page) => window.getByRole("region", { name: "Transcript" })
@@ -15,15 +16,16 @@ const transcript = (window: Page) => window.getByRole("region", { name: "Transcr
 const turns = (window: Page) =>
   transcript(window).locator('[data-slot="message-scroller-content"] > *')
 
-const area = async (window: Page, name: string) => {
+export const area = async (window: Page, name: string) => {
   await window.keyboard.press("Escape")
+  await window.locator("[data-ending-style]").first().waitFor({ state: "detached" })
   await window
     .getByRole("navigation", { name: "App areas" })
     .getByRole("link", { name, exact: true })
     .click()
 }
 
-const reviewsList = async (window: Page, list: string, arrangement = "Recent") => {
+export const reviewsList = async (window: Page, list: string, arrangement = "Recent") => {
   await area(window, "Reviews")
   const back = window.getByRole("button", { name: "Back to PRs" })
 
@@ -35,24 +37,35 @@ const reviewsList = async (window: Page, list: string, arrangement = "Recent") =
   await window.getByRole("tab", { name: list }).click()
 }
 
-const pullRequest = async (window: Page, title: string, list = "Needs review") => {
+export const pullRequest = async (window: Page, title: string, list = "Needs review") => {
   await reviewsList(window, list)
   await window.getByRole("button", { name: new RegExp(`^${title}`) }).click()
   await window.getByRole("heading", { name: new RegExp(`^${title} #\\d+`) }).waitFor()
 }
 
-const workspaceTab = async (window: Page, tab: string) => {
+export const workspaceTab = async (window: Page, tab: string) => {
   await window
     .getByRole("tablist", { name: "PR workspace" })
     .getByRole("tab", { name: tab })
     .click()
 }
 
+export const newThread = async (window: Page) => {
+  await area(window, "Threads")
+  await window.getByRole("link", { name: "New Thread" }).click()
+  await window.getByRole("heading", { name: "What should we work on?" }).waitFor()
+}
+
+export const accountMenu = (window: Page) =>
+  window.locator('button[aria-haspopup="menu"]').last().click()
+
+export const toast = (window: Page) => window.locator('[data-slot="toast"]')
+
 const fileTab = async (window: Page, tab: string | RegExp) => {
   await window.getByRole("tablist", { name: "File panel" }).getByRole("tab", { name: tab }).click()
 }
 
-const threadsList = async (window: Page) => {
+export const threadsList = async (window: Page) => {
   await area(window, "Threads")
 
   return window.getByRole("navigation", { name: "Threads list" })
@@ -60,7 +73,7 @@ const threadsList = async (window: Page) => {
 
 const demoRows = (list: Locator) => list.getByRole("link").filter({ hasNotText: REPLAYED_PREFIX })
 
-const markers = /Finished|Working|Waiting on you|Failed|Interrupted/
+const markers = /Finished|Working|Waiting on you|Failed/
 
 const listRow = (
   name: string,
@@ -92,23 +105,35 @@ const workingRow = (list: Locator) =>
 const openRow = async (window: Page, row: (list: Locator) => Locator) => {
   const list = await threadsList(window)
   const href = await row(list).getAttribute("href")
-  await row(list).click()
-  await list.locator(`a[href="${href}"][aria-current="page"]`).waitFor()
+  const opened = list.locator(`a[href="${href}"]`)
+  await opened.click()
+  await opened.and(list.locator('[aria-current="page"]')).waitFor()
+
+  return { list, opened }
 }
 
-const thread = async (window: Page, status: RegExp) => {
-  await (
-    await threadsList(window)
-  )
-    .getByRole("link", { description: status })
-    .filter({ hasNotText: REPLAYED_PREFIX })
-    .first()
-    .click()
+const thread = async (window: Page, name: string) => {
+  await (await threadsList(window)).getByRole("link", { name, exact: true }).click()
   await transcript(window).waitFor()
 }
 
 const dialog = (name?: string | RegExp) => (window: Page) =>
   window.getByRole("dialog", name === undefined ? {} : { name })
+
+const openCopyMenu = async (window: Page) => {
+  await pullRequest(window, "Fix the typo in the README")
+  await window.keyboard.press("c")
+  await dialog("Copy")(window).and(window.locator(":focus")).waitFor()
+}
+
+export const copyPullRequestLink = async (window: Page) => {
+  await openCopyMenu(window)
+  await window.keyboard.press("g")
+  await toast(window).waitFor()
+}
+
+export const displaySettings = (window: Page) =>
+  window.getByRole("dialog").filter({ hasText: "Word wrap" })
 
 const visible = (window: Page, role: Parameters<Page["getByRole"]>[0], name: string | RegExp) =>
   window.getByRole(role, { name }).first().waitFor()
@@ -281,10 +306,7 @@ export const states: ReadonlyArray<State> = [
         .getByRole("region", { name: "Notifications" })
         .getByRole("button", { name: "Start reading" })
         .click()
-      await window
-        .getByRole("region", { name: "Notifications" })
-        .getByRole("dialog")
-        .waitFor({ state: "detached" })
+      await toast(window).waitFor({ state: "detached" })
     },
   },
   {
@@ -298,11 +320,7 @@ export const states: ReadonlyArray<State> = [
   {
     area: "Threads",
     name: "New Thread",
-    reach: async (window) => {
-      await area(window, "Threads")
-      await window.getByRole("link", { name: "New Thread" }).click()
-      await visible(window, "heading", "What should we work on?")
-    },
+    reach: newThread,
   },
   {
     area: "Threads list",
@@ -311,7 +329,7 @@ export const states: ReadonlyArray<State> = [
     reach: async (window) => {
       const list = await threadsList(window)
 
-      for (const marker of [/Working/, /Waiting on you/, /Failed/, /PR #\d+/])
+      for (const marker of [/Working/, /Waiting on you/, /Failed/, /PR open/])
         await list.getByRole("link", { description: marker }).first().waitFor()
 
       await demoRows(list).last().scrollIntoViewIfNeeded()
@@ -323,40 +341,15 @@ export const states: ReadonlyArray<State> = [
   listRow("Failed", (list) =>
     list.getByRole("link", { description: /Failed/ }).filter({ hasNotText: REPLAYED_PREFIX }),
   ),
-  listRow("Interrupted", (list) => list.getByRole("link", { description: /Interrupted/ })),
-  listRow("Linked to a PR", (list) => list.getByRole("link", { description: /PR #\d+/ })),
+  listRow("Linked to a PR", (list) => list.getByRole("link", { description: /PR open/ })),
   {
     area: "Threads",
-    name: "Remove a Thread with uncommitted changes",
+    name: "Remove Settled Threads",
     focus: (window) => window.getByRole("alertdialog", { name: /^Remove / }),
     reach: async (window) => {
       const list = await threadsList(window)
-
-      const finished = await demoRows(list)
-        .filter({ has: window.getByText("Finished", { exact: true }) })
-        .evaluateAll((links) => links.map((link) => link.getAttribute("href")))
-
-      for (const href of finished) {
-        if (href === null) continue
-
-        const row = list.locator(`a[href="${href}"]`)
-        await row.click()
-        await window.waitForURL((url) => url.href.endsWith(href))
-        await turns(window).first().waitFor()
-
-        if (!(await transcript(window).getByText("Write a note", { exact: true }).isVisible()))
-          continue
-
-        await row.hover()
-        await window
-          .getByRole("button", { name: `Remove ${await row.getAttribute("aria-label")}` })
-          .click()
-        await window.getByText("Its worktree has uncommitted changes").waitFor()
-
-        return
-      }
-
-      throw new Error("No Thread wrote a note")
+      await list.getByRole("button", { name: "Remove Settled Threads" }).click()
+      await window.getByRole("alertdialog", { name: /^Remove / }).waitFor()
     },
   },
   {
@@ -377,7 +370,10 @@ export const states: ReadonlyArray<State> = [
         .and(list.locator('a:not([aria-current="page"])'))
         .filter({ hasNotText: markers }),
     async (window) => {
-      await openRow(window, (list) => finishedRows(list).last())
+      const { list, opened } = await openRow(window, (rows) => finishedRows(rows).last())
+      await opened.and(list.getByRole("link", { description: /Finished/ })).waitFor({
+        state: "detached",
+      })
       await openRow(window, workingRow)
     },
   ),
@@ -385,7 +381,7 @@ export const states: ReadonlyArray<State> = [
     area: "Threads",
     name: "Finished",
     focus: turns,
-    reach: (window) => thread(window, /Finished/),
+    reach: (window) => thread(window, "demo/look-around"),
   },
   {
     area: "Threads",
@@ -412,7 +408,7 @@ export const states: ReadonlyArray<State> = [
     area: "Threads",
     name: "Failed",
     focus: turns,
-    reach: (window) => thread(window, /Failed/),
+    reach: (window) => thread(window, "demo/claude-fails"),
   },
   {
     area: "Activity",
@@ -436,18 +432,9 @@ export const states: ReadonlyArray<State> = [
     focus: dialog(),
     reach: async (window) => {
       await area(window, "Dashboard")
-      await window.getByRole("button", { name: /^Keyboard shortcuts/ }).click()
+      await accountMenu(window)
+      await window.getByRole("menuitem", { name: /^Keyboard shortcuts/ }).click()
       await visible(window, "textbox", "Search keyboard shortcuts")
-    },
-  },
-  {
-    area: "Overlays",
-    name: "Resource usage",
-    focus: dialog(),
-    reach: async (window) => {
-      await area(window, "Dashboard")
-      await window.getByRole("button", { name: "Show Glass resource usage" }).click()
-      await visible(window, "table", "Resource usage by process")
     },
   },
   {
@@ -458,6 +445,95 @@ export const states: ReadonlyArray<State> = [
       await area(window, "Dashboard")
       await window.getByRole("button", { name: "Global chat" }).click()
       await visible(window, "dialog", /Global chat/)
+    },
+  },
+  {
+    area: "Overlays",
+    name: "Command menu",
+    focus: dialog(),
+    reach: async (window) => {
+      await area(window, "Dashboard")
+      await window.keyboard.press("ControlOrMeta+K")
+      await visible(window, "dialog", /./)
+    },
+  },
+  {
+    area: "Overlays",
+    name: "Copy menu",
+    focus: dialog("Copy"),
+    reach: openCopyMenu,
+  },
+  {
+    area: "Popups",
+    name: "Toast",
+    focus: toast,
+    reach: async (window) => {
+      await copyPullRequestLink(window)
+
+      // WARNING: The toast dismisses itself after a few seconds; hovering it holds it open.
+      await toast(window).hover()
+    },
+    after: async (window) => {
+      await window.mouse.move(0, 0)
+      await toast(window).waitFor({ state: "detached" })
+    },
+  },
+  {
+    area: "Popups",
+    name: "Tooltip",
+    focus: (window) =>
+      window.getByRole("link", { name: "Activity", exact: true }).or(window.getByRole("tooltip")),
+    reach: async (window) => {
+      await area(window, "Dashboard")
+      await window
+        .getByRole("navigation", { name: "App areas" })
+        .getByRole("link", { name: "Activity", exact: true })
+        .hover()
+      await window.getByRole("tooltip").waitFor()
+    },
+  },
+  {
+    area: "Popups",
+    name: "Account menu",
+    focus: (window) => window.getByRole("menu"),
+    focusPadding: 48,
+    reach: async (window) => {
+      await area(window, "Dashboard")
+      await accountMenu(window)
+      await window.getByRole("menuitem").first().waitFor()
+    },
+  },
+  {
+    area: "Popups",
+    name: "Display settings popover",
+    focus: displaySettings,
+    reach: async (window) => {
+      await pullRequest(window, "Rate-limit the public API")
+      await workspaceTab(window, "Changes")
+      await window.getByRole("button", { name: "Display settings" }).click()
+      await displaySettings(window).waitFor()
+    },
+  },
+  {
+    area: "Popups",
+    name: "Where the Thread runs select",
+    focus: (window) => window.getByRole("listbox"),
+    focusPadding: 48,
+    reach: async (window) => {
+      await newThread(window)
+      await window.getByRole("combobox", { name: "Where the Thread runs" }).click()
+      await window.getByRole("option").first().waitFor()
+    },
+  },
+  {
+    area: "Popups",
+    name: "Model picker",
+    focus: (window) => window.getByRole("dialog"),
+    focusPadding: 48,
+    reach: async (window) => {
+      await newThread(window)
+      await window.getByRole("button", { name: /^(Claude Code|pi): / }).click()
+      await window.getByLabel("Agent harness").waitFor()
     },
   },
 ]

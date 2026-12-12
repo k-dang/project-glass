@@ -25,6 +25,7 @@ import {
   stepDraft,
 } from "./draftSync"
 import { type Problem, problemOf } from "./problems"
+import { queuePosition, reviewedOutAtom } from "./queue"
 
 type SubmitOutcome =
   | { readonly type: "submitted"; readonly published: number }
@@ -119,7 +120,8 @@ export class DraftStore {
   })
   readonly summaryAtom = Atom.make("")
   readonly submissionAtom = Atom.map(this.#stateAtom, (state) => state.submission)
-  readonly dispose: () => void
+  readonly #unmount: () => void
+  #disposed = false
   #lastKey = 0
   #started: string | null = null
 
@@ -129,7 +131,7 @@ export class DraftStore {
     record: (activity: Activity) => void,
     summary = "",
   ) {
-    this.dispose = registry.mount(
+    this.#unmount = registry.mount(
       Atom.make((get) => {
         get(this.#entriesAtom)
         get(this.linePlacesAtom)
@@ -158,6 +160,11 @@ export class DraftStore {
   readonly submission = () => this.registry.get(this.submissionAtom)
 
   readonly #closed = () => this.locked() || this.submission().type === "submitted"
+
+  dispose() {
+    this.#disposed = true
+    this.#unmount()
+  }
 
   setSummary(summary: string) {
     this.registry.set(this.summaryAtom, summary)
@@ -307,6 +314,8 @@ export class DraftStore {
 
     this.#setSubmission({ type: "submitting", done })
 
+    const queued = queuePosition(this.registry, pullRequest.ref)
+
     const exit = await this.#runtime.runPromiseExit(
       Backend.use((backend) =>
         backend.SubmitReview({ pullRequestId: pullRequest.id, revision, decision, summary }),
@@ -314,6 +323,8 @@ export class DraftStore {
     )
 
     if (Exit.isSuccess(exit)) {
+      if (queued !== null) this.registry.set(reviewedOutAtom, queued)
+
       const drafts = [...this.registry.get(this.#entriesAtom).values()].flatMap(
         ({ path, place, saved }) =>
           saved === null ? [] : [new Draft({ id: saved.id, path, place, body: saved.body })],
@@ -432,6 +443,9 @@ export class DraftStore {
 
     const done = this.#runtime.runPromiseExit(this.#run(write)).then((exit) => {
       this.#draftCalls.delete(done)
+
+      if (this.#disposed) return
+
       this.#transition(
         key,
         Exit.isSuccess(exit)

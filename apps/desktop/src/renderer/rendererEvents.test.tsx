@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
-import { Remounting, type RendererEvent } from "@glass/contracts"
-import { cleanup, render, waitFor } from "@testing-library/react"
-import { Effect } from "effect"
+import { Remounting } from "@glass/contracts"
+import { cleanup, render } from "@testing-library/react"
 import { afterEach, expect, it } from "vite-plus/test"
-import { testLayer } from "../../test/testBackend"
+import { hold, next, testLayer, type HeldCall } from "../../test/testBackend"
 import { RegistryProvider } from "../../test/registry"
 import { backendLayerAtom } from "./backend"
 import { REMOUNT_LIMIT, useMountWatch, useRendererEvents } from "./rendererEvents"
@@ -23,11 +22,8 @@ function Reporter() {
 }
 
 const mountReporter = () => {
-  const reported: Array<RendererEvent> = []
-
-  const backend = testLayer({
-    ReportRendererEvents: ({ events }) => Effect.sync(() => void reported.push(...events)),
-  })
+  const reports: Array<HeldCall<"ReportRendererEvents">> = []
+  const backend = testLayer({ handlers: { ReportRendererEvents: hold(reports) } })
 
   render(
     <RegistryProvider initialValues={[[backendLayerAtom, backend]]}>
@@ -35,7 +31,12 @@ const mountReporter = () => {
     </RegistryProvider>,
   )
 
-  return reported
+  return async () => {
+    const report = await next(reports)
+    report.proceed()
+
+    return report.payload.events
+  }
 }
 
 it("reports a view that keeps remounting, once, with its key", async () => {
@@ -46,18 +47,14 @@ it("reports a view that keeps remounting, once, with its key", async () => {
 
   render(<Watched threadId="thread-2" />)
 
-  await waitFor(
-    () =>
-      expect(reported).toEqual([
-        Remounting.make({
-          component: "Watched",
-          key: "thread-1",
-          mounts: REMOUNT_LIMIT,
-          windowMs: 5000,
-        }),
-      ]),
-    { timeout: 10_000 },
-  )
+  expect(await reported()).toEqual([
+    Remounting.make({
+      component: "Watched",
+      key: "thread-1",
+      mounts: REMOUNT_LIMIT,
+      windowMs: 5000,
+    }),
+  ])
 })
 
 it("reports what the renderer throws with nothing to catch it", async () => {
@@ -65,11 +62,7 @@ it("reports what the renderer throws with nothing to catch it", async () => {
 
   window.dispatchEvent(new ErrorEvent("error", { error: new TypeError("x is undefined") }))
 
-  await waitFor(
-    () =>
-      expect(reported).toMatchObject([
-        { kind: "error", name: "TypeError", message: "x is undefined" },
-      ]),
-    { timeout: 10_000 },
-  )
+  expect(await reported()).toMatchObject([
+    { kind: "error", name: "TypeError", message: "x is undefined" },
+  ])
 })

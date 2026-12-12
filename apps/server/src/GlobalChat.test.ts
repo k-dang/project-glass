@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
-import { NodeFileSystem } from "@effect/platform-node"
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import {
   ThreadContext,
   AnswerQuestion,

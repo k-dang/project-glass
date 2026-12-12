@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { copyText } from "./clipboard"
 import { useShortcuts } from "./useShortcuts"
-import { refusedEscape } from "./refusedEscape"
+import { refusedHeldEscape } from "./refusedHeldEscape"
 
 export function CopyMenu(props: { pullRequest: PullRequest }) {
   const [opener, setOpener] = useState<HTMLElement | null>(null)
@@ -26,8 +26,6 @@ export function CopyMenu(props: { pullRequest: PullRequest }) {
 }
 
 function CopyPanel(props: { pullRequest: PullRequest; opener: HTMLElement; onClose: () => void }) {
-  const popup = useRef<HTMLDivElement>(null)
-  const restoreFocus = useRef(true)
   const active = useRef(true)
   const copying = useRef(false)
   const { pullRequest } = props
@@ -57,28 +55,30 @@ function CopyPanel(props: { pullRequest: PullRequest; opener: HTMLElement; onClo
     },
   ]
 
+  const closeToOpener = () => {
+    if (props.opener !== document.body) props.opener.focus({ preventScroll: true })
+    props.onClose()
+  }
+
   const copy = async (action: (typeof actions)[number]) => {
     if (copying.current) return
     copying.current = true
     const copied = await copyText(action.value, action.done)
     copying.current = false
 
-    if (copied && active.current) props.onClose()
+    if (copied && active.current) closeToOpener()
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.repeat) return
 
     if (event.key === "Tab") {
-      restoreFocus.current = false
-      props.opener.focus({ preventScroll: true })
-      props.onClose()
+      closeToOpener()
 
       return
     }
 
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
-      restoreFocus.current = false
       props.onClose()
 
       return
@@ -88,34 +88,36 @@ function CopyPanel(props: { pullRequest: PullRequest; opener: HTMLElement; onClo
     const action = actions.find((entry) => entry.key === event.key.toLowerCase())
 
     if (action) void copy(action)
-    else props.onClose()
+    else closeToOpener()
   }
 
   return (
     <Dialog
       open
       modal={false}
+      closeOnOutsidePress
       onOpenChange={(open, details) => {
         if (open) return
 
-        if (refusedEscape(details)) return
+        if (refusedHeldEscape(details)) return
 
-        if (details.reason === "outside-press" || details.reason === "focus-out")
-          restoreFocus.current = false
-        props.onClose()
+        if (details.reason === "outside-press") props.onClose()
+        else closeToOpener()
       }}
     >
       <DialogContent
-        ref={popup}
-        initialFocus={popup}
-        finalFocus={() =>
-          restoreFocus.current && props.opener !== document.body ? props.opener : false
-        }
+        initialFocus="content"
+        finalFocus="none"
         instant
         showCloseButton={false}
         showOverlay={false}
         className="w-[calc(100%-2rem)] gap-2 p-3 sm:max-w-sm"
         onKeyDown={onKeyDown}
+        onBlur={(event) => {
+          const next = event.relatedTarget
+
+          if (next instanceof Node && !event.currentTarget.contains(next)) props.onClose()
+        }}
       >
         <header className="flex items-center justify-between px-1 pb-1">
           <DialogTitle>Copy</DialogTitle>

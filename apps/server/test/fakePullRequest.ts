@@ -85,6 +85,39 @@ export interface FakeChangedFile {
   readonly viewerViewedState?: "VIEWED" | "UNVIEWED" | "DISMISSED"
 }
 
+const WIDE_FILE_LINES = 40
+
+const editedLine = (position: number) => position % 7 === 3
+
+export const wideTitle = (count: number) => `Wide change across ${count} files`
+
+export const wideFiles = (count: number) =>
+  Array.from({ length: count }, (_file, index) => {
+    const path = `src/feature-${String(index + 1).padStart(3, "0")}/index.ts`
+
+    const base = Array.from(
+      { length: WIDE_FILE_LINES },
+      (_line, position) => `export const value${position} = ${position + index}`,
+    )
+
+    const head = base.map((line, position) => (editedLine(position) ? `${line} // changed` : line))
+    const edits = base.filter((_line, position) => editedLine(position)).length
+
+    const body = base.map((line, position) =>
+      editedLine(position) ? `-${line}\n+${head[position]}` : ` ${line}`,
+    )
+
+    const change: FakeChangedFile = {
+      path,
+      status: "modified",
+      additions: edits,
+      deletions: edits,
+      patch: `@@ -1,${WIDE_FILE_LINES} +1,${WIDE_FILE_LINES} @@\n${body.join("\n")}`,
+    }
+
+    return { path, base: `${base.join("\n")}\n`, head: `${head.join("\n")}\n`, change }
+  })
+
 export type FakePullRequestState = "OPEN" | "CLOSED" | "MERGED"
 
 type FakeChecks = typeof StatusState.Type

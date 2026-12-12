@@ -103,7 +103,6 @@ function VisualizationFrame(props: VisualizationProps) {
 
 export const Visualization = memo(function Visualization(props: VisualizationProps) {
   const [expanded, setExpanded] = useState(false)
-  const dialog = useRef<HTMLDivElement>(null)
 
   return (
     <div className="group/visualization relative">
@@ -119,8 +118,7 @@ export const Visualization = memo(function Visualization(props: VisualizationPro
       </Button>
       <Dialog open={expanded} onOpenChange={setExpanded}>
         <DialogContent
-          ref={dialog}
-          initialFocus={dialog}
+          initialFocus="content"
           className="flex max-h-[calc(100vh-4rem)] flex-col gap-3 sm:max-w-5xl"
         >
           <DialogTitle>{props.title}</DialogTitle>

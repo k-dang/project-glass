@@ -6,6 +6,7 @@ import { AskAnswer, AskFailure, AskPlace, AskQuestion } from "./ask"
 import { RendererEvent } from "./diagnostics"
 import {
   Thread,
+  ThreadsChange,
   ThreadBusy,
   ThreadChanges,
   AgentCommand,
@@ -256,7 +257,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: Schema.Union([SettingsError, ConnectionError]),
   }),
   Rpc.make("WatchPullRequests", { success: LatestPullRequestListings, stream: true }),
-  Rpc.make("ListSavedQueue", { success: Queue, error: QueueError }),
+  Rpc.make("WatchQueue", { success: Queue, error: QueueError, stream: true }),
   Rpc.make("RefreshQueue", { error: Schema.Union([QueueError, ConnectionError]) }),
   Rpc.make("AddToQueue", {
     payload: { references: Schema.Array(PullRequestRef) },
@@ -395,7 +396,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: ToDoError,
   }),
   Rpc.make("WatchThreads", {
-    success: Schema.Array(Thread),
+    success: ThreadsChange,
     error: ThreadError,
     stream: true,
   }),

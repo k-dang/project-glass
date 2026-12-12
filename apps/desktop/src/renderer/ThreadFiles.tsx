@@ -15,6 +15,7 @@ import {
   useState,
 } from "react"
 import { DialogTrigger } from "@ui-sdk/react/dialog"
+import { Button } from "@/components/ui/button"
 import { AgentReviewMarkdown } from "./AgentReviewPanel"
 import { Backend, backendRuntime } from "./backend"
 import { fileName } from "./fileName"
@@ -271,14 +272,14 @@ export function FileLink(props: { text: string; children: ReactNode }) {
   if (links === null || insideLink || !links.files.has(path)) return props.children
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="bare"
       title={`Open ${path}`}
       className="cursor-pointer underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground"
       onClick={() => links.open(path)}
     >
       <InsideFileLink value>{props.children}</InsideFileLink>
-    </button>
+    </Button>
   )
 }
 
@@ -302,7 +303,11 @@ export const FilePane = memo(function FilePane(props: {
       onClose={props.onClose}
     >
       {AsyncResult.builder(useAtomValue(atom))
-        .onInitial(() => <p className="p-5 text-sm text-muted-foreground">Loading…</p>)
+        .onInitial(() => (
+          <p aria-busy className="p-5 text-sm text-muted-foreground">
+            Loading…
+          </p>
+        ))
         .onFailure((cause) => (
           <div className="p-5">
             <ProblemAlert problem={problemOf(cause)} action={{ label: "Try again", run: retry }} />

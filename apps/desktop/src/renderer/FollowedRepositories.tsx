@@ -97,7 +97,7 @@ export function FollowedRepositoriesSettings() {
         </p>
       </div>
       {AsyncResult.builder(repositories)
-        .onInitialOrWaiting(() => <output>Loading followed repositories…</output>)
+        .onInitialOrWaiting(() => <output aria-busy>Loading followed repositories…</output>)
         .onFailure((cause) => (
           <ProblemAlert problem={problemOf(cause)} action={{ label: "Retry", run: retry }} />
         ))

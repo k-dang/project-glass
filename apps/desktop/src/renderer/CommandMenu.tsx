@@ -36,7 +36,7 @@ import { type Action, actionGroups, mountedActions, shortcutKeys } from "./actio
 import { threadsAtom } from "./threadsArea"
 import { knownPullRequestsAtom } from "./pullRequestLists"
 import { addToQueue } from "./queue"
-import { refusedEscape } from "./refusedEscape"
+import { refusedHeldEscape } from "./refusedHeldEscape"
 import { sameRef } from "./reviewsArea"
 import { shortcutLabel } from "./shortcutLabel"
 import { useShortcuts } from "./useShortcuts"
@@ -160,7 +160,7 @@ export function CommandMenu(props: Destinations) {
     <Dialog
       open={open}
       onOpenChange={(next, details) => {
-        if (refusedEscape(details)) return
+        if (refusedHeldEscape(details)) return
 
         setOpen(next)
       }}
@@ -174,7 +174,7 @@ export function CommandMenu(props: Destinations) {
       <DialogContent
         instant
         showCloseButton={false}
-        initialFocus={input}
+        initialFocus={() => input.current}
         className="top-[14vh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
       >
         <DialogTitle className="sr-only">Command menu</DialogTitle>
@@ -292,7 +292,7 @@ function MenuBody({
             event.preventDefault()
             onRun(pasted.queue)
           }}
-          className="h-12 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground"
+          className="h-12 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
         />
       </div>
       <CommandList className="max-h-[min(24rem,60vh)] overflow-y-auto overscroll-contain p-1.5">
@@ -341,7 +341,7 @@ function MenuSection(props: { section: Section }) {
 
   return (
     <CommandGroup className="not-first:mt-1.5">
-      <CommandGroupLabel className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium text-muted-foreground">
+      <CommandGroupLabel className="px-2.5 pt-1.5 pb-1 text-2xs font-medium text-muted-foreground">
         {label}
       </CommandGroupLabel>
       {entries.map(({ value, row }) => (

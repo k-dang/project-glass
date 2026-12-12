@@ -735,7 +735,7 @@ function PullRequestHeader(props: {
               disabled={props.busy}
               className={cn(
                 props.changedOnGitHub &&
-                  "bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:text-amber-200",
+                  "bg-modified/10 text-modified hover:bg-modified/20 hover:text-modified",
               )}
             >
               <RotateCw className={props.reloading ? "animate-spin" : undefined} aria-hidden />

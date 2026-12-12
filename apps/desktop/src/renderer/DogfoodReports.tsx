@@ -90,7 +90,7 @@ export function DogfoodReports(props: { bridge: DogfoodReportsBridge }) {
       setPending(report)
     } catch (error) {
       reportInFlight.current = null
-      toast.add({
+      toast({
         type: "error",
         title: "Couldn't record a Dogfood report",
         description: String(error),
@@ -131,17 +131,17 @@ export function DogfoodReports(props: { bridge: DogfoodReportsBridge }) {
       const { id, subject } = report
       const folder = await bridge.finish({ id, note: withNote, subject })
 
-      toast.add({
+      toast({
         type: "success",
         title: "Dogfood report saved",
         description: fileName(folder),
-        actionProps: {
-          children: "Copy path",
-          onClick: () => void copyText(folder, "Path copied"),
+        action: {
+          label: "Copy path",
+          onAction: () => void copyText(folder, "Path copied"),
         },
       })
     } catch (error) {
-      toast.add({
+      toast({
         type: "error",
         title: "Couldn't save the Dogfood report",
         description: String(error),
@@ -162,7 +162,7 @@ export function DogfoodReports(props: { bridge: DogfoodReportsBridge }) {
 
   return (
     <Dialog open={pending !== null} onOpenChange={(open) => !open && discard()}>
-      <DialogContent initialFocus={noteRef} className="sm:max-w-lg">
+      <DialogContent initialFocus={() => noteRef.current} className="sm:max-w-lg">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>Dogfood report</DialogTitle>

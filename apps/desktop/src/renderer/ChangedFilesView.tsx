@@ -259,7 +259,7 @@ export function DiffView<M>(props: DiffViewProps<M>) {
     const summary = summaries?.get(item.id)
 
     return summary === undefined ? null : (
-      <p className="m-0 bg-[color-mix(in_oklch,var(--muted)_35%,var(--background))] px-0.5 pb-3 text-[13px] leading-[1.7] text-muted-foreground wrap-anywhere">
+      <p className="m-0 bg-[color-mix(in_oklch,var(--muted)_35%,var(--background))] px-0.5 pb-3 text-sm leading-[1.7] text-muted-foreground wrap-anywhere">
         <TourText text={summary} />
       </p>
     )
@@ -484,7 +484,7 @@ function ViewedCheckbox(props: {
     >
       <Checkbox
         id={id}
-        className="data-checked:border-(--viewed) data-checked:bg-(--viewed) data-checked:text-background dark:data-checked:bg-(--viewed)"
+        className="data-checked:border-viewed data-checked:bg-viewed data-checked:text-background dark:data-checked:bg-viewed"
         checked={viewed.viewed.has(props.path)}
         disabled={viewed.locked}
         aria-label={`Viewed: ${props.path}`}

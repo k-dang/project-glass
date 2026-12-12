@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { ArrowUpRight, EyeOff, Flame, Route } from "lucide-react"
 import { type ReactNode, useLayoutEffect, useRef } from "react"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { pathLineName } from "./ReviewThreads"
 import { plural } from "./plural"
 import type { RankedHotspot } from "./rankedHotspots"
@@ -41,7 +42,7 @@ function HotspotRank(props: { rank: number; className?: string }) {
     <span
       aria-label={`Hotspot ${props.rank}`}
       className={cn(
-        "flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-[11px] font-semibold text-background tabular-nums",
+        "flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-2xs font-semibold text-background tabular-nums",
         props.className,
       )}
     >
@@ -65,14 +66,14 @@ function PlaceLink(props: { place: TourCodeTarget; onShow: ShowPlace | null }) {
     return <span className="font-mono text-muted-foreground">{placeName(place)}</span>
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="bare"
       title={place.path}
       onClick={() => onShow(place)}
       className="font-mono text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
     >
       {placeName(place)}
-    </button>
+    </Button>
   )
 }
 
@@ -134,14 +135,14 @@ export function HotspotPoints(props: {
                 <PlaceLink place={place} onShow={props.outdated ? null : links.onShowPlace} />
               )}
               {place !== null && chapter !== null && (
-                <button
-                  type="button"
+                <Button
+                  variant="bare"
                   onClick={() => links.onShowInTour(place)}
                   className="flex items-center gap-1 text-muted-foreground hover:text-foreground"
                 >
                   <Route aria-hidden className="size-3" />
                   Tour Chapter {twoDigits(chapter + 1)}
-                </button>
+                </Button>
               )}
             </div>
             <div className="space-y-2 pl-7">
@@ -173,8 +174,8 @@ export function HotspotSummary(props: {
     <ol aria-label="Hotspots" className="space-y-0.5">
       {props.hotspots.map(({ rank, hotspot }) => (
         <li key={rank}>
-          <button
-            type="button"
+          <Button
+            variant="bare"
             onClick={() => props.onSelect(rank)}
             className="flex w-full items-center gap-2 rounded-md p-1 text-left text-sm hover:bg-muted"
           >
@@ -183,7 +184,7 @@ export function HotspotSummary(props: {
               <TourText text={hotspot.title} />
             </span>
             <RiskKindBadge kind={hotspot.kind} />
-          </button>
+          </Button>
         </li>
       ))}
     </ol>
@@ -192,7 +193,7 @@ export function HotspotSummary(props: {
 
 function TourHotspotsHeading(props: { children: ReactNode }) {
   return (
-    <h3 className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-normal tracking-wider text-muted-foreground uppercase">
+    <h3 className="mb-2 flex items-center gap-1.5 font-mono text-2xs font-normal tracking-wider text-muted-foreground uppercase">
       <Flame aria-hidden className="size-3" />
       {props.children}
     </h3>
@@ -208,34 +209,34 @@ export function TourHotspots(props: {
     <nav className="mt-6 max-w-[80ch] border-t pt-4" aria-label="Where to look first">
       <TourHotspotsHeading>Where to look first</TourHotspotsHeading>
       {props.hotspots.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           The Agent review found nothing that stands out. Read the Chapters in order.
         </p>
       ) : (
         <ol className="divide-y border-y">
           {props.hotspots.map((entry) => (
             <li key={entry.rank}>
-              <button
-                type="button"
+              <Button
+                variant="bare"
                 onClick={() =>
                   entry.chapter === null
                     ? props.onShowInReview(entry.rank)
                     : props.onShowPlace(entry.hotspot.place)
                 }
-                className="group flex w-full items-start gap-2.5 px-1 py-2 text-left text-[12.5px] leading-5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                className="group flex w-full items-start gap-2.5 px-1 py-2 text-left text-xs leading-5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               >
                 <HotspotRank rank={entry.rank} className="mt-px" />
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="block text-foreground">
                     <TourText text={entry.hotspot.title} />
                   </span>
-                  <span className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="flex flex-wrap items-center gap-1.5 text-2xs">
                     <RiskKindBadge kind={entry.hotspot.kind} />
                     {entry.chapter !== null && <span>Chapter {twoDigits(entry.chapter + 1)}</span>}
                   </span>
                 </span>
                 <ArrowUpRight aria-hidden className="mt-0.5 size-3 shrink-0 opacity-60" />
-              </button>
+              </Button>
             </li>
           ))}
         </ol>
@@ -256,9 +257,9 @@ export function ChapterHotspots(props: {
       <TourHotspotsHeading>Hotspots</TourHotspotsHeading>
       <ol className="space-y-2">
         {props.hotspots.map(({ rank, hotspot }) => (
-          <li key={rank} className="rounded-md border bg-background p-2.5 text-[12.5px] leading-5">
-            <button
-              type="button"
+          <li key={rank} className="rounded-md border bg-background p-2.5 text-xs leading-5">
+            <Button
+              variant="bare"
               onClick={() => props.onShowPlace(hotspot.place)}
               className="group flex w-full items-start gap-2 text-left"
             >
@@ -267,7 +268,7 @@ export function ChapterHotspots(props: {
                 <TourText text={hotspot.title} />
               </span>
               <RiskKindBadge kind={hotspot.kind} />
-            </button>
+            </Button>
             <p className="mt-1.5 pl-7 text-muted-foreground">
               <span className="font-medium text-foreground">Check: </span>
               <TourText text={hotspot.check} />
@@ -281,7 +282,7 @@ export function ChapterHotspots(props: {
 
 export function LowAttentionMark(props: { className?: string }) {
   return (
-    <span className={cn("flex items-center gap-1 text-sky-600 dark:text-sky-400", props.className)}>
+    <span className={cn("flex items-center gap-1 text-info", props.className)}>
       <EyeOff aria-hidden className="size-3" />
       Low attention
     </span>
@@ -293,11 +294,11 @@ export function AttentionMark(props: { chapter: TourChapter }) {
 
   if (hotspots.length > 0)
     return (
-      <span className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+      <span className="flex items-center gap-1 font-mono text-2xs text-muted-foreground">
         <Flame aria-hidden className="size-3" />
         {plural(hotspots.length, "hotspot")}
       </span>
     )
 
-  return lowAttention ? <LowAttentionMark className="font-mono text-[11px]" /> : null
+  return lowAttention ? <LowAttentionMark className="font-mono text-2xs" /> : null
 }

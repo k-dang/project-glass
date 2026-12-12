@@ -21,7 +21,7 @@ import { SqlClient } from "effect/sql"
 import type { DeliveredTurn } from "./agentHost/deliveredMessage"
 import type { TurnSettings } from "./agentHost/protocol"
 import { boundHostCall } from "./hostControl"
-import { keyedLock } from "./keyedLock"
+import { WriteLock } from "./writeLock"
 import { type HostCallError, type HostClient, hostFailure, replyLost } from "./Placement"
 import { type LeadMandate, prompt } from "./prompt"
 import { ToDos } from "./ToDos"
@@ -34,6 +34,8 @@ import {
 } from "./Transcripts"
 import type { TurnEvent } from "./turnState"
 import { annotateUnit } from "./wideEvents"
+
+const threadLock = WriteLock.keyed("ThreadTurns.thread")
 
 type HostCall<Name extends keyof HostClient> = (
   input: Parameters<HostClient[Name]>[0],
@@ -159,7 +161,7 @@ export class ThreadTurns extends Context.Service<
       const transcripts = yield* Transcripts
       const toDos = yield* ToDos
       const scope = yield* Scope.Scope
-      const withThread = keyedLock().withLock
+      const withThread = threadLock.exclusive
       const handOvers = new Map<string, object>()
 
       const delivered = Effect.fnUntraced(function* <Context extends TurnContext>(

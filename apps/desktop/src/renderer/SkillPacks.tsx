@@ -124,7 +124,7 @@ export function SkillPacksSettings() {
       description="Skills from a GitHub folder that you can give Threads. A pack stays on the commit you added it at until you update it."
     >
       {AsyncResult.builder(packs)
-        .onInitialOrWaiting(() => <output>Loading Skill packs…</output>)
+        .onInitialOrWaiting(() => <output aria-busy>Loading Skill packs…</output>)
         .onFailure((cause) => (
           <ProblemAlert problem={problemOf(cause)} action={{ label: "Retry", run: retry }} />
         ))

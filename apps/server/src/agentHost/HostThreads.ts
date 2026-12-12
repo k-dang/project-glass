@@ -7,7 +7,17 @@ import {
 } from "@glass/contracts"
 import { leadInstructions, leadNotesInstructions } from "./leadInstructions"
 import { threadInstructions } from "./threadInstructions"
-import { Context, Effect, Exit, FileSystem, Layer, Scope, SubscriptionRef } from "effect"
+import {
+  Context,
+  Duration,
+  Effect,
+  Exit,
+  FiberHandle,
+  FileSystem,
+  Layer,
+  Scope,
+  SubscriptionRef,
+} from "effect"
 import type {
   HarnessAdapter,
   HarnessSession,
@@ -17,7 +27,7 @@ import type {
 } from "./adapter"
 import type { DeliveredMessage, DeliveredTurn } from "./deliveredMessage"
 import { HostGlassTools } from "./HostGlassTools"
-import { keyedLock } from "../keyedLock"
+import { WriteLock } from "../writeLock"
 import { Journal } from "./Journal"
 import { writeSentSkills } from "./sentSkills"
 import {
@@ -31,6 +41,8 @@ import {
   type TurnSettings,
 } from "./protocol"
 
+const threadLock = WriteLock.keyed("HostThreads.thread")
+
 export interface Harnesses {
   readonly "claude-code": HarnessAdapter
   readonly pi: PiHarnessAdapter
@@ -39,8 +51,11 @@ export interface Harnesses {
 interface Running {
   readonly scope: Scope.Closeable
   readonly session: HarnessSession
+  readonly touch: Effect.Effect<void>
   applied: TurnSettings
 }
+
+export const releaseIdleAfter = Duration.minutes(10)
 
 const sameSettings = (a: TurnSettings, b: TurnSettings) =>
   a.model === b.model && a.effort === b.effort && a.permissionMode === b.permissionMode
@@ -111,7 +126,7 @@ export class HostThreads extends Context.Service<
         const runningTurn = (threadId: string) =>
           SubscriptionRef.get(runningTurns).pipe(Effect.map((turns) => turns.get(threadId) ?? null))
 
-        const withThread = keyedLock().withLock
+        const withThread = threadLock.exclusive
 
         const retire = (threadId: string, thread: Running | undefined) =>
           Effect.suspend(() => {
@@ -122,15 +137,67 @@ export class HostThreads extends Context.Service<
             return Scope.close(thread.scope, Exit.void)
           })
 
+        // WARNING: Glass starts a Thread before each of its Turns, and that touch keeps the harness from being released in between.
+        const idleRelease = Effect.fnUntraced(function* (threadId: string, scope: Scope.Closeable) {
+          const timer = yield* FiberHandle.make<void>().pipe(Scope.provide(scope))
+          let working = false
+          let armed = 0
+
+          const idle = runningTurn(threadId).pipe(
+            Effect.map((turnId) => turnId === null && !working),
+          )
+
+          const release = (token: number) =>
+            withThread(
+              threadId,
+              Effect.gen(function* () {
+                const thread = running.get(threadId)
+
+                if (thread?.scope === scope && token === armed && (yield* idle))
+                  yield* retire(threadId, thread)
+              }),
+            )
+
+          const touch = Effect.gen(function* () {
+            const token = ++armed
+
+            if (!(yield* idle)) return yield* FiberHandle.clear(timer)
+
+            // WARNING: Retiring closes the scope that owns the timer, so the release runs in the host's scope.
+            return yield* FiberHandle.run(
+              timer,
+              Effect.sleep(releaseIdleAfter).pipe(
+                Effect.andThen(release(token).pipe(Effect.forkIn(hostScope))),
+                Effect.asVoid,
+              ),
+            ).pipe(Effect.asVoid)
+          })
+
+          const workingChanged = (now: boolean) =>
+            Effect.suspend(() => {
+              working = now
+
+              return touch
+            })
+
+          return { touch, workingChanged }
+        })
+
         const open = Effect.fnUntraced(
           function* (
             threadId: string,
-            startSession: (hooks: Pick<SessionStart, "report" | "turnChanged">) => StartedSession,
+            startSession: (
+              hooks: Pick<SessionStart, "report" | "turnChanged" | "workingChanged">,
+            ) => StartedSession,
           ) {
             const current = running.get(threadId)
 
             if (current !== undefined) {
-              if (!(yield* current.session.stopped)) return "alreadyRunning" as const
+              if (!(yield* current.session.stopped)) {
+                yield* current.touch
+
+                return "alreadyRunning" as const
+              }
 
               yield* retire(threadId, current)
             }
@@ -144,11 +211,18 @@ export class HostThreads extends Context.Service<
               ),
             )
 
+            const idle = yield* idleRelease(threadId, scope)
+
             const report = (event: HostEvent) => journal.append(threadId, event)
 
-            const turnChanged = (turnId: string | null) => setTurn(threadId, turnId)
+            const turnChanged = (turnId: string | null) =>
+              setTurn(threadId, turnId).pipe(Effect.andThen(idle.touch))
 
-            const session = yield* startSession({ report, turnChanged }).pipe(
+            const session = yield* startSession({
+              report,
+              turnChanged,
+              workingChanged: idle.workingChanged,
+            }).pipe(
               Scope.provide(scope),
               Effect.onError(() => Scope.close(scope, Exit.void)),
             )
@@ -156,10 +230,12 @@ export class HostThreads extends Context.Service<
             const thread: Running = {
               scope,
               session,
+              touch: idle.touch,
               applied: { model: null, effort: null, permissionMode: null },
             }
 
             running.set(threadId, thread)
+            yield* idle.touch
 
             yield* session.closed.pipe(
               Effect.andThen(withThread(threadId, retire(threadId, thread))),

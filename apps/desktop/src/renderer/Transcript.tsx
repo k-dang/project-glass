@@ -10,6 +10,7 @@ import {
 import { cn } from "cn"
 import { Array as Arr, DateTime, Equivalence, Match, Predicate } from "effect"
 import {
+  Bell,
   Bot,
   CircleCheck,
   CirclePause,
@@ -19,7 +20,7 @@ import {
   SquareTerminal,
   Unplug,
 } from "lucide-react"
-import { memo, type ReactNode, useCallback, useContext, useId, useMemo, useState } from "react"
+import { memo, type ReactNode, useCallback, useContext, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Message, MessageContent, MessageGroup } from "@/components/ui/message"
 import {
@@ -151,22 +152,20 @@ const subjectText = ({ subject, note, events }: UpdatedSubscription) =>
   })
 
 function UpdateMessage(props: { subscriptions: ReadonlyArray<UpdatedSubscription> }) {
-  const id = useId()
-
   return (
     <Message align="end">
       <MessageContent>
-        <span id={id} className="self-end text-xs text-muted-foreground">
-          Update from Glass
-        </span>
         <ul
-          aria-labelledby={id}
+          aria-label="Update from Glass"
           className="flex flex-col gap-1 self-end text-sm text-muted-foreground"
         >
           {props.subscriptions.map((updated) => (
-            <li key={updated.subscriptionId}>
-              {subjectText(updated)}:{" "}
-              {updated.events.map(({ event }) => eventText(event)).join(", ")}
+            <li key={updated.subscriptionId} className="flex items-center gap-1.5">
+              <Bell aria-hidden className="size-3.5 shrink-0" />
+              <span>
+                {subjectText(updated)}:{" "}
+                {updated.events.map(({ event }) => eventText(event)).join(", ")}
+              </span>
             </li>
           ))}
         </ul>
@@ -308,7 +307,11 @@ const elapsed = (sentAt: DateTime.Utc, ended: TurnEnd) => {
     (DateTime.toEpochMillis(ended.at) - DateTime.toEpochMillis(sentAt)) / 1000,
   )
 
-  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+  return (
+    <time dateTime={`PT${seconds}S`}>
+      {seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`}
+    </time>
+  )
 }
 
 function TurnEnding(props: {

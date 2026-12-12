@@ -13,7 +13,7 @@ import {
 import { useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
-  createDialogHandle,
+  createDialogController,
   Dialog,
   DialogClose,
   DialogContent,
@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
-import { refusedEscape } from "./refusedEscape"
+import { refusedHeldEscape } from "./refusedHeldEscape"
 import { useShortcuts } from "./useShortcuts"
 
 interface ShortcutGroup {
@@ -118,7 +118,7 @@ const groups: ReadonlyArray<ShortcutGroup> = [
   },
 ]
 
-export const shortcutsDialog = createDialogHandle()
+export const shortcutsDialog = createDialogController()
 
 export function ShortcutsDialog() {
   const [query, setQuery] = useState("")
@@ -144,18 +144,18 @@ export function ShortcutsDialog() {
     return key === "Escape" ? "Esc" : key
   }
 
-  useShortcuts([{ key: "?", shift: "any", run: () => shortcutsDialog.open(null) }])
+  useShortcuts([{ key: "?", shift: "any", run: () => void shortcutsDialog.open() }])
 
   return (
     <Dialog
-      handle={shortcutsDialog}
+      controller={shortcutsDialog}
       onOpenChange={(next, details) => {
-        if (!refusedEscape(details) && next) setQuery("")
+        if (!refusedHeldEscape(details) && next) setQuery("")
       }}
     >
       <DialogContent
         instant
-        initialFocus={search}
+        initialFocus={() => search.current}
         showCloseButton={false}
         className="flex max-h-[min(48rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
       >
@@ -223,7 +223,7 @@ export function ShortcutsDialog() {
                         <span className="flex shrink-0 items-center gap-1">
                           {shortcut.keys.map((key, index) =>
                             key === "then" || key === "or" ? (
-                              <span key={index} className="text-[10px] text-muted-foreground">
+                              <span key={index} className="text-2xs text-muted-foreground">
                                 {key}
                               </span>
                             ) : (
@@ -236,7 +236,7 @@ export function ShortcutsDialog() {
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                  <p className="mt-2 text-2xs leading-relaxed text-muted-foreground">
                     {group.note}
                   </p>
                 </section>
@@ -244,7 +244,7 @@ export function ShortcutsDialog() {
             </div>
           )}
         </section>
-        <footer className="flex shrink-0 items-center justify-between gap-4 border-t bg-muted/30 px-5 py-3 text-[11px] text-muted-foreground">
+        <footer className="flex shrink-0 items-center justify-between gap-4 border-t bg-muted/30 px-5 py-3 text-2xs text-muted-foreground">
           <span>Letter shortcuts pause while typing.</span>
           <span className="flex shrink-0 items-center gap-1.5">
             <Kbd>?</Kbd> Show help

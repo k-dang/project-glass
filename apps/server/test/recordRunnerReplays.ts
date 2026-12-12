@@ -1,4 +1,4 @@
-import { NodeServices } from "@effect/platform-node"
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import type { EngineModels } from "@glass/contracts"
 import { Effect, Schema } from "effect"
 import { ChildProcessSpawner } from "effect/process"

@@ -2,7 +2,7 @@ import { ResumableDestination } from "@glass/contracts"
 import { Effect, Schema, Semaphore } from "effect"
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity"
 import { toast } from "@/components/ui/toast"
-import { Backend, backendRuntime } from "./backend"
+import { Backend, backendRuntime, backendRuntimeOf } from "./backend"
 import { problemOf, problemText } from "./problems"
 
 export const loadedPlacesAtom = backendRuntime
@@ -47,40 +47,37 @@ export const savedDestinationsAtom = Atom.make((get) => {
   ])
 })
 
-const savePlaceAtom = backendRuntime
-  .fn(
-    (destination: ResumableDestination, get) =>
-      get(saveLockAtom).withPermit(
-        Effect.gen(function* () {
-          if (currentIn(get.registry, destination.area) !== destination) return
+const savePlace = (registry: AtomRegistry.AtomRegistry, destination: ResumableDestination) =>
+  void backendRuntimeOf(registry).runPromiseExit(
+    registry.get(saveLockAtom).withPermit(
+      Effect.gen(function* () {
+        if (currentIn(registry, destination.area) !== destination) return
 
-          yield* Backend.use((backend) => backend.SavePlace({ destination }))
-        }).pipe(
-          Effect.catchCause((cause) =>
-            Effect.sync(() => {
-              if (currentIn(get.registry, destination.area) !== destination) return
+        yield* Backend.use((backend) => backend.SavePlace({ destination }))
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            if (currentIn(registry, destination.area) !== destination) return
 
-              toast.add({
-                type: "error",
-                title: "Couldn't save your place",
-                description: problemText(problemOf(cause)),
-                actionProps: {
-                  children: "Retry",
-                  onClick: () => retrySave(get.registry, destination.area),
-                },
-              })
-            }),
-          ),
+            toast({
+              type: "error",
+              title: "Couldn't save your place",
+              description: problemText(problemOf(cause)),
+              action: {
+                label: "Retry",
+                onAction: () => retrySave(registry, destination.area),
+              },
+            })
+          }),
         ),
       ),
-    { concurrent: true },
+    ),
   )
-  .pipe(Atom.keepAlive)
 
 function retrySave(registry: AtomRegistry.AtomRegistry, area: Area): void {
   const destination = currentIn(registry, area)
 
-  if (destination !== undefined) registry.set(savePlaceAtom, destination)
+  if (destination !== undefined) savePlace(registry, destination)
 }
 
 export const rememberPlace = (
@@ -96,5 +93,5 @@ export const rememberPlace = (
     destination,
     ...current.filter(({ area }) => area !== destination.area),
   ])
-  registry.set(savePlaceAtom, destination)
+  savePlace(registry, destination)
 }

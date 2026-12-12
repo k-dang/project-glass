@@ -36,7 +36,9 @@ export function OutsideAgentsSettings() {
     >
       {AsyncResult.builder(endpoint)
         .onInitialOrWaiting(() => (
-          <p className="text-sm text-muted-foreground">Loading the MCP address…</p>
+          <p aria-busy className="text-sm text-muted-foreground">
+            Loading the MCP address…
+          </p>
         ))
         .onFailure((cause) => <ProblemAlert problem={problemOf(cause)} />)
         .onSuccess(({ url }) => (
@@ -46,7 +48,11 @@ export function OutsideAgentsSettings() {
         ))
         .render()}
       {AsyncResult.builder(agents)
-        .onInitial(() => <p className="text-sm text-muted-foreground">Loading outside agents…</p>)
+        .onInitial(() => (
+          <p aria-busy className="text-sm text-muted-foreground">
+            Loading outside agents…
+          </p>
+        ))
         .onFailure((cause) => <ProblemAlert problem={streamProblem(cause)} />)
         .onSuccess((connected) =>
           connected.length === 0 ? (

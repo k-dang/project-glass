@@ -4,7 +4,7 @@ import { screen, within } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vite-plus/test"
 import { reviewOf } from "../../test/agentReview"
 import { mountTourWorkspace, resetTourWorkspace } from "../../test/tourWorkspace"
-import { changedFile, revision, savedTour, tourChapter } from "../../test/workspace"
+import { changedFile, savedTour, tourChapter } from "../../test/workspace"
 
 afterEach(resetTourWorkspace)
 
@@ -34,11 +34,11 @@ const tour = savedTour([
   tourChapter("Release it", ["CHANGELOG.md"]),
 ])
 
-const mount = (reviewed = revision) =>
+const mount = (reviewed: (current: Revision) => Revision = (current) => current) =>
   mountTourWorkspace({
     files,
-    initial: { tour, job: { status: "finished" } },
-    agentReview: { review: reviewWithHotspots(reviewed), job: { status: "finished" } },
+    tour: (current) => ({ ...tour, revision: current }),
+    agentReview: (current) => reviewWithHotspots(reviewed(current)),
   })
 
 const sidePanel = () => screen.getByRole("complementary", { name: "Agent review" })
@@ -96,7 +96,7 @@ it("opens the Tour on where to look first, and marks each Chapter's hotspots", a
 })
 
 it("leaves hotspots out of a Tour of another Revision than the Agent review's", async () => {
-  const f = mount(new Revision({ base: "b0", head: "0123456789abcdef" }))
+  const f = mount((current) => new Revision({ base: current.base, head: "0123456789abcdef" }))
   await startReading(f)
 
   await screen.findByRole("region", { name: "Greet by name" })

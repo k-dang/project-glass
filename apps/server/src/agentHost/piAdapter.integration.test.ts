@@ -10,7 +10,8 @@ import {
   TurnDone,
   TurnStopped,
 } from "@glass/contracts"
-import { NodeHttpServer, NodeServices } from "@effect/platform-node"
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import { Deferred, Effect, Fiber, Layer, Predicate, Redacted, Schema } from "effect"
 import { createServer } from "node:http"
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
@@ -190,6 +191,7 @@ it.live("reports a pi extension's statuses as plain text, outside any Turn", () 
 
     yield* f.untilActivity(({ agentStatuses }) => agentStatuses.length > 0)
     assert.deepStrictEqual(yield* f.statuses, ["Plan mode"])
+    assert.isFalse(yield* f.working)
 
     yield* session.send("/leave")
     yield* f.untilActivity(({ agentStatuses }) => agentStatuses.length === 0)
@@ -218,10 +220,12 @@ it.live("shows the subagents pi-subagents runs as a status until they finish", (
     assert.deepStrictEqual(yield* f.statuses, [
       "Running a subagent: Explore: Trace composer to harness",
     ])
+    assert.isTrue(yield* f.working)
 
     yield* f.until(settled(1))
     yield* session.send("/finish")
     yield* f.untilActivity(({ agentStatuses }) => agentStatuses.length === 0)
+    assert.isFalse(yield* f.working)
   }).pipe(Effect.scoped),
 )
 

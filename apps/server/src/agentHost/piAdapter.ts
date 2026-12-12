@@ -69,7 +69,7 @@ import { settleWith } from "./requests"
 import { scopedFolder } from "./scopedFolder"
 import type { WrittenSkills } from "./sentSkills"
 import { piFilesFolder, piLoadsNothing, piTools } from "../agentTools"
-import { piSubagentStatusExtension } from "./piSubagentStatus"
+import { piSubagentStatusExtension, piSubagentStatusKey } from "./piSubagentStatus"
 import { PI_DIFF_LINES } from "./piReviewTools"
 import { PI_QUESTION_TOOL, piQuestionExtension } from "./piQuestionTool"
 import { SUBMIT_REVIEW_TOOL } from "./submitReviewTool"
@@ -297,7 +297,7 @@ export const piAdapter = (command: string) =>
       )
 
     const startSession = Effect.fnUntraced(function* (
-      { folder, thread, report, turnChanged }: SessionStart,
+      { folder, thread, report, turnChanged, workingChanged }: SessionStart,
       setup: PiSetup,
     ) {
       const retriesDelivery = ({ context }: TurnMessage) =>
@@ -339,7 +339,11 @@ export const piAdapter = (command: string) =>
       const statuses = new Map<string, string>()
 
       const showStatuses = Effect.suspend(() =>
-        report(AgentStatusesChanged.make({ agentStatuses: [...statuses.values()] })),
+        workingChanged(statuses.has(piSubagentStatusKey)).pipe(
+          Effect.andThen(
+            report(AgentStatusesChanged.make({ agentStatuses: [...statuses.values()] })),
+          ),
+        ),
       )
 
       const trackStatus = (event: PiEvent) => {

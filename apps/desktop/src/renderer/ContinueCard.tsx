@@ -7,7 +7,11 @@ const slot = "flex min-h-33 min-w-0 items-center gap-4 rounded-xl border p-5"
 const linkSlot = `${slot} outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring`
 
 export function ContinueCardLoading(props: { label: string }) {
-  return <output className={`${slot} text-sm text-muted-foreground`}>{props.label}</output>
+  return (
+    <output aria-busy className={`${slot} text-sm text-muted-foreground`}>
+      {props.label}
+    </output>
+  )
 }
 
 export function ContinueCard(props: {

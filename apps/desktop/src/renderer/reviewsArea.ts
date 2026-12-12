@@ -1,16 +1,11 @@
-import {
-  type Activity,
-  PullRequestList,
-  PullRequestRef,
-  type PullRequestWorkspace,
-} from "@glass/contracts"
+import { PullRequestList, PullRequestRef, type PullRequestWorkspace } from "@glass/contracts"
 import { linkOptions } from "@tanstack/react-router"
-import { Effect, Fiber, Option, Predicate, Schema, Stream } from "effect"
+import { Effect, Fiber, Option, Schema, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { ActivityRecorder } from "./activity"
 import { Backend, backendRuntime, backendRuntimeOf } from "./backend"
 import { connectionAtom } from "./connection"
-import { reviewedOutAtom, reviewingRevisionAtom, takeReviewedOut } from "./queue"
+import { reviewedOutAtom } from "./queue"
 import { WorkspaceFeedback, type ReloadFeedback } from "./workspaceFeedback"
 import { savedDestinationsAtom, savedIn } from "./savedPlace"
 import { restoreReviewPosition } from "./reviewPosition"
@@ -139,6 +134,12 @@ const loadedAtom = Atom.make<ReadonlyMap<string, Loaded>>(new Map()).pipe(Atom.k
 const isFresh = ({ agingSince }: Loaded) =>
   agingSince === null || Date.now() - agingSince < LOADED_TTL
 
+const isShown = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
+  const target = registry.get(targetAtom)
+
+  return target !== null && sameRef(target, ref)
+}
+
 const remember = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef, open: OpenWorkspace) =>
   registry.update(loadedAtom, (loaded) => {
     const target = registry.get(targetAtom)
@@ -165,7 +166,9 @@ const remember = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef, open
 const recall = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
   const loaded = registry.get(loadedAtom).get(urlOf(ref))
 
-  return loaded !== undefined && isFresh(loaded) ? loaded.open : undefined
+  return loaded !== undefined && (isShown(registry, ref) || isFresh(loaded))
+    ? loaded.open
+    : undefined
 }
 
 export const openWorkspaceAtom = backendRuntime
@@ -195,9 +198,7 @@ export const openWorkspaceAtom = backendRuntime
         concurrency: "unbounded",
       })
 
-      void open.activity
-        .opened()
-        .finally(() => get.registry.update(reviewingRevisionAtom, (revision) => revision + 1))
+      void open.activity.opened()
 
       if (destination !== undefined && request.previous === undefined) {
         const restored = restoreReviewPosition(open.workspace, destination)
@@ -317,26 +318,26 @@ const forget = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) =>
   })
 
 export const reloadPreloaded = async (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
-  const target = registry.get(targetAtom)
+  const openInReviews = Option.isSome(AsyncResult.value(registry.get(openWorkspaceAtom)))
 
-  if (target !== null && sameRef(target, ref)) await reloadPullRequest(registry)
+  if (isShown(registry, ref) && openInReviews) await reloadPullRequest(registry)
   else forget(registry, ref)
 
   registry.refresh(preloadAtom(ref))
 }
 
 export const openPullRequest = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
-  const target = registry.get(targetAtom)
+  if (isShown(registry, ref)) return
 
-  if (target !== null && sameRef(target, ref)) return
+  const loaded = recall(registry, ref)
+
+  if (loaded === undefined) forget(registry, ref)
 
   registry.set(targetAtom, ref)
   registry.set(reviewedOutAtom, null)
   registry.set(workspaceViewAtom, defaultWorkspaceView)
   registry.set(resumeNoticeAtom, null)
   registry.set(openWorkspaceAtom, Atom.Reset)
-
-  const loaded = recall(registry, ref)
 
   if (loaded === undefined) return registry.set(openWorkspaceAtom, { ref })
 
@@ -415,16 +416,9 @@ const build = (
   const runtime = backendRuntimeOf(registry)
   const activity = new ActivityRecorder(workspace, runtime)
 
-  const record = (recorded: Activity) => {
-    activity.record(recorded)
-
-    if (Predicate.isTagged(recorded, "ReviewSubmitted"))
-      takeReviewedOut(registry, workspace.pullRequest.ref)
-  }
-
   return {
     workspace,
     activity,
-    feedback: new WorkspaceFeedback(workspace, registry, record, previous),
+    feedback: new WorkspaceFeedback(workspace, registry, activity.record, previous),
   }
 }

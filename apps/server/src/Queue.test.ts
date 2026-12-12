@@ -1,10 +1,10 @@
 import { assert, it } from "@effect/vitest"
 import { PullRequestRef, PullRequestSummary, type Queue } from "@glass/contracts"
-import { DateTime, Effect } from "effect"
+import { DateTime, Effect, Stream } from "effect"
 import { eventually } from "../test/eventually"
 import { type FakeGitHub, startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
-import { isolatedHome, openPullRequest, startBackend } from "../test/harness"
+import { isolatedHome, openPullRequest, savedQueue, startBackend } from "../test/harness"
 
 const base = { sha: "b0", files: {} }
 
@@ -60,7 +60,7 @@ it.live("queues PRs GitHub finds in the order added, once each, across restarts"
     yield* Effect.scoped(
       Effect.gen(function* () {
         const { client } = yield* start
-        assert.deepStrictEqual(yield* client.ListSavedQueue(), [])
+        assert.deepStrictEqual(yield* savedQueue(client), [])
 
         const first = yield* client.AddToQueue({
           references: [
@@ -77,7 +77,7 @@ it.live("queues PRs GitHub finds in the order added, once each, across restarts"
           missing("nobody", "nothing", 1),
         ])
         assert.deepStrictEqual(
-          (yield* client.ListSavedQueue())[0]?.pullRequest,
+          (yield* savedQueue(client))[0]?.pullRequest,
           new PullRequestSummary({
             ref: ref(greet),
             url: greet.url,
@@ -94,7 +94,7 @@ it.live("queues PRs GitHub finds in the order added, once each, across restarts"
 
         assert.deepStrictEqual(second.added, [ref(wave), ref(fibers)])
         assert.deepStrictEqual(second.alreadyQueued, [shouted])
-        assert.deepStrictEqual(titles(yield* client.ListSavedQueue()), [
+        assert.deepStrictEqual(titles(yield* savedQueue(client)), [
           "Greet the world",
           "Wave",
           "Fibers",
@@ -103,11 +103,7 @@ it.live("queues PRs GitHub finds in the order added, once each, across restarts"
     )
 
     const { client } = yield* start
-    assert.deepStrictEqual(titles(yield* client.ListSavedQueue()), [
-      "Greet the world",
-      "Wave",
-      "Fibers",
-    ])
+    assert.deepStrictEqual(titles(yield* savedQueue(client)), ["Greet the world", "Wave", "Fibers"])
   }),
 )
 
@@ -124,7 +120,7 @@ it.live("queues a PR after every one already queued, however soon after a big pa
     yield* client.AddToQueue({ references: pasted.map(ref) })
     yield* client.AddToQueue({ references: [ref(later)] })
 
-    assert.deepStrictEqual(titles(yield* client.ListSavedQueue()), [
+    assert.deepStrictEqual(titles(yield* savedQueue(client)), [
       ...pasted.map((pr) => pr.title),
       "Later",
     ])
@@ -142,12 +138,18 @@ it.live("puts a removed PR back in its old place, even after more were added", (
     const { client } = yield* start
     yield* client.AddToQueue({ references: [ref(greet!), ref(wave!)] })
 
+    const next = yield* Stream.toPull(client.WatchQueue().pipe(Stream.map(titles)))
+
+    assert.deepStrictEqual(yield* next, [["Greet", "Wave"]])
+    yield* client.AddToQueue({ references: [ref(wave!)] })
+
     const removed = yield* client.RemoveFromQueue({ reference: ref(greet!) })
-    assert.deepStrictEqual(titles(yield* client.ListSavedQueue()), ["Wave"])
+    assert.deepStrictEqual(yield* next, [["Wave"]])
     yield* client.AddToQueue({ references: [ref(fibers!)] })
+    assert.deepStrictEqual(yield* next, [["Wave", "Fibers"]])
 
     yield* client.RestoreToQueue({ queued: removed! })
-    assert.deepStrictEqual(titles(yield* client.ListSavedQueue()), ["Greet", "Wave", "Fibers"])
+    assert.deepStrictEqual(yield* next, [["Greet", "Wave", "Fibers"]])
   }),
 )
 
@@ -189,7 +191,7 @@ it.live(
 
       yield* client.RefreshQueue()
       assert.deepStrictEqual(
-        (yield* client.ListSavedQueue()).map(({ pullRequest, state, problem }) => [
+        (yield* savedQueue(client)).map(({ pullRequest, state, problem }) => [
           pullRequest.title,
           state,
           pullRequest.isDraft,
@@ -205,7 +207,7 @@ it.live(
       github.unavailableRepositories.delete("saml-org/secret")
       yield* client.RefreshQueue()
       assert.deepStrictEqual(
-        (yield* client.ListSavedQueue()).map(({ problem }) => problem),
+        (yield* savedQueue(client)).map(({ problem }) => problem),
         [null, null, null, null],
       )
 
@@ -213,7 +215,7 @@ it.live(
       const timedOut = yield* client.RefreshQueue().pipe(Effect.flip)
       assert.strictEqual(timedOut._tag, "GitHubUnavailable")
       assert.deepStrictEqual(
-        (yield* client.ListSavedQueue()).map(({ problem }) => problem),
+        (yield* savedQueue(client)).map(({ problem }) => problem),
         [null, null, null, null],
       )
       github.timingOutRepositories.clear()
@@ -238,7 +240,7 @@ it.live(
       const opened = yield* openPullRequest(client, ref(later))
 
       assert.deepStrictEqual(
-        (yield* client.ListSavedQueue()).map(({ pullRequest, openedSinceQueued }) => [
+        (yield* savedQueue(client)).map(({ pullRequest, openedSinceQueued }) => [
           pullRequest.title,
           openedSinceQueued,
         ]),
@@ -254,7 +256,7 @@ it.live(
         decision: "approve",
         summary: "",
       })
-      assert.deepStrictEqual(titles(yield* client.ListSavedQueue()), ["Opened before queuing"])
+      assert.deepStrictEqual(titles(yield* savedQueue(client)), ["Opened before queuing"])
     }),
 )
 

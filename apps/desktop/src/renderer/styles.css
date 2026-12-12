@@ -14,10 +14,14 @@
 @theme inline {
   --font-sans: var(--font-ui);
   --font-mono: var(--font-code);
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: calc(1 / 0.6875);
   --color-ring: var(--ring);
   --color-added: var(--added);
   --color-modified: var(--modified);
   --color-deleted: var(--deleted);
+  --color-viewed: var(--viewed);
+  --color-info: var(--info);
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
@@ -76,6 +80,7 @@
   --modified: light-dark(#9a6700, #d29922);
   --deleted: light-dark(#cf222e, #f85149);
   --viewed: light-dark(#6255c4, #a6a8ff);
+  --info: light-dark(#0969da, #4493f8);
   --command: oklch(0.62 0.16 322);
   --command-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z'/%3E%3Cpath d='m3.3 7 8.7 5 8.7-5'/%3E%3Cpath d='M12 22V12'/%3E%3C/svg%3E");
 }
@@ -105,6 +110,7 @@
   --modified: light-dark(#a8601f, #e5a36e);
   --deleted: light-dark(#c4383a, #ef8586);
   --viewed: light-dark(#6255c4, #a6a8ff);
+  --info: light-dark(#0969da, #7ac8e9);
 }
 
 /* Catppuccin Latte and Mocha, from https://catppuccin.com/palette/. Diff colors follow its Shiki themes. */
@@ -133,6 +139,7 @@
   --modified: light-dark(#fe640b, #fab387);
   --deleted: light-dark(#d20f39, #f38ba8);
   --viewed: light-dark(#7287fd, #b4befe);
+  --info: light-dark(#04a5e5, #89dceb);
 }
 
 [data-theme="linear"] {
@@ -166,6 +173,7 @@
   --modified: light-dark(#c46a12, #f2994a);
   --deleted: light-dark(#d23d3d, #eb5757);
   --viewed: light-dark(#5e6ad2, #828fff);
+  --info: light-dark(#1f78d1, #4ea7fc);
 }
 
 [data-theme="vercel"] {
@@ -197,6 +205,7 @@
   --modified: light-dark(#ab570a, #f5a623);
   --deleted: light-dark(#ee0000, #ff6166);
   --viewed: light-dark(#7928ca, #bf7af0);
+  --info: light-dark(#0070f3, #52a8ff);
 }
 
 @media (prefers-color-scheme: dark) {

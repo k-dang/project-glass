@@ -53,12 +53,13 @@ export const ModelPicker = memo(function ModelPicker(props: {
   const search = useRef<HTMLInputElement>(null)
   const { model, effort, harnessChoice } = props
 
-  const { summary, body, efforts } = AsyncResult.builder(listed)
+  const { summary, busy, body, efforts } = AsyncResult.builder(listed)
     .onInitial(() => ({
       summary: "Loading models…",
+      busy: true,
       efforts: [],
       body: (
-        <p className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+        <p aria-busy className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
           <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
           Loading models…
         </p>
@@ -66,6 +67,7 @@ export const ModelPicker = memo(function ModelPicker(props: {
     }))
     .onFailure((cause) => ({
       summary: "Couldn't list models",
+      busy: false,
       efforts: [],
       body: <ProblemAlert problem={problemOf(cause)} action={{ label: "Retry", run: retry }} />,
     }))
@@ -74,6 +76,7 @@ export const ModelPicker = memo(function ModelPicker(props: {
 
       return {
         summary: current?.name ?? model ?? "Default model",
+        busy: false,
         efforts: current?.efforts ?? [],
         body: (
           <Models
@@ -81,7 +84,7 @@ export const ModelPicker = memo(function ModelPicker(props: {
             model={model}
             effort={effort}
             onChange={props.onChange}
-            onPick={() => setOpen(false)}
+            onClose={() => setOpen(false)}
             inputRef={search}
           />
         ),
@@ -105,6 +108,7 @@ export const ModelPicker = memo(function ModelPicker(props: {
               size="sm"
               className={cn(chip, "text-foreground")}
               aria-label={`${harnessNames[props.harness]}: ${summary}`}
+              aria-busy={busy}
               title={summary}
             />
           }
@@ -115,7 +119,7 @@ export const ModelPicker = memo(function ModelPicker(props: {
         <PopoverContent
           side="top"
           align="end"
-          initialFocus={search}
+          initialFocus={() => search.current}
           className="h-96 max-h-(--available-height) w-80 max-w-(--available-width) gap-1 overflow-hidden p-1"
         >
           {harnessChoice !== undefined && (
@@ -162,7 +166,7 @@ function Models({
   model: string | null
   effort: string | null
   onChange: (choice: ModelChoice) => void
-  onPick: () => void
+  onClose: () => void
   inputRef: RefObject<HTMLInputElement | null>
 }) {
   const { defaultModel, models } = props.models
@@ -192,7 +196,7 @@ function Models({
       props.onChange({ model: next, effort: kept ? effort : null })
     }
 
-    props.onPick()
+    props.onClose()
   }
 
   return (
@@ -209,6 +213,10 @@ function Models({
           aria-label="Search models"
           placeholder="Search models"
           spellCheck={false}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !event.nativeEvent.isComposing && !event.repeat)
+              props.onClose()
+          }}
           className="h-8 min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
         />
       </div>
@@ -270,9 +278,7 @@ function HarnessChoice(props: {
       spacing={0}
       value={[props.harness]}
       onValueChange={([pressed]) => {
-        const chosen = props.options.find((harness) => harness === pressed)
-
-        if (chosen !== undefined && chosen !== props.harness) props.onChange(chosen)
+        if (pressed !== undefined) props.onChange(pressed)
       }}
       className="m-1 w-auto shrink-0 *:flex-1"
     >

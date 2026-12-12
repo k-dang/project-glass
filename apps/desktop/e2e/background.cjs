@@ -9,6 +9,11 @@ if (process.platform === "darwin") {
   app.on("ready", prohibit)
 }
 
+// WARNING: Chromium on Windows slows the drawing of a covered or minimized window, so each screenshot of it waits seconds.
+app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion")
+
+app.commandLine.appendSwitch("disable-backgrounding-occluded-windows")
+
 if (!process.env.CI) {
   // WARNING: Chromium draws hidden windows at 1 fps and each Playwright click waits on frames, so windows show transparent instead.
   app.on("browser-window-created", (_event, window) => {

@@ -1,3 +1,4 @@
+import { fetch, Headers } from "@effect/platform-node/Undici"
 import { Effect, Redacted, Schema } from "effect"
 import { McpSchema } from "effect/ai"
 import { MCP_PATH } from "../src/mcp/mcpHttp"

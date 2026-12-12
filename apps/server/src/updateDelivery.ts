@@ -1,4 +1,5 @@
 import {
+  type EventKind,
   finalEventKinds,
   isRepeating,
   isSchedule,
@@ -62,23 +63,34 @@ export const cursorsOf = (states: ReadonlyArray<SubscriptionState>) =>
 export const endsWhenDue = (subject: SubscriptionSubject) =>
   isSchedule(subject) && !isRepeating(subject.when)
 
+const pullRequestEndKinds: ReadonlySet<EventKind> = new Set([
+  "PullRequestMerged",
+  "PullRequestClosed",
+])
+
 const standingOf = (
   state: SubscriptionState,
   mine: ReadonlyArray<LoggedEvent>,
   updatesInARow: number,
   lastMessageTurn: string | null,
   now: DateTime.Utc,
+  settled: boolean,
 ): Standing => {
   if (!Arr.isReadonlyArrayNonEmpty(mine)) return Standing.UpToDate()
 
   const ends =
-    endsWhenDue(state.subject) || mine.some(({ event }) => finalEventKinds.has(event._tag))
+    settled ||
+    endsWhenDue(state.subject) ||
+    mine.some(({ event }) => finalEventKinds.has(event._tag))
 
   const nextWith = (progress: Progress) => (ends ? Ends() : Continues({ progress }))
 
   const deliveredThrough = Arr.lastNonEmpty(mine).id
 
-  const asked = mine.filter(({ event }) => state.kinds.includes(event._tag))
+  const asked = mine.filter(
+    ({ event }) =>
+      state.kinds.includes(event._tag) && (!settled || pullRequestEndKinds.has(event._tag)),
+  )
 
   if (!Arr.isReadonlyArrayNonEmpty(asked))
     return PassesOver({
@@ -88,7 +100,8 @@ const standingOf = (
       }),
     })
 
-  if (!isScheduleState(state) && updatesInARow >= GIVES_UP_AFTER) return Standing.GaveUp()
+  if (!settled && !isScheduleState(state) && updatesInARow >= GIVES_UP_AFTER)
+    return Standing.GaveUp()
 
   return Tells({
     events: asked,
@@ -106,6 +119,7 @@ export const pendingFor = (
   events: ReadonlyArray<SubjectEvent>,
   lastMessageTurn: string | null,
   now: DateTime.Utc,
+  settled: boolean,
 ): Pending => {
   const mine = events.flatMap(({ subject, logged }) =>
     logged.source === state.source &&
@@ -120,7 +134,7 @@ export const pendingFor = (
   return {
     state,
     updatesInARow,
-    standing: standingOf(state, mine, updatesInARow, lastMessageTurn, now),
+    standing: standingOf(state, mine, updatesInARow, lastMessageTurn, now, settled),
   }
 }
 

@@ -78,7 +78,7 @@ function RepositoryFilesList(props: {
   const retry = useAtomRefresh(atom)
 
   return AsyncResult.builder(useAtomValue(atom))
-    .onInitialOrWaiting(() => <Note>Loading files…</Note>)
+    .onInitialOrWaiting(() => <Note busy>Loading files…</Note>)
     .onFailure((cause) => (
       <div className="p-3">
         <ProblemAlert problem={problemOf(cause)} action={{ label: "Try again", run: retry }} />
@@ -102,8 +102,12 @@ function RepositoryFilesList(props: {
     .render()
 }
 
-function Note(props: { children: ReactNode }) {
-  return <p className="px-4 py-3 text-sm text-muted-foreground">{props.children}</p>
+function Note(props: { busy?: boolean; children: ReactNode }) {
+  return (
+    <p aria-busy={props.busy} className="px-4 py-3 text-sm text-muted-foreground">
+      {props.children}
+    </p>
+  )
 }
 
 function RepositoryTree(props: {
@@ -148,7 +152,7 @@ function FileViewer(props: { pullRequest: PullRequestRef; revision: Revision; pa
   const retry = useAtomRefresh(atom)
 
   return AsyncResult.builder(useAtomValue(atom))
-    .onInitialOrWaiting(() => <Note>Loading {path}…</Note>)
+    .onInitialOrWaiting(() => <Note busy>Loading {path}…</Note>)
     .onFailure((cause) => (
       <div className="p-6">
         <ProblemAlert problem={problemOf(cause)} action={{ label: "Try again", run: retry }} />

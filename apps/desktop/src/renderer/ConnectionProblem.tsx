@@ -24,6 +24,7 @@ const copy = (command: string) => copyText(command, "Command copied")
 
 function ConnectionCard(props: {
   alert?: boolean
+  busy?: boolean
   icon: ReactNode
   tone: string
   title: string
@@ -37,6 +38,7 @@ function ConnectionCard(props: {
       <Region
         role={props.alert ? "alert" : undefined}
         aria-labelledby="connection-card"
+        aria-busy={props.busy}
         className="flex w-full max-w-md flex-col gap-4"
       >
         <div className={cn("grid size-10 place-items-center rounded-lg", props.tone)}>
@@ -57,6 +59,7 @@ function ConnectionCard(props: {
 export function Connecting() {
   return (
     <ConnectionCard
+      busy
       icon={<LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" aria-hidden />}
       tone="bg-muted text-muted-foreground"
       title="Connecting to GitHub"
