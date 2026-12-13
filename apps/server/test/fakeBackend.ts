@@ -24,7 +24,7 @@ import {
   demoThreadNames,
   mergeDemoPullRequests,
   startDemoHistory,
-  seedDemoLeads,
+  seedDemoLeadsAndReview,
   seedDemoThreads,
   startDemoProviders,
 } from "./demoThread"
@@ -186,7 +186,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   snapshot: string,
   base: Record<string, string | undefined>,
 ) {
-  const { scale, configured, config, showcase, checkout, threadNames, agentRunners } =
+  const { scale, reviewed, configured, config, showcase, checkout, threadNames, agentRunners } =
     yield* startFakes(base)
 
   const database = databaseOf(configured)
@@ -212,7 +212,9 @@ const seedSettledDemo = Effect.fnUntraced(function* (
     const [[remainingTime, history], [leadTime]] = yield* Effect.all(
       [
         Effect.timed(finishHistory),
-        Effect.timed(seedDemoLeads(port, token, checkout, threadNames, showcase)),
+        Effect.timed(
+          seedDemoLeadsAndReview(port, token, checkout, reviewed, threadNames, showcase),
+        ),
       ],
       { concurrency: "unbounded" },
     )
@@ -235,7 +237,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
   const outcome = settled ? "snapshot saved" : "snapshot skipped because a Turn was still working"
 
-  return `cold seed, history creation ${ms(seeded.creationTime)}, then history completion ${ms(seeded.remainingTime)} alongside Leads ${ms(seeded.leadTime)}, ${outcome}`
+  return `cold seed, history creation ${ms(seeded.creationTime)}, then history completion ${ms(seeded.remainingTime)} alongside Leads and Agent review ${ms(seeded.leadTime)}, ${outcome}`
 })
 
 const prepareDemo = Effect.gen(function* () {
@@ -266,17 +268,8 @@ const prepareDemo = Effect.gen(function* () {
 })
 
 const runDemo = Effect.gen(function* () {
-  const {
-    scale,
-    github,
-    reviewed,
-    configured,
-    config,
-    showcase,
-    checkout,
-    threadNames,
-    agentRunners,
-  } = yield* startFakes(process.env)
+  const { scale, github, configured, config, showcase, checkout, threadNames, agentRunners } =
+    yield* startFakes(process.env)
 
   const marker = (name: string) => join(config.dataDirectory, name)
 
@@ -330,7 +323,6 @@ const runDemo = Effect.gen(function* () {
         config.port,
         Redacted.value(config.token),
         checkout,
-        reviewed,
         threadNames.named,
         scale.busy,
         showcase,

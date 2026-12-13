@@ -724,10 +724,11 @@ const leadAsks: Asked = {
 }
 
 // WARNING: A Thread still working when the seeding backend stops leaves a Turn no snapshot can carry, so the Greeter starts its working Threads later, from seedDemoThreads.
-export const seedDemoLeads = Effect.fnUntraced(function* (
+export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
   port: number,
   token: string,
   checkout: string,
+  reviewed: PullRequestRef,
   { named, chosen }: ReturnType<typeof demoThreadNames>,
   showcase: DemoShowcase,
 ) {
@@ -961,10 +962,39 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
     ({ id, startedBy: starter }) => leadIds.has(id) || (starter !== null && leadIds.has(starter)),
   )
 
-  yield* Effect.forEach(settling, ({ id }) => untilTurnsEnd(client, id), {
+  const reviewing = Effect.gen(function* () {
+    yield* client.AddToQueue({ references: [reviewed] })
+    const queued = yield* client.WatchQueue().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+
+    const key = referenceKey(reviewed)
+
+    const revision = queued.find(
+      ({ pullRequest }) => referenceKey(pullRequest.ref) === key,
+    )?.revision
+
+    if (!revision) return yield* new DemoReviewFailed({ message: `No queued revision for ${key}` })
+
+    yield* client.StartAgentReview({ pullRequest: reviewed, revision })
+
+    const { review, job } = yield* client.WatchAgentReview({ pullRequest: reviewed }).pipe(
+      Stream.filter((state) => !jobBusy(state.job)),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+    )
+
+    if (jobFinished(job) && review !== null) return review
+
+    return yield* new DemoReviewFailed({
+      message: `Agent review for ${key} did not finish: ${jobFailure(job) ?? job.status}`,
+    })
+  })
+
+  const leads = Effect.forEach(settling, ({ id }) => untilTurnsEnd(client, id), {
     concurrency: "unbounded",
     discard: true,
   })
+
+  yield* Effect.all([leads, reviewing], { concurrency: "unbounded", discard: true })
 })
 
 class DemoReviewFailed extends Data.TaggedError("DemoReviewFailed")<{ message: string }> {}
@@ -973,7 +1003,6 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   port: number,
   token: string,
   checkout: string,
-  reviewed: PullRequestRef,
   named: ReturnType<typeof demoThreadNames>["named"],
   busy: number,
   showcase: DemoShowcase,
@@ -1117,7 +1146,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       Stream.runHead,
     )
 
-  // WARNING: The fake backend numbers Thread ids in the order they're created, so these wait for the Greeter's Threads, and the Agent review starts after them.
+  // WARNING: Gallery needs stable Thread ids, so create the remaining Threads after the Greeter's.
   yield* untilAsking([leadAsks.name])
   yield* checking
 
@@ -1139,46 +1168,15 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     { discard: true },
   )
 
-  const globalQuestion = Effect.gen(function* () {
-    yield* untilAsking(asking.map(({ name }) => name))
+  yield* untilAsking(asking.map(({ name }) => name))
 
-    yield* client.SendGlobalMessage({
-      message: "Ask me which PR to start with.",
-      images: [],
-      context: null,
-    })
-
-    yield* inboxWhen(client, (items) => items.some(Predicate.isTagged("GlobalChat")))
+  yield* client.SendGlobalMessage({
+    message: "Ask me which PR to start with.",
+    images: [],
+    context: null,
   })
 
-  const reviewing = Effect.gen(function* () {
-    yield* client.AddToQueue({ references: [reviewed] })
-    const queued = yield* client.WatchQueue().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
-
-    const key = referenceKey(reviewed)
-
-    const revision = queued.find(
-      ({ pullRequest }) => referenceKey(pullRequest.ref) === key,
-    )?.revision
-
-    if (!revision) return yield* new DemoReviewFailed({ message: `No queued revision for ${key}` })
-
-    yield* client.StartAgentReview({ pullRequest: reviewed, revision })
-
-    const { review, job } = yield* client.WatchAgentReview({ pullRequest: reviewed }).pipe(
-      Stream.filter((state) => !jobBusy(state.job)),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
-    )
-
-    if (jobFinished(job) && review !== null) return review
-
-    return yield* new DemoReviewFailed({
-      message: `Agent review for ${key} did not finish: ${jobFailure(job) ?? job.status}`,
-    })
-  })
-
-  yield* Effect.all([globalQuestion, reviewing], { concurrency: "unbounded", discard: true })
+  yield* inboxWhen(client, (items) => items.some(Predicate.isTagged("GlobalChat")))
 })
 
 export const mergeDemoPullRequests = Effect.fnUntraced(function* (
