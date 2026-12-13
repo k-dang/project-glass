@@ -60,32 +60,37 @@ export const fakeAgentRunners = (
   branchFor: (request: string) => string | undefined,
   pace: Effect.Effect<void> = Effect.void,
 ) =>
-  Layer.succeed(
+  Layer.effect(
     AgentRunners,
-    AgentRunners.of({
-      select: () =>
-        Effect.succeed({
-          run: (task) => {
-            const decode = (answer: SyntheticAnswer) =>
-              Schema.decodeUnknownEffect(task.answer)(answer).pipe(Effect.orDie)
+    Effect.map(AgentRunners, (runners) =>
+      AgentRunners.of({
+        select: (engine) =>
+          Effect.succeed({
+            run: (task) => {
+              const decode = (answer: SyntheticAnswer) =>
+                Schema.decodeUnknownEffect(task.answer)(answer).pipe(Effect.orDie)
 
-            const paced = (answer: SyntheticAnswer) => pace.pipe(Effect.andThen(decode(answer)))
+              const paced = (answer: SyntheticAnswer) => pace.pipe(Effect.andThen(decode(answer)))
 
-            if (!Object.is(task.answer, BranchAnswer)) {
-              return paced(
-                Object.is(task.answer, AskAgentAnswer)
-                  ? { answer: "A synthetic answer: no agent read this code." }
-                  : syntheticTour(task.prompt),
+              if (!Object.is(task.answer, BranchAnswer)) {
+                return paced(
+                  Object.is(task.answer, AskAgentAnswer)
+                    ? { answer: "A synthetic answer: no agent read this code." }
+                    : syntheticTour(task.prompt),
+                )
+              }
+
+              const request = task.prompt.split("\n").slice(1).join("\n")
+              const branch = branchFor(request)
+
+              if (branch !== undefined) return decode({ branch })
+
+              return runners.select(engine).pipe(
+                Effect.flatMap((runner) => runner.run(task)),
+                Effect.scoped,
               )
-            }
-
-            const request = task.prompt.split("\n").slice(1).join("\n")
-            const branch = branchFor(request)
-
-            return branch === undefined
-              ? paced({ branch: `feat/${request.split(/\s+/).slice(0, 4).join("-")}` })
-              : decode({ branch })
-          },
-        }),
-    }),
-  )
+            },
+          }),
+      }),
+    ),
+  ).pipe(Layer.provide(AgentRunners.layer))
