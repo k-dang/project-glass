@@ -10,6 +10,7 @@ import {
   OutsideText,
 } from "@glass/contracts"
 import {
+  Clock,
   Duration,
   Effect,
   Exit,
@@ -21,8 +22,7 @@ import {
   Scope,
   Stream,
 } from "effect"
-import { TestClock } from "effect/testing"
-import { withWatchedClock } from "../../test/deadlines"
+import { gateDeadline } from "../../test/deadlines"
 import { startBackend } from "../../test/harness"
 import { inboxWhen } from "../../test/inboxWhen"
 import { connectMcp, initialize, mcpPost, toolResult, toolText } from "../../test/mcpClient"
@@ -129,11 +129,13 @@ describe("ask_user", () => {
     }),
   )
 
-  it.effect("returns timed out and drops the question when nobody answers", () => {
+  it.live("returns timed out and drops the question when nobody answers", () => {
     const timeout = Duration.seconds(1)
 
-    return withWatchedClock(timeout, (deadlineSet) =>
-      Effect.gen(function* () {
+    return Effect.gen(function* () {
+      const { gated, deadlineSet, passDeadline } = yield* gateDeadline(Duration.toMillis(timeout))
+
+      return yield* Effect.gen(function* () {
         const { client, mcp } = yield* start
 
         const call = mcp.request("tools/call", {
@@ -147,7 +149,7 @@ describe("ask_user", () => {
         assert.isDefined(asked)
 
         yield* deadlineSet
-        yield* TestClock.adjust(timeout)
+        yield* passDeadline
 
         assert.deepStrictEqual(
           askResult(toolResult(yield* Fiber.join(inFlight)).structuredContent),
@@ -160,8 +162,8 @@ describe("ask_user", () => {
           .pipe(Effect.flip)
 
         assert.equal(late._tag, "OutsideQuestionNotWaiting")
-      }),
-    )
+      }).pipe(Effect.provideService(Clock.Clock, gated))
+    })
   })
 
   it.live("returns cancelled when Glass shuts down", () =>

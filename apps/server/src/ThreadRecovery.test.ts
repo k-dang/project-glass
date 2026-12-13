@@ -282,7 +282,7 @@ it.live("stops the agent host when Glass quits with no Turn running", () =>
   }),
 )
 
-it.effect(
+it.live(
   "fills in what it missed while it lost its connection to the agent host, repeating nothing",
   () =>
     withSkippableWaits(JOURNAL_RETRY_SPACING, (skipRetryWaits) =>

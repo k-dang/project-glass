@@ -13,7 +13,6 @@ import {
   Revision,
 } from "@glass/contracts"
 import { Clock, DateTime, Deferred, Effect, Option, Predicate, Ref, Schema, Stream } from "effect"
-import { TestClock } from "effect/testing"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -33,7 +32,7 @@ import {
   settled,
   threadsFixture,
 } from "../test/threadsFixture"
-import { watchDeadlines } from "../test/deadlines"
+import { gateDeadline } from "../test/deadlines"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestSeed, VIEWER } from "../test/fakePullRequest"
 import { isolatedHome, startBackend, startSignedInBackend } from "../test/harness"
@@ -484,15 +483,15 @@ it.live(
     }),
 )
 
-it.effect("refreshes the user's PRs once two minutes pass without a sync", () =>
+it.live("refreshes the user's PRs once two minutes pass without a sync", () =>
   Effect.gen(function* () {
-    const { watched, deadlineSet } = yield* watchDeadlines(120_000)
+    const { gated, deadlineSet, passDeadline } = yield* gateDeadline(120_000)
     const github = yield* startFakeGitHub()
 
     const { client } = yield* startBackend({
       GH_TOKEN: VIEWER.token,
       GLASS_GITHUB_API_URL: github.url,
-    }).pipe(Effect.provideService(Clock.Clock, watched))
+    }).pipe(Effect.provideService(Clock.Clock, gated))
 
     yield* client.FollowRepository({ input: "octo-org/glass" })
 
@@ -508,7 +507,7 @@ it.effect("refreshes the user's PRs once two minutes pass without a sync", () =>
     yield* deadlineSet
 
     pr.checks = "SUCCESS"
-    yield* TestClock.adjust("2 minutes")
+    yield* passDeadline
 
     yield* inboxWhen(client, (items) => reasonsOf(items, pr) === undefined)
   }),
