@@ -41,7 +41,7 @@
             "id": 2,
             "method": "skills/extraRoots/set",
             "params": {
-              "extraRoots": ["<folder>.skills-4a728967-c728-44bb-aed7-ad5074062855/team/skills"]
+              "extraRoots": ["<folder>.skills-20cf20c3-27a1-4599-a61b-4a6216b45940/team/skills"]
             }
           }
         },
@@ -54,14 +54,14 @@
               "installationId": "<redacted>",
               "environmentId": null
             },
-            "emittedAtMs": 1797120431664
+            "emittedAtMs": 1797127068934
           }
         },
         {
           "in": {
             "method": "skills/changed",
             "params": {},
-            "emittedAtMs": 1797120431669
+            "emittedAtMs": 1797127068936
           }
         },
         {
@@ -83,7 +83,7 @@
           "in": {
             "method": "skills/changed",
             "params": {},
-            "emittedAtMs": 1797120431678
+            "emittedAtMs": 1797127068944
           }
         },
         {
@@ -643,7 +643,7 @@
                     {
                       "name": "team:greet",
                       "description": "Greets the team by name.",
-                      "path": "<folder>.skills-4a728967-c728-44bb-aed7-ad5074062855/team/skills/greet/SKILL.md",
+                      "path": "<folder>.skills-20cf20c3-27a1-4599-a61b-4a6216b45940/team/skills/greet/SKILL.md",
                       "scope": "user",
                       "enabled": true,
                       "pluginId": null
