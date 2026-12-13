@@ -56,7 +56,10 @@ const syntheticTour = (prompt: string): TourAnswer => {
 
 type SyntheticAnswer = typeof BranchAnswer.Type | AskAgentAnswer | TourAnswer
 
-export const fakeAgentRunners = (branchFor: (request: string) => string | undefined) =>
+export const fakeAgentRunners = (
+  branchFor: (request: string) => string | undefined,
+  pace: Effect.Effect<void> = Effect.void,
+) =>
   Layer.succeed(
     AgentRunners,
     AgentRunners.of({
@@ -66,11 +69,10 @@ export const fakeAgentRunners = (branchFor: (request: string) => string | undefi
             const decode = (answer: SyntheticAnswer) =>
               Schema.decodeUnknownEffect(task.answer)(answer).pipe(Effect.orDie)
 
-            const delayed = (answer: SyntheticAnswer) =>
-              decode(answer).pipe(Effect.delay("2 seconds"))
+            const paced = (answer: SyntheticAnswer) => pace.pipe(Effect.andThen(decode(answer)))
 
             if (!Object.is(task.answer, BranchAnswer)) {
-              return delayed(
+              return paced(
                 Object.is(task.answer, AskAgentAnswer)
                   ? { answer: "A synthetic answer: no agent read this code." }
                   : syntheticTour(task.prompt),
@@ -81,7 +83,7 @@ export const fakeAgentRunners = (branchFor: (request: string) => string | undefi
             const branch = branchFor(request)
 
             return branch === undefined
-              ? delayed({ branch: `feat/${request.split(/\s+/).slice(0, 4).join("-")}` })
+              ? paced({ branch: `feat/${request.split(/\s+/).slice(0, 4).join("-")}` })
               : decode({ branch })
           },
         }),

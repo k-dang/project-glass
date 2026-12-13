@@ -59,6 +59,54 @@ function isSleepResolver(node: ESTree.CallExpression, source: Parameters<typeof 
   })
 }
 
+const HOST_BUNDLE = "GLASS_AGENT_HOST_BUNDLE"
+
+function propertyKey(node: ESTree.Node) {
+  if (node.type !== "Property" || node.computed) return null
+
+  if (node.key.type === "Identifier") return node.key.name
+
+  return node.key.type === "Literal" ? String(node.key.value) : null
+}
+
+function topLevelName(node: ESTree.Node) {
+  let current = node
+
+  while (current.parent && current.parent.type !== "Program") current = current.parent
+
+  if (current.type === "FunctionDeclaration") return current.id?.name ?? null
+
+  const declaration = current.type === "ExportNamedDeclaration" ? current.declaration : current
+
+  if (declaration?.type !== "VariableDeclaration") return null
+  const [declarator] = declaration.declarations
+
+  return declarator?.id.type === "Identifier" ? declarator.id.name : null
+}
+
+function isItEffect(node: ESTree.Node): boolean {
+  if (node.type === "CallExpression") return isItEffect(node.callee)
+
+  if (node.type !== "MemberExpression" || node.computed) return false
+
+  if (node.object.type === "Identifier")
+    return (
+      node.object.name === "it" &&
+      node.property.type === "Identifier" &&
+      node.property.name === "effect"
+    )
+
+  return isItEffect(node.object)
+}
+
+function testClockTest(node: ESTree.Node) {
+  for (let current = node.parent; current; current = current.parent) {
+    if (current.type === "CallExpression" && isItEffect(current.callee)) return current
+  }
+
+  return null
+}
+
 export const testWaits = defineRule({
   meta: {
     type: "problem",
@@ -67,6 +115,8 @@ export const testWaits = defineRule({
       wait: "Use {{helper}} instead of direct vi.waitFor (the default stops after 1s).",
       sleep:
         "Wait for an observable event or use {{helper}} instead of a sequencing sleep. For deadlines, fork the work and advance TestClock after it is stuck.",
+      testClockHost:
+        "This it.effect test starts a real agent host, and TestClock freezes every wait in the host's life: its connection retries and its shutdown. Use it.live and hold the deadline on a gate the test opens (gateDeadline in apps/server/test/deadlines.ts).",
     },
   },
   create(context) {
@@ -84,8 +134,32 @@ export const testWaits = defineRule({
     )
       return {}
 
+    const hostFixtures = new Set<string>()
+    const fixtureCalls: Array<{ readonly name: string; readonly test: ESTree.Node }> = []
+
     return {
+      Property(node) {
+        if (propertyKey(node) !== HOST_BUNDLE) return
+        const name = topLevelName(node)
+
+        if (name !== null) hostFixtures.add(name)
+      },
+      "Program:exit"() {
+        const reported = new Set<ESTree.Node>()
+
+        for (const { name, test } of fixtureCalls) {
+          if (!hostFixtures.has(name) || reported.has(test)) continue
+          reported.add(test)
+          context.report({ node: test, messageId: "testClockHost" })
+        }
+      },
       CallExpression(node) {
+        if (node.callee.type === "Identifier") {
+          const test = testClockTest(node)
+
+          if (test !== null) fixtureCalls.push({ name: node.callee.name, test })
+        }
+
         const path = importedPath(context.sourceCode, node.callee)
 
         if (!path) return
