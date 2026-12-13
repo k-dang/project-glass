@@ -1,4 +1,9 @@
-import { type EngineHarness, type EngineSettings, harnessDefinitions } from "@glass/contracts"
+import {
+  type EngineHarness,
+  type EngineSettings,
+  harnessDefinitions,
+  turnedOff,
+} from "@glass/contracts"
 import {
   Array as Arr,
   Context,
@@ -19,7 +24,7 @@ import { type AgentFailure, agentFailure, runnerFailureReason } from "./agentFai
 import { argumentLength, launchCommand } from "./processes"
 import { type AgentTools, claudeTools, piLoadsNothing, piTools } from "./agentTools"
 import { parsePiModelId, piModelId } from "./piModelId"
-import { AgentCommands } from "./SettingsStore"
+import { SettingsStore } from "./SettingsStore"
 
 export interface AgentTask<A> {
   readonly subject: string
@@ -152,7 +157,7 @@ const logFailedRun = <A, E, R>(run: Effect.Effect<A, E, R>, command: string) =>
   )
 
 const runnerStrategies = Effect.gen(function* () {
-  const commands = yield* AgentCommands
+  const settings = yield* SettingsStore
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const fs = yield* FileSystem.FileSystem
 
@@ -218,15 +223,16 @@ const runnerStrategies = Effect.gen(function* () {
   const runClaudeCode = (
     writeInstructions: (source: string) => Effect.Effect<string, AgentFailure>,
     engine: EngineSettings,
+    claudeCommand: string,
   ): AgentRunner["run"] =>
     Effect.fn("runClaudeCode")(function* <A>(task: AgentTask<A>) {
       const unusable = unusableFailure(claudeCodeName, task.subject, engine)
-      const channel = claudeAnswer(commands.claudeCommand, task)
+      const channel = claudeAnswer(claudeCommand, task)
 
       const instructions = yield* writeInstructions(task.instructions)
 
       const result = yield* execute(
-        commands.claudeCommand,
+        claudeCommand,
         [
           "-p",
           ...claudeToolFlags[task.tools],
@@ -271,13 +277,13 @@ const runnerStrategies = Effect.gen(function* () {
     Schema.fromJsonString(Schema.Struct({ loggedIn: Schema.Boolean })),
   )
 
-  const claudeRunner = Effect.fnUntraced(function* (engine: EngineSettings) {
+  const claudeRunner = Effect.fnUntraced(function* (engine: EngineSettings, claudeCommand: string) {
     const cwd = yield* workingDirectory
 
     const [status, help] = yield* Effect.all(
       [
-        execute(commands.claudeCommand, ["auth", "status", "--json"], cwd).pipe(Effect.result),
-        execute(commands.claudeCommand, ["--help"], cwd).pipe(Effect.result),
+        execute(claudeCommand, ["auth", "status", "--json"], cwd).pipe(Effect.result),
+        execute(claudeCommand, ["--help"], cwd).pipe(Effect.result),
       ],
       { concurrency: "unbounded" },
     )
@@ -306,7 +312,7 @@ const runnerStrategies = Effect.gen(function* () {
       )
 
     return {
-      run: runClaudeCode(instructionsWriter(cwd, engine, claudeCodeName), engine),
+      run: runClaudeCode(instructionsWriter(cwd, engine, claudeCodeName), engine, claudeCommand),
     } satisfies AgentRunner
   })
 
@@ -335,6 +341,7 @@ const runnerStrategies = Effect.gen(function* () {
     writeInstructions: (source: string) => Effect.Effect<string, AgentFailure>,
     engine: EngineSettings,
     model: PiModel | null,
+    piCommand: string,
   ): AgentRunner["run"] =>
     Effect.fn("runPiCli")(function* <A>(task: AgentTask<A>) {
       const failed = (reason: AgentFailure["reason"]) =>
@@ -347,7 +354,7 @@ const runnerStrategies = Effect.gen(function* () {
       const instructions = yield* writeInstructions(task.instructions)
 
       const result = yield* execute(
-        commands.piCommand,
+        piCommand,
         [
           "-p",
           "--mode",
@@ -403,7 +410,7 @@ const runnerStrategies = Effect.gen(function* () {
       )
     })
 
-  const piCliRunner = Effect.fnUntraced(function* (engine: EngineSettings) {
+  const piCliRunner = Effect.fnUntraced(function* (engine: EngineSettings, piCommand: string) {
     const cwd = yield* workingDirectory
     const model = engine.model === null ? null : parsePiModelId(engine.model)
 
@@ -416,11 +423,9 @@ const runnerStrategies = Effect.gen(function* () {
 
     const search = model === null ? [] : [model.id]
 
-    const listed = yield* execute(
-      commands.piCommand,
-      ["--offline", "--list-models", ...search],
-      cwd,
-    ).pipe(Effect.mapError(startFailure(piName)))
+    const listed = yield* execute(piCommand, ["--offline", "--list-models", ...search], cwd).pipe(
+      Effect.mapError(startFailure(piName)),
+    )
 
     if (listed.code !== 0)
       return yield* agentFailure(
@@ -432,20 +437,39 @@ const runnerStrategies = Effect.gen(function* () {
       return yield* noSuchModel
 
     return {
-      run: runPiCli(instructionsWriter(cwd, engine, piName), engine, model),
+      run: runPiCli(instructionsWriter(cwd, engine, piName), engine, model, piCommand),
     } satisfies AgentRunner
   })
 
   const runners: Record<
     EngineHarness,
-    (engine: EngineSettings) => Effect.Effect<AgentRunner, AgentFailure, Scope.Scope>
+    (
+      engine: EngineSettings,
+      command: string,
+    ) => Effect.Effect<AgentRunner, AgentFailure, Scope.Scope>
   > = {
     "claude-code": claudeRunner,
     pi: piCliRunner,
   }
 
+  const turnedOn = (harness: EngineHarness) =>
+    settings.read().pipe(
+      Effect.mapError(() =>
+        agentFailure("not-ready", "Glass couldn't read its settings. Try again."),
+      ),
+      Effect.flatMap(({ harnesses }) =>
+        harnesses[harness].enabled
+          ? Effect.succeed(harnesses[harness])
+          : Effect.fail(agentFailure("not-ready", turnedOff(harness))),
+      ),
+    )
+
   return Effect.fn("selectAgentRunner")((engine: EngineSettings) =>
-    runners[engine.harness](engine).pipe(
+    turnedOn(engine.harness).pipe(
+      Effect.flatMap(({ command }) => runners[engine.harness](engine, command)),
+      Effect.map((runner): AgentRunner => ({
+        run: (task) => Effect.andThen(turnedOn(engine.harness), runner.run(task)),
+      })),
       Effect.timeoutOrElse({
         duration: "30 seconds",
         orElse: () =>

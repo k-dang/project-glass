@@ -13,9 +13,10 @@ export const sameLineNotePlaces = (
 ) =>
   previous.length === next.length &&
   previous.every((place, index) => {
-    const other = next[index]!
+    const other = next[index]
 
     return (
+      other !== undefined &&
       place.key === other.key &&
       place.path === other.path &&
       place.side === other.side &&

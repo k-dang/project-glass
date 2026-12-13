@@ -1,10 +1,4 @@
-import {
-  RegistryContext,
-  useAtom,
-  useAtomRefresh,
-  useAtomSet,
-  useAtomValue,
-} from "@effect/atom-react"
+import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   mentionedToDoIds,
   toDoMention,
@@ -24,7 +18,6 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useCallback,
-  useContext,
   useState,
 } from "react"
 import { Button } from "@/components/ui/button"
@@ -34,7 +27,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { Backend, backendRuntime, useBackendRuntime } from "./backend"
-import { newThreadWrittenAtom, useStartThread } from "./threadsArea"
+import { useStartThread } from "./threadsArea"
 import { createImageViewer, ImageViewer } from "./ImageViewer"
 import { imageFiles, imageSrc, maxToDoImageBytes, readToDoImages } from "./pastedImages"
 import { ProblemAlert } from "./ProblemAlert"
@@ -528,14 +521,12 @@ function ToDoRow(props: { toDo: ToDo }) {
   const sendImages = useAtomSet(sendImagesAtom(toDo.id))
   const toggle = useAtomValue(pendingToggleAtom)
   const checked = toggle?.id === toDo.id ? toggle.done : toDo.done
-  const registry = useContext(RegistryContext)
   const startThread = useStartThread()
 
-  const startFromToDo = () => {
-    const written = registry.get(newThreadWrittenAtom)?.message ?? ""
-
-    startThread(mentionedToDoIds(written).includes(toDo.id) ? undefined : toDoMention(toDo))
-  }
+  const startFromToDo = () =>
+    startThread((written) =>
+      mentionedToDoIds(written).includes(toDo.id) ? undefined : toDoMention(toDo),
+    )
 
   const paste = (event: ClipboardEvent) => takePastedImages(event, sendImages)
 

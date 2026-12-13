@@ -43,7 +43,7 @@ export interface SandboxProvider {
   readonly models: (harness: AgentHarness, signal: AbortSignal) => Promise<AgentModels>
 }
 
-export const agentHarnesses = ["claude-code", "pi"] as const
+export const agentHarnesses = ["claude-code", "pi", "codex"] as const
 
 export type AgentHarness = (typeof agentHarnesses)[number]
 

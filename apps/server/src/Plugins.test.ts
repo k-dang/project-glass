@@ -39,7 +39,7 @@ describe("Plugins", () => {
     Effect.gen(function* () {
       const plugins = yield* isolatedHome
       yield* write(join(plugins, "empty.js"), providerPlugin("empty", []))
-      yield* write(join(plugins, "unknown.js"), providerPlugin("unknown", ["pi", "codex"]))
+      yield* write(join(plugins, "unknown.js"), providerPlugin("unknown", ["pi", "gemini"]))
       yield* write(
         join(plugins, "null.js"),
         `export default (glass) => glass.registerSandboxProvider("null", null)`,

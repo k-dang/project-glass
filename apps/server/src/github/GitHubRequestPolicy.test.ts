@@ -1,11 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Clock, Deferred, Effect, Fiber } from "effect"
+import { TestClock } from "effect/testing"
 import {
   BackgroundGitHubRequest,
   GitHubRequestPaused,
   GitHubRequestPolicy,
-  nextPause,
-  PauseEvent,
+  limitedPause,
 } from "./GitHubRequestPolicy"
 
 describe("GitHub request policy", () => {
@@ -130,14 +130,14 @@ describe("GitHub request policy", () => {
       }).pipe(Effect.provide(GitHubRequestPolicy.layer)),
   )
 
-  it("backs off further for each limit after a pause expires until a request gets through", () => {
-    const first = nextPause(undefined, PauseEvent.Limited({ now: 0 }))
+  it("backs off further for each limit after a pause expires", () => {
+    const first = limitedPause(undefined, { now: 0 })
 
-    const sameCooldown = nextPause(first, PauseEvent.Limited({ now: 30_000 }))
+    const sameCooldown = limitedPause(first, { now: 30_000 })
 
-    const second = nextPause(first, PauseEvent.Limited({ now: 60_000 }))
+    const second = limitedPause(first, { now: 60_000 })
 
-    const asked = nextPause(second, PauseEvent.Limited({ now: 180_000, resetAt: 500_000 }))
+    const asked = limitedPause(second, { now: 180_000, resetAt: 500_000 })
 
     assert.deepStrictEqual(
       [first, sameCooldown, second, asked],
@@ -149,13 +149,25 @@ describe("GitHub request policy", () => {
       ],
     )
 
-    assert.deepStrictEqual(nextPause(asked, PauseEvent.Limited({ now: 10_000_000 })), {
+    assert.deepStrictEqual(limitedPause(asked, { now: 10_000_000 }), {
       attempt: 4,
       retryAt: 10_480_000,
     })
-    assert.strictEqual(nextPause(asked, PauseEvent.Succeeded({ seen: asked })), undefined)
-    assert.strictEqual(nextPause(asked, PauseEvent.Succeeded({ seen: undefined })), asked)
   })
+
+  it.effect("a request that gets through after a pause starts the backoff over", () =>
+    Effect.gen(function* () {
+      const policy = yield* GitHubRequestPolicy
+
+      yield* Effect.flip(policy.observe("alice", "core", 429, {}, undefined))
+      yield* TestClock.adjust("60 seconds")
+      yield* policy.run("alice", "core", Effect.void)
+
+      const error = yield* Effect.flip(policy.observe("alice", "core", 429, {}, undefined))
+
+      assert.strictEqual(error.retryAt, (yield* Clock.currentTimeMillis) + 60_000)
+    }).pipe(Effect.provide(GitHubRequestPolicy.layer)),
+  )
 
   it.live("an older successful request cannot clear a newer cooldown", () =>
     Effect.gen(function* () {

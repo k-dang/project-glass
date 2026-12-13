@@ -40,7 +40,11 @@ export const Attachment = memo(function Attachment(props: {
   viewer: ImageViewerController
   className: string
 }) {
-  const { mediaType, data } = props.images[props.index]!
+  const shown = props.images[props.index]
+
+  if (shown === undefined) return null
+
+  const { mediaType, data } = shown
   const number = props.index + 1
 
   return (

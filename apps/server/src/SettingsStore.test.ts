@@ -27,8 +27,11 @@ describe("settings file", () => {
         agentReviewEngine: defaultEngine("pi"),
         queueAgentReviews: false,
         reviewPrompt: defaultReviewPrompt,
-        claudeCommand: "claude",
-        piCommand: "pi",
+        harnesses: {
+          "claude-code": { enabled: true, command: "claude" },
+          pi: { enabled: true, command: "pi" },
+          codex: { enabled: true, command: "codex" },
+        },
       })
     }),
   )
