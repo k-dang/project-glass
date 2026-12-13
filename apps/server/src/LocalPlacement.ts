@@ -2,12 +2,12 @@ import { ThreadError, type FollowedRepository } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option } from "effect"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
+import { withLockedCheckout } from "./checkoutGit"
 import { Git, type GitFailed } from "./git"
 import { type CarriedOn, LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { asThreadError, type Placement, type PlacedThread, type SubscribeLost } from "./Placement"
 import { ServerConfig } from "./ServerConfig"
-import { WriteLock } from "./writeLock"
 
 const gitFailure =
   (message: string) =>
@@ -16,9 +16,6 @@ const gitFailure =
       Effect.tapError((cause) => Effect.logWarning(message, cause)),
       Effect.mapError(() => new ThreadError({ message })),
     )
-
-// WARNING: Git fails a worktree add that runs while a fetch or another worktree add changes the same checkout.
-const placingLock = WriteLock.keyed("LocalPlacement.placing")
 
 export class LocalPlacement extends Context.Service<
   LocalPlacement,
@@ -43,15 +40,6 @@ export class LocalPlacement extends Context.Service<
       ) {
         const checkout = yield* checkouts.get(repository)
 
-        yield* git
-          .run(checkout.path, ["fetch", checkout.remote, baseBranch])
-          .pipe(
-            gitFailure(
-              `Couldn't fetch ${baseBranch} from ${checkout.remote}. Check the branch and your connection, then try again.`,
-            ),
-            (effect) => placingLock.exclusive(checkout.path, effect),
-          )
-
         const folder = join(
           config.dataDirectory,
           "worktrees",
@@ -60,26 +48,27 @@ export class LocalPlacement extends Context.Service<
           branch,
         )
 
-        yield* git
-          .run(checkout.path, [
-            "worktree",
-            "add",
-            "--no-track",
-            "-b",
-            branch,
-            folder,
-            `${checkout.remote}/${baseBranch}`,
-          ])
-          .pipe(gitFailure(`Couldn't make a worktree for ${branch}. Try again.`), (effect) =>
-            placingLock.exclusive(checkout.path, effect),
-          )
+        yield* withLockedCheckout(git, checkout.path, (locked) =>
+          locked
+            .fetch(checkout.remote, baseBranch)
+            .pipe(
+              gitFailure(
+                `Couldn't fetch ${baseBranch} from ${checkout.remote}. Check the branch and your connection, then try again.`,
+              ),
+              Effect.andThen(
+                locked
+                  .addWorktree(branch, folder, `${checkout.remote}/${baseBranch}`)
+                  .pipe(gitFailure(`Couldn't make a worktree for ${branch}. Try again.`)),
+              ),
+            ),
+        )
 
-        const discard = git
-          .run(checkout.path, ["worktree", "remove", "--force", folder])
-          .pipe(
-            Effect.andThen(git.run(checkout.path, ["update-ref", "-d", `refs/heads/${branch}`])),
-            Effect.ignore,
-          )
+        const discard = withLockedCheckout(git, checkout.path, (locked) =>
+          locked.removeWorktree(folder),
+        ).pipe(
+          Effect.andThen(git.run(checkout.path, ["update-ref", "-d", `refs/heads/${branch}`])),
+          Effect.ignore,
+        )
 
         return { folder, discard }
       })
@@ -135,7 +124,11 @@ export class LocalPlacement extends Context.Service<
         const checkout = yield* checkouts.get(placed.thread.repository).pipe(Effect.option)
 
         if (Option.isSome(checkout))
-          yield* git.run(checkout.value.path, ["worktree", "prune"]).pipe(gitFailure(message))
+          yield* withLockedCheckout(
+            git,
+            checkout.value.path,
+            (locked) => locked.pruneWorktrees,
+          ).pipe(gitFailure(message))
       })
 
       return LocalPlacement.of({

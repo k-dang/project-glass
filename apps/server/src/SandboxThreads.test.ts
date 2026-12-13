@@ -8,7 +8,6 @@ import {
   TurnDone,
 } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
-import { TestClock } from "effect/testing"
 import { withSkippableWaits } from "../test/deadlines"
 import {
   calledBy,
@@ -102,7 +101,7 @@ it.live("a Thread in a Sandbox can't create or message one on this device", () =
   }),
 )
 
-it.effect("cuts off only the running Turn of a Thread whose Sandbox host is lost", () =>
+it.live("cuts off only the running Turn of a Thread whose Sandbox host is lost", () =>
   withSkippableWaits(QUICK_RETRY_SPACING, (skipQuickRetries) =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
@@ -144,47 +143,49 @@ it.live("fills in what a Sandbox Thread did while Glass was closed, once Glass o
 )
 
 // Flaky: timed out after 30s in a full local server run; passed with the same seed 1797129695683.
-it.effect.skip(
+it.live.skip(
   "marks a Sandbox it can't reach unreachable without holding up local Threads, then fills in how its Turn ended",
   () =>
     withSkippableWaits(QUICK_RETRY_SPACING, (skipQuickRetries) =>
-      Effect.gen(function* () {
-        const f = yield* threadsFixture
-        const local = yield* f.start("hold:local")
-        const sandboxed = yield* f.startSandbox("hold:sandboxed")
-        yield* f.transcript(local.id, holding)
-        yield* f.transcript(sandboxed.id, holding)
+      withSkippableWaits(FIRST_LOST_RETRY_SPACING, (skipFirstLostRetry) =>
+        Effect.gen(function* () {
+          const f = yield* threadsFixture
+          const local = yield* f.start("hold:local")
+          const sandboxed = yield* f.startSandbox("hold:sandboxed")
+          yield* f.transcript(local.id, holding)
+          yield* f.transcript(sandboxed.id, holding)
 
-        yield* Effect.promise(() => f.sandboxes.dropConnections(sandboxed.id))
-        yield* skipQuickRetries
-        yield* f.sandboxStatus(sandboxed.id, ({ reach }) => reach === "unreachable")
-        const [cutOff] = yield* f.transcript(sandboxed.id, settled(1))
-        assert.deepStrictEqual(cutOff?.ended?.ending, TurnCutOff.make({}))
+          yield* Effect.promise(() => f.sandboxes.dropConnections(sandboxed.id))
+          yield* skipQuickRetries
+          yield* f.sandboxStatus(sandboxed.id, ({ reach }) => reach === "unreachable")
+          const [cutOff] = yield* f.transcript(sandboxed.id, settled(1))
+          assert.deepStrictEqual(cutOff?.ended?.ending, TurnCutOff.make({}))
 
-        yield* f.release("local")
-        yield* f.release("sandboxed")
-        const [kept] = yield* f.transcript(local.id, settled(1))
-        assert.deepStrictEqual(kept?.ended?.ending, TurnDone.make({}))
+          yield* f.release("local")
+          yield* f.release("sandboxed")
+          const [kept] = yield* f.transcript(local.id, settled(1))
+          assert.deepStrictEqual(kept?.ended?.ending, TurnDone.make({}))
 
-        f.sandboxes.reconnect(sandboxed.id)
-        yield* TestClock.adjust(FIRST_LOST_RETRY_SPACING)
-        yield* f.sandboxStatus(sandboxed.id, ({ reach }) => reach === "reachable")
+          f.sandboxes.reconnect(sandboxed.id)
+          yield* skipFirstLostRetry
+          yield* f.sandboxStatus(sandboxed.id, ({ reach }) => reach === "reachable")
 
-        const [filledIn] = yield* f.transcript(
-          sandboxed.id,
-          ([turn]) => turn?.ended?.ending._tag === "Done",
-        )
+          const [filledIn] = yield* f.transcript(
+            sandboxed.id,
+            ([turn]) => turn?.ended?.ending._tag === "Done",
+          )
 
-        assert.deepStrictEqual(
-          lastText(filledIn),
-          TextPart.make({ text: "Reply to: hold:sandboxed" }),
-        )
-      }),
+          assert.deepStrictEqual(
+            lastText(filledIn),
+            TextPart.make({ text: "Reply to: hold:sandboxed" }),
+          )
+        }),
+      ),
     ),
 )
 
-// Flaky: failed in a full server run under concurrent load; passed alone and with the same seed 1797137416351.
-it.effect.skip(
+// Flaky: failed once in a full server run under outside load and once in a quiet full run (assertion not captured); passed on rerun both times. Suspect: reconnect() lets Glass's own reconnect race RemoveSettledThreads.
+it.live.skip(
   "keeps a Thread whose Sandbox is unreachable, without reconnecting, when removing it",
   () =>
     withSkippableWaits(QUICK_RETRY_SPACING, (skipQuickRetries) =>
@@ -192,7 +193,6 @@ it.effect.skip(
         const f = yield* threadsFixture
         const thread = yield* f.startSandbox()
         yield* f.transcript(thread.id, settled(1))
-        yield* TestClock.adjust("1 second")
         yield* f.client.SettleThread({ threadId: thread.id })
 
         yield* Effect.promise(() => f.sandboxes.dropConnections(thread.id))
@@ -213,7 +213,7 @@ it.effect.skip(
     ),
 )
 
-it.effect("cuts off a Turn whose Sandbox host died while Glass was closed", () =>
+it.live("cuts off a Turn whose Sandbox host died while Glass was closed", () =>
   withSkippableWaits(QUICK_RETRY_SPACING, (skipQuickRetries) =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
