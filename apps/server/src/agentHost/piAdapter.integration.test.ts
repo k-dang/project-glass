@@ -48,6 +48,7 @@ import { Changes } from "../Changes"
 import { Git } from "../git"
 import { FolderFiles } from "./FolderFiles"
 import { HostThreads } from "./HostThreads"
+import { fixedHarnesses } from "../../test/hostHarnesses"
 import { HostGlassTools } from "./HostGlassTools"
 import { Journal } from "./Journal"
 import { newHostToken } from "./protocol"
@@ -722,7 +723,8 @@ it.live("keeps pi's extensions when a stopped Thread is started again straight a
         shutDown: yield* Deferred.make<void>(),
       }).pipe(
         Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
-        Layer.provideMerge(HostThreads.make({ "claude-code": f.adapter, pi: f.adapter })),
+        Layer.provideMerge(HostThreads.layer),
+        Layer.provideMerge(fixedHarnesses({ "claude-code": f.adapter, pi: f.adapter })),
         Layer.provideMerge(HostGlassTools.layer),
         Layer.provideMerge(Journal.layer),
         Layer.provide(Changes.layer),

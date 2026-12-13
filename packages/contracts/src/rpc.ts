@@ -4,7 +4,7 @@ import { Activity, ActivityKind, ActivityLogError, ActivityPage, ActivityStamp }
 import { AgentReviewDone, AgentReviewFailure, AgentReviewState, ReviewPrompt } from "./agentReview"
 import { AskAnswer, AskFailure, AskPlace, AskQuestion } from "./ask"
 import { RendererEvent } from "./diagnostics"
-import { AgentHarness, PermissionMode } from "./harness"
+import { AgentHarness, HarnessSettings, PermissionMode } from "./harness"
 import {
   Thread,
   ThreadsChange,
@@ -12,8 +12,8 @@ import {
   ThreadChanges,
   AgentCommand,
   ThreadError,
-  AgentModels,
   ChosenSkills,
+  HarnessStatuses,
   ThreadPlace,
   ThreadNotFound,
   ThreadsRemoved,
@@ -513,10 +513,17 @@ export class GlassRpcs extends RpcGroup.make(
     success: Schema.Array(Schema.String),
     error: Schema.Union([InvalidLocalCheckout, ConnectionError, ThreadError]),
   }),
-  Rpc.make("ListAgentModels", {
-    payload: { harness: AgentHarness, place: ThreadPlace },
-    success: AgentModels,
-    error: ThreadError,
+  Rpc.make("WatchHarnesses", {
+    payload: { place: ThreadPlace },
+    success: HarnessStatuses,
+    stream: true,
+  }),
+  Rpc.make("RefreshHarness", { payload: { harness: AgentHarness, place: ThreadPlace } }),
+  Rpc.make("GetHarnessSettings", { success: HarnessSettings, error: SettingsError }),
+  Rpc.make("SetHarnessSettings", {
+    payload: { harnesses: HarnessSettings },
+    success: HarnessSettings,
+    error: SettingsError,
   }),
   Rpc.make("ListNewThreadCommands", {
     payload: {

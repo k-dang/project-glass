@@ -1,6 +1,6 @@
-import { type AgentHarness, AgentModels } from "@glass/contracts"
+import { AgentHarness, AgentModels, harnessStatuses, HarnessUsable } from "@glass/contracts"
 import { cleanup, screen, within } from "@testing-library/react"
-import { Effect } from "effect"
+import { Stream } from "effect"
 import { afterEach } from "vite-plus/test"
 import { thread } from "./thread"
 import { combined, seedThreads, type TestBackend } from "./testBackend"
@@ -19,12 +19,23 @@ const claudeModels = new AgentModels({
   models: [{ id: "sonnet", name: "Sonnet 5.5", efforts: ["low", "high"] }],
 })
 
-export const listModels = ({ harness }: { harness: AgentHarness }) =>
-  Effect.succeed({ "claude-code": claudeModels, pi: piModels }[harness])
+export const modelOf = (harness: AgentHarness) =>
+  ({ "claude-code": claudeModels, pi: piModels })[harness]
+
+export const usableHarnesses = (
+  models: (harness: AgentHarness) => AgentModels = modelOf,
+  harnesses: ReadonlyArray<AgentHarness> = AgentHarness.literals,
+) =>
+  Stream.make(
+    harnessStatuses(harnesses, (harness) => HarnessUsable.make({ models: models(harness) })),
+  ).pipe(Stream.concat(Stream.never))
 
 export const mount = (backend: TestBackend = {}, path = `/threads/${thread.id}`) =>
   mountApp(
-    combined({ seed: seedThreads([thread]), handlers: { ListAgentModels: listModels } }, backend),
+    combined(
+      { seed: seedThreads([thread]), handlers: { WatchHarnesses: () => usableHarnesses() } },
+      backend,
+    ),
     path,
   )
 

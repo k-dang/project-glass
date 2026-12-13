@@ -58,7 +58,7 @@ import { PullRequestMirror } from "./PullRequestMirror"
 import { PullRequestStandings } from "./PullRequestStandings"
 import { PullRequestWorkspaces } from "./PullRequestWorkspaces"
 import { Queue } from "./Queue"
-import { AgentCommands, SettingsStore } from "./SettingsStore"
+import { SettingsStore } from "./SettingsStore"
 import { SavedPlaces } from "./SavedPlaces"
 import { SettledThreads } from "./SettledThreads"
 import { LocalSkills } from "./LocalSkills"
@@ -109,7 +109,7 @@ const NodeServerLive = Layer.unwrap(
 type AgentRunnersLayer = Layer.Layer<
   AgentRunners,
   never,
-  SettingsStore | AgentCommands | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
+  SettingsStore | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
 >
 
 const followReattachedHost = Layer.effectDiscard(
@@ -137,13 +137,7 @@ const ThreadsLive = followReattachedHost.pipe(
 
 type McpToolsLayer = Layer.Layer<never, never, Layer.Services<typeof GlassMcpTools>>
 
-type AgentCommandsLayer = Layer.Layer<AgentCommands, never, SettingsStore>
-
-const services = (
-  agentRunners: AgentRunnersLayer,
-  mcpTools: McpToolsLayer,
-  agentCommands: AgentCommandsLayer,
-) =>
+const services = (agentRunners: AgentRunnersLayer, mcpTools: McpToolsLayer) =>
   Layer.mergeAll(
     GlassRpcHandlers,
     mcpTools,
@@ -189,7 +183,6 @@ const services = (
     .pipe(
       Layer.provide(BranchNames.layer),
       Layer.provide(agentRunners),
-      Layer.provide(agentCommands),
       Layer.provide(Layer.mergeAll(ActivityLog.layer, EventLog.layer, Storage.layer)),
       Layer.provideMerge(OutsideAgents.layer),
       Layer.provideMerge(McpOAuth.layer),
@@ -217,11 +210,7 @@ const releaseAskers = Layer.effectDiscard(
 
 const reportListening = Layer.effectDiscard(HttpServer.HttpServer.pipe(Effect.andThen(reportReady)))
 
-export const serve = (
-  agentRunners: AgentRunnersLayer,
-  mcpTools: McpToolsLayer,
-  agentCommands: AgentCommandsLayer = AgentCommands.layer,
-) =>
+export const serve = (agentRunners: AgentRunnersLayer, mcpTools: McpToolsLayer) =>
   Layer.merge(releaseAskers, reportListening).pipe(
     Layer.provideMerge(
       HttpRouter.serve(Layer.mergeAll(RendererRoutes, McpRoutes, OAuthRoutes), {
@@ -229,7 +218,7 @@ export const serve = (
       }).pipe(
         // WARNING: Provided first so it listens last: Effect's Node server leaves connections hanging until it serves.
         Layer.provideMerge(NodeServerLive),
-        Layer.provideMerge(services(agentRunners, mcpTools, agentCommands)),
+        Layer.provideMerge(services(agentRunners, mcpTools)),
         Layer.provide(RpcSerialization.layerJson),
         Layer.provide(NodeServices.layer),
         Layer.provide(Layer.succeed(UrlParams.CurrentRedactedNames)([TOKEN_PARAM])),

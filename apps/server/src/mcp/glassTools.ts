@@ -683,7 +683,11 @@ export const GlassToolHandlers = GlassTools.toLayer(
         Effect.gen(function* () {
           return {
             local: {
-              harnesses: threads.harnesses(localPlace),
+              harnesses: yield* Effect.filter(
+                AgentHarness.literals,
+                (harness) => Effect.isSuccess(threads.models(harness, localPlace)),
+                { concurrency: "unbounded" },
+              ),
               localCheckouts: yield* checkouts.list(),
             },
             sandboxProviders: sandboxes.providers,

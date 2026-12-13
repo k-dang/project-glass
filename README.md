@@ -22,7 +22,7 @@ Tooling is [Vite+](https://viteplus.dev) (`vp`), configured in each package's `v
 Glass signs in to GitHub with `GH_TOKEN`, `GITHUB_TOKEN`, or your GitHub CLI login (`gh auth login`).
 
 Tours, Agent reviews, and Threads use either an authenticated Claude Code CLI or an installed pi CLI.
-If Glass can't find them on your `PATH`, set `claudeCommand` or `piCommand` in `~/.project-glass/settings.json` to the full path and restart Glass.
+If Glass can't find one on your `PATH`, set its command to the full path under Agent harnesses in Settings, where you can also turn off a harness this device doesn't have.
 pi reuses the credentials and model configuration in `~/.pi/agent` (or `PI_CODING_AGENT_DIR`);
 
 ## Commands
