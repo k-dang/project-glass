@@ -33,6 +33,7 @@ export interface WriteLock<Lock extends string> {
   ) => Effect.Effect<A, E, R>
   readonly held: Context.Service<Held<Lock>, Held<Lock>>
   readonly activeKeys: Effect.Effect<ReadonlyArray<string>>
+  readonly waiting: (key: string) => Effect.Effect<number>
 }
 
 interface Entry {
@@ -111,6 +112,8 @@ const keyed = <Lock extends string>(name: Lock): WriteLock<Lock> => {
         }),
       ),
     activeKeys: Effect.sync(() => Array.from(entries.keys())),
+    waiting: (key) =>
+      Effect.sync(() => (entries.get(key)?.users ?? 0) - (holders.has(key) ? 1 : 0)),
   }
 }
 
