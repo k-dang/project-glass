@@ -19,12 +19,15 @@ export const watchDeadlines = (deadline: number) =>
 export const gateDeadline = (deadline: number) =>
   Effect.gen(function* () {
     const clock = yield* Clock.Clock
-    const set = yield* Queue.unbounded<void>()
+    const set = yield* Queue.unbounded<number>()
     const passes = yield* Queue.unbounded<void>()
+    let passed = 0
+
+    const pass = Queue.take(passes).pipe(Effect.andThen(Effect.sync(() => void passed++)))
 
     const sleep = (duration: Duration.Duration) =>
       Duration.toMillis(duration) === deadline
-        ? Queue.offer(set, undefined).pipe(Effect.andThen(Queue.take(passes)))
+        ? Effect.suspend(() => Queue.offer(set, passed)).pipe(Effect.andThen(pass))
         : clock.sleep(duration)
 
     const gated: Clock.Clock = Object.assign(Object.create(clock), { sleep })
