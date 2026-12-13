@@ -19,6 +19,7 @@ import {
   seedCheckout,
 } from "../test/runnerReplay"
 import { AgentRunners } from "./agentRunners"
+import { SettingsStore } from "./SettingsStore"
 
 const scenarioNamed = (name: string) => runnerScenarios.find((scenario) => scenario.name === name)!
 
@@ -209,6 +210,58 @@ it.live("reports a runner whose executable is missing as not installed", () =>
     assert.deepStrictEqual(
       failures.map((failure) => failure.reason),
       ["not-installed", "not-installed"],
+    )
+  }),
+)
+
+it.live("refuses to run on an Agent harness turned off after it was selected", () =>
+  Effect.gen(function* () {
+    const scenario = scenarioNamed("claude-answer")
+    const home = yield* isolatedHome
+    const checkout = join(home, "checkout")
+    seedCheckout(checkout)
+    const replay = replaySpawner(readRecording(scenario.name), { "<checkout>": checkout })
+    let enabled = true
+
+    const failure = yield* Effect.gen(function* () {
+      const runner = yield* (yield* AgentRunners).select(readRecording(scenario.name).engine)
+      enabled = false
+
+      return yield* runner.run(scenarioTask(scenario, checkout))
+    }).pipe(
+      Effect.scoped,
+      Effect.flip,
+      Effect.provide(
+        AgentRunners.layer.pipe(
+          Layer.provide(replay.layer),
+          Layer.provide(
+            Layer.effect(
+              SettingsStore,
+              Effect.map(SettingsStore, (saved) =>
+                SettingsStore.of({
+                  ...saved,
+                  read: () =>
+                    Effect.map(saved.read(), (settings) => ({
+                      ...settings,
+                      harnesses: {
+                        ...settings.harnesses,
+                        "claude-code": { enabled, command: join(home, "claude") },
+                      },
+                    })),
+                }),
+              ),
+            ),
+          ),
+          Layer.provide(fixedSettings(defaultHarnessSettings)),
+          Layer.provide(NodeServices.layer),
+          Layer.orDie,
+        ),
+      ),
+    )
+
+    assert.deepStrictEqual(
+      [failure.reason, failure.message],
+      ["not-ready", "Claude Code is turned off in Settings."],
     )
   }),
 )

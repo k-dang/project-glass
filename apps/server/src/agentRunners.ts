@@ -452,18 +452,24 @@ const runnerStrategies = Effect.gen(function* () {
     pi: piCliRunner,
   }
 
-  return Effect.fn("selectAgentRunner")((engine: EngineSettings) =>
+  const turnedOn = (harness: EngineHarness) =>
     settings.read().pipe(
       Effect.mapError(() =>
         agentFailure("not-ready", "Glass couldn't read its settings. Try again."),
       ),
-      Effect.flatMap(({ harnesses }) => {
-        const { enabled, command } = harnesses[engine.harness]
+      Effect.flatMap(({ harnesses }) =>
+        harnesses[harness].enabled
+          ? Effect.succeed(harnesses[harness])
+          : Effect.fail(agentFailure("not-ready", turnedOff(harness))),
+      ),
+    )
 
-        return enabled
-          ? runners[engine.harness](engine, command)
-          : Effect.fail(agentFailure("not-ready", turnedOff(engine.harness)))
-      }),
+  return Effect.fn("selectAgentRunner")((engine: EngineSettings) =>
+    turnedOn(engine.harness).pipe(
+      Effect.flatMap(({ command }) => runners[engine.harness](engine, command)),
+      Effect.map((runner): AgentRunner => ({
+        run: (task) => Effect.andThen(turnedOn(engine.harness), runner.run(task)),
+      })),
       Effect.timeoutOrElse({
         duration: "30 seconds",
         orElse: () =>
