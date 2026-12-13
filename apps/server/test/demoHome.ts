@@ -23,6 +23,13 @@ export const PREPARE_LOG = "prepare.log"
 
 const DEMO_MINUTES = 5
 
+export const DEMO_SCENARIOS = ["everyday", "empty", "permission"]
+
+export type WorkspaceScenario = "empty" | "permission"
+
+export const workspaceScenario = (scenario: string | undefined): WorkspaceScenario | undefined =>
+  scenario === "empty" || scenario === "permission" ? scenario : undefined
+
 const dataOf = (home: string) => join(home, ".project-glass")
 
 // WARNING: The desktop gives the fake backend 20 seconds to report ready, too little to seed the demo without a snapshot, so launchers seed it into the home first.
@@ -74,6 +81,13 @@ export const waitForNextDemo = (home: string, firstLaunch: boolean) => {
 
 export const demoSeeded = (home: string) => waitForMarker(home, DEMO_READY)
 
+export const demoVisible = (home: string) => waitForMarker(home, DEMO_VISIBLE)
+
+export const gateDemoWindow = (env: NodeJS.ProcessEnv) => {
+  const preload = join(import.meta.dirname, "demoWindow.cjs").replaceAll("\\", "/")
+  env["NODE_OPTIONS"] = `${env["NODE_OPTIONS"] ?? ""} --require "${preload}"`.trim()
+}
+
 export const markDemoVisible = (home: string) => writeFileSync(join(dataOf(home), DEMO_VISIBLE), "")
 
 const waitForMarker = (home: string, marker: string) =>
@@ -106,7 +120,7 @@ const waitForMarker = (home: string, marker: string) =>
           failed(
             new Error(
               marker === DEMO_VISIBLE && existsSync(join(data, DEMO_READY))
-                ? "The demo was seeded but its Dashboard did not show the Agent review and To-do"
+                ? "The demo was seeded but its Dashboard did not show the expected content"
                 : `The demo wasn't seeded after ${DEMO_MINUTES} minutes`,
             ),
           ),

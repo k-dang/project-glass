@@ -1,9 +1,16 @@
-// WARNING: The renderer can paint its shell before the first Queue and To-dos arrive.
+const permission = process.connected
+
+// WARNING: The renderer can paint its shell before the first Inbox, Queue and To-dos arrive.
 const dashboardPainted = `new Promise((resolve) => {
   const check = () => {
-    const queue = document.querySelector('ol[aria-label="Queue"]')
-    if (!queue?.textContent.includes("Agent review ready")) return
-    if (!document.querySelector('ul[aria-label="Open to-dos"] > li')) return
+    if (${permission}) {
+      const threads = document.querySelector('a[aria-label="Threads"]')
+      if (!threads?.textContent.includes("In your Inbox")) return
+    } else {
+      const queue = document.querySelector('ol[aria-label="Queue"]')
+      if (!queue?.textContent.includes("Agent review ready")) return
+      if (!document.querySelector('ul[aria-label="Open to-dos"] > li')) return
+    }
     observer.disconnect()
     requestAnimationFrame(() => requestAnimationFrame(resolve))
   }
@@ -31,6 +38,10 @@ if (process.type === "browser") {
           const failure = await Promise.race([
             window.webContents.executeJavaScript("window.glass.backendFailure()"),
             Promise.all([
+              permission &&
+                window.webContents
+                  .executeJavaScript("window.glass.backendEndpoint()")
+                  .then((endpoint) => process.send(endpoint, () => process.disconnect())),
               demoSeeded(home),
               window.webContents.executeJavaScript(dashboardPainted),
             ]).then(() => null),
