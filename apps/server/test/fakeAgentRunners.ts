@@ -57,33 +57,35 @@ const syntheticTour = (prompt: string): TourAnswer => {
 type SyntheticAnswer = typeof BranchAnswer.Type | AskAgentAnswer | TourAnswer
 
 export const fakeAgentRunners = (branchFor: (request: string) => string | undefined) =>
-  Layer.succeed(
+  Layer.effect(
     AgentRunners,
-    AgentRunners.of({
-      select: () =>
-        Effect.succeed({
-          run: (task) => {
-            const decode = (answer: SyntheticAnswer) =>
-              Schema.decodeUnknownEffect(task.answer)(answer).pipe(Effect.orDie)
+    Effect.map(AgentRunners, (runners) =>
+      AgentRunners.of({
+        select: (engine) =>
+          Effect.succeed({
+            run: (task) => {
+              const decode = (answer: SyntheticAnswer) =>
+                Schema.decodeUnknownEffect(task.answer)(answer).pipe(Effect.orDie)
 
-            const delayed = (answer: SyntheticAnswer) =>
-              decode(answer).pipe(Effect.delay("2 seconds"))
+              if (!Object.is(task.answer, BranchAnswer)) {
+                return decode(
+                  Object.is(task.answer, AskAgentAnswer)
+                    ? { answer: "A synthetic answer: no agent read this code." }
+                    : syntheticTour(task.prompt),
+                ).pipe(Effect.delay("2 seconds"))
+              }
 
-            if (!Object.is(task.answer, BranchAnswer)) {
-              return delayed(
-                Object.is(task.answer, AskAgentAnswer)
-                  ? { answer: "A synthetic answer: no agent read this code." }
-                  : syntheticTour(task.prompt),
+              const request = task.prompt.split("\n").slice(1).join("\n")
+              const branch = branchFor(request)
+
+              if (branch !== undefined) return decode({ branch })
+
+              return runners.select(engine).pipe(
+                Effect.flatMap((runner) => runner.run(task)),
+                Effect.scoped,
               )
-            }
-
-            const request = task.prompt.split("\n").slice(1).join("\n")
-            const branch = branchFor(request)
-
-            return branch === undefined
-              ? delayed({ branch: `feat/${request.split(/\s+/).slice(0, 4).join("-")}` })
-              : decode({ branch })
-          },
-        }),
-    }),
-  )
+            },
+          }),
+      }),
+    ),
+  ).pipe(Layer.provide(AgentRunners.layer))

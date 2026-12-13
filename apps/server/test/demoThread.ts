@@ -359,10 +359,20 @@ const chunkDelay =
     return workingSlowly(input) || answersFollowUp(input) ? 300 : 0
   }
 
+const isStructuredOutput = Schema.is(Schema.Struct({ name: Schema.Literal("StructuredOutput") }))
+
+const branchRequest = "Request:\n"
+
 export const startDemoClaude = Effect.fnUntraced(function* (directory: string) {
   const { url, respond } = yield* startFakeAnthropic
   yield* respond((request) => {
     const words = lastUserWords(request)
+
+    if (words.startsWith(branchRequest) && request.tools?.some(isStructuredOutput)) {
+      const branch = `feat/${words.slice(branchRequest.length).split(/\s+/).slice(0, 4).join("-")}`
+
+      return { type: "tool_use", name: "StructuredOutput", input: { branch } }
+    }
 
     return words.includes(failingPrompt)
       ? {
@@ -399,8 +409,10 @@ export const demoCheckout = (repositories: string) => {
 export const demoThreadNames = () => {
   const names = new Map<string, string>()
 
+  const pending = new Set<string>()
+
   return {
-    branchFor: (request: string) => names.get(request),
+    branchFor: (request: string) => (pending.delete(request) ? names.get(request) : undefined),
     chosen: (name: string) => [...names.values()].includes(name),
     named: <A, E, R>(name: string, message: string, create: Effect.Effect<A, E, R>) =>
       Effect.sync(() => {
@@ -408,6 +420,7 @@ export const demoThreadNames = () => {
           throw new Error(`${name} and ${names.get(message)} open with the same message`)
 
         names.set(message, name)
+        pending.add(message)
       }).pipe(Effect.andThen(create)),
   }
 }
