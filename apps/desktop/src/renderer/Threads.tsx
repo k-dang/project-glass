@@ -360,7 +360,7 @@ function ThreadNav(props: {
           {leads.length > 0 && (
             <ul className="flex flex-col gap-0.5">
               {leads.map((lead) => (
-                <LeadRow key={lead.id} lead={lead} started={startedByLead.get(lead.id)!} />
+                <LeadRow key={lead.id} lead={lead} started={startedByLead.get(lead.id) ?? []} />
               ))}
             </ul>
           )}

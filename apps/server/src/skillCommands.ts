@@ -1,12 +1,12 @@
-import { type AgentCommand, type AgentHarness, Skill } from "@glass/contracts"
+import type { AgentCommand, AgentHarness, Skill } from "@glass/contracts"
 import type { SentSkill, SkillSource } from "./agentHost/protocol"
-import { readSkill } from "./skillPackContents"
+import { isSkill, readSkill } from "./skillPackContents"
 
 const described = ({ name, files }: SentSkill) => {
   const file = files.find(({ path }) => path === "SKILL.md")
   const skill = file && readSkill(name, new TextDecoder().decode(file.contents))
 
-  return skill instanceof Skill ? [{ folder: name, skill }] : []
+  return isSkill(skill) ? [{ folder: name, skill }] : []
 }
 
 const namedByPack =

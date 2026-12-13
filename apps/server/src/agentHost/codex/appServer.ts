@@ -172,9 +172,9 @@ export const startCodexAppServer = Effect.fnUntraced(function* (options: CodexAp
         return options.answer[request.method](request.params)
       case "item/permissions/requestApproval":
         return options.answer[request.method](request.params)
+      default:
+        return options.answer[request.method](request.params)
     }
-
-    return options.answer[request.method](request.params)
   }
 
   const serve = (id: number | string, method: string, params: Schema.Json | undefined) => {

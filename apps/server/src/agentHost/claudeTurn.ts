@@ -208,7 +208,12 @@ export const step = (
 
         if (index !== undefined && text !== "")
           emit(PartAppended.make({ turnId: state.turn.id, index, text }))
+
+        break
       }
+
+      default:
+        break
     }
   }
 
@@ -310,6 +315,9 @@ export const step = (
 
       case "result":
         onResult(message)
+        break
+      default:
+        break
     }
   }
 

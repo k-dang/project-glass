@@ -8,7 +8,19 @@ import {
   PatchTooLarge,
   TextPatch,
 } from "@glass/contracts"
-import { Cache, Context, Duration, Effect, Exit, FileSystem, Layer, Option, Schema } from "effect"
+import {
+  Array as Arr,
+  Cache,
+  Context,
+  Duration,
+  Effect,
+  Exit,
+  FileSystem,
+  Layer,
+  Option,
+  Result,
+  Schema,
+} from "effect"
 import { createHash } from "node:crypto"
 import { join } from "node:path"
 import type { ThreadBranch } from "./agentHost/protocol"
@@ -46,26 +58,27 @@ interface Summary {
   readonly deletions: number | null
 }
 
-const readSummary = (output: string): ReadonlyArray<Summary> => {
+const readSummary = (output: string): Result.Result<ReadonlyArray<Summary>, string> => {
   const fields = output.split("\0")
   const files: Array<Omit<Summary, "additions" | "deletions">> = []
   const counts: Array<Pick<Summary, "additions" | "deletions">> = []
   let next = 0
 
   while (next < fields.length) {
-    const field = fields[next++]!
+    const field = fields[next++]
 
-    if (field === "") continue
+    if (field === undefined || field === "") continue
 
     if (field.startsWith(":")) {
       const status = field.slice(field.lastIndexOf(" ") + 1)
-      const first = fields[next++]!
+      const renamed = status.startsWith("R")
+      const first = fields[next++]
+      const path = renamed ? fields[next++] : first
 
-      files.push(
-        status.startsWith("R")
-          ? { status, previousPath: first, path: fields[next++]! }
-          : { status, previousPath: null, path: first },
-      )
+      if (first === undefined || path === undefined)
+        return Result.fail("git's summary ends partway through a file")
+
+      files.push({ status, previousPath: renamed ? first : null, path })
     } else {
       const [added = "", deleted = "", path] = field.split("\t")
 
@@ -79,7 +92,10 @@ const readSummary = (output: string): ReadonlyArray<Summary> => {
     }
   }
 
-  return files.map((file, index) => ({ ...file, ...counts[index]! }))
+  if (files.length !== counts.length)
+    return Result.fail("git's raw and numstat summaries name different files")
+
+  return Result.succeed(Arr.zipWith(files, counts, (file, count) => ({ ...file, ...count })))
 }
 
 const splitDiff = (output: string) => {
@@ -213,7 +229,7 @@ export class Changes extends Context.Service<
           Effect.gen(function* () {
             const { summary, patch } = splitDiff(yield* diffWorkingTree(folder, baseRef))
 
-            const files = readSummary(summary)
+            const files = yield* Effect.fromResult(readSummary(summary))
 
             const patches = patch
               .split(/^(?=diff --git )/m)
@@ -222,15 +238,17 @@ export class Changes extends Context.Service<
             if (patches.length !== files.length)
               return yield* Effect.fail("git's patch and summary name different files")
 
-            return files.map(
-              (file, index) =>
+            return Arr.zipWith(
+              files,
+              patches,
+              (file, filePatchText) =>
                 new ChangedFile({
                   path: file.path,
                   previousPath: file.previousPath,
                   changeType: changeType(file.status),
                   additions: file.additions ?? 0,
                   deletions: file.deletions ?? 0,
-                  patch: filePatch(file, patches[index]!),
+                  patch: filePatch(file, filePatchText),
                 }),
             )
           }).pipe(failed),

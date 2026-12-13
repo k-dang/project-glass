@@ -206,13 +206,16 @@ function PreviewCard(props: {
   const valid = isSkillPackName(name)
   const adding = sameTarget(change.pending, { kind: "add" })
 
+  const invalidHint =
+    name === LOCAL_SKILLS_NAMESPACE
+      ? `${name} is kept for your Local skills.`
+      : "Use lowercase letters, digits, and single hyphens."
+
   const hint = taken
     ? `You already have a pack named ${name}.`
     : valid
       ? `Threads run its skills as /${name}:skill. The name can't change later.`
-      : name === LOCAL_SKILLS_NAMESPACE
-        ? `${name} is kept for your Local skills.`
-        : "Use lowercase letters, digits, and single hyphens."
+      : invalidHint
 
   return (
     <form
@@ -341,7 +344,9 @@ function PackList(props: { packs: ReadonlyArray<SkillPack>; change: Change }) {
         confirmLabel="Remove"
         onCancel={() => setRemoving(null)}
         onConfirm={() => {
-          const name = removing!
+          if (removing === null) return
+
+          const name = removing
 
           setRemoving(null)
           props.change.run({
