@@ -83,6 +83,7 @@ export interface RequestParams {
   readonly "skills/extraRoots/set": { readonly extraRoots: ReadonlyArray<string> }
   readonly "thread/start": ThreadStartParams
   readonly "thread/resume": ThreadResumeParams
+  readonly "thread/unarchive": { readonly threadId: string }
   readonly "turn/start": TurnStartParams
   readonly "turn/steer": {
     readonly threadId: string
@@ -147,6 +148,7 @@ export const requestResults = {
   "skills/extraRoots/set": Schema.Struct({}),
   "thread/start": ThreadOpened,
   "thread/resume": ThreadOpened,
+  "thread/unarchive": ThreadOpened,
   "turn/start": Schema.Struct({ turn: Turn }),
   "turn/steer": Schema.Struct({ turnId: Schema.String }),
   "turn/interrupt": Schema.Struct({}),

@@ -10,6 +10,8 @@ import {
 } from "@glass/contracts"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { Effect, Option, Predicate } from "effect"
+import { execFileSync } from "node:child_process"
+import { recordingSessions } from "../../../test/sessionTape"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import {
@@ -151,31 +153,39 @@ it.live("streams a tool call and text into a Turn that ends done", () =>
   }).pipe(Effect.scoped),
 )
 
-it.live("resumes a Thread's Codex thread when Codex starts again", () =>
-  Effect.gen(function* () {
-    const f = yield* codexSession("codex-resume")
-
-    yield* Effect.scoped(
+for (const archived of [false, true]) {
+  it.live(
+    archived
+      ? "resumes an archived Codex thread"
+      : "resumes a Thread's Codex thread when Codex starts again",
+    () =>
       Effect.gen(function* () {
-        const session = yield* f.open(threadId)
-        yield* session.send("Remember the word lantern. Reply with exactly: Noted.")
-        yield* f.until(settled(1))
-      }),
-    )
+        const f = yield* codexSession(archived ? "codex-resume-archived" : "codex-resume")
 
-    const kept = readFileSync(join(f.codexHome, "glass", "threads", threadId), "utf8")
-    assert.isNotEmpty(kept)
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const session = yield* f.open(threadId)
+            yield* session.send("Remember the word lantern. Reply with exactly: Noted.")
+            yield* f.until(settled(1))
+          }),
+        )
 
-    const again = yield* f.open(threadId)
-    yield* again.send(
-      "Which word did I ask you to remember? Reply with only that word, in lowercase.",
-    )
-    const turns = yield* f.until(settled(2))
+        const kept = readFileSync(join(f.codexHome, "glass", "threads", threadId), "utf8")
+        assert.isNotEmpty(kept)
 
-    assert.equal(lastTextOf(turns[1]), "lantern")
-    assert.equal(readFileSync(join(f.codexHome, "glass", "threads", threadId), "utf8"), kept)
-  }).pipe(Effect.scoped),
-)
+        if (archived && recordingSessions) execFileSync("codex", ["archive", kept])
+
+        const again = yield* f.open(threadId)
+        yield* again.send(
+          "Which word did I ask you to remember? Reply with only that word, in lowercase.",
+        )
+        const turns = yield* f.until(settled(2))
+
+        assert.equal(lastTextOf(turns[1]), "lantern")
+        assert.equal(readFileSync(join(f.codexHome, "glass", "threads", threadId), "utf8"), kept)
+      }).pipe(Effect.scoped),
+  )
+}
 
 it.live("starts a new Codex thread when Codex no longer has the one a Thread kept", () =>
   Effect.gen(function* () {

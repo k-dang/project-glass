@@ -65,6 +65,11 @@ import type { Model, Notification, RequestResult, ThreadStartParams, UserInput }
 
 const notInstalled = "Codex isn't installed. Install it, or set its command in Settings."
 
+const withStartDeadline = Effect.timeoutOrElse({
+  duration: "30 seconds",
+  orElse: () => Effect.fail(new HostThreadError({ message: "Codex could not start." })),
+})
+
 const startFailure = (error: CodexNotInstalled | CodexStopped | CodexRequestFailed) =>
   Effect.logWarning("Codex could not start", error).pipe(
     Effect.andThen(
@@ -112,24 +117,31 @@ const glassToolsConfig = (tools: GlassToolsAccess) => ({
   },
 })
 
-// WARNING: Codex 0.177.3 refuses thread/resume in these words once it no longer has the thread; the codex-resume-lost recording pins them.
-const lostThread = (error: CodexRequestFailed | CodexStopped) =>
-  Predicate.isTagged(error, "CodexRequestFailed") && error.message.includes("no rollout found")
-
+// WARNING: The codex-resume-lost and codex-resume-archived recordings pin Codex 0.177.3's refusal messages.
 const openThread = (server: CodexAppServer, opening: ThreadStartParams, saved: string | null) => {
   const fresh = server.request("thread/start", opening)
 
-  return saved === null
-    ? fresh
-    : server
-        .request("thread/resume", { ...opening, threadId: saved, excludeTurns: true })
-        .pipe(
-          Effect.catchIf(lostThread, (lost) =>
-            Effect.logWarning("Codex no longer has a Thread's thread", lost).pipe(
-              Effect.andThen(fresh),
-            ),
-          ),
+  if (saved === null) return fresh
+
+  const resume = server.request("thread/resume", {
+    ...opening,
+    threadId: saved,
+    excludeTurns: true,
+  })
+
+  return resume.pipe(
+    Effect.catchTag("CodexRequestFailed", (error) => {
+      if (error.message.startsWith(`session ${saved} is archived.`))
+        return server.request("thread/unarchive", { threadId: saved }).pipe(Effect.andThen(resume))
+
+      if (error.message.includes("no rollout found"))
+        return Effect.logWarning("Codex no longer has a Thread's thread", error).pipe(
+          Effect.andThen(fresh),
         )
+
+      return Effect.fail(error)
+    }),
+  )
 }
 
 const waitingRequests = (inbox: Queue.Enqueue<Input>) => {
@@ -500,7 +512,7 @@ export const codexAdapter = (command: string) =>
           defaultModel: runsByDefault === undefined ? null : agentModel(runsByDefault),
           models: offered.map(agentModel),
         })
-      }).pipe(Effect.scoped),
+      }).pipe(withStartDeadline, Effect.scoped),
 
       commands: (folder, skills) =>
         Effect.gen(function* () {
@@ -511,9 +523,10 @@ export const codexAdapter = (command: string) =>
             Effect.map(skillCommands),
             failure("Codex didn't list its commands. Try again."),
           )
-        }).pipe(Effect.scoped),
+        }).pipe(withStartDeadline, Effect.scoped),
 
-      start: (options) => startSession(options, options.tools, options.instructions),
+      start: (options) =>
+        startSession(options, options.tools, options.instructions).pipe(withStartDeadline),
 
       startReview: () =>
         Effect.fail(
