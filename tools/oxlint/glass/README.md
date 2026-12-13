@@ -106,6 +106,12 @@ for a fold, otherwise `Button`, so every control carries the same behavior and t
   resolver. These are recognizable Promise sleeps; event waits with fallback timers
   remain valid.
 
+- An `it.effect` test (including `.skip`, `.only` and `.each`) that calls a fixture declared in the same
+  file whose body sets `GLASS_AGENT_HOST_BUNDLE`. That fixture starts a real agent host, and TestClock
+  freezes every wait in the host's life, its connection retries and its shutdown, so the test hangs
+  when a retry is needed. Run it with `it.live` and pass the deadline through `gateDeadline` in
+  `apps/server/test/deadlines.ts`. Fixtures imported from another file are not seen.
+
 The exact files `apps/desktop/test/eventually.ts` and `apps/server/test/eventually.ts`
 are exempt: they own the generous polling limit and native polling timer. Scheduled
 fake responses, timeout configuration, fake timer advancement and `TestClock.adjust`

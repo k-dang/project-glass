@@ -60,20 +60,28 @@ const syntheticBranch = (prompt: string, branchFor: (request: string) => string 
   return { branch: branchFor(request) ?? `feat/${request.split(/\s+/).slice(0, 4).join("-")}` }
 }
 
-export const fakeAgentRunners = (branchFor: (request: string) => string | undefined) =>
+export const fakeAgentRunners = (
+  branchFor: (request: string) => string | undefined,
+  pace: Effect.Effect<void> = Effect.void,
+) =>
   Layer.succeed(
     AgentRunners,
     AgentRunners.of({
       select: () =>
         Effect.succeed({
           run: (task) =>
-            Schema.decodeUnknownEffect(task.answer)(
-              Object.is(task.answer, BranchAnswer)
-                ? syntheticBranch(task.prompt, branchFor)
-                : Object.is(task.answer, AskAgentAnswer)
-                  ? { answer: "A synthetic answer: no agent read this code." }
-                  : syntheticTour(task.prompt),
-            ).pipe(Effect.orDie, Effect.delay("2 seconds")),
+            pace.pipe(
+              Effect.andThen(
+                Schema.decodeUnknownEffect(task.answer)(
+                  Object.is(task.answer, BranchAnswer)
+                    ? syntheticBranch(task.prompt, branchFor)
+                    : Object.is(task.answer, AskAgentAnswer)
+                      ? { answer: "A synthetic answer: no agent read this code." }
+                      : syntheticTour(task.prompt),
+                ),
+              ),
+              Effect.orDie,
+            ),
         }),
     }),
   )
