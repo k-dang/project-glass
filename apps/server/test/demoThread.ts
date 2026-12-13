@@ -497,21 +497,24 @@ export const seedDemoHistory = Effect.fnUntraced(function* (
     })),
   ]
 
-  yield* Effect.forEach(
-    history,
-    ({ name, opening, images, followUps }) =>
-      thread(name, "pi", opening, images).pipe(
-        Effect.tap(({ id }) =>
-          Effect.forEach(
-            followUps,
-            (message) => client.SendMessage({ threadId: id, message, images: [], feedback: [] }),
-            { discard: true },
-          ),
+  // WARNING: The fake backend numbers Thread ids in the order they're created, so these start one by one for the gallery to see the same ids every seed.
+  const started = yield* Effect.forEach(history, ({ name, opening, images, followUps }) =>
+    thread(name, "pi", opening, images).pipe(
+      Effect.tap(({ id }) =>
+        Effect.forEach(
+          followUps,
+          (message) => client.SendMessage({ threadId: id, message, images: [], feedback: [] }),
+          { discard: true },
         ),
-        Effect.flatMap(({ id }) => untilTurnsEnd(client, id, 1 + followUps.length)),
       ),
-    { concurrency: "unbounded", discard: true },
+      Effect.map(({ id }) => ({ id, turns: 1 + followUps.length })),
+    ),
   )
+
+  yield* Effect.forEach(started, ({ id, turns }) => untilTurnsEnd(client, id, turns), {
+    concurrency: "unbounded",
+    discard: true,
+  })
 
   const names = history.map(({ name }) => name)
 
@@ -940,7 +943,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     feedback: [],
   })
 
-  yield* client.WatchThreads().pipe(
+  const checking = client.WatchThreads().pipe(
     threadLists,
     Stream.map((threads) =>
       threads.find(
@@ -950,6 +953,9 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     Stream.filter(Predicate.isNotUndefined),
     Stream.runHead,
     Effect.map(Option.getOrThrow),
+  )
+
+  yield* checking.pipe(
     Effect.flatMap(({ id }) =>
       client.ChangePermissionMode({ threadId: id, permissionMode: "default" }).pipe(
         Effect.andThen(
@@ -1003,8 +1009,10 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       Stream.runHead,
     )
 
+  // WARNING: The fake backend numbers Thread ids in the order they're created, so these wait for the Greeter's Threads, and the Agent review starts after them.
   const asks = Effect.gen(function* () {
     yield* untilAsking([leadAsks.name])
+    yield* checking
 
     yield* thread("demo/keeps-working", "pi", keepWorkingPrompt)
 
@@ -1056,7 +1064,8 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     )
   })
 
-  yield* Effect.all([asks, reviewing], { concurrency: "unbounded", discard: true })
+  yield* asks
+  yield* reviewing
 })
 
 export const mergeDemoPullRequests = Effect.fnUntraced(function* (

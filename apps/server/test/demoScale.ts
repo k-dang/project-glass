@@ -15,6 +15,7 @@ import { Config, Data, DateTime, Effect, Tracer } from "effect"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import type { HostEvent } from "../src/agentHost/protocol"
+import { NewId } from "../src/NewId"
 import { Transcripts } from "../src/Transcripts"
 import { DEMO_REPOSITORY, scaledSettledPullRequest, settledBranch } from "./demoPullRequests"
 import { lines } from "./demoScript"
@@ -174,6 +175,7 @@ const transcriptOf = (turns: number, startedAt: DateTime.Utc, lastEnding: TurnEn
 export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, folder: string) {
   const sql = yield* SqlClient.SqlClient
   const transcripts = yield* Transcripts
+  const newId = yield* NewId
   const now = yield* DateTime.now
   const harnesses: ReadonlyArray<AgentHarness> = ["pi", "pi", "pi", "claude-code"]
   const saved = new Map<TurnEnding["_tag"], { readonly id: string; readonly thread: number }>()
@@ -217,7 +219,7 @@ export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, 
   yield* sql.withTransaction(
     Effect.gen(function* () {
       for (let thread = 0; thread < scale.threads; thread++) {
-        const id = randomUUID()
+        const id = newId()
         const { ending, seen } = endingOf(thread)
 
         const createdAt = DateTime.subtract(now, {

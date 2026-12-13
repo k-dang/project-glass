@@ -13,6 +13,7 @@ import { DatabaseLive, databaseFile } from "../src/Database"
 import { EventLoopStalls } from "../src/eventLoopStalls"
 import { ASK_TIMEOUT_SECONDS, OutsideQuestions } from "../src/OutsideQuestions"
 import { GlassMcpTools } from "../src/mcp/server"
+import { NewId } from "../src/NewId"
 import { serve } from "../src/server"
 import { ServerConfig } from "../src/ServerConfig"
 import { Transcripts } from "../src/Transcripts"
@@ -76,6 +77,24 @@ const seedDemoSettings = (dataDirectory: string) => {
     }),
   )
 }
+
+const COUNTED_ID_TAIL = "-0000-4000-8000-000000000000"
+
+const countedIds = (after: number) => {
+  let count = after
+
+  return () => `${(++count).toString(16).padStart(8, "0")}${COUNTED_ID_TAIL}`
+}
+
+const lastCountedId = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+
+  const [last] = yield* sql<{ readonly id: string }>`
+    SELECT id FROM thread WHERE id LIKE ${`%${COUNTED_ID_TAIL}`} ORDER BY id DESC LIMIT 1
+  `
+
+  return last === undefined ? 0 : Number.parseInt(last.id.slice(0, 8), 16)
+})
 
 const prepare = process.argv.includes("--prepare")
 
@@ -208,13 +227,11 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
   const [history] = yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured)).pipe(
     Effect.andThen(
-      Effect.all(
-        [
-          seedDemoHistory(port, token, checkout, threadNames.named, showcase),
-          seedDemoLeads(port, token, checkout, threadNames, showcase),
-        ],
-        { concurrency: "unbounded" },
-      ),
+      // WARNING: The fake backend numbers Thread ids in the order they're created, so history and Leads seed one after the other for the gallery to see the same ids every seed.
+      Effect.all([
+        seedDemoHistory(port, token, checkout, threadNames.named, showcase),
+        seedDemoLeads(port, token, checkout, threadNames, showcase),
+      ]),
     ),
     Effect.scoped,
   )
@@ -282,7 +299,11 @@ const runDemo = Effect.gen(function* () {
 
   for (const name of [DEMO_PREPARED, DEMO_READY, DEMO_FAILED]) rmSync(marker(name), { force: true })
 
-  const running = yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured))
+  const ids = countedIds(yield* lastCountedId.pipe(Effect.provide(databaseOf(configured))))
+
+  const running = yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured)).pipe(
+    Effect.provideService(NewId, ids),
+  )
 
   const questions = Context.get(running, OutsideQuestions)
 
@@ -340,7 +361,7 @@ const runDemo = Effect.gen(function* () {
   return yield* Effect.never
 })
 
-const main = prepare ? prepareDemo : runDemo
+const main = prepare ? prepareDemo.pipe(Effect.provideService(NewId, countedIds(0))) : runDemo
 
 main.pipe(
   Effect.provide(NodeSocket.layerWebSocketConstructor),

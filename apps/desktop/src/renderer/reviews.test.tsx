@@ -841,9 +841,10 @@ it.each(["load failure", "target navigation"])(
     expect(first.feedback.drafts.view(draft.key)?.body).toBe("Editable Draft")
     expect(first.feedback.replies.view(thread).body).toBe("Editable Reply")
     expect(first.feedback.viewedFiles.snapshot().viewed.has("greet.ts")).toBe(true)
-    await waitFor(() =>
-      expect(registry.get(first.feedback.resolutions.viewAtom(thread)).confirmed).toBe(true),
-    )
+    await waitFor(() => {
+      expect(registry.get(first.feedback.resolutions.viewAtom(thread)).confirmed).toBe(true)
+      expect(first.feedback.viewedFiles.snapshot().saving.size).toBe(0)
+    })
   },
 )
 
