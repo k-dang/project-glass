@@ -78,8 +78,8 @@ const seedDemoSettings = (dataDirectory: string) => {
   )
 }
 
-const countedIds = () => {
-  let count = 0
+const countedIds = (after: number) => {
+  let count = after
 
   return () => `${(++count).toString(16).padStart(8, "0")}-0000-4000-8000-000000000000`
 }
@@ -215,13 +215,10 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
   const [history] = yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured)).pipe(
     Effect.andThen(
-      Effect.all(
-        [
-          seedDemoHistory(port, token, checkout, threadNames.named, showcase),
-          seedDemoLeads(port, token, checkout, threadNames, showcase),
-        ],
-        { concurrency: "unbounded" },
-      ),
+      Effect.all([
+        seedDemoHistory(port, token, checkout, threadNames.named, showcase),
+        seedDemoLeads(port, token, checkout, threadNames, showcase),
+      ]),
     ),
     Effect.scoped,
   )
@@ -350,7 +347,8 @@ const runDemo = Effect.gen(function* () {
 const main = prepare ? prepareDemo : runDemo
 
 main.pipe(
-  Effect.provideService(NewId, countedIds()),
+  // WARNING: The run opens the database the prepare step seeded, so it counts ids from a range that step never reaches.
+  Effect.provideService(NewId, countedIds(prepare ? 0 : 0x10000000)),
   Effect.provide(NodeSocket.layerWebSocketConstructor),
   Effect.provide(EventLoopStalls),
   Effect.scoped,

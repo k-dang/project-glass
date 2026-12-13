@@ -497,21 +497,24 @@ export const seedDemoHistory = Effect.fnUntraced(function* (
     })),
   ]
 
-  yield* Effect.forEach(
-    history,
-    ({ name, opening, images, followUps }) =>
-      thread(name, "pi", opening, images).pipe(
-        Effect.tap(({ id }) =>
-          Effect.forEach(
-            followUps,
-            (message) => client.SendMessage({ threadId: id, message, images: [], feedback: [] }),
-            { discard: true },
-          ),
+  // WARNING: The fake backend numbers Thread ids in the order they're created, so these start one by one for the gallery to see the same ids every seed.
+  const started = yield* Effect.forEach(history, ({ name, opening, images, followUps }) =>
+    thread(name, "pi", opening, images).pipe(
+      Effect.tap(({ id }) =>
+        Effect.forEach(
+          followUps,
+          (message) => client.SendMessage({ threadId: id, message, images: [], feedback: [] }),
+          { discard: true },
         ),
-        Effect.flatMap(({ id }) => untilTurnsEnd(client, id, 1 + followUps.length)),
       ),
-    { concurrency: "unbounded", discard: true },
+      Effect.map(({ id }) => ({ id, turns: 1 + followUps.length })),
+    ),
   )
+
+  yield* Effect.forEach(started, ({ id, turns }) => untilTurnsEnd(client, id, turns), {
+    concurrency: "unbounded",
+    discard: true,
+  })
 
   const names = history.map(({ name }) => name)
 
