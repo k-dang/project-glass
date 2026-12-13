@@ -37,6 +37,10 @@ const foldersOf = (home: string): Record<AgentHarness, SkillFolders> => ({
     folders: [join(home, ".pi", "agent", "skills"), join(home, ".agents", "skills")],
     readsNestedSkills: true,
   },
+  codex: {
+    folders: [join(home, ".codex", "skills"), join(home, ".agents", "skills")],
+    readsNestedSkills: true,
+  },
 })
 
 interface FoundFile {

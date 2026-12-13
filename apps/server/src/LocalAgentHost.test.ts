@@ -25,7 +25,7 @@ it.live("turns a harness off on the running agent host when Settings change", ()
 
     const changed = yield* statuses((all) => Predicate.isTagged(all.pi, "Off"))
 
-    assert.deepStrictEqual(shown(changed), ["claude-code: Usable", "pi: Off"])
+    assert.deepStrictEqual(shown(changed), ["claude-code: Usable", "pi: Off", "codex: Usable"])
   }).pipe(Effect.scoped),
 )
 
@@ -51,6 +51,7 @@ it.live("says why no harness can run when the agent host can't start, except one
     assert.deepStrictEqual(shown(hostless), [
       "claude-code: Glass couldn't start the process that runs Threads. Try again; Glass's backend log has the details.",
       "pi: Off",
+      "codex: Glass couldn't start the process that runs Threads. Try again; Glass's backend log has the details.",
     ])
   }).pipe(Effect.scoped),
 )

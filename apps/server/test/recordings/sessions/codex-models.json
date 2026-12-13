@@ -1,0 +1,770 @@
+{
+  "scenario": "codex-models",
+  "program": "codex-cli 0.177.3",
+  "processes": [
+    {
+      "args": ["app-server"],
+      "cwd": "",
+      "frames": [
+        {
+          "out": {
+            "id": 1,
+            "method": "initialize",
+            "params": {
+              "clientInfo": {
+                "name": "glass",
+                "title": "Glass",
+                "version": "1"
+              },
+              "capabilities": null
+            }
+          }
+        },
+        {
+          "in": {
+            "id": 1,
+            "result": {
+              "userAgent": "glass/0.177.3 (Windows 10.0.26300; x86_64) xterm-256color (glass; 1)",
+              "codexHome": "<codex-home>",
+              "platformFamily": "windows",
+              "platformOs": "windows"
+            }
+          }
+        },
+        {
+          "out": {
+            "method": "initialized"
+          }
+        },
+        {
+          "out": {
+            "id": 2,
+            "method": "account/read",
+            "params": {}
+          }
+        },
+        {
+          "in": {
+            "method": "remoteControl/status/changed",
+            "params": {
+              "status": "disabled",
+              "serverName": "<redacted>",
+              "installationId": "<redacted>",
+              "environmentId": null
+            },
+            "emittedAtMs": 1797127057244
+          }
+        },
+        {
+          "in": {
+            "method": "account/updated",
+            "params": {
+              "authMode": "chatgpt",
+              "planType": "prolite",
+              "reason": "workspaceRoutingReady"
+            },
+            "emittedAtMs": 1797127057634
+          }
+        },
+        {
+          "in": {
+            "id": 2,
+            "result": {
+              "account": "<redacted>",
+              "userId": "user-spDPMgvfyidW1dxGThE4gLfd",
+              "requiresOpenaiAuth": true,
+              "workspaceRouting": {
+                "chatgptAccountId": "<redacted>",
+                "backendOrigin": "https://chatgpt.com",
+                "accountRoutingOverride": "<redacted>"
+              }
+            }
+          }
+        },
+        {
+          "out": {
+            "id": 3,
+            "method": "config/read",
+            "params": {}
+          }
+        },
+        {
+          "in": {
+            "id": 3,
+            "result": {
+              "config": {
+                "model": "gpt-6-luna",
+                "review_model": null,
+                "model_context_window": null,
+                "model_auto_compact_token_limit": null,
+                "model_auto_compact_token_limit_scope": null,
+                "model_provider": null,
+                "approval_policy": null,
+                "approvals_reviewer": null,
+                "sandbox_mode": null,
+                "sandbox_workspace_write": null,
+                "forced_chatgpt_workspace_id": null,
+                "forced_login_method": null,
+                "web_search": null,
+                "tools": null,
+                "instructions": null,
+                "developer_instructions": null,
+                "compact_prompt": null,
+                "model_reasoning_effort": "low",
+                "model_reasoning_summary": null,
+                "model_verbosity": null,
+                "service_tier": null,
+                "analytics": null,
+                "apps": null,
+                "browser_use": null,
+                "computer_use": null,
+                "desktop": null,
+                "memories": null,
+                "project_doc_max_bytes": 32768,
+                "cli_auth_credentials_store": "file",
+                "model_catalog_json": null,
+                "profile": null,
+                "experimental_realtime_ws_model": null,
+                "include_collaboration_mode_instructions": true,
+                "experimental_realtime_ws_startup_context": null,
+                "marketplaces": {},
+                "notify": null,
+                "oss_provider": null,
+                "check_for_update_on_startup": null,
+                "experimental_use_unified_exec_tool": null,
+                "windows": null,
+                "auto_review": null,
+                "mcp_enterprise_managed_auth": null,
+                "include_environment_context": true,
+                "background_terminal_max_timeout": 300000,
+                "code_mode": null,
+                "hide_agent_reasoning": false,
+                "plan_mode_reasoning_effort": null,
+                "default_permissions": null,
+                "model_instructions_file": null,
+                "permissions": null,
+                "history": {
+                  "persistence": "save-all",
+                  "max_bytes": null
+                },
+                "experimental_thread_store": null,
+                "suppress_unstable_features_warning": null,
+                "tool_suggest": null,
+                "disable_paste_burst": null,
+                "audio": null,
+                "experimental_realtime_ws_base_url": null,
+                "experimental_compact_prompt_file": null,
+                "chatgpt_base_url": "https://chatgpt.com/backend-api/",
+                "rollout_trace": null,
+                "notice": null,
+                "include_environment_context_time": true,
+                "profiles": {},
+                "project_root_markers": [".git"],
+                "otel": null,
+                "tui": null,
+                "experimental_realtime_webrtc_call_base_url": null,
+                "mcp_servers": {},
+                "include_apps_instructions": true,
+                "mcp_optional_startup_grace_ms": null,
+                "skills": null,
+                "project_doc_fallback_filenames": [],
+                "experimental_realtime_start_instructions": null,
+                "responses": null,
+                "ghost_snapshot": null,
+                "agents": null,
+                "log_dir": null,
+                "shell_environment_policy": {
+                  "inherit": null,
+                  "ignore_default_excludes": null,
+                  "exclude": null,
+                  "set": null,
+                  "include_only": null,
+                  "filters": null,
+                  "experimental_use_profile": null
+                },
+                "responses_api_metadata": null,
+                "experimental_realtime_ws_backend_prompt": null,
+                "allow_symlinked_codex_home": null,
+                "cloud": null,
+                "include_permissions_instructions": true,
+                "feedback": null,
+                "plugins": {},
+                "js_repl_node_module_dirs": null,
+                "sqlite_home": null,
+                "show_raw_agent_reasoning": null,
+                "personality": null,
+                "js_repl_node_path": null,
+                "experimental_thread_store_endpoint": null,
+                "projects": null,
+                "features": {
+                  "api_key_cyber_access_programs": "<redacted>",
+                  "api_key_model_discovery": "<redacted>",
+                  "auth_elicitation": true,
+                  "background_paginated_rollout_migration": false,
+                  "codex_apps_mcp_2026_07_28": false,
+                  "daybreak_program_propagation": false,
+                  "mcp_2026_07_28": false,
+                  "mcp_connection_sharing": true,
+                  "mcp_lazy_stdio_startup": true,
+                  "mcp_shared_repl_cwd": true,
+                  "memories": false,
+                  "mentions_v2": true,
+                  "realtime_frames_local": false,
+                  "remote_control": false,
+                  "remote_plugin": true,
+                  "tool_suggest": true,
+                  "windows_sandbox_service": false
+                },
+                "mcp_oauth_callback_port": null,
+                "mcp_oauth_credentials_store": "auto",
+                "tool_output_token_limit": null,
+                "file_opener": "vscode",
+                "model_post_turn_compact_threshold_percent": null,
+                "openai_base_url": null,
+                "hooks": null,
+                "model_providers": {},
+                "apps_mcp_product_sku": null,
+                "orchestrator": null,
+                "thread_unload_delay_secs": null,
+                "mcp_oauth_callback_url": null,
+                "realtime": null,
+                "daybreak": null,
+                "allow_login_shell": true,
+                "goals": null
+              },
+              "origins": {
+                "model": {
+                  "name": {
+                    "type": "user",
+                    "file": "<codex-home>/config.toml",
+                    "profile": null
+                  },
+                  "version": "sha256:c40a88f200f893a51415ce2928bb55ac4a296b4ffa4dbd27403cc5ddfaa975f7"
+                },
+                "model_reasoning_effort": {
+                  "name": {
+                    "type": "user",
+                    "file": "<codex-home>/config.toml",
+                    "profile": null
+                  },
+                  "version": "sha256:c40a88f200f893a51415ce2928bb55ac4a296b4ffa4dbd27403cc5ddfaa975f7"
+                }
+              }
+            }
+          }
+        },
+        {
+          "out": {
+            "id": 4,
+            "method": "model/list",
+            "params": {}
+          }
+        },
+        {
+          "in": {
+            "id": 4,
+            "result": {
+              "data": [
+                {
+                  "id": "gpt-6.3-astra",
+                  "model": "gpt-6.3-astra",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6.3-Astra",
+                  "description": "Our most capable and intuitive model.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    },
+                    {
+                      "reasoningEffort": "persistent",
+                      "description": "Keep working on long-running tasks"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image", "audio"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "2x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"],
+                    "daybreakAvailability": "unavailableForModel"
+                  },
+                  "isDefault": true
+                },
+                {
+                  "id": "gpt-6.2-sol",
+                  "model": "gpt-6.2-sol",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6.2-Sol",
+                  "description": "Fast, go-to model for coding and everyday work.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "low",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "2x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"],
+                    "daybreakAvailability": "unavailableForModel"
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-6.2-astra",
+                  "model": "gpt-6.2-astra",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6.2-Astra",
+                  "description": "Previous generation model for complex coding and professional work.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "low",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "2x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"],
+                    "daybreakAvailability": "unavailableForModel"
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-6.1-terra",
+                  "model": "gpt-6.1-terra",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6.1 Terra",
+                  "description": "Efficient model that excels at visual understanding and computer use.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "low",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"],
+                    "daybreakAvailability": "unavailableForModel"
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-6.1-sol",
+                  "model": "gpt-6.1-sol",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": {
+                    "message": "Maximize usage with GPT-6.1 Sol. Try it on complex work for near-Astra performance at a lower cost."
+                  },
+                  "displayName": "GPT-6.1-Sol",
+                  "description": "Previous generation model for coding and everyday work.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "low",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "2x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"],
+                    "daybreakAvailability": "unavailableForModel"
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-6-astra",
+                  "model": "gpt-6-astra",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6-Astra",
+                  "description": "Previous generation model for complex coding and professional work.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "2x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"],
+                    "daybreakAvailability": "unavailableForModel"
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-6-sol",
+                  "model": "gpt-6-sol",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6-Sol",
+                  "description": "Legacy model for coding and everyday work.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"],
+                    "daybreakAvailability": "enrollmentRequired"
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-6-luna",
+                  "model": "gpt-6-luna",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6-Luna",
+                  "description": "Fast and affordable model for easier tasks.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"],
+                    "daybreakAvailability": "enrollmentRequired"
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-5.6-luna",
+                  "model": "gpt-5.6-luna",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-5.6-Luna",
+                  "description": "Legacy fast model for simpler tasks.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v1",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"],
+                    "daybreakAvailability": "enrollmentRequired"
+                  },
+                  "isDefault": false
+                }
+              ],
+              "nextCursor": null
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "calls": []
+}

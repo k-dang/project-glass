@@ -29,6 +29,7 @@ const adapter = (models: PiHarnessAdapter["models"]): PiHarnessAdapter => ({
 const piOnly = (command: string): HarnessSettings => ({
   "claude-code": { enabled: false, command: "claude" },
   pi: { enabled: true, command },
+  codex: { enabled: false, command: "codex" },
 })
 
 const hostHarnesses = (make: MakeHarnesses) =>
@@ -53,6 +54,7 @@ it.live("probes each enabled harness when configured, and never one turned off",
       Effect.succeed({
         "claude-code": listing(settings["claude-code"].command),
         pi: listing(settings.pi.command),
+        codex: listing(settings.codex.command),
       }),
     )
 
@@ -61,6 +63,7 @@ it.live("probes each enabled harness when configured, and never one turned off",
     assert.deepStrictEqual(shown(yield* settled(harnesses.statuses)), [
       "claude-code: Off",
       "pi: Usable",
+      "codex: Off",
     ])
     assert.deepStrictEqual(probed, ["my-pi"])
   }).pipe(Effect.scoped),
@@ -75,19 +78,21 @@ it.live("pushes a harness's problem, then its models once its command is fixed",
         command === "missing" ? Effect.fail(notInstalled(command)) : Effect.succeed(listed),
       )
 
-      return Effect.succeed({ "claude-code": pi, pi })
+      return Effect.succeed({ "claude-code": pi, pi, codex: pi })
     })
 
     yield* harnesses.configure(piOnly("missing"), "all")
     assert.deepStrictEqual(shown(yield* settled(harnesses.statuses)), [
       "claude-code: Off",
       "pi: missing isn't installed.",
+      "codex: Off",
     ])
 
     yield* harnesses.configure(piOnly("pi"), "changed")
     assert.deepStrictEqual(shown(yield* settled(harnesses.statuses)), [
       "claude-code: Off",
       "pi: Usable",
+      "codex: Off",
     ])
   }).pipe(Effect.scoped),
 )
@@ -109,7 +114,7 @@ it.live("checks a harness again when a Thread fails to start on it", () =>
       HostThreads.layer.pipe(
         Layer.provideMerge(
           HostHarnesses.make(
-            () => Effect.succeed({ "claude-code": pi, pi }),
+            () => Effect.succeed({ "claude-code": pi, pi, codex: pi }),
             defaultHarnessSettings,
           ),
         ),
@@ -127,6 +132,7 @@ it.live("checks a harness again when a Thread fails to start on it", () =>
     assert.deepStrictEqual(shown(yield* settled(harnesses.statuses)), [
       "claude-code: Off",
       "pi: Usable",
+      "codex: Off",
     ])
 
     installed = false
@@ -150,6 +156,10 @@ it.live("checks a harness again when a Thread fails to start on it", () =>
       Effect.map(Option.getOrThrow),
     )
 
-    assert.deepStrictEqual(shown(rechecked), ["claude-code: Off", "pi: pi isn't installed."])
+    assert.deepStrictEqual(shown(rechecked), [
+      "claude-code: Off",
+      "pi: pi isn't installed.",
+      "codex: Off",
+    ])
   }).pipe(Effect.scoped),
 )

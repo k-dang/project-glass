@@ -724,7 +724,9 @@ it.live("keeps pi's extensions when a stopped Thread is started again straight a
       }).pipe(
         Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
         Layer.provideMerge(HostThreads.layer),
-        Layer.provideMerge(fixedHarnesses({ "claude-code": f.adapter, pi: f.adapter })),
+        Layer.provideMerge(
+          fixedHarnesses({ "claude-code": f.adapter, pi: f.adapter, codex: f.adapter }),
+        ),
         Layer.provideMerge(HostGlassTools.layer),
         Layer.provideMerge(Journal.layer),
         Layer.provide(Changes.layer),

@@ -19,8 +19,18 @@ const claudeModels = new AgentModels({
   models: [{ id: "sonnet", name: "Sonnet 5.5", efforts: ["low", "high"] }],
 })
 
-export const modelOf = (harness: AgentHarness) =>
-  ({ "claude-code": claudeModels, pi: piModels })[harness]
+const codexModels = new AgentModels({
+  defaultModel: { id: "gpt-codex", name: "GPT Codex", efforts: ["low", "high"] },
+  models: [{ id: "gpt-codex", name: "GPT Codex", efforts: ["low", "high"] }],
+})
+
+const offered: Record<AgentHarness, AgentModels> = {
+  "claude-code": claudeModels,
+  pi: piModels,
+  codex: codexModels,
+}
+
+export const modelOf = (harness: AgentHarness) => offered[harness]
 
 export const usableHarnesses = (
   models: (harness: AgentHarness) => AgentModels = modelOf,
