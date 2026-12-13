@@ -403,10 +403,10 @@ export class Transcripts extends Context.Service<
     readonly backgroundTasks: (threadId: string) => Effect.Effect<ReadonlyArray<BackgroundTask>>
     readonly markSeen: (threadId: string, endedAt: DateTime.Utc) => Effect.Effect<void, ThreadError>
     readonly setStatus: (threadId: string, status: string | null) => Effect.Effect<void>
-    readonly remove: <E, R>(
+    readonly remove: <E>(
       threadId: string,
-      effect: Effect.Effect<void, E, R>,
-    ) => Effect.Effect<void, ThreadError, R>
+      effect: Effect.Effect<void, E>,
+    ) => Effect.Effect<void, ThreadError>
   }
 >()("@glass/server/Transcripts") {
   static readonly layer = Layer.effect(
@@ -1573,29 +1573,30 @@ export class Transcripts extends Context.Service<
           )
         },
         setStatus,
-        remove: Effect.fn("Transcripts.remove")(function* <E, R>(
-          threadId: string,
-          effect: Effect.Effect<void, E, R>,
-        ) {
-          yield* withThread(
-            threadId,
-            Effect.gen(function* () {
-              yield* sql`
-                DELETE FROM thread_turn_part
-                WHERE turn_id IN (SELECT id FROM thread_turn WHERE thread_id = ${threadId})
-              `
-              yield* sql`DELETE FROM thread_turn WHERE thread_id = ${threadId}`
-              yield* sql`DELETE FROM thread_queued_message WHERE thread_id = ${threadId}`
-              yield* sql`DELETE FROM visualization WHERE thread_id = ${threadId}`
-              yield* effect
-            }).pipe(sql.withTransaction),
-          )
-          statuses.delete(threadId)
-          agentStatuses.delete(threadId)
-          yield* markWaiting(threadId, [])
-          yield* setUnseen(threadId, undefined)
-          yield* setRunning(threadId, false)
-          yield* setBackgrounded(threadId, false)
+        remove: Effect.fn("Transcripts.remove")(function* (threadId, effect) {
+          yield* threadLock.step(threadId, {
+            check: Effect.void,
+            save: () =>
+              Effect.gen(function* () {
+                yield* sql`
+                  DELETE FROM thread_turn_part
+                  WHERE turn_id IN (SELECT id FROM thread_turn WHERE thread_id = ${threadId})
+                `
+                yield* sql`DELETE FROM thread_turn WHERE thread_id = ${threadId}`
+                yield* sql`DELETE FROM thread_queued_message WHERE thread_id = ${threadId}`
+                yield* sql`DELETE FROM visualization WHERE thread_id = ${threadId}`
+                yield* effect
+              }).pipe(sql.withTransaction),
+            apply: () =>
+              Effect.gen(function* () {
+                statuses.delete(threadId)
+                agentStatuses.delete(threadId)
+                yield* markWaiting(threadId, [])
+                yield* setUnseen(threadId, undefined)
+                yield* setRunning(threadId, false)
+                yield* setBackgrounded(threadId, false)
+              }),
+          })
         }, Effect.mapError(storageFailure)),
       })
     }),
