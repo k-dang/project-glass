@@ -34,6 +34,7 @@ export class SavedPlaces extends Context.Service<
               decodeStored(row).pipe(Effect.map((stored) => new SavedPlace(stored))),
             )
           },
+          Effect.tapError((cause) => Effect.logWarning("Couldn't read the saved place", cause)),
           Effect.mapError(
             () => new SavedPlaceError({ message: "Couldn't read your saved place. Try again." }),
           ),
@@ -52,6 +53,7 @@ export class SavedPlaces extends Context.Service<
 
             return new SavedPlace({ destination, savedAt })
           },
+          Effect.tapError((cause) => Effect.logWarning("Couldn't save the place", cause)),
           Effect.mapError(
             () => new SavedPlaceError({ message: "Couldn't save your place. Try again." }),
           ),

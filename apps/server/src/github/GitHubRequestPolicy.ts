@@ -36,34 +36,25 @@ export interface Pause {
   readonly attempt: number
 }
 
-export type PauseEvent = Data.TaggedEnum<{
-  Limited: {
-    readonly now: number
-    readonly retryAt?: number | undefined
-    readonly resetAt?: number | undefined
-  }
-  Succeeded: { readonly seen: Pause | undefined }
-}>
+interface Limit {
+  readonly now: number
+  readonly retryAt?: number | undefined
+  readonly resetAt?: number | undefined
+}
 
-export const PauseEvent = Data.taggedEnum<PauseEvent>()
+export const limitedPause = (pause: Pause | undefined, { now, retryAt, resetAt }: Limit): Pause => {
+  const attempt =
+    pause !== undefined && pause.retryAt > now ? pause.attempt : (pause?.attempt ?? 0) + 1
 
-export const nextPause = (pause: Pause | undefined, event: PauseEvent): Pause | undefined =>
-  PauseEvent.$match(event, {
-    Succeeded: ({ seen }) => (pause === seen ? undefined : pause),
-    Limited: ({ now, retryAt, resetAt }) => {
-      const attempt =
-        pause !== undefined && pause.retryAt > now ? pause.attempt : (pause?.attempt ?? 0) + 1
+  const deadline =
+    retryAt !== undefined && retryAt > now
+      ? retryAt
+      : resetAt !== undefined && resetAt > now
+        ? resetAt
+        : now + Math.min(60_000 * 2 ** Math.min(attempt - 1, 4), 15 * 60_000)
 
-      const deadline =
-        retryAt !== undefined && retryAt > now
-          ? retryAt
-          : resetAt !== undefined && resetAt > now
-            ? resetAt
-            : now + Math.min(60_000 * 2 ** Math.min(attempt - 1, 4), 15 * 60_000)
-
-      return { attempt, retryAt: Math.max(pause?.retryAt ?? 0, deadline) }
-    },
-  })
+  return { attempt, retryAt: Math.max(pause?.retryAt ?? 0, deadline) }
+}
 
 type Resource = "core" | "graphql"
 
@@ -90,15 +81,6 @@ export class GitHubRequestPolicy extends Context.Service<
       const slots = yield* Semaphore.make(4)
       const quotas = new Map<string, Quota>()
       const pauses = new Map<string, Pause>()
-
-      const step = (credential: string, event: PauseEvent) => {
-        const next = nextPause(pauses.get(credential), event)
-
-        if (next === undefined) pauses.delete(credential)
-        else pauses.set(credential, next)
-
-        return next
-      }
 
       const run = <A, E, R>(
         credential: string,
@@ -127,7 +109,9 @@ export class GitHubRequestPolicy extends Context.Service<
 
             return yield* request.pipe(
               Effect.tap(() =>
-                Effect.sync(() => step(credential, PauseEvent.Succeeded({ seen: pause }))),
+                Effect.sync(() => {
+                  if (pauses.get(credential) === pause) pauses.delete(credential)
+                }),
               ),
             )
           }),
@@ -182,7 +166,9 @@ export class GitHubRequestPolicy extends Context.Service<
 
         const resetAt = Option.isSome(parsed) ? parsed.value.reset * 1000 : undefined
 
-        const pause = step(credential, PauseEvent.Limited({ now, retryAt, resetAt }))!
+        const pause = limitedPause(pauses.get(credential), { now, retryAt, resetAt })
+
+        pauses.set(credential, pause)
 
         return yield* new GitHubRequestPaused({ retryAt: pause.retryAt })
       })

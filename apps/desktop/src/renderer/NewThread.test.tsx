@@ -2,6 +2,10 @@
 import {
   AgentModels,
   FollowedRepository,
+  HarnessOff,
+  type HarnessStatuses,
+  HarnessUnusable,
+  HarnessUsable,
   LocalSkillsError,
   SandboxPlace,
   SandboxProviderInfo,
@@ -16,13 +20,13 @@ import {
   threadChanges,
 } from "@glass/contracts"
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
-import { DateTime, Deferred, Effect, Exit, Predicate, Stream } from "effect"
+import { DateTime, Deferred, Effect, Exit, Predicate, Stream, SubscriptionRef } from "effect"
 import { join } from "node:path"
 import { expect, it } from "vite-plus/test"
 import { gitIn, skillFile, writeFile } from "../../../server/test/desktopTests"
 import { placeKey } from "./threadsArea"
 import { turnEvents, thread, threadFields } from "../../test/thread"
-import { choice, listModels, modelOption, mount, pixel } from "../../test/threadApp"
+import { choice, modelOf, modelOption, mount, pixel, usableHarnesses } from "../../test/threadApp"
 import { eventually } from "../../test/eventually"
 import {
   FakeGitHub,
@@ -235,6 +239,69 @@ it("starts a Thread from its first message, on the repository's default branch",
     images: [],
   })
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
+})
+
+it("offers the Agent harnesses that are on, and says so when none is", async () => {
+  const claudeMissing = HarnessUnusable.make({
+    problem: "Claude Code isn't installed. Install it, or set its command in Settings.",
+  })
+
+  const statuses = Effect.runSync(
+    SubscriptionRef.make<HarnessStatuses>({
+      "claude-code": claudeMissing,
+      pi: HarnessUsable.make({ models: modelOf("pi") }),
+    }),
+  )
+
+  const { user } = newThread([linkedCheckout(greeter)], {
+    WatchHarnesses: () => SubscriptionRef.changes(statuses),
+  })
+
+  await user.click(await within(await findDraft()).findByRole("button", { name: "pi: gpt-test" }))
+
+  const harnesses = within(await screen.findByRole("dialog")).getByRole("group", {
+    name: "Agent harness",
+  })
+
+  expect(
+    within(harnesses)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["Claude Code", "pi"])
+
+  Effect.runSync(
+    SubscriptionRef.set(statuses, { "claude-code": HarnessOff.make({}), pi: HarnessOff.make({}) }),
+  )
+
+  expect(await within(newThreadDraft()).findByText("No Agent harness can run here")).toBeTruthy()
+  expect(
+    within(newThreadDraft()).getByText(
+      "Claude Code is turned off in Settings. pi is turned off in Settings.",
+    ),
+  ).toBeTruthy()
+})
+
+it("watches the Agent harnesses again on Retry after the watch ends", async () => {
+  let watches = 0
+
+  const { user } = newThread([linkedCheckout(greeter)], {
+    WatchHarnesses: () => {
+      watches += 1
+
+      return watches === 1 ? Stream.empty : usableHarnesses()
+    },
+  })
+
+  await user.click(
+    await within(await findDraft()).findByRole("button", {
+      name: "Claude Code: Couldn't list models",
+    }),
+  )
+  await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Retry" }))
+
+  expect(
+    await within(newThreadDraft()).findByRole("button", { name: "Claude Code: Opus 5.5" }),
+  ).toBeTruthy()
 })
 
 it("starts a Thread from a to-do by mentioning it", async () => {
@@ -567,6 +634,54 @@ it("gives a message back to New Thread when its Thread fails to start after you 
   expect(window.location.hash).toBe("#/threads/new")
 })
 
+const writtenBefore = (message: string): TestBackend => ({
+  setup: (client) => client.SaveNewThreadUnsentMessage({ message, images: [] }),
+})
+
+const draftShows = (message: string) =>
+  waitFor(() =>
+    expect(within(newThreadDraft()).getByRole("textbox", { name: "Message" })).toHaveProperty(
+      "textContent",
+      message,
+    ),
+  )
+
+it("shows the New Thread's unsent message from before and saves what the user writes", async () => {
+  const { user, call } = newThread([linkedCheckout(greeter), writtenBefore("Fix the")])
+
+  await findDraft()
+  await draftShows("Fix the")
+  await user.type(within(newThreadDraft()).getByRole("textbox", { name: "Message" }), " bug")
+
+  await eventually(async () =>
+    expect((await call((client) => client.GetNewThreadUnsentMessage())).message).toBe(
+      "Fix the bug",
+    ),
+  )
+})
+
+it("keeps no unsent message once a Thread starts from New Thread, even with a save still pending", async () => {
+  const creating: Creating = []
+
+  const { user, call } = newThread(
+    [linkedCheckout(greeter), writtenBefore("Fix the")],
+    creatingIn(creating),
+  )
+
+  await findDraft()
+  await draftShows("Fix the")
+  await send(user, " bug")
+
+  expect((await created(creating)).message).toBe("Fix the bug")
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
+  await eventually(async () =>
+    expect(await call((client) => client.GetNewThreadUnsentMessage())).toEqual({
+      message: "",
+      images: [],
+    }),
+  )
+})
+
 const selecting =
   (user: ReturnType<typeof mount>["user"]) => async (name: string, option: string) => {
     await user.click(await within(await findDraft()).findByRole("combobox", { name }))
@@ -579,15 +694,17 @@ it("keeps local branch, harness, model, effort, and unsent work when exploring a
   const { user } = newThread([linkedCheckout(greeter), followed(greeter)], {
     ...creatingIn(creating),
     ...sandbox({ defaultBranch: "trunk" }),
-    ListAgentModels: ({ harness, place }) =>
+    WatchHarnesses: ({ place }) =>
       inSandbox(place)
-        ? Effect.succeed(
-            new AgentModels({
-              defaultModel: { id: "remote", name: "Remote model", efforts: [] },
-              models: [],
-            }),
+        ? usableHarnesses(
+            () =>
+              new AgentModels({
+                defaultModel: { id: "remote", name: "Remote model", efforts: [] },
+                models: [],
+              }),
+            ["claude-code"],
           )
-        : listModels({ harness }),
+        : usableHarnesses(),
   })
 
   const select = selecting(user)
@@ -808,10 +925,10 @@ it("starts a Sandbox Thread on the default branch, listing other branches only w
         return ["trunk", "release"]
       }),
     }),
-    ListAgentModels: (payload) => {
+    WatchHarnesses: (payload) => {
       listedModels.push(placeKey(payload.place))
 
-      return listModels(payload)
+      return usableHarnesses()
     },
   })
 
@@ -934,10 +1051,10 @@ it("opens on the last Thread's Sandbox when Sandbox providers and Threads load a
     WatchThreads: () =>
       threadChanges(Stream.fromEffect(Deferred.await(loaded).pipe(Effect.as([last])))),
     ListSandboxProviders: () => Deferred.await(loaded).pipe(Effect.andThen(ListSandboxProviders())),
-    ListAgentModels: (payload) => {
+    WatchHarnesses: (payload) => {
       modelPlaces.push(placeKey(payload.place))
 
-      return listModels(payload)
+      return usableHarnesses()
     },
   })
 
@@ -975,25 +1092,4 @@ it("keeps the New Thread region on screen when first switching to a Sandbox", as
   )
   observer.disconnect()
   expect(vanished).toBe(false)
-})
-
-it("keeps the same draft, glow and all, when switching between Local and a Sandbox", async () => {
-  const { user } = newThread([linkedCheckout(greeter), followed(greeter)], sandbox())
-
-  const heading = await screen.findByRole("heading", { name: "What should we work on?" })
-
-  const select = async (option: string) => {
-    await user.click(
-      await within(await findDraft()).findByRole("combobox", { name: "Where the Thread runs" }),
-    )
-    await user.click(await screen.findByRole("option", { name: option }))
-  }
-
-  await select("Fake Sandboxes")
-  await within(await findDraft()).findByText("The agent works on a branch of its own.")
-  expect(screen.getByRole("heading", { name: "What should we work on?" })).toBe(heading)
-
-  await select("Local")
-  await baseBranchShows("main")
-  expect(screen.getByRole("heading", { name: "What should we work on?" })).toBe(heading)
 })

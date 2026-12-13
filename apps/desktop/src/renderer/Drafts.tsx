@@ -294,7 +294,7 @@ export function LineDraft(props: {
         canAsk={canAsk}
         submission={submission}
         onSave={() => store.save(draft.key)}
-        onComment={comment}
+        onComment={() => void comment()}
         onReload={props.onReload}
         onAsk={props.onAsk}
       />

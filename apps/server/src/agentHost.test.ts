@@ -1,7 +1,7 @@
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { assert, it } from "@effect/vitest"
 import { RPC_PATH } from "@glass/contracts"
-import { Effect } from "effect"
+import { Effect, Predicate, Stream } from "effect"
 import { spawn } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -70,7 +70,19 @@ it.live("starts agents without the variables Glass gave it, or any it inherited"
       [HOST_TOKEN_HEADER]: TOKEN,
     })
 
-    yield* client.ListModels({ harness: "pi" }).pipe(Effect.ignore)
+    yield* client.ConfigureHarnesses({
+      harnesses: {
+        "claude-code": { enabled: false, command: "claude" },
+        pi: { enabled: true, command: pi },
+        codex: { enabled: false, command: "codex" },
+      },
+      probe: "all",
+    })
+
+    yield* client.WatchHarnesses().pipe(
+      Stream.filter((statuses) => !Predicate.isTagged(statuses.pi, "Checking")),
+      Stream.runHead,
+    )
 
     const names: ReadonlyArray<string> = JSON.parse(readFileSync(seen, "utf8"))
     assert.deepStrictEqual(

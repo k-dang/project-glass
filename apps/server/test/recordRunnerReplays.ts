@@ -120,8 +120,8 @@ const record = async (scenario: RunnerScenario) => {
         Effect.provide(
           runnersLayer(
             {
-              claudeCommand: sdkExecutable(commands["claude-code"]),
-              piCommand: sdkExecutable(commands.pi),
+              "claude-code": sdkExecutable(commands["claude-code"]),
+              pi: sdkExecutable(commands.pi),
             },
             recorder.layer,
           ),

@@ -64,7 +64,7 @@ const listed = Effect.fnUntraced(function* (client: Client, list: PullRequestLis
   const repositories = listOf(yield* client.ListPullRequests(), list)
 
   return repositories.map((listing) =>
-    listing instanceof RepositoryUnavailable
+    Predicate.isTagged(listing, "RepositoryUnavailable")
       ? assert.fail(`${listing.repository.repo} was unavailable: ${listing.error.message}`)
       : listing,
   )
@@ -73,7 +73,7 @@ const listed = Effect.fnUntraced(function* (client: Client, list: PullRequestLis
 const numbers = (repositories: ReadonlyArray<RepositoryListing>) =>
   repositories.map((listing) => ({
     repository: `${listing.repository.owner}/${listing.repository.repo}`,
-    ...(listing instanceof RepositoryUnavailable && { unavailable: true }),
+    ...(Predicate.isTagged(listing, "RepositoryUnavailable") && { unavailable: true }),
     numbers: listing.pullRequests.map((pr) => pr.ref.number),
   }))
 

@@ -15,10 +15,12 @@ pi pick up a Thread from their own saved sessions. A host whose record is gone o
 host also stops once no backend follows its journal, so a host Glass forgot, or whose data
 directory was deleted, doesn't run until the device restarts.
 
-Glass reattaches only to a host with the same fingerprint, meaning the same host bundle and harness
-commands, and asks any other to shut down. Sandboxes reattach to any host that speaks the same
-protocol, but a local host that does would keep running old harness code for as long as Glass stays
-open.
+Glass reattaches only to a host with the same fingerprint, meaning the same host bundle, and asks
+any other to shut down. Sandboxes reattach to any host that speaks the same protocol, but a local
+host that does would keep running old harness code for as long as Glass stays open. Which Agent
+harnesses are turned on, and their commands, aren't part of the fingerprint: the backend sends
+them to the host each time it attaches and again whenever they change in Settings, and the host
+checks those harnesses again, so a running host never needs replacing for them.
 
 ## Considered options
 

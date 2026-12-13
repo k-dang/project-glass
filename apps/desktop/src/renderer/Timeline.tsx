@@ -1,4 +1,5 @@
-import { type PublishedComment, Review, type ReviewState } from "@glass/contracts"
+import type { PublishedComment, Review, ReviewState } from "@glass/contracts"
+import { Predicate } from "effect"
 import { cn } from "cn"
 import { CircleCheck, FileDiff, type LucideIcon, MessageSquare, Undo2 } from "lucide-react"
 import { GitHubHtml } from "./GitHubHtml"
@@ -47,7 +48,7 @@ export function Timeline(props: {
       <h2 className="text-sm font-semibold">Comments and Reviews</h2>
       <ol className="flex flex-col gap-3">
         {props.items.map((item) =>
-          item instanceof Review ? (
+          Predicate.isTagged(item, "Review") ? (
             <ReviewEntry key={item.id} review={item} />
           ) : (
             <li key={item.id} className="rounded-lg border px-4 py-3">

@@ -21,7 +21,7 @@ export interface Action {
 }
 
 export const shortcutKeys = ({ key, mod, shift }: ActionShortcut) =>
-  [mod && "mod", shift === true && "shift", [key].flat()[0]!.toLowerCase()]
+  [mod && "mod", shift === true && "shift", [key].flat()[0]?.toLowerCase()]
     .filter(Boolean)
     .join("+")
 

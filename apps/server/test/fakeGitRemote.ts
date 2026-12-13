@@ -1,4 +1,4 @@
-import { type Duration, Effect, Latch, type Layer } from "effect"
+import { type Duration, Effect, Latch, type Layer, Predicate } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { execFileSync, spawn } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -25,13 +25,13 @@ interface Tree extends Map<string, string | Tree> {}
 
 const treeId = (tree: Tree): Buffer => {
   const entries = Array.from(tree, ([name, entry]) =>
-    entry instanceof Map
-      ? { sortKey: Buffer.from(`${name}/`), header: `40000 ${name}\0`, id: treeId(entry) }
-      : {
+    Predicate.isString(entry)
+      ? {
           sortKey: Buffer.from(name),
           header: `100644 ${name}\0`,
           id: objectId("blob", Buffer.from(entry)),
-        },
+        }
+      : { sortKey: Buffer.from(`${name}/`), header: `40000 ${name}\0`, id: treeId(entry) },
   ).toSorted((a, b) => Buffer.compare(a.sortKey, b.sortKey))
 
   return objectId(
@@ -50,7 +50,7 @@ const rootTreeId = (files: FakeCommit["files"]) => {
 
     for (const part of slash < 0 ? [] : path.slice(0, slash).split("/")) {
       const child = tree.get(part)
-      const next: Tree = child instanceof Map ? child : new Map()
+      const next: Tree = child === undefined || Predicate.isString(child) ? new Map() : child
       tree.set(part, next)
       tree = next
     }

@@ -65,13 +65,17 @@ const patchContent = Match.type<ChangedFile["patch"]>().pipe(
   }),
 )
 
-const parse = (file: ChangedFile): ParsedFile => {
+const parse = (file: ChangedFile): ReadonlyArray<ParsedFile> => {
   const { hunks, placeholder } = patchContent(file.patch)
   const fileDiff = toFileDiff(file, hunks)
 
-  if (fileDiff !== undefined) return { file, fileDiff, placeholder }
+  if (fileDiff !== undefined) return [{ file, fileDiff, placeholder }]
 
-  return { file, fileDiff: toFileDiff(file, null)!, placeholder: "Glass couldn't read this diff" }
+  const bare = toFileDiff(file, null)
+
+  return bare === undefined
+    ? []
+    : [{ file, fileDiff: bare, placeholder: "Glass couldn't read this diff" }]
 }
 
 export interface ChangesLayout {
@@ -81,9 +85,10 @@ export interface ChangesLayout {
 }
 
 export const layOut = (changed: ReadonlyArray<ChangedFile>): ChangesLayout => {
-  const tree = prepareFileTreeInput(changed.map((file) => file.path))
-  const byPath = new Map(changed.map((file) => [file.path, file]))
-  const files = tree.paths.map((path) => parse(byPath.get(path)!))
+  const parsed = changed.flatMap(parse)
+  const tree = prepareFileTreeInput(parsed.map((entry) => entry.file.path))
+  const byPath = new Map(parsed.map((entry) => [entry.file.path, entry]))
+  const files = tree.paths.flatMap((path) => byPath.get(path) ?? [])
 
   const shown = new Map(
     files.flatMap((entry) =>

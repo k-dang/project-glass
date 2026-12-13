@@ -1,4 +1,4 @@
-import { AgentHarness, ThreadError, type FollowedRepository } from "@glass/contracts"
+import { ThreadError, type FollowedRepository } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option } from "effect"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
@@ -139,12 +139,8 @@ export class LocalPlacement extends Context.Service<
       })
 
       return LocalPlacement.of({
-        harnesses: AgentHarness.literals,
-        models: (harness) =>
-          host.client.pipe(
-            Effect.flatMap((client) => client.ListModels({ harness })),
-            Effect.mapError(asThreadError),
-          ),
+        harnesses: host.harnesses,
+        refreshHarness: host.refreshHarness,
         commands: Effect.fnUntraced(function* (harness, repository, skills) {
           const { path } = yield* checkouts.get(repository)
 

@@ -1,4 +1,4 @@
-import { Effect, Equal, Match, Option, Predicate, Schema, Stream } from "effect"
+import { Effect, Equal, Match, Option, Predicate, Record as Records, Schema, Stream } from "effect"
 import { FeedbackNote } from "./feedbackNote"
 import { FollowedRepository } from "./followedRepository"
 import { AgentHarness, defaultPermissionMode, harnessDefinitions, PermissionMode } from "./harness"
@@ -79,6 +79,56 @@ export class AgentModels extends Schema.Class<AgentModels>("AgentModels")({
   defaultModel: Schema.NullOr(AgentModel),
   models: Schema.Array(AgentModel),
 }) {}
+
+export const HarnessChecking = Schema.TaggedStruct("Checking", {})
+
+export const HarnessUsable = Schema.TaggedStruct("Usable", { models: AgentModels })
+
+export const HarnessUnusable = Schema.TaggedStruct("Unusable", { problem: Schema.String })
+
+export const HarnessOff = Schema.TaggedStruct("Off", {})
+
+export const HarnessStatus = Schema.Union([
+  HarnessChecking,
+  HarnessUsable,
+  HarnessUnusable,
+  HarnessOff,
+])
+
+export type HarnessStatus = typeof HarnessStatus.Type
+
+export const HarnessStatuses = Schema.Struct(
+  Records.map(harnessDefinitions, () => Schema.optionalKey(HarnessStatus)),
+)
+
+export type HarnessStatuses = typeof HarnessStatuses.Type
+
+export const harnessStatuses = (
+  harnesses: ReadonlyArray<AgentHarness>,
+  status: (harness: AgentHarness) => HarnessStatus,
+): HarnessStatuses => Object.fromEntries(harnesses.map((harness) => [harness, status(harness)]))
+
+export const turnedOff = (harness: AgentHarness) =>
+  `${harnessDefinitions[harness].name} is turned off in Settings.`
+
+export type SettledHarness = Exclude<HarnessStatus, typeof HarnessChecking.Type>
+
+export const isSettledHarness = (
+  status: HarnessStatus | undefined,
+): status is SettledHarness | undefined => !Predicate.isTagged(status, "Checking")
+
+export const harnessProblem = (
+  harness: AgentHarness,
+  status: typeof HarnessUnusable.Type | typeof HarnessOff.Type | undefined,
+) =>
+  status === undefined
+    ? "This place doesn't run that Agent harness. Pick another."
+    : Match.value(status).pipe(
+        Match.tagsExhaustive({
+          Unusable: ({ problem }) => problem,
+          Off: () => turnedOff(harness),
+        }),
+      )
 
 export const ModelChoice = Schema.Struct({
   model: Schema.NullOr(Schema.String),
@@ -494,6 +544,34 @@ export type TurnEnding = typeof TurnEnding.Type
 export const TurnEnd = Schema.Struct({ at: Schema.DateTimeUtcFromString, ending: TurnEnding })
 
 export type TurnEnd = typeof TurnEnd.Type
+
+const atRest = { ended: Schema.NullOr(TurnEnd), unseen: Schema.Boolean }
+
+export const StandingWaiting = Schema.TaggedStruct("Waiting", {})
+
+export const StandingWorking = Schema.TaggedStruct("Working", {})
+
+export const StandingBackgrounded = Schema.TaggedStruct("Backgrounded", atRest)
+
+export const StandingIdle = Schema.TaggedStruct("Idle", atRest)
+
+export const StandingSettled = Schema.TaggedStruct("Settled", atRest)
+
+export const ThreadStanding = Schema.Union([
+  StandingWaiting,
+  StandingWorking,
+  StandingBackgrounded,
+  StandingIdle,
+  StandingSettled,
+])
+
+export type ThreadStanding = typeof ThreadStanding.Type
+
+export const ThreadStandingList = Schema.Array(
+  Schema.Struct({ threadId: Schema.String, standing: ThreadStanding }),
+)
+
+export type ThreadStandingList = typeof ThreadStandingList.Type
 
 export const Turn = Schema.Struct({
   id: Schema.String,
