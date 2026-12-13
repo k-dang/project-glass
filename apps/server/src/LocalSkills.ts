@@ -2,7 +2,7 @@ import {
   type AgentHarness,
   LOCAL_SKILLS_NAMESPACE,
   LocalSkillsError,
-  Skill,
+  type Skill,
 } from "@glass/contracts"
 import {
   Context,
@@ -19,6 +19,7 @@ import type { SentSkill, SkillSource } from "./agentHost/protocol"
 import { ServerConfig } from "./ServerConfig"
 import {
   filesBySkill,
+  isSkill,
   lastSegment,
   readSkill,
   skillFilePath,
@@ -34,6 +35,10 @@ const foldersOf = (home: string): Record<AgentHarness, SkillFolders> => ({
   "claude-code": { folders: [join(home, ".claude", "skills")], readsNestedSkills: false },
   pi: {
     folders: [join(home, ".pi", "agent", "skills"), join(home, ".agents", "skills")],
+    readsNestedSkills: true,
+  },
+  codex: {
+    folders: [join(home, ".codex", "skills"), join(home, ".agents", "skills")],
     readsNestedSkills: true,
   },
 })
@@ -193,7 +198,7 @@ export class LocalSkills extends Context.Service<
                       const [text, realSkillFile] = read.value
                       const skill = readSkill(directory, text)
 
-                      return skill instanceof Skill
+                      return isSkill(skill)
                         ? [{ folder, directory, realSkillFile, skill, files: owned }]
                         : []
                     }),

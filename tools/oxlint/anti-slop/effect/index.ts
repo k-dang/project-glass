@@ -5,6 +5,8 @@ import { noManualTagComparisonRule } from "./rules/no-manual-tag-comparison.ts";
 import { noManualTaggedConstructionRule } from "./rules/no-manual-tagged-construction.ts";
 import { noServiceConstructorImportsRule } from "./rules/no-service-constructor-imports.ts";
 import { preferEffectMatchRule } from "./rules/prefer-effect-match.ts";
+import { requireCauseWhenNarrowingRule } from "./rules/require-cause-when-narrowing.ts";
+import { throwInEffectGenRule } from "./rules/throw-in-effect-gen.ts";
 
 const antiSlopEffectPlugin = eslintCompatPlugin({
 	meta: { name: "anti-slop-effect" },
@@ -14,6 +16,8 @@ const antiSlopEffectPlugin = eslintCompatPlugin({
 		"no-manual-tagged-construction": noManualTaggedConstructionRule,
 		"no-service-constructor-imports": noServiceConstructorImportsRule,
 		"prefer-effect-match": preferEffectMatchRule,
+		"require-cause-when-narrowing": requireCauseWhenNarrowingRule,
+		"throw-in-effect-gen": throwInEffectGenRule,
 	},
 });
 

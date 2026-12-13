@@ -49,6 +49,7 @@ export function Transcript(props: {
   above?: ReactNode
   lead?: LeadThread | null
   latestOnly?: boolean
+  waitingInInbox?: boolean
 }) {
   const [revealed, setRevealed] = useState(!props.latestOnly)
   const chains = useMemo(() => chainsOf(props.turns), [props.turns])
@@ -118,6 +119,7 @@ export function Transcript(props: {
                       lead={props.lead ?? null}
                       turns={row.chain}
                       latest={latest}
+                      hideEnding={latest && props.waitingInInbox === true}
                       status={latest ? props.status : null}
                     />
                   )
@@ -315,6 +317,7 @@ const TurnChain = memo(
     turns: Chain
     lead: LeadThread | null
     latest: boolean
+    hideEnding: boolean
     status: string | null
   }) {
     const { turns } = props
@@ -340,14 +343,16 @@ const TurnChain = memo(
               {turns.map((turn) => (
                 <ChainedTurn key={turn.id} turn={turn} last={turn === last} />
               ))}
-              <Trace>
-                <TurnEnding
-                  sentAt={first.sentAt}
-                  ended={last.ended}
-                  parts={turns.flatMap((turn) => turn.parts)}
-                  status={props.status}
-                />
-              </Trace>
+              {!props.hideEnding && (
+                <Trace>
+                  <TurnEnding
+                    sentAt={first.sentAt}
+                    ended={last.ended}
+                    parts={turns.flatMap((turn) => turn.parts)}
+                    status={props.status}
+                  />
+                </Trace>
+              )}
             </MessageContent>
           </Message>
         </MessageGroup>
@@ -357,6 +362,7 @@ const TurnChain = memo(
   (before, after) =>
     before.lead === after.lead &&
     before.latest === after.latest &&
+    before.hideEnding === after.hideEnding &&
     before.status === after.status &&
     sameTurns(before.turns, after.turns),
 )

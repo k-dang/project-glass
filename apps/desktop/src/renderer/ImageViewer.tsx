@@ -73,7 +73,7 @@ function ImagePages(props: {
   const { images } = props.preview
   const { canvasRef } = props
   const [index, setIndex] = useState(props.preview.index)
-  const image = images[index]!
+  const image = images[index]
 
   const navigate = (direction: number) => {
     if (images.length < 2) return
@@ -82,6 +82,8 @@ function ImagePages(props: {
 
     if (canvasHadFocus) canvasRef.current?.element?.focus({ preventScroll: true })
   }
+
+  if (image === undefined) return null
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Viewer-wide zoom and paging keys.
@@ -278,6 +280,8 @@ function ImageCanvas({
     }
   }, [changeZoom])
 
+  const panCursor = dragging ? "grabbing" : "grab"
+
   return (
     <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-3">
       <Button
@@ -287,7 +291,7 @@ function ImageCanvas({
         aria-pressed={zoom > 1}
         className="block min-h-0 overscroll-contain rounded-md bg-muted/40 p-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         style={{
-          cursor: failed ? undefined : zoom > 1 ? (dragging ? "grabbing" : "grab") : "zoom-in",
+          cursor: failed ? undefined : zoom > 1 ? panCursor : "zoom-in",
           overflow: zoom === 1 ? "hidden" : "auto",
         }}
         onClick={(event) => {

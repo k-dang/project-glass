@@ -144,7 +144,7 @@ export function TourView(props: TourViewProps) {
 
     const chapters = reading.chapters.map((chapter) => ({
       chapter,
-      files: chapter.paths.map((path) => byPath.get(path)!),
+      files: chapter.paths.flatMap((path) => byPath.get(path) ?? []),
     }))
 
     const rest = reading.files.filter(({ file }) => !reading.chapterOf.has(file.path))
@@ -653,7 +653,7 @@ function ChapterCard(props: {
             {title}
           </span>
           <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground @max-[700px]/tour:hidden [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-inherit">
-            <TourText text={paragraphs[0]!} />
+            <TourText text={paragraphs[0] ?? ""} />
           </span>
           <span className="flex shrink-0 gap-2.5 font-mono text-2xs text-muted-foreground">
             {plural(files.length, "file")}

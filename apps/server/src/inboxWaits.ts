@@ -1,4 +1,18 @@
-import { Deferred, type Duration, Effect, Option, Schema, Stream, SubscriptionRef } from "effect"
+import { InputPending } from "@glass/contracts"
+import {
+  Context,
+  Deferred,
+  type Duration,
+  Effect,
+  Option,
+  Schema,
+  Stream,
+  SubscriptionRef,
+} from "effect"
+
+export const InputRevoked = Context.Reference<Effect.Effect<void>>("@glass/server/InputRevoked", {
+  defaultValue: () => Effect.never,
+})
 
 export class AlreadyWaiting extends Schema.TaggedError<AlreadyWaiting>()("AlreadyWaiting", {
   on: Schema.Literals(["session", "subject"]),
@@ -18,6 +32,20 @@ export const inboxWaitsOf = <Item, Result>(options: {
   readonly cancelled: Result
 }) =>
   Effect.gen(function* () {
+    const scope = yield* Effect.scope
+    const receipts = new Map<string, { owner: string; slot: Deferred.Deferred<Result> }>()
+
+    const readResult = Effect.fnUntraced(function* (id: string, owner: string) {
+      const receipt = receipts.get(id)
+
+      if (!receipt || receipt.owner !== owner) return Option.none<Result | InputPending>()
+
+      if (!(yield* Deferred.isDone(receipt.slot)))
+        return Option.some(InputPending.make({ requestId: id }))
+
+      return Option.some(yield* Deferred.await(receipt.slot))
+    })
+
     const pending = yield* SubscriptionRef.make<ReadonlyArray<Waiting<Item, Result>>>([])
 
     const publish = (slot: Deferred.Deferred<Result>, result: Result) =>
@@ -39,36 +67,56 @@ export const inboxWaitsOf = <Item, Result>(options: {
     const sameSubject = (a: Item, b: Item) =>
       options.subjectOf !== undefined && options.subjectOf(a) === options.subjectOf(b)
 
-    const wait = (item: Item, session: string, timeout: Duration.Duration) =>
-      Effect.scoped(
+    const wait = Effect.fnUntraced(function* (
+      item: Item,
+      session: string,
+      timeout: Duration.Duration,
+      asyncOwner: string | null,
+    ) {
+      const slot = yield* Deferred.make<Result>()
+      const settled = yield* Deferred.make<void>()
+      const id = options.idOf(item)
+
+      const refused = yield* SubscriptionRef.modify(pending, (items) => {
+        if (items.some((waiting) => waiting.session === session))
+          return ["session" as const, items] as const
+
+        if (items.some((waiting) => sameSubject(waiting.item, item)))
+          return ["subject" as const, items] as const
+
+        return [null, [...items, { item, session, slot, settled }]] as const
+      })
+
+      if (refused !== null) return yield* new AlreadyWaiting({ on: refused })
+
+      const awaitAnswer = Effect.scoped(
         Effect.gen(function* () {
-          const slot = yield* Deferred.make<Result>()
-          const settled = yield* Deferred.make<void>()
-          const id = options.idOf(item)
-
-          const refused = yield* SubscriptionRef.modify(pending, (items) => {
-            if (items.some((waiting) => waiting.session === session))
-              return ["session" as const, items] as const
-
-            if (items.some((waiting) => sameSubject(waiting.item, item)))
-              return ["subject" as const, items] as const
-
-            return [null, [...items, { item, session, slot, settled }]] as const
-          })
-
-          if (refused !== null) return yield* new AlreadyWaiting({ on: refused })
-
           yield* Effect.sleep(timeout).pipe(
             Effect.andThen(resolve(id, options.timedOut)),
             Effect.forkScoped,
           )
 
-          return yield* Deferred.await(slot).pipe(
-            Effect.onInterrupt(() => resolve(id, options.cancelled)),
-            Effect.ensuring(Deferred.succeed(settled, undefined).pipe(Effect.ignore)),
-          )
+          const revoked = yield* InputRevoked
+          yield* revoked.pipe(Effect.andThen(resolve(id, options.cancelled)), Effect.forkScoped)
+
+          return yield* Deferred.await(slot)
         }),
+      ).pipe(
+        Effect.onInterrupt(() => resolve(id, options.cancelled)),
+        Effect.ensuring(Deferred.succeed(settled, undefined)),
       )
+
+      if (asyncOwner === null) return yield* awaitAnswer
+
+      receipts.set(id, { owner: asyncOwner, slot })
+      yield* awaitAnswer.pipe(
+        Effect.andThen(Effect.sleep("1 hour")),
+        Effect.ensuring(Effect.sync(() => receipts.delete(id))),
+        Effect.forkIn(scope),
+      )
+
+      return InputPending.make({ requestId: id })
+    })
 
     const find = (id: string) =>
       SubscriptionRef.get(pending).pipe(
@@ -92,6 +140,7 @@ export const inboxWaitsOf = <Item, Result>(options: {
 
     return {
       wait,
+      result: readResult,
       resolve,
       find,
       watch: () =>

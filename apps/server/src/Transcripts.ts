@@ -144,7 +144,6 @@ const decodeEnds = Schema.decodeUnknownEffect(
     Schema.Struct({
       threadId: Schema.String,
       ended: Schema.fromJsonString(TurnEnd),
-      update: Schema.BooleanFromBit,
     }),
   ),
 )
@@ -239,12 +238,7 @@ export interface WaitingRequest {
 
 export type WaitingByThread = ReadonlyMap<string, Arr.NonEmptyReadonlyArray<WaitingRequest>>
 
-interface UnseenEnd {
-  readonly ended: TurnEnd
-  readonly update: boolean
-}
-
-type UnseenByThread = ReadonlyMap<string, UnseenEnd>
+type UnseenByThread = ReadonlyMap<string, TurnEnd>
 
 export type StartedTurn = typeof TurnStarted.Type & { readonly threadId: string }
 
@@ -396,6 +390,7 @@ export class Transcripts extends Context.Service<
     readonly waitingNow: Effect.Effect<WaitingByThread>
     readonly isWaiting: (threadId: string) => Effect.Effect<boolean>
     readonly unseen: Stream.Stream<UnseenByThread>
+    readonly ended: Stream.Stream<ReadonlyMap<string, TurnEnd>>
     readonly running: Stream.Stream<ReadonlySet<string>>
     readonly runningNow: Effect.Effect<ReadonlySet<string>>
     readonly backgrounded: Stream.Stream<ReadonlySet<string>>
@@ -533,8 +528,7 @@ export class Transcripts extends Context.Service<
 
       const lastEnds = (conditions: ReadonlyArray<string | Statement.Fragment>) =>
         sql`
-          SELECT a.id AS threadId, t.ended AS ended,
-            json_extract(t.context, '$._tag') IS 'Update' AS "update"
+          SELECT a.id AS threadId, t.ended AS ended
           FROM (
             SELECT id, turn_seen_at FROM thread
             UNION ALL SELECT id, turn_seen_at FROM global_chat_session WHERE ended_at IS NULL
@@ -555,19 +549,15 @@ export class Transcripts extends Context.Service<
             Effect.catch((cause) =>
               Effect.logWarning("Couldn't read the unseen Turns", cause).pipe(Effect.as([])),
             ),
-          )).map(({ threadId, ...end }) => [threadId, end] as const),
+          )).map(({ threadId, ended }) => [threadId, ended] as const),
         ),
       )
 
-      const setUnseen = (threadId: string, end: UnseenEnd | undefined) =>
+      const setUnseen = (threadId: string, end: TurnEnd | undefined) =>
         SubscriptionRef.updateSome(unseen, (current) => {
           const before = current.get(threadId)
 
-          if (
-            before === undefined
-              ? end === undefined
-              : end !== undefined && sameEnd(before.ended, end.ended)
-          )
+          if (before === undefined ? end === undefined : end !== undefined && sameEnd(before, end))
             return Option.none()
 
           const next = new Map(current)
@@ -578,8 +568,28 @@ export class Transcripts extends Context.Service<
           return Option.some(next)
         })
 
+      const lastEnded = yield* SubscriptionRef.make<ReadonlyMap<string, TurnEnd>>(
+        new Map(
+          (yield* lastEnds([]).pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Couldn't read how Turns ended", cause).pipe(Effect.as([])),
+            ),
+          )).map(({ threadId, ended }) => [threadId, ended] as const),
+        ),
+      )
+
+      const setLastEnded = (threadId: string, ended: TurnEnd | undefined) =>
+        SubscriptionRef.update(lastEnded, (current) => {
+          const next = new Map(current)
+
+          if (ended === undefined) next.delete(threadId)
+          else next.set(threadId, ended)
+
+          return next
+        })
+
       const refreshUnseen = (threadId: string) =>
-        unseenEnds(threadId).pipe(Effect.flatMap(([end]) => setUnseen(threadId, end)))
+        unseenEnds(threadId).pipe(Effect.flatMap(([end]) => setUnseen(threadId, end?.ended)))
 
       const runningThreads = yield* SubscriptionRef.make<ReadonlySet<string>>(
         new Set(
@@ -941,7 +951,8 @@ export class Transcripts extends Context.Service<
             waiting: updates.some(changesRequest)
               ? (yield* waitingParts(threadId)).map(({ part }) => part)
               : undefined,
-            unseen: turn ? ((yield* unseenEnds(threadId))[0] ?? null) : undefined,
+            unseen: turn ? (yield* unseenEnds(threadId))[0]?.ended : undefined,
+            ended: turn ? (yield* lastEnds([sql`a.id = ${threadId}`]))[0]?.ended : undefined,
             running: turn ? (yield* runningTurn(threadId)) !== null : undefined,
           }
         })
@@ -977,7 +988,8 @@ export class Transcripts extends Context.Service<
               if (mirrors.waiting !== undefined) yield* markWaiting(threadId, mirrors.waiting)
 
               if (mirrors.running !== undefined) {
-                yield* setUnseen(threadId, mirrors.unseen ?? undefined)
+                yield* setUnseen(threadId, mirrors.unseen)
+                yield* setLastEnded(threadId, mirrors.ended)
                 yield* setRunning(threadId, mirrors.running)
               }
 
@@ -1543,6 +1555,7 @@ export class Transcripts extends Context.Service<
         isWaiting: (threadId) =>
           SubscriptionRef.get(waiting).pipe(Effect.map((current) => current.has(threadId))),
         unseen: SubscriptionRef.changes(unseen),
+        ended: SubscriptionRef.changes(lastEnded),
         running: SubscriptionRef.changes(runningThreads),
         runningNow: SubscriptionRef.get(runningThreads),
         backgrounded: SubscriptionRef.changes(backgroundedThreads),
@@ -1593,6 +1606,7 @@ export class Transcripts extends Context.Service<
                 agentStatuses.delete(threadId)
                 yield* markWaiting(threadId, [])
                 yield* setUnseen(threadId, undefined)
+                yield* setLastEnded(threadId, undefined)
                 yield* setRunning(threadId, false)
                 yield* setBackgrounded(threadId, false)
               }),

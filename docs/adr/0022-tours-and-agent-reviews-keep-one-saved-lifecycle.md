@@ -12,8 +12,8 @@ changed by one pure function from the event that happened: idle, waiting for a s
 finished, done, failed with its reason, cancelled, or interrupted. Glass saves the status with every
 change, and saves a finished one in the same transaction as the output. A job Glass reads back as
 waiting or running belongs to a Glass that quit, so it loads as interrupted and reports as failed.
-The Inbox lists an Agent review only while its job is finished; marking it done in the Inbox, or a
-Started work update telling it, moves the job to done, and a newer review starts finished again.
+A Started work update reporting a finished Agent review moves the job to done. A newer review
+starts finished again. The user reads Agent reviews in Reviews.
 Tours share the machine but never reach done.
 
 The progress of a running job, its start time and runner, stays in memory: a restart never needs

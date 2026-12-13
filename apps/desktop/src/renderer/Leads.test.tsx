@@ -21,9 +21,14 @@ import {
   ThreadFinishedEvent,
   ThreadPullRequestMergedEvent,
   NoReport,
+  StandingIdle,
+  StandingWaiting,
+  StandingWorking,
+  type ThreadStanding,
   ThreadSubject,
   Update,
   TurnDone,
+  TurnFailed,
   WaitingRequests,
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
@@ -136,8 +141,14 @@ const withListing = (...threads: Thread[]) =>
     }),
   ])
 
+const standingOf = (of: Thread, standing: ThreadStanding) => ({ threadId: of.id, standing })
+
 const agentHost = {
-  WatchWorkingThreads: () => Stream.make([working.id]),
+  WatchThreadStandings: () =>
+    Stream.make([
+      standingOf(working, StandingWorking.make({})),
+      standingOf(asking, StandingWaiting.make({})),
+    ]),
   WatchInbox: () => waitingOn(asking),
 }
 
@@ -209,7 +220,19 @@ it("marks a Lead by its own Thread's state, counting its own Question and its Is
         ),
       ]),
       handlers: {
-        WatchWorkingThreads: () => Stream.make([busy.id]),
+        WatchThreadStandings: () =>
+          Stream.make([
+            standingOf(busy, StandingWorking.make({})),
+            standingOf(lead, StandingWaiting.make({})),
+            standingOf(asking, StandingWaiting.make({})),
+            standingOf(
+              finished,
+              StandingIdle.make({
+                ended: { at: since, ending: TurnDone.make({}) },
+                unseen: true,
+              }),
+            ),
+          ]),
         WatchInbox: () => withListing(lead, asking),
       },
     },
@@ -231,9 +254,33 @@ it("marks a Lead by its own Thread's state, counting its own Question and its Is
   ).toBeTruthy()
 })
 
+it("keeps showing a Lead's Thread whose last Turn failed as Failed once that ending is seen", async () => {
+  const failed = StandingIdle.make({
+    ended: { at: since, ending: TurnFailed.make({ reason: "It broke." }) },
+    unseen: false,
+  })
+
+  mount(
+    {
+      seed: leadThreads,
+      handlers: { WatchThreadStandings: () => Stream.make([standingOf(working, failed)]) },
+    },
+    "/threads",
+  )
+
+  const leads = await screen.findByRole("region", { name: "Leads" })
+
+  expect(
+    await within(leads).findByRole("link", { name: working.name, description: "Failed" }),
+  ).toBeTruthy()
+})
+
 it("lists a Lead's Settled Thread under Settled with its Lead's mark, and nests it again once brought back", async () => {
   const { user } = mount(
-    { seed: Effect.all([leadThreads, settleThreads([working.id])]), handlers: agentHost },
+    {
+      seed: Effect.all([leadThreads, settleThreads([working.id])]),
+      handlers: { WatchInbox: agentHost.WatchInbox },
+    },
     "/threads",
   )
 

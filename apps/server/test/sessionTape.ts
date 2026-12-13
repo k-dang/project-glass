@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { PassThrough } from "node:stream"
 import { fileURLToPath } from "node:url"
-import { lineFramer } from "../src/agentHost/piRpc"
+import { lineFramer } from "../src/agentHost/lineFramer"
 import {
   denormalizer,
   isJsonArray,
@@ -125,7 +125,7 @@ const tryMatch = (recorded: Json, actual: Json, ids: Map<string, string>) => {
 }
 
 const personal =
-  /email|organization|account|subscription|rate_limit_info|username|team[_-]?id|(?:access|refresh|auth)[_-]?token|api[_-]?key|^sections$/i
+  /email|organization|account|subscription|serverName|installationId|rate_limit_info|username|team[_-]?id|(?:access|refresh|auth)[_-]?token|api[_-]?key|^sections$/i
 
 const machine = /^pid$|^output_style$|^baseUrl$|^powershell_path$/
 
@@ -149,17 +149,28 @@ const isMachineModel = (model: Json) =>
   !model["provider"].startsWith("glass-") &&
   (model["provider"] !== "<pi-provider>" || model["id"] !== "<pi-model>")
 
+// WARNING: Codex reads ~/.agents/skills from the Windows profile itself, past a stubbed home, so the recorder's own skills are left out.
+const isMachineSkill = (skill: Json) =>
+  isJsonObject(skill) && Predicate.isString(skill["path"]) && !skill["path"].startsWith("<")
+
+const machineEntries = (field: string, value: Json) => {
+  if (!isJsonArray(value)) return value
+
+  if (field === "models") return value.filter((model) => !isMachineModel(model))
+
+  if (field === "skills") return value.filter((skill) => !isMachineSkill(skill))
+
+  return value
+}
+
 const blankPersonal = (value: Json, field = ""): Json =>
   personal.test(field) || machine.test(field)
-    ? "<redacted>"
+    ? value === null
+      ? null
+      : "<redacted>"
     : usage.test(field)
       ? zeroNumbers(value)
-      : mapJson(
-          field === "models" && isJsonArray(value)
-            ? value.filter((model) => !isMachineModel(model))
-            : value,
-          blankPersonal,
-        )
+      : mapJson(machineEntries(field, value), blankPersonal)
 
 const isMachineHook = (frame: Json) =>
   isJsonObject(frame) &&

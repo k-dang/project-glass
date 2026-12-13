@@ -1,6 +1,6 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { afterAll, assert, it } from "@effect/vitest"
-import { AgentStatusesChanged } from "@glass/contracts"
+import { AgentStatusesChanged, defaultHarnessSettings, turnedOff } from "@glass/contracts"
 import {
   Context,
   Deferred,
@@ -20,7 +20,9 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { HarnessSession, PiHarnessAdapter, SessionStart, StartedSession } from "./adapter"
 import { HostThreads, releaseIdleAfter } from "./HostThreads"
+import { fixedHarnesses } from "../../test/hostHarnesses"
 import { HostGlassTools } from "./HostGlassTools"
+import { HostHarnesses } from "./HostHarnesses"
 import { Journal, JournalBudget } from "./Journal"
 import { HostThreadError, type ThreadStart, type HostEvent, type StartOutcome } from "./protocol"
 import type { DeliveredTurn } from "./deliveredMessage"
@@ -121,7 +123,7 @@ const hosted = Effect.gen(function* () {
     })
 
   const adapter = {
-    models: Effect.die("This test does not list models"),
+    models: Effect.never,
     commands: () => Effect.die("This test does not list commands"),
     start: startSession,
     startReview: startSession,
@@ -129,7 +131,8 @@ const hosted = Effect.gen(function* () {
   } satisfies PiHarnessAdapter
 
   const context = yield* Layer.build(
-    HostThreads.make({ "claude-code": adapter, pi: adapter }).pipe(
+    HostThreads.layer.pipe(
+      Layer.provideMerge(fixedHarnesses({ "claude-code": adapter, pi: adapter, codex: adapter })),
       Layer.provideMerge(HostGlassTools.layer),
       Layer.provideMerge(Journal.layer),
       Layer.provide(NodeFileSystem.layer),
@@ -337,7 +340,7 @@ const BUDGET = 1_000
 const hostWith = (startSession: (start: SessionStart) => StartedSession, budget?: number) =>
   Effect.gen(function* () {
     const adapter: PiHarnessAdapter = {
-      models: Effect.die("This test does not list models"),
+      models: Effect.never,
       commands: () => Effect.die("This test does not list commands"),
       start: startSession,
       startReview: startSession,
@@ -345,7 +348,8 @@ const hostWith = (startSession: (start: SessionStart) => StartedSession, budget?
     }
 
     const context = yield* Layer.build(
-      HostThreads.make({ "claude-code": adapter, pi: adapter }).pipe(
+      HostThreads.layer.pipe(
+        Layer.provideMerge(fixedHarnesses({ "claude-code": adapter, pi: adapter, codex: adapter })),
         Layer.provideMerge(HostGlassTools.layer),
         Layer.provideMerge(Journal.layer),
         Layer.provide(NodeFileSystem.layer),
@@ -357,7 +361,11 @@ const hostWith = (startSession: (start: SessionStart) => StartedSession, budget?
     yield* Context.get(context, HostGlassTools).listening(0)
     yield* threads.start(request("a"))
 
-    return { threads, journal: yield* Journal.pipe(Effect.provideContext(context)) }
+    return {
+      threads,
+      harnesses: Context.get(context, HostHarnesses),
+      journal: yield* Journal.pipe(Effect.provideContext(context)),
+    }
   })
 
 const looped = (budget?: number) =>
@@ -521,6 +529,21 @@ it.effect("keeps the harness's own Turn running when it refuses Glass's Turn", (
       yield* SubscriptionRef.get(threads.runningTurns),
       new Map([["a", Option.getOrThrow(own)]]),
     )
+  }).pipe(Effect.scoped),
+)
+
+it.effect("refuses a running Thread's next Turn once its harness is turned off", () =>
+  Effect.gen(function* () {
+    const { threads, harnesses } = yield* looped()
+
+    yield* harnesses.configure(
+      { ...defaultHarnessSettings, pi: { enabled: false, command: "pi" } },
+      "changed",
+    )
+
+    const refused = yield* threads.startTurn("a", "turn-1", go, defaults).pipe(Effect.flip)
+
+    assert.equal(refused.message, turnedOff("pi"))
   }).pipe(Effect.scoped),
 )
 
