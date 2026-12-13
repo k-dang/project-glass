@@ -19,7 +19,7 @@ export {
 
 export { gitIn, seedClone } from "./gitRepositories"
 
-export { askToConnect, askUser, checkIn, signIn } from "./outsideAgent"
+export { askToConnect, requestReview, askUser, checkIn, signIn } from "./outsideAgent"
 
 export * from "./rendererBackend"
 

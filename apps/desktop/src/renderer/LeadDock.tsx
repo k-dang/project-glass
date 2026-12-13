@@ -17,7 +17,15 @@ import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { sendMessageAtom, threadsAtom } from "./threadsArea"
 
-function IssueReplies({ issue, choices }: { issue: InboxIssue; choices: ReadonlyArray<string> }) {
+export function IssueReplies({
+  issue,
+  choices,
+  inInbox = false,
+}: {
+  issue: InboxIssue
+  choices: ReadonlyArray<string>
+  inInbox?: boolean
+}) {
   const atom = sendMessageAtom(issue.lead.id)
   const sending = useAtomValue(atom).waiting
   const send = useAtomSet(atom, { mode: "promiseExit" })
@@ -56,7 +64,7 @@ function IssueReplies({ issue, choices }: { issue: InboxIssue; choices: Readonly
           {choice}
         </Button>
       ))}
-      <span className="text-xs text-muted-foreground">or reply below</span>
+      {!inInbox && <span className="text-xs text-muted-foreground">or reply below</span>}
     </div>
   )
 }

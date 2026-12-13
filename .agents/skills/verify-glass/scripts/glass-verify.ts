@@ -27,7 +27,7 @@ import { record, SPAN_EXPORT_DELAY_MS } from "./trace.ts"
 import { CLICK_MARK, profile, SHOWN_MARK } from "./profile.ts"
 import { baseline, compare } from "./baseline.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
-import { prepareFakeHome } from "../../../../apps/server/test/demoHome.ts"
+import { demoSeeded, prepareFakeHome } from "../../../../apps/server/test/demoHome.ts"
 import { removeFolder, stopAgentHost } from "../../../../apps/server/test/glassHome.ts"
 import { freePort } from "../../../../apps/server/test/ports.ts"
 import { VIEWER } from "../../../../apps/server/test/fakePullRequest.ts"
@@ -409,12 +409,12 @@ const startDetached = (
   })
   child.unref()
   if (child.pid === undefined) throw new Error(`could not start ${command}`)
-  return child.pid
+  return { child, pid: child.pid }
 }
 
 const startHelper = async (command: string, args: Array<string>, readyFile: string, log: string) => {
   rmSync(readyFile, { force: true })
-  const pid = startDetached(
+  const { pid } = startDetached(
     process.execPath,
     [import.meta.filename, command, ...args, readyFile],
     process.env,
@@ -509,11 +509,7 @@ const launch = async (options: {
       console.log("Agents: off, so no model charges. Use --backend fake for synthetic runners.")
     }
 
-    if (fakeBackend) {
-      const started = Date.now()
-      prepareFakeHome(env)
-      console.log(`Demo prepared in ${((Date.now() - started) / 1000).toFixed(1)}s`)
-    }
+    if (fakeBackend) prepareFakeHome(env)
 
     if (!fakeBackend && github === "fake") {
       writeFileSync(paths.fakeModeFile, options.fakeMode)
@@ -581,7 +577,7 @@ const startGlass = async ({ backendUrl: _, ...launch }: GlassLaunch & { backendU
   const cdpPort = await freePort()
   const electron: string = createRequire(join(desktopDir, "package.json"))("electron")
   const launchedAt = Date.now()
-  const launchedPid = startDetached(
+  const { child, pid: launchedPid } = startDetached(
     electron,
     [desktopDir, `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${paths.userData}`],
     env,
@@ -589,6 +585,8 @@ const startGlass = async ({ backendUrl: _, ...launch }: GlassLaunch & { backendU
   )
   const run: RunState = { ...launch, cdpPort, launchedAt }
   saveRun(run)
+  const backendFailed = (reason: string) =>
+    fail(`${reason}; see ${paths.backendLog}, then run \`stop --run ${id}\``)
 
   const deadline = Date.now() + 60_000
   while (Date.now() < deadline) {
@@ -610,13 +608,19 @@ const startGlass = async ({ backendUrl: _, ...launch }: GlassLaunch & { backendU
           console.log(`Ready: run ${id} (CDP port ${cdpPort}, backend failed to start as asked)`)
           return console.log(`Evidence goes to ${paths.evidence}`)
         }
-        return fail(
-          `the backend failed (${failure.kind}): ${failure.message}; see ${paths.backendLog}, then run \`stop --run ${id}\``,
-        )
+        return backendFailed(`the backend failed (${failure.kind}): ${failure.message}`)
       }
       if (endpoint && (await backendHealthy(endpoint))) {
         run.backendUrl = endpoint.url
         saveRun(run)
+        if (run.backend === "fake") {
+          const exited = () => backendFailed("Electron exited while seeding the demo")
+          if (!isAlive(launchedPid)) exited()
+          child.once("exit", exited)
+          await demoSeeded(paths.home).catch((error: Error) => backendFailed(error.message))
+          if (!(await backendHealthy(endpoint))) backendFailed("The backend stopped while seeding the demo")
+          child.off("exit", exited)
+        }
         console.log(`Ready: run ${id} (CDP port ${cdpPort}, backend ${endpoint.url})`)
         return console.log(`Evidence goes to ${paths.evidence}`)
       }

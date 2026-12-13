@@ -54,11 +54,7 @@ const syntheticTour = (prompt: string): TourAnswer => {
   }
 }
 
-const syntheticBranch = (prompt: string, branchFor: (request: string) => string | undefined) => {
-  const request = prompt.split("\n").slice(1).join("\n")
-
-  return { branch: branchFor(request) ?? `feat/${request.split(/\s+/).slice(0, 4).join("-")}` }
-}
+type SyntheticAnswer = typeof BranchAnswer.Type | AskAgentAnswer | TourAnswer
 
 export const fakeAgentRunners = (
   branchFor: (request: string) => string | undefined,
@@ -69,19 +65,27 @@ export const fakeAgentRunners = (
     AgentRunners.of({
       select: () =>
         Effect.succeed({
-          run: (task) =>
-            pace.pipe(
-              Effect.andThen(
-                Schema.decodeUnknownEffect(task.answer)(
-                  Object.is(task.answer, BranchAnswer)
-                    ? syntheticBranch(task.prompt, branchFor)
-                    : Object.is(task.answer, AskAgentAnswer)
-                      ? { answer: "A synthetic answer: no agent read this code." }
-                      : syntheticTour(task.prompt),
-                ),
-              ),
-              Effect.orDie,
-            ),
+          run: (task) => {
+            const decode = (answer: SyntheticAnswer) =>
+              Schema.decodeUnknownEffect(task.answer)(answer).pipe(Effect.orDie)
+
+            const paced = (answer: SyntheticAnswer) => pace.pipe(Effect.andThen(decode(answer)))
+
+            if (!Object.is(task.answer, BranchAnswer)) {
+              return paced(
+                Object.is(task.answer, AskAgentAnswer)
+                  ? { answer: "A synthetic answer: no agent read this code." }
+                  : syntheticTour(task.prompt),
+              )
+            }
+
+            const request = task.prompt.split("\n").slice(1).join("\n")
+            const branch = branchFor(request)
+
+            return branch === undefined
+              ? paced({ branch: `feat/${request.split(/\s+/).slice(0, 4).join("-")}` })
+              : decode({ branch })
+          },
         }),
     }),
   )

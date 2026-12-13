@@ -1,8 +1,19 @@
 import { spawnSync } from "node:child_process"
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, watch } from "node:fs"
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  watch,
+  writeFileSync,
+} from "node:fs"
 import { join } from "node:path"
 
 export const DEMO_READY = "demo-ready"
+
+const DEMO_VISIBLE = "demo-visible"
 
 export const DEMO_FAILED = "demo-failed"
 
@@ -21,12 +32,16 @@ export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
   if (home === undefined) throw new Error("Preparing a fake Glass home needs GLASS_HOME")
 
   const data = dataOf(home)
+  const marker = join(data, DEMO_PREPARED)
+  const alreadyPrepared = existsSync(marker)
   const logFile = join(data, PREPARE_LOG)
   mkdirSync(data, { recursive: true })
   console.log(`Preparing the demo; its log is ${logFile}`)
   const log = openSync(logFile, "a")
 
   try {
+    const started = performance.now()
+
     const prepared = spawnSync(
       process.execPath,
       [join(import.meta.dirname, "..", "dist-fake", "fakeBackend.mjs"), "--prepare"],
@@ -37,12 +52,28 @@ export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
       throw new Error(
         `Preparing the demo failed or took over ${DEMO_MINUTES} minutes; see ${logFile}`,
       )
+
+    const summary =
+      alreadyPrepared || !existsSync(marker) ? "existing home" : readFileSync(marker, "utf8")
+
+    console.log(`Demo prepared in ${Math.round(performance.now() - started)} ms (${summary})`)
   } finally {
     closeSync(log)
   }
 }
 
-export const demoSeeded = (home: string) =>
+export const waitForNextDemo = (home: string, firstLaunch: boolean) => {
+  for (const name of [DEMO_READY, DEMO_FAILED, DEMO_VISIBLE])
+    rmSync(join(dataOf(home), name), { force: true })
+
+  return waitForMarker(home, firstLaunch ? DEMO_VISIBLE : DEMO_READY)
+}
+
+export const demoSeeded = (home: string) => waitForMarker(home, DEMO_READY)
+
+export const markDemoVisible = (home: string) => writeFileSync(join(dataOf(home), DEMO_VISIBLE), "")
+
+const waitForMarker = (home: string, marker: string) =>
   new Promise<void>((seeded, failed) => {
     const data = dataOf(home)
 
@@ -59,15 +90,24 @@ export const demoSeeded = (home: string) =>
             new Error(`Seeding the demo failed:\n${readFileSync(join(data, DEMO_FAILED), "utf8")}`),
           ),
         )
-      else if (existsSync(join(data, DEMO_READY))) settle(seeded)
+      else if (existsSync(join(data, marker))) settle(seeded)
     }
 
     const watcher = watch(data, (_event, name) => {
-      if (name === DEMO_READY || name === DEMO_FAILED) check()
+      if (name === marker || name === DEMO_FAILED) check()
     })
 
     const deadline = setTimeout(
-      () => settle(() => failed(new Error(`The demo wasn't seeded after ${DEMO_MINUTES} minutes`))),
+      () =>
+        settle(() =>
+          failed(
+            new Error(
+              marker === DEMO_VISIBLE && existsSync(join(data, DEMO_READY))
+                ? "The demo was seeded but its Dashboard did not show the Agent review and To-do"
+                : `The demo wasn't seeded after ${DEMO_MINUTES} minutes`,
+            ),
+          ),
+        ),
       DEMO_MINUTES * 60_000,
     )
 

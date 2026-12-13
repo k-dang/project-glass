@@ -217,7 +217,7 @@ const streamGroups = (spans: ReadonlyArray<Span>) => {
     .toSorted((a, b) => b.laterBytes - a.laterBytes || (b.slowestFirstMs ?? 0) - (a.slowestFirstMs ?? 0))
 }
 
-export const summarize = (
+const summarize = (
   spans: ReadonlyArray<Span>,
   fromMs: number,
   toMs: number,

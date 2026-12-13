@@ -65,8 +65,6 @@ const httpClient = new Set([
 const semaphoreFiles = new Set([
   // WARNING: WriteLock is the only module that takes a Semaphore permit for a durable write.
   "writeLock.ts",
-  // WARNING: writeLock.test.ts builds a raw Semaphore to show the interrupt gap WriteLock.step closes.
-  "writeLock.test.ts",
   // WARNING: GitHubRequestPolicy limits in-flight GitHub requests, not a durable write.
   "github/GitHubRequestPolicy.ts",
   // WARNING: PullRequestWorkspaces prefetches several reads at once, not a durable write.

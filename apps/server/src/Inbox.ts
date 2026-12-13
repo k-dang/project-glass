@@ -6,32 +6,17 @@ import {
   IssueStalled,
   type IssueLead,
   type InboxMergeAsk,
-  AgentReviewFinished,
-  AwaitingReply,
-  ChangesRequested,
-  ChecksFailing,
-  splitOpening,
   InboxGlobalChat,
-  canRunQueueWork,
   type InboxItem,
   InboxItems,
   type OutsideAgentRequest,
-  type OutsideQuestion,
-  InboxPullRequest,
-  type PullRequestMerge,
-  type PullRequestReason,
-  type PullRequestSummary,
-  type QueuedPullRequest,
-  ReadyToMerge,
-  referenceKey,
+  type AgentInput,
   inboxGroupOf,
   inboxGroups,
-  type EventKind,
   type PullRequestRef,
   Thread,
   type ThreadPullRequest,
   type ThreadReport,
-  type TriedThread,
   TurnFinished,
   WaitingRequests,
 } from "@glass/contracts"
@@ -49,36 +34,23 @@ import {
   Stream,
   Struct,
 } from "effect"
-import { AgentReviews } from "./AgentReviews"
 import { CheckIns } from "./CheckIns"
-import { askedMerge, Issues } from "./Issues"
+import { Issues } from "./Issues"
 import { Threads, type FinishedThread, type WaitingThread } from "./Threads"
 import { GlobalChat } from "./GlobalChat"
 import { McpOAuth } from "./mcp/McpOAuth"
-import { OutsideQuestions } from "./OutsideQuestions"
+import { AgentInputs } from "./AgentInputs"
 import {
   type Mirror,
-  type MirroredPullRequest,
   mirroredPullRequest,
   mirroredRevision,
   PullRequestMirror,
   summaryOf,
 } from "./PullRequestMirror"
-import { type PullRequestStanding, PullRequestStandings } from "./PullRequestStandings"
-import { heldBackFeedback } from "./gitHubEvents"
-import { Queue } from "./Queue"
 import { Reports } from "./Reports"
 import { issueThreadPullRequests, ThreadPullRequests } from "./ThreadPullRequests"
 import { issueKey, type Stalled, stalledIssues } from "./stalledIssues"
 import type { WaitingRequest } from "./Transcripts"
-
-interface WaitingPullRequest {
-  readonly pullRequest: PullRequestSummary
-  readonly reasons: Arr.NonEmptyReadonlyArray<PullRequestReason>
-  readonly triedBy: ReadonlyArray<TriedThread>
-  readonly merge: PullRequestMerge | null
-  readonly since: DateTime.Utc
-}
 
 const order: Order.Order<InboxItem> = Order.combine(
   Order.mapInput(Order.Number, (item: InboxItem) => inboxGroups.indexOf(inboxGroupOf(item))),
@@ -112,21 +84,6 @@ const finishedItem = ({ thread, ended }: FinishedThread) =>
     reasons: [TurnFinished.make({ ended })],
     since: ended.at,
   })
-
-const pullRequestItems = (waiting: ReadonlyArray<WaitingPullRequest>) =>
-  Object.values(Arr.groupBy(waiting, ({ pullRequest }) => referenceKey(pullRequest.ref))).map(
-    (group) =>
-      InboxPullRequest.make({
-        pullRequest: group[0].pullRequest,
-        reasons: Arr.flatMap(group, ({ reasons }) => reasons),
-        triedBy: group.flatMap(({ triedBy }) => triedBy),
-        merge: group.find(({ merge }) => merge !== null)?.merge ?? null,
-        since: Arr.min(
-          Arr.map(group, ({ since }) => since),
-          DateTime.Order,
-        ),
-      }),
-  )
 
 const listedKeys = ["id", "name", "lead", "startedBy", "issue"] as const
 
@@ -214,14 +171,11 @@ const issueItems = (
     })
   })
 
-const onlyReadyToMerge = ({ reasons }: InboxPullRequest) =>
-  reasons.every(Predicate.isTagged("ReadyToMerge"))
-
 const leftOut =
   (leads: ReadonlyMap<string, IssueLead>) =>
-  ({ thread, ended, update }: FinishedThread) =>
+  ({ thread, ended }: FinishedThread) =>
     (thread.startedBy !== null && leads.has(thread.startedBy)) ||
-    ((update || thread.lead !== null) && Predicate.isTagged(ended.ending, "Done"))
+    Predicate.isTagged(ended.ending, "Done")
 
 const leadsOf = (listed: ReadonlyArray<ListedThread>): ReadonlyArray<IssueLead> =>
   listed.flatMap(({ id, name, lead }) => (lead === null ? [] : [{ id, name, mark: lead.mark }]))
@@ -235,8 +189,7 @@ interface Waiting {
   readonly mirror: Mirror | undefined
   readonly threads: ReadonlyArray<WaitingThread>
   readonly finished: ReadonlyArray<FinishedThread>
-  readonly pullRequests: ReadonlyArray<WaitingPullRequest>
-  readonly questions: ReadonlyArray<OutsideQuestion>
+  readonly inputs: ReadonlyArray<AgentInput>
   readonly checkIns: ReadonlyArray<CheckIn>
   readonly outsideAgentRequests: ReadonlyArray<OutsideAgentRequest>
   readonly global: ReadonlyArray<WaitingRequest>
@@ -253,142 +206,19 @@ const inboxOf = (waiting: Waiting): InboxItems => {
     reportingThreadOf(waiting.listed, waiting.opened, waiting.reports),
   )
 
-  const asked = new Set(
-    waiting.issues.flatMap(({ standing }) => {
-      const ref = askedMerge(standing)
-
-      return ref ? [referenceKey(ref)] : []
-    }),
-  )
-
-  const foldedIntoIssue = (item: InboxPullRequest) =>
-    asked.has(referenceKey(item.pullRequest.ref)) && onlyReadyToMerge(item)
-
   return Arr.sort(
     [
       ...waiting.threads.map(waitingItem),
       ...issues,
       ...Arr.filter(waiting.finished, Predicate.not(leftOut(leads))).map(finishedItem),
-      ...waiting.questions,
+      ...waiting.inputs,
       ...waiting.checkIns,
       ...waiting.outsideAgentRequests,
       ...globalItem(waiting.global),
-      ...Arr.filter(pullRequestItems(waiting.pullRequests), Predicate.not(foldedIntoIssue)),
     ],
     order,
   )
 }
-
-const reasonsOf = ({
-  attention,
-  checks,
-}: MirroredPullRequest): ReadonlyArray<PullRequestReason> => {
-  const reasons: Array<PullRequestReason> = []
-
-  if (attention?.changesRequested) reasons.push(ChangesRequested.make({}))
-
-  if (checks === "failing") {
-    reasons.push(ChecksFailing.make({ failing: attention?.failingChecks ?? [] }))
-  }
-
-  if (attention && attention.awaitingReply > 0) {
-    reasons.push(AwaitingReply.make({ reviewThreads: attention.awaitingReply }))
-  }
-
-  if (reasons.length === 0 && attention?.approved && attention.mergeClean) {
-    reasons.push(ReadyToMerge.make({}))
-  }
-
-  return reasons
-}
-
-const kindOf: Partial<Record<PullRequestReason["_tag"], EventKind>> = {
-  ChangesRequested: "ChangesRequested",
-  ChecksFailing: "ChecksFailed",
-  AwaitingReply: "ReviewFeedback",
-}
-
-const heldBackOf = (
-  reason: PullRequestReason,
-  { details }: MirroredPullRequest,
-): ReadonlyArray<PullRequestReason> => {
-  if (details === null) return []
-
-  const { changesRequested, reviewThreads } = heldBackFeedback(details)
-
-  if (Predicate.isTagged(reason, "ChangesRequested"))
-    return changesRequested.length > 0 ? [reason] : []
-
-  return Predicate.isTagged(reason, "AwaitingReply") && reviewThreads.length > 0
-    ? [AwaitingReply.make({ reviewThreads: reviewThreads.length })]
-    : []
-}
-
-const leftToYou = (pr: MirroredPullRequest, standings: ReadonlyArray<PullRequestStanding>) => {
-  const left = reasonsOf(pr).map((reason) => {
-    const kind = kindOf[reason._tag]
-    const standing = standings.filter(({ kinds }) => kind !== undefined && kinds.includes(kind))
-
-    return standing.some(({ state }) => state === "handling")
-      ? { reasons: heldBackOf(reason, pr), triedBy: [] }
-      : {
-          reasons: [reason],
-          triedBy: standing.map(({ thread }): TriedThread => ({
-            threadId: thread.id,
-            name: thread.name,
-          })),
-        }
-  })
-
-  return {
-    reasons: left.flatMap(({ reasons }) => reasons),
-    triedBy: Arr.dedupeWith(
-      left.flatMap(({ triedBy }) => triedBy),
-      (a, b) => a.threadId === b.threadId,
-    ),
-  }
-}
-
-const yourPullRequests = (
-  mirror: Mirror | undefined,
-  standings: ReadonlyArray<PullRequestStanding>,
-): ReadonlyArray<WaitingPullRequest> => {
-  const standingsOf = Arr.groupBy(standings, ({ pullRequest }) => referenceKey(pullRequest))
-
-  return (mirror?.repositories ?? []).flatMap(({ pullRequests }) =>
-    pullRequests.flatMap((pr) => {
-      if (!pr.viewerIsAuthor) return []
-
-      const { reasons, triedBy } = leftToYou(pr, standingsOf[referenceKey(pr.ref)] ?? [])
-
-      if (!Arr.isReadonlyArrayNonEmpty(reasons)) return []
-
-      const merge = reasons.some(Predicate.isTagged("ReadyToMerge"))
-        ? { pullRequestId: pr.id, revision: mirroredRevision(pr) }
-        : null
-
-      return [{ pullRequest: summaryOf(pr), reasons, triedBy, merge, since: pr.updatedAt }]
-    }),
-  )
-}
-
-const reviewable = (queued: ReadonlyArray<QueuedPullRequest>) =>
-  queued.flatMap((row) => (canRunQueueWork(row) ? [row.pullRequest] : []))
-
-const samePullRequests = (
-  before: ReadonlyArray<PullRequestSummary>,
-  after: ReadonlyArray<PullRequestSummary>,
-) =>
-  before.length === after.length &&
-  before.every((summary, index) => {
-    const next = after[index]
-
-    return (
-      next !== undefined &&
-      referenceKey(summary.ref) === referenceKey(next.ref) &&
-      DateTime.Equivalence(summary.updatedAt, next.updatedAt)
-    )
-  })
 
 export class Inbox extends Context.Service<
   Inbox,
@@ -401,72 +231,14 @@ export class Inbox extends Context.Service<
     Effect.gen(function* () {
       const threads = yield* Threads
       const issues = yield* Issues
-      const queue = yield* Queue
-      const agentReviews = yield* AgentReviews
-      const questions = yield* OutsideQuestions
+      const inputs = yield* AgentInputs
       const checkIns = yield* CheckIns
       const mirror = yield* PullRequestMirror
       const globalChat = yield* GlobalChat
       const oauth = yield* McpOAuth
-      const standings = yield* PullRequestStandings
       const stalled = yield* stalledIssues
       const threadPullRequests = yield* ThreadPullRequests
       const reports = yield* Reports
-
-      const finishedReviewOf = (pullRequest: PullRequestSummary) =>
-        agentReviews.watch(pullRequest.ref).pipe(
-          Stream.map(({ review, job }): WaitingPullRequest | null =>
-            review === null || job.status !== "finished"
-              ? null
-              : {
-                  pullRequest,
-                  reasons: [
-                    AgentReviewFinished.make({
-                      writtenAt: review.writtenAt,
-                      opening: splitOpening(review.markdown).opening,
-                    }),
-                  ],
-                  triedBy: [],
-                  merge: null,
-                  since: review.writtenAt,
-                },
-          ),
-          Stream.catch((cause) =>
-            Stream.fromEffect(
-              Effect.logWarning("Couldn't read a queued PR's Agent review", cause).pipe(
-                Effect.as(null),
-              ),
-            ),
-          ),
-        )
-
-      const finishedAgentReviews: Stream.Stream<ReadonlyArray<WaitingPullRequest>> = queue
-        .watch()
-        .pipe(
-          Stream.map(reviewable),
-          Stream.changesWith(samePullRequests),
-          Stream.switchMap((pullRequests): Stream.Stream<ReadonlyArray<WaitingPullRequest>> =>
-            Arr.isReadonlyArrayNonEmpty(pullRequests)
-              ? Stream.zipLatestAll(...pullRequests.map(finishedReviewOf)).pipe(
-                  Stream.map(Arr.filter(Predicate.isNotNull)),
-                )
-              : Stream.make([]),
-          ),
-          Stream.catch((cause) =>
-            Stream.fromEffect(
-              Effect.logWarning("Couldn't read the Queue for the Inbox", cause).pipe(
-                Effect.as<ReadonlyArray<WaitingPullRequest>>([]),
-              ),
-            ),
-          ),
-        )
-
-      const waitingPullRequests = Stream.zipLatest(
-        finishedAgentReviews,
-        Stream.zipLatest(mirror.changes, standings.watch()).pipe(
-          Stream.map(([mirrored, standing]) => yourPullRequests(mirrored, standing)),
-        ),
-      ).pipe(Stream.map(([finished, yours]) => [...finished, ...yours]))
 
       return Inbox.of({
         watch: () =>
@@ -483,8 +255,7 @@ export class Inbox extends Context.Service<
             mirror.changes,
             threads.watchWaiting(),
             threads.watchFinished(),
-            waitingPullRequests,
-            questions.watch(),
+            inputs.watch(),
             checkIns.watch(),
             oauth.watchRequests(),
             globalChat.waiting,
@@ -499,7 +270,6 @@ export class Inbox extends Context.Service<
                 mirrored,
                 waiting,
                 finished,
-                pullRequests,
                 asked,
                 checkingIn,
                 connecting,
@@ -514,8 +284,7 @@ export class Inbox extends Context.Service<
                   mirror: mirrored,
                   threads: waiting,
                   finished,
-                  pullRequests,
-                  questions: asked,
+                  inputs: asked,
                   checkIns: checkingIn,
                   outsideAgentRequests: connecting,
                   global,

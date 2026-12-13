@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Activity, ActivityKind, ActivityLogError, ActivityPage, ActivityStamp } from "./activity"
-import { AgentReviewDone, AgentReviewFailure, AgentReviewState, ReviewPrompt } from "./agentReview"
+import { AgentReviewFailure, AgentReviewState, ReviewPrompt } from "./agentReview"
 import { AskAnswer, AskFailure, AskPlace, AskQuestion } from "./ask"
 import { RendererEvent } from "./diagnostics"
 import { AgentHarness, HarnessSettings, PermissionMode } from "./harness"
@@ -61,7 +61,13 @@ import { Note, NoteChanged, NoteRefused } from "./leadNote"
 import { CheckInAnswer, CheckInChanges, CheckInError, CheckInNotWaiting } from "./checkIn"
 import { FollowedRepository, InvalidRepositoryInput } from "./followedRepository"
 import { MergeAction, MergePullRequestError } from "./merge"
-import { InboxItems, OutsideQuestionAnswer, OutsideQuestionNotWaiting, TurnSeen } from "./inbox"
+import {
+  InputAttachment,
+  InboxItems,
+  AgentInputAnswer,
+  AgentInputNotWaiting,
+  TurnSeen,
+} from "./inbox"
 import { Issue } from "./issue"
 import {
   OutsideAgent,
@@ -156,10 +162,6 @@ export class GlassRpcs extends RpcGroup.make(
   }),
   Rpc.make("CancelAgentReview", {
     payload: { pullRequest: PullRequestRef },
-    error: AgentReviewFailure,
-  }),
-  Rpc.make("MarkAgentReviewDone", {
-    payload: AgentReviewDone,
     error: AgentReviewFailure,
   }),
   Rpc.make("WatchAgentReview", {
@@ -439,9 +441,14 @@ export class GlassRpcs extends RpcGroup.make(
     payload: TurnSeen,
     error: ThreadError,
   }),
-  Rpc.make("AnswerOutsideQuestion", {
-    payload: { id: Schema.String, answer: OutsideQuestionAnswer },
-    error: OutsideQuestionNotWaiting,
+  Rpc.make("GetInputAttachments", {
+    payload: { id: Schema.String },
+    success: Schema.Array(InputAttachment),
+    error: AgentInputNotWaiting,
+  }),
+  Rpc.make("AnswerAgentInput", {
+    payload: { id: Schema.String, answer: AgentInputAnswer },
+    error: AgentInputNotWaiting,
   }),
   Rpc.make("GetCheckInChanges", {
     payload: { checkInId: Schema.String },

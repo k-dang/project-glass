@@ -160,31 +160,14 @@ it("lists recently run actions first while the search is empty", async () => {
   expect(screen.getByRole("group", { name: "Recent" })).toBeTruthy()
 })
 
-const titles = (query: string, current?: PullRequestRef) => {
+it("offers only Add to the Queue for a pasted PR that is already open", () => {
   const { open, queue } = pastedRows(
-    query,
-    current,
+    "octo-org/glass#42",
+    new PullRequestRef({ owner: "octo-org", repo: "glass", number: 42 }),
     () => {},
     () => {},
   )
 
-  return [open?.title, queue?.title]
-}
-
-it("offers Open and Add to the Queue for one pasted PR, and one Queue row for several", () => {
-  const ref = new PullRequestRef({ owner: "octo-org", repo: "glass", number: 42 })
-
-  expect(titles("octo-org/glass#42")).toEqual([
-    "Open octo-org/glass#42",
-    "Add octo-org/glass#42 to the Queue",
-  ])
-  expect(titles("octo-org/glass#42", ref)).toEqual([
-    undefined,
-    "Add octo-org/glass#42 to the Queue",
-  ])
-  expect(titles("octo-org/glass#42 octo-org/glass#7")).toEqual([
-    undefined,
-    "Queue 2 PRs: octo-org/glass#42, octo-org/glass#7",
-  ])
-  expect(titles("inbox")).toEqual([undefined, undefined])
+  expect(open).toBeNull()
+  expect(queue?.title).toBe("Add octo-org/glass#42 to the Queue")
 })

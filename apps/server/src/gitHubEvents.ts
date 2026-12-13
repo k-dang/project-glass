@@ -23,11 +23,6 @@ type Detailed = MirroredPullRequest & { readonly details: SubscribedDetails }
 
 const isDetailed = (pr: MirroredPullRequest): pr is Detailed => pr.details !== null
 
-export const heldBackFeedback = ({ reviewThreads, changesRequested }: SubscribedDetails) => ({
-  reviewThreads: reviewThreads.filter(({ comments }) => comments.at(-1)?.hasWriteAccess !== true),
-  changesRequested: changesRequested.filter(({ hasWriteAccess }) => !hasWriteAccess),
-})
-
 const checksEvents = (
   was: Detailed | undefined,
   now: Detailed,

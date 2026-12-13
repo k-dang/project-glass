@@ -1,4 +1,8 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { DialogTrigger } from "@ui-sdk/react/dialog"
+import { createImageViewer, ImageViewer, type PreviewImage } from "./ImageViewer"
+import { imageSrc } from "./pastedImages"
+import { AgentReviewMarkdown } from "./AgentReviewPanel"
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type CheckIn,
   type InboxIssue,
@@ -6,112 +10,86 @@ import {
   type InboxThread,
   type InboxGlobalChat,
   type InboxItem,
-  OutsideChoice,
+  InputChoice,
   type OutsideAgentDecision,
   type OutsideAgentRequest,
-  type OutsideQuestion,
-  type OutsideQuestionAnswer,
-  OutsideText,
-  type InboxPullRequest,
-  referenceKey,
+  type AgentInput,
+  type InputAttachment,
+  type AgentInputAnswer,
+  InputText,
   referenceText,
   shortSha,
 } from "@glass/contracts"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
-import { DateTime, Match } from "effect"
-import { Atom } from "effect/reactivity"
-import { type ReactNode, useId, useState } from "react"
+import { Match } from "effect"
+import { AsyncResult, Atom } from "effect/reactivity"
+import { memo, type ReactNode, useId, useState } from "react"
 import { GitPullRequest } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { useAnswerDraft, writtenAnswer } from "./answerDraft"
 import { useMountWatch } from "./rendererEvents"
 import { threadColumn } from "./threadColumn"
-import { AgentReviewMarkdown } from "./AgentReviewPanel"
 import { Backend, backendRuntime } from "./backend"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { ThreadChat, TranscriptProblem } from "./ThreadView"
 import { globalChat, globalChatOpenAtom } from "./globalChat"
+import { IssueReplies } from "./LeadDock"
 import { IssueThreads, useOpenIssue } from "./Leads"
 import { InboxMerge } from "./InboxMerge"
 import { MergeAskReport, ThreadReportCard } from "./Report"
-import {
-  contextOf,
-  failingChecksOf,
-  finishedAgentReviewOf,
-  type InboxAction,
-  ItemIcon,
-  Reasons,
-  summaryParts,
-  titleOf,
-  Waited,
-} from "./inboxItem"
-import { settledProblem } from "./problems"
-import { ago } from "./age"
-import { CheckList } from "./PullRequestStatus"
+import { contextOf, type InboxAction, ItemIcon, Reasons, summaryParts, Waited } from "./inboxItem"
+import { ProblemAlert } from "./ProblemAlert"
+import { streamProblem, settledProblem } from "./problems"
 import { RequestCard } from "./RequestCard"
 import { checksLabels, StatusIcon } from "./status"
 
 interface DetailProps<Item> {
   readonly item: Item
   readonly now: Date
+}
+
+interface WithActions {
   readonly actions: ReadonlyArray<InboxAction>
 }
 
-export function InboxDetail(
-  props: DetailProps<InboxItem> & { onReadReview: (pullRequest: string) => void },
-) {
+export function InboxDetail(props: DetailProps<InboxItem> & WithActions) {
   const { now, actions } = props
 
   return Match.valueTags(props.item, {
     Thread: (item) => <ThreadDetail item={item} now={now} actions={actions} />,
-    Issue: (item) => <IssueDetail item={item} now={now} actions={actions} />,
-    OutsideQuestion: (item) => (
-      <OutsideQuestionDetail key={item.id} item={item} now={now} actions={actions} />
-    ),
-    CheckIn: (item) => <CheckInDetail key={item.id} item={item} now={now} actions={actions} />,
-    OutsideAgentRequest: (item) => (
-      <OutsideAgentRequestDetail key={item.id} item={item} now={now} actions={actions} />
-    ),
-    PullRequest: (item) => (
-      <PullRequestDetail
-        item={item}
-        now={now}
-        actions={actions}
-        onReadReview={props.onReadReview}
-      />
-    ),
-    GlobalChat: (item) => <GlobalChatDetail item={item} now={now} actions={actions} />,
+    Issue: (item) => <IssueDetail item={item} now={now} />,
+    AgentInput: (item) => <AgentInputDetail item={item} now={now} />,
+    CheckIn: (item) => <CheckInDetail item={item} now={now} />,
+    OutsideAgentRequest: (item) => <OutsideAgentRequestDetail item={item} now={now} />,
+    GlobalChat: (item) => <GlobalChatDetail item={item} now={now} />,
   })
 }
 
 const detailWidth = cn(threadColumn, "w-full px-6")
 
-function DetailShell(props: {
-  children: ReactNode
-  buttons?: ReactNode
-  actions: ReadonlyArray<InboxAction>
-}) {
+function DetailShell(props: { children: ReactNode; buttons: ReactNode }) {
   return (
-    <article className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1 overflow-y-auto">
-        <div className={cn(detailWidth, "flex flex-col gap-6 py-10")}>{props.children}</div>
+        <div className={cn(detailWidth, "flex flex-col gap-5 py-6")}>{props.children}</div>
       </div>
-      <DetailFooter buttons={props.buttons} actions={props.actions} />
-    </article>
+      <DetailFooter buttons={props.buttons} />
+    </div>
   )
 }
 
-function DetailFooter(props: { buttons?: ReactNode; actions: ReadonlyArray<InboxAction> }) {
+function DetailFooter(props: { buttons: ReactNode; actions?: ReadonlyArray<InboxAction> }) {
   return (
     <footer className="border-t">
       <div className={cn(detailWidth, "flex min-h-14 flex-wrap items-center gap-2 py-3")}>
         {props.buttons}
         <p className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          {props.actions.map(({ key, label }) => (
+          {props.actions?.map(({ key, label }) => (
             <span key={key} className="inline-flex items-center gap-1">
               <Kbd>{key}</Kbd>
               {label}
@@ -123,103 +101,197 @@ function DetailFooter(props: { buttons?: ReactNode; actions: ReadonlyArray<Inbox
   )
 }
 
-function DetailHeader(props: { item: InboxItem; now: Date; meta?: string }) {
+function DetailHeader(props: { item: InboxItem; now: Date }) {
   return (
-    <header className="flex items-start gap-3">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground">
-        <ItemIcon item={props.item} className="size-4" />
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <div className="flex items-baseline gap-3">
-          <h2 className="min-w-0 flex-1 text-xl leading-tight font-semibold text-pretty break-words">
-            {titleOf(props.item)}
-          </h2>
-          <Waited since={props.item.since} now={props.now} />
-        </div>
-        <p className="flex flex-wrap items-center gap-1.5 text-sm text-pretty text-muted-foreground">
-          {props.meta ?? contextOf(props.item)}
-          <Reasons item={props.item} wrap />
-        </p>
-      </div>
+    <header className="flex flex-wrap items-center gap-2 text-sm">
+      <ItemIcon item={props.item} className="size-4" />
+      <span className="break-words font-medium">{contextOf(props.item)}</span>
+      <Waited since={props.item.since} now={props.now} />
+      <Reasons item={props.item} />
     </header>
   )
 }
 
-const answerOutsideQuestionAtom = Atom.family((id: string) =>
-  backendRuntime.fn((answer: OutsideQuestionAnswer) =>
-    Backend.use((backend) => backend.AnswerOutsideQuestion({ id, answer })),
+const answerAgentInputAtom = Atom.family((id: string) =>
+  backendRuntime.fn((answer: AgentInputAnswer) =>
+    Backend.use((backend) => backend.AnswerAgentInput({ id, answer })),
   ),
 )
 
-function OutsideQuestionDetail(props: DetailProps<OutsideQuestion>) {
+const attachmentsAtom = Atom.family((id: string) =>
+  backendRuntime.atom(Backend.use((backend) => backend.GetInputAttachments({ id }))),
+)
+
+function RequestFiles({ id }: { id: string }) {
+  const atom = attachmentsAtom(id)
+  const files = useAtomValue(atom)
+  const retry = useAtomRefresh(atom)
+
+  return AsyncResult.match(files, {
+    onInitial: () => (
+      <output aria-busy className="text-sm text-muted-foreground">
+        Loading attachments…
+      </output>
+    ),
+    onFailure: ({ cause }) => (
+      <ProblemAlert problem={streamProblem(cause)} action={{ label: "Retry", run: retry }} />
+    ),
+    onSuccess: ({ value }) => <InputAttachments attachments={value} />,
+  })
+}
+
+const InputAttachments = memo(function InputAttachments({
+  attachments,
+}: {
+  attachments: ReadonlyArray<InputAttachment>
+}) {
+  const [viewer] = useState(createImageViewer)
+
+  const images: PreviewImage[] = []
+
+  const files = attachments.map((file) => {
+    if ("markdown" in file) return file
+    const image = { name: file.name, src: imageSrc(file.mediaType, file.data) }
+    const index = images.length
+    images.push(image)
+
+    return { ...image, index }
+  })
+
+  return (
+    <>
+      {files.map((file, index) => (
+        <section key={index} className="min-w-0 overflow-hidden rounded-lg border">
+          <h3 className="border-b bg-muted/40 px-4 py-2 text-xs font-medium break-words">
+            {file.name}
+          </h3>
+          {"markdown" in file ? (
+            <AgentReviewMarkdown markdown={file.markdown} className="p-4" />
+          ) : (
+            <DialogTrigger
+              controller={viewer}
+              payload={{
+                images,
+                index: file.index,
+              }}
+              aria-label={"Open " + file.name}
+              className="flex w-full cursor-zoom-in justify-center focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <img src={file.src} alt={file.name} className="max-h-96 max-w-full object-contain" />
+            </DialogTrigger>
+          )}
+        </section>
+      ))}
+      {images.length > 0 && <ImageViewer controller={viewer} />}
+    </>
+  )
+})
+
+function AgentInputDetail(props: DetailProps<AgentInput>) {
   const { item } = props
-  const answering = answerOutsideQuestionAtom(item.id)
+  const answering = answerAgentInputAtom(item.id)
   const sent = useAtomValue(answering)
   const answer = useAtomSet(answering)
-  const [choice, setChoice] = useState<string | null>(null)
-  const [text, setText] = useState("")
+  const [draft, update] = useAnswerDraft(item.id)
+  const chosen = draft.chosen[0] ?? []
+  const choice = chosen[0] ?? null
+  const text = draft.text[0] ?? ""
   const textId = useId()
   const choicesId = useId()
   const typed = text.trim()
   const problem = settledProblem(sent)
-  const textLabel = item.choices.length > 0 ? "Or type an answer" : "Your answer"
+  const isQuestion = item.type === "question"
+
+  const textLabel = !isQuestion
+    ? "Add a comment (optional)"
+    : item.choices.length > 0
+      ? "Or type an answer"
+      : "Your answer"
 
   const submit = () => {
-    if (typed !== "") answer(OutsideText.make({ text: typed }))
-    else if (choice !== null) answer(OutsideChoice.make({ choice }))
+    if (!isQuestion) {
+      if (choice !== null) answer(InputChoice.make(typed ? { choice, context: typed } : { choice }))
+
+      return
+    }
+
+    if (typed !== "") answer(InputText.make({ text: writtenAnswer(chosen, typed) }))
+    else if (choice !== null) answer(InputChoice.make({ choice }))
   }
 
   return (
-    <DetailShell actions={props.actions}>
-      <DetailHeader item={item} now={props.now} />
-      <form
-        className="flex flex-col gap-4 rounded-xl border bg-card p-4"
-        onSubmit={(event) => {
-          event.preventDefault()
-          submit()
-        }}
-      >
-        {item.choices.length > 0 && (
-          <RadioGroup aria-labelledby={choicesId} value={choice} onValueChange={setChoice}>
-            <span id={choicesId} className="sr-only">
-              Choices
-            </span>
-            {item.choices.map((label) => (
-              <Label
-                key={label}
-                className="flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 font-normal transition-colors duration-150 ease-out hover:bg-muted/50 has-data-checked:border-primary/60 has-data-checked:bg-primary/5"
-              >
-                <RadioGroupItem value={label} className="mt-px" />
-                <span className="min-w-0 text-pretty break-words">{label}</span>
-              </Label>
-            ))}
-          </RadioGroup>
-        )}
-        <Label htmlFor={textId} className="sr-only">
-          {textLabel}
-        </Label>
-        <Input
-          id={textId}
-          placeholder={textLabel}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <div className="flex items-center justify-end gap-3">
-          <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-            <Kbd>Enter</Kbd>
-            sends
-          </p>
-          <Button type="submit" disabled={sent.waiting || (typed === "" && choice === null)}>
-            Send
-          </Button>
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => {
+        event.preventDefault()
+        submit()
+      }}
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+        <div className={cn(detailWidth, "flex flex-col gap-4 py-6")}>
+          <DetailHeader item={item} now={props.now} />
+          <p className="font-semibold whitespace-pre-wrap break-words">{item.title}</p>
+          {item.message && <p className="whitespace-pre-wrap break-words">{item.message}</p>}
+          {item.attachments.length > 0 && <RequestFiles id={item.id} />}
+          {item.choices.length > 0 && (
+            <RadioGroup
+              aria-labelledby={choicesId}
+              value={choice}
+              onValueChange={(value) => update({ ...draft, chosen: [value ? [value] : []] })}
+            >
+              <span id={choicesId} className="sr-only">
+                Choices
+              </span>
+              {item.choices.map((label) => (
+                <Label
+                  key={label}
+                  className="flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 font-normal transition-colors duration-150 ease-out hover:bg-muted/50 has-data-checked:border-info has-data-checked:bg-info/10"
+                >
+                  <RadioGroupItem value={label} className="mt-px" />
+                  <span className="min-w-0 text-pretty break-words">{label}</span>
+                </Label>
+              ))}
+            </RadioGroup>
+          )}
         </div>
-        {problem !== null && (
-          <p role="alert" className="text-xs text-destructive">
-            {problem.detail}
-          </p>
-        )}
-      </form>
-    </DetailShell>
+      </div>
+      <div className="shrink-0 overflow-hidden pt-3 pb-4 [scrollbar-gutter:stable]">
+        <div className={detailWidth}>
+          <div className="flex flex-col gap-2 rounded-xl border p-3">
+            <Label htmlFor={textId} className="sr-only">
+              {textLabel}
+            </Label>
+            <Input
+              className="border-0 shadow-none dark:bg-transparent"
+              id={textId}
+              placeholder={choice && isQuestion ? "Add context…" : textLabel}
+              value={text}
+              onChange={(event) => update({ ...draft, text: [event.target.value] })}
+            />
+            <div className="flex items-center justify-end gap-3">
+              {choice && (
+                <span className="mr-auto truncate text-xs text-muted-foreground">{choice}</span>
+              )}
+              <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                <Kbd>Enter</Kbd>
+                sends
+              </p>
+              <Button
+                type="submit"
+                disabled={sent.waiting || (choice === null && (!isQuestion || typed === ""))}
+              >
+                Send
+              </Button>
+            </div>
+            {problem !== null && (
+              <p role="alert" className="text-xs text-destructive">
+                {problem.detail}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    </form>
   )
 }
 
@@ -238,7 +310,6 @@ function OutsideAgentRequestDetail(props: DetailProps<OutsideAgentRequest>) {
 
   return (
     <DetailShell
-      actions={props.actions}
       buttons={
         <>
           <Button disabled={sent.waiting} onClick={() => answer("approve")}>
@@ -253,9 +324,9 @@ function OutsideAgentRequestDetail(props: DetailProps<OutsideAgentRequest>) {
       <DetailHeader item={item} now={props.now} />
       <p className="text-sm text-pretty break-words">
         {item.name} will be able to read your pull requests, to-dos, and agents, start and message
-        agents, start a review, and, in the Inbox, ask you a question or ask you to read the changes
-        in a folder on this computer. The connection lasts 30 days. You can disconnect it in
-        Settings.
+        agents, start a review, and request input in the Inbox. It can send documents and ask you to
+        review changes in a folder on this computer. The connection lasts 30 days. You can
+        disconnect it in Settings.
       </p>
       <p className="text-sm text-pretty break-words text-muted-foreground">
         Approve only a sign-in you just started.
@@ -275,7 +346,6 @@ function CheckInDetail(props: DetailProps<CheckIn>) {
 
   return (
     <DetailShell
-      actions={props.actions}
       buttons={
         <Link
           to="/inbox/check-ins/$checkInId"
@@ -294,7 +364,7 @@ function CheckInDetail(props: DetailProps<CheckIn>) {
   )
 }
 
-function ThreadDetail(props: DetailProps<InboxThread>) {
+function ThreadDetail(props: DetailProps<InboxThread> & WithActions) {
   const { thread } = props.item
   const atoms = threadAtoms(thread.id)
   const done = props.actions.find(({ key }) => key === "E")
@@ -303,7 +373,7 @@ function ThreadDetail(props: DetailProps<InboxThread>) {
 
   return (
     <ThreadAtomsContext value={atoms}>
-      <article className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col">
         <div className={cn(detailWidth, "flex flex-col gap-4 pt-6 pb-2")}>
           <DetailHeader item={props.item} now={props.now} />
           <div className="max-h-[40vh] overflow-y-auto empty:hidden">
@@ -331,13 +401,19 @@ function ThreadDetail(props: DetailProps<InboxThread>) {
             </>
           }
         />
-      </article>
+      </div>
     </ThreadAtomsContext>
   )
 }
 
 function IssueDetail(props: DetailProps<InboxIssue>) {
-  const { lead, number, description, merge } = props.item
+  const { lead, number, description, merge, reason } = props.item
+
+  const choices = Match.valueTags(reason, {
+    NeedsYou: (ask) => (ask.merge ? undefined : ask.choices),
+    Stalled: () => ["Ask again"],
+  })
+
   const navigate = useNavigate()
 
   const openIssue = useOpenIssue(
@@ -347,12 +423,11 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
 
   return (
     <DetailShell
-      actions={props.actions}
       buttons={
         <>
           {merge !== null && <InboxMerge merge={merge} pullRequest={merge.pullRequest.ref} />}
           <Button
-            variant={merge === null ? "default" : "outline"}
+            variant={merge === null && !choices ? "default" : "outline"}
             onClick={() => openIssue(number)}
           >
             Open {lead.name} at this Issue
@@ -362,6 +437,7 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
     >
       <DetailHeader item={props.item} now={props.now} />
       <p className="text-sm whitespace-pre-wrap text-pretty break-words">{description}</p>
+      {choices && <IssueReplies inInbox issue={props.item} choices={choices} />}
       {merge !== null && <MergeAsk merge={merge} />}
       <IssueThreads leadId={lead.id} number={number} />
     </DetailShell>
@@ -408,10 +484,7 @@ function GlobalChatDetail(props: DetailProps<InboxGlobalChat>) {
   const open = useAtomSet(globalChatOpenAtom)
 
   return (
-    <DetailShell
-      actions={props.actions}
-      buttons={<Button onClick={() => open(true)}>Open the Global chat</Button>}
-    >
+    <DetailShell buttons={<Button onClick={() => open(true)}>Open the Global chat</Button>}>
       <DetailHeader item={props.item} now={props.now} />
       <ThreadAtomsContext value={globalChat}>
         {props.item.requests.map((part) => (
@@ -419,115 +492,5 @@ function GlobalChatDetail(props: DetailProps<InboxGlobalChat>) {
         ))}
       </ThreadAtomsContext>
     </DetailShell>
-  )
-}
-
-function PullRequestDetail(
-  props: DetailProps<InboxPullRequest> & { onReadReview: (pullRequest: string) => void },
-) {
-  const { pullRequest } = props.item
-  const review = finishedAgentReviewOf(props.item)
-  const done = props.actions.find(({ key }) => key === "E")
-  const updated = DateTime.toDateUtc(pullRequest.updatedAt)
-
-  return (
-    <DetailShell
-      actions={props.actions}
-      buttons={
-        <>
-          <Link
-            to="/reviews/$owner/$repo/$number"
-            params={pullRequest.ref}
-            className={buttonVariants()}
-          >
-            Open pull request
-          </Link>
-          {props.item.merge !== null && (
-            <InboxMerge merge={props.item.merge} pullRequest={pullRequest.ref} />
-          )}
-          {review === undefined ? null : (
-            <Link
-              to="/reviews/$owner/$repo/$number"
-              params={pullRequest.ref}
-              className={buttonVariants({ variant: "outline" })}
-              onClick={() => props.onReadReview(referenceKey(pullRequest.ref))}
-            >
-              Read Agent review
-            </Link>
-          )}
-          {done === undefined ? null : (
-            <Button variant="outline" onClick={done.run}>
-              Done
-            </Button>
-          )}
-        </>
-      }
-    >
-      <DetailHeader
-        item={props.item}
-        now={props.now}
-        meta={`${referenceText(pullRequest.ref)} · ${pullRequest.author}${pullRequest.isDraft ? " · Draft" : ""} · Updated ${ago(updated, props.now)}`}
-      />
-      {review === undefined ? null : (
-        <section aria-label="Agent review" className="rounded-lg border bg-card px-4 py-3">
-          <AgentReviewMarkdown
-            markdown={review.opening}
-            className="line-clamp-3 text-muted-foreground [&_strong]:text-foreground"
-          />
-        </section>
-      )}
-      <FailingChecks item={props.item} />
-      <TriedBy item={props.item} />
-    </DetailShell>
-  )
-}
-
-function TriedBy(props: { item: InboxPullRequest }) {
-  const headingId = useId()
-  const { triedBy } = props.item
-
-  if (triedBy.length === 0) return null
-
-  return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-1 text-sm">
-      <h3 id={headingId} className="text-xs font-medium text-muted-foreground">
-        Tried
-      </h3>
-      <ul className="flex flex-col gap-1">
-        {triedBy.map(({ threadId, name }) => (
-          <li key={threadId} className="text-muted-foreground">
-            <Link
-              to="/threads/$threadId"
-              params={{ threadId }}
-              className="font-medium text-foreground underline underline-offset-4"
-            >
-              {name}
-            </Link>{" "}
-            tried and couldn't clear this.
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-const MAX_FAILING_SHOWN = 3
-
-function FailingChecks(props: { item: InboxPullRequest }) {
-  const headingId = useId()
-  const failing = failingChecksOf(props.item)
-
-  if (failing.length === 0) return null
-
-  const hidden = failing.length - MAX_FAILING_SHOWN
-
-  return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-1 text-sm">
-      <h3 id={headingId} className="text-xs font-medium text-muted-foreground">
-        Failing checks
-      </h3>
-      <CheckList checks={failing.slice(0, MAX_FAILING_SHOWN)} />
-      {hidden > 0 && <p className="px-1.5 text-xs text-muted-foreground">and {hidden} more</p>}
-    </section>
   )
 }
