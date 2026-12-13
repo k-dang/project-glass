@@ -5,7 +5,9 @@ import {
   applyTranscriptUpdate,
   emptyTranscript,
   IssueDone,
+  jobBusy,
   jobFailure,
+  jobFinished,
   IssueInProgress,
   IssueNeedsYou,
   type IssueStanding,
@@ -14,13 +16,14 @@ import {
   type NewThread,
   Merge,
   PullRequestRef,
+  referenceKey,
   RPC_PATH,
   localPlace,
   startingPermissionMode,
   TOKEN_PARAM,
   threadLists,
 } from "@glass/contracts"
-import { DateTime, Effect, Option, Predicate, Schema, Stream } from "effect"
+import { Data, DateTime, Effect, Option, Predicate, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
@@ -862,6 +865,8 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
   })
 })
 
+class DemoReviewFailed extends Data.TaggedError("DemoReviewFailed")<{ message: string }> {}
+
 export const seedDemoThreads = Effect.fnUntraced(function* (
   port: number,
   token: string,
@@ -1050,19 +1055,27 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     yield* client.AddToQueue({ references: [reviewed] })
     const queued = yield* client.WatchQueue().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
+    const key = referenceKey(reviewed)
+
     const revision = queued.find(
-      ({ pullRequest }) => pullRequest.ref.number === reviewed.number,
+      ({ pullRequest }) => referenceKey(pullRequest.ref) === key,
     )?.revision
 
-    if (!revision) return
+    if (!revision) return yield* new DemoReviewFailed({ message: `No queued revision for ${key}` })
 
     yield* client.StartAgentReview({ pullRequest: reviewed, revision })
 
-    // WARNING: The review's Inbox item lands well after it starts, and the gallery waits for the demo to be done.
-    yield* client.WatchAgentReview({ pullRequest: reviewed }).pipe(
-      Stream.filter(({ review, job }) => review !== null || jobFailure(job) !== null),
+    const { review, job } = yield* client.WatchAgentReview({ pullRequest: reviewed }).pipe(
+      Stream.filter((state) => !jobBusy(state.job)),
       Stream.runHead,
+      Effect.map(Option.getOrThrow),
     )
+
+    if (jobFinished(job) && review !== null) return review
+
+    return yield* new DemoReviewFailed({
+      message: `Agent review for ${key} did not finish: ${jobFailure(job) ?? job.status}`,
+    })
   })
 
   yield* asks
