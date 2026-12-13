@@ -166,8 +166,8 @@ it.live(
       yield* f.deadlineSet
       yield* f.passDeadline
       yield* f.passDeadline
+      assert.isAbove(yield* f.deadlineSet, 0)
       yield* f.runners.ran(3)
-      yield* f.deadlineSet
       yield* f.passDeadline
 
       const failed = yield* Effect.forEach(
