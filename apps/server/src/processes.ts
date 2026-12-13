@@ -9,10 +9,7 @@ const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFi
 
 const isScript = (path: string) => /\.(cmd|bat)$/i.test(path)
 
-// WARNING: Windows looks for a bare command in the child's cwd before PATH, so a command always leaves here as a full path.
-const resolve = (command: string, host: typeof thisHost) => {
-  if (host.platform !== "win32") return command
-
+const search = (command: string, host: typeof thisHost) => {
   const extensions = (host.env["PATHEXT"] ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)
   const names = extname(command) === "" ? extensions.map((ext) => command + ext) : [command]
 
@@ -25,9 +22,32 @@ const resolve = (command: string, host: typeof thisHost) => {
 
   const found = folders.flatMap((folder) => names.map((name) => join(folder, name))).find(isFile)
 
-  return found === undefined
-    ? absolute(dirname(globalThis.process.execPath), command)
-    : absolute(found)
+  return found === undefined ? undefined : absolute(found)
+}
+
+// WARNING: A search stats each PATH folder for each PATHEXT on the event loop, milliseconds a spawn on a long Windows PATH, so a found path is kept until it's gone.
+const found = new Map<string, string>()
+
+// WARNING: Windows looks for a bare command in the child's cwd before PATH, so a command always leaves here as a full path.
+const resolve = (command: string, host: typeof thisHost) => {
+  if (host.platform !== "win32") return command
+
+  const key = [command, host.env["PATH"], host.env["PATHEXT"]].join("\0")
+  const known = found.get(key)
+
+  if (known !== undefined && isFile(known)) return known
+
+  const path = search(command, host)
+
+  if (path === undefined) {
+    found.delete(key)
+
+    return absolute(dirname(globalThis.process.execPath), command)
+  }
+
+  found.set(key, path)
+
+  return path
 }
 
 // WARNING: cmd.exe parses a .cmd's arguments twice, so metacharacters are escaped twice, as cross-spawn does.
