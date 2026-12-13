@@ -7,14 +7,16 @@ import {
   inboxGroups,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Match } from "effect"
+import { Equivalence, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Listbox, ListboxItem, ListboxItemIcon } from "@ui-sdk/react/listbox"
-import { ChevronDown, Inbox as InboxIcon } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { ChevronDown, ChevronLeft, ChevronRight, Inbox as InboxIcon } from "lucide-react"
+import { type ReactNode, useState, useRef, useLayoutEffect } from "react"
+import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ThreadRequest, answerRequestAtom } from "./threadsArea"
 import { InboxHeadingCount } from "./InboxCount"
+import { type AnswerDrafts, AnswerDraftsContext, draftKey } from "./answerDraft"
 import { InboxDetail } from "./InboxDetail"
 import {
   contextOf,
@@ -24,26 +26,45 @@ import {
   inboxItemKey,
   inboxKeys,
   ItemIcon,
-  Reasons,
-  reviewDoneOf,
+  previewOf,
+  requestKey,
+  requestsOf,
   titleOf,
   turnSeenOf,
   Waited,
 } from "./inboxItem"
-import {
-  markDoneAtom,
-  markTurnSeenAtom,
-  type InboxResult,
-  inboxStreamAtom,
-  watchedInboxAtom,
-} from "./inboxArea"
+import { markTurnSeenAtom, type InboxResult, watchedInboxAtom } from "./inboxArea"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem } from "./problems"
-import { readAgentReviewOnOpenAtom } from "./reviewsArea"
 import { useShortcuts } from "./useShortcuts"
 import { useMinuteClock } from "./age"
 
 const pickedAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
+
+const draftsAtom = Atom.make((get) => {
+  const drafts: AnswerDrafts = new Map()
+  get.subscribe(watchedInboxAtom, (status) => {
+    if (!AsyncResult.isSuccess(status)) return
+
+    const pending = new Set(
+      status.value.flatMap((item) => {
+        const conversation = inboxItemKey(item)
+
+        const ids = Predicate.isTagged(item, "AgentInput")
+          ? [item.id]
+          : requestsOf(item).map((part) => part.requestId)
+
+        return ids.map((id) => draftKey(conversation, id))
+      }),
+    )
+
+    for (const key of drafts.keys()) if (!pending.has(key)) drafts.delete(key)
+  })
+
+  return drafts
+}).pipe(Atom.keepAlive)
+
+const sameOrder = Equivalence.Array(Equivalence.String)
 
 const nextRemaining = (
   previous: readonly string[],
@@ -100,6 +121,7 @@ function InboxRows(props: { status: InboxResult; onRetry: () => void; children: 
 
 function InboxGroups(props: {
   groups: ReadonlyArray<GroupRows>
+  opened: ReadonlySet<string>
   selectedKey: string | null
   folded: ReadonlySet<InboxGroup>
   now: Date
@@ -143,7 +165,13 @@ function InboxGroups(props: {
             className="px-2 outline-none"
           >
             {rows.map((item) => (
-              <InboxRow key={inboxItemKey(item)} item={item} now={props.now} />
+              <InboxRow
+                selected={props.selectedKey === inboxItemKey(item)}
+                unread={!props.opened.has(requestKey(item))}
+                key={inboxItemKey(item)}
+                item={item}
+                now={props.now}
+              />
             ))}
           </Listbox>
         </CollapsibleContent>
@@ -152,27 +180,45 @@ function InboxGroups(props: {
   })
 }
 
-function InboxRow(props: { item: InboxItem; now: Date }) {
+function InboxRow(props: { selected: boolean; unread: boolean; item: InboxItem; now: Date }) {
   const { item } = props
+  const context = contextOf(item)
   const title = titleOf(item)
+  const preview = previewOf(item)
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (props.selected) ref.current?.scrollIntoView({ block: "nearest" })
+  }, [props.selected])
 
   return (
     <ListboxItem
+      ref={ref}
       value={inboxItemKey(item)}
-      className="grid cursor-default grid-cols-[1rem_minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded-md px-2 py-2 text-sm outline-none hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring data-[selected]:bg-accent data-[selected]:focus-visible:ring-0"
+      className="flex cursor-pointer flex-col gap-1 rounded-lg px-3 py-2.5 text-sm outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring data-[selected]:bg-info/10 dark:data-[selected]:bg-info/15"
     >
-      <ListboxItemIcon className="row-span-2 mt-0.5">
-        <ItemIcon item={item} className="size-4 text-muted-foreground" />
-      </ListboxItemIcon>
-      <span className="truncate font-medium" title={title}>
-        {title}
-      </span>
-      <Waited since={item.since} now={props.now} />
-      <span className="col-span-2 flex min-w-0 flex-wrap items-center gap-1.5">
-        <Reasons item={item} />
-        <span className="truncate text-xs text-muted-foreground" title={contextOf(item)}>
-          {contextOf(item)}
+      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <ListboxItemIcon>
+          <ItemIcon item={item} className="size-4" />
+        </ListboxItemIcon>
+        <span className="min-w-0 flex-1 truncate" title={context}>
+          {context}
         </span>
+        <Waited since={item.since} now={props.now} />
+      </span>
+      <span
+        className={cn("flex items-center gap-2", props.unread ? "font-semibold" : "font-medium")}
+      >
+        <span className="truncate" title={title}>
+          {title}
+        </span>
+        {props.unread && (
+          <span className="size-1.5 shrink-0 rounded-full bg-info">
+            <span className="sr-only">Unread</span>
+          </span>
+        )}
+      </span>
+      <span className="truncate text-xs text-muted-foreground" title={preview}>
+        {preview}
       </span>
     </ListboxItem>
   )
@@ -183,7 +229,6 @@ function InboxPane(props: {
   selected: InboxItem | null
   actions: ReadonlyArray<InboxAction>
   now: Date
-  onReadReview: (pullRequest: string) => void
 }) {
   return AsyncResult.match(props.status, {
     onInitial: () => null,
@@ -206,14 +251,12 @@ function InboxPane(props: {
           item={props.selected}
           now={props.now}
           actions={props.actions}
-          onReadReview={props.onReadReview}
         />
       ),
   })
 }
 
 function useInboxActions(selected: InboxItem | null): ReadonlyArray<InboxAction> {
-  const markDone = useAtomSet(markDoneAtom)
   const markTurnSeen = useAtomSet(markTurnSeenAtom)
   const permission = selected === null ? null : firstPermission(selected)
 
@@ -228,23 +271,8 @@ function useInboxActions(selected: InboxItem | null): ReadonlyArray<InboxAction>
 
   if (selected === null) return []
 
-  const done = Match.valueTags(selected, {
-    PullRequest: (item) => {
-      const review = reviewDoneOf(item)
-
-      return review === null ? null : () => markDone(review)
-    },
-    Thread: (item) => {
-      const seen = turnSeenOf(item)
-
-      return seen === null ? null : () => markTurnSeen(seen)
-    },
-    Issue: () => null,
-    OutsideQuestion: () => null,
-    CheckIn: () => null,
-    OutsideAgentRequest: () => null,
-    GlobalChat: () => null,
-  })
+  const seen = Predicate.isTagged(selected, "Thread") ? turnSeenOf(selected) : null
+  const done = seen === null ? null : () => markTurnSeen(seen)
 
   return [
     ...(done === null ? [] : [{ key: "E" as const, label: "done", run: done }]),
@@ -257,9 +285,8 @@ function useInboxActions(selected: InboxItem | null): ReadonlyArray<InboxAction>
 export function Inbox() {
   const status = useAtomValue(watchedInboxAtom)
   const now = useMinuteClock()
-  const retry = useAtomRefresh(inboxStreamAtom)
+  const retry = useAtomRefresh(watchedInboxAtom)
 
-  const markReview = useAtomSet(readAgentReviewOnOpenAtom)
   const [folded, setFolded] = useState<ReadonlySet<InboxGroup>>(new Set())
 
   const items = AsyncResult.isSuccess(status) ? status.value : []
@@ -273,24 +300,29 @@ export function Inbox() {
   const flat = groups.flatMap(({ group, rows }) => (folded.has(group) ? [] : rows))
 
   const keys = flat.map(inboxItemKey)
-  const order = keys.join("\n")
   const [picked, setPicked] = useAtom(pickedAtom)
+  const [previous, setPrevious] = useState(keys)
+  const selectedKey = nextRemaining(previous, picked, keys)
 
-  const [seen, setSeen] = useState<{ order: string; keys: readonly string[] }>({
-    order,
-    keys,
-  })
+  if (!sameOrder(previous, keys)) {
+    setPrevious(keys)
 
-  if (seen.order !== order) {
-    const resolved = nextRemaining(seen.keys, picked, keys)
-    setSeen({ order, keys })
-
-    if (resolved !== picked) setPicked(resolved)
+    if (selectedKey !== picked) setPicked(selectedKey)
   }
 
-  const selectedKey = nextRemaining(seen.order === order ? seen.keys : keys, picked, keys)
-  const selected = flat.find((item) => inboxItemKey(item) === selectedKey) ?? null
+  const index = selectedKey === null ? -1 : keys.indexOf(selectedKey)
+  const selected = flat[index] ?? null
   const actions = useInboxActions(selected)
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+  const active = selected && requestKey(selected)
+
+  if (active && !opened.has(active)) {
+    const next = new Set(items.map(requestKey).filter((key) => opened.has(key)))
+    next.add(active)
+    setOpened(next)
+  }
+
+  const drafts = useAtomValue(draftsAtom)
 
   const fold = (group: InboxGroup) =>
     setFolded((last) => {
@@ -311,8 +343,8 @@ export function Inbox() {
 
   return (
     <div className="flex min-h-0 flex-1">
-      <div className="flex w-96 shrink-0 flex-col border-r">
-        <header className="border-b px-4 py-3">
+      <div className="flex w-2/5 max-w-sm shrink-0 flex-col border-r">
+        <header className="flex h-12 shrink-0 items-center border-b px-4">
           <h1 className="text-base font-semibold">
             Inbox <InboxHeadingCount />
           </h1>
@@ -321,6 +353,7 @@ export function Inbox() {
           <InboxRows status={status} onRetry={retry}>
             <InboxGroups
               groups={groups}
+              opened={opened}
               selectedKey={selectedKey}
               folded={folded}
               now={now}
@@ -330,15 +363,39 @@ export function Inbox() {
           </InboxRows>
         </div>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <InboxPane
-          status={status}
-          selected={selected}
-          actions={actions}
-          now={now}
-          onReadReview={markReview}
-        />
-      </div>
+      <article className="flex min-w-0 flex-1 flex-col">
+        {selected && (
+          <header className="flex h-12 shrink-0 items-center gap-1 border-b pr-2 pl-4">
+            <h2 className="mr-auto truncate text-sm font-semibold" title={titleOf(selected)}>
+              {titleOf(selected)}
+            </h2>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {index + 1} / {flat.length}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={index <= 0}
+              aria-label="Previous request"
+              onClick={() => setPicked(keys[index - 1] ?? null)}
+            >
+              <ChevronLeft />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={index === flat.length - 1}
+              aria-label="Next request"
+              onClick={() => setPicked(keys[index + 1] ?? null)}
+            >
+              <ChevronRight />
+            </Button>
+          </header>
+        )}
+        <AnswerDraftsContext value={selectedKey ? { conversation: selectedKey, drafts } : null}>
+          <InboxPane status={status} selected={selected} actions={actions} now={now} />
+        </AnswerDraftsContext>
+      </article>
     </div>
   )
 }

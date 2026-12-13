@@ -110,7 +110,7 @@ const liveSdk: ClaudeSdk = { query, getSessionInfo }
 const startFailure = (cause: unknown) =>
   new HostThreadError({
     message: /ENOENT|not found/i.test(String(cause))
-      ? "Claude Code isn't installed. Install it, or set claudeCommand in Glass's settings.json to its path and restart Glass."
+      ? "Claude Code isn't installed. Install it, or set its command in Settings."
       : "Claude Code could not start. Check its installation.",
   })
 
@@ -231,11 +231,14 @@ const startClaude = (
       (opened) => Effect.sync(() => opened.close()),
     )
 
-    const { initialized, unconnected } = yield* Effect.tryPromise(async () => ({
-      initialized: await session.initializationResult(),
-      unconnected:
-        addedServers === undefined ? {} : (await session.setMcpServers(addedServers)).errors,
-    })).pipe(
+    const { initialized, unconnected } = yield* Effect.tryPromise({
+      try: async () => ({
+        initialized: await session.initializationResult(),
+        unconnected:
+          addedServers === undefined ? {} : (await session.setMcpServers(addedServers)).errors,
+      }),
+      catch: (error) => error,
+    }).pipe(
       Effect.timeoutOrElse({
         duration: START_TIMEOUT,
         orElse: () => Effect.fail("claude didn't finish starting"),

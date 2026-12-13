@@ -57,12 +57,16 @@ export const followJournal = (
             ({ threadId, sequence }) => sequence > alreadySaved(threadId),
           )
 
-          for (const [threadId, saved] of Map.groupBy(unsaved, (entry) => entry.threadId))
-            yield* save(
-              threadId,
-              saved.map(({ event }) => event),
-              { host: position.host, through: saved.at(-1)!.sequence },
-            )
+          for (const [threadId, saved] of Map.groupBy(unsaved, (entry) => entry.threadId)) {
+            const newest = saved.at(-1)
+
+            if (newest !== undefined)
+              yield* save(
+                threadId,
+                saved.map(({ event }) => event),
+                { host: position.host, through: newest.sequence },
+              )
+          }
 
           const last = entries.at(-1)
 

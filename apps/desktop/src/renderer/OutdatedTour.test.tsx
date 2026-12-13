@@ -47,7 +47,7 @@ const tourInMenu = async (user: UserEvent) => {
   return within(await screen.findByRole("listitem", { name: "Tour" }))
 }
 
-// Flaky: a viewed-file save read a disposed registry after teardown, then passed with the same seed.
+// Flaky: missing Tour tab, then a viewed-file save read a disposed registry. Both passed on rerun.
 // oxlint-disable-next-line vitest/no-disabled-tests -- skipped as flaky per docs/flaky-tests.md.
 it.skip("reads an outdated Tour against the files the PR has now", async () => {
   const f = mount(olderHead)

@@ -30,6 +30,7 @@ import { migrationLoader } from "./Migrations"
 import { Subscriptions } from "./Subscriptions"
 import { Transcripts } from "./Transcripts"
 import { Continues } from "./updateDelivery"
+import { watchSettledIds } from "../test/standings"
 
 type Fixture = Effect.Success<typeof threadsFixture>
 
@@ -217,7 +218,7 @@ it.live(
       yield* subscriptionsOf(f, thread.id, (all) => all.length === 1)
 
       yield* fromLead(sayingWhereIssueStands(1, IssueDone.make({})))
-      yield* f.client.WatchSettledThreads().pipe(
+      yield* watchSettledIds(f.client).pipe(
         Stream.filter((ids) => ids.includes(thread.id)),
         Stream.runHead,
       )

@@ -13,7 +13,7 @@ import {
   GLASS_ID,
   STOP_BACKEND,
 } from "@glass/contracts/desktop"
-import { Cause, Duration, Effect, Fiber, Option } from "effect"
+import { Cause, Duration, Effect, Fiber, Option, Predicate } from "effect"
 import { app, utilityProcess } from "electron"
 import { randomBytes, randomUUID } from "node:crypto"
 import { BackendError, keepRunning, openBackendLog } from "./backendIo"
@@ -89,7 +89,7 @@ export const launchBackend = Effect.fn("launchBackend")(function* (options: {
     try: () => lastBoundPortOrFree(options.dataDirectory),
     catch: (cause) =>
       new BackendError({
-        message: cause instanceof Error ? cause.message : "No free port",
+        message: Predicate.isError(cause) ? cause.message : "No free port",
       }),
   })
 

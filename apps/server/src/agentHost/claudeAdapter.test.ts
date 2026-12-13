@@ -52,14 +52,14 @@ const startThread = (
 
 const delivered = (text: string) => ({ message: text, images: [], context: null, prompt: text })
 
-it.live("reports a failed SDK handshake as a host error and closes the query", () =>
+it.live("says Claude Code isn't installed when the SDK can't find it, and closes the query", () =>
   Effect.gen(function* () {
     let closed = false
 
     const failed = yield* startThread(() =>
       idleQuery({
         initializationResult: async () => {
-          throw new Error("Handshake failed")
+          throw new ReferenceError("Claude Code native binary not found at nowhere-claude")
         },
         close: () => {
           closed = true
@@ -67,7 +67,10 @@ it.live("reports a failed SDK handshake as a host error and closes the query", (
       }),
     ).pipe(Effect.scoped, Effect.flip)
 
-    assert.equal(failed._tag, "HostThreadError")
+    assert.equal(
+      failed.message,
+      "Claude Code isn't installed. Install it, or set its command in Settings.",
+    )
     assert.isTrue(closed)
   }),
 )
