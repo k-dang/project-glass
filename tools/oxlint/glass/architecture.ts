@@ -82,6 +82,28 @@ const semaphoreBindings = new Map<string, ReadonlySet<string>>([
   ["Sandboxes.ts", new Set(["connectLock"])],
 ])
 
+const checkoutGitFiles = new Set([
+  "checkoutGit.ts",
+  // WARNING: Checkouts fetches into its own bare clones, which have no worktrees, under its repositoryLock.
+  "Checkouts.ts",
+])
+
+const lockedGitCommands = new Set(["fetch", "worktree"])
+
+const gitPathFlags = new Set(["--git-dir", "-C"])
+
+function gitCommand(node: ESTree.ArrayExpression): string | null {
+  let index = 0
+
+  for (;;) {
+    const element = node.elements[index]
+    const value = element ? literalString(element) : null
+
+    if (value === null || !gitPathFlags.has(value)) return value
+    index += 2
+  }
+}
+
 type ImportNode =
   | ESTree.ImportDeclaration
   | ESTree.ExportNamedDeclaration
@@ -224,6 +246,8 @@ export const architecture = defineRule({
         "Keep backend logic independent of HTTP/RPC transport implementation ({{target}}). Use contracts or a service adapter; transport owners are listed in tools/oxlint/glass/architecture.ts.",
       standalone:
         "The verify-glass helper loads the fakes that import this file under plain Node, which can't resolve the server's extensionless imports, so it imports nothing ({{target}}).",
+      checkoutGit:
+        "Run git {{command}} against a checkout through withLockedCheckout in apps/server/src/checkoutGit.ts: git fails a worktree change that overlaps a fetch or another worktree change on the same checkout.",
       semaphore:
         "A write to state that outlives the call goes through WriteLock.step. WriteLock.exclusive is for reads and external work and provides no Held. Do not import Semaphore from effect here ({{target}}).",
     },
@@ -258,6 +282,14 @@ export const architecture = defineRule({
         messageId: "semaphore",
         data: { target: name === null ? "Semaphore.make" : `Semaphore (${name})` },
       })
+    }
+
+    function reportCheckoutGit(node: ESTree.ArrayExpression) {
+      if (!server || checkoutGitFiles.has(serverFile)) return
+      const command = gitCommand(node)
+
+      if (command !== null && lockedGitCommands.has(command))
+        context.report({ node, messageId: "checkoutGit", data: { command } })
     }
 
     if (isTest(filename)) {
@@ -360,6 +392,7 @@ export const architecture = defineRule({
     }
 
     return {
+      ArrayExpression: reportCheckoutGit,
       ImportDeclaration(node) {
         declaration(node)
         reportSemaphoreImport(node)

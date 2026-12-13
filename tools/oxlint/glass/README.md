@@ -46,6 +46,17 @@ the Node platform's HTTP exports, and `effect/ai`'s `McpServer` and `McpProtocol
 tiers. This preserves fixtures such as `apps/desktop/e2e/glass.ts`. Production renderer
 code cannot use those fixtures as an import bridge.
 
+## Checkout git
+
+[architecture.ts](architecture.ts) also rejects a literal git argument list whose command is `fetch`
+or `worktree` (after any leading `--git-dir <path>` or `-C <path>`) in production code under
+`apps/server/src/`. Git fails a worktree add or remove that overlaps a fetch or another worktree change
+on the same checkout, so these run through `withLockedCheckout` in `apps/server/src/checkoutGit.ts`, which
+hands out the commands only while it holds one lock for that checkout. A fetch followed by a worktree add
+goes inside one `withLockedCheckout`, so nothing runs between them. `Checkouts.ts` is exempt: it fetches
+into bare clones that have no worktrees, under its own `repositoryLock`. Argument lists built at
+runtime are not seen.
+
 ## Effect runners
 
 [effect-runners.ts](effect-runners.ts) rejects any reference to `Effect.runFork`, `runPromise`,
