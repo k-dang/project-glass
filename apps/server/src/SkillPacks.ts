@@ -14,15 +14,16 @@ import {
   SkillPackPreview,
   SkillPackSource,
   SkillPackUpdate,
-  SkippedSkill,
 } from "@glass/contracts"
-import { Context, Effect, Layer, Schema } from "effect"
+import { type Array as Arr, Context, Effect, Layer, Predicate, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import type { SkillSource } from "./agentHost/protocol"
 import { GitHubClient } from "./github/GitHubClient"
 import { type ArchiveFile, filesInArchive } from "./skillPackArchive"
 import {
   filesBySkill,
+  isSkill,
+  isSkippedSkill,
   lastSegment,
   readSkill,
   skillFilePath,
@@ -191,7 +192,9 @@ export class SkillPacks extends Context.Service<
       const sql = yield* SqlClient.SqlClient
       const github = yield* GitHubClient
 
-      const resolve = Effect.fnUntraced(function* (candidates: ReadonlyArray<SkillPackSource>) {
+      const resolve = Effect.fnUntraced(function* (
+        candidates: Arr.NonEmptyReadonlyArray<SkillPackSource>,
+      ) {
         for (const source of candidates) {
           const commit = yield* github
             .commitOf(source, source.ref)
@@ -202,7 +205,7 @@ export class SkillPacks extends Context.Service<
           if (commit !== null) return { source, commit }
         }
 
-        const first = candidates[0]!
+        const [first] = candidates
 
         return yield* new SkillPackNotReadable({
           message:
@@ -241,21 +244,25 @@ export class SkillPacks extends Context.Service<
           })
         }
 
-        const loaded = [...skillFiles].map(([directory, owned]) => {
-          const skillFile = owned.find(({ path }) => path === skillFilePath(directory))!
+        const loaded = [...skillFiles].flatMap(([directory, owned]) => {
+          const skillFile = owned.find(({ path }) => path === skillFilePath(directory))
 
-          return {
-            directory,
-            owned,
-            result: readSkill(directory, new TextDecoder().decode(skillFile.contents)),
-          }
+          return skillFile === undefined
+            ? []
+            : [
+                {
+                  directory,
+                  owned,
+                  result: readSkill(directory, new TextDecoder().decode(skillFile.contents)),
+                },
+              ]
         })
 
         return {
           skills: loaded.flatMap(({ directory, owned, result }): Array<ArchiveSkill> =>
-            result instanceof Skill ? [{ directory, files: owned, skill: result }] : [],
+            isSkill(result) ? [{ directory, files: owned, skill: result }] : [],
           ),
-          skipped: loaded.flatMap(({ result }) => (result instanceof SkippedSkill ? [result] : [])),
+          skipped: loaded.flatMap(({ result }) => (isSkippedSkill(result) ? [result] : [])),
         }
       })
 
@@ -349,7 +356,10 @@ export class SkillPacks extends Context.Service<
             `,
           )
 
-          const pinId = created!.id
+          if (created === undefined)
+            return yield* storageFailure("The new Skill pack pin has no id")
+
+          const pinId = created.id
 
           yield* sql`
             INSERT INTO skill_pack_skill ${sql.insert(
@@ -484,7 +494,11 @@ export class SkillPacks extends Context.Service<
           }).pipe(
             sql.withTransaction,
             Effect.catchIf(
-              (error) => !(error instanceof SkillPackNameTaken || error instanceof SkillPackError),
+              (error) =>
+                !(
+                  Predicate.isTagged(error, "SkillPackNameTaken") ||
+                  Predicate.isTagged(error, "SkillPackError")
+                ),
               storageFailure,
             ),
           )
@@ -543,7 +557,7 @@ export class SkillPacks extends Context.Service<
             yield* releaseUnusedPins
           }).pipe(
             sql.withTransaction,
-            Effect.catchIf((error) => !(error instanceof SkillPackError), storageFailure),
+            Effect.catchIf((error) => !Predicate.isTagged(error, "SkillPackError"), storageFailure),
           )
 
           return yield* list

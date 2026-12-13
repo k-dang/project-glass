@@ -1,10 +1,4 @@
-import {
-  RegistryContext,
-  useAtom,
-  useAtomRefresh,
-  useAtomSet,
-  useAtomValue,
-} from "@effect/atom-react"
+import { RegistryContext, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type Thread,
   emptyTranscript,
@@ -13,7 +7,6 @@ import {
   isGone,
   isNothingUnsent,
   isWaiting,
-  nothingUnsent,
   type PullRequestRef,
   type QueuedMessage,
   referenceKey,
@@ -36,7 +29,7 @@ import {
   PanelRightOpen,
   X,
 } from "lucide-react"
-import { memo, type ReactNode, use, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { memo, type ReactNode, use, useContext, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
@@ -70,11 +63,11 @@ import {
   threadsAtom,
   changeModelAtom,
   changePermissionModeAtom,
-  writtenAtom,
   placeKey,
   reachSandboxAtom,
 } from "./threadsArea"
-import { threadAtoms, type ThreadAtoms, ThreadAtomsContext, useThreadAtoms } from "./thread"
+import { usePersistedComposer } from "./composer"
+import { threadAtoms, ThreadAtomsContext, useThreadAtoms } from "./thread"
 import { MessageText, readableText } from "./Mentions"
 import { createImageViewer, ImageViewer } from "./ImageViewer"
 import { Attachment, type ComposerSuggestion, MessageBox } from "./MessageBox"
@@ -103,8 +96,6 @@ type SidePane =
   | { kind: "pullRequest"; pullRequest: PullRequestRef }
   | { kind: "overview" }
   | null
-
-const SAVE_DELAY_MS = 400
 
 const KEPT_THREADS = 8
 
@@ -427,11 +418,8 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
     () => emptyTranscript,
   )
 
-  const inBackground = useMemo(
-    () => new Set(backgroundTasks.flatMap(({ toolCallId }) => toolCallId ?? [])),
-    [backgroundTasks],
-  )
-
+  const inBackground = new Set(backgroundTasks.flatMap(({ toolCallId }) => toolCallId ?? []))
+  const waitingInInbox = props.place === "inbox" && turns.at(-1)?.parts.some(isWaiting) === true
   const reach = thread.sandbox?.reach
   const readOnly = isGone(reach) ? goneExplanation(reach) : null
 
@@ -445,6 +433,7 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
           status={status}
           lead={isLead(thread) ? thread : null}
           latestOnly={props.place === "inbox"}
+          waitingInInbox={waitingInInbox}
         />
       </BackgroundToolCalls>
       {props.place === "thread" && <ThreadReportChip threadId={thread.id} />}
@@ -460,7 +449,7 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
           {readOnly}
         </output>
       ) : props.place === "inbox" ? (
-        <ReplyBox turns={turns} />
+        !waitingInInbox && <ReplyBox />
       ) : (
         <Composer thread={thread} turns={turns} queued={queued} />
       )}
@@ -468,9 +457,8 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
   )
 }
 
-function ReplyBox(props: { turns: ReadonlyArray<Turn> }) {
+function ReplyBox() {
   const atoms = useThreadAtoms()
-  const waiting = props.turns.at(-1)?.parts.find(isWaiting)
   const [composed, setComposed] = usePersistedComposer(atoms)
   const sent = useAtomValue(atoms.send)
   const send = useAtomSet(atoms.send, { mode: "promiseExit" })
@@ -480,14 +468,14 @@ function ReplyBox(props: { turns: ReadonlyArray<Turn> }) {
       composed={composed}
       setComposed={setComposed}
       label="Reply"
-      placeholder={composerPlaceholder(false, waiting, "Reply to the Thread")}
-      blocked={sent.waiting || waiting !== undefined}
+      placeholder="Reply to the Thread"
+      blocked={sent.waiting}
       problem={settledProblem(sent)}
       send={async (message) => Exit.isSuccess(await send({ ...message, feedback: [] }))}
       steer={null}
       recall={null}
       onStop={null}
-      notice={waiting !== undefined && <WaitingNotice waiting={waiting} />}
+      notice={null}
     />
   )
 }
@@ -661,39 +649,6 @@ export function ThreadComposer(props: {
       />
     </>
   )
-}
-
-function usePersistedComposer(thread: ThreadAtoms) {
-  const registry = useContext(RegistryContext)
-  const [written, setWritten] = useAtom(writtenAtom(thread.composerKey))
-  const kept = Option.getOrNull(AsyncResult.value(useAtomValue(thread.unsent)))
-  const composed = written ?? kept ?? nothingUnsent
-  const unsaved = useRef<SentMessage | null>(null)
-
-  useEffect(() => {
-    if (written === null) return undefined
-
-    unsaved.current = written
-
-    const timer = setTimeout(() => {
-      unsaved.current = null
-      thread.saveUnsent(registry, written)
-    }, SAVE_DELAY_MS)
-
-    return () => clearTimeout(timer)
-  }, [registry, thread, written])
-
-  useEffect(
-    () => () => {
-      if (unsaved.current !== null) thread.saveUnsent(registry, unsaved.current)
-    },
-    [registry, thread],
-  )
-
-  const setComposed = (update: (current: SentMessage) => SentMessage) =>
-    setWritten((current) => update(current ?? kept ?? nothingUnsent))
-
-  return [composed, setComposed] as const
 }
 
 function QueuedMessages(props: { queued: ReadonlyArray<QueuedMessage>; running: boolean }) {

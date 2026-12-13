@@ -2,8 +2,15 @@ import { Match, Predicate, Schema } from "effect"
 import { CheckIn } from "./checkIn"
 import { IssueDescription, IssueNeedsYou, IssueTitle, IssueReview } from "./issue"
 import { OutsideAgentRequest } from "./outsideAgent"
-import { LeadMark, Thread, PermissionRequestPart, QuestionPart, TurnEnd } from "./thread"
-import { Check } from "./pullRequest"
+import {
+  Image,
+  LeadMark,
+  Thread,
+  PermissionRequestPart,
+  QuestionPart,
+  type RequestPart,
+  TurnEnd,
+} from "./thread"
 import { PullRequestSummary } from "./pullRequestList"
 import { Revision } from "./revision"
 
@@ -24,38 +31,7 @@ export const TurnSeen = Schema.Struct({
 
 export type TurnSeen = typeof TurnSeen.Type
 
-export const UnseenTurn = Schema.Struct({ threadId: Schema.String, ended: TurnEnd })
-
-export type UnseenTurn = typeof UnseenTurn.Type
-
 const ThreadReason = Schema.Union([WaitingRequests, TurnFinished])
-
-type ThreadReason = typeof ThreadReason.Type
-
-export const AgentReviewFinished = Schema.TaggedStruct("AgentReviewFinished", {
-  writtenAt: Schema.DateTimeUtcFromString,
-  opening: Schema.String,
-})
-
-export const ChangesRequested = Schema.TaggedStruct("ChangesRequested", {})
-
-export const ChecksFailing = Schema.TaggedStruct("ChecksFailing", {
-  failing: Schema.Array(Check),
-})
-
-export const AwaitingReply = Schema.TaggedStruct("AwaitingReply", { reviewThreads: Schema.Int })
-
-export const ReadyToMerge = Schema.TaggedStruct("ReadyToMerge", {})
-
-export const PullRequestReason = Schema.Union([
-  AgentReviewFinished,
-  ChangesRequested,
-  ChecksFailing,
-  AwaitingReply,
-  ReadyToMerge,
-])
-
-export type PullRequestReason = typeof PullRequestReason.Type
 
 export const InboxThread = Schema.TaggedStruct("Thread", {
   thread: Thread,
@@ -65,26 +41,12 @@ export const InboxThread = Schema.TaggedStruct("Thread", {
 
 export type InboxThread = typeof InboxThread.Type
 
-export const TriedThread = Schema.Struct({ threadId: Schema.String, name: Schema.String })
-
-export type TriedThread = typeof TriedThread.Type
-
 export const PullRequestMerge = Schema.Struct({
   pullRequestId: Schema.String,
   revision: Revision,
 })
 
 export type PullRequestMerge = typeof PullRequestMerge.Type
-
-export const InboxPullRequest = Schema.TaggedStruct("PullRequest", {
-  pullRequest: PullRequestSummary,
-  reasons: Schema.NonEmptyArray(PullRequestReason),
-  triedBy: Schema.Array(TriedThread),
-  merge: Schema.NullOr(PullRequestMerge),
-  since: Schema.DateTimeUtcFromString,
-})
-
-export type InboxPullRequest = typeof InboxPullRequest.Type
 
 export const IssueLead = Schema.Struct({ id: Schema.String, name: Schema.String, mark: LeadMark })
 
@@ -118,15 +80,45 @@ export const InboxIssue = Schema.TaggedStruct("Issue", {
 
 export type InboxIssue = typeof InboxIssue.Type
 
-export const OutsideQuestion = Schema.TaggedStruct("OutsideQuestion", {
+export const InputType = Schema.Literals(["question", "approval", "review", "action"])
+
+export type InputType = typeof InputType.Type
+
+export const InputAttachmentName = Schema.Trimmed.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(200),
+)
+
+export const InputAttachment = Schema.Union([
+  Schema.Struct({
+    name: InputAttachmentName,
+    markdown: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(100_000)),
+  }),
+  Schema.Struct({ name: InputAttachmentName, ...Image.fields }),
+])
+
+export type InputAttachment = typeof InputAttachment.Type
+
+export const InputPending = Schema.TaggedStruct("Pending", { requestId: Schema.String })
+
+export type InputPending = typeof InputPending.Type
+
+export const InputRequest = Schema.Struct({ type: InputType, blocking: Schema.Boolean })
+
+export type InputRequest = typeof InputRequest.Type
+
+export const AgentInput = Schema.TaggedStruct("AgentInput", {
   id: Schema.String,
-  question: Schema.String,
+  ...InputRequest.fields,
+  title: Schema.String,
+  message: Schema.NullOr(Schema.String),
+  attachments: Schema.Array(Schema.Struct({ name: InputAttachmentName })),
   choices: Schema.Array(Schema.String),
   askedBy: Schema.String,
   since: Schema.DateTimeUtcFromString,
 })
 
-export type OutsideQuestion = typeof OutsideQuestion.Type
+export type AgentInput = typeof AgentInput.Type
 
 export const InboxGlobalChat = Schema.TaggedStruct("GlobalChat", {
   requests: WaitingRequestParts,
@@ -135,41 +127,42 @@ export const InboxGlobalChat = Schema.TaggedStruct("GlobalChat", {
 
 export type InboxGlobalChat = typeof InboxGlobalChat.Type
 
-export const OutsideChoice = Schema.TaggedStruct("Choice", {
+export const InputChoice = Schema.TaggedStruct("Choice", {
   choice: Schema.String,
+  context: Schema.optionalKey(Schema.Trimmed.check(Schema.isNonEmpty())),
 })
 
-export const OutsideText = Schema.TaggedStruct("Text", {
+export const InputText = Schema.TaggedStruct("Text", {
   text: Schema.Trimmed.check(Schema.isNonEmpty()),
 })
 
-export const OutsideQuestionAnswer = Schema.Union([OutsideChoice, OutsideText])
+export const AgentInputAnswer = Schema.Union([InputChoice, InputText])
 
-export type OutsideQuestionAnswer = typeof OutsideQuestionAnswer.Type
+export type AgentInputAnswer = typeof AgentInputAnswer.Type
 
-export class OutsideQuestionNotWaiting extends Schema.TaggedError<OutsideQuestionNotWaiting>()(
-  "OutsideQuestionNotWaiting",
+export class AgentInputNotWaiting extends Schema.TaggedError<AgentInputNotWaiting>()(
+  "AgentInputNotWaiting",
   {},
 ) {}
 
-export const AskUserAnswered = Schema.TaggedStruct("Answered", {
+export const InputAnswered = Schema.TaggedStruct("Answered", {
   answer: Schema.String,
+  context: Schema.optionalKey(Schema.String),
   by: Schema.Literals(["choice", "text"]),
 })
 
-export const AskUserTimedOut = Schema.TaggedStruct("TimedOut", {})
+export const InputTimedOut = Schema.TaggedStruct("TimedOut", {})
 
-export const AskUserCancelled = Schema.TaggedStruct("Cancelled", {})
+export const InputCancelled = Schema.TaggedStruct("Cancelled", {})
 
-export const AskUserResult = Schema.Union([AskUserAnswered, AskUserTimedOut, AskUserCancelled])
+export const InputResult = Schema.Union([InputAnswered, InputTimedOut, InputCancelled])
 
-export type AskUserResult = typeof AskUserResult.Type
+export type InputResult = typeof InputResult.Type
 
 export const InboxItem = Schema.Union([
   InboxThread,
   InboxIssue,
-  InboxPullRequest,
-  OutsideQuestion,
+  AgentInput,
   CheckIn,
   OutsideAgentRequest,
   InboxGlobalChat,
@@ -181,23 +174,35 @@ export const InboxItems = Schema.Array(InboxItem)
 
 export type InboxItems = typeof InboxItems.Type
 
-export const inboxGroups = ["stopped", "issues", "reviews", "mine", "finished"] as const
+export const inboxGroups = ["stopped", "waiting"] as const
 
 export type InboxGroup = (typeof inboxGroups)[number]
 
-export const inboxGroupOf = (item: InboxItem): InboxGroup =>
+const nativeInput = (part: RequestPart): InputRequest => ({
+  type: Predicate.isTagged(part, "PermissionRequest") ? "approval" : "question",
+  blocking: true,
+})
+
+export const inputRequestsOf = (item: InboxItem): ReadonlyArray<InputRequest> =>
   Match.valueTags(item, {
-    OutsideQuestion: () => "stopped" as const,
-    CheckIn: () => "stopped" as const,
-    OutsideAgentRequest: () => "stopped" as const,
-    GlobalChat: () => "stopped" as const,
-    Issue: () => "issues" as const,
     Thread: ({ reasons }) =>
-      reasons.some(Predicate.isTagged("WaitingRequests"))
-        ? ("stopped" as const)
-        : ("finished" as const),
-    PullRequest: ({ reasons }) =>
-      reasons.some(Predicate.isTagged("AgentReviewFinished"))
-        ? ("reviews" as const)
-        : ("mine" as const),
+      reasons.flatMap((reason): InputRequest[] =>
+        Predicate.isTagged(reason, "WaitingRequests")
+          ? reason.requests.map(nativeInput)
+          : [{ type: "action", blocking: true }],
+      ),
+    GlobalChat: ({ requests }) => requests.map(nativeInput),
+    Issue: ({ reason }): InputRequest[] => {
+      if (Predicate.isTagged(reason, "Stalled")) return [{ type: "action", blocking: true }]
+
+      if (reason.merge) return [{ type: "approval", blocking: false }]
+
+      return [{ type: reason.choices ? "question" : "action", blocking: true }]
+    },
+    AgentInput: ({ type, blocking }) => [{ type, blocking }],
+    CheckIn: ({ blocking }): InputRequest[] => [{ type: "review", blocking }],
+    OutsideAgentRequest: (): InputRequest[] => [{ type: "approval", blocking: false }],
   })
+
+export const inboxGroupOf = (item: InboxItem): InboxGroup =>
+  inputRequestsOf(item).some(({ blocking }) => blocking) ? "stopped" : "waiting"

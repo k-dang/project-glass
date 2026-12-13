@@ -7,6 +7,8 @@ import {
   type ChosenSkills,
   defaultPermissionMode,
   type FollowedRepository,
+  turnedOff,
+  type HarnessStatuses,
   type LocalCheckout,
   type ModelChoice,
   type NewThread,
@@ -23,6 +25,7 @@ import { type ReactNode, useCallback, useState } from "react"
 import {
   threadsAtom,
   agentModelsAtom,
+  harnessStatusesAtom,
   linkCheckoutAtom,
   localCheckoutsAtom,
   newThreadBranchesAtom,
@@ -179,9 +182,35 @@ const useChooseFolder = (onLinked: (key: string) => void) => {
   return { choose, waiting: linked.waiting, problem: settledProblem(linked) }
 }
 
+const offeredHarnesses = (
+  declared: ReadonlyArray<AgentHarness>,
+  statuses: HarnessStatuses | null,
+) =>
+  declared.filter((harness) => {
+    if (statuses === null) return true
+
+    const status = statuses[harness]
+
+    return status !== undefined && !Predicate.isTagged(status, "Off")
+  })
+
+const everyHarnessOff = (
+  declared: ReadonlyArray<AgentHarness>,
+  statuses: HarnessStatuses | null,
+): Problem => ({
+  title: "No Agent harness can run here",
+  detail: declared
+    .flatMap((harness) =>
+      Predicate.isTagged(statuses?.[harness], "Off") ? [turnedOff(harness)] : [],
+    )
+    .join(" "),
+})
+
 interface Choices extends SetupProps {
   readonly providers: ReadonlyArray<SandboxProviderInfo>
   readonly where: PlaceOptions
+  readonly offered: ReadonlyArray<AgentHarness>
+  readonly noHarness: Problem | null
   readonly onPlaceChange: (place: ThreadPlace) => void
   readonly choice: HarnessChoice
   readonly setChoice: (choice: HarnessChoice) => void
@@ -213,8 +242,25 @@ function ChoosePlace(
   const where = provider === undefined ? localOptions : inSandboxOf(provider)
 
   const placeContext = placeKey(where.place)
-  const preferredHarness = harnesses[placeContext] ?? newest?.harness ?? "claude-code"
-  const harness = where.harnesses.includes(preferredHarness) ? preferredHarness : where.harnesses[0]
+
+  const statuses = Option.getOrNull(
+    AsyncResult.value(useAtomValue(harnessStatusesAtom(placeContext))),
+  )
+
+  const offered = offeredHarnesses(where.harnesses, statuses)
+  const picked = harnesses[placeContext]
+  const usual = newest?.harness ?? "claude-code"
+
+  const runs = (offeredHarness: AgentHarness) =>
+    !Predicate.isTagged(statuses?.[offeredHarness], "Unusable")
+
+  const fallback =
+    offered.includes(usual) && runs(usual)
+      ? usual
+      : (offered.find(runs) ?? offered[0] ?? where.harnesses[0])
+
+  const harness = picked !== undefined && offered.includes(picked) ? picked : fallback
+
   const harnessContext = JSON.stringify([placeContext, harness])
   const inherits = newest?.harness === harness && placeKey(newest.place) === placeContext
 
@@ -228,6 +274,8 @@ function ChoosePlace(
   const choices: Omit<Choices, keyof SetupProps> = {
     providers,
     where,
+    offered,
+    noHarness: offered.length === 0 ? everyHarnessOff(where.harnesses, statuses) : null,
     onPlaceChange: setChosenPlace,
     choice,
     setChoice: (chosen) => {
@@ -352,7 +400,7 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
   const chooseHarness = (harness: AgentHarness) =>
     setChoice({ harness, model: null, effort: null, permissionMode: null })
 
-  const harnessChoice = { options: where.harnesses, onChange: chooseHarness }
+  const harnessChoice = { options: props.offered, onChange: chooseHarness }
 
   const chosenSkills = { skillPacks: skills.chosen, localSkills: skills.sendsLocalSkills }
 
@@ -362,15 +410,20 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
     repository,
     baseBranch,
     harness: choice.harness,
-    blocked: baseBranch === null || awaitingModels || !AsyncResult.isSuccess(skills.listed),
+    blocked:
+      props.noHarness !== null ||
+      baseBranch === null ||
+      awaitingModels ||
+      !AsyncResult.isSuccess(skills.listed),
     problem:
+      props.noHarness ??
       settledProblem(skills.listed) ??
       settledProblem(skills.localNamesListed) ??
       settledProblem(defaults) ??
       settledProblem(branches) ??
       folder.problem,
     input:
-      repository === undefined || baseBranch === null || awaitingModels
+      props.noHarness !== null || repository === undefined || baseBranch === null || awaitingModels
         ? null
         : {
             repository,

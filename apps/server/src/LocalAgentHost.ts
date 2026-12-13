@@ -1,4 +1,14 @@
-import { ThreadError, RPC_PATH } from "@glass/contracts"
+import {
+  AgentHarness,
+  HarnessChecking,
+  HarnessOff,
+  HarnessSettings,
+  type HarnessStatuses,
+  harnessStatuses,
+  HarnessUnusable,
+  ThreadError,
+  RPC_PATH,
+} from "@glass/contracts"
 import {
   Context,
   Data,
@@ -15,6 +25,7 @@ import {
   Schema,
   Scope,
   Stream,
+  SubscriptionRef,
 } from "effect"
 import type { RpcClientError } from "effect/rpc"
 import { Socket } from "effect/socket"
@@ -31,7 +42,13 @@ import {
   RecordedHost,
   SHUTDOWN_PATH,
 } from "./agentHost/hostAddress"
-import { AgentHostRpcs, hostPort, type HostReplaced, newHostToken } from "./agentHost/protocol"
+import {
+  AgentHostRpcs,
+  type HarnessesProbed,
+  hostPort,
+  type HostReplaced,
+  newHostToken,
+} from "./agentHost/protocol"
 import { writeDataFile } from "./dataFiles"
 import { followHost, greet } from "./hostJournal"
 import {
@@ -44,11 +61,11 @@ import {
 } from "./localHostState"
 import { GlassToolRelay, ToolCallOrigin } from "./mcp/GlassToolRelay"
 import type { ThreadHost } from "./ThreadTurns"
-import type { HostClient } from "./Placement"
+import { type HostClient, lostHost } from "./Placement"
 import { nodeEntry } from "./processes"
 import { connectRpcClient } from "./rpcSocket"
 import { ServerConfig } from "./ServerConfig"
-import { AgentCommands } from "./SettingsStore"
+import { SettingsStore } from "./SettingsStore"
 import { Transcripts } from "./Transcripts"
 import { WriteLock } from "./writeLock"
 
@@ -78,6 +95,8 @@ const unavailable = () =>
     message:
       "Glass couldn't start the process that runs Threads. Try again; Glass's backend log has the details.",
   })
+
+const sameHarnesses = Schema.toEquivalence(HarnessSettings)
 
 const hostUrl = (port: number, path: string) => `http://127.0.0.1:${port}${path}`
 
@@ -134,13 +153,15 @@ export class LocalAgentHost extends Context.Service<
       never,
       Scope.Scope
     >
+    readonly harnesses: Stream.Stream<HarnessStatuses>
+    readonly refreshHarness: (harness: AgentHarness) => Effect.Effect<void>
   }
 >()("@glass/server/LocalAgentHost") {
   static readonly layer = Layer.effect(
     LocalAgentHost,
     Effect.gen(function* () {
       const config = yield* ServerConfig
-      const commands = yield* AgentCommands
+      const settings = yield* SettingsStore
       const fs = yield* FileSystem.FileSystem
       const sql = yield* SqlClient.SqlClient
       const transcripts = yield* Transcripts
@@ -150,6 +171,31 @@ export class LocalAgentHost extends Context.Service<
       const stopped = yield* PubSub.unbounded<ReadonlyArray<string>>()
       const recordPath = hostRecordPath(config.dataDirectory)
       let host = noHost<Attached>()
+
+      const savedHarnesses = settings.read().pipe(Effect.map(({ harnesses }) => harnesses))
+
+      const statuses = yield* SubscriptionRef.make(
+        harnessStatuses(AgentHarness.literals, () => HarnessChecking.make({})),
+      )
+
+      const hostless = (problem: string) =>
+        savedHarnesses.pipe(
+          Effect.map((saved) => (harness: AgentHarness) => saved[harness].enabled),
+          Effect.orElseSucceed(() => () => true),
+          Effect.flatMap((enabled) =>
+            SubscriptionRef.set(
+              statuses,
+              harnessStatuses(AgentHarness.literals, (harness) =>
+                enabled(harness) ? HarnessUnusable.make({ problem }) : HarnessOff.make({}),
+              ),
+            ),
+          ),
+        )
+
+      const configure = (client: HostClient, probe: HarnessesProbed) =>
+        savedHarnesses.pipe(
+          Effect.flatMap((harnesses) => client.ConfigureHarnesses({ harnesses, probe })),
+        )
 
       const step = (event: LocalHostEvent<Attached>) => {
         const before = host
@@ -161,14 +207,7 @@ export class LocalAgentHost extends Context.Service<
       // WARNING: Don't cache: in dev the bundle can be missing or rebuilt under a running backend, and the fingerprint must match the file the host spawns from.
       const fingerprint = fs
         .readFile(config.agentHostBundle)
-        .pipe(
-          Effect.map((bundle) =>
-            createHash("sha256")
-              .update(bundle)
-              .update(`\0${commands.piCommand}\0${commands.claudeCommand}`)
-              .digest("base64url"),
-          ),
-        )
+        .pipe(Effect.map((bundle) => createHash("sha256").update(bundle).digest("base64url")))
 
       const readRecord = readHostRecord(fs, recordPath).pipe(Effect.option)
 
@@ -193,6 +232,7 @@ export class LocalAgentHost extends Context.Service<
 
                 yield* Effect.logWarning("The agent host stopped")
                 yield* PubSub.publish(stopped, hostedOn(before))
+                yield* hostless(lostHost)
                 yield* Scope.close(attached.scope, Exit.void)
               }),
             ),
@@ -215,6 +255,18 @@ export class LocalAgentHost extends Context.Service<
             )
 
             const hostId = yield* greet(client)
+
+            yield* configure(client, "all")
+
+            yield* client.WatchHarnesses().pipe(
+              Stream.runForEach((watched) => SubscriptionRef.set(statuses, watched)),
+              Effect.retry({
+                while: lostConnection,
+                schedule: Schedule.spaced(JOURNAL_RETRY_SPACING),
+              }),
+              Effect.ignore,
+              Effect.forkIn(connectionScope),
+            )
 
             const savedRows = yield* sql<{ readonly id: string; readonly saved: number }>`
               SELECT id, journal_saved AS saved FROM thread WHERE journal_host = ${hostId}
@@ -346,8 +398,6 @@ export class LocalAgentHost extends Context.Service<
                 ...entry.env,
                 GLASS_HOST_TOKEN: token,
                 GLASS_HOST_RECORD: recordPath,
-                GLASS_PI_COMMAND: commands.piCommand,
-                GLASS_CLAUDE_COMMAND: commands.claudeCommand,
               },
               detached: true,
               windowsHide: true,
@@ -430,6 +480,41 @@ export class LocalAgentHost extends Context.Service<
           Effect.mapError(unavailable),
         )
 
+      const withRunning = (use: (client: HostClient) => Effect.Effect<void>) =>
+        hostLock.exclusive(
+          hostKey,
+          Effect.suspend(() => {
+            const attached = attachedOf(host)
+
+            return attached === null ? Effect.void : use(attached.client)
+          }),
+        )
+
+      const hostOrProblem = clientHosting(null).pipe(
+        Effect.catch(({ message }) => hostless(message)),
+        Effect.asVoid,
+      )
+
+      yield* settings.changes.pipe(
+        Stream.map(({ harnesses }) => harnesses),
+        Stream.changesWith(sameHarnesses),
+        Stream.runForEach(() =>
+          hostOrProblem.pipe(
+            Effect.andThen(
+              withRunning((client) =>
+                configure(client, "changed").pipe(
+                  Effect.tapError((cause) =>
+                    Effect.logWarning("Couldn't configure the harnesses", cause),
+                  ),
+                  Effect.ignore,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Effect.forkIn(backendScope),
+      )
+
       return LocalAgentHost.of({
         client: clientHosting(null),
         clientFor: clientHosting,
@@ -451,6 +536,20 @@ export class LocalAgentHost extends Context.Service<
             return attached?.client === client ? Option.some(attached.scope) : Option.none()
           }),
         subscribeStopped: PubSub.subscribe(stopped).pipe(Effect.map(Stream.fromSubscription)),
+        harnesses: Stream.unwrap(hostOrProblem.pipe(Effect.as(SubscriptionRef.changes(statuses)))),
+        refreshHarness: (harness) =>
+          hostOrProblem.pipe(
+            Effect.andThen(
+              withRunning((client) =>
+                client.RecheckHarness({ harness }).pipe(
+                  Effect.tapError((cause) =>
+                    Effect.logWarning("Couldn't recheck the harness", cause),
+                  ),
+                  Effect.ignore,
+                ),
+              ),
+            ),
+          ),
       })
     }),
   )

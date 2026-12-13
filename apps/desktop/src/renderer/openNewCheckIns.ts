@@ -14,7 +14,11 @@ export const openNewCheckIns = (
     (inbox) => {
       if (!AsyncResult.isSuccess(inbox)) return
 
-      const ids = inbox.value.filter(Schema.is(CheckIn)).map(({ id }) => id)
+      const ids = inbox.value
+        .filter(Schema.is(CheckIn))
+        .filter(({ blocking }) => blocking)
+        .map(({ id }) => id)
+
       const arrived = known === null ? [] : ids.filter((id) => !known?.has(id))
       known = new Set(ids)
 

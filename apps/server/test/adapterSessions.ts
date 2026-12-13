@@ -32,6 +32,9 @@ import {
 } from "effect"
 import { McpServer, Tool, Toolkit } from "effect/ai"
 import { HttpRouter, HttpServer } from "effect/http"
+import { ChildProcessSpawner } from "effect/process"
+import { launchCommand } from "../src/processes"
+import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { join } from "node:path"
@@ -44,6 +47,7 @@ import type {
   StartedSession,
 } from "../src/agentHost/adapter"
 import { claudeAdapter, type ClaudeSdk } from "../src/agentHost/claudeAdapter"
+import { codexAdapter } from "../src/agentHost/codex/codexAdapter"
 import { piAdapter } from "../src/agentHost/piAdapter"
 import { AgentRunners } from "../src/agentRunners"
 import { glassMcpHttp, MCP_PATH } from "../src/mcp/mcpHttp"
@@ -64,7 +68,7 @@ import { isolatedHome, startBackend, stubHome } from "./harness"
 import { PI_MODEL, PI_PROVIDER, type PiSettings, writePiLogin, writePiSettings } from "./piLogin"
 import { realHome } from "./isolateHome"
 import { claudeLoginEnvironment, pinnedClaude, pinnedClaudeProgram } from "./pinnedClaude"
-import { writeSentSkills } from "../src/agentHost/sentSkills"
+import { type WrittenSkills, writeSentSkills } from "../src/agentHost/sentSkills"
 import { ReplayedTranscript } from "./replayedThreads"
 import { recordingSessions, sessionTape } from "./sessionTape"
 
@@ -97,7 +101,7 @@ interface Starter<Adapter extends HarnessAdapter> {
   readonly open: (adapter: Adapter) => StartSession
 }
 
-const threadStart = (tools: GlassToolsAccess): Starter<HarnessAdapter> => ({
+export const threadStart = (tools: GlassToolsAccess): Starter<HarnessAdapter> => ({
   tools,
   open: (adapter) => (options) =>
     adapter.start({ ...options, tools, instructions: threadInstructions }),
@@ -176,11 +180,11 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
     Effect.map((current) => waiting(current)!),
   )
 
-  const open = (thread: string) =>
+  const open = (thread: string, skills: ReadonlyArray<WrittenSkills> = []) =>
     start({
       folder,
       thread,
-      skills: [],
+      skills,
       report,
       turnChanged: () => Effect.void,
       workingChanged: (now) =>
@@ -554,5 +558,86 @@ export const piSession = Effect.fnUntraced(function* (
     ...(yield* drive(scenario, "pi", adapter, starter.open(adapter), tape, folder)),
     home,
     extension,
+  }
+})
+
+export const CODEX_PROGRAM = "codex-cli 0.177.3"
+
+const CODEX_MODEL = "gpt-6-luna"
+
+const installedCodex = () =>
+  spawnSync("codex", ["--version"], { encoding: "utf8", shell: true }).stdout.trim()
+
+// WARNING: Codex may replace its ChatGPT refresh token while it runs, voiding the real file's, so it gets a copy.
+const lendCodexLogin = Effect.fnUntraced(function* (codexHome: string) {
+  const installed = installedCodex()
+
+  if (installed !== CODEX_PROGRAM)
+    throw new Error(
+      `Recordings pin ${CODEX_PROGRAM}, but codex --version says ${installed}. Install it, or move CODEX_PROGRAM to it.`,
+    )
+
+  const real = join(process.env["CODEX_HOME"] ?? join(realHome(), ".codex"), "auth.json")
+  const lent = join(codexHome, "auth.json")
+  copyFileSync(real, lent)
+
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      if (readFileSync(real, "utf8") !== readFileSync(lent, "utf8")) copyFileSync(lent, real)
+    }),
+  )
+})
+
+export const codexSession = Effect.fnUntraced(function* (
+  scenario: string,
+  {
+    start,
+    signedIn = true,
+  }: { readonly start?: Starter<HarnessAdapter>; readonly signedIn?: boolean } = {},
+) {
+  const home = yield* isolatedHome
+  const starter = start ?? (yield* emptyThreadStart)
+  const folder = join(home, "work")
+  const codexHome = join(home, ".codex")
+  mkdirSync(folder)
+  mkdirSync(codexHome)
+  writeFileSync(
+    join(codexHome, "config.toml"),
+    `model = "${CODEX_MODEL}"\nmodel_reasoning_effort = "low"\n`,
+  )
+
+  if (recordingSessions && signedIn) yield* lendCodexLogin(codexHome)
+
+  const tape = sessionTape(scenario, CODEX_PROGRAM, {
+    "<folder>": folder,
+    "<codex-home>": codexHome,
+    "<profile>": realHome(),
+    ...glassToolsPlaces(starter.tools),
+  })
+
+  stubHome(home)
+  vi.stubEnv("CODEX_HOME", codexHome)
+
+  const adapter = yield* codexAdapter("codex", "5 minutes").pipe(
+    Effect.provide(tape.spawner.pipe(Layer.provide(NodeServices.layer))),
+    Effect.provide(NodeServices.layer),
+  )
+
+  return {
+    ...(yield* drive(scenario, "codex", adapter, starter.open(adapter), tape, folder)),
+    home,
+    codexHome,
+    archive: (id: string) =>
+      Effect.gen(function* () {
+        if (!recordingSessions) return
+
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+
+        const code = yield* spawner.exitCode(
+          launchCommand("codex", ["archive", id], { extendEnv: true, forceKillAfter: "2 seconds" }),
+        )
+
+        assert.equal(code, 0)
+      }).pipe(Effect.provide(NodeServices.layer)),
   }
 })
