@@ -125,7 +125,7 @@ beforeEach(() => {
     window.setTimeout(() => {
       animationFrameTime += 16
       callback(animationFrameTime)
-    }, 16)
+    })
   window.cancelAnimationFrame = (handle) => window.clearTimeout(handle)
   window.ResizeObserver = TestResizeObserver
   ;(window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = undefined

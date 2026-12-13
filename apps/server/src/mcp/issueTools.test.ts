@@ -134,8 +134,7 @@ describe("A Lead's Issues", () => {
     }),
   )
 
-  // Flaky: failed in a full server run under concurrent load; passed alone and with the same seed 1797137416351.
-  it.live.skip("settle a Thread with no PR once its Issue is done, until it is brought back", () =>
+  it.live("settle a Thread with no PR once its Issue is done, until it is brought back", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
       const lead = yield* f.startLead("The greeting.")
