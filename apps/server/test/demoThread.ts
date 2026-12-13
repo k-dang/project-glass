@@ -70,6 +70,7 @@ import {
   textOf,
 } from "./fakeModelProvider"
 import { seedClone } from "./gitRepositories"
+import { inboxWhen } from "./inboxWhen"
 import { fakeAnthropicEnvironment, pinnedClaude } from "./pinnedClaude"
 import { installedProgram } from "./replay"
 import { watchSettledIds } from "./standings"
@@ -1016,32 +1017,28 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     )
 
   // WARNING: The fake backend numbers Thread ids in the order they're created, so these wait for the Greeter's Threads, and the Agent review starts after them.
-  const asks = Effect.gen(function* () {
-    yield* untilAsking([leadAsks.name])
-    yield* checking
+  yield* untilAsking([leadAsks.name])
+  yield* checking
 
-    yield* thread("demo/keeps-working", "pi", keepWorkingPrompt)
+  yield* thread("demo/keeps-working", "pi", keepWorkingPrompt)
 
-    const asking = [
-      { name: "demo/claude-permission", message: "Run `pnpm test` and tell me what fails." },
-      { name: "demo/claude-question", message: "Ask me which part of the code to look at first." },
-    ]
+  const asking = [
+    { name: "demo/claude-permission", message: "Run `pnpm test` and tell me what fails." },
+    { name: "demo/claude-question", message: "Ask me which part of the code to look at first." },
+  ]
 
-    yield* Effect.forEach(asking, ({ name, message }) => thread(name, "claude-code", message), {
-      discard: true,
-    })
-    yield* thread(
-      "demo/claude-fails",
-      "claude-code",
-      `${failingPrompt} to its latest major version.`,
-    )
+  yield* Effect.forEach(asking, ({ name, message }) => thread(name, "claude-code", message), {
+    discard: true,
+  })
+  yield* thread("demo/claude-fails", "claude-code", `${failingPrompt} to its latest major version.`)
 
-    yield* Effect.forEach(
-      Array.from({ length: busy }, (_, index) => index + 1),
-      (number) => thread(`scale/busy-${number}`, "pi", `${busyPrompt} (${number} of ${busy})`),
-      { discard: true },
-    )
+  yield* Effect.forEach(
+    Array.from({ length: busy }, (_, index) => index + 1),
+    (number) => thread(`scale/busy-${number}`, "pi", `${busyPrompt} (${number} of ${busy})`),
+    { discard: true },
+  )
 
+  const globalQuestion = Effect.gen(function* () {
     yield* untilAsking(asking.map(({ name }) => name))
 
     yield* client.SendGlobalMessage({
@@ -1049,6 +1046,8 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       images: [],
       context: null,
     })
+
+    yield* inboxWhen(client, (items) => items.some(Predicate.isTagged("GlobalChat")))
   })
 
   const reviewing = Effect.gen(function* () {
@@ -1078,8 +1077,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     })
   })
 
-  yield* asks
-  yield* reviewing
+  yield* Effect.all([globalQuestion, reviewing], { concurrency: "unbounded", discard: true })
 })
 
 export const mergeDemoPullRequests = Effect.fnUntraced(function* (
