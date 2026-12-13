@@ -183,7 +183,7 @@ it.effect.skip(
     ),
 )
 
-// Flaky: failed in a full server run under concurrent load; passed alone and with the same seed 1797137416351.
+// Flaky: failed once in a full server run under outside load and once in a quiet full run (assertion not captured); passed on rerun both times. Suspect: reconnect() lets Glass's own reconnect race RemoveSettledThreads.
 it.effect.skip(
   "keeps a Thread whose Sandbox is unreachable, without reconnecting, when removing it",
   () =>

@@ -1,4 +1,4 @@
-import { Clock, Duration, Effect, Latch, Queue } from "effect"
+import { Clock, Duration, Effect, Queue } from "effect"
 import { TestClock } from "effect/testing"
 
 export const watchDeadlines = (deadline: number) =>
@@ -19,17 +19,24 @@ export const watchDeadlines = (deadline: number) =>
 export const gateDeadline = (deadline: number) =>
   Effect.gen(function* () {
     const clock = yield* Clock.Clock
-    const set = yield* Queue.unbounded<void>()
-    const passed = yield* Latch.make()
+    const set = yield* Queue.unbounded<number>()
+    const passes = yield* Queue.unbounded<void>()
+    let passed = 0
+
+    const pass = Queue.take(passes).pipe(Effect.andThen(Effect.sync(() => void passed++)))
 
     const sleep = (duration: Duration.Duration) =>
       Duration.toMillis(duration) === deadline
-        ? Queue.offer(set, undefined).pipe(Effect.andThen(passed.await))
+        ? Effect.suspend(() => Queue.offer(set, passed)).pipe(Effect.andThen(pass))
         : clock.sleep(duration)
 
     const gated: Clock.Clock = Object.assign(Object.create(clock), { sleep })
 
-    return { gated, deadlineSet: Queue.take(set), passDeadline: passed.open }
+    return {
+      gated,
+      deadlineSet: Queue.take(set),
+      passDeadline: Queue.offer(passes, undefined).pipe(Effect.asVoid),
+    }
   })
 
 export const withWatchedClock = <A, E, R>(
