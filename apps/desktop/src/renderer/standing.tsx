@@ -54,21 +54,27 @@ export const isWorking = (standing: ThreadStanding) =>
 export const unseenOf = (standing: ThreadStanding): TurnEnd | null =>
   "unseen" in standing ? standing.unseen : null
 
+const standingMapAtom = Atom.make((get) =>
+  Option.getOrElse(AsyncResult.value(get(threadStandingsAtom)), () => noStandings),
+)
+
 export const standingsAtom = Atom.make((get) => {
-  const standings = Option.getOrElse(AsyncResult.value(get(threadStandingsAtom)), () => noStandings)
+  const standings = get(standingMapAtom)
 
   return (threadId: string): ThreadStanding => standings.get(threadId) ?? idle
 })
 
-export const settledThreadsAtom = Atom.make((get): ReadonlySet<string> => {
-  const standings = Option.getOrElse(AsyncResult.value(get(threadStandingsAtom)), () => noStandings)
+const sameIds = (one: ReadonlySet<string>, other: ReadonlySet<string>) =>
+  one.size === other.size && Array.from(one).every((id) => other.has(id))
 
-  return new Set(
-    Array.from(standings).flatMap(([threadId, standing]) =>
-      Predicate.isTagged(standing, "Settled") ? [threadId] : [],
+export const settledThreadsAtom = Atom.make(
+  (get): ReadonlySet<string> =>
+    new Set(
+      Array.from(get(standingMapAtom)).flatMap(([threadId, standing]) =>
+        Predicate.isTagged(standing, "Settled") ? [threadId] : [],
+      ),
     ),
-  )
-})
+).pipe(Atom.withEquality(sameIds))
 
 const troubledLooks: Partial<Record<TurnEnding["_tag"], StandingLook>> = {
   Failed: "failed",

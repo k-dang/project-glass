@@ -18,7 +18,7 @@ export type IdleEffect =
   | { readonly type: "none" | "disarm" | "retire" }
   | { readonly type: "arm"; readonly token: number }
 
-export interface IdleStep {
+interface IdleStep {
   readonly state: IdleRelease
   readonly effect: IdleEffect
 }

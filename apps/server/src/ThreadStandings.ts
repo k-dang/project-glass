@@ -3,6 +3,7 @@ import {
   KeptThread,
   type Thread,
   type ThreadPullRequest,
+  type ThreadStanding,
   ThreadsRemoved,
   ThreadStandings as Standings,
 } from "@glass/contracts"
@@ -10,7 +11,7 @@ import { Context, type DateTime, Effect, Layer, Option, Predicate, Schema, Strea
 import { Issues } from "./Issues"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
-import { activityOf, standingOf } from "./threadStanding"
+import { standingOf } from "./threadStanding"
 import { Transcripts } from "./Transcripts"
 
 const sameIds = Schema.toEquivalence(Schema.Array(Schema.String))
@@ -40,7 +41,7 @@ const statesByThread = (listed: ReadonlyArray<ThreadPullRequest>) =>
 
 interface Standing {
   readonly thread: Thread
-  readonly standing: Standings[number]["standing"]
+  readonly standing: ThreadStanding
 }
 
 const isSettled = ({ standing }: Standing) => Predicate.isTagged(standing, "Settled")
@@ -132,17 +133,19 @@ export class ThreadStandings extends Context.Service<
             ? yield* issues.lookup(thread.startedBy, thread.issue)
             : undefined
 
-        return (
-          activityOf({
+        return Predicate.isTagged(
+          standingOf({
             thread,
             waiting: (yield* transcripts.waitingNow).has(threadId),
             running: (yield* transcripts.runningNow).has(threadId),
             backgrounded: (yield* transcripts.backgroundedNow).has(threadId),
+            lastEndUnseen: undefined,
             pullRequest: pullRequest?.state,
             issueDoneAt: linked === undefined ? undefined : doneAt(linked),
             keptGoing,
             settledByHand,
-          }) === "Settled"
+          }),
+          "Settled",
         )
       })
 

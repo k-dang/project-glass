@@ -96,6 +96,7 @@ import {
   type ThreadRow,
 } from "./threadRows"
 import { threadRemovals } from "./threadRemoval"
+import { shownEnd } from "./threadStanding"
 import { type ClaimedThread, ThreadTurns } from "./ThreadTurns"
 import { LeadNotes } from "./LeadNotes"
 import { threadNotes, FeedbackNotes } from "./FeedbackNotes"
@@ -1537,9 +1538,7 @@ export class Threads extends Context.Service<
             current.flatMap(({ thread }): ReadonlyArray<FinishedThread> => {
               const end = unseen.get(thread.id)
 
-              return end === undefined ||
-                thread.forReview ||
-                Predicate.isTagged(end.ended.ending, "Stopped")
+              return end === undefined || shownEnd(thread, end.ended) === null
                 ? []
                 : [{ thread, ...end }]
             }),

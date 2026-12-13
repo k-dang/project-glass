@@ -679,9 +679,10 @@ const lineRow =
 const threadMarkerAtom = Atom.family((threadId: string) =>
   Atom.make((get): StatusLabel | null => {
     const standing = get(standingsAtom)(threadId)
-    const unseen = unseenOf(standing)
 
     if (isWaiting(standing)) return waitingMarker
+
+    const unseen = unseenOf(standing)
 
     if (unseen !== null) return turnEndingLooks[unseen.ending._tag]
 
@@ -800,7 +801,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
 
 function StartedRow(props: { thread: Thread }) {
   const { thread } = props
-  const standing = useAtomValue(standingLooksAtom)(thread.id)
+  const standing = useAtomValue(standingLooksAtom, (lookOf) => lookOf(thread.id))
   const standingId = useId()
 
   return (

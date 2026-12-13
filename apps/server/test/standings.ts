@@ -1,4 +1,4 @@
-import type { GlassRpcs, ThreadStandings } from "@glass/contracts"
+import type { GlassRpcs, ThreadStanding } from "@glass/contracts"
 import { Predicate, Schema, Stream } from "effect"
 import type { RpcClient } from "effect/rpc"
 
@@ -6,10 +6,7 @@ type Client = Pick<RpcClient.FromGroup<typeof GlassRpcs, unknown>, "WatchThreadS
 
 const sameIds = Schema.toEquivalence(Schema.Array(Schema.String))
 
-const idsWhere = (
-  client: Client,
-  tags: ReadonlyArray<ThreadStandings[number]["standing"]["_tag"]>,
-) =>
+const idsWhere = (client: Client, tags: ReadonlyArray<ThreadStanding["_tag"]>) =>
   client.WatchThreadStandings().pipe(
     Stream.map((standings) =>
       standings.flatMap(({ threadId, standing }) =>
