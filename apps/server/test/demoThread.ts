@@ -80,6 +80,7 @@ import { removeFolder } from "./glassHome"
 import { inboxWhen } from "./inboxWhen"
 import { fakeAnthropicEnvironment, pinnedClaude } from "./pinnedClaude"
 import { installedProgram } from "./replay"
+import { watchSettledIds } from "./standings"
 
 const bundledPiPackage = new URL(
   "../node_modules/@earendil-works/pi-coding-agent/",
@@ -480,7 +481,7 @@ export const startDemoProviders = Effect.fnUntraced(function* (
   })
 
   return {
-    commands: { claudeCommand: pinnedClaude(), piCommand: bundledPi },
+    commands: { "claude-code": pinnedClaude(), pi: bundledPi },
     environment: { ...claude, PI_CODING_AGENT_DIR: join(directory, ".pi", "agent") },
   }
 })
@@ -570,7 +571,6 @@ const untilTurnsEnd = (
     Stream.runHead,
   )
 
-// WARNING: The Inbox lists finished Threads by when they finished, and the sidebar lists Threads by when they started, so backdateDemoHistory gives these that order whatever order they finish in.
 export const startDemoHistory = Effect.fnUntraced(function* (
   port: number,
   token: string,
@@ -1208,10 +1208,7 @@ export const mergeDemoPullRequests = Effect.fnUntraced(function* (
 
   const mergedBranches = new Set(pullRequests.map(settledBranch))
 
-  yield* Stream.zipLatest(
-    client.WatchThreads().pipe(threadLists),
-    client.WatchSettledThreads(),
-  ).pipe(
+  yield* Stream.zipLatest(client.WatchThreads().pipe(threadLists), watchSettledIds(client)).pipe(
     Stream.filter(([threads, settled]) => {
       const mergedThreads = threads.filter((thread) => mergedBranches.has(thread.name))
 

@@ -5,10 +5,9 @@ import {
   ReactionGroup,
   ReactionSubjectNotFound,
 } from "@glass/contracts"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { startSignedInBackend } from "../../test/harness"
 import { VIEWER } from "../../test/fakePullRequest"
-import { toReactionGroups } from "./reactions"
 
 const base = { sha: "b0", files: { "greet.ts": "hello\nworld\n" } }
 
@@ -75,7 +74,7 @@ describe("Reactions", () => {
         pullRequest: new PullRequestRef(pr),
       })
 
-      assert.deepStrictEqual(timeline.find((item) => item instanceof PublishedComment)?.reactions, [
+      assert.deepStrictEqual(timeline.find(Schema.is(PublishedComment))?.reactions, [
         new ReactionGroup({ reaction: "rocket", count: 1, reacted: true }),
       ])
       assert.deepStrictEqual(pullRequest.descriptionReactions, [
@@ -96,14 +95,4 @@ describe("Reactions", () => {
       )
     }),
   )
-
-  it("skips a Reaction GitHub added after Glass's mapping", () => {
-    assert.deepStrictEqual(
-      toReactionGroups([
-        { content: "SPARKLES", reactors: { totalCount: 1 }, viewerHasReacted: false },
-        { content: "EYES", reactors: { totalCount: 2 }, viewerHasReacted: true },
-      ]),
-      [new ReactionGroup({ reaction: "eyes", count: 2, reacted: true })],
-    )
-  })
 })

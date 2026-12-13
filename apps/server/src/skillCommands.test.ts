@@ -35,6 +35,14 @@ it("names a sent Skill pack's skills as Claude Code does, after its plugin and f
   ])
 })
 
+it("names a sent Skill pack's skills as Codex does, after its plugin and folder, with the skill's own description", () => {
+  assert.deepStrictEqual(skillCommands("codex", [local, team]), [
+    { name: "local:grilling", description: "Ask me." },
+    { name: "team:team", description: "Shape a design." },
+    { name: "team:grilling", description: "Ask hard questions." },
+  ])
+})
+
 it("names a sent Skill pack's skills as pi does, by their own name, keeping the first of a name", () => {
   assert.deepStrictEqual(skillCommands("pi", [local, team]), [
     { name: "skill:grilling", description: "Ask me." },

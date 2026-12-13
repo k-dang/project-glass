@@ -1,6 +1,6 @@
 import { RegistryContext, useAtomRefresh, useAtomValue } from "@effect/atom-react"
-import { type Thread, ThreadChanges as Changes, type Turn } from "@glass/contracts"
-import { Option } from "effect"
+import type { Thread, ThreadChanges as Changes, Turn } from "@glass/contracts"
+import { Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { FileDiff } from "lucide-react"
 import { use, useCallback, useEffect, useState } from "react"
@@ -103,7 +103,7 @@ function ThreadChanges(props: {
       <LoadProblem result={notes} retry={store.refresh} />
       {(shown !== "unavailable" || store.ready) && (
         <ChangesWithFeedback
-          key={shown instanceof Changes ? shown.id : shown}
+          key={Predicate.isString(shown) ? shown : shown.id}
           changes={shown}
           store={lineNotes}
           sidebar={null}

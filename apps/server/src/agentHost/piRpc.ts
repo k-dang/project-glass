@@ -3,6 +3,7 @@ import { ChildProcessSpawner } from "effect/process"
 import { launchCommand } from "../processes"
 import { HostThreadError } from "./protocol"
 import { ToolInput } from "./toolCalls"
+import { lineFramer } from "./lineFramer"
 
 const PI_STALE_LOCK_WAIT = Duration.seconds(30)
 
@@ -153,27 +154,6 @@ interface PiRpc {
   readonly request: <A>(command: PiCommand, schema: Schema.Decoder<A>) => Effect.Effect<A, string>
 }
 
-// WARNING: pi's RPC is LF-framed; readline also splits on U+2028 and U+2029, which JSON strings may hold (pi docs/rpc.md).
-export const lineFramer = () => {
-  let pending: Array<string> = []
-
-  return (chunk: string) => {
-    const lines: Array<string> = []
-    let start = 0
-
-    for (let end = chunk.indexOf("\n"); end !== -1; end = chunk.indexOf("\n", start)) {
-      const line = pending.join("") + chunk.slice(start, end)
-      pending = []
-      lines.push(line.endsWith("\r") ? line.slice(0, -1) : line)
-      start = end + 1
-    }
-
-    if (start < chunk.length) pending.push(chunk.slice(start))
-
-    return lines
-  }
-}
-
 export const startPiRpc = Effect.fnUntraced(function* (
   piCommand: string,
   folder: string,
@@ -203,8 +183,7 @@ export const startPiRpc = Effect.fnUntraced(function* (
       Effect.mapError((error) =>
         Predicate.isTagged(error.reason, "NotFound")
           ? new HostThreadError({
-              message:
-                "pi isn't installed. Install it, or set piCommand in Glass's settings.json to its path and restart Glass.",
+              message: "pi isn't installed. Install it, or set its command in Settings.",
             })
           : new HostThreadError({ message: "pi could not start. Check its installation." }),
       ),

@@ -144,9 +144,11 @@ export function ChangedFilesTree(props: {
   const show = (types: ReadonlySet<ChangeType>) => {
     setShown(types)
 
-    const paths = layout.tree.paths.filter(
-      (path) => types.size === 0 || types.has(filesByPath.get(path)!.changeType),
-    )
+    const paths = layout.tree.paths.filter((path) => {
+      const type = filesByPath.get(path)?.changeType
+
+      return types.size === 0 || (type !== undefined && types.has(type))
+    })
 
     model.resetPaths({ preparedInput: preparePresortedFileTreeInput(paths) })
   }

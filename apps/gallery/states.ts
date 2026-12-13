@@ -197,6 +197,7 @@ export const states: ReadonlyArray<State> = [
         .or(window.locator("form").filter({ has: window.getByRole("radiogroup") })),
     reach: async (window) => {
       await area(window, "Inbox")
+      await window.getByRole("option", { name: /Ship the retry change/ }).click()
       await visible(window, "radiogroup", "Choices")
     },
   },
@@ -603,7 +604,11 @@ export const states: ReadonlyArray<State> = [
   },
 ]
 
-const replayGroups = { "claude-code": "Claude Code replays", pi: "pi replays" }
+const replayGroups = {
+  "claude-code": "Claude Code replays",
+  pi: "pi replays",
+  codex: "Codex replays",
+}
 
 interface Replay {
   readonly harness: keyof typeof replayGroups
@@ -638,7 +643,8 @@ const expandAll = async (window: Page) => {
 const replayOf = (label: string): ReadonlyArray<Replay> => {
   const [harness, scenario] = label.slice(REPLAYED_PREFIX.length).split("/")
 
-  return (harness === "claude-code" || harness === "pi") && scenario !== undefined
+  return (harness === "claude-code" || harness === "pi" || harness === "codex") &&
+    scenario !== undefined
     ? [{ harness, scenario }]
     : []
 }

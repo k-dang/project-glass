@@ -1,6 +1,6 @@
 import { Effect, Predicate, Result, Schema } from "effect"
 import { randomUUID } from "node:crypto"
-import { createServer, type ServerResponse } from "node:http"
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { portOf } from "./ports.ts"
 
 const TextBlock = Schema.Struct({
@@ -214,7 +214,7 @@ const message = (model: string, reply: Answer) => ({
 export const startFakeAnthropic = Effect.gen(function* () {
   let respond: (request: FakeAnthropicRequest) => Reply = replyTo
 
-  const server = createServer(async (request, response) => {
+  const answer = async (request: IncomingMessage, response: ServerResponse) => {
     const path = (request.url ?? "").split("?")[0] ?? ""
 
     if (request.method !== "POST" || !path.startsWith("/v1/messages"))
@@ -254,7 +254,9 @@ export const startFakeAnthropic = Effect.gen(function* () {
     return parsed.stream === true
       ? stream(response, model, reply)
       : send(response, 200, message(model, reply))
-  })
+  }
+
+  const server = createServer((request, response) => void answer(request, response))
 
   yield* Effect.acquireRelease(
     Effect.promise(

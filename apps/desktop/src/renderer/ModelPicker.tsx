@@ -1,4 +1,4 @@
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type AgentHarness,
   type AgentModels,
@@ -14,14 +14,15 @@ import {
   CommandList,
   type ListFilter,
 } from "@ui-sdk/react/command"
+import { Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { cn } from "cn"
 import { Check, LoaderCircle, Search } from "lucide-react"
-import { memo, useRef, useState, type RefObject } from "react"
+import { useRef, useState, type RefObject } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { agentModelsAtom } from "./threadsArea"
+import { agentModelsAtom, harnessStatusesAtom, refreshHarnessesAtom } from "./threadsArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { chip, ChipSelect } from "./chips"
 import { ProblemAlert } from "./ProblemAlert"
@@ -38,21 +39,29 @@ const effortName = (level: string) => level.charAt(0).toUpperCase() + level.slic
 const find = (listed: AgentModels, id: string | null) =>
   id === null ? listed.defaultModel : listed.models.find((m) => m.id === id)
 
-export const ModelPicker = memo(function ModelPicker(props: {
-  harness: AgentHarness
+export function ModelPicker<H extends AgentHarness>(props: {
+  harness: H
   placeKey: string
   model: string | null
   effort: string | null
   onChange: (choice: ModelChoice) => void
   harnessChoice?: {
-    readonly options: ReadonlyArray<AgentHarness>
-    readonly onChange: (harness: AgentHarness) => void
+    readonly options: ReadonlyArray<H>
+    readonly onChange: (harness: H) => void
   }
 }) {
-  const offered = agentModelsAtom(props.harness, props.placeKey)
+  const listed = useAtomValue(agentModelsAtom(props.harness, props.placeKey))
+  const refresh = useAtomSet(refreshHarnessesAtom)
+  const watched = useAtomValue(harnessStatusesAtom(props.placeKey))
+  const rewatch = useAtomRefresh(harnessStatusesAtom(props.placeKey))
 
-  const listed = useAtomValue(offered)
-  const retry = useAtomRefresh(offered)
+  const retry = () =>
+    AsyncResult.isFailure(watched)
+      ? rewatch()
+      : refresh({ harnesses: [props.harness], placeKey: props.placeKey })
+
+  const statuses = AsyncResult.value(watched)
+  const off = Predicate.isTagged(Option.getOrUndefined(statuses)?.[props.harness], "Off")
   const [open, setOpen] = useState(false)
   const search = useRef<HTMLInputElement>(null)
   const { model, effort, harnessChoice } = props
@@ -73,7 +82,12 @@ export const ModelPicker = memo(function ModelPicker(props: {
       summary: "Couldn't list models",
       busy: false,
       efforts: [],
-      body: <ProblemAlert problem={problemOf(cause)} action={{ label: "Retry", run: retry }} />,
+      body: (
+        <ProblemAlert
+          problem={problemOf(cause)}
+          action={off ? undefined : { label: "Retry", run: retry }}
+        />
+      ),
     }))
     .onSuccess((models) => {
       const current = find(models, model)
@@ -98,11 +112,6 @@ export const ModelPicker = memo(function ModelPicker(props: {
 
   return (
     <>
-      {harnessChoice?.options
-        .filter((harness) => harness !== props.harness)
-        .map((harness) => (
-          <PrefetchModels key={harness} harness={harness} placeKey={props.placeKey} />
-        ))}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
@@ -154,12 +163,6 @@ export const ModelPicker = memo(function ModelPicker(props: {
       )}
     </>
   )
-})
-
-function PrefetchModels(props: { harness: AgentHarness; placeKey: string }) {
-  useAtomValue(agentModelsAtom(props.harness, props.placeKey))
-
-  return null
 }
 
 function Models({
@@ -269,10 +272,10 @@ const everyWord: ListFilter = (item, query) => {
     .every((word) => text.includes(word))
 }
 
-function HarnessChoice(props: {
-  harness: AgentHarness
-  options: ReadonlyArray<AgentHarness>
-  onChange: (harness: AgentHarness) => void
+function HarnessChoice<H extends AgentHarness>(props: {
+  harness: H
+  options: ReadonlyArray<H>
+  onChange: (harness: H) => void
 }) {
   return (
     <ToggleGroup

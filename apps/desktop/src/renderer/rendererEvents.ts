@@ -1,4 +1,5 @@
 import { burstCounter, Remounting, RendererError, type RendererEvent } from "@glass/contracts"
+import { Predicate } from "effect"
 import { useEffect } from "react"
 import { Backend, useBackendRuntime } from "./backend"
 
@@ -36,13 +37,13 @@ const errorOf = (kind: typeof RendererError.Type.kind, thrown: Error | null, des
   })
 
 const onError = (event: ErrorEvent) =>
-  report(errorOf("error", event.error instanceof Error ? event.error : null, event.message))
+  report(errorOf("error", Predicate.isError(event.error) ? event.error : null, event.message))
 
 const onRejection = (event: PromiseRejectionEvent) =>
   report(
     errorOf(
       "unhandledrejection",
-      event.reason instanceof Error ? event.reason : null,
+      Predicate.isError(event.reason) ? event.reason : null,
       String(event.reason),
     ),
   )

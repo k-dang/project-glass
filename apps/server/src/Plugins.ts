@@ -5,7 +5,7 @@ import { Context, Effect, FileSystem, Layer, Option, Predicate, Result, Schema }
 import { createJiti } from "jiti/static"
 import { extname, join } from "node:path"
 import { ServerConfig } from "./ServerConfig"
-import { MissingLogin, NoCapacity, SandboxGone } from "./sandboxFailures"
+import { missingLogin, noCapacity, SandboxGone } from "./sandboxFailures"
 
 const pluginFile = new Set([".ts", ".js", ".mts", ".mjs", ".cts", ".cjs"])
 
@@ -82,8 +82,8 @@ const loadPlugin = (
 
     const glass: Glass = {
       registerSandboxProvider: (id, provider) => void registered.set(id, provider),
-      missingLogin: (login, fix) => new MissingLogin(login, fix),
-      noCapacity: (message) => new NoCapacity(message),
+      missingLogin,
+      noCapacity,
       sandboxGone: () => new SandboxGone(),
     }
 

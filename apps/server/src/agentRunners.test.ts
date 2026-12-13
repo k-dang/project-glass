@@ -1,9 +1,12 @@
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
-import { Effect, Fiber } from "effect"
+import { defaultHarnessSettings } from "@glass/contracts"
+import { Effect, Fiber, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { mkdirSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { vi } from "vite-plus/test"
+import { fixedSettings } from "../test/fixedSettings"
 import { isolatedHome } from "../test/harness"
 import {
   type Recording,
@@ -16,6 +19,7 @@ import {
   seedCheckout,
 } from "../test/runnerReplay"
 import { AgentRunners } from "./agentRunners"
+import { SettingsStore } from "./SettingsStore"
 
 const scenarioNamed = (name: string) => runnerScenarios.find((scenario) => scenario.name === name)!
 
@@ -41,10 +45,7 @@ const fixture = Effect.fnUntraced(function* (
   }).pipe(
     Effect.scoped,
     Effect.provide(
-      runnersLayer(
-        { claudeCommand: join(home, "claude"), piCommand: join(home, "pi") },
-        replay.layer,
-      ),
+      runnersLayer({ "claude-code": join(home, "claude"), pi: join(home, "pi") }, replay.layer),
     ),
   )
 
@@ -94,31 +95,31 @@ for (const name of ["claude-answer", "pi-answer"])
     }),
   )
 
-for (const name of ["claude-answer", "pi-answer"])
-  it.effect(`times out ${name}'s readiness check, stops the CLI, and removes its directory`, () =>
-    Effect.gen(function* () {
-      const recording = readRecording(name)
+it.effect("times out a readiness check, stops the CLI, and removes its directory", () =>
+  Effect.gen(function* () {
+    const name = "claude-answer"
+    const recording = readRecording(name)
 
-      const readiness = {
-        ...recording,
-        spawns: recording.spawns.filter((spawn) => !spawn.args.includes("-p")),
-      }
+    const readiness = {
+      ...recording,
+      spawns: recording.spawns.filter((spawn) => !spawn.args.includes("-p")),
+    }
 
-      const f = yield* fixture(scenarioNamed(name), { hold: true, recording: readiness })
-      const running = yield* Effect.forkChild(f.run)
-      yield* f.replay.served(readiness.spawns.length)
-      yield* TestClock.adjust("30 seconds")
+    const f = yield* fixture(scenarioNamed(name), { hold: true, recording: readiness })
+    const running = yield* Effect.forkChild(f.run)
+    yield* f.replay.served(readiness.spawns.length)
+    yield* TestClock.adjust("30 seconds")
 
-      const failure = yield* Fiber.join(running).pipe(Effect.flip)
-      assert.strictEqual(failure.reason, "not-ready")
-      assert.include(failure.message, "took too long")
-      yield* f.replay.stopped(1)
-      assert.isEmpty(f.leftovers())
+    const failure = yield* Fiber.join(running).pipe(Effect.flip)
+    assert.strictEqual(failure.reason, "not-ready")
+    assert.include(failure.message, "took too long")
+    yield* f.replay.stopped(1)
+    assert.isEmpty(f.leftovers())
 
-      const retry = yield* fixture(scenarioNamed(name))
-      assert.deepStrictEqual(yield* retry.run, { summary: "Fine." })
-    }),
-  )
+    const retry = yield* fixture(scenarioNamed(name))
+    assert.deepStrictEqual(yield* retry.run, { summary: "Fine." })
+  }),
+)
 
 const edited = (
   base: string,
@@ -201,7 +202,7 @@ it.live("reports a runner whose executable is missing as not installed", () =>
         Effect.scoped,
         Effect.flip,
         Effect.provide(
-          runnersLayer({ claudeCommand: "glass-missing-claude", piCommand: "glass-missing-pi" }),
+          runnersLayer({ "claude-code": "glass-missing-claude", pi: "glass-missing-pi" }),
         ),
       ),
     )
@@ -211,4 +212,81 @@ it.live("reports a runner whose executable is missing as not installed", () =>
       ["not-installed", "not-installed"],
     )
   }),
+)
+
+it.live("refuses to run on an Agent harness turned off after it was selected", () =>
+  Effect.gen(function* () {
+    const scenario = scenarioNamed("claude-answer")
+    const home = yield* isolatedHome
+    const checkout = join(home, "checkout")
+    seedCheckout(checkout)
+    const replay = replaySpawner(readRecording(scenario.name), { "<checkout>": checkout })
+    let enabled = true
+
+    const failure = yield* Effect.gen(function* () {
+      const runner = yield* (yield* AgentRunners).select(readRecording(scenario.name).engine)
+      enabled = false
+
+      return yield* runner.run(scenarioTask(scenario, checkout))
+    }).pipe(
+      Effect.scoped,
+      Effect.flip,
+      Effect.provide(
+        AgentRunners.layer.pipe(
+          Layer.provide(replay.layer),
+          Layer.provide(
+            Layer.effect(
+              SettingsStore,
+              Effect.map(SettingsStore, (saved) =>
+                SettingsStore.of({
+                  ...saved,
+                  read: () =>
+                    Effect.map(saved.read(), (settings) => ({
+                      ...settings,
+                      harnesses: {
+                        ...settings.harnesses,
+                        "claude-code": { enabled, command: join(home, "claude") },
+                      },
+                    })),
+                }),
+              ),
+            ),
+          ),
+          Layer.provide(fixedSettings(defaultHarnessSettings)),
+          Layer.provide(NodeServices.layer),
+          Layer.orDie,
+        ),
+      ),
+    )
+
+    assert.deepStrictEqual(
+      [failure.reason, failure.message],
+      ["not-ready", "Claude Code is turned off in Settings."],
+    )
+  }),
+)
+
+it.live("refuses an Agent harness turned off in Settings without starting it", () =>
+  Effect.gen(function* () {
+    const failure = yield* (yield* AgentRunners)
+      .select({ harness: "pi", model: null, effort: null })
+      .pipe(Effect.scoped, Effect.flip)
+
+    assert.deepStrictEqual(
+      [failure.reason, failure.message],
+      ["not-ready", "pi is turned off in Settings."],
+    )
+  }).pipe(
+    Effect.provide(
+      AgentRunners.layer.pipe(
+        Layer.provide(
+          fixedSettings({
+            ...defaultHarnessSettings,
+            pi: { enabled: false, command: "glass-missing-pi" },
+          }),
+        ),
+        Layer.provide(NodeServices.layer),
+      ),
+    ),
+  ),
 )

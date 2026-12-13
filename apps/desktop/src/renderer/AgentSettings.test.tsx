@@ -8,7 +8,7 @@ import { AgentSettings } from "./AgentSettings"
 import { backendLayerAtom } from "./backend"
 import { type Handlers, hold, next, testLayer, type HeldCall } from "../../test/testBackend"
 import { RegistryProvider } from "../../test/registry"
-import { choice, listModels, modelOption } from "../../test/threadApp"
+import { choice, modelOption, usableHarnesses } from "../../test/threadApp"
 
 afterEach(cleanup)
 
@@ -20,7 +20,7 @@ const settled = (field: HTMLElement) =>
   waitFor(() => expect(field.closest("[aria-busy]")?.getAttribute("aria-busy")).toBe("false"))
 
 const mount = (handlers: Partial<Handlers> = {}) => {
-  const backend = testLayer({ handlers: { ListAgentModels: listModels, ...handlers } })
+  const backend = testLayer({ handlers: { WatchHarnesses: () => usableHarnesses(), ...handlers } })
 
   const tree = (show: boolean) => (
     <RegistryProvider initialValues={[[backendLayerAtom, backend]]}>

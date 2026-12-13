@@ -2,8 +2,9 @@ import {
   Thread,
   AgentCommand,
   AgentHarness,
-  AgentModels,
   ChangedFile,
+  HarnessSettings,
+  HarnessStatuses,
   ThreadFile,
   AgentStatusesChanged,
   MessageWithContext,
@@ -56,7 +57,7 @@ export const JournalEntry = Schema.Struct({
 export type JournalEntry = typeof JournalEntry.Type
 
 // WARNING: Raise HOST_PROTOCOL when an AgentHostRpcs change breaks talking to a previous host, or a previous host must not keep running; Sandboxes keep hosts running across upgrades. Replacing those hosts cuts off their Turns, which is fine.
-export const HOST_PROTOCOL = 14
+export const HOST_PROTOCOL = 16
 
 // WARNING: Glass asks hosts of every version for Hello, so its shape must never change.
 export const Hello = Rpc.make("Hello", {
@@ -82,6 +83,7 @@ export const HostReady = Schema.fromJsonString(Schema.Struct({ port: Schema.Int 
 export const hostPort = async (host: ChildProcess) => {
   const ready = host.stdio[3]
 
+  // oxlint-disable-next-line anti-slop/no-instanceof -- node:stream has no predicate that narrows a stdio entry to Readable.
   if (!(ready instanceof Readable)) throw new Error("The host has no readiness pipe")
 
   return Schema.decodeUnknownSync(HostReady)(await text(ready)).port
@@ -184,13 +186,17 @@ export const ThreadBranch = Schema.Struct({
 
 export type ThreadBranch = typeof ThreadBranch.Type
 
+export const HarnessesProbed = Schema.Literals(["all", "changed"])
+
+export type HarnessesProbed = typeof HarnessesProbed.Type
+
 export class AgentHostRpcs extends RpcGroup.make(
   Hello,
-  Rpc.make("ListModels", {
-    payload: { harness: AgentHarness },
-    success: AgentModels,
-    error: HostThreadError,
+  Rpc.make("ConfigureHarnesses", {
+    payload: { harnesses: HarnessSettings, probe: HarnessesProbed },
   }),
+  Rpc.make("WatchHarnesses", { success: HarnessStatuses, stream: true }),
+  Rpc.make("RecheckHarness", { payload: { harness: AgentHarness } }),
   Rpc.make("ListCommands", {
     payload: { harness: AgentHarness, folder: HostFolder, skills: Schema.Array(SkillSource) },
     success: Schema.Array(AgentCommand),

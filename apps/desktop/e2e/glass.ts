@@ -51,8 +51,8 @@ interface Glass {
 const launch = (glass: Pick<Glass, "github" | "claude" | "pi" | "home">) => {
   const { github, claude, pi, home } = glass
   writeAgentCommands(join(home, ".project-glass"), {
-    claudeCommand: claude.command,
-    piCommand: pi.command,
+    "claude-code": claude.command,
+    pi: pi.command,
   })
 
   const inherited = Object.entries(process.env).flatMap(([key, value]) =>
