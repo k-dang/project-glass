@@ -23,7 +23,7 @@ import {
   backdateDemoHistory,
   demoThreadNames,
   mergeDemoPullRequests,
-  seedDemoHistory,
+  startDemoHistory,
   seedDemoLeads,
   seedDemoThreads,
   startDemoProviders,
@@ -204,16 +204,20 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   const seeded = yield* Effect.gen(function* () {
     yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured))
 
-    // WARNING: The fake backend numbers Thread ids in the order they're created, so history and Leads seed one after the other for the gallery to see the same ids every seed.
-    const [historyTime, history] = yield* Effect.timed(
-      seedDemoHistory(port, token, checkout, threadNames.named, showcase),
+    // WARNING: Gallery depends on Thread creation order. Leads can start once history has its ids, even while those Turns finish.
+    const [creationTime, finishHistory] = yield* Effect.timed(
+      startDemoHistory(port, token, checkout, threadNames.named, showcase),
     )
 
-    const [leadTime] = yield* Effect.timed(
-      seedDemoLeads(port, token, checkout, threadNames, showcase),
+    const [[remainingTime, history], [leadTime]] = yield* Effect.all(
+      [
+        Effect.timed(finishHistory),
+        Effect.timed(seedDemoLeads(port, token, checkout, threadNames, showcase)),
+      ],
+      { concurrency: "unbounded" },
     )
 
-    return { history, historyTime, leadTime }
+    return { history, creationTime, remainingTime, leadTime }
   }).pipe(Effect.scoped)
 
   const settled = yield* Effect.gen(function* () {
@@ -231,7 +235,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
   const outcome = settled ? "snapshot saved" : "snapshot skipped because a Turn was still working"
 
-  return `cold seed, history ${ms(seeded.historyTime)}, Leads ${ms(seeded.leadTime)}, ${outcome}`
+  return `cold seed, history creation ${ms(seeded.creationTime)}, then history completion ${ms(seeded.remainingTime)} alongside Leads ${ms(seeded.leadTime)}, ${outcome}`
 })
 
 const prepareDemo = Effect.gen(function* () {
