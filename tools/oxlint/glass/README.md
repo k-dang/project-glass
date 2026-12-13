@@ -46,6 +46,17 @@ the Node platform's HTTP exports, and `effect/ai`'s `McpServer` and `McpProtocol
 tiers. This preserves fixtures such as `apps/desktop/e2e/glass.ts`. Production renderer
 code cannot use those fixtures as an import bridge.
 
+## Checkout git
+
+[architecture.ts](architecture.ts) also rejects a literal git argument list whose command is `fetch`
+or `worktree` (after any leading `--git-dir <path>` or `-C <path>`) in production code under
+`apps/server/src/`. Git fails a worktree add or remove that overlaps a fetch or another worktree change
+on the same checkout, so these run through `withLockedCheckout` in `apps/server/src/checkoutGit.ts`, which
+hands out the commands only while it holds one lock for that checkout. A fetch followed by a worktree add
+goes inside one `withLockedCheckout`, so nothing runs between them. `Checkouts.ts` is exempt: it fetches
+into bare clones that have no worktrees, under its own `repositoryLock`. Argument lists built at
+runtime are not seen.
+
 ## Effect runners
 
 [effect-runners.ts](effect-runners.ts) rejects any reference to `Effect.runFork`, `runPromise`,
@@ -105,6 +116,14 @@ for a fold, otherwise `Button`, so every control carries the same behavior and t
   `setTimeout`, passing its resolver or a zero-argument arrow that only calls that
   resolver. These are recognizable Promise sleeps; event waits with fallback timers
   remain valid.
+
+- An `it.effect` test (including `.skip`, `.only` and `.each`) that starts a live backend: it uses
+  `startBackend`, `threadsFixture` or `threadsFixtureWith`, a fixture in the same file whose body sets
+  `GLASS_AGENT_HOST_BUNDLE`, or a top-level name in the same file that uses one of those. TestClock
+  freezes every wait inside the backend, its retries, timeouts and shutdown, so the test hangs when
+  one is needed. Run it with `it.live`, and hold the deadline it waits for on a gate the test opens:
+  `gateDeadline`, `withGatedDeadline` or `withSkippableWaits` in `apps/server/test/deadlines.ts`. Fixtures imported from
+  another file are seen only through those three names.
 
 The exact files `apps/desktop/test/eventually.ts` and `apps/server/test/eventually.ts`
 are exempt: they own the generous polling limit and native polling timer. Scheduled
