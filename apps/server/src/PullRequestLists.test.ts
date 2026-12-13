@@ -23,11 +23,10 @@ import {
   Stream,
   SubscriptionRef,
 } from "effect"
-import { TestClock } from "effect/testing"
 import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { vi } from "vite-plus/test"
-import { watchDeadlines } from "../test/deadlines"
+import { gateDeadline } from "../test/deadlines"
 import { type FakeGitHub, startFakeGitHub } from "../test/fakeGitHub"
 import type { FakePullRequest } from "../test/fakePullRequest"
 import { VIEWER } from "../test/fakePullRequest"
@@ -692,15 +691,15 @@ describe("Keeping up with GitHub", () => {
 })
 
 describe("Watching", () => {
-  it.effect("syncs at once for a new watcher, then every 30 seconds while watched", () =>
+  it.live("syncs at once for a new watcher, then every 30 seconds while watched", () =>
     Effect.gen(function* () {
-      const { watched, deadlineSet } = yield* watchDeadlines(30_000)
+      const { gated, deadlineSet, passDeadline } = yield* gateDeadline(30_000)
       const github = yield* startFakeGitHub()
 
       const { client } = yield* startBackend({
         GH_TOKEN: VIEWER.token,
         GLASS_GITHUB_API_URL: github.url,
-      }).pipe(Effect.provideService(Clock.Clock, watched))
+      }).pipe(Effect.provideService(Clock.Clock, gated))
 
       yield* client.FollowRepository({ input: "octo-org/glass" })
       const seed = { owner: "octo-org", repo: "glass", requestedReviewers: [VIEWER.login] }
@@ -710,21 +709,21 @@ describe("Watching", () => {
       yield* latest((update) => requestedNumbers(update).includes(first.number))
       yield* deadlineSet
       const second = github.seedPullRequest({ ...seed, base, head })
-      yield* TestClock.adjust("30 seconds")
+      yield* passDeadline
 
       yield* latest((update) => requestedNumbers(update).includes(second.number))
     }),
   )
 
-  it.effect("goes back to syncing every two minutes once the last watcher leaves", () =>
+  it.live("goes back to syncing every two minutes once the last watcher leaves", () =>
     Effect.gen(function* () {
-      const { watched, deadlineSet } = yield* watchDeadlines(120_000)
+      const { gated, deadlineSet } = yield* gateDeadline(120_000)
       const github = yield* startFakeGitHub()
 
       const { client } = yield* startBackend({
         GH_TOKEN: VIEWER.token,
         GLASS_GITHUB_API_URL: github.url,
-      }).pipe(Effect.provideService(Clock.Clock, watched))
+      }).pipe(Effect.provideService(Clock.Clock, gated))
 
       yield* deadlineSet
       yield* client.FollowRepository({ input: "octo-org/glass" })

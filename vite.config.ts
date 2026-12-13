@@ -92,6 +92,22 @@ export default defineConfig({
       "anti-slop-effect/require-cause-when-narrowing": "error",
       "anti-slop-effect/throw-in-effect-gen": "error",
       "landmines-testing/no-flake-masking": "error",
+      "landmines-testing/no-real-waits": [
+        "error",
+        {
+          // WARNING: eventually owns polling, backendIo uses TestClock, the fake Sandbox stands in for an outside process, and dev:fake uses real startup deadlines and scripted response delays.
+          allow: {
+            "apps/server/test/eventually.ts": 1,
+            "apps/desktop/src/main/backendIo.test.ts": 1,
+            "apps/server/test/fakeSandboxProvider.ts": 2,
+            "apps/server/test/fakeBackend.ts": 1,
+            "apps/server/test/fakeAnthropic.ts": 1,
+            "apps/server/test/fakeModelProvider.ts": 1,
+            "apps/server/test/demoHome.ts": 1,
+            "apps/server/test/emptyDemo.ts": 1,
+          },
+        },
+      ],
       "landmines-style/no-comments": [
         "error",
         { allow: ["WARNING", "SAFETY", "Flaky"], publicApi: ["/packages/plugin/"] },

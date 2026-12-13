@@ -63,18 +63,70 @@ export const closedAfterTest = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
     }),
   )
 
-export const disposeRegistries = async () => {
-  cleanup()
+const MAX_DRAIN_PASSES = 100
 
-  while (scheduled.size > 0)
-    for (const [run, cancel] of scheduled) {
+const abandonScheduled = () => {
+  for (const cancel of scheduled.values()) cancel()
+  scheduled.clear()
+}
+
+const drainScheduled = () => {
+  for (let pass = 0; scheduled.size > 0; pass++) {
+    if (pass === MAX_DRAIN_PASSES)
+      throw new Error(
+        `Atom work was still rescheduling itself after ${MAX_DRAIN_PASSES} passes: something this test started never settles.`,
+      )
+
+    for (const [run, cancel] of Array.from(scheduled)) {
       cancel()
       run()
     }
+  }
+}
 
-  for (const registry of live) registry.dispose()
+export const disposeRegistries = async () => {
+  cleanup()
 
+  const registries = Array.from(live)
   live.clear()
 
-  await Promise.all(closing)
+  try {
+    try {
+      drainScheduled()
+    } finally {
+      for (const registry of registries) registry.dispose()
+    }
+
+    drainScheduled()
+  } catch (error) {
+    abandonScheduled()
+    closing.clear()
+
+    throw error
+  }
+
+  const layers = Array.from(closing)
+  closing.clear()
+  await Promise.all(layers)
+
+  try {
+    drainScheduled()
+  } catch (error) {
+    abandonScheduled()
+
+    throw error
+  }
+
+  if (live.size > 0 || closing.size > 0) {
+    const late = Array.from(live)
+    live.clear()
+
+    for (const registry of late) registry.dispose()
+    abandonScheduled()
+    closing.clear()
+
+    throw new Error(
+      "This test made an atom registry or backend after its registries were disposed: something it started kept running past the test.",
+    )
+  }
 }
