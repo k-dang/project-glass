@@ -199,7 +199,7 @@ const startFakes = Effect.fnUntraced(function* (base: Record<string, string | un
     showcase,
     checkout: demoCheckout(join(demo, "repositories")),
     threadNames,
-    agentRunners: fakeAgentRunners(threadNames.branchFor),
+    agentRunners: fakeAgentRunners(threadNames.branchFor, Effect.sleep("2 seconds")),
   }
 })
 

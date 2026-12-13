@@ -1,12 +1,11 @@
 import { assert, it } from "@effect/vitest"
 import { type AskPlace, PullRequestRef, Revision } from "@glass/contracts"
 import { Clock, Effect, Fiber, Scope } from "effect"
-import { TestClock } from "effect/testing"
 import { existsSync } from "node:fs"
 import { eventually } from "../test/eventually"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
-import { watchDeadlines } from "../test/deadlines"
+import { gateDeadline } from "../test/deadlines"
 import { isolatedHome, startBackend } from "../test/harness"
 import { type ScriptedSettings, scriptedAgentRunners } from "../test/scriptedAgentRunners"
 import { Deadlines } from "./ServerConfig"
@@ -21,7 +20,7 @@ const fixture = Effect.fnUntraced(function* (
   const runners = yield* scriptedAgentRunners(settings)
   const github = yield* startFakeGitHub({ git: true })
   const home = yield* isolatedHome
-  const { watched, deadlineSet } = yield* watchDeadlines(deadline)
+  const { gated, deadlineSet, passDeadline } = yield* gateDeadline(deadline)
 
   const pr = github.seedPullRequest({
     title: "Greet people",
@@ -52,7 +51,7 @@ const fixture = Effect.fnUntraced(function* (
     runners.layer,
   ).pipe(
     Effect.provideService(Scope.Scope, scope),
-    Effect.provideService(Clock.Clock, watched),
+    Effect.provideService(Clock.Clock, gated),
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, askMs: deadline })),
   )
 
@@ -62,7 +61,7 @@ const fixture = Effect.fnUntraced(function* (
   const ask = (place: AskPlace, question = "Who calls this?") =>
     client.Ask({ pullRequest: ref, revision, place, question })
 
-  return { runners, ask, deadlineSet }
+  return { runners, ask, deadlineSet, passDeadline }
 })
 
 const helloName: AskPlace = { path: "greet.ts", side: "new", line: 2 }
@@ -99,14 +98,14 @@ it.live("refuses a line outside the diff without starting the agent", () =>
   }),
 )
 
-it.effect("fails as timed out when the agent passes its limit", () =>
+it.live("fails as timed out when the agent passes its limit", () =>
   Effect.gen(function* () {
     const f = yield* fixture({ reply: "hold" })
 
     const asking = yield* Effect.forkChild(f.ask(helloName).pipe(Effect.flip))
     yield* f.runners.ran(1)
     yield* f.deadlineSet
-    yield* TestClock.adjust(deadline)
+    yield* f.passDeadline
     const failure = yield* Fiber.join(asking)
 
     assert.strictEqual(failure.reason, "timeout")
