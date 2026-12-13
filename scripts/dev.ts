@@ -214,6 +214,7 @@ delete electronEnv["ELECTRON_RUN_AS_NODE"]
 const electronArgs = [desktopDir]
 
 if (fake) {
+  console.log(`[dev] Vite and initial bundles available at ${Math.round(performance.now())} ms`)
   fakeHome = mkdtempSync(join(tmpdir(), "glass-dev-fake-"))
   electronEnv["GLASS_FAKE_BACKEND"] = "1"
   electronEnv["GLASS_HOME"] = fakeHome
@@ -222,7 +223,7 @@ if (fake) {
   const { demoSeeded, prepareFakeHome } = await import("../apps/server/test/demoHome.ts")
   prepareFakeHome(electronEnv)
   demoSeeded(fakeHome).then(
-    () => console.log("[dev] Demo ready: its Threads are seeded"),
+    () => console.log(`[dev] Demo Threads seeded at ${Math.round(performance.now())} ms`),
     (error: Error) => console.error(`[dev] ${error.message}`),
   )
 }

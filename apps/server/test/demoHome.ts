@@ -21,12 +21,16 @@ export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
   if (home === undefined) throw new Error("Preparing a fake Glass home needs GLASS_HOME")
 
   const data = dataOf(home)
+  const marker = join(data, DEMO_PREPARED)
+  const alreadyPrepared = existsSync(marker)
   const logFile = join(data, PREPARE_LOG)
   mkdirSync(data, { recursive: true })
   console.log(`Preparing the demo; its log is ${logFile}`)
   const log = openSync(logFile, "a")
 
   try {
+    const started = performance.now()
+
     const prepared = spawnSync(
       process.execPath,
       [join(import.meta.dirname, "..", "dist-fake", "fakeBackend.mjs"), "--prepare"],
@@ -37,6 +41,11 @@ export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
       throw new Error(
         `Preparing the demo failed or took over ${DEMO_MINUTES} minutes; see ${logFile}`,
       )
+
+    const summary =
+      alreadyPrepared || !existsSync(marker) ? "existing home" : readFileSync(marker, "utf8")
+
+    console.log(`Demo prepared in ${Math.round(performance.now() - started)} ms (${summary})`)
   } finally {
     closeSync(log)
   }

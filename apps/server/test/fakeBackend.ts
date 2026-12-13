@@ -206,6 +206,8 @@ const startFakes = Effect.fnUntraced(function* (base: Record<string, string | un
 const served = <A, E, R>(server: Layer.Layer<A, E, R>, provider: ReturnType<typeof providerOf>) =>
   server.pipe(Layer.provide(ServerConfig.layer), Layer.provide(provider))
 
+const ms = (time: Duration.Duration) => `${Math.round(Duration.toMillis(time))} ms`
+
 const seedSettledDemo = Effect.fnUntraced(function* (
   snapshot: string,
   base: Record<string, string | undefined>,
@@ -225,21 +227,25 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   const { port } = config
   const token = Redacted.value(config.token)
 
-  const [history] = yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured)).pipe(
-    Effect.andThen(
-      // WARNING: The fake backend numbers Thread ids in the order they're created, so history and Leads seed one after the other for the gallery to see the same ids every seed.
-      Effect.all([
-        seedDemoHistory(port, token, checkout, threadNames.named, showcase),
-        seedDemoLeads(port, token, checkout, threadNames, showcase),
-      ]),
-    ),
-    Effect.scoped,
-  )
+  const seeded = yield* Effect.gen(function* () {
+    yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured))
+
+    // WARNING: The fake backend numbers Thread ids in the order they're created, so history and Leads seed one after the other for the gallery to see the same ids every seed.
+    const [historyTime, history] = yield* Effect.timed(
+      seedDemoHistory(port, token, checkout, threadNames.named, showcase),
+    )
+
+    const [leadTime] = yield* Effect.timed(
+      seedDemoLeads(port, token, checkout, threadNames, showcase),
+    )
+
+    return { history, historyTime, leadTime }
+  }).pipe(Effect.scoped)
 
   const settled = yield* Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
 
-    yield* backdateDemoHistory(history)
+    yield* backdateDemoHistory(seeded.history)
 
     const working = yield* sql`SELECT 1 FROM thread_turn WHERE ended IS NULL LIMIT 1`
 
@@ -248,6 +254,10 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
   if (settled) saveDemoSnapshot(snapshot, config.dataDirectory)
   else yield* Effect.logWarning("A demo Turn was still working, so no demo snapshot was saved")
+
+  const outcome = settled ? "snapshot saved" : "snapshot skipped because a Turn was still working"
+
+  return `cold seed, history ${ms(seeded.historyTime)}, Leads ${ms(seeded.leadTime)}, ${outcome}`
 })
 
 const prepareDemo = Effect.gen(function* () {
@@ -268,11 +278,13 @@ const prepareDemo = Effect.gen(function* () {
 
   const snapshot = demoSnapshot(yield* fakeScale)
 
-  if (hasDemoSnapshot(snapshot))
-    yield* restoreDemoSnapshot(snapshot, dataDirectory, databaseOf(local))
-  else yield* seedSettledDemo(snapshot, base)
+  const summary = hasDemoSnapshot(snapshot)
+    ? yield* restoreDemoSnapshot(snapshot, dataDirectory, databaseOf(local)).pipe(
+        Effect.as("snapshot restored"),
+      )
+    : yield* seedSettledDemo(snapshot, base)
 
-  writeFileSync(join(dataDirectory, DEMO_PREPARED), "")
+  writeFileSync(join(dataDirectory, DEMO_PREPARED), summary)
 })
 
 const runDemo = Effect.gen(function* () {

@@ -509,11 +509,7 @@ const launch = async (options: {
       console.log("Agents: off, so no model charges. Use --backend fake for synthetic runners.")
     }
 
-    if (fakeBackend) {
-      const started = Date.now()
-      prepareFakeHome(env)
-      console.log(`Demo prepared in ${((Date.now() - started) / 1000).toFixed(1)}s`)
-    }
+    if (fakeBackend) prepareFakeHome(env)
 
     if (!fakeBackend && github === "fake") {
       writeFileSync(paths.fakeModeFile, options.fakeMode)
