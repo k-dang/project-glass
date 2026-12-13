@@ -60,7 +60,7 @@ import { PullRequestWorkspaces } from "./PullRequestWorkspaces"
 import { Queue } from "./Queue"
 import { SettingsStore } from "./SettingsStore"
 import { SavedPlaces } from "./SavedPlaces"
-import { SettledThreads } from "./SettledThreads"
+import { ThreadStandings } from "./ThreadStandings"
 import { LocalSkills } from "./LocalSkills"
 import { SkillPacks } from "./SkillPacks"
 import { StartedWork } from "./StartedWork"
@@ -155,7 +155,7 @@ const services = (agentRunners: AgentRunnersLayer, mcpTools: McpToolsLayer) =>
         ),
       ),
       Layer.provide(
-        Layer.merge(SettledThreads.layer, Reports.layer).pipe(
+        Layer.merge(ThreadStandings.layer, Reports.layer).pipe(
           Layer.provideMerge(ThreadPullRequests.layer),
         ),
       ),
