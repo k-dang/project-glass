@@ -138,11 +138,8 @@ it.effect("lists a file in a merge conflict once", () =>
     gitIn(folder, "switch", "--quiet", "main")
     write("main\n")
     gitIn(folder, "commit", "--quiet", "-am", "Main")
-    yield* Effect.sync(() => {
-      try {
-        gitIn(folder, "merge", "--quiet", "other")
-      } catch {}
-    })
+    assert.throws(() => gitIn(folder, "merge", "--quiet", "other"))
+    assert.equal(gitIn(folder, "diff", "--name-only", "--diff-filter=U"), "notes.md")
     writeFileSync(join(folder, "new.md"), "new\n")
 
     const changes = yield* Changes

@@ -1,76 +1,46 @@
 import {
-  type AgentReviewDone,
-  AgentReviewFinished,
-  ChecksFailing,
+  harnessDefinitions,
+  inputRequestsOf,
+  type InputType,
   type InboxGroup,
   type InboxItem,
-  type InboxPullRequest,
   type InboxThread,
-  type PullRequestReason,
-  referenceKey,
   type RequestPart,
   TurnFinished,
   type TurnSeen,
-  referenceText,
 } from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, DateTime, Match, Predicate, Schema } from "effect"
 import {
   CircleHelp,
   FileDiff,
-  GitPullRequest,
+  ClipboardCheck,
+  Hand,
+  FileText,
   MessagesSquare,
   PlugZap,
-  Sparkles,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { fileName } from "./fileName"
+import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { Mark } from "./leadMark"
 import { ago } from "./age"
 import { turnEndingLooks } from "./status"
 
-type Tone = "warning" | "danger" | "review" | "success" | "neutral"
-
-const toneClass: Record<Tone, string> = {
-  warning: "text-modified",
-  danger: "text-deleted",
-  review: "text-viewed",
-  success: "text-added",
-  neutral: "text-muted-foreground",
-}
-
 export const groupLooks: Record<InboxGroup, { readonly label: string; readonly tone: string }> = {
+  waiting: { label: "Waiting on you", tone: "text-muted-foreground" },
   stopped: { label: "Stopped on you", tone: "text-modified" },
-  issues: { label: "Your Leads need you", tone: "text-modified" },
-  reviews: { label: "Agent reviews to read", tone: "text-muted-foreground" },
-  mine: { label: "Your pull requests", tone: "text-muted-foreground" },
-  finished: { label: "Threads that finished", tone: "text-muted-foreground" },
 }
 
 export const inboxItemKey = (item: InboxItem): string =>
   Match.valueTags(item, {
     Thread: ({ thread }) => `thread:${thread.id}`,
     Issue: ({ lead, number }) => `issue:${lead.id}:${number}`,
-    OutsideQuestion: ({ id }) => `ask:${id}`,
+    AgentInput: ({ id }) => `ask:${id}`,
     CheckIn: ({ id }) => `check-in:${id}`,
     OutsideAgentRequest: ({ id }) => `outside-agent:${id}`,
-    PullRequest: ({ pullRequest }) => `pr:${referenceKey(pullRequest.ref)}`,
     GlobalChat: () => "global",
   })
-
-export const finishedAgentReviewOf = (item: InboxPullRequest) =>
-  item.reasons.find(Schema.is(AgentReviewFinished))
-
-export const failingChecksOf = (item: InboxPullRequest) =>
-  item.reasons.find(Schema.is(ChecksFailing))?.failing ?? []
-
-export const reviewDoneOf = (item: InboxPullRequest): AgentReviewDone | null => {
-  const review = finishedAgentReviewOf(item)
-
-  return review === undefined
-    ? null
-    : { pullRequest: item.pullRequest.ref, writtenAt: review.writtenAt }
-}
 
 export const turnSeenOf = ({ thread, reasons }: InboxThread): TurnSeen | null => {
   const finished = reasons.find(Schema.is(TurnFinished))
@@ -91,25 +61,19 @@ interface Reason {
   readonly tone: string
 }
 
+const labels: Record<InputType, string> = {
+  question: "Question",
+  approval: "Approval",
+  review: "Review",
+  action: "Action",
+}
+
+const icons = { question: CircleHelp, approval: ClipboardCheck, review: FileText, action: Hand }
+
 const requestReason = (part: RequestPart): Reason =>
   Match.valueTags(part, {
-    PermissionRequest: () => ({ label: "Permission request", tone: toneClass.warning }),
-    Question: () => ({ label: "Question", tone: toneClass.warning }),
-  })
-
-const pullRequestReason = (reason: PullRequestReason): Reason =>
-  Match.valueTags(reason, {
-    AgentReviewFinished: () => ({ label: "Agent review finished", tone: toneClass.review }),
-    ChangesRequested: () => ({ label: "Changes requested", tone: toneClass.danger }),
-    ChecksFailing: () => ({ label: "CI failing", tone: toneClass.danger }),
-    AwaitingReply: ({ reviewThreads }) => ({
-      label:
-        reviewThreads === 1
-          ? "1 Review thread awaiting reply"
-          : `${reviewThreads} Review threads awaiting reply`,
-      tone: toneClass.neutral,
-    }),
-    ReadyToMerge: () => ({ label: "Ready to merge", tone: toneClass.success }),
+    PermissionRequest: () => ({ label: "Permission request", tone: "text-modified" }),
+    Question: () => ({ label: "Question", tone: "text-modified" }),
   })
 
 const reasonsOf = (item: InboxItem): ReadonlyArray<Reason> =>
@@ -124,52 +88,57 @@ const reasonsOf = (item: InboxItem): ReadonlyArray<Reason> =>
         ),
       Issue: ({ reason }) => [
         Match.valueTags(reason, {
-          NeedsYou: ({ what }) => ({ label: what, tone: toneClass.warning }),
-          Stalled: () => ({ label: "Stalled", tone: toneClass.danger }),
+          NeedsYou: ({ what }) => ({ label: what, tone: "text-modified" }),
+          Stalled: () => ({ label: "Stalled", tone: "text-deleted" }),
         }),
       ],
-      OutsideQuestion: () => [{ label: "Question", tone: toneClass.warning }],
-      CheckIn: () => [{ label: "Check-in", tone: toneClass.warning }],
-      OutsideAgentRequest: () => [{ label: "Outside agent", tone: toneClass.warning }],
-      PullRequest: ({ reasons, triedBy }) => [
-        ...reasons.map(pullRequestReason),
-        ...(triedBy.length === 0 ? [] : [{ label: "A Thread tried", tone: toneClass.neutral }]),
-      ],
+      AgentInput: ({ type }) => [{ label: labels[type], tone: "text-modified" }],
+      CheckIn: () => [{ label: "Check-in", tone: "text-modified" }],
+      OutsideAgentRequest: () => [{ label: "Outside agent", tone: "text-modified" }],
       GlobalChat: ({ requests }) => requests.map(requestReason),
     }),
     (a, b) => a.label === b.label,
   )
 
-export function Reasons(props: { item: InboxItem; wrap?: boolean }) {
-  return reasonsOf(props.item).map((reason) => (
-    <Badge
-      key={reason.label}
-      variant="outline"
-      title={reason.label}
-      className={cn(
-        "max-w-full rounded-sm px-1.5 font-normal",
-        props.wrap && "h-auto whitespace-normal",
-        reason.tone,
-      )}
-    >
-      <span className={props.wrap ? "wrap-anywhere" : "truncate"}>{reason.label}</span>
-    </Badge>
-  ))
+export function Reasons(props: { item: InboxItem }) {
+  const types = new Set(inputRequestsOf(props.item).map(({ type }) => labels[type]))
+  const reasons = reasonsOf(props.item).filter(({ label }) => !types.has(label))
+
+  return [...Array.from(types, (label) => ({ label, tone: "text-modified" })), ...reasons].map(
+    (reason) => (
+      <Badge
+        key={reason.label}
+        variant="outline"
+        title={reason.label}
+        className={cn(
+          "h-auto max-w-full rounded-sm px-1.5 font-normal whitespace-normal",
+          reason.tone,
+        )}
+      >
+        <span className="wrap-anywhere">{reason.label}</span>
+      </Badge>
+    ),
+  )
 }
 
 export function ItemIcon(props: { item: InboxItem; className: string }) {
   return Match.valueTags(props.item, {
-    Thread: () => <Sparkles className={props.className} aria-hidden />,
+    Thread: ({ thread }) => (
+      <AgentHarnessIcon harness={thread.harness} className={props.className} />
+    ),
     Issue: ({ lead }) => <Mark mark={lead.mark} className={props.className} />,
-    OutsideQuestion: () => <CircleHelp className={props.className} aria-hidden />,
+    AgentInput: ({ type }) => {
+      const Icon = icons[type]
+
+      return <Icon className={props.className} aria-hidden />
+    },
     CheckIn: () => <FileDiff className={props.className} aria-hidden />,
     OutsideAgentRequest: () => <PlugZap className={props.className} aria-hidden />,
-    PullRequest: () => <GitPullRequest className={props.className} aria-hidden />,
     GlobalChat: () => <MessagesSquare className={props.className} aria-hidden />,
   })
 }
 
-const requestsOf = (item: InboxItem): ReadonlyArray<RequestPart> =>
+export const requestsOf = (item: InboxItem): ReadonlyArray<RequestPart> =>
   Match.valueTags(item, {
     Thread: ({ reasons }) =>
       reasons.flatMap((reason) =>
@@ -179,29 +148,19 @@ const requestsOf = (item: InboxItem): ReadonlyArray<RequestPart> =>
         }),
       ),
     Issue: () => [],
-    OutsideQuestion: () => [],
+    AgentInput: () => [],
     CheckIn: () => [],
     OutsideAgentRequest: () => [],
-    PullRequest: () => [],
     GlobalChat: ({ requests }) => requests,
   })
 
-export const firstPermission = (item: InboxItem) =>
-  Match.valueTags(item, {
-    Thread: (waiting) => {
-      const part = requestsOf(waiting).find((request) =>
-        Predicate.isTagged(request, "PermissionRequest"),
-      )
+export const firstPermission = (item: InboxItem) => {
+  if (!Predicate.isTagged(item, "Thread")) return null
 
-      return part === undefined ? null : { threadId: waiting.thread.id, requestId: part.requestId }
-    },
-    Issue: () => null,
-    OutsideQuestion: () => null,
-    CheckIn: () => null,
-    OutsideAgentRequest: () => null,
-    PullRequest: () => null,
-    GlobalChat: () => null,
-  })
+  const part = requestsOf(item).find(Predicate.isTagged("PermissionRequest"))
+
+  return part ? { threadId: item.thread.id, requestId: part.requestId } : null
+}
 
 export const summaryParts = (summary: string | null) => {
   if (summary === null) return null
@@ -215,24 +174,55 @@ export const titleOf = (item: InboxItem) =>
   Match.valueTags(item, {
     Thread: ({ thread }) => thread.name,
     Issue: ({ title }) => title,
-    OutsideQuestion: ({ question }) => question,
+    AgentInput: ({ title }) => title,
     CheckIn: ({ folder, summary }) => summaryParts(summary)?.title ?? fileName(folder),
     OutsideAgentRequest: ({ name }) => `${name} wants to connect`,
-    PullRequest: ({ pullRequest }) => pullRequest.title,
     GlobalChat: () => "Global chat",
   })
 
 export const contextOf = (item: InboxItem) =>
   Match.valueTags(item, {
-    Thread: ({ thread }) => `${thread.repository.owner}/${thread.repository.repo}`,
+    Thread: ({ thread }) =>
+      `${thread.repository.owner}/${thread.repository.repo} · ${harnessDefinitions[thread.harness].name}`,
     Issue: ({ lead, number }) => `${lead.name} · Issue ${number}`,
-    OutsideQuestion: ({ askedBy }) => `Asked by ${askedBy}`,
+    AgentInput: ({ askedBy }) => `Asked by ${askedBy}`,
     CheckIn: ({ askedBy, folder }) => `${folder} · Asked by ${askedBy}`,
     OutsideAgentRequest: ({ redirectHost }) => `Sends the approval to ${redirectHost}`,
-    GlobalChat: () => "",
-    PullRequest: ({ pullRequest }) =>
-      `${referenceText(pullRequest.ref)}${pullRequest.isDraft ? " · Draft" : ""}`,
+    GlobalChat: () => "Glass",
   })
+
+export const previewOf = (item: InboxItem) => {
+  const request = requestsOf(item)[0]
+
+  if (Predicate.isTagged(request, "Question")) return request.questions[0]?.question ?? "Question"
+
+  if (Predicate.isTagged(request, "PermissionRequest"))
+    return request.inputSummary || request.toolName
+
+  if (Predicate.isTagged(item, "CheckIn"))
+    return summaryParts(item.summary)?.details || "Read the changes"
+
+  if (Predicate.isTagged(item, "AgentInput"))
+    return (
+      item.message ??
+      (item.attachments.map((file) => file.name).join(" · ") ||
+        item.choices.join(" · ") ||
+        "Reply requested")
+    )
+
+  if (Predicate.isTagged(item, "OutsideAgentRequest")) return "Approve or deny connection"
+
+  return reasonsOf(item)
+    .map((reason) => reason.label)
+    .join(" · ")
+}
+
+export const requestKey = (item: InboxItem) =>
+  JSON.stringify([
+    inboxItemKey(item),
+    DateTime.toEpochMillis(item.since),
+    ...requestsOf(item).map((r) => r.requestId),
+  ])
 
 export function Waited(props: { since: DateTime.Utc; now: Date }) {
   const since = DateTime.toDateUtc(props.since)

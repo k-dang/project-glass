@@ -102,7 +102,7 @@ export class ThreadStandings extends Context.Service<
                     waiting: waiting.has(id),
                     running: running.has(id),
                     backgrounded: backgrounded.has(id),
-                    lastEnd: unseen.get(id)?.ended ?? ended.get(id),
+                    lastEnd: unseen.get(id) ?? ended.get(id),
                     lastEndUnseen: unseen.has(id),
                     pullRequest: states.get(id),
                     issueDoneAt:

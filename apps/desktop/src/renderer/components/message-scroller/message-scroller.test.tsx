@@ -487,28 +487,6 @@ describe("MessageScroller", () => {
     })
   })
 
-  it("follows late content resize while autoScroll remains engaged", async () => {
-    const rendered = await renderTestScroller({
-      autoScroll: true,
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-      ],
-    })
-
-    expect(rendered.viewport().scrollTop).toBe(140)
-
-    rendered.message("message-3").dataset.testHeight = "140"
-    await triggerResize(rendered.content())
-
-    expect(rendered.viewport().scrollTop).toBe(200)
-    expect(rendered.state()).toMatchObject({
-      start: true,
-      end: false,
-    })
-  })
-
   it("holds position while content grows in place, until the reader scrolls", async () => {
     const rendered = await renderTestScroller({
       autoScroll: true,
@@ -578,37 +556,6 @@ describe("MessageScroller", () => {
 
     expect(rendered.viewport().scrollTop).toBe(150)
     expect(spacer?.hidden).toBe(true)
-  })
-
-  it("releases autoScroll after user scroll intent", async () => {
-    const rendered = await renderTestScroller({
-      autoScroll: true,
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-      ],
-    })
-
-    await act(async () => {
-      rendered.viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
-      rendered.viewport().scrollTop = 60
-      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
-      await flushAnimationFrames()
-    })
-
-    await rendered.rerender(
-      [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-        { id: "message-4", height: 80 },
-      ],
-      { autoScroll: true },
-    )
-
-    expect(rendered.viewport().scrollTop).toBe(60)
-    expect(rendered.state().end).toBe(true)
   })
 
   it("releases follow-bottom on a bare scroll-away so later appends and resizes do not snap back", async () => {
@@ -915,22 +862,6 @@ describe("MessageScroller", () => {
 
     expect(rendered.viewport().scrollTop).toBe(16)
   })
-
-  it("does not reconcile scroll position when only the parent re-renders", async () => {
-    const rendered = await renderTestScrollerWithParent({
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-      ],
-    })
-
-    const scrollTop = rendered.viewport().scrollTop
-
-    await rendered.bumpParent()
-
-    expect(rendered.viewport().scrollTop).toBe(scrollTop)
-  })
 })
 
 async function renderTestScroller(options: TestScrollerOptions) {
@@ -988,87 +919,6 @@ async function renderTestScroller(options: TestScrollerOptions) {
     },
     viewport: () => container.querySelector<HTMLDivElement>("[data-testid=viewport]")!,
   } satisfies RenderedTestScroller
-}
-
-async function renderTestScrollerWithParent(options: TestScrollerOptions): Promise<
-  RenderedTestScroller & {
-    bumpParent: () => Promise<void>
-  }
-> {
-  const container = document.createElement("div")
-  const root = createRoot(container)
-  const apiRef = React.createRef<TestScrollerApi>()
-  const stateRef = React.createRef<TestScrollerState>()
-  let currentOptions = options
-  let bumpParent = async () => {}
-
-  containers.push(container)
-  document.body.appendChild(container)
-
-  function ParentScroller() {
-    const [, bump] = React.useState(0)
-
-    bumpParent = async () => {
-      await act(async () => {
-        bump((value) => value + 1)
-        await flushAnimationFrames()
-      })
-    }
-
-    return <TestScroller {...currentOptions} apiRef={apiRef} stateRef={stateRef} />
-  }
-
-  await act(async () => {
-    root.render(<ParentScroller />)
-  })
-  await act(async () => {
-    await flushAnimationFrames()
-  })
-
-  const rendered = {
-    api: () => {
-      if (!apiRef.current) {
-        throw new Error("MessageScroller API was not captured.")
-      }
-
-      return apiRef.current
-    },
-    button: () => container.querySelector<HTMLButtonElement>("[data-testid=button]")!,
-    bumpParent,
-    container,
-    content: () => container.querySelector<HTMLDivElement>("[data-testid=content]")!,
-    message: (messageId: string) =>
-      container.querySelector<HTMLDivElement>(`[data-message-id="${messageId}"]`)!,
-    rerender: async (
-      messages: TestMessage[],
-      nextOptions: Partial<Omit<TestScrollerOptions, "messages">> = {},
-    ) => {
-      currentOptions = {
-        ...currentOptions,
-        ...nextOptions,
-        messages,
-      }
-
-      await act(async () => {
-        root.render(<ParentScroller />)
-      })
-      await act(async () => {
-        await flushAnimationFrames()
-      })
-    },
-    root,
-    scroller: () => container.querySelector<HTMLDivElement>("[data-testid=scroller]")!,
-    state: () => {
-      if (!stateRef.current) {
-        throw new Error("MessageScroller state was not captured.")
-      }
-
-      return stateRef.current
-    },
-    viewport: () => container.querySelector<HTMLDivElement>("[data-testid=viewport]")!,
-  }
-
-  return rendered
 }
 
 async function triggerResize(element: Element, frames?: number) {

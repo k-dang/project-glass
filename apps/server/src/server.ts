@@ -51,11 +51,10 @@ import { OAuthRoutes } from "./mcp/oauthHttp"
 import { GlassMcpTools, McpRoutes } from "./mcp/server"
 import { OutsideAgents } from "./OutsideAgents"
 import { Inbox } from "./Inbox"
-import { OutsideQuestions } from "./OutsideQuestions"
+import { AgentInputs } from "./AgentInputs"
 import { FollowedRepositories } from "./FollowedRepositories"
 import { PullRequestLists } from "./PullRequestLists"
 import { PullRequestMirror } from "./PullRequestMirror"
-import { PullRequestStandings } from "./PullRequestStandings"
 import { PullRequestWorkspaces } from "./PullRequestWorkspaces"
 import { Queue } from "./Queue"
 import { SettingsStore } from "./SettingsStore"
@@ -148,12 +147,7 @@ const services = (agentRunners: AgentRunnersLayer, mcpTools: McpToolsLayer) =>
     Updates,
   )
     .pipe(
-      Layer.provide(
-        Inbox.layer.pipe(
-          Layer.provide(PullRequestStandings.layer),
-          Layer.provideMerge(GitHubSource.layer),
-        ),
-      ),
+      Layer.provide(Inbox.layer.pipe(Layer.provideMerge(GitHubSource.layer))),
       Layer.provide(
         Layer.merge(ThreadStandings.layer, Reports.layer).pipe(
           Layer.provideMerge(ThreadPullRequests.layer),
@@ -193,17 +187,17 @@ const services = (agentRunners: AgentRunnersLayer, mcpTools: McpToolsLayer) =>
       Layer.provide(GitHubClient.layer),
       Layer.provide(GitHubAuth.layer),
       Layer.provideMerge(McpCredentials.layer),
-      Layer.provideMerge(OutsideQuestions.layer),
+      Layer.provideMerge(AgentInputs.layer),
     )
 
 const releaseAskers = Layer.effectDiscard(
   Effect.gen(function* () {
-    const questions = yield* OutsideQuestions
+    const inputs = yield* AgentInputs
     const checkIns = yield* CheckIns
 
     // WARNING: Acquired after the listener so this runs before server.close waits on open responses.
     yield* Effect.addFinalizer(() =>
-      Effect.all([questions.cancelAll(), checkIns.cancelAll()], { concurrency: "unbounded" }),
+      Effect.all([inputs.cancelAll(), checkIns.cancelAll()], { concurrency: "unbounded" }),
     )
   }),
 )
