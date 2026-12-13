@@ -1,6 +1,6 @@
 import { cn } from "cn"
-import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react"
-import { type MessageInput, nothingUnsent, repositoryKey } from "@glass/contracts"
+import { RegistryContext, useAtomValue } from "@effect/atom-react"
+import { type MessageInput, repositoryKey } from "@glass/contracts"
 import { useNavigate, useRouter } from "@tanstack/react-router"
 import { Data, Exit } from "effect"
 import { Atom } from "effect/reactivity"
@@ -11,8 +11,8 @@ import { MessageGroup } from "@/components/ui/message"
 import { toast } from "@/components/ui/toast"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
 import {
-  newThreadWrittenAtom,
   createThread,
+  newThreadComposer,
   newThreadCommandsAtom,
   newThreadFilesAtom,
   noCommands,
@@ -24,6 +24,7 @@ import { DitherGlow } from "./DitherGlow"
 import { ThreadFrame } from "./ThreadFrame"
 import { UserMessage } from "./UserMessage"
 import { MessageBox } from "./MessageBox"
+import { usePersistedComposer } from "./usePersistedComposer"
 import { type Problem, problemOf } from "./problems"
 import { type Setup, ThreadSetup } from "./ThreadSetup"
 
@@ -90,8 +91,7 @@ function useLeft() {
 function Draft(props: { setup: Setup }) {
   const { where, repository, baseBranch, input } = props.setup
   const navigate = useNavigate()
-  const [written, setWritten] = useAtom(newThreadWrittenAtom)
-  const composed = written ?? nothingUnsent
+  const [composed, setComposed] = usePersistedComposer(newThreadComposer)
   const key = repository === undefined ? undefined : repositoryKey(repository)
   const registry = useContext(RegistryContext)
 
@@ -194,7 +194,7 @@ function Draft(props: { setup: Setup }) {
       )}
       <MessageBox
         composed={composed}
-        setComposed={(update) => setWritten((current) => update(current ?? nothingUnsent))}
+        setComposed={setComposed}
         label="Message"
         placeholder="What should the agent do?"
         blocked={starting !== null || props.setup.blocked}

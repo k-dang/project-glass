@@ -37,6 +37,8 @@ import { annotateUnit } from "./wideEvents"
 
 const threadLock = WriteLock.keyed("ThreadTurns.thread")
 
+const newThreadUnsentLock = WriteLock.keyed("ThreadTurns.newThreadUnsent")
+
 type HostCall<Name extends keyof HostClient> = (
   input: Parameters<HostClient[Name]>[0],
 ) => ReturnType<HostClient[Name]>
@@ -152,6 +154,8 @@ export class ThreadTurns extends Context.Service<
     readonly unsent: (threadId: string) => Effect.Effect<SentMessage, ThreadError>
     readonly saveUnsent: (threadId: string, unsent: SentMessage) => Effect.Effect<void, ThreadError>
     readonly removeUnsent: (threadId: string) => Effect.Effect<void, ThreadError>
+    readonly newThreadUnsent: Effect.Effect<SentMessage, ThreadError>
+    readonly saveNewThreadUnsent: (unsent: SentMessage) => Effect.Effect<void, ThreadError>
   }
 >()("@glass/server/ThreadTurns") {
   static readonly layer = Layer.effect(
@@ -502,6 +506,43 @@ export class ThreadTurns extends Context.Service<
         )
       })
 
+      const newThreadUnsent = Effect.gen(function* () {
+        const [saved] = yield* sql`SELECT message, images FROM new_thread_unsent_message`.pipe(
+          Effect.flatMap(decodeUnsent),
+          Effect.tapError((cause) => Effect.logWarning("Couldn't read an unsent message", cause)),
+          Effect.mapError(unsentFailure),
+        )
+
+        return saved ?? nothingUnsent
+      }).pipe(Effect.withSpan("ThreadTurns.newThreadUnsent"))
+
+      const saveNewThreadUnsent = Effect.fn("ThreadTurns.saveNewThreadUnsent")(function* ({
+        message,
+        images,
+      }: SentMessage) {
+        yield* newThreadUnsentLock.step("new", {
+          check: Effect.void,
+          save: () =>
+            (isNothingUnsent({ message, images })
+              ? sql`DELETE FROM new_thread_unsent_message`
+              : sql`
+                  INSERT INTO new_thread_unsent_message ${sql.insert({
+                    singleton: 1,
+                    message,
+                    images: encodeImages(images),
+                  })}
+                  ON CONFLICT (singleton) DO UPDATE SET message = excluded.message, images = excluded.images
+                `
+            ).pipe(
+              Effect.tapError((cause) =>
+                Effect.logWarning("Couldn't save an unsent message", cause),
+              ),
+              Effect.mapError(unsentFailure),
+            ),
+          apply: () => Effect.void,
+        })
+      })
+
       const startOrQueue = (
         threadId: string,
         sent: MessageWithContext,
@@ -554,6 +595,8 @@ export class ThreadTurns extends Context.Service<
             Effect.asVoid,
             Effect.mapError(unsentFailure),
           ),
+        newThreadUnsent,
+        saveNewThreadUnsent,
       })
 
       return turns

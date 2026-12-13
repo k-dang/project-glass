@@ -404,6 +404,8 @@ export class Threads extends Context.Service<
       threadId: string,
       unsent: SentMessage,
     ) => Effect.Effect<void, ThreadNotFound | ThreadError>
+    readonly newThreadUnsent: Effect.Effect<SentMessage, ThreadError>
+    readonly saveNewThreadUnsent: (unsent: SentMessage) => Effect.Effect<void, ThreadError>
     readonly changeModel: (
       threadId: string,
       choice: ModelChoice,
@@ -1652,6 +1654,8 @@ export class Threads extends Context.Service<
         reachSandbox: (threadId) => prepareHostOf(threadId).pipe(Effect.asVoid),
         unsent,
         saveUnsent,
+        newThreadUnsent: turns.newThreadUnsent,
+        saveNewThreadUnsent: turns.saveNewThreadUnsent,
         watchWaiting: () =>
           Stream.zipLatest(placed, transcripts.waiting).pipe(
             Stream.map(([current, waiting]) =>

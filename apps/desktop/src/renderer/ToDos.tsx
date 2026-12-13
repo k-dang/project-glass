@@ -34,7 +34,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { Backend, backendRuntime, useBackendRuntime } from "./backend"
-import { newThreadWrittenAtom, useStartThread } from "./threadsArea"
+import { newThreadComposed, useStartThread } from "./threadsArea"
 import { createImageViewer, ImageViewer } from "./ImageViewer"
 import { imageFiles, imageSrc, maxToDoImageBytes, readToDoImages } from "./pastedImages"
 import { ProblemAlert } from "./ProblemAlert"
@@ -532,7 +532,7 @@ function ToDoRow(props: { toDo: ToDo }) {
   const startThread = useStartThread()
 
   const startFromToDo = () => {
-    const written = registry.get(newThreadWrittenAtom)?.message ?? ""
+    const written = newThreadComposed(registry).message
 
     startThread(mentionedToDoIds(written).includes(toDo.id) ? undefined : toDoMention(toDo))
   }

@@ -190,6 +190,28 @@ it.live("keeps a Thread's unsent message across a relaunch until it is cleared",
   }),
 )
 
+it.live("keeps the New Thread unsent message across a relaunch until it is cleared", () =>
+  Effect.gen(function* () {
+    const f = yield* threadServicesFixture
+
+    const unsent = {
+      message: "Fix the flaky login test",
+      images: [Image.make({ mediaType: "image/png", data: "iVBORw0KGgo=" })],
+    }
+
+    yield* f.threads.saveNewThreadUnsent({ message: "First try", images: [] })
+    yield* f.threads.saveNewThreadUnsent(unsent)
+
+    const { threads } = yield* f.restart
+    const kept = yield* threads.newThreadUnsent
+    assert.deepStrictEqual({ message: kept.message, images: kept.images }, unsent)
+
+    yield* threads.saveNewThreadUnsent(nothingUnsent)
+    const cleared = yield* threads.newThreadUnsent
+    assert.deepStrictEqual({ message: cleared.message, images: cleared.images }, nothingUnsent)
+  }),
+)
+
 it.live("starts a Thread's harness again for the next message after it exits", () =>
   Effect.gen(function* () {
     const f = yield* threadServicesFixture
