@@ -26,6 +26,8 @@ import {
 import { Data, DateTime, Effect, Option, Predicate, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { existsSync } from "node:fs"
+import { mkdtemp } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { SUBMIT_REVIEW_TOOL } from "../src/agentHost/submitReviewTool"
@@ -74,6 +76,7 @@ import {
   toolNames,
 } from "./fakeModelProvider"
 import { seedClone } from "./gitRepositories"
+import { removeFolder } from "./glassHome"
 import { inboxWhen } from "./inboxWhen"
 import { fakeAnthropicEnvironment, pinnedClaude } from "./pinnedClaude"
 import { installedProgram } from "./replay"
@@ -414,7 +417,12 @@ const isStructuredOutput = Schema.is(Schema.Struct({ name: Schema.Literal("Struc
 
 const branchRequest = "Request:\n"
 
-export const startDemoClaude = Effect.fnUntraced(function* (directory: string) {
+const startDemoClaude = Effect.fnUntraced(function* () {
+  const directory = yield* Effect.acquireRelease(
+    Effect.promise(() => mkdtemp(join(tmpdir(), "glass-fake-claude-"))),
+    (folder) => Effect.promise(() => removeFolder(folder)),
+  )
+
   const { url, respond } = yield* startFakeAnthropic
   yield* respond((request) => {
     const tour = instructedTask(request, tourInstructions)
@@ -454,20 +462,27 @@ export const startDemoClaude = Effect.fnUntraced(function* (directory: string) {
         }
       : replyTo(request)
   })
-  const environment = fakeAnthropicEnvironment(directory, url)
-  Object.assign(process.env, environment)
 
-  return pinnedClaude()
+  return fakeAnthropicEnvironment(directory, url)
 })
 
-export const startDemoPi = Effect.fnUntraced(function* (directory: string, showcase: DemoShowcase) {
+export const startDemoProviders = Effect.fnUntraced(function* (
+  demo: string,
+  showcase: DemoShowcase,
+) {
+  const claude = yield* startDemoClaude()
+  const directory = join(demo, "pi")
   const scripted = scriptedReply(showcase)
 
   yield* fakeModelProvider(directory, {
     reply: (input) => scripted(input) ?? unscriptedReply(input),
     chunkDelay: chunkDelay(scripted),
   })
-  process.env["PI_CODING_AGENT_DIR"] = join(directory, ".pi", "agent")
+
+  return {
+    commands: { claudeCommand: pinnedClaude(), piCommand: bundledPi },
+    environment: { ...claude, PI_CODING_AGENT_DIR: join(directory, ".pi", "agent") },
+  }
 })
 
 export const demoCheckout = (repositories: string) => {

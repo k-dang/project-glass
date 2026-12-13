@@ -5,8 +5,6 @@ import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DatabaseLive, databaseFile } from "../src/Database"
@@ -29,8 +27,7 @@ import {
   seedDemoHistory,
   seedDemoLeads,
   seedDemoThreads,
-  startDemoClaude,
-  startDemoPi,
+  startDemoProviders,
 } from "./demoThread"
 import {
   DEMO_GATEWAY_REPOSITORY,
@@ -134,13 +131,6 @@ const startFakes = Effect.fnUntraced(function* (base: Record<string, string | un
   seedScaledPullRequests(github, scale.prs)
   seedWidePullRequest(github, scale.files)
 
-  const claudeDirectory = yield* Effect.acquireRelease(
-    Effect.promise(() => mkdtemp(join(tmpdir(), "glass-fake-claude-"))),
-    (directory) => Effect.promise(() => rm(directory, { recursive: true, force: true })),
-  )
-
-  const claudeCommand = yield* startDemoClaude(claudeDirectory)
-
   const environment = {
     ...base,
     GH_TOKEN: VIEWER.token,
@@ -157,7 +147,8 @@ const startFakes = Effect.fnUntraced(function* (base: Record<string, string | un
 
   const demo = join(config.dataDirectory, "demo")
   const showcase = demoShowcase(yield* startDemoSite, mergeAsks(readmeFix, health))
-  yield* startDemoPi(join(demo, "pi"), showcase)
+  const providers = yield* startDemoProviders(demo, showcase)
+  Object.assign(process.env, providers.environment)
 
   github.seedBranches(DEMO_REPOSITORY, { defaultBranch: "main", branches: ["main", "develop"] })
 
@@ -173,8 +164,7 @@ const startFakes = Effect.fnUntraced(function* (base: Record<string, string | un
     {
       root: join(demo, "sandboxes"),
       cloneFrom: join(demo, "repositories", `${DEMO_REPOSITORY.repo}-origin.git`),
-      piCommand: bundledPi,
-      claudeCommand,
+      ...providers.commands,
     },
     // WARNING: Resolves next to dist-fake/fakeBackend.mjs, from the fakeSandboxProvider entry in vite.config.ts.
     fileURLToPath(new URL("fakeSandboxProvider.mjs", import.meta.url)),
@@ -185,7 +175,7 @@ const startFakes = Effect.fnUntraced(function* (base: Record<string, string | un
   for (let thread = 0; thread < scale.settled; thread++)
     seedMergedPullRequest(github, scaledSettledPullRequest(thread))
 
-  writeAgentCommands(config.dataDirectory, { claudeCommand, piCommand: bundledPi })
+  writeAgentCommands(config.dataDirectory, providers.commands)
 
   const threadNames = demoThreadNames()
 
@@ -193,7 +183,6 @@ const startFakes = Effect.fnUntraced(function* (base: Record<string, string | un
     scale,
     github,
     reviewed,
-    environment,
     configured,
     config,
     showcase,
