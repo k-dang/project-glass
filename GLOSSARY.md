@@ -363,8 +363,8 @@ A message sent into the running Turn, for the agent to take in before it finishe
 _Avoid_: Interrupt, inject
 
 **Unsent message**:
-What the user has written to a Thread or the Global chat and not sent yet, kept on
-this device.
+What the user has written to a Thread, a new Thread or the Global chat and not sent yet,
+kept on this device.
 _Avoid_: Draft (a Draft is a GitHub comment)
 
 **Feedback note**:

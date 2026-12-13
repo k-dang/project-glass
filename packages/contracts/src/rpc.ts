@@ -613,6 +613,8 @@ export class GlassRpcs extends RpcGroup.make(
     payload: { threadId: Schema.String, ...SentMessage.fields },
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
+  Rpc.make("GetNewThreadUnsentMessage", { success: SentMessage, error: ThreadError }),
+  Rpc.make("SaveNewThreadUnsentMessage", { payload: SentMessage, error: ThreadError }),
   Rpc.make("ChangeThreadModel", {
     payload: { threadId: Schema.String, ...ModelChoice.fields },
     success: Thread,

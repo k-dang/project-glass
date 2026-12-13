@@ -1,4 +1,4 @@
-import { useAtomSet } from "@effect/atom-react"
+import { RegistryContext } from "@effect/atom-react"
 import {
   type Thread,
   ThreadsRemoved,
@@ -31,7 +31,6 @@ import {
   repositoryKey,
   localPlace,
   threadLists,
-  nothingUnsent,
   harnessProblem,
   isSettledHarness,
   ThreadError,
@@ -40,9 +39,11 @@ import { useNavigate } from "@tanstack/react-router"
 import { Cause, Data, DateTime, Effect, Exit, Option, Predicate, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { Cloud, Laptop, type LucideIcon } from "lucide-react"
+import { useContext } from "react"
 import { toast } from "@/components/ui/toast"
 import { Backend, type BackendError, backendRuntime, backendRuntimeOf } from "./backend"
 import { problemOf } from "./problems"
+import { newThreadComposer, updateComposed } from "./composer"
 
 export const threadsPanelOpenAtom = Atom.make(true)
 
@@ -594,24 +595,20 @@ export const sendQueuedAtom = Atom.family((threadId: string) =>
   ),
 )
 
-export const writtenAtom = Atom.family((_key: string) =>
-  Atom.make<SentMessage | null>(null).pipe(Atom.keepAlive),
-)
-
-export const newThreadWrittenAtom = writtenAtom("new")
-
 export function useStartThread() {
   const navigate = useNavigate()
-  const setWritten = useAtomSet(newThreadWrittenAtom)
+  const registry = useContext(RegistryContext)
 
-  return (text: string | undefined, repository?: string) => {
-    if (text !== undefined)
-      setWritten((written) => {
-        const composed = written ?? nothingUnsent
-        const before = composed.message.trimEnd()
+  return (add: string | ((written: string) => string | undefined), repository?: string) => {
+    void updateComposed(registry, newThreadComposer, (composed) => {
+      const text = Predicate.isString(add) ? add : add(composed.message)
+      const before = composed.message.trimEnd()
 
-        return { ...composed, message: before === "" ? `${text} ` : `${before} ${text} ` }
-      })
+      return text === undefined
+        ? composed
+        : { ...composed, message: before === "" ? `${text} ` : `${before} ${text} ` }
+    })
+
     void navigate({
       to: "/threads/new",
       search: repository === undefined ? {} : { repository },
