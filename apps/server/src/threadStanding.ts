@@ -23,7 +23,8 @@ export interface SettlementFacts {
 }
 
 export interface StandingFacts extends SettlementFacts {
-  readonly lastEndUnseen: TurnEnd | undefined
+  readonly lastEnd: TurnEnd | undefined
+  readonly lastEndUnseen: boolean
 }
 
 const finishedOnItsOwnAt = ({ pullRequest, issueDoneAt }: SettlementFacts) => {
@@ -61,9 +62,10 @@ export const standingOf = (facts: StandingFacts): ThreadStanding => {
 
   if (facts.running) return StandingWorking.make({})
 
-  const unseen = shownEnd(facts.thread, facts.lastEndUnseen)
+  const ended = shownEnd(facts.thread, facts.lastEnd)
+  const atRest = { ended, unseen: ended !== null && facts.lastEndUnseen }
 
-  if (facts.backgrounded) return StandingBackgrounded.make({ unseen })
+  if (facts.backgrounded) return StandingBackgrounded.make(atRest)
 
-  return isSettledBy(facts) ? StandingSettled.make({ unseen }) : StandingIdle.make({ unseen })
+  return isSettledBy(facts) ? StandingSettled.make(atRest) : StandingIdle.make(atRest)
 }

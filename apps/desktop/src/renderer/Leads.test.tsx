@@ -21,7 +21,6 @@ import {
   ThreadFinishedEvent,
   ThreadPullRequestMergedEvent,
   NoReport,
-  StandingBackgrounded,
   StandingIdle,
   StandingWaiting,
   StandingWorking,
@@ -228,7 +227,10 @@ it("marks a Lead by its own Thread's state, counting its own Question and its Is
             standingOf(asking, StandingWaiting.make({})),
             standingOf(
               finished,
-              StandingIdle.make({ unseen: { at: since, ending: TurnDone.make({}) } }),
+              StandingIdle.make({
+                ended: { at: since, ending: TurnDone.make({}) },
+                unseen: true,
+              }),
             ),
           ]),
         WatchInbox: () => withListing(lead, asking),
@@ -252,9 +254,10 @@ it("marks a Lead by its own Thread's state, counting its own Question and its Is
   ).toBeTruthy()
 })
 
-it("shows a Lead's Thread whose last Turn failed as Failed, even while a background task runs", async () => {
-  const failed = StandingBackgrounded.make({
-    unseen: { at: since, ending: TurnFailed.make({ reason: "It broke." }) },
+it("keeps showing a Lead's Thread whose last Turn failed as Failed once that ending is seen", async () => {
+  const failed = StandingIdle.make({
+    ended: { at: since, ending: TurnFailed.make({ reason: "It broke." }) },
+    unseen: false,
   })
 
   mount(

@@ -43,7 +43,7 @@ const pullRequestLook = (state: ThreadPullRequest["state"] | undefined) =>
 
 const noStandings: ReadonlyMap<string, ThreadStanding> = new Map()
 
-const idle = StandingIdle.make({ unseen: null })
+const idle = StandingIdle.make({ ended: null, unseen: false })
 
 export const noPullRequests: ReadonlyMap<string, ThreadPullRequest> = new Map()
 
@@ -57,11 +57,17 @@ export const isWaitingOnYou = Predicate.isTagged("Waiting")
 export const isBusy = (standing: ThreadStanding) =>
   Predicate.isTagged(standing, "Working") || Predicate.isTagged(standing, "Backgrounded")
 
+const endedOf = (standing: ThreadStanding) => ("ended" in standing ? standing.ended : null)
+
+const unseenEndOf = (standing: ThreadStanding) =>
+  "unseen" in standing && standing.unseen ? standing.ended : null
+
 export const markerOf = (standing: ThreadStanding): StatusLabel | null => {
   if (isWaitingOnYou(standing)) return waitingLook
 
-  if ("unseen" in standing && standing.unseen !== null)
-    return turnEndingLooks[standing.unseen.ending._tag]
+  const unseen = unseenEndOf(standing)
+
+  if (unseen !== null) return turnEndingLooks[unseen.ending._tag]
 
   return isBusy(standing) ? workingLook : null
 }
@@ -72,7 +78,15 @@ export const lookOf = (
 ): StatusLabel => {
   const marker = markerOf(standing)
 
-  return marker === null || marker === turnEndingLooks.Done ? pullRequestLook(pullRequest) : marker
+  if (marker !== null && marker !== turnEndingLooks.Done) return marker
+
+  if (isBusy(standing)) return workingLook
+
+  const ended = endedOf(standing)
+
+  return ended === null || Predicate.isTagged(ended.ending, "Done")
+    ? pullRequestLook(pullRequest)
+    : turnEndingLooks[ended.ending._tag]
 }
 
 const standingMapAtom = Atom.make((get) =>

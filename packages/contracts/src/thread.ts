@@ -545,7 +545,7 @@ export const TurnEnd = Schema.Struct({ at: Schema.DateTimeUtcFromString, ending:
 
 export type TurnEnd = typeof TurnEnd.Type
 
-const atRest = { unseen: Schema.NullOr(TurnEnd) }
+const atRest = { ended: Schema.NullOr(TurnEnd), unseen: Schema.Boolean }
 
 export const StandingWaiting = Schema.TaggedStruct("Waiting", {})
 

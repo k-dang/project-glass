@@ -324,7 +324,10 @@ it("keeps the Threads list loading until it knows which Threads are Settled", as
           Stream.fromEffect(
             Deferred.await(settledKnown).pipe(
               Effect.as([
-                { threadId: thread.id, standing: StandingSettled.make({ unseen: null }) },
+                {
+                  threadId: thread.id,
+                  standing: StandingSettled.make({ ended: null, unseen: false }),
+                },
               ]),
             ),
           ),

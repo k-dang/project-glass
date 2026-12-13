@@ -75,6 +75,7 @@ export class ThreadStandings extends Context.Service<
           transcripts.backgrounded,
           transcripts.waiting,
           transcripts.unseen,
+          transcripts.ended,
           threads.keptGoing,
           threads.settledByHand,
         ).pipe(
@@ -87,6 +88,7 @@ export class ThreadStandings extends Context.Service<
               backgrounded,
               waiting,
               unseen,
+              ended,
               keptGoing,
               settledByHand,
             ]) =>
@@ -100,7 +102,8 @@ export class ThreadStandings extends Context.Service<
                     waiting: waiting.has(id),
                     running: running.has(id),
                     backgrounded: backgrounded.has(id),
-                    lastEndUnseen: unseen.get(id)?.ended,
+                    lastEnd: unseen.get(id)?.ended ?? ended.get(id),
+                    lastEndUnseen: unseen.has(id),
                     pullRequest: states.get(id),
                     issueDoneAt:
                       startedBy === null || issue === null

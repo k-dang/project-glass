@@ -26,8 +26,8 @@ export const watchUnseenTurns = (client: Client) =>
     .pipe(
       Stream.map((standings) =>
         standings.flatMap(({ threadId, standing }) =>
-          Predicate.hasProperty(standing, "unseen") && standing.unseen !== null
-            ? [{ threadId, ended: standing.unseen }]
+          Predicate.hasProperty(standing, "ended") && standing.ended !== null && standing.unseen
+            ? [{ threadId, ended: standing.ended }]
             : [],
         ),
       ),
