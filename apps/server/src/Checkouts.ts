@@ -25,7 +25,7 @@ import { GitHubAuth } from "./github/GitHubAuth"
 import { Deadlines, ServerConfig } from "./ServerConfig"
 import { annotateUnit } from "./wideEvents"
 
-const repositoryLock = WriteLock.keyed("Checkouts.repository")
+export const repositoryLock = WriteLock.keyed("Checkouts.repository")
 
 export class CheckoutFailure extends Data.TaggedError("CheckoutFailure")<{
   readonly reason: "unreachable" | "access-refused" | "fetch-failed" | "timeout" | "storage"
