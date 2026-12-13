@@ -16,7 +16,7 @@ import {
 } from "react"
 import { DialogTrigger } from "@ui-sdk/react/dialog"
 import { Button } from "@/components/ui/button"
-import { AgentReviewMarkdown } from "./AgentReviewPanel"
+import { AgentReviewMarkdown } from "./AgentReviewMarkdown"
 import { Backend, backendRuntime } from "./backend"
 import { fileName } from "./fileName"
 import { ProblemAlert } from "./ProblemAlert"
