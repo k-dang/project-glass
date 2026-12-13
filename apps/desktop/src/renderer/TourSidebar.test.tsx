@@ -42,9 +42,7 @@ it("writes only on request", async () => {
   expect(await screen.findByRole("button", { name: "Write Tour" })).toBeDefined()
 })
 
-// Flaky: the Tour tab never showed in two targeted desktop runs; passed with the same seed and alone.
-// oxlint-disable-next-line vitest/no-disabled-tests -- skipped as flaky per docs/flaky-tests.md.
-it.skip("explains a runner failure and retries from the same sidebar", async () => {
+it("explains a runner failure and retries from the same sidebar", async () => {
   const f = mountTourWorkspace({
     tourFailure: new TourFailure({
       reason: "not-ready",
@@ -110,14 +108,7 @@ const replacesFailedCommand = async (first: "write" | "cancel") => {
 }
 
 // oxlint-disable-next-line vitest/expect-expect -- replacesFailedCommand asserts.
-it.each(["write"] as const)(
-  "replaces a failed %s command when the other action is requested",
-  replacesFailedCommand,
-)
-
-// Flaky: the cancel case timed out in afterEach disposeRegistries in a full root run; passed with the same seed.
-// oxlint-disable-next-line vitest/no-disabled-tests, vitest/expect-expect -- skipped as flaky per docs/flaky-tests.md; replacesFailedCommand asserts.
-it.skip.each(["cancel"] as const)(
+it.each(["write", "cancel"] as const)(
   "replaces a failed %s command when the other action is requested",
   replacesFailedCommand,
 )
@@ -154,9 +145,7 @@ it("restores the intent and ordered Chapters using safe inline formatting", asyn
   expect(f.write).not.toHaveBeenCalled()
 })
 
-// Flaky: the Tour tab never showed in a full root run; passed with the same seed.
-// oxlint-disable-next-line vitest/no-disabled-tests -- skipped as flaky per docs/flaky-tests.md.
-it.skip("receives the saved Tour while reviewing another sidebar tab", async () => {
+it("receives the saved Tour while reviewing another sidebar tab", async () => {
   const f = mountTourWorkspace()
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
   await f.user.click(await screen.findByRole("button", { name: "Write Tour" }))

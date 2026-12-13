@@ -1035,9 +1035,7 @@ it("goes back only after in-flight Draft writes finish, without asking about Git
   expect(screen.queryByRole("alertdialog")).toBeNull()
 })
 
-// Flaky: timed out after 30s in a full root `pnpm test`; passed in the next full run.
-// oxlint-disable-next-line vitest/no-disabled-tests -- skipped as flaky per docs/flaky-tests.md.
-it.skip("asks before Back to PRs discards unsaved feedback, and stays on the PR when canceled", async () => {
+it("asks before Back to PRs discards unsaved feedback, and stays on the PR when canceled", async () => {
   const opens: Opens = []
   const deletes: Array<HeldCall<"DeleteDraft">> = []
 
