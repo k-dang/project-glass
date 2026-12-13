@@ -7,12 +7,21 @@ import type { TourAnswer } from "../src/tourPrompt"
 import { RATE_LIMIT_TITLE } from "./demoPullRequests"
 import { demoTour } from "./demoTour"
 import { tourOverviewExamples } from "./demoTourOverviews"
+import { FAKE_PI_MODEL } from "./fakeModelProvider"
 
 const chapterSize = 2
 
 const material = Schema.fromJsonString(
   Schema.Struct({
     title: Schema.String,
+    line: Schema.optional(
+      Schema.Struct({
+        path: Schema.String,
+        number: Schema.Int,
+        side: Schema.Literals(["head", "base"]),
+        text: Schema.String,
+      }),
+    ),
     files: Schema.optional(Schema.Array(Schema.Struct({ path: Schema.String }))),
   }),
 )
@@ -67,18 +76,18 @@ export const fakeAgentRunners = (branchFor: (request: string) => string | undefi
               const decode = (answer: SyntheticAnswer) =>
                 Schema.decodeUnknownEffect(task.answer)(answer).pipe(Effect.orDie)
 
-              if (!Object.is(task.answer, BranchAnswer)) {
-                return decode(
-                  Object.is(task.answer, AskAgentAnswer)
-                    ? { answer: "A synthetic answer: no agent read this code." }
-                    : syntheticTour(task.prompt),
-                ).pipe(Effect.delay("2 seconds"))
+              if (Object.is(task.answer, BranchAnswer)) {
+                const request = task.prompt.split("\n").slice(1).join("\n")
+                const branch = branchFor(request)
+
+                if (branch !== undefined) return decode({ branch })
+              } else if (!Object.is(task.answer, AskAgentAnswer)) {
+                return decode(syntheticTour(task.prompt)).pipe(Effect.delay("2 seconds"))
+              } else if (engine.harness !== "pi" || engine.model !== FAKE_PI_MODEL) {
+                return decode({ answer: "A synthetic answer: no agent read this code." }).pipe(
+                  Effect.delay("2 seconds"),
+                )
               }
-
-              const request = task.prompt.split("\n").slice(1).join("\n")
-              const branch = branchFor(request)
-
-              if (branch !== undefined) return decode({ branch })
 
               return runners.select(engine).pipe(
                 Effect.flatMap((runner) => runner.run(task)),
