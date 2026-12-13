@@ -251,8 +251,7 @@ it.live("lists a Sandbox Thread still waiting when Glass opens again", () =>
   }),
 )
 
-// Flaky: failed in a full server run under concurrent load; passed alone and with the same seed 1797137416351.
-it.live.skip(
+it.live(
   "lists a queued PR once its Agent review is finished, not while one waits, runs, or failed",
   () =>
     Effect.gen(function* () {
@@ -289,8 +288,7 @@ it.live.skip(
     }),
 )
 
-// Flaky: failed in a full server run under concurrent load; passed alone and with the same seed 1797137416351.
-it.live.skip(
+it.live(
   "keeps a queued draft listed, but drops a queued PR once it closes, merges, leaves the Queue, or the user submits a Review",
   () =>
     Effect.gen(function* () {

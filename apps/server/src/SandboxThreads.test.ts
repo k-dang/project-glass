@@ -183,8 +183,7 @@ it.effect.skip(
     ),
 )
 
-// Flaky: failed in a full server run under concurrent load; passed alone and with the same seed 1797137416351.
-it.effect.skip(
+it.effect(
   "keeps a Thread whose Sandbox is unreachable, without reconnecting, when removing it",
   () =>
     withSkippableWaits(QUICK_RETRY_SPACING, (skipQuickRetries) =>
