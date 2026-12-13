@@ -63,18 +63,51 @@ export const closedAfterTest = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
     }),
   )
 
-export const disposeRegistries = async () => {
-  cleanup()
+const MAX_DRAIN_PASSES = 100
 
-  while (scheduled.size > 0)
-    for (const [run, cancel] of scheduled) {
+const drainScheduled = () => {
+  for (let pass = 0; scheduled.size > 0; pass++) {
+    if (pass === MAX_DRAIN_PASSES) {
+      for (const cancel of scheduled.values()) cancel()
+      scheduled.clear()
+
+      throw new Error(
+        `Atom work was still rescheduling itself after ${MAX_DRAIN_PASSES} passes: something this test started never settles.`,
+      )
+    }
+
+    for (const [run, cancel] of Array.from(scheduled)) {
       cancel()
       run()
     }
+  }
+}
 
-  for (const registry of live) registry.dispose()
+export const disposeRegistries = async () => {
+  cleanup()
 
+  const registries = [...live]
   live.clear()
 
-  await Promise.all(closing)
+  try {
+    drainScheduled()
+  } finally {
+    for (const registry of registries) registry.dispose()
+  }
+
+  const layers = [...closing]
+  closing.clear()
+
+  try {
+    drainScheduled()
+  } finally {
+    await Promise.all(layers)
+  }
+
+  drainScheduled()
+
+  if (live.size > 0 || closing.size > 0)
+    throw new Error(
+      "This test made an atom registry or backend after its registries were disposed: something it started kept running past the test.",
+    )
 }

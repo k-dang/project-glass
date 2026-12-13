@@ -47,9 +47,7 @@ const tourInMenu = async (user: UserEvent) => {
   return within(await screen.findByRole("listitem", { name: "Tour" }))
 }
 
-// Flaky: the Tour tab never showed in two targeted desktop runs; passed with the same seed and alone.
-// oxlint-disable-next-line vitest/no-disabled-tests -- skipped as flaky per docs/flaky-tests.md.
-it.skip("reads an outdated Tour against the files the PR has now", async () => {
+it("reads an outdated Tour against the files the PR has now", async () => {
   const f = mount(olderHead)
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
 
@@ -90,9 +88,7 @@ it.skip("reads an outdated Tour against the files the PR has now", async () => {
   )
 })
 
-// Flaky: timed out after 30s in a full root run; passed with the same seed.
-// oxlint-disable-next-line vitest/no-disabled-tests -- skipped as flaky per docs/flaky-tests.md.
-it.skip("treats a Tour as outdated when only its base differs, and current when both match", async () => {
+it("treats a Tour as outdated when only its base differs, and current when both match", async () => {
   const f = mount((current) => new Revision({ base: "a0", head: current.head }))
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
   expect(await within(sidebar()).findByText("Outdated")).toBeDefined()
@@ -111,9 +107,7 @@ it.skip("treats a Tour as outdated when only its base differs, and current when 
   )
 })
 
-// Flaky: timed out after 30s in a full root run on a loaded machine; passed alone and with the same seed.
-// oxlint-disable-next-line vitest/no-disabled-tests -- skipped as flaky per docs/flaky-tests.md.
-it.skip("keeps the old Tour readable through a rewrite until its replacement arrives", async () => {
+it("keeps the old Tour readable through a rewrite until its replacement arrives", async () => {
   const f = mount(olderHead)
   await openTourOrder(f.user)
   await waitFor(() => expect(fileOrder()).toEqual(["greet.ts", "api.ts", "new.ts"]))

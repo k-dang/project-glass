@@ -355,9 +355,7 @@ it("starts a Thread with the Skill packs picked, and picks the same ones next ti
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 })
 
-// Flaky: the New Thread region never showed in a full root run; passed with the same seed.
-// oxlint-disable-next-line vitest/no-disabled-tests -- skipped as flaky per docs/flaky-tests.md.
-it.skip("offers the skills of the Skill packs picked as commands, before the Thread starts", async () => {
+it("offers the skills of the Skill packs picked as commands, before the Thread starts", async () => {
   localStorage.setItem("glass.newConversation.skillPacks", JSON.stringify(["team"]))
 
   const asked: Array<ReadonlyArray<string>> = []
