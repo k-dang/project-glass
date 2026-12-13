@@ -11,7 +11,7 @@ import {
 import { cn } from "cn"
 import { Match, Predicate } from "effect"
 import { CircleCheck, CircleHelp, CircleSlash, CircleX, ShieldAlert } from "lucide-react"
-import { type ReactNode, useId, useState } from "react"
+import { type ReactNode, useId } from "react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
 import {
@@ -23,6 +23,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { useAnswerDraft, writtenAnswer } from "./answerDraft"
 import { useThreadAtoms } from "./thread"
 import { settledProblem } from "./problems"
 
@@ -83,7 +84,8 @@ function Permission(props: {
 }) {
   const { request } = props
   const { answer, sending, problem } = useAnswer(request.requestId)
-  const [reason, setReason] = useState("")
+  const [draft, update] = useAnswerDraft(request.requestId)
+  const reason = draft.text[0] ?? ""
   const titleId = useId()
   const reasonId = useId()
 
@@ -108,7 +110,7 @@ function Permission(props: {
               id={reasonId}
               placeholder="Why not? Tells the agent what to do instead (optional)"
               value={reason}
-              onChange={(event) => setReason(event.target.value)}
+              onChange={(event) => update({ ...draft, text: [event.target.value] })}
             />
             <ConfirmationActions>
               <ConfirmationAction
@@ -143,11 +145,18 @@ function Permission(props: {
   )
 }
 
-const change = <A,>(list: ReadonlyArray<A>, index: number, value: A) =>
-  list.map((current, at) => (at === index ? value : current))
+const change = <A,>(list: ReadonlyArray<A>, index: number, value: A) => {
+  const next = [...list]
+  next[index] = value
+
+  return next
+}
 
 const option = (label: string, description: string | null, control: ReactNode) => (
-  <Label key={label} className="flex items-start gap-2.5 leading-snug font-normal">
+  <Label
+    key={label}
+    className="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 leading-snug font-normal hover:bg-muted/50 has-data-checked:border-info has-data-checked:bg-info/10"
+  >
     <span className="flex h-[1lh] items-center">{control}</span>
     <span className="flex flex-col gap-0.5">
       <span>{label}</span>
@@ -160,17 +169,16 @@ function Questions(props: { question: Extract<RequestPart, { readonly _tag: "Que
   const { question } = props
   const { answer, sending, problem } = useAnswer(question.requestId)
 
-  const [chosen, setChosen] = useState<ReadonlyArray<ReadonlyArray<string>>>(() =>
-    question.questions.map(() => []),
-  )
-
-  const [typed, setTyped] = useState<ReadonlyArray<string>>(() => question.questions.map(() => ""))
+  const [draft, update] = useAnswerDraft(question.requestId)
+  const { chosen, text: typed } = draft
   const titleId = useId()
 
   const replies = question.questions.map((_, index): QuestionReply => {
     const text = typed[index]?.trim() ?? ""
 
-    return text === "" ? { chosen: chosen[index] ?? [], text: null } : { chosen: [], text }
+    return text === ""
+      ? { chosen: chosen[index] ?? [], text: null }
+      : { chosen: [], text: writtenAnswer(chosen[index] ?? [], text) }
   })
 
   return (
@@ -185,9 +193,9 @@ function Questions(props: { question: Extract<RequestPart, { readonly _tag: "Que
           asked={asked}
           waiting={question.status === "waiting"}
           chosen={chosen[index] ?? []}
-          onChoose={(labels) => setChosen((current) => change(current, index, labels))}
+          onChoose={(labels) => update({ ...draft, chosen: change(chosen, index, labels) })}
           typed={typed[index] ?? ""}
-          onType={(text) => setTyped((current) => change(current, index, text))}
+          onType={(text) => update({ ...draft, text: change(typed, index, text) })}
           reply={question.answers?.[index] ?? null}
           answeredBy={question.answeredBy}
         />
@@ -289,7 +297,7 @@ function QuestionView(props: {
               </Label>
               <Input
                 id={textId}
-                placeholder={textLabel}
+                placeholder={props.chosen.length ? "Add context…" : textLabel}
                 value={props.typed}
                 onChange={(event) => props.onType(event.target.value)}
               />

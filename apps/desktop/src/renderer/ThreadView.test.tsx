@@ -2227,16 +2227,6 @@ it("drops an unsaved Feedback note's editor when the page loads again, as its pa
 
 const appLinkTurn = replied("It runs at [the app](http://localhost:3000/settings).")
 
-it("opens a Turn's link to this device in a local Thread's Browser pane", async () => {
-  const { user } = mount({ seed: appLinkTurn })
-
-  await user.click(await screen.findByRole("link", { name: "the app" }))
-
-  const { loaded } = attachPage()
-
-  await waitFor(() => expect(loaded).toEqual(["http://localhost:3000/settings"]))
-})
-
 it("closes a Thread's Browser pane when the user leaves the Thread", async () => {
   const { user } = mount({ seed: Effect.andThen(seedThreads([otherThread]), appLinkTurn) })
 

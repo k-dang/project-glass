@@ -41,6 +41,19 @@ export const gateDeadline = (deadline: number) =>
     }
   })
 
+export const withGatedDeadline = <A, E, R>(
+  deadline: Duration.Duration,
+  test: (gate: {
+    readonly deadlineSet: Effect.Effect<number>
+    readonly passDeadline: Effect.Effect<void>
+  }) => Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const { gated, ...gate } = yield* gateDeadline(Duration.toMillis(deadline))
+
+    return yield* test(gate).pipe(Effect.provideService(Clock.Clock, gated))
+  })
+
 export const withWatchedClock = <A, E, R>(
   deadline: Duration.Duration,
   test: (deadlineSet: Effect.Effect<void>) => Effect.Effect<A, E, R>,

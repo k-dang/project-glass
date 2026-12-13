@@ -122,7 +122,7 @@ for a fold, otherwise `Button`, so every control carries the same behavior and t
   `GLASS_AGENT_HOST_BUNDLE`, or a top-level name in the same file that uses one of those. TestClock
   freezes every wait inside the backend, its retries, timeouts and shutdown, so the test hangs when
   one is needed. Run it with `it.live`, and hold the deadline it waits for on a gate the test opens:
-  `gateDeadline` or `withSkippableWaits` in `apps/server/test/deadlines.ts`. Fixtures imported from
+  `gateDeadline`, `withGatedDeadline` or `withSkippableWaits` in `apps/server/test/deadlines.ts`. Fixtures imported from
   another file are seen only through those three names.
 
 The exact files `apps/desktop/test/eventually.ts` and `apps/server/test/eventually.ts`
