@@ -24,8 +24,8 @@ Reviews has Needs review, My PRs, and Reviewing tabs, starting on Needs review, 
 
 Preconditions:
 
-- For `list-empty` and `list-needs-review`, a fake-GitHub run (`node $V launch --github fake`): it answers five Needs review PRs (#97–#101), two My PRs (one a draft), and one Reviewing PR per repository, so follow `octo-org/glass`, `octo-org/busy` (134 Needs review PRs plus the other lists), and `octo-org/quiet` (none, so hidden). `fake-github 500` then Retry shows the load-failure alert.
-- For `list-open-back` and `list-discard`, use the same fake-GitHub run: listed rows open a workspace with a one-file diff. No live review request is needed.
+- For `list-empty` and `list-needs-review`, a fake-GitHub run (`node $V launch --github fake`): it answers five Needs review PRs (#97–#101), two My PRs (one a draft), and one Reviewing PR per repository, so follow `octo-org/glass`, `octo-org/busy` (134 Needs review PRs plus the other lists), and `octo-org/quiet` (none, so hidden). The load-failure alert with Retry shows only when no list has loaded yet; once one has, `fake-github 500` and Refresh show Not refreshed instead (see Refresh).
+- For `list-open-back` and `list-discard`, use the same fake-GitHub run: listed rows open a workspace with a one-file diff, except `glass#101` and every fifth `busy` row, "Wide change across 150 files", which top Today. Pick a row by name, such as "Retry Draft saves after a dropped connection" (#100). No live review request is needed.
 
 - **Empty (`list-empty`).** On a fresh launch, `wait --text "No followed repositories"` and snapshot; the `Follow repositories` link opens Settings. Follow only `octo-org/quiet`, return to Reviews, and `wait --text "No PRs need your review"`.
 - **Tabs (`list-tabs`).** Choose My PRs and confirm two rows per repository, one marked Draft PR. Choose Reviewing and confirm one row per repository. `fake-github.log` gains no GraphQL request for either switch.

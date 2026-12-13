@@ -16,7 +16,7 @@ On the fake backend, the seeded pi Thread `demo/artifacts` covers every sub-feat
 
 ## Driving it with glass-verify
 
-1. `node $V launch --backend fake`, doctor. Open Threads, then `click --role link --name demo/artifacts`. `wait --text "Done in"`, so the Turn has ended and its file paths are buttons, then `wait --text "Message box"` for the drawn Mermaid block. Screenshot: the Mermaid block.
+1. `node $V launch --backend fake`, doctor. Open Threads, then `click --role link --name demo/artifacts`. `wait --text "Done in"`, so the Turn has ended and its file paths are buttons, then `wait --text "Message box"`. Screenshot the Mermaid block and check it is drawn as a diagram: an undrawn block falls back to its source, which holds the same text.
 2. Click each file button and wait for what only its pane shows, then screenshot:
    - `the plan`: `wait --text "pick an element"`.
    - `notes.md`: `wait --text "Give each Connection a token bucket."`.

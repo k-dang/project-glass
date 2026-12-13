@@ -34,6 +34,7 @@ Each feature file has an H1 title, one paragraph of user-visible behavior, then 
 - [PR list](./pr-list.md): the Needs review, My PRs, and Reviewing lists grouped by followed repository, opening a PR from it, and Back to PRs without losing feedback silently.
 - [PR workspace](./pr-workspace.md): pasting a PR URL to open its metadata and description pinned to a Revision, Reload, and the open errors.
 - [Activity log](./activity-log.md): the read-only Activity area listing what the user did in Glass by day, newest first, with Load more.
+- [Inbox](./inbox.md): requests waiting on the user from Leads and Threads, stepping through them, and answering a Lead's Issue question.
 - [App navigation](./app-navigation.md): the icon rail, app routes, keeping a PR workspace while switching areas, and Dashboard's Continue card restoring the Saved place.
 - [Changed files](./changed-files.md): the changed-files tree and each file's diff or placeholder.
 - [Merge](./merge.md): merging a PR from its header, auto-merge, and the merge queue, against the fake GitHub.
