@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test"
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
 import type { TourAnswer } from "../../server/src/tourPrompt"
 import type { FakeGitHub } from "../../server/test/fakeGitHub"
 import { expect, openPullRequest, startLineDraft, test } from "./glass"
@@ -41,10 +43,26 @@ const tour = {
 
 test.slow()
 
-const writeTour = async (window: Page) => {
+const backendWarnings = async (home: string) => {
+  const log = await readFile(join(home, ".project-glass", "backend.log"), "utf8").catch(() => "")
+
+  return log
+    .split("\n")
+    .filter((line) => line.includes('"level":"WARN"') || line.includes('"level":"ERROR"'))
+    .join("\n")
+}
+
+const writeTour = async (window: Page, home: string) => {
   await window.getByRole("tab", { name: "Tour" }).click()
   await window.getByRole("button", { name: "Write Tour" }).click()
-  await expect(window.getByRole("region", { name: "Saved Tour" })).toBeVisible()
+  const saved = window.getByRole("region", { name: "Saved Tour" })
+  const failed = window.getByRole("alert").filter({ hasText: "Couldn't write the Tour." })
+  await expect(saved.or(failed)).toBeVisible()
+
+  if (await failed.isVisible())
+    throw new Error(
+      `${await failed.innerText()}\n\nBackend warnings:\n${await backendWarnings(home)}`,
+    )
 
   const notifications = window.getByRole("region", { name: "Notifications" })
   await notifications.getByRole("button", { name: "Start reading" }).click()
@@ -78,10 +96,10 @@ const seedTourPullRequest = (github: FakeGitHub) =>
     ],
   })
 
-// Flaky: Saved Tour never showed ("Couldn't read the PR from GitHub") in a full e2e run right after the unit tests; passed in the next full run.
-test.skip("reads linked visuals without changing viewed progress", async ({
+test("reads linked visuals without changing viewed progress", async ({
   github,
   claude,
+  home,
   window,
 }, testInfo) => {
   testInfo.setTimeout(90_000)
@@ -181,7 +199,7 @@ test.skip("reads linked visuals without changing viewed progress", async ({
 
   await claude.answer(answer)
   await openPullRequest(window, pr)
-  await writeTour(window)
+  await writeTour(window, home)
   const chapter = window.getByRole("region", { name: "Validate before writing", exact: true })
 
   const diagram = chapter.getByRole("region", { name: "Diagram: Validate before writing" })
@@ -224,10 +242,10 @@ test.skip("reads linked visuals without changing viewed progress", async ({
   await window.screenshot({ path: testInfo.outputPath("diagram-narrow.png") })
 })
 
-// Flaky: Saved Tour never showed in a full e2e run right after the unit tests; passed alone and in two more full runs.
-test.skip("moves between Chapters from the keyboard and the sidebar in a tall window", async ({
+test("moves between Chapters from the keyboard and the sidebar in a tall window", async ({
   github,
   claude,
+  home,
   window,
 }) => {
   await window.setViewportSize({ width: 1600, height: 1200 })
@@ -242,7 +260,7 @@ test.skip("moves between Chapters from the keyboard and the sidebar in a tall wi
     ],
   })
   await openPullRequest(window, seedTourPullRequest(github))
-  await writeTour(window)
+  await writeTour(window, home)
 
   const changes = window.getByRole("tabpanel", { name: "Changes" })
   const first = changes.getByRole("heading", { name: "Spell out the greeting" })
@@ -257,6 +275,7 @@ test.skip("moves between Chapters from the keyboard and the sidebar in a tall wi
   await expect(first).toBeInViewport()
 
   await window.keyboard.press("]")
+  await expect(docsLink).toBeInViewport({ ratio: 1 })
   await last.locator(".overflow-auto").hover()
   await window.mouse.wheel(0, 2000)
   await expect(docsLink).toHaveAttribute("aria-current", "location")
@@ -267,10 +286,10 @@ test.skip("moves between Chapters from the keyboard and the sidebar in a tall wi
   await expect(second).toBeInViewport()
 })
 
-// Flaky: Saved Tour never showed in a full e2e run right after the unit tests; passed alone and in two more full runs.
-test.skip("opens on the Tour overview and returns to it from the keyboard", async ({
+test("opens on the Tour overview and returns to it from the keyboard", async ({
   github,
   claude,
+  home,
   window,
 }) => {
   await claude.answer({
@@ -295,7 +314,7 @@ test.skip("opens on the Tour overview and returns to it from the keyboard", asyn
     },
   })
   await openPullRequest(window, seedTourPullRequest(github))
-  await writeTour(window)
+  await writeTour(window, home)
 
   const changes = window.getByRole("tabpanel", { name: "Changes" })
   const overview = changes.getByRole("region", { name: "Tour overview", exact: true })
@@ -316,15 +335,15 @@ test.skip("opens on the Tour overview and returns to it from the keyboard", asyn
   ).toBeInViewport()
 })
 
-// Flaky: Saved Tour never showed ("Couldn't read the PR from GitHub") in a full e2e run right after the unit tests; passed in the next full run.
-test.skip("moves on to the next unviewed file, then the next Chapter, as each is viewed", async ({
+test("moves on to the next unviewed file, then the next Chapter, as each is viewed", async ({
   github,
   claude,
+  home,
   window,
 }) => {
   await claude.answer(tour)
   await openPullRequest(window, seedTourPullRequest(github))
-  await writeTour(window)
+  await writeTour(window, home)
 
   const changes = window.getByRole("tabpanel", { name: "Changes" })
   const first = changes.getByRole("region", { name: "Spell out the greeting" })
@@ -345,15 +364,15 @@ test.skip("moves on to the next unviewed file, then the next Chapter, as each is
   await expect(changes.getByRole("heading", { name: "Document the greeting" })).toBeInViewport()
 })
 
-// Flaky: Saved Tour never showed in a full e2e run right after the unit tests; passed in the next full run.
-test.skip("finds matches across Chapters and Everything else", async ({
+test("finds matches across Chapters and Everything else", async ({
   github,
   claude,
+  home,
   window,
 }) => {
   await claude.answer(tour)
   await openPullRequest(window, seedTourPullRequest(github))
-  await writeTour(window)
+  await writeTour(window, home)
 
   const changes = window.getByRole("tabpanel", { name: "Changes" })
   await changes.getByText("line twenty", { exact: true }).click()
@@ -389,10 +408,10 @@ test.skip("finds matches across Chapters and Everything else", async ({
   await expect(changes.getByText("doc 80", { exact: true })).toBeInViewport()
 })
 
-// Flaky: Saved Tour never showed in a full e2e run right after the unit tests; passed in the next full run.
-test.skip("keeps Replies, Drafts and full-file context in Tour order", async ({
+test("keeps Replies, Drafts and full-file context in Tour order", async ({
   github,
   claude,
+  home,
   window,
 }) => {
   await claude.answer(tour)
@@ -405,7 +424,7 @@ test.skip("keeps Replies, Drafts and full-file context in Tour order", async ({
   })
 
   await openPullRequest(window, pr)
-  await writeTour(window)
+  await writeTour(window, home)
 
   const changes = window.getByRole("tabpanel", { name: "Changes" })
   await expect(changes.getByText("Writes twenty in words.")).toBeVisible()
