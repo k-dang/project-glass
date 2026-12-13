@@ -571,7 +571,7 @@ const untilTurnsEnd = (
   )
 
 // WARNING: The Inbox lists finished Threads by when they finished, and the sidebar lists Threads by when they started, so backdateDemoHistory gives these that order whatever order they finish in.
-export const seedDemoHistory = Effect.fnUntraced(function* (
+export const startDemoHistory = Effect.fnUntraced(function* (
   port: number,
   token: string,
   checkout: string,
@@ -615,22 +615,24 @@ export const seedDemoHistory = Effect.fnUntraced(function* (
     ),
   )
 
-  yield* Effect.forEach(started, ({ id, turns }) => untilTurnsEnd(client, id, turns), {
-    concurrency: "unbounded",
-    discard: true,
-  })
-
   const names = history.map(({ name }) => name)
 
-  yield* client.WatchThreads().pipe(
-    threadLists,
-    Stream.filter((threads) =>
-      names.every((name) => threads.some((listed) => listed.name === name)),
-    ),
-    Stream.runHead,
-  )
+  return Effect.gen(function* () {
+    yield* Effect.forEach(started, ({ id, turns }) => untilTurnsEnd(client, id, turns), {
+      concurrency: "unbounded",
+      discard: true,
+    })
 
-  return names
+    yield* client.WatchThreads().pipe(
+      threadLists,
+      Stream.filter((threads) =>
+        names.every((name) => threads.some((listed) => listed.name === name)),
+      ),
+      Stream.runHead,
+    )
+
+    return names
+  })
 })
 
 const HISTORY_SPACING_MINUTES = 90
