@@ -2,9 +2,11 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
 import { Cause, Deferred, Effect, Fiber, Layer, Queue, Schema, Sink, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
+import { TestClock } from "effect/testing"
 import { playedHandle } from "../../../test/replay"
 import { lineFramer } from "../lineFramer"
 import { refuseAll, startCodexAppServer, type ServerRequestHandlers } from "./appServer"
+import { codexAdapter } from "./codexAdapter"
 import type { Notification } from "./protocol"
 
 const decodeLine = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))
@@ -54,6 +56,23 @@ const start = (
   startCodexAppServer({ command: "codex", answer, deliver }).pipe(
     Effect.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner)),
   )
+
+it.effect("fails the model check when Codex never answers initialize", () =>
+  Effect.gen(function* () {
+    const codex = yield* fakeCodex
+
+    const adapter = yield* codexAdapter("codex").pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, codex.spawner),
+      Effect.provide(NodeServices.layer),
+    )
+
+    const check = yield* adapter.models.pipe(Effect.flip, Effect.forkChild)
+    yield* codex.hear
+    yield* TestClock.adjust("30 seconds")
+
+    assert.strictEqual((yield* Fiber.join(check)).message, "Codex could not start.")
+  }),
+)
 
 describe("startCodexAppServer", () => {
   it.effect("matches each answer to its request by id", () =>
