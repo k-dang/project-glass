@@ -5,7 +5,8 @@ import {
   RequestNotWaiting,
 } from "@glass/contracts"
 import { leadInstructions, leadNotesInstructions } from "./leadInstructions"
-import { threadInstructions } from "./threadInstructions"
+import { PICTURES, threadInstructions } from "./threadInstructions"
+import { join } from "node:path"
 import {
   Context,
   Duration,
@@ -107,6 +108,22 @@ export class HostThreads extends Context.Service<
 
       const written = (folder: string, skills: ReadonlyArray<SkillSource>) =>
         writeSentSkills(folder, skills).pipe(Effect.provideService(FileSystem.FileSystem, fs))
+
+      const keepPicturesOutOfGit = (folder: string) =>
+        fs.makeDirectory(join(folder, PICTURES), { recursive: true }).pipe(
+          Effect.andThen(fs.writeFileString(join(folder, PICTURES, ".gitignore"), "*\n")),
+          Effect.catchTag("PlatformError", (cause) =>
+            Effect.logWarning("Couldn't make a Thread's picture folder", cause).pipe(
+              Effect.andThen(
+                Effect.fail(
+                  new HostThreadError({
+                    message: "Glass couldn't make the Thread's picture folder. Try again.",
+                  }),
+                ),
+              ),
+            ),
+          ),
+        )
 
       const hostScope = yield* Scope.Scope
       const running = new Map<string, Running>()
@@ -267,6 +284,7 @@ export class HostThreads extends Context.Service<
 
             if (review !== null) return yield* adapter.startReview({ ...options, review })
 
+            yield* keepPicturesOutOfGit(folder)
             const tools = yield* glassTools.access(threadId, runningTurn(threadId))
 
             return yield* adapter.start({

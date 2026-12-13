@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { IssueReview } from "./issue"
 import { LoggedEvent } from "./event"
 import { SubscriptionSubject } from "./subscription"
 
@@ -12,7 +13,10 @@ export const UpdatedSubscription = Schema.Struct({
 export type UpdatedSubscription = typeof UpdatedSubscription.Type
 
 export const Update = Schema.TaggedStruct("Update", {
-  subscriptions: Schema.NonEmptyArray(UpdatedSubscription),
+  subscriptions: Schema.Array(UpdatedSubscription),
+  mergeReviews: Schema.optionalKey(
+    Schema.NonEmptyArray(Schema.Struct({ number: Schema.Int, ...IssueReview.fields })),
+  ),
 })
 
 export type Update = typeof Update.Type

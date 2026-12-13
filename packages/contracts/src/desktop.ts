@@ -41,8 +41,6 @@ export interface DesktopBridge {
   readonly chooseFolder: () => Promise<string | null>
   readonly bringToFront: () => Promise<void>
   readonly dogfoodReports: DogfoodReportsBridge
-  readonly browserRelay: (webContentsId: number) => Promise<string>
-  readonly onBrowserUserInput: (listener: (webContentsId: number) => void) => void
   readonly sandboxStopped: (threadId: string) => Promise<boolean>
   readonly forgetSandboxBrowser: (threadId: string) => Promise<void>
 }
@@ -118,10 +116,6 @@ export const sandboxThreadOf = (partition: string) => {
 export const SANDBOX_STOPPED_CHANNEL = "glass:sandbox-stopped"
 
 export const FORGET_SANDBOX_BROWSER_CHANNEL = "glass:forget-sandbox-browser"
-
-export const BROWSER_RELAY_CHANNEL = "glass:browser-relay"
-
-export const BROWSER_USER_INPUT_CHANNEL = "glass:browser-user-input"
 
 export const PAGE_EVENT_CHANNEL = "glass:page-event"
 

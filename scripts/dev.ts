@@ -134,8 +134,8 @@ const shutdown = async (code: number) => {
   )
 
   if (fakeHome) {
-    const { stopAgentHost } = await import("../apps/server/test/glassHome.ts")
-    await stopAgentHost(fakeHome)
+    const { removeGlassHome } = await import("../apps/server/test/glassHome.ts")
+    await removeGlassHome(fakeHome)
   }
 
   process.exit(code)
@@ -219,6 +219,12 @@ if (fake) {
   electronEnv["GLASS_HOME"] = fakeHome
   electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
   console.log(`[dev] Fakes: GitHub and Tour runners; data in ${fakeHome}`)
+  const { demoSeeded, prepareFakeHome } = await import("../apps/server/test/demoHome.ts")
+  prepareFakeHome(electronEnv)
+  demoSeeded(fakeHome).then(
+    () => console.log("[dev] Demo ready: its Threads are seeded"),
+    (error: Error) => console.error(`[dev] ${error.message}`),
+  )
 }
 
 let electron: ChildProcess | undefined

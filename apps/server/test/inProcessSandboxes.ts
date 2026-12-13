@@ -16,12 +16,15 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http"
 import { Rpc, RpcGroup, RpcSerialization, RpcServer } from "effect/rpc"
 import { RPC_PATH } from "@glass/contracts"
+import { mkdtempSync, rmSync } from "node:fs"
 import { createServer } from "node:http"
+import { tmpdir } from "node:os"
+import { basename, join } from "node:path"
 import type { Socket } from "node:net"
 import { Changes } from "../src/Changes"
 import type { FolderFiles } from "../src/agentHost/FolderFiles"
 import type { HostHarnesses } from "../src/agentHost/HostHarnesses"
-import type { HostThreads } from "../src/agentHost/HostThreads"
+import { HostThreads } from "../src/agentHost/HostThreads"
 import type { HostGlassTools } from "../src/agentHost/HostGlassTools"
 import { Journal } from "../src/agentHost/Journal"
 import { SHUTDOWN_PATH } from "../src/agentHost/hostAddress"
@@ -190,6 +193,7 @@ export const inProcessSandboxes = Effect.fnUntraced(function* (
 
   const serveHost = async (threadId: string, token: string, kind: HostKind) => {
     const scope = Scope.makeUnsafe()
+    const root = mkdtempSync(join(tmpdir(), "glass-sandbox-"))
     const shutDown = Deferred.makeUnsafe<void>()
     const server = createServer()
     const sockets = new Set<Socket>()
@@ -203,6 +207,13 @@ export const inProcessSandboxes = Effect.fnUntraced(function* (
       Layer.buildWithScope(
         (kind.kind === "current"
           ? hostServer({ token: Redacted.make(token), shutDown }).pipe(
+              Layer.updateService(HostThreads, (threads) =>
+                HostThreads.of({
+                  ...threads,
+                  start: (start) =>
+                    threads.start({ ...start, folder: join(root, basename(start.folder)) }),
+                }),
+              ),
               Layer.updateService(Changes, (changes) =>
                 Changes.of({
                   ...changes,
@@ -222,6 +233,13 @@ export const inProcessSandboxes = Effect.fnUntraced(function* (
           Layer.provideMerge(NodeHttpServer.layer(() => server, { port: 0, host: "127.0.0.1" })),
         ),
         scope,
+      ),
+    )
+
+    await runPromise(
+      Scope.addFinalizer(
+        scope,
+        Effect.sync(() => rmSync(root, { recursive: true, force: true })),
       ),
     )
 

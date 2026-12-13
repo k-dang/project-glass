@@ -1,16 +1,7 @@
-import {
-  type BackgroundWork,
-  type Event,
-  type Turn,
-  type TurnEnd,
-  type TurnPart,
-  type UpdatedSubscription,
-  referenceText,
-} from "@glass/contracts"
+import { type BackgroundWork, type Turn, type TurnEnd, type TurnPart } from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, DateTime, Equivalence, Match, Predicate } from "effect"
 import {
-  Bell,
   Bot,
   CircleCheck,
   CirclePause,
@@ -35,10 +26,20 @@ import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
 import { BackgroundToolCalls, callStatus, toolCallsOf, TurnParts } from "./TurnParts"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
+import type { LeadThread } from "./Leads"
+import {
+  type Chain,
+  LeadUpdate,
+  LeadName,
+  LeadReply,
+  BackgroundUpdates,
+  transcriptRows,
+} from "./LeadUpdates"
+import { UpdateMessage, subjectText } from "./UpdateMessage"
+import { elapsed } from "./turnDuration"
 import { InBackground } from "./inBackground"
 import { type RailTurn, TurnRail, turnPeek } from "./TurnRail"
 import { firstLine } from "./firstLine"
-import { plural } from "./plural"
 
 export function Transcript(props: {
   turns: ReadonlyArray<Turn>
@@ -46,6 +47,7 @@ export function Transcript(props: {
   onShowEarlier: (before: string) => void
   status: string | null
   above?: ReactNode
+  lead?: LeadThread | null
   latestOnly?: boolean
 }) {
   const [revealed, setRevealed] = useState(!props.latestOnly)
@@ -54,8 +56,9 @@ export function Transcript(props: {
   const collapsed = !revealed && many
   const background = use(InBackground)
   const backgroundCalls = use(BackgroundToolCalls)
-  const railed = revealed && many && !background
+
   const shown = collapsed ? chains.slice(-1) : chains
+  const rows = transcriptRows(shown, props.lead, backgroundCalls)
   const before = props.turns[0]?.id
   const { onShowEarlier } = props
 
@@ -105,20 +108,42 @@ export function Transcript(props: {
                   </div>
                 )
               )}
-              {shown.map((chain) => (
-                <TurnChain
-                  key={chain[0].id}
-                  turns={chain}
-                  latest={chain === shown.at(-1)}
-                  status={chain === shown.at(-1) ? props.status : null}
-                />
-              ))}
+              {rows.map((row) => {
+                const latest = row === rows.at(-1)
+
+                if ("chain" in row)
+                  return (
+                    <TurnChain
+                      key={row.chain[0].id}
+                      lead={props.lead ?? null}
+                      turns={row.chain}
+                      latest={latest}
+                      status={latest ? props.status : null}
+                    />
+                  )
+                const id = "reply" in row ? row.reply.id : row.background[0].id
+
+                return (
+                  <MessageScrollerItem
+                    key={id}
+                    messageId={id}
+                    scrollAnchor={false}
+                    exactHeight={latest}
+                  >
+                    {"reply" in row ? (
+                      <LeadReply turn={row.reply} lead={row.lead} />
+                    ) : (
+                      <BackgroundUpdates turns={row.background} />
+                    )}
+                  </MessageScrollerItem>
+                )
+              })}
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <MessageScrollerButton />
-          {railed && (
+          {revealed && (rows.length > 1 || props.earlierTurns > 0) && !background && (
             <TurnRail
-              turns={railTurnsOf(chains, props.status, backgroundCalls)}
+              turns={railTurnsOf(rows, props.status, backgroundCalls)}
               earlierTurns={props.earlierTurns}
               onShowEarlier={showEarlier}
             />
@@ -126,64 +151,6 @@ export function Transcript(props: {
         </MessageScroller>
       </section>
     </MessageScrollerProvider>
-  )
-}
-
-const eventText = (event: Event) =>
-  Match.valueTags(event, {
-    ChecksFailed: ({ checks }) => plural(checks.length, "check failed", "checks failed"),
-    ChecksPassed: () => "checks passed",
-    ReviewFeedback: ({ reviewThreads }) =>
-      plural(
-        reviewThreads.length,
-        "Review thread waits for a reply",
-        "Review threads wait for a reply",
-      ),
-    ChangesRequested: ({ reviewers }) => `${reviewers.join(", ")} requested changes`,
-    MergeConflict: () => "a merge conflict",
-    MergeConflictCleared: () => "merge conflict cleared",
-    PullRequestMerged: () => "merged",
-    PullRequestClosed: () => "closed",
-    ThreadFinished: () => "finished",
-    ThreadFailed: () => "failed",
-    ThreadAsked: () => "asks a Question",
-    ThreadWaiting: () => "is waiting on you",
-    ThreadPullRequestMerged: ({ pullRequest }) => `${referenceText(pullRequest)} merged`,
-    ThreadPullRequestClosed: ({ pullRequest }) => `${referenceText(pullRequest)} closed`,
-    AgentReviewFinished: () => "finished",
-    AgentReviewFailed: () => "failed",
-    ScheduleDue: ({ late }) => (late ? "came due late" : "came due"),
-  })
-
-const subjectText = ({ subject, note, events }: UpdatedSubscription) =>
-  Match.valueTags(subject, {
-    PullRequest: ({ pullRequest }) => referenceText(pullRequest),
-    AgentReview: ({ pullRequest }) => `Agent review on ${referenceText(pullRequest)}`,
-    Thread: () =>
-      events.flatMap(({ event }) => ("name" in event ? [event.name] : [])).at(-1) ?? "A Thread",
-    Schedule: () => firstLine(note),
-  })
-
-function UpdateMessage(props: { subscriptions: ReadonlyArray<UpdatedSubscription> }) {
-  return (
-    <Message align="end">
-      <MessageContent>
-        <ul
-          aria-label="Update from Glass"
-          className="flex flex-col gap-1 self-end text-sm text-muted-foreground"
-        >
-          {props.subscriptions.map((updated) => (
-            <li key={updated.subscriptionId} className="flex items-center gap-1.5">
-              <Bell aria-hidden className="size-3.5 shrink-0" />
-              <span>
-                {subjectText(updated)}:{" "}
-                {updated.events.map(({ event }) => eventText(event)).join(", ")}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </MessageContent>
-    </Message>
   )
 }
 
@@ -214,11 +181,15 @@ function BackgroundWorkEndedLines(props: { work: ReadonlyArray<BackgroundWork> }
   )
 }
 
-function TurnMessage(props: { turn: Turn }) {
+function TurnMessage(props: { turn: Turn; lead: LeadThread | null }) {
   const { turn } = props
 
   if (Predicate.isTagged(turn.context, "Update"))
-    return <UpdateMessage subscriptions={turn.context.subscriptions} />
+    return props.lead ? (
+      <LeadUpdate {...turn.context} />
+    ) : (
+      <UpdateMessage subscriptions={turn.context.subscriptions} />
+    )
 
   if (Predicate.isTagged(turn.context, "BackgroundWorkEnded")) return null
 
@@ -233,8 +204,6 @@ function TurnMessage(props: { turn: Turn }) {
     />
   )
 }
-
-type Chain = Arr.NonEmptyReadonlyArray<Turn>
 
 const startedOnItsOwn = (turn: Turn) =>
   Predicate.isTagged(turn.context, "BackgroundWorkEnded") ||
@@ -264,7 +233,9 @@ const turnLabel = (turn: Turn) =>
         Thread: () => messageLabel(turn),
         StartedByLead: () => messageLabel(turn),
         Update: ({ subscriptions }) =>
-          `Update from Glass: ${subscriptions.map(subjectText).join(", ")}`,
+          subscriptions.length === 0
+            ? "Merge review"
+            : `Update from Glass: ${subscriptions.map(subjectText).join(", ")}`,
         AgentReview: () => "Agent review",
         BackgroundWorkEnded: ({ work }) => work.map(backgroundWorkText).join(", "),
       })
@@ -280,11 +251,24 @@ const replyOf = (parts: ReadonlyArray<TurnPart>) => {
 }
 
 const railTurnsOf = (
-  chains: ReadonlyArray<Chain>,
+  rows: ReturnType<typeof transcriptRows>,
   status: string | null,
   backgroundCalls: ReadonlySet<string>,
 ) =>
-  chains.map((chain, index): RailTurn => {
+  rows.map((row, index): RailTurn => {
+    if (!("chain" in row)) {
+      const turn = "reply" in row ? row.reply : row.background[0]
+
+      return {
+        id: turn.id,
+        label: "reply" in row ? row.lead.name : "Background updates",
+        reply: replyOf(turn.reply),
+        ending: elapsed(turn.sentAt, turn.ended),
+        running: false,
+      }
+    }
+
+    const { chain } = row
     const first = Arr.headNonEmpty(chain)
     const parts = chain.flatMap((turn) => turn.parts)
 
@@ -292,7 +276,7 @@ const railTurnsOf = (
       first.sentAt,
       Arr.lastNonEmpty(chain).ended,
       parts,
-      index === chains.length - 1 ? status : null,
+      index === rows.length - 1 ? status : null,
       backgroundCalls,
     )
 
@@ -326,17 +310,31 @@ function ChainedTurn(props: { turn: Turn; last: boolean }) {
 }
 
 const TurnChain = memo(
-  function TurnChain(props: { turns: Chain; latest: boolean; status: string | null }) {
+  function TurnChain(props: {
+    turns: Chain
+    lead: LeadThread | null
+    latest: boolean
+    status: string | null
+  }) {
     const { turns } = props
     const first = Arr.headNonEmpty(turns)
     const last = Arr.lastNonEmpty(turns)
 
     return (
-      <MessageScrollerItem messageId={first.id} scrollAnchor exactHeight={props.latest}>
+      <MessageScrollerItem
+        messageId={first.id}
+        scrollAnchor={!props.lead || !Predicate.isTagged(first.context, "Update")}
+        exactHeight={props.latest}
+      >
         <MessageGroup className="gap-4">
-          <TurnMessage turn={first} />
+          <TurnMessage turn={first} lead={props.lead} />
           <Message>
             <MessageContent>
+              {props.lead && (
+                <div className="mb-1.5">
+                  <LeadName lead={props.lead} />
+                </div>
+              )}
               {turns.map((turn) => (
                 <ChainedTurn key={turn.id} turn={turn} last={turn === last} />
               ))}
@@ -355,22 +353,11 @@ const TurnChain = memo(
     )
   },
   (before, after) =>
+    before.lead === after.lead &&
     before.latest === after.latest &&
     before.status === after.status &&
     sameTurns(before.turns, after.turns),
 )
-
-const elapsed = (sentAt: DateTime.Utc, ended: TurnEnd) => {
-  const seconds = Math.round(
-    (DateTime.toEpochMillis(ended.at) - DateTime.toEpochMillis(sentAt)) / 1000,
-  )
-
-  return (
-    <time dateTime={`PT${seconds}S`}>
-      {seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`}
-    </time>
-  )
-}
 
 type Ending = {
   look: "Working" | "StillRunning" | TurnEnd["ending"]["_tag"]

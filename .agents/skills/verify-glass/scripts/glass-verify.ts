@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { createRequire } from "node:module"
-import { connect, createServer as createNetServer } from "node:net"
+import { connect } from "node:net"
 import { basename, delimiter, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { Cdp, cdpJson } from "./cdp.ts"
@@ -27,7 +27,9 @@ import { record, SPAN_EXPORT_DELAY_MS } from "./trace.ts"
 import { CLICK_MARK, profile, SHOWN_MARK } from "./profile.ts"
 import { baseline, compare } from "./baseline.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
+import { prepareFakeHome } from "../../../../apps/server/test/demoHome.ts"
 import { removeFolder, stopAgentHost } from "../../../../apps/server/test/glassHome.ts"
+import { freePort } from "../../../../apps/server/test/ports.ts"
 import { VIEWER } from "../../../../apps/server/test/fakePullRequest.ts"
 
 const root = join(import.meta.dirname, "..", "..", "..", "..")
@@ -175,17 +177,6 @@ const isAlive = (pid: number) => {
     return false
   }
 }
-
-const freePort = () =>
-  new Promise<number>((resolve, reject) => {
-    const server = createNetServer()
-    server.once("error", reject)
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address()
-      const port = typeof address === "object" && address !== null ? address.port : 0
-      server.close(() => resolve(port))
-    })
-  })
 
 const portIsOpen = (port: number) =>
   new Promise<boolean>((resolve) => {
@@ -516,6 +507,12 @@ const launch = async (options: {
     }
     if (agentsOff) {
       console.log("Agents: off, so no model charges. Use --backend fake for synthetic runners.")
+    }
+
+    if (fakeBackend) {
+      const started = Date.now()
+      prepareFakeHome(env)
+      console.log(`Demo prepared in ${((Date.now() - started) / 1000).toFixed(1)}s`)
     }
 
     if (!fakeBackend && github === "fake") {

@@ -411,7 +411,7 @@ export function Workspace(props: {
           }
           review={
             <FinishReview
-              key={pullRequest.id}
+              key={`review-${pullRequest.id}`}
               store={drafts}
               viewerIsAuthor={pullRequest.viewerIsAuthor}
               onReload={props.onReload}
@@ -751,7 +751,7 @@ function PullRequestHeader(props: {
             </Button>
           </TooltipHint>
           <MergePullRequest
-            key={pullRequest.id}
+            key={`merge-${pullRequest.id}`}
             pullRequest={pullRequest}
             revision={revision}
             onReload={props.onReload}

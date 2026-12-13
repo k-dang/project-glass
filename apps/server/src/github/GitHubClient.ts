@@ -50,7 +50,6 @@ import {
   Redacted,
   Result,
   Schema,
-  Semaphore,
 } from "effect"
 import {
   FetchHttpClient,
@@ -60,6 +59,7 @@ import {
 } from "effect/http"
 import { createHash } from "node:crypto"
 import { ServerConfig } from "../ServerConfig"
+import { WriteLock } from "../writeLock"
 import { GitHubChangedFile, toChangedFile } from "./changedFiles"
 import {
   COMMENTS_QUERY,
@@ -215,6 +215,15 @@ const unavailable = (message: string) => (cause: { readonly message: string }) =
   Effect.logWarning("GitHub request failed", cause.message).pipe(
     Effect.andThen(Effect.fail(new GitHubUnavailable({ message }))),
   )
+
+const pendingReviewLock = WriteLock.keyed("GitHubClient.pendingReview")
+
+const readsLock = WriteLock.keyed("GitHubClient.reads")
+
+const withPendingReview = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  pendingReviewLock.exclusive("reviews", effect)
+
+const withReads = <A, E, R>(effect: Effect.Effect<A, E, R>) => readsLock.exclusive("reads", effect)
 
 const withGitHubDeadline = Effect.timeoutOrElse({
   duration: "30 seconds",
@@ -398,9 +407,7 @@ export class GitHubClient extends Context.Service<
       const config = yield* ServerConfig
       const auth = yield* GitHubAuth
 
-      const pendingReviewWrites = yield* Semaphore.make(1)
       const policy = yield* GitHubRequestPolicy
-      const readsLock = yield* Semaphore.make(1)
 
       const reads = new Map<
         string,
@@ -526,7 +533,7 @@ export class GitHubClient extends Context.Service<
                 reads.set(key, created)
 
                 return created
-              }).pipe(readsLock.withPermits(1))
+              }).pipe(withReads)
 
               return yield* shared
             })
@@ -1233,7 +1240,7 @@ export class GitHubClient extends Context.Service<
           }),
           body: comment.body,
         })
-      }, pendingReviewWrites.withPermits(1))
+      }, withPendingReview)
 
       const requirePending = Effect.fnUntraced(function* (id: string) {
         const { node } = yield* graphql({
@@ -1259,7 +1266,7 @@ export class GitHubClient extends Context.Service<
           response: MutationResponse,
           domainError: ({ type }) => (type === "NOT_FOUND" ? new DraftNotFound({ id }) : undefined),
         })
-      }, pendingReviewWrites.withPermits(1))
+      }, withPendingReview)
 
       const deleteComment = (id: string) =>
         graphql({
@@ -1276,7 +1283,7 @@ export class GitHubClient extends Context.Service<
           yield* deleteComment(id)
         },
         Effect.catchTag("DraftNotFound", () => Effect.void),
-        pendingReviewWrites.withPermits(1),
+        withPendingReview,
       )
 
       const submitReview = Effect.fn("GitHubClient.submitReview")(function* (
@@ -1312,7 +1319,7 @@ export class GitHubClient extends Context.Service<
           domainError: ({ type, message }) =>
             type === "UNPROCESSABLE" ? new ReviewRejected({ message }) : undefined,
         })
-      }, pendingReviewWrites.withPermits(1))
+      }, withPendingReview)
 
       const mergePullRequest = Effect.fn("GitHubClient.mergePullRequest")(function* (
         pullRequestId: string,
@@ -1363,7 +1370,7 @@ export class GitHubClient extends Context.Service<
         }
 
         return toComment(comment)
-      }, pendingReviewWrites.withPermits(1))
+      }, withPendingReview)
 
       const setReviewThreadResolved = Effect.fn("GitHubClient.setReviewThreadResolved")(function* (
         reviewThreadId: string,

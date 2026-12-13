@@ -20,7 +20,7 @@ interface Step {
   readonly text?: string
 }
 
-type ScriptedTurn = readonly [message: string, steps: ReadonlyArray<Step>]
+export type ScriptedTurn = readonly [message: string, steps: ReadonlyArray<Step>]
 
 export const bash = (command: string): Tool => ({ name: "bash", arguments: { command } })
 
@@ -58,7 +58,7 @@ export const scriptedThread = ({
   const reply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | undefined => {
     const { messages } = input
     const asked = askedIndex(input)
-    const askedText = textOf(messages[asked])
+    const askedText = textOf(messages[asked]).split("\n\n<glass_mandate>")[0]!
 
     const steps =
       scripts.get(askedText) ?? (askedText.includes(opening) ? scripts.get(opening) : undefined)

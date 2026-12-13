@@ -5,7 +5,6 @@ import {
   type Issue,
   IssueStalled,
   type IssueLead,
-  type IssueMerge,
   type InboxMergeAsk,
   AgentReviewFinished,
   AwaitingReply,
@@ -25,7 +24,6 @@ import {
   type QueuedPullRequest,
   ReadyToMerge,
   referenceKey,
-  Revision,
   inboxGroupOf,
   inboxGroups,
   type EventKind,
@@ -53,7 +51,7 @@ import {
 } from "effect"
 import { AgentReviews } from "./AgentReviews"
 import { CheckIns } from "./CheckIns"
-import { Issues } from "./Issues"
+import { askedMerge, Issues } from "./Issues"
 import { Threads, type FinishedThread, type WaitingThread } from "./Threads"
 import { GlobalChat } from "./GlobalChat"
 import { McpOAuth } from "./mcp/McpOAuth"
@@ -62,6 +60,7 @@ import {
   type Mirror,
   type MirroredPullRequest,
   mirroredPullRequest,
+  mirroredRevision,
   PullRequestMirror,
   summaryOf,
 } from "./PullRequestMirror"
@@ -162,26 +161,6 @@ const reportingThreadOf =
       : (working[0]?.threadId ?? null)
   }
 
-const mergeAskOf = (
-  { pullRequest, revision }: IssueMerge,
-  mirror: Mirror | undefined,
-  threadId: string | null,
-): InboxMergeAsk | null => {
-  const pr = mirror === undefined ? undefined : mirroredPullRequest(mirror, pullRequest)
-
-  return pr === undefined
-    ? null
-    : {
-        pullRequestId: pr.id,
-        revision,
-        pullRequest: summaryOf(pr),
-        state: Equal.equals(revision, new Revision({ base: pr.base, head: pr.head }))
-          ? "current"
-          : "changed",
-        threadId,
-      }
-}
-
 const issueItems = (
   leads: ReadonlyMap<string, IssueLead>,
   issues: ReadonlyArray<Issue>,
@@ -198,23 +177,38 @@ const issueItems = (
     const item = { lead, number, title, description }
 
     return Match.valueTags(standing, {
-      NeedsYou: (needs) => [
-        InboxIssue.make({
-          ...item,
-          reason: needs,
-          merge:
-            needs.merge === undefined
-              ? null
-              : mergeAskOf(needs.merge, mirror, reportingThread(issue, needs.merge.pullRequest)),
-          since: changedAt,
-        }),
-      ],
-      InProgress: () => {
+      NeedsYou: (needs) => {
+        const request = needs.merge
+        const pr = request && mirror && mirroredPullRequest(mirror, request.pullRequest)
+
+        if (pr && request && !Equal.equals(request.revision, mirroredRevision(pr))) return []
+
+        const merge: InboxMergeAsk | null =
+          pr && request
+            ? {
+                pullRequestId: pr.id,
+                revision: request.revision,
+                pullRequest: summaryOf(pr),
+                threadId: reportingThread(issue, request.pullRequest),
+              }
+            : null
+
+        return [InboxIssue.make({ ...item, reason: needs, merge, since: changedAt })]
+      },
+      InProgress: ({ review }) => {
+        if (review?.pending) return []
         const since = stalled.get(issueKey(issue))
 
         return since === undefined
           ? []
-          : [InboxIssue.make({ ...item, reason: IssueStalled.make({}), merge: null, since })]
+          : [
+              InboxIssue.make({
+                ...item,
+                reason: IssueStalled.make(review ? { review } : {}),
+                merge: null,
+                since,
+              }),
+            ]
       },
       Done: () => [],
     })
@@ -260,7 +254,11 @@ const inboxOf = (waiting: Waiting): InboxItems => {
   )
 
   const asked = new Set(
-    issues.flatMap(({ merge }) => (merge === null ? [] : [referenceKey(merge.pullRequest.ref)])),
+    waiting.issues.flatMap(({ standing }) => {
+      const ref = askedMerge(standing)
+
+      return ref ? [referenceKey(ref)] : []
+    }),
   )
 
   const foldedIntoIssue = (item: InboxPullRequest) =>
@@ -366,7 +364,7 @@ const yourPullRequests = (
       if (!Arr.isReadonlyArrayNonEmpty(reasons)) return []
 
       const merge = reasons.some(Predicate.isTagged("ReadyToMerge"))
-        ? { pullRequestId: pr.id, revision: new Revision({ base: pr.base, head: pr.head }) }
+        ? { pullRequestId: pr.id, revision: mirroredRevision(pr) }
         : null
 
       return [{ pullRequest: summaryOf(pr), reasons, triedBy, merge, since: pr.updatedAt }]

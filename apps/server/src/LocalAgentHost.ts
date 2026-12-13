@@ -24,7 +24,6 @@ import {
   Schedule,
   Schema,
   Scope,
-  Semaphore,
   Stream,
   SubscriptionRef,
 } from "effect"
@@ -68,6 +67,14 @@ import { connectRpcClient } from "./rpcSocket"
 import { ServerConfig } from "./ServerConfig"
 import { SettingsStore } from "./SettingsStore"
 import { Transcripts } from "./Transcripts"
+import { WriteLock } from "./writeLock"
+
+const hostLock = WriteLock.keyed("LocalAgentHost.host")
+
+const hostKey = "host"
+
+const holdingHost = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.andThen(hostLock.held, effect)
 
 const REATTACH_DEADLINE = "10 seconds"
 
@@ -161,7 +168,6 @@ export class LocalAgentHost extends Context.Service<
       const relay = yield* GlassToolRelay
       const webSocketConstructor = yield* Socket.WebSocketConstructor
       const backendScope = yield* Scope.Scope
-      const lock = yield* Semaphore.make(1)
       const stopped = yield* PubSub.unbounded<ReadonlyArray<string>>()
       const recordPath = hostRecordPath(config.dataDirectory)
       let host = noHost<Attached>()
@@ -211,20 +217,26 @@ export class LocalAgentHost extends Context.Service<
         writeDataFile(fs, recordPath, Schema.encodeSync(RecordedHost)(recorded))
 
       const stop = (attached: Attached) =>
-        lock.withPermits(1)(
-          Effect.suspend(() => {
-            const before = step({ type: "stopped", attached })
+        hostLock.step(hostKey, {
+          check: Effect.sync(() => attachedOf(host) === attached),
+          save: (current) =>
+            holdingHost(current ? forget.pipe(Effect.as(true)) : Effect.succeed(false)),
+          apply: (current) =>
+            holdingHost(
+              Effect.gen(function* () {
+                if (!current) return
 
-            if (host === before) return Effect.void
+                const before = step({ type: "stopped", attached })
 
-            return Effect.logWarning("The agent host stopped").pipe(
-              Effect.andThen(forget),
-              Effect.andThen(PubSub.publish(stopped, hostedOn(before))),
-              Effect.andThen(hostless(lostHost)),
-              Effect.andThen(Scope.close(attached.scope, Exit.void)),
-            )
-          }),
-        )
+                if (host === before) return
+
+                yield* Effect.logWarning("The agent host stopped")
+                yield* PubSub.publish(stopped, hostedOn(before))
+                yield* hostless(lostHost)
+                yield* Scope.close(attached.scope, Exit.void)
+              }),
+            ),
+        })
 
       const attach = (recorded: RecordedHost) =>
         Effect.gen(function* () {
@@ -419,18 +431,21 @@ export class LocalAgentHost extends Context.Service<
         return attached
       })
 
-      const resume = yield* lock
-        .withPermits(1)(
-          Effect.gen(function* () {
-            const reattached = yield* reattach
+      const resume = yield* hostLock
+        .step(hostKey, {
+          check: reattach,
+          save: (reattached) => holdingHost(Effect.succeed(reattached)),
+          apply: (reattached) =>
+            holdingHost(
+              Effect.sync(() => {
+                if (Option.isNone(reattached)) return notResumed
 
-            if (Option.isNone(reattached)) return notResumed
+                step({ type: "reattached", ...reattached.value })
 
-            step({ type: "reattached", ...reattached.value })
-
-            return { reattached: true, carriedOn: reattached.value.carriedOn }
-          }),
-        )
+                return { reattached: true, carriedOn: reattached.value.carriedOn }
+              }),
+            ),
+        })
         .pipe(
           Effect.tapCause((cause) => Effect.logWarning("Couldn't resume the agent host", cause)),
           Effect.orElseSucceed(() => notResumed),
@@ -440,27 +455,34 @@ export class LocalAgentHost extends Context.Service<
       const clientHosting = (threadId: string | null) =>
         resume.pipe(
           Effect.andThen(
-            lock.withPermits(1)(
-              Effect.gen(function* () {
-                let attached = attachedOf(host)
+            hostLock.step(hostKey, {
+              check: Effect.gen(function* () {
+                const running = attachedOf(host)
 
-                if (attached === null) {
-                  attached = yield* launch
-                  step({ type: "launched", attached })
-                }
+                if (running !== null) return { launched: false, attached: running }
 
-                if (threadId !== null) step({ type: "hosted", threadId })
-
-                return attached.client
+                return { launched: true, attached: yield* launch }
               }),
-            ),
+              save: (ready) => holdingHost(Effect.succeed(ready)),
+              apply: (ready) =>
+                holdingHost(
+                  Effect.sync(() => {
+                    if (ready.launched) step({ type: "launched", attached: ready.attached })
+
+                    if (threadId !== null) step({ type: "hosted", threadId })
+
+                    return ready.attached.client
+                  }),
+                ),
+            }),
           ),
           Effect.tapCause((cause) => Effect.logWarning("Couldn't start the agent host", cause)),
           Effect.mapError(unavailable),
         )
 
       const withRunning = (use: (client: HostClient) => Effect.Effect<void>) =>
-        lock.withPermits(1)(
+        hostLock.exclusive(
+          hostKey,
           Effect.suspend(() => {
             const attached = attachedOf(host)
 

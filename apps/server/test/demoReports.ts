@@ -1,12 +1,10 @@
 import {
-  type CheckedClaim,
   IssueNeedsYou,
   PullRequestRef,
   type ReportInput,
   Revision,
   WRITE_REPORT_TOOL,
 } from "@glass/contracts"
-import type { Mutable } from "effect/Types"
 import { bash, glassTool, lines, scriptedThread, write } from "./demoScript"
 import { pushHealthCheckFollowUp } from "./demoPullRequests"
 import type { FakePullRequest } from "./fakePullRequest"
@@ -15,8 +13,6 @@ const commit = (message: string) =>
   `git -c user.name="Demo agent" -c user.email=agent@glass.invalid commit -qm "${message}"`
 
 const report = (input: ReportInput) => glassTool(WRITE_REPORT_TOOL, input)
-
-const pictureId = (result: string | undefined) => result?.match(/Picture id (\S+)\./)?.[1]
 
 export const onboardingNoteThread = scriptedThread({
   name: "demo/onboarding-note",
@@ -61,31 +57,19 @@ export const onboardingNoteThread = scriptedThread({
   ],
 })
 
-const headingClaim = (before: string | undefined, after: string | undefined) => {
-  const claim: Mutable<CheckedClaim> = {
-    claim: "The heading reads Hello, world on my branch.",
-    how: "Opened the page on main and on my branch in the Browser pane.",
-  }
-
-  if (before !== undefined) claim.before = before
-
-  if (after !== undefined) claim.after = after
-
-  return claim
-}
+const screenshot = (page: string, path: string) => bash(`curl -sfo ${path} ${page}screenshot.png`)
 
 export const greetingHeadingThread = (site: string) =>
   scriptedThread({
     name: "demo/greeting-heading",
     turns: [
       [
-        `The greeter page's heading says Helo. Fix it, and show me the page before and after in the Browser pane: main is served at ${site}/main/ and your branch at ${site}/fix-the-greeting-heading/.`,
+        `The greeter page's heading says Helo. Fix it, and show me the page before and after: main is served at ${site}/main/ and your branch at ${site}/fix-the-greeting-heading/. Each page serves a screenshot of itself at screenshot.png.`,
         [
           {
-            thinking: "I'll look at the page on main first.",
-            tools: [glassTool("open_browser", { url: `${site}/main/` })],
+            thinking: "I'll take a picture of the page on main first.",
+            tools: [screenshot(`${site}/main/`, ".glass/before.png")],
           },
-          { tools: [glassTool("screenshot_browser", {})] },
           {
             tools: [
               bash(
@@ -99,17 +83,23 @@ export const greetingHeadingThread = (site: string) =>
               ),
             ],
           },
-          { tools: [glassTool("open_browser", { url: `${site}/fix-the-greeting-heading/` })] },
-          { tools: [glassTool("screenshot_browser", {})] },
+          { tools: [screenshot(`${site}/fix-the-greeting-heading/`, ".glass/after.png")] },
           {
-            tools: (results) => [
+            tools: [
               report({
                 changed: "The greeter page's heading says Hello, world instead of Helo, world.",
-                checked: [headingClaim(pictureId(results[1]), pictureId(results[4]))],
+                checked: [
+                  {
+                    claim: "The heading reads Hello, world on my branch.",
+                    how: "Took a screenshot of the page on main and on my branch.",
+                    before: ".glass/before.png",
+                    after: ".glass/after.png",
+                  },
+                ],
                 unchecked: [
                   {
                     claim: "The heading fits on one line in a narrow window.",
-                    why: "I only looked at the pane's width.",
+                    why: "I only looked at the screenshot's width.",
                   },
                   {
                     claim: "The page's title in the tab still says Greeter.",
@@ -187,7 +177,17 @@ export interface MergeAsk {
   readonly standing: typeof IssueNeedsYou.Type
   readonly reply: string
   readonly movesAfter?: () => void
+  readonly afterReview?: () => typeof IssueNeedsYou.Type
 }
+
+const mergeStanding = (pr: FakePullRequest) =>
+  IssueNeedsYou.make({
+    what: `merge #${pr.number}`,
+    merge: {
+      pullRequest: new PullRequestRef({ owner: pr.owner, repo: pr.repo, number: pr.number }),
+      revision: new Revision({ base: pr.base.sha, head: pr.head.sha }),
+    },
+  })
 
 const pickedUp = ({
   name,
@@ -221,13 +221,7 @@ const pickedUp = ({
     ],
   }),
   heard: input.changed,
-  standing: IssueNeedsYou.make({
-    what: `merge #${pr.number}`,
-    merge: {
-      pullRequest: new PullRequestRef({ owner: pr.owner, repo: pr.repo, number: pr.number }),
-      revision: new Revision({ base: pr.base.sha, head: pr.head.sha }),
-    },
-  }),
+  standing: mergeStanding(pr),
   reply,
 })
 
@@ -282,5 +276,6 @@ export const mergeAsks = (
       reply: `The health check's Report says health() answers ok. Asked you to merge #${health.number}.`,
     }),
     movesAfter: () => pushHealthCheckFollowUp(health),
+    afterReview: () => mergeStanding(health),
   },
 ]

@@ -1,6 +1,6 @@
 import { Match, Predicate, Schema } from "effect"
 import { CheckIn } from "./checkIn"
-import { IssueDescription, IssueNeedsYou, IssueTitle } from "./issue"
+import { IssueDescription, IssueNeedsYou, IssueTitle, IssueReview } from "./issue"
 import { OutsideAgentRequest } from "./outsideAgent"
 import { LeadMark, Thread, PermissionRequestPart, QuestionPart, TurnEnd } from "./thread"
 import { Check } from "./pullRequest"
@@ -90,7 +90,9 @@ export const IssueLead = Schema.Struct({ id: Schema.String, name: Schema.String,
 
 export type IssueLead = typeof IssueLead.Type
 
-export const IssueStalled = Schema.TaggedStruct("Stalled", {})
+export const IssueStalled = Schema.TaggedStruct("Stalled", {
+  review: Schema.optionalKey(IssueReview),
+})
 
 export const IssueReason = Schema.Union([IssueNeedsYou, IssueStalled])
 
@@ -99,7 +101,6 @@ export type IssueReason = typeof IssueReason.Type
 export const InboxMergeAsk = Schema.Struct({
   ...PullRequestMerge.fields,
   pullRequest: PullRequestSummary,
-  state: Schema.Literals(["current", "changed"]),
   threadId: Schema.NullOr(Schema.String),
 })
 
