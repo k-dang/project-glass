@@ -245,12 +245,13 @@ const announceReady = () => {
 const launchElectron = () => {
   if (shuttingDown) return
 
+  const firstLaunch = launched === undefined
   launched = fingerprint(installed)
   announced = undefined
 
   if (fakeHome) {
     seeding = true
-    waitForNextDemo(fakeHome).then(
+    waitForNextDemo(fakeHome, firstLaunch).then(
       () => {
         seeding = false
         scheduleRestart()
@@ -262,7 +263,14 @@ const launchElectron = () => {
     )
   }
 
-  const child = start(electronPath, electronArgs, { env: electronEnv })
+  const env = { ...electronEnv }
+
+  if (fakeHome && firstLaunch) {
+    const preload = join(serverDir, "test", "demoWindow.cjs").replaceAll("\\", "/")
+    env["NODE_OPTIONS"] = `${env["NODE_OPTIONS"] ?? ""} --require "${preload}"`.trim()
+  }
+
+  const child = start(electronPath, electronArgs, { env })
   electron = child
   child.once("exit", (code) => {
     if (electron !== child || shuttingDown) return
