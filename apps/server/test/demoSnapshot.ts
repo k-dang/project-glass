@@ -22,9 +22,8 @@ import { basename, join, relative } from "node:path"
 import { hostRecordPath } from "../src/agentHost/hostAddress.ts"
 import type { FakeScale } from "./demoScale.ts"
 import { pinnedClaudeProgram } from "./pinnedClaude"
-import { PREPARE_LOG } from "./demoHome.ts"
 
-const SNAPSHOTS = join(tmpdir(), "glass-demo-snapshots")
+const SNAPSHOTS = join(process.env["GLASS_DEMO_TEMP_ROOT"] ?? tmpdir(), "glass-demo-snapshots")
 
 const DATA = "data"
 
@@ -32,7 +31,7 @@ const ABOUT = "snapshot.json"
 
 const KEPT_UNUSED_FOR = 7 * 24 * 60 * 60 * 1000
 
-const NOT_KEPT = new Set(["backend.log", "mcp-oauth.key", PREPARE_LOG])
+const NOT_KEPT = new Set(["backend.log", "mcp-oauth.key"])
 
 // WARNING: The agent host exits once the seeding backend leaves, and deletes each session's scratch folder beside its worktree while this copies, so those folders stay out.
 const SESSION_SCRATCH = /.\.(?:pi|skills-[\da-f-]+)$/
@@ -145,15 +144,15 @@ const relocated = ({ from, to, by }: Moved, text: string) => {
 }
 
 const relocateFile = (moved: Moved, file: string) => {
-  const text = readFileSync(file, "utf8")
-  const next = relocated(moved, text)
-
-  if (next === text) return
-
-  // WARNING: Git marks a worktree's .git file hidden, and Windows refuses to open a hidden file for a fresh write, so this writes over it in place.
+  // WARNING: Git marks worktree .git files hidden. Windows permits updating them in place.
   const handle = openSync(file, "r+")
 
   try {
+    const text = readFileSync(handle, "utf8")
+    const next = relocated(moved, text)
+
+    if (next === text) return
+
     writeSync(handle, next, 0)
     ftruncateSync(handle, Buffer.byteLength(next))
   } finally {

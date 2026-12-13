@@ -147,7 +147,7 @@ const children = new Set<ChildProcess>()
 const start = (
   command: string,
   args: Array<string>,
-  options: Pick<SpawnOptions, "cwd" | "env" | "stdio" | "timeout"> = {},
+  options: Pick<SpawnOptions, "cwd" | "env" | "stdio"> = {},
 ) => {
   const child = spawn(command, args, {
     cwd: root,
@@ -300,20 +300,23 @@ const prepareServer = async () => {
   fakeHome = mkdtempSync(join(tmpdir(), `glass-dev-${workspace}-`))
   console.log(`[dev] Local GitHub and scripted model responses. Demo data in ${fakeHome}`)
 
-  const services = await startDemoWorkspace(fakeHome, workspace, "inherit", stopping.signal, {
+  const starting = startDemoWorkspace(fakeHome, workspace, {
+    signal: stopping.signal,
     backend: join(serverDist, "fakeBackend.mjs"),
-    start,
     scale: process.env["GLASS_FAKE_SCALE"],
   })
 
+  servicesStopped = starting.then(
+    ({ closed }) => closed,
+    () => undefined,
+  )
+
+  const services = await starting
+
   if (workspace !== "empty") seedWindow = (child) => seedWorkspace(child, services.child)
   launchEnv = services.env
-  servicesStopped = new Promise<void>((resolve) => {
-    services.child.once("exit", () => {
-      resolve()
-
-      if (!shuttingDown) void shutdown(1)
-    })
+  void services.closed.then(() => {
+    if (!shuttingDown) void shutdown(1)
   })
 }
 
@@ -417,7 +420,7 @@ const launchElectron = () => {
 }
 
 const scheduleRestart = () => {
-  // WARNING: Interrupting initial setup consumes demo-prepared and leaves a partial home on restart.
+  // WARNING: Restarting during setup would leave a partially seeded home.
   if (seeding || shuttingDown || !electron) return
   clearTimeout(restartTimer)
   restartTimer = setTimeout(() => {

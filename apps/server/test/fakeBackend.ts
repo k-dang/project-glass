@@ -1,15 +1,14 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
-import { Cause, Config, ConfigProvider, Duration, Effect, Layer, Redacted, Schema } from "effect"
+import { Cause, ConfigProvider, Duration, Effect, Layer, Redacted, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DatabaseLive, databaseFile } from "../src/Database"
 import { EventLoopStalls } from "../src/eventLoopStalls"
-import { once } from "node:events"
 import { GlassRpcs, TOKEN_PARAM, InputPending } from "@glass/contracts"
 import { connectRpcClient } from "../src/rpcSocket"
 import { signIn } from "./outsideAgent"
@@ -44,7 +43,7 @@ import {
 } from "./demoPullRequests"
 import { startDemoServices } from "./demoServices"
 import { fakeAgentRunners } from "./fakeAgentRunners"
-import { followLauncher, dataOf, DEMO_FAILED, DEMO_PREPARED, DEMO_READY } from "./demoHome"
+import { followLauncher, DEMO_FAILED, DEMO_READY } from "./demoHome"
 import { type FakeScale, fakeScale, seedScaledThreads } from "./demoScale"
 import {
   demoSnapshotKey,
@@ -80,8 +79,6 @@ const countedIds = () => {
 
   return () => `${(++count).toString(16).padStart(8, "0")}${COUNTED_ID_TAIL}`
 }
-
-const prepare = process.argv.includes("--prepare")
 
 const providerOf = (environment: Record<string, string | undefined>) =>
   ConfigProvider.layer(ConfigProvider.fromEnvRecord(environment))
@@ -246,7 +243,8 @@ const prepareDemo = Effect.gen(function* () {
     Effect.provide(local),
   )
 
-  if (existsSync(databaseFile(dataDirectory))) return
+  if (existsSync(databaseFile(dataDirectory)))
+    return yield* Effect.die(new Error("Everyday setup requires a fresh Glass home"))
 
   const snapshot = demoSnapshot(yield* fakeScale)
 
@@ -256,7 +254,7 @@ const prepareDemo = Effect.gen(function* () {
       )
     : yield* seedSettledDemo(snapshot, dataDirectory, base)
 
-  writeFileSync(join(dataDirectory, DEMO_PREPARED), summary)
+  return { dataDirectory, summary }
 })
 
 const endpoint = Schema.decodeUnknownSync(
@@ -289,21 +287,22 @@ const seedOutsideQuestions = Effect.fnUntraced(function* (address: string) {
 })
 
 const runDemo = Effect.gen(function* () {
-  followLauncher()
+  const { announce, incoming } = followLauncher()
 
-  const dataDirectory = dataOf(yield* Config.String("GLASS_HOME"))
+  const { dataDirectory, summary } = yield* prepareDemo.pipe(
+    Effect.provideService(NewId, countedIds()),
+    Effect.scoped,
+  )
+
+  const prepared = Math.round(performance.now())
 
   const { scale, github, showcase, threadNames, holdGlobalChat, environment } =
     yield* startFakes(dataDirectory)
 
   const marker = (name: string) => join(dataDirectory, name)
 
-  if (!existsSync(marker(DEMO_PREPARED)))
-    return yield* Effect.die(new Error("Prepare a fresh demo before starting services"))
-  rmSync(marker(DEMO_PREPARED))
-  const incoming = once(process, "message")
-  process.send!(environment)
-  const [message] = yield* Effect.promise(() => incoming)
+  announce(environment, { summary, prepared })
+  const message = yield* Effect.promise(() => incoming)
   const { url, token } = endpoint(message)
   const port = Number(new URL(url).port)
   const questions = seedOutsideQuestions(url + "?" + TOKEN_PARAM + "=" + token)
@@ -331,9 +330,7 @@ const runDemo = Effect.gen(function* () {
   return yield* Effect.never
 })
 
-const main = prepare ? prepareDemo.pipe(Effect.provideService(NewId, countedIds())) : runDemo
-
-main.pipe(
+runDemo.pipe(
   Effect.provide(NodeSocket.layerWebSocketConstructor),
   Effect.provide(EventLoopStalls),
   Effect.scoped,

@@ -30,7 +30,6 @@ import { baseline, compare } from "./baseline.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
 import {
   DEMO_SCENARIOS,
-  PREPARE_LOG,
   demoVisible,
   gateDemoWindow,
   workspaceScenario,
@@ -507,6 +506,7 @@ const launch = async (options: {
     saved = true
     process.off("SIGINT", interrupt)
     process.off("SIGTERM", interrupt)
+    helper?.send("registered")
     helper?.unref()
   }
   try {
@@ -515,12 +515,12 @@ const launch = async (options: {
     if (workspace) {
       process.on("SIGINT", interrupt)
       process.on("SIGTERM", interrupt)
-      const log = openSync(join(paths.evidence, "services.log"), "a")
-      const local = await startDemoWorkspace(paths.home, workspace, log, startup.signal, {
+      const local = await startDemoWorkspace(paths.home, workspace, {
+        signal: startup.signal,
+        logFile: join(paths.evidence, "services.log"),
         persist: true,
         scale: options.scale,
-        logFile: join(paths.evidence, PREPARE_LOG),
-      }).finally(() => closeSync(log))
+      })
       helper = local.child
       env = local.env
       services = { scenario: workspace, pid: local.child.pid!, port: Number(new URL(env["GLASS_GITHUB_API_URL"]!).port) }

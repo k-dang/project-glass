@@ -1,5 +1,4 @@
 import { _electron, type ElectronApplication, type Locator, type Page } from "@playwright/test"
-import { once } from "node:events"
 import { type ChildProcess, spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
@@ -269,7 +268,7 @@ const record = async (window: Page) => {
 
 const home = mkdtempSync(join(tmpdir(), "glass-gallery-"))
 
-let helper: ChildProcess | undefined
+let services: Awaited<ReturnType<typeof startDemoWorkspace>> | undefined
 
 try {
   const transcripts = join(home, "transcripts")
@@ -296,8 +295,7 @@ try {
     }
   }
 
-  const services = await startDemoWorkspace(home, "everyday", "inherit", undefined, { transcripts })
-  helper = services.child
+  services = await startDemoWorkspace(home, "everyday", { transcripts })
 
   mkdirSync(out, { recursive: true })
 
@@ -323,10 +321,9 @@ try {
     await app.close()
   }
 } finally {
-  if (helper && helper.exitCode === null && helper.signalCode === null) {
-    const exited = once(helper, "close")
-    helper.kill()
-    await exited
+  if (services) {
+    services.child.kill()
+    await services.closed
   }
 
   await removeGlassHome(home)
