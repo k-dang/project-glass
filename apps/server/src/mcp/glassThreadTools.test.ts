@@ -92,6 +92,11 @@ describe("Glass's Thread tools over MCP", () => {
           effort: "high",
         })
 
+        const effortOnDefaultModel = yield* f.call("create_thread", {
+          ...onThisDevice("Investigate"),
+          effort: "high",
+        })
+
         assert.isTrue(unlinked.isError)
         assert.include(toolText(unlinked), "Link a Local checkout of glass-demo/greeter first.")
         assert.deepStrictEqual(places.structuredContent, {
@@ -118,6 +123,8 @@ describe("Glass's Thread tools over MCP", () => {
         assert.include(toolText(model), "list_thread_options")
         assert.isTrue(effort.isError)
         assert.include(toolText(effort), "Effort")
+        assert.isTrue(effortOnDefaultModel.isError)
+        assert.include(toolText(effortOnDefaultModel), "Effort")
         assert.deepStrictEqual(yield* f.threads, [])
       }),
   )

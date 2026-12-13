@@ -577,6 +577,8 @@ export const GlassToolHandlers = GlassTools.toLayer(
       model,
       effort,
     }: Tool.Parameters<typeof CreateThread>) {
+      if (model === null && effort === null) return null
+
       const { defaultModel, models } = yield* threads.models(harness, place)
       const asDefault = model === null || model === defaultModel?.id
       const chosen = asDefault ? defaultModel : models.find(({ id }) => id === model)
