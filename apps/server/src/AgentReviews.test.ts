@@ -15,7 +15,7 @@ import {
 } from "@glass/contracts"
 import { Clock, Effect, Exit, Option, Predicate, Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { vi } from "vite-plus/test"
@@ -542,62 +542,16 @@ it.live("fails as a stale Revision when the PR has moved on, starting no Thread"
 
 it.effect("stops the Turn and fails as timed out when the agent passes its limit", () =>
   Effect.gen(function* () {
-    const marks: Array<string> = []
-    const mark = (name: string) => Effect.sync(() => marks.push(`${name}@${Date.now()}`))
+    const f = yield* fixture()
+    yield* f.reviews.hold
+    yield* f.start
+    yield* f.deadlineSet
+    yield* TestClock.adjust(deadline)
 
-    const body = Effect.gen(function* () {
-      yield* mark("begin")
-      const f = yield* fixture()
-      yield* mark("fixture")
-      yield* f.reviews.hold
-      yield* mark("hold")
-      yield* f.start
-      yield* mark("start")
-      yield* f.deadlineSet
-      yield* mark("deadlineSet")
-      yield* TestClock.adjust(deadline)
-      yield* mark("adjusted")
-
-      const failure = yield* f.failed
-      yield* mark("failed")
-      assert.strictEqual(failure.reason, "timeout")
-      assert.strictEqual(failure.runner?.harness, "pi")
-      assert.isEmpty(yield* f.reviewThreads)
-    })
-
-    const tails = (folder: string): Array<string> =>
-      existsSync(folder)
-        ? readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
-            const path = join(folder, entry.name)
-
-            if (entry.isDirectory())
-              return entry.name === ".git" || entry.name === "node_modules" ? [] : tails(path)
-
-            return /log/i.test(entry.name)
-              ? [`--- ${path}\n${readFileSync(path, "utf8").slice(-12_000)}`]
-              : []
-          })
-        : []
-
-    const watchdog = Effect.promise(
-      () => new Promise<void>((resolve) => setTimeout(resolve, 20_000)),
-    ).pipe(
-      Effect.andThen(
-        Effect.sync(() => {
-          console.error(
-            [
-              "DIAGNOSTIC",
-              marks.join(" "),
-              JSON.stringify(Reflect.get(globalThis, "__sleeps")),
-              ...tails(process.env.HOME ?? ""),
-            ].join("\n"),
-          )
-        }),
-      ),
-      Effect.andThen(Effect.die("watchdog")),
-    )
-
-    yield* Effect.raceFirst(body, watchdog)
+    const failure = yield* f.failed
+    assert.strictEqual(failure.reason, "timeout")
+    assert.strictEqual(failure.runner?.harness, "pi")
+    assert.isEmpty(yield* f.reviewThreads)
   }),
 )
 
