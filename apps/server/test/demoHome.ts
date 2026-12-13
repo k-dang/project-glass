@@ -1,8 +1,19 @@
 import { spawnSync } from "node:child_process"
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, watch } from "node:fs"
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  watch,
+  writeFileSync,
+} from "node:fs"
 import { join } from "node:path"
 
 export const DEMO_READY = "demo-ready"
+
+const DEMO_VISIBLE = "demo-visible"
 
 export const DEMO_FAILED = "demo-failed"
 
@@ -51,13 +62,18 @@ export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
   }
 }
 
-export const waitForNextDemo = (home: string) => {
-  for (const name of [DEMO_READY, DEMO_FAILED]) rmSync(join(dataOf(home), name), { force: true })
+export const waitForNextDemo = (home: string, firstLaunch: boolean) => {
+  for (const name of [DEMO_READY, DEMO_FAILED, DEMO_VISIBLE])
+    rmSync(join(dataOf(home), name), { force: true })
 
-  return demoSeeded(home)
+  return waitForMarker(home, firstLaunch ? DEMO_VISIBLE : DEMO_READY)
 }
 
-export const demoSeeded = (home: string) =>
+export const demoSeeded = (home: string) => waitForMarker(home, DEMO_READY)
+
+export const markDemoVisible = (home: string) => writeFileSync(join(dataOf(home), DEMO_VISIBLE), "")
+
+const waitForMarker = (home: string, marker: string) =>
   new Promise<void>((seeded, failed) => {
     const data = dataOf(home)
 
@@ -74,15 +90,24 @@ export const demoSeeded = (home: string) =>
             new Error(`Seeding the demo failed:\n${readFileSync(join(data, DEMO_FAILED), "utf8")}`),
           ),
         )
-      else if (existsSync(join(data, DEMO_READY))) settle(seeded)
+      else if (existsSync(join(data, marker))) settle(seeded)
     }
 
     const watcher = watch(data, (_event, name) => {
-      if (name === DEMO_READY || name === DEMO_FAILED) check()
+      if (name === marker || name === DEMO_FAILED) check()
     })
 
     const deadline = setTimeout(
-      () => settle(() => failed(new Error(`The demo wasn't seeded after ${DEMO_MINUTES} minutes`))),
+      () =>
+        settle(() =>
+          failed(
+            new Error(
+              marker === DEMO_VISIBLE && existsSync(join(data, DEMO_READY))
+                ? "The demo was seeded but its Dashboard did not show the Agent review and To-do"
+                : `The demo wasn't seeded after ${DEMO_MINUTES} minutes`,
+            ),
+          ),
+        ),
       DEMO_MINUTES * 60_000,
     )
 

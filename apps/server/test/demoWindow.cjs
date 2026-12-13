@@ -1,0 +1,51 @@
+// WARNING: The renderer can paint its shell before the first Queue and To-dos arrive.
+const dashboardPainted = `new Promise((resolve) => {
+  const check = () => {
+    const queue = document.querySelector('ol[aria-label="Queue"]')
+    if (!queue?.textContent.includes("Agent review ready")) return
+    if (!document.querySelector('ul[aria-label="Open to-dos"] > li')) return
+    observer.disconnect()
+    requestAnimationFrame(() => requestAnimationFrame(resolve))
+  }
+  const observer = new MutationObserver(check)
+  observer.observe(document, { subtree: true, childList: true, characterData: true })
+  check()
+})`
+
+if (process.type === "browser") {
+  process.env.NODE_OPTIONS = process.env.NODE_OPTIONS.replace(
+    `--require "${__filename.replaceAll("\\", "/")}"`,
+    "",
+  ).trim()
+
+  // WARNING: Electron is unavailable until after NODE_OPTIONS preloads run.
+  process.nextTick(() => {
+    const { app } = require("electron")
+    const home = process.env.GLASS_HOME
+    app.once("browser-window-created", (_, window) => {
+      const show = window.show.bind(window)
+      window.show = async () => {
+        try {
+          const { demoSeeded, markDemoVisible } = await import("./demoHome.ts")
+
+          const failure = await Promise.race([
+            window.webContents.executeJavaScript("window.glass.backendFailure()"),
+            Promise.all([
+              demoSeeded(home),
+              window.webContents.executeJavaScript(dashboardPainted),
+            ]).then(() => null),
+          ])
+
+          if (failure) throw new Error(`${failure.message}. See ${failure.logFile}`)
+
+          window.show = show
+          show()
+          markDemoVisible(home)
+        } catch (error) {
+          console.error("[dev] Could not show the demo Dashboard", error)
+          app.exit(1)
+        }
+      }
+    })
+  })
+}
