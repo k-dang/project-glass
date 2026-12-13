@@ -60,7 +60,6 @@ import {
   failedRemovalsAtom,
   foldedLeadsAtom,
   issuesAtom,
-  leadIssuesAtom,
   threadPullRequestsAtom,
   threadsAtom,
   threadsPanelOpenAtom,
@@ -89,7 +88,8 @@ import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
 import { ShellPanelSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
-import { isLead, type LeadThread, needsYou } from "./Leads"
+import { isLead, type LeadThread } from "./Leads"
+import { leadRequestsAtom } from "./leadRequests"
 import { Mark } from "./leadMark"
 import { StandingIcon, standingLooks, standingsAtom } from "./standing"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
@@ -726,11 +726,8 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
   const needsYouId = useId()
   const { marker, showsWorking } = useThreadMarker(lead.id)
 
-  const issues = useAtomValue(leadIssuesAtom(lead.id))
-
-  const needing =
-    needsYou(issues).length +
-    [lead, ...started].filter(({ id }) => standingOf(id) === "waiting").length
+  const { asks } = useAtomValue(leadRequestsAtom(lead.id))
+  const needing = asks.length + Number(standingOf(lead.id) === "waiting")
 
   const fold = () =>
     setFolded((current) => {

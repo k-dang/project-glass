@@ -6,6 +6,7 @@ import {
   PullRequestRef,
   PullRequestSummary,
   repositoryKey,
+  Revision,
 } from "@glass/contracts"
 import {
   Array as Arr,
@@ -74,6 +75,9 @@ const MirroredPullRequest = Schema.Struct({
 })
 
 export type MirroredPullRequest = typeof MirroredPullRequest.Type
+
+export const mirroredRevision = ({ base, head }: MirroredPullRequest) =>
+  new Revision({ base, head })
 
 export const summaryOf = (pr: MirroredPullRequest) =>
   new PullRequestSummary({

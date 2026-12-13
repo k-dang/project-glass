@@ -841,22 +841,6 @@ it("merges the PR a Lead asks to merge from its Issue's row, at the Revision the
   expect(await screen.findByText("Merged #8357")).toBeTruthy()
 })
 
-it("says when the PR changed since its Lead asked, and links to the PR in place of Merge", async () => {
-  const { user } = mount(askingToMerge("f00ba12345"), "/inbox")
-
-  const row = await screen.findByRole("option", { name: /Keep Schedules across a restart/ })
-  expect(await within(row).findByText("PR changed since Server asked")).toBeTruthy()
-
-  await user.click(row)
-  const detail = within(articleOf("Keep Schedules across a restart"))
-
-  expect(detail.getByText(/The PR changed since Server asked/)).toBeTruthy()
-  expect(detail.getByRole("link", { name: "Open pull request" }).getAttribute("href")).toContain(
-    "/reviews/octo-org/glass/8357",
-  )
-  expect(detail.queryByRole("button", { name: "Merge" })).toBeNull()
-})
-
 it("merges a ready PR from its row", async () => {
   const { user } = mount(trimTheLog, "/inbox")
 

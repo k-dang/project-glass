@@ -1,6 +1,7 @@
 import { ThreadError, Update, type UpdatedSubscription } from "@glass/contracts"
 import { Array as Arr, DateTime, Effect, Exit, Layer, Predicate, Ref, Stream } from "effect"
 import { EventLog } from "./EventLog"
+import { Issues, type PendingReview } from "./Issues"
 import { GlobalChat } from "./GlobalChat"
 import { SettledThreads } from "./SettledThreads"
 import { Subscriptions, type SubscriptionState } from "./Subscriptions"
@@ -81,10 +82,13 @@ const asUnitOfWork = <E, R>(
         }),
       ),
     )
+
+    return (yield* Ref.get(turn)) !== undefined
   })
 
 export const Updates = Layer.effectDiscard(
   Effect.gen(function* () {
+    const issues = yield* Issues
     const threads = yield* Threads
     const global = yield* GlobalChat
     const subscriptions = yield* Subscriptions
@@ -95,7 +99,11 @@ export const Updates = Layer.effectDiscard(
     const whenIdleFor = (subscriber: string): (typeof GlobalChat.Service)["whenIdle"] =>
       subscriber === global.id ? global.whenIdle : (effect) => threads.whenIdle(subscriber, effect)
 
-    const sendUpdate = (subscriber: string, waits: Effect.Effect<void>) =>
+    const sendUpdate = (
+      subscriber: string,
+      reviews: ReadonlyArray<PendingReview>,
+      waits: Effect.Effect<void>,
+    ) =>
       whenIdleFor(subscriber)((start, threadId) =>
         Effect.gen(function* () {
           const lastMessageTurn = yield* transcripts.lastMessageTurn(threadId)
@@ -110,7 +118,7 @@ export const Updates = Layer.effectDiscard(
           const told = pending.filter(isTelling)
           const quiet = pending.filter(Predicate.not(isTelling))
 
-          if (!Arr.isReadonlyArrayNonEmpty(told))
+          if (told.length === 0 && reviews.length === 0)
             return yield* subscriptions.deliver(deliveredOf(quiet))
 
           if ((yield* transcripts.runningUpdates).length >= RUN_AT_ONCE) {
@@ -119,13 +127,28 @@ export const Updates = Layer.effectDiscard(
             return yield* waits
           }
 
-          const context = Update.make({ subscriptions: Arr.map(told, updated) })
+          const entries = told.map(updated)
 
-          return yield* asUnitOfWork(subscriber, threadId, told, (started) =>
-            start(
-              { message: "", images: [], context, redelivers: subscriber === global.id },
-              (turnId) =>
-                subscriptions.deliver(deliveredOf(pending)).pipe(Effect.andThen(started(turnId))),
+          const mergeReviews = reviews.map(({ issue, review }) => {
+            const { pullRequest, revision } = review
+            const request = { number: issue.number, pullRequest, revision }
+
+            return review.closed ? { ...request, closed: review.closed } : request
+          })
+
+          const context = Arr.isReadonlyArrayNonEmpty(mergeReviews)
+            ? Update.make({ subscriptions: entries, mergeReviews })
+            : Update.make({ subscriptions: entries })
+
+          return yield* issues.deliverReviews(reviews, (record) =>
+            asUnitOfWork(subscriber, threadId, told, (started) =>
+              start(
+                { message: "", images: [], context, redelivers: subscriber === global.id },
+                (turnId) =>
+                  subscriptions
+                    .deliver(deliveredOf(pending))
+                    .pipe(Effect.andThen(record), Effect.andThen(started(turnId))),
+              ),
             ),
           )
         }),
@@ -134,7 +157,8 @@ export const Updates = Layer.effectDiscard(
     const waiting = yield* Ref.make<ReadonlyArray<string>>([])
 
     const sendUpdates = Effect.gen(function* () {
-      const subscribed = yield* subscriptions.subscribers
+      const reviews = Map.groupBy(yield* issues.pendingReviews, ({ issue }) => issue.leadId)
+      const subscribed = Arr.dedupe([...(yield* subscriptions.subscribers), ...reviews.keys()])
 
       const inLine = (yield* Ref.get(waiting)).filter((subscriber) =>
         subscribed.includes(subscriber),
@@ -145,9 +169,11 @@ export const Updates = Layer.effectDiscard(
       yield* Effect.forEach(
         [...inLine, ...subscribed.filter((subscriber) => !inLine.includes(subscriber))],
         (subscriber) =>
-          sendUpdate(subscriber, Ref.update(next, Arr.append(subscriber))).pipe(
-            Effect.catch((cause) => Effect.logWarning("Couldn't send an Update", cause)),
-          ),
+          sendUpdate(
+            subscriber,
+            reviews.get(subscriber) ?? [],
+            Ref.update(next, Arr.append(subscriber)),
+          ).pipe(Effect.catch((cause) => Effect.logWarning("Couldn't send an Update", cause))),
         { discard: true },
       )
 
@@ -159,6 +185,7 @@ export const Updates = Layer.effectDiscard(
     )
 
     yield* changed([
+      issues.watch(),
       subscriptions.changes,
       eventLog.changes,
       yield* transcripts.subscribeMaybeIdle,

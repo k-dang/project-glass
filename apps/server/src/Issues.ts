@@ -4,6 +4,7 @@ import {
   IssueInProgress,
   IssueStanding,
   type PullRequestRef,
+  type IssueReview,
   referenceKey,
   type Thread,
   ThreadError,
@@ -45,7 +46,16 @@ const couldNotSave = (cause: SqlError.SqlError) =>
   )
 
 export const askedMerge = (standing: IssueStanding): PullRequestRef | undefined =>
-  Predicate.isTagged(standing, "NeedsYou") ? standing.merge?.pullRequest : undefined
+  Predicate.isTagged(standing, "NeedsYou")
+    ? standing.merge?.pullRequest
+    : Predicate.isTagged(standing, "InProgress")
+      ? standing.review?.pullRequest
+      : undefined
+
+export interface PendingReview {
+  readonly issue: Issue
+  readonly review: IssueReview
+}
 
 export interface IssueWording {
   readonly title?: string | undefined
@@ -72,6 +82,12 @@ export class Issues extends Context.Service<
       number: number,
       standing: IssueStanding,
     ) => Effect.Effect<Issue, ThreadError>
+    readonly pendingReviews: Effect.Effect<ReadonlyArray<PendingReview>>
+    readonly requestReview: (issue: Issue, merge: IssueReview) => Effect.Effect<void, ThreadError>
+    readonly deliverReviews: (
+      reviews: ReadonlyArray<PendingReview>,
+      send: (record: Effect.Effect<void, ThreadError>) => Effect.Effect<boolean, ThreadError>,
+    ) => Effect.Effect<void, ThreadError>
     readonly completeMerged: (
       merged: ReadonlyArray<PullRequestRef>,
     ) => Effect.Effect<void, ThreadError>
@@ -163,7 +179,76 @@ export class Issues extends Context.Service<
           ),
         )
 
+      const pendingReviews = SubscriptionRef.get(issues).pipe(
+        Effect.map((all) =>
+          all.flatMap((issue) => {
+            const { standing } = issue
+
+            return Predicate.isTagged(standing, "InProgress") && standing.review?.pending
+              ? [{ issue, review: standing.review }]
+              : []
+          }),
+        ),
+      )
+
+      const requestReview = (issue: Issue, merge: IssueReview) =>
+        issuesLock.step(issuesKey, {
+          check: Effect.gen(function* () {
+            const current = yield* lookup(issue.leadId, issue.number)
+
+            if (current?.standing !== issue.standing) return undefined
+
+            return new Issue({
+              leadId: current.leadId,
+              number: current.number,
+              title: current.title,
+              description: current.description,
+              standing: IssueInProgress.make({ review: { ...merge, pending: true } }),
+              changedAt: yield* DateTime.now,
+            })
+          }),
+          save: (next) => (next === undefined ? Effect.void : persist(next)),
+          apply: (next) => (next === undefined ? Effect.void : Effect.asVoid(publish(next))),
+        })
+
       return Issues.of({
+        pendingReviews,
+        requestReview,
+        deliverReviews: (reviews, send) => {
+          if (reviews.length === 0) return Effect.asVoid(send(Effect.void))
+
+          return issuesLock.step(issuesKey, {
+            check: SubscriptionRef.get(issues).pipe(
+              Effect.map((current) =>
+                reviews.flatMap(({ issue, review }) => {
+                  if (!current.includes(issue)) return []
+
+                  return [
+                    new Issue({
+                      leadId: issue.leadId,
+                      number: issue.number,
+                      title: issue.title,
+                      description: issue.description,
+                      changedAt: issue.changedAt,
+                      standing: IssueInProgress.make({
+                        review: { ...review, pending: false },
+                      }),
+                    }),
+                  ]
+                }),
+              ),
+            ),
+            save: (updates) =>
+              updates.length !== reviews.length
+                ? Effect.succeed(false)
+                : send(
+                    Effect.forEach(updates, writeRow, { concurrency: 1, discard: true }).pipe(
+                      Effect.catch(couldNotSave),
+                    ),
+                  ),
+            apply: (updates, sent) => (sent ? mirror(updates) : Effect.void),
+          })
+        },
         watch: () => SubscriptionRef.changes(issues),
         lookup,
         find,

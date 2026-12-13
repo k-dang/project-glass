@@ -164,10 +164,15 @@ export const step = (
     const held = turn.steers.map((steer) => SteerPart.make(withContextOf(steer)))
     held.forEach((part, offset) => setPart(turn, turn.turn.parts.length + offset, part))
 
-    for (const event of endTurnEvents(turn.turn.id, [...turn.turn.parts, ...held], {
-      at: now,
-      ending,
-    }))
+    for (const event of endTurnEvents(
+      turn.turn.id,
+      [...turn.turn.parts, ...held],
+      {
+        at: now,
+        ending,
+      },
+      turn.turn.context,
+    ))
       emit(event)
     state = null
   }

@@ -8,8 +8,6 @@ const OneLine = Schema.Trimmed.check(
   Schema.isPattern(/^[^\n]*$/),
 )
 
-export const IssueInProgress = Schema.TaggedStruct("InProgress", {})
-
 export const IssueMerge = Schema.Struct({
   pullRequest: PullRequestRef.annotate({
     description: "The PR to merge: the Thread's PR of one of the Issue's Threads.",
@@ -21,10 +19,27 @@ export const IssueMerge = Schema.Struct({
 
 export type IssueMerge = typeof IssueMerge.Type
 
+export const IssueReview = Schema.Struct({
+  ...IssueMerge.fields,
+  closed: Schema.optionalKey(Schema.Literal(true)),
+})
+
+export type IssueReview = typeof IssueReview.Type
+
+export const IssueInProgress = Schema.TaggedStruct("InProgress", {
+  review: Schema.optionalKey(Schema.Struct({ ...IssueReview.fields, pending: Schema.Boolean })),
+})
+
 export const IssueNeedsYou = Schema.TaggedStruct("NeedsYou", {
   what: OneLine.annotate({
     description: 'What the Issue needs from the user, in one line, such as "merge #8357".',
   }),
+  choices: Schema.optionalKey(
+    Schema.Array(OneLine).check(Schema.isMinLength(2)).annotate({
+      description:
+        "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for merges and open-ended requests.",
+    }),
+  ),
   merge: Schema.optionalKey(
     IssueMerge.annotate({
       description:
