@@ -65,16 +65,17 @@ export const closedAfterTest = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
 
 const MAX_DRAIN_PASSES = 100
 
+const abandonScheduled = () => {
+  for (const cancel of scheduled.values()) cancel()
+  scheduled.clear()
+}
+
 const drainScheduled = () => {
   for (let pass = 0; scheduled.size > 0; pass++) {
-    if (pass === MAX_DRAIN_PASSES) {
-      for (const cancel of scheduled.values()) cancel()
-      scheduled.clear()
-
+    if (pass === MAX_DRAIN_PASSES)
       throw new Error(
         `Atom work was still rescheduling itself after ${MAX_DRAIN_PASSES} passes: something this test started never settles.`,
       )
-    }
 
     for (const [run, cancel] of Array.from(scheduled)) {
       cancel()
@@ -86,25 +87,35 @@ const drainScheduled = () => {
 export const disposeRegistries = async () => {
   cleanup()
 
-  const registries = [...live]
+  const registries = Array.from(live)
   live.clear()
 
   try {
+    try {
+      drainScheduled()
+    } finally {
+      for (const registry of registries) registry.dispose()
+    }
+
     drainScheduled()
-  } finally {
-    for (const registry of registries) registry.dispose()
+  } catch (error) {
+    abandonScheduled()
+    closing.clear()
+
+    throw error
   }
 
-  const layers = [...closing]
+  const layers = Array.from(closing)
   closing.clear()
+  await Promise.all(layers)
 
   try {
     drainScheduled()
-  } finally {
-    await Promise.all(layers)
-  }
+  } catch (error) {
+    abandonScheduled()
 
-  drainScheduled()
+    throw error
+  }
 
   if (live.size > 0 || closing.size > 0)
     throw new Error(
