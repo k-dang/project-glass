@@ -1,5 +1,5 @@
 import { isRepeating, type RepeatingSchedule, type ScheduleSubject } from "@glass/contracts"
-import { Cron, DateTime, Duration, Match, Option, Result } from "effect"
+import { Array as Arr, Cron, DateTime, Duration, Match, Option, Result } from "effect"
 
 export const SHORTEST_GAP = Duration.minutes(5)
 
@@ -48,12 +48,12 @@ const allOf = (values: ReadonlySet<number>, count: number) =>
 export const cronComesTooSoon = (cron: Cron.Cron) => {
   const minutes = allOf(cron.minutes, 60).toSorted((a, b) => a - b)
   const hours = new Set(allOf(cron.hours, 24))
-  const gaps = minutes.slice(1).map((minute, index) => minute - minutes[index]!)
+  const gaps = Arr.zipWith(minutes.slice(1), minutes, (later, earlier) => later - earlier)
   const hourAfterHour = [...hours].some((hour) => hours.has((hour + 1) % 24))
   const shortest = Duration.toMinutes(SHORTEST_GAP)
 
   return (
     gaps.some((gap) => gap < shortest) ||
-    (hourAfterHour && 60 - minutes.at(-1)! + minutes[0]! < shortest)
+    (hourAfterHour && 60 - Math.max(...minutes) + Math.min(...minutes) < shortest)
   )
 }

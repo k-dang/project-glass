@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from "@effect/atom-react"
 import { type AgentHarness, type ThreadPlace, LOCAL_SKILLS_NAMESPACE } from "@glass/contracts"
-import { Option, Predicate, Schema } from "effect"
+import { Array as Arr, Option, Predicate, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Backend, backendRuntime } from "./backend"
 import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
@@ -41,11 +41,11 @@ const listed = new Intl.ListFormat("en", { type: "conjunction" })
 
 const sharedSkillOutcome: Record<
   AgentHarness,
-  (name: string, having: ReadonlyArray<ChosenSource>) => string
+  (name: string, having: Arr.NonEmptyReadonlyArray<ChosenSource>) => string
 > = {
   "claude-code": (name, having) =>
     `The Thread has each, as ${listed.format(having.map(({ claudeCodePrefix }) => `/${claudeCodePrefix}${name}`))}.`,
-  pi: (_, having) => `The Thread uses the one in ${having[0]!.label}.`,
+  pi: (_, having) => `The Thread uses the one in ${having[0].label}.`,
 }
 
 const sharedSkillNames = (harness: AgentHarness, sources: ReadonlyArray<ChosenSource>) => {
@@ -54,7 +54,7 @@ const sharedSkillNames = (harness: AgentHarness, sources: ReadonlyArray<ChosenSo
   return names.flatMap((name) => {
     const having = sources.filter(({ skills }) => skills.includes(name))
 
-    if (having.length < 2) return []
+    if (!Arr.isReadonlyArrayNonEmpty(having) || having.length < 2) return []
 
     const where = `${name} is in ${listed.format(having.map(({ label }) => label))}.`
 

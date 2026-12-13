@@ -13,7 +13,7 @@ import { Socket } from "effect/socket"
 import { HEALTH_PATH, HOST_TOKEN_HEADER, SHUTDOWN_PATH, TUNNEL_PATH } from "./agentHost/hostAddress"
 import { AgentHostRpcs } from "./agentHost/protocol"
 import { connectRpcClient } from "./rpcSocket"
-import { MissingLogin, NoCapacity, SandboxGone } from "./sandboxFailures"
+import { isMissingLogin, isNoCapacity, isSandboxGone, SandboxGone } from "./sandboxFailures"
 
 export const SANDBOX_DEADLINES = {
   startHost: Duration.minutes(3),
@@ -61,14 +61,14 @@ const fromProviderAwaitingCleanup = <A>(run: (signal: AbortSignal) => Promise<A>
 const providerFailure =
   (provider: SandboxProvider, action: string) =>
   ({ rejected }: { readonly rejected: unknown }) => {
-    if (rejected instanceof MissingLogin)
+    if (isMissingLogin(rejected))
       return Effect.fail(
         new ThreadError({
           message: `${provider.name} needs your ${rejected.login} login. Run ${rejected.fix}, then try again.`,
         }),
       )
 
-    if (rejected instanceof NoCapacity)
+    if (isNoCapacity(rejected))
       return Effect.fail(
         new ThreadError({ message: `${rejected.message} Try again in a little while.` }),
       )
@@ -131,7 +131,7 @@ const hostUrl = (target: SandboxTarget, path: string) => {
 const failureAbout =
   (provider: SandboxProvider, action: string) =>
   ({ rejected }: { readonly rejected: unknown }): Effect.Effect<never, ThreadError | SandboxGone> =>
-    rejected instanceof SandboxGone
+    isSandboxGone(rejected)
       ? Effect.fail(rejected)
       : providerFailure(provider, action)({ rejected })
 
@@ -154,13 +154,9 @@ export const extendSandbox = (
   return callAbout(provider, action, (signal) => extend(state, signal)).pipe(
     boundSandboxCall(provider, action, SANDBOX_DEADLINES.extend),
     Effect.flatMap((date) =>
-      Effect.fromOption(DateTime.make(date)).pipe(
-        Effect.mapError(
-          () =>
-            new ThreadError({
-              message: `${provider.name} answered an expiry Glass can't read.`,
-            }),
-        ),
+      Effect.fromOption(
+        DateTime.make(date),
+        () => new ThreadError({ message: `${provider.name} answered an expiry Glass can't read.` }),
       ),
     ),
   )

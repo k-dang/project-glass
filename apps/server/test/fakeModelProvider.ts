@@ -1,6 +1,6 @@
 import { Effect, Predicate, Schema } from "effect"
 import { mkdir, writeFile } from "node:fs/promises"
-import { createServer, type ServerResponse } from "node:http"
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { join } from "node:path"
 import { counter } from "./counter.ts"
 import { type PiSettings, writePiLogin, writePiSettings } from "./piLogin.ts"
@@ -185,7 +185,7 @@ export const fakeModelProvider = Effect.fnUntraced(function* (
     else send(chunks)
   }
 
-  const server = createServer(async (req, res) => {
+  const answer = async (req: IncomingMessage, res: ServerResponse) => {
     let body = ""
 
     for await (const chunk of req) body += chunk
@@ -211,7 +211,9 @@ export const fakeModelProvider = Effect.fnUntraced(function* (
     }
 
     reply(current, input, res)
-  })
+  }
+
+  const server = createServer((req, res) => void answer(req, res))
 
   yield* Effect.acquireRelease(
     Effect.promise(() => new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))),

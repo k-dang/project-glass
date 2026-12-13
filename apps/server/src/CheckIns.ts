@@ -106,10 +106,7 @@ export class CheckIns extends Context.Service<
       })
 
       const waiting = (checkInId: string) =>
-        waits.find(checkInId).pipe(
-          Effect.flatMap(Effect.fromOption),
-          Effect.mapError(() => new CheckInNotWaiting()),
-        )
+        waits.find(checkInId).pipe(Effect.flatMap(Effect.fromOption(() => new CheckInNotWaiting())))
 
       const listedFor = (
         checkInId: string,

@@ -132,7 +132,7 @@ export const toComment = (comment: typeof GitHubComment.Type) =>
   })
 
 const timelineTime = (item: PublishedComment | Review) =>
-  item instanceof Review ? item.submittedAt : item.createdAt
+  Predicate.isTagged(item, "Review") ? item.submittedAt : item.createdAt
 
 export const textDiffPaths = (files: ReadonlyArray<ChangedFile>): ReadonlySet<string> =>
   new Set(files.flatMap((file) => (Predicate.isTagged(file.patch, "TextPatch") ? [file.path] : [])))

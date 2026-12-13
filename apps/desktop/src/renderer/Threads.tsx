@@ -366,7 +366,7 @@ function ThreadNav(props: {
           {leads.length > 0 && (
             <ul className="flex flex-col gap-0.5">
               {leads.map((lead) => (
-                <LeadRow key={lead.id} lead={lead} started={startedByLead.get(lead.id)!} />
+                <LeadRow key={lead.id} lead={lead} started={startedByLead.get(lead.id) ?? []} />
               ))}
             </ul>
           )}
@@ -688,13 +688,11 @@ const threadMarkerAtom = Atom.family((threadId: string) =>
       () => noUnseenTurns,
     ).get(threadId)
 
-    return standing === "waiting"
-      ? waitingMarker
-      : unseen !== undefined
-        ? turnEndingLooks[unseen.ending._tag]
-        : standing === "working"
-          ? workingMarker
-          : null
+    if (standing === "waiting") return waitingMarker
+
+    if (unseen !== undefined) return turnEndingLooks[unseen.ending._tag]
+
+    return standing === "working" ? workingMarker : null
   }),
 )
 

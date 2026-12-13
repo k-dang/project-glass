@@ -6,6 +6,8 @@
 - Plugins: `index.ts` (generic, `anti-slop`) and `effect/index.ts` (`anti-slop-effect`), registered in the root `vite.config.ts`
 - Vendored third-party code: eslint-stylistic; see [`vendor/eslint-stylistic/UPSTREAM.md`](vendor/eslint-stylistic/UPSTREAM.md) and [`vendor/eslint-stylistic/LICENSE`](vendor/eslint-stylistic/LICENSE).
 - Earlier local deviations: removed four redundant comment blocks from the plugin entry points and private rule helpers, plus 31 from `vendor/eslint-stylistic/`. The same cleanup was applied to the installation skill assets. That cleanup did not change executable code or license material.
+- Added 2026-12-12 from the fork https://github.com/K-Mistele/anti-slop at `82550e3682368fc31b4490c3891f6c6c8e07436c`, `skills/install-anti-slop/assets/anti-slop/`: `rules/max-ternary-depth.ts`, `rules/no-instanceof.ts`, `effect/rules/require-cause-when-narrowing.ts`, `effect/rules/throw-in-effect-gen.ts` and their helper `effect/shared/effect-modules.ts`. `throw-in-effect-gen` is itself a port of mpsuesser/enfect's rule (MIT), as its header says. The fork's `mode` wrapper is not vendored, so these rules always check whole files.
+- Local executable deviation: `no-instanceof` allows `instanceof` against a global class that has no named predicate, such as `Element`, `Range` and `MouseEvent`, and it treats a class brought in by a type-only import as not a value. The fork reports every `instanceof`.
 - Local executable deviation: padding insertion now uses the source file's first line ending (LF, CRLF, or CR; LF for a one-line file), rather than always inserting LF. No lint policy or diagnostic changed.
 
 ## Authoritative copies and updates

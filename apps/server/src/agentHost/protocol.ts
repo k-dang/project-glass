@@ -83,6 +83,7 @@ export const HostReady = Schema.fromJsonString(Schema.Struct({ port: Schema.Int 
 export const hostPort = async (host: ChildProcess) => {
   const ready = host.stdio[3]
 
+  // oxlint-disable-next-line anti-slop/no-instanceof -- node:stream has no predicate that narrows a stdio entry to Readable.
   if (!(ready instanceof Readable)) throw new Error("The host has no readiness pipe")
 
   return Schema.decodeUnknownSync(HostReady)(await text(ready)).port

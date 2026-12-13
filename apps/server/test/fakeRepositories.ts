@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import { gzipSync } from "node:zlib"
+import { Predicate } from "effect"
 import { Header, Pax } from "tar"
 import { gitBlobSha } from "../src/skillPackArchive.ts"
 
@@ -29,8 +30,7 @@ const sha1 = (...parts: ReadonlyArray<string | Buffer>) => {
   return hash.digest("hex")
 }
 
-const contentsOf = (file: FakeFile) =>
-  Buffer.from(file instanceof ExecutableFile ? file.contents : file)
+const contentsOf = (file: FakeFile) => Buffer.from(Predicate.isString(file) ? file : file.contents)
 
 export const blobSha = (contents: string | Buffer) => gitBlobSha(Buffer.from(contents))
 
@@ -48,11 +48,7 @@ const tarball = (root: string, commit: string, files: FakeFiles) =>
     Buffer.concat([
       new Pax({ path: "pax_global_header", comment: commit }, true).encode(),
       ...Object.entries(files).flatMap(([path, file]) =>
-        tarEntry(
-          `${root}/${path}`,
-          contentsOf(file),
-          file instanceof ExecutableFile ? 0o775 : 0o664,
-        ),
+        tarEntry(`${root}/${path}`, contentsOf(file), Predicate.isString(file) ? 0o664 : 0o775),
       ),
       Buffer.alloc(1024),
     ]),

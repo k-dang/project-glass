@@ -749,6 +749,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
               .pipe(
                 Effect.mapError(
                   () =>
+                    // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- AlreadyWaiting is the only failure, and the message says all it carries.
                     new GlassToolFailure({
                       message: "A question from this session is already waiting in the Inbox.",
                     }),

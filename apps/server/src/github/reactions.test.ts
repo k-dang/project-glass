@@ -5,7 +5,7 @@ import {
   ReactionGroup,
   ReactionSubjectNotFound,
 } from "@glass/contracts"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { startSignedInBackend } from "../../test/harness"
 import { VIEWER } from "../../test/fakePullRequest"
 import { toReactionGroups } from "./reactions"
@@ -75,7 +75,7 @@ describe("Reactions", () => {
         pullRequest: new PullRequestRef(pr),
       })
 
-      assert.deepStrictEqual(timeline.find((item) => item instanceof PublishedComment)?.reactions, [
+      assert.deepStrictEqual(timeline.find(Schema.is(PublishedComment))?.reactions, [
         new ReactionGroup({ reaction: "rocket", count: 1, reacted: true }),
       ])
       assert.deepStrictEqual(pullRequest.descriptionReactions, [

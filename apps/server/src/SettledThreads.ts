@@ -183,7 +183,7 @@ export class SettledThreads extends Context.Service<
 
         return new ThreadsRemoved({
           removed: outcomes.filter(Predicate.isString),
-          kept: outcomes.filter((outcome) => outcome instanceof KeptThread),
+          kept: outcomes.filter(Schema.is(KeptThread)),
         })
       })
 
