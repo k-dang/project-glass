@@ -7,7 +7,7 @@ import {
   type PublishedComment,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { DateTime } from "effect"
+import { DateTime, Schema } from "effect"
 import { Check, ChevronRight, CircleCheck, CircleDot, LoaderCircle, RotateCw } from "lucide-react"
 import { type FormEvent, type ReactNode, useState } from "react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -129,10 +129,12 @@ function ReviewThreadTitle(props: { resolved: boolean; location: ReactNode }) {
   )
 }
 
+const isLineReviewThread = Schema.is(LineReviewThread)
+
 const reviewThreadPlace = (reviewThread: LineReviewThread | OutdatedReviewThread) => {
   const { path } = reviewThread
 
-  if (reviewThread instanceof LineReviewThread) {
+  if (isLineReviewThread(reviewThread)) {
     const { side, line } = reviewThread
 
     return {

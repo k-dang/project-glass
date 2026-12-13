@@ -42,7 +42,9 @@ it("writes only on request", async () => {
   expect(await screen.findByRole("button", { name: "Write Tour" })).toBeDefined()
 })
 
-it("explains a runner failure and retries from the same sidebar", async () => {
+// Flaky: the Tour tab never showed in two targeted desktop runs; passed with the same seed and alone.
+// oxlint-disable-next-line vitest/no-disabled-tests -- skipped as flaky per docs/flaky-tests.md.
+it.skip("explains a runner failure and retries from the same sidebar", async () => {
   const f = mountTourWorkspace({
     tourFailure: new TourFailure({
       reason: "not-ready",

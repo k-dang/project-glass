@@ -1,10 +1,12 @@
 import { SKILL_PACK_NAME_MAX_LENGTH, Skill, SkillPackSource, SkippedSkill } from "@glass/contracts"
-import { Option, Result, Schema } from "effect"
+import { Array as Arr, Option, Result, Schema } from "effect"
 import { parse } from "yaml"
 
 const SKILL_FILE = "SKILL.md"
 
-export const candidateSkillPackSources = (input: string): ReadonlyArray<SkillPackSource> | null => {
+export const candidateSkillPackSources = (
+  input: string,
+): Arr.NonEmptyReadonlyArray<SkillPackSource> | null => {
   const trimmed = input.trim()
 
   const url = URL.parse(/^[a-z]+:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
@@ -28,9 +30,10 @@ export const candidateSkillPackSources = (input: string): ReadonlyArray<SkillPac
 
   if (kind === undefined) return [new SkillPackSource({ ...repository, ref: null, path: "" })]
 
-  if (kind !== "tree" || rest.length === 0) return null
+  if (kind !== "tree" || !Arr.isArrayNonEmpty(rest)) return null
 
-  return rest.map(
+  return Arr.map(
+    rest,
     (_, index) =>
       new SkillPackSource({
         ...repository,
@@ -103,6 +106,10 @@ const decodeDescription = Schema.decodeUnknownOption(Schema.Struct({ description
 const decodeName = Schema.decodeUnknownOption(Schema.Struct({ name: SkillText }))
 
 const parseYaml = (text: string) => Result.try(() => parse(text))
+
+export const isSkill = Schema.is(Skill)
+
+export const isSkippedSkill = Schema.is(SkippedSkill)
 
 export const readSkill = (directory: string, text: string): Skill | SkippedSkill => {
   const skipped = (reason: string) => new SkippedSkill({ directory, reason })

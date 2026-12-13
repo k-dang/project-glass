@@ -77,6 +77,7 @@ import { seedClone } from "./gitRepositories"
 import { inboxWhen } from "./inboxWhen"
 import { fakeAnthropicEnvironment, pinnedClaude } from "./pinnedClaude"
 import { installedProgram } from "./replay"
+import { watchSettledIds } from "./standings"
 
 const bundledPiPackage = new URL(
   "../node_modules/@earendil-works/pi-coding-agent/",
@@ -555,7 +556,6 @@ const untilTurnsEnd = (
     Stream.runHead,
   )
 
-// WARNING: The Inbox lists finished Threads by when they finished, and the sidebar lists Threads by when they started, so backdateDemoHistory gives these that order whatever order they finish in.
 export const seedDemoHistory = Effect.fnUntraced(function* (
   port: number,
   token: string,
@@ -1191,10 +1191,7 @@ export const mergeDemoPullRequests = Effect.fnUntraced(function* (
 
   const mergedBranches = new Set(pullRequests.map(settledBranch))
 
-  yield* Stream.zipLatest(
-    client.WatchThreads().pipe(threadLists),
-    client.WatchSettledThreads(),
-  ).pipe(
+  yield* Stream.zipLatest(client.WatchThreads().pipe(threadLists), watchSettledIds(client)).pipe(
     Stream.filter(([threads, settled]) => {
       const mergedThreads = threads.filter((thread) => mergedBranches.has(thread.name))
 

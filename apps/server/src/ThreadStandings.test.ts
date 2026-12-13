@@ -3,7 +3,7 @@ import { TurnDone, TurnEnded } from "@glass/contracts"
 import { DateTime, Effect, Layer, Stream } from "effect"
 import { threadServicesFixture } from "../test/threadServicesFixture"
 import { Issues } from "./Issues"
-import { SettledThreads } from "./SettledThreads"
+import { ThreadStandings } from "./ThreadStandings"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
@@ -25,7 +25,7 @@ it.live("keeps a Thread brought back between bulk selection and the locked remov
 
     let subscriptions = 0
 
-    const service = SettledThreads.layer.pipe(
+    const service = ThreadStandings.layer.pipe(
       Layer.provide(
         Layer.succeed(Threads, {
           ...f.threads,
@@ -52,12 +52,12 @@ it.live("keeps a Thread brought back between bulk selection and the locked remov
       ),
     )
 
-    const settled = yield* SettledThreads.pipe(Effect.provide(service))
+    const settled = yield* ThreadStandings.pipe(Effect.provide(service))
 
     assert.isTrue(yield* settled.isSettled(id))
     assert.strictEqual(subscriptions, 0)
 
-    const result = yield* settled.removeAll([id], true)
+    const result = yield* settled.removeSettled([id], true)
 
     assert.deepStrictEqual(result.removed, [])
     assert.strictEqual(subscriptions, 1)

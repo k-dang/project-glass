@@ -1,10 +1,12 @@
-import { useAtomSet } from "@effect/atom-react"
+import { RegistryContext } from "@effect/atom-react"
 import {
   type Thread,
   ThreadsRemoved,
   type ThreadPullRequest,
   type AgentCommand,
   type AgentHarness,
+  type AgentModels,
+  type HarnessStatus,
   type ThreadMessageInput,
   type ThreadPlace,
   applyTranscriptUpdate,
@@ -23,21 +25,25 @@ import {
   type RequestAnswer,
   SandboxPlace,
   type SentMessage,
-  type TurnEnd,
+  type ThreadStanding,
   type Transcript,
   type TranscriptUpdate,
   repositoryKey,
   localPlace,
   threadLists,
-  nothingUnsent,
+  harnessProblem,
+  isSettledHarness,
+  ThreadError,
 } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
-import { Data, DateTime, Effect, Exit, Option, Predicate, Stream } from "effect"
+import { Cause, Data, DateTime, Effect, Exit, Option, Predicate, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { Cloud, Laptop, type LucideIcon } from "lucide-react"
+import { useContext } from "react"
 import { toast } from "@/components/ui/toast"
 import { Backend, type BackendError, backendRuntime, backendRuntimeOf } from "./backend"
 import { problemOf } from "./problems"
+import { newThreadComposer, updateComposed } from "./composer"
 
 export const threadsPanelOpenAtom = Atom.make(true)
 
@@ -82,29 +88,13 @@ export const failedRemovalsAtom = backendRuntime
   .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchFailedRemovals())))
   .pipe(Atom.keepAlive)
 
-export const workingThreadsAtom = backendRuntime
+export const threadStandingsAtom = backendRuntime
   .atom(
-    Stream.unwrap(Backend.useSync((backend) => backend.WatchWorkingThreads())).pipe(
-      Stream.map((ids): ReadonlySet<string> => new Set(ids)),
-    ),
-  )
-  .pipe(Atom.keepAlive)
-
-export const unseenTurnsAtom = backendRuntime
-  .atom(
-    Stream.unwrap(Backend.useSync((backend) => backend.WatchUnseenTurns())).pipe(
+    Stream.unwrap(Backend.useSync((backend) => backend.WatchThreadStandings())).pipe(
       Stream.map(
-        (unseen): ReadonlyMap<string, TurnEnd> =>
-          new Map(unseen.map(({ threadId, ended }) => [threadId, ended])),
+        (standings): ReadonlyMap<string, ThreadStanding> =>
+          new Map(standings.map(({ threadId, standing }) => [threadId, standing])),
       ),
-    ),
-  )
-  .pipe(Atom.keepAlive)
-
-export const settledThreadsAtom = backendRuntime
-  .atom(
-    Stream.unwrap(Backend.useSync((backend) => backend.WatchSettledThreads())).pipe(
-      Stream.map((ids): ReadonlySet<string> => new Set(ids)),
     ),
   )
   .pipe(Atom.keepAlive)
@@ -256,14 +246,55 @@ class HarnessPlace extends Data.Class<{
   readonly placeKey: string
 }> {}
 
-const harnessModelsAtom = Atom.family((harness: HarnessPlace) =>
+export const harnessStatusesAtom = Atom.family((key: string) =>
   backendRuntime
     .atom(
-      Backend.use((backend) =>
-        backend.ListAgentModels({ harness: harness.harness, place: placeOfKey(harness.placeKey) }),
+      Stream.unwrap(
+        Backend.useSync((backend) => backend.WatchHarnesses({ place: placeOfKey(key) })),
       ),
     )
     .pipe(Atom.keepAlive),
+)
+
+export const refreshHarnessesAtom = backendRuntime.fn(
+  (at: { readonly harnesses: ReadonlyArray<AgentHarness>; readonly placeKey: string }) =>
+    Backend.use((backend) =>
+      Effect.forEach(
+        at.harnesses,
+        (harness) => backend.RefreshHarness({ harness, place: placeOfKey(at.placeKey) }),
+        { concurrency: "unbounded", discard: true },
+      ),
+    ),
+)
+
+const modelsOf = (
+  harness: AgentHarness,
+  status: HarnessStatus | undefined,
+): AsyncResult.AsyncResult<AgentModels, BackendError> => {
+  if (!isSettledHarness(status)) return AsyncResult.initial(true)
+
+  if (Predicate.isTagged(status, "Usable")) return AsyncResult.success(status.models)
+
+  return AsyncResult.fail(new ThreadError({ message: harnessProblem(harness, status) }))
+}
+
+const harnessModelsAtom = Atom.family((at: HarnessPlace) =>
+  Atom.make((get): AsyncResult.AsyncResult<AgentModels, BackendError> => {
+    const listed = get(harnessStatusesAtom(at.placeKey))
+
+    if (AsyncResult.isFailure(listed))
+      return AsyncResult.failure(
+        Cause.map(listed.cause, (error) =>
+          Cause.isNoSuchElementError(error)
+            ? new ThreadError({ message: "Glass stopped listing Agent harnesses. Try again." })
+            : error,
+        ),
+      )
+
+    if (AsyncResult.isInitial(listed)) return AsyncResult.initial(true)
+
+    return modelsOf(at.harness, listed.value[at.harness])
+  }),
 )
 
 export const agentModelsAtom = (harness: AgentHarness, key: string) =>
@@ -548,24 +579,20 @@ export const sendQueuedAtom = Atom.family((threadId: string) =>
   ),
 )
 
-export const writtenAtom = Atom.family((_key: string) =>
-  Atom.make<SentMessage | null>(null).pipe(Atom.keepAlive),
-)
-
-export const newThreadWrittenAtom = writtenAtom("new")
-
 export function useStartThread() {
   const navigate = useNavigate()
-  const setWritten = useAtomSet(newThreadWrittenAtom)
+  const registry = useContext(RegistryContext)
 
-  return (text: string | undefined, repository?: string) => {
-    if (text !== undefined)
-      setWritten((written) => {
-        const composed = written ?? nothingUnsent
-        const before = composed.message.trimEnd()
+  return (add: string | ((written: string) => string | undefined), repository?: string) => {
+    void updateComposed(registry, newThreadComposer, (composed) => {
+      const text = Predicate.isString(add) ? add : add(composed.message)
+      const before = composed.message.trimEnd()
 
-        return { ...composed, message: before === "" ? `${text} ` : `${before} ${text} ` }
-      })
+      return text === undefined
+        ? composed
+        : { ...composed, message: before === "" ? `${text} ` : `${before} ${text} ` }
+    })
+
     void navigate({
       to: "/threads/new",
       search: repository === undefined ? {} : { repository },

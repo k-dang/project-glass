@@ -14,16 +14,17 @@ export const mapStrings = (
   value: Json,
   change: (text: string, field: string) => string,
   field = "",
-): Json =>
-  Predicate.isString(value)
-    ? change(value, field)
-    : isJsonArray(value)
-      ? value.map((item) => mapStrings(item, change, field))
-      : isJsonObject(value)
-        ? Object.fromEntries(
-            Object.entries(value).map(([name, inner]) => [name, mapStrings(inner, change, name)]),
-          )
-        : value
+): Json => {
+  if (Predicate.isString(value)) return change(value, field)
+
+  if (isJsonArray(value)) return value.map((item) => mapStrings(item, change, field))
+
+  return isJsonObject(value)
+    ? Object.fromEntries(
+        Object.entries(value).map(([name, inner]) => [name, mapStrings(inner, change, name)]),
+      )
+    : value
+}
 
 export const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 

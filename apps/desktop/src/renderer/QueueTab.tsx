@@ -193,15 +193,13 @@ export function QueueField(props: { onQueued?: () => void }) {
     else void queue(references, text)
   }
 
-  const note = notALink
-    ? "Not a PR link"
-    : adding
-      ? "Looking up PRs on GitHub…"
-      : AsyncResult.isSuccess(result)
-        ? describeAddition(result.value)
-        : AsyncResult.isFailure(result)
-          ? problemText(problemOf(result.cause))
-          : ""
+  const outcome = AsyncResult.match(result, {
+    onInitial: () => "",
+    onFailure: ({ cause }) => problemText(problemOf(cause)),
+    onSuccess: ({ value }) => describeAddition(value),
+  })
+
+  const note = notALink ? "Not a PR link" : adding ? "Looking up PRs on GitHub…" : outcome
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-1">

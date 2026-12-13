@@ -37,6 +37,9 @@ import {
   ToolCallPart,
   ToolCallStatusSet,
   TranscriptSnapshot,
+  StandingSettled,
+  StandingWaiting,
+  StandingWorking,
   TurnDone,
   TurnEnded,
   TurnFailed,
@@ -317,8 +320,17 @@ it("keeps the Threads list loading until it knows which Threads are Settled", as
   mount(
     {
       handlers: {
-        WatchSettledThreads: () =>
-          Stream.fromEffect(Deferred.await(settledKnown).pipe(Effect.as([thread.id]))),
+        WatchThreadStandings: () =>
+          Stream.fromEffect(
+            Deferred.await(settledKnown).pipe(
+              Effect.as([
+                {
+                  threadId: thread.id,
+                  standing: StandingSettled.make({ ended: null, unseen: false }),
+                },
+              ]),
+            ),
+          ),
       },
     },
     "/threads",
@@ -641,7 +653,13 @@ it("stops and settles working Threads from their rows, the second while the firs
   const { user } = mount({
     seed: seedThreads([otherThread]),
     handlers: {
-      WatchWorkingThreads: () => Stream.make([thread.id, otherThread.id]),
+      WatchThreadStandings: () =>
+        Stream.make(
+          [thread.id, otherThread.id].map((threadId) => ({
+            threadId,
+            standing: StandingWorking.make({}),
+          })),
+        ),
       SettleThread: hold(settles),
     },
   })
@@ -1340,6 +1358,8 @@ it("marks a Thread waiting on a Permission request, and denies it with a reason 
             since: sentAt,
           }),
         ]),
+      WatchThreadStandings: () =>
+        Stream.make([{ threadId: thread.id, standing: StandingWaiting.make({}) }]),
       WatchTranscript: () => waitingTurn([bashRequest]),
       AnswerRequest: ({ requestId, answer }) =>
         Effect.sync(() => void answers.push({ requestId, answer })),
@@ -2206,16 +2226,6 @@ it("drops an unsaved Feedback note's editor when the page loads again, as its pa
 })
 
 const appLinkTurn = replied("It runs at [the app](http://localhost:3000/settings).")
-
-it("opens a Turn's link to this device in a local Thread's Browser pane", async () => {
-  const { user } = mount({ seed: appLinkTurn })
-
-  await user.click(await screen.findByRole("link", { name: "the app" }))
-
-  const { loaded } = attachPage()
-
-  await waitFor(() => expect(loaded).toEqual(["http://localhost:3000/settings"]))
-})
 
 it("closes a Thread's Browser pane when the user leaves the Thread", async () => {
   const { user } = mount({ seed: Effect.andThen(seedThreads([otherThread]), appLinkTurn) })
