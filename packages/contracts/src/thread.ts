@@ -545,6 +545,34 @@ export const TurnEnd = Schema.Struct({ at: Schema.DateTimeUtcFromString, ending:
 
 export type TurnEnd = typeof TurnEnd.Type
 
+const atRest = { ended: Schema.NullOr(TurnEnd), unseen: Schema.Boolean }
+
+export const StandingWaiting = Schema.TaggedStruct("Waiting", {})
+
+export const StandingWorking = Schema.TaggedStruct("Working", {})
+
+export const StandingBackgrounded = Schema.TaggedStruct("Backgrounded", atRest)
+
+export const StandingIdle = Schema.TaggedStruct("Idle", atRest)
+
+export const StandingSettled = Schema.TaggedStruct("Settled", atRest)
+
+export const ThreadStanding = Schema.Union([
+  StandingWaiting,
+  StandingWorking,
+  StandingBackgrounded,
+  StandingIdle,
+  StandingSettled,
+])
+
+export type ThreadStanding = typeof ThreadStanding.Type
+
+export const ThreadStandingList = Schema.Array(
+  Schema.Struct({ threadId: Schema.String, standing: ThreadStanding }),
+)
+
+export type ThreadStandingList = typeof ThreadStandingList.Type
+
 export const Turn = Schema.Struct({
   id: Schema.String,
   ...AcceptedMessage.fields,

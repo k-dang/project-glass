@@ -15,6 +15,7 @@ import {
   FiberHandle,
   FileSystem,
   Layer,
+  Match,
   Scope,
   SubscriptionRef,
 } from "effect"
@@ -28,6 +29,12 @@ import type {
 import type { DeliveredMessage, DeliveredTurn } from "./deliveredMessage"
 import { HostGlassTools } from "./HostGlassTools"
 import { HostHarnesses } from "./HostHarnesses"
+import {
+  type IdleEffect,
+  type IdleEvent,
+  startingIdleRelease,
+  stepIdleRelease,
+} from "./idleRelease"
 import { WriteLock } from "../writeLock"
 import { Journal } from "./Journal"
 import { writeSentSkills } from "./sentSkills"
@@ -156,45 +163,50 @@ export class HostThreads extends Context.Service<
       // WARNING: Glass starts a Thread before each of its Turns, and that touch keeps the harness from being released in between.
       const idleRelease = Effect.fnUntraced(function* (threadId: string, scope: Scope.Closeable) {
         const timer = yield* FiberHandle.make<void>().pipe(Scope.provide(scope))
-        let working = false
-        let armed = 0
+        let state = startingIdleRelease
 
-        const idle = runningTurn(threadId).pipe(Effect.map((turnId) => turnId === null && !working))
-
-        const release = (token: number) =>
-          withThread(
-            threadId,
-            Effect.gen(function* () {
-              const thread = running.get(threadId)
-
-              if (thread?.scope === scope && token === armed && (yield* idle))
-                yield* retire(threadId, thread)
+        const apply = (effect: IdleEffect): Effect.Effect<void> =>
+          Match.value(effect).pipe(
+            Match.discriminatorsExhaustive("type")({
+              none: () => Effect.void,
+              disarm: () => FiberHandle.clear(timer),
+              // WARNING: Retiring closes the scope that owns the timer, so the release runs in the host's scope.
+              arm: ({ token }) =>
+                FiberHandle.run(
+                  timer,
+                  Effect.sleep(releaseIdleAfter).pipe(
+                    Effect.andThen(release(token).pipe(Effect.forkIn(hostScope))),
+                    Effect.asVoid,
+                  ),
+                ).pipe(Effect.asVoid),
+              retire: () => retire(threadId, running.get(threadId)),
             }),
           )
 
-        const touch = Effect.gen(function* () {
-          const token = ++armed
-
-          if (!(yield* idle)) return yield* FiberHandle.clear(timer)
-
-          // WARNING: Retiring closes the scope that owns the timer, so the release runs in the host's scope.
-          return yield* FiberHandle.run(
-            timer,
-            Effect.sleep(releaseIdleAfter).pipe(
-              Effect.andThen(release(token).pipe(Effect.forkIn(hostScope))),
-              Effect.asVoid,
-            ),
-          ).pipe(Effect.asVoid)
-        })
-
-        const workingChanged = (now: boolean) =>
+        const send = (event: IdleEvent) =>
           Effect.suspend(() => {
-            working = now
+            const step = stepIdleRelease(state, event)
+            state = step.state
 
-            return touch
+            return apply(step.effect)
           })
 
-        return { touch, workingChanged }
+        const release = (token: number): Effect.Effect<void> =>
+          withThread(
+            threadId,
+            Effect.suspend(() =>
+              running.get(threadId)?.scope === scope
+                ? send({ type: "elapsed", token })
+                : Effect.void,
+            ),
+          )
+
+        return {
+          touch: send({ type: "touched" }),
+          turnChanged: (turnId: string | null) =>
+            send({ type: "turnChanged", running: turnId !== null }),
+          workingChanged: (working: boolean) => send({ type: "workingChanged", working }),
+        }
       })
 
       const open = Effect.fnUntraced(
@@ -231,7 +243,7 @@ export class HostThreads extends Context.Service<
           const report = (event: HostEvent) => journal.append(threadId, event)
 
           const turnChanged = (turnId: string | null) =>
-            setTurn(threadId, turnId).pipe(Effect.andThen(idle.touch))
+            setTurn(threadId, turnId).pipe(Effect.andThen(idle.turnChanged(turnId)))
 
           const session = yield* startSession({
             report,

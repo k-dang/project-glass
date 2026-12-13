@@ -396,6 +396,7 @@ export class Transcripts extends Context.Service<
     readonly waitingNow: Effect.Effect<WaitingByThread>
     readonly isWaiting: (threadId: string) => Effect.Effect<boolean>
     readonly unseen: Stream.Stream<UnseenByThread>
+    readonly ended: Stream.Stream<ReadonlyMap<string, TurnEnd>>
     readonly running: Stream.Stream<ReadonlySet<string>>
     readonly runningNow: Effect.Effect<ReadonlySet<string>>
     readonly backgrounded: Stream.Stream<ReadonlySet<string>>
@@ -576,6 +577,26 @@ export class Transcripts extends Context.Service<
           else next.set(threadId, end)
 
           return Option.some(next)
+        })
+
+      const lastEnded = yield* SubscriptionRef.make<ReadonlyMap<string, TurnEnd>>(
+        new Map(
+          (yield* lastEnds([]).pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Couldn't read how Turns ended", cause).pipe(Effect.as([])),
+            ),
+          )).map(({ threadId, ended }) => [threadId, ended] as const),
+        ),
+      )
+
+      const setLastEnded = (threadId: string, ended: TurnEnd | undefined) =>
+        SubscriptionRef.update(lastEnded, (current) => {
+          const next = new Map(current)
+
+          if (ended === undefined) next.delete(threadId)
+          else next.set(threadId, ended)
+
+          return next
         })
 
       const refreshUnseen = (threadId: string) =>
@@ -942,6 +963,7 @@ export class Transcripts extends Context.Service<
               ? (yield* waitingParts(threadId)).map(({ part }) => part)
               : undefined,
             unseen: turn ? ((yield* unseenEnds(threadId))[0] ?? null) : undefined,
+            ended: turn ? (yield* lastEnds([sql`a.id = ${threadId}`]))[0]?.ended : undefined,
             running: turn ? (yield* runningTurn(threadId)) !== null : undefined,
           }
         })
@@ -978,6 +1000,7 @@ export class Transcripts extends Context.Service<
 
               if (mirrors.running !== undefined) {
                 yield* setUnseen(threadId, mirrors.unseen ?? undefined)
+                yield* setLastEnded(threadId, mirrors.ended)
                 yield* setRunning(threadId, mirrors.running)
               }
 
@@ -1543,6 +1566,7 @@ export class Transcripts extends Context.Service<
         isWaiting: (threadId) =>
           SubscriptionRef.get(waiting).pipe(Effect.map((current) => current.has(threadId))),
         unseen: SubscriptionRef.changes(unseen),
+        ended: SubscriptionRef.changes(lastEnded),
         running: SubscriptionRef.changes(runningThreads),
         runningNow: SubscriptionRef.get(runningThreads),
         backgrounded: SubscriptionRef.changes(backgroundedThreads),
@@ -1593,6 +1617,7 @@ export class Transcripts extends Context.Service<
                 agentStatuses.delete(threadId)
                 yield* markWaiting(threadId, [])
                 yield* setUnseen(threadId, undefined)
+                yield* setLastEnded(threadId, undefined)
                 yield* setRunning(threadId, false)
                 yield* setBackgrounded(threadId, false)
               }),

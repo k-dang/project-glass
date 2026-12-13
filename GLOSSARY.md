@@ -217,6 +217,13 @@ _Avoid_: Conversation, chat, bot, box
 The PR whose head is the branch the Thread's folder has checked out.
 _Avoid_: Linked PR, agent PR
 
+**Standing**:
+What a Thread is doing now, one of five: Waiting on the user, Working on a Turn, Backgrounded (its
+Turn ended and a background task still runs), Idle, or Settled. All but Waiting and Working also
+say how its last Turn ended and whether that is unseen. A Lead's started Thread shows a Failed,
+Cut off or Interrupted ending until its next Turn. An Issue has a standing of its own.
+_Avoid_: Status, state, activity
+
 **Settled**:
 A Thread whose PR merged after the user last wrote to it, with no Turn or background task running
 and nothing waiting on the user. A Thread a Lead started that has no PR is Settled once its Issue is

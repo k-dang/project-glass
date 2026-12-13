@@ -24,10 +24,6 @@ export const TurnSeen = Schema.Struct({
 
 export type TurnSeen = typeof TurnSeen.Type
 
-export const UnseenTurn = Schema.Struct({ threadId: Schema.String, ended: TurnEnd })
-
-export type UnseenTurn = typeof UnseenTurn.Type
-
 const ThreadReason = Schema.Union([WaitingRequests, TurnFinished])
 
 type ThreadReason = typeof ThreadReason.Type

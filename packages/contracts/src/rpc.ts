@@ -7,6 +7,7 @@ import { RendererEvent } from "./diagnostics"
 import { AgentHarness, HarnessSettings, PermissionMode } from "./harness"
 import {
   Thread,
+  ThreadStandingList,
   ThreadsChange,
   ThreadBusy,
   ThreadChanges,
@@ -60,13 +61,7 @@ import { Note, NoteChanged, NoteRefused } from "./leadNote"
 import { CheckInAnswer, CheckInChanges, CheckInError, CheckInNotWaiting } from "./checkIn"
 import { FollowedRepository, InvalidRepositoryInput } from "./followedRepository"
 import { MergeAction, MergePullRequestError } from "./merge"
-import {
-  InboxItems,
-  OutsideQuestionAnswer,
-  OutsideQuestionNotWaiting,
-  TurnSeen,
-  UnseenTurn,
-} from "./inbox"
+import { InboxItems, OutsideQuestionAnswer, OutsideQuestionNotWaiting, TurnSeen } from "./inbox"
 import { Issue } from "./issue"
 import {
   OutsideAgent,
@@ -399,9 +394,7 @@ export class GlassRpcs extends RpcGroup.make(
     stream: true,
   }),
   Rpc.make("WatchFailedRemovals", { success: Schema.Array(FailedRemoval), stream: true }),
-  Rpc.make("WatchWorkingThreads", { success: Schema.Array(Schema.String), stream: true }),
-  Rpc.make("WatchUnseenTurns", { success: Schema.Array(UnseenTurn), stream: true }),
-  Rpc.make("WatchSettledThreads", { success: Schema.Array(Schema.String), stream: true }),
+  Rpc.make("WatchThreadStandings", { success: ThreadStandingList, stream: true }),
   Rpc.make("WatchIssues", { success: Schema.Array(Issue), stream: true }),
   Rpc.make("BringBackThread", {
     payload: { threadId: Schema.String },

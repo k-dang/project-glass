@@ -27,7 +27,7 @@ import { reportRendererEvents } from "./rendererEvents"
 import { engineSettingsOf, SettingsStore, withEngineSettings } from "./SettingsStore"
 import { Sandboxes } from "./Sandboxes"
 import { SavedPlaces } from "./SavedPlaces"
-import { SettledThreads } from "./SettledThreads"
+import { ThreadStandings } from "./ThreadStandings"
 import { ScheduleList } from "./ScheduleList"
 import { Subscriptions } from "./Subscriptions"
 import { LocalSkills } from "./LocalSkills"
@@ -92,7 +92,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const inbox = yield* Inbox
     const threadPullRequests = yield* ThreadPullRequests
     const reports = yield* Reports
-    const settledThreads = yield* SettledThreads
+    const standings = yield* ThreadStandings
     const subscriptions = yield* Subscriptions
     const scheduleList = yield* ScheduleList
     const outsideQuestions = yield* OutsideQuestions
@@ -241,12 +241,10 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchFailedRemovals: tracingValues(() => threads.watchFailedRemovals()),
       CreateLead: (input) => threads.createLead(input),
       WatchIssues: tracingValues(() => issues.watch()),
-      WatchWorkingThreads: tracingValues(() => threads.watchWorking()),
-      WatchUnseenTurns: tracingValues(() => threads.watchUnseenTurns()),
       WatchThreadPullRequests: tracingValues(() => threadPullRequests.watch()),
       WatchThreadReport: tracingValues(({ threadId }) => reports.watchThread(threadId)),
       ReadReportPicture: ({ id }) => reports.picture(id),
-      WatchSettledThreads: tracingValues(() => settledThreads.watch()),
+      WatchThreadStandings: tracingValues(() => standings.watch()),
       WatchSubscriptions: tracingValues(({ subscriber }) => subscriptions.watch(subscriber)),
       EndSubscription: ({ subscriber, subscriptionId }) =>
         subscriptions.end(subscriber, subscriptionId).pipe(Effect.asVoid),
@@ -295,7 +293,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WriteNote: ({ threadId, name, text, version }) =>
         leadNotes.write(threadId, { name, text, version, writer: null }),
       RemoveThread: ({ threadId }) => threads.remove(threadId),
-      RemoveSettledThreads: ({ threadIds, force }) => settledThreads.removeAll(threadIds, force),
+      RemoveSettledThreads: ({ threadIds, force }) => standings.removeSettled(threadIds, force),
       ReportRendererEvents: ({ events }) => reportRendererEvents(events),
       GetGlobalChatModel: () => globalChat.model,
       ChangeGlobalChatModel: (choice) => globalChat.changeModel(choice),

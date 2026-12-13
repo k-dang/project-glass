@@ -25,7 +25,7 @@ import {
   type RequestAnswer,
   SandboxPlace,
   type SentMessage,
-  type TurnEnd,
+  type ThreadStanding,
   type Transcript,
   type TranscriptUpdate,
   repositoryKey,
@@ -88,29 +88,13 @@ export const failedRemovalsAtom = backendRuntime
   .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchFailedRemovals())))
   .pipe(Atom.keepAlive)
 
-export const workingThreadsAtom = backendRuntime
+export const threadStandingsAtom = backendRuntime
   .atom(
-    Stream.unwrap(Backend.useSync((backend) => backend.WatchWorkingThreads())).pipe(
-      Stream.map((ids): ReadonlySet<string> => new Set(ids)),
-    ),
-  )
-  .pipe(Atom.keepAlive)
-
-export const unseenTurnsAtom = backendRuntime
-  .atom(
-    Stream.unwrap(Backend.useSync((backend) => backend.WatchUnseenTurns())).pipe(
+    Stream.unwrap(Backend.useSync((backend) => backend.WatchThreadStandings())).pipe(
       Stream.map(
-        (unseen): ReadonlyMap<string, TurnEnd> =>
-          new Map(unseen.map(({ threadId, ended }) => [threadId, ended])),
+        (standings): ReadonlyMap<string, ThreadStanding> =>
+          new Map(standings.map(({ threadId, standing }) => [threadId, standing])),
       ),
-    ),
-  )
-  .pipe(Atom.keepAlive)
-
-export const settledThreadsAtom = backendRuntime
-  .atom(
-    Stream.unwrap(Backend.useSync((backend) => backend.WatchSettledThreads())).pipe(
-      Stream.map((ids): ReadonlySet<string> => new Set(ids)),
     ),
   )
   .pipe(Atom.keepAlive)
