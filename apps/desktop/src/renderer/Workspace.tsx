@@ -7,7 +7,7 @@ import type {
   Revision,
   TourCodeTarget,
 } from "@glass/contracts"
-import { referenceKey, repositoryKey } from "@glass/contracts"
+import { repositoryKey } from "@glass/contracts"
 import { cn } from "cn"
 import {
   ChevronRight,
@@ -59,12 +59,7 @@ import { useLiveStatus } from "./liveStatus"
 import { MergePullRequest } from "./MergePullRequest"
 import { OpenPullRequestButton } from "./CommandMenu"
 import { closedAs, PullRequestStateIcon, StatusChips } from "./PullRequestStatus"
-import {
-  type ChangesOrder,
-  readAgentReviewOnOpenAtom,
-  type WorkspaceTab,
-  workspaceViewAtom,
-} from "./reviewsArea"
+import { type ChangesOrder, type WorkspaceTab, workspaceViewAtom } from "./reviewsArea"
 import { ShortSha } from "./shortSha"
 import type { HotspotFocus } from "./Hotspots"
 import type { AskStore } from "./useAsks"
@@ -136,15 +131,7 @@ export function Workspace(props: {
   const view = useRef<ViewHandle>(null)
   const tourView = useRef<TourViewHandle>(null)
   const [panelTab, setPanelTab] = useState<FilePanelTab>("tree")
-  const [pendingReview, setPendingReview] = useAtom(readAgentReviewOnOpenAtom)
-  const opensReview = pendingReview === referenceKey(pullRequest.ref)
-  const [reviewOpen, setReviewOpen] = useState(opensReview)
-
-  if (opensReview) {
-    setPendingReview(null)
-
-    if (!reviewOpen) setReviewOpen(true)
-  }
+  const [reviewOpen, setReviewOpen] = useState(false)
 
   const fullFiles = useFullFiles(pullRequest.ref, revision)
   const { activity, drafts, asks, replies, resolutions, reactions } = props

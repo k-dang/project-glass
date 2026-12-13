@@ -5,6 +5,7 @@ import { ChangedFile } from "./pullRequest"
 export const CheckIn = Schema.TaggedStruct("CheckIn", {
   id: Schema.String,
   folder: Schema.String,
+  blocking: Schema.Boolean,
   summary: Schema.NullOr(Schema.String),
   askedBy: Schema.String,
   since: Schema.DateTimeUtcFromString,

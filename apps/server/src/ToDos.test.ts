@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { ToDo, ToDoError, type ToDoImageUpload } from "@glass/contracts"
 import { ConfigProvider, Context, DateTime, Effect, type FileSystem, Layer, Stream } from "effect"
+import { existsSync } from "node:fs"
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -74,13 +75,7 @@ const shot = (thumbnail: string): ToDoImageUpload => ({
 const imageDir = (home: string) => join(home, ".project-glass", "to-do-images")
 
 const filesIn = (home: string) =>
-  Effect.promise(async () => {
-    try {
-      return await readdir(imageDir(home))
-    } catch {
-      return []
-    }
-  })
+  Effect.promise(async () => (existsSync(imageDir(home)) ? await readdir(imageDir(home)) : []))
 
 const imageRows = (home: string) =>
   Effect.sync(() => {

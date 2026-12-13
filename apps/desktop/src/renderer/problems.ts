@@ -189,9 +189,9 @@ export const describeError = (error: BackendError): Problem =>
         title: "Already settled",
         detail: "That request was answered already, or its Turn ended.",
       }),
-      OutsideQuestionNotWaiting: () => ({
+      AgentInputNotWaiting: () => ({
         title: "Already settled",
-        detail: "That question was answered already, or the wait ended.",
+        detail: "That request was answered already, or the wait ended.",
       }),
       CheckInNotWaiting: () => ({
         title: "Already settled",
