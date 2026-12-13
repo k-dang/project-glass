@@ -216,7 +216,7 @@ export const restoreDemoSnapshot = Effect.fnUntraced(function* (
     by: Date.now() - about.takenAt,
   }
 
-  const sessions = globSync("demo/pi/**/sessions/*", { cwd: dataDirectory })
+  const sessions = globSync("demo/pi/.pi/agent/sessions/*", { cwd: dataDirectory })
   const [fromFolder, toFolder] = [sessionFolderOf(moved.from), sessionFolderOf(moved.to)]
 
   for (const session of sessions)
@@ -231,7 +231,7 @@ export const restoreDemoSnapshot = Effect.fnUntraced(function* (
       "worktrees/**/.git",
       "demo/repositories/*/.git/config",
       "demo/repositories/*/.git/worktrees/*/gitdir",
-      "demo/pi/**/sessions/**/*.jsonl",
+      "demo/pi/.pi/agent/sessions/**/*.jsonl",
     ],
     { cwd: dataDirectory },
   ))

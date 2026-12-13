@@ -33,6 +33,7 @@ function getMessageScrollerScrollable({
 }
 
 function getMessageScrollerVisibilityState({
+  jumpTarget,
   content,
   scrollMargin,
   scrollPreviousItemPeek,
@@ -40,6 +41,7 @@ function getMessageScrollerVisibilityState({
   viewport,
   visibleMessageIds,
 }: {
+  jumpTarget?: HTMLElement | undefined
   content: HTMLElement | null
   scrollMargin: number
   scrollPreviousItemPeek: number
@@ -91,6 +93,11 @@ function getMessageScrollerVisibilityState({
     if (isAnchor && rect && rect.top <= lineTop + SCROLL_POSITION_EPSILON) {
       currentAnchorId = messageId
     }
+  }
+
+  // A short Turn near the bottom may never reach the reading line.
+  if (jumpTarget?.dataset.messageId && visible.includes(jumpTarget.dataset.messageId)) {
+    currentAnchorId = jumpTarget.dataset.messageId
   }
 
   if (visible.length === 0 && currentAnchorId === null) {

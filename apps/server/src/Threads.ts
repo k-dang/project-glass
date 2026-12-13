@@ -74,13 +74,12 @@ import {
   SubscriptionRef,
 } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
-import { randomUUID } from "node:crypto"
 import { changesId } from "./Changes"
 import { boundHostCall } from "./hostControl"
 import { WriteLock } from "./writeLock"
 import { Checkouts } from "./Checkouts"
 import { ActivityLog } from "./ActivityLog"
-import { firstFreeBranch } from "./BranchNames"
+import { firstFreeBranch, placeholderBranch } from "./BranchNames"
 import {
   type BranchChange,
   type BranchNaming,
@@ -112,6 +111,7 @@ import {
 import { Sandboxes } from "./Sandboxes"
 import { Subscriptions } from "./Subscriptions"
 import { LocalPlacement } from "./LocalPlacement"
+import { NewId } from "./NewId"
 import { ReviewBrief, type SkillSource, ThreadHead } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
 import { SkillPacks } from "./SkillPacks"
@@ -460,6 +460,7 @@ export class Threads extends Context.Service<
       const localSkills = yield* LocalSkills
       const fs = yield* FileSystem.FileSystem
       const checkouts = yield* Checkouts
+      const newId = yield* NewId
 
       const stored = yield* sql`
         SELECT t.id, t.name, t.sandbox_provider AS sandboxProvider, t.owner, t.repo,
@@ -993,10 +994,12 @@ export class Threads extends Context.Service<
         const { repository, baseBranch, harness, model, effort, place } = input
         const placement = yield* placementRunning(place, harness)
 
-        const { branch, folder, discard } = yield* placement.place(repository, baseBranch)
+        const id = newId()
+        const branch = placeholderBranch(id)
+        const { folder, discard } = yield* placement.place(repository, baseBranch, branch)
 
         const thread = new Thread({
-          id: randomUUID(),
+          id,
           name: lead?.name ?? branch,
           place,
           repository,

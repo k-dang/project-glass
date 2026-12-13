@@ -67,7 +67,7 @@ function useMessageScrollerController({
   })
 
   const {
-    streamingTurnRef,
+    placementRef,
     autoScrollRef,
     autoscrollingRef,
     autoscrollingTimeoutRef,
@@ -145,11 +145,12 @@ function useMessageScrollerController({
     // commit can observe the grown content before follow catches up.
     const scrolledUp = scrollTop < lastScrollTopRef.current - SCROLL_POSITION_EPSILON
 
-    if (
-      (modeRef.current === "holding-position" || modeRef.current === "holding-jump") &&
-      Math.abs(scrollTop - lastScrollTopRef.current) > SCROLL_POSITION_EPSILON
-    ) {
-      modeRef.current = "free-scrolling"
+    if (Math.abs(scrollTop - lastScrollTopRef.current) > SCROLL_POSITION_EPSILON) {
+      if (placementRef.current) placementRef.current.jump = null
+
+      if (modeRef.current === "holding-position" || modeRef.current === "holding-jump") {
+        modeRef.current = "free-scrolling"
+      }
     }
 
     lastScrollTopRef.current = scrollTop
@@ -228,6 +229,7 @@ function useMessageScrollerController({
 
       visibilityStore.setSnapshot(
         getMessageScrollerVisibilityState({
+          jumpTarget: placementRef.current?.jump ? placementRef.current.element : undefined,
           content: contentRef.current,
           scrollMargin: scrollMarginRef.current,
           scrollPreviousItemPeek: scrollPreviousItemPeekRef.current,
@@ -608,6 +610,25 @@ function useMessageScrollerController({
     scrollToEnd,
   ])
 
+  // Completion can leave the row exactly the same height, so ResizeObserver may never fire.
+  React.useLayoutEffect(() => {
+    if (spacerHeightRef.current === 0) return
+
+    if (!placementRef.current?.element.hasAttribute("data-completed")) return
+
+    if (modeRef.current === "anchored-to-message" || modeRef.current === "holding-jump") {
+      handleResize()
+
+      return
+    }
+
+    setTailSpacerHeight(0)
+    // The browser can clamp scrollTop when the spacer disappears, without a reader gesture.
+    lastScrollTopRef.current = viewportRef.current?.scrollTop ?? 0
+    scheduleStateCommit()
+    scheduleVisibilitySync()
+  })
+
   const observeVisibility = React.useCallback(() => {
     const viewport = viewportRef.current
 
@@ -707,13 +728,11 @@ function useMessageScrollerController({
       // A deliberate gesture releases auto-follow, turn-anchoring, an in-flight
       // programmatic jump, and a held position so re-pinning (and re-arming)
       // never fights the reader.
-      streamingTurnRef.current = null
       modeRef.current = "free-scrolling"
     }
   }, [])
 
   const holdPosition = React.useCallback(() => {
-    streamingTurnRef.current = null
     modeRef.current = "holding-position"
     lastScrollTopRef.current = viewportRef.current?.scrollTop ?? 0
   }, [])

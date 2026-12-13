@@ -1,5 +1,4 @@
 import { Context, Effect, FileSystem, Layer, Option, Schema } from "effect"
-import { randomUUID } from "node:crypto"
 import { AgentRunners } from "./agentRunners"
 import { Deadlines } from "./ServerConfig"
 
@@ -12,7 +11,7 @@ Answer with one short branch name for the request: a type prefix (feat, fix, ref
 
 export const BranchAnswer = Schema.Struct({ branch: Schema.String })
 
-export const placeholderBranch = () => `agent/${randomUUID().slice(0, 8)}`
+export const placeholderBranch = (id: string) => `agent/${id.slice(0, 8)}`
 
 export const firstFreeBranch = (branch: string, taken: ReadonlyArray<string>) =>
   Option.fromUndefinedOr(

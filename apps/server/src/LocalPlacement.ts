@@ -2,7 +2,6 @@ import { ThreadError, type FollowedRepository } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option } from "effect"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
-import { placeholderBranch } from "./BranchNames"
 import { Git, type GitFailed } from "./git"
 import { type CarriedOn, LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
@@ -40,9 +39,9 @@ export class LocalPlacement extends Context.Service<
       const place = Effect.fn("LocalPlacement.place")(function* (
         repository: FollowedRepository,
         baseBranch: string,
+        branch: string,
       ) {
         const checkout = yield* checkouts.get(repository)
-        const name = placeholderBranch()
 
         yield* git
           .run(checkout.path, ["fetch", checkout.remote, baseBranch])
@@ -58,7 +57,7 @@ export class LocalPlacement extends Context.Service<
           "worktrees",
           repository.owner,
           repository.repo,
-          name,
+          branch,
         )
 
         yield* git
@@ -67,22 +66,22 @@ export class LocalPlacement extends Context.Service<
             "add",
             "--no-track",
             "-b",
-            name,
+            branch,
             folder,
             `${checkout.remote}/${baseBranch}`,
           ])
-          .pipe(gitFailure(`Couldn't make a worktree for ${name}. Try again.`), (effect) =>
+          .pipe(gitFailure(`Couldn't make a worktree for ${branch}. Try again.`), (effect) =>
             placingLock.exclusive(checkout.path, effect),
           )
 
         const discard = git
           .run(checkout.path, ["worktree", "remove", "--force", folder])
           .pipe(
-            Effect.andThen(git.run(checkout.path, ["update-ref", "-d", `refs/heads/${name}`])),
+            Effect.andThen(git.run(checkout.path, ["update-ref", "-d", `refs/heads/${branch}`])),
             Effect.ignore,
           )
 
-        return { branch: name, folder, discard }
+        return { folder, discard }
       })
 
       const checkoutOf = (repository: FollowedRepository) =>

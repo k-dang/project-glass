@@ -31,6 +31,7 @@ export function ChipSelect<Value extends string>(props: {
   onOpenChange?: (open: boolean) => void
   placeholder?: string
   disabled?: boolean
+  busy?: boolean
   className?: string
   align?: "start" | "end"
   indicator?: boolean
@@ -60,6 +61,7 @@ export function ChipSelect<Value extends string>(props: {
     >
       <SelectTrigger
         aria-label={props.label}
+        aria-busy={props.busy}
         title={valueLabel}
         size="sm"
         indicator={props.indicator}

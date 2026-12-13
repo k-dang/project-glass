@@ -28,8 +28,7 @@ function useMessageScrollerCommands({
   scheduleVisibilitySync: () => void
 }) {
   const {
-    streamingTurnRef,
-    heldJumpRef,
+    placementRef,
     autoScrollRef,
     autoscrollingRef,
     autoscrollingTimeoutRef,
@@ -144,7 +143,7 @@ function useMessageScrollerCommands({
       }
 
       setTailSpacerHeight(0)
-      streamingTurnRef.current = null
+      placementRef.current = null
       modeRef.current = "free-scrolling"
       scrollToPosition(0, { behavior })
       scheduleVisibilitySync()
@@ -163,7 +162,7 @@ function useMessageScrollerCommands({
       }
 
       setTailSpacerHeight(0)
-      streamingTurnRef.current = null
+      placementRef.current = null
       modeRef.current = autoScrollRef.current ? "following-bottom" : "free-scrolling"
       scrollToPosition(getMaxScrollTop(viewport), {
         autoscrolling: true,
@@ -207,14 +206,12 @@ function useMessageScrollerCommands({
         viewport,
       })
 
-      const nextSpacerHeight = getTailSpacerHeight({
-        content,
-        scrollTop,
-        spacer: spacerRef.current,
-        viewport,
-      })
-
-      setTailSpacerHeight(nextSpacerHeight)
+      const completed = element.hasAttribute("data-completed")
+      setTailSpacerHeight(
+        completed
+          ? 0
+          : getTailSpacerHeight({ content, scrollTop, spacer: spacerRef.current, viewport }),
+      )
       // Seed the prepend anchor with the jump target so a prepend that lands
       // before this scroll settles still preserves the jumped-to row; once it
       // settles, syncAfterScroll's capturePrependAnchor re-captures it from the
@@ -229,9 +226,10 @@ function useMessageScrollerCommands({
         : behavior === "smooth"
           ? "settling-jump"
           : "holding-jump"
-      streamingTurnRef.current = keepPreviousPeek ? element : null
-      heldJumpRef.current =
-        modeRef.current === "holding-jump" ? { element, align, scrollMargin } : null
+      placementRef.current = {
+        element,
+        jump: modeRef.current === "holding-jump" ? { align, scrollMargin } : null,
+      }
 
       scrollToPosition(scrollTop, { behavior })
       lastScrollTopRef.current = viewport.scrollTop
@@ -243,7 +241,7 @@ function useMessageScrollerCommands({
   )
 
   const reanchorToAnchoredMessage = React.useCallback(() => {
-    const element = streamingTurnRef.current
+    const element = placementRef.current?.element
 
     if (!element || !element.isConnected || modeRef.current !== "anchored-to-message") {
       return false
@@ -258,13 +256,13 @@ function useMessageScrollerCommands({
   // into view, so a jump past them lands short until they render. Re-placing on
   // each resize keeps the target where the jump put it.
   const reholdJump = React.useCallback(() => {
-    const jump = heldJumpRef.current
+    const placement = placementRef.current
 
-    if (!jump || !jump.element.isConnected || modeRef.current !== "holding-jump") {
+    if (!placement?.jump || !placement.element.isConnected || modeRef.current !== "holding-jump") {
       return false
     }
 
-    return scrollToElement(jump.element, { align: jump.align, scrollMargin: jump.scrollMargin })
+    return scrollToElement(placement.element, placement.jump)
   }, [scrollToElement])
 
   // The target row may not be mounted yet (e.g. an async-loaded transcript).

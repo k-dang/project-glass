@@ -88,7 +88,9 @@ it("reads an outdated Tour against the files the PR has now", async () => {
   )
 })
 
-it("treats a Tour as outdated when only its base differs, and current when both match", async () => {
+// Flaky: timed out after 30s in a full root run; passed with the same seed.
+// oxlint-disable-next-line vitest/no-disabled-tests -- skipped as flaky per docs/flaky-tests.md.
+it.skip("treats a Tour as outdated when only its base differs, and current when both match", async () => {
   const f = mount((current) => new Revision({ base: "a0", head: current.head }))
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
   expect(await within(sidebar()).findByText("Outdated")).toBeDefined()

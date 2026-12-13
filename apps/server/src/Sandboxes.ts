@@ -37,7 +37,6 @@ import { SqlClient } from "effect/sql"
 import { Socket } from "effect/socket"
 import { RpcClientError } from "effect/rpc"
 import { newHostToken } from "./agentHost/protocol"
-import { placeholderBranch } from "./BranchNames"
 import { GitHubClient } from "./github/GitHubClient"
 import { followHost, greet, type JournalPosition } from "./hostJournal"
 import { harnessProbes } from "./harnessStatus"
@@ -764,10 +763,7 @@ export class Sandboxes extends Context.Service<
                 () => new ThreadError({ message: `Couldn't list the files on ${baseBranch}.` }),
               ),
             ),
-          place: (repository) =>
-            Effect.sync(() => {
-              return { branch: placeholderBranch(), folder: repository.repo, discard: Effect.void }
-            }),
+          place: (repository) => Effect.succeed({ folder: repository.repo, discard: Effect.void }),
           takenBranches: (repository, prefix) =>
             github.repositoryBranches(repository, prefix).pipe(
               Effect.tapError((cause) =>

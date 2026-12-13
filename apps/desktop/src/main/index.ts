@@ -198,8 +198,6 @@ const createWindow = () => {
       nodeIntegration: false,
       spellcheck: true,
       webviewTag: true,
-      // WARNING: Chromium throttles timers in hidden windows, which can miss the backend WebSocket's pings.
-      backgroundThrottling: false,
     },
   })
 
