@@ -1,6 +1,6 @@
 import {
   GlassRpcs,
-  type FollowedRepository,
+  FollowedRepository,
   type Image,
   applyTranscriptUpdate,
   emptyTranscript,
@@ -545,18 +545,17 @@ export const demoThreadNames = () => {
   }
 }
 
+const demoRepository = new FollowedRepository(DEMO_REPOSITORY)
+
 const connectDemo = Effect.fnUntraced(function* (
   port: number,
   token: string,
-  checkout: string,
   named: ReturnType<typeof demoThreadNames>["named"],
 ) {
   const client = yield* connectRpcClient(
     GlassRpcs,
     `ws://127.0.0.1:${port}${RPC_PATH}?${TOKEN_PARAM}=${token}`,
   )
-
-  const linked = yield* client.LinkLocalCheckout({ path: checkout })
 
   const thread = (
     name: string,
@@ -568,7 +567,7 @@ const connectDemo = Effect.fnUntraced(function* (
       name,
       message,
       client.CreateThread({
-        repository: linked.repository,
+        repository: demoRepository,
         baseBranch: "main",
         harness,
         model: null,
@@ -582,7 +581,7 @@ const connectDemo = Effect.fnUntraced(function* (
       }),
     )
 
-  return { client, linked, thread }
+  return { client, thread }
 })
 
 const [merged, ...settledHistory] = settledPullRequests
@@ -610,7 +609,9 @@ export const startDemoHistory = Effect.fnUntraced(function* (
   named: ReturnType<typeof demoThreadNames>["named"],
   showcase: DemoShowcase,
 ) {
-  const { client, thread } = yield* connectDemo(port, token, checkout, named)
+  const { client, thread } = yield* connectDemo(port, token, named)
+
+  yield* client.LinkLocalCheckout({ path: checkout })
 
   const history = [
     {
@@ -728,19 +729,17 @@ interface Asked {
   readonly harness?: NewThread["harness"]
 }
 
-const createThread =
-  (repository: FollowedRepository) =>
-  ({ message, issue, harness = "pi" }: Asked) =>
-    glassTool("create_thread", {
-      repository: { owner: repository.owner, repo: repository.repo },
-      baseBranch: "main",
-      place: localPlace,
-      harness,
-      model: null,
-      effort: null,
-      message,
-      issue,
-    })
+const createThread = ({ message, issue, harness = "pi" }: Asked) =>
+  glassTool("create_thread", {
+    repository: DEMO_REPOSITORY,
+    baseBranch: "main",
+    place: localPlace,
+    harness,
+    model: null,
+    effort: null,
+    message,
+    issue,
+  })
 
 const leadKeepsWorking: Asked = {
   name: "demo/lead-keeps-working",
@@ -772,12 +771,11 @@ const standalone = [
 export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
   port: number,
   token: string,
-  checkout: string,
   reviewed: PullRequestRef,
   { named, chosen }: ReturnType<typeof demoThreadNames>,
   showcase: DemoShowcase,
 ) {
-  const { client, linked, thread } = yield* connectDemo(port, token, checkout, named)
+  const { client, thread } = yield* connectDemo(port, token, named)
 
   interface Filed {
     readonly title: string
@@ -826,7 +824,7 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
       branch,
       mandate,
       client.CreateLead({
-        repository: linked.repository,
+        repository: demoRepository,
         baseBranch: "main",
         harness: "pi",
         model: null,
@@ -845,7 +843,7 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
 
     const tools = [
       ...filed.map(fileIssue),
-      ...asked.map(createThread(linked.repository)),
+      ...asked.map(createThread),
       ...filed.flatMap(sayWhereIssueStands),
     ]
 
@@ -1076,13 +1074,12 @@ class DemoTurnFailed extends Data.TaggedError("DemoTurnFailed")<{ message: strin
 export const seedDemoThreads = Effect.fnUntraced(function* (
   port: number,
   token: string,
-  checkout: string,
   named: ReturnType<typeof demoThreadNames>["named"],
   busy: number,
   showcase: DemoShowcase,
   holdGlobalChat: Effect.Effect<void, never, Scope.Scope>,
 ) {
-  const { client, thread } = yield* connectDemo(port, token, checkout, named)
+  const { client, thread } = yield* connectDemo(port, token, named)
 
   const listed = yield* client
     .WatchThreads()
