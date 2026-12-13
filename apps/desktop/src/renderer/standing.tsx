@@ -1,35 +1,43 @@
-import { type InboxThread, type RequestPart, type ThreadPullRequest } from "@glass/contracts"
+import {
+  type InboxThread,
+  type RequestPart,
+  StandingIdle,
+  type ThreadPullRequest,
+  type ThreadStanding,
+  type TurnEnd,
+  type TurnEnding,
+} from "@glass/contracts"
 import { cn } from "cn"
 import { Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import {
-  CircleCheck,
-  CircleDashed,
-  CircleHelp,
-  GitPullRequest,
-  type LucideIcon,
-} from "lucide-react"
-import { threadsInInboxAtom } from "./inboxArea"
-import { mergedLabel } from "./status"
-import { threadPullRequestsAtom, workingThreadsAtom } from "./threadsArea"
+import { CircleCheck, CircleDashed, CircleHelp, GitPullRequest } from "lucide-react"
+import { mergedLabel, type StatusLabel, turnEndingLooks } from "./status"
+import { threadPullRequestsAtom, threadStandingsAtom } from "./threadsArea"
 
-interface Look {
-  readonly label: string
-  readonly icon: LucideIcon
-  readonly tone: string
-}
+export type StandingLook =
+  | "waiting"
+  | "working"
+  | "failed"
+  | "cutOff"
+  | "interrupted"
+  | "merged"
+  | "pullRequest"
+  | "finished"
 
-export type Standing = "waiting" | "working" | "merged" | "pullRequest" | "finished"
-
-export const standingLooks: Record<Standing, Look> = {
+export const standingLooks: Record<StandingLook, StatusLabel> = {
   waiting: { label: "Waiting on you", icon: CircleHelp, tone: "text-modified" },
   working: { label: "Working", icon: CircleDashed, tone: "text-info" },
+  failed: turnEndingLooks.Failed,
+  cutOff: turnEndingLooks.CutOff,
+  interrupted: turnEndingLooks.Interrupted,
   merged: { ...mergedLabel, label: "Merged" },
   pullRequest: { label: "PR open", icon: GitPullRequest, tone: "text-added" },
   finished: { label: "Finished", icon: CircleCheck, tone: "text-muted-foreground" },
 }
 
-const noIds: ReadonlySet<string> = new Set()
+const noStandings: ReadonlyMap<string, ThreadStanding> = new Map()
+
+const idle = StandingIdle.make({ unseen: null })
 
 export const noPullRequests: ReadonlyMap<string, ThreadPullRequest> = new Map()
 
@@ -38,23 +46,57 @@ export const waitingRequests = (waiting: InboxThread | undefined): ReadonlyArray
     Predicate.isTagged(reason, "WaitingRequests") ? reason.requests : [],
   ) ?? []
 
+export const isWaiting = Predicate.isTagged("Waiting")
+
+export const isWorking = (standing: ThreadStanding) =>
+  Predicate.isTagged(standing, "Working") || Predicate.isTagged(standing, "Backgrounded")
+
+export const unseenOf = (standing: ThreadStanding): TurnEnd | null =>
+  "unseen" in standing ? standing.unseen : null
+
 export const standingsAtom = Atom.make((get) => {
-  const waiting = get(threadsInInboxAtom)
-  const working = Option.getOrElse(AsyncResult.value(get(workingThreadsAtom)), () => noIds)
+  const standings = Option.getOrElse(AsyncResult.value(get(threadStandingsAtom)), () => noStandings)
+
+  return (threadId: string): ThreadStanding => standings.get(threadId) ?? idle
+})
+
+export const settledThreadsAtom = Atom.make((get): ReadonlySet<string> => {
+  const standings = Option.getOrElse(AsyncResult.value(get(threadStandingsAtom)), () => noStandings)
+
+  return new Set(
+    Array.from(standings).flatMap(([threadId, standing]) =>
+      Predicate.isTagged(standing, "Settled") ? [threadId] : [],
+    ),
+  )
+})
+
+const troubledLooks: Partial<Record<TurnEnding["_tag"], StandingLook>> = {
+  Failed: "failed",
+  CutOff: "cutOff",
+  Interrupted: "interrupted",
+}
+
+export const standingLooksAtom = Atom.make((get) => {
+  const standingOf = get(standingsAtom)
 
   const pullRequests = Option.getOrElse(
     AsyncResult.value(get(threadPullRequestsAtom)),
     () => noPullRequests,
   )
 
-  return (threadId: string): Standing => {
-    if (waitingRequests(waiting.get(threadId)).length > 0) return "waiting"
+  return (threadId: string): StandingLook => {
+    const standing = standingOf(threadId)
 
-    if (working.has(threadId)) return "working"
+    if (isWaiting(standing)) return "waiting"
 
-    const state = pullRequests.get(threadId)?.state
+    if (isWorking(standing)) return "working"
 
-    return Match.value(state).pipe(
+    const unseen = unseenOf(standing)
+    const troubled = unseen === null ? undefined : troubledLooks[unseen.ending._tag]
+
+    if (troubled !== undefined) return troubled
+
+    return Match.value(pullRequests.get(threadId)?.state).pipe(
       Match.when(Predicate.isTagged("Merged"), () => "merged" as const),
       Match.when(Predicate.isTagged("Open"), () => "pullRequest" as const),
       Match.orElse(() => "finished" as const),
@@ -62,7 +104,7 @@ export const standingsAtom = Atom.make((get) => {
   }
 })
 
-export function StandingIcon(props: { standing: Standing; className?: string }) {
+export function StandingIcon(props: { standing: StandingLook; className?: string }) {
   const { icon: Icon, tone } = standingLooks[props.standing]
 
   return (

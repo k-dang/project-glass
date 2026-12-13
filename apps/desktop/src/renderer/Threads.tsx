@@ -12,7 +12,6 @@ import {
   type Thread,
   isGone,
   isOutOfReach,
-  type TurnEnd,
   type PlaceTag,
   repositoryKey,
   type SandboxStatus,
@@ -67,12 +66,10 @@ import {
   placeNames,
   removeThread,
   removeSettledThreads,
-  settledThreadsAtom,
   settledOpenAtom,
   type StartingThread,
   startingThreadsAtom,
-  unseenTurnsAtom,
-  workingThreadsAtom,
+  threadStandingsAtom,
 } from "./threadsArea"
 import { inboxStreamAtom } from "./inboxArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
@@ -91,15 +88,20 @@ import { ThreadViews } from "./ThreadView"
 import { isLead, type LeadThread } from "./Leads"
 import { leadRequestsAtom } from "./leadRequests"
 import { Mark } from "./leadMark"
-import { StandingIcon, standingLooks, standingsAtom } from "./standing"
+import {
+  isWaiting,
+  isWorking,
+  settledThreadsAtom,
+  StandingIcon,
+  standingLooks,
+  standingLooksAtom,
+  standingsAtom,
+  unseenOf,
+} from "./standing"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
 import { shortcutLabel } from "./shortcutLabel"
 
 const groupNames: Record<PlaceTag, string> = { ...placeNames, sandbox: "Sandboxes" }
-
-const noThreads: ReadonlySet<string> = new Set()
-
-const noUnseenTurns: ReadonlyMap<string, TurnEnd> = new Map()
 
 const noFailedRemovals: ReadonlyArray<FailedRemoval> = []
 
@@ -244,11 +246,9 @@ function NewThreadLink() {
 }
 
 const rowSources: ReadonlyArray<Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>> = [
-  settledThreadsAtom,
+  threadStandingsAtom,
   failedRemovalsAtom,
-  unseenTurnsAtom,
   issuesAtom,
-  workingThreadsAtom,
   threadPullRequestsAtom,
   inboxStreamAtom,
 ]
@@ -268,10 +268,7 @@ function ThreadList() {
   const retry = useAtomRefresh(threadsAtom)
   const rowsLoaded = useAtomValue(rowsLoadedAtom)
 
-  const settledIds = Option.getOrElse(
-    AsyncResult.value(useAtomValue(settledThreadsAtom)),
-    () => noThreads,
-  )
+  const settledIds = useAtomValue(settledThreadsAtom)
 
   const failed = Option.getOrElse(
     AsyncResult.value(useAtomValue(failedRemovalsAtom)),
@@ -650,7 +647,7 @@ function SettleButton(props: { thread: Thread }) {
   const going = useAtomValue(standingsAtom, (standingOf) => {
     const standing = standingOf(props.thread.id)
 
-    return standing === "working" || standing === "waiting"
+    return isWorking(standing) || isWaiting(standing)
   })
 
   return (
@@ -682,19 +679,13 @@ const lineRow =
 const threadMarkerAtom = Atom.family((threadId: string) =>
   Atom.make((get): StatusLabel | null => {
     const standing = get(standingsAtom)(threadId)
+    const unseen = unseenOf(standing)
 
-    const unseen = Option.getOrElse(
-      AsyncResult.value(get(unseenTurnsAtom)),
-      () => noUnseenTurns,
-    ).get(threadId)
+    if (isWaiting(standing)) return waitingMarker
 
-    return standing === "waiting"
-      ? waitingMarker
-      : unseen !== undefined
-        ? turnEndingLooks[unseen.ending._tag]
-        : standing === "working"
-          ? workingMarker
-          : null
+    if (unseen !== null) return turnEndingLooks[unseen.ending._tag]
+
+    return isWorking(standing) ? workingMarker : null
   }),
 )
 
@@ -727,7 +718,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
   const { marker, showsWorking } = useThreadMarker(lead.id)
 
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
-  const needing = asks.length + Number(standingOf(lead.id) === "waiting")
+  const needing = asks.length + Number(isWaiting(standingOf(lead.id)))
 
   const fold = () =>
     setFolded((current) => {
@@ -809,7 +800,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
 
 function StartedRow(props: { thread: Thread }) {
   const { thread } = props
-  const standing = useAtomValue(standingsAtom)(thread.id)
+  const standing = useAtomValue(standingLooksAtom)(thread.id)
   const standingId = useId()
 
   return (

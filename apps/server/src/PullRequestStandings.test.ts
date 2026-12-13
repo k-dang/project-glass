@@ -8,6 +8,7 @@ import { fail, failed, failThreeTimes, subscribe } from "../test/pullRequestUpda
 import { holding, settled, threadsFixture } from "../test/threadsFixture"
 import { greeterPullRequest, pullRequestFor } from "../test/threadWithPullRequest"
 import { QUICK_RETRY_SPACING } from "./reconnecting"
+import { watchUnseenTurns } from "../test/standings"
 
 type Fixture = Effect.Success<typeof threadsFixture>
 
@@ -62,7 +63,7 @@ const ownPullRequest = (note: string, kinds?: Parameters<typeof subscribe>[2]) =
   })
 
 const unseenTurn = (f: Pick<Fixture, "client">, threadId: string, ended: TurnEnd) =>
-  f.client.WatchUnseenTurns().pipe(
+  watchUnseenTurns(f.client).pipe(
     Stream.filter((unseen) =>
       unseen.some(
         (turn) => turn.threadId === threadId && DateTime.Equivalence(turn.ended.at, ended.at),

@@ -26,10 +26,10 @@ import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { daysBetween } from "./recency"
 import { SidePanel } from "./SidePanel"
 import {
-  type Standing,
   StandingIcon,
+  type StandingLook,
   standingLooks,
-  standingsAtom,
+  standingLooksAtom,
   noPullRequests,
 } from "./standing"
 import { checksLabels, StatusIcon } from "./status"
@@ -114,7 +114,7 @@ function Group(props: { label: string; count: number; children: ReactNode }) {
 const overviewRow =
   "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
 
-function ThreadLine(props: { thread: Thread; standing: Standing }) {
+function ThreadLine(props: { thread: Thread; standing: StandingLook }) {
   const pullRequest = useThreadPullRequest(props.thread.id)
 
   return (
@@ -255,7 +255,7 @@ function IssueRow(props: { issue: Issue; now: Date; detailed?: boolean; shown?: 
 }
 
 export function IssueThreads(props: { leadId: string; number: number; className?: string }) {
-  const standingOf = useAtomValue(standingsAtom)
+  const standingOf = useAtomValue(standingLooksAtom)
 
   const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => []).filter(
     ({ startedBy, issue }) => startedBy === props.leadId && issue === props.number,

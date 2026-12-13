@@ -69,6 +69,7 @@ import {
 import { seedClone } from "./gitRepositories"
 import { fakeAnthropicEnvironment, pinnedClaude } from "./pinnedClaude"
 import { installedProgram } from "./replay"
+import { watchSettledIds } from "./standings"
 
 const bundledPiPackage = new URL(
   "../node_modules/@earendil-works/pi-coding-agent/",
@@ -1095,10 +1096,7 @@ export const mergeDemoPullRequests = Effect.fnUntraced(function* (
 
   const mergedBranches = new Set(pullRequests.map(settledBranch))
 
-  yield* Stream.zipLatest(
-    client.WatchThreads().pipe(threadLists),
-    client.WatchSettledThreads(),
-  ).pipe(
+  yield* Stream.zipLatest(client.WatchThreads().pipe(threadLists), watchSettledIds(client)).pipe(
     Stream.filter(([threads, settled]) => {
       const mergedThreads = threads.filter((thread) => mergedBranches.has(thread.name))
 

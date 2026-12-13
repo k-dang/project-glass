@@ -26,6 +26,7 @@ import {
   thisDevice,
   threadsFixture,
 } from "../../test/threadsFixture"
+import { watchSettledIds } from "../../test/standings"
 
 const decodeIssue = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ issue: Issue })))
 
@@ -33,9 +34,11 @@ const issuesWhere = (f: Fixture, until: (issues: ReadonlyArray<Issue>) => boolea
   f.client.WatchIssues().pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
 
 const settledIds = (f: Fixture, until: (ids: ReadonlyArray<string>) => boolean) =>
-  f.client
-    .WatchSettledThreads()
-    .pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
+  watchSettledIds(f.client).pipe(
+    Stream.filter(until),
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+  )
 
 const greeterPullRequest = { owner: "glass-demo", repo: "greeter", number: 7 }
 

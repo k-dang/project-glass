@@ -12,7 +12,7 @@ import { IssueLinks } from "./glassLinks"
 import { leadRequestsAtom } from "./leadRequests"
 import { InboxMerge } from "./InboxMerge"
 import { RequestCard } from "./RequestCard"
-import { StandingIcon, standingsAtom } from "./standing"
+import { isWorking, StandingIcon, standingsAtom } from "./standing"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { sendMessageAtom, threadsAtom } from "./threadsArea"
@@ -141,7 +141,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
   const standing = useAtomValue(standingsAtom)
 
   const working = threads.filter(
-    (thread) => thread.startedBy === leadId && standing(thread.id) === "working",
+    (thread) => thread.startedBy === leadId && isWorking(standing(thread.id)),
   )
 
   const { requests, issues, asks } = useAtomValue(leadRequestsAtom(leadId))

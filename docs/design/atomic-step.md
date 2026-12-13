@@ -251,10 +251,10 @@ Not done, because it needs one new test fixture (a `SqlClient` wrapper that comp
 named statement, like `test/wrappedFileSystem.ts` does for files):
 
 - **T1** (`Transcripts.test.ts`): wrap SQL to signal after the `UPDATE thread_turn` that ends a Turn; fork
-  `advance(..., hostEnded)`; interrupt at the signal; assert `WatchWorkingThreads` no longer lists the Thread
+  `advance(..., hostEnded)`; interrupt at the signal; assert `WatchThreadStandings` no longer shows the Thread as Working
   and the Thread shows as unseen. On main the Thread stays "working".
 - **T2** (`Threads.test.ts`): signal after `UPDATE thread SET settled_at`; interrupt `SettleThread`; assert
-  `WatchSettledThreads` includes the Thread (once its work has ended) and that a second `SettleThread`
+  `WatchThreadStandings` shows the Thread as Settled (once its work has ended) and that a second `SettleThread`
   succeeds. On main the mirror lacks it.
 
 ## 6. Open questions for Kevin

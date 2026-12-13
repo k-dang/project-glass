@@ -51,7 +51,6 @@ import {
   type Transcript,
   type TranscriptUpdate,
   type TurnEnd,
-  UnseenTurn,
   type SentMessage,
   StartedByLead,
 } from "@glass/contracts"
@@ -146,10 +145,6 @@ const changesOf = (files: ReadonlyArray<ChangedFile>) =>
   })
 
 const sameHeads = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schema.NullOr(ThreadHead)))
-
-const sameUnseenTurns = Schema.toEquivalence(Schema.Array(UnseenTurn))
-
-const sameWorkingIds = Schema.toEquivalence(Schema.Array(Schema.String))
 
 const decodeMoments = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.String, at: Schema.DateTimeUtcFromString })),
@@ -267,8 +262,6 @@ export class Threads extends Context.Service<
     readonly watch: () => Stream.Stream<ReadonlyArray<Thread>, ThreadError>
     readonly watchWaiting: () => Stream.Stream<ReadonlyArray<WaitingThread>>
     readonly watchFinished: () => Stream.Stream<ReadonlyArray<FinishedThread>>
-    readonly watchUnseenTurns: () => Stream.Stream<ReadonlyArray<UnseenTurn>>
-    readonly watchWorking: () => Stream.Stream<ReadonlyArray<string>>
     readonly watchFailedRemovals: () => Stream.Stream<ReadonlyArray<FailedRemoval>>
     readonly keptGoing: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
     readonly bringBack: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
@@ -1663,22 +1656,6 @@ export class Threads extends Context.Service<
             ),
           ),
         watchFinished: () => finishedFrom(placed),
-        watchUnseenTurns: () =>
-          finishedFrom(rowChanges).pipe(
-            Stream.map((finished) =>
-              finished.map(({ thread, ended }) => ({ threadId: thread.id, ended })),
-            ),
-            Stream.changesWith(sameUnseenTurns),
-          ),
-        watchWorking: () =>
-          Stream.zipLatestAll(rowChanges, transcripts.running, transcripts.backgrounded).pipe(
-            Stream.map(([current, running, backgrounded]) =>
-              current.flatMap(({ thread }) =>
-                running.has(thread.id) || backgrounded.has(thread.id) ? [thread.id] : [],
-              ),
-            ),
-            Stream.changesWith(sameWorkingIds),
-          ),
         watchFailedRemovals: removals.watchFailed,
         markTurnSeen: transcripts.markSeen,
         followBranch,
