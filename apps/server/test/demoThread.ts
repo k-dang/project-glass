@@ -1147,10 +1147,10 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     )
 
   // WARNING: Gallery needs stable Thread ids, so create the remaining Threads after the Greeter's.
-  yield* untilAsking([leadAsks.name])
   yield* checking
-
   yield* thread("demo/keeps-working", "pi", keepWorkingPrompt)
+
+  yield* untilAsking([leadAsks.name])
 
   const asking = [
     { name: "demo/claude-permission", message: "Run `pnpm test` and tell me what fails." },
