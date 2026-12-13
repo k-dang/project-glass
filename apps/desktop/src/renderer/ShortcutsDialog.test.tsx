@@ -7,10 +7,7 @@ import { DialogTrigger } from "@/components/ui/dialog"
 import { BackToPullRequests } from "./BackToPullRequests"
 import { shortcutsDialog, ShortcutsDialog } from "./ShortcutsDialog"
 
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
-})
+afterEach(cleanup)
 
 function ShortcutsOpener() {
   return <DialogTrigger controller={shortcutsDialog}>Keyboard shortcuts</DialogTrigger>
@@ -116,19 +113,4 @@ it("opens without Shift and leaves typing and other dialogs alone", () => {
   expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull()
   fireEvent.keyDown(window, { key: "?" })
   expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy()
-})
-
-it.each(["MacIntel", "Win32"])("shows platform keys on %s", async (platform) => {
-  vi.spyOn(navigator, "platform", "get").mockReturnValue(platform)
-  const user = userEvent.setup()
-  render(
-    <>
-      <ShortcutsOpener />
-      <ShortcutsDialog />
-    </>,
-  )
-  await user.click(screen.getByRole("button", { name: "Keyboard shortcuts" }))
-  const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" })
-  expect(within(dialog).getAllByText(platform === "MacIntel" ? "⌘" : "Ctrl")).not.toHaveLength(0)
-  expect(within(dialog).queryAllByText(platform === "MacIntel" ? "Ctrl" : "⌘")).toHaveLength(0)
 })

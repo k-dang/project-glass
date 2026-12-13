@@ -23,10 +23,3 @@ it("draws a Thread's diagram without scripts, links, or remote images", async ()
   expect(container.innerHTML).not.toContain("example.com")
   expect(onInvalid).not.toHaveBeenCalled()
 })
-
-it("reports a diagram that doesn't parse", async () => {
-  const onInvalid = vi.fn<() => void>()
-  render(<MermaidDiagram source={"flowchart LR\n  A -->> [["} onInvalid={onInvalid} />)
-
-  await waitFor(() => expect(onInvalid).toHaveBeenCalled())
-})

@@ -196,8 +196,8 @@ outside `writeLock.ts` and the limiter holdouts. No lint on `Effect.uninterrupti
 and sentSkills use it correctly), and none on what is inside a step.
 
 Landed holdouts, each with a comment in `tools/oxlint/glass/architecture.ts`: `writeLock.ts` (the
-implementation), `writeLock.test.ts` (the raw-Semaphore baseline), `GitHubRequestPolicy`,
-`PullRequestWorkspaces`, `LocalSkills`, `pullRequestJobs` `backgroundSlots`, and `Sandboxes` `connectLock`.
+implementation), `GitHubRequestPolicy`, `PullRequestWorkspaces`, `LocalSkills`, `pullRequestJobs`
+`backgroundSlots`, and `Sandboxes` `connectLock`.
 
 Known leak: `exclusive` can still run a raw `UPDATE`, because only named helpers carry `Held`. The
 mitigation is the rule in [`AGENTS.md`](../../AGENTS.md): a write to state that outlives the call goes
