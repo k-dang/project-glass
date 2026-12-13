@@ -65,7 +65,10 @@ export const syntheticTour = (prompt: string): TourAnswer => {
 
 type SyntheticAnswer = typeof BranchAnswer.Type | AskAgentAnswer | TourAnswer
 
-export const fakeAgentRunners = (branchFor: (request: string) => string | undefined) =>
+export const fakeAgentRunners = (
+  branchFor: (request: string) => string | undefined,
+  pace: Effect.Effect<void> = Effect.void,
+) =>
   Layer.effect(
     AgentRunners,
     Effect.map(AgentRunners, (runners) =>
@@ -76,20 +79,20 @@ export const fakeAgentRunners = (branchFor: (request: string) => string | undefi
               const decode = (answer: SyntheticAnswer) =>
                 Schema.decodeUnknownEffect(task.answer)(answer).pipe(Effect.orDie)
 
+              const paced = (answer: SyntheticAnswer) => pace.pipe(Effect.andThen(decode(answer)))
+
               if (Object.is(task.answer, BranchAnswer)) {
                 const request = task.prompt.split("\n").slice(1).join("\n")
                 const branch = branchFor(request)
 
                 if (branch !== undefined) return decode({ branch })
               } else if (Object.is(task.answer, TourAnswer) && engine.harness !== "claude-code") {
-                return decode(syntheticTour(task.prompt)).pipe(Effect.delay("2 seconds"))
+                return paced(syntheticTour(task.prompt))
               } else if (
                 Object.is(task.answer, AskAgentAnswer) &&
                 (engine.harness !== "pi" || engine.model !== FAKE_PI_MODEL)
               ) {
-                return decode({ answer: "A synthetic answer: no agent read this code." }).pipe(
-                  Effect.delay("2 seconds"),
-                )
+                return paced({ answer: "A synthetic answer: no agent read this code." })
               }
 
               return runners.select(engine).pipe(

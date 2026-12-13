@@ -23,7 +23,7 @@ import { gitIn } from "../test/gitRepositories"
 import { type FakeGitHub, startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestSeed, VIEWER } from "../test/fakePullRequest"
 import { isolatedHome, LAUNCH_TOKEN } from "../test/harness"
-import { CheckoutFailure, Checkouts } from "./Checkouts"
+import { CheckoutFailure, Checkouts, repositoryLock } from "./Checkouts"
 import { Git } from "./git"
 import { GitHubAuth } from "./github/GitHubAuth"
 import { Deadlines, ServerConfig } from "./ServerConfig"
@@ -142,8 +142,7 @@ it.live("clones a repository once and only fetches for later checkouts", () =>
   }).pipe(Effect.scoped),
 )
 
-// Flaky: Timed out after 30s in the full server run, then passed with Reports using seed 1797119270364.
-it.live.skip("checks out one repository at a time and different repositories at once", () =>
+it.live("checks out one repository at a time and different repositories at once", () =>
   Effect.gen(function* () {
     const { github, checkout } = yield* fixture()
 
@@ -152,9 +151,18 @@ it.live.skip("checks out one repository at a time and different repositories at 
         concurrency: "unbounded",
       }).pipe(Effect.scoped)
 
-    github.gitTraffic.slow("20 millis")
+    github.gitTraffic.hold()
     const sameRepository = [seed(github), seed(github, { head: { sha: "h2", files: {} } })]
-    yield* together(sameRepository)
+    const repository = `${sameRepository[0]!.owner}/${sameRepository[0]!.repo}`.toLowerCase()
+    const checkingOut = yield* Effect.forkChild(together(sameRepository))
+    yield* eventually(
+      Effect.gen(function* () {
+        assert.strictEqual(github.gitTraffic.inFlight, 1)
+        assert.strictEqual(yield* repositoryLock.waiting(repository), 1)
+      }),
+    )
+    github.gitTraffic.release()
+    yield* Fiber.join(checkingOut)
     assert.strictEqual(github.gitTraffic.mostAtOnce, 1)
 
     github.gitTraffic.gather(2)
