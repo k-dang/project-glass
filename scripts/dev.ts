@@ -17,7 +17,13 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
 import desktop from "../apps/desktop/package.json" with { type: "json" }
-import { prepareFakeHome, waitForNextDemo } from "../apps/server/test/demoHome.ts"
+import {
+  DEMO_SCENARIOS,
+  gateDemoWindow,
+  prepareFakeHome,
+  waitForNextDemo,
+  workspaceScenario,
+} from "../apps/server/test/demoHome.ts"
 
 const root = join(import.meta.dirname, "..")
 
@@ -31,18 +37,15 @@ const { values } = parseArgs({
   options: { fake: { type: "boolean" }, scenario: { type: "string" } },
 })
 
-if (
-  values.scenario !== undefined &&
-  (!values.fake || !["everyday", "empty"].includes(values.scenario))
-)
-  throw new Error("Use dev:fake --scenario everyday or --scenario empty")
+if (values.scenario !== undefined && (!values.fake || !DEMO_SCENARIOS.includes(values.scenario)))
+  throw new Error("Use dev:fake --scenario everyday, empty or permission")
 
-const unseeded = values.scenario === "empty"
+const workspace = workspaceScenario(values.scenario)
 
-if (unseeded && process.env["GLASS_FAKE_SCALE"] !== undefined)
-  throw new Error("The empty workspace cannot use GLASS_FAKE_SCALE")
+if (workspace && process.env["GLASS_FAKE_SCALE"] !== undefined)
+  throw new Error("Only the everyday demo supports GLASS_FAKE_SCALE")
 
-const fake = values.fake && !unseeded
+const fake = values.fake && !workspace
 
 const serverDist = join(serverDir, fake ? "dist-fake-dev" : "dist-dev")
 
@@ -142,12 +145,12 @@ const children = new Set<ChildProcess>()
 const start = (
   command: string,
   args: Array<string>,
-  options: Pick<SpawnOptions, "cwd" | "env"> = {},
+  options: Pick<SpawnOptions, "cwd" | "env" | "stdio"> = {},
 ) => {
   const child = spawn(command, args, {
     cwd: root,
-    ...options,
     stdio: "inherit",
+    ...options,
     detached: !isWindows,
   })
 
@@ -267,13 +270,18 @@ vp(desktopDir, ["pack", "--watch"], { ...process.env, GLASS_DESKTOP_OUT_DIR: des
 
 let launchEnv: NodeJS.ProcessEnv = process.env
 
-if (unseeded) {
-  const { startEmptyDemo } = await import("../apps/server/test/emptyDemo.ts")
+let seedWindow: ((child: ChildProcess) => void) | undefined
 
-  fakeHome = mkdtempSync(join(tmpdir(), "glass-dev-empty-"))
+if (workspace) {
+  const { startDemoWorkspace, seedPermission } =
+    await import("../apps/server/test/demoWorkspace.ts")
+
+  fakeHome = mkdtempSync(join(tmpdir(), `glass-dev-${workspace}-`))
 
   try {
-    const services = await startEmptyDemo(fakeHome, "inherit", stopping.signal)
+    const services = await startDemoWorkspace(fakeHome, workspace, "inherit", stopping.signal)
+
+    if (workspace === "permission") seedWindow = (child) => seedPermission(child, services.child)
 
     launchEnv = services.env
     servicesStopped = new Promise<void>((resolve) => {
@@ -283,7 +291,9 @@ if (unseeded) {
         if (!shuttingDown) void shutdown(1)
       })
     })
-    console.log(`[dev] Empty workspace with local services at ${Math.round(performance.now())} ms`)
+    console.log(
+      `[dev] ${workspace} workspace with local services at ${Math.round(performance.now())} ms`,
+    )
   } catch (error) {
     console.error(error)
     await shutdown(1)
@@ -340,7 +350,7 @@ const announceReady = () => {
   if (announced === launched) return
   announced = launched
   console.log(
-    fake
+    fake || workspace === "permission"
       ? `[dev] Ready: Electron is running the latest build with the demo seeded at ${Math.round(performance.now())} ms`
       : "[dev] Ready: Electron is running the latest build",
   )
@@ -353,7 +363,9 @@ const launchElectron = () => {
   launched = fingerprint(installed)
   announced = undefined
 
-  if (fake && fakeHome) {
+  const seed = firstLaunch ? seedWindow : undefined
+
+  if ((fake || seed) && fakeHome) {
     seeding = true
     waitForNextDemo(fakeHome, firstLaunch).then(
       () => {
@@ -369,12 +381,14 @@ const launchElectron = () => {
 
   const env = { ...electronEnv }
 
-  if (fake && fakeHome && firstLaunch) {
-    const preload = join(serverDir, "test", "demoWindow.cjs").replaceAll("\\", "/")
-    env["NODE_OPTIONS"] = `${env["NODE_OPTIONS"] ?? ""} --require "${preload}"`.trim()
-  }
+  if (firstLaunch && (fake || seed)) gateDemoWindow(env)
 
-  const child = start(electronPath, electronArgs, { env })
+  const child = start(electronPath, electronArgs, {
+    env,
+    stdio: seed ? ["inherit", "inherit", "inherit", "ipc"] : "inherit",
+  })
+
+  seed?.(child)
   electron = child
   child.once("exit", (code) => {
     if (electron !== child || shuttingDown) return
