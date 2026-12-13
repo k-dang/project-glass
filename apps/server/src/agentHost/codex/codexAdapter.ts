@@ -268,7 +268,7 @@ export const codexAdapter = (command: string) =>
       let codexThread: string | null = null
       let codexTurn: string | null = null
       let lastCompleted: string | null = null
-      let stopAsked = false
+      let starting: { stopAsked: boolean } | null = null
 
       const deliver = (notification: Notification) =>
         Effect.suspend(() => {
@@ -378,7 +378,7 @@ export const codexAdapter = (command: string) =>
             Effect.andThen(() => {
               if (codexTurn !== null) return interrupt(codexTurn)
 
-              stopAsked = true
+              if (starting !== null) starting.stopAsked = true
 
               return Effect.void
             }),
@@ -399,8 +399,17 @@ export const codexAdapter = (command: string) =>
         stopped: turns.stopped,
         configure,
         startTurn: Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
-          stopAsked = false
-          yield* turns.begin(turnId, withContextOf(sent))
+          const previous = starting
+          const start = { stopAsked: false }
+          starting = start
+
+          yield* turns.begin(turnId, withContextOf(sent)).pipe(
+            Effect.tapError(() =>
+              Effect.sync(() => {
+                starting = previous
+              }),
+            ),
+          )
 
           const started = yield* userInput(server, folder, sent).pipe(
             Effect.flatMap((input) =>
@@ -414,6 +423,8 @@ export const codexAdapter = (command: string) =>
             Effect.tapError((error) => Effect.logWarning("Codex refused a message", error)),
             Effect.option,
           )
+
+          if (starting === start) starting = null
 
           if (Option.isNone(started))
             return yield* Queue.offer(
@@ -429,41 +440,34 @@ export const codexAdapter = (command: string) =>
 
           codexTurn ??= begun
 
-          if (stopAsked) {
-            stopAsked = false
-            yield* interrupt(begun)
-          }
+          if (start.stopAsked) yield* interrupt(begun)
 
           return undefined
         }),
+        // WARNING: A Steer joins the Turn only once Codex takes it, because a Turn that ends shows every Steer it still holds.
         steer: Effect.fnUntraced(function* (sent: DeliveredMessage) {
           const steer = { ...sent, id: randomUUID() }
-
-          if (!(yield* turns.steer(steer))) return yield* notRunning
-
           const expectedTurnId = codexTurn
+          const refused = new HostThreadError({ message: "Codex didn't take the message in." })
 
-          const taken =
-            expectedTurnId === null
-              ? Option.none()
-              : yield* userInput(server, folder, sent).pipe(
-                  Effect.flatMap((input) =>
-                    server.request("turn/steer", {
-                      threadId,
-                      expectedTurnId,
-                      input,
-                      clientUserMessageId: steer.id,
-                    }),
-                  ),
-                  Effect.tapError((error) => Effect.logWarning("Codex refused a Steer", error)),
-                  Effect.option,
-                )
+          if (expectedTurnId === null) return yield* starting === null ? notRunning : refused
 
-          if (Option.isSome(taken)) return undefined
+          yield* userInput(server, folder, sent).pipe(
+            Effect.flatMap((input) =>
+              server.request("turn/steer", {
+                threadId,
+                expectedTurnId,
+                input,
+                clientUserMessageId: steer.id,
+              }),
+            ),
+            Effect.tapError((error) => Effect.logWarning("Codex refused a Steer", error)),
+            Effect.mapError(() => refused),
+          )
 
-          yield* turns.dropSteer(steer.id)
+          yield* turns.steer(steer)
 
-          return yield* new HostThreadError({ message: "Codex didn't take the message in." })
+          return undefined
         }),
         stopTurn: turns.stop,
         stopBackgroundTask: () =>
