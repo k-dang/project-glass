@@ -5,14 +5,6 @@ import { CheckoutRunReason } from "./checkoutRun"
 import { DiffSide } from "./comment"
 import { EngineSettings } from "./engine"
 import { TourCodeTarget, type TourState } from "./tour"
-import { PullRequestRef } from "./pullRequest"
-
-export const AgentReviewDone = Schema.Struct({
-  pullRequest: PullRequestRef,
-  writtenAt: Schema.DateTimeUtcFromString,
-})
-
-export type AgentReviewDone = typeof AgentReviewDone.Type
 
 export const SuggestedDraft = Schema.Struct({
   path: Schema.String,

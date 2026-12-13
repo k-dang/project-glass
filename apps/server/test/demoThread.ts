@@ -471,7 +471,6 @@ const untilTurnsEnd = (
     Stream.runHead,
   )
 
-// WARNING: The Inbox lists finished Threads by when they finished, and the sidebar lists Threads by when they started, so backdateDemoHistory gives these that order whatever order they finish in.
 export const seedDemoHistory = Effect.fnUntraced(function* (
   port: number,
   token: string,

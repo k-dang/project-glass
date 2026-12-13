@@ -16,7 +16,7 @@ import { LeadNotes } from "./LeadNotes"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { Inbox } from "./Inbox"
 import { OutsideAgents } from "./OutsideAgents"
-import { OutsideQuestions } from "./OutsideQuestions"
+import { AgentInputs } from "./AgentInputs"
 import { CheckIns } from "./CheckIns"
 import { McpCredentials } from "./mcp/McpCredentials"
 import { McpOAuth } from "./mcp/McpOAuth"
@@ -95,7 +95,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const standings = yield* ThreadStandings
     const subscriptions = yield* Subscriptions
     const scheduleList = yield* ScheduleList
-    const outsideQuestions = yield* OutsideQuestions
+    const agentInputs = yield* AgentInputs
     const checkIns = yield* CheckIns
     const outsideAgents = yield* OutsideAgents
     const oauth = yield* McpOAuth
@@ -109,8 +109,6 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchTour: tracingValues(({ pullRequest }) => tours.watch(pullRequest)),
       StartAgentReview: ({ pullRequest, revision }) => agentReviews.start(pullRequest, revision),
       CancelAgentReview: ({ pullRequest }) => agentReviews.cancel(pullRequest),
-      MarkAgentReviewDone: ({ pullRequest, writtenAt }) =>
-        agentReviews.markDone(pullRequest, writtenAt),
       Ask: ({ pullRequest, revision, place, question }) =>
         asks.ask(pullRequest, revision, place, question),
       WatchAgentReview: tracingValues(({ pullRequest }) => agentReviews.watch(pullRequest)),
@@ -253,7 +251,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       SettleThread: ({ threadId }) => threads.settle(threadId),
       WatchInbox: tracingValues(() => inbox.watch()),
       MarkTurnSeen: ({ threadId, endedAt }) => threads.markTurnSeen(threadId, endedAt),
-      AnswerOutsideQuestion: ({ id, answer }) => outsideQuestions.answer(id, answer),
+      GetInputAttachments: ({ id }) => agentInputs.attachments(id),
+      AnswerAgentInput: ({ id, answer }) => agentInputs.answer(id, answer),
       GetCheckInChanges: ({ checkInId }) => checkIns.changes(checkInId),
       ListCheckInNotes: ({ checkInId }) => checkIns.notes(checkInId),
       SaveCheckInNote: ({ checkInId, note }) => checkIns.saveNote(checkInId, note),

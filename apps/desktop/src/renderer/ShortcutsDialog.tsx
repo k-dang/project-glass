@@ -62,8 +62,8 @@ const groups: ReadonlyArray<ShortcutGroup> = [
     icon: Inbox,
     note: "In the Inbox. These do nothing while typing.",
     shortcuts: [
+      { label: "Dismiss a failed turn", keys: ["E"] },
       { label: "Allow the selected permission", keys: ["A"] },
-      { label: "Mark the selected Agent review done", keys: ["E"] },
     ],
   },
   {

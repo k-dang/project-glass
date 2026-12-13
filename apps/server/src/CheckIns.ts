@@ -1,4 +1,5 @@
 import {
+  type InputPending,
   CheckIn,
   CheckInApproved,
   CheckInCancelled,
@@ -48,6 +49,7 @@ interface CheckInInput {
   readonly folder: string
   readonly baseRef: string | null
   readonly summary: string | null
+  readonly asyncOwner: string | null
   readonly session: string
   readonly askedBy: string
   readonly timeout: Duration.Duration
@@ -70,7 +72,13 @@ const forAgent = (changes: CheckInChanges) => (note: LineNote) => ({
 export class CheckIns extends Context.Service<
   CheckIns,
   {
-    readonly ask: (input: CheckInInput) => Effect.Effect<CheckInResult, CheckInRefused>
+    readonly ask: (
+      input: CheckInInput,
+    ) => Effect.Effect<CheckInResult | InputPending, CheckInRefused>
+    readonly result: (
+      id: string,
+      owner: string,
+    ) => Effect.Effect<Option.Option<CheckInResult | InputPending>>
     readonly changes: (checkInId: string) => Effect.Effect<CheckInChanges, CheckInNotWaiting>
     readonly notes: (
       checkInId: string,
@@ -165,12 +173,13 @@ export class CheckIns extends Context.Service<
           id: randomUUID(),
           folder: root,
           summary: input.summary,
+          blocking: input.asyncOwner === null,
           askedBy: input.askedBy,
           since: yield* DateTime.now,
         })
 
         return yield* waits
-          .wait({ checkIn, changes: snapshot }, input.session, input.timeout)
+          .wait({ checkIn, changes: snapshot }, input.session, input.timeout, input.asyncOwner)
           .pipe(
             Effect.mapError(({ on }) =>
               Match.value(on).pipe(
@@ -231,6 +240,7 @@ export class CheckIns extends Context.Service<
         removeNote: (checkInId, noteId) =>
           listedFor(checkInId, (owner) => notes.remove(owner, noteId)),
         answer,
+        result: waits.result,
         watch: () => waits.watch().pipe(Stream.map((items) => items.map(({ checkIn }) => checkIn))),
         cancelAll: waits.cancelAll,
       })

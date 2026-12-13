@@ -227,7 +227,6 @@ export interface WaitingThread {
 export interface FinishedThread {
   readonly thread: Thread
   readonly ended: TurnEnd
-  readonly update: boolean
 }
 
 export interface SettlementHistory {
@@ -1540,11 +1539,11 @@ export class Threads extends Context.Service<
         Stream.zipLatest(source, transcripts.unseen).pipe(
           Stream.map(([current, unseen]) =>
             current.flatMap(({ thread }): ReadonlyArray<FinishedThread> => {
-              const end = unseen.get(thread.id)
+              const ended = unseen.get(thread.id)
 
-              return end === undefined || shownEnd(thread, end.ended) === null
+              return ended === undefined || shownEnd(thread, ended) === null
                 ? []
-                : [{ thread, ...end }]
+                : [{ thread, ended }]
             }),
           ),
         )
