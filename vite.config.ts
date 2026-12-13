@@ -53,10 +53,23 @@ export default defineConfig({
       "import/no-unassigned-import": ["error", { allow: ["**/*.css"] }],
       "vite-plus/prefer-vite-plus-imports": "error",
       "oxc/no-accumulating-spread": "error",
+      eqeqeq: ["error", "always", { null: "ignore" }],
+      "no-fallthrough": "error",
+      "no-self-compare": "error",
+      "no-var": "error",
+      "preserve-caught-error": "error",
+      "typescript/no-misused-promises": "error",
+      "typescript/no-non-null-assertion": "error",
+      "typescript/switch-exhaustiveness-check": [
+        "error",
+        { allowDefaultCaseForExhaustiveSwitch: true, considerDefaultExhaustiveForUnions: true },
+      ],
+      "anti-slop/max-ternary-depth": ["error", { maxDepth: 2 }],
       "anti-slop/no-array-filter-map": "error",
       "anti-slop/no-reduce-accumulator-copy": "error",
       "anti-slop/no-chained-type-assertions": "error",
       "anti-slop/no-conditional-empty-object-spread": "error",
+      "anti-slop/no-instanceof": "error",
       "anti-slop/no-known-value-widening": "error",
       "anti-slop/no-module-mocking": "error",
       "anti-slop/no-object-parameters": "error",
@@ -76,6 +89,8 @@ export default defineConfig({
       "anti-slop-effect/no-manual-tagged-construction": "error",
       "anti-slop-effect/no-service-constructor-imports": "error",
       "anti-slop-effect/prefer-effect-match": "error",
+      "anti-slop-effect/require-cause-when-narrowing": "error",
+      "anti-slop-effect/throw-in-effect-gen": "error",
       "landmines-testing/no-flake-masking": "error",
       "landmines-style/no-comments": [
         "error",
@@ -85,7 +100,17 @@ export default defineConfig({
       "landmines-structure/package-exports": "error",
     },
     overrides: [
-      { files: ["examples/**"], rules: { "anti-slop/no-runtime-typeof": "off" } },
+      {
+        files: ["examples/**"],
+        rules: { "anti-slop/no-runtime-typeof": "off", "anti-slop/no-instanceof": "off" },
+      },
+      {
+        files: ["**/*.test.*", "**/test/**", "**/e2e/**"],
+        rules: {
+          "typescript/no-non-null-assertion": "off",
+          "anti-slop-effect/throw-in-effect-gen": "off",
+        },
+      },
       {
         files: ["apps/desktop/src/renderer/components/message-scroller/**"],
         rules: {
@@ -114,6 +139,7 @@ export default defineConfig({
           "anti-slop-effect/no-manual-tag-comparison": "off",
           "anti-slop-effect/no-manual-tagged-construction": "off",
           "anti-slop/no-runtime-typeof": "off",
+          "anti-slop/no-instanceof": "off",
         },
       },
     ],

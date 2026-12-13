@@ -16,6 +16,8 @@ import { createServer } from "node:http"
 import { Changes } from "../Changes"
 import { FolderFiles } from "./FolderFiles"
 import { forgottenByGlass } from "./forgotten"
+import type { HarnessSettings } from "@glass/contracts"
+import { HostHarnesses } from "./HostHarnesses"
 import { HostThreads, type Harnesses } from "./HostThreads"
 import { HostGlassTools } from "./HostGlassTools"
 import { Journal } from "./Journal"
@@ -52,7 +54,10 @@ const reportReady = (address: HttpServer.HttpServer["Service"]["address"]) =>
     closeSync(3)
   })
 
-export const serveAgentHost = <E, R>(harnesses: Effect.Effect<Harnesses, E, R>) =>
+export const serveAgentHost = <E, R>(
+  starting: Effect.Effect<HarnessSettings, E, R>,
+  harnesses: (settings: HarnessSettings) => Effect.Effect<Harnesses, never, R>,
+) =>
   Effect.gen(function* () {
     const token = yield* Config.Redacted("GLASS_HOST_TOKEN")
 
@@ -65,7 +70,8 @@ export const serveAgentHost = <E, R>(harnesses: Effect.Effect<Harnesses, E, R>) 
     const address = yield* Config.String("GLASS_HOST_ADDRESS").pipe(Config.withDefault("127.0.0.1"))
     const record = yield* Config.String("GLASS_HOST_RECORD").pipe(Config.option)
 
-    const adapters = yield* harnesses
+    const settings = yield* starting
+    const context = yield* Effect.context<R>()
 
     const shutDown = yield* Deferred.make<void>()
 
@@ -77,7 +83,13 @@ export const serveAgentHost = <E, R>(harnesses: Effect.Effect<Harnesses, E, R>) 
             host: address,
           }),
         ),
-        Layer.provideMerge(HostThreads.make(adapters)),
+        Layer.provideMerge(HostThreads.layer),
+        Layer.provideMerge(
+          HostHarnesses.make(
+            (next) => harnesses(next).pipe(Effect.provideContext(context)),
+            settings,
+          ),
+        ),
         Layer.provideMerge(HostGlassTools.layer),
         Layer.provideMerge(Journal.layer),
         Layer.provide(Changes.layer),

@@ -3,11 +3,10 @@ import type {
   ThreadMessageInput,
   MessageInput,
   RequestAnswer,
-  SentMessage,
   Transcript,
 } from "@glass/contracts"
 import type { Cause } from "effect"
-import type { Atom, AsyncResult, AtomRegistry } from "effect/reactivity"
+import type { Atom, AsyncResult } from "effect/reactivity"
 import { createContext, useContext } from "react"
 import {
   ThreadRequest,
@@ -25,9 +24,9 @@ import {
   unsentMessageAtom,
 } from "./threadsArea"
 import type { BackendError } from "./backend"
+import type { PersistedComposer } from "./composer"
 
-export interface ThreadAtoms {
-  readonly composerKey: string
+export interface ThreadAtoms extends PersistedComposer {
   readonly transcript: Atom.Atom<
     AsyncResult.AsyncResult<Transcript, BackendError | Cause.NoSuchElementError>
   >
@@ -38,8 +37,6 @@ export interface ThreadAtoms {
   readonly cancelQueued: Atom.AtomResultFn<string, void, BackendError>
   readonly sendQueued: Atom.AtomResultFn<string, void, BackendError>
   readonly answer: (requestId: string) => Atom.AtomResultFn<RequestAnswer, void, BackendError>
-  readonly unsent: Atom.Atom<AsyncResult.AsyncResult<SentMessage, BackendError>>
-  readonly saveUnsent: (registry: AtomRegistry.AtomRegistry, composed: SentMessage) => void
   readonly commands: Atom.Atom<ReadonlyArray<AgentCommand>>
   readonly files: Atom.Atom<ReadonlyArray<string>>
 }

@@ -2,7 +2,7 @@ import * as React from "react"
 
 import {
   areScrollStatesEqual,
-  createMessageScrollerStore,
+  createExternalStore,
   createMessageScrollerVisibilityStore,
 } from "./stores"
 import { EMPTY_MESSAGE_SCROLLER_SCROLLABLE } from "./types"
@@ -130,14 +130,14 @@ function useMessageScrollerRefs({
   const handledScrollAnchorsRef = React.useRef(new WeakSet<HTMLElement>())
 
   if (pendingDefaultScrollStoreRef.current === null) {
-    pendingDefaultScrollStoreRef.current = createMessageScrollerStore(
+    pendingDefaultScrollStoreRef.current = createExternalStore(
       defaultScrollPosition === "end" || defaultScrollPosition === "last-anchor",
       (current, next) => current === next,
     )
   }
 
   if (stateStoreRef.current === null) {
-    stateStoreRef.current = createMessageScrollerStore(
+    stateStoreRef.current = createExternalStore(
       EMPTY_MESSAGE_SCROLLER_SCROLLABLE,
       areScrollStatesEqual,
     )

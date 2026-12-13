@@ -18,7 +18,11 @@ const appearance = savedAppearance()
 
 void applyAppearance(appearance)
 
-createRoot(document.getElementById("root")!).render(
+const root = document.getElementById("root")
+
+if (root === null) throw new Error("The page has no #root element")
+
+createRoot(root).render(
   <StrictMode>
     <WorkerPoolContextProvider
       poolOptions={poolOptions}

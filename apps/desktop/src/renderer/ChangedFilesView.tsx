@@ -184,7 +184,10 @@ export function DiffView<M>(props: DiffViewProps<M>) {
         context.top + context.height + (viewer.getContainerElement()?.clientHeight ?? 0)
 
       for (let index = context.index + 1; index < files.length; index++) {
-        const next = files[index]!
+        const next = files[index]
+
+        if (next === undefined) break
+
         const top = viewer.getTopForItem(next.file.path)
 
         if (top === undefined || top >= bottom) break
@@ -276,13 +279,16 @@ export function DiffView<M>(props: DiffViewProps<M>) {
 
     while (low < high) {
       const middle = Math.ceil((low + high) / 2)
-      const top = viewer.getTopForItem(items[middle]!.id) ?? Infinity
+      const item = items[middle]
+      const top = (item && viewer.getTopForItem(item.id)) ?? Infinity
 
       if (top <= scrollTop + (inTour ? viewer.getHeight() / 4 : 1)) low = middle
       else high = middle - 1
     }
 
-    onCurrentPathChange?.(items[low]!.id)
+    const current = items[low]
+
+    if (current !== undefined) onCurrentPathChange?.(current.id)
   }
 
   return (

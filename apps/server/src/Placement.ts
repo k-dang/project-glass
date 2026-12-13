@@ -3,8 +3,8 @@ import {
   type AgentCommand,
   type AgentHarness,
   ThreadError,
-  AgentModels,
   type ConnectionError,
+  type HarnessStatuses,
   FollowedRepository,
   InvalidLocalCheckout,
 } from "@glass/contracts"
@@ -14,12 +14,11 @@ import type { AgentHostRpcs, HostThreadError, SkillSource } from "./agentHost/pr
 
 export type HostClient = RpcClient.FromGroup<typeof AgentHostRpcs, RpcClientError.RpcClientError>
 
+export const lostHost = "Glass lost the process that runs Threads. Try again."
+
 export const hostFailure = (
   error: RpcClientError.RpcClientError | HostThreadError | ThreadError,
-) =>
-  Predicate.isTagged(error, "RpcClientError")
-    ? "Glass lost the process that runs Threads. Try again."
-    : error.message
+) => (Predicate.isTagged(error, "RpcClientError") ? lostHost : error.message)
 
 export type HostCallError = RpcClientError.RpcClientError | HostThreadError | ThreadError
 
@@ -58,8 +57,8 @@ export interface ThreadHosting {
 }
 
 export interface Placement extends ThreadHosting {
-  readonly harnesses: ReadonlyArray<AgentHarness>
-  readonly models: (harness: AgentHarness) => Effect.Effect<AgentModels, ThreadError>
+  readonly harnesses: Stream.Stream<HarnessStatuses>
+  readonly refreshHarness: (harness: AgentHarness) => Effect.Effect<void>
   readonly commands: (
     harness: AgentHarness,
     repository: FollowedRepository,

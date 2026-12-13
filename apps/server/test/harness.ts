@@ -1,3 +1,4 @@
+import { GlobalChat } from "../src/GlobalChat"
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import {
   ActivityPullRequest,
@@ -97,6 +98,7 @@ export const startBackend = Effect.fnUntraced(function* (
     baseUrl,
     client,
     mcpCredentials: Context.get(services, McpCredentials),
+    globalChat: Context.get(services, GlobalChat),
     outsideAgents: Context.get(services, OutsideAgents),
   }
 })
