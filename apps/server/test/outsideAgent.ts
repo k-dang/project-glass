@@ -1,5 +1,11 @@
 import { fetch, type RequestInit } from "@effect/platform-node/Undici"
-import { AskUserResult, CheckInResult, type GlassRpcs, type InboxItems } from "@glass/contracts"
+import {
+  InputPending,
+  InputResult,
+  CheckInResult,
+  type GlassRpcs,
+  type InboxItems,
+} from "@glass/contracts"
 import { Effect, Fiber, Predicate, Redacted, Schema } from "effect"
 import type { RpcClient, RpcClientError } from "effect/rpc"
 import { createHash, randomBytes } from "node:crypto"
@@ -111,6 +117,27 @@ const callTool = <S extends Schema.ConstraintDecoder<unknown>>(
     Effect.map(({ structuredContent }) => Schema.decodeUnknownSync(content)(structuredContent)),
   )
 
+export const requestReview = (
+  signedIn: SignedIn,
+  title: string,
+  markdown: string,
+  image: { mediaType: string; data: string },
+) =>
+  callTool(
+    signedIn,
+    "request_input",
+    {
+      type: "review",
+      blocking: false,
+      title,
+      attachments: [
+        { name: "design.md", markdown },
+        { name: "flow.png", ...image },
+      ],
+    },
+    InputPending,
+  )
+
 export const askUser = (
   client: Pick<GlassClient, "WatchInbox">,
   signedIn: SignedIn,
@@ -121,16 +148,16 @@ export const askUser = (
     const asking = yield* Effect.forkDetach(
       callTool(
         signedIn,
-        "ask_user",
-        choices === undefined ? { question } : { question, choices },
-        AskUserResult,
+        "request_input",
+        choices
+          ? { type: "question", blocking: true, title: question, choices }
+          : { type: "question", blocking: true, title: question },
+        InputResult,
       ),
     )
 
     yield* inboxWhen(client, (items) =>
-      items.some(
-        (item) => Predicate.isTagged(item, "OutsideQuestion") && item.question === question,
-      ),
+      items.some((item) => Predicate.isTagged(item, "AgentInput") && item.title === question),
     )
 
     return Fiber.join(asking)
@@ -149,7 +176,12 @@ export const checkIn = (
 ) =>
   Effect.gen(function* () {
     const checking = yield* Effect.forkDetach(
-      callTool(signedIn, "check_in", { folder, baseRef: "main", summary }, CheckInResult),
+      callTool(
+        signedIn,
+        "request_input",
+        { type: "review", blocking: true, folder, baseRef: "main", title: summary },
+        CheckInResult,
+      ),
     )
 
     const items = yield* inboxWhen(client, (shown) => checkInsFrom(shown, folder).length > 0)

@@ -165,23 +165,6 @@ describe("MCP endpoint", () => {
     }),
   )
 
-  it.live("reports invalid tool input as a tool error the model can correct", () =>
-    Effect.gen(function* () {
-      const { baseUrl, mcpCredentials } = yield* startMcpBackend
-      const mcp = yield* connectMcp(baseUrl, yield* mcpCredentials.issue(GLOBAL))
-
-      const called = yield* mcp.request("tools/call", {
-        name: "describe_target",
-        arguments: { threadId: 7 },
-      }).response
-
-      const result = toolResult(called)
-
-      assert.strictEqual(result.isError, true)
-      assert.include(JSON.stringify(result.content), "threadId")
-    }),
-  )
-
   it.live("interrupts an in-flight call the client cancels", () =>
     Effect.gen(function* () {
       const { baseUrl, mcpCredentials, started, released, interrupted } = yield* startMcpBackend

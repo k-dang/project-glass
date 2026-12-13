@@ -1,0 +1,343 @@
+import { assert, it } from "@effect/vitest"
+import {
+  AllowRequest,
+  type Image,
+  isRequestPart,
+  TextPart,
+  type Turn,
+  TurnDone,
+  TurnStopped,
+} from "@glass/contracts"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { Effect, Option, Predicate } from "effect"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import {
+  codexSession,
+  glassToolsBackend,
+  lastTextOf,
+  run,
+  threadStart,
+  waiting,
+  writeGreetPack,
+  writeGreetSkill,
+} from "../../../test/adapterSessions"
+import type { SkillSource } from "../protocol"
+import { writeSentSkills } from "../sentSkills"
+import { settled } from "../../../test/threadsFixture"
+
+const threadId = "5b2f9c1e-7d4a-4e8b-9a6c-3f1d0e2b4c6a"
+
+const pixel: Image = {
+  mediaType: "image/png",
+  data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+}
+
+const createHello =
+  "Create a file named hello.txt in the current folder containing exactly hi. Then reply with exactly: Created."
+
+const shownParts = (turn: Turn | undefined) =>
+  turn?.parts.map((part) =>
+    Predicate.isTagged(part, "Steer")
+      ? { steer: part.message }
+      : Predicate.isTagged(part, "Text")
+        ? { text: part.text }
+        : part._tag,
+  )
+
+it.live("lists the models and efforts Codex offers, with the model a Thread runs by default", () =>
+  Effect.gen(function* () {
+    const f = yield* codexSession("codex-models")
+    const codex = yield* f.adapter.models
+
+    assert.equal(codex.defaultModel?.id, "gpt-6-luna")
+    assert.isNotEmpty(codex.defaultModel?.name)
+    assert.includeMembers([...(codex.defaultModel?.efforts ?? [])], ["low", "high"])
+    assert.include(
+      codex.models.map(({ id }) => id),
+      "gpt-6-luna",
+    )
+  }).pipe(Effect.scoped),
+)
+
+it.live("says Codex isn't signed in when it has no login", () =>
+  Effect.gen(function* () {
+    const f = yield* codexSession("codex-signed-out", { signedIn: false })
+    const refused = yield* f.adapter.models.pipe(Effect.flip)
+
+    assert.equal(refused.message, "Codex isn't signed in. Run codex login in a terminal.")
+  }).pipe(Effect.scoped),
+)
+
+it.live(
+  "lists a sent Skill pack's skills as `pack:skill`, beside the user's own skill of the same name",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* codexSession("codex-skill-pack")
+      yield* writeGreetSkill(join(f.codexHome, "skills"))
+
+      const commands = yield* f.adapter.commands(f.folder, yield* writeGreetPack(f.folder))
+
+      assert.includeDeepMembers(
+        [...commands],
+        [
+          { name: "team:greet", description: "Greets the team by name." },
+          { name: "greet", description: "Greets the user by name." },
+        ],
+      )
+    }).pipe(Effect.scoped),
+)
+
+const encoder = new TextEncoder()
+
+const hello: SkillSource = {
+  name: "team",
+  skills: [
+    {
+      name: "hello",
+      files: [
+        {
+          path: "SKILL.md",
+          executable: false,
+          contents: encoder.encode(
+            "---\nname: hello\ndescription: Says hello to the team.\n---\n\nReply with exactly: Hello team.\n",
+          ),
+        },
+      ],
+    },
+  ],
+}
+
+it.live("runs a sent skill invoked as its Command", () =>
+  Effect.gen(function* () {
+    const f = yield* codexSession("codex-skill-invoke")
+
+    const skills = yield* writeSentSkills(f.folder, [hello]).pipe(
+      Effect.provide(NodeServices.layer),
+    )
+
+    const session = yield* f.open(threadId, skills)
+
+    yield* session.send("/team:hello")
+    const [turn] = yield* f.until(settled(1))
+
+    assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
+    assert.equal(lastTextOf(turn), "Hello team.")
+  }).pipe(Effect.scoped),
+)
+
+it.live("streams a tool call and text into a Turn that ends done", () =>
+  Effect.gen(function* () {
+    const f = yield* codexSession("codex-streams")
+    const session = yield* f.open(threadId)
+    yield* session.configure({ permissionMode: "bypassPermissions" })
+
+    yield* session.send(run("shell", "echo hi", "It says hi."))
+    const [turn] = yield* f.until(settled(1))
+
+    assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
+    const call = turn?.parts.find((part) => Predicate.isTagged(part, "ToolCall"))
+    assert.deepInclude(call, { name: "shell", status: "done" })
+    assert.include(call?.inputSummary, "echo hi")
+    assert.include(call?.output, "hi")
+    assert.equal(lastTextOf(turn), "It says hi.")
+
+    const textIndex = turn?.parts.findLastIndex((part) => Predicate.isTagged(part, "Text"))
+    assert.ok(
+      f.events.some(
+        (event) => Predicate.isTagged(event, "PartAppended") && event.index === textIndex,
+      ),
+    )
+  }).pipe(Effect.scoped),
+)
+
+for (const archived of [false, true]) {
+  it.live(
+    archived
+      ? "resumes an archived Codex thread"
+      : "resumes a Thread's Codex thread when Codex starts again",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* codexSession(archived ? "codex-resume-archived" : "codex-resume")
+
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const session = yield* f.open(threadId)
+            yield* session.send("Remember the word lantern. Reply with exactly: Noted.")
+            yield* f.until(settled(1))
+          }),
+        )
+
+        const kept = readFileSync(join(f.codexHome, "glass", "threads", threadId), "utf8")
+        assert.isNotEmpty(kept)
+
+        if (archived) yield* f.archive(kept)
+
+        const again = yield* f.open(threadId)
+        yield* again.send(
+          "Which word did I ask you to remember? Reply with only that word, in lowercase.",
+        )
+        const turns = yield* f.until(settled(2))
+
+        assert.equal(lastTextOf(turns[1]), "lantern")
+        assert.equal(readFileSync(join(f.codexHome, "glass", "threads", threadId), "utf8"), kept)
+      }).pipe(Effect.scoped),
+  )
+}
+
+it.live("starts a new Codex thread when Codex no longer has the one a Thread kept", () =>
+  Effect.gen(function* () {
+    const f = yield* codexSession("codex-resume-lost")
+    const kept = join(f.codexHome, "glass", "threads")
+    const lost = "019b0000-0000-7000-8000-000000000000"
+    mkdirSync(kept, { recursive: true })
+    writeFileSync(join(kept, threadId), lost)
+
+    const session = yield* f.open(threadId)
+    yield* session.send("Reply with exactly: Ready.")
+    const [turn] = yield* f.until(settled(1))
+
+    assert.equal(lastTextOf(turn), "Ready.")
+    const now = readFileSync(join(kept, threadId), "utf8")
+    assert.isNotEmpty(now)
+    assert.notEqual(now, lost)
+  }).pipe(Effect.scoped),
+)
+
+it.live("asks before an edit in the default Permission mode, and makes it once allowed", () =>
+  Effect.gen(function* () {
+    const f = yield* codexSession("codex-approvals")
+    const session = yield* f.open(threadId)
+    yield* session.configure({ permissionMode: "default" })
+
+    yield* session.send(createHello)
+    const request = yield* f.request
+    assert.equal(request._tag, "PermissionRequest")
+
+    yield* session.answer(request.requestId, AllowRequest.make({}))
+    const [turn] = yield* f.until(settled(1))
+
+    assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
+    assert.equal(turn?.parts.find(isRequestPart)?.status, "allowed")
+
+    const late = yield* session.answer(request.requestId, AllowRequest.make({})).pipe(Effect.flip)
+    assert.equal(late._tag, "RequestNotWaiting")
+  }).pipe(Effect.scoped),
+)
+
+it.live("makes an edit without asking in the auto Permission mode, where Codex reviews it", () =>
+  Effect.gen(function* () {
+    const f = yield* codexSession("codex-auto")
+    const session = yield* f.open(threadId)
+    yield* session.configure({ permissionMode: "auto" })
+
+    yield* session.send(createHello)
+    const [turn] = yield* f.until(settled(1))
+
+    assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
+    assert.isUndefined(turn?.parts.find(isRequestPart))
+    assert.equal(lastTextOf(turn), "Created.")
+  }).pipe(Effect.scoped),
+)
+
+it.live("makes an edit in the acceptEdits Permission mode, allowing what Codex still asks", () =>
+  Effect.gen(function* () {
+    const f = yield* codexSession("codex-accept-edits")
+    const session = yield* f.open(threadId)
+    yield* session.configure({ permissionMode: "acceptEdits" })
+
+    yield* session.send(createHello)
+
+    const asked = yield* Effect.raceFirst(
+      Effect.asSome(f.request),
+      Effect.as(f.until(settled(1)), Option.none()),
+    )
+
+    if (Option.isSome(asked)) yield* session.answer(asked.value.requestId, AllowRequest.make({}))
+
+    const [turn] = yield* f.until(settled(1))
+
+    assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
+    assert.equal(lastTextOf(turn), "Created.")
+  }).pipe(Effect.scoped),
+)
+
+it.live("Steers a Turn waiting on a Permission request, showing where Codex takes it in", () =>
+  Effect.gen(function* () {
+    const f = yield* codexSession("codex-steer")
+    const session = yield* f.open(threadId)
+    yield* session.configure({ permissionMode: "default" })
+    const steer = "Change course: reply with exactly STEERED instead."
+
+    yield* session.send(createHello)
+    const request = yield* f.request
+    yield* session.steer(steer)
+    yield* session.answer(request.requestId, AllowRequest.make({}))
+
+    const [turn] = yield* f.until(settled(1))
+    assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
+    assert.deepStrictEqual(shownParts(turn)?.slice(-2), [{ steer }, { text: "STEERED" }])
+  }).pipe(Effect.scoped),
+)
+
+it.live(
+  "stops a Turn while its Permission request waits, handing back the Steer it never took in",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* codexSession("codex-stop-in-request")
+      const session = yield* f.open(threadId)
+      yield* session.configure({ permissionMode: "default" })
+
+      const turnId = yield* session.send(createHello)
+      const request = yield* f.request
+      yield* session.steer("Use tabs.", [pixel])
+      assert.isTrue(yield* session.session.stopTurn(turnId))
+
+      const [turn] = yield* f.until(settled(1))
+      assert.deepStrictEqual(turn?.ended?.ending, TurnStopped.make({}))
+      assert.equal(turn?.parts.find(isRequestPart)?.status, "expired")
+      assert.deepStrictEqual(yield* f.handedBack, [
+        { message: "Use tabs.", images: [pixel], context: null },
+      ])
+
+      const late = yield* session.answer(request.requestId, AllowRequest.make({})).pipe(Effect.flip)
+      assert.equal(late._tag, "RequestNotWaiting")
+    }).pipe(Effect.scoped),
+)
+
+it.live("sends a message's images to Codex", () =>
+  Effect.gen(function* () {
+    const f = yield* codexSession("codex-image")
+    const session = yield* f.open(threadId)
+
+    yield* session.send(
+      "What's in this image? Answer in one short sentence without using any tools.",
+      [pixel],
+    )
+    const [turn] = yield* f.until(settled(1))
+
+    assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
+    assert.isNotEmpty(lastTextOf(turn))
+  }).pipe(Effect.scoped),
+)
+
+it.live("calls Glass's tools without asking, in any Permission mode", () =>
+  Effect.gen(function* () {
+    const glass = yield* glassToolsBackend(threadId)
+    const f = yield* codexSession("codex-glass-tools", { start: threadStart(glass.tools) })
+    const session = yield* f.open(threadId)
+    yield* session.configure({ permissionMode: "default" })
+
+    yield* session.send(
+      "Call the list_to_dos tool, then reply with only the title of the first To-do.",
+    )
+    const [turn] = yield* f.until(settled(1))
+
+    assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
+    assert.isUndefined(waiting([turn!]))
+    const listed = turn?.parts.find((part) => Predicate.isTagged(part, "ToolCall"))
+    assert.deepInclude(listed, { name: "list_to_dos", status: "done" })
+    assert.include(listed?.output, "Reply to Sam")
+    assert.deepStrictEqual(turn?.parts.at(-1), TextPart.make({ text: "Reply to Sam" }))
+  }).pipe(Effect.scoped),
+)

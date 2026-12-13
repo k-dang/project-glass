@@ -1,0 +1,73 @@
+{
+  "scenario": "codex-signed-out",
+  "program": "codex-cli 0.177.3",
+  "processes": [
+    {
+      "args": ["app-server"],
+      "cwd": "",
+      "frames": [
+        {
+          "out": {
+            "id": 1,
+            "method": "initialize",
+            "params": {
+              "clientInfo": {
+                "name": "glass",
+                "title": "Glass",
+                "version": "1"
+              },
+              "capabilities": null
+            }
+          }
+        },
+        {
+          "in": {
+            "id": 1,
+            "result": {
+              "userAgent": "glass/0.177.3 (Windows 10.0.26300; x86_64) xterm-256color (glass; 1)",
+              "codexHome": "<codex-home>",
+              "platformFamily": "windows",
+              "platformOs": "windows"
+            }
+          }
+        },
+        {
+          "in": {
+            "method": "remoteControl/status/changed",
+            "params": {
+              "status": "disabled",
+              "serverName": "<redacted>",
+              "installationId": "<redacted>",
+              "environmentId": null
+            },
+            "emittedAtMs": 1797127028985
+          }
+        },
+        {
+          "out": {
+            "method": "initialized"
+          }
+        },
+        {
+          "out": {
+            "id": 2,
+            "method": "account/read",
+            "params": {}
+          }
+        },
+        {
+          "in": {
+            "id": 2,
+            "result": {
+              "account": null,
+              "userId": null,
+              "requiresOpenaiAuth": true,
+              "workspaceRouting": null
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "calls": []
+}

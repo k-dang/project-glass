@@ -33,13 +33,15 @@ export class ReportRefused extends Schema.TaggedError<ReportRefused>()("ReportRe
 
 const withPictureIds = (
   { before, after, ...claim }: ReportInput["checked"][number],
-  idOf: (path: string) => PictureId,
+  idOf: (path: string) => PictureId | undefined,
 ): CheckedClaim => {
   const stored: Mutable<CheckedClaim> = claim
+  const beforeId = before === undefined ? undefined : idOf(before)
+  const afterId = after === undefined ? undefined : idOf(after)
 
-  if (before !== undefined) stored.before = idOf(before)
+  if (beforeId !== undefined) stored.before = beforeId
 
-  if (after !== undefined) stored.after = idOf(after)
+  if (afterId !== undefined) stored.after = afterId
 
   return stored
 }
@@ -186,7 +188,7 @@ export class Reports extends Context.Service<
 
         const pictures = new Map(read)
 
-        const idOf = (path: string) => pictures.get(path)!.id
+        const idOf = (path: string) => pictures.get(path)?.id
 
         if (Option.isNone(head))
           return yield* new ReportRefused({

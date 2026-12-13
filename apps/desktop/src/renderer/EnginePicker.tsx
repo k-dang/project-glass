@@ -1,10 +1,12 @@
 import { EngineHarness, type EngineSettings, localPlace } from "@glass/contracts"
-import { Schema } from "effect"
+import { useAtomValue } from "@effect/atom-react"
+import { Option, Predicate } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { useId } from "react"
 import { ModelPicker } from "./ModelPicker"
-import { placeKey } from "./threadsArea"
+import { harnessStatusesAtom, placeKey } from "./threadsArea"
 
-const isEngineHarness = Schema.is(EngineHarness)
+const localKey = placeKey(localPlace)
 
 export function EnginePicker(props: {
   legend: string
@@ -14,6 +16,12 @@ export function EnginePicker(props: {
 }) {
   const id = useId()
   const { harness, model, effort } = props.value
+  const statuses = AsyncResult.value(useAtomValue(harnessStatusesAtom(localKey)))
+
+  const options = EngineHarness.literals.filter(
+    (offered) =>
+      offered === harness || !Predicate.isTagged(Option.getOrUndefined(statuses)?.[offered], "Off"),
+  )
 
   return (
     <fieldset aria-describedby={`${id}-description`} className="flex flex-col gap-3">
@@ -24,16 +32,13 @@ export function EnginePicker(props: {
       <div className="flex w-fit max-w-full items-center gap-1 rounded-lg border bg-card p-1">
         <ModelPicker
           harness={harness}
-          placeKey={placeKey(localPlace)}
+          placeKey={localKey}
           model={model}
           effort={effort}
           onChange={(choice) => props.onChange({ harness, ...choice })}
           harnessChoice={{
-            options: EngineHarness.literals,
-            onChange: (chosen) => {
-              if (isEngineHarness(chosen))
-                props.onChange({ harness: chosen, model: null, effort: null })
-            },
+            options,
+            onChange: (chosen) => props.onChange({ harness: chosen, model: null, effort: null }),
           }}
         />
       </div>
