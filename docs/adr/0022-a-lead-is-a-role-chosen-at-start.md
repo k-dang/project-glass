@@ -19,6 +19,22 @@ ask: a Lead asks the user to merge only when the merge is all that is left, so o
 Glass marks the Issue done, and the Lead sets it back if work remains. Otherwise every view of the
 Issue would have to know to ignore a standing that is no longer true.
 
+The user names a Lead and describes its area in ordinary conversation. The Lead writes a short
+description and its own standing instructions in the Mandate, which it reads every Turn. It puts
+instructions for new Threads in Rules and confirms changes in chat. A one-off request stays a task.
+Describing the area alone does not assign work.
+
+Only the user and the Lead can write these two Notes. A direct edit in Notes protects the saved
+text. Glass records its length so the Lead can add to it and refine its additions without changing
+the user's words. The Lead reads protected and editable text separately and writes only the
+editable part. Earlier user-written instructions get the same protection. If a change conflicts
+with protected instructions, the Lead asks the user to edit them. Each write checks the version
+the writer read, so concurrent edits cannot silently overwrite each other.
+
+A Lead can change its Mandate or Rules only during a Turn started by a direct user message.
+Glass labels messages from other agents to a Lead, including queued messages, and checks the
+calling Turn before accepting a change. Updates and background work cannot authorize a change.
+
 A Lead gets one power a Thread lacks: it can answer a Question that a Thread it started asks.
 Glass wakes it with the Question in an Update, and it answers with a tool when its Mandate, its
 Notes or what the user told it settles the Question, or asks the user in its reply and passes the

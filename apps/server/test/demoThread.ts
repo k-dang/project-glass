@@ -12,6 +12,7 @@ import {
   IssueNeedsYou,
   type IssueStanding,
   type NewLead,
+  MANDATE_NOTE,
   RULES_NOTE,
   type NewThread,
   Merge,
@@ -765,7 +766,8 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
       brief,
       reply,
       followUps = [],
-    }: Pick<NewLead, "name" | "mark" | "mandate"> & {
+    }: Pick<NewLead, "name" | "mark"> & {
+      readonly mandate: string
       readonly branch: string
       readonly rules: string
       readonly brief: string
@@ -779,7 +781,7 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
 
     const lead = yield* named(
       branch,
-      mandate,
+      name,
       client.CreateLead({
         repository: linked.repository,
         baseBranch: "main",
@@ -792,10 +794,10 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
         localSkills: false,
         name,
         mark,
-        mandate,
       }),
     )
 
+    yield* client.WriteNote({ threadId: lead.id, name: MANDATE_NOTE, text: mandate, version: 1 })
     yield* client.WriteNote({ threadId: lead.id, name: RULES_NOTE, text: rules, version: 1 })
 
     const tools = [

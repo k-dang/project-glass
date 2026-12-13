@@ -299,11 +299,14 @@ it("lists a Lead's Settled Thread under Settled with its Lead's mark, and nests 
   expect(await within(nested).findByRole("link", { name: working.name })).toBeTruthy()
 })
 
-it("starts a Lead from its own dialog once it has a name and a Mandate, sending no message", async () => {
+it("starts a Lead with a name and asks what to look after in the ordinary composer", async () => {
   const creating: Array<HeldCall<"CreateLead">> = []
+  const sending: Array<HeldCall<"SendMessage">> = []
 
   const { user } = mount(
-    combined(withCheckout, { handlers: { CreateLead: hold(creating) } }),
+    combined(withCheckout, {
+      handlers: { CreateLead: hold(creating), SendMessage: hold(sending) },
+    }),
     "/threads",
   )
 
@@ -311,13 +314,8 @@ it("starts a Lead from its own dialog once it has a name and a Mandate, sending 
   const dialog = await screen.findByRole("dialog", { name: "New Lead" })
   const start = await within(dialog).findByRole("button", { name: "Start Lead" })
 
-  await user.type(within(dialog).getByRole("textbox", { name: "Lead name" }), "Greeter")
   expect(start).toHaveProperty("disabled", true)
-
-  await user.type(
-    within(dialog).getByRole("textbox", { name: "Mandate" }),
-    "The greeting and its tests.",
-  )
+  await user.type(within(dialog).getByRole("textbox", { name: "Lead name" }), "Greeter")
   await waitFor(() => expect(start).toHaveProperty("disabled", false))
   await user.click(start)
 
@@ -325,14 +323,22 @@ it("starts a Lead from its own dialog once it has a name and a Mandate, sending 
   expect(created.payload).toMatchObject({
     name: "Greeter",
     mark: "anchor",
-    mandate: "The greeting and its tests.",
     baseBranch: "main",
   })
   expect(created.payload).not.toHaveProperty("message")
+  expect(created.payload).not.toHaveProperty("mandate")
   created.proceed()
 
   await screen.findByRole("button", { name: "Change Greeter's mark" })
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "New Lead" })).toBeNull())
+  const composer = screen.getByRole("textbox", { name: "Message" })
+  expect(composer.getAttribute("aria-placeholder")).toBe("What should Greeter look after?")
+  const purpose = "Look after Greeter, our welcome screen."
+  await user.type(composer, purpose)
+  await user.click(screen.getByRole("button", { name: "Send" }))
+  const sent = await next(sending)
+  expect(sent.payload).toMatchObject({ message: purpose })
+  sent.proceed()
 })
 
 it("keeps the New Lead dialog open with why a Lead couldn't start, and forgets it once closed", async () => {
@@ -349,7 +355,6 @@ it("keeps the New Lead dialog open with why a Lead couldn't start, and forgets i
   const dialog = await screen.findByRole("dialog", { name: "New Lead" })
   const start = await within(dialog).findByRole("button", { name: "Start Lead" })
   await user.type(within(dialog).getByRole("textbox", { name: "Lead name" }), "Greeter")
-  await user.type(within(dialog).getByRole("textbox", { name: "Mandate" }), "The greeting.")
   await waitFor(() => expect(start).toHaveProperty("disabled", false))
   await user.click(start)
 

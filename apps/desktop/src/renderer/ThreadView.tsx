@@ -548,6 +548,8 @@ function Composer(props: {
   const changePermissionMode = useAtomSet(changePermissionModeAtom(thread.id))
   const feedback = useFeedbackNotes(thread.id)
 
+  const placeholder = isLead(thread) ? `Message ${thread.name}` : "Message the Thread"
+
   useMountWatch("Composer", thread.id)
 
   return (
@@ -555,7 +557,11 @@ function Composer(props: {
       turns={props.turns}
       queued={props.queued}
       feedback={feedback}
-      idlePlaceholder={isLead(thread) ? `Message ${thread.name}` : "Message the Thread"}
+      idlePlaceholder={
+        isLead(thread) && props.turns.length === 0
+          ? `What should ${thread.name} look after?`
+          : placeholder
+      }
       beam
       problem={settledProblem(changed) ?? settledProblem(modeChanged)}
       pickers={
