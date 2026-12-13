@@ -63,7 +63,7 @@ const STATUS_ERROR = 2
 
 const kindOf = (kind: number) => SPAN_KINDS[kind - 1] ?? "internal"
 
-export const spansOf = (body: string): ReadonlyArray<Span> =>
+const spansOf = (body: string): ReadonlyArray<Span> =>
   decodeTraceData(body).resourceSpans.flatMap(({ resource, scopeSpans }) => {
     const service = String(record(resource.attributes)["service.name"] ?? "unknown")
     return scopeSpans.flatMap(({ spans }) =>

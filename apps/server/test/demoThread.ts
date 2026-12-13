@@ -5,7 +5,9 @@ import {
   applyTranscriptUpdate,
   emptyTranscript,
   IssueDone,
+  jobBusy,
   jobFailure,
+  jobFinished,
   IssueInProgress,
   IssueNeedsYou,
   type IssueStanding,
@@ -14,13 +16,14 @@ import {
   type NewThread,
   Merge,
   PullRequestRef,
+  referenceKey,
   RPC_PATH,
   localPlace,
   startingPermissionMode,
   TOKEN_PARAM,
   threadLists,
 } from "@glass/contracts"
-import { DateTime, Effect, Option, Predicate, Schema, Stream } from "effect"
+import { Data, DateTime, Effect, Option, Predicate, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
@@ -67,6 +70,7 @@ import {
   textOf,
 } from "./fakeModelProvider"
 import { seedClone } from "./gitRepositories"
+import { inboxWhen } from "./inboxWhen"
 import { fakeAnthropicEnvironment, pinnedClaude } from "./pinnedClaude"
 import { installedProgram } from "./replay"
 import { watchSettledIds } from "./standings"
@@ -467,7 +471,6 @@ const untilTurnsEnd = (
     Stream.runHead,
   )
 
-// WARNING: The Inbox lists finished Threads by when they finished, and the sidebar lists Threads by when they started, so backdateDemoHistory gives these that order whatever order they finish in.
 export const seedDemoHistory = Effect.fnUntraced(function* (
   port: number,
   token: string,
@@ -862,6 +865,8 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
   })
 })
 
+class DemoReviewFailed extends Data.TaggedError("DemoReviewFailed")<{ message: string }> {}
+
 export const seedDemoThreads = Effect.fnUntraced(function* (
   port: number,
   token: string,
@@ -1011,32 +1016,28 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     )
 
   // WARNING: The fake backend numbers Thread ids in the order they're created, so these wait for the Greeter's Threads, and the Agent review starts after them.
-  const asks = Effect.gen(function* () {
-    yield* untilAsking([leadAsks.name])
-    yield* checking
+  yield* untilAsking([leadAsks.name])
+  yield* checking
 
-    yield* thread("demo/keeps-working", "pi", keepWorkingPrompt)
+  yield* thread("demo/keeps-working", "pi", keepWorkingPrompt)
 
-    const asking = [
-      { name: "demo/claude-permission", message: "Run `pnpm test` and tell me what fails." },
-      { name: "demo/claude-question", message: "Ask me which part of the code to look at first." },
-    ]
+  const asking = [
+    { name: "demo/claude-permission", message: "Run `pnpm test` and tell me what fails." },
+    { name: "demo/claude-question", message: "Ask me which part of the code to look at first." },
+  ]
 
-    yield* Effect.forEach(asking, ({ name, message }) => thread(name, "claude-code", message), {
-      discard: true,
-    })
-    yield* thread(
-      "demo/claude-fails",
-      "claude-code",
-      `${failingPrompt} to its latest major version.`,
-    )
+  yield* Effect.forEach(asking, ({ name, message }) => thread(name, "claude-code", message), {
+    discard: true,
+  })
+  yield* thread("demo/claude-fails", "claude-code", `${failingPrompt} to its latest major version.`)
 
-    yield* Effect.forEach(
-      Array.from({ length: busy }, (_, index) => index + 1),
-      (number) => thread(`scale/busy-${number}`, "pi", `${busyPrompt} (${number} of ${busy})`),
-      { discard: true },
-    )
+  yield* Effect.forEach(
+    Array.from({ length: busy }, (_, index) => index + 1),
+    (number) => thread(`scale/busy-${number}`, "pi", `${busyPrompt} (${number} of ${busy})`),
+    { discard: true },
+  )
 
+  const globalQuestion = Effect.gen(function* () {
     yield* untilAsking(asking.map(({ name }) => name))
 
     yield* client.SendGlobalMessage({
@@ -1044,29 +1045,38 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       images: [],
       context: null,
     })
+
+    yield* inboxWhen(client, (items) => items.some(Predicate.isTagged("GlobalChat")))
   })
 
   const reviewing = Effect.gen(function* () {
     yield* client.AddToQueue({ references: [reviewed] })
     const queued = yield* client.WatchQueue().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
+    const key = referenceKey(reviewed)
+
     const revision = queued.find(
-      ({ pullRequest }) => pullRequest.ref.number === reviewed.number,
+      ({ pullRequest }) => referenceKey(pullRequest.ref) === key,
     )?.revision
 
-    if (!revision) return
+    if (!revision) return yield* new DemoReviewFailed({ message: `No queued revision for ${key}` })
 
     yield* client.StartAgentReview({ pullRequest: reviewed, revision })
 
-    // WARNING: The review's Inbox item lands well after it starts, and the gallery waits for the demo to be done.
-    yield* client.WatchAgentReview({ pullRequest: reviewed }).pipe(
-      Stream.filter(({ review, job }) => review !== null || jobFailure(job) !== null),
+    const { review, job } = yield* client.WatchAgentReview({ pullRequest: reviewed }).pipe(
+      Stream.filter((state) => !jobBusy(state.job)),
       Stream.runHead,
+      Effect.map(Option.getOrThrow),
     )
+
+    if (jobFinished(job) && review !== null) return review
+
+    return yield* new DemoReviewFailed({
+      message: `Agent review for ${key} did not finish: ${jobFailure(job) ?? job.status}`,
+    })
   })
 
-  yield* asks
-  yield* reviewing
+  yield* Effect.all([globalQuestion, reviewing], { concurrency: "unbounded", discard: true })
 })
 
 export const mergeDemoPullRequests = Effect.fnUntraced(function* (

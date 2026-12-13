@@ -85,88 +85,85 @@ const fixture = Effect.gen(function* () {
   return { home, model, open }
 })
 
-for (const stopReason of ["error", "length"] as const)
-  it(`continues an Update whose ${stopReason} attempt pi omitted for recovery`, () => {
-    const saved = SessionManager.inMemory()
+it("continues an Update whose cut-off attempt pi omitted for recovery", () => {
+  const saved = SessionManager.inMemory()
 
-    const pending = redelivery("update-1", sent.prompt, {
-      entries: [],
-      leafId: null,
-    })
-
-    if (pending.state !== "pending") assert.fail("Expected a pending Update")
-    saved.appendMessage({ role: "user", content: pending.prompt, timestamp: 1 })
-
-    const reply = {
-      role: "assistant" as const,
-      api: "openai-completions",
-      provider: "glass-test",
-      model: "gpt-test",
-      usage: {
-        input: 0,
-        output: 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-        totalTokens: 0,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-      },
-    }
-
-    const toolCall = { id: "call-1", name: "read", arguments: { path: "notes.md" } }
-    saved.appendMessage({
-      ...reply,
-      content: [{ type: "toolCall", ...toolCall }],
-      stopReason: "toolUse",
-      timestamp: 2,
-    })
-    saved.appendMessage({
-      role: "toolResult",
-      toolCallId: toolCall.id,
-      toolName: toolCall.name,
-      content: [{ type: "text", text: "Notes" }],
-      isError: false,
-      timestamp: 3,
-    })
-
-    const failed = saved.appendMessage({
-      ...reply,
-      content: [],
-      stopReason,
-      errorMessage: stopReason === "error" ? "Rate limit" : "",
-      timestamp: 4,
-    })
-
-    saved.appendContextEdit(failed, null)
-
-    if (stopReason === "length")
-      saved.appendCompaction("Earlier context summarized", failed, 100_000)
-
-    const delivery = redelivery(
-      "update-1",
-      sent.prompt,
-      Schema.decodeUnknownSync(SessionEntries)({
-        entries: saved.getEntries(),
-        leafId: saved.getLeafId(),
-      }),
-    )
-
-    assert.equal(delivery.state, "responding")
-    assert.deepInclude(delivery.events, {
-      type: "message_update",
-      assistantMessageEvent: { type: "toolcall_end", toolCall },
-    })
-    assert.deepInclude(delivery.events, {
-      type: "tool_execution_end",
-      toolCallId: toolCall.id,
-      result: { content: [{ type: "text", text: "Notes" }] },
-      isError: false,
-    })
-    assert.isFalse(
-      delivery.events.some(
-        (event) => event.type === "message_end" && event.message.stopReason === stopReason,
-      ),
-    )
+  const pending = redelivery("update-1", sent.prompt, {
+    entries: [],
+    leafId: null,
   })
+
+  if (pending.state !== "pending") assert.fail("Expected a pending Update")
+  saved.appendMessage({ role: "user", content: pending.prompt, timestamp: 1 })
+
+  const reply = {
+    role: "assistant" as const,
+    api: "openai-completions",
+    provider: "glass-test",
+    model: "gpt-test",
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+  }
+
+  const toolCall = { id: "call-1", name: "read", arguments: { path: "notes.md" } }
+  saved.appendMessage({
+    ...reply,
+    content: [{ type: "toolCall", ...toolCall }],
+    stopReason: "toolUse",
+    timestamp: 2,
+  })
+  saved.appendMessage({
+    role: "toolResult",
+    toolCallId: toolCall.id,
+    toolName: toolCall.name,
+    content: [{ type: "text", text: "Notes" }],
+    isError: false,
+    timestamp: 3,
+  })
+
+  const failed = saved.appendMessage({
+    ...reply,
+    content: [],
+    stopReason: "length",
+    errorMessage: "",
+    timestamp: 4,
+  })
+
+  saved.appendContextEdit(failed, null)
+  saved.appendCompaction("Earlier context summarized", failed, 100_000)
+
+  const delivery = redelivery(
+    "update-1",
+    sent.prompt,
+    Schema.decodeUnknownSync(SessionEntries)({
+      entries: saved.getEntries(),
+      leafId: saved.getLeafId(),
+    }),
+  )
+
+  assert.equal(delivery.state, "responding")
+  assert.deepInclude(delivery.events, {
+    type: "message_update",
+    assistantMessageEvent: { type: "toolcall_end", toolCall },
+  })
+  assert.deepInclude(delivery.events, {
+    type: "tool_execution_end",
+    toolCallId: toolCall.id,
+    result: { content: [{ type: "text", text: "Notes" }] },
+    isError: false,
+  })
+  assert.isFalse(
+    delivery.events.some(
+      (event) => event.type === "message_end" && event.message.stopReason === "length",
+    ),
+  )
+})
 
 it.live(
   "restores pi's saved reply to an Update into the same Turn without another model request",

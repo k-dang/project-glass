@@ -18,8 +18,10 @@ view offers, jumping to a PR or Thread by name, and starting a Thread from what 
 _Avoid_: Command palette, quick open (a Command is something an Agent harness runs)
 
 **Inbox**:
-The Area listing the Threads, questions, Check-ins, Outside agent requests, Issues, and PRs waiting
-on the user now, grouped by why they wait.
+The Area for Questions, Approvals, Reviews and Actions. Stopped on you lists requests that
+block work and failures that need recovery. Waiting on you lists requests that can wait while
+work continues, including merge requests from Leads and Outside agent connection requests.
+Opening a request leaves it pending until resolved.
 _Avoid_: Needs you
 
 ### Resuming work

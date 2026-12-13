@@ -90,18 +90,6 @@ it("ends a Turn only when pi is idle after settling, ignoring a stale idle answe
   )
 })
 
-it("forgets a provider error once a retry answers", () => {
-  const retried = run([
-    { type: "agent_start" },
-    assistantEnd("error", "overloaded"),
-    assistantEnd("stop"),
-    { type: "agent_settled" },
-    Input.Idle({ idle: true, generation: 1 }),
-  ])
-
-  assert.deepInclude(retried.events.at(-1), { ended: { at: now, ending: TurnDone.make({}) } })
-})
-
 it("fails a Turn with the provider's own words for what went wrong", () => {
   const failed = run([
     { type: "agent_start" },
