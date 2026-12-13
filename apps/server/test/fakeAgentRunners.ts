@@ -54,11 +54,7 @@ const syntheticTour = (prompt: string): TourAnswer => {
   }
 }
 
-const syntheticBranch = (prompt: string, branchFor: (request: string) => string | undefined) => {
-  const request = prompt.split("\n").slice(1).join("\n")
-
-  return { branch: branchFor(request) ?? `feat/${request.split(/\s+/).slice(0, 4).join("-")}` }
-}
+type SyntheticAnswer = typeof BranchAnswer.Type | AskAgentAnswer | TourAnswer
 
 export const fakeAgentRunners = (branchFor: (request: string) => string | undefined) =>
   Layer.succeed(
@@ -66,14 +62,28 @@ export const fakeAgentRunners = (branchFor: (request: string) => string | undefi
     AgentRunners.of({
       select: () =>
         Effect.succeed({
-          run: (task) =>
-            Schema.decodeUnknownEffect(task.answer)(
-              Object.is(task.answer, BranchAnswer)
-                ? syntheticBranch(task.prompt, branchFor)
-                : Object.is(task.answer, AskAgentAnswer)
+          run: (task) => {
+            const decode = (answer: SyntheticAnswer) =>
+              Schema.decodeUnknownEffect(task.answer)(answer).pipe(Effect.orDie)
+
+            const delayed = (answer: SyntheticAnswer) =>
+              decode(answer).pipe(Effect.delay("2 seconds"))
+
+            if (!Object.is(task.answer, BranchAnswer)) {
+              return delayed(
+                Object.is(task.answer, AskAgentAnswer)
                   ? { answer: "A synthetic answer: no agent read this code." }
                   : syntheticTour(task.prompt),
-            ).pipe(Effect.orDie, Effect.delay("2 seconds")),
+              )
+            }
+
+            const request = task.prompt.split("\n").slice(1).join("\n")
+            const branch = branchFor(request)
+
+            return branch === undefined
+              ? delayed({ branch: `feat/${request.split(/\s+/).slice(0, 4).join("-")}` })
+              : decode({ branch })
+          },
         }),
     }),
   )

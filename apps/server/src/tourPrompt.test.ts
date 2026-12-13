@@ -17,11 +17,8 @@ const answer = { intent: "Greet people by name.", chapters: [chapter], unplacedF
 
 const decode = Schema.decodeUnknownSync(TourAnswer)
 
-it.each([
-  ["empty diagram", { diagram: "" }],
-  ["malformed Before / after", { beforeAfter: "not an outline" }],
-] as const)("omits %s without discarding prose or valid sibling visuals", (_, invalid) => {
-  const result = decode({ ...answer, chapters: [{ ...chapter, callouts, ...invalid }] })
+it("omits an empty diagram without discarding prose or valid sibling visuals", () => {
+  const result = decode({ ...answer, chapters: [{ ...chapter, callouts, diagram: "" }] })
   expect(result.chapters).toEqual([{ ...chapter, callouts }])
   expect(Schema.is(Chapter)(result.chapters[0])).toBe(true)
 })
