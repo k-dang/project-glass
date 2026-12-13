@@ -74,6 +74,7 @@ it.live("starts agents without the variables Glass gave it, or any it inherited"
       harnesses: {
         "claude-code": { enabled: false, command: "claude" },
         pi: { enabled: true, command: pi },
+        codex: { enabled: false, command: "codex" },
       },
       probe: "all",
     })

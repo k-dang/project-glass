@@ -277,10 +277,10 @@ try {
     GLASS_REPLAYED_TRANSCRIPTS: transcripts,
   }
 
-  console.log("Replaying the recorded Claude Code and pi sessions...")
+  console.log("Replaying the recorded Claude Code, pi and Codex sessions...")
 
   // WARNING: The Inbox orders replayed Turns by when they replayed and Vitest orders files by past durations, so replay each adapter alone in a fixed order.
-  for (const adapter of ["claudeAdapter", "piAdapter"]) {
+  for (const adapter of ["claudeAdapter", "piAdapter", "codexAdapter"]) {
     const replay = spawnSync(
       `pnpm --filter @glass/server exec vp test run ${adapter}.integration --sequence.shuffle=false`,
       { env, encoding: "utf8", shell: true },

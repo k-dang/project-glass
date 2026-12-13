@@ -96,7 +96,7 @@ describe("Glass's Thread tools over MCP", () => {
         assert.include(toolText(unlinked), "Link a Local checkout of glass-demo/greeter first.")
         assert.deepStrictEqual(places.structuredContent, {
           local: {
-            harnesses: ["claude-code", "pi"],
+            harnesses: ["claude-code", "pi", "codex"],
             localCheckouts: [
               { repository: { owner: "glass-demo", repo: "greeter" }, path: f.clone.checkout },
             ],

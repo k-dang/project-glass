@@ -1,10 +1,4 @@
-import {
-  RegistryContext,
-  useAtom,
-  useAtomRefresh,
-  useAtomSet,
-  useAtomValue,
-} from "@effect/atom-react"
+import { RegistryContext, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type Thread,
   emptyTranscript,
@@ -13,7 +7,6 @@ import {
   isGone,
   isNothingUnsent,
   isWaiting,
-  nothingUnsent,
   type PullRequestRef,
   type QueuedMessage,
   referenceKey,
@@ -70,11 +63,11 @@ import {
   threadsAtom,
   changeModelAtom,
   changePermissionModeAtom,
-  writtenAtom,
   placeKey,
   reachSandboxAtom,
 } from "./threadsArea"
-import { threadAtoms, type ThreadAtoms, ThreadAtomsContext, useThreadAtoms } from "./thread"
+import { usePersistedComposer } from "./composer"
+import { threadAtoms, ThreadAtomsContext, useThreadAtoms } from "./thread"
 import { MessageText, readableText } from "./Mentions"
 import { createImageViewer, ImageViewer } from "./ImageViewer"
 import { Attachment, type ComposerSuggestion, MessageBox } from "./MessageBox"
@@ -103,8 +96,6 @@ type SidePane =
   | { kind: "pullRequest"; pullRequest: PullRequestRef }
   | { kind: "overview" }
   | null
-
-const SAVE_DELAY_MS = 400
 
 const KEPT_THREADS = 8
 
@@ -661,39 +652,6 @@ export function ThreadComposer(props: {
       />
     </>
   )
-}
-
-function usePersistedComposer(thread: ThreadAtoms) {
-  const registry = useContext(RegistryContext)
-  const [written, setWritten] = useAtom(writtenAtom(thread.composerKey))
-  const kept = Option.getOrNull(AsyncResult.value(useAtomValue(thread.unsent)))
-  const composed = written ?? kept ?? nothingUnsent
-  const unsaved = useRef<SentMessage | null>(null)
-
-  useEffect(() => {
-    if (written === null) return undefined
-
-    unsaved.current = written
-
-    const timer = setTimeout(() => {
-      unsaved.current = null
-      thread.saveUnsent(registry, written)
-    }, SAVE_DELAY_MS)
-
-    return () => clearTimeout(timer)
-  }, [registry, thread, written])
-
-  useEffect(
-    () => () => {
-      if (unsaved.current !== null) thread.saveUnsent(registry, unsaved.current)
-    },
-    [registry, thread],
-  )
-
-  const setComposed = (update: (current: SentMessage) => SentMessage) =>
-    setWritten((current) => update(current ?? kept ?? nothingUnsent))
-
-  return [composed, setComposed] as const
 }
 
 function QueuedMessages(props: { queued: ReadonlyArray<QueuedMessage>; running: boolean }) {

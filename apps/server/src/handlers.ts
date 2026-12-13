@@ -282,6 +282,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       GetUnsentMessage: ({ threadId }) => threads.unsent(threadId),
       SaveUnsentMessage: ({ threadId, message, images }) =>
         threads.saveUnsent(threadId, { message, images }),
+      GetNewThreadUnsentMessage: () => threads.newThreadUnsent,
+      SaveNewThreadUnsentMessage: (unsent) => threads.saveNewThreadUnsent(unsent),
       GetThreadChanges: ({ threadId }) => threads.changes(threadId),
       ListFeedbackNotes: ({ threadId }) => threads.feedbackNotes(threadId),
       SaveFeedbackNote: ({ threadId, note }) => threads.saveFeedbackNote(threadId, note),

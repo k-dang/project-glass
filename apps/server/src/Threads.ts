@@ -132,6 +132,8 @@ const threadWriteLock = WriteLock.keyed("ThreadWrite")
 
 const threadRowsLock = WriteLock.keyed("ThreadRows")
 
+const NEW_THREAD_UNSENT = "new-thread"
+
 // WARNING: One shared key, so insert and begin cannot rewrite the row list together.
 const threadRowsKey = "rows"
 
@@ -398,6 +400,8 @@ export class Threads extends Context.Service<
       threadId: string,
       unsent: SentMessage,
     ) => Effect.Effect<void, ThreadNotFound | ThreadError>
+    readonly newThreadUnsent: Effect.Effect<SentMessage, ThreadError>
+    readonly saveNewThreadUnsent: (unsent: SentMessage) => Effect.Effect<void, ThreadError>
     readonly changeModel: (
       threadId: string,
       choice: ModelChoice,
@@ -1644,6 +1648,8 @@ export class Threads extends Context.Service<
         reachSandbox: (threadId) => prepareHostOf(threadId).pipe(Effect.asVoid),
         unsent,
         saveUnsent,
+        newThreadUnsent: turns.unsent(NEW_THREAD_UNSENT),
+        saveNewThreadUnsent: (unsentMessage) => turns.saveUnsent(NEW_THREAD_UNSENT, unsentMessage),
         watchWaiting: () =>
           Stream.zipLatest(placed, transcripts.waiting).pipe(
             Stream.map(([current, waiting]) =>

@@ -290,7 +290,8 @@ their first message, and what the Lead and its Threads learn and report.
 _Avoid_: Drive, memory, shared workspace, files (the File pane shows a Thread's folder)
 
 **Agent harness**:
-Claude Code or pi, the harness that runs an agent and decides which models and Efforts it offers.
+Claude Code, pi or Codex, the harness that runs an agent and decides which models and Efforts it
+offers. Each can be turned off per device in Settings.
 _Avoid_: Engine, provider
 
 **Effort**:
@@ -369,8 +370,8 @@ A message sent into the running Turn, for the agent to take in before it finishe
 _Avoid_: Interrupt, inject
 
 **Unsent message**:
-What the user has written to a Thread or the Global chat and not sent yet, kept on
-this device.
+What the user has written to a Thread, a new Thread or the Global chat and not sent yet,
+kept on this device.
 _Avoid_: Draft (a Draft is a GitHub comment)
 
 **Feedback note**:
@@ -379,8 +380,8 @@ part of a page in a Browser pane, sent to the agent and never published.
 _Avoid_: Draft, review comment
 
 **Permission mode**:
-How much the agent in a local Claude Code Thread may do without asking: default, accept
-edits, auto, or bypass.
+How much the agent in a local Claude Code or Codex Thread may do without asking: default,
+accept edits, auto, or bypass.
 
 **Question**:
 An agent asking the user to choose between options or answer in their own words, waiting until

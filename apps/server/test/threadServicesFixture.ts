@@ -320,7 +320,7 @@ export const threadServicesFixture = Effect.gen(function* () {
   const hostServices = () =>
     Layer.mergeAll(
       HostThreads.layer.pipe(
-        Layer.provideMerge(fixedHarnesses({ "claude-code": adapter, pi: adapter })),
+        Layer.provideMerge(fixedHarnesses({ "claude-code": adapter, pi: adapter, codex: adapter })),
         Layer.provideMerge(HostGlassTools.layer),
         Layer.provideMerge(Journal.layer),
         Layer.provide(NodeFileSystem.layer),

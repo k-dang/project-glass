@@ -634,6 +634,54 @@ it("gives a message back to New Thread when its Thread fails to start after you 
   expect(window.location.hash).toBe("#/threads/new")
 })
 
+const writtenBefore = (message: string): TestBackend => ({
+  setup: (client) => client.SaveNewThreadUnsentMessage({ message, images: [] }),
+})
+
+const draftShows = (message: string) =>
+  waitFor(() =>
+    expect(within(newThreadDraft()).getByRole("textbox", { name: "Message" })).toHaveProperty(
+      "textContent",
+      message,
+    ),
+  )
+
+it("shows the New Thread's unsent message from before and saves what the user writes", async () => {
+  const { user, call } = newThread([linkedCheckout(greeter), writtenBefore("Fix the")])
+
+  await findDraft()
+  await draftShows("Fix the")
+  await user.type(within(newThreadDraft()).getByRole("textbox", { name: "Message" }), " bug")
+
+  await eventually(async () =>
+    expect((await call((client) => client.GetNewThreadUnsentMessage())).message).toBe(
+      "Fix the bug",
+    ),
+  )
+})
+
+it("keeps no unsent message once a Thread starts from New Thread, even with a save still pending", async () => {
+  const creating: Creating = []
+
+  const { user, call } = newThread(
+    [linkedCheckout(greeter), writtenBefore("Fix the")],
+    creatingIn(creating),
+  )
+
+  await findDraft()
+  await draftShows("Fix the")
+  await send(user, " bug")
+
+  expect((await created(creating)).message).toBe("Fix the bug")
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
+  await eventually(async () =>
+    expect(await call((client) => client.GetNewThreadUnsentMessage())).toEqual({
+      message: "",
+      images: [],
+    }),
+  )
+})
+
 const selecting =
   (user: ReturnType<typeof mount>["user"]) => async (name: string, option: string) => {
     await user.click(await within(await findDraft()).findByRole("combobox", { name }))

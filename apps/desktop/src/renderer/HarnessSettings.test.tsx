@@ -49,5 +49,6 @@ it("shows each harness's status and saves a switch or a command as soon as it ch
   expect(moved.payload.harnesses).toEqual({
     "claude-code": { enabled: true, command: "/opt/claude" },
     pi: { enabled: false, command: "pi" },
+    codex: { enabled: true, command: "codex" },
   })
 })

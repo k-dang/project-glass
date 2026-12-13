@@ -1,11 +1,11 @@
-import type { AgentHarness } from "@glass/contracts"
+import { type AgentHarness, agentHarnesses } from "@glass/plugin"
 import { Schema } from "effect"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 const decodeSettings = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject))
 
-export type Commands = Readonly<Record<AgentHarness, string>>
+export type Commands = Readonly<Partial<Record<AgentHarness, string>>>
 
 export const writeAgentCommands = (dataDirectory: string, commands?: Commands) => {
   const settings = join(dataDirectory, "settings.json")
@@ -17,10 +17,14 @@ export const writeAgentCommands = (dataDirectory: string, commands?: Commands) =
       ? {}
       : {
           harnesses: Object.fromEntries(
-            Object.entries(commands).map(([harness, command]) => [
-              harness,
-              { enabled: true, command },
-            ]),
+            agentHarnesses.map((harness) => {
+              const command = commands[harness]
+
+              return [
+                harness,
+                command === undefined ? { enabled: false } : { enabled: true, command },
+              ]
+            }),
           ),
         }
 
