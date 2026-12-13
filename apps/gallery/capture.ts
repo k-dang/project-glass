@@ -92,7 +92,7 @@ const writeCrop = async (
   app: ElectronApplication,
   from: string,
   to: string,
-  clip: Size & { readonly x: number; readonly y: number },
+  clip: Awaited<ReturnType<typeof clipAround>>,
 ) => {
   const cropped = await app.evaluate(
     ({ nativeImage }, [path, rectangle]) =>
@@ -120,13 +120,9 @@ const settle = async (window: Page) => {
   // WARNING: The window read the Queue before the demo filled it and only rereads on a 30s poll, so reload.
   await window.reload()
   await area(window, "Threads")
-  await window.evaluate(settledPage)
-}
-
-// WARNING: Mid-animation screenshots, times, ports, Storage sizes and replays' temp folders differ every run.
-const steady = async (window: Page) => {
-  await window.evaluate(settledPage)
+  // WARNING: Times, ports, Storage sizes and replays' temp folders differ every run.
   await window.evaluate(scrubVaryingText, [varyingText.source, storageSizes.source] as const)
+  await window.evaluate(settledPage)
 }
 
 const writeTree = async (window: Page, path: string) => {
@@ -175,14 +171,13 @@ const capture = async (app: ElectronApplication) => {
         .first()
         .waitFor({ state: "detached" })
 
-      // WARNING: A transcript measured before the page settles can come out a pixel taller.
       if (state.wholeTranscript) {
-        await steady(window)
+        await window.evaluate(settledPage)
         await fitTranscript(window)
       }
 
       await window.emulateMedia({ colorScheme: "light" })
-      await steady(window)
+      await window.evaluate(settledPage)
       await writeTree(window, join(out, "shots", `${id}.aria.yml`))
 
       const size = window.viewportSize() ?? viewport
@@ -195,7 +190,7 @@ const capture = async (app: ElectronApplication) => {
       for (const scheme of ["light", "dark"] as const) {
         if (scheme === "dark") {
           await window.emulateMedia({ colorScheme: scheme })
-          await steady(window)
+          await window.evaluate(settledPage)
         }
 
         const whole = join(out, "shots", `${id}-${scheme}`)
@@ -208,10 +203,15 @@ const capture = async (app: ElectronApplication) => {
           style: shadersHidden,
         })
 
-        // WARNING: A second, clipped screenshot rasterizes edges a shade differently now and then, so the focus is cut from the whole one.
-        if (clip !== null) await writeCrop(app, `${whole}.png`, `${whole}-focus.png`, clip)
+        const framings = [whole]
 
-        for (const framing of clip === null ? [whole] : [whole, `${whole}-focus`])
+        // WARNING: A second, clipped screenshot rasterizes edges a shade differently now and then, so the focus is cut from the whole one.
+        if (clip !== null) {
+          await writeCrop(app, `${whole}.png`, `${whole}-focus.png`, clip)
+          framings.push(`${whole}-focus`)
+        }
+
+        for (const framing of framings)
           thumbnails.push(
             writeThumbnail(app, `${framing}.png`, `${framing}-thumb.png`).catch((error) => {
               failures.push(`${label} thumbnail: ${firstLine(String(error))}`)

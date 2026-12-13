@@ -43,7 +43,6 @@ export interface PlacedThread {
 }
 
 interface Placed {
-  readonly branch: string
   readonly folder: string
   readonly discard: Effect.Effect<void>
 }
@@ -79,6 +78,7 @@ export interface Placement extends ThreadHosting {
   readonly place: (
     repository: FollowedRepository,
     baseBranch: string,
+    branch: string,
   ) => Effect.Effect<Placed, InvalidLocalCheckout | ThreadError>
   readonly takenBranches: (
     repository: FollowedRepository,

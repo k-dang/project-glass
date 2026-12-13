@@ -76,7 +76,7 @@ import { boundHostCall } from "./hostControl"
 import { WriteLock } from "./writeLock"
 import { Checkouts } from "./Checkouts"
 import { ActivityLog } from "./ActivityLog"
-import { firstFreeBranch } from "./BranchNames"
+import { firstFreeBranch, placeholderBranch } from "./BranchNames"
 import {
   type BranchChange,
   type BranchNaming,
@@ -969,10 +969,12 @@ export class Threads extends Context.Service<
         const { repository, baseBranch, harness, model, effort, place } = input
         const placement = yield* placementRunning(place, harness)
 
-        const { branch, folder, discard } = yield* placement.place(repository, baseBranch)
+        const id = newId()
+        const branch = placeholderBranch(id)
+        const { folder, discard } = yield* placement.place(repository, baseBranch, branch)
 
         const thread = new Thread({
-          id: newId(),
+          id,
           name: lead?.name ?? branch,
           place,
           repository,

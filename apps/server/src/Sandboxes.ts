@@ -34,8 +34,6 @@ import { SqlClient } from "effect/sql"
 import { Socket } from "effect/socket"
 import { RpcClientError } from "effect/rpc"
 import { newHostToken } from "./agentHost/protocol"
-import { placeholderBranch } from "./BranchNames"
-import { NewId } from "./NewId"
 import { GitHubClient } from "./github/GitHubClient"
 import { followHost, greet, type JournalPosition } from "./hostJournal"
 import { GlassToolRelay, ToolCallOrigin } from "./mcp/GlassToolRelay"
@@ -235,7 +233,6 @@ export class Sandboxes extends Context.Service<
       const transcripts = yield* Transcripts
       const relay = yield* GlassToolRelay
       const config = yield* ServerConfig
-      const newId = yield* NewId
       const webSocketConstructor = yield* Socket.WebSocketConstructor
       const { sandboxProviders } = yield* Plugins
       const github = yield* GitHubClient
@@ -744,14 +741,7 @@ export class Sandboxes extends Context.Service<
                 () => new ThreadError({ message: `Couldn't list the files on ${baseBranch}.` }),
               ),
             ),
-          place: (repository) =>
-            Effect.sync(() => {
-              return {
-                branch: placeholderBranch(newId()),
-                folder: repository.repo,
-                discard: Effect.void,
-              }
-            }),
+          place: (repository) => Effect.succeed({ folder: repository.repo, discard: Effect.void }),
           takenBranches: (repository, prefix) =>
             github.repositoryBranches(repository, prefix).pipe(
               Effect.tapError((cause) =>

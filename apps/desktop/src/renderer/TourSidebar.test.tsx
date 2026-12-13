@@ -71,11 +71,12 @@ it("explains a runner failure and retries from the same sidebar", async () => {
   expect(f.write).toHaveBeenCalledTimes(2)
 })
 
-// Flaky: the cancel case timed out in afterEach disposeRegistries in a full root run; passed with the same seed.
-// oxlint-disable-next-line vitest/no-disabled-tests -- skipped as flaky per docs/flaky-tests.md.
-it.skip.each(["write", "cancel"] as const)(
+it.for(["write", "cancel"] as const)(
   "replaces a failed %s command when the other action is requested",
-  async (first) => {
+  async (first, { skip }) => {
+    // Flaky: the cancel case timed out in afterEach disposeRegistries in a full root run; passed with the same seed.
+    skip(first === "cancel")
+
     const f = mountTourWorkspace({ waiting: true })
     const second = first === "write" ? "cancel" : "write"
     const labels = { write: "Write now", cancel: "Cancel" }

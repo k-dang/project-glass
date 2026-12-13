@@ -81,12 +81,10 @@ export const scrubVaryingText = ([varyingSource, storageSource]: readonly [strin
 
   scrubWithin(document.body)
 
-  if (document.body.dataset["scrubbing"] !== undefined) return
-
-  document.body.dataset["scrubbing"] = ""
-
   // WARNING: Ticking times rerender over the scrubbed text, so the scrub keeps watching and redoes it before the next paint.
   new MutationObserver((records) => {
-    for (const record of records) scrubWithin(record.target)
+    for (const record of records)
+      if (record.type === "characterData") steady(record.target)
+      else record.addedNodes.forEach(scrubWithin)
   }).observe(document.body, { subtree: true, childList: true, characterData: true })
 }

@@ -2,11 +2,9 @@ import { AgentHarness, ThreadError, type FollowedRepository } from "@glass/contr
 import { Context, Effect, FileSystem, Layer, Option } from "effect"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
-import { placeholderBranch } from "./BranchNames"
 import { Git, type GitFailed } from "./git"
 import { type CarriedOn, LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
-import { NewId } from "./NewId"
 import { asThreadError, type Placement, type PlacedThread, type SubscribeLost } from "./Placement"
 import { ServerConfig } from "./ServerConfig"
 import { WriteLock } from "./writeLock"
@@ -37,14 +35,13 @@ export class LocalPlacement extends Context.Service<
       const git = yield* Git
       const checkouts = yield* LocalCheckouts
       const host = yield* LocalAgentHost
-      const newId = yield* NewId
 
       const place = Effect.fn("LocalPlacement.place")(function* (
         repository: FollowedRepository,
         baseBranch: string,
+        name: string,
       ) {
         const checkout = yield* checkouts.get(repository)
-        const name = placeholderBranch(newId())
 
         yield* git
           .run(checkout.path, ["fetch", checkout.remote, baseBranch])
@@ -84,7 +81,7 @@ export class LocalPlacement extends Context.Service<
             Effect.ignore,
           )
 
-        return { branch: name, folder, discard }
+        return { folder, discard }
       })
 
       const checkoutOf = (repository: FollowedRepository) =>
