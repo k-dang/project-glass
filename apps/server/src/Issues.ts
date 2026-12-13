@@ -13,6 +13,7 @@ import {
   DateTime,
   Effect,
   Layer,
+  Option,
   Predicate,
   Schema,
   Stream,
@@ -79,7 +80,12 @@ export class Issues extends Context.Service<
       starter: Thread | null,
       issue: number | null,
     ) => Effect.Effect<number | null, ThreadError>
-    readonly removeOf: (leadId: string) => Effect.Effect<void, SqlError.SqlError>
+    readonly removeOf: (
+      leadId: string,
+      remove: (
+        deleteRows: Effect.Effect<void, SqlError.SqlError>,
+      ) => Effect.Effect<void, ThreadError>,
+    ) => Effect.Effect<void, ThreadError>
   }
 >()("@glass/server/Issues") {
   static readonly layer = Layer.effect(
@@ -275,12 +281,24 @@ export class Issues extends Context.Service<
 
           return (yield* find(starter.id, issue)).number
         }),
-        removeOf: Effect.fn("Issues.removeOf")(function* (leadId) {
-          yield* sql`DELETE FROM issue WHERE lead_id = ${leadId}`
-          yield* SubscriptionRef.update(issues, (current) =>
-            current.filter((issue) => issue.leadId !== leadId),
-          )
-        }),
+        removeOf: (leadId, remove) =>
+          issuesLock.step(issuesKey, {
+            check: Effect.void,
+            save: () =>
+              underIssues(
+                remove(sql`DELETE FROM issue WHERE lead_id = ${leadId}`.pipe(Effect.asVoid)),
+              ),
+            apply: () =>
+              underIssues(
+                SubscriptionRef.updateSome(issues, (current) => {
+                  const remaining = current.filter((issue) => issue.leadId !== leadId)
+
+                  return remaining.length === current.length
+                    ? Option.none()
+                    : Option.some(remaining)
+                }),
+              ),
+          }),
       })
     }),
   )

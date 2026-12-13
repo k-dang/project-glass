@@ -1428,27 +1428,29 @@ export class Threads extends Context.Service<
         saved: removing,
         find,
         hostingOf,
-        // WARNING: Transcripts.remove takes the write lock and then this transaction. A transaction opened before that lock deadlocks a save, which takes the lock and then SQLite's one connection.
+        // WARNING: Take both write locks before SQLite. Holding its one connection while waiting for either lock can deadlock a save.
         forget: (threadId) =>
-          transcripts
-            .remove(
-              threadId,
-              Effect.gen(function* () {
-                yield* turns.removeUnsent(threadId)
-                yield* notes.removeAll(threadNotes(threadId))
-                yield* skillPacks.releaseThread(threadId)
-                yield* sql`DELETE FROM started_thread WHERE thread_id = ${threadId} OR started_by = ${threadId}`
-                yield* sql`DELETE FROM started_agent_review WHERE started_by = ${threadId}`
-                yield* sql`DELETE FROM subscription
-                  WHERE subscriber = ${threadId} OR (source = 'glass' AND subject_key = ${threadId})
+          issues
+            .removeOf(threadId, (deleteRows) =>
+              transcripts.remove(
+                threadId,
+                Effect.gen(function* () {
+                  yield* turns.removeUnsent(threadId)
+                  yield* notes.removeAll(threadNotes(threadId))
+                  yield* skillPacks.releaseThread(threadId)
+                  yield* sql`DELETE FROM started_thread WHERE thread_id = ${threadId} OR started_by = ${threadId}`
+                  yield* sql`DELETE FROM started_agent_review WHERE started_by = ${threadId}`
+                  yield* sql`DELETE FROM subscription
+                    WHERE subscriber = ${threadId} OR (source = 'glass' AND subject_key = ${threadId})
                 `
-                yield* toDos.unlinkThread(threadId)
-                yield* issues.removeOf(threadId)
-                yield* leadNotes.forget(threadId)
-                yield* sql`DELETE FROM lead WHERE thread_id = ${threadId}`
-                yield* sql`DELETE FROM thread_report WHERE thread_id = ${threadId}`
-                yield* sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`
-              }),
+                  yield* toDos.unlinkThread(threadId)
+                  yield* deleteRows
+                  yield* leadNotes.forget(threadId)
+                  yield* sql`DELETE FROM lead WHERE thread_id = ${threadId}`
+                  yield* sql`DELETE FROM thread_report WHERE thread_id = ${threadId}`
+                  yield* sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`
+                }),
+              ),
             )
             .pipe(Effect.mapError(storageFailure)),
         storageFailure,

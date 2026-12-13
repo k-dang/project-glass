@@ -420,7 +420,7 @@ export const threadServicesFixture = Effect.gen(function* () {
           Layer.provideMerge(transcriptsLayer),
           Layer.provide(Layer.succeed(LocalPlacement, placement)),
           Layer.provideMerge(ToDos.layer),
-          Layer.provide(Issues.layer),
+          Layer.provideMerge(Issues.layer),
           Layer.provide(
             ServerConfig.layer.pipe(
               Layer.provide(
@@ -452,6 +452,7 @@ export const threadServicesFixture = Effect.gen(function* () {
 
       return {
         threads: Context.get(services, Threads),
+        issues: Context.get(services, Issues),
         transcripts,
         sandboxes: Context.get(services, Sandboxes),
         toDos: Context.get(services, ToDos),
@@ -462,6 +463,7 @@ export const threadServicesFixture = Effect.gen(function* () {
 
     return {
       threads: built.threads,
+      issues: built.issues,
       transcripts: built.transcripts,
       sandboxProviders: built.sandboxes.providers,
       sandboxesService: built.sandboxes,
