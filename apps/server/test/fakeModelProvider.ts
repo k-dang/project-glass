@@ -36,6 +36,15 @@ const request = Schema.fromJsonString(
 
 export type FakeModelRequest = typeof request.Type
 
+export const toolNames = ({ tools = [] }: FakeModelRequest) =>
+  tools.flatMap((tool) =>
+    Predicate.hasProperty(tool, "function") &&
+    Predicate.hasProperty(tool.function, "name") &&
+    Predicate.isString(tool.function.name)
+      ? [tool.function.name]
+      : [],
+  )
+
 export type FakeModelDelta =
   | { readonly text: string }
   | { readonly thinking: string }

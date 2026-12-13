@@ -29,6 +29,7 @@ import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { SUBMIT_REVIEW_TOOL } from "../src/agentHost/submitReviewTool"
+import { piTools } from "../src/agentTools"
 import { connectRpcClient } from "../src/rpcSocket"
 import type { FakePullRequest } from "./fakePullRequest"
 import { artifactsThread } from "./demoArtifacts"
@@ -68,6 +69,7 @@ import {
   commandFor,
   runCommands,
   textOf,
+  toolNames,
 } from "./fakeModelProvider"
 import { seedClone } from "./gitRepositories"
 import { inboxWhen } from "./inboxWhen"
@@ -105,14 +107,23 @@ const busyReply = ({ messages }: FakeModelRequest): ReadonlyArray<FakeModelDelta
   },
 ]
 
-const reviewsUntilStopped = (input: FakeModelRequest) => {
+const reviewRequest = (input: FakeModelRequest) => {
   const asked = lastUserText(input)
 
-  return (
-    asked.startsWith("PR material") &&
-    input.messages.at(-1)?.role === "user" &&
-    decodeMaterial(asked).title === SLOW_QUERY_TITLE
-  )
+  if (!asked.startsWith("PR material")) return undefined
+
+  const tools = toolNames(input)
+
+  if (tools.includes(SUBMIT_REVIEW_TOOL)) return { kind: "review", asked } as const
+
+  const readOnly = piTools["read-only"]
+
+  if (tools.length !== readOnly.length || !readOnly.every((name) => tools.includes(name)))
+    return undefined
+
+  const { line } = decodeMaterial(asked)
+
+  return line === undefined ? undefined : ({ kind: "ask", line } as const)
 }
 
 const answersFollowUp = (input: FakeModelRequest) =>
@@ -222,16 +233,45 @@ const glassToolReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> 
   )
 }
 
-const reviewReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | undefined => {
-  const asked = lastUserText(input)
+const askAnswer = (answer: string) => [{ text: JSON.stringify({ answer }) }]
 
-  if (!asked.startsWith("PR material")) return undefined
+const checkoutPath = /^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/
+
+const reviewReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | undefined => {
+  const request = reviewRequest(input)
+
+  if (request === undefined) return undefined
+
+  if (request.kind === "ask") {
+    const { path, number, side } = request.line
+    const text = request.line.text.trim()
+
+    if (side === "base" || !checkoutPath.test(path))
+      return askAnswer(`Demo answer from the diff. This line reads \`${text}\`.`)
+
+    const last = input.messages.at(-1)
+
+    if (last?.role === "tool")
+      return askAnswer(
+        textOf(last).split("\n")[0]?.trim() === text
+          ? `Demo answer. I checked \`${path}\` in the PR checkout. Line ${number} reads \`${text}\`.`
+          : "Demo answer. I couldn't confirm that line in the PR checkout.",
+      )
+
+    return [
+      { toolCall: { id: "demo-ask", name: "read", arguments: { path, offset: number, limit: 1 } } },
+    ]
+  }
 
   if (input.messages.at(-1)?.role === "tool") return [{ text: "Handed in the Agent review." }]
 
   return [
     {
-      toolCall: { id: "demo-review", name: SUBMIT_REVIEW_TOOL, arguments: syntheticReview(asked) },
+      toolCall: {
+        id: "demo-review",
+        name: SUBMIT_REVIEW_TOOL,
+        arguments: syntheticReview(request.asked),
+      },
     },
   ]
 }
@@ -353,7 +393,16 @@ const chunkDelay =
   (input: FakeModelRequest): number => {
     if (staysBusy(input)) return 100
 
-    if (keepsWorking(input) || reviewsUntilStopped(input)) return 3_600_000
+    if (keepsWorking(input)) return 3_600_000
+
+    const request = reviewRequest(input)
+
+    if (
+      request?.kind === "review" &&
+      input.messages.at(-1)?.role === "user" &&
+      decodeMaterial(request.asked).title === SLOW_QUERY_TITLE
+    )
+      return 3_600_000
 
     if (scripted(input) !== undefined) return 0
 

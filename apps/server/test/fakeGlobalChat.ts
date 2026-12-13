@@ -1,20 +1,12 @@
 import { localPlace } from "@glass/contracts"
-import { Predicate, type Schema } from "effect"
+import type { Schema } from "effect"
 import {
   type FakeModelDelta,
   type FakeModelRequest,
   lastUserText,
   textOf,
+  toolNames,
 } from "./fakeModelProvider.ts"
-
-const toolNames = ({ tools = [] }: FakeModelRequest) =>
-  tools.flatMap((tool) =>
-    Predicate.hasProperty(tool, "function") &&
-    Predicate.hasProperty(tool.function, "name") &&
-    Predicate.isString(tool.function.name)
-      ? [tool.function.name]
-      : [],
-  )
 
 export const isGlobalChat = (input: FakeModelRequest) => toolNames(input).includes("ask_user")
 
