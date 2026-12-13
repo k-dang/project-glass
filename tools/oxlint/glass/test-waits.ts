@@ -85,6 +85,8 @@ function topLevelName(node: ESTree.Node) {
 }
 
 function isItEffect(node: ESTree.Node): boolean {
+  if (node.type === "CallExpression") return isItEffect(node.callee)
+
   if (node.type !== "MemberExpression" || node.computed) return false
 
   if (node.object.type === "Identifier")
