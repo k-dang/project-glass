@@ -88,6 +88,21 @@ const writeThumbnail = async (app: ElectronApplication, from: string, to: string
   writeFileSync(to, Buffer.from(thumbnail, "base64"))
 }
 
+const writeCrop = async (
+  app: ElectronApplication,
+  from: string,
+  to: string,
+  clip: Awaited<ReturnType<typeof clipAround>>,
+) => {
+  const cropped = await app.evaluate(
+    ({ nativeImage }, [path, rectangle]) =>
+      nativeImage.createFromPath(path).crop(rectangle).toPNG().toString("base64"),
+    [from, clip] as const,
+  )
+
+  writeFileSync(to, Buffer.from(cropped, "base64"))
+}
+
 const failed = async (window: Page, id: string, reason: string) => {
   failures.push(reason)
   console.error(`✗ ${reason}`)
@@ -105,13 +120,9 @@ const settle = async (window: Page) => {
   // WARNING: The window read the Queue before the demo filled it and only rereads on a 30s poll, so reload.
   await window.reload()
   await area(window, "Threads")
-  await window.evaluate(settledPage)
-}
-
-// WARNING: Mid-animation screenshots, times, agent/<random> branches, UUIDs and replays' temp folders differ every run.
-const steady = async (window: Page) => {
-  await window.evaluate(settledPage)
+  // WARNING: Times, ports, Storage sizes and replays' temp folders differ every run.
   await window.evaluate(scrubVaryingText, [varyingText.source, storageSizes.source] as const)
+  await window.evaluate(settledPage)
 }
 
 const writeTree = async (window: Page, path: string) => {
@@ -155,7 +166,7 @@ const capture = async (app: ElectronApplication) => {
       }
 
       await window
-        .locator('[aria-busy="true"]')
+        .locator('[aria-busy="true"], [data-loading-status="loading"]')
         .filter({ visible: true })
         .first()
         .waitFor({ state: "detached" })
@@ -166,7 +177,7 @@ const capture = async (app: ElectronApplication) => {
       }
 
       await window.emulateMedia({ colorScheme: "light" })
-      await steady(window)
+      await window.evaluate(settledPage)
       await writeTree(window, join(out, "shots", `${id}.aria.yml`))
 
       const size = window.viewportSize() ?? viewport
@@ -179,32 +190,33 @@ const capture = async (app: ElectronApplication) => {
       for (const scheme of ["light", "dark"] as const) {
         if (scheme === "dark") {
           await window.emulateMedia({ colorScheme: scheme })
-          await steady(window)
+          await window.evaluate(settledPage)
         }
 
-        const framings = [
-          { path: join(out, "shots", `${id}-${scheme}`), options: {} },
-          ...(clip === null
-            ? []
-            : [{ path: join(out, "shots", `${id}-${scheme}-focus`), options: { clip } }]),
-        ]
+        const whole = join(out, "shots", `${id}-${scheme}`)
 
-        for (const framing of framings) {
-          await window.screenshot({
-            path: `${framing.path}.png`,
-            ...framing.options,
-            animations: "disabled",
-            mask: [window.locator("time")],
-            style: shadersHidden,
-          })
+        await window.screenshot({
+          path: `${whole}.png`,
+          scale: "css",
+          animations: "disabled",
+          mask: [window.locator("time")],
+          style: shadersHidden,
+        })
+
+        const framings = [whole]
+
+        // WARNING: A second, clipped screenshot rasterizes edges a shade differently now and then, so the focus is cut from the whole one.
+        if (clip !== null) {
+          await writeCrop(app, `${whole}.png`, `${whole}-focus.png`, clip)
+          framings.push(`${whole}-focus`)
+        }
+
+        for (const framing of framings)
           thumbnails.push(
-            writeThumbnail(app, `${framing.path}.png`, `${framing.path}-thumb.png`).catch(
-              (error) => {
-                failures.push(`${label} thumbnail: ${firstLine(String(error))}`)
-              },
-            ),
+            writeThumbnail(app, `${framing}.png`, `${framing}-thumb.png`).catch((error) => {
+              failures.push(`${label} thumbnail: ${firstLine(String(error))}`)
+            }),
           )
-        }
       }
 
       shots.push({

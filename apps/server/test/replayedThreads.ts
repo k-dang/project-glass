@@ -7,10 +7,10 @@ import {
 } from "@glass/contracts"
 import { DateTime, Effect, Match, Predicate, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { randomUUID } from "node:crypto"
 import { readdirSync, readFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import { HostEvent } from "../src/agentHost/protocol"
+import { NewId } from "../src/NewId"
 import { Transcripts } from "../src/Transcripts"
 import { DEMO_REPOSITORY } from "./demoPullRequests"
 import { REPLAYED_PREFIX } from "./replayedNames"
@@ -90,6 +90,7 @@ export const seedReplayedThreads = (directory: string, folder: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     const transcripts = yield* Transcripts
+    const newId = yield* NewId
     const createdAt = DateTime.formatIso(yield* DateTime.now)
 
     const replays = readdirSync(directory)
@@ -101,13 +102,14 @@ export const seedReplayedThreads = (directory: string, folder: string) =>
       })
 
     for (const { scenario, harness, events } of distinct(replays)) {
-      const id = randomUUID()
+      const id = newId()
       yield* sql`INSERT INTO thread ${sql.insert({
         id,
         name: `${REPLAYED_PREFIX}${harness}/${scenario}`,
         owner: DEMO_REPOSITORY.owner,
         repo: DEMO_REPOSITORY.repo,
         base_branch: "main",
+        branch: "main",
         harness,
         folder,
         created_at: createdAt,

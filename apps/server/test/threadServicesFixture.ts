@@ -219,7 +219,6 @@ export const threadServicesFixture = Effect.gen(function* () {
   } | null = null
 
   let nextAnswer: Effect.Effect<void, HostThreadError | RequestNotWaiting> = Effect.void
-  let nextName = 0
   let suggestion: Effect.Effect<Option.Option<string>> = Effect.succeedNone
   let takenBranches: ReadonlyArray<string> = []
   const models = Effect.succeed(new AgentModels({ defaultModel: null, models: [] }))
@@ -358,12 +357,8 @@ export const threadServicesFixture = Effect.gen(function* () {
         defaultBranch: () => Effect.succeed(null),
         branches: () => Effect.succeed([]),
         files: () => Effect.succeed([]),
-        place: () =>
-          Effect.sync(() => {
-            const name = `agent/test-${++nextName}`
-
-            return { branch: name, folder: join(home, name), discard: Effect.void }
-          }),
+        place: (_repository, _baseBranch, branch) =>
+          Effect.succeed({ folder: join(home, branch), discard: Effect.void }),
         takenBranches: () => Effect.succeed([]),
         prepareHost: () => Effect.succeed(client),
         hostIfPrepared: () => Effect.succeedSome(client),

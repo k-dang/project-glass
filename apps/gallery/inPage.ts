@@ -48,17 +48,15 @@ export const settledPage = () =>
     requestAnimationFrame(frame)
   })
 
-export const varyingText =
-  /(?<=agent\/)[0-9a-f]{8}\b|(?<=glass-test-)[0-9A-Za-z]{6}\b|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?<=127\.0\.0\.1:)\d+/g
+export const varyingText = /(?<=glass-test-)[0-9A-Za-z]{6}\b|(?<=127\.0\.0\.1:)\d+/g
 
-export const storageSizes = /\d+(?:\.\d+)? ?(?:B|KB|MB|GB)\b|\b\d+%/g
+export const storageSizes = /\d+(?:\.\d+)? ?(?:B|KB|MB|GB)\b|<?\b\d+%/g
 
 export const scrubVaryingText = ([varyingSource, storageSource]: readonly [string, string]) => {
   const varying = new RegExp(varyingSource, "g")
   const storage = new RegExp(storageSource, "g")
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
 
-  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+  const steady = (node: Node) => {
     const parent = node.parentElement
     const inStorage = parent?.closest("section")?.querySelector("h2")?.textContent === "Storage"
     const text = node.nodeValue?.replaceAll(varying, (id) => id.replaceAll(/[0-9A-Za-z]/g, "0"))
@@ -67,9 +65,28 @@ export const scrubVaryingText = ([varyingSource, storageSource]: readonly [strin
       parent?.closest("time") !== null
         ? "0s"
         : inStorage
-          ? text?.replaceAll(storage, (size) => size.replaceAll(/[0-9A-Za-z]/g, "0"))
+          ? text?.replaceAll(storage, (size) =>
+              size.replace("<", "").replaceAll(/[0-9A-Za-z]/g, "0"),
+            )
           : text
 
     if (steadyText !== undefined && steadyText !== node.nodeValue) node.nodeValue = steadyText
   }
+
+  const scrubWithin = (root: Node) => {
+    if (root.nodeType === Node.TEXT_NODE) return steady(root)
+
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) steady(node)
+  }
+
+  scrubWithin(document.body)
+
+  // WARNING: Ticking times rerender over the scrubbed text, so the scrub keeps watching and redoes it before the next paint.
+  new MutationObserver((records) => {
+    for (const record of records)
+      if (record.type === "characterData") steady(record.target)
+      else record.addedNodes.forEach(scrubWithin)
+  }).observe(document.body, { subtree: true, childList: true, characterData: true })
 }

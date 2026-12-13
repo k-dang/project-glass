@@ -117,6 +117,8 @@ type MessageScrollerItemProps = React.ComponentProps<"div"> & {
   messageId?: string | undefined
   // Marks a turn boundary that newly appended anchors and last-anchor restore use.
   scrollAnchor?: boolean | undefined
+  // Completed rows never need extra space below them for a growing reply.
+  completed?: boolean | undefined
 }
 
 // State passed to MessageScrollerButton's render prop.

@@ -10,6 +10,7 @@ import {
   useHoldScrollPosition,
   useMessageScroller,
   useMessageScrollerScrollable,
+  useMessageScrollerVisibility,
 } from "."
 
 const MessageScrollerProvider = MessageScrollerPrimitive.Provider
@@ -25,6 +26,7 @@ const MessageScrollerItem = MessageScrollerPrimitive.Item
 const MessageScrollerButton = MessageScrollerPrimitive.Button
 
 type TestMessage = {
+  completed?: boolean
   height?: number
   id: string
   scrollAnchor?: boolean
@@ -36,6 +38,7 @@ type TestScrollerOptions = {
 }
 
 type TestScrollerApi = {
+  visibility: ReturnType<typeof useMessageScrollerVisibility>
   commands: ReturnType<typeof useMessageScroller>
   holdPosition: ReturnType<typeof useHoldScrollPosition>
 }
@@ -163,7 +166,7 @@ beforeEach(() => {
     const top = typeof optionsOrX === "number" ? y : optionsOrX?.top
 
     if (typeof top === "number") {
-      this.scrollTop = Math.max(0, top)
+      this.scrollTop = Math.max(0, Math.min(top, this.scrollHeight - this.clientHeight))
     }
   }
 
@@ -710,6 +713,79 @@ describe("MessageScroller", () => {
     expect(rendered.viewport().scrollTop).toBe(jumpedTo)
   })
 
+  it.each(["anchored", "wheel", "details"])(
+    "releases reserved space on completion after %s",
+    async (action) => {
+      const history = [{ id: "first", height: 200 }]
+      const reply = { id: "reply", height: 20, scrollAnchor: true }
+      const rendered = await renderTestScroller({ autoScroll: true, messages: history })
+
+      await rendered.rerender([...history, reply])
+      expect(rendered.viewport().scrollTop).toBe(136)
+
+      if (action === "wheel")
+        rendered.viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
+
+      if (action === "details") rendered.api().holdPosition()
+
+      await rendered.rerender([...history, { ...reply, completed: true }])
+      expect(rendered.viewport().scrollHeight).toBe(220)
+    },
+  )
+
+  it("keeps a jump selected when completion clamps the viewport with details open", async () => {
+    const first = { id: "first", height: 200, scrollAnchor: true }
+    const reply = { id: "reply", height: 20, scrollAnchor: true }
+    const rendered = await renderTestScroller({ messages: [first, reply] })
+    const viewport = rendered.viewport()
+
+    await act(async () => {
+      rendered.api().commands.scrollToMessage("reply", { scrollMargin: 16 })
+      await flushAnimationFrames()
+    })
+    rendered.api().holdPosition()
+    const top = viewport.scrollTop
+
+    Object.defineProperty(viewport, "scrollTop", {
+      get: () => Math.min(top, viewport.scrollHeight - viewport.clientHeight),
+    })
+    await rendered.rerender([first, { ...reply, completed: true }])
+
+    expect(viewport.scrollTop).toBeLessThan(top)
+    expect(rendered.api().visibility.currentAnchorId).toBe("reply")
+  })
+
+  it("keeps a completed jump current when the end stops it below the reading line", async () => {
+    const rendered = await renderTestScroller({
+      messages: [
+        { id: "first", height: 200, scrollAnchor: true },
+        { id: "reply", height: 20, completed: true, scrollAnchor: true },
+      ],
+    })
+
+    await act(async () => {
+      rendered.api().commands.scrollToMessage("reply", { scrollMargin: 16 })
+      await flushAnimationFrames()
+    })
+
+    expect(rendered.viewport().scrollTop).toBe(120)
+    expect(rendered.viewport().scrollHeight).toBe(220)
+    expect(rendered.api().visibility.currentAnchorId).toBe("reply")
+
+    rendered.api().holdPosition()
+    rendered.message("reply").dataset.testHeight = "30"
+    await triggerResize(rendered.content())
+    expect(rendered.api().visibility.currentAnchorId).toBe("reply")
+
+    await act(async () => {
+      rendered.viewport().scrollTop = 20
+      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
+      await flushAnimationFrames()
+    })
+
+    expect(rendered.api().visibility.currentAnchorId).toBe("first")
+  })
+
   it("keeps a jumped-to message in place while the messages above it render at their real height", async () => {
     const rendered = await renderTestScroller({
       autoScroll: true,
@@ -1027,6 +1103,7 @@ function TestScroller({
                 data-test-height={message.height ?? 40}
                 messageId={message.id}
                 scrollAnchor={message.scrollAnchor}
+                completed={message.completed}
               >
                 {message.id}
               </MessageScrollerItem>
@@ -1042,7 +1119,11 @@ function TestScroller({
 }
 
 function MessageScrollerApiProbe({ apiRef }: { apiRef: React.RefObject<TestScrollerApi | null> }) {
-  apiRef.current = { commands: useMessageScroller(), holdPosition: useHoldScrollPosition() }
+  apiRef.current = {
+    commands: useMessageScroller(),
+    holdPosition: useHoldScrollPosition(),
+    visibility: useMessageScrollerVisibility(),
+  }
 
   return null
 }

@@ -2,7 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it, vi } from "@effect/vitest"
 import { Effect, Predicate, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
-import { copyFile, mkdir, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, rm, writeFile } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
 import { isolatedHome } from "../test/harness"
 import { argumentLength, launchCommand, sdkExecutable } from "./processes"
@@ -138,5 +138,29 @@ it.live("follows a pi.dev shim on the Windows PATH to its launcher script", () =
     const executable = sdkExecutable("pi", windowsHost(folder))
 
     assert.strictEqual(executable, join(folder, "pi-launcher.js"))
+  }),
+)
+
+it.live("finds a command again once the program it found is gone", () =>
+  Effect.gen(function* () {
+    const home = yield* isolatedHome
+    const [first, second] = [join(home, "first"), join(home, "second")]
+    yield* Effect.promise(() => Promise.all([mkdir(first), mkdir(second)]))
+
+    const host = {
+      platform: "win32" as const,
+      env: { PATH: `${first};${second}`, PATHEXT: ".cmd" },
+    }
+
+    yield* Effect.promise(() => writeFile(join(first, "agent.cmd"), "@ECHO off\r\n"))
+    const before = sdkExecutable("agent", host)
+
+    yield* Effect.promise(() => rm(join(first, "agent.cmd")))
+    yield* Effect.promise(() => writeFile(join(second, "agent.cmd"), "@ECHO off\r\n"))
+
+    assert.deepStrictEqual(
+      [before, sdkExecutable("agent", host)],
+      [join(first, "agent.cmd"), join(second, "agent.cmd")],
+    )
   }),
 )

@@ -505,6 +505,7 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
           onValueChange={(branch) => key !== undefined && props.setBase(branchContext, branch)}
           placeholder={key === undefined ? "No branches" : "Loading branches…"}
           disabled={Option.isNone(defaultBranch) || key === undefined}
+          busy={defaults.waiting || branches.waiting}
         />
         <SkillPackPicker names={skills.names} chosen={skills.chosen} onChange={skills.setChosen} />
         {skills.offersLocalSkills && (

@@ -128,6 +128,7 @@ export function Transcript(props: {
                     key={id}
                     messageId={id}
                     scrollAnchor={false}
+                    completed
                     exactHeight={latest}
                   >
                     {"reply" in row ? (
@@ -323,6 +324,7 @@ const TurnChain = memo(
     return (
       <MessageScrollerItem
         messageId={first.id}
+        completed={last.ended !== null}
         scrollAnchor={!props.lead || !Predicate.isTagged(first.context, "Update")}
         exactHeight={props.latest}
       >
