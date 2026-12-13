@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type AgentHarness,
   type AgentModels,
@@ -52,8 +52,15 @@ export function ModelPicker<H extends AgentHarness>(props: {
 }) {
   const listed = useAtomValue(agentModelsAtom(props.harness, props.placeKey))
   const refresh = useAtomSet(refreshHarnessesAtom)
-  const retry = () => refresh({ harnesses: [props.harness], placeKey: props.placeKey })
-  const statuses = AsyncResult.value(useAtomValue(harnessStatusesAtom(props.placeKey)))
+  const watched = useAtomValue(harnessStatusesAtom(props.placeKey))
+  const rewatch = useAtomRefresh(harnessStatusesAtom(props.placeKey))
+
+  const retry = () =>
+    AsyncResult.isFailure(watched)
+      ? rewatch()
+      : refresh({ harnesses: [props.harness], placeKey: props.placeKey })
+
+  const statuses = AsyncResult.value(watched)
   const off = Predicate.isTagged(Option.getOrUndefined(statuses)?.[props.harness], "Off")
   const [open, setOpen] = useState(false)
   const search = useRef<HTMLInputElement>(null)
