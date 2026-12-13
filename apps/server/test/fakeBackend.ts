@@ -215,6 +215,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
         Effect.timed(
           seedDemoLeadsAndReview(port, token, checkout, reviewed, threadNames, showcase),
         ),
+        seedDemoToDos(port, token),
       ],
       { concurrency: "unbounded" },
     )
@@ -338,8 +339,7 @@ const runDemo = Effect.gen(function* () {
   const merging = mergeDemoPullRequests(config.port, Redacted.value(config.token), ready)
 
   // WARNING: Launchers wait for the demo-ready file, written once the demo Threads are seeded and these merged PRs' Threads are Settled, or the demo-failed file.
-  yield* seedDemoToDos(config.port, Redacted.value(config.token)).pipe(
-    Effect.andThen(Effect.all([live, merging], { concurrency: "unbounded", discard: true })),
+  yield* Effect.all([live, merging], { concurrency: "unbounded", discard: true }).pipe(
     Effect.andThen(Effect.sync(() => writeFileSync(marker(DEMO_READY), ""))),
     Effect.catchCause((cause) =>
       Effect.logError("Couldn't seed the demo", cause).pipe(
