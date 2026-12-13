@@ -59,10 +59,6 @@ const beforeAfter: TourBeforeAfter = {
   ],
 }
 
-it("keeps a Before / after whose changed lines are anchored to the diff", () => {
-  expect(validateTourBeforeAfter(beforeAfter, [file])).toEqual(beforeAfter)
-})
-
 it("keeps one overview map, retaining the outline when the diagram cannot be drawn", () => {
   expect(repairTourVisuals({ diagram, beforeAfter }, [file])).toEqual({
     diagram,

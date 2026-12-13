@@ -1,7 +1,6 @@
 import { EMPTY_MESSAGE_SCROLLER_VISIBILITY_STATE } from "./types"
 import type {
   MessageScrollerScrollable,
-  MessageScrollerStore,
   MessageScrollerVisibilityState,
   MessageScrollerVisibilityStore,
 } from "./types"
@@ -48,13 +47,6 @@ function createExternalStore<T>(initialSnapshot: T, isEqual: (a: T, b: T) => boo
   }
 }
 
-function createMessageScrollerStore<T>(
-  initialSnapshot: T,
-  isEqual: (a: T, b: T) => boolean,
-): MessageScrollerStore<T> {
-  return createExternalStore(initialSnapshot, isEqual)
-}
-
 function createMessageScrollerVisibilityStore(): MessageScrollerVisibilityStore {
   return createExternalStore(EMPTY_MESSAGE_SCROLLER_VISIBILITY_STATE, areVisibilityStatesEqual)
 }
@@ -83,6 +75,6 @@ function areVisibilityStatesEqual(
 export {
   areScrollStatesEqual,
   areVisibilityStatesEqual,
-  createMessageScrollerStore,
+  createExternalStore,
   createMessageScrollerVisibilityStore,
 }

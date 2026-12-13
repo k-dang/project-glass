@@ -23,13 +23,14 @@ import { basename, join } from "node:path"
 import type { Socket } from "node:net"
 import { Changes } from "../src/Changes"
 import type { FolderFiles } from "../src/agentHost/FolderFiles"
+import type { HostHarnesses } from "../src/agentHost/HostHarnesses"
 import { HostThreads } from "../src/agentHost/HostThreads"
 import type { HostGlassTools } from "../src/agentHost/HostGlassTools"
 import { Journal } from "../src/agentHost/Journal"
 import { SHUTDOWN_PATH } from "../src/agentHost/hostAddress"
 import { Hello } from "../src/agentHost/protocol"
 import { hostServer } from "../src/agentHost/server"
-import { MissingLogin, NoCapacity, SandboxGone } from "../src/sandboxFailures"
+import { missingLogin, noCapacity, SandboxGone } from "../src/sandboxFailures"
 
 export type ProviderCall = "target" | "extend" | "remove" | "models"
 
@@ -103,7 +104,9 @@ const otherHost = (
       )
 
 export const inProcessSandboxes = Effect.fnUntraced(function* (
-  host: () => Layer.Layer<HostThreads | HostGlassTools | Journal | Changes | FolderFiles>,
+  host: () => Layer.Layer<
+    HostThreads | HostHarnesses | HostGlassTools | Journal | Changes | FolderFiles
+  >,
 ) {
   const clock = yield* Clock.Clock
   const context = yield* Effect.context()
@@ -137,7 +140,7 @@ export const inProcessSandboxes = Effect.fnUntraced(function* (
 
   const refuseLogin = () => {
     if (settings.missingLogin !== undefined)
-      throw new MissingLogin(settings.missingLogin.login, settings.missingLogin.fix)
+      throw missingLogin(settings.missingLogin.login, settings.missingLogin.fix)
   }
 
   const held = (holding: () => boolean, signal: AbortSignal, onAbort = () => {}) =>
@@ -268,7 +271,7 @@ export const inProcessSandboxes = Effect.fnUntraced(function* (
     create: async (request, { progress, record, signal }) => {
       refuseLogin()
 
-      if (settings.noCapacity !== undefined) throw new NoCapacity(settings.noCapacity)
+      if (settings.noCapacity !== undefined) throw noCapacity(settings.noCapacity)
 
       record({ threadId: request.threadId })
       branches.set(request.threadId, request.branch)

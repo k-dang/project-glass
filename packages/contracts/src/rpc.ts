@@ -1,19 +1,20 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Activity, ActivityKind, ActivityLogError, ActivityPage, ActivityStamp } from "./activity"
-import { AgentReviewDone, AgentReviewFailure, AgentReviewState, ReviewPrompt } from "./agentReview"
+import { AgentReviewFailure, AgentReviewState, ReviewPrompt } from "./agentReview"
 import { AskAnswer, AskFailure, AskPlace, AskQuestion } from "./ask"
 import { RendererEvent } from "./diagnostics"
-import { AgentHarness, PermissionMode } from "./harness"
+import { AgentHarness, HarnessSettings, PermissionMode } from "./harness"
 import {
   Thread,
+  ThreadStandingList,
   ThreadsChange,
   ThreadBusy,
   ThreadChanges,
   AgentCommand,
   ThreadError,
-  AgentModels,
   ChosenSkills,
+  HarnessStatuses,
   ThreadPlace,
   ThreadNotFound,
   ThreadsRemoved,
@@ -61,11 +62,11 @@ import { CheckInAnswer, CheckInChanges, CheckInError, CheckInNotWaiting } from "
 import { FollowedRepository, InvalidRepositoryInput } from "./followedRepository"
 import { MergeAction, MergePullRequestError } from "./merge"
 import {
+  InputAttachment,
   InboxItems,
-  OutsideQuestionAnswer,
-  OutsideQuestionNotWaiting,
+  AgentInputAnswer,
+  AgentInputNotWaiting,
   TurnSeen,
-  UnseenTurn,
 } from "./inbox"
 import { Issue } from "./issue"
 import {
@@ -161,10 +162,6 @@ export class GlassRpcs extends RpcGroup.make(
   }),
   Rpc.make("CancelAgentReview", {
     payload: { pullRequest: PullRequestRef },
-    error: AgentReviewFailure,
-  }),
-  Rpc.make("MarkAgentReviewDone", {
-    payload: AgentReviewDone,
     error: AgentReviewFailure,
   }),
   Rpc.make("WatchAgentReview", {
@@ -399,9 +396,7 @@ export class GlassRpcs extends RpcGroup.make(
     stream: true,
   }),
   Rpc.make("WatchFailedRemovals", { success: Schema.Array(FailedRemoval), stream: true }),
-  Rpc.make("WatchWorkingThreads", { success: Schema.Array(Schema.String), stream: true }),
-  Rpc.make("WatchUnseenTurns", { success: Schema.Array(UnseenTurn), stream: true }),
-  Rpc.make("WatchSettledThreads", { success: Schema.Array(Schema.String), stream: true }),
+  Rpc.make("WatchThreadStandings", { success: ThreadStandingList, stream: true }),
   Rpc.make("WatchIssues", { success: Schema.Array(Issue), stream: true }),
   Rpc.make("BringBackThread", {
     payload: { threadId: Schema.String },
@@ -446,9 +441,14 @@ export class GlassRpcs extends RpcGroup.make(
     payload: TurnSeen,
     error: ThreadError,
   }),
-  Rpc.make("AnswerOutsideQuestion", {
-    payload: { id: Schema.String, answer: OutsideQuestionAnswer },
-    error: OutsideQuestionNotWaiting,
+  Rpc.make("GetInputAttachments", {
+    payload: { id: Schema.String },
+    success: Schema.Array(InputAttachment),
+    error: AgentInputNotWaiting,
+  }),
+  Rpc.make("AnswerAgentInput", {
+    payload: { id: Schema.String, answer: AgentInputAnswer },
+    error: AgentInputNotWaiting,
   }),
   Rpc.make("GetCheckInChanges", {
     payload: { checkInId: Schema.String },
@@ -513,10 +513,17 @@ export class GlassRpcs extends RpcGroup.make(
     success: Schema.Array(Schema.String),
     error: Schema.Union([InvalidLocalCheckout, ConnectionError, ThreadError]),
   }),
-  Rpc.make("ListAgentModels", {
-    payload: { harness: AgentHarness, place: ThreadPlace },
-    success: AgentModels,
-    error: ThreadError,
+  Rpc.make("WatchHarnesses", {
+    payload: { place: ThreadPlace },
+    success: HarnessStatuses,
+    stream: true,
+  }),
+  Rpc.make("RefreshHarness", { payload: { harness: AgentHarness, place: ThreadPlace } }),
+  Rpc.make("GetHarnessSettings", { success: HarnessSettings, error: SettingsError }),
+  Rpc.make("SetHarnessSettings", {
+    payload: { harnesses: HarnessSettings },
+    success: HarnessSettings,
+    error: SettingsError,
   }),
   Rpc.make("ListNewThreadCommands", {
     payload: {
@@ -606,6 +613,8 @@ export class GlassRpcs extends RpcGroup.make(
     payload: { threadId: Schema.String, ...SentMessage.fields },
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
+  Rpc.make("GetNewThreadUnsentMessage", { success: SentMessage, error: ThreadError }),
+  Rpc.make("SaveNewThreadUnsentMessage", { payload: SentMessage, error: ThreadError }),
   Rpc.make("ChangeThreadModel", {
     payload: { threadId: Schema.String, ...ModelChoice.fields },
     success: Thread,
