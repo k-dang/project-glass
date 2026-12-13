@@ -29,7 +29,6 @@ const leadWithIssue = Effect.gen(function* () {
     localSkills: false,
     name: "Greeter",
     mark: "compass",
-    mandate: "Fix the greeting.",
   })
 
   const issue = yield* issues.file(lead.id, { title: "Greet", description: "Say hello." })

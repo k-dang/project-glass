@@ -1,4 +1,5 @@
 import {
+  AgentMessage,
   AgentReviewTurn,
   LeadAnswer,
   answerRequest,
@@ -190,7 +191,7 @@ type Purpose = Data.TaggedEnum<{
   Work: {
     readonly packs: ReadonlyArray<string>
     readonly first: FirstMessage | null
-    readonly lead: (Lead & { readonly mandate: string }) | null
+    readonly lead: Lead | null
     readonly naming: BranchNaming
   }
   Review: {
@@ -355,7 +356,7 @@ export class Threads extends Context.Service<
       feedback?: ReadonlyArray<string>,
     ) => Effect.Effect<MessageDelivery, ThreadNotFound | RequestWaiting | ThreadError>
     readonly sendFrom: (
-      senderId: string,
+      sender: { readonly threadId: string } | { readonly name: string },
       threadId: string,
       input: SentMessage,
     ) => Effect.Effect<MessageDelivery, ThreadNotFound | RequestWaiting | ThreadError>
@@ -847,9 +848,7 @@ export class Threads extends Context.Service<
                     lead === null
                       ? Effect.void
                       : sql`INSERT INTO lead ${sql.insert({ thread_id: id, mark: lead.mark })}`.pipe(
-                          Effect.andThen(
-                            leadNotes.start(id, lead.mandate, placed.thread.createdAt),
-                          ),
+                          Effect.andThen(leadNotes.start(id, placed.thread.createdAt)),
                         ),
                   columns: { review_brief: null, reviewed_revision: null },
                   linked:
@@ -982,7 +981,7 @@ export class Threads extends Context.Service<
           about,
         }: {
           readonly first: FirstMessage | null
-          readonly lead: Pick<NewLead, "name" | "mark" | "mandate"> | null
+          readonly lead: Pick<NewLead, "name" | "mark"> | null
           readonly startedBy: string | null
           readonly issue: number | null
           readonly about: string
@@ -1056,7 +1055,13 @@ export class Threads extends Context.Service<
         return yield* createWith(
           input,
           startingPermissionMode(input.place, input.harness, input.permissionMode),
-          { first: null, lead: input, startedBy: null, issue: null, about: input.mandate },
+          {
+            first: null,
+            lead: input,
+            startedBy: null,
+            issue: null,
+            about: input.name,
+          },
         )
       })
 
@@ -1125,21 +1130,33 @@ export class Threads extends Context.Service<
         threadId: string,
         { message, images }: SentMessage,
         feedback: ReadonlyArray<string> = [],
+        agent?: string,
       ) {
-        return yield* writeTo(threadId, findWritable(threadId), () =>
+        return yield* writeTo(threadId, findWritable(threadId), ({ thread }) =>
           turns.send(
             threadId,
-            { message, images, context: null },
+            {
+              message,
+              images,
+              context:
+                agent !== undefined && thread.lead !== null
+                  ? AgentMessage.make({ sender: agent })
+                  : null,
+            },
             notes.take(threadNotes(threadId), feedback),
           ),
         )
       })
 
       const sendFrom = Effect.fn("Threads.sendFrom")(function* (
-        senderId: string,
+        source: { readonly threadId: string } | { readonly name: string },
         threadId: string,
         input: SentMessage,
       ) {
+        if ("name" in source) return yield* send(threadId, input, [], source.name)
+
+        const senderId = source.threadId
+
         if (senderId === threadId)
           return yield* new ThreadError({
             message: "A Thread can't send a message to itself.",
@@ -1155,7 +1172,7 @@ export class Threads extends Context.Service<
             "That Thread asks the user less than you do, so you can't send it a message. Ask the user to.",
         })
 
-        return yield* send(threadId, input)
+        return yield* send(threadId, input, [], sender.name)
       })
 
       const steer = Effect.fn("Threads.steer")(function* (threadId: string, input: MessageInput) {

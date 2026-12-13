@@ -597,12 +597,18 @@ export const GlassToolHandlers = GlassTools.toLayer(
           return { thread }
         }).pipe(Effect.mapError(explained)),
       send_thread_message: ({ threadId, message }) =>
-        callingThreadId.pipe(
-          Effect.flatMap((sender) =>
+        McpCaller.current.pipe(
+          Effect.flatMap((caller) =>
             recordedFor(
-              Option.isSome(sender)
-                ? threads.sendFrom(sender.value, threadId, { message, images: [] })
-                : threads.send(threadId, { message, images: [] }),
+              threads.sendFrom(
+                Match.valueTags(caller, {
+                  Thread: (sender) => ({ threadId: sender.threadId }),
+                  GlobalChat: () => ({ name: "Global chat" }),
+                  OutsideAgent: ({ name }) => ({ name }),
+                }),
+                threadId,
+                { message, images: [] },
+              ),
               (starter, since) => startedWork.linkThread(starter, threadId, since),
             ),
           ),

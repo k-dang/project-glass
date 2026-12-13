@@ -145,7 +145,7 @@ describe("Glass's Thread tools over MCP", () => {
 
         const asLead = yield* f.call("create_thread", {
           ...onThisDevice("Look after the greeting"),
-          lead: { name: "Greeter", mandate: "The greeting." },
+          lead: { name: "Greeter" },
         })
 
         assert.isFalse(defaulted.isError, toolText(defaulted))
@@ -537,7 +537,7 @@ describe("A Lead", () => {
         threadId: lead.id,
         name: "Mandate",
         text: "Only the greeting's wording.",
-        version: 1,
+        version: 2,
       })
       yield* f.send(lead.id, "Again")
       const [first, second] = yield* f.transcript(lead.id, settled(2))
