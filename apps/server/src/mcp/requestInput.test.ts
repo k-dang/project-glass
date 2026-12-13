@@ -22,11 +22,10 @@ import {
   Scope,
   Stream,
 } from "effect"
-import { TestClock } from "effect/testing"
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { calledBy, glassCall, settled, threadsFixture } from "../../test/threadsFixture"
-import { withWatchedClock } from "../../test/deadlines"
+import { withGatedDeadline } from "../../test/deadlines"
 import { startBackend } from "../../test/harness"
 import { inboxWhen } from "../../test/inboxWhen"
 import { connectMcp, initialize, mcpPost, toolResult, toolText } from "../../test/mcpClient"
@@ -135,10 +134,10 @@ describe("request_input", () => {
     }),
   )
 
-  it.effect("returns timed out and drops the question when nobody answers", () => {
+  it.live("returns timed out and drops the question when nobody answers", () => {
     const timeout = Duration.seconds(1)
 
-    return withWatchedClock(timeout, (deadlineSet) =>
+    return withGatedDeadline(timeout, ({ deadlineSet, passDeadline }) =>
       Effect.gen(function* () {
         const { client, mcp } = yield* start
 
@@ -158,7 +157,7 @@ describe("request_input", () => {
         assert.isDefined(asked)
 
         yield* deadlineSet
-        yield* TestClock.adjust(timeout)
+        yield* passDeadline
 
         assert.deepStrictEqual(
           askResult(toolResult(yield* Fiber.join(inFlight)).structuredContent),
@@ -175,10 +174,10 @@ describe("request_input", () => {
     )
   })
 
-  it.effect("expires a nonblocking action while the caller is away", () => {
+  it.live("expires a nonblocking action while the caller is away", () => {
     const timeout = Duration.seconds(3)
 
-    return withWatchedClock(timeout, (deadlineSet) =>
+    return withGatedDeadline(timeout, ({ deadlineSet, passDeadline }) =>
       Effect.gen(function* () {
         const { client, mcp } = yield* start
 
@@ -193,7 +192,7 @@ describe("request_input", () => {
         const [request] = outside(yield* inboxWhen(client, (items) => outside(items).length === 1))
         assert.deepStrictEqual(request?.choices, ["Done", "Unable to complete"])
         yield* deadlineSet
-        yield* TestClock.adjust(timeout)
+        yield* passDeadline
         yield* inboxWhen(client, (items) => outside(items).length === 0)
         assert.deepStrictEqual(
           (yield* mcp.call("get_input_result", { requestId })).structuredContent,

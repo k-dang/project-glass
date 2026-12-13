@@ -14,7 +14,6 @@ import {
   threadLists,
 } from "@glass/contracts"
 import { Clock, Effect, Exit, Option, Predicate, Scope, Stream } from "effect"
-import { TestClock } from "effect/testing"
 import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -22,7 +21,7 @@ import { vi } from "vite-plus/test"
 import { eventually } from "../test/eventually"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
-import { watchDeadlines } from "../test/deadlines"
+import { gateDeadline } from "../test/deadlines"
 import { isolatedHome, startBackend } from "../test/harness"
 import { type ReviewScript, reviewPrompt, reviewStopped } from "../test/scriptedAdapter"
 import { scriptedReviews } from "../test/scriptedReviews"
@@ -72,7 +71,7 @@ const fixture = Effect.fnUntraced(function* (
 ) {
   const github = yield* startFakeGitHub({ git: true })
   const home = yield* isolatedHome
-  const { watched, deadlineSet } = yield* watchDeadlines(deadline)
+  const { gated, deadlineSet, passDeadline } = yield* gateDeadline(deadline)
   const gates = join(home, "gates")
   mkdirSync(gates)
   vi.stubEnv("GLASS_SCRIPTED_GATES", gates)
@@ -135,7 +134,7 @@ const fixture = Effect.fnUntraced(function* (
 
   const started = yield* startBackend(env, home).pipe(
     Effect.provideService(Scope.Scope, serverScope),
-    Effect.provideService(Clock.Clock, watched),
+    Effect.provideService(Clock.Clock, gated),
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, agentReviewMs: deadline })),
   )
 
@@ -178,6 +177,7 @@ const fixture = Effect.fnUntraced(function* (
 
   return {
     deadlineSet,
+    passDeadline,
     reviews,
     github,
     home,
@@ -540,14 +540,13 @@ it.live("fails as a stale Revision when the PR has moved on, starting no Thread"
   }),
 )
 
-// Flaky: timed out after 30s in three CI runs in a row on codex-threads, then passed twice on the next commit with no change to it.
-it.effect.skip("stops the Turn and fails as timed out when the agent passes its limit", () =>
+it.live("stops the Turn and fails as timed out when the agent passes its limit", () =>
   Effect.gen(function* () {
     const f = yield* fixture()
     yield* f.reviews.hold
     yield* f.start
     yield* f.deadlineSet
-    yield* TestClock.adjust(deadline)
+    yield* f.passDeadline
 
     const failure = yield* f.failed
     assert.strictEqual(failure.reason, "timeout")

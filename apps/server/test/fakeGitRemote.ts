@@ -1,4 +1,4 @@
-import { type Duration, Effect, Latch, type Layer, Predicate } from "effect"
+import { Effect, Latch, type Layer, Predicate } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { execFileSync, spawn } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -89,14 +89,15 @@ const fakeCommit = (ref: string, files: FakeCommit["files"], parent?: string) =>
 
 export interface TrafficMeter {
   readonly around: <A, E, R>(request: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
-  readonly slow: (delay: Duration.Input) => void
+  readonly hold: () => void
+  readonly release: () => void
   readonly gather: (count: number) => void
   readonly inFlight: number
   readonly mostAtOnce: number
 }
 
 export const trafficMeter = (): TrafficMeter => {
-  let delay: Duration.Input = 0
+  let held = Latch.makeUnsafe(true)
   let gathering: { readonly count: number; readonly together: Latch.Latch } | null = null
   let inFlight = 0
   let mostAtOnce = 0
@@ -107,7 +108,7 @@ export const trafficMeter = (): TrafficMeter => {
         mostAtOnce = Math.max(mostAtOnce, ++inFlight)
 
         if (gathering !== null && inFlight >= gathering.count) gathering.together.openUnsafe()
-        const hold = gathering === null ? Effect.sleep(delay) : gathering.together.await
+        const hold = gathering === null ? held.await : gathering.together.await
 
         return hold.pipe(
           Effect.andThen(request),
@@ -118,10 +119,13 @@ export const trafficMeter = (): TrafficMeter => {
           ),
         )
       }),
-    slow: (next) => {
-      delay = next
+    hold: () => {
+      held = Latch.makeUnsafe()
       gathering = null
       mostAtOnce = 0
+    },
+    release: () => {
+      held.openUnsafe()
     },
     gather: (count) => {
       gathering = { count, together: Latch.makeUnsafe() }
