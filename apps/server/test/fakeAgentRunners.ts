@@ -3,7 +3,7 @@ import { basename } from "node:path"
 import { AgentRunners } from "../src/agentRunners"
 import { AskAgentAnswer } from "../src/askPrompt"
 import { BranchAnswer } from "../src/BranchNames"
-import type { TourAnswer } from "../src/tourPrompt"
+import { TourAnswer } from "../src/tourPrompt"
 import { RATE_LIMIT_TITLE } from "./demoPullRequests"
 import { demoTour } from "./demoTour"
 import { tourOverviewExamples } from "./demoTourOverviews"
@@ -29,7 +29,7 @@ const material = Schema.fromJsonString(
 export const decodeMaterial = (prompt: string) =>
   Schema.decodeUnknownSync(material)(prompt.slice(prompt.indexOf("{")).split("\n")[0])
 
-const syntheticTour = (prompt: string): TourAnswer => {
+export const syntheticTour = (prompt: string): TourAnswer => {
   const { title, files = [] } = decodeMaterial(prompt)
 
   if (title === RATE_LIMIT_TITLE) return demoTour
@@ -46,7 +46,7 @@ const syntheticTour = (prompt: string): TourAnswer => {
 
     return {
       title: `Synthetic Chapter ${index + 1}`,
-      explanation: `A fake Tour runner wrote this without a model. It covers ${chapterPaths
+      explanation: `This scripted Chapter covers ${chapterPaths
         .map((path) => `\`${path}\``)
         .join(" and ")}, in the order the PR lists them.`,
       files: chapterPaths.map((path) => ({
@@ -86,9 +86,12 @@ export const fakeAgentRunners = (
                 const branch = branchFor(request)
 
                 if (branch !== undefined) return decode({ branch })
-              } else if (!Object.is(task.answer, AskAgentAnswer)) {
+              } else if (Object.is(task.answer, TourAnswer) && engine.harness !== "claude-code") {
                 return paced(syntheticTour(task.prompt))
-              } else if (engine.harness !== "pi" || engine.model !== FAKE_PI_MODEL) {
+              } else if (
+                Object.is(task.answer, AskAgentAnswer) &&
+                (engine.harness !== "pi" || engine.model !== FAKE_PI_MODEL)
+              ) {
                 return paced({ answer: "A synthetic answer: no agent read this code." })
               }
 

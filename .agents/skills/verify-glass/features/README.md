@@ -37,7 +37,7 @@ Each feature file has an H1 title, one paragraph of user-visible behavior, then 
 - [App navigation](./app-navigation.md): the icon rail, app routes, keeping a PR workspace while switching areas, and Dashboard's Continue card restoring the Saved place.
 - [Changed files](./changed-files.md): the changed-files tree and each file's diff or placeholder.
 - [Merge](./merge.md): merging a PR from its header, auto-merge, and the merge queue, against the fake GitHub.
-- [Tours](./tours.md): generating and reading a Tour with synthetic runners, without model charges.
+- [Tours](./tours.md): generating and reading a Tour with the pinned Claude CLI and scripted answers, without model charges.
 - [Full context and repository files](./full-context.md): expanding a diff's collapsed context up to the whole file, and the Repository tab for reading any file at the pinned head.
 - [Thread composer](./thread-composer.md): Queueing, Steering, and stopping a running Thread Turn from its composer, on the fake backend's demo Thread.
 - [Permission requests and Questions](./thread-requests.md): a Claude Code Thread's Permission mode, answering its Permission requests and Questions from the transcript, and stopping while one waits, on the real pinned `claude` against a fake Anthropic API.
