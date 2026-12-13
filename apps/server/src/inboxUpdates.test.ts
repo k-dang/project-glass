@@ -28,7 +28,7 @@ const unfinished = (items: InboxItems, threadId: string) =>
       : [],
   ) ?? []
 
-it.effect("lists a Thread whose Update was cut off when its Sandbox host was lost", () =>
+it.live("lists a Thread whose Update was cut off when its Sandbox host was lost", () =>
   withSkippableWaits(QUICK_RETRY_SPACING, (skipQuickRetries) =>
     Effect.gen(function* () {
       const f = yield* threadsFixture

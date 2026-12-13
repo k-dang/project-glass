@@ -1,5 +1,4 @@
-import { Clock, Duration, Effect, Queue } from "effect"
-import { TestClock } from "effect/testing"
+import { Clock, Duration, Effect, Latch, Queue } from "effect"
 
 export const watchDeadlines = (deadline: number) =>
   Effect.gen(function* () {
@@ -16,6 +15,9 @@ export const watchDeadlines = (deadline: number) =>
     return { watched, deadlineSet: Queue.take(set) }
   })
 
+const nearDeadline = (millis: number, deadline: number) =>
+  millis > deadline * 0.9 && millis <= deadline
+
 export const gateDeadline = (deadline: number) =>
   Effect.gen(function* () {
     const clock = yield* Clock.Clock
@@ -26,7 +28,7 @@ export const gateDeadline = (deadline: number) =>
     const pass = Queue.take(passes).pipe(Effect.andThen(Effect.sync(() => void passed++)))
 
     const sleep = (duration: Duration.Duration) =>
-      Duration.toMillis(duration) === deadline
+      nearDeadline(Duration.toMillis(duration), deadline)
         ? Effect.suspend(() => Queue.offer(set, passed)).pipe(Effect.andThen(pass))
         : clock.sleep(duration)
 
@@ -37,6 +39,19 @@ export const gateDeadline = (deadline: number) =>
       deadlineSet: Queue.take(set),
       passDeadline: Queue.offer(passes, undefined).pipe(Effect.asVoid),
     }
+  })
+
+export const withGatedDeadline = <A, E, R>(
+  deadline: Duration.Duration,
+  test: (gate: {
+    readonly deadlineSet: Effect.Effect<number>
+    readonly passDeadline: Effect.Effect<void>
+  }) => Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const { gated, ...gate } = yield* gateDeadline(Duration.toMillis(deadline))
+
+    return yield* test(gate).pipe(Effect.provideService(Clock.Clock, gated))
   })
 
 export const withWatchedClock = <A, E, R>(
@@ -53,13 +68,16 @@ export const withSkippableWaits = <A, E, R>(
   wait: Duration.Duration,
   test: (skipWaits: Effect.Effect<void>) => Effect.Effect<A, E, R>,
 ) =>
-  withWatchedClock(wait, (waitSet) =>
-    test(
-      waitSet.pipe(
-        Effect.andThen(TestClock.adjust(wait)),
-        Effect.forever,
-        Effect.forkChild,
-        Effect.asVoid,
-      ),
-    ),
-  )
+  Effect.gen(function* () {
+    const clock = yield* Clock.Clock
+    const skipping = yield* Latch.make()
+
+    const sleep = (duration: Duration.Duration) =>
+      Duration.equals(duration, wait) ? skipping.await : clock.sleep(duration)
+
+    const skippable: Clock.Clock = Object.assign(Object.create(clock), { sleep })
+
+    return yield* test(skipping.open.pipe(Effect.asVoid)).pipe(
+      Effect.provideService(Clock.Clock, skippable),
+    )
+  })
