@@ -26,11 +26,13 @@ export function QueueBar(props: {
   const key = referenceKey(props.current)
   const position = entries.findIndex((queued) => referenceKey(queued.pullRequest.ref) === key)
   const queued = position !== -1
-  const next = queued && entries.length > 1 ? entries[(position + 1) % entries.length]! : null
+
+  const next =
+    queued && entries.length > 1 ? (entries[(position + 1) % entries.length] ?? null) : null
+
   const reviewedOutHere = reviewedOut !== null && referenceKey(reviewedOut.ref) === key
 
-  const after =
-    reviewedOutHere && entries.length > 0 ? entries[reviewedOut.position % entries.length]! : null
+  const after = reviewedOutHere ? (entries[reviewedOut.position % entries.length] ?? null) : null
 
   const upcoming = queued ? next : after
 

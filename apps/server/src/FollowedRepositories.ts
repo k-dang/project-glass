@@ -16,11 +16,11 @@ const repositoryInput = Schema.Trim.pipe(
   Schema.decodeTo(FollowedRepository, {
     decode: SchemaGetter.transform((input) => {
       const name = input.replace(/^https?:\/\/(?:www\.)?github\.com\//i, "")
-      const [owner, repo] = name.replace(/\/$/, "").split("/")
+      const [owner = "", repo = ""] = name.replace(/\/$/, "").split("/")
 
       return {
-        owner: owner!.toLowerCase(),
-        repo: (name === input ? repo! : repo!.replace(/\.git$/i, "")).toLowerCase(),
+        owner: owner.toLowerCase(),
+        repo: (name === input ? repo : repo.replace(/\.git$/i, "")).toLowerCase(),
       }
     }),
     encode: SchemaGetter.transform(({ owner, repo }) => `${owner}/${repo}`),
@@ -70,6 +70,7 @@ export class FollowedRepositories extends Context.Service<
         }),
         follow: Effect.fn("FollowedRepositories.follow")(function* (input) {
           const repository = yield* decodeRepository(input).pipe(
+            // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- The input is the whole cause; the schema issue adds nothing to it.
             Effect.mapError(() => new InvalidRepositoryInput({ input })),
           )
 

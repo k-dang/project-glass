@@ -154,6 +154,12 @@ export function LeadDock({ leadId }: { leadId: string }) {
 
   const current = asks[index]
 
+  const step = (by: number) => {
+    const ask = asks.at((index + by) % asks.length)
+
+    if (ask !== undefined) select(ask.key)
+  }
+
   if (working.length === 0 && !current) return null
 
   return (
@@ -193,7 +199,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
                     size="icon-sm"
                     variant="ghost"
                     aria-label="Previous request"
-                    onClick={() => select(asks.at(index - 1)!.key)}
+                    onClick={() => step(-1)}
                   >
                     <ChevronLeft />
                   </Button>
@@ -201,7 +207,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
                     size="icon-sm"
                     variant="ghost"
                     aria-label="Next request"
-                    onClick={() => select(asks[(index + 1) % asks.length]!.key)}
+                    onClick={() => step(1)}
                   >
                     <ChevronRight />
                   </Button>

@@ -1,3 +1,4 @@
+import { Predicate } from "effect"
 import { type DiagramType, render } from "pele"
 
 export const drawWithPele = (
@@ -6,6 +7,6 @@ export const drawWithPele = (
   try {
     return { type: render(mermaid).type }
   } catch (error) {
-    return { problem: error instanceof Error ? error.message : String(error) }
+    return { problem: Predicate.isError(error) ? error.message : String(error) }
   }
 }
