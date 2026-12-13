@@ -26,7 +26,10 @@ const DEMO_MINUTES = 5
 const dataOf = (home: string) => join(home, ".project-glass")
 
 // WARNING: The desktop gives the fake backend 20 seconds to report ready, too little to seed the demo without a snapshot, so launchers seed it into the home first.
-export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
+export const prepareFakeHome = (
+  env: NodeJS.ProcessEnv,
+  backend = join(import.meta.dirname, "..", "dist-fake", "fakeBackend.mjs"),
+) => {
   const home = env["GLASS_HOME"]
 
   if (home === undefined) throw new Error("Preparing a fake Glass home needs GLASS_HOME")
@@ -42,11 +45,11 @@ export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
   try {
     const started = performance.now()
 
-    const prepared = spawnSync(
-      process.execPath,
-      [join(import.meta.dirname, "..", "dist-fake", "fakeBackend.mjs"), "--prepare"],
-      { env, stdio: ["ignore", log, log], timeout: DEMO_MINUTES * 60_000 },
-    )
+    const prepared = spawnSync(process.execPath, [backend, "--prepare"], {
+      env,
+      stdio: ["ignore", log, log],
+      timeout: DEMO_MINUTES * 60_000,
+    })
 
     if (prepared.status !== 0)
       throw new Error(

@@ -3,6 +3,8 @@ dist/
 dist-fake/
 dist-dev/
 dist-fake-dev/
+dist-dev-watch/
+dist-fake-dev-watch/
 dist-test/
 release/
 .vitest/
