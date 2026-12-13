@@ -95,7 +95,7 @@ export default defineConfig({
       "landmines-testing/no-real-waits": [
         "error",
         {
-          // WARNING: eventually owns the polling timer; backendIo's sleep runs on TestClock; the fake Sandbox provider stands in for an outside process; the rest pace the dev:fake demo.
+          // WARNING: eventually owns polling, backendIo uses TestClock, the fake Sandbox stands in for an outside process, and dev:fake uses real startup deadlines and scripted response delays.
           allow: {
             "apps/server/test/eventually.ts": 1,
             "apps/desktop/src/main/backendIo.test.ts": 1,
@@ -104,6 +104,7 @@ export default defineConfig({
             "apps/server/test/fakeAnthropic.ts": 1,
             "apps/server/test/fakeModelProvider.ts": 1,
             "apps/server/test/demoHome.ts": 1,
+            "apps/server/test/emptyDemo.ts": 1,
           },
         },
       ],

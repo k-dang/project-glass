@@ -20,7 +20,6 @@ import { writeAgentCommands } from "./agentCommands"
 import {
   bundledPi,
   demoCheckout,
-  demoShowcase,
   backdateDemoHistory,
   demoThreadNames,
   mergeDemoPullRequests,
@@ -32,7 +31,6 @@ import {
 import {
   DEMO_GATEWAY_REPOSITORY,
   DEMO_REPOSITORY,
-  seedDemoPullRequests,
   seedMergedPullRequest,
   scaledSettledPullRequest,
   seedReadyPullRequest,
@@ -40,10 +38,7 @@ import {
   seedWidePullRequest,
   settledPullRequests,
 } from "./demoPullRequests"
-import { mergeAsks } from "./demoReports"
-import { startDemoSite } from "./demoSite"
-import { startFakeGitHub } from "./fakeGitHub"
-import { VIEWER } from "./fakePullRequest"
+import { startDemoServices } from "./demoServices"
 import { fakeAgentRunners } from "./fakeAgentRunners"
 import { DEMO_FAILED, DEMO_PREPARED, DEMO_READY } from "./demoHome"
 import { type FakeScale, fakeScale, seedScaledThreads } from "./demoScale"
@@ -54,7 +49,6 @@ import {
   saveDemoSnapshot,
 } from "./demoSnapshot"
 import { seedDemoToDos } from "./demoToDos"
-import { seedTourOverviewPullRequests } from "./demoTourOverviews"
 import { FAKE_PI_MODEL } from "./fakeModelProvider"
 import { installFakeSandboxProvider } from "./fakeSandboxProvider"
 import { freePort } from "./ports"
@@ -125,20 +119,11 @@ const demoSnapshot = (scale: FakeScale) => {
 
 const startFakes = Effect.fnUntraced(function* (base: Record<string, string | undefined>) {
   const scale = yield* fakeScale
-  const github = yield* startFakeGitHub({ git: true })
-  const { reviewed, readmeFix, health } = seedDemoPullRequests(github)
-  seedTourOverviewPullRequests(github)
+  const { github, reviewed, showcase, environment } = yield* startDemoServices
   seedScaledPullRequests(github, scale.prs)
   seedWidePullRequest(github, scale.files)
 
-  const environment = {
-    ...base,
-    GH_TOKEN: VIEWER.token,
-    GLASS_GITHUB_API_URL: github.url,
-    GLASS_GIT_REMOTE: github.gitUrl,
-  }
-
-  const configured = providerOf(environment)
+  const configured = providerOf({ ...base, ...environment })
 
   const config = yield* ServerConfig.pipe(
     Effect.provide(ServerConfig.layer),
@@ -146,7 +131,6 @@ const startFakes = Effect.fnUntraced(function* (base: Record<string, string | un
   )
 
   const demo = join(config.dataDirectory, "demo")
-  const showcase = demoShowcase(yield* startDemoSite, mergeAsks(readmeFix, health))
   const providers = yield* startDemoProviders(demo, showcase)
   Object.assign(process.env, providers.environment)
 
