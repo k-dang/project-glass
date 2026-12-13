@@ -92,6 +92,21 @@ const decodeUnsent = Schema.decodeUnknownEffect(Schema.Array(StoredMessage))
 const unsentFailure = () =>
   new ThreadError({ message: "Couldn't read or save your unsent message. Try again." })
 
+const readUnsent = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
+  rows.pipe(
+    Effect.flatMap(decodeUnsent),
+    Effect.tapError((cause) => Effect.logWarning("Couldn't read an unsent message", cause)),
+    Effect.mapError(unsentFailure),
+    Effect.map(([saved]) => saved ?? nothingUnsent),
+  )
+
+const writeUnsent = <A, E, R>(statement: Effect.Effect<A, E, R>) =>
+  statement.pipe(
+    Effect.tapError((cause) => Effect.logWarning("Couldn't save an unsent message", cause)),
+    Effect.mapError(unsentFailure),
+    Effect.asVoid,
+  )
+
 const refused = (error: HostCallError): TurnEvent => ({
   type: "refused",
   reason: hostFailure(error),
@@ -473,75 +488,52 @@ export class ThreadTurns extends Context.Service<
         )
       })
 
-      const unsent = Effect.fn("ThreadTurns.unsent")(function* (threadId: string) {
-        const [saved] = yield* sql`
-          SELECT message, images FROM thread_unsent_message WHERE thread_id = ${threadId}
-        `.pipe(
-          Effect.flatMap(decodeUnsent),
-          Effect.tapError((cause) => Effect.logWarning("Couldn't read an unsent message", cause)),
-          Effect.mapError(unsentFailure),
-        )
+      const unsent = Effect.fn("ThreadTurns.unsent")((threadId: string) =>
+        readUnsent(
+          sql`SELECT message, images FROM thread_unsent_message WHERE thread_id = ${threadId}`,
+        ),
+      )
 
-        return saved ?? nothingUnsent
-      })
-
-      const saveUnsent = Effect.fn("ThreadTurns.saveUnsent")(function* (
-        threadId: string,
-        { message, images }: SentMessage,
-      ) {
-        yield* (
-          isNothingUnsent({ message, images })
-            ? sql`DELETE FROM thread_unsent_message WHERE thread_id = ${threadId}`
-            : sql`
-                INSERT INTO thread_unsent_message ${sql.insert({
-                  thread_id: threadId,
-                  message,
-                  images: encodeImages(images),
-                })}
-                ON CONFLICT (thread_id) DO UPDATE SET message = excluded.message, images = excluded.images
-              `
-        ).pipe(
-          Effect.tapError((cause) => Effect.logWarning("Couldn't save an unsent message", cause)),
-          Effect.mapError(unsentFailure),
-        )
-      })
-
-      const newThreadUnsent = Effect.gen(function* () {
-        const [saved] = yield* sql`SELECT message, images FROM new_thread_unsent_message`.pipe(
-          Effect.flatMap(decodeUnsent),
-          Effect.tapError((cause) => Effect.logWarning("Couldn't read an unsent message", cause)),
-          Effect.mapError(unsentFailure),
-        )
-
-        return saved ?? nothingUnsent
-      }).pipe(Effect.withSpan("ThreadTurns.newThreadUnsent"))
-
-      const saveNewThreadUnsent = Effect.fn("ThreadTurns.saveNewThreadUnsent")(function* ({
-        message,
-        images,
-      }: SentMessage) {
-        yield* newThreadUnsentLock.step("new", {
-          check: Effect.void,
-          save: () =>
-            (isNothingUnsent({ message, images })
-              ? sql`DELETE FROM new_thread_unsent_message`
+      const saveUnsent = Effect.fn("ThreadTurns.saveUnsent")(
+        (threadId: string, { message, images }: SentMessage) =>
+          writeUnsent(
+            isNothingUnsent({ message, images })
+              ? sql`DELETE FROM thread_unsent_message WHERE thread_id = ${threadId}`
               : sql`
-                  INSERT INTO new_thread_unsent_message ${sql.insert({
-                    singleton: 1,
+                  INSERT INTO thread_unsent_message ${sql.insert({
+                    thread_id: threadId,
                     message,
                     images: encodeImages(images),
                   })}
-                  ON CONFLICT (singleton) DO UPDATE SET message = excluded.message, images = excluded.images
-                `
-            ).pipe(
-              Effect.tapError((cause) =>
-                Effect.logWarning("Couldn't save an unsent message", cause),
+                  ON CONFLICT (thread_id) DO UPDATE SET message = excluded.message, images = excluded.images
+                `,
+          ),
+      )
+
+      const newThreadUnsent = readUnsent(
+        sql`SELECT message, images FROM new_thread_unsent_message`,
+      ).pipe(Effect.withSpan("ThreadTurns.newThreadUnsent"))
+
+      const saveNewThreadUnsent = Effect.fn("ThreadTurns.saveNewThreadUnsent")(
+        ({ message, images }: SentMessage) =>
+          newThreadUnsentLock.step("new", {
+            check: Effect.void,
+            save: () =>
+              writeUnsent(
+                isNothingUnsent({ message, images })
+                  ? sql`DELETE FROM new_thread_unsent_message`
+                  : sql`
+                      INSERT INTO new_thread_unsent_message ${sql.insert({
+                        singleton: 1,
+                        message,
+                        images: encodeImages(images),
+                      })}
+                      ON CONFLICT (singleton) DO UPDATE SET message = excluded.message, images = excluded.images
+                    `,
               ),
-              Effect.mapError(unsentFailure),
-            ),
-          apply: () => Effect.void,
-        })
-      })
+            apply: () => Effect.void,
+          }),
+      )
 
       const startOrQueue = (
         threadId: string,

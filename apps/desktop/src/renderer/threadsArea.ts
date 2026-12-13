@@ -44,7 +44,7 @@ import { useContext } from "react"
 import { toast } from "@/components/ui/toast"
 import { Backend, type BackendError, backendRuntime, backendRuntimeOf } from "./backend"
 import { problemOf } from "./problems"
-import type { PersistedComposer } from "./usePersistedComposer"
+import { type PersistedComposer, writtenAtom } from "./usePersistedComposer"
 
 export const threadsPanelOpenAtom = Atom.make(true)
 
@@ -594,10 +594,6 @@ export const sendQueuedAtom = Atom.family((threadId: string) =>
   backendRuntime.fn((queuedMessageId: string) =>
     Backend.use((backend) => backend.SendQueuedMessage({ threadId, queuedMessageId })),
   ),
-)
-
-export const writtenAtom = Atom.family((_key: string) =>
-  Atom.make<SentMessage | null>(null).pipe(Atom.keepAlive),
 )
 
 export const newThreadComposer: PersistedComposer = {

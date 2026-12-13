@@ -1,12 +1,15 @@
 import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react"
 import { nothingUnsent, type SentMessage } from "@glass/contracts"
 import { Option } from "effect"
-import { type Atom, AsyncResult, type AtomRegistry } from "effect/reactivity"
+import { Atom, AsyncResult, type AtomRegistry } from "effect/reactivity"
 import { useContext, useEffect, useRef } from "react"
 import type { BackendError } from "./backend"
-import { writtenAtom } from "./threadsArea"
 
 const SAVE_DELAY_MS = 400
+
+export const writtenAtom = Atom.family((_key: string) =>
+  Atom.make<SentMessage | null>(null).pipe(Atom.keepAlive),
+)
 
 export interface PersistedComposer {
   readonly composerKey: string

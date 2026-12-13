@@ -662,6 +662,7 @@ it("shows the New Thread's unsent message from before and saves what the user wr
 
 it("keeps no unsent message once a Thread starts from New Thread, even with a save still pending", async () => {
   const creating: Creating = []
+
   const { user, call } = newThread(
     [linkedCheckout(greeter), writtenBefore("Fix the")],
     creatingIn(creating),
