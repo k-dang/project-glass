@@ -340,6 +340,7 @@ function MessageScrollerContent({
 }
 
 function MessageScrollerItem({
+  completed,
   messageId,
   ref,
   scrollAnchor = false,
@@ -367,6 +368,7 @@ function MessageScrollerItem({
     <div
       ref={setItemRef}
       data-message-id={messageId}
+      data-completed={completed ? "" : undefined}
       data-scroll-anchor={scrollAnchor ? "true" : "false"}
       {...props}
     />
