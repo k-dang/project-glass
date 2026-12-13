@@ -8,6 +8,7 @@ import { type CarriedOn, LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { asThreadError, type Placement, type PlacedThread, type SubscribeLost } from "./Placement"
 import { ServerConfig } from "./ServerConfig"
+import { WriteLock } from "./writeLock"
 
 const gitFailure =
   (message: string) =>
@@ -16,6 +17,9 @@ const gitFailure =
       Effect.tapError((cause) => Effect.logWarning(message, cause)),
       Effect.mapError(() => new ThreadError({ message })),
     )
+
+// WARNING: Git fails a worktree add that runs while a fetch or another worktree add changes the same checkout.
+const placingLock = WriteLock.keyed("LocalPlacement.placing")
 
 export class LocalPlacement extends Context.Service<
   LocalPlacement,
@@ -46,6 +50,7 @@ export class LocalPlacement extends Context.Service<
             gitFailure(
               `Couldn't fetch ${baseBranch} from ${checkout.remote}. Check the branch and your connection, then try again.`,
             ),
+            (effect) => placingLock.exclusive(checkout.path, effect),
           )
 
         const folder = join(
@@ -66,7 +71,9 @@ export class LocalPlacement extends Context.Service<
             folder,
             `${checkout.remote}/${baseBranch}`,
           ])
-          .pipe(gitFailure(`Couldn't make a worktree for ${name}. Try again.`))
+          .pipe(gitFailure(`Couldn't make a worktree for ${name}. Try again.`), (effect) =>
+            placingLock.exclusive(checkout.path, effect),
+          )
 
         const discard = git
           .run(checkout.path, ["worktree", "remove", "--force", folder])

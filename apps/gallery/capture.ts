@@ -1,10 +1,11 @@
 import { _electron, type ElectronApplication, type Locator, type Page } from "@playwright/test"
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, rmSync, watch, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
-import { dirname, join, resolve } from "node:path"
+import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { demoSeeded, prepareFakeHome } from "../server/test/demoHome.ts"
 import { removeGlassHome } from "../server/test/glassHome.ts"
 import { galleryPage } from "./page.ts"
 import { scrubVaryingText, settledPage, storageSizes, varyingText } from "./inPage.ts"
@@ -93,31 +94,9 @@ const failed = async (window: Page, id: string, reason: string) => {
   await window.screenshot({ path: join(out, "failures", `${id}.png`) }).catch(() => undefined)
 }
 
-const demoReady = () =>
-  new Promise<void>((settled, reject) => {
-    const marker = join(home, ".project-glass", "demo-ready")
-
-    const ready = () => {
-      if (!existsSync(marker)) return
-
-      clearTimeout(timeout)
-      watcher.close()
-      settled()
-    }
-
-    const watcher = watch(dirname(marker), ready)
-
-    const timeout = setTimeout(() => {
-      watcher.close()
-      reject(new Error("The demo wasn't ready after 5 minutes"))
-    }, 300_000)
-
-    ready()
-  })
-
 const settle = async (window: Page) => {
   try {
-    await demoReady()
+    await demoSeeded(home)
   } catch (error) {
     await window.screenshot({ path: join(out, "failures", "settle.png") })
     throw error
@@ -300,6 +279,8 @@ try {
       throw new Error(`Replaying the ${adapter} sessions failed`)
     }
   }
+
+  prepareFakeHome(env)
 
   mkdirSync(out, { recursive: true })
 
