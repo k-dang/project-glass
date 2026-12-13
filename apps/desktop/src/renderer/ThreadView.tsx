@@ -66,7 +66,7 @@ import {
   placeKey,
   reachSandboxAtom,
 } from "./threadsArea"
-import { usePersistedComposer } from "./usePersistedComposer"
+import { usePersistedComposer } from "./composer"
 import { threadAtoms, ThreadAtomsContext, useThreadAtoms } from "./thread"
 import { MessageText, readableText } from "./Mentions"
 import { createImageViewer, ImageViewer } from "./ImageViewer"

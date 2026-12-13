@@ -24,7 +24,7 @@ import {
   unsentMessageAtom,
 } from "./threadsArea"
 import type { BackendError } from "./backend"
-import type { PersistedComposer } from "./usePersistedComposer"
+import type { PersistedComposer } from "./composer"
 
 export interface ThreadAtoms extends PersistedComposer {
   readonly transcript: Atom.Atom<

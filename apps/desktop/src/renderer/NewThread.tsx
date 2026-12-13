@@ -12,7 +12,6 @@ import { toast } from "@/components/ui/toast"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
 import {
   createThread,
-  newThreadComposer,
   newThreadCommandsAtom,
   newThreadFilesAtom,
   noCommands,
@@ -24,7 +23,7 @@ import { DitherGlow } from "./DitherGlow"
 import { ThreadFrame } from "./ThreadFrame"
 import { UserMessage } from "./UserMessage"
 import { MessageBox } from "./MessageBox"
-import { usePersistedComposer } from "./usePersistedComposer"
+import { newThreadComposer, usePersistedComposer } from "./composer"
 import { type Problem, problemOf } from "./problems"
 import { type Setup, ThreadSetup } from "./ThreadSetup"
 

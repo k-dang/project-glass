@@ -1,4 +1,4 @@
-import { RegistryContext, useAtomMount } from "@effect/atom-react"
+import { RegistryContext } from "@effect/atom-react"
 import {
   type Thread,
   ThreadsRemoved,
@@ -31,7 +31,6 @@ import {
   repositoryKey,
   localPlace,
   threadLists,
-  nothingUnsent,
   harnessProblem,
   isSettledHarness,
   ThreadError,
@@ -44,7 +43,7 @@ import { useContext } from "react"
 import { toast } from "@/components/ui/toast"
 import { Backend, type BackendError, backendRuntime, backendRuntimeOf } from "./backend"
 import { problemOf } from "./problems"
-import { type PersistedComposer, writtenAtom } from "./usePersistedComposer"
+import { newThreadComposer, updateComposed } from "./composer"
 
 export const threadsPanelOpenAtom = Atom.make(true)
 
@@ -596,36 +595,19 @@ export const sendQueuedAtom = Atom.family((threadId: string) =>
   ),
 )
 
-export const newThreadComposer: PersistedComposer = {
-  composerKey: "new",
-  unsent: backendRuntime.atom(Backend.use((backend) => backend.GetNewThreadUnsentMessage())),
-  saveUnsent: (registry, composed) =>
-    void backendRuntimeOf(registry).runPromiseExit(
-      Backend.use((backend) => backend.SaveNewThreadUnsentMessage(composed)),
-    ),
-}
-
-export const newThreadComposed = (registry: AtomRegistry.AtomRegistry) =>
-  registry.get(writtenAtom(newThreadComposer.composerKey)) ??
-  Option.getOrNull(AsyncResult.value(registry.get(newThreadComposer.unsent))) ??
-  nothingUnsent
-
 export function useStartThread() {
   const navigate = useNavigate()
   const registry = useContext(RegistryContext)
 
-  useAtomMount(newThreadComposer.unsent)
-
-  return (text: string | undefined, repository?: string) => {
-    if (text !== undefined) {
-      const composed = newThreadComposed(registry)
+  return (add: string | ((written: string) => string | undefined), repository?: string) => {
+    void updateComposed(registry, newThreadComposer, (composed) => {
+      const text = Predicate.isString(add) ? add : add(composed.message)
       const before = composed.message.trimEnd()
 
-      registry.set(writtenAtom(newThreadComposer.composerKey), {
-        ...composed,
-        message: before === "" ? `${text} ` : `${before} ${text} `,
-      })
-    }
+      return text === undefined
+        ? composed
+        : { ...composed, message: before === "" ? `${text} ` : `${before} ${text} ` }
+    })
 
     void navigate({
       to: "/threads/new",
