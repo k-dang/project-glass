@@ -32,6 +32,8 @@ import {
 } from "effect"
 import { McpServer, Tool, Toolkit } from "effect/ai"
 import { HttpRouter, HttpServer } from "effect/http"
+import { ChildProcessSpawner } from "effect/process"
+import { launchCommand } from "../src/processes"
 import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
@@ -616,7 +618,7 @@ export const codexSession = Effect.fnUntraced(function* (
   stubHome(home)
   vi.stubEnv("CODEX_HOME", codexHome)
 
-  const adapter = yield* codexAdapter("codex").pipe(
+  const adapter = yield* codexAdapter("codex", "5 minutes").pipe(
     Effect.provide(tape.spawner.pipe(Layer.provide(NodeServices.layer))),
     Effect.provide(NodeServices.layer),
   )
@@ -625,5 +627,17 @@ export const codexSession = Effect.fnUntraced(function* (
     ...(yield* drive(scenario, "codex", adapter, starter.open(adapter), tape, folder)),
     home,
     codexHome,
+    archive: (id: string) =>
+      Effect.gen(function* () {
+        if (!recordingSessions) return
+
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+
+        const code = yield* spawner.exitCode(
+          launchCommand("codex", ["archive", id], { extendEnv: true, forceKillAfter: "2 seconds" }),
+        )
+
+        assert.equal(code, 0)
+      }).pipe(Effect.provide(NodeServices.layer)),
   }
 })

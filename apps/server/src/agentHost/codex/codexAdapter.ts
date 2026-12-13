@@ -8,6 +8,7 @@ import {
 import {
   type Cause,
   Deferred,
+  type Duration,
   Effect,
   FileSystem,
   Option,
@@ -64,11 +65,6 @@ import { Command, Input, machine } from "./codexTurn"
 import type { Model, Notification, RequestResult, ThreadStartParams, UserInput } from "./protocol"
 
 const notInstalled = "Codex isn't installed. Install it, or set its command in Settings."
-
-const withStartDeadline = Effect.timeoutOrElse({
-  duration: "30 seconds",
-  orElse: () => Effect.fail(new HostThreadError({ message: "Codex could not start." })),
-})
 
 const startFailure = (error: CodexNotInstalled | CodexStopped | CodexRequestFailed) =>
   Effect.logWarning("Codex could not start", error).pipe(
@@ -234,10 +230,15 @@ const savedThreadFile = (codexHome: string, thread: string) => {
     : Effect.succeed({ folder, file })
 }
 
-export const codexAdapter = (command: string) =>
+export const codexAdapter = (command: string, startTimeout: Duration.Input = "30 seconds") =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const fs = yield* FileSystem.FileSystem
+
+    const withStartDeadline = Effect.timeoutOrElse({
+      duration: startTimeout,
+      orElse: () => Effect.fail(new HostThreadError({ message: "Codex could not start." })),
+    })
 
     const open = (
       answer: ServerRequestHandlers,

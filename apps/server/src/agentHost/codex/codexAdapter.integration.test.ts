@@ -10,8 +10,6 @@ import {
 } from "@glass/contracts"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { Effect, Option, Predicate } from "effect"
-import { execFileSync } from "node:child_process"
-import { recordingSessions } from "../../../test/sessionTape"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import {
@@ -173,7 +171,7 @@ for (const archived of [false, true]) {
         const kept = readFileSync(join(f.codexHome, "glass", "threads", threadId), "utf8")
         assert.isNotEmpty(kept)
 
-        if (archived && recordingSessions) execFileSync("codex", ["archive", kept])
+        if (archived) yield* f.archive(kept)
 
         const again = yield* f.open(threadId)
         yield* again.send(
