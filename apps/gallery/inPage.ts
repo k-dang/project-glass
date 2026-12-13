@@ -50,7 +50,7 @@ export const settledPage = () =>
 
 export const varyingText = /(?<=glass-test-)[0-9A-Za-z]{6}\b|(?<=127\.0\.0\.1:)\d+/g
 
-export const storageSizes = /\d+(?:\.\d+)? ?(?:B|KB|MB|GB)\b|\b\d+%/g
+export const storageSizes = /\d+(?:\.\d+)? ?(?:B|KB|MB|GB)\b|<?\b\d+%/g
 
 export const scrubVaryingText = ([varyingSource, storageSource]: readonly [string, string]) => {
   const varying = new RegExp(varyingSource, "g")
@@ -65,7 +65,9 @@ export const scrubVaryingText = ([varyingSource, storageSource]: readonly [strin
       parent?.closest("time") !== null
         ? "0s"
         : inStorage
-          ? text?.replaceAll(storage, (size) => size.replaceAll(/[0-9A-Za-z]/g, "0"))
+          ? text?.replaceAll(storage, (size) =>
+              size.replace("<", "").replaceAll(/[0-9A-Za-z]/g, "0"),
+            )
           : text
 
     if (steadyText !== undefined && steadyText !== node.nodeValue) node.nodeValue = steadyText
