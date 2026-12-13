@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, watch } from "node:fs"
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, watch } from "node:fs"
 import { join } from "node:path"
 
 export const DEMO_READY = "demo-ready"
@@ -49,6 +49,12 @@ export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
   } finally {
     closeSync(log)
   }
+}
+
+export const waitForNextDemo = (home: string) => {
+  for (const name of [DEMO_READY, DEMO_FAILED]) rmSync(join(dataOf(home), name), { force: true })
+
+  return demoSeeded(home)
 }
 
 export const demoSeeded = (home: string) =>

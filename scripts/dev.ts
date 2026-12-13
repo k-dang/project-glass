@@ -15,6 +15,7 @@ import { createRequire } from "node:module"
 import { connect } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { prepareFakeHome, waitForNextDemo } from "../apps/server/test/demoHome.ts"
 
 const root = join(import.meta.dirname, "..")
 
@@ -220,30 +221,47 @@ if (fake) {
   electronEnv["GLASS_HOME"] = fakeHome
   electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
   console.log(`[dev] Fakes: GitHub and Tour runners; data in ${fakeHome}`)
-  const { demoSeeded, prepareFakeHome } = await import("../apps/server/test/demoHome.ts")
   prepareFakeHome(electronEnv)
-  demoSeeded(fakeHome).then(
-    () => console.log(`[dev] Demo Threads seeded at ${Math.round(performance.now())} ms`),
-    (error: Error) => console.error(`[dev] ${error.message}`),
-  )
 }
 
 let electron: ChildProcess | undefined
 
 let launched: string | undefined
 
+let seeding = false
+
 let announced: string | undefined
 
 const announceReady = () => {
   if (announced === launched) return
   announced = launched
-  console.log("[dev] Ready: Electron is running the latest build")
+  console.log(
+    fake
+      ? `[dev] Ready: Electron is running the latest build with the demo seeded at ${Math.round(performance.now())} ms`
+      : "[dev] Ready: Electron is running the latest build",
+  )
 }
 
 const launchElectron = () => {
   if (shuttingDown) return
 
   launched = fingerprint(installed)
+  announced = undefined
+
+  if (fakeHome) {
+    seeding = true
+    waitForNextDemo(fakeHome).then(
+      () => {
+        seeding = false
+        scheduleRestart()
+      },
+      (error: Error) => {
+        console.error(`[dev] ${error.message}`)
+        void shutdown(1)
+      },
+    )
+  }
+
   const child = start(electronPath, electronArgs, { env: electronEnv })
   electron = child
   child.once("exit", (code) => {
@@ -254,6 +272,8 @@ const launchElectron = () => {
 }
 
 const scheduleRestart = () => {
+  // WARNING: Interrupting initial setup consumes demo-prepared and leaves a partial home on restart.
+  if (seeding || shuttingDown) return
   clearTimeout(restartTimer)
   restartTimer = setTimeout(() => {
     if (!exist(built)) return
@@ -272,7 +292,8 @@ const scheduleRestart = () => {
     }
 
     launchElectron()
-    announceReady()
+
+    if (!seeding) announceReady()
   }, 300)
 }
 
