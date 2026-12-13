@@ -14,7 +14,7 @@ type Asked = HeldCall<"Ask">
 
 const answer: AskAnswer = {
   answer: "`main.ts` calls `greet` without a name.",
-  runner: { harness: "claude-code", model: "anthropic/claude-sonnet-5-5" },
+  runner: { harness: "claude-code", model: "claude-sonnet-5-5", effort: null },
 }
 
 const setup = (handlers: Partial<Handlers>) => {
@@ -47,7 +47,7 @@ it("asks about a line privately and shows the answer with who wrote it", async (
 
   expect(await screen.findByText("main.ts")).toBeDefined()
   expect(screen.getByText("Who calls this?")).toBeDefined()
-  expect(screen.getByText("Claude Code · anthropic/claude-sonnet-5-5")).toBeDefined()
+  expect(screen.getByText("Claude Code · claude-sonnet-5-5")).toBeDefined()
 
   await user.click(screen.getByRole("button", { name: "Dismiss answer on greet.ts line +2" }))
   expect(store.registry.get(store.placesAtom)).toEqual([])

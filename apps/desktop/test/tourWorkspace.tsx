@@ -5,7 +5,6 @@ import {
   FollowedRepository,
   PullRequestRef,
   Revision,
-  runnerIdentity,
   Thread,
   type Tour,
   TourFailure,
@@ -84,28 +83,21 @@ const agentRunners = () => {
   const selecting: Array<Waiting<Runner> & { readonly settings: EngineSettings }> = []
   const running: Array<Waiting<unknown>> = []
 
-  const runner = (settings: EngineSettings): Runner => {
-    const identity = runnerIdentity(settings)
-
-    return {
-      identity,
-      run: <A,>(task: AgentTask<A>) =>
-        Effect.callback<A, AgentFailure>((resume) =>
-          waitIn(running, {
-            settle: (result) =>
-              resume(
-                Effect.flatMap(result, (answer) =>
-                  Effect.orDie(Schema.decodeUnknownEffect(task.answer)(answer)),
-                ).pipe(
-                  Effect.mapError((failure) =>
-                    agentFailure(failure.reason, failure.message, identity),
-                  ),
-                ),
+  const runner = (engine: EngineSettings): Runner => ({
+    run: <A,>(task: AgentTask<A>) =>
+      Effect.callback<A, AgentFailure>((resume) =>
+        waitIn(running, {
+          settle: (result) =>
+            resume(
+              Effect.flatMap(result, (answer) =>
+                Effect.orDie(Schema.decodeUnknownEffect(task.answer)(answer)),
+              ).pipe(
+                Effect.mapError((failure) => agentFailure(failure.reason, failure.message, engine)),
               ),
-          }),
-        ),
-    }
-  }
+            ),
+        }),
+      ),
+  })
 
   return {
     layer: Layer.succeed(
@@ -197,17 +189,10 @@ const queuedBehind = (others: ReadonlyArray<PullRequestRef>, client: Client) =>
   })
 
 export const writeOnPi = (client: Client) =>
-  client.GetEngineSettings({ feature: "tours" }).pipe(
-    Effect.flatMap(({ models }) =>
-      client.SetEngineSettings({
-        feature: "tours",
-        engineSettings: {
-          harness: "pi",
-          models: { ...models, pi: { provider: "openai", modelId: "gpt-test" } },
-        },
-      }),
-    ),
-  )
+  client.SetEngineSettings({
+    feature: "tours",
+    engineSettings: { harness: "pi", model: "openai/gpt-test", effort: null },
+  })
 
 export const mountTourWorkspace = (
   options: {

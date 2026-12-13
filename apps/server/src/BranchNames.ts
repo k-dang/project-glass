@@ -51,7 +51,8 @@ export class BranchNames extends Context.Service<
         function* (request: string) {
           const runner = yield* runners.select({
             harness: "claude-code",
-            models: { "claude-code": MODEL, pi: { provider: "anthropic", modelId: MODEL } },
+            model: MODEL,
+            effort: null,
           })
 
           const { branch } = yield* runner.run({

@@ -1,12 +1,4 @@
-import {
-  type AgentHarness,
-  type AgentRunnerIdentity,
-  type EngineModels,
-  type EngineSettings,
-  harnessDefinitions,
-  type PiModel,
-  runnerIdentity,
-} from "@glass/contracts"
+import { type EngineHarness, type EngineSettings, harnessDefinitions } from "@glass/contracts"
 import {
   Array as Arr,
   Context,
@@ -26,6 +18,7 @@ import { join } from "node:path"
 import { type AgentFailure, agentFailure, runnerFailureReason } from "./agentFailure"
 import { argumentLength, launchCommand } from "./processes"
 import { type AgentTools, claudeTools, piLoadsNothing, piTools } from "./agentTools"
+import { parsePiModelId, piModelId } from "./piModelId"
 import { AgentCommands } from "./SettingsStore"
 
 export interface AgentTask<A> {
@@ -38,7 +31,6 @@ export interface AgentTask<A> {
 }
 
 interface AgentRunner {
-  readonly identity: AgentRunnerIdentity
   readonly run: <A>(task: AgentTask<A>) => Effect.Effect<A, AgentFailure>
 }
 
@@ -84,7 +76,7 @@ const claudeAnswer = <A>(command: string, task: AgentTask<A>) => {
 }
 
 const unusableFailure =
-  (name: string, subject: string, identity: AgentRunnerIdentity) =>
+  (name: string, subject: string, engine: EngineSettings) =>
   (why: string, ...details: ReadonlyArray<unknown>) =>
     Effect.logWarning(`${name} returned an unusable ${subject}: ${why}`, ...details).pipe(
       Effect.andThen(
@@ -92,7 +84,7 @@ const unusableFailure =
           agentFailure(
             "unusable-output",
             `${name} returned an unusable ${subject}. Try again.`,
-            identity,
+            engine,
           ),
         ),
       ),
@@ -140,7 +132,18 @@ const listedModelIds = (listing: string) =>
   listing
     .split("\n")
     .slice(1)
-    .map((row) => row.trim().split(/\s+/, 2).join("/"))
+    .map((row) => {
+      const [provider = "", id = ""] = row.trim().split(/\s+/, 2)
+
+      return piModelId({ provider, id })
+    })
+
+type PiModel = NonNullable<ReturnType<typeof parsePiModelId>>
+
+const piModelFlags = (model: PiModel | null) =>
+  model === null ? [] : ["--provider", model.provider, "--model", model.id]
+
+const optionalFlag = (name: string, value: string | null) => (value === null ? [] : [name, value])
 
 const logFailedRun = <A, E, R>(run: Effect.Effect<A, E, R>, command: string) =>
   run.pipe(
@@ -198,7 +201,7 @@ const runnerStrategies = Effect.gen(function* () {
 
   // WARNING: Both harnesses read the instructions from a file path, which keeps them out of argv, where endpoint security tools may kill long commands.
   const instructionsWriter =
-    (directory: string, identity: AgentRunnerIdentity, name: string) => (source: string) => {
+    (directory: string, engine: EngineSettings, name: string) => (source: string) => {
       const instructions = join(directory, "instructions.md")
 
       return fs.writeFileString(instructions, source).pipe(
@@ -206,7 +209,7 @@ const runnerStrategies = Effect.gen(function* () {
           Effect.logWarning(`Couldn't write ${name}'s instructions`, cause),
         ),
         Effect.mapError(() =>
-          agentFailure("storage", `Couldn't prepare ${name}'s instructions. Try again.`, identity),
+          agentFailure("storage", `Couldn't prepare ${name}'s instructions. Try again.`, engine),
         ),
         Effect.as(instructions),
       )
@@ -214,11 +217,10 @@ const runnerStrategies = Effect.gen(function* () {
 
   const runClaudeCode = (
     writeInstructions: (source: string) => Effect.Effect<string, AgentFailure>,
-    model: string,
-    identity: AgentRunnerIdentity,
+    engine: EngineSettings,
   ): AgentRunner["run"] =>
     Effect.fn("runClaudeCode")(function* <A>(task: AgentTask<A>) {
-      const unusable = unusableFailure(claudeCodeName, task.subject, identity)
+      const unusable = unusableFailure(claudeCodeName, task.subject, engine)
       const channel = claudeAnswer(commands.claudeCommand, task)
 
       const instructions = yield* writeInstructions(task.instructions)
@@ -229,8 +231,8 @@ const runnerStrategies = Effect.gen(function* () {
           "-p",
           ...claudeToolFlags[task.tools],
           ...claudeFlags,
-          "--model",
-          model,
+          ...optionalFlag("--model", engine.model),
+          ...optionalFlag("--effort", engine.effort),
           "--output-format",
           "json",
           "--append-system-prompt-file",
@@ -241,7 +243,7 @@ const runnerStrategies = Effect.gen(function* () {
         channel.prompt,
       ).pipe(
         Effect.mapError(() =>
-          agentFailure("failed", "Claude Code could not start. Check your installation.", identity),
+          agentFailure("failed", "Claude Code could not start. Check your installation.", engine),
         ),
       )
 
@@ -251,7 +253,7 @@ const runnerStrategies = Effect.gen(function* () {
         return yield* agentFailure(
           runnerFailureReason(`${result.stderr}\n${envelope?.result ?? ""}`),
           `Claude Code could not write the ${task.subject}. Check its login and model availability, then try again.`,
-          identity,
+          engine,
         )
 
       const answer = envelope === null ? undefined : channel.pick(envelope)
@@ -269,8 +271,7 @@ const runnerStrategies = Effect.gen(function* () {
     Schema.fromJsonString(Schema.Struct({ loggedIn: Schema.Boolean })),
   )
 
-  const claudeRunner = Effect.fnUntraced(function* (models: EngineModels) {
-    const model = models["claude-code"]
+  const claudeRunner = Effect.fnUntraced(function* (engine: EngineSettings) {
     const cwd = yield* workingDirectory
 
     const [status, help] = yield* Effect.all(
@@ -304,11 +305,8 @@ const runnerStrategies = Effect.gen(function* () {
         "Claude Code's required execution restrictions could not be verified. Update Claude Code and try again.",
       )
 
-    const identity = runnerIdentity({ harness: "claude-code", models })
-
     return {
-      identity,
-      run: runClaudeCode(instructionsWriter(cwd, identity, claudeCodeName), model, identity),
+      run: runClaudeCode(instructionsWriter(cwd, engine, claudeCodeName), engine),
     } satisfies AgentRunner
   })
 
@@ -335,15 +333,15 @@ const runnerStrategies = Effect.gen(function* () {
 
   const runPiCli = (
     writeInstructions: (source: string) => Effect.Effect<string, AgentFailure>,
-    selection: PiModel,
-    identity: AgentRunnerIdentity,
+    engine: EngineSettings,
+    model: PiModel | null,
   ): AgentRunner["run"] =>
     Effect.fn("runPiCli")(function* <A>(task: AgentTask<A>) {
       const failed = (reason: AgentFailure["reason"]) =>
         agentFailure(
           reason,
           `pi could not write the ${task.subject}. The provider's error is in Glass's backend log; check pi's login and model, then try again.`,
-          identity,
+          engine,
         )
 
       const instructions = yield* writeInstructions(task.instructions)
@@ -355,10 +353,8 @@ const runnerStrategies = Effect.gen(function* () {
           "--mode",
           "json",
           ...piCliFlags(task.tools),
-          "--provider",
-          selection.provider,
-          "--model",
-          selection.modelId,
+          ...piModelFlags(model),
+          ...optionalFlag("--thinking", engine.effort),
           "--append-system-prompt",
           instructions,
         ],
@@ -366,7 +362,7 @@ const runnerStrategies = Effect.gen(function* () {
         withSchema(task.prompt, schemaText(task)),
       ).pipe(
         Effect.mapError(() =>
-          agentFailure("failed", "pi could not start. Check its installation.", identity),
+          agentFailure("failed", "pi could not start. Check its installation.", engine),
         ),
       )
 
@@ -376,7 +372,7 @@ const runnerStrategies = Effect.gen(function* () {
         return yield* failed(runnerFailureReason(result.stderr))
       }
 
-      const unusable = unusableFailure(piName, task.subject, identity)
+      const unusable = unusableFailure(piName, task.subject, engine)
 
       const end = Arr.findLast(result.stdout.split("\n"), (line) => decodePiCliEnd(line))
 
@@ -390,7 +386,7 @@ const runnerStrategies = Effect.gen(function* () {
       const { stopReason, errorMessage = "", content } = answer.value
 
       if (stopReason === "error" || stopReason === "aborted") {
-        yield* Effect.logWarning("pi's provider rejected the request", identity.model, errorMessage)
+        yield* Effect.logWarning("pi's provider rejected the request", engine.model, errorMessage)
 
         return yield* failed(runnerFailureReason(errorMessage))
       }
@@ -407,15 +403,22 @@ const runnerStrategies = Effect.gen(function* () {
       )
     })
 
-  const piCliRunner = Effect.fnUntraced(function* (models: EngineModels) {
+  const piCliRunner = Effect.fnUntraced(function* (engine: EngineSettings) {
     const cwd = yield* workingDirectory
-    const selection = models.pi
-    const identity = runnerIdentity({ harness: "pi", models })
-    const { model } = identity
+    const model = engine.model === null ? null : parsePiModelId(engine.model)
+
+    const noSuchModel = agentFailure(
+      "not-ready",
+      `pi has no model ${engine.model}. Run pi --list-models to see yours, then change it in Settings.`,
+    )
+
+    if (model === undefined) return yield* noSuchModel
+
+    const search = model === null ? [] : [model.id]
 
     const listed = yield* execute(
       commands.piCommand,
-      ["--offline", "--list-models", selection.modelId],
+      ["--offline", "--list-models", ...search],
       cwd,
     ).pipe(Effect.mapError(startFailure(piName)))
 
@@ -425,30 +428,24 @@ const runnerStrategies = Effect.gen(function* () {
         "pi could not list its models. Check its installation.",
       )
 
-    const available = listedModelIds(listed.stdout).includes(model)
-
-    if (!available)
-      return yield* agentFailure(
-        "not-ready",
-        `pi has no model ${model}. Run pi --list-models to see yours, then change it in Settings.`,
-      )
+    if (model !== null && !listedModelIds(listed.stdout).includes(piModelId(model)))
+      return yield* noSuchModel
 
     return {
-      identity,
-      run: runPiCli(instructionsWriter(cwd, identity, piName), selection, identity),
+      run: runPiCli(instructionsWriter(cwd, engine, piName), engine, model),
     } satisfies AgentRunner
   })
 
   const runners: Record<
-    AgentHarness,
-    (models: EngineModels) => Effect.Effect<AgentRunner, AgentFailure, Scope.Scope>
+    EngineHarness,
+    (engine: EngineSettings) => Effect.Effect<AgentRunner, AgentFailure, Scope.Scope>
   > = {
     "claude-code": claudeRunner,
     pi: piCliRunner,
   }
 
-  return Effect.fn("selectAgentRunner")(({ harness, models }: EngineSettings) =>
-    runners[harness](models).pipe(
+  return Effect.fn("selectAgentRunner")((engine: EngineSettings) =>
+    runners[engine.harness](engine).pipe(
       Effect.timeoutOrElse({
         duration: "30 seconds",
         orElse: () =>

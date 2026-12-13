@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import {
-  type AgentHarness,
+  type EngineHarness,
   PullRequestRef,
   Revision,
   TOKEN_PARAM,
@@ -90,14 +90,11 @@ const fixture = Effect.fnUntraced(function* (settings: ScriptedSettings = { repl
         .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
     }),
     write: client.WriteTour({ pullRequest: ref, revision }),
-    useHarness: (harness: AgentHarness) =>
-      client
-        .GetEngineSettings({ feature: "tours" })
-        .pipe(
-          Effect.flatMap((current) =>
-            client.SetEngineSettings({ feature: "tours", engineSettings: { ...current, harness } }),
-          ),
-        ),
+    useHarness: (harness: EngineHarness) =>
+      client.SetEngineSettings({
+        feature: "tours",
+        engineSettings: { harness, model: null, effort: null },
+      }),
   }
 })
 

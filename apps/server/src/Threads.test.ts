@@ -666,9 +666,8 @@ const heldNamer = (answer: Effect.Effect<string>) =>
   Layer.succeed(
     AgentRunners,
     AgentRunners.of({
-      select: ({ harness }) =>
+      select: () =>
         Effect.succeed({
-          identity: { harness, model: "fake/synthetic" },
           run: (task) =>
             answer.pipe(
               Effect.flatMap((branch) => Schema.decodeUnknownEffect(task.answer)({ branch })),

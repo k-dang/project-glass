@@ -64,9 +64,8 @@ export const fakeAgentRunners = (branchFor: (request: string) => string | undefi
   Layer.succeed(
     AgentRunners,
     AgentRunners.of({
-      select: ({ harness }) =>
+      select: () =>
         Effect.succeed({
-          identity: { harness, model: "fake/synthetic" },
           run: (task) =>
             Schema.decodeUnknownEffect(task.answer)(
               Object.is(task.answer, BranchAnswer)

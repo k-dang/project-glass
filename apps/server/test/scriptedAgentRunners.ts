@@ -1,4 +1,4 @@
-import { type AgentHarness, runnerIdentity } from "@glass/contracts"
+import type { AgentHarness } from "@glass/contracts"
 import { Deferred, Effect, Layer, Schema } from "effect"
 import { agentFailure, type AgentFailure } from "../src/agentFailure"
 import { type AgentTask, AgentRunners } from "../src/agentRunners"
@@ -60,10 +60,8 @@ export const scriptedAgentRunners = Effect.fnUntraced(function* (initial: Script
 
           if (ready !== "ready")
             return yield* agentFailure(ready, `The scripted runner isn't ready: ${ready}.`)
-          const identity = runnerIdentity(engineSettings)
 
           return {
-            identity,
             run: <A>(task: AgentTask<A>) =>
               Effect.suspend(() => {
                 // WARNING: Effect resumes a waiting test synchronously inside started.add(), so fix the reply and hold first.
@@ -78,7 +76,7 @@ export const scriptedAgentRunners = Effect.fnUntraced(function* (initial: Script
                 return answering
               }).pipe(
                 Effect.mapError((failure) =>
-                  agentFailure(failure.reason, failure.message, identity),
+                  agentFailure(failure.reason, failure.message, engineSettings),
                 ),
                 Effect.onInterrupt(() => Effect.sync(interrupted.add)),
               ),

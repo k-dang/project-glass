@@ -1,12 +1,10 @@
 {
   "scenario": "claude-read-only",
   "program": "2.1.332 (Claude Code)",
-  "models": {
-    "claude-code": "haiku",
-    "pi": {
-      "provider": "unused",
-      "modelId": "unused"
-    }
+  "engine": {
+    "harness": "claude-code",
+    "model": "haiku",
+    "effort": null
   },
   "outcome": {
     "answer": {

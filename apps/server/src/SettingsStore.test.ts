@@ -5,38 +5,26 @@ import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { isolatedHome, startBackend } from "../test/harness"
 
-const defaultModels = {
-  "claude-code": "claude-sonnet-5-5",
-  pi: { provider: "anthropic", modelId: "claude-sonnet-5-5" },
-}
+const defaultEngine = (harness: "claude-code" | "pi") => ({ harness, model: null, effort: null })
 
 describe("settings file", () => {
-  it.live("gains missing Tour models at startup and keeps everything already set", () =>
+  it.live("gains missing settings at startup and keeps everything already set", () =>
     Effect.gen(function* () {
       const home = yield* isolatedHome
       const path = join(home, ".project-glass", "settings.json")
       const followedRepositories = [{ owner: "octo-org", repo: "glass" }]
+      const tourEngine = { harness: "pi", model: "openai/gpt-test", effort: "high" }
       yield* Effect.promise(() => mkdir(join(home, ".project-glass")))
       yield* Effect.promise(() =>
-        writeFile(
-          path,
-          JSON.stringify({
-            followedRepositories,
-            tourModels: { pi: { provider: "openai", modelId: "gpt-test" } },
-            tourEngine: "pi",
-            queueTours: true,
-          }),
-        ),
+        writeFile(path, JSON.stringify({ followedRepositories, tourEngine, queueTours: true })),
       )
       yield* startBackend({}, home)
 
       assert.deepStrictEqual(JSON.parse(yield* Effect.promise(() => readFile(path, "utf8"))), {
         followedRepositories,
-        tourModels: { ...defaultModels, pi: { provider: "openai", modelId: "gpt-test" } },
-        tourEngine: "pi",
+        tourEngine,
         queueTours: true,
-        agentReviewModels: defaultModels,
-        agentReviewEngine: "pi",
+        agentReviewEngine: defaultEngine("pi"),
         queueAgentReviews: false,
         reviewPrompt: defaultReviewPrompt,
         claudeCommand: "claude",
@@ -46,35 +34,34 @@ describe("settings file", () => {
   )
 
   it.live(
-    "saves the Tour and Agent review engines and models chosen in Settings apart, across backend restarts",
+    "saves the Tour and Agent review engines chosen in Settings apart, across backend restarts",
     () =>
       Effect.gen(function* () {
         const home = yield* isolatedHome
 
         const tourSettings = {
           harness: "claude-code" as const,
-          models: {
-            "claude-code": "claude-opus-5-5",
-            pi: { provider: "litellm", modelId: "gpt-test" },
-          },
+          model: "claude-opus-5-5",
+          effort: "high",
         }
 
         const agentReviewSettings = {
           harness: "pi" as const,
-          models: { ...defaultModels, pi: { provider: "litellm", modelId: "deepseek-test" } },
+          model: "litellm/deepseek-test",
+          effort: null,
         }
 
         yield* Effect.scoped(
           Effect.gen(function* () {
             const { client } = yield* startBackend({}, home)
-            assert.deepStrictEqual(yield* client.GetEngineSettings({ feature: "tours" }), {
-              harness: "claude-code",
-              models: defaultModels,
-            })
-            assert.deepStrictEqual(yield* client.GetEngineSettings({ feature: "agentReviews" }), {
-              harness: "pi",
-              models: defaultModels,
-            })
+            assert.deepStrictEqual(
+              yield* client.GetEngineSettings({ feature: "tours" }),
+              defaultEngine("claude-code"),
+            )
+            assert.deepStrictEqual(
+              yield* client.GetEngineSettings({ feature: "agentReviews" }),
+              defaultEngine("pi"),
+            )
             assert.deepStrictEqual(
               yield* client.SetEngineSettings({ feature: "tours", engineSettings: tourSettings }),
               tourSettings,

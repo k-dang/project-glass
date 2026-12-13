@@ -73,6 +73,7 @@ import { piSubagentStatusExtension, piSubagentStatusKey } from "./piSubagentStat
 import { PI_DIFF_LINES } from "./piReviewTools"
 import { PI_QUESTION_TOOL, piQuestionExtension } from "./piQuestionTool"
 import { SUBMIT_REVIEW_TOOL } from "./submitReviewTool"
+import { parsePiModelId, piModelId } from "../piModelId"
 import { runTurns } from "./turnLoop"
 import { redelivery, SessionEntries } from "./piRedelivery"
 import piReviewToolsSource from "virtual:pi-review-tools"
@@ -80,16 +81,6 @@ import piReviewToolsSource from "virtual:pi-review-tools"
 const WRITES_AT_ONCE = 8
 
 const thinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
-
-const modelId = ({ provider, id }: { provider: string; id: string }) => `${provider}/${id}`
-
-const parseModelId = (glassId: string) => {
-  const slash = glassId.indexOf("/")
-
-  return slash <= 0
-    ? undefined
-    : { provider: glassId.slice(0, slash), id: glassId.slice(slash + 1) }
-}
 
 // WARNING: Copies getSupportedThinkingLevels from pi-ai 1.5.2; pi's RPC doesn't report thinking levels per model.
 const supportedThinkingLevels = (model: PiModel) =>
@@ -104,7 +95,7 @@ const supportedThinkingLevels = (model: PiModel) =>
     : []
 
 const toModel = (model: PiModel): AgentModel => ({
-  id: modelId(model),
+  id: piModelId(model),
   name: model.name ?? model.id,
   efforts: supportedThinkingLevels(model),
 })
@@ -516,7 +507,7 @@ export const piAdapter = (command: string) =>
         closed: turns.closed,
         stopped: turns.stopped,
         configure: Effect.fnUntraced(function* ({ model, effort }) {
-          const target = model === null ? startingModel : parseModelId(model)
+          const target = model === null ? startingModel : parsePiModelId(model)
 
           if (model !== null && target === undefined) return yield* refused("model")(model)
 

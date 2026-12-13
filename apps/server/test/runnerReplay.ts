@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
-import { EngineModels } from "@glass/contracts"
+import { type EngineHarness, EngineSettings } from "@glass/contracts"
 import { Effect, Layer, Option, Predicate, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -25,7 +25,7 @@ const Summary = Schema.Struct({ summary: Schema.String })
 
 export interface RunnerScenario {
   readonly name: string
-  readonly harness: "claude-code" | "pi"
+  readonly harness: EngineHarness
   readonly instructions: string
   readonly tools?: AgentTools
   readonly recordEnv?: Readonly<Record<string, string | undefined>>
@@ -131,7 +131,7 @@ type Spawn = typeof Spawn.Type
 export const Recording = Schema.Struct({
   scenario: Schema.String,
   program: Schema.String,
-  models: EngineModels,
+  engine: EngineSettings,
   outcome: Schema.Union([
     Schema.Struct({ answer: Summary }),
     Schema.Struct({ failure: AgentFailure.fields.reason }),

@@ -1,12 +1,10 @@
 {
   "scenario": "pi-answer",
   "program": "pi 1.4.0-ws.17",
-  "models": {
-    "claude-code": "unused",
-    "pi": {
-      "provider": "litellm",
-      "modelId": "anthropic-claude-haiku-5-5"
-    }
+  "engine": {
+    "harness": "pi",
+    "model": "litellm/anthropic-claude-haiku-5-5",
+    "effort": null
   },
   "outcome": {
     "answer": {

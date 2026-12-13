@@ -35,10 +35,7 @@ const fixture = Effect.fnUntraced(function* (
   const replay = replaySpawner(recording, { "<checkout>": checkout }, options)
 
   const run = Effect.gen(function* () {
-    const runner = yield* (yield* AgentRunners).select({
-      harness: scenario.harness,
-      models: recording.models,
-    })
+    const runner = yield* (yield* AgentRunners).select(recording.engine)
 
     return yield* runner.run(scenarioTask(scenario, checkout))
   }).pipe(
@@ -197,13 +194,7 @@ it.live("reports a runner whose executable is missing as not installed", () =>
   Effect.gen(function* () {
     const failures = yield* Effect.forEach(["claude-code", "pi"] as const, (harness) =>
       Effect.gen(function* () {
-        const runner = yield* (yield* AgentRunners).select({
-          harness,
-          models: {
-            "claude-code": "claude-haiku",
-            pi: { provider: "glass-test", modelId: "gpt-test" },
-          },
-        })
+        const runner = yield* (yield* AgentRunners).select({ harness, model: null, effort: null })
 
         return runner
       }).pipe(

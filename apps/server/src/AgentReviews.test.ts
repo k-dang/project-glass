@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import {
   AgentReviewTurn,
-  type AgentHarness,
+  type EngineHarness,
   type AgentReviewState,
   applyTranscriptUpdate,
   defaultReviewPrompt,
@@ -68,7 +68,7 @@ const holding = (turns: ReadonlyArray<Turn>) => texts(turns[0]).includes("Holdin
 
 const fixture = Effect.fnUntraced(function* (
   script: ReviewScript = { submit: [answer] },
-  harness: AgentHarness = "pi",
+  harness: EngineHarness = "pi",
 ) {
   const github = yield* startFakeGitHub({ git: true })
   const home = yield* isolatedHome
@@ -141,10 +141,9 @@ const fixture = Effect.fnUntraced(function* (
 
   let client = started.client
 
-  const engineSettings = yield* client.GetEngineSettings({ feature: "agentReviews" })
   yield* client.SetEngineSettings({
     feature: "agentReviews",
-    engineSettings: { ...engineSettings, harness },
+    engineSettings: { harness, model: null, effort: null },
   })
 
   const state = (predicate: (state: AgentReviewState) => boolean) =>

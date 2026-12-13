@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { AgentRunnerIdentity } from "./engine"
+import { EngineSettings } from "./engine"
 import { CheckoutRunReason } from "./checkoutRun"
 import { DiffSide } from "./comment"
 import { Revision } from "./revision"
@@ -71,7 +71,7 @@ export type Tour = typeof Tour.Type
 export class TourFailure extends Schema.TaggedError<TourFailure>()("TourFailure", {
   reason: CheckoutRunReason,
   message: Schema.String,
-  runner: Schema.NullOr(AgentRunnerIdentity),
+  runner: Schema.NullOr(EngineSettings),
 }) {}
 
 export const TourState = Schema.Struct({
@@ -82,7 +82,7 @@ export const TourState = Schema.Struct({
     Schema.Struct({
       status: Schema.Literal("writing"),
       startedAt: Schema.Number,
-      runner: Schema.NullOr(AgentRunnerIdentity),
+      runner: Schema.NullOr(EngineSettings),
     }),
     Schema.Struct({ status: Schema.Literal("finished") }),
     Schema.Struct({ status: Schema.Literal("failed"), reason: TourFailure }),

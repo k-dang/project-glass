@@ -1,16 +1,16 @@
 import {
-  AgentHarness,
   defaultReviewPrompt,
   type EngineFeature,
-  EngineModels,
-  type EngineSettings,
+  type EngineHarness,
+  EngineSettings,
   FollowedRepository,
   ReviewPrompt,
   SettingsError,
 } from "@glass/contracts"
-import { Context, Effect, FileSystem, Layer, Schema } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Schema } from "effect"
 import { join } from "node:path"
 import { writeDataFile } from "./dataFiles"
+import { piModelId } from "./piModelId"
 import { ServerConfig } from "./ServerConfig"
 import { WriteLock } from "./writeLock"
 
@@ -23,24 +23,18 @@ const holdingSettings = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 
 const defaultAgentCommands = { claudeCommand: "claude", piCommand: "pi" }
 
-const defaultPiModel = Effect.succeed({ provider: "anthropic", modelId: "claude-sonnet-5-5" })
-
-const SavedModels = Schema.Struct({
-  "claude-code": EngineModels.fields["claude-code"].pipe(
-    Schema.withDecodingDefaultKey(Effect.succeed("claude-sonnet-5-5")),
-  ),
-  pi: EngineModels.fields.pi.pipe(Schema.withDecodingDefaultKey(defaultPiModel)),
-}).pipe(Schema.withDecodingDefaultKey(Effect.succeed({})))
+const savedEngine = (harness: EngineHarness) =>
+  EngineSettings.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed({ harness, model: null, effort: null })),
+  )
 
 const Settings = Schema.Struct({
   followedRepositories: Schema.Array(FollowedRepository).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed([])),
   ),
-  tourModels: SavedModels,
-  tourEngine: AgentHarness.pipe(Schema.withDecodingDefaultKey(Effect.succeed("claude-code"))),
+  tourEngine: savedEngine("claude-code"),
   queueTours: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-  agentReviewModels: SavedModels,
-  agentReviewEngine: AgentHarness.pipe(Schema.withDecodingDefaultKey(Effect.succeed("pi"))),
+  agentReviewEngine: savedEngine("pi"),
   queueAgentReviews: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   reviewPrompt: ReviewPrompt.pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(defaultReviewPrompt)),
@@ -56,16 +50,9 @@ const Settings = Schema.Struct({
 export type Settings = typeof Settings.Type
 
 const featureKeys = {
-  tours: { harness: "tourEngine", models: "tourModels", queue: "queueTours" },
-  agentReviews: {
-    harness: "agentReviewEngine",
-    models: "agentReviewModels",
-    queue: "queueAgentReviews",
-  },
-} as const satisfies Record<
-  EngineFeature,
-  { harness: keyof Settings; models: keyof Settings; queue: keyof Settings }
->
+  tours: { engine: "tourEngine", queue: "queueTours" },
+  agentReviews: { engine: "agentReviewEngine", queue: "queueAgentReviews" },
+} as const satisfies Record<EngineFeature, { engine: keyof Settings; queue: keyof Settings }>
 
 export const queueWorkOf = (settings: Settings, feature: EngineFeature): boolean =>
   settings[featureKeys[feature].queue]
@@ -76,23 +63,57 @@ export const withQueueWork = (
   enabled: boolean,
 ): Settings => ({ ...settings, [featureKeys[feature].queue]: enabled })
 
-export const engineSettingsOf = (settings: Settings, feature: EngineFeature): EngineSettings => {
-  const keys = featureKeys[feature]
-
-  return { harness: settings[keys.harness], models: settings[keys.models] }
-}
+export const engineSettingsOf = (settings: Settings, feature: EngineFeature): EngineSettings =>
+  settings[featureKeys[feature].engine]
 
 export const withEngineSettings = (
   settings: Settings,
   feature: EngineFeature,
-  { harness, models }: EngineSettings,
-): Settings => {
-  const keys = featureKeys[feature]
+  engine: EngineSettings,
+): Settings => ({ ...settings, [featureKeys[feature].engine]: engine })
 
-  return { ...settings, [keys.harness]: harness, [keys.models]: models }
+const EngineBeforeOneModel = Schema.Struct({
+  harness: Schema.Literals(["claude-code", "pi"]),
+  models: Schema.Struct({
+    "claude-code": Schema.String,
+    pi: Schema.Struct({ provider: Schema.String, modelId: Schema.String }),
+  }),
+})
+
+const engineBeforeOneModel = Schema.decodeUnknownOption(EngineBeforeOneModel)
+
+const SavedFile = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json))
+
+const carriedOver = (saved: typeof SavedFile.Type) => {
+  const engine = (harnessKey: string, modelsKey: string) =>
+    Option.match(engineBeforeOneModel({ harness: saved[harnessKey], models: saved[modelsKey] }), {
+      onNone: () => ({}),
+      onSome: ({ harness, models }) => ({
+        [harnessKey]: {
+          harness,
+          model:
+            harness === "pi"
+              ? piModelId({ provider: models.pi.provider, id: models.pi.modelId })
+              : models[harness],
+          effort: null,
+        },
+      }),
+    })
+
+  return {
+    ...saved,
+    ...engine("tourEngine", "tourModels"),
+    ...engine("agentReviewEngine", "agentReviewModels"),
+  }
 }
 
 const decodeSettings = Schema.decodeUnknownEffect(Schema.fromJsonString(Settings))
+
+const decodeCarriedOver = (contents: string) =>
+  Schema.decodeUnknownEffect(SavedFile)(contents).pipe(
+    Effect.map(carriedOver),
+    Effect.flatMap(Schema.decodeUnknownEffect(Settings)),
+  )
 
 const encodeSettings = Schema.encodeEffect(Settings)
 
@@ -112,10 +133,10 @@ export class SettingsStore extends Context.Service<
       const { dataDirectory } = yield* ServerConfig
       const path = join(dataDirectory, "settings.json")
 
-      const load = Effect.fn("SettingsStore.load")(() =>
+      const loadWith = (decode: typeof decodeCarriedOver) =>
         fs.readFileString(path).pipe(
           Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("{}")),
-          Effect.flatMap(decodeSettings),
+          Effect.flatMap(decode),
           Effect.tapError((cause) => Effect.logWarning("Couldn't read the settings file", cause)),
           Effect.mapError(
             () =>
@@ -123,8 +144,9 @@ export class SettingsStore extends Context.Service<
                 message: `Couldn't read settings from ${path}. Check that the file is valid and readable, then retry.`,
               }),
           ),
-        ),
-      )
+        )
+
+      const load = Effect.fn("SettingsStore.load")(() => loadWith(decodeSettings))
 
       const write = Effect.fn("SettingsStore.write")(
         function* (settings: Settings) {
@@ -140,7 +162,7 @@ export class SettingsStore extends Context.Service<
         ),
       )
 
-      yield* load().pipe(
+      yield* loadWith(decodeCarriedOver).pipe(
         Effect.flatMap(write),
         Effect.catch((error) => Effect.logWarning("Couldn't fill in the settings file", error)),
       )

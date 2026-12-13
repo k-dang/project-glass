@@ -48,7 +48,7 @@ export class Asks extends Context.Service<
                   checkoutRunFailure(
                     "stale-revision",
                     "That line isn't in the diff Glass loaded. Reload, then ask again.",
-                    runner.identity,
+                    runner.engine,
                   ),
                 )
 
@@ -61,7 +61,7 @@ export class Asks extends Context.Service<
             },
           })
 
-          return { answer: answer.answer, runner: runner.identity }
+          return { answer: answer.answer, runner: runner.engine }
         },
         Effect.mapError(
           ({ reason, message, runner }) => new AskFailure({ reason, message, runner }),

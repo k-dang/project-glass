@@ -75,7 +75,7 @@ it.live("answers from a read-only checkout, starting from the asked line on eith
     yield* f.ask({ path: "greet.ts", side: "old", line: 1 }, "Why did this go?")
 
     assert.strictEqual(result.answer, "`main.ts` calls `greet` without a name.")
-    assert.deepStrictEqual(result.runner, { harness: "pi", model: "anthropic/claude-sonnet-5-5" })
+    assert.deepStrictEqual(result.runner, { harness: "pi", model: null, effort: null })
 
     const [run] = f.runners.runs
     assert.deepStrictEqual(run?.files, ["greet.ts", "main.ts"])

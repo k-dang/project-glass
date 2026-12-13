@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
-import type { EngineModels } from "@glass/contracts"
+import type { EngineHarness, EngineSettings } from "@glass/contracts"
 import { Effect, Schema } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { spawnSync } from "node:child_process"
@@ -9,6 +9,7 @@ import { delimiter, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import { AgentRunners } from "../src/agentRunners"
+import { piModelId } from "../src/piModelId"
 import { launchCommand, sdkExecutable } from "../src/processes"
 import {
   Recording,
@@ -45,7 +46,9 @@ if (values.help || values["pi-model"] === undefined || pnpmPath === undefined) {
   process.exit(values.help ? 0 : 1)
 }
 
-const [provider, ...modelId] = values["pi-model"].split("/")
+const piModel = values["pi-model"]
+
+const [provider = ""] = piModel.split("/")
 
 const repository = fileURLToPath(new URL("../../..", import.meta.url)).toLowerCase()
 
@@ -86,12 +89,17 @@ const withEnv = <A>(env: Readonly<Record<string, string | undefined>>, run: () =
 }
 
 const record = async (scenario: RunnerScenario) => {
-  const pi = { provider: provider!, modelId: scenario.piModelId ?? modelId.join("/") }
+  const models: Record<EngineHarness, string> = {
+    "claude-code": values["claude-model"],
+    pi:
+      scenario.piModelId === undefined ? piModel : piModelId({ provider, id: scenario.piModelId }),
+  }
 
-  const models: EngineModels =
-    scenario.harness === "pi"
-      ? { "claude-code": "unused", pi }
-      : { "claude-code": values["claude-model"], pi: { provider: "unused", modelId: "unused" } }
+  const engine: EngineSettings = {
+    harness: scenario.harness,
+    model: models[scenario.harness],
+    effort: null,
+  }
 
   const checkout = mkdtempSync(join(tmpdir(), "glass-recording-"))
   seedCheckout(checkout)
@@ -100,7 +108,7 @@ const record = async (scenario: RunnerScenario) => {
   const outcome = await withEnv(scenario.recordEnv ?? {}, () =>
     Effect.runPromise(
       Effect.gen(function* () {
-        const runner = yield* (yield* AgentRunners).select({ harness: scenario.harness, models })
+        const runner = yield* (yield* AgentRunners).select(engine)
 
         return yield* runner.run(scenarioTask(scenario, checkout))
       }).pipe(
@@ -127,7 +135,7 @@ const record = async (scenario: RunnerScenario) => {
   const recording = Schema.encodeSync(Recording)({
     scenario: scenario.name,
     program: await version(commands[scenario.harness]),
-    models,
+    engine,
     outcome,
     spawns: recorder.spawns,
   })

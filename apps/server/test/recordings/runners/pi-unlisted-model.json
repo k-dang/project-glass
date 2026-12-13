@@ -1,12 +1,10 @@
 {
   "scenario": "pi-unlisted-model",
   "program": "1.5.2",
-  "models": {
-    "claude-code": "unused",
-    "pi": {
-      "provider": "anthropic",
-      "modelId": "glass-no-such-model"
-    }
+  "engine": {
+    "harness": "pi",
+    "model": "anthropic/glass-no-such-model",
+    "effort": null
   },
   "outcome": {
     "failure": "not-ready"

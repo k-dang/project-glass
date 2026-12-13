@@ -1,5 +1,5 @@
 import {
-  type AgentRunnerIdentity,
+  type EngineSettings,
   Chapter,
   type ChangedFile,
   type PullRequestRef,
@@ -21,7 +21,7 @@ const BACKGROUND_SLOTS = 2
 
 interface Progress {
   readonly startedAt: number
-  readonly runner: AgentRunnerIdentity | null
+  readonly runner: EngineSettings | null
 }
 
 type Job = PullRequestJob<Tour, Progress, TourFailure>
@@ -148,7 +148,7 @@ export class Tours extends Context.Service<
             .select("tours")
             .pipe(Effect.mapError(fromCheckoutRunFailure))
 
-          const runner = selected.identity
+          const runner = selected.engine
 
           const { input, answer } = yield* selected
             .run({
