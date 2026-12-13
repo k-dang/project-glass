@@ -125,7 +125,7 @@ const hosted = Effect.gen(function* () {
 
   const context = yield* Layer.build(
     HostThreads.layer.pipe(
-      Layer.provideMerge(fixedHarnesses({ "claude-code": adapter, pi: adapter })),
+      Layer.provideMerge(fixedHarnesses({ "claude-code": adapter, pi: adapter, codex: adapter })),
       Layer.provideMerge(HostGlassTools.layer),
       Layer.provideMerge(Journal.layer),
       Layer.provide(NodeFileSystem.layer),
@@ -342,7 +342,7 @@ const hostWith = (startSession: (start: SessionStart) => StartedSession, budget?
 
     const context = yield* Layer.build(
       HostThreads.layer.pipe(
-        Layer.provideMerge(fixedHarnesses({ "claude-code": adapter, pi: adapter })),
+        Layer.provideMerge(fixedHarnesses({ "claude-code": adapter, pi: adapter, codex: adapter })),
         Layer.provideMerge(HostGlassTools.layer),
         Layer.provideMerge(Journal.layer),
         Layer.provide(NodeFileSystem.layer),

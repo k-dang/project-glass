@@ -30,6 +30,7 @@ describe("settings file", () => {
         harnesses: {
           "claude-code": { enabled: true, command: "claude" },
           pi: { enabled: true, command: "pi" },
+          codex: { enabled: true, command: "codex" },
         },
       })
     }),

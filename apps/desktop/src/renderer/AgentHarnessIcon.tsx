@@ -29,6 +29,23 @@ const icons: Record<AgentHarness, (className?: string) => ReactNode> = {
       <path d="M517.36 400H634.72V634.72H517.36Z" />
     </svg>
   ),
+  codex: (className) => (
+    <svg
+      aria-hidden
+      focusable="false"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={cn("size-3.5 shrink-0 text-[#0f0f0f] dark:text-[#f5f5f5]", className)}
+    >
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="m8 9 3 3-3 3" />
+      <path d="M13 15h3" />
+    </svg>
+  ),
 }
 
 export function AgentHarnessIcon(props: { harness: AgentHarness; className?: string }) {
