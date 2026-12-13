@@ -21,6 +21,7 @@ import { tmpdir } from "node:os"
 import { basename, join, relative } from "node:path"
 import { hostRecordPath } from "../src/agentHost/hostAddress.ts"
 import type { FakeScale } from "./demoScale.ts"
+import { pinnedClaudeProgram } from "./pinnedClaude"
 import { PREPARE_LOG } from "./demoHome.ts"
 
 const SNAPSHOTS = join(tmpdir(), "glass-demo-snapshots")
@@ -31,7 +32,7 @@ const ABOUT = "snapshot.json"
 
 const KEPT_UNUSED_FOR = 7 * 24 * 60 * 60 * 1000
 
-const NOT_KEPT = new Set(["backend.log", PREPARE_LOG])
+const NOT_KEPT = new Set(["backend.log", "mcp-oauth.key", PREPARE_LOG])
 
 // WARNING: The agent host exits once the seeding backend leaves, and deletes each session's scratch folder beside its worktree while this copies, so those folders stay out.
 const SESSION_SCRATCH = /.\.(?:pi|skills-[\da-f-]+)$/
@@ -56,7 +57,7 @@ const filesUnder = (
     : [{ name: basename(path), file: path }]
 
 export const demoSnapshotKey = (inputs: ReadonlyArray<string>, scale: FakeScale) => {
-  const hash = createHash("sha256").update(JSON.stringify(scale))
+  const hash = createHash("sha256").update(JSON.stringify(scale)).update(pinnedClaudeProgram())
 
   for (const input of inputs)
     for (const { name, file } of filesUnder(input))
@@ -150,7 +151,16 @@ const relocateFile = (moved: Moved, file: string) => {
   }
 }
 
-const sessionFolderOf = (path: string) => path.replaceAll(/[\\/:]/g, "-")
+const sessionFolders = [
+  {
+    glob: "demo/pi/.pi/agent/sessions/*",
+    encode: (path: string) => path.replaceAll(/[\\/:]/g, "-"),
+  },
+  {
+    glob: "demo/claude/.claude/projects/*",
+    encode: (path: string) => path.replaceAll(/[^a-zA-Z0-9]/g, "-"),
+  },
+]
 
 // WARNING: Every text cell gets the same rewrite as the files, Turn content included, so times and paths a transcript quotes move with the demo it describes.
 const relocateDatabase = Effect.fnUntraced(function* (moved: Moved) {
@@ -197,7 +207,7 @@ const relocateDatabase = Effect.fnUntraced(function* (moved: Moved) {
   )
 })
 
-// WARNING: Git worktrees and pi's sessions name their folders by absolute path, so a restored home rewrites them before git or pi reads them.
+// WARNING: Git worktrees and CLI sessions name their folders by absolute path, so a restored home rewrites them before git or pi reads them.
 export const restoreDemoSnapshot = Effect.fnUntraced(function* (
   key: string,
   dataDirectory: string,
@@ -216,15 +226,14 @@ export const restoreDemoSnapshot = Effect.fnUntraced(function* (
     by: Date.now() - about.takenAt,
   }
 
-  const sessions = globSync("demo/pi/.pi/agent/sessions/*", { cwd: dataDirectory })
-  const [fromFolder, toFolder] = [sessionFolderOf(moved.from), sessionFolderOf(moved.to)]
+  for (const { glob, encode } of sessionFolders) {
+    const from = encode(moved.from)
+    const to = encode(moved.to)
 
-  for (const session of sessions)
-    if (session.includes(fromFolder))
-      renameSync(
-        join(dataDirectory, session),
-        join(dataDirectory, session.replace(fromFolder, toFolder)),
-      )
+    for (const session of globSync(glob, { cwd: dataDirectory }))
+      if (session.includes(from))
+        renameSync(join(dataDirectory, session), join(dataDirectory, session.replace(from, to)))
+  }
 
   for (const file of globSync(
     [
@@ -232,6 +241,7 @@ export const restoreDemoSnapshot = Effect.fnUntraced(function* (
       "demo/repositories/*/.git/config",
       "demo/repositories/*/.git/worktrees/*/gitdir",
       "demo/pi/.pi/agent/sessions/**/*.jsonl",
+      "demo/claude/.claude/projects/**/*.jsonl",
     ],
     { cwd: dataDirectory },
   ))

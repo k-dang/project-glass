@@ -1,4 +1,6 @@
-const permission = process.connected
+const permission = process.env.GLASS_DEMO_WINDOW === "permission"
+
+delete process.env.GLASS_DEMO_WINDOW
 
 // WARNING: The renderer can paint its shell before the first Inbox, Queue and To-dos arrive.
 const dashboardPainted = `new Promise((resolve) => {
@@ -39,10 +41,9 @@ if (process.type === "browser") {
           const failure = await Promise.race([
             window.webContents.executeJavaScript("window.glass.backendFailure()"),
             Promise.all([
-              permission &&
-                window.webContents
-                  .executeJavaScript("window.glass.backendEndpoint()")
-                  .then((endpoint) => process.send(endpoint, () => process.disconnect())),
+              window.webContents
+                .executeJavaScript("window.glass.backendEndpoint()")
+                .then((endpoint) => process.send(endpoint, () => process.disconnect())),
               demoSeeded(home),
               window.webContents.executeJavaScript(dashboardPainted),
             ]).then(() => null),
