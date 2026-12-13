@@ -23,6 +23,7 @@ const Message = Schema.Struct({
 
 const Request = Schema.fromJsonString(
   Schema.Struct({
+    system: Schema.optional(Content),
     model: Schema.optional(Schema.String),
     output_config: Schema.optional(Schema.Struct({ effort: Schema.optional(Schema.String) })),
     stream: Schema.optional(Schema.Boolean),
@@ -68,16 +69,33 @@ const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))
 
 const isSideRequest = (request: FakeAnthropicRequest) => (request.tools ?? []).length === 0
 
-export const lastUserWords = (request: FakeAnthropicRequest) =>
-  lastWords(request.messages?.findLast((message) => message.role === "user"))
+const isUser = (message: Message) => message.role === "user"
+
+const lastUser = (request: FakeAnthropicRequest) => request.messages?.findLast(isUser)
+
+const toolResultOf = (message: Message | undefined) =>
+  blocks(message).find((block) => block.type === "tool_result")
+
+export const lastUserWords = (request: FakeAnthropicRequest) => lastWords(lastUser(request))
+
+export const instructedTask = (request: FakeAnthropicRequest, instructions: string) => {
+  if (isSideRequest(request) || !textOf(request.system).includes(instructions)) return undefined
+
+  const result = toolResultOf(lastUser(request))
+
+  return {
+    prompt: lastWords(request.messages?.find(isUser)),
+    result: result && textOf(result.content),
+  }
+}
 
 export const replyTo = (request: FakeAnthropicRequest): Reply => {
-  const last = request.messages?.findLast((message) => message.role === "user")
+  const last = lastUser(request)
 
   if (isSideRequest(request)) return { type: "text", text: "Fake session" }
 
   const words = lastWords(last)
-  const result = blocks(last).find((block) => block.type === "tool_result")
+  const result = toolResultOf(last)
 
   const onlyCancelledToolResult = result !== undefined && words === ""
 

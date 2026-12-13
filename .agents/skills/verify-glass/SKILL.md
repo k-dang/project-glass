@@ -43,7 +43,7 @@ Verify Tours and Agent reviews with `--backend fake`: they read a checkout, and 
 node $V doctor
 ```
 
-Read-only. Checks an Electron process serves the run's CDP port, that port belongs to our Electron (prints its version), the window shows the built renderer, the backend answers `/health` with the run's secret, the folder picker answers `choose-folder`, the helper-owned fake GitHub and the span receiver are up, and the build is newer than every source file. For `--backend fake`, it labels GitHub as backend-owned and Tours as synthetic runners; the fake Anthropic API supplies the pinned real Claude CLI. Exit code 1 on any `FAIL`. Run it first whenever anything looks off; a stale-build `FAIL` means relaunch without `--no-build`.
+Read-only. Checks an Electron process serves the run's CDP port, that port belongs to our Electron (prints its version), the window shows the built renderer, the backend answers `/health` with the run's secret, the folder picker answers `choose-folder`, the helper-owned fake GitHub and the span receiver are up, and the build is newer than every source file. For `--backend fake`, it labels GitHub as backend-owned and agents as local fakes; the fake Anthropic API supplies the pinned real Claude CLI. Exit code 1 on any `FAIL`. Run it first whenever anything looks off; a stale-build `FAIL` means relaunch without `--no-build`.
 
 ## Drive
 
@@ -78,7 +78,7 @@ A Local Thread or Lead runs in a Local checkout: a git work tree whose remote (`
 
 The native folder dialog is outside the window, so every `launch` preloads `scripts/folder-pick.cjs` into Electron's main process, replacing `dialog.showOpenDialog`: each pick takes the answer `choose-folder` set and clears it, and with nothing set returns as a cancelled dialog, so no native dialog opens. Electron logs each pick as `glass-verify: folder pick answered <path>` or `... cancelled`. The answer lives in the run's `state/`, so side-by-side runs keep their own; Glass outside a `launch` has no preload and opens its real dialog. If the preload is never loaded or can't replace the picker, `launch` and `doctor` fail on the folder picker; `electron.log` holds any error the preload hit.
 
-1. Make the clone under `.verify/`. With `--github real`, `git clone` the repository. With fake GitHub, make a bare repository with one commit, then clone it under its GitHub URL: `git clone -c url.<bare repo's absolute path>.insteadOf=https://github.com/<owner>/<repo>.git https://github.com/<owner>/<repo>.git <folder>`. On `--backend fake`, clone `octo-org/api-gateway`: it is followed but not linked, and a Thread started in it runs on the synthetic runners.
+1. Make the clone under `.verify/`. With `--github real`, `git clone` the repository. With fake GitHub, make a bare repository with one commit, then clone it under its GitHub URL: `git clone -c url.<bare repo's absolute path>.insteadOf=https://github.com/<owner>/<repo>.git https://github.com/<owner>/<repo>.git <folder>`. On `--backend fake`, clone `octo-org/api-gateway`: it is followed but not linked, and a Thread started in it uses local fake providers.
 2. Open New Thread or New Lead, open the `Repository` combobox, and snapshot: the repository is missing from its options.
 3. `node $V choose-folder <folder>`, then `click --role option --name "Choose folder…"`.
 4. `wait --text "<owner>/<repo>"`: the Repository combobox now shows it. A refused folder shows Glass's own `Glass can't use that folder` alert instead.

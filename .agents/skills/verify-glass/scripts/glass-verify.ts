@@ -506,7 +506,7 @@ const launch = async (options: {
       )
     }
     if (agentsOff) {
-      console.log("Agents: off, so no model charges. Use --backend fake for synthetic runners.")
+      console.log("Agents: off, so no model charges. Use --backend fake for local fakes.")
     }
 
     if (fakeBackend) prepareFakeHome(env)
@@ -644,7 +644,7 @@ const doctor = async (run: RunState) => {
     console.log(`${pass ? "OK  " : "FAIL"} ${label}${detail ? `: ${detail}` : ""}`)
   }
   console.log(`Run ${run.id} (backend: ${run.backend}, github: ${run.backend === "fake" ? "fake, backend-owned" : run.github})`)
-  console.log(`Agents: ${run.backend === "fake" ? "synthetic runners" : run.realAgents ? "real" : "off"}`)
+  console.log(`Agents: ${run.backend === "fake" ? "local fakes" : run.realAgents ? "real" : "off"}`)
   const pid = glassPid(run)
   check(pid !== undefined, "Electron process", `pid ${pid ?? "none"}`)
   const version = await cdpJson(

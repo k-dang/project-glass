@@ -31,6 +31,7 @@ import { fileURLToPath } from "node:url"
 import { SUBMIT_REVIEW_TOOL } from "../src/agentHost/submitReviewTool"
 import { piTools } from "../src/agentTools"
 import { connectRpcClient } from "../src/rpcSocket"
+import { tourInstructions } from "../src/tourPrompt"
 import type { FakePullRequest } from "./fakePullRequest"
 import { artifactsThread } from "./demoArtifacts"
 import { syntheticReview } from "./demoAgentReview"
@@ -52,12 +53,13 @@ import {
 } from "./demoScript"
 import {
   DEMO_REPOSITORY,
+  RATE_LIMIT_TITLE,
   SLOW_QUERY_TITLE,
   settledBranch,
   settledPullRequests,
 } from "./demoPullRequests"
-import { decodeMaterial } from "./fakeAgentRunners"
-import { lastUserWords, replyTo, startFakeAnthropic } from "./fakeAnthropic"
+import { decodeMaterial, syntheticTour } from "./fakeAgentRunners"
+import { instructedTask, lastUserWords, replyTo, startFakeAnthropic } from "./fakeAnthropic"
 import { globalChatReply, isGlobalChat } from "./fakeGlobalChat"
 import {
   type FakeModelDelta,
@@ -415,6 +417,27 @@ const branchRequest = "Request:\n"
 export const startDemoClaude = Effect.fnUntraced(function* (directory: string) {
   const { url, respond } = yield* startFakeAnthropic
   yield* respond((request) => {
+    const tour = instructedTask(request, tourInstructions)
+
+    if (tour !== undefined) {
+      if (decodeMaterial(tour.prompt).title === RATE_LIMIT_TITLE) {
+        if (tour.result === undefined)
+          return {
+            type: "tool_use",
+            name: "Read",
+            input: { file_path: "src/server/middleware.ts" },
+          }
+
+        if (!tour.result.includes("buckets.get(key)"))
+          return {
+            type: "error",
+            message: "Could not find rate limiting in the PR checkout's middleware.",
+          }
+      }
+
+      return { type: "text", text: JSON.stringify(syntheticTour(tour.prompt)) }
+    }
+
     const words = lastUserWords(request)
 
     if (words.startsWith(branchRequest) && request.tools?.some(isStructuredOutput)) {

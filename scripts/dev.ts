@@ -220,7 +220,7 @@ if (fake) {
   electronEnv["GLASS_FAKE_BACKEND"] = "1"
   electronEnv["GLASS_HOME"] = fakeHome
   electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
-  console.log(`[dev] Fakes: GitHub and Tour runners; data in ${fakeHome}`)
+  console.log(`[dev] Local GitHub and scripted model responses. Demo data in ${fakeHome}`)
   prepareFakeHome(electronEnv)
 }
 
