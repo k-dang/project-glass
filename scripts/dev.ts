@@ -10,12 +10,14 @@ import {
   rmSync,
   statSync,
   watch,
+  writeFileSync,
 } from "node:fs"
 import { createRequire } from "node:module"
 import { connect } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
+import desktop from "../apps/desktop/package.json" with { type: "json" }
 import { prepareFakeHome, waitForNextDemo } from "../apps/server/test/demoHome.ts"
 
 const root = join(import.meta.dirname, "..")
@@ -49,10 +51,11 @@ const serverEntries = [fake ? "fakeBackend.mjs" : "bin.mjs", "sqlReadWorker.mjs"
 
 const serverInstalled = serverEntries.map((name) => join(serverDist, name))
 
-const desktopOutputs = [
-  join(desktopDir, "dist", "main", "index.cjs"),
-  join(desktopDir, "dist", "preload", "index.cjs"),
-]
+const desktopBuild = join(desktopDir, "dist-dev")
+
+const desktopOutputs = ["main", "preload", "browserPreload"].map((name) =>
+  join(desktopBuild, name, "index.cjs"),
+)
 
 const installed = [...desktopOutputs, ...serverInstalled]
 
@@ -223,7 +226,7 @@ vp(serverDir, ["pack", "--watch", "--out-dir", serverBuild, "--no-clean"], {
   GLASS_PACK_BACKEND: fake ? "fake" : "real",
 })
 
-vp(desktopDir, ["pack", "--watch"])
+vp(desktopDir, ["pack", "--watch"], { ...process.env, GLASS_DESKTOP_OUT_DIR: desktopBuild })
 
 let launchEnv: NodeJS.ProcessEnv = process.env
 
@@ -260,7 +263,13 @@ const electronEnv: NodeJS.ProcessEnv = { ...launchEnv, VITE_DEV_SERVER_URL: devS
 
 delete electronEnv["ELECTRON_RUN_AS_NODE"]
 
-const electronArgs = [desktopDir]
+// WARNING: Electron derives the app name, and from it the user data directory, from this package.json's productName or name.
+writeFileSync(
+  join(desktopBuild, "package.json"),
+  JSON.stringify({ ...desktop, main: "main/index.cjs" }),
+)
+
+const electronArgs = [desktopBuild]
 
 if (fake) {
   console.log(`[dev] Vite and initial bundles available at ${Math.round(performance.now())} ms`)
