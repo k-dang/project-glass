@@ -12,7 +12,7 @@ import { IssueLinks } from "./glassLinks"
 import { leadRequestsAtom } from "./leadRequests"
 import { InboxMerge } from "./InboxMerge"
 import { RequestCard } from "./RequestCard"
-import { isWorking, StandingIcon, standingsAtom } from "./standing"
+import { isBusy, StandingIcon, standingsAtom, workingLook } from "./standing"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { sendMessageAtom, threadsAtom } from "./threadsArea"
@@ -141,7 +141,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
   const standing = useAtomValue(standingsAtom)
 
   const working = threads.filter(
-    (thread) => thread.startedBy === leadId && isWorking(standing(thread.id)),
+    (thread) => thread.startedBy === leadId && isBusy(standing(thread.id)),
   )
 
   const { requests, issues, asks } = useAtomValue(leadRequestsAtom(leadId))
@@ -164,7 +164,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
             aria-label="Working Threads"
             className="flex items-center gap-2 text-xs text-muted-foreground"
           >
-            <StandingIcon standing="working" /> Working
+            <StandingIcon look={workingLook} /> Working
             <div className="flex min-w-0 gap-3 overflow-x-auto [&_a]:max-w-56 [&_a]:shrink-0">
               {working.map((thread) => (
                 <ThreadName key={thread.id} thread={thread} />

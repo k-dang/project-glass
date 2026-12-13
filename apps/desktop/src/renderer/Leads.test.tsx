@@ -21,6 +21,7 @@ import {
   ThreadFinishedEvent,
   ThreadPullRequestMergedEvent,
   NoReport,
+  StandingBackgrounded,
   StandingIdle,
   StandingWaiting,
   StandingWorking,
@@ -251,8 +252,8 @@ it("marks a Lead by its own Thread's state, counting its own Question and its Is
   ).toBeTruthy()
 })
 
-it("shows a Lead's Thread whose last Turn failed as Failed", async () => {
-  const failed = StandingIdle.make({
+it("shows a Lead's Thread whose last Turn failed as Failed, even while a background task runs", async () => {
+  const failed = StandingBackgrounded.make({
     unseen: { at: since, ending: TurnFailed.make({ reason: "It broke." }) },
   })
 

@@ -7,7 +7,7 @@ import { RendererEvent } from "./diagnostics"
 import { AgentHarness, HarnessSettings, PermissionMode } from "./harness"
 import {
   Thread,
-  ThreadStandings,
+  ThreadStandingList,
   ThreadsChange,
   ThreadBusy,
   ThreadChanges,
@@ -394,7 +394,7 @@ export class GlassRpcs extends RpcGroup.make(
     stream: true,
   }),
   Rpc.make("WatchFailedRemovals", { success: Schema.Array(FailedRemoval), stream: true }),
-  Rpc.make("WatchThreadStandings", { success: ThreadStandings, stream: true }),
+  Rpc.make("WatchThreadStandings", { success: ThreadStandingList, stream: true }),
   Rpc.make("WatchIssues", { success: Schema.Array(Issue), stream: true }),
   Rpc.make("BringBackThread", {
     payload: { threadId: Schema.String },

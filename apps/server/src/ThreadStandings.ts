@@ -5,18 +5,18 @@ import {
   type ThreadPullRequest,
   type ThreadStanding,
   ThreadsRemoved,
-  ThreadStandings as Standings,
+  ThreadStandingList,
 } from "@glass/contracts"
 import { Context, type DateTime, Effect, Layer, Option, Predicate, Schema, Stream } from "effect"
 import { Issues } from "./Issues"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
-import { standingOf } from "./threadStanding"
+import { isSettledBy, standingOf } from "./threadStanding"
 import { Transcripts } from "./Transcripts"
 
 const sameIds = Schema.toEquivalence(Schema.Array(Schema.String))
 
-const sameStandings = Schema.toEquivalence(Standings)
+const sameStandings = Schema.toEquivalence(ThreadStandingList)
 
 type DoneIssues = ReadonlyMap<string, ReadonlyMap<number, DateTime.Utc>>
 
@@ -39,17 +39,17 @@ const doneIssues = (issues: ReadonlyArray<Issue>): DoneIssues => {
 const statesByThread = (listed: ReadonlyArray<ThreadPullRequest>) =>
   new Map(listed.map(({ threadId, state }) => [threadId, state] as const))
 
-interface Standing {
+interface ThreadWithStanding {
   readonly thread: Thread
   readonly standing: ThreadStanding
 }
 
-const isSettled = ({ standing }: Standing) => Predicate.isTagged(standing, "Settled")
+const isSettled = ({ standing }: ThreadWithStanding) => Predicate.isTagged(standing, "Settled")
 
 export class ThreadStandings extends Context.Service<
   ThreadStandings,
   {
-    readonly watch: () => Stream.Stream<Standings>
+    readonly watch: () => Stream.Stream<ThreadStandingList>
     readonly watchSettled: () => Stream.Stream<ReadonlyArray<string>>
     readonly isSettled: (threadId: string) => Effect.Effect<boolean>
     readonly removeSettled: (
@@ -90,7 +90,7 @@ export class ThreadStandings extends Context.Service<
               keptGoing,
               settledByHand,
             ]) =>
-              all.map((thread): Standing => {
+              all.map((thread): ThreadWithStanding => {
                 const { id, startedBy, issue } = thread
 
                 return {
@@ -116,7 +116,7 @@ export class ThreadStandings extends Context.Service<
 
       const settledNow = standings().pipe(
         Stream.runHead,
-        Effect.map(Option.getOrElse((): ReadonlyArray<Standing> => [])),
+        Effect.map(Option.getOrElse((): ReadonlyArray<ThreadWithStanding> => [])),
         Effect.map((all) => all.filter(isSettled).map(({ thread }) => thread)),
       )
 
@@ -133,20 +133,16 @@ export class ThreadStandings extends Context.Service<
             ? yield* issues.lookup(thread.startedBy, thread.issue)
             : undefined
 
-        return Predicate.isTagged(
-          standingOf({
-            thread,
-            waiting: (yield* transcripts.waitingNow).has(threadId),
-            running: (yield* transcripts.runningNow).has(threadId),
-            backgrounded: (yield* transcripts.backgroundedNow).has(threadId),
-            lastEndUnseen: undefined,
-            pullRequest: pullRequest?.state,
-            issueDoneAt: linked === undefined ? undefined : doneAt(linked),
-            keptGoing,
-            settledByHand,
-          }),
-          "Settled",
-        )
+        return isSettledBy({
+          thread,
+          waiting: (yield* transcripts.waitingNow).has(threadId),
+          running: (yield* transcripts.runningNow).has(threadId),
+          backgrounded: (yield* transcripts.backgroundedNow).has(threadId),
+          pullRequest: pullRequest?.state,
+          issueDoneAt: linked === undefined ? undefined : doneAt(linked),
+          keptGoing,
+          settledByHand,
+        })
       })
 
       const removeOne = (thread: Thread, force: boolean) =>

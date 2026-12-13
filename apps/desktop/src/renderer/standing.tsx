@@ -4,8 +4,6 @@ import {
   StandingIdle,
   type ThreadPullRequest,
   type ThreadStanding,
-  type TurnEnd,
-  type TurnEnding,
 } from "@glass/contracts"
 import { cn } from "cn"
 import { Match, Option, Predicate } from "effect"
@@ -14,26 +12,34 @@ import { CircleCheck, CircleDashed, CircleHelp, GitPullRequest } from "lucide-re
 import { mergedLabel, type StatusLabel, turnEndingLooks } from "./status"
 import { threadPullRequestsAtom, threadStandingsAtom } from "./threadsArea"
 
-export type StandingLook =
-  | "waiting"
-  | "working"
-  | "failed"
-  | "cutOff"
-  | "interrupted"
-  | "merged"
-  | "pullRequest"
-  | "finished"
-
-export const standingLooks: Record<StandingLook, StatusLabel> = {
-  waiting: { label: "Waiting on you", icon: CircleHelp, tone: "text-modified" },
-  working: { label: "Working", icon: CircleDashed, tone: "text-info" },
-  failed: turnEndingLooks.Failed,
-  cutOff: turnEndingLooks.CutOff,
-  interrupted: turnEndingLooks.Interrupted,
-  merged: { ...mergedLabel, label: "Merged" },
-  pullRequest: { label: "PR open", icon: GitPullRequest, tone: "text-added" },
-  finished: { label: "Finished", icon: CircleCheck, tone: "text-muted-foreground" },
+export const waitingLook: StatusLabel = {
+  label: "Waiting on you",
+  icon: CircleHelp,
+  tone: "text-modified",
 }
+
+export const workingLook: StatusLabel = { label: "Working", icon: CircleDashed, tone: "text-info" }
+
+export const finishedLook: StatusLabel = {
+  label: "Finished",
+  icon: CircleCheck,
+  tone: "text-muted-foreground",
+}
+
+const mergedLook: StatusLabel = { ...mergedLabel, label: "Merged" }
+
+const pullRequestOpenLook: StatusLabel = {
+  label: "PR open",
+  icon: GitPullRequest,
+  tone: "text-added",
+}
+
+const pullRequestLook = (state: ThreadPullRequest["state"] | undefined) =>
+  Match.value(state).pipe(
+    Match.when(Predicate.isTagged("Merged"), () => mergedLook),
+    Match.when(Predicate.isTagged("Open"), () => pullRequestOpenLook),
+    Match.orElse(() => finishedLook),
+  )
 
 const noStandings: ReadonlyMap<string, ThreadStanding> = new Map()
 
@@ -46,13 +52,28 @@ export const waitingRequests = (waiting: InboxThread | undefined): ReadonlyArray
     Predicate.isTagged(reason, "WaitingRequests") ? reason.requests : [],
   ) ?? []
 
-export const isWaiting = Predicate.isTagged("Waiting")
+export const isWaitingOnYou = Predicate.isTagged("Waiting")
 
-export const isWorking = (standing: ThreadStanding) =>
+export const isBusy = (standing: ThreadStanding) =>
   Predicate.isTagged(standing, "Working") || Predicate.isTagged(standing, "Backgrounded")
 
-export const unseenOf = (standing: ThreadStanding): TurnEnd | null =>
-  "unseen" in standing ? standing.unseen : null
+export const markerOf = (standing: ThreadStanding): StatusLabel | null => {
+  if (isWaitingOnYou(standing)) return waitingLook
+
+  if ("unseen" in standing && standing.unseen !== null)
+    return turnEndingLooks[standing.unseen.ending._tag]
+
+  return isBusy(standing) ? workingLook : null
+}
+
+export const lookOf = (
+  standing: ThreadStanding,
+  pullRequest: ThreadPullRequest["state"] | undefined,
+): StatusLabel => {
+  const marker = markerOf(standing)
+
+  return marker === null || marker === turnEndingLooks.Done ? pullRequestLook(pullRequest) : marker
+}
 
 const standingMapAtom = Atom.make((get) =>
   Option.getOrElse(AsyncResult.value(get(threadStandingsAtom)), () => noStandings),
@@ -76,12 +97,6 @@ export const settledThreadsAtom = Atom.make(
     ),
 ).pipe(Atom.withEquality(sameIds))
 
-const troubledLooks: Partial<Record<TurnEnding["_tag"], StandingLook>> = {
-  Failed: "failed",
-  CutOff: "cutOff",
-  Interrupted: "interrupted",
-}
-
 export const standingLooksAtom = Atom.make((get) => {
   const standingOf = get(standingsAtom)
 
@@ -90,28 +105,11 @@ export const standingLooksAtom = Atom.make((get) => {
     () => noPullRequests,
   )
 
-  return (threadId: string): StandingLook => {
-    const standing = standingOf(threadId)
-
-    if (isWaiting(standing)) return "waiting"
-
-    if (isWorking(standing)) return "working"
-
-    const unseen = unseenOf(standing)
-    const troubled = unseen === null ? undefined : troubledLooks[unseen.ending._tag]
-
-    if (troubled !== undefined) return troubled
-
-    return Match.value(pullRequests.get(threadId)?.state).pipe(
-      Match.when(Predicate.isTagged("Merged"), () => "merged" as const),
-      Match.when(Predicate.isTagged("Open"), () => "pullRequest" as const),
-      Match.orElse(() => "finished" as const),
-    )
-  }
+  return (threadId: string) => lookOf(standingOf(threadId), pullRequests.get(threadId)?.state)
 })
 
-export function StandingIcon(props: { standing: StandingLook; className?: string }) {
-  const { icon: Icon, tone } = standingLooks[props.standing]
+export function StandingIcon(props: { look: StatusLabel; className?: string }) {
+  const { icon: Icon, tone } = props.look
 
   return (
     <Icon
@@ -119,7 +117,7 @@ export function StandingIcon(props: { standing: StandingLook; className?: string
       className={cn(
         "size-3.5 shrink-0",
         tone,
-        props.standing === "working" &&
+        props.look === workingLook &&
           "animate-spin [animation-duration:2.5s] motion-reduce:animate-none",
         props.className,
       )}

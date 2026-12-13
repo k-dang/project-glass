@@ -75,7 +75,6 @@ import { inboxStreamAtom } from "./inboxArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { ThreadPullRequestBadge, useThreadPullRequest } from "./ThreadPullRequest"
 import { Age } from "./age"
-import { type StatusLabel, turnEndingLooks } from "./status"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { ThreadName } from "./ThreadName"
 import { fadeIn } from "./fadeIn"
@@ -89,14 +88,14 @@ import { isLead, type LeadThread } from "./Leads"
 import { leadRequestsAtom } from "./leadRequests"
 import { Mark } from "./leadMark"
 import {
-  isWaiting,
-  isWorking,
+  isBusy,
+  isWaitingOnYou,
+  markerOf,
   settledThreadsAtom,
   StandingIcon,
-  standingLooks,
   standingLooksAtom,
   standingsAtom,
-  unseenOf,
+  workingLook,
 } from "./standing"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
 import { shortcutLabel } from "./shortcutLabel"
@@ -104,8 +103,6 @@ import { shortcutLabel } from "./shortcutLabel"
 const groupNames: Record<PlaceTag, string> = { ...placeNames, sandbox: "Sandboxes" }
 
 const noFailedRemovals: ReadonlyArray<FailedRemoval> = []
-
-const { working: workingMarker, waiting: waitingMarker } = standingLooks
 
 const expiryFormat = new Intl.DateTimeFormat(undefined, {
   weekday: "short",
@@ -647,7 +644,7 @@ function SettleButton(props: { thread: Thread }) {
   const going = useAtomValue(standingsAtom, (standingOf) => {
     const standing = standingOf(props.thread.id)
 
-    return isWorking(standing) || isWaiting(standing)
+    return isBusy(standing) || isWaitingOnYou(standing)
   })
 
   return (
@@ -676,36 +673,10 @@ function BringBackButton(props: { thread: Thread }) {
 const lineRow =
   "flex w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:focus-visible:ring-0"
 
-const threadMarkerAtom = Atom.family((threadId: string) =>
-  Atom.make((get): StatusLabel | null => {
-    const standing = get(standingsAtom)(threadId)
-
-    if (isWaiting(standing)) return waitingMarker
-
-    const unseen = unseenOf(standing)
-
-    if (unseen !== null) return turnEndingLooks[unseen.ending._tag]
-
-    return isWorking(standing) ? workingMarker : null
-  }),
-)
-
 function useThreadMarker(threadId: string) {
-  const marker = useAtomValue(threadMarkerAtom(threadId))
+  const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(threadId)))
 
-  return { marker, showsWorking: marker === workingMarker }
-}
-
-function MarkerIcon(props: { marker: StatusLabel; spins: boolean }) {
-  return (
-    <props.marker.icon
-      aria-hidden
-      className={cn(
-        "size-3.5 shrink-0",
-        props.spins && "animate-spin [animation-duration:2.5s] motion-reduce:animate-none",
-      )}
-    />
-  )
+  return { marker, showsWorking: marker === workingLook }
 }
 
 function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
@@ -716,10 +687,10 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
   const open = !folded.has(lead.id)
   const markerId = useId()
   const needsYouId = useId()
-  const { marker, showsWorking } = useThreadMarker(lead.id)
+  const { marker } = useThreadMarker(lead.id)
 
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
-  const needing = asks.length + Number(isWaiting(standingOf(lead.id)))
+  const needing = asks.length + Number(isWaitingOnYou(standingOf(lead.id)))
 
   const fold = () =>
     setFolded((current) => {
@@ -753,7 +724,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
           <span className="min-w-0 flex-1 truncate text-sm font-semibold">{lead.name}</span>
           {marker !== null && (
             <span key={marker.label} className={cn("flex shrink-0 items-center", marker.tone)}>
-              <MarkerIcon marker={marker} spins={showsWorking} />
+              <StandingIcon look={marker} />
               <span id={markerId} className="sr-only">
                 {marker.label}
               </span>
@@ -801,7 +772,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
 
 function StartedRow(props: { thread: Thread }) {
   const { thread } = props
-  const standing = useAtomValue(standingLooksAtom, (lookOf) => lookOf(thread.id))
+  const look = useAtomValue(standingLooksAtom, (lookOf) => lookOf(thread.id))
   const standingId = useId()
 
   return (
@@ -813,9 +784,9 @@ function StartedRow(props: { thread: Thread }) {
         aria-describedby={standingId}
         className={cn(lineRow, "group-hover/row:bg-accent")}
       >
-        <StandingIcon standing={standing} />
+        <StandingIcon look={look} />
         <span id={standingId} className="sr-only">
-          {standingLooks[standing].label}
+          {look.label}
         </span>
         <ThreadName name={thread.name} className="min-w-0 flex-1 truncate text-sm" />
         <Age
@@ -845,7 +816,7 @@ function StartingRow(props: { starting: StartingThread }) {
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
         <span className="min-w-0 flex-1 truncate">{repositoryKey(input.repository)}</span>
-        <span className={cn("flex shrink-0 items-center gap-1 font-medium", workingMarker.tone)}>
+        <span className={cn("flex shrink-0 items-center gap-1 font-medium", workingLook.tone)}>
           <LoaderCircle
             aria-hidden
             className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
@@ -932,7 +903,7 @@ const ThreadRow = memo(function ThreadRow(props: {
                   marker.tone,
                 )}
               >
-                <MarkerIcon marker={marker} spins={showsWorking} />
+                <StandingIcon look={marker} />
                 {marker.label}
               </span>
             )}

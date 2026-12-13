@@ -26,10 +26,11 @@ import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { daysBetween } from "./recency"
 import { SidePanel } from "./SidePanel"
 import {
+  finishedLook,
   StandingIcon,
-  type StandingLook,
-  standingLooks,
   standingLooksAtom,
+  waitingLook,
+  workingLook,
   noPullRequests,
 } from "./standing"
 import { checksLabels, StatusIcon } from "./status"
@@ -114,17 +115,17 @@ function Group(props: { label: string; count: number; children: ReactNode }) {
 const overviewRow =
   "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
 
-function ThreadLine(props: { thread: Thread; standing: StandingLook }) {
+function ThreadLine(props: { thread: Thread; look: Look }) {
   const pullRequest = useThreadPullRequest(props.thread.id)
 
   return (
     <Link
       to="/threads/$threadId"
       params={{ threadId: props.thread.id }}
-      aria-label={`${props.thread.name}, ${standingLooks[props.standing].label}`}
+      aria-label={`${props.thread.name}, ${props.look.label}`}
       className={overviewRow}
     >
-      <StandingIcon standing={props.standing} />
+      <StandingIcon look={props.look} />
       <span className="min-w-0 flex-1 truncate">{props.thread.name}</span>
       {pullRequest !== undefined && (
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -190,8 +191,8 @@ function Retire(props: { thread: Thread }) {
 
 const issueLooks: Record<IssueStanding["_tag"], Look> = {
   NeedsYou: { label: "Needs you", icon: CircleDot, tone: "text-modified" },
-  InProgress: { ...standingLooks.working, label: "In progress" },
-  Done: { ...standingLooks.finished, label: "Done" },
+  InProgress: { ...workingLook, label: "In progress" },
+  Done: { ...finishedLook, label: "Done" },
 }
 
 export const useOpenIssue = (leadId: string, openPane: () => void) => {
@@ -255,7 +256,7 @@ function IssueRow(props: { issue: Issue; now: Date; detailed?: boolean; shown?: 
 }
 
 export function IssueThreads(props: { leadId: string; number: number; className?: string }) {
-  const standingOf = useAtomValue(standingLooksAtom)
+  const lookOf = useAtomValue(standingLooksAtom)
 
   const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => []).filter(
     ({ startedBy, issue }) => startedBy === props.leadId && issue === props.number,
@@ -270,7 +271,7 @@ export function IssueThreads(props: { leadId: string; number: number; className?
     >
       {threads.map((thread) => (
         <li key={thread.id}>
-          <ThreadLine thread={thread} standing={standingOf(thread.id)} />
+          <ThreadLine thread={thread} look={lookOf(thread.id)} />
         </li>
       ))}
     </ul>
@@ -338,7 +339,7 @@ function Overview(props: LeadWork) {
           />
         ))}
         {requests.map(({ thread, key }) => (
-          <ThreadLine key={key} thread={thread} standing="waiting" />
+          <ThreadLine key={key} thread={thread} look={waitingLook} />
         ))}
       </Group>
       <Group label="In progress" count={going.length}>

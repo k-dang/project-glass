@@ -11,25 +11,28 @@ import {
 } from "@glass/contracts"
 import { DateTime, Predicate } from "effect"
 
-export interface StandingFacts {
+export interface SettlementFacts {
   readonly thread: Pick<Thread, "lead" | "forReview">
   readonly waiting: boolean
   readonly running: boolean
   readonly backgrounded: boolean
-  readonly lastEndUnseen: TurnEnd | undefined
   readonly pullRequest: ThreadPullRequest["state"] | undefined
   readonly issueDoneAt: DateTime.Utc | undefined
   readonly keptGoing: DateTime.Utc | undefined
   readonly settledByHand: DateTime.Utc | undefined
 }
 
-const finishedOnItsOwnAt = ({ pullRequest, issueDoneAt }: StandingFacts) => {
+export interface StandingFacts extends SettlementFacts {
+  readonly lastEndUnseen: TurnEnd | undefined
+}
+
+const finishedOnItsOwnAt = ({ pullRequest, issueDoneAt }: SettlementFacts) => {
   if (pullRequest === undefined) return issueDoneAt
 
   return Predicate.isTagged(pullRequest, "Merged") ? pullRequest.mergedAt : undefined
 }
 
-const finishedAt = (facts: StandingFacts) => {
+const finishedAt = (facts: SettlementFacts) => {
   const onItsOwn = finishedOnItsOwnAt(facts)
   const byHand = facts.settledByHand
 
@@ -38,8 +41,9 @@ const finishedAt = (facts: StandingFacts) => {
   return DateTime.max(onItsOwn, byHand)
 }
 
-const finishedSinceKeptGoing = (facts: StandingFacts) => {
-  if (facts.thread.lead !== null) return false
+export const isSettledBy = (facts: SettlementFacts) => {
+  if (facts.waiting || facts.running || facts.backgrounded || facts.thread.lead !== null)
+    return false
 
   const at = finishedAt(facts)
 
@@ -61,7 +65,5 @@ export const standingOf = (facts: StandingFacts): ThreadStanding => {
 
   if (facts.backgrounded) return StandingBackgrounded.make({ unseen })
 
-  return finishedSinceKeptGoing(facts)
-    ? StandingSettled.make({ unseen })
-    : StandingIdle.make({ unseen })
+  return isSettledBy(facts) ? StandingSettled.make({ unseen }) : StandingIdle.make({ unseen })
 }
