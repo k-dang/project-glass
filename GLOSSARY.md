@@ -18,8 +18,10 @@ view offers, jumping to a PR or Thread by name, and starting a Thread from what 
 _Avoid_: Command palette, quick open (a Command is something an Agent harness runs)
 
 **Inbox**:
-The Area listing the Threads, questions, Check-ins, Outside agent requests, Issues, and PRs waiting
-on the user now, grouped by why they wait.
+The Area for Questions, Approvals, Reviews and Actions. Stopped on you lists requests that
+block work and failures that need recovery. Waiting on you lists requests that can wait while
+work continues, including merge requests from Leads and Outside agent connection requests.
+Opening a request leaves it pending until resolved.
 _Avoid_: Needs you
 
 ### Resuming work
@@ -217,6 +219,13 @@ _Avoid_: Conversation, chat, bot, box
 The PR whose head is the branch the Thread's folder has checked out.
 _Avoid_: Linked PR, agent PR
 
+**Standing**:
+What a Thread is doing now, one of five: Waiting on the user, Working on a Turn, Backgrounded (its
+Turn ended and a background task still runs), Idle, or Settled. All but Waiting and Working also
+say how its last Turn ended and whether that is unseen. A Lead's started Thread shows a Failed,
+Cut off or Interrupted ending until its next Turn. An Issue has a standing of its own.
+_Avoid_: Status, state, activity
+
 **Settled**:
 A Thread whose PR merged after the user last wrote to it, with no Turn or background task running
 and nothing waiting on the user. A Thread a Lead started that has no PR is Settled once its Issue is
@@ -283,7 +292,8 @@ their first message, and what the Lead and its Threads learn and report.
 _Avoid_: Drive, memory, shared workspace, files (the File pane shows a Thread's folder)
 
 **Agent harness**:
-Claude Code or pi, the harness that runs an agent and decides which models and Efforts it offers.
+Claude Code, pi or Codex, the harness that runs an agent and decides which models and Efforts it
+offers. Each can be turned off per device in Settings.
 _Avoid_: Engine, provider
 
 **Effort**:
@@ -362,8 +372,8 @@ A message sent into the running Turn, for the agent to take in before it finishe
 _Avoid_: Interrupt, inject
 
 **Unsent message**:
-What the user has written to a Thread or the Global chat and not sent yet, kept on
-this device.
+What the user has written to a Thread, a new Thread or the Global chat and not sent yet,
+kept on this device.
 _Avoid_: Draft (a Draft is a GitHub comment)
 
 **Feedback note**:
@@ -372,8 +382,8 @@ part of a page in a Browser pane, sent to the agent and never published.
 _Avoid_: Draft, review comment
 
 **Permission mode**:
-How much the agent in a local Claude Code Thread may do without asking: default, accept
-edits, auto, or bypass.
+How much the agent in a local Claude Code or Codex Thread may do without asking: default,
+accept edits, auto, or bypass.
 
 **Question**:
 An agent asking the user to choose between options or answer in their own words, waiting until

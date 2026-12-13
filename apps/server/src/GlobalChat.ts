@@ -97,6 +97,7 @@ export class GlobalChat extends Context.Service<
     readonly unsent: Effect.Effect<SentMessage, ThreadError>
     readonly saveUnsent: (unsent: SentMessage) => Effect.Effect<void, ThreadError>
     readonly id: string
+    readonly sessions: Stream.Stream<string>
     readonly startFresh: Effect.Effect<void, StartFreshRefused | ThreadError>
     readonly endedSessions: Effect.Effect<ReadonlyArray<EndedGlobalChatSession>, ThreadError>
     readonly loadEarlier: (before: string) => Effect.Effect<void, ThreadError>
@@ -342,6 +343,7 @@ export class GlobalChat extends Context.Service<
         unsent: turns.unsent(id),
         saveUnsent: (unsent) => turns.saveUnsent(id, unsent),
         id,
+        sessions: SubscriptionRef.changes(session),
         startFresh,
         endedSessions,
         watchSession: (sessionId) =>
@@ -352,7 +354,7 @@ export class GlobalChat extends Context.Service<
           transcripts.waiting.pipe(Stream.map((waiting) => waiting.get(sessionId) ?? [])),
         ),
         unseen: followSession((sessionId) =>
-          transcripts.unseen.pipe(Stream.map((unseen) => unseen.get(sessionId)?.ended ?? null)),
+          transcripts.unseen.pipe(Stream.map((unseen) => unseen.get(sessionId) ?? null)),
         ).pipe(Stream.changesWith(Schema.toEquivalence(Schema.NullOr(TurnEnd)))),
         markSeen: (endedAt) => inSession((sessionId) => transcripts.markSeen(sessionId, endedAt)),
         whenIdle: (effect) => inSession((sessionId) => turns.whenIdle(sessionId, effect)),

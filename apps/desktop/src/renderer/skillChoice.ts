@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from "@effect/atom-react"
 import { type AgentHarness, type ThreadPlace, LOCAL_SKILLS_NAMESPACE } from "@glass/contracts"
-import { Option, Predicate, Schema } from "effect"
+import { Array as Arr, Option, Predicate, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Backend, backendRuntime } from "./backend"
 import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
@@ -33,19 +33,22 @@ const noLocalSkills = Atom.make(AsyncResult.success<ReadonlyArray<string>>([]))
 
 interface ChosenSource {
   readonly label: string
-  readonly claudeCodePrefix: string
+  readonly packPrefix: string
   readonly skills: ReadonlyArray<string>
 }
 
 const listed = new Intl.ListFormat("en", { type: "conjunction" })
 
+const hasEach = (name: string, having: ReadonlyArray<ChosenSource>) =>
+  `The Thread has each, as ${listed.format(having.map(({ packPrefix }) => `/${packPrefix}${name}`))}.`
+
 const sharedSkillOutcome: Record<
   AgentHarness,
-  (name: string, having: ReadonlyArray<ChosenSource>) => string
+  (name: string, having: Arr.NonEmptyReadonlyArray<ChosenSource>) => string
 > = {
-  "claude-code": (name, having) =>
-    `The Thread has each, as ${listed.format(having.map(({ claudeCodePrefix }) => `/${claudeCodePrefix}${name}`))}.`,
-  pi: (_, having) => `The Thread uses the one in ${having[0]!.label}.`,
+  "claude-code": hasEach,
+  codex: hasEach,
+  pi: (_, having) => `The Thread uses the one in ${having[0].label}.`,
 }
 
 const sharedSkillNames = (harness: AgentHarness, sources: ReadonlyArray<ChosenSource>) => {
@@ -54,7 +57,7 @@ const sharedSkillNames = (harness: AgentHarness, sources: ReadonlyArray<ChosenSo
   return names.flatMap((name) => {
     const having = sources.filter(({ skills }) => skills.includes(name))
 
-    if (having.length < 2) return []
+    if (!Arr.isReadonlyArrayNonEmpty(having) || having.length < 2) return []
 
     const where = `${name} is in ${listed.format(having.map(({ label }) => label))}.`
 
@@ -92,14 +95,14 @@ export const useSkillChoice = (place: ThreadPlace, harness: AgentHarness) => {
         ? [
             {
               label: LOCAL_SKILLS_LABEL,
-              claudeCodePrefix: sendsLocalSkills ? `${LOCAL_SKILLS_NAMESPACE}:` : "",
+              packPrefix: sendsLocalSkills ? `${LOCAL_SKILLS_NAMESPACE}:` : "",
               skills: localNames,
             },
           ]
         : []),
       ...chosenPacks.map(({ name, skills }) => ({
         label: name,
-        claudeCodePrefix: `${name}:`,
+        packPrefix: `${name}:`,
         skills: skills.map((skill) => skill.name),
       })),
     ]),

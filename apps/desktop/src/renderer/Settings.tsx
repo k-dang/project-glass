@@ -3,6 +3,7 @@ import { AgentSettings } from "./AgentSettings"
 import { AppearanceSettings } from "./AppearanceSettings"
 import { useConnection } from "./connection"
 import { FollowedRepositoriesSettings } from "./FollowedRepositories"
+import { HarnessSettings } from "./HarnessSettings"
 import { ProblemAlert } from "./ProblemAlert"
 import { describeSource, problemOf } from "./problems"
 import { SettingsSection } from "./SettingsSection"
@@ -54,6 +55,7 @@ export function Settings() {
       <OutsideAgentsSettings />
       <SchedulesSettings />
       <AppearanceSettings />
+      <HarnessSettings />
       <AgentSettings />
       <SkillPacksSettings />
       <StorageSettings />

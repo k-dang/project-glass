@@ -6,11 +6,12 @@ disable-model-invocation: true
 
 # Glass review
 
-Call Glass's `check_in` MCP tool with:
+Call Glass's `request_input` MCP tool with these arguments.
 
-- `folder`: the absolute path of your working directory, or of the folder the user named.
-- `baseRef`: only when the user names a base, such as the branch below yours in a stack.
-- `summary`: a short first line saying what changed, then where the user should look first.
+- Set `type` to `"review"` and `blocking` to `true`.
+- Pass the absolute path of your working directory or the folder the user named as `folder`.
+- Include `baseRef` only when the user names a base, such as the branch below yours in a stack.
+- Use `title` for what changed and `message` for where the user should look first.
 
 Pass a progress token so the call outlives your client's timeout while Glass waits.
 
@@ -25,5 +26,5 @@ Pass a progress token so the call outlives your client's timeout while Glass wai
 - **TimedOut** or **Cancelled**: the user did not answer. This is not approval. Say so in one
   sentence and stop; don't start work. Their notes come back on the next Check-in.
 
-If the tool fails, report its message to the user. If there is no `check_in` tool, Glass isn't
+If the tool fails, report its message to the user. If there is no `request_input` tool, Glass isn't
 connected: point the user to Settings → Outside agents in Glass.

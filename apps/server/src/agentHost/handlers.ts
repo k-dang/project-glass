@@ -3,12 +3,14 @@ import { AgentHostRpcs, failure, HOST_PROTOCOL } from "./protocol"
 import { Changes } from "../Changes"
 import { FolderFiles } from "./FolderFiles"
 import { HostGlassTools } from "./HostGlassTools"
+import { HostHarnesses } from "./HostHarnesses"
 import { HostThreads } from "./HostThreads"
 import { Journal } from "./Journal"
 
 export const AgentHostHandlers = AgentHostRpcs.toLayer(
   Effect.gen(function* () {
     const threads = yield* HostThreads
+    const harnesses = yield* HostHarnesses
     const journal = yield* Journal
     const changes = yield* Changes
     const folderFiles = yield* FolderFiles
@@ -16,7 +18,9 @@ export const AgentHostHandlers = AgentHostRpcs.toLayer(
 
     return AgentHostRpcs.of({
       Hello: () => Effect.succeed({ host: journal.host, protocol: HOST_PROTOCOL }),
-      ListModels: ({ harness }) => threads.models(harness),
+      ConfigureHarnesses: ({ harnesses: settings, probe }) => harnesses.configure(settings, probe),
+      WatchHarnesses: () => harnesses.statuses,
+      RecheckHarness: ({ harness }) => harnesses.recheck(harness),
       ListCommands: ({ harness, folder, skills }) => threads.commands(harness, folder, skills),
       StartThread: (start) => threads.start(start),
       StartGlobalChat: (start) => threads.startGlobalChat(start),

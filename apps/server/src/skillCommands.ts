@@ -1,26 +1,30 @@
-import { type AgentCommand, type AgentHarness, Skill } from "@glass/contracts"
+import type { AgentCommand, AgentHarness, Skill } from "@glass/contracts"
 import type { SentSkill, SkillSource } from "./agentHost/protocol"
-import { readSkill } from "./skillPackContents"
+import { isSkill, readSkill } from "./skillPackContents"
 
 const described = ({ name, files }: SentSkill) => {
   const file = files.find(({ path }) => path === "SKILL.md")
   const skill = file && readSkill(name, new TextDecoder().decode(file.contents))
 
-  return skill instanceof Skill ? [{ folder: name, skill }] : []
+  return isSkill(skill) ? [{ folder: name, skill }] : []
 }
 
-// WARNING: must match how each harness names a sent skill; claude-skill-pack and pi-skill-pack recordings pin it.
+const namedByPack =
+  (describe: (pack: string, description: string) => string) =>
+  (sources: ReadonlyArray<SkillSource>): ReadonlyArray<AgentCommand> =>
+    sources.flatMap(({ name, skills }) =>
+      skills.flatMap(described).map(({ folder, skill }) => ({
+        name: `${name}:${folder}`,
+        description: describe(name, skill.description),
+      })),
+    )
+
+// WARNING: must match how each harness names a sent skill; the claude-skill-pack, pi-skill-pack and codex-skill-pack recordings pin it.
 const commandsBy: Record<
   AgentHarness,
   (sources: ReadonlyArray<SkillSource>) => ReadonlyArray<AgentCommand>
 > = {
-  "claude-code": (sources) =>
-    sources.flatMap(({ name, skills }) =>
-      skills.flatMap(described).map(({ folder, skill }) => ({
-        name: `${name}:${folder}`,
-        description: `(${name}) ${skill.description}`,
-      })),
-    ),
+  "claude-code": namedByPack((pack, description) => `(${pack}) ${description}`),
   pi: (sources) => {
     const kept = new Map<string, Skill>()
 
@@ -33,6 +37,7 @@ const commandsBy: Record<
       description,
     }))
   },
+  codex: namedByPack((_, description) => description),
 }
 
 export const skillCommands = (

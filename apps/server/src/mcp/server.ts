@@ -1,3 +1,4 @@
+import { InputToolHandlers, InputTools } from "./inputTools"
 import { Effect, Layer, Option, Predicate, Redacted, Schema, Stream } from "effect"
 import { McpSchema, McpServer } from "effect/ai"
 import {
@@ -8,6 +9,7 @@ import {
   HttpServerResponse,
 } from "effect/http"
 import { HttpApiBuilder, HttpApiSecurity } from "effect/http-api"
+import { InputRevoked } from "../inboxWaits"
 import { OutsideAgents } from "../OutsideAgents"
 import { AskProgress } from "./AskProgress"
 import { EventToolHandlers, EventTools } from "./eventTools"
@@ -116,10 +118,13 @@ const McpAccess = HttpRouter.middleware(
             : caller
 
         const response = yield* Effect.raceFirst(
-          Effect.provideService(
-            Effect.provideService(httpEffect, McpCaller, calling),
-            AskProgress,
-            askProgress,
+          httpEffect.pipe(
+            Effect.provideService(McpCaller, calling),
+            Effect.provideService(
+              InputRevoked,
+              Predicate.isTagged(calling, "OutsideAgent") ? revoked : Effect.never,
+            ),
+            Effect.provideService(AskProgress, askProgress),
           ),
           Effect.as(revoked, challenge(urls.issuer, true)),
         )
@@ -158,6 +163,8 @@ export const GlassMcpTools = Layer.effectDiscard(
   Layer.provide(NoteToolHandlers),
   Layer.provide(McpServer.toolkit(EventTools)),
   Layer.provide(EventToolHandlers),
+  Layer.provide(McpServer.toolkit(InputTools)),
+  Layer.provide(InputToolHandlers),
   Layer.provide(McpServer.toolkit(GlassTools)),
   Layer.provide(GlassToolHandlers),
   Layer.provide(McpServer.toolkit(IssueTools)),

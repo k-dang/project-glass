@@ -15,13 +15,17 @@ const couldNotWrite = new HostThreadError({
   message: "Glass couldn't write the Thread's skills. Try again.",
 })
 
-const inside = (folder: string, path: string): Effect.Effect<string, HostThreadError> => {
+export const pathInside = (folder: string, path: string) => {
   const target = join(folder, path)
   const relation = relative(folder, target)
 
-  return relation === "" || relation.startsWith("..") || isAbsolute(relation)
-    ? Effect.fail(couldNotWrite)
-    : Effect.succeed(target)
+  return relation === "" || relation.startsWith("..") || isAbsolute(relation) ? null : target
+}
+
+const inside = (folder: string, path: string): Effect.Effect<string, HostThreadError> => {
+  const target = pathInside(folder, path)
+
+  return target === null ? Effect.fail(couldNotWrite) : Effect.succeed(target)
 }
 
 export const writeSentSkills = (
