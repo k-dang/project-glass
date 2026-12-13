@@ -21,6 +21,7 @@ import { RECENT_TURNS } from "../../../server/test/desktopTests"
 import { ACTIVITY_PAGE_SIZE } from "./ActivityLogPage"
 import { openReview } from "../../test/finishReview"
 import { turnEvents } from "../../test/thread"
+import { usableHarnesses } from "../../test/threadApp"
 import { base, diff } from "../../test/pullRequests"
 import {
   FakeGitHub,
@@ -285,7 +286,7 @@ it("lists Activity by day, pages older Activity, and keeps the log on return", a
   )
 })
 
-const noModels = () => Effect.succeed(new AgentModels({ defaultModel: null, models: [] }))
+const noModels = () => usableHarnesses(() => new AgentModels({ defaultModel: null, models: [] }))
 
 const seedSession = (
   id: string,
@@ -320,7 +321,7 @@ it("starts the Global chat fresh once confirmed and reads an earlier Session", a
       ),
       pastTurn(`turn-${RECENT_TURNS}`, "Old reply"),
     ]),
-    handlers: { ListAgentModels: noModels },
+    handlers: { WatchHarnesses: noModels },
   })
 
   await user.click(await screen.findByRole("button", { name: "Global chat" }))
@@ -379,7 +380,7 @@ it("marks the rail while a Global chat reply is unseen, and shows an Update abou
         parts: [TextPart.make({ text: "The review on #42 is in." })],
       },
     ]),
-    handlers: { ListAgentModels: noModels, MarkGlobalTurnSeen: recording(seen) },
+    handlers: { WatchHarnesses: noModels, MarkGlobalTurnSeen: recording(seen) },
   })
 
   const rail = await screen.findByRole("button", { name: /Global chat/ })

@@ -3,7 +3,7 @@ import { Array as Arr, DateTime, Effect, Exit, Layer, Predicate, Ref, Stream } f
 import { EventLog } from "./EventLog"
 import { Issues, type PendingReview } from "./Issues"
 import { GlobalChat } from "./GlobalChat"
-import { SettledThreads } from "./SettledThreads"
+import { ThreadStandings } from "./ThreadStandings"
 import { Subscriptions, type SubscriptionState } from "./Subscriptions"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
@@ -94,7 +94,7 @@ export const Updates = Layer.effectDiscard(
     const subscriptions = yield* Subscriptions
     const transcripts = yield* Transcripts
     const eventLog = yield* EventLog
-    const settledThreads = yield* SettledThreads
+    const standings = yield* ThreadStandings
 
     const whenIdleFor = (subscriber: string): (typeof GlobalChat.Service)["whenIdle"] =>
       subscriber === global.id ? global.whenIdle : (effect) => threads.whenIdle(subscriber, effect)
@@ -112,7 +112,7 @@ export const Updates = Layer.effectDiscard(
             eventLog,
             yield* subscriptions.states(subscriber),
             lastMessageTurn,
-            yield* settledThreads.isSettled(subscriber),
+            yield* standings.isSettled(subscriber),
           )
 
           const told = pending.filter(isTelling)
@@ -189,7 +189,7 @@ export const Updates = Layer.effectDiscard(
       subscriptions.changes,
       eventLog.changes,
       yield* transcripts.subscribeMaybeIdle,
-      settledThreads.watch(),
+      standings.watchSettled(),
     ]).pipe(
       Stream.runForEach(() => sendUpdates),
       Effect.forkScoped,

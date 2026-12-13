@@ -55,7 +55,11 @@ const start = Effect.gen(function* () {
 const checkIn = (
   mcp: Effect.Success<ReturnType<typeof connectMcp>>,
   args: Readonly<Record<string, string>>,
-) => mcp.request("tools/call", { name: "check_in", arguments: args }).response
+) =>
+  mcp.request("tools/call", {
+    name: "request_input",
+    arguments: { type: "review", blocking: true, title: "Read the changes", ...args },
+  }).response
 
 const noteOn = (changesId: string, text: string) =>
   new LineNote({
@@ -69,14 +73,14 @@ const noteOn = (changesId: string, text: string) =>
     text,
   })
 
-describe("check_in", () => {
+describe("request_input", () => {
   it.live("shows the folder's changes in the Inbox and returns the feedback left on them", () =>
     Effect.gen(function* () {
       const { client, mcp } = yield* start
       const folder = yield* repositoryWithWork
 
       const inFlight = yield* Effect.forkChild(
-        checkIn(mcp, { folder, baseRef: "main", summary: "Retry three times" }),
+        checkIn(mcp, { folder, baseRef: "main", title: "Retry three times" }),
       )
 
       const waiting = yield* waitingCheckIn(client)

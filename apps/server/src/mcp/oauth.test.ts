@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { GlobalChatCaller } from "./McpCredentials"
-import { AskUserAnswered, AskUserResult, type InboxItems, OutsideText } from "@glass/contracts"
+import { InputAnswered, InputResult, type InboxItems, InputText } from "@glass/contracts"
 import { Effect, Fiber, Option, Predicate, Redacted, Schema, Stream } from "effect"
 import { createHash, randomBytes } from "node:crypto"
 import { request as httpRequest } from "node:http"
@@ -10,9 +10,9 @@ import { isolatedHome, startBackend } from "../../test/harness"
 import { connectMcp, initialize, mcpPost, toolResult } from "../../test/mcpClient"
 
 const outside = (items: InboxItems) =>
-  items.filter((item) => Predicate.isTagged(item, "OutsideQuestion"))
+  items.filter((item) => Predicate.isTagged(item, "AgentInput"))
 
-const askResult = Schema.decodeUnknownSync(AskUserResult)
+const askResult = Schema.decodeUnknownSync(InputResult)
 
 type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]
 
@@ -286,23 +286,21 @@ describe("MCP OAuth", () => {
       const mcp = yield* connectMcp(baseUrl, token)
 
       const call = mcp.request("tools/call", {
-        name: "ask_user",
-        arguments: { question: "May I land the retry change?" },
+        name: "request_input",
+        arguments: { type: "question", blocking: true, title: "May I land the retry change?" },
       })
 
       const inFlight = yield* Effect.forkChild(call.response)
 
       const shown = yield* client.WatchInbox().pipe(
         Stream.filter((items) =>
-          outside(items).some((item) => item.question === "May I land the retry change?"),
+          outside(items).some((item) => item.title === "May I land the retry change?"),
         ),
         Stream.runHead,
         Effect.map(Option.getOrThrow),
       )
 
-      const question = outside(shown).find(
-        (item) => item.question === "May I land the retry change?",
-      )
+      const question = outside(shown).find((item) => item.title === "May I land the retry change?")
 
       const listed = yield* Fiber.join(shownInSettings)
 
@@ -315,14 +313,14 @@ describe("MCP OAuth", () => {
         ["Claude Code"],
       )
 
-      yield* client.AnswerOutsideQuestion({
+      yield* client.AnswerAgentInput({
         id: question.id,
-        answer: OutsideText.make({ text: "Yes" }),
+        answer: InputText.make({ text: "Yes" }),
       })
 
       assert.deepStrictEqual(
         askResult(toolResult(yield* Fiber.join(inFlight)).structuredContent),
-        AskUserAnswered.make({ answer: "Yes", by: "text" }),
+        InputAnswered.make({ answer: "Yes", by: "text" }),
       )
     }),
   )

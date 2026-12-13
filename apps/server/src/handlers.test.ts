@@ -16,7 +16,7 @@ it.effect("traces each streamed value without splitting the chunks the RPC layer
       },
     })
 
-    const rpc = GlassRpcs.requests.get("WatchWorkingThreads")!
+    const rpc = GlassRpcs.requests.get("WatchThreadStandings")!
     const watch = tracingValues(() => Stream.fromArrays(["a", "bb"], ["ccc"]))
 
     const chunks = yield* watch(undefined, { rpc }).pipe(
@@ -34,9 +34,9 @@ it.effect("traces each streamed value without splitting the chunks the RPC layer
         span.attributes.get("bytes"),
       ]),
       [
-        ["stream.value", "WatchWorkingThreads", 0, 3],
-        ["stream.value", "WatchWorkingThreads", 1, 4],
-        ["stream.value", "WatchWorkingThreads", 2, 5],
+        ["stream.value", "WatchThreadStandings", 0, 3],
+        ["stream.value", "WatchThreadStandings", 1, 4],
+        ["stream.value", "WatchThreadStandings", 2, 5],
       ],
     )
   }),

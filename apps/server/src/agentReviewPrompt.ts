@@ -2,11 +2,11 @@ import {
   DiffSide,
   SUGGEST_DRAFT_TOOL,
   OriginalLine,
-  PublishedComment,
+  type PublishedComment,
   ReviewState,
   type Revision,
 } from "@glass/contracts"
-import { Schema } from "effect"
+import { Predicate, Schema } from "effect"
 import { SUBMIT_REVIEW_TOOL } from "./agentHost/submitReviewTool"
 import type { ReviewInput } from "./github/GitHubClient"
 import { FileMaterial, fileMaterial } from "./tourPrompt"
@@ -85,7 +85,7 @@ const describedPullRequest = (input: ReviewInput) => ({
     }),
   ),
   timeline: input.timeline.map((item) =>
-    item instanceof PublishedComment
+    Predicate.isTagged(item, "PublishedComment")
       ? { author: item.author, bodyHtml: item.bodyHtml }
       : { author: item.author, review: item.state, bodyHtml: item.bodyHtml },
   ),

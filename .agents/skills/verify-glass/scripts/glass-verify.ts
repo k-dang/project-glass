@@ -549,8 +549,8 @@ const launch = async (options: {
         join(paths.home, ".project-glass"),
         agentsOff
           ? {
-              claudeCommand: join(paths.state, "claude-disabled"),
-              piCommand: join(paths.state, "pi-disabled"),
+              "claude-code": join(paths.state, "claude-disabled"),
+              pi: join(paths.state, "pi-disabled"),
             }
           : undefined,
       )

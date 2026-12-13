@@ -16,7 +16,7 @@ import { LeadNotes } from "./LeadNotes"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { Inbox } from "./Inbox"
 import { OutsideAgents } from "./OutsideAgents"
-import { OutsideQuestions } from "./OutsideQuestions"
+import { AgentInputs } from "./AgentInputs"
 import { CheckIns } from "./CheckIns"
 import { McpCredentials } from "./mcp/McpCredentials"
 import { McpOAuth } from "./mcp/McpOAuth"
@@ -27,7 +27,7 @@ import { reportRendererEvents } from "./rendererEvents"
 import { engineSettingsOf, SettingsStore, withEngineSettings } from "./SettingsStore"
 import { Sandboxes } from "./Sandboxes"
 import { SavedPlaces } from "./SavedPlaces"
-import { SettledThreads } from "./SettledThreads"
+import { ThreadStandings } from "./ThreadStandings"
 import { ScheduleList } from "./ScheduleList"
 import { Subscriptions } from "./Subscriptions"
 import { LocalSkills } from "./LocalSkills"
@@ -92,10 +92,10 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const inbox = yield* Inbox
     const threadPullRequests = yield* ThreadPullRequests
     const reports = yield* Reports
-    const settledThreads = yield* SettledThreads
+    const standings = yield* ThreadStandings
     const subscriptions = yield* Subscriptions
     const scheduleList = yield* ScheduleList
-    const outsideQuestions = yield* OutsideQuestions
+    const agentInputs = yield* AgentInputs
     const checkIns = yield* CheckIns
     const outsideAgents = yield* OutsideAgents
     const oauth = yield* McpOAuth
@@ -109,8 +109,6 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchTour: tracingValues(({ pullRequest }) => tours.watch(pullRequest)),
       StartAgentReview: ({ pullRequest, revision }) => agentReviews.start(pullRequest, revision),
       CancelAgentReview: ({ pullRequest }) => agentReviews.cancel(pullRequest),
-      MarkAgentReviewDone: ({ pullRequest, writtenAt }) =>
-        agentReviews.markDone(pullRequest, writtenAt),
       Ask: ({ pullRequest, revision, place, question }) =>
         asks.ask(pullRequest, revision, place, question),
       WatchAgentReview: tracingValues(({ pullRequest }) => agentReviews.watch(pullRequest)),
@@ -212,7 +210,13 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
         threads.newThreadDefaultBranch(place, repository),
       ListNewThreadBranches: ({ place, repository }) =>
         threads.newThreadBranches(place, repository),
-      ListAgentModels: ({ harness, place }) => threads.models(harness, place),
+      WatchHarnesses: ({ place }) => threads.harnesses(place),
+      RefreshHarness: ({ harness, place }) => threads.refreshHarness(harness, place),
+      GetHarnessSettings: () => settings.read().pipe(Effect.map(({ harnesses }) => harnesses)),
+      SetHarnessSettings: ({ harnesses }) =>
+        settings
+          .update((current) => ({ ...current, harnesses }))
+          .pipe(Effect.map((updated) => updated.harnesses)),
       ListNewThreadCommands: ({
         harness,
         place,
@@ -235,12 +239,10 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchFailedRemovals: tracingValues(() => threads.watchFailedRemovals()),
       CreateLead: (input) => threads.createLead(input),
       WatchIssues: tracingValues(() => issues.watch()),
-      WatchWorkingThreads: tracingValues(() => threads.watchWorking()),
-      WatchUnseenTurns: tracingValues(() => threads.watchUnseenTurns()),
       WatchThreadPullRequests: tracingValues(() => threadPullRequests.watch()),
       WatchThreadReport: tracingValues(({ threadId }) => reports.watchThread(threadId)),
       ReadReportPicture: ({ id }) => reports.picture(id),
-      WatchSettledThreads: tracingValues(() => settledThreads.watch()),
+      WatchThreadStandings: tracingValues(() => standings.watch()),
       WatchSubscriptions: tracingValues(({ subscriber }) => subscriptions.watch(subscriber)),
       EndSubscription: ({ subscriber, subscriptionId }) =>
         subscriptions.end(subscriber, subscriptionId).pipe(Effect.asVoid),
@@ -249,7 +251,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       SettleThread: ({ threadId }) => threads.settle(threadId),
       WatchInbox: tracingValues(() => inbox.watch()),
       MarkTurnSeen: ({ threadId, endedAt }) => threads.markTurnSeen(threadId, endedAt),
-      AnswerOutsideQuestion: ({ id, answer }) => outsideQuestions.answer(id, answer),
+      GetInputAttachments: ({ id }) => agentInputs.attachments(id),
+      AnswerAgentInput: ({ id, answer }) => agentInputs.answer(id, answer),
       GetCheckInChanges: ({ checkInId }) => checkIns.changes(checkInId),
       ListCheckInNotes: ({ checkInId }) => checkIns.notes(checkInId),
       SaveCheckInNote: ({ checkInId, note }) => checkIns.saveNote(checkInId, note),
@@ -278,6 +281,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       GetUnsentMessage: ({ threadId }) => threads.unsent(threadId),
       SaveUnsentMessage: ({ threadId, message, images }) =>
         threads.saveUnsent(threadId, { message, images }),
+      GetNewThreadUnsentMessage: () => threads.newThreadUnsent,
+      SaveNewThreadUnsentMessage: (unsent) => threads.saveNewThreadUnsent(unsent),
       GetThreadChanges: ({ threadId }) => threads.changes(threadId),
       ListFeedbackNotes: ({ threadId }) => threads.feedbackNotes(threadId),
       SaveFeedbackNote: ({ threadId, note }) => threads.saveFeedbackNote(threadId, note),
@@ -287,7 +292,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WriteNote: ({ threadId, name, text, version }) =>
         leadNotes.write(threadId, { name, text, version, writer: null }),
       RemoveThread: ({ threadId }) => threads.remove(threadId),
-      RemoveSettledThreads: ({ threadIds, force }) => settledThreads.removeAll(threadIds, force),
+      RemoveSettledThreads: ({ threadIds, force }) => standings.removeSettled(threadIds, force),
       ReportRendererEvents: ({ events }) => reportRendererEvents(events),
       GetGlobalChatModel: () => globalChat.model,
       ChangeGlobalChatModel: (choice) => globalChat.changeModel(choice),

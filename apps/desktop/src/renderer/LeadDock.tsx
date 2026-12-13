@@ -12,12 +12,20 @@ import { IssueLinks } from "./glassLinks"
 import { leadRequestsAtom } from "./leadRequests"
 import { InboxMerge } from "./InboxMerge"
 import { RequestCard } from "./RequestCard"
-import { StandingIcon, standingsAtom } from "./standing"
+import { isBusy, StandingIcon, standingsAtom, workingLook } from "./standing"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { sendMessageAtom, threadsAtom } from "./threadsArea"
 
-function IssueReplies({ issue, choices }: { issue: InboxIssue; choices: ReadonlyArray<string> }) {
+export function IssueReplies({
+  issue,
+  choices,
+  inInbox = false,
+}: {
+  issue: InboxIssue
+  choices: ReadonlyArray<string>
+  inInbox?: boolean
+}) {
   const atom = sendMessageAtom(issue.lead.id)
   const sending = useAtomValue(atom).waiting
   const send = useAtomSet(atom, { mode: "promiseExit" })
@@ -56,7 +64,7 @@ function IssueReplies({ issue, choices }: { issue: InboxIssue; choices: Readonly
           {choice}
         </Button>
       ))}
-      <span className="text-xs text-muted-foreground">or reply below</span>
+      {!inInbox && <span className="text-xs text-muted-foreground">or reply below</span>}
     </div>
   )
 }
@@ -141,7 +149,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
   const standing = useAtomValue(standingsAtom)
 
   const working = threads.filter(
-    (thread) => thread.startedBy === leadId && standing(thread.id) === "working",
+    (thread) => thread.startedBy === leadId && isBusy(standing(thread.id)),
   )
 
   const { requests, issues, asks } = useAtomValue(leadRequestsAtom(leadId))
@@ -154,6 +162,12 @@ export function LeadDock({ leadId }: { leadId: string }) {
 
   const current = asks[index]
 
+  const step = (by: number) => {
+    const ask = asks.at((index + by) % asks.length)
+
+    if (ask !== undefined) select(ask.key)
+  }
+
   if (working.length === 0 && !current) return null
 
   return (
@@ -164,7 +178,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
             aria-label="Working Threads"
             className="flex items-center gap-2 text-xs text-muted-foreground"
           >
-            <StandingIcon standing="working" /> Working
+            <StandingIcon look={workingLook} /> Working
             <div className="flex min-w-0 gap-3 overflow-x-auto [&_a]:max-w-56 [&_a]:shrink-0">
               {working.map((thread) => (
                 <ThreadName key={thread.id} thread={thread} />
@@ -193,7 +207,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
                     size="icon-sm"
                     variant="ghost"
                     aria-label="Previous request"
-                    onClick={() => select(asks.at(index - 1)!.key)}
+                    onClick={() => step(-1)}
                   >
                     <ChevronLeft />
                   </Button>
@@ -201,7 +215,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
                     size="icon-sm"
                     variant="ghost"
                     aria-label="Next request"
-                    onClick={() => select(asks[(index + 1) % asks.length]!.key)}
+                    onClick={() => step(1)}
                   >
                     <ChevronRight />
                   </Button>

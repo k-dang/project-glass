@@ -44,14 +44,17 @@ import { fakeAgentRunners } from "../test/fakeAgentRunners"
 import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
 import { gitIn } from "../test/gitRepositories"
 import { isolatedHome } from "../test/harness"
+import { watchSettledIds, watchWorkingIds } from "../test/standings"
 
 const settledIds = (
   f: Effect.Success<typeof threadsFixture>,
   until: (ids: ReadonlyArray<string>) => boolean,
 ) =>
-  f.client
-    .WatchSettledThreads()
-    .pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
+  watchSettledIds(f.client).pipe(
+    Stream.filter(until),
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+  )
 
 it.live("links a clone as the Local checkout of the GitHub repository it names, and keeps it", () =>
   Effect.gen(function* () {
@@ -822,7 +825,7 @@ it.live("settles a Thread right after its PR is merged from Glass", () =>
       action: Merge.make({ method: "merge" }),
     })
 
-    yield* f.client.WatchSettledThreads().pipe(
+    yield* watchSettledIds(f.client).pipe(
       Stream.filter((ids) => ids.includes(thread.id)),
       Stream.runHead,
     )
@@ -835,7 +838,7 @@ it.live(
     Effect.gen(function* () {
       const f = yield* threadsFixture
 
-      const working = yield* Stream.toPull(f.client.WatchWorkingThreads())
+      const working = yield* Stream.toPull(watchWorkingIds(f.client))
 
       assert.deepStrictEqual(yield* working, [[]])
 
@@ -888,7 +891,7 @@ it.live("settles a Thread with a background task once settling stops the task", 
     const f = yield* threadsFixture
     const thread = yield* f.start("Please start a background task")
 
-    yield* f.client.WatchWorkingThreads().pipe(
+    yield* watchWorkingIds(f.client).pipe(
       Stream.filter((ids) => ids.includes(thread.id)),
       Stream.runHead,
     )
@@ -906,14 +909,14 @@ it.live(
       const f = yield* threadsFixture
       const thread = yield* f.start("Please start a background task that won't stop")
 
-      yield* f.client.WatchWorkingThreads().pipe(
+      yield* watchWorkingIds(f.client).pipe(
         Stream.filter((ids) => ids.includes(thread.id)),
         Stream.runHead,
       )
       yield* f.transcript(thread.id, settled(1))
 
       yield* f.client.SettleThread({ threadId: thread.id })
-      const settledNow = yield* f.client.WatchSettledThreads().pipe(Stream.runHead)
+      const settledNow = yield* watchSettledIds(f.client).pipe(Stream.runHead)
 
       assert.notInclude(Option.getOrThrow(settledNow), thread.id)
     }),
@@ -988,7 +991,7 @@ it.live("never settles a Lead, though its PR merged", () =>
       Stream.runHead,
     )
 
-    const ids = yield* f.client.WatchSettledThreads().pipe(
+    const ids = yield* watchSettledIds(f.client).pipe(
       Stream.filter((listed) => listed.includes(thread.id)),
       Stream.runHead,
       Effect.map(Option.getOrThrow),
@@ -1079,7 +1082,7 @@ it.live(
           Effect.map(Option.getOrThrow),
         )
 
-        const ids = yield* restarted.WatchSettledThreads().pipe(Stream.runHead)
+        const ids = yield* watchSettledIds(restarted).pipe(Stream.runHead)
 
         return { client: restarted, merged, ids: Option.getOrThrow(ids) }
       })
@@ -1100,6 +1103,17 @@ it.live(
       assert.deepStrictEqual((yield* settledAfterRestart).ids, [])
     }),
 )
+
+const notWorking = (
+  f: Pick<Effect.Success<typeof threadServicesFixture>, "transcripts">,
+  threadId: string,
+) =>
+  Stream.zipLatest(f.transcripts.running, f.transcripts.backgrounded).pipe(
+    Stream.filter(
+      ([running, backgrounded]) => !running.has(threadId) && !backgrounded.has(threadId),
+    ),
+    Stream.runHead,
+  )
 
 const settledAt = /UPDATE\s+thread\s+SET\s+settled_at\b/
 
@@ -1131,10 +1145,7 @@ const settleGate = Effect.gen(function* () {
     }),
   )
   yield* f.transcript(thread.id, ({ turns }) => Predicate.isNotNullish(turns[0]?.ended))
-  yield* f.threads.watchWorking().pipe(
-    Stream.filter((ids) => !ids.includes(thread.id)),
-    Stream.runHead,
-  )
+  yield* notWorking(f, thread.id)
 
   const recorded = f.threads.settledByHand.pipe(
     Stream.filter((moments) => moments.has(thread.id)),
@@ -1166,10 +1177,7 @@ it.live(
 
       assert.isTrue(Exit.hasInterrupts(exit))
       yield* recorded
-      yield* f.threads.watchWorking().pipe(
-        Stream.filter((ids) => !ids.includes(thread.id)),
-        Stream.runHead,
-      )
+      yield* notWorking(f, thread.id)
 
       const [row] = yield* f.sql<{ readonly at: string | null }>`
         SELECT settled_at AS at FROM thread WHERE id = ${thread.id}

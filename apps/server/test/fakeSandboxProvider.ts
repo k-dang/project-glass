@@ -246,6 +246,7 @@ const sandboxModels: Record<AgentHarness, AgentModels> = {
       },
     ],
   },
+  codex: { defaultModel: null, models: [] },
 }
 
 export const fakeSandboxProvider =
