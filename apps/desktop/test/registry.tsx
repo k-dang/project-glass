@@ -117,8 +117,16 @@ export const disposeRegistries = async () => {
     throw error
   }
 
-  if (live.size > 0 || closing.size > 0)
+  if (live.size > 0 || closing.size > 0) {
+    const late = Array.from(live)
+    live.clear()
+
+    for (const registry of late) registry.dispose()
+    abandonScheduled()
+    closing.clear()
+
     throw new Error(
       "This test made an atom registry or backend after its registries were disposed: something it started kept running past the test.",
     )
+  }
 }
