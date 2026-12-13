@@ -15,6 +15,7 @@
 - `no-flake-masking` doesn't check the `test` block of Vite configs: a package-wide time limit is Glass policy, not a masked flake. It still checks per-test timeouts and `vi.setConfig`.
 - `no-comments` also accepts the `@vitest-environment` directive.
 - Upstream tests are not vendored.
+- Added `no-real-waits`, which upstream doesn't have. It rejects `Effect.sleep`, `Effect.delay`, `setTimeout` or `setInterval` with a delay, and `timers/promises` in test files and `test/` or `e2e/` helpers, with the same per-file count allowlist as `no-flake-masking`. `glass/test-waits` still owns waits on `vi.waitFor` and sleeps that sequence a test.
 
 ## Updates
 
