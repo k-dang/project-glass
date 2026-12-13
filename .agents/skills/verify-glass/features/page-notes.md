@@ -11,7 +11,7 @@ A Thread's HTML file, or any page the user opens by address, shows in the Browse
 
 ## How to get to it (user POV)
 
-Open a Thread whose agent named an `.html` file in inline code, and click that path once the Turn ends; or open the Thread's Details, click Browser, and type an address. The Browser pane shows the page under its address bar and the line "Select text, or pick an element, to leave a Feedback note.", with a Pick element button.
+Open a Thread whose agent named an `.html` file in inline code or a Markdown link, and click that path once the Turn ends; or open the Thread's Details, click Browser, and type an address. The Browser pane shows the page under its address bar and the line "Select text, or pick an element, to leave a Feedback note.", with a Pick element button.
 
 ## Driving it with glass-verify
 
@@ -20,7 +20,7 @@ Open a Thread whose agent named an `.html` file in inline code, and click that p
 3. Click `Pick element`, `wait --text "Click part of the page"`. Move the mouse over the table's `5` cell and click it (see Gotchas), then `wait --text "Add feedback"`. Snapshot: `form "Add Feedback note"` names `Table cell · Token bucket × Refill / min`.
 4. `type --role textbox --name "Feedback on the selected part of the page" --text "Make this ten"`, `press --key Enter --meta`, `wait --text "attached to this message"`. Screenshot: pin 1 on the cell.
 5. Pick element turned off once the cell was picked. Drag across "refill of five per minute" in the page, click `Add Feedback note` beside it, write and save a second note. `wait --text "2 Feedback notes attached"`.
-6. Type a message, `press --key Enter`, `wait --text "2 Feedback notes"`. Screenshot: the pins are gone. The demo agent's reply quotes the `<glass_feedback>` block with each note's selector and text.
+6. Type a message, `press --key Enter`, `wait --text "selector="`: the demo agent's reply quotes the `<glass_feedback>` block with each note's selector and text, and the sent message shows "2 Feedback notes". Screenshot: the pins are gone (`shadowRoot.querySelectorAll('.pin').length` on the `glass-page-notes` element is 0).
 
 ## Gotchas
 

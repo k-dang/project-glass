@@ -13,7 +13,7 @@ A local Claude Code Thread has a Permission mode (Default, Accept edits, Auto, B
 ## How to get to it (user POV)
 
 - Choose Threads in the left icon rail; New Thread opens with the composer.
-- Open the Agent harness chip (it starts as `pi: gpt-test`) and choose Claude Code; the Permission mode chip reads Default.
+- New Thread starts on the harness of the newest Thread (on the demo backend, `Claude Code: Opus`), with Permission mode Auto; change either from its chip.
 - Send a message asking for a command in backticks, such as ``Please run `touch notes.txt` ``, or one containing "ask" for a Question.
 
 ## Driving it with glass-verify
@@ -26,11 +26,11 @@ Preconditions:
 - **A waiting Permission request (`request-waiting`).** `type --role textbox --name "Message" --text 'Please run `touch notes.txt`'`, `press --key Enter`, `wait --text "Allow Bash?"`, `wait --text "Waiting on you"`, and capture `card-waiting`.
 - **Allow or Deny (`request-allow`, `request-deny`).** `click --role button --name "Allow"`, then `wait --text "The fake model saw"`; or type a reason into `textbox "Why not? (optional)"` and `click --role button --name "Deny"`.
 - **A Question (`question-answer`).** Send `Please ask me which files to read`, `wait --text "Which files should I look at?"`, click an option, such as `click --role radio --name "Only the README The quickest overview"` (each radio's name includes its description), or type into "Or answer in your own words", then `click --role button --name "Answer"` and `wait --text "Answered: Only the README"`.
-- **Stop while a card waits (`request-stop`).** With a card waiting, `click --role button --name "Stop"`, `wait --text "Stopped after"`, `wait --text "No longer answerable"`, and capture `stopped`; the Thread's own row in the Threads list no longer reads "Waiting on you" (two seeded Threads always do). A next message then runs and ends "Done in …".
+- **Stop while a card waits (`request-stop`).** With a card waiting, `click --role button --name "Stop"`, `wait --text "Stopped after"`, `wait --text "No longer answerable"`, and capture `stopped`; the Thread's own row in the Threads list no longer reads "Waiting on you" (some seeded Threads always do). A next message then runs and ends "Done in …".
 - **Proof.** A snapshot and screenshot of each state, and `backend.log` in the evidence: one `messages` line per model call, naming the tool the fake asked for, shows the real CLI reached the fake.
 
 ## Gotchas
 
 - The real CLI approves read-only commands such as `ls` itself, even in Default; ask for a command that changes something, such as `touch`, to get a card.
 - The fake model only calls a tool for a command in backticks, a message containing "ask", or a message that is `call:<glass tool> <json input>`, such as `call:list_thread_places {}`, which calls that Glass tool; anything else gets "Fake reply to: …" and the Turn ends at once.
-- The seeded `demo/claude-permission` and `demo/claude-question` already wait on you; start a new Claude Code Thread so the cards you drive are your own.
+- The seeded `demo/claude-permission` and `demo/claude-question`, and some of the Lead Greeter's Threads, already wait on you; start a new Claude Code Thread so the cards you drive are your own.
