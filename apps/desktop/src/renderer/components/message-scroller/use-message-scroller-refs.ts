@@ -16,10 +16,9 @@ import type {
   MessageScrollerVisibilityStore,
 } from "./types"
 
-type HeldJump = {
+type Placement = {
   element: HTMLElement
-  align: MessageScrollerScrollAlign
-  scrollMargin: number
+  jump: { align: MessageScrollerScrollAlign; scrollMargin: number } | null
 }
 
 // Shared mutable ref bag for one MessageScroller, closed over by both the
@@ -29,8 +28,7 @@ type MessageScrollerRefs = {
   autoScrollRef: React.RefObject<boolean>
   autoscrollingRef: React.RefObject<boolean>
   autoscrollingTimeoutRef: React.RefObject<number | null>
-  streamingTurnRef: React.RefObject<HTMLElement | null>
-  heldJumpRef: React.RefObject<HeldJump | null>
+  placementRef: React.RefObject<Placement | null>
   contentRef: React.RefObject<HTMLDivElement | null>
   defaultScrollPositionAppliedRef: React.RefObject<boolean>
   firstItemRef: React.RefObject<HTMLElement | null>
@@ -110,10 +108,8 @@ function useMessageScrollerRefs({
     viewportTop: number
   } | null>(null)
 
-  // The turn held at the reading line so a reply streaming in below it can re-pin
-  // it instead of letting scrollTop clamp it loose.
-  const streamingTurnRef = React.useRef<HTMLElement | null>(null)
-  const heldJumpRef = React.useRef<HeldJump | null>(null)
+  // Releasing the scroll position leaves the row responsible for its reserved space.
+  const placementRef = React.useRef<Placement | null>(null)
   const scrollPreviousItemPeekRef = React.useRef(scrollPreviousItemPeek)
   const preserveScrollOnPrependRef = React.useRef(true)
   const rootRef = React.useRef<HTMLDivElement | null>(null)
@@ -162,8 +158,7 @@ function useMessageScrollerRefs({
     autoScrollRef,
     autoscrollingRef,
     autoscrollingTimeoutRef,
-    streamingTurnRef,
-    heldJumpRef,
+    placementRef,
     contentRef,
     defaultScrollPositionAppliedRef,
     firstItemRef,
