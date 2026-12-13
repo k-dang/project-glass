@@ -1,10 +1,9 @@
 import { assert, it } from "@effect/vitest"
 import { PullRequestRef, type TourState } from "@glass/contracts"
 import { Clock, Effect, Exit, Option, Scope, Stream } from "effect"
-import { TestClock } from "effect/testing"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestState, VIEWER } from "../test/fakePullRequest"
-import { watchDeadlines } from "../test/deadlines"
+import { gateDeadline } from "../test/deadlines"
 import { isolatedHome, savedQueue, startBackend } from "../test/harness"
 import { scriptedAgentRunners } from "../test/scriptedAgentRunners"
 import { Deadlines } from "./ServerConfig"
@@ -39,7 +38,7 @@ const deadline = 60_000
 
 const fixture = Effect.fnUntraced(function* ({ queueTours = true } = {}) {
   const home = yield* isolatedHome
-  const { watched, deadlineSet } = yield* watchDeadlines(deadline)
+  const { gated, deadlineSet, passDeadline } = yield* gateDeadline(deadline)
   const runners = yield* scriptedAgentRunners({ reply: "hold" })
   const github = yield* startFakeGitHub({ git: true })
 
@@ -71,7 +70,7 @@ const fixture = Effect.fnUntraced(function* ({ queueTours = true } = {}) {
 
   const { client } = yield* startBackend(env, home, runners.layer).pipe(
     Effect.provideService(Scope.Scope, serverScope),
-    Effect.provideService(Clock.Clock, watched),
+    Effect.provideService(Clock.Clock, gated),
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, tourMs: deadline })),
   )
 
@@ -79,6 +78,7 @@ const fixture = Effect.fnUntraced(function* ({ queueTours = true } = {}) {
 
   return {
     deadlineSet,
+    passDeadline,
     runners,
     seed,
     client,
@@ -148,7 +148,7 @@ it.live("turning Tours off cancels the Queue's Tours but not one the user starte
   }),
 )
 
-it.effect(
+it.live(
   "writes the Queue's Tours two at a time, starting a waiting Tour's timeout only once a slot is free",
   () =>
     Effect.gen(function* () {
@@ -164,10 +164,11 @@ it.effect(
       )
       yield* f.deadlineSet
       yield* f.deadlineSet
-      yield* TestClock.adjust(deadline)
+      yield* f.passDeadline
+      yield* f.passDeadline
       yield* f.runners.ran(3)
       yield* f.deadlineSet
-      yield* TestClock.adjust(deadline)
+      yield* f.passDeadline
 
       const failed = yield* Effect.forEach(
         prs,
