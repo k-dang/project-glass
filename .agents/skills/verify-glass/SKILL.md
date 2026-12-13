@@ -26,10 +26,13 @@ node $V launch --no-credentials                 # no token env vars, gh hidden f
 node $V launch --github fake --fail-backend-start  # the backend exits as it starts
 node $V launch --backend fake                   # pnpm dev:fake's backend, with demo PRs and Threads;
                                                 # Claude Code runs the pinned claude on a fake Anthropic API
+node $V launch --backend fake --scenario empty  # ordinary server, fresh workspace, local providers
 node $V launch --backend fake --scale threads=500,turns=40,busy=3   # the fake backend's data size; see Performance
 ```
 
 `launch` runs `pnpm build` (skip with `--no-build` when the build is current), starts Electron with `--remote-debugging-port` and its own `--user-data-dir`, and returns once the window is at `glass://app/index.html` and the backend answers `/health`. With `--backend fake`, launch and relaunch also wait for the demo backend to finish setup; a working Thread may still be active, so `wait` for the UI content you need. It prints `Ready: run <id> ...`; pass `--run <id>` to name the run.
+
+The default demo scenario is `everyday`. Use `--backend fake --scenario empty` for a first-use workspace with no seeded Threads, Leads or Queue. It runs the ordinary backend with a separate local GitHub and scripted providers. Try `https://github.com/octo-org/hello-world/pull/1` in Reviews. `relaunch` preserves the workspace and services. `stop` removes both. Use this mode without scale, GitHub, credential or real-agent overrides.
 
 Each run is isolated under `.verify/<id>/` (gitignored): its own Electron profile, its own `GLASS_HOME` (so the backend log and data files go to the run, not `~/.project-glass`), its own ports. Several runs can live side by side; then every command needs `--run <id>`.
 

@@ -15,6 +15,7 @@ import { createRequire } from "node:module"
 import { connect } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { parseArgs } from "node:util"
 import { prepareFakeHome, waitForNextDemo } from "../apps/server/test/demoHome.ts"
 
 const root = join(import.meta.dirname, "..")
@@ -25,7 +26,22 @@ const serverDir = join(root, "apps", "server")
 
 const isWindows = process.platform === "win32"
 
-const fake = process.argv.includes("--fake")
+const { values } = parseArgs({
+  options: { fake: { type: "boolean" }, scenario: { type: "string" } },
+})
+
+if (
+  values.scenario !== undefined &&
+  (!values.fake || !["everyday", "empty"].includes(values.scenario))
+)
+  throw new Error("Use dev:fake --scenario everyday or --scenario empty")
+
+const unseeded = values.scenario === "empty"
+
+if (unseeded && process.env["GLASS_FAKE_SCALE"] !== undefined)
+  throw new Error("The empty workspace cannot use GLASS_FAKE_SCALE")
+
+const fake = values.fake && !unseeded
 
 const serverDist = join(serverDir, fake ? "dist-fake" : "dist")
 
@@ -116,11 +132,16 @@ let shuttingDown = false
 
 let fakeHome: string | undefined
 
+const stopping = new AbortController()
+
+let servicesStopped: Promise<void> | undefined
+
 let restartTimer: NodeJS.Timeout | undefined
 
 const shutdown = async (code: number) => {
   if (shuttingDown) return
   shuttingDown = true
+  stopping.abort()
   clearTimeout(restartTimer)
 
   await Promise.all(
@@ -133,6 +154,8 @@ const shutdown = async (code: number) => {
         }),
     ),
   )
+
+  await servicesStopped
 
   if (fakeHome) {
     const { removeGlassHome } = await import("../apps/server/test/glassHome.ts")
@@ -202,13 +225,38 @@ vp(serverDir, ["pack", "--watch", "--out-dir", serverBuild, "--no-clean"], {
 
 vp(desktopDir, ["pack", "--watch"])
 
+let launchEnv: NodeJS.ProcessEnv = process.env
+
+if (unseeded) {
+  const { startEmptyDemo } = await import("../apps/server/test/emptyDemo.ts")
+
+  fakeHome = mkdtempSync(join(tmpdir(), "glass-dev-empty-"))
+
+  try {
+    const services = await startEmptyDemo(fakeHome, "inherit", stopping.signal)
+
+    launchEnv = services.env
+    servicesStopped = new Promise<void>((resolve) => {
+      services.child.once("exit", () => {
+        resolve()
+
+        if (!shuttingDown) void shutdown(1)
+      })
+    })
+    console.log(`[dev] Empty workspace with local services at ${Math.round(performance.now())} ms`)
+  } catch (error) {
+    console.error(error)
+    await shutdown(1)
+  }
+}
+
 await waitFor("the Vite dev server", () => portIsOpen(RENDERER_PORT))
 
 await waitFor("the first builds", () => exist(installed))
 
 const electronPath: string = createRequire(join(desktopDir, "package.json"))("electron")
 
-const electronEnv: NodeJS.ProcessEnv = { ...process.env, VITE_DEV_SERVER_URL: devServerUrl }
+const electronEnv: NodeJS.ProcessEnv = { ...launchEnv, VITE_DEV_SERVER_URL: devServerUrl }
 
 delete electronEnv["ELECTRON_RUN_AS_NODE"]
 
@@ -219,10 +267,11 @@ if (fake) {
   fakeHome = mkdtempSync(join(tmpdir(), "glass-dev-fake-"))
   electronEnv["GLASS_FAKE_BACKEND"] = "1"
   electronEnv["GLASS_HOME"] = fakeHome
-  electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
   console.log(`[dev] Local GitHub and scripted model responses. Demo data in ${fakeHome}`)
   prepareFakeHome(electronEnv)
 }
+
+if (fakeHome) electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
 
 let electron: ChildProcess | undefined
 
@@ -249,7 +298,7 @@ const launchElectron = () => {
   launched = fingerprint(installed)
   announced = undefined
 
-  if (fakeHome) {
+  if (fake && fakeHome) {
     seeding = true
     waitForNextDemo(fakeHome, firstLaunch).then(
       () => {
@@ -265,7 +314,7 @@ const launchElectron = () => {
 
   const env = { ...electronEnv }
 
-  if (fakeHome && firstLaunch) {
+  if (fake && fakeHome && firstLaunch) {
     const preload = join(serverDir, "test", "demoWindow.cjs").replaceAll("\\", "/")
     env["NODE_OPTIONS"] = `${env["NODE_OPTIONS"] ?? ""} --require "${preload}"`.trim()
   }

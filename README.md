@@ -32,6 +32,7 @@ mise install         # Node and pnpm at the pinned versions
 pnpm install
 pnpm dev             # Vite + watch builds + Electron, restarted on main/preload/backend changes
 pnpm dev:fake        # pnpm dev on a fake GitHub with demo PRs and model-free Tours, in fresh data
+pnpm dev:fake --scenario empty  # ordinary backend, local GitHub and scripted agents, no seeded workspace
 pnpm start           # build everything and run the app as it ships
 pnpm dist            # package an installer into apps/desktop/release
 pnpm test            # backend, renderer, and verification helper tests, at once on half the cores each
@@ -43,7 +44,11 @@ pnpm check           # format check, type-aware lint, and type check
 pnpm fix             # apply format and lint fixes
 ```
 
-To explore Leads in `pnpm dev:fake`, open **Threads** and wait for **Greeter** and **Docs** to appear.
+Use `--scenario empty` to explore first use without waiting for demo Threads. Open
+`https://github.com/octo-org/hello-world/pull/1` in Reviews to try a Tour or Agent review.
+The local services stay up through Electron rebuilds. Closing dev removes the workspace.
+
+The default `pnpm dev:fake` scenario is `everyday`. To explore Leads, open **Threads** and select **Greeter** or **Docs**.
 In Greeter, expand a blue **Report** below the Lead’s reply to see what the Thread checked.
 Open **background updates** for routine completions and merges, or page through **Needs you** above the composer.
 Greeter reviews the health check PR again after a push and asks you to merge the new Revision. In Docs, choose `docs/` or `guides/` in **Needs you**
