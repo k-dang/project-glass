@@ -292,7 +292,7 @@ try {
     }
   }
 
-  prepareFakeHome(env)
+  await prepareFakeHome(env)
 
   mkdirSync(out, { recursive: true })
 

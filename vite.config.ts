@@ -104,7 +104,7 @@ export default defineConfig({
             "apps/server/test/fakeAnthropic.ts": 1,
             "apps/server/test/fakeModelProvider.ts": 1,
             "apps/server/test/demoHome.ts": 1,
-            "apps/server/test/emptyDemo.ts": 1,
+            "apps/server/test/demoWorkspace.ts": 1,
           },
         },
       ],

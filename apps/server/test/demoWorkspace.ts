@@ -1,6 +1,7 @@
 import { Schema } from "effect"
-import { fork } from "node:child_process"
+import { type ChildProcess, fork } from "node:child_process"
 import { join } from "node:path"
+import type { WorkspaceScenario } from "./demoHome"
 
 const environmentOf = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.String))
 
@@ -17,7 +18,7 @@ const PASSED_THROUGH = [
   "WINDIR",
 ]
 
-const emptyDemoEnvironment = (home: string): NodeJS.ProcessEnv => ({
+const demoEnvironment = (home: string): NodeJS.ProcessEnv => ({
   ...Object.fromEntries(
     PASSED_THROUGH.flatMap((key) => {
       const value = process.env[key]
@@ -40,14 +41,15 @@ const emptyDemoEnvironment = (home: string): NodeJS.ProcessEnv => ({
   GIT_ALLOW_PROTOCOL: "file:http",
 })
 
-export const startEmptyDemo = async (
+export const startDemoWorkspace = async (
   home: string,
+  scenario: WorkspaceScenario,
   log: number | "inherit",
   signal?: AbortSignal,
 ) => {
-  const env = emptyDemoEnvironment(home)
+  const env = demoEnvironment(home)
 
-  const child = fork(join(import.meta.dirname, "serveEmptyDemo.ts"), [home], {
+  const child = fork(join(import.meta.dirname, "serveDemoWorkspace.ts"), [home, scenario], {
     execArgv: ["--import", import.meta.resolve("jiti/register")],
     env,
     detached: true,
@@ -77,4 +79,13 @@ export const startEmptyDemo = async (
   } finally {
     clearTimeout(timer)
   }
+}
+
+// WARNING: The endpoint includes the backend token. Forward it over the two private child channels only.
+export const seedPermission = (electron: ChildProcess, services: ChildProcess) => {
+  electron.once("message", (endpoint) => {
+    services.send(endpoint, (error) => {
+      if (error) electron.kill()
+    })
+  })
 }

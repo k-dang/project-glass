@@ -34,6 +34,7 @@ pnpm install
 pnpm dev             # Vite + watch builds + Electron, restarted on main/preload/backend changes
 pnpm dev:fake        # pnpm dev on a fake GitHub with demo PRs and model-free Tours, in fresh data
 pnpm dev:fake --scenario empty  # ordinary backend, local GitHub and scripted agents, no seeded workspace
+pnpm dev:fake --scenario permission  # one Claude Code Thread waiting for approval in Inbox
 pnpm start           # build everything and run the app as it ships
 pnpm dist            # package an installer into apps/desktop/release
 pnpm test            # backend, renderer, and verification helper tests, at once on half the cores each
@@ -47,7 +48,9 @@ pnpm fix             # apply format and lint fixes
 
 Use `--scenario empty` to explore first use without waiting for demo Threads. Open
 `https://github.com/octo-org/hello-world/pull/1` in Reviews to try a Tour or Agent review.
-The local services stay up through Electron rebuilds. Closing dev removes the workspace.
+Use `--scenario permission` to try a single Permission request. Open **Inbox** and allow or deny
+`touch notes.txt`. Allow creates the file in the Thread's disposable worktree. Both scenarios use the
+ordinary backend with local services that stay up through Electron rebuilds. Closing dev removes the workspace.
 
 The default `pnpm dev:fake` scenario is `everyday`. To explore Leads, open **Threads** and select **Greeter** or **Docs**.
 In Greeter, expand a blue **Report** below the Lead’s reply to see what the Thread checked.

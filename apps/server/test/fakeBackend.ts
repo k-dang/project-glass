@@ -23,8 +23,8 @@ import {
   backdateDemoHistory,
   demoThreadNames,
   mergeDemoPullRequests,
-  seedDemoHistory,
-  seedDemoLeads,
+  startDemoHistory,
+  seedDemoLeadsAndReview,
   seedDemoThreads,
   startDemoProviders,
 } from "./demoThread"
@@ -186,7 +186,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   snapshot: string,
   base: Record<string, string | undefined>,
 ) {
-  const { scale, configured, config, showcase, checkout, threadNames, agentRunners } =
+  const { scale, reviewed, configured, config, showcase, checkout, threadNames, agentRunners } =
     yield* startFakes(base)
 
   const database = databaseOf(configured)
@@ -204,16 +204,23 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   const seeded = yield* Effect.gen(function* () {
     yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured))
 
-    // WARNING: The fake backend numbers Thread ids in the order they're created, so history and Leads seed one after the other for the gallery to see the same ids every seed.
-    const [historyTime, history] = yield* Effect.timed(
-      seedDemoHistory(port, token, checkout, threadNames.named, showcase),
+    // WARNING: Gallery depends on Thread creation order. Leads can start once history has its ids, even while those Turns finish.
+    const [creationTime, finishHistory] = yield* Effect.timed(
+      startDemoHistory(port, token, checkout, threadNames.named, showcase),
     )
 
-    const [leadTime] = yield* Effect.timed(
-      seedDemoLeads(port, token, checkout, threadNames, showcase),
+    const [[remainingTime, history], [leadTime]] = yield* Effect.all(
+      [
+        Effect.timed(finishHistory),
+        Effect.timed(
+          seedDemoLeadsAndReview(port, token, checkout, reviewed, threadNames, showcase),
+        ),
+        seedDemoToDos(port, token),
+      ],
+      { concurrency: "unbounded" },
     )
 
-    return { history, historyTime, leadTime }
+    return { history, creationTime, remainingTime, leadTime }
   }).pipe(Effect.scoped)
 
   const settled = yield* Effect.gen(function* () {
@@ -231,7 +238,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
   const outcome = settled ? "snapshot saved" : "snapshot skipped because a Turn was still working"
 
-  return `cold seed, history ${ms(seeded.historyTime)}, Leads ${ms(seeded.leadTime)}, ${outcome}`
+  return `cold seed, history creation ${ms(seeded.creationTime)}, then history completion ${ms(seeded.remainingTime)} alongside Leads and Agent review ${ms(seeded.leadTime)}, ${outcome}`
 })
 
 const prepareDemo = Effect.gen(function* () {
@@ -262,17 +269,8 @@ const prepareDemo = Effect.gen(function* () {
 })
 
 const runDemo = Effect.gen(function* () {
-  const {
-    scale,
-    github,
-    reviewed,
-    configured,
-    config,
-    showcase,
-    checkout,
-    threadNames,
-    agentRunners,
-  } = yield* startFakes(process.env)
+  const { scale, github, configured, config, showcase, checkout, threadNames, agentRunners } =
+    yield* startFakes(process.env)
 
   const marker = (name: string) => join(config.dataDirectory, name)
 
@@ -326,7 +324,6 @@ const runDemo = Effect.gen(function* () {
         config.port,
         Redacted.value(config.token),
         checkout,
-        reviewed,
         threadNames.named,
         scale.busy,
         showcase,
@@ -342,8 +339,7 @@ const runDemo = Effect.gen(function* () {
   const merging = mergeDemoPullRequests(config.port, Redacted.value(config.token), ready)
 
   // WARNING: Launchers wait for the demo-ready file, written once the demo Threads are seeded and these merged PRs' Threads are Settled, or the demo-failed file.
-  yield* seedDemoToDos(config.port, Redacted.value(config.token)).pipe(
-    Effect.andThen(Effect.all([live, merging], { concurrency: "unbounded", discard: true })),
+  yield* Effect.all([live, merging], { concurrency: "unbounded", discard: true }).pipe(
     Effect.andThen(Effect.sync(() => writeFileSync(marker(DEMO_READY), ""))),
     Effect.catchCause((cause) =>
       Effect.logError("Couldn't seed the demo", cause).pipe(

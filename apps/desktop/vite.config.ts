@@ -10,7 +10,7 @@ const bundle = (name: string): UserConfig => ({
   format: "cjs",
   platform: "node",
   target: "node24",
-  outDir: `dist/${name}`,
+  outDir: `${process.env["GLASS_DESKTOP_OUT_DIR"] ?? "dist"}/${name}`,
   clean: false,
   sourcemap: true,
   checks: { legacyCjs: false },

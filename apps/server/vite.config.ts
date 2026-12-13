@@ -1,6 +1,31 @@
+import { randomUUID } from "node:crypto"
+import { readdirSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite-plus"
 import { Rolldown } from "vite-plus/pack"
+
+const devBuild = process.env["GLASS_DEV_SERVER_BUILD"]
+
+const reportBuild = (job: string) => {
+  if (!devBuild) return []
+
+  return [
+    {
+      name: `dev-${job}-ready`,
+      buildStart() {
+        // WARNING: A config reload replaces the plugin but --no-clean keeps the previous build's markers.
+        for (const file of readdirSync(devBuild)) {
+          if (file.startsWith(`${job}-`) && file.endsWith(".ready"))
+            rmSync(join(devBuild, file), { force: true })
+        }
+      },
+      writeBundle() {
+        writeFileSync(join(devBuild, `${job}-${randomUUID()}.ready`), "")
+      },
+    },
+  ]
+}
 
 const node = {
   format: "esm",
@@ -39,7 +64,7 @@ const agentHost = (
   entry,
   outDir,
   outputOptions: { codeSplitting: false } as const,
-  plugins: [piExtensionSources],
+  plugins: [piExtensionSources, ...reportBuild("host")],
 })
 
 const backend = process.env["GLASS_PACK_BACKEND"]
@@ -52,6 +77,7 @@ export default defineConfig({
           {
             ...node,
             entry: { bin: "src/bin.ts", sqlReadWorker: "src/sqlReadWorker.ts" },
+            plugins: reportBuild("backend"),
             outDir: "dist",
           },
           agentHost("dist"),
@@ -67,6 +93,7 @@ export default defineConfig({
               sqlReadWorker: "src/sqlReadWorker.ts",
             },
             outDir: "dist-fake",
+            plugins: reportBuild("backend"),
             // WARNING: @octokit/graphql-schema reads ../schema.json relative to its own module, which breaks once bundled.
             deps: { ...node.deps, neverBundle: ["@octokit/graphql-schema"] },
           },

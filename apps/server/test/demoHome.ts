@@ -1,4 +1,5 @@
-import { spawnSync } from "node:child_process"
+import { type ChildProcess, type SpawnOptions, spawn } from "node:child_process"
+import { once } from "node:events"
 import {
   closeSync,
   existsSync,
@@ -23,10 +24,24 @@ export const PREPARE_LOG = "prepare.log"
 
 const DEMO_MINUTES = 5
 
+export const DEMO_SCENARIOS = ["everyday", "empty", "permission"]
+
+export type WorkspaceScenario = "empty" | "permission"
+
+export const workspaceScenario = (scenario: string | undefined): WorkspaceScenario | undefined =>
+  scenario === "empty" || scenario === "permission" ? scenario : undefined
+
 const dataOf = (home: string) => join(home, ".project-glass")
 
 // WARNING: The desktop gives the fake backend 20 seconds to report ready, too little to seed the demo without a snapshot, so launchers seed it into the home first.
-export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
+export const prepareFakeHome = async (
+  env: NodeJS.ProcessEnv,
+  options: {
+    backend?: string
+    start?: (command: string, args: string[], options: SpawnOptions) => ChildProcess
+    logFile?: string
+  } = {},
+) => {
   const home = env["GLASS_HOME"]
 
   if (home === undefined) throw new Error("Preparing a fake Glass home needs GLASS_HOME")
@@ -34,7 +49,8 @@ export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
   const data = dataOf(home)
   const marker = join(data, DEMO_PREPARED)
   const alreadyPrepared = existsSync(marker)
-  const logFile = join(data, PREPARE_LOG)
+  const backend = options.backend ?? join(import.meta.dirname, "..", "dist-fake", "fakeBackend.mjs")
+  const logFile = options.logFile ?? join(data, PREPARE_LOG)
   mkdirSync(data, { recursive: true })
   console.log(`Preparing the demo; its log is ${logFile}`)
   const log = openSync(logFile, "a")
@@ -42,13 +58,33 @@ export const prepareFakeHome = (env: NodeJS.ProcessEnv) => {
   try {
     const started = performance.now()
 
-    const prepared = spawnSync(
-      process.execPath,
-      [join(import.meta.dirname, "..", "dist-fake", "fakeBackend.mjs"), "--prepare"],
-      { env, stdio: ["ignore", log, log], timeout: DEMO_MINUTES * 60_000 },
-    )
+    const child = (options.start ?? spawn)(process.execPath, [backend, "--prepare"], {
+      env,
+      stdio: ["ignore", log, log],
+      timeout: DEMO_MINUTES * 60_000,
+    })
 
-    if (prepared.status !== 0)
+    let interrupted = false
+
+    const interrupt = () => {
+      interrupted = true
+      child.kill()
+    }
+
+    // WARNING: Dev owns its preparation child and stops the whole process tree on shutdown.
+    if (!options.start) {
+      process.on("SIGINT", interrupt)
+      process.on("SIGTERM", interrupt)
+    }
+
+    const [status] = await once(child, "close").finally(() => {
+      process.off("SIGINT", interrupt)
+      process.off("SIGTERM", interrupt)
+    })
+
+    if (interrupted) throw new Error("Demo preparation interrupted")
+
+    if (status !== 0)
       throw new Error(
         `Preparing the demo failed or took over ${DEMO_MINUTES} minutes; see ${logFile}`,
       )
@@ -70,6 +106,13 @@ export const waitForNextDemo = (home: string, firstLaunch: boolean) => {
 }
 
 export const demoSeeded = (home: string) => waitForMarker(home, DEMO_READY)
+
+export const demoVisible = (home: string) => waitForMarker(home, DEMO_VISIBLE)
+
+export const gateDemoWindow = (env: NodeJS.ProcessEnv) => {
+  const preload = join(import.meta.dirname, "demoWindow.cjs").replaceAll("\\", "/")
+  env["NODE_OPTIONS"] = `${env["NODE_OPTIONS"] ?? ""} --require "${preload}"`.trim()
+}
 
 export const markDemoVisible = (home: string) => writeFileSync(join(dataOf(home), DEMO_VISIBLE), "")
 
@@ -103,7 +146,7 @@ const waitForMarker = (home: string, marker: string) =>
           failed(
             new Error(
               marker === DEMO_VISIBLE && existsSync(join(data, DEMO_READY))
-                ? "The demo was seeded but its Dashboard did not show the Agent review and To-do"
+                ? "The demo was seeded but its Dashboard did not show the expected content"
                 : `The demo wasn't seeded after ${DEMO_MINUTES} minutes`,
             ),
           ),
