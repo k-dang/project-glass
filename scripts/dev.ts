@@ -94,7 +94,9 @@ const serverUpToDate =
 // WARNING: Never rebuild reused server bundles in place. A backend that reads a half-written agentHost.mjs takes it for another build and shuts down the running agent host.
 const serverBuild = `${serverDist}-watch`
 
-const built = [...desktopOutputs, ...serverEntries.map((name) => join(serverBuild, name))]
+const serverOutputs = serverEntries.map((name) => join(serverBuild, name))
+
+const built = [...desktopOutputs, ...serverOutputs]
 
 const fingerprint = (files: ReadonlyArray<string>) => {
   const hash = createHash("sha256")
@@ -118,11 +120,11 @@ const readServer = () => {
   if (
     !ready.some((name) => name.startsWith("backend-")) ||
     !ready.some((name) => name.startsWith("host-")) ||
-    !exist(built)
+    !exist(serverOutputs)
   )
     return undefined
 
-  const version = fingerprint(built)
+  const version = exist(desktopOutputs) ? fingerprint(built) : undefined
 
   const files = names
     .filter((name) => !name.endsWith(".ready"))
@@ -145,7 +147,7 @@ const children = new Set<ChildProcess>()
 const start = (
   command: string,
   args: Array<string>,
-  options: Pick<SpawnOptions, "cwd" | "env" | "stdio"> = {},
+  options: Pick<SpawnOptions, "cwd" | "env" | "stdio" | "timeout"> = {},
 ) => {
   const child = spawn(command, args, {
     cwd: root,
@@ -300,24 +302,50 @@ if (workspace) {
   }
 }
 
-await waitFor("the Vite dev server", () => portIsOpen(RENDERER_PORT))
-
-await waitFor("the first builds", () => {
-  if (serverUpToDate) return exist(installed)
-
-  const server = readServer()
-
-  if (!server) return false
-  server.install()
-
-  return true
-})
-
 const electronPath: string = createRequire(join(desktopDir, "package.json"))("electron")
 
 const electronEnv: NodeJS.ProcessEnv = { ...launchEnv, VITE_DEV_SERVER_URL: devServerUrl }
 
 delete electronEnv["ELECTRON_RUN_AS_NODE"]
+
+const prepareServer = async () => {
+  if (!serverUpToDate) {
+    await waitFor("the first server build", () => {
+      const server = readServer()
+
+      if (!server) return false
+      server.install()
+
+      return true
+    })
+  }
+
+  if (!fake || shuttingDown) return
+
+  fakeHome = mkdtempSync(join(tmpdir(), "glass-dev-fake-"))
+  electronEnv["GLASS_FAKE_BACKEND"] = "1"
+  electronEnv["GLASS_HOME"] = fakeHome
+  console.log(`[dev] Local GitHub and scripted model responses. Demo data in ${fakeHome}`)
+  await prepareFakeHome(electronEnv, { backend: join(serverDist, "fakeBackend.mjs"), start })
+}
+
+const prepareDesktop = async () => {
+  await Promise.all([
+    waitFor("the Vite dev server", () => portIsOpen(RENDERER_PORT)),
+    waitFor("the first desktop build", () => exist(desktopOutputs)),
+  ])
+
+  if (fake) console.log(`[dev] Vite and desktop available at ${Math.round(performance.now())} ms`)
+}
+
+try {
+  await Promise.all([prepareDesktop(), prepareServer()])
+} catch (error) {
+  if (!shuttingDown) {
+    console.error(error)
+    await shutdown(1)
+  }
+}
 
 // WARNING: Electron derives the app name, and from it the user data directory, from this package.json's productName or name.
 writeFileSync(
@@ -326,15 +354,6 @@ writeFileSync(
 )
 
 const electronArgs = [desktopBuild]
-
-if (fake) {
-  console.log(`[dev] Vite and initial bundles available at ${Math.round(performance.now())} ms`)
-  fakeHome = mkdtempSync(join(tmpdir(), "glass-dev-fake-"))
-  electronEnv["GLASS_FAKE_BACKEND"] = "1"
-  electronEnv["GLASS_HOME"] = fakeHome
-  console.log(`[dev] Local GitHub and scripted model responses. Demo data in ${fakeHome}`)
-  prepareFakeHome(electronEnv, join(serverDist, "fakeBackend.mjs"))
-}
 
 if (fakeHome) electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
 
@@ -404,7 +423,7 @@ const scheduleRestart = () => {
   restartTimer = setTimeout(() => {
     const server = readServer()
 
-    if (!server) return
+    if (!server?.version) return
 
     if (server.version === launched) return announceReady()
 

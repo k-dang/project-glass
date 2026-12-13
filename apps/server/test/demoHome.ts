@@ -1,4 +1,5 @@
-import { spawnSync } from "node:child_process"
+import { type ChildProcess, type SpawnOptions, spawn } from "node:child_process"
+import { once } from "node:events"
 import {
   closeSync,
   existsSync,
@@ -33,9 +34,13 @@ export const workspaceScenario = (scenario: string | undefined): WorkspaceScenar
 const dataOf = (home: string) => join(home, ".project-glass")
 
 // WARNING: The desktop gives the fake backend 20 seconds to report ready, too little to seed the demo without a snapshot, so launchers seed it into the home first.
-export const prepareFakeHome = (
+export const prepareFakeHome = async (
   env: NodeJS.ProcessEnv,
-  backend = join(import.meta.dirname, "..", "dist-fake", "fakeBackend.mjs"),
+  options: {
+    backend?: string
+    start?: (command: string, args: string[], options: SpawnOptions) => ChildProcess
+    logFile?: string
+  } = {},
 ) => {
   const home = env["GLASS_HOME"]
 
@@ -44,7 +49,8 @@ export const prepareFakeHome = (
   const data = dataOf(home)
   const marker = join(data, DEMO_PREPARED)
   const alreadyPrepared = existsSync(marker)
-  const logFile = join(data, PREPARE_LOG)
+  const backend = options.backend ?? join(import.meta.dirname, "..", "dist-fake", "fakeBackend.mjs")
+  const logFile = options.logFile ?? join(data, PREPARE_LOG)
   mkdirSync(data, { recursive: true })
   console.log(`Preparing the demo; its log is ${logFile}`)
   const log = openSync(logFile, "a")
@@ -52,13 +58,33 @@ export const prepareFakeHome = (
   try {
     const started = performance.now()
 
-    const prepared = spawnSync(process.execPath, [backend, "--prepare"], {
+    const child = (options.start ?? spawn)(process.execPath, [backend, "--prepare"], {
       env,
       stdio: ["ignore", log, log],
       timeout: DEMO_MINUTES * 60_000,
     })
 
-    if (prepared.status !== 0)
+    let interrupted = false
+
+    const interrupt = () => {
+      interrupted = true
+      child.kill()
+    }
+
+    // WARNING: Dev owns its preparation child and stops the whole process tree on shutdown.
+    if (!options.start) {
+      process.on("SIGINT", interrupt)
+      process.on("SIGTERM", interrupt)
+    }
+
+    const [status] = await once(child, "close").finally(() => {
+      process.off("SIGINT", interrupt)
+      process.off("SIGTERM", interrupt)
+    })
+
+    if (interrupted) throw new Error("Demo preparation interrupted")
+
+    if (status !== 0)
       throw new Error(
         `Preparing the demo failed or took over ${DEMO_MINUTES} minutes; see ${logFile}`,
       )

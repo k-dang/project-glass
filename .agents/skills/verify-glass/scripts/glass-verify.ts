@@ -30,6 +30,7 @@ import { baseline, compare } from "./baseline.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
 import {
   DEMO_SCENARIOS,
+  PREPARE_LOG,
   demoSeeded,
   demoVisible,
   gateDemoWindow,
@@ -38,7 +39,7 @@ import {
   type WorkspaceScenario,
 } from "../../../../apps/server/test/demoHome.ts"
 import { seedPermission, startDemoWorkspace } from "../../../../apps/server/test/demoWorkspace.ts"
-import { removeFolder, stopAgentHost } from "../../../../apps/server/test/glassHome.ts"
+import { removeFolder, removeGlassHome, stopAgentHost } from "../../../../apps/server/test/glassHome.ts"
 import { freePort } from "../../../../apps/server/test/ports.ts"
 import { VIEWER } from "../../../../apps/server/test/fakePullRequest.ts"
 
@@ -519,7 +520,7 @@ const launch = async (options: {
     helper?.unref()
   }
   try {
-    mkdirSync(paths.home, { recursive: true })
+    const freshHome = mkdirSync(paths.home, { recursive: true }) !== undefined
     mkdirSync(paths.userData, { recursive: true })
     if (workspace) {
       process.on("SIGINT", interrupt)
@@ -559,7 +560,14 @@ const launch = async (options: {
       console.log("Agents: off, so no model charges. Use --backend fake for local fakes.")
     }
 
-    if (fakeBackend) prepareFakeHome(env)
+    if (fakeBackend) {
+      try {
+        await prepareFakeHome(env, { logFile: join(paths.evidence, PREPARE_LOG) })
+      } catch (error) {
+        if (freshHome) await removeGlassHome(paths.home)
+        throw error
+      }
+    }
 
     if (options.backend === "real" && github === "fake") {
       writeFileSync(paths.fakeModeFile, options.fakeMode)
