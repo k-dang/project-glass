@@ -1,13 +1,10 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { browserPartitionOf } from "@glass/contracts/desktop"
 import { Predicate } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import {
   ArrowLeft,
   ArrowRight,
   Bug,
   ExternalLink,
-  LoaderCircle,
   MousePointerClick,
   RotateCw,
   X,
@@ -29,18 +26,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Toggle } from "@/components/ui/toggle"
-import { Backend, backendRuntime } from "./backend"
-import { browserControlAtom } from "./answerBrowserPageRequests"
 import { addressOf, isLoopback, pageOf, webAddress } from "./browserAddress"
-import {
-  liveBrowserPage,
-  openBrowserPage,
-  remembered,
-  showBrowserPage,
-  shownBrowserPage,
-  useBrowserPageStarted,
-  usePaneBrowserPage,
-} from "./browserPages"
 import { browserPane, browserPaneOf, canPick, noteEditorOf } from "./browserPaneState"
 import { fileName } from "./fileName"
 import { PageNotes } from "./PageNotes"
@@ -54,48 +40,16 @@ export interface BrowserPaneHandle {
   readonly open: (address: string) => void
 }
 
-const handBackBrowserAtom = backendRuntime.fn((threadId: string) =>
-  Backend.use((backend) => backend.HandBackBrowser({ threadId })),
-)
+const rememberedKey = (threadId: string) => `glass.browserPane.${threadId}`
 
-function BrowserControlBar(props: { threadId: string }) {
-  const { threadId } = props
-  const controls = AsyncResult.getOrElse(useAtomValue(browserControlAtom), () => [])
-  const control = controls.find((each) => each.threadId === threadId)
-  const handBack = useAtomSet(handBackBrowserAtom)
-
-  if (control === undefined) return null
-
-  return (
-    <div className="flex min-h-9 items-center gap-2 border-b bg-muted/50 px-3 py-1 text-xs">
-      {control.agentUsing && (
-        <output
-          aria-label="Agent is using the browser"
-          className="flex items-center gap-1.5 font-medium"
-        >
-          <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
-          Agent is using the browser
-        </output>
-      )}
-      {control.userTookOver && (
-        <>
-          <span className="text-muted-foreground">You took over the browser.</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            className="ml-auto"
-            onClick={() => handBack(threadId)}
-          >
-            Hand back to agent
-          </Button>
-        </>
-      )}
-    </div>
-  )
+const remember = (threadId: string, url: string) => {
+  if (url !== "about:blank") localStorage.setItem(rememberedKey(threadId), url)
 }
 
 const LOAD_ABORTED = -3
+
+const load = (view: HTMLWebViewElement, address: string) =>
+  void view.loadURL(address).catch(() => undefined)
 
 function useWhenTurnEnds(lastEnded: string | null, run: () => void) {
   const seen = useRef(lastEnded)
@@ -119,29 +73,14 @@ export const BrowserPane = memo(function BrowserPane(props: {
 }) {
   const { threadId, sandbox, address: opening, lastEnded, onClose, ref } = props
 
-  const [first] = useState(
-    () => opening ?? (liveBrowserPage(threadId) === null ? remembered(threadId) : null),
-  )
-
-  const [shown] = useState(() => shownBrowserPage(threadId))
-
-  const [state, dispatch] = useReducer(browserPane, null, () => {
-    const opened = browserPaneOf(first)
-
-    return shown === null ? opened : browserPane(opened, { type: "navigated", url: shown.url })
-  })
-
-  const view = usePaneBrowserPage(threadId, browserPartitionOf(threadId, sandbox), first)
-
-  const started = useBrowserPageStarted(threadId)
-  const slot = useRef<HTMLDivElement>(null)
+  const [first] = useState(() => opening ?? localStorage.getItem(rememberedKey(threadId)))
+  const [state, dispatch] = useReducer(browserPane, first, browserPaneOf)
+  const [view, setView] = useState<HTMLWebViewElement | null>(null)
+  const [started, setStarted] = useState(false)
+  const pending = useRef(first)
   const [draft, setDraft] = useState<string | null>(null)
-  const [title, setTitle] = useState(shown?.title ?? "")
-
-  const [history, setHistory] = useState({
-    back: shown?.back ?? false,
-    forward: shown?.forward ?? false,
-  })
+  const [title, setTitle] = useState("")
+  const [history, setHistory] = useState({ back: false, forward: false })
 
   const [loading, setLoading] = useState(false)
   const addressInput = useRef<HTMLInputElement>(null)
@@ -153,7 +92,9 @@ export const BrowserPane = memo(function BrowserPane(props: {
   const open = (address: string) => {
     setDraft(null)
     dispatch({ type: "opened", address })
-    openBrowserPage(threadId, address)
+
+    if (view !== null && started) load(view, address)
+    else pending.current = address
   }
 
   useImperativeHandle(ref, () => ({ open }))
@@ -161,7 +102,17 @@ export const BrowserPane = memo(function BrowserPane(props: {
   useEffect(() => {
     if (view === null) return undefined
 
+    const onReady = () => {
+      view.removeEventListener("dom-ready", onReady)
+
+      if (pending.current !== null) load(view, pending.current)
+
+      pending.current = null
+      setStarted(true)
+    }
+
     const navigated = (url: string) => {
+      remember(threadId, url)
       dispatch({ type: "navigated", url })
       setHistory({ back: view.canGoBack(), forward: view.canGoForward() })
     }
@@ -202,6 +153,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
     const onLoading = () => setLoading(true)
     const onLoaded = () => setLoading(false)
 
+    view.addEventListener("dom-ready", onReady)
     view.addEventListener("did-navigate", onNavigate)
     view.addEventListener("did-navigate-in-page", onNavigateInPage)
     view.addEventListener("did-fail-load", onFailed)
@@ -211,6 +163,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
 
     return () => {
       loads += 1
+      view.removeEventListener("dom-ready", onReady)
       view.removeEventListener("did-navigate", onNavigate)
       view.removeEventListener("did-navigate-in-page", onNavigateInPage)
       view.removeEventListener("did-fail-load", onFailed)
@@ -244,14 +197,6 @@ export const BrowserPane = memo(function BrowserPane(props: {
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") dispatch({ type: "pickToggled", on: false })
   }
-
-  const showsPage = shows.tag === "page"
-
-  useEffect(() => {
-    showBrowserPage(threadId, showsPage ? slot.current : null)
-
-    return () => showBrowserPage(threadId, null)
-  }, [threadId, showsPage])
 
   const web = webAddress(address)
   const file = showsFile ? fileName(page.path) : null
@@ -357,7 +302,6 @@ export const BrowserPane = memo(function BrowserPane(props: {
             Pick element
           </Toggle>
         </div>
-        <BrowserControlBar threadId={threadId} />
         {pickable && (
           <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">
             {notes.tag === "picking"
@@ -365,7 +309,13 @@ export const BrowserPane = memo(function BrowserPane(props: {
               : "Select text, or pick an element, to leave a Feedback note."}
           </p>
         )}
-        <div ref={slot} className="relative min-h-0 flex-1">
+        <div className="relative min-h-0 flex-1">
+          <webview
+            ref={setView}
+            partition={browserPartitionOf(threadId, sandbox)}
+            src="about:blank"
+            className="absolute inset-0 size-full"
+          />
           {view !== null && started && page !== null && (
             <PageNotes
               view={view}

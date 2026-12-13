@@ -2,54 +2,51 @@
 
 // WARNING: Playwright sends each function's source alone to the page, so neither may use anything outside itself.
 
-export const settledPage = (limit: number) => {
-  const running = document
-    .getAnimations()
-    .filter(
-      (animation) =>
-        animation.playState === "running" &&
-        animation.timeline === document.timeline &&
-        animation.effect?.getComputedTiming().iterations !== Infinity,
-    )
+// WARNING: An Animation's finished promise can stay pending after it has finished, so each frame reads playState instead.
+export const settledPage = () =>
+  new Promise<void>((done) => {
+    let quietFrames = 0
+    let waiting = true
 
-  const finished = Promise.all(
-    running.map((animation) => animation.finished.catch(() => undefined)),
-  )
+    const observer = new MutationObserver(() => {
+      quietFrames = 0
+    })
 
-  const quiet = finished.then(
-    () =>
-      new Promise<void>((done) => {
-        let frames = 0
+    const settled = () => {
+      waiting = false
+      clearTimeout(timeout)
+      observer.disconnect()
+      done()
+    }
 
-        const observer = new MutationObserver(() => {
-          frames = 0
-        })
+    const frame = () => {
+      if (!waiting) return
 
-        const frame = () => {
-          frames += 1
+      const animating = document
+        .getAnimations()
+        .some(
+          (animation) =>
+            animation.playState === "running" &&
+            animation.timeline === document.timeline &&
+            animation.effect?.getComputedTiming().iterations !== Infinity,
+        )
 
-          if (frames < 10) {
-            requestAnimationFrame(frame)
+      quietFrames = animating ? 0 : quietFrames + 1
 
-            return
-          }
+      if (quietFrames >= 10) settled()
+      else requestAnimationFrame(frame)
+    }
 
-          observer.disconnect()
-          done()
-        }
+    const timeout = setTimeout(settled, 5000)
 
-        observer.observe(document.body, {
-          subtree: true,
-          childList: true,
-          attributes: true,
-          characterData: true,
-        })
-        requestAnimationFrame(frame)
-      }),
-  )
-
-  return Promise.race([quiet, new Promise((done) => setTimeout(done, limit))])
-}
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    })
+    requestAnimationFrame(frame)
+  })
 
 export const varyingText =
   /(?<=agent\/)[0-9a-f]{8}\b|(?<=glass-test-)[0-9A-Za-z]{6}\b|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?<=127\.0\.0\.1:)\d+/g

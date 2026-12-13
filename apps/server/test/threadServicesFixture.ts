@@ -28,6 +28,7 @@ import {
   Stream,
 } from "effect"
 import { RpcTest } from "effect/rpc"
+import { join } from "node:path"
 import { SqlClient } from "effect/sql"
 import type { HarnessSession, PiHarnessAdapter, SessionStart } from "../src/agentHost/adapter"
 import type { DeliveredTurn } from "../src/agentHost/deliveredMessage"
@@ -81,6 +82,26 @@ export class SqlStepGate extends Context.Service<
   }
 >()("@glass/test/SqlStepGate") {}
 
+export class SqlTransactionGate extends Context.Service<
+  SqlTransactionGate,
+  { readonly entering: Effect.Effect<void> }
+>()("@glass/test/SqlTransactionGate") {}
+
+export class TranscriptRemoveProbe extends Context.Service<
+  TranscriptRemoveProbe,
+  { readonly entered: Deferred.Deferred<void> }
+>()("@glass/test/TranscriptRemoveProbe") {}
+
+const gateTransactions = (inner: SqlClient.SqlClient, entering: Effect.Effect<void>) =>
+  Object.assign(
+    (strings: TemplateStringsArray, ...args: Array<unknown>) => inner(strings, ...args),
+    inner,
+    {
+      withTransaction: <R, E, A>(effect: Effect.Effect<A, E, R>) =>
+        entering.pipe(Effect.andThen(inner.withTransaction(effect))),
+    },
+  )
+
 const holdSqlClient = ({
   statement,
   held,
@@ -132,8 +153,10 @@ export const threadServicesFixture = Effect.gen(function* () {
   )
 
   const stepGate = yield* Effect.serviceOption(SqlStepGate)
+  const transactionGate = yield* Effect.serviceOption(SqlTransactionGate)
+  const removeProbe = yield* Effect.serviceOption(TranscriptRemoveProbe)
 
-  const database = Option.isNone(stepGate)
+  const stepped = Option.isNone(stepGate)
     ? sqlite
     : Context.add(
         SqlClient.SqlClient,
@@ -149,6 +172,32 @@ export const threadServicesFixture = Effect.gen(function* () {
           ),
         ).pipe(Effect.map((context) => Context.get(context, SqlClient.SqlClient))),
       )(sqlite)
+
+  const database = Option.isNone(transactionGate)
+    ? stepped
+    : Context.add(
+        SqlClient.SqlClient,
+        gateTransactions(Context.get(stepped, SqlClient.SqlClient), transactionGate.value.entering),
+      )(stepped)
+
+  const transcriptsLayer = Option.match(removeProbe, {
+    onNone: () => Transcripts.layer,
+    onSome: ({ entered }) =>
+      Layer.effect(
+        Transcripts,
+        Effect.gen(function* () {
+          const real = yield* Transcripts
+
+          return Transcripts.of({
+            ...real,
+            remove: (threadId, effect) =>
+              Deferred.succeed(entered, undefined).pipe(
+                Effect.andThen(real.remove(threadId, effect)),
+              ),
+          })
+        }),
+      ).pipe(Layer.provide(Transcripts.layer)),
+  })
 
   const started = yield* Queue.unbounded<Started>()
   const answers: Array<{ readonly requestId: string; readonly answer: HostAnswer }> = []
@@ -307,7 +356,7 @@ export const threadServicesFixture = Effect.gen(function* () {
           Effect.sync(() => {
             const name = `agent/test-${++nextName}`
 
-            return { branch: name, folder: name, discard: Effect.void }
+            return { branch: name, folder: join(home, name), discard: Effect.void }
           }),
         takenBranches: () => Effect.succeed([]),
         prepareHost: () => Effect.succeed(client),
@@ -368,10 +417,10 @@ export const threadServicesFixture = Effect.gen(function* () {
           Layer.provide(FeedbackNotes.layer),
           Layer.provide(LeadNotes.layer),
           Layer.provide(Subscriptions.layer.pipe(Layer.provide(EventLog.layer))),
-          Layer.provideMerge(Transcripts.layer),
+          Layer.provideMerge(transcriptsLayer),
           Layer.provide(Layer.succeed(LocalPlacement, placement)),
           Layer.provideMerge(ToDos.layer),
-          Layer.provide(Issues.layer),
+          Layer.provideMerge(Issues.layer),
           Layer.provide(
             ServerConfig.layer.pipe(
               Layer.provide(
@@ -403,6 +452,7 @@ export const threadServicesFixture = Effect.gen(function* () {
 
       return {
         threads: Context.get(services, Threads),
+        issues: Context.get(services, Issues),
         transcripts,
         sandboxes: Context.get(services, Sandboxes),
         toDos: Context.get(services, ToDos),
@@ -413,6 +463,7 @@ export const threadServicesFixture = Effect.gen(function* () {
 
     return {
       threads: built.threads,
+      issues: built.issues,
       transcripts: built.transcripts,
       sandboxProviders: built.sandboxes.providers,
       sandboxesService: built.sandboxes,

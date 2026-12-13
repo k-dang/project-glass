@@ -263,14 +263,17 @@ _Avoid_: Scope, role, system prompt, instructions
 A piece of work a Lead has taken on, with a number, a title and a description in plain words.
 Every Thread the Lead starts works on one of its Issues. The Lead says where each Issue stands: in
 progress, needs the user with what for, or done. When what an Issue needs is a merge, the Lead names
-the PR of one of the Issue's Threads and the Revision it read, and once that PR merges Glass marks the
-Issue done. It is Glass's own record, not a GitHub issue.
+the PR of one of the Issue's Threads and the Revision it read. If the base or head changes, Glass
+returns the Issue to in progress and sends the Lead an Update to review it again. If the PR closes without merging,
+Glass withdraws the request and asks the Lead how to proceed. Once the PR merges,
+Glass marks the Issue done. It is Glass's own record, not a GitHub issue.
 _Avoid_: Brief, task, ticket, To-do (a To-do is the user's own)
 
 **Stalled**:
 An Issue in progress with nothing working on it: none of its Threads has a Turn running or waiting
 on the user or has an open PR, and its Lead is idle with no one-time Schedule to come. Glass
-notices this; the Lead does not say it.
+also flags a review that ended without a decision once the Lead and the Issue’s Threads are idle,
+even when the PR is still open. The user can ask the Lead to try again.
 _Avoid_: Stuck, idle, blocked
 
 **Notes**:
@@ -315,7 +318,7 @@ _Avoid_: Run, execution, exchange
 
 **Report**:
 A Thread's agent's own statement of the work in its folder: what changed, what it checked and how,
-with pictures from its Browser pane, and what it did not check. A Thread has at most one, replaced
+with pictures it saved in its folder, and what it did not check. A Thread has at most one, replaced
 by the next and outdated once its branch moves on. It is kept on this device and never published. A
 Thread with changes can finish without one, and Glass says so.
 _Avoid_: Evidence, handover, summary
@@ -336,17 +339,11 @@ named. An HTML file opens in the Browser pane instead.
 _Avoid_: Artifact, preview, viewer
 
 **Browser pane**:
-A web page shown beside a Thread, at an address the user or the Thread's agent opened. A Thread
+A web page shown beside a Thread, at an address the user opened. A Thread
 has at most one. What the user signs in to in one Browser pane stays signed in for every Thread on
 this device. A Thread in a Sandbox keeps its own sign-ins, and `localhost` in its Browser pane is
 its Sandbox, never this device.
 _Avoid_: Preview, webview, browser tab
-
-**Taking over the browser**:
-The user clicking or typing in the page of a Thread's Browser pane while its agent uses it. Until
-the user hands it back or sends the Thread their next message, the agent can still read the page
-but can't open another or act on it.
-_Avoid_: Pausing the agent, locking the browser
 
 **Queued message**:
 A message sent while a Turn runs, waiting to start the next Turn.

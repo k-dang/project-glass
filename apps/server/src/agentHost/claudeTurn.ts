@@ -174,7 +174,12 @@ export const step = (
   }
 
   const end = (ending: TurnEnding) => {
-    for (const event of endTurnEvents(state.turn.id, state.turn.parts, { at: now, ending }))
+    for (const event of endTurnEvents(
+      state.turn.id,
+      state.turn.parts,
+      { at: now, ending },
+      state.turn.context,
+    ))
       emit(event)
     ended = true
   }

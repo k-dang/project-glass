@@ -17,7 +17,6 @@ import { IssueToolHandlers, IssueTools } from "./issueTools"
 import { NoteToolHandlers, NoteTools } from "./noteTools"
 import { QuestionToolHandlers, QuestionTools } from "./questionTools"
 import { ReportToolHandlers, ReportTools } from "./reportTools"
-import { BrowserMcpTools } from "./browserTools"
 import { SubscriptionToolHandlers, SubscriptionTools } from "./subscriptionTools"
 import { VisualizationToolHandlers, VisualizationTools } from "./visualizationTools"
 import { McpCaller, McpCredentials, OutsideAgentCaller } from "./McpCredentials"
@@ -151,7 +150,6 @@ export const GlassMcpTools = Layer.effectDiscard(
     yield* (yield* GlassToolRelay).toolsRegistered
   }),
 ).pipe(
-  Layer.provide(BrowserMcpTools),
   Layer.provide(McpServer.toolkit(SubscriptionTools)),
   Layer.provide(SubscriptionToolHandlers),
   Layer.provide(McpServer.toolkit(VisualizationTools)),

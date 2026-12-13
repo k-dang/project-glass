@@ -14,9 +14,6 @@ interface WebviewEventMap extends HTMLElementEventMap {
 }
 
 interface HTMLWebViewElement {
-  getWebContentsId(): number
-  getURL(): string
-  getTitle(): string
   loadURL(url: string): Promise<void>
   canGoBack(): boolean
   canGoForward(): boolean
@@ -24,7 +21,6 @@ interface HTMLWebViewElement {
   goForward(): void
   reload(): void
   stop(): void
-  isWaitingForResponse(): boolean
   openDevTools(): void
   send(channel: string, ...args: ReadonlyArray<unknown>): Promise<void>
   addEventListener<K extends keyof WebviewEventMap>(

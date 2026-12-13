@@ -43,6 +43,12 @@ pnpm check           # format check, type-aware lint, and type check
 pnpm fix             # apply format and lint fixes
 ```
 
+To explore Leads in `pnpm dev:fake`, open **Threads** and wait for **Greeter** and **Docs** to appear.
+In Greeter, expand a blue **Report** below the Lead’s reply to see what the Thread checked.
+Open **background updates** for routine completions and merges, or page through **Needs you** above the composer.
+Greeter reviews the health check PR again after a push and asks you to merge the new Revision. In Docs, choose `docs/` or `guides/` in **Needs you**
+and check Issue 2 and the guides.md Note. The demo replies are scripted. Restart the command for fresh data.
+
 The backend runs on its own: `GLASS_PORT=4000 GLASS_TOKEN=secret node apps/server/dist/bin.mjs`.
 
 To profile the backend, see the Performance section of the

@@ -16,17 +16,7 @@ import {
   repositoryKey,
   type SettingsError,
 } from "@glass/contracts"
-import {
-  Clock,
-  Context,
-  Duration,
-  Effect,
-  Layer,
-  Predicate,
-  Semaphore,
-  Stream,
-  SubscriptionRef,
-} from "effect"
+import { Clock, Context, Duration, Effect, Layer, Predicate, Stream, SubscriptionRef } from "effect"
 import { ActivityLog } from "./ActivityLog"
 import { FollowedRepositories } from "./FollowedRepositories"
 import { GitHubClient } from "./github/GitHubClient"
@@ -38,6 +28,14 @@ import {
   PullRequestMirror,
   summaryOf,
 } from "./PullRequestMirror"
+import { WriteLock } from "./writeLock"
+
+const listsLock = WriteLock.keyed("PullRequestLists.list")
+
+const listsKey = "lists"
+
+const holdingLists = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.andThen(listsLock.held, effect)
 
 const WATCHED_EVERY = Duration.seconds(30)
 
@@ -163,7 +161,6 @@ export class PullRequestLists extends Context.Service<
       const github = yield* GitHubClient
       const activity = yield* ActivityLog
       const pullRequests = yield* PullRequestMirror
-      const lock = yield* Semaphore.make(1)
       const launchedAt = yield* Clock.currentTimeMillis
 
       const touchedBy = (login: string) =>
@@ -210,16 +207,21 @@ export class PullRequestLists extends Context.Service<
         Effect.catchTag("SettingsError", (problem) => Effect.succeed(ListFailed.make({ problem }))),
       )
 
-      const list = Effect.fn("PullRequestLists.list")(
-        function* () {
-          const startedAt = yield* Clock.currentTimeMillis
-          yield* SubscriptionRef.update(pace, (current) => ({ ...current, syncedAt: startedAt }))
-          const followed = yield* repositories.list()
+      const listed = Effect.map(derive, (latest) =>
+        Predicate.isTagged(latest, "Listed") ? latest.listings : noListings,
+      )
 
-          if (followed.length === 0) {
-            yield* pullRequests.forgetRepositories
-            yield* SubscriptionRef.set(lastSync, { failures: new Map(), problem: null })
-          } else {
+      const list = Effect.fn("PullRequestLists.list")(() =>
+        listsLock.step(listsKey, {
+          check: Effect.gen(function* () {
+            const startedAt = yield* Clock.currentTimeMillis
+
+            yield* SubscriptionRef.update(pace, (current) => ({ ...current, syncedAt: startedAt }))
+
+            const followed = yield* repositories.list()
+
+            if (followed.length === 0) return { kind: "empty" as const }
+
             const { login } = yield* github.viewer
             const touched = yield* touchedBy(login)
 
@@ -227,17 +229,30 @@ export class PullRequestLists extends Context.Service<
               shownIn(classify(synced, followed, viewerOf(synced, login, touched.touched))),
             )
 
-            yield* SubscriptionRef.set(lastSync, { failures, problem: null })
-          }
+            return { kind: "synced" as const, failures }
+          }).pipe(
+            Effect.tapError((problem) =>
+              SubscriptionRef.update(lastSync, ({ failures }) => ({ failures, problem })),
+            ),
+          ),
+          save: (prepared) =>
+            holdingLists(
+              Effect.gen(function* () {
+                if (prepared.kind === "empty") yield* pullRequests.forgetRepositories
 
-          const latest = yield* derive
-
-          return Predicate.isTagged(latest, "Listed") ? latest.listings : noListings
-        },
-        Effect.tapError((problem) =>
-          SubscriptionRef.update(lastSync, ({ failures }) => ({ failures, problem })),
-        ),
-        lock.withPermits(1),
+                return prepared
+              }),
+            ),
+          apply: (prepared) =>
+            holdingLists(
+              SubscriptionRef.set(
+                lastSync,
+                prepared.kind === "empty"
+                  ? { failures: new Map(), problem: null }
+                  : { failures: prepared.failures, problem: null },
+              ).pipe(Effect.andThen(listed)),
+            ),
+        }),
       )
 
       const refresh = list().pipe(

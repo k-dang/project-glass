@@ -65,6 +65,12 @@ import {
 import { ServerConfig } from "./ServerConfig"
 import { skillCommands } from "./skillCommands"
 import { Transcripts } from "./Transcripts"
+import { WriteLock } from "./writeLock"
+
+const recordLock = WriteLock.keyed("Sandboxes.record")
+
+const holdingRecord = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.andThen(recordLock.held, effect)
 
 const hostPort = 7310
 
@@ -153,13 +159,11 @@ const statusOf = (found: KnownSandbox) =>
 interface HostLink {
   position: JournalPosition | null
   readonly connectLock: Semaphore.Semaphore
-  readonly recordLock: Semaphore.Semaphore
 }
 
 const newLink = (position: JournalPosition | null): HostLink => ({
   position,
   connectLock: Semaphore.makeUnsafe(1),
-  recordLock: Semaphore.makeUnsafe(1),
 })
 
 const EXTEND_RETRY_SPACING = "1 minute"
@@ -310,20 +314,31 @@ export class Sandboxes extends Context.Service<
         )
 
       const write = (threadId: string, event: RecordEvent) =>
-        Effect.gen(function* () {
-          const { record } = yield* knownOf(threadId)
-          const next = stepRecord(record, event)
+        recordLock.step(threadId, {
+          check: Effect.gen(function* () {
+            const { record } = yield* knownOf(threadId)
+            const next = stepRecord(record, event)
 
-          if (next === record) return false
-
-          yield* persist(threadId, next)
-          yield* change(threadId, (before) => withRecord(before, next))
-
-          if (Predicate.isTagged(next, "Gone"))
-            yield* Effect.logWarning(`A Thread's Sandbox was ${next.reason}`, threadId)
-
-          return true
-        }).pipe(linkOf(threadId).recordLock.withPermits(1), Effect.uninterruptible)
+            return { next, changed: next !== record }
+          }),
+          save: ({ next, changed }) =>
+            changed
+              ? holdingRecord(persist(threadId, next).pipe(Effect.as(next)))
+              : holdingRecord(Effect.succeed(next)),
+          apply: ({ next, changed }) =>
+            holdingRecord(
+              changed
+                ? change(threadId, (before) => withRecord(before, next)).pipe(
+                    Effect.andThen(
+                      Predicate.isTagged(next, "Gone")
+                        ? Effect.logWarning(`A Thread's Sandbox was ${next.reason}`, threadId)
+                        : Effect.void,
+                    ),
+                    Effect.as(true),
+                  )
+                : Effect.succeed(false),
+            ),
+        })
 
       const becomeGone = (threadId: string) =>
         DateTime.now.pipe(

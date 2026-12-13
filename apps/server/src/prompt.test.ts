@@ -14,6 +14,7 @@ import {
   ReviewFeedbackEvent,
   Update,
   NoReport,
+  PictureId,
   Report,
   ReportWritten,
   Revision,
@@ -298,8 +299,8 @@ it("tells a Lead what a finished Thread's Report says, in the same places every 
       {
         claim: "It says bonjour.",
         how: "Opened the page.",
-        before: "p1",
-        after: "p2",
+        before: PictureId.make("p1"),
+        after: PictureId.make("p2"),
       },
     ],
     unchecked: [],

@@ -229,8 +229,15 @@ const subscriptionEntry = ({ subscriptionId, subject, note, events }: UpdatedSub
   ].join("\n")
 }
 
-const updateBlock = ({ subscriptions }: Update) =>
-  block("glass_update", subscriptions.map(subscriptionEntry))
+const updateBlock = ({ subscriptions, mergeReviews }: Update) =>
+  block("glass_update", [
+    ...(mergeReviews ?? []).map(({ number, pullRequest, revision, closed }) =>
+      closed
+        ? `Issue ${number}: ${referenceText(pullRequest)} closed without merging. Glass withdrew the request. Decide whether to resume work or close the Issue and update its standing.`
+        : `Review Issue ${number} again. ${referenceText(pullRequest)} changed after you asked for a merge. Glass withdrew the request. Read the latest diff (observed base ${revision.base}, head ${revision.head}). If ready, request a merge at the Revision you reviewed, otherwise send the work back to its Thread.`,
+    ),
+    ...subscriptions.map(subscriptionEntry),
+  ])
 
 const viewingBlock = (context: CapturedContext) =>
   block("glass_context", [`The user sent this while viewing ${viewing(context)}.`])

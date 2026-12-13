@@ -28,7 +28,7 @@ Agent reviews, Asks, and Tours stay on this device, and no words reach GitHub un
 A Suggested draft becomes a Draft only when he adds it, and an Agent review never approves or requests changes.
 Publishing for him without a read waits until it carries a plain mark that his bot wrote it and a way to review what it sent; until then it is refused.
 Inside Glass, automation is welcome when he switches it on and can stop it, such as Agent reviews for the Queue, auto-merge he queued, or a Global chat that starts Threads for ready To-dos, merges their PRs once checks pass, and reports what it did.
-An agent never asks the user less than the agent that started it does, and the user can take back anything an agent drives, such as its Browser pane.
+An agent never asks the user less than the agent that started it does, and the user can take back anything an agent drives.
 A small fix the user makes by hand, on a line in a Thread's Changes or a PR workspace, is welcome rather than routed through an agent Turn; Glass is not a code editor, and editing stops at small fixes where he reads.
 
 ### Borrow the agents, own the workspace

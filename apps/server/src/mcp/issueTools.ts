@@ -2,7 +2,8 @@ import {
   Issue,
   IssueDescription,
   type IssueMerge,
-  IssueStanding,
+  IssueDone,
+  IssueNeedsYou,
   IssueTitle,
   referenceText,
   type Revision,
@@ -51,10 +52,14 @@ const ChangeIssue = Tool.make("change_issue", {
 
 const SayWhereIssueStands = Tool.make("say_where_issue_stands", {
   description:
-    'For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as "merge #8357", which the user sees first; Done once you judge the work done. When what the Issue needs is a merge, also name the PR and the Revision you read in merge, and the user merges it from the Inbox at that Revision; if the PR changes after you ask, read it again and ask again. Once the PR you asked to merge merges, Glass marks the Issue Done; set it back if work remains. Glass changes it no other way. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.',
+    'For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as "merge #8357", which the user sees first; Done once you judge the work done. When what the Issue needs is a merge, also name the PR and the Revision you read in merge, and the user merges it from the Inbox at that Revision; if the PR changes after you ask, read it again and ask again. Once the PR you asked to merge merges, Glass marks the Issue Done; set it back if work remains. If the base or head changes, Glass puts the Issue back in progress and sends you an Update to review it again. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.',
   parameters: Schema.Struct({
     number: IssueNumber,
-    standing: IssueStanding.annotate({
+    standing: Schema.Union([
+      Schema.TaggedStruct("InProgress", {}),
+      IssueNeedsYou,
+      IssueDone,
+    ]).annotate({
       description:
         'Where the Issue stands, such as {"_tag":"InProgress"}, {"_tag":"NeedsYou","what":"Pick a name for the setting"}, {"_tag":"NeedsYou","what":"merge #8357","merge":{"pullRequest":{"owner":"octo-org","repo":"glass","number":8357},"revision":{"base":"<baseRefOid>","head":"<headRefOid>"}}} or {"_tag":"Done"}.',
     }),
