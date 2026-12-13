@@ -31,13 +31,13 @@ import {
   SubscriptionRef,
 } from "effect"
 import { SqlClient } from "effect/sql"
-import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { type AgentReviewAnswer, acceptedReviewOf } from "./agentHost/submitReviewTool"
 import { piFilesFolder } from "./agentTools"
 import { agentReviewInstructions, agentReviewPrompt, MAX_HOTSPOTS } from "./agentReviewPrompt"
 import { type CheckoutRunFailure, CheckoutRuns } from "./CheckoutRuns"
 import { GitHubClient } from "./github/GitHubClient"
+import { NewId } from "./NewId"
 import { patchLineNumbers, rangeInFiles } from "./github/patchLines"
 import { type JobState, pullRequestJobs, type PullRequestJob } from "./pullRequestJobs"
 import { Deadlines, ServerConfig } from "./ServerConfig"
@@ -184,6 +184,7 @@ export class AgentReviews extends Context.Service<
       const deadlines = yield* Deadlines
       const settings = yield* SettingsStore
       const threads = yield* Threads
+      const newId = yield* NewId
       const fs = yield* FileSystem.FileSystem
       const scope = yield* Scope.Scope
 
@@ -379,7 +380,7 @@ export class AgentReviews extends Context.Service<
             const { runner, instructions } = yield* restore(reviewSettings)
             yield* jobs.progress(job, (progress) => ({ ...progress, runner }))
 
-            const threadId = randomUUID()
+            const threadId = newId()
             const folder = join(checkoutsFolder, threadId)
 
             const input = yield* restore(

@@ -943,7 +943,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     feedback: [],
   })
 
-  yield* client.WatchThreads().pipe(
+  const checking = client.WatchThreads().pipe(
     threadLists,
     Stream.map((threads) =>
       threads.find(
@@ -953,6 +953,9 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     Stream.filter(Predicate.isNotUndefined),
     Stream.runHead,
     Effect.map(Option.getOrThrow),
+  )
+
+  yield* checking.pipe(
     Effect.flatMap(({ id }) =>
       client.ChangePermissionMode({ threadId: id, permissionMode: "default" }).pipe(
         Effect.andThen(
@@ -1006,8 +1009,10 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       Stream.runHead,
     )
 
+  // WARNING: The fake backend numbers Thread ids in the order they're created, so these wait for the Greeter's Threads, and the Agent review starts after them.
   const asks = Effect.gen(function* () {
     yield* untilAsking([leadAsks.name])
+    yield* checking
 
     yield* thread("demo/keeps-working", "pi", keepWorkingPrompt)
 
@@ -1059,7 +1064,8 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     )
   })
 
-  yield* Effect.all([asks, reviewing], { concurrency: "unbounded", discard: true })
+  yield* asks
+  yield* reviewing
 })
 
 export const mergeDemoPullRequests = Effect.fnUntraced(function* (

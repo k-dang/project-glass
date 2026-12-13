@@ -71,46 +71,53 @@ it("explains a runner failure and retries from the same sidebar", async () => {
   expect(f.write).toHaveBeenCalledTimes(2)
 })
 
-it.for(["write", "cancel"] as const)(
-  "replaces a failed %s command when the other action is requested",
-  async (first, { skip }) => {
-    // Flaky: the cancel case timed out in afterEach disposeRegistries in a full root run; passed with the same seed.
-    skip(first === "cancel")
+const replacesFailedCommand = async (first: "write" | "cancel") => {
+  const f = mountTourWorkspace({ waiting: true })
+  const second = first === "write" ? "cancel" : "write"
+  const labels = { write: "Write now", cancel: "Cancel" }
+  const response = Effect.runSync(Deferred.make<void, TourFailure>())
 
-    const f = mountTourWorkspace({ waiting: true })
-    const second = first === "write" ? "cancel" : "write"
-    const labels = { write: "Write now", cancel: "Cancel" }
-    const response = Effect.runSync(Deferred.make<void, TourFailure>())
+  f[first].mockImplementationOnce(() => Effect.fail(commandFailure("First command failed")))
+  f[second].mockImplementationOnce(() => Deferred.await(response))
 
-    f[first].mockImplementationOnce(() => Effect.fail(commandFailure("First command failed")))
-    f[second].mockImplementationOnce(() => Deferred.await(response))
+  await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
+  await f.user.click(await screen.findByRole("button", { name: labels[first] }))
+  expect(await screen.findByText("First command failed")).toBeDefined()
 
-    await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
-    await f.user.click(await screen.findByRole("button", { name: labels[first] }))
-    expect(await screen.findByText("First command failed")).toBeDefined()
-
-    await f.user.click(screen.getByRole("button", { name: labels[second] }))
-    await waitFor(() => {
-      expect(f[second]).toHaveBeenCalledTimes(1)
-      expect(screen.queryByRole("alert")).toBeNull()
-
-      for (const name of Object.values(labels))
-        expect(screen.getByRole("button", { name }).hasAttribute("disabled")).toBe(true)
-    })
-    expect(screen.getByText("Waiting to write…")).toBeDefined()
-
-    await act(async () => {
-      await Effect.runPromise(Deferred.fail(response, commandFailure("Second command failed")))
-    })
-    expect(await screen.findByText("Second command failed")).toBeDefined()
-    expect(screen.getAllByRole("alert")).toHaveLength(1)
-    expect(screen.queryByText("First command failed")).toBeNull()
-
-    await f.user.click(screen.getByRole("button", { name: "Try again" }))
-    await waitFor(() => expect(f[second]).toHaveBeenCalledTimes(2))
-    expect(f[first]).toHaveBeenCalledTimes(1)
+  await f.user.click(screen.getByRole("button", { name: labels[second] }))
+  await waitFor(() => {
+    expect(f[second]).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole("alert")).toBeNull()
-  },
+
+    for (const name of Object.values(labels))
+      expect(screen.getByRole("button", { name }).hasAttribute("disabled")).toBe(true)
+  })
+  expect(screen.getByText("Waiting to write…")).toBeDefined()
+
+  await act(async () => {
+    await Effect.runPromise(Deferred.fail(response, commandFailure("Second command failed")))
+  })
+  expect(await screen.findByText("Second command failed")).toBeDefined()
+  expect(screen.getAllByRole("alert")).toHaveLength(1)
+  expect(screen.queryByText("First command failed")).toBeNull()
+
+  await f.user.click(screen.getByRole("button", { name: "Try again" }))
+  await waitFor(() => expect(f[second]).toHaveBeenCalledTimes(2))
+  expect(f[first]).toHaveBeenCalledTimes(1)
+  expect(screen.queryByRole("alert")).toBeNull()
+}
+
+// oxlint-disable-next-line vitest/expect-expect -- replacesFailedCommand asserts.
+it.each(["write"] as const)(
+  "replaces a failed %s command when the other action is requested",
+  replacesFailedCommand,
+)
+
+// Flaky: the cancel case timed out in afterEach disposeRegistries in a full root run; passed with the same seed.
+// oxlint-disable-next-line vitest/no-disabled-tests, vitest/expect-expect -- skipped as flaky per docs/flaky-tests.md; replacesFailedCommand asserts.
+it.skip.each(["cancel"] as const)(
+  "replaces a failed %s command when the other action is requested",
+  replacesFailedCommand,
 )
 
 it("restores the intent and ordered Chapters using safe inline formatting", async () => {
