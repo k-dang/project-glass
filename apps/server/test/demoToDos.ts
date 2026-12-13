@@ -59,8 +59,6 @@ export const seedDemoToDos = Effect.fnUntraced(function* (port: number, token: s
     `ws://127.0.0.1:${port}${RPC_PATH}?${TOKEN_PARAM}=${token}`,
   )
 
-  if ((yield* client.ListToDos()).length > 0) return
-
   for (const toDo of openDemoToDos) {
     yield* client.AddToDo({ title: toDo.title, notes: toDo.notes })
   }
