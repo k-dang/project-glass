@@ -1,7 +1,6 @@
 import { type ChildProcess, type SpawnOptions, spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import {
-  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -45,9 +44,13 @@ if (unseeded && process.env["GLASS_FAKE_SCALE"] !== undefined)
 
 const fake = values.fake && !unseeded
 
-const serverDist = join(serverDir, fake ? "dist-fake" : "dist")
+const serverDist = join(serverDir, fake ? "dist-fake-dev" : "dist-dev")
 
-const serverEntries = [fake ? "fakeBackend.mjs" : "bin.mjs", "sqlReadWorker.mjs", "agentHost.mjs"]
+const serverEntries = [
+  ...(fake ? ["fakeBackend.mjs", "fakeSandboxProvider.mjs"] : ["bin.mjs"]),
+  "sqlReadWorker.mjs",
+  "agentHost.mjs",
+]
 
 const serverInstalled = serverEntries.map((name) => join(serverDist, name))
 
@@ -78,12 +81,15 @@ const lastChanged = (path: string): number => {
   return Math.max(0, ...readdirSync(path).map((name) => lastChanged(join(path, name))))
 }
 
+const complete = join(serverDist, "installed")
+
 const serverUpToDate =
+  existsSync(complete) &&
   exist(serverInstalled) &&
   Math.max(...serverSources.map(lastChanged)) < Math.min(...serverInstalled.map(lastChanged))
 
 // WARNING: Never rebuild reused server bundles in place. A backend that reads a half-written agentHost.mjs takes it for another build and shuts down the running agent host.
-const serverBuild = serverUpToDate ? `${serverDist}-dev` : serverDist
+const serverBuild = `${serverDist}-watch`
 
 const built = [...desktopOutputs, ...serverEntries.map((name) => join(serverBuild, name))]
 
@@ -99,6 +105,36 @@ const empty = (dir: string) => {
   mkdirSync(dir, { recursive: true })
 
   for (const name of readdirSync(dir)) rmSync(join(dir, name), { recursive: true, force: true })
+}
+
+// WARNING: Either pack job can start another build while we read the files. Only install bytes covered by the same two completion markers throughout.
+const readServer = () => {
+  const names = readdirSync(serverBuild)
+  const ready = names.filter((name) => name.endsWith(".ready"))
+
+  if (
+    !ready.some((name) => name.startsWith("backend-")) ||
+    !ready.some((name) => name.startsWith("host-")) ||
+    !exist(built)
+  )
+    return undefined
+
+  const version = fingerprint(built)
+
+  const files = names
+    .filter((name) => !name.endsWith(".ready"))
+    .map((name) => ({ name, bytes: readFileSync(join(serverBuild, name)) }))
+
+  if (!ready.every((name) => existsSync(join(serverBuild, name)))) return undefined
+
+  const install = () => {
+    empty(serverDist)
+
+    for (const { name, bytes } of files) writeFileSync(join(serverDist, name), bytes)
+    writeFileSync(complete, "")
+  }
+
+  return { version, install }
 }
 
 const children = new Set<ChildProcess>()
@@ -224,6 +260,7 @@ vp(desktopDir, ["dev", "--port", String(RENDERER_PORT)])
 vp(serverDir, ["pack", "--watch", "--out-dir", serverBuild, "--no-clean"], {
   ...process.env,
   GLASS_PACK_BACKEND: fake ? "fake" : "real",
+  GLASS_DEV_SERVER_BUILD: serverBuild,
 })
 
 vp(desktopDir, ["pack", "--watch"], { ...process.env, GLASS_DESKTOP_OUT_DIR: desktopBuild })
@@ -255,7 +292,16 @@ if (unseeded) {
 
 await waitFor("the Vite dev server", () => portIsOpen(RENDERER_PORT))
 
-await waitFor("the first builds", () => exist(installed))
+await waitFor("the first builds", () => {
+  if (serverUpToDate) return exist(installed)
+
+  const server = readServer()
+
+  if (!server) return false
+  server.install()
+
+  return true
+})
 
 const electronPath: string = createRequire(join(desktopDir, "package.json"))("electron")
 
@@ -277,7 +323,7 @@ if (fake) {
   electronEnv["GLASS_FAKE_BACKEND"] = "1"
   electronEnv["GLASS_HOME"] = fakeHome
   console.log(`[dev] Local GitHub and scripted model responses. Demo data in ${fakeHome}`)
-  prepareFakeHome(electronEnv)
+  prepareFakeHome(electronEnv, join(serverDist, "fakeBackend.mjs"))
 }
 
 if (fakeHome) electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
@@ -342,9 +388,11 @@ const scheduleRestart = () => {
   if (seeding || shuttingDown) return
   clearTimeout(restartTimer)
   restartTimer = setTimeout(() => {
-    if (!exist(built)) return
+    const server = readServer()
 
-    if (fingerprint(built) === launched) return announceReady()
+    if (!server) return
+
+    if (server.version === launched) return announceReady()
 
     console.log("[dev] Rebuilt; restarting Electron")
     const previous = electron
@@ -352,10 +400,7 @@ const scheduleRestart = () => {
 
     if (previous) stopTree(previous)
 
-    if (serverBuild !== serverDist) {
-      empty(serverDist)
-      cpSync(serverBuild, serverDist, { recursive: true })
-    }
+    server.install()
 
     launchElectron()
 
@@ -365,7 +410,12 @@ const scheduleRestart = () => {
 
 for (const dir of builtDirs) {
   watch(dir, (_event, filename) => {
-    if (filename !== null && built.some((file) => file.endsWith(filename))) scheduleRestart()
+    if (
+      filename === null ||
+      filename.endsWith(".ready") ||
+      desktopOutputs.includes(join(dir, filename))
+    )
+      scheduleRestart()
   })
 }
 
