@@ -29,6 +29,7 @@ export const harnessDefinitions: Record<AgentHarness, HarnessDefinition> = {
     permissionModes: PermissionMode.literals,
   },
   pi: { name: "pi", command: "pi", permissionModes: [] },
+  codex: { name: "Codex", command: "codex", permissionModes: PermissionMode.literals },
 }
 
 export const HarnessSetting = Schema.Struct({ enabled: Schema.Boolean, command: Schema.String })

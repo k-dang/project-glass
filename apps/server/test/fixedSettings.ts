@@ -1,10 +1,14 @@
-import { defaultReviewPrompt, type HarnessSettings } from "@glass/contracts"
+import { defaultHarnessSettings, defaultReviewPrompt, type HarnessSettings } from "@glass/contracts"
 import { Effect, Layer, Record, Stream } from "effect"
 import { type Settings, SettingsStore } from "../src/SettingsStore"
 import type { Commands } from "./agentCommands"
 
 export const enabledWith = (commands: Commands): HarnessSettings =>
-  Record.map(commands, (command) => ({ enabled: true, command }))
+  Record.map(defaultHarnessSettings, (setting, harness) => {
+    const command = commands[harness]
+
+    return command === undefined ? { ...setting, enabled: false } : { enabled: true, command }
+  })
 
 export const fixedSettings = (harnesses: HarnessSettings) => {
   const settings: Settings = {

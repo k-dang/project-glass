@@ -185,11 +185,25 @@ const useChooseFolder = (onLinked: (key: string) => void) => {
 const offeredHarnesses = (
   declared: ReadonlyArray<AgentHarness>,
   statuses: HarnessStatuses | null,
-) => declared.filter((harness) => !Predicate.isTagged(statuses?.[harness], "Off"))
+) =>
+  declared.filter((harness) => {
+    if (statuses === null) return true
 
-const everyHarnessOff = (declared: ReadonlyArray<AgentHarness>): Problem => ({
+    const status = statuses[harness]
+
+    return status !== undefined && !Predicate.isTagged(status, "Off")
+  })
+
+const everyHarnessOff = (
+  declared: ReadonlyArray<AgentHarness>,
+  statuses: HarnessStatuses | null,
+): Problem => ({
   title: "No Agent harness can run here",
-  detail: declared.map(turnedOff).join(" "),
+  detail: declared
+    .flatMap((harness) =>
+      Predicate.isTagged(statuses?.[harness], "Off") ? [turnedOff(harness)] : [],
+    )
+    .join(" "),
 })
 
 interface Choices extends SetupProps {
@@ -261,7 +275,7 @@ function ChoosePlace(
     providers,
     where,
     offered,
-    noHarness: offered.length === 0 ? everyHarnessOff(where.harnesses) : null,
+    noHarness: offered.length === 0 ? everyHarnessOff(where.harnesses, statuses) : null,
     onPlaceChange: setChosenPlace,
     choice,
     setChoice: (chosen) => {

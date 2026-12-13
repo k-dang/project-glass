@@ -3,6 +3,7 @@ import { type AgentHarness, defaultHarnessSettings, type HarnessSettings } from 
 import { Config, Effect, Layer, Record as Records } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { claudeAdapter } from "./agentHost/claudeAdapter"
+import { codexAdapter } from "./agentHost/codex/codexAdapter"
 import { piAdapter } from "./agentHost/piAdapter"
 import { serveAgentHost } from "./agentHost/serve"
 import { takeGlassVariables } from "./glassVariables"
@@ -11,6 +12,7 @@ import { jsonLogsToStdoutAndOtlp, runMain } from "./wideEvents"
 const commandVariables: Record<AgentHarness, string> = {
   "claude-code": "GLASS_CLAUDE_COMMAND",
   pi: "GLASS_PI_COMMAND",
+  codex: "GLASS_CODEX_COMMAND",
 }
 
 const starting = Config.all(
@@ -23,8 +25,14 @@ const starting = Config.all(
 )
 
 const harnesses = (settings: HarnessSettings) =>
-  piAdapter(settings.pi.command).pipe(
-    Effect.map((pi) => ({ "claude-code": claudeAdapter(settings["claude-code"].command), pi })),
+  Effect.all(
+    { pi: piAdapter(settings.pi.command), codex: codexAdapter(settings.codex.command) },
+    { concurrency: 1 },
+  ).pipe(
+    Effect.map((started) => ({
+      "claude-code": claudeAdapter(settings["claude-code"].command),
+      ...started,
+    })),
   )
 
 serveAgentHost(starting, harnesses).pipe(

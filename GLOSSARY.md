@@ -283,7 +283,8 @@ their first message, and what the Lead and its Threads learn and report.
 _Avoid_: Drive, memory, shared workspace, files (the File pane shows a Thread's folder)
 
 **Agent harness**:
-Claude Code or pi, the harness that runs an agent and decides which models and Efforts it offers.
+Claude Code, pi or Codex, the harness that runs an agent and decides which models and Efforts it
+offers. Each can be turned off per device in Settings.
 _Avoid_: Engine, provider
 
 **Effort**:
@@ -372,8 +373,8 @@ part of a page in a Browser pane, sent to the agent and never published.
 _Avoid_: Draft, review comment
 
 **Permission mode**:
-How much the agent in a local Claude Code Thread may do without asking: default, accept
-edits, auto, or bypass.
+How much the agent in a local Claude Code or Codex Thread may do without asking: default,
+accept edits, auto, or bypass.
 
 **Question**:
 An agent asking the user to choose between options or answer in their own words, waiting until
