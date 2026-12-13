@@ -11,7 +11,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DatabaseLive, databaseFile } from "../src/Database"
 import { EventLoopStalls } from "../src/eventLoopStalls"
-import { ASK_TIMEOUT_SECONDS, OutsideQuestions } from "../src/OutsideQuestions"
+import { ASK_TIMEOUT_SECONDS, AgentInputs } from "../src/AgentInputs"
 import { GlassMcpTools } from "../src/mcp/server"
 import { NewId } from "../src/NewId"
 import { serve } from "../src/server"
@@ -317,11 +317,15 @@ const runDemo = Effect.gen(function* () {
     Effect.provideService(NewId, ids),
   )
 
-  const questions = Context.get(running, OutsideQuestions)
+  const questions = Context.get(running, AgentInputs)
 
   yield* questions
     .ask({
-      question: "Ship the retry change?",
+      type: "question",
+      message: null,
+      attachments: [],
+      asyncOwner: "demo",
+      title: "Ship the retry change?",
       choices: ["Ship it", "Hold it"],
       session: "demo-session",
       askedBy: "Claude Code",
@@ -331,7 +335,11 @@ const runDemo = Effect.gen(function* () {
 
   yield* questions
     .ask({
-      question: "Which branch should the gateway timeout fix go to?",
+      type: "question",
+      message: null,
+      attachments: [],
+      asyncOwner: "demo",
+      title: "Which branch should the gateway timeout fix go to?",
       choices: ["main", "release/1.5", "Both"],
       session: "demo-session-2",
       askedBy: "Codex",

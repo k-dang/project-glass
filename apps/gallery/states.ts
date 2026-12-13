@@ -197,6 +197,7 @@ export const states: ReadonlyArray<State> = [
         .or(window.locator("form").filter({ has: window.getByRole("radiogroup") })),
     reach: async (window) => {
       await area(window, "Inbox")
+      await window.getByRole("option", { name: /Ship the retry change/ }).click()
       await visible(window, "radiogroup", "Choices")
     },
   },

@@ -24,7 +24,8 @@ if (process.type === "browser") {
     const home = process.env.GLASS_HOME
     app.once("browser-window-created", (_, window) => {
       const show = window.show.bind(window)
-      window.show = async () => {
+
+      const showWhenReady = async () => {
         try {
           const { demoSeeded, markDemoVisible } = await import("./demoHome.ts")
 
@@ -45,6 +46,10 @@ if (process.type === "browser") {
           console.error("[dev] Could not show the demo Dashboard", error)
           app.exit(1)
         }
+      }
+
+      window.show = () => {
+        void showWhenReady()
       }
     })
   })
