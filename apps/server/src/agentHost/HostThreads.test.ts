@@ -1,5 +1,5 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
-import { assert, it } from "@effect/vitest"
+import { afterAll, assert, it } from "@effect/vitest"
 import { AgentStatusesChanged, defaultHarnessSettings, turnedOff } from "@glass/contracts"
 import {
   Context,
@@ -15,6 +15,9 @@ import {
   SubscriptionRef,
 } from "effect"
 import { TestClock } from "effect/testing"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import type { HarnessSession, PiHarnessAdapter, SessionStart, StartedSession } from "./adapter"
 import { HostThreads, releaseIdleAfter } from "./HostThreads"
 import { fixedHarnesses } from "../../test/hostHarnesses"
@@ -61,10 +64,14 @@ const handshake = ({
     return { ...gates, failure } satisfies Handshake
   })
 
+const folders = mkdtempSync(join(tmpdir(), "glass-host-threads-"))
+
+afterAll(() => rmSync(folders, { recursive: true, force: true }))
+
 const request = (threadId: string): ThreadStart => ({
   threadId,
   harness: "pi",
-  folder: threadId,
+  folder: join(folders, threadId),
   review: null,
   lead: false,
   skills: [],

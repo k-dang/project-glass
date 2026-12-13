@@ -6,7 +6,9 @@ import {
   AgentStatusesChanged,
   PartAppended,
   PartSet,
+  QuestionPart,
   TextPart,
+  TurnPart,
   ToolCallPart,
   ToolCallStatusSet,
   type Transcript,
@@ -26,6 +28,7 @@ import {
   Layer,
   Option,
   Predicate,
+  Queue,
   Schema,
   Stream,
 } from "effect"
@@ -33,7 +36,7 @@ import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import { signalingSqlClient } from "../test/signalingSqlClient"
 import { migrationLoader } from "./Migrations"
-import { RECENT_TURNS, Transcripts } from "./Transcripts"
+import { RECENT_TURNS, Transcripts, type StartedTurn } from "./Transcripts"
 import { wideEvents } from "./wideEvents"
 
 const database = SqliteClient.layer({ filename: ":memory:" })
@@ -398,6 +401,17 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(transcriptsLayer)),
 )
 
+const interruptAtCommit = <A, E>(effect: Effect.Effect<A, E>, reached: Deferred.Deferred<void>) =>
+  Effect.gen(function* () {
+    assert.isFalse(yield* Deferred.isDone(reached))
+
+    const fiber = yield* Effect.forkChild(effect)
+
+    yield* Deferred.await(reached)
+    yield* Fiber.interrupt(fiber)
+    assert.isTrue(Exit.hasInterrupts(yield* Fiber.await(fiber)))
+  })
+
 const current = <A>(stream: Stream.Stream<A>) =>
   Stream.runHead(stream).pipe(Effect.map(Option.getOrThrow))
 
@@ -441,20 +455,13 @@ it.effect(
 
       assert.isTrue((yield* current(transcripts.running)).has("agent-1"))
       assert.isFalse((yield* current(transcripts.unseen)).has("agent-1"))
-      assert.isFalse(yield* Deferred.isDone(reached))
-
-      const fiber = yield* Effect.forkChild(
+      yield* interruptAtCommit(
         transcripts.advance("agent-1", "turn-1", {
           type: "hostEnded",
           ended: { at: yield* DateTime.now, ending: TurnDone.make({}) },
         }),
+        reached,
       )
-
-      yield* Deferred.await(reached)
-      yield* Fiber.interrupt(fiber)
-      const exit = yield* Fiber.await(fiber)
-
-      assert.isTrue(Exit.hasInterrupts(exit))
 
       const [row] = yield* sql<{ readonly ended: string | null }>`
         SELECT ended FROM thread_turn WHERE id = 'turn-1'
@@ -463,5 +470,124 @@ it.effect(
       assert.isNotNull(row?.ended)
       assert.isFalse((yield* current(transcripts.running)).has("agent-1"))
       assert.isTrue((yield* current(transcripts.unseen)).has("agent-1"))
+    }),
+)
+
+const waitingQuestion = Schema.encodeSync(Schema.fromJsonString(TurnPart))(
+  QuestionPart.make({
+    requestId: "question-1",
+    status: "waiting",
+    answers: null,
+    questions: [
+      {
+        header: null,
+        question: "Continue?",
+        detail: null,
+        options: [],
+        multiSelect: false,
+        freeText: true,
+      },
+    ],
+  }),
+)
+
+const interruptedTurnFixture = Effect.gen(function* () {
+  const reached = yield* Deferred.make<void>()
+
+  const inner = yield* Layer.build(
+    SqliteMigrator.layer({ loader: migrationLoader }).pipe(
+      Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
+    ),
+  )
+
+  const innerSql = Context.get(inner, SqlClient.SqlClient)
+
+  yield* innerSql`INSERT INTO thread ${innerSql.insert({
+    id: "agent-1",
+    name: "agent-1",
+    owner: "glass-demo",
+    repo: "greeter",
+    base_branch: "main",
+    harness: "pi",
+    folder: "agent-1",
+    created_at: "2026-11-20T00:00:00.000Z",
+  })}`
+  yield* innerSql`
+    INSERT INTO thread_turn (id, thread_id, message, sent_at, phase, redelivers)
+    VALUES ('turn-1', 'agent-1', 'Tell it', '2026-11-20T00:00:00.000Z', 'delivered', 1)
+  `
+  yield* innerSql`
+    INSERT INTO thread_turn_part (turn_id, position, part)
+    VALUES ('turn-1', 0, ${waitingQuestion})
+  `
+
+  // WARNING: Match COMMIT. An UPDATE inside the transaction signals before COMMIT, and an interrupt there rolls the write back.
+  const signaled = signalingSqlClient(/^COMMIT$/, reached).pipe(
+    Layer.provide(Layer.succeed(SqlClient.SqlClient, innerSql)),
+  )
+
+  const services = yield* Layer.build(Transcripts.layer.pipe(Layer.provideMerge(signaled)))
+
+  return {
+    transcripts: Context.get(services, Transcripts),
+    sql: Context.get(services, SqlClient.SqlClient),
+    reached,
+  }
+})
+
+it.effect("clears a removed transcript's mirrors when interrupted at commit", () =>
+  Effect.gen(function* () {
+    const { transcripts, sql, reached } = yield* interruptedTurnFixture
+
+    assert.isTrue((yield* transcripts.runningNow).has("agent-1"))
+    assert.isTrue(yield* transcripts.isWaiting("agent-1"))
+
+    yield* interruptAtCommit(transcripts.remove("agent-1", Effect.void), reached)
+    assert.isEmpty(yield* sql`SELECT id FROM thread_turn WHERE thread_id = 'agent-1'`)
+    assert.isFalse((yield* transcripts.runningNow).has("agent-1"))
+    assert.isFalse(yield* transcripts.isWaiting("agent-1"))
+  }),
+)
+
+it.effect(
+  "hands a redelivered Turn back when interrupted after its commit, so the lost attempt stops showing as working",
+  () =>
+    Effect.gen(function* () {
+      const { transcripts, sql, reached } = yield* interruptedTurnFixture
+      const handed = yield* Queue.unbounded<StartedTurn>()
+
+      yield* transcripts.subscribeStarted.pipe(
+        Effect.flatMap((events) => Stream.runForEach(events, (turn) => Queue.offer(handed, turn))),
+        Effect.forkScoped,
+      )
+
+      yield* transcripts.setStatus("agent-1", "Still working")
+
+      assert.isTrue(yield* transcripts.isWaiting("agent-1"))
+      assert.equal((yield* transcripts.read("agent-1")).status, "Still working")
+      assert.isTrue((yield* current(transcripts.running)).has("agent-1"))
+      yield* interruptAtCommit(
+        transcripts.advance("agent-1", "turn-1", { type: "notOnHost" }),
+        reached,
+      )
+
+      const [row] = yield* sql<{ readonly phase: string | null; readonly ended: string | null }>`
+        SELECT phase, ended FROM thread_turn WHERE id = 'turn-1'
+      `
+
+      const parts = yield* sql`SELECT part FROM thread_turn_part WHERE turn_id = 'turn-1'`
+
+      assert.equal(row?.phase, "sent")
+      assert.isNull(row?.ended)
+      assert.equal(parts.length, 0)
+      assert.isNull((yield* transcripts.read("agent-1")).status)
+      assert.isFalse(yield* transcripts.isWaiting("agent-1"))
+      assert.equal(textOf(yield* transcripts.read("agent-1"), "turn-1"), "")
+      assert.isTrue((yield* current(transcripts.running)).has("agent-1"))
+
+      const again = yield* Queue.take(handed)
+
+      assert.equal(again.turnId, "turn-1")
+      assert.equal(again.threadId, "agent-1")
     }),
 )

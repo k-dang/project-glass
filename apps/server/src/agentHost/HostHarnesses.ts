@@ -8,14 +8,22 @@ import {
   harnessStatuses,
   turnedOff,
 } from "@glass/contracts"
-import { Context, Effect, Layer, Schema, Semaphore, type Stream } from "effect"
+import { Context, Effect, Layer, Schema, type Stream } from "effect"
 import { harnessProbes } from "../harnessStatus"
+import { WriteLock } from "../writeLock"
 import type { Harnesses } from "./HostThreads"
 import { type HarnessesProbed, HostThreadError } from "./protocol"
 
 export type MakeHarnesses = (settings: HarnessSettings) => Effect.Effect<Harnesses>
 
 const sameSetting = Schema.toEquivalence(HarnessSetting)
+
+const harnessLock = WriteLock.keyed("HostHarnesses.harnesses")
+
+const harnessKey = "harnesses"
+
+const holdingHarnesses = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.andThen(harnessLock.held, effect)
 
 export class HostHarnesses extends Context.Service<
   HostHarnesses,
@@ -32,8 +40,6 @@ export class HostHarnesses extends Context.Service<
     Layer.effect(
       HostHarnesses,
       Effect.gen(function* () {
-        const lock = yield* Semaphore.make(1)
-
         const probes = yield* harnessProbes(
           harnessStatuses(AgentHarness.literals, (harness) =>
             starting[harness].enabled ? HarnessChecking.make({}) : HarnessOff.make({}),
@@ -58,20 +64,31 @@ export class HostHarnesses extends Context.Service<
                 : Effect.fail(new HostThreadError({ message: turnedOff(harness) })),
             ),
           configure: (next, probed) =>
-            lock.withPermit(
-              Effect.gen(function* () {
-                const stale = AgentHarness.literals.filter(
-                  (harness) => probed === "all" || !sameSetting(settings[harness], next[harness]),
-                )
+            harnessLock
+              .step(harnessKey, {
+                check: Effect.gen(function* () {
+                  const stale = AgentHarness.literals.filter(
+                    (harness) => probed === "all" || !sameSetting(settings[harness], next[harness]),
+                  )
 
-                if (stale.length === 0) return
+                  return { stale, made: stale.length === 0 ? null : yield* make(next) }
+                }),
+                save: (change) => holdingHarnesses(Effect.succeed(change)),
+                apply: ({ stale, made }) =>
+                  holdingHarnesses(
+                    Effect.sync(() => {
+                      if (made !== null) {
+                        adapters = made
+                        settings = next
+                      }
 
-                adapters = yield* make(next)
-                settings = next
-                yield* Effect.forEach(stale, probe, { concurrency: 1, discard: true })
-              }),
-            ),
-          recheck: (harness) => lock.withPermit(probe(harness)),
+                      return stale
+                    }),
+                  ),
+                after: (stale) => Effect.forEach(stale, probe, { concurrency: 1, discard: true }),
+              })
+              .pipe(Effect.asVoid),
+          recheck: (harness) => harnessLock.exclusive(harnessKey, probe(harness)),
           statuses: probes.statuses,
         })
       }),

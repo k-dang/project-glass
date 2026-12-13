@@ -17,13 +17,20 @@ import {
   PubSub,
   Record as Records,
   Schema,
-  Semaphore,
   Stream,
 } from "effect"
 import { join } from "node:path"
 import { writeDataFile } from "./dataFiles"
 import { piModelId } from "./piModelId"
 import { ServerConfig } from "./ServerConfig"
+import { WriteLock } from "./writeLock"
+
+const settingsLock = WriteLock.keyed("SettingsStore.settings")
+
+const settingsKey = "settings"
+
+const holdingSettings = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.andThen(settingsLock.held, effect)
 
 const savedEngine = (harness: EngineHarness) =>
   EngineSettings.pipe(
@@ -137,7 +144,6 @@ export class SettingsStore extends Context.Service<
     SettingsStore,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
-      const lock = yield* Semaphore.make(1)
       const changed = yield* PubSub.unbounded<Settings>()
       const { dataDirectory } = yield* ServerConfig
       const path = join(dataDirectory, "settings.json")
@@ -177,17 +183,23 @@ export class SettingsStore extends Context.Service<
       )
 
       return SettingsStore.of({
-        read: Effect.fn("SettingsStore.read")(() => lock.withPermit(load())),
+        read: Effect.fn("SettingsStore.read")(() => settingsLock.exclusive(settingsKey, load())),
         update: Effect.fn("SettingsStore.update")(
-          function* (change) {
-            const updated = change(yield* load())
-            yield* write(updated)
-            yield* PubSub.publish(changed, updated)
-
-            return updated
-          },
-          Effect.uninterruptible,
-          lock.withPermits(1),
+          (change: (settings: Settings) => Settings): Effect.Effect<Settings, SettingsError> =>
+            settingsLock.step<Settings, Settings, Settings, SettingsError, never, SettingsError>(
+              settingsKey,
+              {
+                check: Effect.map(load(), change),
+                save: (updated) =>
+                  holdingSettings(
+                    write(updated).pipe(
+                      Effect.andThen(PubSub.publish(changed, updated)),
+                      Effect.as(updated),
+                    ),
+                  ),
+                apply: (updated) => holdingSettings(Effect.succeed(updated)),
+              },
+            ),
         ),
         changes: Stream.fromPubSub(changed),
       })

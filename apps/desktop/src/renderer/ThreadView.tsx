@@ -36,17 +36,7 @@ import {
   PanelRightOpen,
   X,
 } from "lucide-react"
-import {
-  memo,
-  type ReactNode,
-  useCallback,
-  use,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { memo, type ReactNode, use, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
@@ -60,6 +50,7 @@ import { ThreadReportChip } from "./Report"
 import { ThreadName } from "./ThreadName"
 import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
 import { IssueLinks } from "./glassLinks"
+import { LeadDock } from "./LeadDock"
 import { PullRequestPanes, useThreadPullRequest } from "./ThreadPullRequest"
 import { SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
@@ -98,7 +89,6 @@ import { type Action, useActions } from "./actions"
 import { useComposerFeedback } from "./useComposerFeedback"
 import { BrowserLinks, BrowserPane, type BrowserPaneHandle } from "./BrowserPane"
 import { threadFileAddress } from "./browserAddress"
-import { whenAgentHolds } from "./browserPages"
 import { FileLinks, FilePane, isHtmlFile, lastEndedOf, useFileLinks } from "./ThreadFiles"
 import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
 import { markTurnSeenAtom } from "./inboxArea"
@@ -214,23 +204,15 @@ const OpenThread = memo(function OpenThread(props: {
 
   const browserPane = useRef<BrowserPaneHandle>(null)
 
-  const showBrowser = useCallback(
-    () =>
-      setPane((current) =>
-        current?.kind === "browser" ? current : { kind: "browser", address: null },
-      ),
-    [setPane],
-  )
+  const showBrowser = () =>
+    setPane((current) =>
+      current?.kind === "browser" ? current : { kind: "browser", address: null },
+    )
 
   const openBrowser = (address: string) => {
     if (browserPane.current === null) setPane({ kind: "browser", address })
     else browserPane.current.open(address)
   }
-
-  useEffect(
-    () => (background ? undefined : whenAgentHolds(thread.id, showBrowser)),
-    [background, thread.id, showBrowser],
-  )
 
   const openFile = (path: string) =>
     isHtmlFile(path)
@@ -461,11 +443,15 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
           earlierTurns={earlierTurns}
           onShowEarlier={loadEarlier}
           status={status}
+          lead={isLead(thread) ? thread : null}
           latestOnly={props.place === "inbox"}
         />
       </BackgroundToolCalls>
       {props.place === "thread" && <ThreadReportChip threadId={thread.id} />}
       <AgentStatuses threadId={thread.id} statuses={agentStatuses} tasks={backgroundTasks} />
+      {props.place === "thread" && isLead(thread) && (
+        <LeadDock key={thread.id} leadId={thread.id} />
+      )}
       {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
       {readOnly !== null ? (
         <output
@@ -581,6 +567,7 @@ function Composer(props: {
       turns={props.turns}
       queued={props.queued}
       feedback={feedback}
+      idlePlaceholder={isLead(thread) ? `Message ${thread.name}` : "Message the Thread"}
       beam
       problem={settledProblem(changed) ?? settledProblem(modeChanged)}
       pickers={

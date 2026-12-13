@@ -32,7 +32,6 @@ const transportOwners = new Set([
   "threadFilesHttp.ts",
   "sandboxTunnelHttp.ts",
   "tunnel.ts",
-  "mcp/browserTools.ts",
   "visualizationsHttp.ts",
 ])
 
@@ -61,6 +60,26 @@ const httpClient = new Set([
   "HttpClient",
   "HttpClientRequest",
   "HttpClientResponse",
+])
+
+const semaphoreFiles = new Set([
+  // WARNING: WriteLock is the only module that takes a Semaphore permit for a durable write.
+  "writeLock.ts",
+  // WARNING: writeLock.test.ts builds a raw Semaphore to show the interrupt gap WriteLock.step closes.
+  "writeLock.test.ts",
+  // WARNING: GitHubRequestPolicy limits in-flight GitHub requests, not a durable write.
+  "github/GitHubRequestPolicy.ts",
+  // WARNING: PullRequestWorkspaces prefetches several reads at once, not a durable write.
+  "PullRequestWorkspaces.ts",
+  // WARNING: LocalSkills reads several files at once, not a durable write.
+  "LocalSkills.ts",
+])
+
+const semaphoreBindings = new Map<string, ReadonlySet<string>>([
+  // WARNING: backgroundSlots is a counting limiter; the job write goes through WriteLock.step.
+  ["pullRequestJobs.ts", new Set(["backgroundSlots"])],
+  // WARNING: connectLock is created per HostLink, not a named write.
+  ["Sandboxes.ts", new Set(["connectLock"])],
 ])
 
 type ImportNode =
@@ -105,6 +124,87 @@ function runtimeNames(node: ESTree.Node): ReadonlyArray<string> | null {
   return names
 }
 
+function effectSpecifier(specifier: string): boolean {
+  return specifier === "effect" || specifier.startsWith("effect/")
+}
+
+function semaphoreImportNode(node: ImportNode): ESTree.Node | null {
+  if (!node.source || !effectSpecifier(node.source.value) || typeOnly(node)) return null
+
+  const semaphoreModule = /(?:^|\/)Semaphore$/.test(node.source.value)
+
+  if (node.type === "ImportDeclaration") {
+    for (const specifier of node.specifiers) {
+      if (
+        semaphoreModule &&
+        (specifier.type === "ImportDefaultSpecifier" ||
+          specifier.type === "ImportNamespaceSpecifier")
+      )
+        return specifier
+
+      if (specifier.type !== "ImportSpecifier" || specifier.importKind === "type") continue
+
+      const name =
+        specifier.imported.type === "Identifier"
+          ? specifier.imported.name
+          : specifier.imported.value
+
+      if (name === "Semaphore") return specifier
+    }
+  }
+
+  if (node.type === "ExportNamedDeclaration") {
+    for (const specifier of node.specifiers) {
+      if (specifier.type !== "ExportSpecifier" || specifier.exportKind === "type") continue
+
+      const name =
+        specifier.local.type === "Identifier" ? specifier.local.name : specifier.local.value
+
+      if (name === "Semaphore") return specifier
+    }
+  }
+
+  return null
+}
+
+function boundSemaphoreName(call: ESTree.CallExpression): string | null {
+  let node: ESTree.Node = call
+  const yielded = node.parent
+
+  if (
+    yielded &&
+    (yielded.type === "YieldExpression" || yielded.type === "AwaitExpression") &&
+    yielded.argument === node
+  )
+    node = yielded
+
+  const owner = node.parent
+
+  if (!owner) return null
+
+  if (owner.type === "VariableDeclarator" && owner.id.type === "Identifier" && owner.init === node)
+    return owner.id.name
+
+  if (
+    owner.type === "Property" &&
+    owner.value === node &&
+    !owner.computed &&
+    owner.key.type === "Identifier"
+  )
+    return owner.key.name
+
+  return null
+}
+
+function semaphoreCall(path: string | null): boolean {
+  return (
+    path === "effect.Semaphore.make" ||
+    path === "effect.Semaphore.makeUnsafe" ||
+    path === "effect/Semaphore.make" ||
+    path === "effect/Semaphore.makeUnsafe"
+  )
+}
+
 function contractImport(node: ESTree.Node, allowed: ReadonlySet<string>): boolean {
   const names = runtimeNames(node)
 
@@ -124,18 +224,58 @@ export const architecture = defineRule({
         "Keep backend logic independent of HTTP/RPC transport implementation ({{target}}). Use contracts or a service adapter; transport owners are listed in tools/oxlint/glass/architecture.ts.",
       standalone:
         "The verify-glass helper loads the fakes that import this file under plain Node, which can't resolve the server's extensionless imports, so it imports nothing ({{target}}).",
+      semaphore:
+        "A write to state that outlives the call goes through WriteLock.step. WriteLock.exclusive is for reads and external work and provides no Held. Do not import Semaphore from effect here ({{target}}).",
     },
   },
   create(context) {
     const filename = projectPath(context.filename)
+    const server = filename.startsWith("apps/server/src/")
+    const serverFile = server ? filename.slice("apps/server/src/".length) : ""
 
-    if (isTest(filename)) return {}
+    function reportSemaphoreImport(node: ImportNode) {
+      if (!server || semaphoreFiles.has(serverFile) || semaphoreBindings.has(serverFile)) return
+      const specifier = semaphoreImportNode(node)
+
+      if (specifier)
+        context.report({
+          node: specifier,
+          messageId: "semaphore",
+          data: { target: node.source?.value ?? "effect" },
+        })
+    }
+
+    function reportSemaphoreCall(node: ESTree.CallExpression) {
+      if (!server || semaphoreFiles.has(serverFile)) return
+
+      if (!semaphoreCall(importedPath(context.sourceCode, node.callee))) return
+      const name = boundSemaphoreName(node)
+
+      if (semaphoreBindings.get(serverFile)?.has(name ?? "")) return
+
+      context.report({
+        node,
+        messageId: "semaphore",
+        data: { target: name === null ? "Semaphore.make" : `Semaphore (${name})` },
+      })
+    }
+
+    if (isTest(filename)) {
+      if (!server) return {}
+
+      return {
+        ImportDeclaration: reportSemaphoreImport,
+        ExportNamedDeclaration: reportSemaphoreImport,
+        CallExpression: reportSemaphoreCall,
+      }
+    }
+
     const renderer = filename.startsWith("apps/desktop/src/renderer/")
     const contracts = filename.startsWith("packages/contracts/")
-    const backend = filename.startsWith("apps/server/src/")
+    const backend = server
 
     if (!renderer && !contracts && !backend) return {}
-    const backendFile = filename.slice("apps/server/src/".length)
+    const backendFile = serverFile
 
     function check(node: ESTree.Node, specifier: string, onlyTypes = false) {
       const resolved = resolver.resolveFileSync(context.filename, specifier)
@@ -220,8 +360,14 @@ export const architecture = defineRule({
     }
 
     return {
-      ImportDeclaration: declaration,
-      ExportNamedDeclaration: declaration,
+      ImportDeclaration(node) {
+        declaration(node)
+        reportSemaphoreImport(node)
+      },
+      ExportNamedDeclaration(node) {
+        declaration(node)
+        reportSemaphoreImport(node)
+      },
       ExportAllDeclaration: declaration,
       ImportExpression(node) {
         const specifier = literalString(node.source)
@@ -236,6 +382,8 @@ export const architecture = defineRule({
           check(node, node.moduleReference.expression.value, node.importKind === "type")
       },
       CallExpression(node) {
+        reportSemaphoreCall(node)
+
         if (
           node.callee.type === "Identifier" &&
           node.callee.name === "require" &&

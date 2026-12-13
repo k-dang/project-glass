@@ -860,8 +860,8 @@ hold:lead`,
 
         const asked = mergeAskOf(folded, lead.id)
         assert.deepStrictEqual(
-          [asked?.state, asked?.pullRequest.checks, asked?.revision],
-          ["current", "passing", new Revision({ base: "b0", head: "h7" })],
+          [asked?.pullRequest.checks, asked?.revision],
+          ["passing", new Revision({ base: "b0", head: "h7" })],
         )
 
         pr.checks = "FAILURE"
@@ -877,8 +877,31 @@ hold:lead`,
       }),
   )
 
+  it.live("withdraws a closed merge request and tells the Lead why", () =>
+    Effect.gen(function* () {
+      const { f, lead, fromLead, pr } = yield* leadWithReadyPullRequest()
+      yield* fromLead(askingToMergeAtHead(pr))
+      yield* inboxWhen(f.client, (items) => mergeAskOf(items, lead.id) !== null)
+      pr.edit({ state: "CLOSED" })
+      yield* f.client.ListPullRequests()
+      yield* f.transcript(lead.id, (turns) =>
+        turns.some(
+          ({ context, ended }) =>
+            Predicate.isTagged(context, "Update") &&
+            context.mergeReviews?.some((review) => review.closed) === true &&
+            ended !== null,
+        ),
+      )
+      yield* inboxWhen(f.client, (items) => {
+        const reason = issueItem(items, lead.id)?.reason
+
+        return Predicate.isTagged(reason, "Stalled") && reason.review?.closed === true
+      })
+    }),
+  )
+
   it.live(
-    "says when a merge ask's PR changed, merges at the asked Revision, and marks the Issue done once the PR merges, even a PR opened before its Thread",
+    "returns a changed PR to its Lead, merges at the asked Revision, and marks the Issue done once the PR merges, even a PR opened before its Thread",
     () =>
       Effect.gen(function* () {
         const { f, lead, fromLead, pr } = yield* leadWithReadyPullRequest({
@@ -893,12 +916,30 @@ hold:lead`,
         pr.push({ head: { sha: "h8", files: {} } })
         yield* f.client.ListPullRequests()
 
-        const changed = yield* inboxWhen(
-          f.client,
-          (items) => mergeAskOf(items, lead.id)?.state === "changed",
+        const requests = yield* f.transcript(lead.id, (turns) =>
+          turns.some(
+            ({ context, ended }) =>
+              Predicate.isTagged(context, "Update") &&
+              context.mergeReviews?.some(
+                (review) => review.number === 1 && review.revision.head === "h8",
+              ) === true &&
+              ended !== null,
+          ),
         )
 
-        assert.isUndefined(pullRequestItem(changed, pr))
+        assert.strictEqual(
+          requests.filter(
+            ({ context }) =>
+              Predicate.isTagged(context, "Update") && context.mergeReviews !== undefined,
+          ).length,
+          1,
+        )
+        yield* inboxWhen(
+          f.client,
+          (items) =>
+            Predicate.isTagged(issueItem(items, lead.id)?.reason, "Stalled") &&
+            pullRequestItem(items, pr) === undefined,
+        )
 
         const refused = yield* f.client
           .MergePullRequest({
@@ -918,7 +959,7 @@ hold:lead`,
         )
 
         const ask = mergeAskOf(askedAgain, lead.id)!
-        assert.strictEqual(ask.state, "current")
+        assert.strictEqual(ask.revision.head, "h8")
 
         yield* f.client.MergePullRequest({
           pullRequestId: ask.pullRequestId,

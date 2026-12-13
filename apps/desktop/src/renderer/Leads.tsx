@@ -1,12 +1,12 @@
 import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type Issue,
+  IssueNeedsYou,
   type IssueStanding,
   type Lead,
   MANDATE_NOTE,
   type Note,
   repositoryKey,
-  type RequestPart,
   type Thread,
   type ThreadPullRequest,
 } from "@glass/contracts"
@@ -21,10 +21,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { ago, useMinuteClock } from "./age"
 import { Mark, MarkPicker } from "./leadMark"
-import { threadsInInboxAtom } from "./inboxArea"
+import { leadRequestsAtom } from "./leadRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { daysBetween } from "./recency"
-import { RequestCard } from "./RequestCard"
 import { SidePanel } from "./SidePanel"
 import {
   type Standing,
@@ -32,10 +31,8 @@ import {
   standingLooks,
   standingsAtom,
   noPullRequests,
-  waitingRequests,
 } from "./standing"
 import { checksLabels, StatusIcon } from "./status"
-import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { useThreadPullRequest } from "./ThreadPullRequest"
 import {
   changeLeadAtom,
@@ -138,27 +135,6 @@ function ThreadLine(props: { thread: Thread; standing: Standing }) {
   )
 }
 
-function Asking(props: { thread: Thread; requests: ReadonlyArray<RequestPart> }) {
-  const atoms = threadAtoms(props.thread.id)
-
-  return (
-    <ThreadAtomsContext value={atoms}>
-      <article aria-label={`${props.thread.name} asks`} className="flex flex-col gap-2 px-2 py-1.5">
-        <Link
-          to="/threads/$threadId"
-          params={{ threadId: props.thread.id }}
-          className="truncate text-sm font-medium underline-offset-2 hover:underline"
-        >
-          {props.thread.name}
-        </Link>
-        {props.requests.map((part) => (
-          <RequestCard key={part.requestId} part={part} />
-        ))}
-      </article>
-    </ThreadAtomsContext>
-  )
-}
-
 function PullRequestLine(props: { pullRequest: ThreadPullRequest }) {
   const { ref, title, state } = props.pullRequest
 
@@ -226,9 +202,6 @@ export const useOpenIssue = (leadId: string, openPane: () => void) => {
     openPane()
   }
 }
-
-export const needsYou = (issues: ReadonlyArray<Issue>) =>
-  issues.filter(({ standing }) => Predicate.isTagged(standing, "NeedsYou"))
 
 function IssueRow(props: { issue: Issue; now: Date; detailed?: boolean; shown?: boolean }) {
   const { issue, detailed = false, shown = false } = props
@@ -315,18 +288,12 @@ interface LeadWork {
 
 function Overview(props: LeadWork) {
   const { lead, issues, started, now } = props
-  const waiting = useAtomValue(threadsInInboxAtom)
+  const { requests, issues: asked, asks } = useAtomValue(leadRequestsAtom(lead.id))
 
   const pullRequests = Option.getOrElse(
     AsyncResult.value(useAtomValue(threadPullRequestsAtom)),
     () => noPullRequests,
   )
-
-  const asking = started.flatMap((thread) => {
-    const requests = waitingRequests(waiting.get(thread.id))
-
-    return requests.length === 0 ? [] : [{ thread, requests }]
-  })
 
   const open = started.flatMap(({ id }) => {
     const pullRequest = pullRequests.get(id)
@@ -336,8 +303,11 @@ function Overview(props: LeadWork) {
       : []
   })
 
-  const asked = needsYou(issues)
-  const going = issues.filter(({ standing }) => Predicate.isTagged(standing, "InProgress"))
+  const going = issues.filter(
+    ({ standing, number }) =>
+      Predicate.isTagged(standing, "InProgress") &&
+      !asked.some(({ issue }) => issue.number === number),
+  )
 
   const done = issues.filter(
     ({ standing, changedAt }) =>
@@ -348,10 +318,27 @@ function Overview(props: LeadWork) {
 
   return (
     <>
-      <Group label="Needs you" count={asked.length + asking.length}>
-        {asked.map(row)}
-        {asking.map(({ thread, requests }) => (
-          <Asking key={thread.id} thread={thread} requests={requests} />
+      <Group label="Needs you" count={asks.length}>
+        {asked.map(({ issue, key }) => (
+          <IssueRow
+            key={key}
+            issue={{
+              ...issue,
+              leadId: lead.id,
+              changedAt: issue.since,
+              standing: Predicate.isTagged(issue.reason, "NeedsYou")
+                ? issue.reason
+                : IssueNeedsYou.make({
+                    what: issue.reason.review?.closed
+                      ? "PR closed without merging"
+                      : "Review stalled",
+                  }),
+            }}
+            now={now}
+          />
+        ))}
+        {requests.map(({ thread, key }) => (
+          <ThreadLine key={key} thread={thread} standing="waiting" />
         ))}
       </Group>
       <Group label="In progress" count={going.length}>
