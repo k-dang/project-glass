@@ -58,7 +58,7 @@ export const configuration = (app: string) => {
 }
 
 const inputs = (app: string, sources: string[], config: string) => {
-  const hash = createHash("sha256").update(config).update(sources.join(","))
+  const hash = createHash("sha256").update(sources.join(","))
 
   for (const dir of [app, join(root, "packages/contracts"), join(root, "packages/plugin")]) {
     for (const folder of dir === app ? sources : ["src"]) {
@@ -73,30 +73,44 @@ const inputs = (app: string, sources: string[], config: string) => {
     }
   }
 
-  return hash.digest("hex")
+  return `${config}:${hash.digest("hex")}`
 }
 
 export const devBuild = (app: string, jobs: string[], sources: string[]) => {
   const dist = join(app, "dist-dev")
   const staging = dist + "-watch"
   const complete = join(dist, "installed")
-  empty(staging)
 
-  const fingerprint = () => inputs(app, sources, configuration(app))
-  const key = fingerprint()
-  const fresh = () => key === fingerprint()
-  const [saved, ...names] = existsSync(complete) ? readFileSync(complete, "utf8").split("\n") : []
+  const matches = (stamp: string) => {
+    const config = configuration(app)
 
-  const current =
-    saved === key && names.length > 0 && names.every((name) => existsSync(join(dist, name)))
+    return stamp.startsWith(config + ":") && stamp === inputs(app, sources, config)
+  }
 
-  let installed = current
-    ? version(
-        names
-          .filter((name) => !name.endsWith(".map"))
-          .map((name) => ({ name, bytes: readFileSync(join(dist, name)) })),
-      )
-    : undefined
+  let installed: string | undefined
+  let verified: string | undefined
+  const fresh = () => verified !== undefined && matches(verified)
+
+  const prepare = () => {
+    empty(staging)
+
+    if (!existsSync(complete)) return false
+
+    const [saved, ...names] = readFileSync(complete, "utf8").split("\n")
+
+    if (!names.length || !names.every((name) => existsSync(join(dist, name)))) return false
+
+    if (!saved || !matches(saved)) return false
+
+    verified = saved
+    installed = version(
+      names
+        .filter((name) => !name.endsWith(".map"))
+        .map((name) => ({ name, bytes: readFileSync(join(dist, name)) })),
+    )
+
+    return true
+  }
 
   const read = () => {
     const ready = readdirSync(staging).filter((name) => name.endsWith(".ready"))
@@ -145,8 +159,11 @@ export const devBuild = (app: string, jobs: string[], sources: string[]) => {
                   (statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) < job.started,
               ),
             )
-          )
+          ) {
             writeFileSync(complete, manifest)
+            verified = stamp
+          }
+
           installed = next
         },
       }
@@ -156,5 +173,5 @@ export const devBuild = (app: string, jobs: string[], sources: string[]) => {
     }
   }
 
-  return { dist, staging, current, read, fresh }
+  return { dist, staging, prepare, read, fresh }
 }
