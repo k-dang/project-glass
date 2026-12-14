@@ -2,11 +2,7 @@ import { Effect, type Layer, Predicate, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { createHash, randomUUID } from "node:crypto"
 import {
-  closeSync,
   cpSync,
-  ftruncateSync,
-  openSync,
-  writeSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -17,7 +13,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs"
-import { copyFile } from "node:fs/promises"
+import { copyFile, readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, join, matchesGlob, relative } from "node:path"
 import { hostRecordPath } from "../src/agentHost/hostAddress.ts"
@@ -83,15 +79,13 @@ export const saveDemoSnapshot = Effect.fnUntraced(function* (key: string, dataDi
     Effect.sync(() => rmSync(partial, { recursive: true, force: true })),
   )
 
-  yield* copySnapshot(
-    dataDirectory,
-    join(partial, DATA),
-    (source, name) =>
+  yield* copySnapshot(dataDirectory, join(partial, DATA), {
+    keep: (source, name) =>
       source !== processKeys &&
       !NOT_KEPT.has(name) &&
       name !== record &&
       !SESSION_SCRATCH.test(name),
-  )
+  })
 
   const about: About = { dataDirectory, takenAt: Date.now() }
   writeFileSync(join(partial, ABOUT), JSON.stringify(about))
@@ -144,34 +138,6 @@ const relocated = ({ from, to, by }: Moved, text: string) => {
   return moved.replace(ISO_TIME, (time) => new Date(Date.parse(time) + by).toISOString())
 }
 
-const relocateFile = (moved: Moved, file: string) => {
-  // WARNING: Git marks worktree .git files hidden. Windows permits updating them in place.
-  const handle = openSync(file, "r+")
-
-  try {
-    const text = readFileSync(handle, "utf8")
-    const next = relocated(moved, text)
-
-    if (next === text) return
-
-    writeSync(handle, next, 0)
-    ftruncateSync(handle, Buffer.byteLength(next))
-  } finally {
-    closeSync(handle)
-  }
-}
-
-const sessionFolders = [
-  {
-    glob: "demo/pi/.pi/agent/sessions/*",
-    encode: (path: string) => path.replaceAll(/[\\/:]/g, "-"),
-  },
-  {
-    glob: "demo/claude/.claude/projects/*",
-    encode: (path: string) => path.replaceAll(/[^a-zA-Z0-9]/g, "-"),
-  },
-]
-
 // WARNING: Every text cell gets the same rewrite as the files, Turn content included, so times and paths a transcript quotes move with the demo it describes.
 const relocateDatabase = Effect.fnUntraced(function* (moved: Moved) {
   const sql = yield* SqlClient.SqlClient
@@ -217,6 +183,23 @@ const relocateDatabase = Effect.fnUntraced(function* (moved: Moved) {
   )
 })
 
+const sessionFolders = [
+  {
+    glob: "demo/pi/.pi/agent/sessions/*",
+    encode: (path: string) => path.replaceAll(/[\\/:]/g, "-"),
+  },
+  {
+    glob: "demo/claude/.claude/projects/*",
+    encode: (path: string) => path.replaceAll(/[^a-zA-Z0-9]/g, "-"),
+  },
+]
+
+const destinationName = ({ from, to }: Moved, name: string) => {
+  const session = sessionFolders.find(({ glob }) => matchesGlob(name, glob))
+
+  return session ? basename(name).replace(session.encode(from), session.encode(to)) : basename(name)
+}
+
 const relocatedFiles = [
   "worktrees/**/.git",
   "demo/repositories/*/.git/config",
@@ -228,41 +211,43 @@ const relocatedFiles = [
 const copySnapshot = Effect.fnUntraced(function* (
   source: string,
   destination: string,
-  keep?: (path: string, name: string) => boolean,
+  {
+    keep,
+    moved,
+  }: { readonly keep?: (path: string, name: string) => boolean; readonly moved?: Moved },
 ) {
-  const files: string[] = []
-  const folders: string[] = []
+  const files: Array<{ readonly name: string; readonly from: string; readonly to: string }> = []
   mkdirSync(destination, { recursive: true, mode: 0o700 })
 
-  const visit = (folder: string) => {
+  const visit = (folder: string, target: string) => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
-      const path = join(folder, entry.name)
+      const from = join(folder, entry.name)
 
-      if (keep && !keep(path, entry.name)) continue
+      if (keep && !keep(from, entry.name)) continue
 
-      const name = relative(source, path)
+      const name = relative(source, from)
+      const to = join(target, moved ? destinationName(moved, name) : entry.name)
 
       if (entry.isDirectory()) {
-        mkdirSync(join(destination, name), { recursive: true, mode: 0o700 })
-        folders.push(name)
-        visit(path)
-      } else if (entry.isFile()) files.push(name)
-      else cpSync(path, join(destination, name))
+        mkdirSync(to, { recursive: true, mode: 0o700 })
+        visit(from, to)
+      } else if (entry.isFile()) files.push({ name, from, to })
+      else cpSync(from, to)
     }
   }
 
-  visit(source)
+  visit(source, destination)
 
   yield* Effect.forEach(
     files,
-    (name) =>
-      Effect.promise(() => copyFile(join(source, name), join(destination, name))).pipe(
-        Effect.uninterruptible,
-      ),
+    ({ name, from, to }) =>
+      Effect.promise(async () => {
+        if (moved && relocatedFiles.some((glob) => matchesGlob(name, glob)))
+          await writeFile(to, relocated(moved, await readFile(from, "utf8")))
+        else await copyFile(from, to)
+      }).pipe(Effect.uninterruptible),
     { concurrency: 8, discard: true },
   )
-
-  return { files, folders }
 })
 
 // WARNING: Git worktrees and CLI sessions name their folders by absolute path, so a restored home rewrites them before git or pi reads them.
@@ -276,26 +261,13 @@ export const restoreDemoSnapshot = Effect.fnUntraced(function* (
   const now = new Date()
   utimesSync(join(snapshot, ABOUT), now, now)
 
-  const { files, folders } = yield* copySnapshot(join(snapshot, DATA), dataDirectory)
-
   const moved: Moved = {
     from: about.dataDirectory,
     to: dataDirectory,
-    by: Date.now() - about.takenAt,
+    by: now.getTime() - about.takenAt,
   }
 
-  for (const file of files)
-    if (relocatedFiles.some((glob) => matchesGlob(file, glob)))
-      relocateFile(moved, join(dataDirectory, file))
-
-  for (const { glob, encode } of sessionFolders) {
-    const from = encode(moved.from)
-    const to = encode(moved.to)
-
-    for (const session of folders)
-      if (session.includes(from) && matchesGlob(session, glob))
-        renameSync(join(dataDirectory, session), join(dataDirectory, session.replace(from, to)))
-  }
+  yield* copySnapshot(join(snapshot, DATA), dataDirectory, { moved })
 
   yield* relocateDatabase(moved).pipe(Effect.provide(database))
 })
