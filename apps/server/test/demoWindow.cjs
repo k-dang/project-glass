@@ -14,6 +14,7 @@ const PAINT_DEADLINE_SECONDS = 30
 
 const RENDERER_STATE = `({
   readyState: document.readyState,
+  visibilityState: document.visibilityState,
   busy: document.querySelectorAll('[aria-busy]:not([aria-busy="false"])').length,
   text: document.body?.innerText.slice(0, 4000) ?? null,
 })`
@@ -97,8 +98,9 @@ if (process.type === "browser") {
         window.webContents.executeJavaScript("window.glass.backendEndpoint()")
 
       if (controls) {
-        // WARNING: Chromium draws hidden windows at 1 fps, so the wait for a painted Dashboard would take seconds. The window shows transparent until then; background launches stay transparent through apps/desktop/e2e/background.cjs.
+        // WARNING: Chromium draws hidden windows at 1 fps, so the wait for a painted Dashboard would take seconds. The window shows transparent until then, unthrottled because Windows stops drawing a window another window covers; background launches stay transparent through apps/desktop/e2e/background.cjs.
         window.setOpacity(0)
+        window.webContents.setBackgroundThrottling(false)
         window.show = window.showInactive.bind(window)
 
         const reset = () => process.send("reset", () => app.quit())
@@ -191,7 +193,11 @@ if (process.type === "browser") {
 
           if (failure) return fail(`${failure.message}. See ${failure.logFile}`)
 
-          if (controls) window.setOpacity(1)
+          if (controls) {
+            window.setOpacity(1)
+            window.webContents.setBackgroundThrottling(true)
+          }
+
           markDashboardPainted(home)
 
           finished = true
