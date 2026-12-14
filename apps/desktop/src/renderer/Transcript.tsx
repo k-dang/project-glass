@@ -22,9 +22,17 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller"
-import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
 import { BackgroundToolCalls, callStatus, toolCallsOf } from "./toolCalls"
-import { TurnParts } from "./TurnParts"
+import { TurnParts, useReplyStart } from "./TurnParts"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
 import type { LeadThread } from "./Leads"
@@ -294,18 +302,19 @@ const railTurnsOf = (
 
 const sameTurns = Arr.makeEquivalence(Equivalence.strictEqual<Turn>())
 
-function ChainedTurn(props: { turn: Turn; last: boolean }) {
+function ChainedTurn(props: { turn: Turn; parts?: ReadonlyArray<TurnPart>; last: boolean }) {
   const { turn } = props
+  const inBackground = use(BackgroundToolCalls)
 
   return (
     <>
       {Predicate.isTagged(turn.context, "BackgroundWorkEnded") && (
         <BackgroundWorkEndedLines work={turn.context.work} />
       )}
-      <TurnParts parts={turn.parts} />
+      <TurnParts parts={props.parts ?? turn.parts} />
       {!props.last && turn.ended !== null && !Predicate.isTagged(turn.ended.ending, "Done") && (
         <Trace>
-          <TurnEnding sentAt={turn.sentAt} ended={turn.ended} parts={turn.parts} status={null} />
+          <TurnEnding ending={endingOf(turn.sentAt, turn.ended, turn.parts, null, inBackground)} />
         </Trace>
       )}
     </>
@@ -323,6 +332,14 @@ const TurnChain = memo(
     const { turns } = props
     const first = Arr.headNonEmpty(turns)
     const last = Arr.lastNonEmpty(turns)
+    const parts = turns.flatMap((turn) => turn.parts)
+    const ending = endingOf(first.sentAt, last.ended, parts, props.status, use(BackgroundToolCalls))
+    const replyStart = useReplyStart()
+
+    const worked =
+      ending.look === "Done" && last.ended !== null && !props.hideEnding && replyStart(parts) > 0
+        ? { duration: elapsed(first.sentAt, last.ended), replyStart: replyStart(last.parts) }
+        : null
 
     return (
       <MessageScrollerItem
@@ -340,18 +357,47 @@ const TurnChain = memo(
                   <LeadName lead={props.lead} />
                 </div>
               )}
-              {turns.map((turn) => (
-                <ChainedTurn key={turn.id} turn={turn} last={turn === last} />
-              ))}
-              {!props.hideEnding && (
-                <Trace>
-                  <TurnEnding
-                    sentAt={first.sentAt}
-                    ended={last.ended}
-                    parts={turns.flatMap((turn) => turn.parts)}
-                    status={props.status}
-                  />
-                </Trace>
+              {worked === null ? (
+                <>
+                  {turns.map((turn) => (
+                    <ChainedTurn key={turn.id} turn={turn} last={turn === last} />
+                  ))}
+                  {!props.hideEnding && (
+                    <Trace>
+                      <TurnEnding ending={ending} />
+                    </Trace>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Trace>
+                    <TraceCollapsible>
+                      <TraceCollapsibleTrigger>
+                        <TraceLine>
+                          <TraceTitle>Worked for {worked.duration}</TraceTitle>
+                        </TraceLine>
+                      </TraceCollapsibleTrigger>
+                      <TraceCollapsibleContent className="flex flex-col gap-2.5">
+                        {turns.map((turn) => (
+                          <ChainedTurn
+                            key={turn.id}
+                            turn={turn}
+                            parts={
+                              turn === last ? turn.parts.slice(0, worked.replyStart) : turn.parts
+                            }
+                            last={turn === last}
+                          />
+                        ))}
+                      </TraceCollapsibleContent>
+                    </TraceCollapsible>
+                  </Trace>
+                  {worked.replyStart < last.parts.length && (
+                    <>
+                      <hr className="border-border" />
+                      <TurnParts parts={last.parts.slice(worked.replyStart)} />
+                    </>
+                  )}
+                </>
               )}
             </MessageContent>
           </Message>
@@ -421,20 +467,8 @@ const endingLooks: Record<
   Interrupted: { icon: <CirclePause />, status: undefined },
 }
 
-function TurnEnding(props: {
-  sentAt: DateTime.Utc
-  ended: TurnEnd | null
-  parts: ReadonlyArray<TurnPart>
-  status: string | null
-}) {
-  const ending = endingOf(
-    props.sentAt,
-    props.ended,
-    props.parts,
-    props.status,
-    use(BackgroundToolCalls),
-  )
-
+function TurnEnding(props: { ending: Ending }) {
+  const { ending } = props
   const { icon, status } = endingLooks[ending.look]
 
   return ending.look === "Failed" ? (

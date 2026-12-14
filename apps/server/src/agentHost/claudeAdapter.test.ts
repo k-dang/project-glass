@@ -188,6 +188,52 @@ it.live("approves without asking only the tools of Glass's own MCP servers", () 
   }).pipe(Effect.scoped),
 )
 
+it.live("interrupts a pending tool request before closing the Claude Code session", () =>
+  Effect.gen(function* () {
+    const calls: Array<string> = []
+    const asked = yield* Deferred.make<void>()
+    const given: Array<CanUseTool> = []
+
+    yield* Effect.gen(function* () {
+      const session = yield* startThread(
+        (options) => {
+          if (options?.canUseTool !== undefined) given.push(options.canUseTool)
+
+          return idleQuery({
+            interrupt: async () => {
+              calls.push("interrupt")
+            },
+            close: () => calls.push("close"),
+          })
+        },
+        {
+          report: (event) =>
+            Predicate.isTagged(event, "PartSet") &&
+            Predicate.isTagged(event.part, "PermissionRequest")
+              ? Deferred.succeed(asked, undefined).pipe(Effect.as(false))
+              : Effect.succeed(false),
+        },
+      )
+
+      yield* session.startTurn("turn", delivered("Use a tool"))
+      const [canUseTool] = given
+      assert.isDefined(canUseTool)
+      void canUseTool(
+        "Bash",
+        {},
+        {
+          signal: new AbortController().signal,
+          toolUseID: "tool",
+          requestId: "tool",
+        },
+      ).catch(() => {})
+      yield* Deferred.await(asked)
+    }).pipe(Effect.scoped)
+
+    assert.deepStrictEqual(calls, ["interrupt", "close"])
+  }),
+)
+
 const stoppableTurn = Effect.fnUntraced(function* () {
   const messages = yield* Queue.unbounded<SDKMessage, Cause.Done>()
   const ended = yield* Deferred.make<void>()

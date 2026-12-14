@@ -257,10 +257,11 @@ const seedSettledDemo = Effect.fnUntraced(function* (
     return working.length === 0
   }).pipe(Effect.provide(database))
 
-  if (settled) saveDemoSnapshot(snapshot, dataDirectory)
-  else yield* Effect.logWarning("A demo Turn was still working, so no demo snapshot was saved")
-
-  const outcome = settled ? "snapshot saved" : "snapshot skipped because a Turn was still working"
+  const outcome = settled
+    ? yield* Effect.timed(saveDemoSnapshot(snapshot, dataDirectory)).pipe(
+        Effect.map(([time]) => `snapshot saved in ${ms(time)}`),
+      )
+    : "snapshot skipped because a Turn was still working"
 
   return `cold seed, Git checkout ${ms(gitTime)}, Agent review ${ms(reviewTime)} overlapping history creation ${ms(seeded.creationTime)}, then history completion ${ms(seeded.remainingTime)} alongside Leads ${ms(seeded.leadTime)}, ${outcome}`
 })
@@ -287,8 +288,8 @@ const prepareDemo = Effect.gen(function* () {
   )
 
   const summary = hasDemoSnapshot(snapshot)
-    ? yield* restoreDemoSnapshot(snapshot, dataDirectory, databaseOf(local)).pipe(
-        Effect.as("snapshot restored"),
+    ? yield* Effect.timed(restoreDemoSnapshot(snapshot, dataDirectory, databaseOf(local))).pipe(
+        Effect.map(([time]) => `snapshot restored in ${ms(time)}`),
       )
     : yield* seedSettledDemo(snapshot, dataDirectory, base)
 

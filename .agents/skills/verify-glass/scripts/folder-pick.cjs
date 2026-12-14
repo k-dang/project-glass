@@ -15,7 +15,21 @@ if (pickFile) {
   process.nextTick(() => {
     // An uncaught error here leaves Electron running with no window, which launch can't report.
     try {
-      const { dialog } = require("electron")
+      const { app, dialog } = require("electron")
+      // An in-app relaunch also emits quit, before the replacement opens its debugging port.
+      const relaunch = app.relaunch.bind(app)
+      const recordQuit = () => {
+        try {
+          writeFileSync(`${pickFile}.quit`, String(process.pid))
+        } catch (error) {
+          console.error("glass-verify: could not record Electron quit", error)
+        }
+      }
+      app.once("quit", recordQuit)
+      app.relaunch = (...args) => {
+        app.removeListener("quit", recordQuit)
+        return relaunch(...args)
+      }
       dialog.showOpenDialog = async () => {
         const path = takePick()
         if (path === undefined) {

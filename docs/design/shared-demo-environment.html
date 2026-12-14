@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Glass · Shared demo environment</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: var(--foreground, light-dark(#202b31, #e3e9ec));
+        --dim: var(--muted-foreground, light-dark(#51626a, #b0bcc6));
+        --line: var(--border, light-dark(#cdd7d9, #424d55));
+        --sea: light-dark(#006c65, #77decb);
+        --rust: light-dark(#924617, #ffbb83);
+        --wash: color-mix(in srgb, var(--sea) 7%, transparent);
+        --radius: 10px;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        font: 16px/1.58 var(--font-sans, system-ui, sans-serif);
+        overflow-wrap: anywhere;
+      }
+      main {
+        max-width: 850px;
+        margin: auto;
+        padding-block: 16px 48px;
+      }
+      h1,
+      h2,
+      h3,
+      summary {
+        line-height: 1.23;
+        letter-spacing: -0.025em;
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: clamp(30px, 5vw, 46px);
+        margin: 10px 0 16px;
+        max-width: 23ch;
+      }
+      h2 {
+        margin: 36px 0 14px;
+        font-size: 25px;
+      }
+      h3 {
+        font-size: 19px;
+      }
+      p {
+        margin: 12px 0;
+      }
+      a {
+        color: var(--sea);
+        text-underline-offset: 3px;
+      }
+      code,
+      .tag,
+      .num {
+        font-family: var(--font-mono, monospace);
+        font-size: 0.9em;
+      }
+      .tag,
+      .num {
+        color: var(--sea);
+        font-weight: 650;
+        letter-spacing: 0.09em;
+        font-size: 12px;
+        text-transform: uppercase;
+      }
+      .lead {
+        font-size: 18px;
+        max-width: 68ch;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 20px;
+        font-size: 14px;
+        margin: 22px 0;
+        border-block: 1px solid var(--line);
+        padding-block: 12px;
+      }
+      figure {
+        margin: 24px 0;
+      }
+      figcaption {
+        color: var(--dim);
+        font-size: 14px;
+        margin-top: 12px;
+      }
+      figure .tag {
+        display: block;
+        margin-bottom: 12px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .node {
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 16px;
+        text-align: center;
+        font-size: 14px;
+        line-height: 1.4;
+      }
+      .node b {
+        display: block;
+        font-size: 16px;
+        margin-bottom: 4px;
+      }
+      .node span {
+        color: var(--dim);
+      }
+      .real {
+        border: 1.5px solid var(--sea);
+        background: var(--wash);
+      }
+      .real b {
+        color: var(--sea);
+      }
+      .ext {
+        border: 1px dashed var(--rust);
+      }
+      .ext b {
+        color: var(--rust);
+      }
+      .arr {
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+        align-items: center;
+        color: var(--dim);
+        font-size: 13px;
+        line-height: 1.3;
+        margin: 6px 0;
+      }
+      .arr i {
+        font: 20px system-ui;
+        color: var(--sea);
+      }
+      .fork {
+        height: 20px;
+        width: 66.666%;
+        margin: auto;
+        border: solid var(--line);
+        border-width: 0 1px 1px;
+        position: relative;
+      }
+      .fork:after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        height: 100%;
+        border-left: 1px solid var(--line);
+      }
+      .stem {
+        height: 14px;
+        border-left: 1px solid var(--line);
+        margin-left: 50%;
+      }
+      .pair {
+        grid-template-columns: 1fr 1fr;
+      }
+      details {
+        border-top: 1px solid var(--line);
+        padding-block: 2px;
+      }
+      summary {
+        cursor: pointer;
+        display: flex;
+        align-items: baseline;
+        gap: 13px;
+        padding: 16px 0;
+        font-weight: 620;
+        font-size: 17px;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary:after {
+        content: "+";
+        margin-left: auto;
+        color: var(--sea);
+        font-size: 20px;
+      }
+      details[open] > summary:after {
+        content: "−";
+      }
+      summary:hover {
+        color: var(--sea);
+      }
+      :focus-visible {
+        outline: 3px solid var(--sea);
+        outline-offset: 3px;
+      }
+      ul,
+      ol {
+        padding-left: 23px;
+      }
+      li {
+        margin-bottom: 12px;
+      }
+      li::marker {
+        color: var(--sea);
+      }
+      .check {
+        border-left: 3px solid var(--sea);
+        padding-left: 16px;
+        margin-block: 20px;
+      }
+      .gate {
+        border-color: var(--rust);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        border-bottom: 1px solid var(--line);
+        padding: 10px 10px 10px 0;
+      }
+      th {
+        color: var(--dim);
+      }
+      td:first-child {
+        width: 33%;
+      }
+      .risks td:first-child {
+        width: 50%;
+      }
+      [align="right"] {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        color: var(--sea);
+      }
+      .budget td:first-child {
+        width: auto;
+      }
+      .bar {
+        display: grid;
+        grid-template-columns: 110px 1fr 65px;
+        align-items: center;
+        gap: 10px;
+        font-size: 14px;
+        margin: 6px 0;
+      }
+      .bar i {
+        display: block;
+        height: 9px;
+        background: var(--sea);
+        border-radius: 2px;
+      }
+      .bar b {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      @media (max-width: 550px) {
+        body {
+          font-size: 15px;
+        }
+        .node {
+          padding: 12px 6px;
+          font-size: 13px;
+        }
+        .row {
+          gap: 5px;
+        }
+        .node b {
+          font-size: 14px;
+        }
+        .pair {
+          grid-template-columns: 1fr;
+        }
+        summary {
+          font-size: 16px;
+          gap: 9px;
+        }
+        .bar {
+          grid-template-columns: 90px 1fr 55px;
+          font-size: 13px;
+        }
+        h2 {
+          font-size: 22px;
+        }
+        td,
+        th {
+          padding-right: 6px;
+        }
+        table {
+          font-size: 13px;
+        }
+        .risks td:first-child {
+          width: 44%;
+        }
+      }
+      @media print {
+        details > *,
+        details::details-content {
+          display: block !important;
+          content-visibility: visible !important;
+        }
+        nav,
+        summary:after {
+          display: none;
+        }
+        figure,
+        tr,
+        li {
+          break-inside: avoid;
+        }
+        h2,
+        summary {
+          break-after: avoid;
+        }
+        body {
+          font-size: 11pt;
+        }
+      }
+      main {
+        overflow-wrap: anywhere;
+      }
+      a {
+        color: var(--sea);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="tag">Glass &nbsp; / &nbsp; Design and delivery</div>
+        <h1>One demo environment for Glass</h1>
+        <p>
+          Open a populated Dashboard with <code>pnpm dev:fake</code>. Reproduce it in a separate
+          built instance with
+          <code>node .agents/skills/verify-glass/scripts/glass-verify.ts launch --demo</code>.
+          Gallery uses the same setup for its captures. All three run the ordinary Glass server.
+        </p>
+        <p>
+          <strong>Phases 1–3 and 5–7 shipped. Phase 4 has not started.</strong> The everyday demo
+          still creates real agent sessions and saves a snapshot. Replacing that history with replay
+          is a separate decision.
+        </p>
+      </header>
+      <nav aria-label="Design sections">
+        <a href="#boundary">Architecture</a><a href="#launch">Startup</a
+        ><a href="#decisions">Decisions</a><a href="#phases">Seven phases</a
+        ><a href="#proof">Verification</a>
+      </nav>
+      <section id="boundary">
+        <h2>Current boundaries</h2>
+        <figure>
+          <span class="tag">01 / Shared architecture</span>
+          <div class="row">
+            <div class="node"><b>dev:fake</b><span>HMR and controls</span></div>
+            <div class="node"><b>verify-glass</b><span>UI actions and evidence</span></div>
+            <div class="node"><b>Gallery</b><span>Replay and capture</span></div>
+          </div>
+          <div class="fork"></div>
+          <div class="stem"></div>
+          <div class="node">
+            <b>Shared demo tooling</b
+            ><span>One scenario definition · a separate home, profile and ports for each run</span>
+          </div>
+          <div class="arr"><i aria-hidden="true">↓</i>Launch with isolated configuration</div>
+          <div class="node real">
+            <b>Production Glass</b
+            ><span
+              >Electron → React → RPC → domain services → SQLite<br />Agent host · Claude Code · pi
+              · Git</span
+            >
+          </div>
+          <div class="arr">
+            <i aria-hidden="true">↓</i>Ordinary provider calls and Git operations
+          </div>
+          <div class="node ext">
+            <b>Local services and fixtures</b
+            ><span>GitHub API · Git remotes · Anthropic API · pi model provider</span>
+          </div>
+          <figcaption>
+            The tools share setup code. Each instance owns its data. A simulated GitHub outage
+            changes the local service, and Glass handles the failure through its usual code.
+          </figcaption>
+        </figure>
+        <details>
+          <summary><span class="num"></span>Implementation and risks</summary>
+          <ul>
+            <li>
+              <a href="../../apps/server/test/demoWorkspace.ts">The workspace launcher</a> starts a
+              private <a href="../../apps/server/test/serveDemoWorkspace.ts">helper process</a> for
+              each run. It configures local GitHub, Git remotes, scripted model providers and
+              disposable settings. Each run owns its home, Electron profile, ports, service state,
+              logs and child processes.
+            </li>
+            <li>
+              Electron starts the ordinary <code>bin.mjs</code>. Glass uses the same React
+              components, RPCs, migrations, SQLite worker,
+              <a href="../adr/0007-threads-run-in-an-agent-host.md">agent host</a>, Git, pinned
+              Claude Code CLI and bundled pi as a regular launch. The external services supply
+              scripted responses. The <a href="../../GLOSSARY.md">glossary</a> reserves Sandbox for
+              the machine running a remote Thread. The demo supplies a local Sandbox provider.
+            </li>
+            <li>
+              <a href="../../apps/server/test/everydayDemo.ts">Everyday setup</a> runs a temporary
+              server on a cache miss. It creates history through Glass, waits for completed Turns
+              and closes the server before the live app opens the database. The helper also owns the
+              local services for the live app.
+            </li>
+            <li>
+              <a href="../../apps/server/test/demoSnapshot.ts">Snapshot restore</a> copies files
+              into a new home and adjusts paths and times in the database, Git worktrees and session
+              files. The key covers server and demo bundles, bundled pi, scale and any Gallery
+              recordings. Even an unrelated server change can force a cold seed. This protects
+              against stale migrations and session formats.
+            </li>
+            <li>
+              The production import rule keeps demo fixtures out of application code. The demo
+              window hook and readiness checks live in test tooling. Changes to Dashboard markup can
+              affect those checks.
+            </li>
+          </ul>
+        </details>
+        <details>
+          <summary><span class="num"></span>Ownership</summary>
+          <p>
+            <a href="../../scripts/dev.ts">Dev</a> owns Vite and rebuilds.
+            <a href="../../.agents/skills/verify-glass/scripts/glass-verify.ts">Verification</a>
+            owns run IDs, private builds, CDP actions, traces and evidence.
+            <a href="../../apps/gallery/capture.ts">Gallery</a> owns recording selection, capture
+            order and comparisons. They share scenario and lifecycle code in
+            <code>apps/server/test</code>.
+          </p>
+        </details>
+      </section>
+      <section id="launch">
+        <h2>Startup and readiness</h2>
+        <figure>
+          <span class="tag">02 / Everyday launch</span>
+          <div class="row">
+            <div class="node"><b>Build</b><span>Current bundles</span></div>
+            <div class="node"><b>Set up</b><span>Private workspace</span></div>
+            <div class="node"><b>Warm renderer</b><span>Renderer assets</span></div>
+          </div>
+          <div class="fork"></div>
+          <div class="stem"></div>
+          <div class="node">
+            <b>Prepare durable history</b
+            ><span
+              >Restore a private snapshot or create real sessions with a temporary server.</span
+            >
+          </div>
+          <div class="arr">
+            <i aria-hidden="true">↓</i>Wait for live setup and Dashboard paint together
+          </div>
+          <div class="node real">
+            <b>Show the first usable frame</b
+            ><span>Glass has observed the expected state and the initial view has rendered.</span>
+          </div>
+          <figcaption>
+            A working Turn can stay active. On relaunch, reconnect to the existing workspace and
+            preserve user actions. Only a reset recreates the initial state.
+          </figcaption>
+        </figure>
+        <p>
+          <a href="../../apps/server/test/demoWindow.cjs">The demo window</a> sends the backend
+          endpoint over private IPC when setup needs it. Live setup and
+          <a href="../../apps/server/test/demoHome.ts">Dashboard checks</a> run concurrently. Both
+          must finish before the window opens. A working Turn can stay active.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Scenario</th>
+              <th>What the first window waits for</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>everyday</code> (default)</td>
+              <td>
+                Live Inbox requests and PR setup complete. The Queue shows Agent review ready and an
+                open To-do is visible.
+              </td>
+            </tr>
+            <tr>
+              <td><code>empty</code></td>
+              <td>The Dashboard receives its local To-do result. No demo Threads are created.</td>
+            </tr>
+            <tr>
+              <td><code>permission</code></td>
+              <td>
+                One Claude Code Permission request reaches the Inbox and the Threads badge appears.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          Append <code>--scenario empty</code> or <code>--scenario permission</code> to either
+          launch command. For example, <code>launch --demo --scenario empty</code> opens a fresh
+          first-use workspace in verification. A relaunch reconnects to the same home and waits for
+          the local To-do result, even when GitHub is offline or every To-do has been deleted. Reset
+          starts the same scenario in a fresh home.
+        </p>
+
+        <h2>Measured reference budgets</h2>
+        <p>
+          Measure from command start until the expected Dashboard is visible and usable. With
+          dependencies installed, favorable runs on Kevin&#39;s machine give these reference budgets
+          for <code>everyday</code>.
+        </p>
+        <figure>
+          <div class="bar"><span>Warm</span><i style="width: 20%"></i><b>~5 s</b></div>
+          <div class="bar"><span>Cold</span><i style="width: 100%"></i><b>~25 s</b></div>
+          <figcaption>
+            Warm runs reuse builds and a snapshot in a fresh home. Cold runs prepare history from
+            scratch.
+          </figcaption>
+        </figure>
+        <p>
+          These numbers vary with load, build work and the time to the first Claude request. Three
+          later warm runs took roughly 18–20 s. Report build time, preparation, live Inbox setup and
+          first paint alongside the total. Overlapping stages cannot be added together. The original
+          18.8 s cold and 0.98 s warm samples measured preparation alone, excluding the build,
+          Electron and live setup.
+        </p>
+      </section>
+      <section id="decisions">
+        <h2>Two independent decisions</h2>
+        <figure>
+          <span class="tag">03 / Fidelity checks</span>
+          <div class="row pair">
+            <div>
+              <div class="node">
+                <b>Phase 3 · Shipped</b><span>Run the ordinary server with local providers.</span>
+              </div>
+              <div class="arr"><i aria-hidden="true">↓</i>Check the real CLI</div>
+              <div class="node real">
+                <b>Production runner</b
+                ><span>Claude Code and pi read the PR head during the rate-limit Tour.</span>
+              </div>
+            </div>
+            <div>
+              <div class="node">
+                <b>Phase 4 · Not started</b><span>Can a replayed Thread resume after restart?</span>
+              </div>
+              <div class="arr"><i aria-hidden="true">↓</i>Proof still needed</div>
+              <div class="node ext">
+                <b>Keep real sessions</b
+                ><span
+                  >A replay must preserve earlier context when the user sends the next
+                  message.</span
+                >
+              </div>
+            </div>
+          </div>
+          <figcaption>
+            Everyday history still uses whole-home snapshots. Gallery's existing replay covers
+            recorded captures.
+          </figcaption>
+        </figure>
+      </section>
+      <section id="phases">
+        <h2>Delivery sequence</h2>
+        <details>
+          <summary>
+            <span class="num">01</span>Measure the actual wait and remove avoidable delays
+          </summary>
+          <p>
+            <strong>Shipped.</strong> Launch diagnostics separate build work, checkout, snapshot
+            lookup, history creation, live requests and Dashboard readiness. The verification
+            baseline separates fresh launches from relaunches. A preselected branch name needs no
+            simulated thinking time. Interactive branch naming still runs through the ordinary agent
+            runner.
+          </p>
+        </details>
+        <details>
+          <summary><span class="num">02</span>Establish one definition of ready</summary>
+          <p>
+            <strong>Shipped.</strong> The helper publishes its report only after setup succeeds. The
+            launcher waits for the visible window and holds rebuilds during startup. Gallery waits
+            for the same Dashboard content. The live setup verifies the failed Claude Turn in the
+            transcript, then checks that failure and both requests by Thread ID in one Inbox
+            snapshot before releasing the Global chat reply.
+          </p>
+        </details>
+        <details>
+          <summary><span class="num">03</span>Run the demo on the production backend</summary>
+          <p>
+            <strong>Shipped.</strong> One-shot tasks use the ordinary runner. For the rate-limit
+            Tour, Claude Code and pi read the middleware from the checkout. The scripted response
+            requires code unique to the PR head. This exercises the checkout and tool call as well
+            as answer decoding. A scripted reply can prove that Glass handled the result. It says
+            nothing about the quality of a live model&#39;s reasoning.
+          </p>
+        </details>
+        <details open>
+          <summary>
+            <span class="num">04</span>Replay everyday history without a second persistence model
+          </summary>
+          <p>
+            <strong>Not started.</strong> Deferred to a separate effort. Gallery already uses
+            recordings for specific captures under the
+            <a href="../adr/0013-tests-replay-recordings-of-real-agent-harnesses.md"
+              >recording policy</a
+            >. Everyday history still comes from real sessions. The following experiment is the
+            prerequisite for changing that.
+          </p>
+          <ul>
+            <li>
+              Split the existing everyday demo into durable history, external repository state and
+              live sessions. Use the current demo as the reference. Keep a small typed description
+              of inputs and expected outcomes. Avoid a general scenario language.
+            </li>
+            <li>
+              Start with one completed pi Thread. Compare two paths in isolated homes. Create the
+              reference through the current real session. For the candidate, use recorded host
+              events, the existing transcript reducer and production persistence as in
+              <a href="../../apps/server/test/replayedThreads.ts">replayedThreads.ts</a>. Reuse
+              production writes under <code>WriteLock.step</code>. Do not generate database rows
+              from a second copy of domain rules.
+            </li>
+            <li>
+              Compare observable transcript, Activity, Inbox, files, branch and checkout.
+              <strong>Continue the Thread through the UI after a restart.</strong> Prove the real
+              agent retains earlier context. A transcript alone may lack the CLI&#39;s session
+              files, host metadata or Git worktree.
+            </li>
+            <li>
+              If replay cannot preserve continuation, retain authentic session creation for those
+              Threads. Evaluate a small reusable artifact produced by the real CLI only if
+              measurements justify it. Require versioned inputs, isolated copies, relocation and a
+              tested invalidation rule before reuse. Never fabricate a resumable session or silently
+              start a new conversation.
+            </li>
+            <li>
+              Expand only after that proof. Cover follow-ups, images, Notes, Leads, delegated
+              Threads, Issues, merge asks and linked PRs. Validate identity and ordering across
+              relationships, including the requirement that a linked merged PR opens after its
+              Thread. Use one time origin per run and stable relative offsets. Preserve
+              Gallery&#39;s recorded transcript coverage.
+            </li>
+            <li>
+              Keep scaled data as a distinct performance workload. Check a representative scaled
+              Thread against normal production reads. Avoid turning the bulk SQL optimization in
+              <a href="../../apps/server/test/demoScale.ts">demoScale.ts</a> into the default
+              fixture API.
+            </li>
+          </ul>
+          <p>
+            <strong>Decision.</strong> Compare preparation, full launch, first interaction and
+            continuation against real sessions. Retire snapshots only if fresh construction
+            preserves behavior and meets the measured budget.
+          </p>
+        </details>
+        <details>
+          <summary><span class="num">05</span>Isolate builds and shorten the launch path</summary>
+          <p>
+            <strong>Shipped.</strong> <a href="../../scripts/devBuild.ts">Dev builds</a> publish
+            complete sets of files from watcher manifests. Vite starts before the reuse scan and
+            warms the renderer entry. A warm seeded launch can defer watchers until the window
+            appears. A type-only edit can refresh the saved input hash without restarting Electron.
+          </p>
+          <p>
+            The <a href="../../apps/server/vite.config.ts">server build</a> separates ordinary
+            runtime output in <code>dist</code>, demo helpers in <code>dist-demo</code> and test
+            fixtures in <code>dist-test</code>. Dev has its own watch and installed outputs.
+            Verification pins private copies so checkout builds cannot replace a running app&#39;s
+            workers, assets or agent host. Use <code>doctor</code> to check freshness.
+          </p>
+        </details>
+        <details>
+          <summary><span class="num">06</span>Add scenarios and external controls</summary>
+          <p>
+            <strong>Shipped.</strong> Press <strong>Ctrl+Shift+D</strong> (<strong
+              >Cmd+Shift+D</strong
+            >
+            on Mac) in dev to take local GitHub offline, queue a PR comment, hold model responses or
+            reset. Verification drives the same services through <code>fake-github</code> and
+            <code>fake-model</code>. To exercise a real Permission request in a disposable worktree,
+            open the permission scenario and allow or deny <code>touch notes.txt</code> in Inbox.
+          </p>
+        </details>
+        <details>
+          <summary><span class="num">07</span>Migrate consumers and retire duplicate paths</summary>
+          <p>
+            <strong>Shipped.</strong> Dev, verification and Gallery use the same workspace helper.
+            Verification&#39;s <code>--demo</code> selects the local environment. The ordinary
+            server handles every scenario. The launchers own teardown, including interrupted
+            preparation. Reset discards demo changes and clears the controls. Dev keeps the watchers
+            running.
+          </p>
+        </details>
+      </section>
+      <section id="proof">
+        <h2>Verification checklist</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Risk</th>
+              <th>Evidence</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Partial first window</td>
+              <td>
+                First visible frame and immediate accessibility snapshot on cold, warm and empty
+                launches, plus readiness event order
+              </td>
+            </tr>
+            <tr>
+              <td>History looks correct but cannot resume</td>
+              <td>
+                Continue an old Thread through the UI after relaunch. Confirm prior context at the
+                local provider and a new persisted Turn
+              </td>
+            </tr>
+            <tr>
+              <td>Fake bypasses Glass</td>
+              <td>
+                Answer a real CLI permission request, stop a working Turn, start a Tour and Agent
+                review, inspect provider traffic and saved results
+              </td>
+            </tr>
+            <tr>
+              <td>Relationships drift</td>
+              <td>
+                Open a Lead, its Issue and delegated Thread, follow a merged PR, check Inbox
+                ordering and Activity
+              </td>
+            </tr>
+            <tr>
+              <td>Review action bypasses GitHub</td>
+              <td>
+                Submit a review through the UI and confirm the fake GitHub write. Trigger an
+                external comment separately and observe refresh
+              </td>
+            </tr>
+            <tr>
+              <td>Wrong launch mode</td>
+              <td>
+                Run verification with local GitHub, no credentials, backend failure, scaled demo and
+                Gallery. Exercise real providers only with explicit authorization
+              </td>
+            </tr>
+            <tr>
+              <td>Cross-run interference</td>
+              <td>
+                Concurrent build, relaunch, reset and interrupted startup with separate homes, ports
+                and evidence
+              </td>
+            </tr>
+            <tr>
+              <td>Speedup moves the wait</td>
+              <td>
+                Compare full command-to-usable timings and first interaction with phase 1. Report
+                missed targets and remaining cost
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          Follow the
+          <a href="../../.agents/skills/verify-glass/features/README.md">verification recipes</a>.
+          Drive user actions through the window. Capture before and after evidence and verify side
+          effects. Use event-driven waits. Keep automated tests focused on boundaries that can
+          silently drift, especially resumability, readiness after relaunch, and isolation. Keep
+          timing comparisons in benchmarks. Do not require live credentials or new paid recordings
+          for a routine demo launch.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>
