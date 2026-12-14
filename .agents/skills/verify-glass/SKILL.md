@@ -235,7 +235,7 @@ Every sample ends at the same boundary, `readyMs`: the demo window becoming visi
 - **Preparation**: `preparationMs`, from the demo services starting to their announcing the workspace. It holds `restoreMs` (snapshot restore) or a cold seed with `snapshotSaveMs`, and `servicesMs` (local GitHub, the fake model API and the agent providers starting). Preparation is a part of the launch, never a stand-in for it.
 - **Agent setup**: `servicesMs` above; for `switch`, also `permissionRequestMs`, from the backend connecting to Claude Code's Permission request reaching the Inbox.
 - **Rendering**: `electronMs` (when Electron starts) and `windowMs`, from there to the visible window: the backend's boot inside Electron, the renderer and the Dashboard's paint.
-- For `reset` only: `quitMs`, until the old window has quit, and `retireMs`, from there to the old demo home's removal and the new demo services starting.
+- For `reset` only: `quitMs`, until the old window has quit, and `retireMs`, from there to the new demo services starting. The launcher removes the old demo home in the background, so `retireMs` doesn't include that removal.
 
 `.verify/baselines/<name>.json` records `launcher: "dev"`, the full commit SHA, whether the tree was dirty, the scale, the platform, every sample with its cache state and phases, and `metrics` keyed `<transition>.<metric>` for `compare`. The cache state says whether the dev build manifests and a demo snapshot existed; the launcher still checks them against the sources. `dev-baseline.log` beside the run holds every launcher line with its time. A run fails rather than drops a metric when a phase its transition always has is missing, which means a launcher line was reworded; fix the pattern in `scripts/devStartup.ts`.
 
