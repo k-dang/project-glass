@@ -95,9 +95,10 @@ export default defineConfig({
       "landmines-testing/no-real-waits": [
         "error",
         {
-          // WARNING: eventually owns polling, backendIo uses TestClock, the fake Sandbox stands in for an outside process, and dev:fake uses real startup deadlines and scripted response delays.
+          // WARNING: eventually owns polling, until and the e2e harness own their deadlines, backendIo uses TestClock, the fake Sandbox stands in for an outside process, and dev:fake uses real startup deadlines and scripted response delays.
           allow: {
             "apps/server/test/eventually.ts": 1,
+            "apps/desktop/e2e/glass.ts": 1,
             "apps/server/test/until.ts": 1,
             "apps/desktop/src/main/backendIo.test.ts": 1,
             "apps/server/test/fakeSandboxProvider.ts": 2,

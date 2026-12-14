@@ -52,6 +52,17 @@ function testCall(node: ESTree.CallExpression) {
   );
 }
 
+function timeoutCall(node: ESTree.CallExpression) {
+  const member = memberName(node.callee);
+  const name = rootName(node.callee);
+
+  return (
+    (member === "slow" || member === "setTimeout") &&
+    name !== null &&
+    (testFunctions.has(name) || name === "testInfo")
+  );
+}
+
 function configCall(node: ESTree.CallExpression) {
   return (
     node.callee.type === "MemberExpression" &&
@@ -73,7 +84,7 @@ export const noFlakeMasking = defineRule({
       retry:
         "Do not retry tests. A test that passes on rerun is a flake: wait on the event it depends on and file the failure under the flaky-test tracker.",
       timeout:
-        "Do not raise a test's timeout. Wait on the event the test depends on, or move slow shared setup into a beforeAll hook.",
+        "Do not raise a test's timeout or mark it slow. Wait on the event the test depends on, or move slow shared setup into a beforeAll hook.",
       stale:
         "This file now has {{count}} test timeout bumps; lower its no-flake-masking allowlist entry for {{path}} in .oxlintrc.jsonc to {{count}}, or remove the entry at 0.",
     },
@@ -99,6 +110,12 @@ export const noFlakeMasking = defineRule({
 
     return {
       CallExpression(node) {
+        if (timeoutCall(node)) {
+          timeouts.push(node);
+
+          return;
+        }
+
         if (configCall(node)) {
           inspect(node.arguments[0], configTimeouts);
 

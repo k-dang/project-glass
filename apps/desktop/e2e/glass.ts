@@ -5,6 +5,7 @@ import {
   type Locator,
   type Page,
   test as base,
+  type TestInfo,
 } from "@playwright/test"
 import { Effect } from "effect"
 import { mkdtemp } from "node:fs/promises"
@@ -26,6 +27,41 @@ const desktopDir = join(import.meta.dirname, "..")
 const electronPath: string = createRequire(import.meta.url)("electron")
 
 const UNINHERITED = new Set(["VITE_DEV_SERVER_URL", "ELECTRON_RUN_AS_NODE", "GLASS_HOME"])
+
+const READY_LIMIT = 30_000
+
+const CLOSE_LIMIT = 20_000
+
+const within = <A>(promise: Promise<A>, limit: number, failure: string) => {
+  let timer: NodeJS.Timeout | undefined
+
+  const overrun = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(failure)), limit)
+  })
+
+  return Promise.race([promise, overrun]).finally(() => clearTimeout(timer))
+}
+
+const ready = async (app: ElectronApplication) => {
+  const page = await app.firstWindow()
+
+  await within(
+    page.evaluate("window.glass.backendEndpoint()"),
+    READY_LIMIT,
+    `Glass's backend was not ready ${READY_LIMIT / 1000}s after launch`,
+  )
+
+  return page
+}
+
+const close = (app: ElectronApplication, testInfo: TestInfo) =>
+  within(app.close(), CLOSE_LIMIT, "").catch(() => {
+    testInfo.annotations.push({
+      type: "warning",
+      description: `Glass didn't close within ${CLOSE_LIMIT / 1000}s and was killed`,
+    })
+    app.process().kill()
+  })
 
 interface Claude {
   readonly answer: (tour: TourAnswer) => Promise<void>
@@ -125,27 +161,27 @@ export const test = base.extend<Glass>({
       ),
     )
   },
-  app: async ({ github, claude, pi, home }, use) => {
+  app: async ({ github, claude, pi, home }, use, testInfo) => {
     const app = await launch({ github, claude, pi, home })
 
     await use(app)
-    await app.close()
+    await close(app, testInfo)
   },
   window: async ({ app }, use) => {
-    await use(await app.firstWindow())
+    await use(await ready(app))
   },
-  relaunch: async ({ app, github, claude, pi, home }, use) => {
+  relaunch: async ({ app, github, claude, pi, home }, use, testInfo) => {
     const relaunched: Array<ElectronApplication> = []
 
     await use(async () => {
-      await (relaunched.at(-1) ?? app).close()
+      await close(relaunched.at(-1) ?? app, testInfo)
       const next = await launch({ github, claude, pi, home })
       relaunched.push(next)
 
-      return next.firstWindow()
+      return ready(next)
     })
 
-    for (const launched of relaunched) await launched.close()
+    for (const launched of relaunched) await close(launched, testInfo)
   },
 })
 

@@ -130,14 +130,12 @@ const openInBrowserPane = async (window: Page, address: string) => {
   return pane
 }
 
-// Flaky: the Browser pane never showed the Sandbox app's page in a CI e2e run (heading stayed "Browser"), and it timed out once in a loaded local run; passed on rerun both times.
-test.skip("shows localhost from a Sandbox Thread's own Sandbox, with sign-ins kept apart, and says when the Sandbox is stopped", async ({
+test("shows localhost from a Sandbox Thread's own Sandbox, with sign-ins kept apart, and says when the Sandbox is stopped", async ({
   sandboxApp,
   sandboxes,
   startPiSandboxThread,
   window,
-}, testInfo) => {
-  testInfo.setTimeout(120_000)
+}) => {
   await startPiSandboxThread()
   const first = await openInBrowserPane(window, sandboxApp)
 

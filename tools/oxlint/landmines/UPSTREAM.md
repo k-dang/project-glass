@@ -12,7 +12,7 @@
 - Dropped `strict-msw`, since Glass doesn't use MSW, and `no-unsignaled-poll`, since `glass/test-waits` already bans direct `vi.waitFor`. `allowlistProperties` is no longer exported.
 - Dropped `landmines-types` and its `no-explicit-return-types`. Glass's return types keep literal tags from widening, pin Effect error channels, and type recursive functions.
 - Dropped `colocated-tests` and its `lib/test-owner.ts`. It can't see a subject reached through a `test/` harness, which is how most Glass tests reach theirs, so it guessed owners from incidental imports. `packageDirectory` moved to `lib/package-directory.ts`.
-- `no-flake-masking` doesn't check the `test` block of Vite configs: a package-wide time limit is Glass policy, not a masked flake. It still checks per-test timeouts and `vi.setConfig`.
+- `no-flake-masking` doesn't check the `test` block of Vite configs: a package-wide time limit is Glass policy, not a masked flake. It still checks per-test timeouts and `vi.setConfig`, and also rejects Playwright's `test.slow()`, `test.setTimeout()` and `testInfo.setTimeout()`.
 - `no-comments` also accepts the `@vitest-environment` directive.
 - Upstream tests are not vendored.
 - Added `no-real-waits`, which upstream doesn't have. It rejects `Effect.sleep`, `Effect.delay`, `setTimeout` or `setInterval` with a delay, and `timers/promises` in test files and `test/` or `e2e/` helpers, with the same per-file count allowlist as `no-flake-masking`. `glass/test-waits` still owns waits on `vi.waitFor` and sleeps that sequence a test.
