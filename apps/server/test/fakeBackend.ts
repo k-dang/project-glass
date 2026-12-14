@@ -155,7 +155,6 @@ const startFakes = Effect.fnUntraced(function* (dataDirectory: string) {
     github,
     reviewed,
     showcase,
-    checkout: demoCheckout(join(demo, "repositories")),
     holdGlobalChat: providers.holdGlobalChat,
     threadNames,
   }
@@ -171,8 +170,8 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   dataDirectory: string,
   base: Record<string, string | undefined>,
 ) {
-  const { scale, reviewed, environment, showcase, checkout, threadNames } =
-    yield* startFakes(dataDirectory)
+  const { scale, reviewed, environment, showcase, threadNames } = yield* startFakes(dataDirectory)
+  const checkout = demoCheckout(join(dataDirectory, "demo", "repositories"))
 
   Object.assign(process.env, environment)
   const configured = providerOf({ ...base, ...environment })
@@ -206,9 +205,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
     const [[remainingTime, history], [leadTime]] = yield* Effect.all(
       [
         Effect.timed(finishHistory),
-        Effect.timed(
-          seedDemoLeadsAndReview(port, token, checkout, reviewed, threadNames, showcase),
-        ),
+        Effect.timed(seedDemoLeadsAndReview(port, token, reviewed, threadNames, showcase)),
         seedDemoToDos(port, token),
       ],
       { concurrency: "unbounded" },
@@ -296,7 +293,7 @@ const runDemo = Effect.gen(function* () {
 
   const dataDirectory = dataOf(yield* Config.String("GLASS_HOME"))
 
-  const { scale, github, showcase, checkout, threadNames, holdGlobalChat, environment } =
+  const { scale, github, showcase, threadNames, holdGlobalChat, environment } =
     yield* startFakes(dataDirectory)
 
   const marker = (name: string) => join(dataDirectory, name)
@@ -311,15 +308,7 @@ const runDemo = Effect.gen(function* () {
   const port = Number(new URL(url).port)
   const questions = seedOutsideQuestions(url + "?" + TOKEN_PARAM + "=" + token)
 
-  const live = seedDemoThreads(
-    port,
-    token,
-    checkout,
-    threadNames.named,
-    scale.busy,
-    showcase,
-    holdGlobalChat,
-  )
+  const live = seedDemoThreads(port, token, threadNames.named, scale.busy, showcase, holdGlobalChat)
 
   // WARNING: Glass links a merged PR only when it was opened after its Thread, so these follow the demo Threads.
   const ready = settledPullRequests.map((pr) => ({

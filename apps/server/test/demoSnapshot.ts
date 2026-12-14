@@ -72,25 +72,35 @@ export const saveDemoSnapshot = (key: string, dataDirectory: string) => {
   const partial = join(SNAPSHOTS, `${key}.${randomUUID()}.partial`)
   const record = basename(hostRecordPath(dataDirectory))
 
-  cpSync(dataDirectory, join(partial, DATA), {
-    recursive: true,
-    filter: (source) => {
-      const name = basename(source)
+  // WARNING: Claude removes its process keys on exit. Resumable transcripts live under projects.
+  const processKeys = join(dataDirectory, "demo", "claude", ".claude", "sessions")
 
-      return !NOT_KEPT.has(name) && name !== record && !SESSION_SCRATCH.test(name)
-    },
-  })
-
-  const about: About = { dataDirectory, takenAt: Date.now() }
-  writeFileSync(join(partial, ABOUT), JSON.stringify(about))
-
-  // WARNING: Checkouts share these snapshots and may save the same one at once, so a saved snapshot is never replaced: the first rename wins, and the others drop their copy.
   try {
-    renameSync(partial, join(SNAPSHOTS, key))
-  } catch (error) {
-    rmSync(partial, { recursive: true, force: true })
+    cpSync(dataDirectory, join(partial, DATA), {
+      recursive: true,
+      filter: (source) => {
+        const name = basename(source)
 
-    if (!hasDemoSnapshot(key)) throw error
+        return (
+          source !== processKeys &&
+          !NOT_KEPT.has(name) &&
+          name !== record &&
+          !SESSION_SCRATCH.test(name)
+        )
+      },
+    })
+
+    const about: About = { dataDirectory, takenAt: Date.now() }
+    writeFileSync(join(partial, ABOUT), JSON.stringify(about))
+
+    // WARNING: Concurrent launches may publish the same snapshot. Keep the first complete copy.
+    try {
+      renameSync(partial, join(SNAPSHOTS, key))
+    } catch (error) {
+      if (!hasDemoSnapshot(key)) throw error
+    }
+  } finally {
+    rmSync(partial, { recursive: true, force: true })
   }
 
   removeUnusedSnapshots()
