@@ -4,7 +4,7 @@ import { PullRequestRef, Revision } from "@glass/contracts"
 import { Effect, Schema } from "effect"
 import { type FakeGitHubRequest, startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
-import { isolatedHome, savedQueue, startBackend } from "../../test/harness"
+import { savedQueue, startBackend } from "../../test/harness"
 import { connectMcp, listedTools, toolText } from "../../test/mcpClient"
 import { subscribeArguments } from "../../test/pullRequestUpdates"
 
@@ -37,10 +37,7 @@ const startGlass = Effect.gen(function* () {
     ],
   })
 
-  const backend = yield* startBackend(
-    { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url },
-    yield* isolatedHome,
-  )
+  const backend = yield* startBackend({ GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url })
 
   const mcp = yield* connectMcp(
     backend.baseUrl,

@@ -196,7 +196,7 @@ it.live("keeps a running Turn going while Glass is closed, and shows its reply o
 
     yield* leftHostEnded(f.home, running[1]!.id)
 
-    const relaunched = yield* f.launch
+    const relaunched = yield* f.restart
     const turns = yield* f.transcript(thread.id, settled(2), relaunched)
 
     assert.deepStrictEqual(
@@ -226,7 +226,7 @@ it.live("starts a message Queued behind a Turn that ended while Glass was closed
     yield* f.release("first")
     yield* leftHostEnded(f.home, running!.id)
 
-    const relaunched = yield* f.launch
+    const relaunched = yield* f.restart
     const turns = yield* f.transcript(thread.id, settled(2), relaunched)
 
     assert.deepStrictEqual(
@@ -250,7 +250,7 @@ it.live("cuts off a running Turn when an updated Glass relaunches, stopping the 
     yield* f.quit
     yield* recordedHost(f.home).fingerprint("an earlier Glass")
 
-    const relaunched = yield* f.launch
+    const relaunched = yield* f.restart
     yield* hostExited(host)
 
     yield* relaunched.SendMessage({

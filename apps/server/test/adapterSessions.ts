@@ -397,7 +397,7 @@ export const glassToolsBackend = Effect.fnUntraced(function* (sessionId: string)
 
   const { client, mcpCredentials } = yield* startBackend(
     { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url },
-    yield* isolatedHome,
+    undefined,
     AgentRunners.layer,
     backendTools,
   )

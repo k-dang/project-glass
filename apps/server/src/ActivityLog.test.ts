@@ -20,7 +20,7 @@ import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
-import { isolatedHome, openPullRequest, startBackend } from "../test/harness"
+import { isolatedHome, openPullRequest, restartableBackend } from "../test/harness"
 
 const pullRequest = new ActivityPullRequest({
   ref: new PullRequestRef({ owner: "acme", repo: "api", number: 42 }),
@@ -39,7 +39,10 @@ const encodeActivity = Schema.encodeSync(Activity)
 const startSignedInBackend = Effect.fnUntraced(function* (home: string) {
   const github = yield* startFakeGitHub()
 
-  return yield* startBackend({ GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url }, home)
+  return yield* restartableBackend(
+    { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url },
+    home,
+  )
 })
 
 const reviewingNumbers = (listings: PullRequestListings) =>
@@ -208,7 +211,7 @@ describe("Activity log", () => {
             : globalThis.fetch(request)
         }
 
-        const { client } = yield* startBackend(
+        const { client } = yield* restartableBackend(
           { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url },
           home,
         ).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch))
@@ -279,50 +282,44 @@ describe("Activity log", () => {
       github.seedPullRequest({ ...seed, number: 43 })
       const env = { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url }
 
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const { client } = yield* startBackend(env, home)
-          yield* client.FollowRepository({ input: "acme/api" })
-          yield* openPullRequest(client, new PullRequestRef(touched))
-          yield* openPullRequest(client, new PullRequestRef(touched))
+      const { client, restart } = yield* restartableBackend(env, home)
+      yield* client.FollowRepository({ input: "acme/api" })
+      yield* openPullRequest(client, new PullRequestRef(touched))
+      yield* openPullRequest(client, new PullRequestRef(touched))
 
-          const database = new DatabaseSync(join(home, ".project-glass", "glass.db"))
+      const database = new DatabaseSync(join(home, ".project-glass", "glass.db"))
 
-          try {
-            database
-              .prepare(
-                "INSERT INTO activity (kind, payload, occurred_at, login) VALUES (?, ?, ?, ?)",
-              )
-              .run(
-                "PullRequestOpened",
-                JSON.stringify(
-                  encodeActivity(
-                    PullRequestOpened.make({
-                      pullRequest: new ActivityPullRequest({
-                        ref: new PullRequestRef({ owner: "acme", repo: "api", number: 43 }),
-                        title: pullRequest.title,
-                        revision: pullRequest.revision,
-                      }),
-                    }),
-                  ),
-                ),
-                new Date().toISOString(),
-                "another-user",
-              )
-          } finally {
-            database.close()
-          }
-        }),
-      )
+      try {
+        database
+          .prepare("INSERT INTO activity (kind, payload, occurred_at, login) VALUES (?, ?, ?, ?)")
+          .run(
+            "PullRequestOpened",
+            JSON.stringify(
+              encodeActivity(
+                PullRequestOpened.make({
+                  pullRequest: new ActivityPullRequest({
+                    ref: new PullRequestRef({ owner: "acme", repo: "api", number: 43 }),
+                    title: pullRequest.title,
+                    revision: pullRequest.revision,
+                  }),
+                }),
+              ),
+            ),
+            new Date().toISOString(),
+            "another-user",
+          )
+      } finally {
+        database.close()
+      }
 
-      const { client } = yield* startBackend(env, home)
+      const restarted = (yield* restart).client
 
-      const numbers = reviewingNumbers(yield* client.ListPullRequests())
+      const numbers = reviewingNumbers(yield* restarted.ListPullRequests())
 
       assert.deepStrictEqual(numbers, [42])
 
       touched.edit({ state: "MERGED" })
-      assert.deepStrictEqual((yield* client.ListPullRequests()).reviewing, [
+      assert.deepStrictEqual((yield* restarted.ListPullRequests()).reviewing, [
         new RepositoryPullRequests({
           repository: new FollowedRepository({ owner: "acme", repo: "api" }),
           pullRequests: [],

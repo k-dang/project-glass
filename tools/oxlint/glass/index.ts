@@ -1,5 +1,6 @@
 import { definePlugin } from "vite-plus/lint/plugins"
 import { architecture } from "./architecture.ts"
+import { backendRestarts } from "./backend-restarts.ts"
 import { effectConcurrency } from "./effect-concurrency.ts"
 import { effectRunners } from "./effect-runners.ts"
 import { moduleCasing } from "./module-casing.ts"
@@ -12,6 +13,7 @@ export default definePlugin({
   meta: { name: "glass" },
   rules: {
     architecture,
+    "backend-restarts": backendRestarts,
     "effect-concurrency": effectConcurrency,
     "effect-runners": effectRunners,
     "module-casing": moduleCasing,

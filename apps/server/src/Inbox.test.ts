@@ -99,7 +99,7 @@ it.live("lists a Sandbox Thread still waiting when Glass opens again", () =>
     yield* inboxWhen(f.client, (items) => threadItem(items, thread.id) !== undefined)
 
     yield* f.quit
-    const relaunched = yield* f.launch
+    const relaunched = yield* f.restart
 
     assert.strictEqual(requestsOf(yield* current(relaunched), thread.id).length, 1)
   }),

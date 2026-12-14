@@ -41,6 +41,7 @@ export default defineConfig({
     },
     rules: {
       "glass/architecture": "error",
+      "glass/backend-restarts": "error",
       "glass/effect-concurrency": "error",
       "glass/effect-runners": "error",
       "glass/module-casing": "error",
@@ -141,6 +142,11 @@ export default defineConfig({
           "typescript/no-non-null-assertion": "off",
           "anti-slop-effect/throw-in-effect-gen": "off",
         },
+      },
+      {
+        // WARNING: QueueTours.test.ts still restarts its backend by hand, without its gated Clock and tourMs deadline; it was left alone while parallel Tours work changes that file.
+        files: ["apps/server/src/QueueTours.test.ts"],
+        rules: { "glass/backend-restarts": "off" },
       },
       {
         files: ["apps/desktop/src/renderer/components/message-scroller/**"],
