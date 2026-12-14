@@ -30,6 +30,10 @@ if (process.type === "browser") {
         )
 
       if (controls) {
+        // WARNING: Chromium draws hidden windows at 1 fps, so the wait for a painted Dashboard would take seconds. The window shows transparent until then; verify launches stay transparent through apps/desktop/e2e/background.cjs.
+        window.setOpacity(0)
+        window.show = window.showInactive.bind(window)
+
         window.webContents.on("before-input-event", (event, input) => {
           const modifier = process.platform === "darwin" ? input.meta : input.control
 
@@ -84,13 +88,10 @@ if (process.type === "browser") {
         })
       }
 
-      // WARNING: Chromium draws hidden windows at 1 fps, so the wait for a painted Dashboard would take seconds. The window shows transparent instead.
-      window.setOpacity(0)
-      window.show = window.showInactive.bind(window)
-
       const showPaintedDashboard = async () => {
         try {
-          const { dashboardPainted, demoSeeded, markDemoVisible } = await import("./demoHome.ts")
+          const { dashboardPainted, demoSeeded, markDashboardPainted } =
+            await import("./demoHome.ts")
 
           const seed = async () => {
             if (!seeds) return
@@ -109,8 +110,8 @@ if (process.type === "browser") {
 
           if (failure) throw new Error(`${failure.message}. See ${failure.logFile}`)
 
-          window.setOpacity(1)
-          markDemoVisible(home)
+          if (controls) window.setOpacity(1)
+          markDashboardPainted(home)
         } catch (error) {
           console.error("[dev] Could not show the demo Dashboard", error)
           app.exit(1)
