@@ -1,31 +1,10 @@
 const scenario = process.env.GLASS_DEMO_WINDOW
 
-const permission = scenario === "permission"
-
 const controls = process.env.GLASS_DEMO_CONTROLS === "1"
 
 delete process.env.GLASS_DEMO_WINDOW
 
 delete process.env.GLASS_DEMO_CONTROLS
-
-// WARNING: The renderer can paint its shell before the first Inbox, Queue and To-dos arrive.
-const dashboardPainted = `new Promise((resolve) => {
-  const check = () => {
-    if (${permission}) {
-      const threads = document.querySelector('a[aria-label="Threads"]')
-      if (!threads?.textContent.includes("In your Inbox")) return
-    } else {
-      const queue = document.querySelector('ol[aria-label="Queue"]')
-      if (!queue?.textContent.includes("Agent review ready")) return
-      if (!document.querySelector('ul[aria-label="Open to-dos"] > li')) return
-    }
-    observer.disconnect()
-    requestAnimationFrame(() => requestAnimationFrame(resolve))
-  }
-  const observer = new MutationObserver(check)
-  observer.observe(document, { subtree: true, childList: true, characterData: true })
-  check()
-})`
 
 if (process.type === "browser") {
   process.env.NODE_OPTIONS = process.env.NODE_OPTIONS.replace(
@@ -86,25 +65,30 @@ if (process.type === "browser") {
         })
       }
 
-      if (!scenario) return
       const show = window.show.bind(window)
 
       const showWhenReady = async () => {
         try {
-          const { demoSeeded, markDemoVisible } = await import("./demoHome.ts")
+          const { dashboardPainted, demoSeeded, markDemoVisible } = await import("./demoHome.ts")
+
+          const seed = async () => {
+            if (!scenario) return
+
+            const endpoint = await window.webContents.executeJavaScript(
+              "window.glass.backendEndpoint()",
+            )
+
+            process.send(endpoint, () => {
+              if (!controls) process.disconnect()
+            })
+            await demoSeeded(home)
+          }
 
           const failure = await Promise.race([
             window.webContents.executeJavaScript("window.glass.backendFailure()"),
             Promise.all([
-              window.webContents
-                .executeJavaScript("window.glass.backendEndpoint()")
-                .then((endpoint) =>
-                  process.send(endpoint, () => {
-                    if (!controls) process.disconnect()
-                  }),
-                ),
-              demoSeeded(home),
-              window.webContents.executeJavaScript(dashboardPainted),
+              seed(),
+              window.webContents.executeJavaScript(dashboardPainted(scenario)),
             ]).then(() => null),
           ])
 

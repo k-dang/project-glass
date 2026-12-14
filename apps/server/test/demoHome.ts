@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, watch, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 const stop = () => process.exit(0)
@@ -41,23 +41,59 @@ export const dataOf = (home: string) => join(home, ".project-glass")
 
 export const demoSeeded = (home: string) => waitForMarker(home, DEMO_READY)
 
-export const demoVisible = async (home: string) => {
-  await waitForMarker(home, DEMO_VISIBLE)
-  const report = readFileSync(join(dataOf(home), DEMO_READY), "utf8")
-
-  if (report) console.log(report)
-}
+// WARNING: WatchToDos is local. Its first result proves the renderer has reconnected even with GitHub offline or all To-dos deleted.
+export const dashboardPainted = (
+  scenario: WorkspaceScenario | undefined,
+) => `new Promise((resolve, reject) => {
+  const check = () => {
+    const todos = document.querySelector('section:has(a[href$="/to-dos"])')
+    if (!todos || todos.querySelector('output[aria-busy], [role="alert"]')) return
+    if (${scenario === "permission"}) {
+      const threads = document.querySelector('a[aria-label="Threads"]')
+      if (!threads?.textContent.includes("In your Inbox")) return
+    } else if (${scenario === "everyday"}) {
+      const queue = document.querySelector('ol[aria-label="Queue"]')
+      if (!queue?.textContent.includes("Agent review ready")) return
+      if (!todos.querySelector('ul[aria-label="Open to-dos"] > li')) return
+    }
+    observer.disconnect()
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      clearTimeout(deadline)
+      resolve()
+    }))
+  }
+  const observer = new MutationObserver(check)
+  const deadline = setTimeout(() => {
+    observer.disconnect()
+    reject(new Error("The demo Dashboard did not show the expected content"))
+  }, ${scenario ? DEMO_MINUTES * 60_000 : 60_000})
+  observer.observe(document, { subtree: true, childList: true, characterData: true })
+  check()
+})`
 
 export const configureDemoWindow = (
+  home: string,
   env: NodeJS.ProcessEnv,
   scenario: WorkspaceScenario | undefined,
   controls: boolean,
 ) => {
+  rmSync(join(dataOf(home), DEMO_VISIBLE), { force: true })
+
   if (scenario) env["GLASS_DEMO_WINDOW"] = scenario
 
   if (controls) env["GLASS_DEMO_CONTROLS"] = "1"
   const preload = join(import.meta.dirname, "demoWindow.cjs").replaceAll("\\", "/")
   env["NODE_OPTIONS"] = `${env["NODE_OPTIONS"] ?? ""} --require "${preload}"`.trim()
+
+  return async () => {
+    await waitForMarker(home, DEMO_VISIBLE)
+
+    if (scenario) {
+      const report = readFileSync(join(dataOf(home), DEMO_READY), "utf8")
+
+      if (report) console.log(report)
+    }
+  }
 }
 
 export const markDemoVisible = (home: string) => writeFileSync(join(dataOf(home), DEMO_VISIBLE), "")
@@ -91,8 +127,8 @@ const waitForMarker = (home: string, marker: string) =>
         settle(() =>
           failed(
             new Error(
-              marker === DEMO_VISIBLE && existsSync(join(data, DEMO_READY))
-                ? "The demo was seeded but its Dashboard did not show the expected content"
+              marker === DEMO_VISIBLE
+                ? "The demo Dashboard did not become visible"
                 : `The demo wasn't seeded after ${DEMO_MINUTES} minutes`,
             ),
           ),

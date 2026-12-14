@@ -6,7 +6,7 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { startDemoWorkspace } from "../server/test/demoWorkspace.ts"
-import { demoSeeded } from "../server/test/demoHome.ts"
+import { dashboardPainted, demoSeeded } from "../server/test/demoHome.ts"
 import { removeGlassHome } from "../server/test/glassHome.ts"
 import { galleryPage } from "./page.ts"
 import { scrubVaryingText, settledPage, storageSizes, varyingText } from "./inPage.ts"
@@ -113,13 +113,12 @@ const failed = async (window: Page, id: string, reason: string) => {
 const settle = async (window: Page) => {
   try {
     await demoSeeded(home)
+    await window.evaluate(dashboardPainted("everyday"))
   } catch (error) {
     await window.screenshot({ path: join(out, "failures", "settle.png") })
     throw error
   }
 
-  // WARNING: The window read the Queue before the demo filled it and only rereads on a 30s poll, so reload.
-  await window.reload()
   await area(window, "Threads")
   // WARNING: Times, ports, Storage sizes and replays' temp folders differ every run.
   await window.evaluate(scrubVaryingText, [varyingText.source, storageSizes.source] as const)
