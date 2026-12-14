@@ -151,6 +151,9 @@ process.on("SIGINT", () => void shutdown(0))
 
 process.on("SIGTERM", () => void shutdown(0))
 
+// WARNING: verify-glass's dev-baseline runs this launcher over IPC, and disconnects to stop it.
+if (process.send && fake) process.once("disconnect", () => void shutdown(0))
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const portIsOpen = (port: number) =>
@@ -339,6 +342,7 @@ const launchElectron = () => {
         showing = false
 
         if (shuttingDown) return
+        console.log(`[dev] Demo window visible at ${Math.round(performance.now())} ms`)
 
         // WARNING: Even warm pack watchers rebuild on startup. Give the demo window the CPU first.
         if (deferred.length) {
@@ -357,6 +361,8 @@ const launchElectron = () => {
   }
 
   const electronArgs = [shell.dist]
+
+  if (fake) console.log(`[dev] Starting Electron at ${Math.round(performance.now())} ms`)
 
   if (fakeHome) electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
 
@@ -477,6 +483,11 @@ const scheduleRestart = () => {
     previous.kill()
   }, 300)
 }
+
+if (process.send && fake)
+  process.on("message", (message) => {
+    if (message === "reset") electron?.send("reset")
+  })
 
 for (const dir of [server.staging, shell.staging]) {
   watch(dir, (_event, filename) => {

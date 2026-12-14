@@ -19,7 +19,7 @@ import { parseArgs } from "node:util"
 import { pinDesktop, pinServer, workspaceBuild } from "../../../../scripts/pinBuild.ts"
 import { checkBuilds, demoBuild } from "./builds.ts"
 import { Cdp, cdpJson } from "./cdp.ts"
-import { checkoutProcesses, listenerPid } from "./processes.ts"
+import { checkoutProcesses, isAlive, killTree, listenerPid } from "./processes.ts"
 import { formatAreas, formatSummary, type MemorySample, startSampler } from "./memory.ts"
 import { githubMode } from "./launch-options.ts"
 import { FAKE_MODES, isFakeMode, serveFakeGitHub } from "./fake-github.ts"
@@ -27,7 +27,8 @@ import { folderPickerPid, setFolderPick } from "./folder-pick.ts"
 import { serveOtlpReceiver } from "./otlp-receiver.ts"
 import { record, SPAN_EXPORT_DELAY_MS } from "./trace.ts"
 import { CLICK_MARK, profile, SHOWN_MARK } from "./profile.ts"
-import { baseline, compare } from "./baseline.ts"
+import { baseline, compare, stamped } from "./baseline.ts"
+import { devBaseline } from "./devStartup.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
 import {
   DEMO_SCENARIOS,
@@ -123,6 +124,12 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          (default 8), timing each startup and <repeats> rounds
                                          (default 2) of each named workload; write
                                          .verify/baselines/<name>.json, then stop
+  dev-baseline [--rounds <n>] [--scale <spec>] [--out <name>]
+                                         time pnpm dev:fake <n> times (default 3) each from
+                                         cold caches, a reset, a warm start, a switch to the
+                                         permission scenario and a return to everyday; write
+                                         .verify/baselines/<name>.json with every sample and
+                                         its phases
   compare <a.json> <b.json>              print each baseline number of a and b with its change,
                                          marking changes beyond the noise
   ps                                     list this checkout's node and Electron processes, naming
@@ -151,9 +158,6 @@ interface RunState {
   readonly launchedAt: number
   backendUrl?: string | undefined
 }
-
-const stamped = (prefix: string) =>
-  `${prefix}-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`
 
 const fail = (message: string): never => {
   console.error(`glass-verify: ${message}`)
@@ -202,16 +206,6 @@ const loadRun = (id: string | undefined): RunState => {
 const saveRun = (run: RunState) =>
   writeFileSync(runPaths(run.id).stateFile, JSON.stringify(run, null, 2))
 
-const isAlive = (pid: number) => {
-  try {
-    process.kill(pid, 0)
-
-    return true
-  } catch {
-    return false
-  }
-}
-
 const portIsOpen = (port: number) =>
   new Promise<boolean>((settle) => {
     const socket = connect(port, "127.0.0.1")
@@ -221,19 +215,6 @@ const portIsOpen = (port: number) =>
     })
     socket.once("error", () => settle(false))
   })
-
-const killTree = (pid: number) => {
-  if (!isAlive(pid)) return
-
-  if (isWindows) spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" })
-  else {
-    try {
-      process.kill(-pid, "SIGKILL")
-    } catch {
-      process.kill(pid, "SIGKILL")
-    }
-  }
-}
 
 const glassPid = (run: RunState) => listenerPid(run.cdpPort)
 
@@ -1109,6 +1090,7 @@ const main = async () => {
       scale: { type: "string" },
       launches: { type: "string", default: "8" },
       repeats: { type: "string", default: "2" },
+      rounds: { type: "string", default: "3" },
       out: { type: "string" },
       until: { type: "string" },
       by: { type: "string" },
@@ -1155,6 +1137,8 @@ const main = async () => {
         noBuild: values["no-build"],
         out: values.out,
       })
+    case "dev-baseline":
+      return devBaseline({ rounds: Number(values.rounds), scale: values.scale, out: values.out })
     case "compare":
       return compare(
         arg ?? fail("compare needs two summaries"),

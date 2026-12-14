@@ -56,3 +56,27 @@ export const listenerPid = (port: number) => {
 
   return pid ? Number(pid) : undefined
 }
+
+export const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+
+    return true
+  } catch {
+    return false
+  }
+}
+
+export const killTree = (pid: number) => {
+  if (!isAlive(pid)) return
+
+  if (process.platform === "win32")
+    spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" })
+  else {
+    try {
+      process.kill(-pid, "SIGKILL")
+    } catch {
+      process.kill(pid, "SIGKILL")
+    }
+  }
+}

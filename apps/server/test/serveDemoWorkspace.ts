@@ -1,7 +1,7 @@
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { GlassRpcs, localPlace, TOKEN_PARAM } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { connectRpcClient } from "../src/rpcSocket"
 import { writeAgentCommands } from "./agentCommands"
@@ -42,7 +42,6 @@ const requestPermission = Effect.fnUntraced(function* (checkout: string, address
   yield* inboxWhen(client, (items) =>
     requestsOf(items, thread.id).some(Predicate.isTagged("PermissionRequest")),
   )
-  writeFileSync(join(data, DEMO_READY), "")
 })
 
 const permission = Effect.gen(function* () {
@@ -50,14 +49,26 @@ const permission = Effect.gen(function* () {
   const message = yield* Effect.promise(() => launcher.incoming)
   const { url, token } = endpoint(message)
 
+  const started = performance.now()
+
   yield* requestPermission(checkout, `${url}?${TOKEN_PARAM}=${token}`).pipe(
     Effect.timeout("60 seconds"),
   )
+
+  const ready = join(data, DEMO_READY)
+  writeFileSync(
+    ready + ".tmp",
+    `Permission request ready in ${Math.round(performance.now() - started)} ms from backend connection`,
+  )
+  renameSync(ready + ".tmp", ready)
 }).pipe(Effect.provide(NodeSocket.layerWebSocketConstructor), Effect.scoped)
 
 const start = Effect.gen(function* () {
+  const started = performance.now()
   const { environment, showcase, waitForReplies } = yield* startDemoServices(home)
   const providers = yield* startDemoProviders(join(data, "demo"), showcase, waitForReplies)
+  const servicesMs = Math.round(performance.now() - started)
+
   mkdirSync(data, { recursive: true })
   writeFileSync(
     join(data, "settings.json"),
@@ -65,7 +76,10 @@ const start = Effect.gen(function* () {
     { flag: "wx" },
   )
   writeAgentCommands(data, providers.commands)
-  launcher.announce({ ...environment, ...providers.environment })
+  launcher.announce(
+    { ...environment, ...providers.environment },
+    { summary: `services ${servicesMs} ms`, prepared: Math.round(performance.now()) },
+  )
 
   if (process.argv[3] === "permission") {
     yield* permission.pipe(
