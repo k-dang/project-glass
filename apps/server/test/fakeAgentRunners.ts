@@ -1,8 +1,10 @@
 import { Effect, Layer, Schema } from "effect"
 import { basename } from "node:path"
+import { agentFailure } from "../src/agentFailure"
 import { AgentRunners } from "../src/agentRunners"
 import { AskAgentAnswer } from "../src/askPrompt"
 import { BranchAnswer } from "../src/BranchNames"
+import { parsePiModelId } from "../src/piModelId"
 import { TourAnswer } from "../src/tourPrompt"
 import { RATE_LIMIT_TITLE } from "./demoPullRequests"
 import { demoTour } from "./demoTour"
@@ -63,7 +65,7 @@ export const syntheticTour = (prompt: string): TourAnswer => {
   }
 }
 
-type SyntheticAnswer = typeof BranchAnswer.Type | AskAgentAnswer | TourAnswer
+type SyntheticAnswer = typeof BranchAnswer.Type | AskAgentAnswer
 
 export const fakeAgentRunners = (
   branchFor: (request: string) => string | undefined,
@@ -79,21 +81,35 @@ export const fakeAgentRunners = (
               const decode = (answer: SyntheticAnswer) =>
                 Schema.decodeUnknownEffect(task.answer)(answer).pipe(Effect.orDie)
 
-              const paced = (answer: SyntheticAnswer) => pace.pipe(Effect.andThen(decode(answer)))
-
               if (Object.is(task.answer, BranchAnswer)) {
                 const request = task.prompt.split("\n").slice(1).join("\n")
                 const branch = branchFor(request)
 
                 if (branch !== undefined) return decode({ branch })
-              } else if (Object.is(task.answer, TourAnswer) && engine.harness !== "claude-code") {
-                return paced(syntheticTour(task.prompt))
               } else if (
                 Object.is(task.answer, AskAgentAnswer) &&
                 (engine.harness !== "pi" || engine.model !== FAKE_PI_MODEL)
               ) {
-                return paced({ answer: "A synthetic answer: no agent read this code." })
+                return pace.pipe(
+                  Effect.andThen(
+                    decode({ answer: "A synthetic answer: no agent read this code." }),
+                  ),
+                )
               }
+
+              if (
+                Object.is(task.answer, TourAnswer) &&
+                engine.harness === "pi" &&
+                engine.model !== null &&
+                parsePiModelId(engine.model)?.provider !== "glass-test"
+              )
+                return Effect.fail(
+                  agentFailure(
+                    "not-ready",
+                    "Choose a local glass-test model for demo pi Tours.",
+                    engine,
+                  ),
+                )
 
               return runners.select(engine).pipe(
                 Effect.flatMap((runner) => runner.run(task)),

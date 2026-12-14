@@ -127,9 +127,11 @@ const reviewRequest = (input: FakeModelRequest) => {
   if (tools.length !== readOnly.length || !readOnly.every((name) => tools.includes(name)))
     return undefined
 
-  const { line } = decodeMaterial(asked)
+  const { line, files } = decodeMaterial(asked)
 
-  return line === undefined ? undefined : ({ kind: "ask", line } as const)
+  if (line !== undefined) return { kind: "ask", line } as const
+
+  return files === undefined ? undefined : ({ kind: "tour", asked } as const)
 }
 
 const answersFollowUp = (input: FakeModelRequest) =>
@@ -243,10 +245,31 @@ const askAnswer = (answer: string) => [{ text: JSON.stringify({ answer }) }]
 
 const checkoutPath = /^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/
 
+const tourReply = (prompt: string, result: string | undefined) => {
+  if (decodeMaterial(prompt).title === RATE_LIMIT_TITLE) {
+    if (result === undefined) return { read: "src/server/middleware.ts" }
+
+    if (!result.includes("buckets.get(key)"))
+      return { error: "Could not find rate limiting in the PR checkout's middleware." }
+  }
+
+  return { text: JSON.stringify(syntheticTour(prompt)) }
+}
+
 const reviewReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | undefined => {
   const request = reviewRequest(input)
 
   if (request === undefined) return undefined
+
+  if (request.kind === "tour") {
+    const last = input.messages.at(-1)
+    const reply = tourReply(request.asked, last?.role === "tool" ? textOf(last) : undefined)
+
+    if (reply.read !== undefined)
+      return [{ toolCall: { id: "demo-tour", name: "read", arguments: { path: reply.read } } }]
+
+    return [{ text: reply.error ?? reply.text }]
+  }
 
   if (request.kind === "ask") {
     const { path, number, side } = request.line
@@ -430,22 +453,14 @@ const startDemoClaude = Effect.fnUntraced(function* () {
     const tour = instructedTask(request, tourInstructions)
 
     if (tour !== undefined) {
-      if (decodeMaterial(tour.prompt).title === RATE_LIMIT_TITLE) {
-        if (tour.result === undefined)
-          return {
-            type: "tool_use",
-            name: "Read",
-            input: { file_path: "src/server/middleware.ts" },
-          }
+      const reply = tourReply(tour.prompt, tour.result)
 
-        if (!tour.result.includes("buckets.get(key)"))
-          return {
-            type: "error",
-            message: "Could not find rate limiting in the PR checkout's middleware.",
-          }
-      }
+      if (reply.read !== undefined)
+        return { type: "tool_use", name: "Read", input: { file_path: reply.read } }
 
-      return { type: "text", text: JSON.stringify(syntheticTour(tour.prompt)) }
+      if (reply.error !== undefined) return { type: "error", message: reply.error }
+
+      return { type: "text", text: reply.text }
     }
 
     const words = lastUserWords(request)
