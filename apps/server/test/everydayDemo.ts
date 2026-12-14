@@ -14,6 +14,7 @@ import { connectRpcClient } from "../src/rpcSocket"
 import { signIn } from "./outsideAgent"
 import { connectMcp } from "./mcpClient"
 import { GlassMcpTools } from "../src/mcp/server"
+import { Checkouts } from "../src/Checkouts"
 import { NewId } from "../src/NewId"
 import { serve } from "../src/server"
 import { ServerConfig } from "../src/ServerConfig"
@@ -235,7 +236,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   })
 
   const [seeded, [reviewTime]] = yield* Effect.gen(function* () {
-    yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured))
+    yield* Layer.build(served(serve(agentRunners, GlassMcpTools, Checkouts.layer), configured))
 
     return yield* Effect.all(
       [

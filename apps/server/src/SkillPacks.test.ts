@@ -15,7 +15,7 @@ import { DatabaseSync } from "node:sqlite"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
 import { ExecutableFile } from "../test/fakeRepositories"
-import { isolatedHome, startBackend, startSignedInBackend } from "../test/harness"
+import { isolatedHome, restartableBackend, startSignedInBackend } from "../test/harness"
 import { skillFile } from "../test/skillFiles"
 
 const acmeSkills = { owner: "acme", repo: "skills" }
@@ -216,33 +216,27 @@ describe("Skill packs", () => {
         skills: [new Skill({ name: "architect", description: "Shape a design." })],
       })
 
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const { client } = yield* startBackend(signedIn, home)
-          const { source } = yield* client.PreviewSkillPack({ url: teamUrl })
+      const { client, restart } = yield* restartableBackend(signedIn, home)
+      const { source } = yield* client.PreviewSkillPack({ url: teamUrl })
 
-          assert.deepStrictEqual(yield* client.ListSkillPacks(), [])
-          assert.deepStrictEqual(yield* client.AddSkillPack({ source, commit, name: "team" }), [
-            team,
-          ])
+      assert.deepStrictEqual(yield* client.ListSkillPacks(), [])
+      assert.deepStrictEqual(yield* client.AddSkillPack({ source, commit, name: "team" }), [team])
 
-          for (const name of ["Team", "team_skills", "-team", "a".repeat(65), "local"]) {
-            assert.instanceOf(
-              yield* Effect.flip(client.AddSkillPack({ source, commit, name })),
-              InvalidSkillPackName,
-            )
-          }
+      for (const name of ["Team", "team_skills", "-team", "a".repeat(65), "local"]) {
+        assert.instanceOf(
+          yield* Effect.flip(client.AddSkillPack({ source, commit, name })),
+          InvalidSkillPackName,
+        )
+      }
 
-          assert.instanceOf(
-            yield* Effect.flip(client.AddSkillPack({ source, commit, name: "team" })),
-            SkillPackNameTaken,
-          )
-        }),
+      assert.instanceOf(
+        yield* Effect.flip(client.AddSkillPack({ source, commit, name: "team" })),
+        SkillPackNameTaken,
       )
 
-      const { client } = yield* startBackend(signedIn, home)
+      const restarted = (yield* restart).client
 
-      assert.deepStrictEqual(yield* client.ListSkillPacks(), [team])
+      assert.deepStrictEqual(yield* restarted.ListSkillPacks(), [team])
       assert.deepStrictEqual(storedFiles(home), [
         {
           pin: commit,
@@ -262,7 +256,7 @@ describe("Skill packs", () => {
         const home = yield* isolatedHome
         const github = yield* startFakeGitHub()
 
-        const { client } = yield* startBackend(
+        const { client } = yield* restartableBackend(
           { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url },
           home,
         )

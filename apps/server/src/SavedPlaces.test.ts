@@ -6,7 +6,7 @@ import {
   type ReviewDestination,
 } from "@glass/contracts"
 import { DateTime, Effect } from "effect"
-import { isolatedHome, startBackend } from "../test/harness"
+import { isolatedHome, restartableBackend } from "../test/harness"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
 
@@ -40,39 +40,31 @@ it.live(
         threadId: "agent-1",
       }
 
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const { client } = yield* startBackend(env, home)
-          assert.deepStrictEqual(yield* client.GetSavedPlaces(), [])
+      const { client, restart } = yield* restartableBackend(env, home)
+      assert.deepStrictEqual(yield* client.GetSavedPlaces(), [])
 
-          const saved = yield* client.SavePlace({ destination })
-          assert.deepStrictEqual(saved.destination, destination)
-          assert.isTrue(DateTime.toEpochMillis(saved.savedAt) <= Date.now())
-          yield* client.SavePlace({ destination: thread })
-        }),
+      const saved = yield* client.SavePlace({ destination })
+      assert.deepStrictEqual(saved.destination, destination)
+      assert.isTrue(DateTime.toEpochMillis(saved.savedAt) <= Date.now())
+      yield* client.SavePlace({ destination: thread })
+
+      const restarted = (yield* restart).client
+      const places = yield* restarted.GetSavedPlaces()
+      assert.sameDeepMembers(
+        places.map((place) => place.destination),
+        [thread, destination],
       )
 
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const { client } = yield* startBackend(env, home)
-          const places = yield* client.GetSavedPlaces()
-          assert.sameDeepMembers(
-            places.map((place) => place.destination),
-            [thread, destination],
-          )
+      yield* restarted.SavePlace({
+        destination: {
+          ...destination,
+          pullRequest: new PullRequestRef({ owner: "octo-org", repo: "glass", number: 43 }),
+          position: { tab: "files", file: "README.md" },
+        },
+      })
 
-          yield* client.SavePlace({
-            destination: {
-              ...destination,
-              pullRequest: new PullRequestRef({ owner: "octo-org", repo: "glass", number: 43 }),
-              position: { tab: "files", file: "README.md" },
-            },
-          })
-        }),
-      )
-
-      const { client } = yield* startBackend(env, home)
-      const [latest, ...rest] = yield* client.GetSavedPlaces()
+      const again = (yield* restart).client
+      const [latest, ...rest] = yield* again.GetSavedPlaces()
       assert.deepInclude(latest?.destination, {
         pullRequest: new PullRequestRef({ owner: "octo-org", repo: "glass", number: 43 }),
         position: { tab: "files", file: "README.md" },

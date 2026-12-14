@@ -8,7 +8,7 @@ import {
   RPC_PATH,
   TOKEN_PARAM,
 } from "@glass/contracts"
-import { Context, Effect, Layer, Option } from "effect"
+import { Context, Effect, Exit, Layer, Option, Scope } from "effect"
 import { HttpServer } from "effect/http"
 import { Socket } from "effect/socket"
 import { mkdtemp, realpath } from "node:fs/promises"
@@ -17,6 +17,7 @@ import { join } from "node:path"
 import { afterEach, vi } from "vite-plus/test"
 import { connectRpcClient } from "../src/rpcSocket"
 import { AgentRunners } from "../src/agentRunners"
+import { Checkouts } from "../src/Checkouts"
 import { McpCredentials } from "../src/mcp/McpCredentials"
 import { OutsideAgents } from "../src/OutsideAgents"
 import { GlassMcpTools } from "../src/mcp/server"
@@ -50,6 +51,7 @@ export const startBackend = Effect.fnUntraced(function* (
   homeDirectory?: string,
   agentRunners: Parameters<typeof serve>[0] = AgentRunners.layer,
   mcpTools: Parameters<typeof serve>[1] = GlassMcpTools,
+  checkouts: Parameters<typeof serve>[2] = Checkouts.layer,
 ) {
   const webSocketConstructor = yield* Effect.serviceOption(Socket.WebSocketConstructor).pipe(
     Effect.flatMap(
@@ -70,7 +72,7 @@ export const startBackend = Effect.fnUntraced(function* (
       : { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: (yield* startFakeGitHub()).url }
 
   const services = yield* Layer.build(
-    testServer(agentRunners, mcpTools).pipe(
+    testServer(agentRunners, mcpTools, checkouts).pipe(
       Layer.provide(
         testConfig({
           GLASS_TOKEN: LAUNCH_TOKEN,
@@ -104,6 +106,42 @@ export const startBackend = Effect.fnUntraced(function* (
   }
 })
 
+export type Backend = Effect.Success<ReturnType<typeof startBackend>>
+
+export const restartableBackend = Effect.fnUntraced(function* (
+  env: Record<string, string>,
+  home: string,
+  agentRunners?: Parameters<typeof serve>[0],
+  mcpTools?: Parameters<typeof serve>[1],
+) {
+  const services = yield* Effect.context()
+  let running: Scope.Closeable | null = null
+
+  yield* Effect.addFinalizer((exit) =>
+    running === null ? Effect.void : Scope.close(running, exit),
+  )
+
+  const quit = Effect.suspend(() => {
+    const stopping = running
+    running = null
+
+    return stopping === null ? Effect.void : Scope.close(stopping, Exit.void)
+  })
+
+  const restart = Effect.gen(function* () {
+    yield* quit
+    const scope = yield* Scope.make()
+    running = scope
+
+    return yield* startBackend(env, home, agentRunners, mcpTools).pipe(
+      Scope.provide(scope),
+      Effect.provideContext(services),
+    )
+  })
+
+  return { ...(yield* restart), quit, restart }
+})
+
 export const startSignedInBackend = Effect.gen(function* () {
   const github = yield* startFakeGitHub()
 
@@ -115,7 +153,7 @@ export const startSignedInBackend = Effect.gen(function* () {
   return { github, client }
 })
 
-type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]
+type Client = Backend["client"]
 
 export const savedQueue = (client: Client) => until(client.WatchQueue())
 

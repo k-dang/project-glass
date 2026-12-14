@@ -1,12 +1,12 @@
 import { assert, it } from "@effect/vitest"
 import { type AskPlace, PullRequestRef, Revision } from "@glass/contracts"
-import { Clock, Effect, Fiber, Scope } from "effect"
+import { Clock, Effect, Fiber } from "effect"
 import { existsSync } from "node:fs"
 import { eventually } from "../test/eventually"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
 import { gateDeadline } from "../test/deadlines"
-import { isolatedHome, startBackend } from "../test/harness"
+import { startBackend } from "../test/harness"
 import { type ScriptedSettings, scriptedAgentRunners } from "../test/scriptedAgentRunners"
 import { Deadlines } from "./ServerConfig"
 
@@ -19,7 +19,6 @@ const fixture = Effect.fnUntraced(function* (
 ) {
   const runners = yield* scriptedAgentRunners(settings)
   const github = yield* startFakeGitHub({ git: true })
-  const home = yield* isolatedHome
   const { gated, deadlineSet, passDeadline } = yield* gateDeadline(deadline)
 
   const pr = github.seedPullRequest({
@@ -38,19 +37,15 @@ const fixture = Effect.fnUntraced(function* (
     ],
   })
 
-  const scope = yield* Scope.make()
-  yield* Effect.addFinalizer((exit) => Scope.close(scope, exit))
-
   const { client } = yield* startBackend(
     {
       GH_TOKEN: VIEWER.token,
       GLASS_GITHUB_API_URL: github.url,
       GLASS_GIT_REMOTE: github.gitUrl,
     },
-    home,
+    undefined,
     runners.layer,
   ).pipe(
-    Effect.provideService(Scope.Scope, scope),
     Effect.provideService(Clock.Clock, gated),
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, askMs: deadline })),
   )

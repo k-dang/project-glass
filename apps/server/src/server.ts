@@ -136,7 +136,13 @@ const ThreadsLive = followReattachedHost.pipe(
 
 type McpToolsLayer = Layer.Layer<never, never, Layer.Services<typeof GlassMcpTools>>
 
-const services = (agentRunners: AgentRunnersLayer, mcpTools: McpToolsLayer) =>
+type CheckoutsLayer = Layer.Layer<Checkouts, never, Layer.Services<typeof Checkouts.layer>>
+
+const services = (
+  agentRunners: AgentRunnersLayer,
+  mcpTools: McpToolsLayer,
+  checkouts: CheckoutsLayer,
+) =>
   Layer.mergeAll(
     GlassRpcHandlers,
     mcpTools,
@@ -168,7 +174,7 @@ const services = (agentRunners: AgentRunnersLayer, mcpTools: McpToolsLayer) =>
       Layer.provideMerge(LocalSkills.layer),
       Layer.provide(Plugins.layer),
       Layer.provide(CheckoutRuns.layer),
-      Layer.provide(Checkouts.layer),
+      Layer.provide(checkouts),
       Layer.provideMerge(
         CheckIns.layer.pipe(Layer.provide(Changes.layer), Layer.provide(FeedbackNotes.layer)),
       ),
@@ -204,7 +210,11 @@ const releaseAskers = Layer.effectDiscard(
 
 const reportListening = Layer.effectDiscard(HttpServer.HttpServer.pipe(Effect.andThen(reportReady)))
 
-export const serve = (agentRunners: AgentRunnersLayer, mcpTools: McpToolsLayer) =>
+export const serve = (
+  agentRunners: AgentRunnersLayer,
+  mcpTools: McpToolsLayer,
+  checkouts: CheckoutsLayer,
+) =>
   Layer.merge(releaseAskers, reportListening).pipe(
     Layer.provideMerge(
       HttpRouter.serve(Layer.mergeAll(RendererRoutes, McpRoutes, OAuthRoutes), {
@@ -212,7 +222,7 @@ export const serve = (agentRunners: AgentRunnersLayer, mcpTools: McpToolsLayer) 
       }).pipe(
         // WARNING: Provided first so it listens last: Effect's Node server leaves connections hanging until it serves.
         Layer.provideMerge(NodeServerLive),
-        Layer.provideMerge(services(agentRunners, mcpTools)),
+        Layer.provideMerge(services(agentRunners, mcpTools, checkouts)),
         Layer.provide(RpcSerialization.layerJson),
         Layer.provide(NodeServices.layer),
         Layer.provide(Layer.succeed(UrlParams.CurrentRedactedNames)([TOKEN_PARAM])),
@@ -220,4 +230,4 @@ export const serve = (agentRunners: AgentRunnersLayer, mcpTools: McpToolsLayer) 
     ),
   )
 
-export const ServerLive = serve(AgentRunners.layer, GlassMcpTools)
+export const ServerLive = serve(AgentRunners.layer, GlassMcpTools, Checkouts.layer)

@@ -5,6 +5,7 @@ import { createHash } from "node:crypto"
 import { existsSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { gunzipSync } from "node:zlib"
 import { isolatedGitEnv } from "../src/gitEnv.ts"
 import type { FakeCommit, PublishCommits } from "./fakePullRequest.ts"
 import { fastImportData } from "./gitRepositories.ts"
@@ -140,61 +141,62 @@ export const trafficMeter = (): TrafficMeter => {
   }
 }
 
-const httpBackend = (
-  root: string,
+const packetLine = (line: string) =>
+  `${(Buffer.byteLength(line) + 4).toString(16).padStart(4, "0")}${line}`
+
+// WARNING: Runs upload-pack itself rather than through git http-backend, which spawns two more processes a request; each spawn adds about a quarter second to a checkout on Windows.
+const uploadPack = (
+  repository: string,
   request: HttpServerRequest.HttpServerRequest,
-  url: URL,
+  advertising: boolean,
   body: Uint8Array,
 ) =>
   Effect.callback<HttpServerResponse.HttpServerResponse>((resume) => {
-    const backend = spawn("git", ["-c", "uploadpack.allowFilter=true", "http-backend"], {
-      env: {
-        ...gitEnv,
-        GIT_PROJECT_ROOT: root,
-        GIT_HTTP_EXPORT_ALL: "1",
-        REQUEST_METHOD: request.method,
-        PATH_INFO: url.pathname.slice("/git".length),
-        QUERY_STRING: url.search.slice(1),
-        CONTENT_TYPE: request.headers["content-type"] ?? "",
-        CONTENT_LENGTH: String(body.byteLength),
-        HTTP_CONTENT_ENCODING: request.headers["content-encoding"] ?? "",
-        GIT_PROTOCOL: request.headers["git-protocol"] ?? "",
-      },
-    })
+    const protocol = request.headers["git-protocol"] ?? ""
+
+    const pack = spawn(
+      "git",
+      [
+        "-c",
+        "uploadpack.allowFilter=true",
+        "upload-pack",
+        "--stateless-rpc",
+        ...(advertising ? ["--advertise-refs"] : []),
+        repository,
+      ],
+      { env: { ...gitEnv, GIT_PROTOCOL: protocol }, stdio: ["pipe", "pipe", "inherit"] },
+    )
 
     const output: Array<Buffer> = []
-    backend.stdout.on("data", (chunk: Buffer) => output.push(chunk))
-    backend.on("error", (error) => resume(Effect.die(error)))
-    backend.stdin.on("error", (error: NodeJS.ErrnoException) => {
+    pack.stdout.on("data", (chunk: Buffer) => output.push(chunk))
+    pack.on("error", (error) => resume(Effect.die(error)))
+    pack.stdin.on("error", (error: NodeJS.ErrnoException) => {
       if (error.code !== "EPIPE") resume(Effect.die(error))
     })
 
-    backend.on("close", () => {
-      const response = Buffer.concat(output)
-      const end = response.indexOf("\r\n\r\n")
-      const headers: Record<string, string> = {}
-
-      for (const line of response.subarray(0, end).toString().split("\r\n")) {
-        const colon = line.indexOf(":")
-        headers[line.slice(0, colon).toLowerCase()] = line.slice(colon + 1).trim()
-      }
-
-      const { status = "200", ...rest } = headers
+    pack.on("close", () => {
+      const service =
+        advertising && !protocol.includes("version=2")
+          ? `${packetLine("# service=git-upload-pack\n")}0000`
+          : ""
 
       resume(
         Effect.succeed(
-          HttpServerResponse.uint8Array(response.subarray(end + 4), {
-            status: Number.parseInt(status, 10),
-            headers: rest,
+          HttpServerResponse.uint8Array(Buffer.concat([Buffer.from(service), ...output]), {
+            headers: {
+              "content-type": advertising
+                ? "application/x-git-upload-pack-advertisement"
+                : "application/x-git-upload-pack-result",
+            },
           }),
         ),
       )
     })
 
-    backend.stdin.end(body)
+    pack.stdin.end(request.headers["content-encoding"] === "gzip" ? gunzipSync(body) : body)
 
     return Effect.callback<void>((closed) => {
-      backend.once("close", () => closed(Effect.void))
+      pack.once("close", () => closed(Effect.void))
     })
   })
 
@@ -260,9 +262,14 @@ export const startFakeGitRemote = Effect.fnUntraced(function* (options: {
       Effect.gen(function* () {
         if (options.timingOutRepositories.has(repository)) return yield* Effect.never
 
+        const directory = join(root, `${repository.toLowerCase()}.git`)
+
+        if (!existsSync(directory))
+          return HttpServerResponse.text("Repository not found.", { status: 404 })
+
         const body = new Uint8Array(yield* Effect.orDie(request.arrayBuffer))
 
-        return yield* httpBackend(root, request, url, body)
+        return yield* uploadPack(directory, request, url.pathname.endsWith("/info/refs"), body)
       }),
     )
   })

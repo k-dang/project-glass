@@ -4,7 +4,13 @@ import { DateTime, Effect, Stream } from "effect"
 import { eventually } from "../test/eventually"
 import { type FakeGitHub, startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
-import { isolatedHome, openPullRequest, savedQueue, startBackend } from "../test/harness"
+import {
+  isolatedHome,
+  openPullRequest,
+  restartableBackend,
+  savedQueue,
+  startBackend,
+} from "../test/harness"
 
 const base = { sha: "b0", files: {} }
 
@@ -20,15 +26,14 @@ const titles = (queue: Queue) => queue.map((queued) => queued.pullRequest.title)
 
 const startSignedIn = Effect.gen(function* () {
   const github = yield* startFakeGitHub()
-  const home = yield* isolatedHome
   const env = { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url }
 
-  return { github, home, start: startBackend(env, home) }
+  return { github, env, start: startBackend(env) }
 })
 
 it.live("queues PRs GitHub finds in the order added, once each, across restarts", () =>
   Effect.gen(function* () {
-    const { github, start } = yield* startSignedIn
+    const { github, env } = yield* startSignedIn
 
     const greet = github.seedPullRequest({
       owner: "octo-org",
@@ -57,53 +62,45 @@ it.live("queues PRs GitHub finds in the order added, once each, across restarts"
       head,
     })
 
-    yield* Effect.scoped(
-      Effect.gen(function* () {
-        const { client } = yield* start
-        assert.deepStrictEqual(yield* savedQueue(client), [])
+    const { client, restart } = yield* restartableBackend(env, yield* isolatedHome)
+    assert.deepStrictEqual(yield* savedQueue(client), [])
 
-        const first = yield* client.AddToQueue({
-          references: [
-            ref(greet),
-            missing("octo-org", "glass", 999),
-            missing("nobody", "nothing", 1),
-          ],
-        })
+    const first = yield* client.AddToQueue({
+      references: [ref(greet), missing("octo-org", "glass", 999), missing("nobody", "nothing", 1)],
+    })
 
-        assert.deepStrictEqual(first.added, [ref(greet)])
-        assert.deepStrictEqual(first.alreadyQueued, [])
-        assert.deepStrictEqual(first.notFound, [
-          missing("octo-org", "glass", 999),
-          missing("nobody", "nothing", 1),
-        ])
-        assert.deepStrictEqual(
-          (yield* savedQueue(client))[0]?.pullRequest,
-          new PullRequestSummary({
-            ref: ref(greet),
-            url: greet.url,
-            title: "Greet the world",
-            author: "hubot",
-            isDraft: false,
-            checks: "failing",
-            updatedAt: DateTime.makeUnsafe("2026-03-01T10:00:00Z"),
-          }),
-        )
-
-        const shouted = missing("OCTO-ORG", "Glass", greet.number)
-        const second = yield* client.AddToQueue({ references: [ref(wave), shouted, ref(fibers)] })
-
-        assert.deepStrictEqual(second.added, [ref(wave), ref(fibers)])
-        assert.deepStrictEqual(second.alreadyQueued, [shouted])
-        assert.deepStrictEqual(titles(yield* savedQueue(client)), [
-          "Greet the world",
-          "Wave",
-          "Fibers",
-        ])
+    assert.deepStrictEqual(first.added, [ref(greet)])
+    assert.deepStrictEqual(first.alreadyQueued, [])
+    assert.deepStrictEqual(first.notFound, [
+      missing("octo-org", "glass", 999),
+      missing("nobody", "nothing", 1),
+    ])
+    assert.deepStrictEqual(
+      (yield* savedQueue(client))[0]?.pullRequest,
+      new PullRequestSummary({
+        ref: ref(greet),
+        url: greet.url,
+        title: "Greet the world",
+        author: "hubot",
+        isDraft: false,
+        checks: "failing",
+        updatedAt: DateTime.makeUnsafe("2026-03-01T10:00:00Z"),
       }),
     )
 
-    const { client } = yield* start
+    const shouted = missing("OCTO-ORG", "Glass", greet.number)
+    const second = yield* client.AddToQueue({ references: [ref(wave), shouted, ref(fibers)] })
+
+    assert.deepStrictEqual(second.added, [ref(wave), ref(fibers)])
+    assert.deepStrictEqual(second.alreadyQueued, [shouted])
     assert.deepStrictEqual(titles(yield* savedQueue(client)), ["Greet the world", "Wave", "Fibers"])
+
+    const restarted = (yield* restart).client
+    assert.deepStrictEqual(titles(yield* savedQueue(restarted)), [
+      "Greet the world",
+      "Wave",
+      "Fibers",
+    ])
   }),
 )
 
@@ -164,10 +161,7 @@ it.live(
           failQueueReads && graphql?.operationName === "QueuedPullRequests" ? 502 : undefined,
       })
 
-      const start = startBackend(
-        { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url },
-        yield* isolatedHome,
-      )
+      const start = startBackend({ GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url })
 
       const merged = github.seedPullRequest({ owner: "octo-org", title: "Merge me", base, head })
       const closed = github.seedPullRequest({ owner: "octo-org", title: "Close me", base, head })
