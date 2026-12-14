@@ -323,6 +323,7 @@ const runDemo = Effect.gen(function* () {
 
   // WARNING: Launchers wait for the demo-ready file, written once the demo Threads are seeded and these merged PRs' Threads are Settled, or the demo-failed file.
   yield* Effect.all([questions, live, merging], { concurrency: "unbounded", discard: true }).pipe(
+    Effect.scoped,
     Effect.andThen(Effect.sync(() => writeFileSync(marker(DEMO_READY), ""))),
     Effect.catchCause((cause) =>
       Effect.logError("Couldn't seed the demo", cause).pipe(
