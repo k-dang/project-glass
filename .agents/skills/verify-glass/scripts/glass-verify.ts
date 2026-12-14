@@ -1,8 +1,7 @@
 #!/usr/bin/env node
-import { Schema } from "effect"
+import { Predicate, Schema } from "effect"
 import { type ChildProcess, spawn, spawnSync } from "node:child_process"
 import {
-  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -15,6 +14,7 @@ import {
 import { createRequire } from "node:module"
 import { connect } from "node:net"
 import { basename, delimiter, join, resolve } from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
 import { parseArgs } from "node:util"
 import { pinDesktop, pinServer, workspaceBuild } from "../../../../scripts/pinBuild.ts"
 import { checkBuilds, demoBuild } from "./builds.ts"
@@ -37,15 +37,24 @@ import {
 } from "../../../../apps/server/test/demoHome.ts"
 import { demoControls } from "../../../../apps/server/test/demoControls.ts"
 import { seedWorkspace, startDemoWorkspace } from "../../../../apps/server/test/demoWorkspace.ts"
-import { removeFolder, removeGlassHome, stopAgentHost } from "../../../../apps/server/test/glassHome.ts"
+import {
+  removeFolder,
+  removeGlassHome,
+  stopAgentHost,
+} from "../../../../apps/server/test/glassHome.ts"
 import { freePort } from "../../../../apps/server/test/ports.ts"
 import { VIEWER } from "../../../../apps/server/test/fakePullRequest.ts"
 
 const root = join(import.meta.dirname, "..", "..", "..", "..")
+
 const desktopDir = join(root, "apps", "desktop")
+
 const runsDir = join(root, ".verify")
+
 const isWindows = process.platform === "win32"
+
 const RENDERER_URL = "glass://app/index.html"
+
 const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <command> [options]
 
   launch [--github real|fake] [--fake-mode ok|401|500|down|busy-500] [--no-credentials]
@@ -125,20 +134,26 @@ Every command except launch/list takes --run <id>; it defaults to the only live 
 interface RunState {
   readonly id: string
   readonly github: "real" | "fake"
-  readonly services?: { readonly scenario: WorkspaceScenario; readonly build: ReturnType<typeof demoBuild>; readonly scale?: string | undefined; readonly pid: number; readonly port: number }
-  readonly fake?: { readonly pid: number; readonly port: number }
+  readonly services?:
+    | {
+        readonly scenario: WorkspaceScenario
+        readonly build: ReturnType<typeof demoBuild>
+        readonly scale?: string | undefined
+        readonly pid: number
+        readonly port: number
+      }
+    | undefined
+  readonly fake?: { readonly pid: number; readonly port: number } | undefined
   readonly otlp: { readonly pid: number; readonly port: number }
   readonly realAgents: boolean
   readonly envChanges: Readonly<Record<string, string | null>>
   readonly cdpPort: number
   readonly launchedAt: number
-  backendUrl?: string
+  backendUrl?: string | undefined
 }
 
 const stamped = (prefix: string) =>
   `${prefix}-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const fail = (message: string): never => {
   console.error(`glass-verify: ${message}`)
@@ -148,6 +163,7 @@ const fail = (message: string): never => {
 const runPaths = (id: string) => {
   const dir = join(runsDir, id)
   const state = join(dir, "state")
+
   return {
     dir,
     state,
@@ -170,12 +186,16 @@ const liveRuns = () =>
 const loadRun = (id: string | undefined): RunState => {
   if (id === undefined) {
     const live = liveRuns()
+
     if (live.length > 1) fail(`several live runs (${live.join(", ")}); pass --run <id>`)
     id = live[0] ?? fail("no live run; start one with `launch`")
   }
+
   const file = runPaths(id).stateFile
+
   if (!existsSync(file)) fail(`run ${id} has no live state`)
   const run: RunState = JSON.parse(readFileSync(file, "utf8"))
+
   return run
 }
 
@@ -185,6 +205,7 @@ const saveRun = (run: RunState) =>
 const isAlive = (pid: number) => {
   try {
     process.kill(pid, 0)
+
     return true
   } catch {
     return false
@@ -192,17 +213,18 @@ const isAlive = (pid: number) => {
 }
 
 const portIsOpen = (port: number) =>
-  new Promise<boolean>((resolve) => {
+  new Promise<boolean>((settle) => {
     const socket = connect(port, "127.0.0.1")
     socket.once("connect", () => {
       socket.end()
-      resolve(true)
+      settle(true)
     })
-    socket.once("error", () => resolve(false))
+    socket.once("error", () => settle(false))
   })
 
 const killTree = (pid: number) => {
   if (!isAlive(pid)) return
+
   if (isWindows) spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" })
   else {
     try {
@@ -217,13 +239,20 @@ const glassPid = (run: RunState) => listenerPid(run.cdpPort)
 
 const listProcesses = () => {
   const processes = checkoutProcesses(root)
-  if (processes.length === 0) return console.log("(no node or Electron processes from this checkout)")
+
+  if (processes.length === 0)
+    return console.log("(no node or Electron processes from this checkout)")
+
   const runOf = new Map(
     liveRuns().flatMap((id) => {
       const run = loadRun(id)
-      return [glassPid(run), run.fake?.pid, run.services?.pid, run.otlp.pid].flatMap((pid) => (pid === undefined ? [] : [[pid, id] as const]))
+
+      return [glassPid(run), run.fake?.pid, run.services?.pid, run.otlp.pid].flatMap((pid) =>
+        pid === undefined ? [] : [[pid, id] as const],
+      )
     }),
   )
+
   for (const { pid, command } of processes) {
     const run = runOf.get(pid)
     console.log(`${String(pid).padStart(7)}  ${run === undefined ? "" : `[run ${run}] `}${command}`)
@@ -243,6 +272,7 @@ const findWindow = async (run: RunState) => {
     `http://127.0.0.1:${run.cdpPort}/json/list`,
     Schema.Array(CdpTarget),
   )
+
   return targets.find(
     (target) => target.type === "page" && target.url.split("#", 1)[0] === RENDERER_URL,
   )
@@ -250,6 +280,7 @@ const findWindow = async (run: RunState) => {
 
 const tryOpenWindow = async (run: RunState) => {
   const target = await findWindow(run).catch(() => undefined)
+
   return target && Cdp.open(target.webSocketDebuggerUrl).catch(() => undefined)
 }
 
@@ -278,6 +309,7 @@ const backendHealthy = async (endpoint: { url: string; token: string }) => {
   http.pathname = "/health"
   http.searchParams.set("token", endpoint.token)
   const response = await fetch(http).catch(() => undefined)
+
   return response?.ok === true
 }
 
@@ -301,30 +333,38 @@ const HIDDEN_ROLES = new Set(["none", "generic", "InlineTextBox"])
 const formatAxTree = (nodes: ReadonlyArray<AxNode>) => {
   const byId = new Map(nodes.map((node) => [node.nodeId, node]))
   const lines: Array<string> = []
+
   const visit = (node: AxNode, depth: number) => {
     const shown = !node.ignored && !HIDDEN_ROLES.has(node.role?.value ?? "")
+
     if (shown) {
       const name = node.name?.value ? ` "${node.name.value}"` : ""
       lines.push(`${"  ".repeat(depth)}${node.role?.value ?? "?"}${name}`)
     }
+
     for (const childId of node.childIds ?? []) {
       const child = byId.get(childId)
+
       if (child) visit(child, shown ? depth + 1 : depth)
     }
   }
+
   const first = nodes[0]
+
   if (first) visit(first, 0)
+
   return lines.join("\n")
 }
 
 const RemoteObject = Schema.Struct({ object: Schema.Struct({ objectId: Schema.String }) })
+
 const Point = Schema.Struct({
   result: Schema.Struct({ value: Schema.Struct({ x: Schema.Number, y: Schema.Number }) }),
 })
 
-/** Marks the click, and with `until` the moment its text shows, on the trace `profile` records. */
 const jsClick = async (page: Cdp, selector: string, text?: string, until?: string) => {
   const target = `${selector}${text === undefined ? "" : ` "${text}"`}`
+
   const shownMs = await page.evaluate(
     `(async () => {
       const text = ${JSON.stringify(text ?? "")}
@@ -359,19 +399,26 @@ const jsClick = async (page: Cdp, selector: string, text?: string, until?: strin
     })()`,
     Schema.Union([Schema.Literals(["missing", "already shown"]), Schema.Number, Schema.Null]),
   )
-  if (shownMs === "missing") fail(`nothing matches ${target}`)
-  if (shownMs === "already shown") fail(`"${until}" shows before the click; pick text the click brings`)
-  return `Clicked ${target}${typeof shownMs === "number" ? `; "${until}" showed after ${shownMs.toFixed(1)}ms` : ""}`
+
+  if (shownMs === "missing") return fail(`nothing matches ${target}`)
+
+  if (shownMs === "already shown")
+    return fail(`"${until}" shows before the click; pick text the click brings`)
+
+  return `Clicked ${target}${shownMs === null ? "" : `; "${until}" showed after ${shownMs.toFixed(1)}ms`}`
 }
 
 const clickElement = async (page: Cdp, role: string, name: string) => {
   const node = (await axTree(page)).find(
     (n) => !n.ignored && n.role?.value === role && n.name?.value === name,
   )
+
   if (node?.backendDOMNodeId === undefined) fail(`no ${role} named "${name}"; run snapshot`)
+
   const { object } = await page.send("DOM.resolveNode", RemoteObject, {
     backendNodeId: node?.backendDOMNodeId,
   })
+
   const {
     result: { value: at },
   } = await page.send("Runtime.callFunctionOn", Point, {
@@ -389,7 +436,9 @@ const clickElement = async (page: Cdp, role: string, name: string) => {
       return label && !target.contains(document.elementFromPoint(at.x, at.y)) ? center(label) : at
     }`,
   })
+
   await page.send("Input.dispatchMouseEvent", EmptyResponse, { type: "mouseMoved", ...at })
+
   for (const type of ["mousePressed", "mouseReleased"]) {
     await page.send("Input.dispatchMouseEvent", EmptyResponse, {
       type,
@@ -403,6 +452,7 @@ const clickElement = async (page: Cdp, role: string, name: string) => {
 const evidenceDir = (run: RunState) => {
   const dir = runPaths(run.id).evidence
   mkdirSync(dir, { recursive: true })
+
   return dir
 }
 
@@ -414,6 +464,7 @@ const startDetached = (
   ipc = false,
 ) => {
   const out = openSync(log, "a")
+
   const child: ChildProcess = spawn(command, args, {
     cwd: root,
     env,
@@ -421,31 +472,46 @@ const startDetached = (
     windowsHide: true,
     stdio: ipc ? ["ignore", out, out, "ipc"] : ["ignore", out, out],
   })
+
   child.unref()
+
   if (child.pid === undefined) throw new Error(`could not start ${command}`)
+
   return { child, pid: child.pid }
 }
 
-const startHelper = async (command: string, args: Array<string>, readyFile: string, log: string, signal?: AbortSignal) => {
+const startHelper = async (
+  command: string,
+  args: Array<string>,
+  readyFile: string,
+  log: string,
+  signal?: AbortSignal,
+) => {
   rmSync(readyFile, { force: true })
+
   const { pid } = startDetached(
     process.execPath,
     [import.meta.filename, command, ...args, readyFile],
     process.env,
     log,
   )
+
   try {
     const deadline = Date.now() + 10_000
+
     while (!existsSync(readyFile) && isAlive(pid) && Date.now() < deadline) {
       signal?.throwIfAborted()
       await sleep(100)
     }
+
     if (!existsSync(readyFile)) {
       throw new Error(`${command.replace(/^__/, "")} did not start; see ${log}`)
     }
+
     const { port } = Schema.decodeUnknownSync(
       Schema.fromJsonString(Schema.Struct({ port: Schema.Int })),
     )(readFileSync(readyFile, "utf8"))
+
     return { pid, port }
   } catch (error) {
     killTree(pid)
@@ -460,7 +526,7 @@ const withoutGhOnPath = (path: string) =>
     .join(delimiter)
 
 const launch = async (options: {
-  run?: string
+  run: string | undefined
   github: string | undefined
   fakeMode: string
   realAgents: boolean
@@ -472,24 +538,35 @@ const launch = async (options: {
   noBuild: boolean
 }) => {
   const github = githubMode(options.github, options.demo)
+
   if (!isFakeMode(options.fakeMode)) fail(`--fake-mode is one of ${FAKE_MODES.join(", ")}`)
-  if (options.scenario !== undefined && (!options.demo || !DEMO_SCENARIOS.includes(options.scenario)))
+
+  if (
+    options.scenario !== undefined &&
+    (!options.demo || !DEMO_SCENARIOS.includes(options.scenario))
+  )
     fail("--scenario everyday, empty or permission requires --demo")
   const workspace = options.demo ? workspaceScenario(options.scenario) : undefined
+
   if (workspace === "permission" && options.failBackendStart)
     fail("The permission scenario needs a working backend")
-  if (options.scale !== undefined && workspace !== "everyday") fail("--scale needs the everyday demo")
+
+  if (options.scale !== undefined && workspace !== "everyday")
+    fail("--scale needs the everyday demo")
+
   if (workspace && (options.realAgents || options.noCredentials || options.fakeMode !== "ok"))
     fail("The workspace owns its GitHub, credentials and agents")
 
   const id = options.run ?? stamped("run")
   const paths = runPaths(id)
+
   if (existsSync(paths.stateFile)) fail(`run ${id} is already live; stop it or pick another --run`)
   mkdirSync(paths.evidence, { recursive: true })
 
   if (!options.noBuild) {
     console.log("Building (pnpm build)...")
     const build = spawnSync("pnpm", ["build"], { cwd: root, stdio: "inherit", shell: isWindows })
+
     if (build.status !== 0) fail("pnpm build failed")
   }
 
@@ -503,6 +580,7 @@ const launch = async (options: {
   let saved = false
   const startup = new AbortController()
   const interrupt = () => startup.abort(new Error("Launch interrupted"))
+
   const registered = () => {
     saved = true
     process.off("SIGINT", interrupt)
@@ -510,15 +588,19 @@ const launch = async (options: {
     helper?.send("registered")
     helper?.unref()
   }
+
   try {
     mkdirSync(paths.home, { recursive: true })
     mkdirSync(paths.userData, { recursive: true })
     process.on("SIGINT", interrupt)
     process.on("SIGTERM", interrupt)
+
     const prepare = async () => {
       await pinServer(root, paths.state, workspace ? "demo" : "ordinary")
+
       if (!workspace) return
       const build = demoBuild(paths.state)
+
       const local = await startDemoWorkspace(paths.home, workspace, {
         build: workspaceBuild(paths.state),
         signal: startup.signal,
@@ -526,11 +608,26 @@ const launch = async (options: {
         persist: true,
         scale: options.scale,
       })
+
       helper = local.child
       env = local.env
-      services = { scenario: workspace, build, scale: options.scale, pid: local.child.pid!, port: Number(new URL(env["GLASS_GITHUB_API_URL"]!).port) }
-      console.log(`Scenario ${workspace} with local GitHub and scripted model responses, scale ${options.scale ?? "default"}`)
+      const pid = local.child.pid
+      const githubUrl = env["GLASS_GITHUB_API_URL"]
+
+      if (pid === undefined || githubUrl === undefined)
+        throw new Error("the local services started without a pid or GitHub URL")
+      services = {
+        scenario: workspace,
+        build,
+        scale: options.scale,
+        pid,
+        port: Number(new URL(githubUrl).port),
+      }
+      console.log(
+        `Scenario ${workspace} with local GitHub and scripted model responses, scale ${options.scale ?? "default"}`,
+      )
     }
+
     const receiver = startHelper(
       "__otlp-receiver",
       [paths.spans],
@@ -538,25 +635,31 @@ const launch = async (options: {
       paths.otlpLog,
       startup.signal,
     )
+
     const preparing = prepare()
     const desktop = pinDesktop(root, paths.state)
+
     try {
       const [tracing] = await Promise.all([receiver, preparing, desktop])
       otlp = tracing
     } catch (error) {
       startup.abort()
       const [tracing] = await Promise.allSettled([receiver, preparing, desktop])
+
       if (tracing.status === "fulfilled") otlp = tracing.value
       throw error
     }
+
     if (workspace && listenerPid(otlp.port) !== otlp.pid)
       throw new Error(`Span receiver stopped during demo preparation. See ${paths.otlpLog}`)
+
     for (const key of Object.keys(env)) if (key.startsWith("OTEL_")) delete env[key]
     env["OTEL_TRACES_EXPORTER"] = "otlp"
     env["OTEL_EXPORTER_OTLP_ENDPOINT"] = `http://127.0.0.1:${otlp.port}`
     env["OTEL_BSP_SCHEDULE_DELAY"] = String(SPAN_EXPORT_DELAY_MS)
 
     const agentsOff = !options.realAgents && !options.demo
+
     if (!options.demo) {
       writeAgentCommands(
         join(paths.home, ".project-glass"),
@@ -568,6 +671,7 @@ const launch = async (options: {
           : undefined,
       )
     }
+
     if (agentsOff) {
       console.log("Agents: off, so no model charges. Use --demo for local fakes.")
     }
@@ -584,31 +688,36 @@ const launch = async (options: {
       env["GH_TOKEN"] = VIEWER.token
       delete env["GITHUB_TOKEN"]
     }
+
     if (options.noCredentials) {
       delete env["GH_TOKEN"]
       delete env["GITHUB_TOKEN"]
       env["PATH"] = withoutGhOnPath(env["PATH"] ?? env["Path"] ?? "")
       delete env["Path"]
     }
+
     env["VERIFY_GLASS_FOLDER_PICK"] = paths.folderPick
+
     const preloads = [
       join(import.meta.dirname, "folder-pick.cjs"),
       ...(options.failBackendStart ? [join(import.meta.dirname, "fail-backend-start.cjs")] : []),
     ]
+
     env["NODE_OPTIONS"] = [
       env["NODE_OPTIONS"] ?? "",
-      // NODE_OPTIONS consumes backslash escapes inside quoted paths.
+      // WARNING: NODE_OPTIONS consumes backslash escapes inside quoted paths.
       ...preloads.map((preload) => `--require "${preload.replaceAll("\\", "/")}"`),
     ]
       .join(" ")
       .trim()
 
     const inherited: NodeJS.ProcessEnv = workspace ? {} : process.env
+
     const run: GlassLaunch = {
       id,
       github: workspace ? "fake" : github,
-      ...(services ? { services } : {}),
-      ...(fake === undefined ? {} : { fake }),
+      services,
+      fake,
       otlp,
       realAgents: options.realAgents,
       envChanges: Object.fromEntries(
@@ -617,6 +726,7 @@ const launch = async (options: {
         ),
       ),
     }
+
     return await startGlass(run, options.failBackendStart, {
       signal: startup.signal,
       registered,
@@ -625,11 +735,14 @@ const launch = async (options: {
   } catch (error) {
     if (!saved) {
       if (helper?.pid) killTree(helper.pid)
+
       if (fake !== undefined) killTree(fake.pid)
+
       if (otlp !== undefined) killTree(otlp.pid)
       await removeGlassHome(paths.home)
       await removeFolder(paths.state)
     }
+
     throw error
   } finally {
     if (helper?.connected) helper.disconnect()
@@ -639,16 +752,18 @@ const launch = async (options: {
 type GlassLaunch = Omit<RunState, "cdpPort" | "launchedAt" | "backendUrl">
 
 const startGlass = async (
-  { backendUrl: _, ...launch }: GlassLaunch & { backendUrl?: string },
+  state: GlassLaunch,
   failBackendStart = false,
   startup?: { signal: AbortSignal; registered: () => void; seed: ChildProcess | undefined },
 ) => {
-  const { id } = launch
+  const { id } = state
   const paths = runPaths(id)
-  if (launch.services && listenerPid(launch.services.port) !== launch.services.pid)
+
+  if (state.services && listenerPid(state.services.port) !== state.services.pid)
     throw new Error("Local services stopped. Stop this run and start a new one.")
-  const env: NodeJS.ProcessEnv = launch.services ? {} : { ...process.env }
-  for (const [key, value] of Object.entries(launch.envChanges)) {
+  const env: NodeJS.ProcessEnv = state.services ? {} : { ...process.env }
+
+  for (const [key, value] of Object.entries(state.envChanges)) {
     if (value === null) delete env[key]
     else env[key] = value
   }
@@ -662,15 +777,19 @@ const startGlass = async (
   const cdpPort = await freePort()
   startup?.signal.throwIfAborted()
   const electron: string = createRequire(join(desktopDir, "package.json"))("electron")
-  const visible = launch.services && !failBackendStart
-    ? configureDemoWindow(paths.home, env, {
-        scenario: startup?.seed ? launch.services.scenario : undefined,
-        seeds: startup?.seed !== undefined,
-        controls: undefined,
-      })
-    : undefined
+
+  const visible =
+    state.services && !failBackendStart
+      ? configureDemoWindow(paths.home, env, {
+          scenario: startup?.seed ? state.services.scenario : undefined,
+          seeds: startup?.seed !== undefined,
+          controls: undefined,
+        })
+      : undefined
+
   rmSync(`${paths.folderPick}.quit`, { force: true })
   const launchedAt = Date.now()
+
   const { child, pid: launchedPid } = startDetached(
     electron,
     [
@@ -683,87 +802,119 @@ const startGlass = async (
     paths.electronLog,
     startup?.seed !== undefined,
   )
+
   if (startup?.seed) seedWorkspace(child, startup.seed)
-  const run: RunState = { ...launch, cdpPort, launchedAt }
+  const run: RunState = { ...state, cdpPort, launchedAt, backendUrl: undefined }
+
   try {
     saveRun(run)
   } catch (error) {
     killTree(launchedPid)
     throw error
   }
+
   startup?.registered()
+
   const backendFailed = (reason: string) =>
     fail(`${reason}; see ${paths.backendLog}, then run \`stop --run ${id}\``)
 
   const electronExited = () => {
     console.error(readFileSync(paths.electronLog, "utf8").split("\n").slice(-30).join("\n"))
-    return fail(`Electron exited during startup; see ${paths.electronLog}, then run \`stop --run ${id}\` to clean up`)
+
+    return fail(
+      `Electron exited during startup; see ${paths.electronLog}, then run \`stop --run ${id}\` to clean up`,
+    )
   }
 
   const deadline = Date.now() + 60_000
+
   while (Date.now() < deadline) {
     if (!isAlive(launchedPid)) return electronExited()
     const page = await tryOpenWindow(run)
+
     if (page) {
       const { endpoint, failure } = await backendState(page, 5000)
       page.close()
+
       if (folderPickerPid(paths.folderPick) !== launchedPid) {
         return fail(
           `Glass's folder picker could not be replaced, so "Choose folder…" would open a native dialog; see ${paths.electronLog}, then run \`stop --run ${id}\``,
         )
       }
+
       if (failure) {
         if (failBackendStart) {
           console.log(`Ready: run ${id} (CDP port ${cdpPort}, backend failed to start as asked)`)
+
           return console.log(`Evidence goes to ${paths.evidence}`)
         }
+
         return backendFailed(`the backend failed (${failure.kind}): ${failure.message}`)
       }
+
       if (endpoint && (await backendHealthy(endpoint))) {
         run.backendUrl = endpoint.url
         saveRun(run)
+
         if (visible) {
           if (!isAlive(launchedPid)) return electronExited()
           child.once("exit", electronExited)
           await visible().catch((error: Error) => backendFailed(error.message))
-          if (!(await backendHealthy(endpoint))) backendFailed("The backend stopped before showing the demo Dashboard")
+
+          if (!(await backendHealthy(endpoint)))
+            backendFailed("The backend stopped before showing the demo Dashboard")
           child.off("exit", electronExited)
         }
+
         console.log(`Ready: run ${id} (CDP port ${cdpPort}, backend ${endpoint.url})`)
+
         return console.log(`Evidence goes to ${paths.evidence}`)
       }
     }
+
     await sleep(100)
   }
+
   return fail(`Glass did not become ready in 60s; see ${paths.electronLog}`)
 }
 
 const relaunch = async (run: RunState) => {
   const { quit } = await quitGlass(run)
+
   if (!quit) return fail("Glass did not quit")
   console.log("Glass quit")
+
   return startGlass(run)
 }
 
 const doctor = async (run: RunState) => {
   let ok = true
+
   const check = (pass: boolean, label: string, detail = "") => {
     ok &&= pass
     console.log(`${pass ? "OK  " : "FAIL"} ${label}${detail ? `: ${detail}` : ""}`)
   }
+
   console.log(`Run ${run.id} (backend: real, github: ${run.github})`)
   console.log(`Agents: ${run.services ? "local fakes" : run.realAgents ? "real" : "off"}`)
+
   if (run.services) {
     const { offline, held } = demoControls(runPaths(run.id).home)
-    check(listenerPid(run.services.port) === run.services.pid, `${run.services.scenario} demo services`,
-      `GitHub API ${offline.active() ? "offline" : "online"}, model responses ${held.active() ? "held" : "running"}`)
+    check(
+      listenerPid(run.services.port) === run.services.pid,
+      `${run.services.scenario} demo services`,
+      `GitHub API ${offline.active() ? "offline" : "online"}, model responses ${held.active() ? "held" : "running"}`,
+    )
   }
+
   const pid = glassPid(run)
   check(pid !== undefined, "Electron process", `pid ${pid ?? "none"}`)
+
   const version = await cdpJson(
     `http://127.0.0.1:${run.cdpPort}/json/version`,
     Schema.Struct({ "User-Agent": Schema.String }),
   ).catch(() => undefined)
+
   const electronVersion = version?.["User-Agent"].match(/Electron\/(\S+)/)?.[1]
   check(
     electronVersion !== undefined,
@@ -772,6 +923,7 @@ const doctor = async (run: RunState) => {
   )
   const page = await tryOpenWindow(run)
   check(page !== undefined, "Window shows the built renderer", RENDERER_URL)
+
   if (page) {
     const { endpoint, failure } = await backendState(page)
     page.close()
@@ -781,11 +933,13 @@ const doctor = async (run: RunState) => {
       failure ? `failed (${failure.kind}): ${failure.message}` : (endpoint?.url ?? "not up"),
     )
   }
+
   check(
     pid !== undefined && folderPickerPid(runPaths(run.id).folderPick) === pid,
     "Folder picker answers choose-folder",
   )
   check(isAlive(run.otlp.pid), "Span receiver", `port ${run.otlp.port}`)
+
   if (run.fake !== undefined) {
     check(
       isAlive(run.fake.pid),
@@ -793,7 +947,9 @@ const doctor = async (run: RunState) => {
       `port ${run.fake.port}, mode ${readFileSync(runPaths(run.id).fakeModeFile, "utf8")}`,
     )
   }
+
   checkBuilds(root, runPaths(run.id).state, run.launchedAt, run.services?.build, check)
+
   if (!ok) process.exit(1)
 }
 
@@ -805,54 +961,71 @@ const quitGlass = async (run: RunState) => {
   const quitFile = `${runPaths(run.id).folderPick}.quit`
   let goneSince: number | undefined
   let closingPid: number | undefined
+
   while (Date.now() < deadline) {
     const page = await tryOpenWindow(run)
+
     if (page) {
       const { endpoint } = await backendState(page)
       backendUrl = endpoint?.url ?? backendUrl
       page.fire("Browser.close")
       page.close()
     }
+
     if (await glassRunning(run)) goneSince = undefined
     else {
       if (!closingPid && existsSync(quitFile)) closingPid = Number(readFileSync(quitFile, "utf8"))
+
       if (closingPid ? !isAlive(closingPid) : Date.now() - (goneSince ??= Date.now()) >= 2000)
         return { quit: true, backendUrl }
     }
+
     await sleep(200)
   }
-  if (closingPid && isAlive(closingPid)) fail(`Electron is still exiting (pid ${closingPid}); run state kept`)
+
+  if (closingPid && isAlive(closingPid))
+    fail(`Electron is still exiting (pid ${closingPid}); run state kept`)
+
   return { quit: false, backendUrl }
 }
 
 const stop = async (run: RunState, logs = runPaths(run.id).evidence) => {
   const paths = runPaths(run.id)
   const { quit, backendUrl } = await quitGlass(run)
+
   if (!quit) {
     console.log("Electron did not quit; killing its process tree")
     const pid = glassPid(run)
+
     if (pid !== undefined) killTree(pid)
     await sleep(1000)
-    if (await glassRunning(run)) return fail(`Glass is still running (pid ${pid}); run state kept`)
+
+    if (await glassRunning(run)) fail(`Glass is still running (pid ${pid}); run state kept`)
   }
+
   if (run.fake !== undefined) killTree(run.fake.pid)
   await stopAgentHost(paths.home)
-  if (run.services && listenerPid(run.services.port) === run.services.pid) killTree(run.services.pid)
+
+  if (run.services && listenerPid(run.services.port) === run.services.pid)
+    killTree(run.services.pid)
+
   if (backendUrl) {
     const port = Number(new URL(backendUrl).port)
+
     for (let attempt = 0; attempt < 50 && (await portIsOpen(port)); attempt++) await sleep(100)
     const open = await portIsOpen(port)
-    if (open && run.services) fail(`Backend port ${port} is still open. Run state kept. Retry stop --run ${run.id}`)
+
+    if (open && run.services)
+      fail(`Backend port ${port} is still open. Run state kept. Retry stop --run ${run.id}`)
     console.log(`Backend port ${port}: ${open ? "STILL OPEN" : "closed"}`)
   }
+
   mkdirSync(logs, { recursive: true })
-  for (const log of [
-    paths.electronLog,
-    paths.backendLog,
-    join(paths.state, "fake-github.log"),
-  ]) {
+
+  for (const log of [paths.electronLog, paths.backendLog, join(paths.state, "fake-github.log")]) {
     if (existsSync(log)) copyFileSync(log, join(logs, basename(log)))
   }
+
   killTree(run.otlp.pid)
   await removeFolder(paths.state)
   console.log(`Stopped run ${run.id}. Evidence kept in ${paths.evidence}`)
@@ -861,15 +1034,20 @@ const stop = async (run: RunState, logs = runPaths(run.id).evidence) => {
 const waitForText = async (run: RunState, text: string, timeout: number) => {
   const deadline = Date.now() + timeout
   let page: Cdp | undefined
+
   try {
     while (Date.now() < deadline) {
       try {
         page ??= await tryOpenWindow(run)
+
         if (
           page &&
           ((await page.evaluate("document.body.innerText", Schema.String)).includes(text) ||
             (await axTree(page)).some(
-              (node) => !node.ignored && node.role?.value === "StaticText" && node.name?.value.includes(text),
+              (node) =>
+                !node.ignored &&
+                node.role?.value === "StaticText" &&
+                node.name?.value.includes(text),
             ))
         ) {
           return console.log(`Found "${text}"`)
@@ -878,11 +1056,13 @@ const waitForText = async (run: RunState, text: string, timeout: number) => {
         page?.close()
         page = undefined
       }
+
       await sleep(100)
     }
   } finally {
     page?.close()
   }
+
   return fail(`"${text}" did not appear within ${timeout}ms`)
 }
 
@@ -890,8 +1070,10 @@ const trace = (run: RunState, seconds: number, out: string | undefined) => {
   if (!Number.isFinite(seconds) || seconds <= 0) fail("--seconds is a positive number")
   const spansFile = runPaths(run.id).spans
   const outFile = join(evidenceDir(run), `${out ?? stamped("trace")}.jsonl`)
+
   if (resolve(outFile).toLowerCase() === resolve(spansFile).toLowerCase())
     fail("--out would overwrite the run's evidence/spans.jsonl")
+
   return record({ spansFile, outFile, seconds })
 }
 
@@ -933,6 +1115,7 @@ const main = async () => {
       y: { type: "string" },
     },
   })
+
   const [command, arg] = positionals
 
   switch (command) {
@@ -957,16 +1140,25 @@ const main = async () => {
         scenario: values.scenario,
         scale: values.scale,
         noBuild: values["no-build"],
-        ...(values.run === undefined ? {} : { run: values.run }),
+        run: values.run,
       })
     case "list":
       return console.log(liveRuns().join("\n") || "(no live runs)")
     case "ps":
       return listProcesses()
     case "baseline":
-      return baseline({ scale: values.scale, launches: Number(values.launches), repeats: Number(values.repeats), noBuild: values["no-build"], out: values.out })
+      return baseline({
+        scale: values.scale,
+        launches: Number(values.launches),
+        repeats: Number(values.repeats),
+        noBuild: values["no-build"],
+        out: values.out,
+      })
     case "compare":
-      return compare(arg ?? fail("compare needs two summaries"), positionals[2] ?? fail("compare needs two summaries"))
+      return compare(
+        arg ?? fail("compare needs two summaries"),
+        positionals[2] ?? fail("compare needs two summaries"),
+      )
     case undefined:
     case "help":
       return console.log(USAGE)
@@ -976,7 +1168,9 @@ const main = async () => {
 
   const liveDemoControls = () => {
     if (!run.services) return undefined
+
     if (listenerPid(run.services.port) !== run.services.pid) fail("Local demo services stopped")
+
     return demoControls(runPaths(run.id).home)
   }
 
@@ -987,9 +1181,11 @@ const main = async () => {
       return stop(run)
     case "reset": {
       const services = run.services ?? fail("reset requires a demo launched with --demo")
+
       if (values.scenario !== undefined || values.scale !== undefined)
         fail("reset keeps the same scenario and scale. Launch a new run to change them")
       await stop(run, join(runPaths(run.id).evidence, `before-reset-${run.launchedAt}`))
+
       return launch({
         run: run.id,
         demo: true,
@@ -1003,30 +1199,43 @@ const main = async () => {
         failBackendStart: false,
       })
     }
+
     case "relaunch":
       return relaunch(run)
     case "choose-folder":
       return console.log(setFolderPick(runPaths(run.id).folderPick, arg, values.cancel))
     case "fake-model": {
       const { held } = liveDemoControls() ?? fail("fake-model requires a demo launched with --demo")
+
       if (arg !== "hold" && arg !== "release") fail("Use fake-model hold or release")
       held.set(arg === "hold")
+
       return console.log(`Demo model responses: ${arg}`)
     }
+
     case "fake-github": {
       const demo = liveDemoControls()
+
       if (demo) {
         if (arg === "comment") {
           demo.comment.queue()
-          return console.log("Queued a comment on Rate-limit the public API for the next online GraphQL request")
+
+          return console.log(
+            "Queued a comment on Rate-limit the public API for the next online GraphQL request",
+          )
         }
+
         if (arg !== "ok" && arg !== "down") fail("Demo GitHub supports ok, down or comment")
         demo.offline.set(arg === "down")
+
         return console.log(`Demo GitHub API: ${arg}`)
       }
+
       if (run.github !== "fake") fail("this run uses real GitHub; launch with --github fake")
+
       if (!isFakeMode(arg)) return fail(`mode is one of ${FAKE_MODES.join(", ")}`)
       writeFileSync(runPaths(run.id).fakeModeFile, arg)
+
       return console.log(`Fake GitHub now answers: ${arg}`)
     }
   }
@@ -1038,6 +1247,7 @@ const main = async () => {
   }
 
   const page = await openWindow(run)
+
   try {
     switch (command) {
       case "kill-backend": {
@@ -1046,12 +1256,15 @@ const main = async () => {
         const pid = listenerPid(port) ?? fail(`nothing is listening on backend port ${port}`)
         // WARNING: Killing the tree would take the agent host down with the backend.
         process.kill(pid, "SIGKILL")
+
         return console.log(`Killed backend pid ${pid} (port ${port})`)
       }
+
       case "text":
         return console.log(await page.evaluate("document.body.innerText", Schema.String))
       case "scroll": {
         const by = Number(values.by)
+
         if (!Number.isFinite(by) || by === 0) fail("scroll needs --by <pixels>")
         const x = Number(values.x ?? 800)
         const y = Number(values.y ?? 400)
@@ -1062,69 +1275,84 @@ const main = async () => {
           deltaX: 0,
           deltaY: by,
         })
+
         return console.log(`Scrolled by ${by}px at ${x},${y}`)
       }
+
       case "memory": {
         const samples = Number(values.samples)
         const interval = Number(values.interval)
         const dwell = Number(values.dwell)
+
         if (!Number.isInteger(samples) || samples < 1) fail("--samples is a positive integer")
+
         if (!Number.isFinite(interval) || interval < 0) fail("--interval is milliseconds")
+
         if (values.sweep && (!Number.isInteger(dwell) || dwell < 1))
           fail("--dwell is a positive integer")
-        const name =
-          values.out ?? stamped("memory")
+        const name = values.out ?? stamped("memory")
         const file = join(evidenceDir(run), `${name}.jsonl`)
         writeFileSync(file, "")
         const sampler = await startSampler(page, glassPid(run))
         const started = Date.now()
         const collected: Array<MemorySample> = []
         let seq = 0
-        const record = async (label?: string) => {
+
+        const takeSample = async (label?: string) => {
           if (values.gc) await page.send("HeapProfiler.collectGarbage", Schema.Struct({}))
           const sample = await sampler.sample(++seq, label)
           collected.push(sample)
           writeFileSync(file, `${JSON.stringify(sample)}\n`, { flag: "a" })
           process.stdout.write(".")
         }
+
         try {
           if (values.sweep) {
             const areas = ["Dashboard", "Reviews", "To-dos", "Threads", "Activity", "Settings"]
+
             for (const [index, area] of [...areas, "Dashboard"].entries()) {
               const label = index === areas.length ? "Dashboard again" : area
               await jsClick(page, `nav a[aria-label="${area}"]`)
               console.log(`\n${label}: settling`)
               await sleep(2000)
+
               for (let taken = 0; taken < dwell; taken++) {
                 if (taken > 0) await sleep(interval)
-                await record(label)
+                await takeSample(label)
               }
             }
           } else {
             for (let taken = 1; taken <= samples; taken++) {
               const wait = started + (taken - 1) * interval - Date.now()
+
               if (wait > 0) await sleep(wait)
-              await record()
+              await takeSample()
             }
           }
         } finally {
           sampler.close()
         }
+
         process.stdout.write("\n")
+
         return console.log(
           values.sweep
             ? formatAreas(collected, file, Date.now() - started)
             : formatSummary(collected, file, Date.now() - started),
         )
       }
+
       case "snapshot": {
         if (!arg) fail("snapshot needs a name")
         const tree = formatAxTree(await axTree(page))
         writeFileSync(join(evidenceDir(run), `${arg}.aria.txt`), `${tree}\n`)
+
         return console.log(tree)
       }
+
       case "screenshot": {
         if (!arg) fail("screenshot needs a name")
+
         const { data } = await page.send(
           "Page.captureScreenshot",
           Schema.Struct({ data: Schema.String }),
@@ -1132,24 +1360,35 @@ const main = async () => {
             format: "png",
           },
         )
+
         const file = join(evidenceDir(run), `${arg}.png`)
         writeFileSync(file, Buffer.from(data, "base64"))
+
         return console.log(file)
       }
+
       case "click": {
         const { role, name } = values
-        if (!role || !name) fail("click needs --role and --name")
-        await clickElement(page, role!, name!)
+
+        if (!role || !name) return fail("click needs --role and --name")
+        await clickElement(page, role, name)
+
         return console.log(`Clicked ${role} "${name}"`)
       }
+
       case "js-click": {
         const { selector, text, until } = values
-        if (!selector) fail("js-click needs --selector")
-        return console.log(await jsClick(page, selector!, text, until))
+
+        if (!selector) return fail("js-click needs --selector")
+
+        return console.log(await jsClick(page, selector, text, until))
       }
+
       case "profile": {
         const seconds = Number(values.seconds)
+
         if (!Number.isFinite(seconds) || seconds <= 0) fail("--seconds is a positive number")
+
         return await profile({
           page,
           seconds,
@@ -1157,10 +1396,13 @@ const main = async () => {
           rendererDir: join(runPaths(run.id).state, "apps/desktop/dist/renderer"),
         })
       }
+
       case "type": {
         const { role, name, text } = values
-        if (!role || !name || text === undefined) fail("type needs --role, --name and --text")
-        await clickElement(page, role!, name!)
+
+        if (!role || !name || text === undefined)
+          return fail("type needs --role, --name and --text")
+        await clickElement(page, role, name)
         await page.send("Input.dispatchKeyEvent", EmptyResponse, {
           type: "keyDown",
           key: "a",
@@ -1174,20 +1416,27 @@ const main = async () => {
           code: "KeyA",
         })
         await page.send("Input.insertText", EmptyResponse, { text })
+
         return console.log(`Typed into ${role} "${name}"`)
       }
+
       case "press": {
         const { key, meta, shift } = values
+
         if (!key) fail("press needs --key")
         const pressed = { key, code: key, modifiers: (meta ? 4 : 0) | (shift ? 8 : 0) }
+
         const down =
           key === "Enter"
             ? { type: "keyDown", ...pressed, windowsVirtualKeyCode: 13, text: "\r" }
             : { type: "rawKeyDown", ...pressed }
+
         await page.send("Input.dispatchKeyEvent", EmptyResponse, down)
         await page.send("Input.dispatchKeyEvent", EmptyResponse, { type: "keyUp", ...pressed })
+
         return console.log(`Pressed ${meta ? "⌘" : ""}${shift ? "⇧" : ""}${key}`)
       }
+
       default:
         return fail(`unknown command ${command}\n\n${USAGE}`)
     }
@@ -1196,4 +1445,4 @@ const main = async () => {
   }
 }
 
-await main().catch((error: unknown) => fail(error instanceof Error ? error.message : String(error)))
+await main().catch((error) => fail(Predicate.isError(error) ? error.message : String(error)))

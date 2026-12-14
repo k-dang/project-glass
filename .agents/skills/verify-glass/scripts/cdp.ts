@@ -1,9 +1,9 @@
 import { Schema } from "effect"
 
 const Message = Schema.Union([
-  Schema.Struct({ id: Schema.Int, result: Schema.Unknown }),
+  Schema.Struct({ id: Schema.Int, result: Schema.Json }),
   Schema.Struct({ id: Schema.Int, error: Schema.Struct({ message: Schema.String }) }),
-  Schema.Struct({ method: Schema.String, params: Schema.optional(Schema.Unknown) }),
+  Schema.Struct({ method: Schema.String, params: Schema.optional(Schema.Json) }),
 ])
 
 const decodeMessage = Schema.decodeUnknownSync(Schema.fromJsonString(Message))
@@ -18,27 +18,35 @@ const Evaluation = Schema.Struct({
   ),
 })
 
+interface CdpParams {
+  readonly [key: string]: Schema.Json | undefined
+}
+
 export class Cdp {
   private nextId = 1
   private readonly pending = new Map<
     number,
-    { resolve: (value: unknown) => void; reject: (error: Error) => void }
+    { resolve: (value: Schema.Json) => void; reject: (error: Error) => void }
   >()
   private readonly socket: WebSocket
-  private readonly listeners = new Map<string, Set<(params: unknown) => void>>()
+  private readonly listeners = new Map<string, Set<(params: Schema.Json | undefined) => void>>()
 
   private constructor(socket: WebSocket) {
     this.socket = socket
     socket.addEventListener("message", (event) => {
       try {
         const message = decodeMessage(String(event.data))
+
         if ("id" in message) {
           const waiter = this.pending.get(message.id)
           this.pending.delete(message.id)
+
           if ("error" in message) waiter?.reject(new Error(message.error.message))
           else waiter?.resolve(message.result)
+
           return
         }
+
         for (const listener of this.listeners.get(message.method) ?? []) listener(message.params)
       } catch (cause) {
         this.rejectPending(new Error("Invalid CDP message", { cause }))
@@ -48,10 +56,11 @@ export class Cdp {
     socket.addEventListener("close", () => this.rejectPending(new Error("CDP target closed")))
   }
 
-  on(method: string, listener: (params: unknown) => void) {
+  on(method: string, listener: (params: Schema.Json | undefined) => void) {
     const listeners = this.listeners.get(method) ?? new Set()
     listeners.add(listener)
     this.listeners.set(method, listeners)
+
     return () => listeners.delete(listener)
   }
 
@@ -71,16 +80,18 @@ export class Cdp {
   async send<S extends Schema.ConstraintDecoder<unknown>>(
     method: string,
     response: S,
-    params: object = {},
+    params: CdpParams = {},
     sessionId?: string,
     timeoutMs = 15_000,
   ): Promise<S["Type"]> {
     const id = this.nextId++
-    const result = await new Promise<unknown>((resolve, reject) => {
+
+    const result = await new Promise<Schema.Json>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
         reject(new Error(`CDP ${method} timed out`))
       }, timeoutMs)
+
       this.pending.set(id, {
         resolve: (value) => {
           clearTimeout(timer)
@@ -91,6 +102,7 @@ export class Cdp {
           reject(error)
         },
       })
+
       try {
         this.socket.send(JSON.stringify({ id, method, params, sessionId }))
       } catch (cause) {
@@ -99,10 +111,11 @@ export class Cdp {
         reject(cause)
       }
     })
+
     return Schema.decodeUnknownSync(response)(result)
   }
 
-  fire(method: string, params: object = {}) {
+  fire(method: string, params: CdpParams = {}) {
     this.socket.send(JSON.stringify({ id: this.nextId++, method, params }))
   }
 
@@ -118,11 +131,13 @@ export class Cdp {
       undefined,
       timeoutMs,
     )
+
     if (result.exceptionDetails) {
       throw new Error(
         result.exceptionDetails.exception?.description ?? result.exceptionDetails.text,
       )
     }
+
     return Schema.decodeUnknownSync(value)(result.result.value)
   }
 
@@ -136,6 +151,8 @@ export const cdpJson = async <S extends Schema.ConstraintDecoder<unknown>>(
   response: S,
 ): Promise<S["Type"]> => {
   const result = await fetch(url)
+
   if (!result.ok) throw new Error(`CDP discovery returned HTTP ${result.status}`)
+
   return Schema.decodeUnknownSync(Schema.fromJsonString(response))(await result.text())
 }

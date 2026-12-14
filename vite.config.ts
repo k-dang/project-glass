@@ -2,7 +2,13 @@ import { defineConfig } from "vite-plus"
 
 const ignorePatterns = [
   ".agent/**",
-  ".agents/**",
+  ".agents/*",
+  "!.agents/skills/",
+  ".agents/skills/*",
+  "!.agents/skills/verify-glass/",
+  ".agents/skills/verify-glass/*",
+  "!.agents/skills/verify-glass/scripts/",
+  ".agents/skills/verify-glass/scripts/baseline.ts",
   ".claude/**",
   ".codex/**",
   ".continue/**",
