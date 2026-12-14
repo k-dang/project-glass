@@ -136,26 +136,26 @@ function Fields(props: {
             onChange={(event) => setName(event.target.value)}
           />
         </div>
-        <div aria-label="Where it works" className="flex flex-wrap items-center gap-1">
+        <div aria-label="Where it works" className="flex min-w-0 flex-wrap items-center gap-1">
           {setup.chips}
-          <span className="flex-1" />
-          {setup.pickers}
         </div>
-        <p className="text-xs text-muted-foreground">
-          The Threads it starts ask you no less than it does.
-        </p>
       </div>
       {problem !== null && <ProblemAlert problem={problem} />}
-      <DialogFooter>
-        <Button variant="outline" disabled={starting} onClick={props.onClose}>
-          Cancel
-        </Button>
-        <Button
-          disabled={starting || setup.blocked || setup.input === null || name.trim() === ""}
-          onClick={() => void startLead()}
-        >
-          Start Lead
-        </Button>
+      <DialogFooter className="items-center sm:justify-between">
+        <div aria-label="Its agent" className="flex min-w-0 flex-wrap items-center gap-1">
+          {setup.pickers}
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" disabled={starting} onClick={props.onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={starting || setup.blocked || setup.input === null || name.trim() === ""}
+            onClick={() => void startLead()}
+          >
+            Start Lead
+          </Button>
+        </div>
       </DialogFooter>
     </>
   )
