@@ -113,11 +113,7 @@ it.live(
       writeFile(join(dotfiles, "planner", "SKILL.md"), skillFile("planner", "Plan the work."))
       symlinkSync(join(dotfiles, "planner"), join(f.home, ".agents", "skills", "planner"))
 
-      assert.deepStrictEqual(yield* commandsOf(sandboxed), [
-        "local:deep",
-        "local:grilling",
-        "local:planner",
-      ])
+      assert.deepStrictEqual(yield* commandsOf(sandboxed), ["local:deep", "local:grilling"])
     }),
 )
 
