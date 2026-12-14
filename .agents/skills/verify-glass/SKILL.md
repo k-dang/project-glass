@@ -24,7 +24,7 @@ node $V launch --real-agents                    # your Claude Code and pi; may i
 node $V launch --github fake --fake-mode 401    # fake GitHub: ok | 401 | 500 | down | busy-500
 node $V launch --no-credentials                 # no token env vars, gh hidden from PATH
 node $V launch --github fake --fail-backend-start  # the backend exits as it starts
-node $V launch --demo                           # the same workspace as pnpm dev:fake
+node $V launch --demo                           # pnpm dev:fake's workspace with its live Threads started
                                                 # Claude Code runs the pinned claude on a fake Anthropic API
 node $V launch --demo --scenario empty          # ordinary server, fresh workspace, local providers
 node $V launch --demo --scenario permission     # one waiting Claude Code Permission request
@@ -43,7 +43,7 @@ GraphQL request. Reload the PR to see it. See [Submitting a Review](./features/s
 Use `fake-model hold` before a Turn and wait for "Holding a model response" in that log.
 `fake-model release` lets pending Claude Code and pi replies finish. The hold also affects branch naming.
 Both controls survive relaunch. Check them with `doctor`. Dev exposes the same controls with
-Ctrl+Shift+D (Cmd+Shift+D on Mac).
+Ctrl+Shift+D (Cmd+Shift+D on Mac). Dev opens `everyday` without live Threads; its **Start live Threads** control runs the setup a demo launch runs.
 
 Use `relaunch` to keep edits, permission decisions and controls. Use `reset --run <id>` to
 discard them and reopen the original demo scenario and scale with the existing build. Evidence

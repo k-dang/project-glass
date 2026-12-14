@@ -1,8 +1,12 @@
 const scenario = process.env.GLASS_DEMO_WINDOW
 
-const controls = process.env.GLASS_DEMO_CONTROLS === "1"
+const seeds = process.env.GLASS_DEMO_SEED === "1"
+
+const controls = process.env.GLASS_DEMO_CONTROLS
 
 delete process.env.GLASS_DEMO_WINDOW
+
+delete process.env.GLASS_DEMO_SEED
 
 delete process.env.GLASS_DEMO_CONTROLS
 
@@ -17,6 +21,14 @@ if (process.type === "browser") {
     const { app, dialog, Menu } = require("electron")
     const home = process.env.GLASS_HOME
     app.once("browser-window-created", (_, window) => {
+      const sendEndpoint = async () =>
+        process.send(
+          await window.webContents.executeJavaScript("window.glass.backendEndpoint()"),
+          () => {
+            if (!controls) process.disconnect()
+          },
+        )
+
       if (controls) {
         window.webContents.on("before-input-event", (event, input) => {
           const modifier = process.platform === "darwin" ? input.meta : input.control
@@ -48,6 +60,9 @@ if (process.type === "browser") {
                 checked: held.active(),
                 click: (item) => held.set(item.checked),
               },
+              ...(controls === "everyday"
+                ? [{ label: "Start live Threads", click: () => void sendEndpoint() }]
+                : []),
               { type: "separator" },
               {
                 label: "Reset demo…",
@@ -76,15 +91,9 @@ if (process.type === "browser") {
           const { dashboardPainted, demoSeeded, markDemoVisible } = await import("./demoHome.ts")
 
           const seed = async () => {
-            if (!scenario) return
+            if (!seeds) return
 
-            const endpoint = await window.webContents.executeJavaScript(
-              "window.glass.backendEndpoint()",
-            )
-
-            process.send(endpoint, () => {
-              if (!controls) process.disconnect()
-            })
+            await sendEndpoint()
             await demoSeeded(home)
           }
 
