@@ -244,7 +244,7 @@ const prepareWorkspace = async () => {
 
   const starting = startDemoWorkspace(fakeHome, workspace, {
     signal: stopping.signal,
-    build: server.dist,
+    build: { demo: server.dist, server: server.dist },
     scale: process.env["GLASS_FAKE_SCALE"],
   })
 
