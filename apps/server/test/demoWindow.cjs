@@ -196,12 +196,12 @@ if (process.type === "browser") {
 
           if (failure) return fail(`${failure.message}. See ${failure.logFile}`)
 
+          if (controls) window.setOpacity(1)
+          markDashboardPainted(home)
+
           finished = true
           clearTimeout(deadline)
           window.webContents.off("console-message", noteConsoleError)
-
-          if (controls) window.setOpacity(1)
-          markDashboardPainted(home)
         } catch (error) {
           fail(error)
         }
