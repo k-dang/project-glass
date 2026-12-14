@@ -17,16 +17,20 @@ app.commandLine.appendSwitch("disable-backgrounding-occluded-windows")
 if (!process.env.CI) {
   app.focus = () => {}
 
-  // WARNING: Chromium draws hidden windows at 1 fps and each automated click or screenshot waits on frames, so windows show transparent instead.
+  // WARNING: Chromium draws hidden windows at 1 fps and each automated click or screenshot waits on frames, so windows show transparent instead, even past the dev:fake reveal in apps/server/test/demoWindow.cjs.
   app.on("browser-window-created", (_event, window) => {
     window.focus = () => {}
 
-    window.show = () => {
-      if (process.platform === "linux") return
+    if (process.platform === "linux") {
+      window.show = window.showInactive = () => {}
 
-      window.setOpacity(0)
-      window.setIgnoreMouseEvents(true)
-      window.showInactive()
+      return
     }
+
+    window.setOpacity(0)
+    window.setIgnoreMouseEvents(true)
+    window.setOpacity = () => {}
+
+    window.show = window.showInactive.bind(window)
   })
 }

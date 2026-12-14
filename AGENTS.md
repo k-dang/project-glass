@@ -21,6 +21,7 @@ Before using ui-sdk (`@ui-sdk/react`, `@ui-sdk/core` in `apps/desktop`), follow 
 
 ## Gotchas
 
+- Run `pnpm dev:fake` with `--background`, which keeps its window invisible and unfocused so it never covers Kevin's windows.
 - The per-launch secret travels in the `token` query parameter, so request logging stays off (`disableLogger` in `apps/server/src/server.ts`) and HTTP spans redact it (`UrlParams.CurrentRedactedNames` there).
 - The backend and agent host take every `GLASS_` variable out of `process.env` at start (`takeGlassVariables`), so read them through `Config`, and pass a child the ones it needs explicitly.
 - When a leftover process holds a folder (`EBUSY`, `EPERM`), run `node .agents/skills/verify-glass/scripts/glass-verify.ts ps` to see what holds it. Tear down a Glass home with `removeGlassHome` from `apps/server/test/glassHome.ts`.
