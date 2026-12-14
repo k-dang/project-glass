@@ -142,8 +142,7 @@ it.live("fills in what a Sandbox Thread did while Glass was closed, once Glass o
   }),
 )
 
-// Flaky: timed out after 30s in a full local server run; passed with the same seed 1797129695683.
-it.live.skip(
+it.live(
   "marks a Sandbox it can't reach unreachable without holding up local Threads, then fills in how its Turn ended",
   () =>
     withSkippableWaits(QUICK_RETRY_SPACING, (skipQuickRetries) =>
@@ -184,33 +183,30 @@ it.live.skip(
     ),
 )
 
-// Flaky: failed once in a full server run under outside load and once in a quiet full run (assertion not captured); passed on rerun both times. Suspect: reconnect() lets Glass's own reconnect race RemoveSettledThreads.
-it.live.skip(
-  "keeps a Thread whose Sandbox is unreachable, without reconnecting, when removing it",
-  () =>
-    withSkippableWaits(QUICK_RETRY_SPACING, (skipQuickRetries) =>
-      Effect.gen(function* () {
-        const f = yield* threadsFixture
-        const thread = yield* f.startSandbox()
-        yield* f.transcript(thread.id, settled(1))
-        yield* f.client.SettleThread({ threadId: thread.id })
+it.live("keeps a Thread whose Sandbox is unreachable, without reconnecting, when removing it", () =>
+  withSkippableWaits(QUICK_RETRY_SPACING, (skipQuickRetries) =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const thread = yield* f.startSandbox()
+      yield* f.transcript(thread.id, settled(1))
+      yield* f.client.SettleThread({ threadId: thread.id })
 
-        yield* Effect.promise(() => f.sandboxes.dropConnections(thread.id))
-        yield* skipQuickRetries
-        yield* f.sandboxStatus(thread.id, ({ reach }) => reach === "unreachable")
-        f.sandboxes.reconnect(thread.id)
+      yield* Effect.promise(() => f.sandboxes.dropConnections(thread.id))
+      yield* skipQuickRetries
+      yield* f.sandboxStatus(thread.id, ({ reach }) => reach === "unreachable")
+      f.sandboxes.reconnect(thread.id)
 
-        const { kept } = yield* f.client.RemoveSettledThreads({
-          threadIds: [thread.id],
-          force: false,
-        })
+      const { kept } = yield* f.client.RemoveSettledThreads({
+        threadIds: [thread.id],
+        force: false,
+      })
 
-        assert.deepStrictEqual(
-          kept.map(({ reason }) => reason),
-          ["unchecked"],
-        )
-      }),
-    ),
+      assert.deepStrictEqual(
+        kept.map(({ reason }) => reason),
+        ["unchecked"],
+      )
+    }),
+  ),
 )
 
 it.live("cuts off a Turn whose Sandbox host died while Glass was closed", () =>

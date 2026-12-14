@@ -27,6 +27,7 @@ import { threadServicesFixture } from "../test/threadServicesFixture"
 import { withWatchedClock } from "../test/deadlines"
 import { HOST_PROTOCOL } from "./agentHost/protocol"
 import { eventually } from "../test/eventually"
+import { until } from "../test/until"
 import { creating } from "../test/inProcessSandboxes"
 import { QUICK_RETRY_SPACING } from "./reconnecting"
 import { SANDBOX_DEADLINES } from "./sandboxCalls"
@@ -74,12 +75,12 @@ const waitingPermission = PermissionRequestPart.make({
   reason: null,
 })
 
-const afterRetries = (f: Fixture, threadId: string, until: (transcript: Transcript) => boolean) =>
+const afterRetries = (f: Fixture, threadId: string, holds: (transcript: Transcript) => boolean) =>
   eventually(
     Effect.gen(function* () {
       yield* TestClock.adjust("1 second")
       const transcript = yield* f.transcript(threadId, ({ turns }) => turns.length > 0)
-      assert.isTrue(until(transcript))
+      assert.isTrue(holds(transcript))
 
       return transcript
     }),
@@ -93,9 +94,7 @@ const removed = (f: Fixture, threadId: string) =>
   eventually(Effect.sync(() => assert.include(f.sandboxes.events, `removed ${threadId}`)))
 
 const failedRemovals = (threads: Fixture["threads"]) =>
-  threads.watchFailedRemovals().pipe(
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
+  until(threads.watchFailedRemovals()).pipe(
     Effect.map((failed) => failed.map(({ thread, reason }) => ({ threadId: thread.id, reason }))),
   )
 
@@ -160,10 +159,8 @@ it.live("makes each Sandbox before its branch is named, then renames its branch"
       ),
     )
 
-    const listed = yield* f.threads.watch().pipe(
-      Stream.filter((threads) => threads.every(({ name, branch }) => name === branch)),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
+    const listed = yield* until(f.threads.watch(), (threads) =>
+      threads.every(({ name, branch }) => name === branch),
     )
 
     assert.sameMembers(
@@ -287,7 +284,7 @@ it.live(
         ),
       )
       yield* refusedAsRemoved(threads, thread.id)
-      assert.isEmpty(yield* threads.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)))
+      assert.isEmpty(yield* until(threads.watch()))
     }),
 )
 
@@ -473,10 +470,7 @@ it.live(
 
       yield* f.sandboxes.reclaim(thread.id)
       const relaunched = yield* f.restart
-      yield* sandboxOf(relaunched.threads, thread.id).pipe(
-        Stream.filter(({ reach }) => reach === "deleted"),
-        Stream.runHead,
-      )
+      yield* until(sandboxOf(relaunched.threads, thread.id), ({ reach }) => reach === "deleted")
 
       const refused = yield* relaunched.threads
         .send(thread.id, say("Still there?"))
@@ -489,17 +483,14 @@ it.live(
 
       const { threads } = yield* f.restart
 
-      const [listed] = yield* threads.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+      const [listed] = yield* until(threads.watch())
 
       assert.equal(listed?.sandbox?.reach, "deleted")
       assert.equal(failedReason(yield* f.transcript(thread.id, settled(1), threads)), "Done")
       assert.deepStrictEqual(yield* threads.keptBecause(thread.id), Option.none())
 
       yield* threads.remove(thread.id)
-      assert.deepStrictEqual(
-        yield* threads.watch().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
-        [],
-      )
+      assert.deepStrictEqual(yield* until(threads.watch()), [])
     }),
 )
 
@@ -526,12 +517,10 @@ it.effect(
       yield* f.threads.saveFeedbackNote(thread.id, note)
 
       for (const expiry of [1000, 1500, 2000, 2500, 3000]) {
-        yield* sandboxOf(f.threads, thread.id).pipe(
-          Stream.filter(
-            ({ expiresAt }) => expiresAt !== null && DateTime.toEpochMillis(expiresAt) === expiry,
-          ),
-          Stream.runHead,
-          Effect.map(Option.getOrThrow),
+        yield* until(
+          sandboxOf(f.threads, thread.id),
+          ({ expiresAt }) => expiresAt !== null && DateTime.toEpochMillis(expiresAt) === expiry,
+          `Sandbox expiry at ${expiry}`,
         )
         yield* TestClock.adjust(500)
       }
@@ -540,10 +529,7 @@ it.effect(
         Effect.gen(function* () {
           yield* TestClock.adjust(500)
 
-          const status = yield* sandboxOf(f.threads, thread.id).pipe(
-            Stream.runHead,
-            Effect.map(Option.getOrThrow),
-          )
+          const status = yield* until(sandboxOf(f.threads, thread.id))
 
           assert.equal(status.reach, "expired")
 
@@ -572,18 +558,12 @@ it.effect("keeps a Thread's Sandbox gone, though its host still answers", () =>
 
     f.sandboxes.setGone(thread.id, true)
     yield* TestClock.adjust("1 day")
-    yield* sandboxOf(f.threads, thread.id).pipe(
-      Stream.filter(({ reach }) => reach === "deleted"),
-      Stream.runHead,
-    )
+    yield* until(sandboxOf(f.threads, thread.id), ({ reach }) => reach === "deleted")
 
     f.sandboxes.setGone(thread.id, false)
     const relaunched = yield* f.restart
 
-    const status = yield* sandboxOf(relaunched.threads, thread.id).pipe(
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
-    )
+    const status = yield* until(sandboxOf(relaunched.threads, thread.id))
 
     assert.equal(status.reach, "deleted")
 
@@ -982,9 +962,7 @@ it.effect(
         Effect.gen(function* () {
           yield* TestClock.adjust("1 second")
 
-          return yield* sandboxOf(f.threads, thread.id).pipe(
-            Stream.runHead,
-            Effect.map(Option.getOrThrow),
+          return yield* until(sandboxOf(f.threads, thread.id)).pipe(
             Effect.filterOrFail(({ expiresAt }) => expiresAt !== null),
           )
         }),

@@ -4,9 +4,8 @@ import { ChildProcessSpawner } from "effect/process"
 import { spawn } from "node:child_process"
 import { EventEmitter } from "node:events"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { dirname } from "node:path"
+import { dirname, join } from "node:path"
 import { PassThrough } from "node:stream"
-import { fileURLToPath } from "node:url"
 import { lineFramer } from "../src/agentHost/lineFramer"
 import {
   denormalizer,
@@ -48,10 +47,16 @@ const Tape = Schema.Struct({
 
 type Tape = typeof Tape.Type
 
-const tapeFile = (scenario: string) =>
-  fileURLToPath(new URL(`./recordings/sessions/${scenario}.json`, import.meta.url))
+export const replayedTranscripts = process.env["GLASS_REPLAYED_TRANSCRIPTS"]
 
-export const recordingSessions = process.env["GLASS_RECORD_SESSIONS"] === "1"
+// WARNING: Gallery must replay the same private recordings that its snapshot key hashes.
+const testDir =
+  replayedTranscripts === undefined ? import.meta.dirname : dirname(replayedTranscripts)
+
+const tapeFile = (scenario: string) => join(testDir, "recordings/sessions", `${scenario}.json`)
+
+export const recordingSessions =
+  replayedTranscripts === undefined && process.env["GLASS_RECORD_SESSIONS"] === "1"
 
 const uuids = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 

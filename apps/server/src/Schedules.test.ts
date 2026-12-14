@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import { ScheduleDueEvent, subjectKey, type Subscription, type Turn } from "@glass/contracts"
-import { type Clock, DateTime, Duration, Effect, Option, Predicate, Schema, Stream } from "effect"
+import { type Clock, DateTime, Duration, Effect, Predicate, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { vi } from "vite-plus/test"
 import { eventually } from "../test/eventually"
@@ -14,6 +14,7 @@ import {
   settled,
   threadsFixtureWith,
 } from "../test/threadsFixture"
+import { until } from "../test/until"
 
 const NOW = "2026-11-28T17:00:00Z"
 
@@ -76,10 +77,10 @@ const updateText = (turn: Turn | undefined) =>
 type Fixture = Effect.Success<typeof scheduledFixture>
 
 const subscriptionsWhen = (f: Fixture, threadId: string, count: number, backend = f.client) =>
-  backend.WatchSubscriptions({ subscriber: threadId }).pipe(
-    Stream.filter((subscriptions) => subscriptions.length === count),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
+  until(
+    backend.WatchSubscriptions({ subscriber: threadId }),
+    (subscriptions) => subscriptions.length === count,
+    `${count} Subscriptions for ${threadId}`,
   )
 
 it.live(
@@ -477,10 +478,11 @@ it.live(
       yield* globalTurns(f.client, settled(1))
 
       const schedulesWhen = (count: number) =>
-        f.client.WatchSchedules().pipe(
-          Stream.filter((schedules) => schedules.length === count),
-          Stream.runHead,
-          Effect.map(Option.getOrThrow),
+        until(
+          f.client.WatchSchedules(),
+          (schedules) => schedules.length === count,
+          `${count} Schedules`,
+        ).pipe(
           Effect.map((schedules) =>
             schedules.map(({ note, subscriber, nextDue }) => ({
               note,
@@ -496,9 +498,9 @@ it.live(
       yield* f.transcript(soon.id, settled(2))
       const delivered = yield* schedulesWhen(2)
 
-      const globalSchedule = (yield* f.client.WatchSchedules().pipe(Stream.runHead))
-        .pipe(Option.getOrThrow)
-        .find(({ subscriber }) => Predicate.isTagged(subscriber, "GlobalChat"))!
+      const globalSchedule = (yield* until(f.client.WatchSchedules())).find(({ subscriber }) =>
+        Predicate.isTagged(subscriber, "GlobalChat"),
+      )!
 
       yield* f.client.EndSubscription({
         subscriber: globalSchedule.subscriber.id,

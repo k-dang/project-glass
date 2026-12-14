@@ -31,6 +31,7 @@ import { startBackend } from "../test/harness"
 import { gitIn } from "../test/gitRepositories"
 import { inboxWhen, issueItem, requestsOf, threadItem } from "../test/inboxWhen"
 import { greeterPullRequest, issuePullRequestFor } from "../test/threadWithPullRequest"
+import { until } from "../test/until"
 
 type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]
 
@@ -338,9 +339,10 @@ hold:lead`,
       yield* f.transcript(working.id, settled(1))
       yield* leadTurns(f, lead.id, 3)
 
-      yield* f.client.WatchThreadPullRequests().pipe(
-        Stream.filter((listed) => listed.some(({ threadId }) => threadId === working.id)),
-        Stream.runHead,
+      yield* until(
+        f.client.WatchThreadPullRequests(),
+        (listed) => listed.some(({ threadId }) => threadId === working.id),
+        `a pull request for Thread ${working.name}`,
       )
 
       const listed = yield* current(f.client)
@@ -513,13 +515,10 @@ hold:lead`,
           action: Merge.make({ method: "squash" }),
         })
 
-        yield* f.client.WatchIssues().pipe(
-          Stream.filter((listed) =>
-            listed.some(
-              ({ number, standing }) => number === 1 && Predicate.isTagged(standing, "Done"),
-            ),
+        yield* until(f.client.WatchIssues(), (listed) =>
+          listed.some(
+            ({ number, standing }) => number === 1 && Predicate.isTagged(standing, "Done"),
           ),
-          Stream.runHead,
         )
 
         yield* inboxWhen(f.client, (items) => issuesListed(items).length === 0)

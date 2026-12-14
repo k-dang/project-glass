@@ -23,11 +23,9 @@ import {
   Deferred,
   Effect,
   Layer,
-  Option,
   Predicate,
   Redacted,
   Schema,
-  Stream,
   SubscriptionRef,
 } from "effect"
 import { McpServer, Tool, Toolkit } from "effect/ai"
@@ -70,7 +68,8 @@ import { realHome } from "./isolateHome"
 import { claudeLoginEnvironment, pinnedClaude, pinnedClaudeProgram } from "./pinnedClaude"
 import { type WrittenSkills, writeSentSkills } from "../src/agentHost/sentSkills"
 import { ReplayedTranscript } from "./replayedThreads"
-import { recordingSessions, sessionTape } from "./sessionTape"
+import { recordingSessions, replayedTranscripts, sessionTape } from "./sessionTape"
+import { until } from "./until.ts"
 
 export const run = (tool: string, command: string, reply: string) =>
   `Use the ${tool} tool to run exactly \`${command}\` and nothing else, then reply with exactly: ${reply}`
@@ -91,8 +90,6 @@ export const lastTextOf = (turn: Turn | undefined) => {
 
 export const waiting = (turns: ReadonlyArray<Turn>) =>
   turns.at(-1)?.parts.findLast((part): part is RequestPart => isWaiting(part))
-
-const replayedTranscripts = process.env["GLASS_REPLAYED_TRANSCRIPTS"]
 
 type StartSession = (options: SessionStart) => StartedSession
 
@@ -133,12 +130,14 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
   let working = false
   const reported: Array<HostEvent> = []
 
-  if (replayedTranscripts !== undefined)
+  const output = replayedTranscripts
+
+  if (output !== undefined)
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
-        mkdirSync(replayedTranscripts, { recursive: true })
+        mkdirSync(output, { recursive: true })
         writeFileSync(
-          join(replayedTranscripts, `${scenario}.json`),
+          join(output, `${scenario}.json`),
           Schema.encodeSync(ReplayedTranscript)({ harness, events: reported }),
         )
       }),
@@ -160,23 +159,13 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
       Effect.as(false),
     )
 
-  const until = (holds: (current: ReadonlyArray<Turn>) => boolean) =>
-    SubscriptionRef.changes(turns).pipe(
-      Stream.filter(holds),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
-      Effect.raceFirst(tape.mismatch),
-    )
+  const turnsUntil = (holds: (current: ReadonlyArray<Turn>) => boolean) =>
+    until(SubscriptionRef.changes(turns), holds).pipe(Effect.raceFirst(tape.mismatch))
 
   const untilActivity = (holds: (current: AgentStatusesChanged) => boolean) =>
-    SubscriptionRef.changes(activity).pipe(
-      Stream.filter(holds),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
-      Effect.raceFirst(tape.mismatch),
-    )
+    until(SubscriptionRef.changes(activity), holds).pipe(Effect.raceFirst(tape.mismatch))
 
-  const request = until((current) => waiting(current) !== undefined).pipe(
+  const request = turnsUntil((current) => waiting(current) !== undefined).pipe(
     Effect.map((current) => waiting(current)!),
   )
 
@@ -230,7 +219,7 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
     ),
     statuses: SubscriptionRef.get(activity).pipe(Effect.map(({ agentStatuses }) => agentStatuses)),
     working: Effect.sync(() => working),
-    until,
+    until: turnsUntil,
     untilActivity,
     request,
     open,

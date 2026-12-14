@@ -16,6 +16,7 @@
 - `no-comments` also accepts the `@vitest-environment` directive.
 - Upstream tests are not vendored.
 - Added `no-real-waits`, which upstream doesn't have. It rejects `Effect.sleep`, `Effect.delay`, `setTimeout` or `setInterval` with a delay, and `timers/promises` in test files and `test/` or `e2e/` helpers, with the same per-file count allowlist as `no-flake-masking`. `glass/test-waits` still owns waits on `vi.waitFor` and sleeps that sequence a test.
+- Added `no-unbounded-waits`, which upstream doesn't have. It rejects `Stream.runHead` and `Option.getOrThrow` in test files and `test/` or `e2e/` helpers, so stream waits go through Glass's bounded `until`, with the same per-file count allowlist.
 
 ## Updates
 

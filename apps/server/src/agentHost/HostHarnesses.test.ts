@@ -1,8 +1,9 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { assert, it } from "@effect/vitest"
 import { AgentModels, defaultHarnessSettings, type HarnessSettings } from "@glass/contracts"
-import { Context, Effect, Layer, Option, Predicate, Stream } from "effect"
+import { Context, Effect, Layer, Predicate } from "effect"
 import { settled, shown } from "../../test/hostHarnesses"
+import { until } from "../../test/until"
 import type { PiHarnessAdapter } from "./adapter"
 import { HostGlassTools } from "./HostGlassTools"
 import { HostHarnesses, type MakeHarnesses } from "./HostHarnesses"
@@ -150,10 +151,8 @@ it.live("checks a harness again when a Thread fails to start on it", () =>
 
     assert.strictEqual(started.message, "pi isn't installed.")
 
-    const rechecked = yield* harnesses.statuses.pipe(
-      Stream.filter((statuses) => Predicate.isTagged(statuses.pi, "Unusable")),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
+    const rechecked = yield* until(harnesses.statuses, (statuses) =>
+      Predicate.isTagged(statuses.pi, "Unusable"),
     )
 
     assert.deepStrictEqual(shown(rechecked), [

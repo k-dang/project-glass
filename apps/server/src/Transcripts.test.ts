@@ -26,7 +26,6 @@ import {
   Exit,
   Fiber,
   Layer,
-  Option,
   Predicate,
   Queue,
   Schema,
@@ -35,6 +34,7 @@ import {
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import { signalingSqlClient } from "../test/signalingSqlClient"
+import { until } from "../test/until"
 import { migrationLoader } from "./Migrations"
 import { RECENT_TURNS, Transcripts, type StartedTurn } from "./Transcripts"
 import { wideEvents } from "./wideEvents"
@@ -67,7 +67,7 @@ it.live("hands its harness only the Turns Glass started, not one the Thread star
       TurnEnded.make({ turnId: "woke", ended: { at, ending: TurnDone.make({}) } }),
     ])
 
-    const first = Option.getOrThrow(yield* Stream.runHead(started))
+    const first = yield* until(started)
     assert.equal(first.message, "Next")
 
     const { turns } = yield* transcripts.read("agent-1")
@@ -117,8 +117,8 @@ it.live("counts a Thread as backgrounded while its agent has background tasks", 
   Effect.gen(function* () {
     const transcripts = yield* Transcripts
 
-    const backgrounded = (until: (ids: ReadonlySet<string>) => boolean) =>
-      transcripts.backgrounded.pipe(Stream.filter(until), Stream.runHead)
+    const backgrounded = (holds: (ids: ReadonlySet<string>) => boolean) =>
+      until(transcripts.backgrounded, holds)
 
     yield* transcripts.save("agent-1", [
       AgentStatusesChanged.make({
@@ -412,9 +412,6 @@ const interruptAtCommit = <A, E>(effect: Effect.Effect<A, E>, reached: Deferred.
     assert.isTrue(Exit.hasInterrupts(yield* Fiber.await(fiber)))
   })
 
-const current = <A>(stream: Stream.Stream<A>) =>
-  Stream.runHead(stream).pipe(Effect.map(Option.getOrThrow))
-
 it.effect(
   "keeps an ended Turn after an interrupt once its commit has signaled, and stops listing that Thread as working",
   () =>
@@ -453,8 +450,8 @@ it.effect(
         return { transcripts: yield* Transcripts, sql: yield* SqlClient.SqlClient }
       }).pipe(Effect.provide(Transcripts.layer.pipe(Layer.provideMerge(signaled))))
 
-      assert.isTrue((yield* current(transcripts.running)).has("agent-1"))
-      assert.isFalse((yield* current(transcripts.unseen)).has("agent-1"))
+      assert.isTrue((yield* until(transcripts.running)).has("agent-1"))
+      assert.isFalse((yield* until(transcripts.unseen)).has("agent-1"))
       yield* interruptAtCommit(
         transcripts.advance("agent-1", "turn-1", {
           type: "hostEnded",
@@ -468,8 +465,8 @@ it.effect(
       `
 
       assert.isNotNull(row?.ended)
-      assert.isFalse((yield* current(transcripts.running)).has("agent-1"))
-      assert.isTrue((yield* current(transcripts.unseen)).has("agent-1"))
+      assert.isFalse((yield* until(transcripts.running)).has("agent-1"))
+      assert.isTrue((yield* until(transcripts.unseen)).has("agent-1"))
     }),
 )
 
@@ -565,7 +562,7 @@ it.effect(
 
       assert.isTrue(yield* transcripts.isWaiting("agent-1"))
       assert.equal((yield* transcripts.read("agent-1")).status, "Still working")
-      assert.isTrue((yield* current(transcripts.running)).has("agent-1"))
+      assert.isTrue((yield* until(transcripts.running)).has("agent-1"))
       yield* interruptAtCommit(
         transcripts.advance("agent-1", "turn-1", { type: "notOnHost" }),
         reached,
@@ -583,7 +580,7 @@ it.effect(
       assert.isNull((yield* transcripts.read("agent-1")).status)
       assert.isFalse(yield* transcripts.isWaiting("agent-1"))
       assert.equal(textOf(yield* transcripts.read("agent-1"), "turn-1"), "")
-      assert.isTrue((yield* current(transcripts.running)).has("agent-1"))
+      assert.isTrue((yield* until(transcripts.running)).has("agent-1"))
 
       const again = yield* Queue.take(handed)
 

@@ -14,7 +14,7 @@ import {
 import { RegistryContext } from "@effect/atom-react"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent, { PointerEventsCheckLevel } from "@testing-library/user-event"
-import { Effect, Layer, Predicate, Schema, Stream } from "effect"
+import { Effect, Layer, Predicate, Schema } from "effect"
 import { vi } from "vite-plus/test"
 import { Toaster } from "../src/renderer/components/ui/toast"
 import { App } from "../src/renderer/App"
@@ -28,6 +28,7 @@ import {
   type FakePullRequest,
   type TourAnswer,
 } from "../../server/test/desktopTests"
+import { until } from "../../server/test/until"
 import { renderedRegistry } from "./registry"
 import { threadFields, turnEvents } from "./thread"
 import {
@@ -174,9 +175,10 @@ const commitsOf = (paths: ReadonlyArray<string>) => {
 }
 
 const tourJob = (client: Client, pullRequest: PullRequestRef, status: TourState["job"]["status"]) =>
-  client.WatchTour({ pullRequest }).pipe(
-    Stream.filter(({ job }) => job.status === status),
-    Stream.runHead,
+  until(
+    client.WatchTour({ pullRequest }),
+    ({ job }) => job.status === status,
+    `a ${status} Tour job`,
   )
 
 const queuedBehind = (others: ReadonlyArray<PullRequestRef>, client: Client) =>

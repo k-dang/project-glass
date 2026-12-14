@@ -14,7 +14,7 @@ import {
 } from "@glass/contracts"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { DateTime, Effect, Option, Predicate, Stream } from "effect"
+import { DateTime, Effect, Predicate } from "effect"
 import {
   callsFrom,
   type Fixture,
@@ -34,6 +34,7 @@ import { eventually } from "../test/eventually"
 import { gitIn } from "../test/gitRepositories"
 import { eventsTool, fail, failed, subscribe } from "../test/pullRequestUpdates"
 import { openPullRequest } from "../test/threadWithPullRequest"
+import { until } from "../test/until"
 import { toldIn } from "./GlassSource"
 
 const hiddenFromScriptedAskUser = (json: string) => json.replaceAll("ask", "\\u0061sk")
@@ -120,16 +121,15 @@ it.live(
         asked,
       )
 
-      yield* f.client.WatchInbox().pipe(
-        Stream.filter((items: InboxItems) =>
+      yield* until(
+        f.client.WatchInbox(),
+        (items: InboxItems) =>
           items.every(
             (item) =>
               !Predicate.isTagged(item, "Thread") ||
               !started.some(({ id }) => id === item.thread.id),
           ),
-        ),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
+        "the started Threads to leave the Inbox",
       )
     }),
 )

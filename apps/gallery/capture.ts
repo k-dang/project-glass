@@ -5,6 +5,7 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { pinDesktop, pinServer, workspaceBuild } from "../../scripts/pinBuild.ts"
 import { startDemoWorkspace } from "../server/test/demoWorkspace.ts"
 import { dashboardPainted, demoSeeded } from "../server/test/demoHome.ts"
 import { removeGlassHome } from "../server/test/glassHome.ts"
@@ -14,7 +15,9 @@ import { interactions } from "./interactions.ts"
 import type { GalleryData, Shot, Size, Video } from "./shot.ts"
 import { area, replayedStates, replays, states } from "./states.ts"
 
-const desktopDir = join(import.meta.dirname, "..", "desktop")
+const root = resolve(import.meta.dirname, "../..")
+
+const desktopDir = join(root, "apps/desktop")
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -270,7 +273,9 @@ const home = mkdtempSync(join(tmpdir(), "glass-gallery-"))
 let services: Awaited<ReturnType<typeof startDemoWorkspace>> | undefined
 
 try {
-  const transcripts = join(home, "transcripts")
+  await pinServer(root, home, "gallery")
+  await pinDesktop(root, home)
+  const transcripts = join(home, "apps/server/test/transcripts")
   const { ELECTRON_RUN_AS_NODE: _node, VITE_DEV_SERVER_URL: _devServer, ...inherited } = process.env
 
   const env = {
@@ -294,7 +299,10 @@ try {
     }
   }
 
-  services = await startDemoWorkspace(home, "everyday", { transcripts })
+  services = await startDemoWorkspace(home, "everyday", {
+    transcripts,
+    build: workspaceBuild(home),
+  })
 
   mkdirSync(out, { recursive: true })
 
@@ -308,7 +316,7 @@ try {
     args: [
       "-r",
       join(desktopDir, "e2e", "background.cjs"),
-      desktopDir,
+      join(home, "apps/desktop"),
       `--user-data-dir=${join(home, "user-data")}`,
     ],
     env: services.env,

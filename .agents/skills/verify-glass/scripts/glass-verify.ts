@@ -16,7 +16,8 @@ import { createRequire } from "node:module"
 import { connect } from "node:net"
 import { basename, delimiter, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
-import { checkBuilds, demoBuild, pinDesktop, pinServer } from "./builds.ts"
+import { pinDesktop, pinServer, workspaceBuild } from "../../../../scripts/pinBuild.ts"
+import { checkBuilds, demoBuild } from "./builds.ts"
 import { Cdp, cdpJson } from "./cdp.ts"
 import { checkoutProcesses, listenerPid } from "./processes.ts"
 import { formatAreas, formatSummary, type MemorySample, startSampler } from "./memory.ts"
@@ -48,17 +49,17 @@ const RENDERER_URL = "glass://app/index.html"
 const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <command> [options]
 
   launch [--github real|fake] [--fake-mode ok|401|500|down|busy-500] [--no-credentials]
-         [--real-agents] [--fail-backend-start] [--backend real|fake]
+         [--real-agents] [--fail-backend-start] [--demo]
          [--scenario everyday|empty|permission] [--scale <spec>] [--no-build] [--run <id>]
                                          build, start an isolated Glass, wait until ready
                                          every span the backend and agent host end goes to
                                          evidence/spans.jsonl
                                          GitHub defaults to fake; --github real selects live GitHub
-                                         Claude Code and pi are off unless --real-agents, which may
-                                         incur model charges
-                                         --backend fake runs Glass with the same isolated demo
+                                         Outside demos, Claude Code and pi are off unless you select
+                                         --real-agents, which may incur model charges
+                                         --demo runs Glass with the same isolated demo
                                          services and Threads as pnpm dev:fake
-                                         --backend fake --scenario empty starts the ordinary
+                                         --demo --scenario empty starts the ordinary
                                          server with local services and no seeded workspace
                                          --scenario permission seeds one Claude Code request
                                          --scale passes <spec> to the everyday workspace as
@@ -109,7 +110,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   relaunch                               quit Glass and open it again on the same data
   stop                                   quit Glass, keep logs as evidence, delete run state
   baseline [--scale <spec>] [--launches <n>] [--repeats <n>] [--out <name>] [--no-build]
-                                         launch a fake-backend run, then relaunch it <n> times
+                                         launch a demo run, then relaunch it <n> times
                                          (default 8), timing each startup and <repeats> rounds
                                          (default 2) of each named workload; write
                                          .verify/baselines/<name>.json, then stop
@@ -465,21 +466,20 @@ const launch = async (options: {
   realAgents: boolean
   noCredentials: boolean
   failBackendStart: boolean
-  backend: string
+  demo: boolean
   scenario: string | undefined
   scale: string | undefined
   noBuild: boolean
 }) => {
-  const github = githubMode(options.github, options.backend)
+  const github = githubMode(options.github, options.demo)
   if (!isFakeMode(options.fakeMode)) fail(`--fake-mode is one of ${FAKE_MODES.join(", ")}`)
-  if (options.backend !== "real" && options.backend !== "fake") fail("--backend is real or fake")
-  if (options.scenario !== undefined && (options.backend !== "fake" || !DEMO_SCENARIOS.includes(options.scenario)))
-    fail("--scenario everyday, empty or permission requires --backend fake")
-  const workspace = options.backend === "fake" ? workspaceScenario(options.scenario) : undefined
+  if (options.scenario !== undefined && (!options.demo || !DEMO_SCENARIOS.includes(options.scenario)))
+    fail("--scenario everyday, empty or permission requires --demo")
+  const workspace = options.demo ? workspaceScenario(options.scenario) : undefined
   if (workspace === "permission" && options.failBackendStart)
     fail("The permission scenario needs a working backend")
   if (options.scale !== undefined && workspace !== "everyday") fail("--scale needs the everyday demo")
-  if (workspace && (options.github || options.realAgents || options.noCredentials || options.fakeMode !== "ok"))
+  if (workspace && (options.realAgents || options.noCredentials || options.fakeMode !== "ok"))
     fail("The workspace owns its GitHub, credentials and agents")
 
   const id = options.run ?? stamped("run")
@@ -516,11 +516,11 @@ const launch = async (options: {
     process.on("SIGINT", interrupt)
     process.on("SIGTERM", interrupt)
     const prepare = async () => {
-      await pinServer(root, paths.state, !!workspace)
+      await pinServer(root, paths.state, workspace ? "demo" : "ordinary")
       if (!workspace) return
       const build = demoBuild(paths.state)
       const local = await startDemoWorkspace(paths.home, workspace, {
-        build: { demo: join(paths.state, "apps/server/dist-demo"), server: join(paths.state, "apps/server/dist") },
+        build: workspaceBuild(paths.state),
         signal: startup.signal,
         logFile: join(paths.evidence, "services.log"),
         persist: true,
@@ -556,8 +556,8 @@ const launch = async (options: {
     env["OTEL_EXPORTER_OTLP_ENDPOINT"] = `http://127.0.0.1:${otlp.port}`
     env["OTEL_BSP_SCHEDULE_DELAY"] = String(SPAN_EXPORT_DELAY_MS)
 
-    const agentsOff = !options.realAgents && options.backend === "real"
-    if (options.backend === "real") {
+    const agentsOff = !options.realAgents && !options.demo
+    if (!options.demo) {
       writeAgentCommands(
         join(paths.home, ".project-glass"),
         agentsOff
@@ -569,10 +569,10 @@ const launch = async (options: {
       )
     }
     if (agentsOff) {
-      console.log("Agents: off, so no model charges. Use --backend fake for local fakes.")
+      console.log("Agents: off, so no model charges. Use --demo for local fakes.")
     }
 
-    if (options.backend === "real" && github === "fake") {
+    if (!options.demo && github === "fake") {
       writeFileSync(paths.fakeModeFile, options.fakeMode)
       fake = await startHelper(
         "__fake-github",
@@ -903,7 +903,7 @@ const main = async () => {
       "fail-backend-start": { type: "boolean", default: false },
       "no-build": { type: "boolean", default: false },
       cancel: { type: "boolean", default: false },
-      backend: { type: "string", default: "real" },
+      demo: { type: "boolean", default: false },
       scenario: { type: "string" },
       key: { type: "string" },
       meta: { type: "boolean", default: false },
@@ -949,7 +949,7 @@ const main = async () => {
         realAgents: values["real-agents"],
         noCredentials: values["no-credentials"],
         failBackendStart: values["fail-backend-start"],
-        backend: values.backend,
+        demo: values.demo,
         scenario: values.scenario,
         scale: values.scale,
         noBuild: values["no-build"],
@@ -982,13 +982,13 @@ const main = async () => {
     case "stop":
       return stop(run)
     case "reset": {
-      const services = run.services ?? fail("reset requires a demo launched with --backend fake")
+      const services = run.services ?? fail("reset requires a demo launched with --demo")
       if (values.scenario !== undefined || values.scale !== undefined)
         fail("reset keeps the same scenario and scale. Launch a new run to change them")
       await stop(run, join(runPaths(run.id).evidence, `before-reset-${run.launchedAt}`))
       return launch({
         run: run.id,
-        backend: "fake",
+        demo: true,
         scenario: services.scenario,
         scale: services.scale,
         noBuild: true,
@@ -1004,7 +1004,7 @@ const main = async () => {
     case "choose-folder":
       return console.log(setFolderPick(runPaths(run.id).folderPick, arg, values.cancel))
     case "fake-model": {
-      const { held } = liveDemoControls() ?? fail("fake-model requires a demo launched with --backend fake")
+      const { held } = liveDemoControls() ?? fail("fake-model requires a demo launched with --demo")
       if (arg !== "hold" && arg !== "release") fail("Use fake-model hold or release")
       held.set(arg === "hold")
       return console.log(`Demo model responses: ${arg}`)

@@ -6,7 +6,7 @@ import {
   PullRequestRef,
   type Turn,
 } from "@glass/contracts"
-import { Effect, Option, Predicate, Stream } from "effect"
+import { Effect, Predicate } from "effect"
 import { rmSync } from "node:fs"
 import { join } from "node:path"
 import {
@@ -23,6 +23,7 @@ import {
 } from "../test/pullRequestUpdates"
 import { holding, lastSettled, settled, threadsFixture } from "../test/threadsFixture"
 import { greeterPullRequest, pullRequestFor } from "../test/threadWithPullRequest"
+import { until } from "../test/until"
 
 type Fixture = Effect.Success<typeof threadsFixture>
 
@@ -35,10 +36,10 @@ const greeter = (number: number) =>
   new PullRequestRef({ owner: "glass-demo", repo: "greeter", number })
 
 const subscriptionsLeft = (f: Fixture, threadId: string, count: number) =>
-  f.client.WatchSubscriptions({ subscriber: threadId }).pipe(
-    Stream.filter((subscriptions) => subscriptions.length === count),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
+  until(
+    f.client.WatchSubscriptions({ subscriber: threadId }),
+    (subscriptions) => subscriptions.length === count,
+    `${count} subscriptions`,
   )
 
 it.live("marks a failing check's name as data that can't end the Update holding it", () =>
@@ -210,7 +211,7 @@ it.live(
     }),
 )
 
-// Flaky: timed out after 30s in a full local root run; passed with the same seed.
+// Flaky: under load it ran past 30s across two backend restarts, once with until reporting 20s for settled Turns while only the first two had settled; passes alone.
 it.live.skip(
   "after a restart sends nothing twice, and tells what happened while Glass was closed",
   () =>

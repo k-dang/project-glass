@@ -1,9 +1,10 @@
 import { it } from "@effect/vitest"
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
-import { Deferred, Effect, Fiber, Layer, Option, Stream } from "effect"
+import { Deferred, Effect, Fiber, Layer, Option } from "effect"
 import { SqlClient } from "effect/sql"
 import { migrationLoader } from "./Migrations"
 import { OutsideAgents } from "./OutsideAgents"
+import { until } from "../test/until"
 
 const pausingAfterAuthenticateRead = (afterRead: Effect.Effect<void>) =>
   Layer.effect(
@@ -35,9 +36,7 @@ it.effect("ends a credential whose agent is revoked while it authenticates", () 
       const outsideAgents = yield* OutsideAgents
       const bearer = yield* outsideAgents.issue("Codex")
 
-      const [agent] = yield* outsideAgents
-        .watch()
-        .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+      const [agent] = yield* until(outsideAgents.watch())
 
       const authenticating = yield* Effect.forkChild(outsideAgents.authenticate(bearer))
 

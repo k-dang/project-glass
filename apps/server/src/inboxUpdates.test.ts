@@ -54,8 +54,7 @@ it.live("lists a Thread whose Update was cut off when its Sandbox host was lost"
   ),
 )
 
-// Flaky: linking the fixture clone failed with InvalidLocalCheckout and passed on the same seed.
-it.live.skip("lists a Thread whose Update stopped at a Permission request", () =>
+it.live("lists a Thread whose Update stopped at a Permission request", () =>
   Effect.gen(function* () {
     const f = yield* ownPullRequest("Keep it green")
     const asking = subscribe("Keep it green\nduring-update:ask permission", f.pullRequest)

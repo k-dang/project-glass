@@ -1,5 +1,5 @@
 import type { Thread } from "@glass/contracts"
-import { Effect, Stream } from "effect"
+import { Effect } from "effect"
 import type { FakePullRequestSeed } from "./fakePullRequest"
 import { gitIn } from "./gitRepositories"
 import {
@@ -11,6 +11,7 @@ import {
   settled,
   threadsFixture,
 } from "./threadsFixture"
+import { until } from "./until.ts"
 
 export const greeterPullRequest = (number: number, headBranch: string) => ({
   owner: "glass-demo",
@@ -44,9 +45,8 @@ export const openPullRequest = Effect.fnUntraced(function* (
   yield* f.release(gate)
   yield* f.transcript(thread.id, settled(1))
 
-  yield* f.client.WatchThreadPullRequests().pipe(
-    Stream.filter((listed) => listed.some(({ threadId }) => threadId === thread.id)),
-    Stream.runHead,
+  yield* until(f.client.WatchThreadPullRequests(), (listed) =>
+    listed.some(({ threadId }) => threadId === thread.id),
   )
 
   return { thread, pullRequest }
