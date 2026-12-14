@@ -14,7 +14,9 @@ and symlinks before checking the destination. Existing paths are canonicalized s
 Windows casing differences cannot bypass a boundary. `.js` specifiers resolve TypeScript
 source as in the app's bundler configuration.
 
-- Production renderer code cannot import server, main, preload or test implementations,
+- Production desktop, server, contracts and plugin code cannot import test fixtures or Gallery.
+  The demo launcher can use Glass services. Glass cannot depend on the launcher or its fakes.
+- Production renderer code cannot import server, main or preload implementations,
   Electron, or Node builtins (including bare names such as `fs/promises`). Use
   `@glass/contracts` and the renderer RPC client.
 - Contracts cannot import anything under `apps/`.
@@ -43,8 +45,7 @@ the Node platform's HTTP exports, and `effect/ai`'s `McpServer` and `McpProtocol
 `effect/ai`'s `Tool`, `Toolkit` and `McpSchema` remain available for tool contracts.
 
 `*.test.*` files and files under `apps/*/test/` or `apps/*/e2e/` may import across
-tiers. This preserves fixtures such as `apps/desktop/e2e/glass.ts`. Production renderer
-code cannot use those fixtures as an import bridge.
+tiers. This preserves fixtures such as `apps/desktop/e2e/glass.ts`.
 
 ## Checkout git
 

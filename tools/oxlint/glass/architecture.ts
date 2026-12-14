@@ -236,8 +236,9 @@ export const architecture = defineRule({
     type: "problem",
     schema: [],
     messages: {
+      fixture: "Production code cannot import test fixtures or Gallery code ({{target}}).",
       renderer:
-        "Renderer code uses @glass/contracts and its RPC client; do not import backend/main/preload implementations, test fixtures, Electron or Node builtins ({{target}}).",
+        "Renderer code uses @glass/contracts and its RPC client; do not import backend/main/preload implementations, Electron or Node builtins ({{target}}).",
       contracts:
         "Shared contracts cannot import app implementations or app test fixtures ({{target}}).",
       transport:
@@ -302,15 +303,15 @@ export const architecture = defineRule({
 
     const renderer = filename.startsWith("apps/desktop/src/renderer/")
     const contracts = filename.startsWith("packages/contracts/")
-    const backend = server
+    const desktop = filename.startsWith("apps/desktop/src/")
+    const plugin = filename.startsWith("packages/plugin/src/")
 
-    if (!renderer && !contracts && !backend) return {}
-    const backendFile = serverFile
+    if (!desktop && !contracts && !server && !plugin) return {}
 
     function check(node: ESTree.Node, specifier: string, onlyTypes = false) {
       const resolved = resolver.resolveFileSync(context.filename, specifier)
       const target = resolved.path ? projectPath(resolved.path) : specifier
-      let messageId: "renderer" | "contracts" | "transport" | "standalone" | undefined
+      let messageId: "fixture" | "renderer" | "contracts" | "transport" | "standalone" | undefined
 
       if (
         renderer &&
@@ -319,16 +320,17 @@ export const architecture = defineRule({
           specifier === "electron" ||
           target.startsWith("apps/server/") ||
           target.startsWith("apps/desktop/src/main/") ||
-          target.startsWith("apps/desktop/src/preload/") ||
-          isTest(target))
+          target.startsWith("apps/desktop/src/preload/"))
       )
         messageId = "renderer"
 
       if (contracts && target.startsWith("apps/")) messageId = "contracts"
 
+      if (isTest(target) || target.startsWith("apps/gallery/")) messageId = "fixture"
+
       if (filename === "apps/server/src/gitEnv.ts" && !onlyTypes) messageId = "standalone"
 
-      if (backend && !transportOwners.has(backendFile)) {
+      if (server && !transportOwners.has(serverFile)) {
         const localTransport =
           target.startsWith("apps/server/src/") &&
           entryPoints.has(target.slice("apps/server/src/".length))
@@ -367,7 +369,7 @@ export const architecture = defineRule({
           httpContracts.has(effectModule?.slice(5) ?? "") || contractImport(node, httpContracts)
 
         const githubClient =
-          backendFile === "github/GitHubClient.ts" &&
+          serverFile === "github/GitHubClient.ts" &&
           http &&
           (httpClient.has(effectModule?.slice(5) ?? "") || contractImport(node, httpClient))
 
