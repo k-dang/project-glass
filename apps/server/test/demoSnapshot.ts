@@ -68,43 +68,39 @@ export const demoSnapshotKey = (inputs: ReadonlyArray<string>, scale: FakeScale)
 
 export const hasDemoSnapshot = (key: string) => existsSync(join(SNAPSHOTS, key, ABOUT))
 
-export const saveDemoSnapshot = (key: string, dataDirectory: string) => {
+export const saveDemoSnapshot = Effect.fnUntraced(function* (key: string, dataDirectory: string) {
   const partial = join(SNAPSHOTS, `${key}.${randomUUID()}.partial`)
   const record = basename(hostRecordPath(dataDirectory))
 
   // WARNING: Claude removes its process keys on exit. Resumable transcripts live under projects.
   const processKeys = join(dataDirectory, "demo", "claude", ".claude", "sessions")
 
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => rmSync(partial, { recursive: true, force: true })),
+  )
+
+  yield* copySnapshot(
+    dataDirectory,
+    join(partial, DATA),
+    (source, name) =>
+      source !== processKeys &&
+      !NOT_KEPT.has(name) &&
+      name !== record &&
+      !SESSION_SCRATCH.test(name),
+  )
+
+  const about: About = { dataDirectory, takenAt: Date.now() }
+  writeFileSync(join(partial, ABOUT), JSON.stringify(about))
+
+  // WARNING: Concurrent launches may publish the same snapshot. Keep the first complete copy.
   try {
-    cpSync(dataDirectory, join(partial, DATA), {
-      recursive: true,
-      filter: (source) => {
-        const name = basename(source)
-
-        return (
-          source !== processKeys &&
-          !NOT_KEPT.has(name) &&
-          name !== record &&
-          !SESSION_SCRATCH.test(name)
-        )
-      },
-    })
-
-    const about: About = { dataDirectory, takenAt: Date.now() }
-    writeFileSync(join(partial, ABOUT), JSON.stringify(about))
-
-    // WARNING: Concurrent launches may publish the same snapshot. Keep the first complete copy.
-    try {
-      renameSync(partial, join(SNAPSHOTS, key))
-    } catch (error) {
-      if (!hasDemoSnapshot(key)) throw error
-    }
-  } finally {
-    rmSync(partial, { recursive: true, force: true })
+    renameSync(partial, join(SNAPSHOTS, key))
+  } catch (error) {
+    if (!hasDemoSnapshot(key)) throw error
   }
 
   removeUnusedSnapshots()
-}
+}, Effect.scoped)
 
 const removeUnusedSnapshots = () => {
   const before = Date.now() - KEPT_UNUSED_FOR
@@ -225,21 +221,33 @@ const relocatedFiles = [
   "demo/claude/.claude/projects/**/*.jsonl",
 ]
 
-const copySnapshot = Effect.fnUntraced(function* (source: string, destination: string) {
+const copySnapshot = Effect.fnUntraced(function* (
+  source: string,
+  destination: string,
+  keep?: (path: string, name: string) => boolean,
+) {
   const files: string[] = []
   const folders: string[] = []
   mkdirSync(destination, { recursive: true, mode: 0o700 })
 
-  for (const entry of readdirSync(source, { recursive: true, withFileTypes: true })) {
-    const path = join(entry.parentPath, entry.name)
-    const name = relative(source, path)
+  const visit = (folder: string) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name)
 
-    if (entry.isDirectory()) {
-      mkdirSync(join(destination, name), { recursive: true, mode: 0o700 })
-      folders.push(name)
-    } else if (entry.isFile()) files.push(name)
-    else cpSync(path, join(destination, name))
+      if (keep && !keep(path, entry.name)) continue
+
+      const name = relative(source, path)
+
+      if (entry.isDirectory()) {
+        mkdirSync(join(destination, name), { recursive: true, mode: 0o700 })
+        folders.push(name)
+        visit(path)
+      } else if (entry.isFile()) files.push(name)
+      else cpSync(path, join(destination, name))
+    }
   }
+
+  visit(source)
 
   yield* Effect.forEach(
     files,
