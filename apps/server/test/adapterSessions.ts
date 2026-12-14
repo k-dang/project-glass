@@ -159,14 +159,11 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
       Effect.as(false),
     )
 
-  const untilIn =
-    <A>(ref: SubscriptionRef.SubscriptionRef<A>) =>
-    (holds: (current: A) => boolean) =>
-      until(SubscriptionRef.changes(ref), holds).pipe(Effect.raceFirst(tape.mismatch))
+  const turnsUntil = (holds: (current: ReadonlyArray<Turn>) => boolean) =>
+    until(SubscriptionRef.changes(turns), holds).pipe(Effect.raceFirst(tape.mismatch))
 
-  const turnsUntil = untilIn(turns)
-
-  const untilActivity = untilIn(activity)
+  const untilActivity = (holds: (current: AgentStatusesChanged) => boolean) =>
+    until(SubscriptionRef.changes(activity), holds).pipe(Effect.raceFirst(tape.mismatch))
 
   const request = turnsUntil((current) => waiting(current) !== undefined).pipe(
     Effect.map((current) => waiting(current)!),
