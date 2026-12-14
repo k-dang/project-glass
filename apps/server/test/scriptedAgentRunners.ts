@@ -64,7 +64,7 @@ export const scriptedAgentRunners = Effect.fnUntraced(function* (initial: Script
           return {
             run: <A>(task: AgentTask<A>) =>
               Effect.suspend(() => {
-                // WARNING: Effect resumes a waiting test synchronously inside started.add(), so fix the reply and hold first.
+                // WARNING: a test waiting on started can resume as soon as started.add() runs, so fix the reply and hold first.
                 const answering = answer(task)
                 runs.push({
                   harness: engineSettings.harness,
