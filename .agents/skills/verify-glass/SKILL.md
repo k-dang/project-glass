@@ -43,6 +43,11 @@ Use `fake-model hold` before a Turn and wait for "Holding a model response" in t
 Both controls survive relaunch. Check them with `doctor`. Dev exposes the same controls with
 Ctrl+Shift+D (Cmd+Shift+D on Mac).
 
+Use `relaunch` to keep edits, permission decisions and controls. Use `reset --run <id>` to
+discard them and reopen the original demo scenario and scale with the existing build. Evidence
+stays under the same run ID. Each reset archives the Electron and backend logs under
+`evidence/before-reset-<launch timestamp>/`. To change scenarios, launch a separate run.
+
 Each run is isolated under `.verify/<id>/` (gitignored): its own Electron profile, its own `GLASS_HOME` (so the backend log and data files go to the run, not `~/.project-glass`), its own ports. Several runs can live side by side; then every command needs `--run <id>`.
 
 GitHub defaults to fake. Explicit `--github real` selects live GitHub. With fake GitHub, the backend's `GLASS_GITHUB_API_URL` points at the shared fake in `apps/server/test/fakeGitHub.ts`. It answers `GET /user` as `octocat` (`ok`), HTTP 401, HTTP 500, or a dropped connection (`down`), and `GH_TOKEN` is a dummy. In `ok` mode it also answers the PR list reads (the full read of open PRs, the catch-up search, and checks) with five Needs review PRs (#97–#101, with Passing, Failing, Running, and Unavailable checks), two My PRs (one a draft), and one Reviewing PR per followed repository; a repository named `quiet` has none and one named `busy` supplies 134 Needs review PRs alongside My PRs and Reviewing. `busy-500` answers like `ok` except that every PR list read of the `busy` repository fails with HTTP 500. Listed PRs open into a PR workspace with a one-file diff; `octo-org/glass#101` is the exception, 150 generated files for scroll and memory runs. The Reviewing PR (#94) carries one saved Draft, and the user's own PR #95 has a Review thread, so Drafts, Replies, and submitting a Review run without real GitHub writes. Tours use the shared fake too. That env var is the backend's real GitHub boundary, so everything from the renderer to the HTTP call is production code. Change its answer mid-run with `node $V fake-github <mode>`.
@@ -79,6 +84,7 @@ Read-only. Checks an Electron process serves the run's CDP port, that port belon
 | `fake-github <mode>`                             | changes the fake GitHub's answer for the next request                                       |
 | `fake-model <hold or release>`                   | holds or releases demo model responses                                                      |
 | `kill-backend`                                   | kills the window's current backend process, as a crash would                                |
+| `reset`                                          | discards demo changes and reopens the same scenario and scale with controls restored        |
 | `relaunch`                                       | quits Glass as closing its window would, then opens it again on the same run's data         |
 
 Target elements by accessible role and name from a `snapshot` (e.g. `--role button --name "Try again"`), never by coordinates. Use `wait`, not `sleep`, after any action that triggers an RPC.

@@ -105,6 +105,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   fake-github <ok|401|500|down|busy-500> change what the run's fake GitHub answers (demo: ok or down)
   fake-model <hold|release>              pause or resume scripted Claude and pi replies in a demo
   kill-backend                           kill the backend process, as a crash would
+  reset                                  discard demo changes and reopen the same scenario
   relaunch                               quit Glass and open it again on the same data
   stop                                   quit Glass, keep logs as evidence, delete run state
   baseline [--scale <spec>] [--launches <n>] [--repeats <n>] [--out <name>] [--no-build]
@@ -123,7 +124,7 @@ Every command except launch/list takes --run <id>; it defaults to the only live 
 interface RunState {
   readonly id: string
   readonly github: "real" | "fake"
-  readonly services?: { readonly scenario: WorkspaceScenario; readonly pid: number; readonly port: number }
+  readonly services?: { readonly scenario: WorkspaceScenario; readonly scale?: string | undefined; readonly pid: number; readonly port: number }
   readonly fake?: { readonly pid: number; readonly port: number }
   readonly otlp: { readonly pid: number; readonly port: number }
   readonly realAgents: boolean
@@ -525,7 +526,7 @@ const launch = async (options: {
       })
       helper = local.child
       env = local.env
-      services = { scenario: workspace, pid: local.child.pid!, port: Number(new URL(env["GLASS_GITHUB_API_URL"]!).port) }
+      services = { scenario: workspace, scale: options.scale, pid: local.child.pid!, port: Number(new URL(env["GLASS_GITHUB_API_URL"]!).port) }
       console.log(`Scenario ${workspace} with local GitHub and scripted model responses, scale ${options.scale ?? "default"}`)
     }
     otlp = await startHelper(
@@ -807,7 +808,7 @@ const quitGlass = async (run: RunState) => {
   return { quit: false, backendUrl }
 }
 
-const stop = async (run: RunState) => {
+const stop = async (run: RunState, logs = runPaths(run.id).evidence) => {
   const paths = runPaths(run.id)
   const { quit, backendUrl } = await quitGlass(run)
   if (!quit) {
@@ -823,15 +824,17 @@ const stop = async (run: RunState) => {
   if (backendUrl) {
     const port = Number(new URL(backendUrl).port)
     for (let attempt = 0; attempt < 50 && (await portIsOpen(port)); attempt++) await sleep(100)
-    console.log(`Backend port ${port}: ${(await portIsOpen(port)) ? "STILL OPEN" : "closed"}`)
+    const open = await portIsOpen(port)
+    if (open && run.services) fail(`Backend port ${port} is still open. Run state kept. Retry stop --run ${run.id}`)
+    console.log(`Backend port ${port}: ${open ? "STILL OPEN" : "closed"}`)
   }
-  mkdirSync(paths.evidence, { recursive: true })
+  mkdirSync(logs, { recursive: true })
   for (const log of [
     paths.electronLog,
     paths.backendLog,
     join(paths.state, "fake-github.log"),
   ]) {
-    if (existsSync(log)) copyFileSync(log, join(paths.evidence, basename(log)))
+    if (existsSync(log)) copyFileSync(log, join(logs, basename(log)))
   }
   killTree(run.otlp.pid)
   await removeFolder(paths.state)
@@ -965,6 +968,24 @@ const main = async () => {
       return doctor(run)
     case "stop":
       return stop(run)
+    case "reset": {
+      const services = run.services ?? fail("reset requires a demo launched with --backend fake")
+      if (values.scenario !== undefined || values.scale !== undefined)
+        fail("reset keeps the same scenario and scale. Launch a new run to change them")
+      await stop(run, join(runPaths(run.id).evidence, `before-reset-${run.launchedAt}`))
+      return launch({
+        run: run.id,
+        backend: "fake",
+        scenario: services.scenario,
+        scale: services.scale,
+        noBuild: true,
+        github: undefined,
+        fakeMode: "ok",
+        realAgents: false,
+        noCredentials: false,
+        failBackendStart: false,
+      })
+    }
     case "relaunch":
       return relaunch(run)
     case "choose-folder":
