@@ -9,7 +9,6 @@ import desktop from "../apps/desktop/package.json" with { type: "json" }
 import {
   DEMO_SCENARIOS,
   configureDemoWindow,
-  demoVisible,
   workspaceScenario,
 } from "../apps/server/test/demoHome.ts"
 
@@ -289,7 +288,7 @@ let electron: ChildProcess | undefined
 
 let firstLaunch = true
 
-let seeding = false
+let showing = false
 
 let announced = false
 
@@ -314,11 +313,15 @@ const launchElectron = () => {
     JSON.stringify({ ...desktop, main: "main/index.cjs" }),
   )
 
-  if (seed && fakeHome) {
-    seeding = true
-    demoVisible(fakeHome).then(
+  const env: NodeJS.ProcessEnv = { ...launchEnv, VITE_DEV_SERVER_URL: devServerUrl }
+  delete env["ELECTRON_RUN_AS_NODE"]
+
+  if (fakeHome) {
+    const visible = configureDemoWindow(fakeHome, env, seed ? workspace : undefined, true)
+    showing = true
+    visible().then(
       () => {
-        seeding = false
+        showing = false
 
         if (shuttingDown) return
 
@@ -337,11 +340,6 @@ const launchElectron = () => {
       },
     )
   }
-
-  const env: NodeJS.ProcessEnv = { ...launchEnv, VITE_DEV_SERVER_URL: devServerUrl }
-  delete env["ELECTRON_RUN_AS_NODE"]
-
-  if (workspace) configureDemoWindow(env, seed ? workspace : undefined, true)
 
   const electronArgs = [shell.dist]
 
@@ -396,8 +394,8 @@ const resetDemo = async () => {
 }
 
 const scheduleRestart = () => {
-  // WARNING: Restarting during setup would leave a partially seeded home.
-  if (seeding || shuttingDown || !electron) return
+  // WARNING: Restarting before the demo Dashboard shows would cut off seeding or strand the wait for it.
+  if (showing || shuttingDown || !electron) return
   clearTimeout(restartTimer)
   restartTimer = setTimeout(() => {
     const backend = server.read()

@@ -30,7 +30,6 @@ import { baseline, compare } from "./baseline.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
 import {
   DEMO_SCENARIOS,
-  demoVisible,
   configureDemoWindow,
   workspaceScenario,
   type WorkspaceScenario,
@@ -657,7 +656,9 @@ const startGlass = async (
   const cdpPort = await freePort()
   startup?.signal.throwIfAborted()
   const electron: string = createRequire(join(desktopDir, "package.json"))("electron")
-  if (startup?.seed && launch.services) configureDemoWindow(env, launch.services.scenario, false)
+  const visible = launch.services && !failBackendStart
+    ? configureDemoWindow(paths.home, env, startup?.seed ? launch.services.scenario : undefined, false)
+    : undefined
   const launchedAt = Date.now()
   const { child, pid: launchedPid } = startDetached(
     electron,
@@ -683,12 +684,14 @@ const startGlass = async (
   const backendFailed = (reason: string) =>
     fail(`${reason}; see ${paths.backendLog}, then run \`stop --run ${id}\``)
 
+  const electronExited = () => {
+    console.error(readFileSync(paths.electronLog, "utf8").split("\n").slice(-30).join("\n"))
+    return fail(`Electron exited during startup; see ${paths.electronLog}, then run \`stop --run ${id}\` to clean up`)
+  }
+
   const deadline = Date.now() + 60_000
   while (Date.now() < deadline) {
-    if (!isAlive(launchedPid)) {
-      console.error(readFileSync(paths.electronLog, "utf8").split("\n").slice(-30).join("\n"))
-      return fail(`Electron exited during startup; run \`stop --run ${id}\` to clean up`)
-    }
+    if (!isAlive(launchedPid)) return electronExited()
     const page = await tryOpenWindow(run)
     if (page) {
       const { endpoint, failure } = await backendState(page, 5000)
@@ -708,13 +711,12 @@ const startGlass = async (
       if (endpoint && (await backendHealthy(endpoint))) {
         run.backendUrl = endpoint.url
         saveRun(run)
-        if (startup?.seed) {
-          const exited = () => backendFailed("Electron exited while seeding the demo")
-          if (!isAlive(launchedPid)) exited()
-          child.once("exit", exited)
-          await demoVisible(paths.home).catch((error: Error) => backendFailed(error.message))
-          if (!(await backendHealthy(endpoint))) backendFailed("The backend stopped while seeding the demo")
-          child.off("exit", exited)
+        if (visible) {
+          if (!isAlive(launchedPid)) return electronExited()
+          child.once("exit", electronExited)
+          await visible().catch((error: Error) => backendFailed(error.message))
+          if (!(await backendHealthy(endpoint))) backendFailed("The backend stopped before showing the demo Dashboard")
+          child.off("exit", electronExited)
         }
         console.log(`Ready: run ${id} (CDP port ${cdpPort}, backend ${endpoint.url})`)
         return console.log(`Evidence goes to ${paths.evidence}`)
