@@ -20,7 +20,11 @@ const bundle = (name: string): UserConfig => ({
 export default defineConfig({
   plugins: [react({ compiler: true }), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src/renderer", import.meta.url)) } },
-  server: { host: "127.0.0.1", strictPort: true },
+  server: {
+    host: "127.0.0.1",
+    strictPort: true,
+    warmup: { clientFiles: ["./src/renderer/main.tsx"] },
+  },
   build: { outDir: "dist/renderer", sourcemap: true },
   pack: [bundle("main"), bundle("preload"), bundle("browserPreload")],
   test: {

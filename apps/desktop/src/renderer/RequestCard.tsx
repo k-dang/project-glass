@@ -27,8 +27,6 @@ import { useAnswerDraft, writtenAnswer } from "./answerDraft"
 import { useThreadAtoms } from "./thread"
 import { settledProblem } from "./problems"
 
-export const requestElementId = (requestId: string) => `request-${requestId}`
-
 const useAnswer = (requestId: string) => {
   const answering = useThreadAtoms().answer(requestId)
   const answered = useAtomValue(answering)
@@ -63,7 +61,7 @@ export function RequestCard(props: { part: RequestPart }) {
 
   return (
     <div
-      id={requestElementId(part.requestId)}
+      data-request-id={part.requestId}
       className={cn(
         "scroll-mt-4",
         part.status === "waiting" &&

@@ -1,7 +1,7 @@
 import { DialogTrigger } from "@ui-sdk/react/dialog"
 import { createImageViewer, ImageViewer, type PreviewImage } from "./ImageViewer"
 import { imageSrc } from "./pastedImages"
-import { AgentReviewMarkdown } from "./AgentReviewPanel"
+import { AgentReviewMarkdown } from "./AgentReviewMarkdown"
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type CheckIn,
