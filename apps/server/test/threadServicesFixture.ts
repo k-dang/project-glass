@@ -277,6 +277,7 @@ export const threadServicesFixture = Effect.gen(function* () {
 
             return nextAnswer
           }),
+        commands: Effect.succeed([{ name: "greet", description: thread }]),
         closed: Deferred.await(exited),
         stopped: Deferred.isDone(exited),
       } satisfies HarnessSession
@@ -354,7 +355,9 @@ export const threadServicesFixture = Effect.gen(function* () {
         harnesses: client.WatchHarnesses().pipe(Stream.orDie),
         refreshHarness: (harness) => client.RecheckHarness({ harness }).pipe(Effect.orDie),
         commands: (harness) =>
-          client.ListCommands({ harness, folder: "checkout", skills: [] }).pipe(Effect.orDie),
+          client
+            .ListCommands({ harness, folder: "checkout", skills: [], threadId: null })
+            .pipe(Effect.orDie),
         defaultBranch: () => Effect.succeed(null),
         branches: () => Effect.succeed([]),
         files: () => Effect.succeed([]),

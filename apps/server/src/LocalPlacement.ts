@@ -138,7 +138,9 @@ export class LocalPlacement extends Context.Service<
           const { path } = yield* checkouts.get(repository)
 
           return yield* host.client.pipe(
-            Effect.flatMap((client) => client.ListCommands({ harness, folder: path, skills })),
+            Effect.flatMap((client) =>
+              client.ListCommands({ harness, folder: path, skills, threadId: null }),
+            ),
             Effect.mapError(asThreadError),
           )
         }),

@@ -84,6 +84,7 @@ const session = (exit: Deferred.Deferred<void>): HarnessSession => ({
   stopTurn: () => Effect.succeed(false),
   stopBackgroundTask: () => Effect.void,
   answer: () => Effect.void,
+  commands: Effect.succeed([{ name: "running", description: "" }]),
   closed: Deferred.await(exit),
   stopped: Deferred.isDone(exit),
 })
@@ -124,7 +125,7 @@ const hosted = Effect.gen(function* () {
 
   const adapter = {
     models: Effect.never,
-    commands: () => Effect.die("This test does not list commands"),
+    commands: () => Effect.succeed([{ name: "fresh", description: "" }]),
     start: startSession,
     startReview: startSession,
     startGlobalChat: startSession,
@@ -180,6 +181,28 @@ it.live("starts another Thread while one's Agent harness is still starting", () 
     yield* release(held)
     assert.equal(yield* Fiber.join(starting), "started")
     assert.equal(host.opened(), 2)
+  }),
+)
+
+it.live("lists a running Thread's commands from its own Agent harness, not a fresh one", () =>
+  Effect.gen(function* () {
+    const host = yield* hosted
+    const running = yield* handshake()
+
+    yield* host.offer(running)
+    yield* release(running)
+    yield* host.threads.start(request("a"))
+
+    const listed = (threadId: string | null) =>
+      host.threads
+        .commands({ harness: "pi", folder: request("a").folder, skills: [], threadId })
+        .pipe(Effect.map((commands) => commands.map(({ name }) => name)))
+
+    assert.deepStrictEqual(yield* listed("a"), ["running"])
+    assert.deepStrictEqual(yield* listed(null), ["fresh"])
+
+    yield* Deferred.succeed(running.exit, undefined)
+    assert.deepStrictEqual(yield* listed("a"), ["fresh"])
   }),
 )
 

@@ -11,6 +11,7 @@ import type {
 import type { WrittenSkills } from "./sentSkills"
 
 export interface HarnessSession {
+  readonly commands: Effect.Effect<ReadonlyArray<AgentCommand>, HostThreadError>
   readonly configure: (settings: TurnSettings) => Effect.Effect<void, HostThreadError>
   readonly startTurn: (
     turnId: string,

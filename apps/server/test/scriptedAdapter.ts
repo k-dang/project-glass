@@ -451,6 +451,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
 
             return undefined
           }),
+        commands: Effect.succeed(skillCommands(skills)),
         closed: Effect.never,
         stopped: Effect.succeed(false),
       } satisfies HarnessSession

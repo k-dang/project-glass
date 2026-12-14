@@ -23,6 +23,7 @@ const idleQuery = (overrides: Partial<ClaudeQuery> = {}): ClaudeQuery => ({
   interrupt: async () => undefined,
   stopTask: async () => {},
   setMcpServers: async () => ({ added: [], removed: [], errors: {} }),
+  supportedCommands: async () => [],
   ...overrides,
 })
 

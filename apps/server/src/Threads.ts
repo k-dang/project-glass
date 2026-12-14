@@ -1303,7 +1303,12 @@ export class Threads extends Context.Service<
         listedByHost(threadId, (host, row) =>
           skillsOf(row.thread).pipe(
             Effect.flatMap((skills) =>
-              host.ListCommands({ harness: row.thread.harness, folder: row.folder, skills }),
+              host.ListCommands({
+                harness: row.thread.harness,
+                folder: row.folder,
+                skills,
+                threadId: row.thread.id,
+              }),
             ),
           ),
         ).pipe(Effect.withSpan("Threads.commands"))
