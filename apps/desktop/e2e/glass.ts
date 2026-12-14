@@ -5,13 +5,13 @@ import {
   type Locator,
   type Page,
   test as base,
-  type TestInfo,
 } from "@playwright/test"
 import { Effect } from "effect"
 import { mkdtemp } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { BackendFailure } from "@glass/contracts/desktop"
 import type { TourAnswer } from "../../server/src/tourPrompt"
 import { writeAgentCommands } from "../../server/test/agentCommands"
 import { bundledPi } from "../../server/test/demoThread"
@@ -32,34 +32,44 @@ const READY_LIMIT = 30_000
 
 const CLOSE_LIMIT = 20_000
 
-const within = <A>(promise: Promise<A>, limit: number, overrun: () => A) => {
+const deadline = (limit: number) => {
   let timer: NodeJS.Timeout | undefined
 
-  const late = new Promise<A>((resolve) => {
-    timer = setTimeout(() => resolve(Promise.resolve().then(overrun)), limit)
+  const passed = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), limit)
   })
 
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer))
+  return { passed, clear: () => clearTimeout(timer) }
 }
 
 const ready = async (app: ElectronApplication) => {
   const page = await app.firstWindow()
+  const limit = deadline(READY_LIMIT)
 
-  await within(page.evaluate("window.glass.backendEndpoint()"), READY_LIMIT, () => {
+  const outcome = await Promise.race([
+    page.evaluate<BackendFailure | null>(
+      "Promise.race([window.glass.backendEndpoint().then(() => null), window.glass.backendFailure()])",
+    ),
+    limit.passed,
+  ]).finally(limit.clear)
+
+  if (outcome === "late")
     throw new Error(`Glass's backend was not ready ${READY_LIMIT / 1000}s after launch`)
-  })
+
+  if (outcome !== null)
+    throw new Error(`Glass's backend failed to ${outcome.kind}: ${outcome.message}`)
 
   return page
 }
 
-const close = (app: ElectronApplication, testInfo: TestInfo) =>
-  within(app.close(), CLOSE_LIMIT, () => {
-    testInfo.annotations.push({
-      type: "warning",
-      description: `Glass didn't close within ${CLOSE_LIMIT / 1000}s and was killed`,
-    })
-    app.process().kill()
-  })
+const close = async (app: ElectronApplication) => {
+  const limit = deadline(CLOSE_LIMIT)
+  const outcome = await Promise.race([app.close(), limit.passed]).finally(limit.clear)
+
+  if (outcome !== "late") return
+  app.process().kill()
+  throw new Error(`Glass didn't close within ${CLOSE_LIMIT / 1000}s, so it was killed`)
+}
 
 interface Claude {
   readonly answer: (tour: TourAnswer) => Promise<void>
@@ -159,27 +169,27 @@ export const test = base.extend<Glass>({
       ),
     )
   },
-  app: async ({ github, claude, pi, home }, use, testInfo) => {
+  app: async ({ github, claude, pi, home }, use) => {
     const app = await launch({ github, claude, pi, home })
 
     await use(app)
-    await close(app, testInfo)
+    await close(app)
   },
   window: async ({ app }, use) => {
     await use(await ready(app))
   },
-  relaunch: async ({ app, github, claude, pi, home }, use, testInfo) => {
+  relaunch: async ({ app, github, claude, pi, home }, use) => {
     const relaunched: Array<ElectronApplication> = []
 
     await use(async () => {
-      await close(relaunched.at(-1) ?? app, testInfo)
+      await close(relaunched.at(-1) ?? app)
       const next = await launch({ github, claude, pi, home })
       relaunched.push(next)
 
       return ready(next)
     })
 
-    for (const launched of relaunched) await close(launched, testInfo)
+    for (const launched of relaunched) await close(launched)
   },
 })
 

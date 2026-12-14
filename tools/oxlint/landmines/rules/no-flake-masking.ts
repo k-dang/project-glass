@@ -100,7 +100,7 @@ export const noFlakeMasking = defineRule({
       for (const property of node.properties) {
         const key = keyName(property);
 
-        if (key === "retry") {
+        if (key === "retry" || key === "retries") {
           context.report({ node: property, messageId: "retry" });
         } else if (key !== null && keys.has(key)) {
           timeouts.push(property);
@@ -123,6 +123,12 @@ export const noFlakeMasking = defineRule({
         }
 
         if (!testCall(node)) {
+          return;
+        }
+
+        if (memberName(node.callee) === "configure") {
+          inspect(node.arguments[0], testTimeouts);
+
           return;
         }
 
