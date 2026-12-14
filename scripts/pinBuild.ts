@@ -1,15 +1,15 @@
 import { mkdirSync, readdirSync, realpathSync, statSync, symlinkSync } from "node:fs"
-import { copyFile, utimes } from "node:fs/promises"
+import { copyFile } from "node:fs/promises"
 import { dirname, join, relative } from "node:path"
 import { isDeepStrictEqual } from "node:util"
 
 export const demoDir = "apps/server/dist-demo"
 
-export const serverFiles = ["bin.mjs", "agentHost.mjs", "sqlReadWorker.mjs"].map((file) =>
+const serverFiles = ["bin.mjs", "agentHost.mjs", "sqlReadWorker.mjs"].map((file) =>
   join("apps/server/dist", file),
 )
 
-export const desktopFiles = [
+const desktopFiles = [
   "renderer/index.html",
   "main/index.cjs",
   "preload/index.cjs",
@@ -52,13 +52,7 @@ const pin = async (
 
   // WARNING: Cleanup must wait for every writer, even if a concurrent rebuild removes a file.
   const results = await Promise.allSettled(
-    files.map(async ({ file, mtimeMs }) => {
-      const target = join(state, file)
-      await copyFile(join(root, file), target)
-
-      if (required.includes(file) || file.endsWith(".mjs"))
-        await utimes(target, new Date(), mtimeMs / 1000)
-    }),
+    files.map(({ file }) => copyFile(join(root, file), join(state, file))),
   )
 
   for (const result of results) if (result.status === "rejected") throw result.reason
