@@ -24,17 +24,32 @@ export const seedClone = (directory: string, owner: string, repo: string) => {
 
   mkdirSync(directory, { recursive: true })
   gitIn(directory, "init", "--quiet", "--bare", "--initial-branch=main", origin)
-  execFileSync("git", ["-C", origin, "fast-import", "--quiet"], {
+
+  const main = execFileSync("git", ["-C", origin, "fast-import", "--quiet"], {
     env,
+    encoding: "utf8",
     input: [
-      "commit refs/heads/main\n",
+      "commit refs/heads/main\nmark :1\n",
       `committer ${env.GIT_COMMITTER_NAME} <${env.GIT_COMMITTER_EMAIL}> ${now} +0000\n`,
       fastImportData("Start"),
       `M 100644 inline README.md\n${fastImportData(`# ${repo}\n`)}`,
-      "reset refs/heads/develop\nfrom refs/heads/main\n",
+      "reset refs/heads/develop\nfrom :1\n",
+      "get-mark :1\n",
     ].join(""),
   })
-  gitIn(directory, "clone", "--quiet", "-c", `url.${origin}.insteadOf=${url}`, url, checkout)
 
-  return { checkout, origin, main: gitIn(checkout, "rev-parse", "origin/main") }
+  // WARNING: Each Thread fetch otherwise spawns Git maintenance for this disposable clone.
+  gitIn(
+    directory,
+    "clone",
+    "--quiet",
+    "-c",
+    "maintenance.auto=false",
+    "-c",
+    `url.${origin}.insteadOf=${url}`,
+    url,
+    checkout,
+  )
+
+  return { checkout, origin, main: main.trim() }
 }
