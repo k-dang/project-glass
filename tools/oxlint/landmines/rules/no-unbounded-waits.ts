@@ -2,8 +2,7 @@ import { defineRule } from "@oxlint/plugins";
 import type { ESTree } from "@oxlint/plugins";
 
 import { allowlistSchema, reportAllowed } from "../lib/allowlist.ts";
-
-const testFile = /\.test\.[cm]?[jt]sx?$|\/(?:test|e2e)\//;
+import { testFile } from "../lib/test-file.ts";
 
 const banned = new Map([
   ["Stream", "runHead"],

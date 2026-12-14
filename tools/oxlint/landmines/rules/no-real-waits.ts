@@ -2,8 +2,8 @@ import { defineRule } from "@oxlint/plugins";
 import type { ESTree } from "@oxlint/plugins";
 
 import { allowlistSchema, reportAllowed } from "../lib/allowlist.ts";
+import { testFile } from "../lib/test-file.ts";
 
-const testFile = /\.test\.[cm]?[jt]sx?$|\/(?:test|e2e)\//;
 const effectWaits = new Set(["sleep", "delay"]);
 const timers = new Set(["setTimeout", "setInterval"]);
 const timerOwners = new Set(["window", "globalThis", "global"]);

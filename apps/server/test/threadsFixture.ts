@@ -210,8 +210,7 @@ export const threadsFixtureWith = ({
     ) => {
       const answered = new Set<string>()
 
-      const answeredTurns = client.WatchTranscript({ threadId }).pipe(
-        Stream.scan(() => emptyTranscript, applyTranscriptUpdate),
+      const answeredTurns = transcripts(threadId, client).pipe(
         Stream.map(({ turns }) => turns),
         Stream.tap((turns) =>
           Effect.forEach(
