@@ -382,6 +382,7 @@ export class FakePullRequest {
   addComment(comment: FakeCommentSeed): FakeComment {
     const added = this.publish("IC", comment)
     this.comments.push(added)
+    this.#updatedAt = added.createdAt
 
     return added
   }

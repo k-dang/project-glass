@@ -37,7 +37,9 @@ The default demo scenario is `everyday`. Choose `empty` for a first-use workspac
 
 After a demo launch is ready, use `node $V fake-github down --run <id>` to drop local GitHub
 requests and `fake-github ok` to reconnect. Click **Try again** in Glass. Check the failed request
-and successful retry in `.verify/<id>/evidence/services.log`. Only `ok` and `down` apply to demos.
+and successful retry in `.verify/<id>/evidence/services.log`. Demos support `ok` and `down` for connectivity.
+Use `fake-github comment` to queue a comment on **Rate-limit the public API** for the next online
+GraphQL request. Reload the PR to see it. See [Submitting a Review](./features/submit-review.md).
 Use `fake-model hold` before a Turn and wait for "Holding a model response" in that log.
 `fake-model release` lets pending Claude Code and pi replies finish. The hold also affects branch naming.
 Both controls survive relaunch. Check them with `doctor`. Dev exposes the same controls with
@@ -81,7 +83,7 @@ Read-only. Checks an Electron process serves the run's CDP port, that port belon
 | `profile [--seconds n] [--out n]`                | records the renderer for n seconds (default 30) into `evidence/<out>.trace.json` and `.cpuprofile`, then reports click-to-frame times, long tasks, and CPU self time |
 | `choose-folder <folder>`                         | answers the next "Choose folder…" pick with `<folder>`; see [Linking a Local checkout](#linking-a-local-checkout) |
 | `choose-folder --cancel`                         | makes the next "Choose folder…" pick return as a cancelled dialog                           |
-| `fake-github <mode>`                             | changes the fake GitHub's answer for the next request                                       |
+| `fake-github <mode>`                             | changes the fake GitHub's answer or queues a demo comment                                   |
 | `fake-model <hold or release>`                   | holds or releases demo model responses                                                      |
 | `kill-backend`                                   | kills the window's current backend process, as a crash would                                |
 | `reset`                                          | discards demo changes and reopens the same scenario and scale with controls restored        |

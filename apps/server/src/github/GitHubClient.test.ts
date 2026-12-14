@@ -171,7 +171,7 @@ describe("LoadPullRequest", () => {
 
       assert.isFalse(yield* changed)
 
-      pr.edit({ isDraft: true })
+      pr.addComment({ author: "monalisa", bodyHtml: "<p>What about retries?</p>" })
       assert.isTrue(yield* changed)
     }),
   )

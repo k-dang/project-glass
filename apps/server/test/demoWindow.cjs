@@ -27,7 +27,7 @@ if (process.type === "browser") {
           if (input.isAutoRepeat) return
 
           void import("./demoControls.ts").then(({ demoControls }) => {
-            const { offline, held } = demoControls(home)
+            const { offline, comment, held } = demoControls(home)
 
             Menu.buildFromTemplate([
               { label: "Demo controls", enabled: false },
@@ -37,6 +37,10 @@ if (process.type === "browser") {
                 type: "checkbox",
                 checked: offline.active(),
                 click: (item) => offline.set(item.checked),
+              },
+              {
+                label: "Queue comment on Rate-limit the public API",
+                click: comment.queue,
               },
               {
                 label: "Hold model responses",
