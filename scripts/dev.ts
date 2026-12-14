@@ -192,8 +192,6 @@ const vp = (dir: string, args: Array<string>, env?: NodeJS.ProcessEnv) =>
     },
   )
 
-vp(desktopDir, ["dev", "--port", String(RENDERER_PORT)])
-
 const deferred: Array<() => void> = []
 
 const prepareBuild = async (
@@ -201,10 +199,12 @@ const prepareBuild = async (
   name: string,
   startWatch: () => void,
 ) => {
-  if (seeded && build.current) deferred.push(startWatch)
+  const current = build.prepare()
+
+  if (seeded && current) deferred.push(startWatch)
   else startWatch()
 
-  if (build.current) return
+  if (current) return
   await waitFor("the first " + name + " build", () => {
     const result = build.read()
 
@@ -276,6 +276,7 @@ const prepareDesktop = async () => {
 }
 
 try {
+  vp(desktopDir, ["dev", "--port", String(RENDERER_PORT)])
   await Promise.all([prepareDesktop(), prepareServer()])
 } catch (error) {
   if (!shuttingDown) {
