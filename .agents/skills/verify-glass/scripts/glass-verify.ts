@@ -16,7 +16,8 @@ import { createRequire } from "node:module"
 import { connect } from "node:net"
 import { basename, delimiter, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
-import { checkBuilds, demoBuild, pinDesktop, pinServer } from "./builds.ts"
+import { pinDesktop, pinServer, workspaceBuild } from "../../../../scripts/pinBuild.ts"
+import { checkBuilds, demoBuild } from "./builds.ts"
 import { Cdp, cdpJson } from "./cdp.ts"
 import { checkoutProcesses, listenerPid } from "./processes.ts"
 import { formatAreas, formatSummary, type MemorySample, startSampler } from "./memory.ts"
@@ -516,11 +517,11 @@ const launch = async (options: {
     process.on("SIGINT", interrupt)
     process.on("SIGTERM", interrupt)
     const prepare = async () => {
-      await pinServer(root, paths.state, !!workspace)
+      await pinServer(root, paths.state, workspace ? "demo" : "ordinary")
       if (!workspace) return
       const build = demoBuild(paths.state)
       const local = await startDemoWorkspace(paths.home, workspace, {
-        build: { demo: join(paths.state, "apps/server/dist-demo"), server: join(paths.state, "apps/server/dist") },
+        build: workspaceBuild(paths.state),
         signal: startup.signal,
         logFile: join(paths.evidence, "services.log"),
         persist: true,

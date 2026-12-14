@@ -70,7 +70,7 @@ import { realHome } from "./isolateHome"
 import { claudeLoginEnvironment, pinnedClaude, pinnedClaudeProgram } from "./pinnedClaude"
 import { type WrittenSkills, writeSentSkills } from "../src/agentHost/sentSkills"
 import { ReplayedTranscript } from "./replayedThreads"
-import { recordingSessions, sessionTape } from "./sessionTape"
+import { recordingSessions, replayedTranscripts, sessionTape } from "./sessionTape"
 
 export const run = (tool: string, command: string, reply: string) =>
   `Use the ${tool} tool to run exactly \`${command}\` and nothing else, then reply with exactly: ${reply}`
@@ -91,8 +91,6 @@ export const lastTextOf = (turn: Turn | undefined) => {
 
 export const waiting = (turns: ReadonlyArray<Turn>) =>
   turns.at(-1)?.parts.findLast((part): part is RequestPart => isWaiting(part))
-
-const replayedTranscripts = process.env["GLASS_REPLAYED_TRANSCRIPTS"]
 
 type StartSession = (options: SessionStart) => StartedSession
 
@@ -133,12 +131,14 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
   let working = false
   const reported: Array<HostEvent> = []
 
-  if (replayedTranscripts !== undefined)
+  const output = replayedTranscripts
+
+  if (output !== undefined)
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
-        mkdirSync(replayedTranscripts, { recursive: true })
+        mkdirSync(output, { recursive: true })
         writeFileSync(
-          join(replayedTranscripts, `${scenario}.json`),
+          join(output, `${scenario}.json`),
           Schema.encodeSync(ReplayedTranscript)({ harness, events: reported }),
         )
       }),
