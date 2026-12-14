@@ -57,17 +57,15 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; onClose: (
       }
       actions={
         <>
-          <TooltipHint content="Reload">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Reload"
-              onClick={reload}
-              disabled={result.waiting}
-            >
-              <RotateCw className={result.waiting ? "animate-spin" : undefined} aria-hidden />
-            </Button>
-          </TooltipHint>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Reload"
+            onClick={reload}
+            disabled={result.waiting}
+          >
+            <RotateCw className={result.waiting ? "animate-spin" : undefined} aria-hidden />
+          </Button>
           {loaded !== null && pullRequest !== null && (
             <MergePullRequest
               key={pullRequest.id}
