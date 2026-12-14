@@ -24,7 +24,7 @@ export const followLauncher = () => {
 
 export const DEMO_READY = "demo-ready"
 
-const DEMO_VISIBLE = "demo-visible"
+const DASHBOARD_PAINTED = "dashboard-painted"
 
 export const DEMO_FAILED = "demo-failed"
 
@@ -90,7 +90,7 @@ export const configureDemoWindow = (
     readonly controls: WorkspaceScenario | undefined
   },
 ) => {
-  rmSync(join(dataOf(home), DEMO_VISIBLE), { force: true })
+  rmSync(join(dataOf(home), DASHBOARD_PAINTED), { force: true })
 
   if (scenario) env["GLASS_DEMO_WINDOW"] = scenario
 
@@ -101,7 +101,7 @@ export const configureDemoWindow = (
   env["NODE_OPTIONS"] = `${env["NODE_OPTIONS"] ?? ""} --require "${preload}"`.trim()
 
   return async () => {
-    await waitForMarker(home, DEMO_VISIBLE)
+    await waitForMarker(home, DASHBOARD_PAINTED)
 
     if (seeds) {
       const report = readyReport(home)
@@ -114,7 +114,8 @@ export const configureDemoWindow = (
 export const forgetDemoFailure = (home: string) =>
   rmSync(join(dataOf(home), DEMO_FAILED), { force: true })
 
-export const markDemoVisible = (home: string) => writeFileSync(join(dataOf(home), DEMO_VISIBLE), "")
+export const markDashboardPainted = (home: string) =>
+  writeFileSync(join(dataOf(home), DASHBOARD_PAINTED), "")
 
 const waitForMarker = (home: string, marker: string, signal?: AbortSignal) =>
   new Promise<void>((seeded, failed) => {
@@ -148,8 +149,8 @@ const waitForMarker = (home: string, marker: string, signal?: AbortSignal) =>
         settle(() =>
           failed(
             new Error(
-              marker === DEMO_VISIBLE
-                ? "The demo Dashboard did not become visible"
+              marker === DASHBOARD_PAINTED
+                ? "The demo Dashboard did not paint"
                 : `The demo wasn't seeded after ${DEMO_MINUTES} minutes`,
             ),
           ),

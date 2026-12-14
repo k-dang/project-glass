@@ -15,8 +15,12 @@ app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion")
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows")
 
 if (!process.env.CI) {
-  // WARNING: Chromium draws hidden windows at 1 fps and each Playwright click waits on frames, so windows show transparent instead.
+  app.focus = () => {}
+
+  // WARNING: Chromium draws hidden windows at 1 fps and each automated click or screenshot waits on frames, so windows show transparent instead.
   app.on("browser-window-created", (_event, window) => {
+    window.focus = () => {}
+
     window.show = () => {
       if (process.platform === "linux") return
 
