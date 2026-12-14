@@ -403,7 +403,7 @@ export const baseline = async (options: {
       const { window, numbers, commandMs } = await startup(id, spansFile, launch === 0, () =>
         runHelper(
           launch === 0
-            ? ["launch", "--backend", "fake", "--scale", scale, "--run", id, ...(options.noBuild ? ["--no-build"] : [])]
+            ? ["launch", "--demo", "--scale", scale, "--run", id, ...(options.noBuild ? ["--no-build"] : [])]
             : ["relaunch", "--run", id],
           log,
         ),

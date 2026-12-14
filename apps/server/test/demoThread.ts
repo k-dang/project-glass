@@ -673,7 +673,7 @@ export const startDemoHistory = Effect.fnUntraced(function* (
     })),
   ]
 
-  // WARNING: The fake backend numbers Thread ids in the order they're created, so these start one by one for the gallery to see the same ids every seed.
+  // WARNING: Demo setup assigns Thread ids in creation order, so start these one by one to keep Gallery ids stable.
   const started = yield* Effect.forEach(history, ({ name, opening, images, followUps }) =>
     thread(name, "pi", opening, images).pipe(
       Effect.tap(({ id }) =>

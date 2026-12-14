@@ -24,11 +24,11 @@ node $V launch --real-agents                    # your Claude Code and pi; may i
 node $V launch --github fake --fake-mode 401    # fake GitHub: ok | 401 | 500 | down | busy-500
 node $V launch --no-credentials                 # no token env vars, gh hidden from PATH
 node $V launch --github fake --fail-backend-start  # the backend exits as it starts
-node $V launch --backend fake                   # pnpm dev:fake's backend, with demo PRs and Threads;
+node $V launch --demo                           # the same workspace as pnpm dev:fake
                                                 # Claude Code runs the pinned claude on a fake Anthropic API
-node $V launch --backend fake --scenario empty  # ordinary server, fresh workspace, local providers
-node $V launch --backend fake --scenario permission  # one waiting Claude Code Permission request
-node $V launch --backend fake --scale threads=500,turns=40,busy=3   # the everyday demo size; see Performance
+node $V launch --demo --scenario empty          # ordinary server, fresh workspace, local providers
+node $V launch --demo --scenario permission     # one waiting Claude Code Permission request
+node $V launch --demo --scale threads=500,turns=40,busy=3   # the everyday demo size; see Performance
 ```
 
 `launch` runs `pnpm build` (skip with `--no-build` when the build is current), starts Electron with `--remote-debugging-port`, its own `--user-data-dir`, and `--disable-backgrounding-occluded-windows` (so a window covered by other windows keeps drawing, and wheel scrolls and frame timings still work), and returns once the window is at `glass://app/index.html` and the backend answers `/health`. Demo launches wait for the Dashboard to render its first local To-dos result, including an empty list. Fresh everyday and permission launches also wait for the seeded review and To-do or the permission badge. Relaunch reuses the same services and home and waits for the renderer to reconnect without requiring the original items. A working Thread may still be active, so `wait` for the UI content you need. It prints `Ready: run <id> ...`; pass `--run <id>` to name the run.
@@ -54,7 +54,7 @@ Each run is isolated under `.verify/<id>/` (gitignored): its own Electron profil
 
 GitHub defaults to fake. Explicit `--github real` selects live GitHub. With fake GitHub, the backend's `GLASS_GITHUB_API_URL` points at the shared fake in `apps/server/test/fakeGitHub.ts`. It answers `GET /user` as `octocat` (`ok`), HTTP 401, HTTP 500, or a dropped connection (`down`), and `GH_TOKEN` is a dummy. In `ok` mode it also answers the PR list reads (the full read of open PRs, the catch-up search, and checks) with five Needs review PRs (#97–#101, with Passing, Failing, Running, and Unavailable checks), two My PRs (one a draft), and one Reviewing PR per followed repository; a repository named `quiet` has none and one named `busy` supplies 134 Needs review PRs alongside My PRs and Reviewing. `busy-500` answers like `ok` except that every PR list read of the `busy` repository fails with HTTP 500. Listed PRs open into a PR workspace with a one-file diff; `octo-org/glass#101` is the exception, 150 generated files for scroll and memory runs. The Reviewing PR (#94) carries one saved Draft, and the user's own PR #95 has a Review thread, so Drafts, Replies, and submitting a Review run without real GitHub writes. Tours use the shared fake too. That env var is the backend's real GitHub boundary, so everything from the renderer to the HTTP call is production code. Change its answer mid-run with `node $V fake-github <mode>`.
 
-Verify Tours and Agent reviews with `--backend fake`: they read a checkout, and only the demo workspace’s local GitHub has a git remote. Otherwise Claude Code and pi are off, to prevent accidental paid calls. See [Tours](features/tours.md) for the recipe. Choose `--real-agents` explicitly to use your normal Pi configuration and Claude Code installation; this may incur model charges.
+Verify Tours and Agent reviews with `--demo`: they read a checkout, and only the demo workspace’s local GitHub has a git remote. Otherwise Claude Code and pi are off, to prevent accidental paid calls. See [Tours](features/tours.md) for the recipe. Choose `--real-agents` explicitly to use your normal Pi configuration and Claude Code installation; this may incur model charges.
 
 ## Doctor
 
@@ -62,7 +62,7 @@ Verify Tours and Agent reviews with `--backend fake`: they read a checkout, and 
 node $V doctor
 ```
 
-Read-only. Checks an Electron process serves the run's CDP port, that port belongs to our Electron (prints its version), the window shows the built renderer, the backend answers `/health` with the run's secret, the folder picker answers `choose-folder`, the helper-owned fake GitHub and the span receiver are up, and the server and desktop entry files are current for the run. For `--backend fake`, it checks the demo helper and Sandbox plugin builds against the original helper start time, checks the local services process and labels agents as local fakes; the fake Anthropic API supplies the pinned real Claude CLI. Exit code 1 on any `FAIL`. Run it first whenever anything looks off; a stale-build `FAIL` means start a fresh run without `--no-build`. Relaunch keeps the existing demo services.
+Read-only. Checks an Electron process serves the run's CDP port, that port belongs to our Electron (prints its version), the window shows the built renderer, the backend answers `/health` with the run's secret, the folder picker answers `choose-folder`, the helper-owned fake GitHub and the span receiver are up, and the server and desktop entry files are current for the run. For `--demo`, it checks the demo helper and Sandbox plugin builds against the original helper start time, checks the local services process and labels agents as local fakes; the fake Anthropic API supplies the pinned real Claude CLI. Exit code 1 on any `FAIL`. Run it first whenever anything looks off; a stale-build `FAIL` means start a fresh run without `--no-build`. Relaunch keeps the existing demo services.
 
 ## Drive
 
@@ -99,7 +99,7 @@ A Local Thread or Lead runs in a Local checkout: a git work tree whose remote (`
 
 The native folder dialog is outside the window, so every `launch` preloads `scripts/folder-pick.cjs` into Electron's main process, replacing `dialog.showOpenDialog`: each pick takes the answer `choose-folder` set and clears it, and with nothing set returns as a cancelled dialog, so no native dialog opens. Electron logs each pick as `glass-verify: folder pick answered <path>` or `... cancelled`. The answer lives in the run's `state/`, so side-by-side runs keep their own; Glass outside a `launch` has no preload and opens its real dialog. If the preload is never loaded or can't replace the picker, `launch` and `doctor` fail on the folder picker; `electron.log` holds any error the preload hit.
 
-1. Make the clone under `.verify/`. With `--github real`, `git clone` the repository. With fake GitHub, make a bare repository with one commit, then clone it under its GitHub URL: `git clone -c url.<bare repo's absolute path>.insteadOf=https://github.com/<owner>/<repo>.git https://github.com/<owner>/<repo>.git <folder>`. On `--backend fake`, clone `octo-org/api-gateway`: it is followed but not linked, and a Thread started in it uses local fake providers.
+1. Make the clone under `.verify/`. With `--github real`, `git clone` the repository. With fake GitHub, make a bare repository with one commit, then clone it under its GitHub URL: `git clone -c url.<bare repo's absolute path>.insteadOf=https://github.com/<owner>/<repo>.git https://github.com/<owner>/<repo>.git <folder>`. On `--demo`, clone `octo-org/api-gateway`: it is followed but not linked, and a Thread started in it uses local fake providers.
 2. Open New Thread or New Lead, open the `Repository` combobox, and snapshot: the repository is missing from its options.
 3. `node $V choose-folder <folder>`, then `click --role option --name "Choose folder…"`.
 4. `wait --text "<owner>/<repo>"`: the Repository combobox now shows it. A refused folder shows Glass's own `Glass can't use that folder` alert instead.
@@ -126,7 +126,7 @@ Each line holds the renderer's V8 heap, Blink counters and DOM counts, every wor
 node $V memory --sweep --dwell 4 --gc --out areas
 ```
 
-Compare `renderer` (the renderer process's commit charge) across rows, not `total private`: with `--backend fake`, the backend's dev server and its fake GitHub and Anthropic servers are counted too, and they dwarf the UI.
+Compare `renderer` across rows to isolate UI memory. `total private` includes Electron and its child processes, including the backend. The separate demo services process is outside that tree.
 
 Measure a workload, not an idle window: what matters is what it adds and what it keeps afterwards. The repeatable one is the fake's 150-file PR (see [Changed files](features/changed-files.md)). `memory` runs in the foreground for the whole sample window, so drive from a second shell:
 
@@ -143,7 +143,7 @@ Sampling is read-only, but it attaches a debugger to the window's target, which 
 Every `launch` starts a local OTLP/HTTP receiver and points the backend at it with the standard `OTEL_*` variables; the backend hands them to the agent host. Every span either process ends lands as a JSON line in `evidence/spans.jsonl`, tagged `glass-backend` or `glass-agent-host` in `service`. `trace` reads those spans for a window while you drive a workload from a second shell, the way `memory` does:
 
 ```sh
-node $V launch --backend fake --scale threads=500,turns=40,busy=3
+node $V launch --demo --scale threads=500,turns=40,busy=3
 node $V trace --seconds 20 --out open-thread     # shell 1
 node $V js-click --selector 'nav a[aria-label="Threads"]'   # shell 2, then open a Thread
 ```
@@ -190,7 +190,7 @@ node $V baseline --out after             # on the change
 node $V compare .verify/baselines/before.json .verify/baselines/after.json
 ```
 
-It starts its own `--backend fake` run at `--scale threads=500,turns=40,files=150` (keys given with `--scale` replace those defaults and the rest stay; `compare` warns when two scales differ), then stops it. The first launch prepares a fresh home. The summary records it separately in `firstLaunch`. Its `commandMs` runs from starting the launch helper through successful exit, including the build unless you passed `--no-build`, demo preparation and waiting for the seeded window. The other three timings start at Electron spawn. Dashboard content can render while hidden. If Chromium never reports first contentful paint, that metric is omitted. Check `baseline.log` for snapshot reuse and overlapping setup times. Compare shows each first launch separately because one sample cannot establish a trend. Then it relaunches Glass `--launches` times (default 8) on the same data. Each launch records its startup, waits until the renderer has gone two seconds without a long task, runs two unmeasured rounds of the workloads (a view's first visits in a renderer load its code and data and run slower), and then records `--repeats` rounds (default 2) of every workload. A full baseline takes about five and a half minutes. Spreading the rounds over launches matters: repeats inside one renderer agree with each other but can sit 15% off another launch's.
+It starts its own `--demo` run at `--scale threads=500,turns=40,files=150` (keys given with `--scale` replace those defaults and the rest stay; `compare` warns when two scales differ), then stops it. The first launch prepares a fresh home. The summary records it separately in `firstLaunch`. Its `commandMs` runs from starting the launch helper through successful exit, including the build unless you passed `--no-build`, demo preparation and waiting for the seeded window. The other three timings start at Electron spawn. Dashboard content can render while hidden. If Chromium never reports first contentful paint, that metric is omitted. Check `baseline.log` for snapshot reuse and overlapping setup times. Compare shows each first launch separately because one sample cannot establish a trend. Then it relaunches Glass `--launches` times (default 8) on the same data. Each launch records its startup, waits until the renderer has gone two seconds without a long task, runs two unmeasured rounds of the workloads (a view's first visits in a renderer load its code and data and run slower), and then records `--repeats` rounds (default 2) of every workload. A full baseline takes about five and a half minutes. Spreading the rounds over launches matters: repeats inside one renderer agree with each other but can sit 15% off another launch's.
 
 | Workload       | Action, then the marker it waits for                                            |
 | -------------- | ------------------------------------------------------------------------------- |

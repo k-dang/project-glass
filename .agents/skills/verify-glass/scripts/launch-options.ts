@@ -1,7 +1,7 @@
-export const githubMode = (github: string | undefined, backend: string): "real" | "fake" => {
+export const githubMode = (github: string | undefined, demo: boolean): "real" | "fake" => {
   if (github !== undefined && github !== "real" && github !== "fake")
     throw new Error("--github is real or fake")
-  if (backend === "fake" && github === "fake")
-    throw new Error("--backend fake brings its own fake GitHub; drop --github fake")
+  if (demo && github !== undefined)
+    throw new Error("--demo brings its own fake GitHub; drop --github")
   return github ?? "fake"
 }

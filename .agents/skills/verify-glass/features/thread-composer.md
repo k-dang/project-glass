@@ -19,7 +19,7 @@ A Thread's composer keeps working while its Turn runs. Sending then Queues the m
 
 Preconditions:
 
-- `node $V launch --backend fake`: `pnpm dev:fake`'s backend, which seeds the `demo/...` Threads on its own fake GitHub and model provider. `node $V doctor` passes.
+- `node $V launch --demo`: `pnpm dev:fake`'s backend, which seeds the `demo/...` Threads on its own fake GitHub and model provider. `node $V doctor` passes.
 
 - **A running Turn.** `click --role link --name "Threads"`, then `click --role link --name demo/keeps-working`, and `wait --text "Keep working until I stop you."`: its Turn is already running and keeps going until stopped, so Queue, Stop, Send now, and Cancel need no race. For a Turn that ends by itself, open `demo/look-around`, `wait --text "README"`, send "Write the greeting, slowly", and `wait --text "Step 1"`: it streams for about 18 seconds.
 - **Queue (`composer-queue`).** While a Turn runs, `type` and `press --key Enter`, `wait --text "Starts when the agent finishes"`, and capture `queued`: `region "Queued messages"` lists `button "Cancel: <message>"` and no Send now. On `demo/look-around`'s slow Turn, each Queued message starts as its own Turn once it ends, answered "Got it: …".
@@ -33,5 +33,5 @@ Preconditions:
 - Besides the seeded `demo/keeps-working`, only a message containing "slowly", sent to a pi Thread, keeps a demo Turn running; every other demo reply ends at once, so Queue, Steer, and Stop have nothing to act on.
 - Send now and Cancel are hidden until hover; target them by name rather than by sight.
 - `type` replaces the box's text without a key press, so send with `press --key Enter`.
-- `--backend fake` brings its own fake GitHub, so it doesn't combine with `--github fake`.
+- `--demo` brings its own fake GitHub, so it doesn't combine with `--github fake`.
 - A message that is `call:<glass tool> <json input>`, such as `call:list_thread_places {}`, has a Thread's agent, pi or Claude Code, call that Glass tool, so `create_thread` and `send_thread_message` start and message other Threads and the parent gets "Update from Glass" when they end. It works on this device and in a Sandbox, but a Thread in a Sandbox can only create and message Threads in a Sandbox.

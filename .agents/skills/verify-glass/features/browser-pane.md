@@ -19,7 +19,7 @@ Open a Thread, open Details, and choose Browser; or click a `localhost` link in 
 
 ## Driving it with glass-verify
 
-1. Serve a page on this device, e.g. `python3 -m http.server 47321 --bind 127.0.0.1` in a scratch folder holding an `index.html` with a link and a `target="_blank"` link. `node $V launch --backend fake`, doctor.
+1. Serve a page on this device, e.g. `python3 -m http.server 47321 --bind 127.0.0.1` in a scratch folder holding an `index.html` with a link and a `target="_blank"` link. `node $V launch --demo`, doctor.
 2. Open the seeded pi Thread ("Show me around this repository."). Send `The app is at [the app](http://localhost:47321/)`. The demo agent echoes the message, so its reply holds a link: `click --role link --name "the app"`. The pane opens on the page. Screenshot.
 3. `type --role textbox --name Address --text "localhost:47321"`, `press --key Enter`. Follow a link with raw CDP on the `webview` target (see Feedback notes on a page), then `Previous page` and `Next page`.
 4. Click the pop-up link: `/json/list` gains a `page` target for it, without a `glass-page-notes` element.

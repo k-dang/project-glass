@@ -14,7 +14,7 @@ Open a PR, open Agent work in its header, then Start on the Agent review row and
 
 ## Driving it with glass-verify
 
-1. `node $V launch --backend fake`, then doctor and snapshot. This uses the shared demo PRs and the demo pi model, without model charges.
+1. `node $V launch --demo`, then doctor and snapshot. This uses the shared demo PRs and the demo pi model, without model charges.
 2. `type --role textbox --name "Open a PR" --text "https://github.com/octo-org/hello-world/pull/1"`, `click --role button --name Open`, `wait --text "Rate-limit the public API"`, then `click --role tab --name Changes`.
 3. Snapshot and screenshot `review-before`. `click --role button --name "Agent work"`. The everyday demo saves this PR's Agent review with its history, so the row should already say `Ready` on both fresh and restored launches. `click --role button --name Read`.
 4. `wait --text "Any caller can mint a fresh bucket"`. Snapshot and screenshot `review-beside`: the Agent review panel appears right of the diff with the demo's curated review, its three ranked Hotspots between the opening and the Minor list. `config/default.json`, the docs, the changelog, and `package.json` start collapsed in the diff, marked Low attention.
