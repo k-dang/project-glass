@@ -113,6 +113,7 @@ export const restartableBackend = Effect.fnUntraced(function* (
   home: string,
   agentRunners?: Parameters<typeof serve>[0],
   mcpTools?: Parameters<typeof serve>[1],
+  checkouts?: Parameters<typeof serve>[2],
 ) {
   const services = yield* Effect.context()
   let running: Scope.Closeable | null = null
@@ -133,7 +134,7 @@ export const restartableBackend = Effect.fnUntraced(function* (
     const scope = yield* Scope.make()
     running = scope
 
-    return yield* startBackend(env, home, agentRunners, mcpTools).pipe(
+    return yield* startBackend(env, home, agentRunners, mcpTools, checkouts).pipe(
       Scope.provide(scope),
       Effect.provideContext(services),
     )

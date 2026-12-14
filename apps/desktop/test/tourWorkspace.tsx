@@ -28,6 +28,7 @@ import {
   type FakePullRequest,
   type TourAnswer,
 } from "../../server/test/desktopTests"
+import { emptyCheckouts } from "../../server/test/emptyCheckouts"
 import { until } from "../../server/test/until"
 import { renderedRegistry } from "./registry"
 import { threadFields, turnEvents } from "./thread"
@@ -48,6 +49,9 @@ import {
   testLayer,
 } from "./testBackend"
 import { pullRequestRef } from "./workspace"
+
+// WARNING: The PR page is a lazy route, so import it with this file: otherwise the first test to open it loads its whole module graph inside its waits.
+await import("../src/renderer/PullRequestPage")
 
 const giveDiffScrollersAViewport = () =>
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
@@ -228,7 +232,7 @@ export const mountTourWorkspace = (
   const sendMessage = vi.fn<Handlers["SendMessage"]>(() => Effect.void)
 
   const layer = testLayer({
-    git: true,
+    checkouts: emptyCheckouts,
     seed: Effect.gen(function* () {
       const github = yield* FakeGitHub
 

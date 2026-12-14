@@ -151,11 +151,6 @@ export default defineConfig({
         },
       },
       {
-        // WARNING: QueueTours.test.ts still restarts its backend by hand, without its gated Clock and tourMs deadline; it was left alone while parallel Tours work changes that file.
-        files: ["apps/server/src/QueueTours.test.ts"],
-        rules: { "glass/backend-restarts": "off" },
-      },
-      {
         files: ["apps/desktop/src/renderer/components/message-scroller/**"],
         rules: {
           "react-hooks/exhaustive-deps": "off",

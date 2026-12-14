@@ -239,8 +239,7 @@ test("reads linked visuals without changing viewed progress", async ({
   await window.screenshot({ path: testInfo.outputPath("diagram-narrow.png") })
 })
 
-// Flaky: in CI, docs.md never became the current Chapter link after a wheel scroll; passed on a rerun of the same commit.
-test.skip("moves between Chapters from the keyboard and the sidebar in a tall window", async ({
+test("moves between Chapters from the keyboard and the sidebar in a tall window", async ({
   github,
   claude,
   home,
@@ -268,11 +267,13 @@ test.skip("moves between Chapters from the keyboard and the sidebar in a tall wi
   await expect(first).toBeInViewport()
 
   await window.keyboard.press("]")
+  await expect(first).not.toBeInViewport()
   await expect(docsLink).toBeInViewport({ ratio: 1 })
   await window.keyboard.press("[")
   await expect(first).toBeInViewport()
 
   await window.keyboard.press("]")
+  await expect(first).not.toBeInViewport()
   await expect(docsLink).toBeInViewport({ ratio: 1 })
   await last.locator(".overflow-auto").hover()
   await window.mouse.wheel(0, 2000)

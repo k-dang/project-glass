@@ -56,7 +56,7 @@ export class GlassHome extends Context.Service<GlassHome, { readonly directory: 
 
 export interface RendererBackendSeed {
   readonly agentRunners?: Parameters<typeof serve>[0]
-  readonly git?: boolean
+  readonly checkouts?: Parameters<typeof serve>[2]
   readonly seed?: Effect.Effect<unknown, unknown, SeedServices>
 }
 
@@ -343,7 +343,7 @@ export const seedFollowedRepositories = (repositories: ReadonlyArray<FollowedRep
     settings.update((current) => ({ ...current, followedRepositories: repositories })),
   )
 
-export const rendererBackend = ({ agentRunners, git = false, seed }: RendererBackendSeed = {}) =>
+export const rendererBackend = ({ agentRunners, checkouts, seed }: RendererBackendSeed = {}) =>
   Layer.effectContext(
     Effect.gen(function* () {
       const home = yield* Effect.acquireRelease(
@@ -357,7 +357,7 @@ export const rendererBackend = ({ agentRunners, git = false, seed }: RendererBac
       mkdirSync(dataDirectory)
       copyFileSync(inject("migratedDatabase"), databaseFile(dataDirectory))
 
-      const github = yield* startFakeGitHub({ git })
+      const github = yield* startFakeGitHub()
 
       const configured = Layer.mergeAll(
         NodeServices.layer,
@@ -371,7 +371,7 @@ export const rendererBackend = ({ agentRunners, git = false, seed }: RendererBac
             GLASS_TOKEN: "desktop-test-token",
             GLASS_HOME: home,
             GLASS_AGENT_HOST_BUNDLE: join(home, "no-agent-host.mjs"),
-            GLASS_GIT_REMOTE: git ? github.gitUrl : join(home, "no-git-remote"),
+            GLASS_GIT_REMOTE: join(home, "no-git-remote"),
             GH_TOKEN: VIEWER.token,
             GLASS_GITHUB_API_URL: github.url,
           }),
@@ -391,7 +391,9 @@ export const rendererBackend = ({ agentRunners, git = false, seed }: RendererBac
           ),
         )
 
-      const served = yield* Layer.build(testServer(agentRunners).pipe(Layer.provide(configured)))
+      const served = yield* Layer.build(
+        testServer(agentRunners, undefined, checkouts).pipe(Layer.provide(configured)),
+      )
 
       return served.pipe(
         Context.add(FakeGitHub, github),

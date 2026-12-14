@@ -72,9 +72,7 @@ it("reads Changes in Tour order, with Chapter explanations beside continuous dif
   expect(within(changes()).getByText("Shows the new logo.")).toBeDefined()
 })
 
-// Flaky: timed out after 30s in a full desktop run; passed with the same seed 1797227513250.
-// oxlint-disable-next-line vitest/no-disabled-tests -- See Flaky above.
-it.skip("opens Changes in Path order, and remembers Tour order across workspace tabs", async () => {
+it("opens Changes in Path order, and remembers Tour order across workspace tabs", async () => {
   const f = mount()
   await f.user.click(await screen.findByRole("tab", { name: "Changes" }))
 
@@ -191,9 +189,7 @@ it("folds a file when marked Viewed and unfolds it when unmarked", async () => {
   await eventually(async () => expect((await f.pullRequest()).viewedPaths).toEqual(new Set()))
 })
 
-// Flaky: timed out after 30s in a full run beside the server suite; passed with the same seed 1797271806427.
-// oxlint-disable-next-line vitest/no-disabled-tests -- See Flaky above.
-it.skip("announces a Tour that finishes writing, but not one already saved, cancelled or failed", async () => {
+it("announces a Tour that finishes writing, but not one already saved, cancelled or failed", async () => {
   const f = mount()
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
   const sidebar = await screen.findByRole("region", { name: "Saved Tour" })
