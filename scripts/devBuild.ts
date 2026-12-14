@@ -36,7 +36,7 @@ export const configuration = (app: string) => {
 
   for (const file of [
     "package.json",
-    "pnpm-lock.yaml",
+    "node_modules/.pnpm/lock.yaml",
     "tsconfig.base.json",
     "vite.config.ts",
     "scripts/reportBuild.ts",
@@ -57,19 +57,20 @@ export const configuration = (app: string) => {
   return hash.digest("hex")
 }
 
-const inputs = (app: string, sources: string[], config: string) => {
+export const inputs = (app: string, sources: string[], config: string) => {
   const hash = createHash("sha256").update(sources.join(","))
 
   for (const dir of [app, join(root, "packages/contracts"), join(root, "packages/plugin")]) {
-    for (const folder of dir === app ? sources : ["src"]) {
-      const path = join(dir, folder)
+    for (const source of dir === app ? sources : ["src"]) {
+      const path = join(dir, source)
 
-      for (const entry of readdirSync(path, { recursive: true, withFileTypes: true })) {
-        if (entry.isFile() && !/\.test\.tsx?$/.test(entry.name))
-          hash
-            .update(join(entry.parentPath, entry.name))
-            .update(readFileSync(join(entry.parentPath, entry.name)))
-      }
+      const files = statSync(path).isFile()
+        ? [path]
+        : readdirSync(path, { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile() && !/\.test\.tsx?$/.test(entry.name))
+            .map((entry) => join(entry.parentPath, entry.name))
+
+      for (const file of files) hash.update(file).update(readFileSync(file))
     }
   }
 

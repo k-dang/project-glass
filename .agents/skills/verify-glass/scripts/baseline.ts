@@ -512,7 +512,7 @@ const readSummary = (file: string) => {
 }
 
 const firstLaunchLine = (first: typeof FirstLaunch.Type) =>
-  `Fresh launch ${first.build ? "including build" : "without build"} took ${shown(first.commandMs)} ms through command exit. From Electron spawn, window ${shown(first.windowMs)} ms, first paint ${first.firstPaintMs === undefined ? "unavailable" : shown(first.firstPaintMs) + " ms"}, Dashboard content ${shown(first.contentMs)} ms.`
+  `Fresh launch ${first.build ? "including any rebuild" : "without build"} took ${shown(first.commandMs)} ms through command exit. From Electron spawn, window ${shown(first.windowMs)} ms, first paint ${first.firstPaintMs === undefined ? "unavailable" : shown(first.firstPaintMs) + " ms"}, Dashboard content ${shown(first.contentMs)} ms.`
 
 const label = (summary: Summary) =>
   `${summary.commit.slice(0, 10)}${summary.dirty ? " (dirty)" : ""}, ${summary.at}, scale ${summary.scale}, ${
