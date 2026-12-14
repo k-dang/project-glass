@@ -1112,27 +1112,7 @@ class DemoReviewFailed extends Data.TaggedError("DemoReviewFailed")<{ message: s
 
 class DemoTurnFailed extends Data.TaggedError("DemoTurnFailed")<{ message: string }> {}
 
-export const seedDemoThreads = Effect.fnUntraced(function* (
-  port: number,
-  token: string,
-  named: ReturnType<typeof demoThreadNames>["named"],
-  busy: number,
-  showcase: DemoShowcase,
-  holdGlobalChat: Effect.Effect<void, never, Scope.Scope>,
-) {
-  const { client, thread } = yield* connectDemo(port, token, named)
-
-  const listed = yield* client
-    .WatchThreads()
-    .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))
-
-  const find = (name: string) =>
-    Option.getOrThrow(Option.fromUndefinedOr(listed.find((t) => t.name === name)))
-
-  const resume = (name: string, message: string) =>
-    client.SendMessage({ threadId: find(name).id, message, images: [], feedback: [] })
-
-  const greeter = find("Greeter")
+export const scriptDocsChoices = (showcase: DemoShowcase) => {
   showcase.leads.push(
     scriptedThread({
       name: "Docs",
@@ -1164,7 +1144,29 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       ],
     }),
   )
+}
 
+export const seedDemoThreads = Effect.fnUntraced(function* (
+  port: number,
+  token: string,
+  named: ReturnType<typeof demoThreadNames>["named"],
+  busy: number,
+  showcase: DemoShowcase,
+  holdGlobalChat: Effect.Effect<void, never, Scope.Scope>,
+) {
+  const { client, thread } = yield* connectDemo(port, token, named)
+
+  const listed = yield* client
+    .WatchThreads()
+    .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))
+
+  const find = (name: string) =>
+    Option.getOrThrow(Option.fromUndefinedOr(listed.find((t) => t.name === name)))
+
+  const resume = (name: string, message: string) =>
+    client.SendMessage({ threadId: find(name).id, message, images: [], feedback: [] })
+
+  const greeter = find("Greeter")
   yield* client.ChangePermissionMode({
     threadId: find(checkCommand.name).id,
     permissionMode: "default",
