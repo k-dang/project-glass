@@ -23,7 +23,7 @@ import {
   type Turn,
   threadLists,
 } from "@glass/contracts"
-import { Clock, Effect, Exit, Option, Predicate, Schema, Scope, Stream } from "effect"
+import { Clock, Effect, Exit, Predicate, Schema, Scope, Stream } from "effect"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -33,6 +33,7 @@ import { installFakeSandboxProvider } from "./fakeSandboxProvider"
 import { seedClone } from "./gitRepositories"
 import { isolatedHome, startBackend } from "./harness"
 import { scriptedReviews } from "./scriptedReviews"
+import { until } from "./until.ts"
 import { vi } from "vite-plus/test"
 
 export const repository = new FollowedRepository({ owner: "glass-demo", repo: "greeter" })
@@ -93,36 +94,35 @@ export const threadsFixtureWith = ({
 
     const launch = launchBackend.pipe(Effect.map((backend) => backend.client))
 
+    const transcripts = (threadId: string, backend: typeof client) =>
+      backend
+        .WatchTranscript({ threadId })
+        .pipe(Stream.scan(() => emptyTranscript, applyTranscriptUpdate))
+
     const watch = (
       threadId: string,
-      until: (transcript: Transcript) => boolean,
+      arrived: (transcript: Transcript) => boolean,
       backend = client,
-    ) =>
-      backend.WatchTranscript({ threadId }).pipe(
-        Stream.scan(() => emptyTranscript, applyTranscriptUpdate),
-        Stream.filter(until),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
-      )
+    ) => until(transcripts(threadId, backend), arrived)
 
     const transcript = (
       threadId: string,
-      until: (turns: ReadonlyArray<Turn>) => boolean,
+      arrived: (turns: ReadonlyArray<Turn>) => boolean,
       backend = client,
-    ) =>
-      watch(threadId, ({ turns }) => until(turns), backend).pipe(Effect.map(({ turns }) => turns))
+    ) => until(transcripts(threadId, backend).pipe(Stream.map(({ turns }) => turns)), arrived)
 
     const sandboxStatus = (
       threadId: string,
-      until: (status: SandboxStatus) => boolean,
+      arrived: (status: SandboxStatus) => boolean,
       backend = client,
     ) =>
-      backend.WatchThreads().pipe(
-        threadLists,
-        Stream.map((threads) => threads.find(({ id }) => id === threadId)?.sandbox ?? null),
-        Stream.filter((status): status is SandboxStatus => status !== null && until(status)),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
+      until(
+        backend.WatchThreads().pipe(
+          threadLists,
+          Stream.map((threads) => threads.find(({ id }) => id === threadId)?.sandbox ?? null),
+        ),
+        (status): status is SandboxStatus => status !== null && arrived(status),
+        arrived.toString(),
       )
 
     const send = (threadId: string, message: string, images: ReadonlyArray<Image> = []) =>
@@ -205,12 +205,12 @@ export const threadsFixtureWith = ({
 
     const answering = (
       threadId: string,
-      until: (turns: ReadonlyArray<Turn>) => boolean,
+      arrived: (turns: ReadonlyArray<Turn>) => boolean,
       answer: (part: RequestPart) => RequestAnswer,
     ) => {
       const answered = new Set<string>()
 
-      return client.WatchTranscript({ threadId }).pipe(
+      const answeredTurns = client.WatchTranscript({ threadId }).pipe(
         Stream.scan(() => emptyTranscript, applyTranscriptUpdate),
         Stream.map(({ turns }) => turns),
         Stream.tap((turns) =>
@@ -229,10 +229,9 @@ export const threadsFixtureWith = ({
             { discard: true },
           ),
         ),
-        Stream.filter(until),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
       )
+
+      return until(answeredTurns, arrived)
     }
 
     return {
@@ -240,9 +239,7 @@ export const threadsFixtureWith = ({
       github,
       baseUrl,
       mcpCredentials,
-      threads: client
-        .WatchThreads()
-        .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow)),
+      threads: until(client.WatchThreads().pipe(threadLists)),
       home,
       clone,
       release: (name: string) => Effect.sync(() => writeFileSync(join(gates, name), "")),
@@ -280,16 +277,14 @@ export const holding = (turns: ReadonlyArray<Turn>) =>
 
 type Client = Effect.Success<typeof threadsFixture>["client"]
 
-export const watchGlobal = (client: Client, until: (transcript: Transcript) => boolean) =>
-  client.WatchGlobalTranscript().pipe(
-    Stream.scan(() => emptyTranscript, applyTranscriptUpdate),
-    Stream.filter(until),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
-  )
+const globalTranscripts = (client: Client) =>
+  client.WatchGlobalTranscript().pipe(Stream.scan(() => emptyTranscript, applyTranscriptUpdate))
 
-export const globalTurns = (client: Client, until: (turns: ReadonlyArray<Turn>) => boolean) =>
-  watchGlobal(client, ({ turns }) => until(turns)).pipe(Effect.map(({ turns }) => turns))
+export const watchGlobal = (client: Client, arrived: (transcript: Transcript) => boolean) =>
+  until(globalTranscripts(client), arrived)
+
+export const globalTurns = (client: Client, arrived: (turns: ReadonlyArray<Turn>) => boolean) =>
+  until(globalTranscripts(client).pipe(Stream.map(({ turns }) => turns)), arrived)
 
 export const sendGlobal = (
   client: Client,
@@ -328,11 +323,8 @@ export const writingReport = (report: ReportInput) => glassCall("write_report", 
 export const reportWhen = (
   f: Fixture,
   threadId: string,
-  until: (report: ThreadReport | null) => boolean,
-) =>
-  f.client
-    .WatchThreadReport({ threadId })
-    .pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
+  arrived: (report: ThreadReport | null) => boolean,
+) => until(f.client.WatchThreadReport({ threadId }), arrived)
 
 export const askingToMerge = (
   issue: number,

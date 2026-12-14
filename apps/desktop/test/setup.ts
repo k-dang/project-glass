@@ -2,10 +2,11 @@ import { configure } from "@testing-library/react"
 import { prepareAnnouncements } from "@ui-sdk/core"
 import { afterEach } from "vite-plus/test"
 import { toast } from "../src/renderer/components/ui/toast"
+import { waitLimit } from "../../server/test/until.ts"
 import { disposeRegistries } from "./registry"
 
 configure({
-  asyncUtilTimeout: 25_000,
+  asyncUtilTimeout: waitLimit,
   defaultIgnore: "script, style, [data-slot=tooltip-content][hidden], [data-ui-sdk-announcer]",
 })
 

@@ -8,7 +8,7 @@ import {
   RPC_PATH,
   TOKEN_PARAM,
 } from "@glass/contracts"
-import { Context, Effect, Layer, Option, Stream } from "effect"
+import { Context, Effect, Layer, Option } from "effect"
 import { HttpServer } from "effect/http"
 import { Socket } from "effect/socket"
 import { mkdtemp, realpath } from "node:fs/promises"
@@ -25,6 +25,7 @@ import { startFakeGitHub } from "./fakeGitHub"
 import { removeGlassHome } from "./glassHome"
 import { testConfig, testServer } from "./testServer"
 import { VIEWER } from "./fakePullRequest"
+import { until } from "./until.ts"
 
 export const LAUNCH_TOKEN = "test-launch-token"
 
@@ -116,8 +117,7 @@ export const startSignedInBackend = Effect.gen(function* () {
 
 type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]
 
-export const savedQueue = (client: Client) =>
-  client.WatchQueue().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+export const savedQueue = (client: Client) => until(client.WatchQueue())
 
 export const openPullRequest = Effect.fnUntraced(function* (client: Client, ref: PullRequestRef) {
   const workspace = yield* client.LoadPullRequest({ pullRequest: ref })

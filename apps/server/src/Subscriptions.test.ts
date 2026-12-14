@@ -9,7 +9,7 @@ import {
   PullRequestSubject,
   Subscription,
 } from "@glass/contracts"
-import { Context, DateTime, Effect, Layer, Option, Predicate, Schema, Stream } from "effect"
+import { Context, DateTime, Effect, Layer, Predicate, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { fail, failed, subscribe, subscribeArguments } from "../test/pullRequestUpdates"
 import {
@@ -31,17 +31,15 @@ import { Subscriptions } from "./Subscriptions"
 import { Transcripts } from "./Transcripts"
 import { Continues } from "./updateDelivery"
 import { watchSettledIds } from "../test/standings"
+import { until } from "../test/until"
 
 type Fixture = Effect.Success<typeof threadsFixture>
 
 const subscriptionsOf = (
   f: Fixture,
   threadId: string,
-  until: (subscriptions: ReadonlyArray<Subscription>) => boolean,
-) =>
-  f.client
-    .WatchSubscriptions({ subscriber: threadId })
-    .pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
+  arrived: (subscriptions: ReadonlyArray<Subscription>) => boolean,
+) => until(f.client.WatchSubscriptions({ subscriber: threadId }), arrived)
 
 const covered = (subscriptions: ReadonlyArray<Subscription>) =>
   subscriptions.flatMap(({ subject, kinds, note }) =>
@@ -218,9 +216,10 @@ it.live(
       yield* subscriptionsOf(f, thread.id, (all) => all.length === 1)
 
       yield* fromLead(sayingWhereIssueStands(1, IssueDone.make({})))
-      yield* watchSettledIds(f.client).pipe(
-        Stream.filter((ids) => ids.includes(thread.id)),
-        Stream.runHead,
+      yield* until(
+        watchSettledIds(f.client),
+        (ids) => ids.includes(thread.id),
+        `Thread ${thread.id} settled`,
       )
       fail(pullRequest, failed("lint"))
       yield* f.client.ListPullRequests()

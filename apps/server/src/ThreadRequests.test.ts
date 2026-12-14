@@ -14,8 +14,9 @@ import {
   TurnStopped,
   type Transcript,
 } from "@glass/contracts"
-import { DateTime, Effect, Option, Predicate, Stream } from "effect"
+import { DateTime, Effect, Predicate } from "effect"
 import { threadServicesFixture } from "../test/threadServicesFixture"
+import { until } from "../test/until"
 
 const permission = PermissionRequestPart.make({
   requestId: "request-1",
@@ -66,12 +67,9 @@ it.live("keeps a supplied request waiting, refuses messages, and forwards the us
     const before = yield* f.transcript(thread.id, waitingOn)
     assert.isTrue(before.turns[0]?.parts.some(isWaiting))
 
-    const marked = yield* f.threads.watchWaiting().pipe(
-      Stream.filter((waiting) => waiting.some(({ thread: found }) => found.id === thread.id)),
-      Stream.runHead,
+    yield* until(f.threads.watchWaiting(), (waiting) =>
+      waiting.some(({ thread: found }) => found.id === thread.id),
     )
-
-    assert.isTrue(Option.isSome(marked))
 
     for (const send of [f.threads.send, f.threads.steer]) {
       const refused = yield* send(thread.id, { message: "More", images: [] }).pipe(Effect.flip)
@@ -97,9 +95,9 @@ it.live("keeps a supplied request waiting, refuses messages, and forwards the us
         }),
       }),
     )
-    yield* f.threads.watchWaiting().pipe(
-      Stream.filter((waiting) => !waiting.some(({ thread: found }) => found.id === thread.id)),
-      Stream.runHead,
+    yield* until(
+      f.threads.watchWaiting(),
+      (waiting) => !waiting.some(({ thread: found }) => found.id === thread.id),
     )
 
     yield* f.failAnswers(new RequestNotWaiting())
@@ -120,17 +118,12 @@ it.live("expires a persisted request when business services restart", () =>
 
     const restarted = yield* f.restart
 
-    const snapshot = yield* restarted.threads
-      .transcript(thread.id)
-      .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+    const snapshot = yield* until(restarted.threads.transcript(thread.id))
 
     assert.ok(Predicate.isTagged(snapshot, "Snapshot"))
     assert.deepStrictEqual(snapshot.turns[0]?.ended?.ending, TurnCutOff.make({}))
     assert.equal(snapshot.turns[0]?.parts.find(isRequestPart)?.status, "expired")
-    assert.deepStrictEqual(
-      yield* restarted.threads.watchWaiting().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
-      [],
-    )
+    assert.deepStrictEqual(yield* until(restarted.threads.watchWaiting()), [])
     assert.equal(
       (yield* restarted.threads
         .answer(thread.id, permission.requestId, AllowRequest.make({}))

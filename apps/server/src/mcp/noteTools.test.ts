@@ -9,7 +9,7 @@ import {
   type ThreadPlace,
   type Turn,
 } from "@glass/contracts"
-import { Effect, Option, Predicate, Schema, Stream } from "effect"
+import { Effect, Predicate, Schema } from "effect"
 import { MAX_NOTES, NoteForAgent } from "../LeadNotes"
 import {
   calledBy,
@@ -21,6 +21,7 @@ import {
   settled,
   threadsFixture,
 } from "../../test/threadsFixture"
+import { until } from "../../test/until"
 
 type Fixture = Effect.Success<typeof threadsFixture>
 
@@ -93,8 +94,7 @@ const listed = (f: Fixture, threadId: string) =>
     ),
   )
 
-const userNotes = (f: Fixture, leadId: string) =>
-  f.client.WatchNotes({ threadId: leadId }).pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+const userNotes = (f: Fixture, leadId: string) => until(f.client.WatchNotes({ threadId: leadId }))
 
 const promptsIn = (turn: Turn | undefined, block = "<glass_notes>") =>
   turn?.parts.flatMap((part) =>

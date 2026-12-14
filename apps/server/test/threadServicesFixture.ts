@@ -71,6 +71,7 @@ import { isolatedHome } from "./harness"
 import { inProcessSandboxes } from "./inProcessSandboxes"
 import { reportingTurns } from "./reportingTurns"
 import { signalingSqlClient } from "./signalingSqlClient"
+import { until } from "./until.ts"
 
 export class SqlStepGate extends Context.Service<
   SqlStepGate,
@@ -477,14 +478,12 @@ export const threadServicesFixture = Effect.gen(function* () {
 
   const transcript = (
     threadId: string,
-    until: (value: Transcript) => boolean,
+    arrived: (value: Transcript) => boolean,
     threads = running.threads,
   ) =>
-    threads.transcript(threadId).pipe(
-      Stream.scan(() => emptyTranscript, applyTranscriptUpdate),
-      Stream.filter(until),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
+    until(
+      threads.transcript(threadId).pipe(Stream.scan(() => emptyTranscript, applyTranscriptUpdate)),
+      arrived,
     )
 
   return {

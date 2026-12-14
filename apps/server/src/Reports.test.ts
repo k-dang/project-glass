@@ -7,7 +7,7 @@ import {
   type ThreadReport,
   type Turn,
 } from "@glass/contracts"
-import { Effect, Option, Predicate, Stream } from "effect"
+import { Effect, Predicate } from "effect"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { VIEWER } from "../test/fakePullRequest"
@@ -32,6 +32,7 @@ import {
   writingReport,
 } from "../test/threadsFixture"
 import { issuePullRequestFor } from "../test/threadWithPullRequest"
+import { until } from "../test/until"
 
 const greeted: ReportInput = {
   changed: "The greeting now names the user.",
@@ -227,10 +228,9 @@ describe("A Thread's Report", () => {
       writeFileSync(join(f.worktree(thread.name), "draft.txt"), "hello\n")
 
       assert.deepStrictEqual(
-        yield* restarted.WatchThreadReport({ threadId: thread.id }).pipe(
-          Stream.filter((report) => report !== null),
-          Stream.runHead,
-          Effect.map(Option.getOrThrow),
+        yield* until(
+          restarted.WatchThreadReport({ threadId: thread.id }),
+          (report) => report !== null,
         ),
         NoReport.make({}),
       )

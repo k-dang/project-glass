@@ -1,27 +1,26 @@
-import { Effect } from "effect"
+import { type Cause, Effect, Queue, Stream } from "effect"
+import { until } from "./until.ts"
 
 export const counter = () => {
   let seen = 0
-  const waiting = new Set<{ readonly count: number; readonly wake: () => void }>()
+  const watchers = new Set<Queue.Queue<number, Cause.Done>>()
+
+  const counts = Stream.callback<number>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        watchers.add(queue)
+        Queue.offerUnsafe(queue, seen)
+      }),
+      () => Effect.sync(() => watchers.delete(queue)),
+    ),
+  )
 
   return {
     add: () => {
       seen++
 
-      for (const waiter of waiting)
-        if (seen >= waiter.count) {
-          waiting.delete(waiter)
-          waiter.wake()
-        }
+      for (const watcher of watchers) Queue.offerUnsafe(watcher, seen)
     },
-    reached: (count: number) =>
-      Effect.callback<void>((resume) => {
-        if (seen >= count) return resume(Effect.void)
-
-        const waiter = { count, wake: () => resume(Effect.void) }
-        waiting.add(waiter)
-
-        return Effect.sync(() => waiting.delete(waiter))
-      }),
+    reached: (count: number) => until(counts, (current) => current >= count, `a count of ${count}`),
   }
 }

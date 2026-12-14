@@ -7,12 +7,13 @@ import {
   localPlace,
   threadLists,
 } from "@glass/contracts"
-import { Effect, Option, Predicate, Stream } from "effect"
+import { Effect, Predicate } from "effect"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { threadsFixture, repository, settled } from "../test/threadsFixture"
 import { ExecutableFile } from "../test/fakeRepositories"
 import { skillFile, writeFile } from "../test/skillFiles"
+import { until } from "../test/until"
 
 const acmeSkills = { owner: "acme", repo: "skills" }
 
@@ -84,9 +85,7 @@ it.live(
 
       const relaunched = yield* f.restart
 
-      const threads = yield* relaunched
-        .WatchThreads()
-        .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))
+      const threads = yield* until(relaunched.WatchThreads().pipe(threadLists))
 
       assert.deepStrictEqual(
         threads.map(({ skillPacks }) => skillPacks),

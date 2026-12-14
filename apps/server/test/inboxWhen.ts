@@ -1,10 +1,11 @@
 import type { InboxItems } from "@glass/contracts"
-import { Effect, Option, Predicate, Stream } from "effect"
+import { Predicate, type Stream } from "effect"
+import { until } from "./until.ts"
 
 export const inboxWhen = <E>(
   client: { readonly WatchInbox: () => Stream.Stream<InboxItems, E> },
-  until: (items: InboxItems) => boolean,
-) => client.WatchInbox().pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
+  arrived: (items: InboxItems) => boolean,
+) => until(client.WatchInbox(), arrived)
 
 export const issueItem = (items: InboxItems, leadId: string) =>
   items.flatMap((item) =>

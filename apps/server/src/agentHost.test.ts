@@ -1,13 +1,14 @@
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { assert, it } from "@effect/vitest"
 import { RPC_PATH } from "@glass/contracts"
-import { Effect, Predicate, Stream } from "effect"
+import { Effect, Predicate } from "effect"
 import { spawn } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { HOST_TOKEN_HEADER } from "./agentHost/hostAddress"
 import { AgentHostRpcs, hostPort } from "./agentHost/protocol"
 import { isolatedHome } from "../test/harness"
+import { until } from "../test/until"
 import { bundledEntry } from "./processes"
 import { connectRpcClient } from "./rpcSocket"
 
@@ -79,9 +80,9 @@ it.live("starts agents without the variables Glass gave it, or any it inherited"
       probe: "all",
     })
 
-    yield* client.WatchHarnesses().pipe(
-      Stream.filter((statuses) => !Predicate.isTagged(statuses.pi, "Checking")),
-      Stream.runHead,
+    yield* until(
+      client.WatchHarnesses(),
+      (statuses) => !Predicate.isTagged(statuses.pi, "Checking"),
     )
 
     const names: ReadonlyArray<string> = JSON.parse(readFileSync(seen, "utf8"))

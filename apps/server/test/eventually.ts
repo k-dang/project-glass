@@ -1,4 +1,5 @@
 import { Effect, Exit } from "effect"
+import { waitLimit } from "./until.ts"
 
 const nativeSleep = (millis: number) =>
   Effect.callback<void>((resume) => {
@@ -9,7 +10,7 @@ const nativeSleep = (millis: number) =>
 
 export const eventually = <A, E, R>(check: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
-    const deadline = Date.now() + 25_000
+    const deadline = Date.now() + waitLimit
 
     while (true) {
       const exit = yield* Effect.exit(check)

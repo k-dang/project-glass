@@ -1,12 +1,13 @@
 import { assert, describe, it } from "@effect/vitest"
 import { GlobalChatCaller } from "./McpCredentials"
 import { InputAnswered, InputResult, type InboxItems, InputText } from "@glass/contracts"
-import { Effect, Fiber, Option, Predicate, Redacted, Schema, Stream } from "effect"
+import { Effect, Fiber, Predicate, Redacted, Schema, Stream } from "effect"
 import { createHash, randomBytes } from "node:crypto"
 import { request as httpRequest } from "node:http"
 import { DatabaseSync } from "node:sqlite"
 import { join } from "node:path"
 import { isolatedHome, startBackend } from "../../test/harness"
+import { until } from "../../test/until"
 import { connectMcp, initialize, mcpPost, toolResult } from "../../test/mcpClient"
 
 const outside = (items: InboxItems) =>
@@ -16,11 +17,9 @@ const askResult = Schema.decodeUnknownSync(InputResult)
 
 type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]
 
-const connectedThreads = (client: Client) =>
-  client.WatchOutsideAgents().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+const connectedThreads = (client: Client) => until(client.WatchOutsideAgents())
 
-const inboxNow = (client: Client) =>
-  client.WatchInbox().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+const inboxNow = (client: Client) => until(client.WatchInbox())
 
 const TokenResponse = Schema.Struct({
   access_token: Schema.String,
@@ -154,11 +153,12 @@ const pollDecision = (baseUrl: string, requestId: string) =>
   )
 
 const shownInInbox = (client: Client, requestId: string) =>
-  client.WatchInbox().pipe(
-    Stream.map((items) => signInRequests(items).find(({ id }) => id === requestId)),
-    Stream.filter(Predicate.isNotUndefined),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
+  until(
+    client
+      .WatchInbox()
+      .pipe(Stream.map((items) => signInRequests(items).find(({ id }) => id === requestId))),
+    Predicate.isNotUndefined,
+    `sign-in request ${requestId} shown`,
   )
 
 const answerInGlass = (client: Client, requestId: string, decision: "approve" | "deny") =>
@@ -275,12 +275,10 @@ describe("MCP OAuth", () => {
     Effect.gen(function* () {
       const { baseUrl, client } = yield* start
 
-      const shownInSettings = yield* client.WatchOutsideAgents().pipe(
-        Stream.filter((threads) => threads.length > 0),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
-        Effect.forkChild,
-      )
+      const shownInSettings = yield* until(
+        client.WatchOutsideAgents(),
+        (threads) => threads.length > 0,
+      ).pipe(Effect.forkChild)
 
       const { token, expiresIn } = yield* signIn(baseUrl, client, "Claude Code")
       const mcp = yield* connectMcp(baseUrl, token)
@@ -292,12 +290,8 @@ describe("MCP OAuth", () => {
 
       const inFlight = yield* Effect.forkChild(call.response)
 
-      const shown = yield* client.WatchInbox().pipe(
-        Stream.filter((items) =>
-          outside(items).some((item) => item.title === "May I land the retry change?"),
-        ),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
+      const shown = yield* until(client.WatchInbox(), (items) =>
+        outside(items).some((item) => item.title === "May I land the retry change?"),
       )
 
       const question = outside(shown).find((item) => item.title === "May I land the retry change?")

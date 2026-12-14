@@ -11,6 +11,7 @@ import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
 import { isolatedHome, LAUNCH_TOKEN, startBackend } from "../test/harness"
 import { type ScriptedSettings, scriptedAgentRunners } from "../test/scriptedAgentRunners"
+import { until } from "../test/until"
 import { type TourAnswer, tourInstructions } from "./tourPrompt"
 import { wideEvents } from "./wideEvents"
 
@@ -69,9 +70,7 @@ const fixture = Effect.fnUntraced(function* (settings: ScriptedSettings = { repl
   )
 
   const state = (predicate: (state: TourState) => boolean) =>
-    client
-      .WatchTour({ pullRequest: ref })
-      .pipe(Stream.filter(predicate), Stream.runHead, Effect.map(Option.getOrThrow))
+    until(client.WatchTour({ pullRequest: ref }), predicate)
 
   return {
     runners,
@@ -85,9 +84,7 @@ const fixture = Effect.fnUntraced(function* (settings: ScriptedSettings = { repl
       yield* Scope.close(serverScope, Exit.void)
       const restarted = yield* startBackend(env, home, runners.layer)
 
-      return yield* restarted.client
-        .WatchTour({ pullRequest: ref })
-        .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+      return yield* until(restarted.client.WatchTour({ pullRequest: ref }))
     }),
     write: client.WriteTour({ pullRequest: ref, revision }),
     useHarness: (harness: EngineHarness) =>
@@ -360,9 +357,7 @@ it.live.skip(
       assert.equal((yield* f.state(completed)).tour?.intent, "Replacement wins.")
       yield* f.runners.release({ answer })
 
-      const otherSaved = yield* f.client
-        .WatchTour({ pullRequest: other })
-        .pipe(Stream.filter(completed), Stream.runHead, Effect.map(Option.getOrThrow))
+      const otherSaved = yield* until(f.client.WatchTour({ pullRequest: other }), completed)
 
       assert.equal(otherSaved.tour?.intent, answer.intent)
       assert.equal((yield* f.state(completed)).tour?.intent, "Replacement wins.")

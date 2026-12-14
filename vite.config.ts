@@ -98,6 +98,7 @@ export default defineConfig({
           // WARNING: eventually owns polling, backendIo uses TestClock, the fake Sandbox stands in for an outside process, and dev:fake uses real startup deadlines and scripted response delays.
           allow: {
             "apps/server/test/eventually.ts": 1,
+            "apps/server/test/until.ts": 1,
             "apps/desktop/src/main/backendIo.test.ts": 1,
             "apps/server/test/fakeSandboxProvider.ts": 2,
             "apps/server/test/everydayDemo.ts": 1,
@@ -105,6 +106,20 @@ export default defineConfig({
             "apps/server/test/fakeModelProvider.ts": 1,
             "apps/server/test/demoHome.ts": 1,
             "apps/server/test/demoWorkspace.ts": 1,
+          },
+        },
+      ],
+      "landmines-testing/no-unbounded-waits": [
+        "error",
+        {
+          // WARNING: until owns the one runHead; the demo seeding in demoThread still waits unbounded, and the rest unwrap a decode or lookup, not a wait.
+          allow: {
+            "apps/server/test/until.ts": 1,
+            "apps/server/test/demoThread.ts": 16,
+            "apps/server/src/OutsideAgents.test.ts": 1,
+            "apps/server/src/Tours.test.ts": 1,
+            "apps/server/src/recordedArguments.test.ts": 1,
+            "apps/server/src/rpc.test.ts": 1,
           },
         },
       ],

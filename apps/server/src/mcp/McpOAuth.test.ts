@@ -1,9 +1,10 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { assert, describe, it } from "@effect/vitest"
-import { ConfigProvider, Context, Duration, Effect, Layer, Option, Stream } from "effect"
+import { ConfigProvider, Context, Duration, Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { withWatchedClock } from "../../test/deadlines"
 import { isolatedHome, LAUNCH_TOKEN } from "../../test/harness"
+import { until } from "../../test/until"
 import { ServerConfig } from "../ServerConfig"
 import { type Authorization, MAX_WAITING_REQUESTS, McpOAuth, REQUEST_TTL } from "./McpOAuth"
 
@@ -39,8 +40,7 @@ const authorization = (state: string): Authorization => ({
   resource: "http://127.0.0.1:1/mcp",
 })
 
-const waitingNow = (oauth: McpOAuth["Service"]) =>
-  oauth.watchRequests().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+const waitingNow = (oauth: McpOAuth["Service"]) => until(oauth.watchRequests())
 
 describe("McpOAuth", () => {
   it.effect("keeps the newest waiting sign-ins and ends the oldest past the cap", () =>
@@ -78,10 +78,7 @@ describe("McpOAuth", () => {
         )
 
         yield* TestClock.adjust(Duration.millis(1))
-        yield* oauth.watchRequests().pipe(
-          Stream.filter((waiting) => waiting.length === 0),
-          Stream.runHead,
-        )
+        yield* until(oauth.watchRequests(), (waiting) => waiting.length === 0)
 
         assert.strictEqual(
           (yield* oauth.collect(opened.id).pipe(Effect.flip))._tag,

@@ -6,7 +6,7 @@ import {
   IssueNeedsYou,
   type ThreadPullRequest,
 } from "@glass/contracts"
-import { Effect, Option, Predicate, Schema, Stream } from "effect"
+import { Effect, Predicate, Schema } from "effect"
 import { gitIn } from "../../test/gitRepositories"
 import { issuePullRequestFor } from "../../test/threadWithPullRequest"
 import {
@@ -27,18 +27,15 @@ import {
   threadsFixture,
 } from "../../test/threadsFixture"
 import { watchSettledIds } from "../../test/standings"
+import { until } from "../../test/until"
 
 const decodeIssue = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ issue: Issue })))
 
-const issuesWhere = (f: Fixture, until: (issues: ReadonlyArray<Issue>) => boolean) =>
-  f.client.WatchIssues().pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
+const issuesWhere = (f: Fixture, arrived: (issues: ReadonlyArray<Issue>) => boolean) =>
+  until(f.client.WatchIssues(), arrived)
 
-const settledIds = (f: Fixture, until: (ids: ReadonlyArray<string>) => boolean) =>
-  watchSettledIds(f.client).pipe(
-    Stream.filter(until),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
-  )
+const settledIds = (f: Fixture, arrived: (ids: ReadonlyArray<string>) => boolean) =>
+  until(watchSettledIds(f.client), arrived)
 
 const greeterPullRequest = { owner: "glass-demo", repo: "greeter", number: 7 }
 
@@ -185,18 +182,12 @@ describe("A Lead's Issues", () => {
 
       yield* f.release("child")
       yield* f.transcript(thread.id, settled(1))
-      yield* f.client.WatchThreadPullRequests().pipe(
-        Stream.filter((listed) => listed.length === 1),
-        Stream.runHead,
-      )
+      yield* until(f.client.WatchThreadPullRequests(), (listed) => listed.length === 1)
 
       pullRequest.edit({ state: "MERGED" })
       yield* f.client.ListPullRequests()
-      yield* f.client.WatchThreadPullRequests().pipe(
-        Stream.filter((listed: ReadonlyArray<ThreadPullRequest>) =>
-          listed.every(({ state }) => Predicate.isTagged(state, "Merged")),
-        ),
-        Stream.runHead,
+      yield* until(f.client.WatchThreadPullRequests(), (listed: ReadonlyArray<ThreadPullRequest>) =>
+        listed.every(({ state }) => Predicate.isTagged(state, "Merged")),
       )
 
       yield* settledIds(f, (ids) => ids.includes(thread.id))

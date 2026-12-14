@@ -17,7 +17,6 @@ import {
   Deferred,
   Effect,
   Layer,
-  Option,
   Predicate,
   Queue,
   Stream,
@@ -31,6 +30,7 @@ import { type FakeGitHub, startFakeGitHub } from "../test/fakeGitHub"
 import type { FakePullRequest } from "../test/fakePullRequest"
 import { VIEWER } from "../test/fakePullRequest"
 import { isolatedHome, openPullRequest, startBackend, startSignedInBackend } from "../test/harness"
+import { until } from "../test/until"
 import { ActivityLog } from "./ActivityLog"
 import { FollowedRepositories } from "./FollowedRepositories"
 import { GitHubClient } from "./github/GitHubClient"
@@ -95,8 +95,7 @@ const membership = Effect.fnUntraced(function* (
   )
 })
 
-const firstUpdate = (client: Client) =>
-  client.WatchPullRequests().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+const firstUpdate = (client: Client) => until(client.WatchPullRequests())
 
 const listingsIn = (update: LatestPullRequestListings) =>
   Predicate.isTagged(update, "Listed") ? update.listings : undefined
@@ -108,13 +107,13 @@ const requestedNumbers = (update: LatestPullRequestListings) =>
 
 const follow = Effect.fnUntraced(function* (client: Client, input: string) {
   yield* client.FollowRepository({ input })
-  yield* client.WatchPullRequests().pipe(
-    Stream.filter((update) =>
+  yield* until(
+    client.WatchPullRequests(),
+    (update) =>
       (listingsIn(update)?.["my-prs"] ?? []).some(
         ({ repository }) => `${repository.owner}/${repository.repo}` === input,
       ),
-    ),
-    Stream.runHead,
+    `${input} listed in my-prs`,
   )
 })
 
@@ -125,11 +124,11 @@ const latestOf = Effect.fnUntraced(function* <A, E>(watch: Stream.Stream<A, E>) 
     Effect.forkScoped,
   )
 
-  return Effect.fnUntraced(function* (until: (update: A) => boolean) {
+  return Effect.fnUntraced(function* (arrived: (update: A) => boolean) {
     for (;;) {
       const update = yield* Queue.take(updates)
 
-      if (until(update)) return update
+      if (arrived(update)) return update
     }
   })
 })
@@ -727,7 +726,7 @@ describe("Watching", () => {
 
       yield* deadlineSet
       yield* client.FollowRepository({ input: "octo-org/glass" })
-      yield* client.WatchPullRequests().pipe(Stream.runHead)
+      yield* until(client.WatchPullRequests())
 
       yield* deadlineSet
     }),
