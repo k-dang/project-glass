@@ -17,6 +17,7 @@ import {
   configureDemoWindow,
   demoSeeded,
   forgetDemoFailure,
+  sendEndpoint,
   workspaceScenario,
 } from "../apps/server/test/demoHome.ts"
 
@@ -401,9 +402,7 @@ const startLive = (endpoint: Serializable) => {
   if (liveStarted)
     return console.log("[dev] Live Threads already started. Reset the demo to start again")
   liveStarted = true
-  services.send(endpoint, (error) => {
-    if (error) electron?.kill()
-  })
+  sendEndpoint(services, endpoint).catch(() => electron?.kill())
 
   if (workspace !== "everyday") return
   console.log("[dev] Starting live Threads")

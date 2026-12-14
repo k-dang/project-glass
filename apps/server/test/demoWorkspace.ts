@@ -137,12 +137,3 @@ export const startDemoWorkspace = async (
     process.off("SIGTERM", interrupt)
   }
 }
-
-// WARNING: The endpoint includes the backend token. Forward it over the two private child channels only.
-export const seedWorkspace = (electron: ChildProcess, services: ChildProcess) => {
-  electron.once("message", (endpoint) => {
-    services.send(endpoint, (error) => {
-      if (error) electron.kill()
-    })
-  })
-}
