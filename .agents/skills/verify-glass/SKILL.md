@@ -60,7 +60,7 @@ Verify Tours and Agent reviews with `--backend fake`: they read a checkout, and 
 node $V doctor
 ```
 
-Read-only. Checks an Electron process serves the run's CDP port, that port belongs to our Electron (prints its version), the window shows the built renderer, the backend answers `/health` with the run's secret, the folder picker answers `choose-folder`, the helper-owned fake GitHub and the span receiver are up, and the build is newer than every source file. For `--backend fake`, it checks the local services process and labels agents as local fakes; the fake Anthropic API supplies the pinned real Claude CLI. Exit code 1 on any `FAIL`. Run it first whenever anything looks off; a stale-build `FAIL` means relaunch without `--no-build`.
+Read-only. Checks an Electron process serves the run's CDP port, that port belongs to our Electron (prints its version), the window shows the built renderer, the backend answers `/health` with the run's secret, the folder picker answers `choose-folder`, the helper-owned fake GitHub and the span receiver are up, and the server and desktop entry files are current for the run. For `--backend fake`, it checks the demo helper and Sandbox plugin builds against the original helper start time, checks the local services process and labels agents as local fakes; the fake Anthropic API supplies the pinned real Claude CLI. Exit code 1 on any `FAIL`. Run it first whenever anything looks off; a stale-build `FAIL` means start a fresh run without `--no-build`. Relaunch keeps the existing demo services.
 
 ## Drive
 

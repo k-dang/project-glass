@@ -52,7 +52,7 @@ const serverDist = join(serverDir, "dist-dev")
 
 const serverEntries = [
   "bin.mjs",
-  ...(fake ? ["fakeBackend.mjs", "fakeSandboxProvider.mjs", "serveDemoWorkspace.mjs"] : []),
+  ...(fake ? ["fakeSandboxProvider.mjs", "serveDemoWorkspace.mjs"] : []),
   "sqlReadWorker.mjs",
   "agentHost.mjs",
 ]
@@ -91,7 +91,7 @@ const currentServer = () => {
   const names = installedNames()
 
   return (
-    names.includes("fakeBackend.mjs") === fake &&
+    names.includes("serveDemoWorkspace.mjs") === fake &&
     serverEntries.every((entry) => names.includes(entry)) &&
     exist(names.map((name) => join(serverDist, name))) &&
     Math.max(...serverSources.map(lastChanged)) < statSync(complete).mtimeMs
@@ -130,12 +130,13 @@ const empty = (dir: string) => {
   for (const name of readdirSync(dir)) rmSync(join(dir, name), { recursive: true, force: true })
 }
 
-// WARNING: Either pack job can start another build while we read the files. Only install bytes covered by the same two completion markers throughout.
+// WARNING: A pack job can start another build while we read the files. Only install bytes covered by the same completion markers throughout.
 const readServer = () => {
   const ready = readdirSync(serverBuild).filter((name) => name.endsWith(".ready"))
 
-  if (!["backend", "host"].every((job) => ready.some((name) => name.startsWith(`${job}-`))))
-    return undefined
+  const jobs = fake ? ["backend", "host", "demo"] : ["backend", "host"]
+
+  if (!jobs.every((job) => ready.some((name) => name.startsWith(`${job}-`)))) return undefined
 
   const markers = ready.map((name) => join(serverBuild, name))
 
@@ -319,7 +320,7 @@ let deferServerWatch = seeded && serverUpToDate
 const watchServer = () =>
   vp(serverDir, ["pack", "--watch", "--out-dir", serverBuild, "--no-clean"], {
     ...process.env,
-    GLASS_PACK_BACKEND: fake ? "fake" : "real",
+    GLASS_DEV_DEMO: fake ? "1" : "0",
     GLASS_DEV_SERVER_BUILD: serverBuild,
   })
 
