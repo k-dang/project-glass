@@ -22,6 +22,7 @@ import { tmpdir } from "node:os"
 import { basename, join, matchesGlob, relative } from "node:path"
 import { hostRecordPath } from "../src/agentHost/hostAddress.ts"
 import type { FakeScale } from "./demoScale.ts"
+import { bundledPiProgram } from "./demoThread"
 import { pinnedClaudeProgram } from "./pinnedClaude"
 
 const SNAPSHOTS = join(process.env["GLASS_DEMO_TEMP_ROOT"] ?? tmpdir(), "glass-demo-snapshots")
@@ -57,7 +58,10 @@ const filesUnder = (
     : [{ name: basename(path), file: path }]
 
 export const demoSnapshotKey = (inputs: ReadonlyArray<string>, scale: FakeScale) => {
-  const hash = createHash("sha256").update(JSON.stringify(scale)).update(pinnedClaudeProgram())
+  const hash = createHash("sha256")
+    .update(JSON.stringify(scale))
+    .update(pinnedClaudeProgram())
+    .update(bundledPiProgram())
 
   for (const input of inputs)
     for (const { name, file } of filesUnder(input))
