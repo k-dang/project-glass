@@ -102,6 +102,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   choose-folder <folder> | --cancel      answer the next "Choose folder…" pick with <folder>, or
                                          cancel it; a pick with nothing set is cancelled
   fake-github <ok|401|500|down|busy-500> change what the run's fake GitHub answers (demo: ok or down)
+  fake-github comment                    queue a comment on Rate-limit the public API in a demo
   fake-model <hold|release>              pause or resume scripted Claude and pi replies in a demo
   kill-backend                           kill the backend process, as a crash would
   reset                                  discard demo changes and reopen the same scenario
@@ -998,7 +999,11 @@ const main = async () => {
     case "fake-github": {
       const demo = liveDemoControls()
       if (demo) {
-        if (arg !== "ok" && arg !== "down") fail("Demo GitHub supports ok or down")
+        if (arg === "comment") {
+          demo.comment.queue()
+          return console.log("Queued a comment on Rate-limit the public API for the next online GraphQL request")
+        }
+        if (arg !== "ok" && arg !== "down") fail("Demo GitHub supports ok, down or comment")
         demo.offline.set(arg === "down")
         return console.log(`Demo GitHub API: ${arg}`)
       }

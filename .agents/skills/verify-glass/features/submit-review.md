@@ -17,6 +17,16 @@ The PR header has a Finish Review button on every tab, counting the user's Draft
 
 ## Driving it with glass-verify
 
+### Everyday demo
+
+Run `node $V launch --backend fake`. All writes in this recipe go to the run's local GitHub.
+
+1. From the Dashboard open **Rate-limit the public API**. Choose **Finish Review**, type a unique Review summary and choose **Submit Review**. Check the toast and the summary on Overview. Look for `POST /graphql AddPullRequestReview -> ok` in `.verify/<id>/evidence/services.log` for a Review without Drafts.
+2. Run `node $V fake-github comment`. The next online GraphQL request adds the comment. Hover **Reload** and wait for the tooltip to say “Changed on GitHub”. Click **Reload** and check that monalisa asks about the retry delay. Repeated commands before that request queue one comment. Check the log for `Added external comment` and the PR number.
+3. Reload again. Both the summary and the comment should appear once. After `relaunch`, use **Continue octo-org/hello-world#1** on the Dashboard to check them again.
+
+### Other runs
+
 Preconditions, except for the fake-GitHub step: a real-GitHub run (`node $V launch --github real`) as `k-dang`, who authored PR #4 of the kept probe repo `k-dang/glass-api-probe` (`submit-probe` into `main`, adding a 6-line `submit.txt`). Start with no pending review on it: `pullRequest(number: 4) { reviews(states: PENDING) { totalCount } }`. Submitting publishes everything in a pending review, so never submit on a probe PR whose pending review you didn't create. Add Drafts before opening the PR with `addPullRequestReviewThread` (`path: "submit.txt"`, `side: RIGHT`); driving the gutter is covered in [Drafts](./drafts.md).
 
 - **Fake GitHub (`review-submit`, `review-own-pr`).** Without real writes: `node $V launch --github fake`, open `octo-org/glass#94` (mona's, with one saved Draft), `wait --text "Your Drafts"`, and `click --role button --name "Finish Review , 1 Draft"`. `wait --text "Finish your Review"`: `radiogroup "Review decision"` and "Publishes 1 Draft.". `click --role radio --name "Approve Submit feedback and approve merging these changes."`, `type --role textbox --name "Review summary" --text "Looks good probe"`, `click --role button --name "Submit Review"`, `wait --text "Review submitted"`: the toast reads "Approved and published 1 Draft.", and Overview shows the Review "approved these changes" with its summary. On `octo-org/glass#95` (the user's own), Finish Review shows "You opened this pull request, so GitHub takes only comments from you." and no `Review decision` group.

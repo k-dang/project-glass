@@ -9,15 +9,29 @@ import { startFakeGitHub } from "./fakeGitHub"
 import { VIEWER } from "./fakePullRequest"
 
 export const startDemoServices = Effect.fnUntraced(function* (home: string) {
-  const { offline, waitForReplies } = demoControls(home)
+  const { offline, comment, waitForReplies } = demoControls(home)
 
   const github = yield* startFakeGitHub({
     git: true,
-    beforeRequest: ({ method, path }) => {
+    beforeRequest: ({ method, path, graphql }, service) => {
       const down = offline.active()
-      console.log(`${method} ${path} -> ${down ? "down" : "ok"}`)
+      const operation = graphql ? ` ${graphql.operationName}` : ""
+      console.log(`${method} ${path}${operation} -> ${down ? "down" : "ok"}`)
 
-      return down ? "disconnect" : undefined
+      if (down) return "disconnect"
+
+      if (graphql && comment.take()) {
+        const pr = service.pullRequest(reviewed)
+
+        const added = pr.addComment({
+          author: "monalisa",
+          bodyHtml: "<p>Can we include the retry delay in the rate limit response?</p>",
+        })
+
+        console.log(`Added external comment ${added.id} on ${pr.owner}/${pr.repo}#${pr.number}`)
+      }
+
+      return undefined
     },
   })
 

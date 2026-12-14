@@ -54,6 +54,8 @@ ordinary backend with local services that stay up through Electron rebuilds. Clo
 
 In a demo window press **Ctrl+Shift+D** (**Cmd+Shift+D** on Mac) for demo controls.
 Toggle **GitHub API offline** to drop requests. Turn it off and click **Try again** in Glass.
+Choose **Queue comment on Rate-limit the public API** and reload that PR to see a new comment
+from monalisa. The local GitHub adds it on the next online GraphQL request.
 **Hold model responses** pauses new scripted Claude and pi replies, including branch naming.
 Uncheck it to release waiting replies. These settings apply to this workspace and survive Electron
 rebuilds. Choose **Reset demo…** and confirm to discard changes, clear both controls and reopen

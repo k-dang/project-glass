@@ -5,6 +5,17 @@ import { join } from "node:path"
 
 export const demoControls = (home: string) => {
   const github = join(home, "github-offline")
+  const pending = join(home, "github-comment")
+
+  const comment = {
+    queue: () => writeFileSync(pending, ""),
+    take: () => {
+      if (!existsSync(pending)) return false
+      rmSync(pending)
+
+      return true
+    },
+  }
 
   const offline = {
     active: () => existsSync(github),
@@ -54,5 +65,5 @@ export const demoControls = (home: string) => {
     })
   }
 
-  return { offline, held, waitForReplies }
+  return { offline, comment, held, waitForReplies }
 }
