@@ -1,12 +1,5 @@
 import { Effect, Exit } from "effect"
-import { waitLimit } from "./until.ts"
-
-const nativeSleep = (millis: number) =>
-  Effect.callback<void>((resume) => {
-    const timer = setTimeout(() => resume(Effect.void), millis)
-
-    return Effect.sync(() => clearTimeout(timer))
-  })
+import { nativeSleep, waitLimit } from "./until.ts"
 
 export const eventually = <A, E, R>(check: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
