@@ -7,6 +7,7 @@ import {
   test as base,
 } from "@playwright/test"
 import { Effect } from "effect"
+import { type ChildProcess, spawnSync } from "node:child_process"
 import { mkdtemp } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
@@ -62,12 +63,19 @@ const ready = async (app: ElectronApplication) => {
   return page
 }
 
+// WARNING: on Windows Playwright starts Electron through a shell, so killing that process alone leaves Electron running.
+const killTree = (launched: ChildProcess) => {
+  if (process.platform === "win32" && launched.pid !== undefined)
+    spawnSync("taskkill", ["/pid", String(launched.pid), "/T", "/F"], { windowsHide: true })
+  else launched.kill("SIGKILL")
+}
+
 const close = async (app: ElectronApplication) => {
   const limit = deadline(CLOSE_LIMIT)
   const outcome = await Promise.race([app.close(), limit.passed]).finally(limit.clear)
 
   if (outcome !== "late") return
-  app.process().kill()
+  killTree(app.process())
   throw new Error(`Glass didn't close within ${CLOSE_LIMIT / 1000}s, so it was killed`)
 }
 
