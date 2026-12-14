@@ -228,7 +228,8 @@ it("adds a suggested Draft as the user edited it", async () => {
   })
 
   expect(screen.getAllByRole("region", { name: /^Suggested draft/ })).toHaveLength(1)
-  expect(screen.getByText("suggest_draft")).toBeDefined()
+  await f.user.click(screen.getByRole("button", { name: "Worked for 0s" }))
+  expect(await screen.findByText("suggest_draft")).toBeDefined()
   await f.user.click(within(suggested).getByRole("button", { name: "Edit" }))
   const body = within(suggested).getByRole("textbox")
   await f.user.clear(body)

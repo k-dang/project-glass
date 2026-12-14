@@ -188,7 +188,10 @@ it("shows the Thread under Local and its Turn's parts as they stream", async () 
   expect(within(transcript).queryByRole("button", { name: "Thinking" })).toBeNull()
 
   const user = userEvent.setup()
-  await user.click(within(transcript).getByRole("button", { name: "1 tool call, 1 thought" }))
+  await user.click(within(transcript).getByRole("button", { name: "Worked for 3s" }))
+  await user.click(
+    await within(transcript).findByRole("button", { name: "1 tool call, 1 thought" }),
+  )
   const thinking = await within(transcript).findByRole("button", { name: "Thinking" })
   expect(thinking.getAttribute("aria-expanded")).toBe("false")
 
@@ -198,7 +201,6 @@ it("shows the Thread under Local and its Turn's parts as they stream", async () 
   const tool = within(transcript).getByRole("button", { name: "Done: bash echo hi" })
   await user.click(tool)
   expect(await within(transcript).findByText("hi")).toBeTruthy()
-  expect(within(transcript).getByText(turnEnding("Done in 3s"))).toBeTruthy()
 })
 
 it("shows a failed Turn's reason", async () => {
@@ -1130,7 +1132,7 @@ it("stops each background task from its own Agent status after the Turn ended", 
 it("marks a tool call running in the background until its work ends, then continues its Turn with what ended", async () => {
   const ended = Deferred.makeUnsafe<void>()
 
-  mount({
+  const { user } = mount({
     handlers: {
       WatchTranscript: () =>
         Stream.make(
@@ -1201,9 +1203,14 @@ it("marks a tool call running in the background until its work ends, then contin
   Deferred.doneUnsafe(ended, Exit.void)
 
   expect(await within(transcript).findByText("It failed.")).toBeTruthy()
-  expect(within(transcript).getByRole("button", { name: "Failed: Agent agent-1" })).toBeTruthy()
+  const worked = within(transcript).getAllByRole("button", { name: /^Worked for/ })
+  expect(worked).toHaveLength(1)
+
+  await user.click(worked[0]!)
+  expect(
+    await within(transcript).findByRole("button", { name: "Failed: Agent agent-1" }),
+  ).toBeTruthy()
   expect(within(transcript).getByText("Subagent general-purpose: Count failed")).toBeTruthy()
-  expect(await within(transcript).findAllByText(/^Done in/)).toHaveLength(1)
 })
 
 it("keeps the Turns Claude Code starts on its own with the Turn before them, under one ending", async () => {
