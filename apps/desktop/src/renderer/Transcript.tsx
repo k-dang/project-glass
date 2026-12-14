@@ -87,7 +87,7 @@ export function Transcript(props: {
     <MessageScrollerProvider autoScroll scrollPreviousItemPeek={turnPeek}>
       <section aria-label="Transcript" className="flex min-h-0 flex-1 flex-col">
         <MessageScroller className="min-h-0 flex-1">
-          <MessageScrollerViewport className="px-6 py-4">
+          <MessageScrollerViewport className="px-9 py-4">
             <MessageScrollerContent className={cn(threadColumn, "w-full")}>
               {props.above}
               {collapsed ? (

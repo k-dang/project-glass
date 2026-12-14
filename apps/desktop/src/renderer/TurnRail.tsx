@@ -42,7 +42,7 @@ export function TurnRail(props: {
   useCenteredOnWindow(rail, ticks)
 
   return (
-    <div ref={rail} className="absolute inset-y-4 left-0 z-10 flex w-6 flex-col justify-center">
+    <div ref={rail} className="absolute inset-y-4 left-3 z-10 flex w-6 flex-col justify-center">
       <Toolbar
         ref={ticks}
         aria-label="Turns"
