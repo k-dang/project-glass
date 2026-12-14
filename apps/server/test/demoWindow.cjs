@@ -84,9 +84,11 @@ if (process.type === "browser") {
         })
       }
 
-      const show = window.show.bind(window)
+      // WARNING: Chromium draws hidden windows at 1 fps, so the wait for a painted Dashboard would take seconds. The window shows transparent instead.
+      window.setOpacity(0)
+      window.show = window.showInactive.bind(window)
 
-      const showWhenReady = async () => {
+      const showPaintedDashboard = async () => {
         try {
           const { dashboardPainted, demoSeeded, markDemoVisible } = await import("./demoHome.ts")
 
@@ -107,8 +109,7 @@ if (process.type === "browser") {
 
           if (failure) throw new Error(`${failure.message}. See ${failure.logFile}`)
 
-          window.show = show
-          show()
+          window.setOpacity(1)
           markDemoVisible(home)
         } catch (error) {
           console.error("[dev] Could not show the demo Dashboard", error)
@@ -116,9 +117,7 @@ if (process.type === "browser") {
         }
       }
 
-      window.show = () => {
-        void showWhenReady()
-      }
+      window.once("ready-to-show", () => void showPaintedDashboard())
     })
   })
 }
