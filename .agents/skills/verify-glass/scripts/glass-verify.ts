@@ -16,7 +16,7 @@ import { createRequire } from "node:module"
 import { connect } from "node:net"
 import { basename, delimiter, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
-import { checkBuilds, demoBuild } from "./builds.ts"
+import { checkBuilds, demoBuild, pinDesktop, pinServer } from "./builds.ts"
 import { Cdp, cdpJson } from "./cdp.ts"
 import { checkoutProcesses, listenerPid } from "./processes.ts"
 import { formatAreas, formatSummary, type MemorySample, startSampler } from "./memory.ts"
@@ -493,18 +493,16 @@ const launch = async (options: {
     if (build.status !== 0) fail("pnpm build failed")
   }
 
-  if (workspace) mkdirSync(paths.state)
+  mkdirSync(paths.state)
 
   let env: NodeJS.ProcessEnv = { ...process.env, GLASS_HOME: paths.home }
-  delete env["ELECTRON_RUN_AS_NODE"]
-  delete env["VITE_DEV_SERVER_URL"]
   let fake: RunState["fake"]
   let services: RunState["services"]
   let otlp: RunState["otlp"] | undefined
   let helper: ChildProcess | undefined
   let saved = false
   const startup = new AbortController()
-  const interrupt = () => startup.abort(new Error("Demo launch interrupted"))
+  const interrupt = () => startup.abort(new Error("Launch interrupted"))
   const registered = () => {
     saved = true
     process.off("SIGINT", interrupt)
@@ -515,12 +513,14 @@ const launch = async (options: {
   try {
     mkdirSync(paths.home, { recursive: true })
     mkdirSync(paths.userData, { recursive: true })
+    process.on("SIGINT", interrupt)
+    process.on("SIGTERM", interrupt)
     const prepare = async () => {
+      await pinServer(root, paths.state, !!workspace)
       if (!workspace) return
-      process.on("SIGINT", interrupt)
-      process.on("SIGTERM", interrupt)
-      const build = demoBuild(root)
+      const build = demoBuild(paths.state)
       const local = await startDemoWorkspace(paths.home, workspace, {
+        build: { demo: join(paths.state, "apps/server/dist-demo"), server: join(paths.state, "apps/server/dist") },
         signal: startup.signal,
         logFile: join(paths.evidence, "services.log"),
         persist: true,
@@ -539,12 +539,13 @@ const launch = async (options: {
       startup.signal,
     )
     const preparing = prepare()
+    const desktop = pinDesktop(root, paths.state)
     try {
-      const [tracing] = await Promise.all([receiver, preparing])
+      const [tracing] = await Promise.all([receiver, preparing, desktop])
       otlp = tracing
     } catch (error) {
       startup.abort()
-      const [tracing] = await Promise.allSettled([receiver, preparing])
+      const [tracing] = await Promise.allSettled([receiver, preparing, desktop])
       if (tracing.status === "fulfilled") otlp = tracing.value
       throw error
     }
@@ -626,10 +627,8 @@ const launch = async (options: {
       if (helper?.pid) killTree(helper.pid)
       if (fake !== undefined) killTree(fake.pid)
       if (otlp !== undefined) killTree(otlp.pid)
-      if (workspace) {
-        await removeGlassHome(paths.home)
-        await removeFolder(paths.state)
-      }
+      await removeGlassHome(paths.home)
+      await removeFolder(paths.state)
     }
     throw error
   } finally {
@@ -654,6 +653,12 @@ const startGlass = async (
     else env[key] = value
   }
 
+  env["GLASS_HOME"] = paths.home
+  delete env["GLASS_DATA_DIRECTORY"]
+  delete env["GLASS_AGENT_HOST_BUNDLE"]
+  delete env["VITE_DEV_SERVER_URL"]
+  delete env["ELECTRON_RUN_AS_NODE"]
+
   const cdpPort = await freePort()
   startup?.signal.throwIfAborted()
   const electron: string = createRequire(join(desktopDir, "package.json"))("electron")
@@ -665,7 +670,7 @@ const startGlass = async (
   const { child, pid: launchedPid } = startDetached(
     electron,
     [
-      desktopDir,
+      join(paths.state, "apps/desktop"),
       `--remote-debugging-port=${cdpPort}`,
       `--user-data-dir=${paths.userData}`,
       "--disable-backgrounding-occluded-windows",
@@ -784,7 +789,7 @@ const doctor = async (run: RunState) => {
       `port ${run.fake.port}, mode ${readFileSync(runPaths(run.id).fakeModeFile, "utf8")}`,
     )
   }
-  checkBuilds(root, run.launchedAt, run.services?.build, check)
+  checkBuilds(root, runPaths(run.id).state, run.launchedAt, run.services?.build, check)
   if (!ok) process.exit(1)
 }
 
@@ -1145,7 +1150,7 @@ const main = async () => {
           page,
           seconds,
           outBase: join(evidenceDir(run), values.out ?? stamped("profile")),
-          rendererDir: join(desktopDir, "dist", "renderer"),
+          rendererDir: join(runPaths(run.id).state, "apps/desktop/dist/renderer"),
         })
       }
       case "type": {

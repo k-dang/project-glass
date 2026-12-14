@@ -236,7 +236,7 @@ If `launch` fails midway, still run `stop --run <id>` so a half-started Electron
 
 ## Gotchas
 
-- `launch` builds into the same `dist/` folders `pnpm dev` watches. If the user is running `pnpm dev` in this checkout, use `--no-build` (doctor will say if the build is stale) or the dev Electron will restart under them.
+- `launch` keeps a private copy of the built app under `state/apps/`. Rebuilding the checkout leaves running sessions alone. `relaunch` keeps that copy. To try new code, build and start a fresh run. `doctor` checks the run’s own files against the checkout sources.
 - Never pipe `launch` (`| tail`, `| grep`): on Windows the detached app and fake GitHub inherit the pipe, so the pipeline never ends even though `launch` returned. Run it bare or redirect to a file.
 - Don't drive the user's own Glass window; it has no debug port anyway. Only drive runs `launch` started.
 - `--no-credentials` hides every PATH directory containing `gh`; anything else in those directories is hidden from the app too.
