@@ -1,39 +1,57 @@
-import { existsSync, rmSync, watch, writeFileSync } from "node:fs"
+import { randomUUID } from "node:crypto"
+import type { EventEmitter } from "node:events"
+import { existsSync, readdirSync, rmSync, watch, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-const flag = (file: string) => ({
-  active: () => existsSync(file),
-  set: (enabled: boolean) => {
-    if (enabled) writeFileSync(file, "")
-    else rmSync(file, { force: true })
-  },
-})
-
 export const demoControls = (home: string) => {
-  const offline = flag(join(home, "github-offline"))
-  const held = flag(join(home, "replies-held"))
+  const github = join(home, "github-offline")
 
-  let pending: Promise<void> | undefined
+  const offline = {
+    active: () => existsSync(github),
+    set: (enabled: boolean) => {
+      if (enabled) writeFileSync(github, "")
+      else rmSync(github, { force: true })
+    },
+  }
 
-  const waitForReplies = () => {
-    if (!held.active()) return undefined
+  // WARNING: A new hold may already exist when the watcher delivers the previous release.
+  const holds = () => readdirSync(home).filter((name) => name.startsWith("replies-held-"))
+
+  const held = {
+    active: () => holds().length > 0,
+    set: (enabled: boolean) => {
+      const current = holds()
+
+      if (!enabled) {
+        for (const name of current) rmSync(join(home, name), { force: true })
+      } else if (!current.length) writeFileSync(join(home, `replies-held-${randomUUID()}`), "")
+    },
+  }
+
+  const waitForReplies = (response: EventEmitter) => {
+    const [hold] = holds()
+
+    if (!hold) return undefined
 
     console.log("Holding a model response")
-    pending ??= new Promise<void>((resolve) => {
-      const released = () => {
-        if (held.active()) return
+
+    return new Promise<void>((resolve) => {
+      const finish = () => {
         watcher.close()
-        console.log("Releasing model responses")
+        response.off("close", finish)
         resolve()
       }
 
-      const watcher = watch(home, released)
-      released()
-    }).finally(() => {
-      pending = undefined
-    })
+      const released = () => {
+        if (existsSync(join(home, hold))) return
+        console.log("Releasing a model response")
+        finish()
+      }
 
-    return pending
+      const watcher = watch(home, released)
+      response.once("close", finish)
+      released()
+    })
   }
 
   return { offline, held, waitForReplies }

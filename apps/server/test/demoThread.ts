@@ -61,6 +61,7 @@ import {
   settledPullRequests,
 } from "./demoPullRequests"
 import { decodeMaterial, syntheticTour } from "./fakeAgentRunners"
+import type { demoControls } from "./demoControls"
 import { instructedTask, lastUserWords, replyTo, startFakeAnthropic } from "./fakeAnthropic"
 import { globalChatReply, isGlobalChat } from "./fakeGlobalChat"
 import {
@@ -446,13 +447,11 @@ const branchRequest = "Request:\n"
 const startDemoClaude = Effect.fnUntraced(function* (
   directory: string,
   showcase: DemoShowcase,
-  waitForReplies: () => Promise<void> | undefined,
+  waitForReplies: ReturnType<typeof demoControls>["waitForReplies"],
   branchFor?: (prompt: string) => string | undefined,
 ) {
-  const { url, respond } = yield* startFakeAnthropic
+  const { url, respond } = yield* startFakeAnthropic(waitForReplies)
   yield* respond(async (request) => {
-    await waitForReplies()
-
     if (instructedTask(request, askInstructions) !== undefined) {
       const input = { answer: "A synthetic answer: no agent read this code." }
 
@@ -500,7 +499,7 @@ const startDemoClaude = Effect.fnUntraced(function* (
 export const startDemoProviders = Effect.fnUntraced(function* (
   demo: string,
   showcase: DemoShowcase,
-  waitForReplies: () => Promise<void> | undefined,
+  waitForReplies: ReturnType<typeof demoControls>["waitForReplies"],
   branchFor?: (prompt: string) => string | undefined,
 ) {
   const claude = yield* startDemoClaude(join(demo, "claude"), showcase, waitForReplies, branchFor)
