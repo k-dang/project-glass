@@ -19,7 +19,7 @@ A Thread's composer keeps working while its Turn runs. Sending then Queues the m
 
 Preconditions:
 
-- `node $V launch --demo`: `pnpm dev:fake`'s backend, which seeds the `demo/...` Threads on its own fake GitHub and model provider. `node $V doctor` passes.
+- `node $V launch --demo`: `pnpm dev:fake`'s backend, which seeds the `demo/...` Threads on its own fake GitHub and model provider. `node $V doctor` passes. Run `node $V seeded` before opening `demo/keeps-working`, whose Turn starts during seeding.
 
 - **A running Turn.** `click --role link --name "Threads"`, then `click --role link --name demo/keeps-working`, and `wait --text "Keep working until I stop you."`: its Turn is already running and keeps going until stopped, so Queue, Stop, Send now, and Cancel need no race. For a Turn that ends by itself, open `demo/look-around`, `wait --text "README"`, send "Write the greeting, slowly", and `wait --text "Step 1"`: it streams for about 18 seconds.
 - **Queue (`composer-queue`).** While a Turn runs, `type` and `press --key Enter`, `wait --text "Starts when the agent finishes"`, and capture `queued`: `region "Queued messages"` lists `button "Cancel: <message>"` and no Send now. On `demo/look-around`'s slow Turn, each Queued message starts as its own Turn once it ends, answered "Got it: …".

@@ -33,11 +33,14 @@ import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.t
 import {
   DEMO_SCENARIOS,
   configureDemoWindow,
+  demoSeeded,
+  seedingState,
+  sendEndpoint,
   workspaceScenario,
   type WorkspaceScenario,
 } from "../../../../apps/server/test/demoHome.ts"
 import { demoControls } from "../../../../apps/server/test/demoControls.ts"
-import { seedWorkspace, startDemoWorkspace } from "../../../../apps/server/test/demoWorkspace.ts"
+import { startDemoWorkspace } from "../../../../apps/server/test/demoWorkspace.ts"
 import {
   removeFolder,
   removeGlassHome,
@@ -74,6 +77,10 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          --scenario permission seeds one Claude Code request
                                          --scale passes <spec> to the everyday workspace as
                                          GLASS_FAKE_SCALE, e.g. threads=500,turns=40,busy=3
+                                         a demo launch returns once the Dashboard has painted;
+                                         its live Threads are still being seeded
+  seeded                                 wait until the demo's live Threads are seeded and print
+                                         the seeding report; exit 1 with the error if seeding failed
   doctor                                 read-only health check of the run
   text                                   print the window's visible text
   snapshot <name>                        print the accessibility tree; save evidence/<name>.aria.txt
@@ -442,7 +449,6 @@ const startDetached = (
   args: Array<string>,
   env: NodeJS.ProcessEnv,
   log: string,
-  ipc = false,
 ) => {
   const out = openSync(log, "a")
 
@@ -451,7 +457,7 @@ const startDetached = (
     env,
     detached: true,
     windowsHide: true,
-    stdio: ipc ? ["ignore", out, out, "ipc"] : ["ignore", out, out],
+    stdio: ["ignore", out, out],
   })
 
   child.unref()
@@ -757,8 +763,6 @@ const startGlass = async (
     state.services && !failBackendStart
       ? configureDemoWindow(paths.home, env, {
           scenario: startup?.seed ? state.services.scenario : undefined,
-          seeds: startup?.seed !== undefined,
-          controls: undefined,
         })
       : undefined
 
@@ -776,10 +780,8 @@ const startGlass = async (
     ],
     env,
     paths.electronLog,
-    startup?.seed !== undefined,
   )
 
-  if (startup?.seed) seedWorkspace(child, startup.seed)
   const run: RunState = { ...state, cdpPort, launchedAt, backendUrl: undefined }
 
   try {
@@ -832,6 +834,11 @@ const startGlass = async (
         run.backendUrl = endpoint.url
         saveRun(run)
 
+        if (startup?.seed)
+          await sendEndpoint(startup.seed, endpoint).catch((error: Error) =>
+            fail(`Couldn't start seeding (${error.message}); run \`stop --run ${id}\``),
+          )
+
         if (visible) {
           if (!isAlive(launchedPid)) return electronExited()
           child.once("exit", electronExited)
@@ -875,12 +882,22 @@ const doctor = async (run: RunState) => {
   console.log(`Agents: ${run.services ? "local fakes" : run.realAgents ? "real" : "off"}`)
 
   if (run.services) {
-    const { offline, held } = demoControls(runPaths(run.id).home)
+    const { home } = runPaths(run.id)
+    const { offline, held } = demoControls(home)
     check(
       listenerPid(run.services.port) === run.services.pid,
       `${run.services.scenario} demo services`,
       `GitHub API ${offline.active() ? "offline" : "online"}, model responses ${held.active() ? "held" : "running"}`,
     )
+
+    if (run.services.scenario !== "empty") {
+      const seeding = seedingState(home)
+      check(
+        seeding !== "failed",
+        "Live Threads",
+        seeding === "failed" ? "seeding failed; run seeded for the error" : seeding,
+      )
+    }
   }
 
   const pid = glassPid(run)
@@ -1181,6 +1198,20 @@ const main = async () => {
 
     case "relaunch":
       return relaunch(run)
+    case "seeded": {
+      const services = run.services ?? fail("seeded requires a demo launched with --demo")
+
+      if (services.scenario === "empty") fail("The empty scenario seeds no live Threads")
+
+      if (run.backendUrl === undefined) fail("The backend never started, so nothing was seeded")
+
+      if (listenerPid(services.port) !== services.pid) fail("Local demo services stopped")
+
+      return console.log(
+        await demoSeeded(runPaths(run.id).home).catch((error: Error) => fail(error.message)),
+      )
+    }
+
     case "choose-folder":
       return console.log(setFolderPick(runPaths(run.id).folderPick, arg, values.cancel))
     case "fake-model": {

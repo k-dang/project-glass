@@ -22,12 +22,7 @@ if (process.type === "browser") {
     const home = process.env.GLASS_HOME
     app.once("browser-window-created", (_, window) => {
       const sendEndpoint = async () =>
-        process.send(
-          await window.webContents.executeJavaScript("window.glass.backendEndpoint()"),
-          () => {
-            if (!controls) process.disconnect()
-          },
-        )
+        process.send(await window.webContents.executeJavaScript("window.glass.backendEndpoint()"))
 
       if (controls) {
         // WARNING: Chromium draws hidden windows at 1 fps, so the wait for a painted Dashboard would take seconds. The window shows transparent until then; verify launches stay transparent through apps/desktop/e2e/background.cjs.

@@ -1,3 +1,4 @@
+import type { ChildProcess, Serializable } from "node:child_process"
 import { existsSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -39,12 +40,23 @@ export const workspaceScenario = (scenario: string | undefined): WorkspaceScenar
 
 export const dataOf = (home: string) => join(home, ".project-glass")
 
-const readyReport = (home: string) => readFileSync(join(dataOf(home), DEMO_READY), "utf8")
+// WARNING: The endpoint includes the backend token. Send it over the services helper's private channel only.
+export const sendEndpoint = (services: ChildProcess, endpoint: Serializable) =>
+  new Promise<void>((sent, failed) =>
+    services.send(endpoint, (error) => (error ? failed(error) : sent())),
+  )
+
+export const seedingState = (home: string) =>
+  existsSync(join(dataOf(home), DEMO_FAILED))
+    ? "failed"
+    : existsSync(join(dataOf(home), DEMO_READY))
+      ? "seeded"
+      : "seeding"
 
 export const demoSeeded = async (home: string, signal?: AbortSignal) => {
   await waitForMarker(home, DEMO_READY, signal)
 
-  return readyReport(home)
+  return readFileSync(join(dataOf(home), DEMO_READY), "utf8")
 }
 
 // WARNING: WatchToDos is local. Its first result proves the renderer has reconnected even with GitHub offline or all To-dos deleted.
@@ -54,10 +66,7 @@ export const dashboardPainted = (
   const check = () => {
     const todos = document.querySelector('section:has(a[href$="/to-dos"])')
     if (!todos || todos.querySelector('output[aria-busy], [role="alert"]')) return
-    if (${scenario === "permission"}) {
-      const threads = document.querySelector('a[aria-label="Threads"]')
-      if (!threads?.textContent.includes("In your Inbox")) return
-    } else if (${scenario === "everyday"}) {
+    if (${scenario === "everyday"}) {
       const queue = document.querySelector('ol[aria-label="Queue"]')
       if (!queue?.textContent.includes("Agent review ready")) return
       if (!todos.querySelector('ul[aria-label="Open to-dos"] > li')) return
@@ -86,8 +95,8 @@ export const configureDemoWindow = (
     controls,
   }: {
     readonly scenario: WorkspaceScenario | undefined
-    readonly seeds: boolean
-    readonly controls: WorkspaceScenario | undefined
+    readonly seeds?: boolean
+    readonly controls?: WorkspaceScenario | undefined
   },
 ) => {
   rmSync(join(dataOf(home), DASHBOARD_PAINTED), { force: true })
@@ -103,11 +112,7 @@ export const configureDemoWindow = (
   return async () => {
     await waitForMarker(home, DASHBOARD_PAINTED)
 
-    if (seeds) {
-      const report = readyReport(home)
-
-      if (report) console.log(report)
-    }
+    if (seeds) console.log(await demoSeeded(home))
   }
 }
 
