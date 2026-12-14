@@ -18,13 +18,24 @@ import {
   Merge,
   PullRequestRef,
   referenceKey,
+  type Revision,
   RPC_PATH,
   localPlace,
   startingPermissionMode,
   TOKEN_PARAM,
   threadLists,
 } from "@glass/contracts"
-import { Data, DateTime, Effect, Option, Predicate, Schema, type Scope, Stream } from "effect"
+import {
+  Data,
+  DateTime,
+  Effect,
+  Equal,
+  Option,
+  Predicate,
+  Schema,
+  type Scope,
+  Stream,
+} from "effect"
 import { SqlClient } from "effect/sql"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
@@ -1159,26 +1170,28 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     permissionMode: "default",
   })
 
-  yield* Effect.forEach(
-    showcase.asks,
-    ({ issue, movesAfter }) =>
-      movesAfter === undefined
-        ? Effect.void
-        : client.WatchIssues().pipe(
-            Stream.filter((issues) =>
-              issues.some(
-                ({ leadId, number, standing }) =>
-                  leadId === greeter.id &&
-                  number === issue &&
-                  Predicate.isTagged(standing, "NeedsYou") &&
-                  standing.merge !== undefined,
-              ),
-            ),
-            Stream.runHead,
-            Effect.andThen(Effect.sync(movesAfter)),
-          ),
-    { discard: true },
-  )
+  const pushed = new Map<number, Revision>()
+
+  for (const { issue, movesAfter } of showcase.asks) {
+    if (!movesAfter) continue
+
+    yield* client.WatchIssues().pipe(
+      Stream.filter((issues) =>
+        issues.some(
+          ({ leadId, number, standing }) =>
+            leadId === greeter.id &&
+            number === issue &&
+            Predicate.isTagged(standing, "NeedsYou") &&
+            standing.merge !== undefined,
+        ),
+      ),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+    )
+    pushed.set(issue, movesAfter())
+  }
+
+  if (pushed.size > 0) yield* client.ListPullRequests()
 
   // WARNING: The Inbox orders requests by arrival. Start the CLIs together and release their replies in order.
   let firstClaudeRequest: number | undefined
@@ -1271,7 +1284,20 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     }),
   )
 
-  yield* inboxWhen(client, (items) => items.some(Predicate.isTagged("GlobalChat")))
+  yield* inboxWhen(
+    client,
+    (items) =>
+      items.some(Predicate.isTagged("GlobalChat")) &&
+      [...pushed].every(([issue, revision]) =>
+        items.some(
+          (item) =>
+            Predicate.isTagged(item, "Issue") &&
+            item.lead.id === greeter.id &&
+            item.number === issue &&
+            Equal.equals(item.merge?.revision, revision),
+        ),
+      ),
+  )
 
   return firstClaudeRequest
 })
