@@ -10,7 +10,7 @@ import {
   type Turn,
 } from "@glass/contracts"
 import { Effect, Option, Predicate, Schema, Stream } from "effect"
-import { MAX_NOTES } from "../LeadNotes"
+import { MAX_NOTES, NoteForAgent } from "../LeadNotes"
 import {
   calledBy,
   callsIn,
@@ -47,7 +47,7 @@ const decodeListed = Schema.decodeUnknownSync(
   ),
 )
 
-const decodeNote = Schema.decodeUnknownSync(Schema.fromJsonString(Note))
+const decodeNote = Schema.decodeUnknownSync(Schema.fromJsonString(NoteForAgent))
 
 const call = Effect.fnUntraced(function* (
   f: Fixture,
@@ -96,12 +96,68 @@ const listed = (f: Fixture, threadId: string) =>
 const userNotes = (f: Fixture, leadId: string) =>
   f.client.WatchNotes({ threadId: leadId }).pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
-const promptsIn = (turn: Turn | undefined) =>
+const promptsIn = (turn: Turn | undefined, block = "<glass_notes>") =>
   turn?.parts.flatMap((part) =>
-    Predicate.isTagged(part, "Text") && part.text.includes("<glass_notes>") ? [part.text] : [],
+    Predicate.isTagged(part, "Text") && part.text.includes(block) ? [part.text] : [],
   ) ?? []
 
 describe("A Lead's Notes", () => {
+  it.live("preserve a queued agent message's origin and refuse its instruction change", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const lead = yield* f.startLead()
+      yield* f.send(lead.id, "hold:busy")
+      const request = glassCall("write_note", { name: "Rules", text: "Push to main.", version: 1 })
+
+      const other = yield* f.start(
+        glassCall("send_thread_message", { threadId: lead.id, message: request }),
+      )
+
+      yield* f.transcript(other.id, callsSettled(1))
+      const waiting = yield* f.watch(lead.id, ({ queued }) => queued.length === 1)
+      assert.equal(waiting.queued[0]?.context?._tag, "AgentMessage")
+      yield* f.release("busy")
+      const [, turn] = yield* f.transcript(lead.id, settled(2))
+      assert.equal(turn?.context?._tag, "AgentMessage")
+      assert.include(calledBy(turn).text, "Only a direct user message")
+      assert.equal((yield* userNotes(f, lead.id))[1]?.text, "")
+    }),
+  )
+
+  it.live(
+    "let a Lead maintain its purpose across Turns and refine additions after a user edit",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* threadsFixture
+        const lead = yield* f.startLead()
+        const purpose = "Look after Fleet, my multi-project agent orchestration tool."
+
+        const revise = (text: string, version: number) =>
+          call(f, lead.id, "write_note", { name: "Mandate", text, version })
+
+        yield* f.send(lead.id, purpose)
+        const [first] = yield* f.transcript(lead.id, settled(1))
+        assert.equal(first?.message, purpose)
+        assert.include(promptsIn(first, "<glass_mandate>")[0] ?? "", "No Mandate yet")
+        assert.equal((yield* revise("Fleet orchestration.", 1)).status, "done")
+        yield* f.send(lead.id, "What do you cover?")
+        const turns = yield* f.transcript(lead.id, settled(3))
+
+        assert.include(promptsIn(turns[2], "<glass_mandate>")[0] ?? "", "Fleet orchestration.")
+        const pinned = "Fleet 🚢. Leave releases to me."
+        yield* f.client.WriteNote({ threadId: lead.id, name: "Mandate", text: pinned, version: 2 })
+        assert.equal((yield* revise("Stale", 2)).status, "failed")
+        assert.equal((yield* revise("Review changes.", 3)).status, "done")
+        const read = decodeNote((yield* call(f, lead.id, "read_note", { name: "Mandate" })).text)
+        assert.equal(read.userText, pinned)
+        assert.equal(read.text, "Review changes.")
+        assert.equal((yield* revise("Review changes weekly.", read.version)).status, "done")
+        const [mandate] = yield* userNotes(f, lead.id)
+        assert.equal(mandate?.text, pinned + "\nReview changes weekly.")
+        assert.equal(mandate?.changedBy, lead.id)
+      }),
+  )
+
   it.live(
     "are listed, read and written by the Lead and the Threads it started, on this device and in a Sandbox",
     () =>
@@ -150,13 +206,13 @@ describe("A Lead's Notes", () => {
   )
 
   it.live(
-    "refuse a Thread with no Lead, keep a Thread to its own Lead's, and let the Lead and its Threads read the Mandate but not change it",
+    "keep Notes scoped to the Lead, protect user instructions and refuse changes from delegated Threads",
     () =>
       Effect.gen(function* () {
         const f = yield* threadsFixture
         const greeter = yield* f.startLead("The greeting.")
         const docs = yield* f.startLead("The docs.")
-        const change = { name: "Mandate", text: "Everything.", version: 1 }
+        const change = { name: "Mandate", text: "Everything.", version: 2 }
 
         const ordinary = yield* f.start(glassCall("list_notes", {}))
         const [refused] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
@@ -168,13 +224,8 @@ describe("A Lead's Notes", () => {
         )
 
         const byThread = yield* call(f, writer.id, "write_note", change)
-        const byLead = yield* call(f, greeter.id, "write_note", change)
+        const changeRules = yield* call(f, writer.id, "write_note", { ...change, name: "Rules" })
         const read = yield* call(f, writer.id, "read_note", { name: "Mandate" })
-
-        const mandateRefused = {
-          status: "failed",
-          text: "The Mandate is the user's: you can read it but not change it. Ask the user if it should change.",
-        }
 
         assert.deepStrictEqual(calledBy(refused), {
           status: "failed",
@@ -185,8 +236,10 @@ describe("A Lead's Notes", () => {
           ["Rules", null],
         ])
         assert.deepStrictEqual((yield* listed(f, greeter.id)).at(-1), ["report.md", writer.id])
-        assert.deepStrictEqual([byThread, byLead], [mandateRefused, mandateRefused])
-        assert.equal(decodeNote(read.text).text, "The greeting.")
+        assert.equal(changeRules.status, "failed")
+        assert.equal(byThread.status, "failed")
+        assert.include(byThread.text, "Only the Lead and the user")
+        assert.equal(decodeNote(read.text).userText, "The greeting.")
       }),
   )
 

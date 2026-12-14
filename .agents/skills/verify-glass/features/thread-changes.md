@@ -4,7 +4,7 @@ A local Thread's Changes view shows its worktree diff. The view keeps its Revisi
 
 ## Sub-features
 
-- Read a Thread's changes in a pane beside its Chat, widen the pane over the Chat and back, and explicitly move to its latest changes.
+- Read a Thread's changes in a pane beside its Chat, widen the pane over the Chat with its Full width toggle and back with Escape, and explicitly move to its latest changes.
 - Select lines by keyboard, add a Feedback note, edit it in place, find it under its line after a relaunch, see it leave the pane after Show latest while the message keeps it with its code, and remove it.
 - Send a saved note to the idle Thread, and queue more while a Turn runs.
 - Cancel queued feedback, find its note back in Changes, edit it, and send it again.
@@ -16,8 +16,8 @@ Open a Thread and press Ctrl+D (⌘D on macOS), then D, to open the Changes pane
 ## Driving it with glass-verify
 
 1. `node $V launch --backend fake`, doctor, and snapshot. Choose the Threads rail link, then `demo/look-around`. `wait --text README`.
-2. Snapshot and screenshot `chat-before`. `type --role textbox --name Message --text "Write a note"`, `press --key Enter`, then `wait --text "hello from the agent"`. Snapshot the transcript and confirm the latest bash tool is marked Done before opening Changes. This exact demo message makes the real pi CLI write notes.txt using the shared E2E command fixture, with no model call.
-3. `click --role button --name "Changes"` in the floating Details, `wait --text "hello from the agent"`. Snapshot and screenshot `thread-changes`: `complementary "Changes"` sits beside the Chat.
+2. Snapshot and screenshot `chat-before`. `type --role textbox --name Message --text "Write a note"`, `press --key Enter`, then `wait --text "hello from the agent"`. Snapshot the transcript and confirm the latest bash tool is marked Done before opening Changes. This exact demo message makes the real pi CLI write notes.txt, scripted by the demo model.
+3. In the floating Details, click Changes: its name includes the line counts, so `click --role button --name "Changes 1 line added"` (copy it from the snapshot). Snapshot and screenshot `thread-changes`: `complementary "Changes"` sits beside the Chat with notes.txt collapsed, since it has no note yet; `click --role button --name "Show notes.txt"` and `wait --text "hello from the agent"`. `click --role button --name "Full width"` widens the pane over the Chat; `press --key Escape` returns it.
 4. Send `Write another` in Message, beside the pane. `wait --text "a second note"` in the transcript, snapshot and confirm the latest bash tool is Done.
 5. `wait --text "changed files since you opened these changes"`. Snapshot and screenshot `held-changes`: more.txt is absent. `click --role button --name "Show latest"`, `wait --text "a second note"`, then snapshot and screenshot `latest-changes`. Both files appear. Stop.
 
@@ -30,13 +30,13 @@ Feedback notes, from step 3's Changes:
 
 Sending feedback, from a note added in Changes:
 
-1. `wait --text "attached to this message"`. Type an instruction in Message, screenshot, and click `Send`. `wait --text "1 Feedback note"`: the demo Thread's reply quotes the `<glass_feedback>` block it received, with the note's code, and the note is gone from Changes and from the message.
+1. `wait --text "attached to this message"`. Type an instruction in Message, screenshot, and click `Send`. `wait --text "glass_feedback"`: the demo Thread's reply quotes the `<glass_feedback>` block it received, with the note's code, and the note is gone from Changes and from the message.
 2. Send `Please work slowly` (about 17s of reply), then at once add another note in Changes and click `Send`. `wait --text "Starts when the agent finishes"` and screenshot the Queued message. `wait --text "All done"`, then the queued feedback starts its own Turn.
 3. To cancel it in time, queue it behind two slow messages: send `Please work slowly`, then `Please work slowly again`, then add a note and click `Send`. Type something in Message and click `Cancel: Feedback notes without a message`: the typed text stays. The note is back on the message and under its line in Changes; `Edit` it and click `Send`. The reply quotes the edited note.
 
 ## Gotchas
 
-- The demo backend writes files only for messages containing a key of `unscriptedReply` (`apps/server/test/demoThread.ts`), as in `apps/desktop/e2e/threadChanges.test.ts`, and in its scripted Threads (`apps/server/test/demoLongThread.ts`, `apps/server/test/demoReports.ts`). Other demo messages do not write files.
+- The demo backend writes files only for messages containing a key of `unscriptedReply` (`apps/server/test/demoThread.ts`), and in its scripted Threads (`apps/server/test/demoLongThread.ts`, `apps/server/test/demoReports.ts`). Other demo messages do not write files.
 - These steps need a window at least 1200px wide (`launch` opens one at 1280px), so Details float over the Chat in `complementary "Details"`. They fall back to the `Details` button while any pane is open; `Hide details` in the header hides them.
 - The Changes pane is deliberately pinned while it stays open; closing and reopening it reads the latest changes.
 - Line numbers aren't buttons in the accessibility tree, so select lines with `press --shift` from a clicked code line rather than by clicking a number.
