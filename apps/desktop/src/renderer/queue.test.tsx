@@ -223,13 +223,13 @@ it("shows where each queued PR's Tour stands as it changes", async () => {
   })
 
   const panel = await screen.findByRole("tabpanel", { name: /^Queue/ })
-  await waitFor(() =>
-    expect(rows(panel)).toEqual([
-      expect.stringContaining("Tour waiting"),
-      expect.stringContaining("Tour failed: Claude Code is not signed in."),
-      expect.stringContaining("Tour outdated"),
-    ]),
-  )
+
+  const row = async (name: RegExp) =>
+    expect(await within(panel).findByRole("button", { name })).toBeTruthy()
+
+  await row(/Tour waiting Greet the world/)
+  await row(/Tour failed: Claude Code is not signed in\. Wave at the world/)
+  await row(/Tour outdated Speed up fibers/)
 
   const startedAt = Date.now()
   await Effect.runPromise(
@@ -238,9 +238,9 @@ it("shows where each queued PR's Tour stands as it changes", async () => {
       job: { status: "writing", startedAt, runner: null },
     }),
   )
-  await waitFor(() => expect(rows(panel)[0]).toContain("Writing Tour"))
+  await row(/Writing Tour.* Greet the world/)
   await Effect.runPromise(SubscriptionRef.set(greetTour, savedTour(revisionOf(greet).head)))
-  await waitFor(() => expect(rows(panel)[0]).toContain("Tour ready"))
+  await row(/Tour ready Greet the world/)
 })
 
 const bar = () => screen.getByRole("region", { name: "Queue" })

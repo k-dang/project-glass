@@ -100,7 +100,6 @@ function StatusIcon(props: { status: WorkStatus | null }) {
           aria-hidden
           className={cn("size-3.5", status.spinning && "animate-spin motion-reduce:animate-none")}
         />
-        <span className="sr-only">{text}</span>
       </TooltipTrigger>
       <TooltipContent>{text}</TooltipContent>
     </Tooltip>

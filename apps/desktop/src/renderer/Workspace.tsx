@@ -22,7 +22,6 @@ import {
 } from "lucide-react"
 import { type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { TooltipHint } from "@/components/ui/tooltip"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -716,27 +715,24 @@ function PullRequestHeader(props: {
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1 text-sm text-muted-foreground">
           {props.open}
-          <TooltipHint
-            content={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Reload"
+            title={
               props.changedOnGitHub
                 ? "Changed on GitHub since Glass loaded it. Reload to see it as it is now."
                 : "Reopen at the pull request's current revision"
             }
+            onClick={props.onReload}
+            disabled={props.busy}
+            className={cn(
+              props.changedOnGitHub &&
+                "bg-modified/10 text-modified hover:bg-modified/20 hover:text-modified",
+            )}
           >
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Reload"
-              onClick={props.onReload}
-              disabled={props.busy}
-              className={cn(
-                props.changedOnGitHub &&
-                  "bg-modified/10 text-modified hover:bg-modified/20 hover:text-modified",
-              )}
-            >
-              <RotateCw className={props.reloading ? "animate-spin" : undefined} aria-hidden />
-            </Button>
-          </TooltipHint>
+            <RotateCw className={props.reloading ? "animate-spin" : undefined} aria-hidden />
+          </Button>
           <MergePullRequest
             key={`merge-${pullRequest.id}`}
             pullRequest={pullRequest}

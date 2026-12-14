@@ -1,6 +1,5 @@
 import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { TooltipHint } from "@/components/ui/tooltip"
 import { useShortcuts } from "./useShortcuts"
 
 export function BackToPullRequests({
@@ -22,18 +21,17 @@ export function BackToPullRequests({
 
   if (props.iconOnly)
     return (
-      <TooltipHint content="Back to PRs (Esc)">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Back to PRs"
-          aria-keyshortcuts="Escape"
-          onClick={props.onBack}
-          disabled={disabled}
-        >
-          <ArrowLeft aria-hidden />
-        </Button>
-      </TooltipHint>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Back to PRs"
+        aria-keyshortcuts="Escape"
+        title="Back to PRs (Esc)"
+        onClick={props.onBack}
+        disabled={disabled}
+      >
+        <ArrowLeft aria-hidden />
+      </Button>
     )
 
   return (

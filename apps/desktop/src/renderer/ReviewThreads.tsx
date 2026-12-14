@@ -146,14 +146,12 @@ const reviewThreadPlace = (reviewThread: LineReviewThread | OutdatedReviewThread
   }
 
   const { originalLine, diffHunk } = reviewThread
+  const location = originalLine === "whole-file" ? path : `${path}:${originalLine}`
 
   return {
     location: (
-      <TooltipHint content={path}>
-        <span className="font-mono">
-          {path}
-          {originalLine !== "whole-file" && `:${originalLine}`}
-        </span>
+      <TooltipHint type="label" content={location}>
+        <span className="font-mono">{location}</span>
       </TooltipHint>
     ),
     name: `${path} ${originalLineName(originalLine)}`,

@@ -251,7 +251,7 @@ function ActivityRow(props: { logged: LoggedActivity }) {
           <span className="line-clamp-2 whitespace-pre-line text-muted-foreground">{written}</span>
         )}
       </span>
-      <TooltipHint content={at.toLocaleString()}>
+      <TooltipHint type="label" content={at.toLocaleString()}>
         <time
           dateTime={at.toISOString()}
           className="mt-0.5 shrink-0 text-xs text-muted-foreground tabular-nums"

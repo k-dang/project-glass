@@ -18,15 +18,18 @@ function TooltipHint({
   children,
   content,
   side = "top",
+  type,
 }: {
   children: ReactElement<object>
   content: ReactNode
   side?: ContentProps["side"]
+  type?: TooltipProps["type"]
 }) {
   const [open, setOpen] = useState(false)
 
   return (
     <Tooltip
+      {...(type && { type })}
       open={open}
       onOpenChange={(next, details) => {
         if (next && details.reason === "trigger-focus") details.cancel()

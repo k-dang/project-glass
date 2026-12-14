@@ -327,8 +327,8 @@ it("starts the Global chat fresh once confirmed and reads an earlier Session", a
   await user.click(await screen.findByRole("button", { name: "Global chat" }))
   const chat = await screen.findByRole("dialog", { name: "Global chat" })
 
-  const startFresh = within(chat).getByRole<HTMLButtonElement>("button", { name: "Start fresh" })
-  await waitFor(() => expect(startFresh.disabled).toBe(false))
+  const startFresh = within(chat).getByRole("button", { name: "Start fresh" })
+  await waitFor(() => expect(startFresh.hasAttribute("data-disabled")).toBe(false))
   await user.click(startFresh)
   const confirm = await screen.findByRole("alertdialog", { name: "Start fresh?" })
   await user.click(within(confirm).getByRole("button", { name: "Start fresh" }))

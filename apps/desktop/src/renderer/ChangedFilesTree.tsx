@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react"
-import { TooltipHint } from "@/components/ui/tooltip"
 import type { ChangedFile, ChangeType } from "@glass/contracts"
 import { type FileTreeRowDecorationRenderer, preparePresortedFileTreeInput } from "@pierre/trees"
 import { FileTree, useFileTree } from "@pierre/trees/react"
@@ -241,39 +240,37 @@ function ChangeTypeFilter(props: {
           const id = `change-type-${type}`
 
           return (
-            <TooltipHint key={type} content={`Alt-click to show only ${label.toLowerCase()} files`}>
-              <Label
-                htmlFor={id}
-                className="cursor-pointer rounded-md px-2 py-1.5 font-normal hover:bg-muted"
-              >
-                <Checkbox
-                  id={id}
-                  checked={shown.has(type)}
-                  onCheckedChange={(_, { event }) => {
-                    if (event instanceof MouseEvent && event.altKey) {
-                      onShownChange(
-                        shown.size === 1 && shown.has(type) ? new Set() : new Set([type]),
-                      )
+            <Label
+              key={type}
+              htmlFor={id}
+              className="cursor-pointer rounded-md px-2 py-1.5 font-normal hover:bg-muted"
+            >
+              <Checkbox
+                id={id}
+                checked={shown.has(type)}
+                onCheckedChange={(_, { event }) => {
+                  if (event instanceof MouseEvent && event.altKey) {
+                    onShownChange(shown.size === 1 && shown.has(type) ? new Set() : new Set([type]))
 
-                      return
-                    }
+                    return
+                  }
 
-                    const next = new Set(shown)
+                  const next = new Set(shown)
 
-                    if (!next.delete(type)) next.add(type)
+                  if (!next.delete(type)) next.add(type)
 
-                    onShownChange(next)
-                  }}
-                />
-                <span aria-hidden className={cn("w-3 font-mono text-xs font-semibold", className)}>
-                  {letter}
-                </span>
-                {label}
-                <span className="ml-auto text-muted-foreground tabular-nums">{count}</span>
-              </Label>
-            </TooltipHint>
+                  onShownChange(next)
+                }}
+              />
+              <span aria-hidden className={cn("w-3 font-mono text-xs font-semibold", className)}>
+                {letter}
+              </span>
+              {label}
+              <span className="ml-auto text-muted-foreground tabular-nums">{count}</span>
+            </Label>
           )
         })}
+        <p className="px-2 py-1 text-xs text-muted-foreground">Alt-click to show only one type</p>
       </PopoverContent>
     </Popover>
   )

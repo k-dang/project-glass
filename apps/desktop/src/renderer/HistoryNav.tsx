@@ -2,7 +2,6 @@ import { useCanGoBack, useRouter, useRouterState } from "@tanstack/react-router"
 import { ArrowLeft, ArrowRight } from "lucide-react"
 import { useEffect, useEffectEvent } from "react"
 import { Button } from "@/components/ui/button"
-import { TooltipHint } from "@/components/ui/tooltip"
 import { shortcutLabel } from "./shortcutLabel"
 import { useShortcuts } from "./useShortcuts"
 
@@ -45,30 +44,28 @@ export function HistoryNav() {
 
   return (
     <nav aria-label="History" className="flex items-center gap-0.5">
-      <TooltipHint content={`Back (${shortcutLabel("←")})`}>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Back"
-          aria-keyshortcuts="Meta+ArrowLeft Control+ArrowLeft"
-          disabled={!canGoBack}
-          onClick={back}
-        >
-          <ArrowLeft className="size-3.5" aria-hidden />
-        </Button>
-      </TooltipHint>
-      <TooltipHint content={`Forward (${shortcutLabel("→")})`}>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Forward"
-          aria-keyshortcuts="Meta+ArrowRight Control+ArrowRight"
-          disabled={!canGoForward}
-          onClick={forward}
-        >
-          <ArrowRight className="size-3.5" aria-hidden />
-        </Button>
-      </TooltipHint>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Back"
+        aria-keyshortcuts="Meta+ArrowLeft Control+ArrowLeft"
+        title={`Back (${shortcutLabel("←")})`}
+        disabled={!canGoBack}
+        onClick={back}
+      >
+        <ArrowLeft className="size-3.5" aria-hidden />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Forward"
+        aria-keyshortcuts="Meta+ArrowRight Control+ArrowRight"
+        title={`Forward (${shortcutLabel("→")})`}
+        disabled={!canGoForward}
+        onClick={forward}
+      >
+        <ArrowRight className="size-3.5" aria-hidden />
+      </Button>
     </nav>
   )
 }

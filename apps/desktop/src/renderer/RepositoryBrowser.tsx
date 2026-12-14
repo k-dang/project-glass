@@ -176,7 +176,7 @@ export function FileContentsView(props: { path: string; contents: FileContents }
 
 function FilePath(props: { path: string }) {
   return (
-    <TooltipHint content={props.path}>
+    <TooltipHint type="label" content={props.path}>
       <span className="min-w-0 flex-1 truncate font-mono">{props.path}</span>
     </TooltipHint>
   )

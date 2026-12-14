@@ -16,7 +16,14 @@ export function NotRefreshed(props: { problem: Problem; showLabel?: boolean }) {
 
   return (
     <Tooltip>
-      <TooltipTrigger render={<span className="flex shrink-0 items-center gap-1.5" />}>
+      <TooltipTrigger
+        render={
+          <span
+            aria-label={`Not refreshed: ${reason}`}
+            className="flex shrink-0 items-center gap-1.5"
+          />
+        }
+      >
         <History className="size-3.5 text-modified" aria-hidden />
         <span className={props.showLabel ? undefined : "sr-only"}>Not refreshed</span>
         <span className="sr-only">: {reason}</span>
@@ -113,15 +120,15 @@ export function PullRequestRow(props: {
         )}
       </span>
       {props.repository !== undefined && (
-        <TooltipHint content={`${owner}/${repo}`}>
+        <TooltipHint type="label" content={`${owner}/${repo}`}>
           <span className="truncate text-xs text-foreground/70">{props.repository}</span>
         </TooltipHint>
       )}
       <span className="text-right text-xs text-muted-foreground tabular-nums">#{number}</span>
-      <TooltipHint content={pullRequest.author}>
+      <TooltipHint type="label" content={pullRequest.author}>
         <span className="truncate text-xs text-muted-foreground">{pullRequest.author}</span>
       </TooltipHint>
-      <TooltipHint content={`Updated ${updated.toLocaleString()}`}>
+      <TooltipHint type="label" content={`Updated ${updated.toLocaleString()}`}>
         <time
           dateTime={updated.toISOString()}
           className="text-right text-xs text-muted-foreground tabular-nums"
