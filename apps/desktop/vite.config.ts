@@ -3,6 +3,9 @@ import react from "@vitejs/plugin-react"
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite-plus"
 import type { UserConfig } from "vite-plus/pack"
+import { reportBuild } from "../../scripts/reportBuild"
+
+const devBuild = process.env["GLASS_DESKTOP_OUT_DIR"]
 
 // WARNING: Sandboxed Electron preloads must be one CommonJS file: they can't load ESM or other files, shared chunks included.
 const bundle = (name: string): UserConfig => ({
@@ -10,7 +13,8 @@ const bundle = (name: string): UserConfig => ({
   format: "cjs",
   platform: "node",
   target: "node24",
-  outDir: `${process.env["GLASS_DESKTOP_OUT_DIR"] ?? "dist"}/${name}`,
+  outDir: `${devBuild ?? "dist"}/${name}`,
+  plugins: reportBuild(devBuild, name, name + "/"),
   clean: false,
   sourcemap: true,
   checks: { legacyCjs: false },
