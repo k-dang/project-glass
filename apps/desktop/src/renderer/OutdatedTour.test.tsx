@@ -107,9 +107,7 @@ it("treats a Tour as outdated when only its base differs, and current when both 
   )
 })
 
-// Flaky: timed out after 30s in a full desktop run and twice more alone, stuck importing a module mid-test; passed with a warm transform cache.
-// oxlint-disable-next-line vitest/no-disabled-tests -- See Flaky above.
-it.skip("keeps the old Tour readable through a rewrite until its replacement arrives", async () => {
+it("keeps the old Tour readable through a rewrite until its replacement arrives", async () => {
   const f = mount(olderHead)
   await openTourOrder(f.user)
   await waitFor(() => expect(fileOrder()).toEqual(["greet.ts", "api.ts", "new.ts"]))

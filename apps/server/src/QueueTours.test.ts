@@ -1,13 +1,13 @@
 import { assert, it } from "@effect/vitest"
 import { PullRequestRef, type TourState } from "@glass/contracts"
-import { Clock, Effect, Exit, FileSystem, Layer, Scope } from "effect"
+import { Clock, Effect } from "effect"
+import { emptyCheckouts } from "../test/emptyCheckouts"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestState, VIEWER } from "../test/fakePullRequest"
 import { gateDeadline } from "../test/deadlines"
-import { isolatedHome, savedQueue, startBackend } from "../test/harness"
+import { type Backend, isolatedHome, restartableBackend, savedQueue } from "../test/harness"
 import { scriptedAgentRunners } from "../test/scriptedAgentRunners"
 import { until } from "../test/until"
-import { Checkouts } from "./Checkouts"
 import { Deadlines } from "./ServerConfig"
 
 const answer = {
@@ -25,7 +25,7 @@ const answer = {
 const ref = (pr: FakePullRequest) =>
   new PullRequestRef({ owner: pr.owner, repo: pr.repo, number: pr.number })
 
-type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]
+type Client = Backend["client"]
 
 const tourState = (
   client: Client,
@@ -34,18 +34,6 @@ const tourState = (
 ) => until(client.WatchTour({ pullRequest: ref(pr) }), predicate)
 
 const deadline = 60_000
-
-const emptyCheckouts = Layer.effect(
-  Checkouts,
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-
-    return Checkouts.of({
-      checkout: () => fs.makeTempDirectoryScoped({ prefix: "glass-checkout-" }).pipe(Effect.orDie),
-      checkoutInto: () => Effect.die("unused"),
-    })
-  }),
-)
 
 const fixture = Effect.fnUntraced(function* ({ queueTours = true } = {}) {
   const home = yield* isolatedHome
@@ -72,13 +60,13 @@ const fixture = Effect.fnUntraced(function* ({ queueTours = true } = {}) {
 
   const env = { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url }
 
-  const backend = startBackend(env, home, runners.layer, undefined, emptyCheckouts)
-
-  let serverScope = yield* Scope.make()
-  yield* Effect.addFinalizer((exit) => Scope.close(serverScope, exit))
-
-  const { client } = yield* backend.pipe(
-    Effect.provideService(Scope.Scope, serverScope),
+  const { client, restart } = yield* restartableBackend(
+    env,
+    home,
+    runners.layer,
+    undefined,
+    emptyCheckouts,
+  ).pipe(
     Effect.provideService(Clock.Clock, gated),
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, tourMs: deadline })),
   )
@@ -92,12 +80,7 @@ const fixture = Effect.fnUntraced(function* ({ queueTours = true } = {}) {
     seed,
     client,
     answer: runners.release({ answer }),
-    restart: Effect.gen(function* () {
-      yield* Scope.close(serverScope, Exit.void)
-      serverScope = yield* Scope.make()
-
-      return (yield* backend.pipe(Effect.provideService(Scope.Scope, serverScope))).client
-    }),
+    restart: Effect.map(restart, (backend) => backend.client),
   }
 })
 

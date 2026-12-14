@@ -95,7 +95,6 @@ export const combined = (...parts: ReadonlyArray<TestBackend>): TestBackend => {
     setup: (client) =>
       Effect.forEach(parts, (part) => part.setup?.(client) ?? Effect.void, { discard: true }),
     handlers: Object.assign({}, ...parts.map((part) => part.handlers)),
-    git: parts.some((part) => part.git === true),
     ...(agentRunners !== undefined && { agentRunners }),
   }
 }
