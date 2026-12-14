@@ -6,7 +6,7 @@ import { createHash, randomBytes } from "node:crypto"
 import { request as httpRequest } from "node:http"
 import { DatabaseSync } from "node:sqlite"
 import { join } from "node:path"
-import { isolatedHome, startBackend } from "../../test/harness"
+import { type Backend, isolatedHome, restartableBackend } from "../../test/harness"
 import { until } from "../../test/until"
 import { connectMcp, initialize, mcpPost, toolResult } from "../../test/mcpClient"
 
@@ -15,7 +15,7 @@ const outside = (items: InboxItems) =>
 
 const askResult = Schema.decodeUnknownSync(InputResult)
 
-type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]
+type Client = Backend["client"]
 
 const connectedThreads = (client: Client) => until(client.WatchOutsideAgents())
 
@@ -77,7 +77,7 @@ const verifierPair = () => {
 const start = Effect.gen(function* () {
   const home = yield* isolatedHome
 
-  return { ...(yield* startBackend({}, home)), home }
+  return { ...(yield* restartableBackend({}, home)), home }
 })
 
 const read = (response: Response) => Effect.promise(() => json(response))

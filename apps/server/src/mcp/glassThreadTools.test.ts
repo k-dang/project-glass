@@ -30,7 +30,7 @@ import {
 } from "../../test/threadsFixture"
 import { type FakeGitHub, startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
-import { isolatedHome, startBackend } from "../../test/harness"
+import { type Backend, isolatedHome, restartableBackend } from "../../test/harness"
 import { connectMcp, toolText } from "../../test/mcpClient"
 import { scriptedReviews } from "../../test/scriptedReviews"
 import { until } from "../../test/until"
@@ -230,7 +230,7 @@ describe("Glass's Thread tools over MCP", () => {
 
 const markdown = "**The greeting takes a name.** Nothing blocks it."
 
-type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]
+type Client = Backend["client"]
 
 const seedGreeting = (github: FakeGitHub, client: Client) => {
   const pr = github.seedPullRequest({
@@ -266,7 +266,7 @@ const startReviewing = Effect.gen(function* () {
   const reviews = scriptedReviews(gates)
   yield* reviews.script({ submit: [answer] })
 
-  const backend = yield* startBackend(
+  const backend = yield* restartableBackend(
     {
       GH_TOKEN: VIEWER.token,
       GLASS_GITHUB_API_URL: github.url,

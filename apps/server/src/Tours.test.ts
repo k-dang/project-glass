@@ -6,10 +6,10 @@ import {
   TOKEN_PARAM,
   type TourState,
 } from "@glass/contracts"
-import { Array as Arr, Effect, Exit, Fiber, Option, Schema, Scope, Stream } from "effect"
+import { Array as Arr, Effect, Fiber, Option, Schema, Stream } from "effect"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
-import { isolatedHome, LAUNCH_TOKEN, startBackend } from "../test/harness"
+import { isolatedHome, LAUNCH_TOKEN, restartableBackend } from "../test/harness"
 import { type ScriptedSettings, scriptedAgentRunners } from "../test/scriptedAgentRunners"
 import { until } from "../test/until"
 import { type TourAnswer, tourInstructions } from "./tourPrompt"
@@ -62,12 +62,7 @@ const fixture = Effect.fnUntraced(function* (settings: ScriptedSettings = { repl
     GLASS_GIT_REMOTE: github.gitUrl,
   }
 
-  const serverScope = yield* Scope.make()
-  yield* Effect.addFinalizer((exit) => Scope.close(serverScope, exit))
-
-  const { client } = yield* startBackend(env, home, runners.layer).pipe(
-    Effect.provideService(Scope.Scope, serverScope),
-  )
+  const { client, restart } = yield* restartableBackend(env, home, runners.layer)
 
   const state = (predicate: (state: TourState) => boolean) =>
     until(client.WatchTour({ pullRequest: ref }), predicate)
@@ -81,8 +76,7 @@ const fixture = Effect.fnUntraced(function* (settings: ScriptedSettings = { repl
     client,
     state,
     restart: Effect.gen(function* () {
-      yield* Scope.close(serverScope, Exit.void)
-      const restarted = yield* startBackend(env, home, runners.layer)
+      const restarted = yield* restart
 
       return yield* until(restarted.client.WatchTour({ pullRequest: ref }))
     }),

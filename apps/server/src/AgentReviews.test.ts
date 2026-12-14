@@ -13,7 +13,7 @@ import {
   type Turn,
   threadLists,
 } from "@glass/contracts"
-import { Clock, Effect, Exit, Predicate, Scope, Stream } from "effect"
+import { Clock, Effect, Predicate, Stream } from "effect"
 import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -22,7 +22,7 @@ import { eventually } from "../test/eventually"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
 import { gateDeadline } from "../test/deadlines"
-import { isolatedHome, startBackend } from "../test/harness"
+import { type Backend, isolatedHome, restartableBackend } from "../test/harness"
 import { type ReviewScript, reviewPrompt, reviewStopped } from "../test/scriptedAdapter"
 import { scriptedReviews } from "../test/scriptedReviews"
 import { scriptedHost } from "../test/threadsFixture"
@@ -40,7 +40,7 @@ const answer = {
 
 const deadline = 60_000
 
-type BackendClient = Effect.Success<ReturnType<typeof startBackend>>["client"]
+type BackendClient = Backend["client"]
 
 const transcript = (
   client: BackendClient,
@@ -130,16 +130,12 @@ const fixture = Effect.fnUntraced(function* (
     GLASS_AGENT_HOST_BUNDLE: scriptedHost,
   }
 
-  let serverScope = yield* Scope.make()
-  yield* Effect.addFinalizer((exit) => Scope.close(serverScope, exit))
-
-  const started = yield* startBackend(env, home).pipe(
-    Effect.provideService(Scope.Scope, serverScope),
+  const server = yield* restartableBackend(env, home).pipe(
     Effect.provideService(Clock.Clock, gated),
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, agentReviewMs: deadline })),
   )
 
-  let client = started.client
+  let client = server.client
 
   yield* client.SetEngineSettings({
     feature: "agentReviews",
@@ -194,11 +190,7 @@ const fixture = Effect.fnUntraced(function* (
     send: (threadId: string, message: string) =>
       Effect.suspend(() => client.SendMessage({ threadId, message, images: [], feedback: [] })),
     restart: Effect.gen(function* () {
-      yield* Scope.close(serverScope, Exit.void)
-      serverScope = yield* Scope.make()
-      client = (yield* startBackend(env, home).pipe(
-        Effect.provideService(Scope.Scope, serverScope),
-      )).client
+      client = (yield* server.restart).client
 
       return yield* state(() => true)
     }),

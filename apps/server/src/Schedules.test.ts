@@ -343,10 +343,8 @@ it.live(
       yield* f.quit
       yield* f.clock.setTime(epoch("2026-11-28T17:10:00Z"))
 
-      const after = yield* f.launch.pipe(
-        Effect.flatMap((relaunched) => subscriptionsWhen(f, thread.id, 1, relaunched)),
-        Effect.scoped,
-      )
+      const after = yield* subscriptionsWhen(f, thread.id, 1, yield* f.launch)
+      yield* f.quit
 
       yield* f.clock.setTime(epoch("2026-11-28T18:05:00Z"))
       const again = yield* f.launch

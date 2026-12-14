@@ -3,7 +3,7 @@ import { defaultReviewPrompt } from "@glass/contracts"
 import { Effect } from "effect"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { isolatedHome, startBackend } from "../test/harness"
+import { isolatedHome, restartableBackend } from "../test/harness"
 
 const defaultEngine = (harness: "claude-code" | "pi") => ({ harness, model: null, effort: null })
 
@@ -18,7 +18,7 @@ describe("settings file", () => {
       yield* Effect.promise(() =>
         writeFile(path, JSON.stringify({ followedRepositories, tourEngine, queueTours: true })),
       )
-      yield* startBackend({}, home)
+      yield* restartableBackend({}, home)
 
       assert.deepStrictEqual(JSON.parse(yield* Effect.promise(() => readFile(path, "utf8"))), {
         followedRepositories,
@@ -54,35 +54,34 @@ describe("settings file", () => {
           effort: null,
         }
 
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const { client } = yield* startBackend({}, home)
-            assert.deepStrictEqual(
-              yield* client.GetEngineSettings({ feature: "tours" }),
-              defaultEngine("claude-code"),
-            )
-            assert.deepStrictEqual(
-              yield* client.GetEngineSettings({ feature: "agentReviews" }),
-              defaultEngine("pi"),
-            )
-            assert.deepStrictEqual(
-              yield* client.SetEngineSettings({ feature: "tours", engineSettings: tourSettings }),
-              tourSettings,
-            )
-            assert.deepStrictEqual(
-              yield* client.SetEngineSettings({
-                feature: "agentReviews",
-                engineSettings: agentReviewSettings,
-              }),
-              agentReviewSettings,
-            )
-          }),
+        const { client, restart } = yield* restartableBackend({}, home)
+        assert.deepStrictEqual(
+          yield* client.GetEngineSettings({ feature: "tours" }),
+          defaultEngine("claude-code"),
         )
-
-        const { client } = yield* startBackend({}, home)
-        assert.deepStrictEqual(yield* client.GetEngineSettings({ feature: "tours" }), tourSettings)
         assert.deepStrictEqual(
           yield* client.GetEngineSettings({ feature: "agentReviews" }),
+          defaultEngine("pi"),
+        )
+        assert.deepStrictEqual(
+          yield* client.SetEngineSettings({ feature: "tours", engineSettings: tourSettings }),
+          tourSettings,
+        )
+        assert.deepStrictEqual(
+          yield* client.SetEngineSettings({
+            feature: "agentReviews",
+            engineSettings: agentReviewSettings,
+          }),
+          agentReviewSettings,
+        )
+
+        const restarted = (yield* restart).client
+        assert.deepStrictEqual(
+          yield* restarted.GetEngineSettings({ feature: "tours" }),
+          tourSettings,
+        )
+        assert.deepStrictEqual(
+          yield* restarted.GetEngineSettings({ feature: "agentReviews" }),
           agentReviewSettings,
         )
       }),
@@ -94,7 +93,7 @@ describe("settings file", () => {
       const path = join(home, ".project-glass", "settings.json")
       yield* Effect.promise(() => mkdir(join(home, ".project-glass")))
       yield* Effect.promise(() => writeFile(path, "invalid json"))
-      yield* startBackend({}, home)
+      yield* restartableBackend({}, home)
 
       assert.equal(yield* Effect.promise(() => readFile(path, "utf8")), "invalid json")
     }),

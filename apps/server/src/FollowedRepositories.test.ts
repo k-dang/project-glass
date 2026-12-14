@@ -8,7 +8,7 @@ import {
 import { Effect } from "effect"
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { isolatedHome, startBackend, startSignedInBackend } from "../test/harness"
+import { isolatedHome, restartableBackend, startSignedInBackend } from "../test/harness"
 
 describe("followed repositories", () => {
   it.live("starts empty and persists follows and unfollows across backend restarts", () =>
@@ -17,34 +17,24 @@ describe("followed repositories", () => {
       const glass = new FollowedRepository({ owner: "octo-org", repo: "glass" })
       const effect = new FollowedRepository({ owner: "effect-ts", repo: "effect" })
 
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const { client } = yield* startBackend({}, home)
-          assert.deepStrictEqual(yield* client.ListFollowedRepositories(), [])
-          assert.deepStrictEqual(yield* client.FollowRepository({ input: " Octo-Org/Glass " }), [
-            glass,
-          ])
-          assert.deepStrictEqual(
-            yield* client.FollowRepository({ input: "https://github.com/Effect-TS/effect.git/" }),
-            [effect, glass],
-          )
-          assert.deepStrictEqual(
-            yield* client.FollowRepository({ input: "https://github.com/OCTO-ORG/GLASS" }),
-            [effect, glass],
-          )
-        }),
+      const { client, restart } = yield* restartableBackend({}, home)
+      assert.deepStrictEqual(yield* client.ListFollowedRepositories(), [])
+      assert.deepStrictEqual(yield* client.FollowRepository({ input: " Octo-Org/Glass " }), [glass])
+      assert.deepStrictEqual(
+        yield* client.FollowRepository({ input: "https://github.com/Effect-TS/effect.git/" }),
+        [effect, glass],
+      )
+      assert.deepStrictEqual(
+        yield* client.FollowRepository({ input: "https://github.com/OCTO-ORG/GLASS" }),
+        [effect, glass],
       )
 
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const { client } = yield* startBackend({}, home)
-          assert.deepStrictEqual(yield* client.ListFollowedRepositories(), [effect, glass])
-          assert.deepStrictEqual(yield* client.UnfollowRepository({ repository: glass }), [effect])
-        }),
-      )
+      const restarted = (yield* restart).client
+      assert.deepStrictEqual(yield* restarted.ListFollowedRepositories(), [effect, glass])
+      assert.deepStrictEqual(yield* restarted.UnfollowRepository({ repository: glass }), [effect])
 
-      const { client } = yield* startBackend({}, home)
-      assert.deepStrictEqual(yield* client.ListFollowedRepositories(), [effect])
+      const again = (yield* restart).client
+      assert.deepStrictEqual(yield* again.ListFollowedRepositories(), [effect])
       assert.deepStrictEqual(
         JSON.parse(
           yield* Effect.promise(() =>
@@ -60,7 +50,7 @@ describe("followed repositories", () => {
     Effect.gen(function* () {
       const home = yield* isolatedHome
       const configuration = join(home, ".project-glass", "settings.json")
-      const { client } = yield* startBackend({}, home)
+      const { client } = yield* restartableBackend({}, home)
       const followed = yield* client.FollowRepository({ input: "octo-org/glass" })
       const saved = yield* Effect.promise(() => readFile(configuration))
 
@@ -91,7 +81,7 @@ describe("followed repositories", () => {
         const home = yield* isolatedHome
         const configuration = join(home, ".project-glass", "settings.json")
         const corrupt = Buffer.from("invalid json")
-        const { client } = yield* startBackend({}, home)
+        const { client } = yield* restartableBackend({}, home)
         yield* client.FollowRepository({ input: "octo-org/glass" })
         yield* Effect.promise(() => writeFile(configuration, corrupt))
 

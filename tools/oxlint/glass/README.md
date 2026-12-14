@@ -1,6 +1,6 @@
 # Glass boundary and wait checks
 
-`pnpm check` runs `glass/architecture`, `glass/effect-concurrency`, `glass/effect-runners`,
+`pnpm check` runs `glass/architecture`, `glass/backend-restarts`, `glass/effect-concurrency`, `glass/effect-runners`,
 `glass/module-casing`, `glass/shared-buttons`, `glass/test-waits`, `glass/text-sizes`, and `glass/theme-colors` through the root
 Vite+/Oxlint configuration.
 
@@ -57,6 +57,15 @@ hands out the commands only while it holds one lock for that checkout. A fetch f
 goes inside one `withLockedCheckout`, so nothing runs between them. `Checkouts.ts` is exempt: it fetches
 into bare clones that have no worktrees, under its own `repositoryLock`. Argument lists built at
 runtime are not seen.
+
+## Backend restarts
+
+[backend-restarts.ts](backend-restarts.ts) rejects a `startBackend` call from `apps/server/test/harness.ts`
+that passes a Glass home, in tests and app test helpers other than the harness itself. A test that holds the
+home can start a second backend on the same data, so it starts through `restartableBackend` instead: that
+fixture's `quit`, `launch` and `restart` never leave two backends on one home, and every launch runs under the
+services the first start had, such as a gated `Clock` or `Deadlines` override. Passing `undefined` for the home
+stays valid; `startBackend` then makes its own.
 
 ## Effect runners
 
