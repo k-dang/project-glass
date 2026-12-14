@@ -125,16 +125,5 @@ export const standingLooksAtom = Atom.make((get) => {
 export function StandingIcon(props: { look: StatusLabel; className?: string }) {
   const { icon: Icon, tone } = props.look
 
-  return (
-    <Icon
-      aria-hidden
-      className={cn(
-        "size-3.5 shrink-0",
-        tone,
-        props.look === workingLook &&
-          "animate-spin [animation-duration:2.5s] motion-reduce:animate-none",
-        props.className,
-      )}
-    />
-  )
+  return <Icon aria-hidden className={cn("size-3.5 shrink-0", tone, props.className)} />
 }
