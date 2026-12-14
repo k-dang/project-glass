@@ -50,8 +50,6 @@ const devIcon = app.isPackaged
   ? undefined
   : join(__dirname, "../../build", process.platform === "darwin" ? "icon-mac.png" : "icon.png")
 
-const fakeBackend = process.env["GLASS_FAKE_BACKEND"]
-
 const resources = app.isPackaged
   ? {
       server: join(process.resourcesPath, "server", "bin.mjs"),
@@ -61,8 +59,8 @@ const resources = app.isPackaged
       server: join(
         __dirname,
         "../../../server",
-        `${fakeBackend ? "dist-fake" : "dist"}${devServerUrl === undefined ? "" : "-dev"}`,
-        fakeBackend ? "fakeBackend.mjs" : "bin.mjs",
+        devServerUrl === undefined ? "dist" : "dist-dev",
+        "bin.mjs",
       ),
       renderer: join(__dirname, "../renderer"),
     }

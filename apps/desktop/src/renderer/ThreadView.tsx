@@ -34,7 +34,7 @@ import { Button } from "@/components/ui/button"
 import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
 import { Transcript } from "./Transcript"
-import { BackgroundToolCalls } from "./TurnParts"
+import { BackgroundToolCalls } from "./toolCalls"
 import { sentFrom } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
 import { ChangesPane, ThreadLineCounts, useRereadChanges } from "./ThreadChanges"
@@ -74,7 +74,6 @@ import { Attachment, type ComposerSuggestion, MessageBox } from "./MessageBox"
 import { SentFeedback } from "./FeedbackNotes"
 import { ModelPicker } from "./ModelPicker"
 import { PermissionModePicker } from "./PermissionModePicker"
-import { requestElementId } from "./RequestCard"
 import { ProblemAlert } from "./ProblemAlert"
 import { type Problem, problemText, settledProblem, streamProblem } from "./problems"
 import { rememberPlace } from "./savedPlace"
@@ -499,8 +498,8 @@ function WaitingNotice(props: { waiting: RequestPart }) {
   const { waiting } = props
 
   const show = () =>
-    Array.from(document.querySelectorAll(`[id="${requestElementId(waiting.requestId)}"]`))
-      .find((card) => card.checkVisibility())
+    Array.from(document.querySelectorAll<HTMLElement>("[data-request-id]"))
+      .find((card) => card.dataset.requestId === waiting.requestId && card.checkVisibility())
       ?.scrollIntoView({ behavior: "smooth", block: "center" })
 
   return (
@@ -548,6 +547,8 @@ function Composer(props: {
   const changePermissionMode = useAtomSet(changePermissionModeAtom(thread.id))
   const feedback = useFeedbackNotes(thread.id)
 
+  const placeholder = isLead(thread) ? `Message ${thread.name}` : "Message the Thread"
+
   useMountWatch("Composer", thread.id)
 
   return (
@@ -555,7 +556,11 @@ function Composer(props: {
       turns={props.turns}
       queued={props.queued}
       feedback={feedback}
-      idlePlaceholder={isLead(thread) ? `Message ${thread.name}` : "Message the Thread"}
+      idlePlaceholder={
+        isLead(thread) && props.turns.length === 0
+          ? `What should ${thread.name} look after?`
+          : placeholder
+      }
       beam
       problem={settledProblem(changed) ?? settledProblem(modeChanged)}
       pickers={

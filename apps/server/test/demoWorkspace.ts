@@ -1,13 +1,15 @@
-import { Schema } from "effect"
 import { type ChildProcess, fork } from "node:child_process"
-import { join } from "node:path"
-import type { WorkspaceScenario } from "./demoHome"
-
-const environmentOf = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.String))
+import { closeSync, mkdirSync, openSync } from "node:fs"
+import { basename, dirname, join } from "node:path"
+import { tmpdir } from "node:os"
+import { DEMO_MINUTES, type WorkspaceScenario } from "./demoHome.ts"
 
 const PASSED_THROUGH = [
   "PATH",
   "SystemRoot",
+  // WARNING: Without these pi falls back to WSL bash, which cannot use Windows git worktrees.
+  "ProgramFiles",
+  "ProgramFiles(x86)",
   "ComSpec",
   "PATHEXT",
   "LANG",
@@ -18,7 +20,7 @@ const PASSED_THROUGH = [
   "WINDIR",
 ]
 
-const demoEnvironment = (home: string): NodeJS.ProcessEnv => ({
+const demoEnvironment = (home: string) => ({
   ...Object.fromEntries(
     PASSED_THROUGH.flatMap((key) => {
       const value = process.env[key]
@@ -44,45 +46,102 @@ const demoEnvironment = (home: string): NodeJS.ProcessEnv => ({
 export const startDemoWorkspace = async (
   home: string,
   scenario: WorkspaceScenario,
-  log: number | "inherit",
-  signal?: AbortSignal,
+  options: {
+    signal?: AbortSignal
+    logFile?: string
+    build?: string
+    scale?: string | undefined
+    transcripts?: string
+    persist?: boolean
+  } = {},
 ) => {
+  const { signal } = options
+  signal?.throwIfAborted()
   const env = demoEnvironment(home)
+  const schema = import("effect/Schema")
 
-  const child = fork(join(import.meta.dirname, "serveDemoWorkspace.ts"), [home, scenario], {
-    execArgv: ["--import", import.meta.resolve("jiti/register")],
-    env,
-    detached: true,
-    signal,
-    stdio: ["ignore", log, log, "ipc"],
-  })
+  const everyday = scenario === "everyday"
+  const build = options.build ?? join(import.meta.dirname, "..", "dist-fake")
+  const entry = everyday ? "fakeBackend.mjs" : "serveDemoWorkspace.mjs"
 
-  const timer = setTimeout(() => child.kill(), 60_000)
+  const args = everyday ? [] : [home, scenario]
+
+  const logFile =
+    options.logFile ?? join(import.meta.dirname, "../../../.verify", basename(home), "services.log")
+
+  mkdirSync(dirname(logFile), { recursive: true })
+  console.log(`Starting local demo services; log: ${logFile}`)
+  const log = openSync(logFile, "a")
+
+  let child: ChildProcess
 
   try {
-    const settings = await new Promise<Record<string, string>>((resolve, reject) => {
+    child = fork(join(build, entry), args, {
+      execArgv: [],
+      env: {
+        ...env,
+        GLASS_FAKE_SCALE: options.scale,
+        GLASS_REPLAYED_TRANSCRIPTS: options.transcripts,
+        GLASS_DEMO_TEMP_ROOT: tmpdir(),
+      },
+      detached: options.persist ?? false,
+      signal,
+      stdio: ["ignore", log, log, "ipc"],
+    })
+  } finally {
+    closeSync(log)
+  }
+
+  const closed = new Promise<void>((resolve) => child.once("close", () => resolve()))
+  const interrupt = () => child.kill()
+
+  if (!signal) {
+    process.on("SIGINT", interrupt)
+    process.on("SIGTERM", interrupt)
+  }
+
+  const timer = setTimeout(interrupt, everyday ? DEMO_MINUTES * 60_000 : 60_000)
+
+  try {
+    const message = await new Promise<unknown>((resolve, reject) => {
       child.once("error", reject)
       child.once("exit", () => reject(new Error("Local demo services stopped before startup")))
-      child.once("message", (message) => {
-        try {
-          resolve(environmentOf(message))
-        } catch (error) {
-          reject(error)
-        }
-      })
+      child.once("message", resolve)
     })
 
-    return { child, env: { ...env, ...settings } }
+    const Schema = await schema
+
+    const { environment, preparation } = Schema.decodeUnknownSync(
+      Schema.Struct({
+        environment: Schema.Record(Schema.String, Schema.String),
+        preparation: Schema.optional(
+          Schema.Struct({ summary: Schema.String, prepared: Schema.Number }),
+        ),
+      }),
+    )(message)
+
+    if (preparation)
+      console.log(`Demo prepared in ${preparation.prepared} ms (${preparation.summary})`)
+
+    signal?.throwIfAborted()
+
+    if (child.killed || child.exitCode !== null || child.signalCode !== null)
+      throw new Error("Local demo services stopped during startup")
+
+    return { child, closed, env: { ...env, ...environment } }
   } catch (error) {
     child.kill()
-    throw error
+    await closed
+    throw new Error(`Could not start the ${scenario} demo. See ${logFile}`, { cause: error })
   } finally {
     clearTimeout(timer)
+    process.off("SIGINT", interrupt)
+    process.off("SIGTERM", interrupt)
   }
 }
 
 // WARNING: The endpoint includes the backend token. Forward it over the two private child channels only.
-export const seedPermission = (electron: ChildProcess, services: ChildProcess) => {
+export const seedWorkspace = (electron: ChildProcess, services: ChildProcess) => {
   electron.once("message", (endpoint) => {
     services.send(endpoint, (error) => {
       if (error) electron.kill()

@@ -264,8 +264,9 @@ it, which removes it with its Issues and Notes.
 _Avoid_: Captain, orchestrator, manager, parent Thread
 
 **Mandate**:
-The user's statement of what a Lead covers, which the Lead reads at the start of every Turn. It
-is the first of the Lead's Notes, and only the user changes it.
+A Lead's purpose and standing instructions. The Lead keeps this Note current from what the user
+tells it in chat and reads it every Turn. The user can edit it directly. Only the user can revise
+text they saved in Notes.
 _Avoid_: Scope, role, system prompt, instructions
 
 **Issue**:
@@ -287,8 +288,9 @@ _Avoid_: Stuck, idle, blocked
 
 **Notes**:
 The text files Glass keeps for a Lead, which the Lead and the Threads it started read and write
-through Glass's tools and the user can read and edit: the Mandate, the Rules its Threads get in
-their first message, and what the Lead and its Threads learn and report.
+through Glass's tools and the user can read and edit. Only the user and the Lead write the Mandate
+and the Rules. Glass gives each Thread the Lead starts the Rules in its first message. The other
+Notes hold plans, findings and reports.
 _Avoid_: Drive, memory, shared workspace, files (the File pane shows a Thread's folder)
 
 **Agent harness**:

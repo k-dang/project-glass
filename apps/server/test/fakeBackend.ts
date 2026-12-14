@@ -1,15 +1,18 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
-import { Cause, ConfigProvider, Context, Duration, Effect, Layer, Redacted } from "effect"
+import { Cause, ConfigProvider, Duration, Effect, Layer, Redacted, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DatabaseLive, databaseFile } from "../src/Database"
 import { EventLoopStalls } from "../src/eventLoopStalls"
-import { ASK_TIMEOUT_SECONDS, AgentInputs } from "../src/AgentInputs"
+import { GlassRpcs, TOKEN_PARAM, InputPending } from "@glass/contracts"
+import { connectRpcClient } from "../src/rpcSocket"
+import { signIn } from "./outsideAgent"
+import { connectMcp } from "./mcpClient"
 import { GlassMcpTools } from "../src/mcp/server"
 import { NewId } from "../src/NewId"
 import { serve } from "../src/server"
@@ -40,7 +43,7 @@ import {
 } from "./demoPullRequests"
 import { startDemoServices } from "./demoServices"
 import { fakeAgentRunners } from "./fakeAgentRunners"
-import { DEMO_FAILED, DEMO_PREPARED, DEMO_READY } from "./demoHome"
+import { followLauncher, DEMO_FAILED, DEMO_READY } from "./demoHome"
 import { type FakeScale, fakeScale, seedScaledThreads } from "./demoScale"
 import {
   demoSnapshotKey,
@@ -71,23 +74,11 @@ const seedDemoSettings = (dataDirectory: string) => {
 
 const COUNTED_ID_TAIL = "-0000-4000-8000-000000000000"
 
-const countedIds = (after: number) => {
-  let count = after
+const countedIds = () => {
+  let count = 0
 
   return () => `${(++count).toString(16).padStart(8, "0")}${COUNTED_ID_TAIL}`
 }
-
-const lastCountedId = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient
-
-  const [last] = yield* sql<{ readonly id: string }>`
-    SELECT id FROM thread WHERE id LIKE ${`%${COUNTED_ID_TAIL}`} ORDER BY id DESC LIMIT 1
-  `
-
-  return last === undefined ? 0 : Number.parseInt(last.id.slice(0, 8), 16)
-})
-
-const prepare = process.argv.includes("--prepare")
 
 const providerOf = (environment: Record<string, string | undefined>) =>
   ConfigProvider.layer(ConfigProvider.fromEnvRecord(environment))
@@ -117,22 +108,19 @@ const demoSnapshot = (scale: FakeScale) => {
   )
 }
 
-const startFakes = Effect.fnUntraced(function* (base: Record<string, string | undefined>) {
+const startFakes = Effect.fnUntraced(function* (dataDirectory: string) {
   const scale = yield* fakeScale
-  const { github, reviewed, showcase, environment } = yield* startDemoServices
+
+  const { github, reviewed, showcase, environment, waitForReplies } = yield* startDemoServices(
+    dirname(dataDirectory),
+  )
+
   seedScaledPullRequests(github, scale.prs)
   seedWidePullRequest(github, scale.files)
 
-  const configured = providerOf({ ...base, ...environment })
-
-  const config = yield* ServerConfig.pipe(
-    Effect.provide(ServerConfig.layer),
-    Effect.provide(configured),
-  )
-
-  const demo = join(config.dataDirectory, "demo")
-  const providers = yield* startDemoProviders(demo, showcase)
-  Object.assign(process.env, providers.environment)
+  const demo = join(dataDirectory, "demo")
+  const threadNames = demoThreadNames()
+  const providers = yield* startDemoProviders(demo, showcase, waitForReplies, threadNames.branchFor)
 
   github.seedBranches(DEMO_REPOSITORY, { defaultBranch: "main", branches: ["main", "develop"] })
 
@@ -144,7 +132,7 @@ const startFakes = Effect.fnUntraced(function* (base: Record<string, string | un
   })
 
   installFakeSandboxProvider(
-    dirname(config.dataDirectory),
+    dirname(dataDirectory),
     {
       root: join(demo, "sandboxes"),
       cloneFrom: join(demo, "repositories", `${DEMO_REPOSITORY.repo}-origin.git`),
@@ -155,25 +143,21 @@ const startFakes = Effect.fnUntraced(function* (base: Record<string, string | un
     fileURLToPath(new URL("fakeSandboxProvider.mjs", import.meta.url)),
   )
 
-  seedDemoSettings(config.dataDirectory)
+  seedDemoSettings(dataDirectory)
 
   for (let thread = 0; thread < scale.settled; thread++)
     seedMergedPullRequest(github, scaledSettledPullRequest(thread))
 
-  writeAgentCommands(config.dataDirectory, providers.commands)
-
-  const threadNames = demoThreadNames()
+  writeAgentCommands(dataDirectory, providers.commands)
 
   return {
+    environment: { ...environment, ...providers.environment },
     scale,
     github,
     reviewed,
-    configured,
-    config,
     showcase,
-    checkout: demoCheckout(join(demo, "repositories")),
+    holdGlobalChat: providers.holdGlobalChat,
     threadNames,
-    agentRunners: fakeAgentRunners(threadNames.branchFor, Effect.sleep("2 seconds")),
   }
 })
 
@@ -184,10 +168,20 @@ const ms = (time: Duration.Duration) => `${Math.round(Duration.toMillis(time))} 
 
 const seedSettledDemo = Effect.fnUntraced(function* (
   snapshot: string,
+  dataDirectory: string,
   base: Record<string, string | undefined>,
 ) {
-  const { scale, reviewed, configured, config, showcase, checkout, threadNames, agentRunners } =
-    yield* startFakes(base)
+  const { scale, reviewed, environment, showcase, threadNames } = yield* startFakes(dataDirectory)
+  const checkout = demoCheckout(join(dataDirectory, "demo", "repositories"))
+
+  Object.assign(process.env, environment)
+  const configured = providerOf({ ...base, ...environment })
+  const agentRunners = fakeAgentRunners(threadNames.branchFor, Effect.sleep("2 seconds"))
+
+  const config = yield* ServerConfig.pipe(
+    Effect.provide(ServerConfig.layer),
+    Effect.provide(configured),
+  )
 
   const database = databaseOf(configured)
   const replayed = process.env["GLASS_REPLAYED_TRANSCRIPTS"]
@@ -212,9 +206,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
     const [[remainingTime, history], [leadTime]] = yield* Effect.all(
       [
         Effect.timed(finishHistory),
-        Effect.timed(
-          seedDemoLeadsAndReview(port, token, checkout, reviewed, threadNames, showcase),
-        ),
+        Effect.timed(seedDemoLeadsAndReview(port, token, reviewed, threadNames, showcase)),
         seedDemoToDos(port, token),
       ],
       { concurrency: "unbounded" },
@@ -233,7 +225,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
     return working.length === 0
   }).pipe(Effect.provide(database))
 
-  if (settled) saveDemoSnapshot(snapshot, config.dataDirectory)
+  if (settled) saveDemoSnapshot(snapshot, dataDirectory)
   else yield* Effect.logWarning("A demo Turn was still working, so no demo snapshot was saved")
 
   const outcome = settled ? "snapshot saved" : "snapshot skipped because a Turn was still working"
@@ -255,7 +247,8 @@ const prepareDemo = Effect.gen(function* () {
     Effect.provide(local),
   )
 
-  if (existsSync(databaseFile(dataDirectory))) return
+  if (existsSync(databaseFile(dataDirectory)))
+    return yield* Effect.die(new Error("Everyday setup requires a fresh Glass home"))
 
   const snapshot = demoSnapshot(yield* fakeScale)
 
@@ -263,72 +256,62 @@ const prepareDemo = Effect.gen(function* () {
     ? yield* restoreDemoSnapshot(snapshot, dataDirectory, databaseOf(local)).pipe(
         Effect.as("snapshot restored"),
       )
-    : yield* seedSettledDemo(snapshot, base)
+    : yield* seedSettledDemo(snapshot, dataDirectory, base)
 
-  writeFileSync(join(dataDirectory, DEMO_PREPARED), summary)
+  return { dataDirectory, summary }
+})
+
+const endpoint = Schema.decodeUnknownSync(
+  Schema.Struct({ url: Schema.String, token: Schema.String }),
+)
+
+const seedOutsideQuestions = Effect.fnUntraced(function* (address: string) {
+  const client = yield* connectRpcClient(GlassRpcs, address)
+
+  const ask = Effect.fnUntraced(function* (name: string, title: string, choices: string[]) {
+    const { origin, token } = yield* signIn(client, name)
+    const mcp = yield* connectMcp(origin, token, name)
+
+    const result = yield* mcp.call("request_input", {
+      type: "question",
+      blocking: false,
+      title,
+      choices,
+    })
+
+    Schema.decodeUnknownSync(InputPending)(result.structuredContent)
+  })
+
+  yield* ask("Claude Code", "Ship the retry change?", ["Ship it", "Hold it"])
+  yield* ask("Codex", "Which branch should the gateway timeout fix go to?", [
+    "main",
+    "release/1.5",
+    "Both",
+  ])
 })
 
 const runDemo = Effect.gen(function* () {
-  const { scale, github, configured, config, showcase, checkout, threadNames, agentRunners } =
-    yield* startFakes(process.env)
+  const { announce, incoming } = followLauncher()
 
-  const marker = (name: string) => join(config.dataDirectory, name)
-
-  if (!existsSync(databaseFile(config.dataDirectory)))
-    return yield* Effect.die(
-      new Error("No demo to run: start fakeBackend.mjs with --prepare first"),
-    )
-
-  const prepared = existsSync(marker(DEMO_PREPARED))
-
-  for (const name of [DEMO_PREPARED, DEMO_READY, DEMO_FAILED]) rmSync(marker(name), { force: true })
-
-  const ids = countedIds(yield* lastCountedId.pipe(Effect.provide(databaseOf(configured))))
-
-  const running = yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured)).pipe(
-    Effect.provideService(NewId, ids),
+  const { dataDirectory, summary } = yield* prepareDemo.pipe(
+    Effect.provideService(NewId, countedIds()),
+    Effect.scoped,
   )
 
-  const questions = Context.get(running, AgentInputs)
+  const prepared = Math.round(performance.now())
 
-  yield* questions
-    .ask({
-      type: "question",
-      message: null,
-      attachments: [],
-      asyncOwner: "demo",
-      title: "Ship the retry change?",
-      choices: ["Ship it", "Hold it"],
-      session: "demo-session",
-      askedBy: "Claude Code",
-      timeout: Duration.seconds(ASK_TIMEOUT_SECONDS),
-    })
-    .pipe(Effect.forkScoped)
+  const { scale, github, showcase, threadNames, holdGlobalChat, environment } =
+    yield* startFakes(dataDirectory)
 
-  yield* questions
-    .ask({
-      type: "question",
-      message: null,
-      attachments: [],
-      asyncOwner: "demo",
-      title: "Which branch should the gateway timeout fix go to?",
-      choices: ["main", "release/1.5", "Both"],
-      session: "demo-session-2",
-      askedBy: "Codex",
-      timeout: Duration.seconds(ASK_TIMEOUT_SECONDS),
-    })
-    .pipe(Effect.forkScoped)
+  const marker = (name: string) => join(dataDirectory, name)
 
-  const live = prepared
-    ? seedDemoThreads(
-        config.port,
-        Redacted.value(config.token),
-        checkout,
-        threadNames.named,
-        scale.busy,
-        showcase,
-      )
-    : Effect.void
+  announce(environment, { summary, prepared })
+  const message = yield* Effect.promise(() => incoming)
+  const { url, token } = endpoint(message)
+  const port = Number(new URL(url).port)
+  const questions = seedOutsideQuestions(url + "?" + TOKEN_PARAM + "=" + token)
+
+  const live = seedDemoThreads(port, token, threadNames.named, scale.busy, showcase, holdGlobalChat)
 
   // WARNING: Glass links a merged PR only when it was opened after its Thread, so these follow the demo Threads.
   const ready = settledPullRequests.map((pr) => ({
@@ -336,10 +319,10 @@ const runDemo = Effect.gen(function* () {
     pr: seedReadyPullRequest(github, pr),
   }))
 
-  const merging = mergeDemoPullRequests(config.port, Redacted.value(config.token), ready)
+  const merging = mergeDemoPullRequests(port, token, ready)
 
   // WARNING: Launchers wait for the demo-ready file, written once the demo Threads are seeded and these merged PRs' Threads are Settled, or the demo-failed file.
-  yield* Effect.all([live, merging], { concurrency: "unbounded", discard: true }).pipe(
+  yield* Effect.all([questions, live, merging], { concurrency: "unbounded", discard: true }).pipe(
     Effect.andThen(Effect.sync(() => writeFileSync(marker(DEMO_READY), ""))),
     Effect.catchCause((cause) =>
       Effect.logError("Couldn't seed the demo", cause).pipe(
@@ -351,9 +334,7 @@ const runDemo = Effect.gen(function* () {
   return yield* Effect.never
 })
 
-const main = prepare ? prepareDemo.pipe(Effect.provideService(NewId, countedIds(0))) : runDemo
-
-main.pipe(
+runDemo.pipe(
   Effect.provide(NodeSocket.layerWebSocketConstructor),
   Effect.provide(EventLoopStalls),
   Effect.scoped,

@@ -8,6 +8,7 @@ import {
   IssueNeedsYou,
   IssueStanding,
   type NewThread,
+  MANDATE_NOTE,
   PullRequestRef,
   ReportInput,
   Revision,
@@ -153,25 +154,33 @@ export const threadsFixtureWith = ({
         ),
       )
 
-    const startLead = (mandate: string) =>
-      client.LinkLocalCheckout({ path: clone.checkout }).pipe(
-        Effect.andThen(
-          client.CreateLead({
-            repository,
-            baseBranch: "main",
-            harness: "pi",
-            model: null,
-            effort: null,
-            permissionMode: null,
-            place: localPlace,
-            skillPacks: [],
-            localSkills: false,
-            name: "Greeter",
-            mark: "compass",
-            mandate,
-          }),
-        ),
-      )
+    const startLead = Effect.fnUntraced(function* (mandate?: string) {
+      yield* client.LinkLocalCheckout({ path: clone.checkout })
+
+      const lead = yield* client.CreateLead({
+        repository,
+        baseBranch: "main",
+        harness: "pi",
+        model: null,
+        effort: null,
+        permissionMode: null,
+        place: localPlace,
+        skillPacks: [],
+        localSkills: false,
+        name: "Greeter",
+        mark: "compass",
+      })
+
+      if (mandate !== undefined)
+        yield* client.WriteNote({
+          threadId: lead.id,
+          name: MANDATE_NOTE,
+          text: mandate,
+          version: 1,
+        })
+
+      return lead
+    })
 
     const startSandbox = (
       message = "Say hello",

@@ -1,6 +1,6 @@
 import {
   GlassRpcs,
-  type FollowedRepository,
+  FollowedRepository,
   type Image,
   applyTranscriptUpdate,
   emptyTranscript,
@@ -12,6 +12,7 @@ import {
   IssueNeedsYou,
   type IssueStanding,
   type NewLead,
+  MANDATE_NOTE,
   RULES_NOTE,
   type NewThread,
   Merge,
@@ -23,16 +24,15 @@ import {
   TOKEN_PARAM,
   threadLists,
 } from "@glass/contracts"
-import { Data, DateTime, Effect, Option, Predicate, Schema, Stream } from "effect"
+import { Data, DateTime, Effect, Option, Predicate, Schema, type Scope, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { existsSync } from "node:fs"
-import { mkdtemp } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { SUBMIT_REVIEW_TOOL } from "../src/agentHost/submitReviewTool"
 import { piTools } from "../src/agentTools"
 import { connectRpcClient } from "../src/rpcSocket"
+import { askInstructions } from "../src/askPrompt"
 import { tourInstructions } from "../src/tourPrompt"
 import type { FakePullRequest } from "./fakePullRequest"
 import { artifactsThread } from "./demoArtifacts"
@@ -61,11 +61,13 @@ import {
   settledPullRequests,
 } from "./demoPullRequests"
 import { decodeMaterial, syntheticTour } from "./fakeAgentRunners"
+import type { demoControls } from "./demoControls"
 import { instructedTask, lastUserWords, replyTo, startFakeAnthropic } from "./fakeAnthropic"
 import { globalChatReply, isGlobalChat } from "./fakeGlobalChat"
 import {
   type FakeModelDelta,
   type FakeModelRequest,
+  type FakeModelSettings,
   fakeModelProvider,
   firstUserText,
   askedIndex,
@@ -76,8 +78,7 @@ import {
   toolNames,
 } from "./fakeModelProvider"
 import { seedClone } from "./gitRepositories"
-import { removeFolder } from "./glassHome"
-import { inboxWhen } from "./inboxWhen"
+import { inboxWhen, requestsOf, threadItem } from "./inboxWhen"
 import { fakeAnthropicEnvironment, pinnedClaude } from "./pinnedClaude"
 import { installedProgram } from "./replay"
 import { watchSettledIds } from "./standings"
@@ -126,9 +127,11 @@ const reviewRequest = (input: FakeModelRequest) => {
   if (tools.length !== readOnly.length || !readOnly.every((name) => tools.includes(name)))
     return undefined
 
-  const { line } = decodeMaterial(asked)
+  const { line, files } = decodeMaterial(asked)
 
-  return line === undefined ? undefined : ({ kind: "ask", line } as const)
+  if (line !== undefined) return { kind: "ask", line } as const
+
+  return files === undefined ? undefined : ({ kind: "tour", asked } as const)
 }
 
 const answersFollowUp = (input: FakeModelRequest) =>
@@ -242,10 +245,31 @@ const askAnswer = (answer: string) => [{ text: JSON.stringify({ answer }) }]
 
 const checkoutPath = /^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/
 
+const tourReply = (prompt: string, result: string | undefined) => {
+  if (decodeMaterial(prompt).title === RATE_LIMIT_TITLE) {
+    if (result === undefined) return { read: "src/server/middleware.ts" }
+
+    if (!result.includes("buckets.get(key)"))
+      return { error: "Could not find rate limiting in the PR checkout's middleware." }
+  }
+
+  return { text: JSON.stringify(syntheticTour(prompt)) }
+}
+
 const reviewReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | undefined => {
   const request = reviewRequest(input)
 
   if (request === undefined) return undefined
+
+  if (request.kind === "tour") {
+    const last = input.messages.at(-1)
+    const reply = tourReply(request.asked, last?.role === "tool" ? textOf(last) : undefined)
+
+    if (reply.read !== undefined)
+      return [{ toolCall: { id: "demo-tour", name: "read", arguments: { path: reply.read } } }]
+
+    return [{ text: reply.error ?? reply.text }]
+  }
 
   if (request.kind === "ask") {
     const { path, number, side } = request.line
@@ -282,12 +306,14 @@ const reviewReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | u
 }
 
 export interface DemoShowcase {
+  readonly pendingReplies: Map<string, Promise<void>>
   readonly leads: Array<ScriptedThread>
   readonly seeded: ReadonlyArray<ScriptedThread>
   readonly asks: ReadonlyArray<MergeAsk>
 }
 
 export const demoShowcase = (site: string, asks: ReadonlyArray<MergeAsk>): DemoShowcase => ({
+  pendingReplies: new Map(),
   leads: [],
   seeded: [
     longThread,
@@ -418,42 +444,45 @@ const isStructuredOutput = Schema.is(Schema.Struct({ name: Schema.Literal("Struc
 
 const branchRequest = "Request:\n"
 
-const startDemoClaude = Effect.fnUntraced(function* () {
-  const directory = yield* Effect.acquireRelease(
-    Effect.promise(() => mkdtemp(join(tmpdir(), "glass-fake-claude-"))),
-    (folder) => Effect.promise(() => removeFolder(folder)),
-  )
+const startDemoClaude = Effect.fnUntraced(function* (
+  directory: string,
+  showcase: DemoShowcase,
+  waitForReplies: ReturnType<typeof demoControls>["waitForReplies"],
+  branchFor?: (prompt: string) => string | undefined,
+) {
+  const { url, respond } = yield* startFakeAnthropic(waitForReplies)
+  yield* respond(async (request) => {
+    if (instructedTask(request, askInstructions) !== undefined) {
+      const input = { answer: "A synthetic answer: no agent read this code." }
 
-  const { url, respond } = yield* startFakeAnthropic
-  yield* respond((request) => {
+      return request.tools?.some(isStructuredOutput)
+        ? { type: "tool_use", name: "StructuredOutput", input }
+        : { type: "text", text: JSON.stringify(input) }
+    }
+
     const tour = instructedTask(request, tourInstructions)
 
     if (tour !== undefined) {
-      if (decodeMaterial(tour.prompt).title === RATE_LIMIT_TITLE) {
-        if (tour.result === undefined)
-          return {
-            type: "tool_use",
-            name: "Read",
-            input: { file_path: "src/server/middleware.ts" },
-          }
+      const reply = tourReply(tour.prompt, tour.result)
 
-        if (!tour.result.includes("buckets.get(key)"))
-          return {
-            type: "error",
-            message: "Could not find rate limiting in the PR checkout's middleware.",
-          }
-      }
+      if (reply.read !== undefined)
+        return { type: "tool_use", name: "Read", input: { file_path: reply.read } }
 
-      return { type: "text", text: JSON.stringify(syntheticTour(tour.prompt)) }
+      if (reply.error !== undefined) return { type: "error", message: reply.error }
+
+      return { type: "text", text: reply.text }
     }
 
     const words = lastUserWords(request)
 
     if (words.startsWith(branchRequest) && request.tools?.some(isStructuredOutput)) {
-      const branch = `feat/${words.slice(branchRequest.length).split(/\s+/).slice(0, 4).join("-")}`
+      const prompt = words.slice(branchRequest.length)
+      const branch = branchFor?.(prompt) ?? `feat/${prompt.split(/\s+/).slice(0, 4).join("-")}`
 
       return { type: "tool_use", name: "StructuredOutput", input: { branch } }
     }
+
+    await showcase.pendingReplies.get(words)
 
     return words.includes(failingPrompt)
       ? {
@@ -470,17 +499,25 @@ const startDemoClaude = Effect.fnUntraced(function* () {
 export const startDemoProviders = Effect.fnUntraced(function* (
   demo: string,
   showcase: DemoShowcase,
+  waitForReplies: ReturnType<typeof demoControls>["waitForReplies"],
+  branchFor?: (prompt: string) => string | undefined,
 ) {
-  const claude = yield* startDemoClaude()
+  const claude = yield* startDemoClaude(join(demo, "claude"), showcase, waitForReplies, branchFor)
   const directory = join(demo, "pi")
   const scripted = scriptedReply(showcase)
 
-  yield* fakeModelProvider(directory, {
+  const settings: FakeModelSettings = {
+    beforeReply: waitForReplies,
     reply: (input) => scripted(input) ?? unscriptedReply(input),
     chunkDelay: chunkDelay(scripted),
-  })
+  }
+
+  const pi = yield* fakeModelProvider(directory, settings, { enabledModels: ["glass-test/*"] })
 
   return {
+    holdGlobalChat: Effect.acquireRelease(pi.release({ ...settings, hang: isGlobalChat }), () =>
+      pi.release(settings),
+    ),
     commands: { "claude-code": pinnedClaude(), pi: bundledPi },
     environment: { ...claude, PI_CODING_AGENT_DIR: join(directory, ".pi", "agent") },
   }
@@ -513,18 +550,17 @@ export const demoThreadNames = () => {
   }
 }
 
+const demoRepository = new FollowedRepository(DEMO_REPOSITORY)
+
 const connectDemo = Effect.fnUntraced(function* (
   port: number,
   token: string,
-  checkout: string,
   named: ReturnType<typeof demoThreadNames>["named"],
 ) {
   const client = yield* connectRpcClient(
     GlassRpcs,
     `ws://127.0.0.1:${port}${RPC_PATH}?${TOKEN_PARAM}=${token}`,
   )
-
-  const linked = yield* client.LinkLocalCheckout({ path: checkout })
 
   const thread = (
     name: string,
@@ -536,7 +572,7 @@ const connectDemo = Effect.fnUntraced(function* (
       name,
       message,
       client.CreateThread({
-        repository: linked.repository,
+        repository: demoRepository,
         baseBranch: "main",
         harness,
         model: null,
@@ -550,7 +586,7 @@ const connectDemo = Effect.fnUntraced(function* (
       }),
     )
 
-  return { client, linked, thread }
+  return { client, thread }
 })
 
 const [merged, ...settledHistory] = settledPullRequests
@@ -578,7 +614,9 @@ export const startDemoHistory = Effect.fnUntraced(function* (
   named: ReturnType<typeof demoThreadNames>["named"],
   showcase: DemoShowcase,
 ) {
-  const { client, thread } = yield* connectDemo(port, token, checkout, named)
+  const { client, thread } = yield* connectDemo(port, token, named)
+
+  yield* client.LinkLocalCheckout({ path: checkout })
 
   const history = [
     {
@@ -696,43 +734,53 @@ interface Asked {
   readonly harness?: NewThread["harness"]
 }
 
-const createThread =
-  (repository: FollowedRepository) =>
-  ({ message, issue, harness = "pi" }: Asked) =>
-    glassTool("create_thread", {
-      repository: { owner: repository.owner, repo: repository.repo },
-      baseBranch: "main",
-      place: localPlace,
-      harness,
-      model: null,
-      effort: null,
-      message,
-      issue,
-    })
+const createThread = ({ message, issue, harness = "pi" }: Asked) =>
+  glassTool("create_thread", {
+    repository: DEMO_REPOSITORY,
+    baseBranch: "main",
+    place: localPlace,
+    harness,
+    model: null,
+    effort: null,
+    message,
+    issue,
+  })
 
 const leadKeepsWorking: Asked = {
   name: "demo/lead-keeps-working",
-  message: `${keepWorkingPrompt} Start with the greeting tests.`,
+  message: "Locate the greeting tests.",
   issue: 1,
 }
 
 const leadAsks: Asked = {
   name: "demo/lead-asks",
-  message: "Ask me which greeting test to fix first.",
+  message: "Check which greeting tests cover the README.",
   issue: 1,
   harness: "claude-code",
 }
 
-// WARNING: A Thread still working when the seeding backend stops leaves a Turn no snapshot can carry, so the Greeter starts its working Threads later, from seedDemoThreads.
+const checkCommand: Asked = {
+  name: "demo/check-test-command",
+  message: "Check how the test suite starts.",
+  issue: 1,
+  harness: "claude-code",
+}
+
+const standalone = [
+  ["demo/keeps-working", "pi", "Inspect the repository layout."],
+  ["demo/claude-permission", "claude-code", "Find the test command."],
+  ["demo/claude-question", "claude-code", "Identify the parts of the code that need review."],
+  ["demo/claude-fails", "claude-code", "Check which dependencies are out of date."],
+] as const
+
 export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
   port: number,
   token: string,
-  checkout: string,
   reviewed: PullRequestRef,
   { named, chosen }: ReturnType<typeof demoThreadNames>,
   showcase: DemoShowcase,
 ) {
-  const { client, linked } = yield* connectDemo(port, token, checkout, named)
+  const { client, thread } = yield* connectDemo(port, token, named)
 
   interface Filed {
     readonly title: string
@@ -765,7 +813,8 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
       brief,
       reply,
       followUps = [],
-    }: Pick<NewLead, "name" | "mark" | "mandate"> & {
+    }: Pick<NewLead, "name" | "mark"> & {
+      readonly mandate: string
       readonly branch: string
       readonly rules: string
       readonly brief: string
@@ -779,9 +828,9 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
 
     const lead = yield* named(
       branch,
-      mandate,
+      name,
       client.CreateLead({
-        repository: linked.repository,
+        repository: demoRepository,
         baseBranch: "main",
         harness: "pi",
         model: null,
@@ -792,15 +841,15 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
         localSkills: false,
         name,
         mark,
-        mandate,
       }),
     )
 
+    yield* client.WriteNote({ threadId: lead.id, name: MANDATE_NOTE, text: mandate, version: 1 })
     yield* client.WriteNote({ threadId: lead.id, name: RULES_NOTE, text: rules, version: 1 })
 
     const tools = [
       ...filed.map(fileIssue),
-      ...asked.map(createThread(linked.repository)),
+      ...asked.map(createThread),
       ...filed.flatMap(sayWhereIssueStands),
     ]
 
@@ -893,6 +942,9 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
       },
     ],
     [
+      leadKeepsWorking,
+      leadAsks,
+      checkCommand,
       ...showcase.asks.map(({ issue, thread: { name, opening } }) => ({
         name,
         message: opening,
@@ -946,11 +998,17 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
     [{ name: "demo/lead-running-locally", message: draftRunningLocally, issue: 1 }],
   )
 
-  // WARNING: A Thread's branch is named after it starts, and the next backend names from an empty demo list, so this also waits for the demo names to land.
+  // WARNING: Save completed sessions and named worktrees. Only the follow-up Turns can be left running.
+  const prepared = yield* Effect.forEach(standalone, ([name, harness, message]) =>
+    thread(name, harness, message),
+  )
+
   const listed = yield* client.WatchThreads().pipe(
     threadLists,
-    Stream.filter((threads) =>
-      threads.every(({ startedBy: starter, name }) => starter === null || chosen(name)),
+    Stream.filter(
+      (threads) =>
+        threads.every(({ startedBy: starter, name }) => starter === null || chosen(name)) &&
+        standalone.every(([name]) => threads.some((t) => t.name === name)),
     ),
     Stream.runHead,
     Effect.map(Option.getOrThrow),
@@ -989,57 +1047,58 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
     })
   })
 
-  const leads = Effect.forEach(settling, ({ id }) => untilTurnsEnd(client, id), {
-    concurrency: "unbounded",
-    discard: true,
-  })
+  const resumable = new Set([
+    ...standalone.map(([name]) => name),
+    leadAsks.name,
+    leadKeepsWorking.name,
+    checkCommand.name,
+  ])
+
+  const leads = Effect.forEach(
+    [...settling, ...prepared],
+    ({ id }) =>
+      Effect.gen(function* () {
+        const { turns } = yield* untilTurnsEnd(client, id).pipe(Effect.map(Option.getOrThrow))
+        const name = listed.find((t) => t.id === id)?.name
+
+        if (name && resumable.has(name) && !Predicate.isTagged(turns[0]?.ended?.ending, "Done"))
+          yield* new DemoTurnFailed({ message: "Could not prepare " + name })
+      }),
+    {
+      concurrency: "unbounded",
+      discard: true,
+    },
+  )
 
   yield* Effect.all([leads, reviewing], { concurrency: "unbounded", discard: true })
 })
 
 class DemoReviewFailed extends Data.TaggedError("DemoReviewFailed")<{ message: string }> {}
 
+class DemoTurnFailed extends Data.TaggedError("DemoTurnFailed")<{ message: string }> {}
+
 export const seedDemoThreads = Effect.fnUntraced(function* (
   port: number,
   token: string,
-  checkout: string,
   named: ReturnType<typeof demoThreadNames>["named"],
   busy: number,
   showcase: DemoShowcase,
+  holdGlobalChat: Effect.Effect<void, never, Scope.Scope>,
 ) {
-  const { client, linked, thread } = yield* connectDemo(port, token, checkout, named)
+  const { client, thread } = yield* connectDemo(port, token, named)
 
-  const greeter = yield* client.WatchThreads().pipe(
-    threadLists,
-    Stream.map((threads) => threads.find(({ name, lead }) => lead !== null && name === "Greeter")),
-    Stream.filter(Predicate.isNotUndefined),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
-  )
+  const listed = yield* client
+    .WatchThreads()
+    .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))
 
-  const checkCommand: Asked = {
-    name: "demo/check-test-command",
-    message: "Check how the test suite starts.",
-    issue: 1,
-    harness: "claude-code",
-  }
+  const find = (name: string) =>
+    Option.getOrThrow(Option.fromUndefinedOr(listed.find((t) => t.name === name)))
 
-  const working = [leadKeepsWorking, leadAsks, checkCommand]
-  const resume = "Keep the greeting tests running and check how to start the test suite."
+  const resume = (name: string, message: string) =>
+    client.SendMessage({ threadId: find(name).id, message, images: [], feedback: [] })
+
+  const greeter = find("Greeter")
   showcase.leads.push(
-    scriptedThread({
-      name: "Greeter",
-      turns: [
-        [greeterBrief, []],
-        [
-          resume,
-          [
-            ...working.map(createThread(linked.repository)).map((tool) => ({ tools: [tool] })),
-            { text: "I’ll keep the tests running while we check the command and scope." },
-          ],
-        ],
-      ],
-    }),
     scriptedThread({
       name: "Docs",
       turns: [
@@ -1071,42 +1130,10 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     }),
   )
 
-  yield* Effect.forEach(working, (one) => named(one.name, one.message, Effect.void))
-
-  yield* client.SendMessage({
-    threadId: greeter.id,
-    message: resume,
-    images: [],
-    feedback: [],
+  yield* client.ChangePermissionMode({
+    threadId: find(checkCommand.name).id,
+    permissionMode: "default",
   })
-
-  const checking = client.WatchThreads().pipe(
-    threadLists,
-    Stream.map((threads) =>
-      threads.find(
-        (started) => started.startedBy === greeter.id && started.name === checkCommand.name,
-      ),
-    ),
-    Stream.filter(Predicate.isNotUndefined),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
-  )
-
-  yield* checking.pipe(
-    Effect.flatMap(({ id }) =>
-      client.ChangePermissionMode({ threadId: id, permissionMode: "default" }).pipe(
-        Effect.andThen(
-          client.SendMessage({
-            threadId: id,
-            message: "Run `pnpm test` to reproduce the cold start.",
-            images: [],
-            feedback: [],
-          }),
-        ),
-      ),
-    ),
-    Effect.forkScoped,
-  )
 
   yield* Effect.forEach(
     showcase.asks,
@@ -1130,51 +1157,90 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     { discard: true },
   )
 
-  // WARNING: The Inbox orders asks by arrival, so they ask one after another and the Global chat asks last, for the gallery to see one order.
-  const untilAsking = (names: ReadonlyArray<string>) =>
-    client.WatchInbox().pipe(
-      Stream.filter((items) =>
-        names.every((name) =>
-          items.some(
-            (item) =>
-              Predicate.isTagged(item, "Thread") &&
-              item.thread.name === name &&
-              item.reasons.some(Predicate.isTagged("WaitingRequests")),
-          ),
-        ),
-      ),
-      Stream.runHead,
-    )
-
-  // WARNING: Gallery needs stable Thread ids, so create the remaining Threads after the Greeter's.
-  yield* untilAsking([leadAsks.name])
-  yield* checking
-
-  yield* thread("demo/keeps-working", "pi", keepWorkingPrompt)
-
+  // WARNING: The Inbox orders requests by arrival. Start the CLIs together and release their replies in order.
   const asking = [
+    { name: leadAsks.name, message: "Ask me which greeting test to fix first." },
+    { name: checkCommand.name, message: "Run `pnpm test` to reproduce the cold start." },
     { name: "demo/claude-permission", message: "Run `pnpm test` and tell me what fails." },
     { name: "demo/claude-question", message: "Ask me which part of the code to look at first." },
   ]
 
-  yield* Effect.forEach(asking, ({ name, message }) => thread(name, "claude-code", message), {
-    discard: true,
-  })
-  yield* thread("demo/claude-fails", "claude-code", `${failingPrompt} to its latest major version.`)
+  const failure = {
+    name: "demo/claude-fails",
+    message: failingPrompt + " to its latest major version.",
+  }
 
-  yield* Effect.forEach(
-    Array.from({ length: busy }, (_, index) => index + 1),
-    (number) => thread(`scale/busy-${number}`, "pi", `${busyPrompt} (${number} of ${busy})`),
-    { discard: true },
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      const replies = [...asking, failure].map(({ name, message }) => {
+        const { promise, resolve } = Promise.withResolvers<void>()
+        showcase.pendingReplies.set(message, promise)
+
+        return { name, id: find(name).id, release: resolve }
+      })
+
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          for (const reply of replies) reply.release()
+          showcase.pendingReplies.clear()
+        }),
+      )
+
+      const failed = find(failure.name)
+
+      yield* Effect.all(
+        [
+          resume(leadKeepsWorking.name, keepWorkingPrompt + " Start with the greeting tests."),
+          resume("demo/keeps-working", keepWorkingPrompt),
+          ...[...asking, failure].map(({ name, message }) => resume(name, message)),
+        ],
+        { concurrency: "unbounded", discard: true },
+      )
+
+      yield* Effect.forEach(
+        Array.from({ length: busy }, (_, index) => index + 1),
+        (number) => thread(`scale/busy-${number}`, "pi", `${busyPrompt} (${number} of ${busy})`),
+        { discard: true },
+      )
+
+      yield* holdGlobalChat
+      yield* client.SendGlobalMessage({
+        message: "Ask me which PR to start with.",
+        images: [],
+        context: null,
+      })
+
+      for (const { name, id, release } of replies) {
+        release()
+
+        if (id !== failed.id)
+          yield* inboxWhen(client, (items) => requestsOf(items, id).length > 0).pipe(
+            Effect.raceFirst(
+              untilTurnsEnd(client, id, 2).pipe(
+                Effect.andThen(
+                  Effect.fail(new DemoTurnFailed({ message: name + " ended without asking" })),
+                ),
+              ),
+            ),
+          )
+      }
+
+      // WARNING: Successful Turns never enter the Inbox, so detect an unexpected success in the transcript.
+      const { turns } = yield* untilTurnsEnd(client, failed.id, 2).pipe(
+        Effect.map(Option.getOrThrow),
+      )
+
+      if (!Predicate.isTagged(turns.at(-1)?.ended?.ending, "Failed"))
+        yield* new DemoTurnFailed({ message: "Expected demo/claude-fails to fail" })
+
+      yield* inboxWhen(
+        client,
+        (items) =>
+          asking.every(({ name }) => requestsOf(items, find(name).id).length > 0) &&
+          threadItem(items, failed.id)?.reasons.some(Predicate.isTagged("TurnFinished")) === true,
+      )
+    }),
   )
-
-  yield* untilAsking(asking.map(({ name }) => name))
-
-  yield* client.SendGlobalMessage({
-    message: "Ask me which PR to start with.",
-    images: [],
-    context: null,
-  })
 
   yield* inboxWhen(client, (items) => items.some(Predicate.isTagged("GlobalChat")))
 })

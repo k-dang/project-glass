@@ -8,15 +8,7 @@ import {
 import { cn } from "cn"
 import { Array as Arr, Match, Predicate } from "effect"
 import { Bot, Brain, Layers, Wrench } from "lucide-react"
-import {
-  type ComponentProps,
-  createContext,
-  memo,
-  type ReactNode,
-  use,
-  useContext,
-  useState,
-} from "react"
+import { type ComponentProps, memo, type ReactNode, use, useContext, useState } from "react"
 import {
   type Components,
   defaultComponents,
@@ -53,12 +45,7 @@ import { MermaidDiagram } from "./MermaidDiagram"
 import { GlassLink, glassLinkOf, remarkGlassLinks } from "./glassLinks"
 import { FileImage, FileLink, localFilePath, remarkLocalFiles } from "./ThreadFiles"
 import { Visualization } from "./Visualization"
-
-export const ToolCallView = createContext<
-  ((call: typeof ToolCallPart.Type) => ReactNode | null) | null
->(null)
-
-export const BackgroundToolCalls = createContext<ReadonlySet<string>>(new Set())
+import { BackgroundToolCalls, callStatus, ToolCallView, toolCallsOf } from "./toolCalls"
 
 const builtInView = (call: typeof ToolCallPart.Type) => {
   const visualization = shownVisualizationOf(call)
@@ -150,17 +137,8 @@ const toolStatus = {
   background: { label: "Running in the background", line: "running", standing: "running" },
 } as const
 
-export const callStatus = (
-  call: typeof ToolCallPart.Type,
-  inBackground: ReadonlySet<string>,
-): keyof typeof toolStatus =>
-  call.status === "done" && inBackground.has(call.toolCallId) ? "background" : call.status
-
 const standingOf = (call: typeof ToolCallPart.Type, inBackground: ReadonlySet<string>) =>
   toolStatus[callStatus(call, inBackground)].standing
-
-export const toolCallsOf = (parts: ReadonlyArray<TurnPart>) =>
-  parts.filter((part) => Predicate.isTagged(part, "ToolCall"))
 
 const countWhere = <A,>(items: ReadonlyArray<A>, matches: (item: A) => boolean) =>
   items.filter(matches).length

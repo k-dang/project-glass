@@ -100,7 +100,7 @@ export const test = base.extend<Glass>({
   claude: async ({ home }, use) => {
     await Effect.runPromise(
       Effect.scoped(
-        Effect.flatMap(startFakeAnthropic, (anthropic) =>
+        Effect.flatMap(startFakeAnthropic(), (anthropic) =>
           Effect.promise(() =>
             use({
               answer: (tour) =>

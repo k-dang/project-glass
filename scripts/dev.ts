@@ -19,9 +19,8 @@ import { parseArgs } from "node:util"
 import desktop from "../apps/desktop/package.json" with { type: "json" }
 import {
   DEMO_SCENARIOS,
-  gateDemoWindow,
-  prepareFakeHome,
-  waitForNextDemo,
+  configureDemoWindow,
+  demoVisible,
   workspaceScenario,
 } from "../apps/server/test/demoHome.ts"
 
@@ -40,30 +39,29 @@ const { values } = parseArgs({
 if (values.scenario !== undefined && (!values.fake || !DEMO_SCENARIOS.includes(values.scenario)))
   throw new Error("Use dev:fake --scenario everyday, empty or permission")
 
-const workspace = workspaceScenario(values.scenario)
+const workspace = values.fake ? workspaceScenario(values.scenario) : undefined
 
-if (workspace && process.env["GLASS_FAKE_SCALE"] !== undefined)
+if (workspace && workspace !== "everyday" && process.env["GLASS_FAKE_SCALE"] !== undefined)
   throw new Error("Only the everyday demo supports GLASS_FAKE_SCALE")
 
-const fake = values.fake && !workspace
+const fake = workspace !== undefined
 
-const serverDist = join(serverDir, fake ? "dist-fake-dev" : "dist-dev")
+const seeded = fake && workspace !== "empty"
+
+const serverDist = join(serverDir, "dist-dev")
 
 const serverEntries = [
-  ...(fake ? ["fakeBackend.mjs", "fakeSandboxProvider.mjs"] : ["bin.mjs"]),
+  "bin.mjs",
+  ...(fake ? ["fakeBackend.mjs", "fakeSandboxProvider.mjs", "serveDemoWorkspace.mjs"] : []),
   "sqlReadWorker.mjs",
   "agentHost.mjs",
 ]
-
-const serverInstalled = serverEntries.map((name) => join(serverDist, name))
 
 const desktopBuild = join(desktopDir, "dist-dev")
 
 const desktopOutputs = ["main", "preload", "browserPreload"].map((name) =>
   join(desktopBuild, name, "index.cjs"),
 )
-
-const installed = [...desktopOutputs, ...serverInstalled]
 
 const serverSources = [
   join(root, "pnpm-lock.yaml"),
@@ -86,25 +84,45 @@ const lastChanged = (path: string): number => {
 
 const complete = join(serverDist, "installed")
 
-const serverUpToDate =
-  existsSync(complete) &&
-  exist(serverInstalled) &&
-  Math.max(...serverSources.map(lastChanged)) < Math.min(...serverInstalled.map(lastChanged))
+const installedNames = () => readFileSync(complete, "utf8").split("\n")
+
+const currentServer = () => {
+  if (!existsSync(complete)) return false
+  const names = installedNames()
+
+  return (
+    names.includes("fakeBackend.mjs") === fake &&
+    serverEntries.every((entry) => names.includes(entry)) &&
+    exist(names.map((name) => join(serverDist, name))) &&
+    Math.max(...serverSources.map(lastChanged)) < statSync(complete).mtimeMs
+  )
+}
 
 // WARNING: Never rebuild reused server bundles in place. A backend that reads a half-written agentHost.mjs takes it for another build and shuts down the running agent host.
 const serverBuild = `${serverDist}-watch`
 
-const serverOutputs = serverEntries.map((name) => join(serverBuild, name))
+const readFiles = (dir: string, names: string[]) =>
+  names.map((name) => ({ name, bytes: readFileSync(join(dir, name)) }))
 
-const built = [...desktopOutputs, ...serverOutputs]
-
-const fingerprint = (files: ReadonlyArray<string>) => {
+const fingerprint = (files: ReturnType<typeof readFiles>) => {
   const hash = createHash("sha256")
 
-  for (const file of files) hash.update(readFileSync(file))
+  for (const file of desktopOutputs) hash.update(readFileSync(file))
+
+  for (const { name, bytes } of files) {
+    if (name.endsWith(".mjs")) hash.update(name).update(bytes)
+  }
 
   return hash.digest("hex")
 }
+
+const installedVersion = () =>
+  fingerprint(
+    readFiles(
+      serverDist,
+      installedNames().filter((name) => name.endsWith(".mjs")),
+    ),
+  )
 
 const empty = (dir: string) => {
   mkdirSync(dir, { recursive: true })
@@ -114,30 +132,36 @@ const empty = (dir: string) => {
 
 // WARNING: Either pack job can start another build while we read the files. Only install bytes covered by the same two completion markers throughout.
 const readServer = () => {
-  const names = readdirSync(serverBuild)
-  const ready = names.filter((name) => name.endsWith(".ready"))
+  const ready = readdirSync(serverBuild).filter((name) => name.endsWith(".ready"))
 
-  if (
-    !ready.some((name) => name.startsWith("backend-")) ||
-    !ready.some((name) => name.startsWith("host-")) ||
-    !exist(serverOutputs)
-  )
+  if (!["backend", "host"].every((job) => ready.some((name) => name.startsWith(`${job}-`))))
     return undefined
 
-  const version = exist(desktopOutputs) ? fingerprint(built) : undefined
+  const markers = ready.map((name) => join(serverBuild, name))
 
-  const files = names
-    .filter((name) => !name.endsWith(".ready"))
-    .map((name) => ({ name, bytes: readFileSync(join(serverBuild, name)) }))
+  let names: string[]
 
-  if (!ready.every((name) => existsSync(join(serverBuild, name)))) return undefined
+  try {
+    names = markers.flatMap((marker) => readFileSync(marker, "utf8").split("\n")).toSorted()
+  } catch (error) {
+    if (!exist(markers)) return undefined
+    throw error
+  }
+
+  if (!serverEntries.every((entry) => names.includes(entry))) return undefined
+
+  const files = readFiles(serverBuild, names)
+
+  if (!exist(markers)) return undefined
 
   const install = () => {
     empty(serverDist)
 
     for (const { name, bytes } of files) writeFileSync(join(serverDist, name), bytes)
-    writeFileSync(complete, "")
+    writeFileSync(complete, names.join("\n"))
   }
+
+  const version = exist(desktopOutputs) ? fingerprint(files) : undefined
 
   return { version, install }
 }
@@ -147,7 +171,7 @@ const children = new Set<ChildProcess>()
 const start = (
   command: string,
   args: Array<string>,
-  options: Pick<SpawnOptions, "cwd" | "env" | "stdio" | "timeout"> = {},
+  options: Pick<SpawnOptions, "cwd" | "env" | "stdio"> = {},
 ) => {
   const child = spawn(command, args, {
     cwd: root,
@@ -180,6 +204,20 @@ const stopping = new AbortController()
 
 let servicesStopped: Promise<void> | undefined
 
+let servicesChild: ChildProcess | undefined
+
+let cleanup: Promise<void> | undefined
+
+const removeWorkspace = async () => {
+  await servicesStopped
+
+  if (fakeHome) {
+    const { removeGlassHome } = await import("../apps/server/test/glassHome.ts")
+    await removeGlassHome(fakeHome)
+    fakeHome = undefined
+  }
+}
+
 let restartTimer: NodeJS.Timeout | undefined
 
 const shutdown = async (code: number) => {
@@ -199,13 +237,7 @@ const shutdown = async (code: number) => {
     ),
   )
 
-  await servicesStopped
-
-  if (fakeHome) {
-    const { removeGlassHome } = await import("../apps/server/test/glassHome.ts")
-    await removeGlassHome(fakeHome)
-  }
-
+  await (cleanup ??= removeWorkspace())
   process.exit(code)
 }
 
@@ -249,7 +281,7 @@ const RENDERER_PORT = await pickRendererPort()
 
 const devServerUrl = `http://127.0.0.1:${RENDERER_PORT}`
 
-const builtDirs = new Set(built.map((file) => join(file, "..")))
+const builtDirs = [serverBuild, ...desktopOutputs.map((file) => join(file, ".."))]
 
 for (const dir of builtDirs) empty(dir)
 
@@ -257,16 +289,29 @@ const vp = (dir: string, args: Array<string>, env?: NodeJS.ProcessEnv) =>
   start(
     process.execPath,
     [join(dir, "node_modules", "vite-plus", "bin", "vp"), ...args, "--logLevel", "warn"],
-    { cwd: dir, env },
+    {
+      cwd: dir,
+      env,
+      // WARNING: Sharing piped stdin can stall a pack watcher started after Electron on Windows.
+      stdio:
+        args[0] === "pack" && !process.stdin.isTTY ? ["ignore", "inherit", "inherit"] : "inherit",
+    },
   )
 
 vp(desktopDir, ["dev", "--port", String(RENDERER_PORT)])
 
-vp(serverDir, ["pack", "--watch", "--out-dir", serverBuild, "--no-clean"], {
-  ...process.env,
-  GLASS_PACK_BACKEND: fake ? "fake" : "real",
-  GLASS_DEV_SERVER_BUILD: serverBuild,
-})
+const serverUpToDate = currentServer()
+
+let deferServerWatch = seeded && serverUpToDate
+
+const watchServer = () =>
+  vp(serverDir, ["pack", "--watch", "--out-dir", serverBuild, "--no-clean"], {
+    ...process.env,
+    GLASS_PACK_BACKEND: fake ? "fake" : "real",
+    GLASS_DEV_SERVER_BUILD: serverBuild,
+  })
+
+if (!deferServerWatch) watchServer()
 
 vp(desktopDir, ["pack", "--watch"], { ...process.env, GLASS_DESKTOP_OUT_DIR: desktopBuild })
 
@@ -274,39 +319,7 @@ let launchEnv: NodeJS.ProcessEnv = process.env
 
 let seedWindow: ((child: ChildProcess) => void) | undefined
 
-if (workspace) {
-  const { startDemoWorkspace, seedPermission } =
-    await import("../apps/server/test/demoWorkspace.ts")
-
-  fakeHome = mkdtempSync(join(tmpdir(), `glass-dev-${workspace}-`))
-
-  try {
-    const services = await startDemoWorkspace(fakeHome, workspace, "inherit", stopping.signal)
-
-    if (workspace === "permission") seedWindow = (child) => seedPermission(child, services.child)
-
-    launchEnv = services.env
-    servicesStopped = new Promise<void>((resolve) => {
-      services.child.once("exit", () => {
-        resolve()
-
-        if (!shuttingDown) void shutdown(1)
-      })
-    })
-    console.log(
-      `[dev] ${workspace} workspace with local services at ${Math.round(performance.now())} ms`,
-    )
-  } catch (error) {
-    console.error(error)
-    await shutdown(1)
-  }
-}
-
 const electronPath: string = createRequire(join(desktopDir, "package.json"))("electron")
-
-const electronEnv: NodeJS.ProcessEnv = { ...launchEnv, VITE_DEV_SERVER_URL: devServerUrl }
-
-delete electronEnv["ELECTRON_RUN_AS_NODE"]
 
 const prepareServer = async () => {
   if (!serverUpToDate) {
@@ -320,13 +333,40 @@ const prepareServer = async () => {
     })
   }
 
-  if (!fake || shuttingDown) return
+  await prepareWorkspace()
+}
 
-  fakeHome = mkdtempSync(join(tmpdir(), "glass-dev-fake-"))
-  electronEnv["GLASS_FAKE_BACKEND"] = "1"
-  electronEnv["GLASS_HOME"] = fakeHome
+const prepareWorkspace = async () => {
+  if (!workspace || shuttingDown) return
+  const { startDemoWorkspace, seedWorkspace } = await import("../apps/server/test/demoWorkspace.ts")
+
+  if (shuttingDown) return
+  cleanup = undefined
+  fakeHome = mkdtempSync(join(tmpdir(), `glass-dev-${workspace}-`))
   console.log(`[dev] Local GitHub and scripted model responses. Demo data in ${fakeHome}`)
-  await prepareFakeHome(electronEnv, { backend: join(serverDist, "fakeBackend.mjs"), start })
+
+  console.log("[dev] Press Ctrl+Shift+D in Glass for demo controls (Cmd+Shift+D on Mac)")
+
+  const starting = startDemoWorkspace(fakeHome, workspace, {
+    signal: stopping.signal,
+    build: serverDist,
+    scale: process.env["GLASS_FAKE_SCALE"],
+  })
+
+  servicesStopped = starting.then(
+    ({ closed }) => closed,
+    () => undefined,
+  )
+
+  const services = await starting
+
+  servicesChild = services.child
+
+  if (seeded) seedWindow = (child) => seedWorkspace(child, services.child)
+  launchEnv = services.env
+  void services.closed.then(() => {
+    if (servicesChild === services.child && !shuttingDown) void shutdown(1)
+  })
 }
 
 const prepareDesktop = async () => {
@@ -353,10 +393,6 @@ writeFileSync(
   JSON.stringify({ ...desktop, main: "main/index.cjs" }),
 )
 
-const electronArgs = [desktopBuild]
-
-if (fakeHome) electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
-
 let electron: ChildProcess | undefined
 
 let launched: string | undefined
@@ -369,7 +405,7 @@ const announceReady = () => {
   if (announced === launched) return
   announced = launched
   console.log(
-    fake || workspace === "permission"
+    seeded
       ? `[dev] Ready: Electron is running the latest build with the demo seeded at ${Math.round(performance.now())} ms`
       : "[dev] Ready: Electron is running the latest build",
   )
@@ -379,16 +415,28 @@ const launchElectron = () => {
   if (shuttingDown) return
 
   const firstLaunch = launched === undefined
-  launched = fingerprint(installed)
+  launched = installedVersion()
   announced = undefined
 
   const seed = firstLaunch ? seedWindow : undefined
 
-  if ((fake || seed) && fakeHome) {
+  if (seed && fakeHome) {
     seeding = true
-    waitForNextDemo(fakeHome, firstLaunch).then(
+    demoVisible(fakeHome).then(
       () => {
         seeding = false
+
+        if (shuttingDown) return
+
+        // WARNING: Even a warm pack watcher rebuilds every server entry on startup. Give the live CLIs the CPU first.
+        if (deferServerWatch) {
+          deferServerWatch = false
+          watchServer()
+
+          if (currentServer() && exist(desktopOutputs) && launched === installedVersion())
+            announceReady()
+        }
+
         scheduleRestart()
       },
       (error: Error) => {
@@ -398,17 +446,33 @@ const launchElectron = () => {
     )
   }
 
-  const env = { ...electronEnv }
+  const env: NodeJS.ProcessEnv = { ...launchEnv, VITE_DEV_SERVER_URL: devServerUrl }
+  delete env["ELECTRON_RUN_AS_NODE"]
 
-  if (firstLaunch && (fake || seed)) gateDemoWindow(env)
+  if (workspace) configureDemoWindow(env, seed ? workspace : undefined, true)
+
+  const electronArgs = [desktopBuild]
+
+  if (fakeHome) electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
 
   const child = start(electronPath, electronArgs, {
     env,
-    stdio: seed ? ["inherit", "inherit", "inherit", "ipc"] : "inherit",
+    stdio: workspace ? ["inherit", "inherit", "inherit", "ipc"] : "inherit",
   })
 
   seed?.(child)
   electron = child
+
+  if (workspace)
+    child.on("message", (message) => {
+      if (message !== "reset" || electron !== child) return
+      clearTimeout(restartTimer)
+      electron = undefined
+      child.once("exit", () => {
+        if (!shuttingDown) void resetDemo()
+      })
+    })
+
   child.once("exit", (code) => {
     if (electron !== child || shuttingDown) return
     console.log(`[dev] Electron exited with code ${code}; stopping`)
@@ -416,9 +480,32 @@ const launchElectron = () => {
   })
 }
 
+const resetDemo = async () => {
+  if (!fakeHome || !servicesChild) return
+  console.log("[dev] Resetting demo")
+
+  try {
+    const previous = servicesChild
+    servicesChild = undefined
+    previous.kill()
+    await (cleanup ??= removeWorkspace())
+
+    if (shuttingDown) return
+    launched = undefined
+    await prepareWorkspace()
+    launchElectron()
+    scheduleRestart()
+  } catch (error) {
+    if (!shuttingDown) {
+      console.error(error)
+      await shutdown(1)
+    }
+  }
+}
+
 const scheduleRestart = () => {
-  // WARNING: Interrupting initial setup consumes demo-prepared and leaves a partial home on restart.
-  if (seeding || shuttingDown) return
+  // WARNING: Restarting during setup would leave a partially seeded home.
+  if (seeding || shuttingDown || !electron) return
   clearTimeout(restartTimer)
   restartTimer = setTimeout(() => {
     const server = readServer()
@@ -429,15 +516,18 @@ const scheduleRestart = () => {
 
     console.log("[dev] Rebuilt; restarting Electron")
     const previous = electron
+
+    if (!previous) return
     electron = undefined
+    previous.once("exit", () => {
+      if (shuttingDown) return
+      server.install()
+      launchElectron()
+      scheduleRestart()
+    })
 
-    if (previous) stopTree(previous)
-
-    server.install()
-
-    launchElectron()
-
-    if (!seeding) announceReady()
+    // WARNING: taskkill /T also stops the agent host and cuts off every live Turn on Windows.
+    previous.kill()
   }, 300)
 }
 

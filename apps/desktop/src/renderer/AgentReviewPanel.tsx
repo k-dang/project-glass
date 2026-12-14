@@ -12,14 +12,14 @@ import { Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Check, Pencil } from "lucide-react"
 import { type ReactNode, useState } from "react"
-import { Streamdown } from "streamdown"
 import { Button } from "@/components/ui/button"
 import { Marker, MarkerContent } from "@/components/ui/marker"
 import { Textarea } from "@/components/ui/textarea"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
+import { AgentReviewMarkdown } from "./AgentReviewMarkdown"
 import { ThreadComposer } from "./ThreadView"
 import { Transcript } from "./Transcript"
-import { ToolCallView } from "./TurnParts"
+import { ToolCallView } from "./toolCalls"
 import type { ShowNote } from "./changesView"
 import { LineLocation, pathLineName } from "./ReviewThreads"
 import { type HotspotLinks, HotspotPoints } from "./Hotspots"
@@ -31,20 +31,6 @@ import { fileName } from "./fileName"
 import { streamProblem } from "./problems"
 import type { AgentReviewControls } from "./useAgentReview"
 import { type DraftStore, useDraftsLocked, useLineDraftPlaces } from "./useDrafts"
-
-export function AgentReviewMarkdown(props: { markdown: string; className?: string }) {
-  return (
-    <Streamdown
-      className={cn(
-        "text-sm leading-relaxed break-words [&_h2]:mt-5 [&_h2]:mb-1 [&_h2]:text-sm [&_h2]:font-semibold",
-        "[&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0 [&_:not(pre)>code]:text-xs [&_:not(pre)>code]:[box-decoration-break:clone]",
-        props.className,
-      )}
-    >
-      {props.markdown}
-    </Streamdown>
-  )
-}
 
 function ReviewBody(props: { review: AgentReview; links: HotspotLinks; outdated: boolean }) {
   const { opening, rest } = splitOpening(props.review.markdown)

@@ -101,10 +101,11 @@ export const runCommands =
 export const FAKE_PI_MODEL = "glass-test/gpt-test"
 
 export interface FakeModelSettings {
+  readonly beforeReply?: (response: ServerResponse) => Promise<void> | undefined
   readonly output?: string | ((input: typeof request.Type) => string)
   readonly reply?: (input: FakeModelRequest) => ReadonlyArray<FakeModelDelta>
   readonly failFirst?: number
-  readonly hang?: boolean
+  readonly hang?: boolean | ((input: FakeModelRequest) => boolean)
   readonly finishReason?: "stop" | "length"
   readonly chunkDelay?: (input: FakeModelRequest) => number
 }
@@ -213,13 +214,15 @@ export const fakeModelProvider = Effect.fnUntraced(function* (
     res.writeHead(200, { "content-type": "text/event-stream" })
     res.flushHeaders()
 
-    if (current.hang === true) {
+    if (Predicate.isFunction(current.hang) ? current.hang(input) : current.hang) {
       hung.push({ input, res })
 
       return
     }
 
-    reply(current, input, res)
+    if (current.beforeReply && !res.destroyed) await current.beforeReply(res)
+
+    if (!res.destroyed) reply(current, input, res)
   }
 
   const server = createServer((req, res) => void answer(req, res))

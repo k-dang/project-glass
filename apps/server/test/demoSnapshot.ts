@@ -21,9 +21,9 @@ import { tmpdir } from "node:os"
 import { basename, join, relative } from "node:path"
 import { hostRecordPath } from "../src/agentHost/hostAddress.ts"
 import type { FakeScale } from "./demoScale.ts"
-import { PREPARE_LOG } from "./demoHome.ts"
+import { pinnedClaudeProgram } from "./pinnedClaude"
 
-const SNAPSHOTS = join(tmpdir(), "glass-demo-snapshots")
+const SNAPSHOTS = join(process.env["GLASS_DEMO_TEMP_ROOT"] ?? tmpdir(), "glass-demo-snapshots")
 
 const DATA = "data"
 
@@ -31,7 +31,7 @@ const ABOUT = "snapshot.json"
 
 const KEPT_UNUSED_FOR = 7 * 24 * 60 * 60 * 1000
 
-const NOT_KEPT = new Set(["backend.log", PREPARE_LOG])
+const NOT_KEPT = new Set(["backend.log", "mcp-oauth.key"])
 
 // WARNING: The agent host exits once the seeding backend leaves, and deletes each session's scratch folder beside its worktree while this copies, so those folders stay out.
 const SESSION_SCRATCH = /.\.(?:pi|skills-[\da-f-]+)$/
@@ -56,7 +56,7 @@ const filesUnder = (
     : [{ name: basename(path), file: path }]
 
 export const demoSnapshotKey = (inputs: ReadonlyArray<string>, scale: FakeScale) => {
-  const hash = createHash("sha256").update(JSON.stringify(scale))
+  const hash = createHash("sha256").update(JSON.stringify(scale)).update(pinnedClaudeProgram())
 
   for (const input of inputs)
     for (const { name, file } of filesUnder(input))
@@ -71,25 +71,35 @@ export const saveDemoSnapshot = (key: string, dataDirectory: string) => {
   const partial = join(SNAPSHOTS, `${key}.${randomUUID()}.partial`)
   const record = basename(hostRecordPath(dataDirectory))
 
-  cpSync(dataDirectory, join(partial, DATA), {
-    recursive: true,
-    filter: (source) => {
-      const name = basename(source)
+  // WARNING: Claude removes its process keys on exit. Resumable transcripts live under projects.
+  const processKeys = join(dataDirectory, "demo", "claude", ".claude", "sessions")
 
-      return !NOT_KEPT.has(name) && name !== record && !SESSION_SCRATCH.test(name)
-    },
-  })
-
-  const about: About = { dataDirectory, takenAt: Date.now() }
-  writeFileSync(join(partial, ABOUT), JSON.stringify(about))
-
-  // WARNING: Checkouts share these snapshots and may save the same one at once, so a saved snapshot is never replaced: the first rename wins, and the others drop their copy.
   try {
-    renameSync(partial, join(SNAPSHOTS, key))
-  } catch (error) {
-    rmSync(partial, { recursive: true, force: true })
+    cpSync(dataDirectory, join(partial, DATA), {
+      recursive: true,
+      filter: (source) => {
+        const name = basename(source)
 
-    if (!hasDemoSnapshot(key)) throw error
+        return (
+          source !== processKeys &&
+          !NOT_KEPT.has(name) &&
+          name !== record &&
+          !SESSION_SCRATCH.test(name)
+        )
+      },
+    })
+
+    const about: About = { dataDirectory, takenAt: Date.now() }
+    writeFileSync(join(partial, ABOUT), JSON.stringify(about))
+
+    // WARNING: Concurrent launches may publish the same snapshot. Keep the first complete copy.
+    try {
+      renameSync(partial, join(SNAPSHOTS, key))
+    } catch (error) {
+      if (!hasDemoSnapshot(key)) throw error
+    }
+  } finally {
+    rmSync(partial, { recursive: true, force: true })
   }
 
   removeUnusedSnapshots()
@@ -134,15 +144,15 @@ const relocated = ({ from, to, by }: Moved, text: string) => {
 }
 
 const relocateFile = (moved: Moved, file: string) => {
-  const text = readFileSync(file, "utf8")
-  const next = relocated(moved, text)
-
-  if (next === text) return
-
-  // WARNING: Git marks a worktree's .git file hidden, and Windows refuses to open a hidden file for a fresh write, so this writes over it in place.
+  // WARNING: Git marks worktree .git files hidden. Windows permits updating them in place.
   const handle = openSync(file, "r+")
 
   try {
+    const text = readFileSync(handle, "utf8")
+    const next = relocated(moved, text)
+
+    if (next === text) return
+
     writeSync(handle, next, 0)
     ftruncateSync(handle, Buffer.byteLength(next))
   } finally {
@@ -150,7 +160,16 @@ const relocateFile = (moved: Moved, file: string) => {
   }
 }
 
-const sessionFolderOf = (path: string) => path.replaceAll(/[\\/:]/g, "-")
+const sessionFolders = [
+  {
+    glob: "demo/pi/.pi/agent/sessions/*",
+    encode: (path: string) => path.replaceAll(/[\\/:]/g, "-"),
+  },
+  {
+    glob: "demo/claude/.claude/projects/*",
+    encode: (path: string) => path.replaceAll(/[^a-zA-Z0-9]/g, "-"),
+  },
+]
 
 // WARNING: Every text cell gets the same rewrite as the files, Turn content included, so times and paths a transcript quotes move with the demo it describes.
 const relocateDatabase = Effect.fnUntraced(function* (moved: Moved) {
@@ -197,7 +216,7 @@ const relocateDatabase = Effect.fnUntraced(function* (moved: Moved) {
   )
 })
 
-// WARNING: Git worktrees and pi's sessions name their folders by absolute path, so a restored home rewrites them before git or pi reads them.
+// WARNING: Git worktrees and CLI sessions name their folders by absolute path, so a restored home rewrites them before git or pi reads them.
 export const restoreDemoSnapshot = Effect.fnUntraced(function* (
   key: string,
   dataDirectory: string,
@@ -216,15 +235,14 @@ export const restoreDemoSnapshot = Effect.fnUntraced(function* (
     by: Date.now() - about.takenAt,
   }
 
-  const sessions = globSync("demo/pi/.pi/agent/sessions/*", { cwd: dataDirectory })
-  const [fromFolder, toFolder] = [sessionFolderOf(moved.from), sessionFolderOf(moved.to)]
+  for (const { glob, encode } of sessionFolders) {
+    const from = encode(moved.from)
+    const to = encode(moved.to)
 
-  for (const session of sessions)
-    if (session.includes(fromFolder))
-      renameSync(
-        join(dataDirectory, session),
-        join(dataDirectory, session.replace(fromFolder, toFolder)),
-      )
+    for (const session of globSync(glob, { cwd: dataDirectory }))
+      if (session.includes(from))
+        renameSync(join(dataDirectory, session), join(dataDirectory, session.replace(from, to)))
+  }
 
   for (const file of globSync(
     [
@@ -232,6 +250,7 @@ export const restoreDemoSnapshot = Effect.fnUntraced(function* (
       "demo/repositories/*/.git/config",
       "demo/repositories/*/.git/worktrees/*/gitdir",
       "demo/pi/.pi/agent/sessions/**/*.jsonl",
+      "demo/claude/.claude/projects/**/*.jsonl",
     ],
     { cwd: dataDirectory },
   ))

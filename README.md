@@ -52,6 +52,13 @@ Use `--scenario permission` to try a single Permission request. Open **Inbox** a
 `touch notes.txt`. Allow creates the file in the Thread's disposable worktree. Both scenarios use the
 ordinary backend with local services that stay up through Electron rebuilds. Closing dev removes the workspace.
 
+In a demo window press **Ctrl+Shift+D** (**Cmd+Shift+D** on Mac) for demo controls.
+Toggle **GitHub API offline** to drop requests. Turn it off and click **Try again** in Glass.
+**Hold model responses** pauses new scripted Claude and pi replies, including branch naming.
+Uncheck it to release waiting replies. These settings apply to this workspace and survive Electron
+rebuilds. Choose **Reset demo…** and confirm to discard changes, clear both controls and reopen
+the same scenario without restarting the build watchers. The dev terminal prints the path to the local services log.
+
 The default `pnpm dev:fake` scenario is `everyday`. To explore Leads, open **Threads** and select **Greeter** or **Docs**.
 In Greeter, expand a blue **Report** below the Lead’s reply to see what the Thread checked.
 Open **background updates** for routine completions and merges, or page through **Needs you** above the composer.

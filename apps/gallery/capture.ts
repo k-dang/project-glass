@@ -1,11 +1,12 @@
 import { _electron, type ElectronApplication, type Locator, type Page } from "@playwright/test"
-import { spawnSync } from "node:child_process"
+import { type ChildProcess, spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
-import { demoSeeded, prepareFakeHome } from "../server/test/demoHome.ts"
+import { startDemoWorkspace } from "../server/test/demoWorkspace.ts"
+import { demoSeeded } from "../server/test/demoHome.ts"
 import { removeGlassHome } from "../server/test/glassHome.ts"
 import { galleryPage } from "./page.ts"
 import { scrubVaryingText, settledPage, storageSizes, varyingText } from "./inPage.ts"
@@ -142,13 +143,14 @@ const writeTree = async (window: Page, path: string) => {
 // WARNING: Shader surfaces animate on the GPU, so no two screenshots of them match.
 const shadersHidden = '[data-slot="shader-surface"] { visibility: hidden }'
 
-const capture = async (app: ElectronApplication) => {
+const capture = async (app: ElectronApplication, services: ChildProcess) => {
   const thumbnails: Array<Promise<void>> = []
   const window = await app.firstWindow()
   window.setDefaultTimeout(60_000)
   window.on("crash", () => console.error("✗ The window's renderer crashed"))
   await window.getByRole("main", { name: "Dashboard" }).waitFor()
   console.log("Waiting for the demo to settle...")
+  services.send(await window.evaluate("window.glass.backendEndpoint()"))
   await settle(window)
 
   const all = [...states, ...replayedStates(await replays(window))].filter((state) =>
@@ -266,6 +268,8 @@ const record = async (window: Page) => {
 
 const home = mkdtempSync(join(tmpdir(), "glass-gallery-"))
 
+let services: Awaited<ReturnType<typeof startDemoWorkspace>> | undefined
+
 try {
   const transcripts = join(home, "transcripts")
   const { ELECTRON_RUN_AS_NODE: _node, VITE_DEV_SERVER_URL: _devServer, ...inherited } = process.env
@@ -273,7 +277,6 @@ try {
   const env = {
     ...inherited,
     GLASS_HOME: home,
-    GLASS_FAKE_BACKEND: "1",
     GLASS_REPLAYED_TRANSCRIPTS: transcripts,
   }
 
@@ -292,7 +295,7 @@ try {
     }
   }
 
-  await prepareFakeHome(env)
+  services = await startDemoWorkspace(home, "everyday", { transcripts })
 
   mkdirSync(out, { recursive: true })
 
@@ -309,15 +312,20 @@ try {
       desktopDir,
       `--user-data-dir=${join(home, "user-data")}`,
     ],
-    env,
+    env: services.env,
   })
 
   try {
-    await capture(app)
+    await capture(app, services.child)
   } finally {
     await app.close()
   }
 } finally {
+  if (services) {
+    services.child.kill()
+    await services.closed
+  }
+
   await removeGlassHome(home)
 }
 

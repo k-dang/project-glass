@@ -2,7 +2,6 @@ import { Effect, Equal, Match, Option, Predicate, Record as Records, Schema, Str
 import { FeedbackNote } from "./feedbackNote"
 import { FollowedRepository } from "./followedRepository"
 import { AgentHarness, defaultPermissionMode, harnessDefinitions, PermissionMode } from "./harness"
-import { MAX_NOTE_CHARS } from "./leadNote"
 import { AskedQuestion, QuestionReply } from "./question"
 import { BinaryFile, ChangedFile, PullRequestRef } from "./pullRequest"
 import { Update } from "./update"
@@ -321,9 +320,13 @@ export const CapturedContext = Schema.Union([PullRequestContext, ThreadContext])
 
 export type CapturedContext = typeof CapturedContext.Type
 
+export const AgentMessage = Schema.TaggedStruct("AgentMessage", { sender: Schema.String })
+
+export const QueuedContext = Schema.Union([PullRequestContext, ThreadContext, AgentMessage])
+
 export const MessageWithContext = Schema.Struct({
   ...SentMessage.fields,
-  context: Schema.NullOr(CapturedContext),
+  context: Schema.NullOr(QueuedContext),
 })
 
 export type MessageWithContext = typeof MessageWithContext.Type
@@ -357,7 +360,12 @@ export const StartedByLead = Schema.TaggedStruct("StartedByLead", {
   rules: Schema.String,
 })
 
-export const MessageContext = Schema.Union([PullRequestContext, ThreadContext, StartedByLead])
+export const MessageContext = Schema.Union([
+  PullRequestContext,
+  ThreadContext,
+  StartedByLead,
+  AgentMessage,
+])
 
 export type MessageContext = typeof MessageContext.Type
 
@@ -368,6 +376,7 @@ export const TurnContext = Schema.Union([
   BackgroundWorkEnded,
   AgentReviewTurn,
   StartedByLead,
+  AgentMessage,
 ])
 
 export type TurnContext = typeof TurnContext.Type
@@ -807,7 +816,7 @@ export type MessageInput = typeof MessageInput.Type
 
 export const MessageInputWithContext = Schema.Struct({
   ...MessageInput.fields,
-  context: MessageWithContext.fields.context,
+  context: Schema.NullOr(CapturedContext),
 })
 
 export type MessageInputWithContext = typeof MessageInputWithContext.Type
@@ -862,7 +871,6 @@ export const NewLead = Schema.Struct({
   ...threadSetupFields,
   name: MessageText,
   ...Lead.fields,
-  mandate: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_NOTE_CHARS)),
 })
 
 export type NewLead = typeof NewLead.Type

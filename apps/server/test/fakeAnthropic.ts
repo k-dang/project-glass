@@ -211,8 +211,10 @@ const message = (model: string, reply: Answer) => ({
   usage: { input_tokens: 1, output_tokens: 1 },
 })
 
-export const startFakeAnthropic = Effect.gen(function* () {
-  let respond: (request: FakeAnthropicRequest) => Reply = replyTo
+export const startFakeAnthropic = Effect.fnUntraced(function* (
+  beforeReply?: (response: ServerResponse) => Promise<void> | undefined,
+) {
+  let respond: (request: FakeAnthropicRequest) => Reply | Promise<Reply> = replyTo
 
   const answer = async (request: IncomingMessage, response: ServerResponse) => {
     const path = (request.url ?? "").split("?")[0] ?? ""
@@ -232,7 +234,12 @@ export const startFakeAnthropic = Effect.gen(function* () {
 
     const parsed = decoded.success
     const model = parsed.model ?? "claude-fake"
-    const reply = respond(parsed)
+
+    if (beforeReply && !response.destroyed) await beforeReply(response)
+
+    if (response.destroyed) return
+
+    const reply = await respond(parsed)
 
     console.log(
       `${new Date().toISOString()} messages ${model} -> ${reply.type === "tool_use" ? reply.name : reply.type}`,
@@ -278,7 +285,7 @@ export const startFakeAnthropic = Effect.gen(function* () {
 
   return {
     url: `http://127.0.0.1:${portOf(server)}`,
-    respond: (reply: (request: FakeAnthropicRequest) => Reply) =>
+    respond: (reply: (request: FakeAnthropicRequest) => Reply | Promise<Reply>) =>
       Effect.sync(() => {
         respond = reply
       }),

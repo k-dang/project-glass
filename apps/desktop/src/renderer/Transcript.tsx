@@ -23,7 +23,8 @@ import {
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
-import { BackgroundToolCalls, callStatus, toolCallsOf, TurnParts } from "./TurnParts"
+import { BackgroundToolCalls, callStatus, toolCallsOf } from "./toolCalls"
+import { TurnParts } from "./TurnParts"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
 import type { LeadThread } from "./Leads"
@@ -234,6 +235,7 @@ const turnLabel = (turn: Turn) =>
     : Match.valueTags(turn.context, {
         PullRequest: () => messageLabel(turn),
         Thread: () => messageLabel(turn),
+        AgentMessage: () => messageLabel(turn),
         StartedByLead: () => messageLabel(turn),
         Update: ({ subscriptions }) =>
           subscriptions.length === 0
