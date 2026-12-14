@@ -44,13 +44,15 @@ const workspace = values.fake ? workspaceScenario(values.scenario) : undefined
 if (workspace && workspace !== "everyday" && process.env["GLASS_FAKE_SCALE"] !== undefined)
   throw new Error("Only the everyday demo supports GLASS_FAKE_SCALE")
 
-const fake = workspace === "everyday"
+const fake = workspace !== undefined
+
+const seeded = fake && workspace !== "empty"
 
 const serverDist = join(serverDir, "dist-dev")
 
 const serverEntries = [
   "bin.mjs",
-  ...(fake ? ["fakeBackend.mjs", "fakeSandboxProvider.mjs"] : []),
+  ...(fake ? ["fakeBackend.mjs", "fakeSandboxProvider.mjs", "serveDemoWorkspace.mjs"] : []),
   "sqlReadWorker.mjs",
   "agentHost.mjs",
 ]
@@ -279,14 +281,20 @@ const vp = (dir: string, args: Array<string>, env?: NodeJS.ProcessEnv) =>
   start(
     process.execPath,
     [join(dir, "node_modules", "vite-plus", "bin", "vp"), ...args, "--logLevel", "warn"],
-    { cwd: dir, env },
+    {
+      cwd: dir,
+      env,
+      // WARNING: Sharing piped stdin can stall a pack watcher started after Electron on Windows.
+      stdio:
+        args[0] === "pack" && !process.stdin.isTTY ? ["ignore", "inherit", "inherit"] : "inherit",
+    },
   )
 
 vp(desktopDir, ["dev", "--port", String(RENDERER_PORT)])
 
 const serverUpToDate = currentServer()
 
-const deferServerWatch = fake && serverUpToDate
+const deferServerWatch = seeded && serverUpToDate
 
 const watchServer = () =>
   vp(serverDir, ["pack", "--watch", "--out-dir", serverBuild, "--no-clean"], {
@@ -324,7 +332,7 @@ const prepareServer = async () => {
 
   const starting = startDemoWorkspace(fakeHome, workspace, {
     signal: stopping.signal,
-    backend: join(serverDist, "fakeBackend.mjs"),
+    build: serverDist,
     scale: process.env["GLASS_FAKE_SCALE"],
   })
 
@@ -335,7 +343,7 @@ const prepareServer = async () => {
 
   const services = await starting
 
-  if (workspace !== "empty") seedWindow = (child) => seedWorkspace(child, services.child)
+  if (seeded) seedWindow = (child) => seedWorkspace(child, services.child)
   launchEnv = services.env
   void services.closed.then(() => {
     if (!shuttingDown) void shutdown(1)
@@ -382,7 +390,7 @@ const announceReady = () => {
   if (announced === launched) return
   announced = launched
   console.log(
-    fake || workspace === "permission"
+    seeded
       ? `[dev] Ready: Electron is running the latest build with the demo seeded at ${Math.round(performance.now())} ms`
       : "[dev] Ready: Electron is running the latest build",
   )

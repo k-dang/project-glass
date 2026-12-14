@@ -93,6 +93,7 @@ export default defineConfig({
             entry: {
               bin: "src/bin.ts",
               fakeBackend: "test/fakeBackend.ts",
+              serveDemoWorkspace: "test/serveDemoWorkspace.ts",
               fakeSandboxProvider: "test/fakeSandboxProvider.ts",
               sqlReadWorker: "src/sqlReadWorker.ts",
             },
