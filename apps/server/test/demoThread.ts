@@ -552,15 +552,15 @@ export const demoThreadNames = () => {
 
 const demoRepository = new FollowedRepository(DEMO_REPOSITORY)
 
+const demoClient = (port: number, token: string) =>
+  connectRpcClient(GlassRpcs, `ws://127.0.0.1:${port}${RPC_PATH}?${TOKEN_PARAM}=${token}`)
+
 const connectDemo = Effect.fnUntraced(function* (
   port: number,
   token: string,
   named: ReturnType<typeof demoThreadNames>["named"],
 ) {
-  const client = yield* connectRpcClient(
-    GlassRpcs,
-    `ws://127.0.0.1:${port}${RPC_PATH}?${TOKEN_PARAM}=${token}`,
-  )
+  const client = yield* demoClient(port, token)
 
   const thread = (
     name: string,
@@ -773,10 +773,40 @@ const standalone = [
   ["demo/claude-fails", "claude-code", "Check which dependencies are out of date."],
 ] as const
 
-export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
+export const seedDemoReview = Effect.fnUntraced(function* (
   port: number,
   token: string,
   reviewed: PullRequestRef,
+) {
+  const client = yield* demoClient(port, token)
+
+  yield* client.AddToQueue({ references: [reviewed] })
+  const queued = yield* client.WatchQueue().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+
+  const key = referenceKey(reviewed)
+
+  const revision = queued.find(({ pullRequest }) => referenceKey(pullRequest.ref) === key)?.revision
+
+  if (!revision) return yield* new DemoReviewFailed({ message: `No queued revision for ${key}` })
+
+  yield* client.StartAgentReview({ pullRequest: reviewed, revision })
+
+  const { review, job } = yield* client.WatchAgentReview({ pullRequest: reviewed }).pipe(
+    Stream.filter((state) => !jobBusy(state.job)),
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+  )
+
+  if (jobFinished(job) && review !== null) return review
+
+  return yield* new DemoReviewFailed({
+    message: `Agent review for ${key} did not finish: ${jobFailure(job) ?? job.status}`,
+  })
+})
+
+export const seedDemoLeads = Effect.fnUntraced(function* (
+  port: number,
+  token: string,
   { named, chosen }: ReturnType<typeof demoThreadNames>,
   showcase: DemoShowcase,
 ) {
@@ -1020,33 +1050,6 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
     ({ id, startedBy: starter }) => leadIds.has(id) || (starter !== null && leadIds.has(starter)),
   )
 
-  const reviewing = Effect.gen(function* () {
-    yield* client.AddToQueue({ references: [reviewed] })
-    const queued = yield* client.WatchQueue().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
-
-    const key = referenceKey(reviewed)
-
-    const revision = queued.find(
-      ({ pullRequest }) => referenceKey(pullRequest.ref) === key,
-    )?.revision
-
-    if (!revision) return yield* new DemoReviewFailed({ message: `No queued revision for ${key}` })
-
-    yield* client.StartAgentReview({ pullRequest: reviewed, revision })
-
-    const { review, job } = yield* client.WatchAgentReview({ pullRequest: reviewed }).pipe(
-      Stream.filter((state) => !jobBusy(state.job)),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
-    )
-
-    if (jobFinished(job) && review !== null) return review
-
-    return yield* new DemoReviewFailed({
-      message: `Agent review for ${key} did not finish: ${jobFailure(job) ?? job.status}`,
-    })
-  })
-
   const resumable = new Set([
     ...standalone.map(([name]) => name),
     leadAsks.name,
@@ -1054,7 +1057,7 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
     checkCommand.name,
   ])
 
-  const leads = Effect.forEach(
+  yield* Effect.forEach(
     [...settling, ...prepared],
     ({ id }) =>
       Effect.gen(function* () {
@@ -1069,8 +1072,6 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
       discard: true,
     },
   )
-
-  yield* Effect.all([leads, reviewing], { concurrency: "unbounded", discard: true })
 })
 
 class DemoReviewFailed extends Data.TaggedError("DemoReviewFailed")<{ message: string }> {}
@@ -1257,10 +1258,7 @@ export const mergeDemoPullRequests = Effect.fnUntraced(function* (
   token: string,
   pullRequests: ReadonlyArray<{ readonly title: string; readonly pr: FakePullRequest }>,
 ) {
-  const client = yield* connectRpcClient(
-    GlassRpcs,
-    `ws://127.0.0.1:${port}${RPC_PATH}?${TOKEN_PARAM}=${token}`,
-  )
+  const client = yield* demoClient(port, token)
 
   yield* Effect.forEach(
     pullRequests,

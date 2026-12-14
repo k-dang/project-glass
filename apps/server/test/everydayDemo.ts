@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
-import { Cause, ConfigProvider, Duration, Effect, Layer, Redacted, Schema } from "effect"
+import { Cause, ConfigProvider, Duration, Effect, Latch, Layer, Redacted, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
@@ -27,7 +27,8 @@ import {
   demoThreadNames,
   mergeDemoPullRequests,
   startDemoHistory,
-  seedDemoLeadsAndReview,
+  seedDemoLeads,
+  seedDemoReview,
   seedDemoThreads,
   startDemoProviders,
 } from "./demoThread"
@@ -190,21 +191,34 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   )
 
   const database = databaseOf(configured)
+  const nextId = countedIds()
   const replayed = process.env["GLASS_REPLAYED_TRANSCRIPTS"]
 
   yield* Effect.gen(function* () {
     if (replayed !== undefined) yield* seedReplayedThreads(replayed, checkout)
 
     yield* seedScaledThreads(scale, checkout)
-  }).pipe(Effect.provide(Transcripts.layer.pipe(Layer.provideMerge(database))))
+  }).pipe(
+    Effect.provide(Transcripts.layer.pipe(Layer.provideMerge(database))),
+    Effect.provideService(NewId, nextId),
+  )
 
   const { port } = config
   const token = Redacted.value(config.token)
 
-  const seeded = yield* Effect.gen(function* () {
-    yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured))
+  const reviewStarted = yield* Latch.make()
 
-    // WARNING: Gallery depends on Thread creation order. Leads can start once history has its ids, even while those Turns finish.
+  const serverId = () => {
+    const id = nextId()
+    reviewStarted.openUnsafe()
+
+    return id
+  }
+
+  const seedThreads = Effect.gen(function* () {
+    // WARNING: Gallery needs stable Thread ids. Let the review claim the first id before history starts, then overlap its checkout with all remaining Turns.
+    yield* reviewStarted.await
+
     const [creationTime, finishHistory] = yield* Effect.timed(
       startDemoHistory(port, token, checkout, threadNames.named, showcase),
     )
@@ -212,14 +226,26 @@ const seedSettledDemo = Effect.fnUntraced(function* (
     const [[remainingTime, history], [leadTime]] = yield* Effect.all(
       [
         Effect.timed(finishHistory),
-        Effect.timed(seedDemoLeadsAndReview(port, token, reviewed, threadNames, showcase)),
-        seedDemoToDos(port, token),
+        Effect.timed(seedDemoLeads(port, token, threadNames, showcase)),
       ],
       { concurrency: "unbounded" },
     )
 
     return { history, creationTime, remainingTime, leadTime }
-  }).pipe(Effect.scoped)
+  })
+
+  const [seeded, [reviewTime]] = yield* Effect.gen(function* () {
+    yield* Layer.build(served(serve(agentRunners, GlassMcpTools), configured))
+
+    return yield* Effect.all(
+      [
+        seedThreads,
+        Effect.timed(seedDemoReview(port, token, reviewed)),
+        seedDemoToDos(port, token),
+      ],
+      { concurrency: "unbounded" },
+    )
+  }).pipe(Effect.provideService(NewId, serverId), Effect.scoped)
 
   const settled = yield* Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
@@ -236,7 +262,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
   const outcome = settled ? "snapshot saved" : "snapshot skipped because a Turn was still working"
 
-  return `cold seed, Git checkout ${ms(gitTime)}, history creation ${ms(seeded.creationTime)}, then history completion ${ms(seeded.remainingTime)} alongside Leads and Agent review ${ms(seeded.leadTime)}, ${outcome}`
+  return `cold seed, Git checkout ${ms(gitTime)}, Agent review ${ms(reviewTime)} overlapping history creation ${ms(seeded.creationTime)}, then history completion ${ms(seeded.remainingTime)} alongside Leads ${ms(seeded.leadTime)}, ${outcome}`
 })
 
 const prepareDemo = Effect.gen(function* () {
@@ -302,10 +328,7 @@ const everydayDemo = Effect.fnUntraced(function* ({
   announce,
   incoming,
 }: ReturnType<typeof followLauncher>) {
-  const { dataDirectory, summary } = yield* prepareDemo.pipe(
-    Effect.provideService(NewId, countedIds()),
-    Effect.scoped,
-  )
+  const { dataDirectory, summary } = yield* Effect.scoped(prepareDemo)
 
   const [servicesTime, { scale, github, showcase, threadNames, holdGlobalChat, environment }] =
     yield* Effect.timed(startFakes(dataDirectory))
