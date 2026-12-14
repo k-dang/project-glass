@@ -41,7 +41,12 @@ export const dataOf = (home: string) => join(home, ".project-glass")
 
 export const demoSeeded = (home: string) => waitForMarker(home, DEMO_READY)
 
-export const demoVisible = (home: string) => waitForMarker(home, DEMO_VISIBLE)
+export const demoVisible = async (home: string) => {
+  await waitForMarker(home, DEMO_VISIBLE)
+  const report = readFileSync(join(dataOf(home), DEMO_READY), "utf8")
+
+  if (report) console.log(report)
+}
 
 export const configureDemoWindow = (
   env: NodeJS.ProcessEnv,
