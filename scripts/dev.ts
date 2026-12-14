@@ -204,6 +204,20 @@ const stopping = new AbortController()
 
 let servicesStopped: Promise<void> | undefined
 
+let servicesChild: ChildProcess | undefined
+
+let cleanup: Promise<void> | undefined
+
+const removeWorkspace = async () => {
+  await servicesStopped
+
+  if (fakeHome) {
+    const { removeGlassHome } = await import("../apps/server/test/glassHome.ts")
+    await removeGlassHome(fakeHome)
+    fakeHome = undefined
+  }
+}
+
 let restartTimer: NodeJS.Timeout | undefined
 
 const shutdown = async (code: number) => {
@@ -223,13 +237,7 @@ const shutdown = async (code: number) => {
     ),
   )
 
-  await servicesStopped
-
-  if (fakeHome) {
-    const { removeGlassHome } = await import("../apps/server/test/glassHome.ts")
-    await removeGlassHome(fakeHome)
-  }
-
+  await (cleanup ??= removeWorkspace())
   process.exit(code)
 }
 
@@ -294,7 +302,7 @@ vp(desktopDir, ["dev", "--port", String(RENDERER_PORT)])
 
 const serverUpToDate = currentServer()
 
-const deferServerWatch = seeded && serverUpToDate
+let deferServerWatch = seeded && serverUpToDate
 
 const watchServer = () =>
   vp(serverDir, ["pack", "--watch", "--out-dir", serverBuild, "--no-clean"], {
@@ -325,8 +333,15 @@ const prepareServer = async () => {
     })
   }
 
+  await prepareWorkspace()
+}
+
+const prepareWorkspace = async () => {
   if (!workspace || shuttingDown) return
   const { startDemoWorkspace, seedWorkspace } = await import("../apps/server/test/demoWorkspace.ts")
+
+  if (shuttingDown) return
+  cleanup = undefined
   fakeHome = mkdtempSync(join(tmpdir(), `glass-dev-${workspace}-`))
   console.log(`[dev] Local GitHub and scripted model responses. Demo data in ${fakeHome}`)
 
@@ -345,10 +360,12 @@ const prepareServer = async () => {
 
   const services = await starting
 
+  servicesChild = services.child
+
   if (seeded) seedWindow = (child) => seedWorkspace(child, services.child)
   launchEnv = services.env
   void services.closed.then(() => {
-    if (!shuttingDown) void shutdown(1)
+    if (servicesChild === services.child && !shuttingDown) void shutdown(1)
   })
 }
 
@@ -375,10 +392,6 @@ writeFileSync(
   join(desktopBuild, "package.json"),
   JSON.stringify({ ...desktop, main: "main/index.cjs" }),
 )
-
-const electronArgs = [desktopBuild]
-
-if (fakeHome) electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
 
 let electron: ChildProcess | undefined
 
@@ -417,6 +430,7 @@ const launchElectron = () => {
 
         // WARNING: Even a warm pack watcher rebuilds every server entry on startup. Give the live CLIs the CPU first.
         if (deferServerWatch) {
+          deferServerWatch = false
           watchServer()
 
           if (currentServer() && exist(desktopOutputs) && launched === installedVersion())
@@ -437,18 +451,56 @@ const launchElectron = () => {
 
   if (workspace) configureDemoWindow(env, seed ? workspace : undefined, true)
 
+  const electronArgs = [desktopBuild]
+
+  if (fakeHome) electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
+
   const child = start(electronPath, electronArgs, {
     env,
-    stdio: seed ? ["inherit", "inherit", "inherit", "ipc"] : "inherit",
+    stdio: workspace ? ["inherit", "inherit", "inherit", "ipc"] : "inherit",
   })
 
   seed?.(child)
   electron = child
+
+  if (workspace)
+    child.on("message", (message) => {
+      if (message !== "reset" || electron !== child) return
+      clearTimeout(restartTimer)
+      electron = undefined
+      child.once("exit", () => {
+        if (!shuttingDown) void resetDemo()
+      })
+    })
+
   child.once("exit", (code) => {
     if (electron !== child || shuttingDown) return
     console.log(`[dev] Electron exited with code ${code}; stopping`)
     void shutdown(code ?? 0)
   })
+}
+
+const resetDemo = async () => {
+  if (!fakeHome || !servicesChild) return
+  console.log("[dev] Resetting demo")
+
+  try {
+    const previous = servicesChild
+    servicesChild = undefined
+    previous.kill()
+    await (cleanup ??= removeWorkspace())
+
+    if (shuttingDown) return
+    launched = undefined
+    await prepareWorkspace()
+    launchElectron()
+    scheduleRestart()
+  } catch (error) {
+    if (!shuttingDown) {
+      console.error(error)
+      await shutdown(1)
+    }
+  }
 }
 
 const scheduleRestart = () => {

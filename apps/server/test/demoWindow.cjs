@@ -35,7 +35,7 @@ if (process.type === "browser") {
 
   // WARNING: Electron is unavailable until after NODE_OPTIONS preloads run.
   process.nextTick(() => {
-    const { app, Menu } = require("electron")
+    const { app, dialog, Menu } = require("electron")
     const home = process.env.GLASS_HOME
     app.once("browser-window-created", (_, window) => {
       if (controls) {
@@ -65,6 +65,22 @@ if (process.type === "browser") {
                 checked: held.active(),
                 click: (item) => held.set(item.checked),
               },
+              { type: "separator" },
+              {
+                label: "Reset demo…",
+                click: () => {
+                  const choice = dialog.showMessageBoxSync(window, {
+                    type: "warning",
+                    message: "Discard changes and reset this demo?",
+                    detail: "Glass will reopen the original scenario with both controls off.",
+                    buttons: ["Cancel", "Reset demo"],
+                    defaultId: 0,
+                    cancelId: 0,
+                  })
+
+                  if (choice === 1) process.send("reset", () => app.quit())
+                },
+              },
             ]).popup({ window })
           })
         })
@@ -82,7 +98,11 @@ if (process.type === "browser") {
             Promise.all([
               window.webContents
                 .executeJavaScript("window.glass.backendEndpoint()")
-                .then((endpoint) => process.send(endpoint, () => process.disconnect())),
+                .then((endpoint) =>
+                  process.send(endpoint, () => {
+                    if (!controls) process.disconnect()
+                  }),
+                ),
               demoSeeded(home),
               window.webContents.executeJavaScript(dashboardPainted),
             ]).then(() => null),
