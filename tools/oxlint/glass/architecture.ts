@@ -14,6 +14,7 @@ const resolver = new ResolverFactory({
 
 const transportOwners = new Set([
   "bin.ts",
+  "backend.ts",
   "server.ts",
   "handlers.ts",
   "access.ts",
@@ -37,6 +38,7 @@ const transportOwners = new Set([
 
 const entryPoints = new Set([
   "bin.ts",
+  "backend.ts",
   "server.ts",
   "handlers.ts",
   "access.ts",
