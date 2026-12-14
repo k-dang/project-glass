@@ -58,14 +58,18 @@ Choose **Queue comment on Rate-limit the public API** and reload that PR to see 
 from monalisa. The local GitHub adds it on the next online GraphQL request.
 **Hold model responses** pauses new scripted Claude and pi replies, including branch naming.
 Uncheck it to release waiting replies. These settings apply to this workspace and survive Electron
-rebuilds. Choose **Reset demo…** and confirm to discard changes, clear both controls and reopen
+rebuilds. In `everyday`, **Start live Threads** runs once per workspace. Choose **Reset demo…** and confirm to discard changes, clear both controls and reopen
 the same scenario without restarting the build watchers. The dev terminal prints the path to the local services log.
 
 The default `pnpm dev:fake` scenario is `everyday`. To explore Leads, open **Threads** and select **Greeter** or **Docs**.
 In Greeter, expand a blue **Report** below the Lead’s reply to see what the Thread checked.
 Open **background updates** for routine completions and merges, or page through **Needs you** above the composer.
-Greeter reviews the health check PR again after a push and asks you to merge the new Revision. In Docs, choose `docs/` or `guides/` in **Needs you**
-and check Issue 2 and the guides.md Note. The demo replies are scripted. Restart the command for fresh data.
+In Docs, choose `docs/` or `guides/` in **Needs you** and check Issue 2 and the guides.md Note.
+The window opens on finished history with no Thread running. Start or continue a Thread yourself, or
+choose **Start live Threads** in the demo controls to fill the Inbox: waiting Claude Code requests,
+outside agent questions, a working Thread, a failed Turn and a Global chat question. Greeter then
+reviews the health check PR again after a push and asks you to merge the new Revision.
+The demo replies are scripted. Restart the command or reset the demo for fresh data.
 
 The backend runs on its own: `GLASS_PORT=4000 GLASS_TOKEN=secret node apps/server/dist/bin.mjs`.
 

@@ -30,6 +30,7 @@ import {
   startDemoHistory,
   seedDemoLeads,
   seedDemoReview,
+  scriptDocsChoices,
   seedDemoThreads,
   startDemoProviders,
 } from "./demoThread"
@@ -335,6 +336,7 @@ const everydayDemo = Effect.fnUntraced(function* ({
   const [servicesTime, { scale, github, showcase, threadNames, holdGlobalChat, environment }] =
     yield* Effect.timed(startFakes(dataDirectory))
 
+  scriptDocsChoices(showcase)
   const marker = (name: string) => join(dataDirectory, name)
 
   const prepared = Math.round(performance.now())

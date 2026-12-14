@@ -1,4 +1,10 @@
-import { type ChildProcess, type SpawnOptions, spawn, spawnSync } from "node:child_process"
+import {
+  type ChildProcess,
+  type Serializable,
+  type SpawnOptions,
+  spawn,
+  spawnSync,
+} from "node:child_process"
 import { mkdtempSync, watch, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { connect } from "node:net"
@@ -9,6 +15,8 @@ import desktop from "../apps/desktop/package.json" with { type: "json" }
 import {
   DEMO_SCENARIOS,
   configureDemoWindow,
+  demoSeeded,
+  forgetDemoFailure,
   workspaceScenario,
 } from "../apps/server/test/demoHome.ts"
 
@@ -35,8 +43,6 @@ if (workspace && workspace !== "everyday" && process.env["GLASS_FAKE_SCALE"] !==
   throw new Error("Only the everyday demo supports GLASS_FAKE_SCALE")
 
 const fake = workspace !== undefined
-
-const seeded = fake && workspace !== "empty"
 
 const desktopJobs = ["main", "preload", "browserPreload"]
 
@@ -95,6 +101,8 @@ let servicesChild: ChildProcess | undefined
 const removals = new Set<Promise<void>>()
 
 const retireWorkspace = async () => {
+  liveSetup?.abort()
+  liveSetup = undefined
   await servicesStopped
 
   const home = fakeHome
@@ -201,7 +209,7 @@ const prepareBuild = async (
 ) => {
   const current = build.prepare()
 
-  if (seeded && current) deferred.push(startWatch)
+  if (fake && current) deferred.push(startWatch)
   else startWatch()
 
   if (current) return
@@ -217,7 +225,9 @@ const prepareBuild = async (
 
 let launchEnv: NodeJS.ProcessEnv = process.env
 
-let seedWindow: ((child: ChildProcess) => void) | undefined
+let liveStarted = false
+
+let liveSetup: AbortController | undefined
 
 const electronPath: string = createRequire(join(desktopDir, "package.json"))("electron")
 
@@ -234,7 +244,7 @@ const prepareServer = async () => {
 
 const prepareWorkspace = async () => {
   if (!workspace || shuttingDown) return
-  const { startDemoWorkspace, seedWorkspace } = await import("../apps/server/test/demoWorkspace.ts")
+  const { startDemoWorkspace } = await import("../apps/server/test/demoWorkspace.ts")
 
   if (shuttingDown) return
   fakeHome = mkdtempSync(join(tmpdir(), `glass-dev-${workspace}-`))
@@ -256,8 +266,7 @@ const prepareWorkspace = async () => {
   const services = await starting
 
   servicesChild = services.child
-
-  if (seeded) seedWindow = (child) => seedWorkspace(child, services.child)
+  liveStarted = false
   launchEnv = services.env
   void services.closed.then(() => {
     if (servicesChild === services.child && !shuttingDown) void shutdown(1)
@@ -297,8 +306,8 @@ const announceReady = () => {
   if (announced) return
   announced = true
   console.log(
-    seeded
-      ? `[dev] Ready: Electron is running the latest build with the demo seeded at ${Math.round(performance.now())} ms`
+    fake
+      ? `[dev] Ready: Electron is running the latest build with the demo window open at ${Math.round(performance.now())} ms`
       : "[dev] Ready: Electron is running the latest build",
   )
 }
@@ -306,7 +315,7 @@ const announceReady = () => {
 const launchElectron = () => {
   if (shuttingDown) return
 
-  const seed = firstLaunch ? seedWindow : undefined
+  const first = firstLaunch
   firstLaunch = false
   announced = false
   writeFileSync(
@@ -318,7 +327,12 @@ const launchElectron = () => {
   delete env["ELECTRON_RUN_AS_NODE"]
 
   if (fakeHome) {
-    const visible = configureDemoWindow(fakeHome, env, seed ? workspace : undefined, true)
+    const visible = configureDemoWindow(fakeHome, env, {
+      scenario: first ? workspace : undefined,
+      seeds: first && workspace === "permission",
+      controls: workspace,
+    })
+
     showing = true
     visible().then(
       () => {
@@ -326,7 +340,7 @@ const launchElectron = () => {
 
         if (shuttingDown) return
 
-        // WARNING: Even warm pack watchers rebuild on startup. Give the live CLIs the CPU first.
+        // WARNING: Even warm pack watchers rebuild on startup. Give the demo window the CPU first.
         if (deferred.length) {
           for (const startWatch of deferred.splice(0)) startWatch()
 
@@ -351,12 +365,13 @@ const launchElectron = () => {
     stdio: workspace ? ["inherit", "inherit", "inherit", "ipc"] : "inherit",
   })
 
-  seed?.(child)
   electron = child
 
   if (workspace)
     child.on("message", (message) => {
-      if (message !== "reset" || electron !== child) return
+      if (electron !== child) return
+
+      if (message !== "reset") return startLive(message)
       clearTimeout(restartTimer)
       electron = undefined
       child.once("exit", () => {
@@ -369,6 +384,40 @@ const launchElectron = () => {
     console.log(`[dev] Electron exited with code ${code}; stopping`)
     void shutdown(code ?? 0)
   })
+}
+
+const startLive = (endpoint: Serializable) => {
+  const services = servicesChild
+  const home = fakeHome
+
+  if (!services || !home) return
+
+  if (liveStarted)
+    return console.log("[dev] Live Threads already started. Reset the demo to start again")
+  liveStarted = true
+  services.send(endpoint, (error) => {
+    if (error) electron?.kill()
+  })
+
+  if (workspace !== "everyday") return
+  console.log("[dev] Starting live Threads")
+  const setup = new AbortController()
+  liveSetup = setup
+  clearTimeout(restartTimer)
+  demoSeeded(home, setup.signal).then(
+    (report) => {
+      liveSetup = undefined
+      console.log(`[dev] ${report}`)
+      scheduleRestart()
+    },
+    (error: Error) => {
+      if (setup.signal.aborted) return
+      liveSetup = undefined
+      console.error(`[dev] ${error.message}`)
+      forgetDemoFailure(home)
+      scheduleRestart()
+    },
+  )
 }
 
 const resetDemo = async () => {
@@ -395,8 +444,8 @@ const resetDemo = async () => {
 }
 
 const scheduleRestart = () => {
-  // WARNING: Restarting before the demo Dashboard shows would cut off seeding or strand the wait for it.
-  if (showing || shuttingDown || !electron) return
+  // WARNING: Restarting before the demo window shows would strand the wait for it, and restarting during live setup would cut it off.
+  if (showing || liveSetup || shuttingDown || !electron) return
   clearTimeout(restartTimer)
   restartTimer = setTimeout(() => {
     const backend = server.read()

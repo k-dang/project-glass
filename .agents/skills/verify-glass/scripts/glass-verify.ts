@@ -663,7 +663,11 @@ const startGlass = async (
   startup?.signal.throwIfAborted()
   const electron: string = createRequire(join(desktopDir, "package.json"))("electron")
   const visible = launch.services && !failBackendStart
-    ? configureDemoWindow(paths.home, env, startup?.seed ? launch.services.scenario : undefined, false)
+    ? configureDemoWindow(paths.home, env, {
+        scenario: startup?.seed ? launch.services.scenario : undefined,
+        seeds: startup?.seed !== undefined,
+        controls: undefined,
+      })
     : undefined
   rmSync(`${paths.folderPick}.quit`, { force: true })
   const launchedAt = Date.now()

@@ -39,7 +39,13 @@ export const workspaceScenario = (scenario: string | undefined): WorkspaceScenar
 
 export const dataOf = (home: string) => join(home, ".project-glass")
 
-export const demoSeeded = (home: string) => waitForMarker(home, DEMO_READY)
+const readyReport = (home: string) => readFileSync(join(dataOf(home), DEMO_READY), "utf8")
+
+export const demoSeeded = async (home: string, signal?: AbortSignal) => {
+  await waitForMarker(home, DEMO_READY, signal)
+
+  return readyReport(home)
+}
 
 // WARNING: WatchToDos is local. Its first result proves the renderer has reconnected even with GitHub offline or all To-dos deleted.
 export const dashboardPainted = (
@@ -74,37 +80,52 @@ export const dashboardPainted = (
 export const configureDemoWindow = (
   home: string,
   env: NodeJS.ProcessEnv,
-  scenario: WorkspaceScenario | undefined,
-  controls: boolean,
+  {
+    scenario,
+    seeds,
+    controls,
+  }: {
+    readonly scenario: WorkspaceScenario | undefined
+    readonly seeds: boolean
+    readonly controls: WorkspaceScenario | undefined
+  },
 ) => {
   rmSync(join(dataOf(home), DEMO_VISIBLE), { force: true })
 
   if (scenario) env["GLASS_DEMO_WINDOW"] = scenario
 
-  if (controls) env["GLASS_DEMO_CONTROLS"] = "1"
+  if (seeds) env["GLASS_DEMO_SEED"] = "1"
+
+  if (controls) env["GLASS_DEMO_CONTROLS"] = controls
   const preload = join(import.meta.dirname, "demoWindow.cjs").replaceAll("\\", "/")
   env["NODE_OPTIONS"] = `${env["NODE_OPTIONS"] ?? ""} --require "${preload}"`.trim()
 
   return async () => {
     await waitForMarker(home, DEMO_VISIBLE)
 
-    if (scenario) {
-      const report = readFileSync(join(dataOf(home), DEMO_READY), "utf8")
+    if (seeds) {
+      const report = readyReport(home)
 
       if (report) console.log(report)
     }
   }
 }
 
+export const forgetDemoFailure = (home: string) =>
+  rmSync(join(dataOf(home), DEMO_FAILED), { force: true })
+
 export const markDemoVisible = (home: string) => writeFileSync(join(dataOf(home), DEMO_VISIBLE), "")
 
-const waitForMarker = (home: string, marker: string) =>
+const waitForMarker = (home: string, marker: string, signal?: AbortSignal) =>
   new Promise<void>((seeded, failed) => {
     const data = dataOf(home)
+
+    const aborted = () => settle(() => failed(signal?.reason))
 
     const settle = (outcome: () => void) => {
       clearTimeout(deadline)
       watcher.close()
+      signal?.removeEventListener("abort", aborted)
       outcome()
     }
 
@@ -136,5 +157,6 @@ const waitForMarker = (home: string, marker: string) =>
       DEMO_MINUTES * 60_000,
     )
 
+    signal?.addEventListener("abort", aborted)
     check()
   })

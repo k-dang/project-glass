@@ -1112,27 +1112,7 @@ class DemoReviewFailed extends Data.TaggedError("DemoReviewFailed")<{ message: s
 
 class DemoTurnFailed extends Data.TaggedError("DemoTurnFailed")<{ message: string }> {}
 
-export const seedDemoThreads = Effect.fnUntraced(function* (
-  port: number,
-  token: string,
-  named: ReturnType<typeof demoThreadNames>["named"],
-  busy: number,
-  showcase: DemoShowcase,
-  holdGlobalChat: Effect.Effect<void, never, Scope.Scope>,
-) {
-  const { client, thread } = yield* connectDemo(port, token, named)
-
-  const listed = yield* client
-    .WatchThreads()
-    .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))
-
-  const find = (name: string) =>
-    Option.getOrThrow(Option.fromUndefinedOr(listed.find((t) => t.name === name)))
-
-  const resume = (name: string, message: string) =>
-    client.SendMessage({ threadId: find(name).id, message, images: [], feedback: [] })
-
-  const greeter = find("Greeter")
+export const scriptDocsChoices = (showcase: DemoShowcase) => {
   showcase.leads.push(
     scriptedThread({
       name: "Docs",
@@ -1164,142 +1144,179 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       ],
     }),
   )
+}
 
+export const seedDemoThreads = Effect.fnUntraced(function* (
+  port: number,
+  token: string,
+  named: ReturnType<typeof demoThreadNames>["named"],
+  busy: number,
+  showcase: DemoShowcase,
+  holdGlobalChat: Effect.Effect<void, never, Scope.Scope>,
+) {
+  const { client, thread } = yield* connectDemo(port, token, named)
+
+  const listed = yield* client
+    .WatchThreads()
+    .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))
+
+  const find = (name: string) =>
+    Option.getOrThrow(Option.fromUndefinedOr(listed.find((t) => t.name === name)))
+
+  const resume = (name: string, message: string) =>
+    client.SendMessage({ threadId: find(name).id, message, images: [], feedback: [] })
+
+  const greeter = find("Greeter")
   yield* client.ChangePermissionMode({
     threadId: find(checkCommand.name).id,
     permissionMode: "default",
   })
 
-  const pushed = new Map<number, Revision>()
-
-  for (const { issue, movesAfter } of showcase.asks) {
-    if (!movesAfter) continue
-
-    yield* client.WatchIssues().pipe(
-      Stream.filter((issues) =>
-        issues.some(
-          ({ leadId, number, standing }) =>
-            leadId === greeter.id &&
-            number === issue &&
-            Predicate.isTagged(standing, "NeedsYou") &&
-            standing.merge !== undefined,
-        ),
-      ),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
-    )
-    pushed.set(issue, movesAfter())
-  }
-
-  if (pushed.size > 0) yield* client.ListPullRequests()
-
-  // WARNING: The Inbox orders requests by arrival. Start the CLIs together and release their replies in order.
-  let firstClaudeRequest: number | undefined
-
-  const asking = [
-    { name: leadAsks.name, message: "Ask me which greeting test to fix first." },
-    { name: checkCommand.name, message: "Run `pnpm test` to reproduce the cold start." },
-    { name: "demo/claude-permission", message: "Run `pnpm test` and tell me what fails." },
-    { name: "demo/claude-question", message: "Ask me which part of the code to look at first." },
-  ]
-
-  const failure = {
-    name: "demo/claude-fails",
-    message: failingPrompt + " to its latest major version.",
-  }
-
-  yield* Effect.scoped(
-    Effect.gen(function* () {
-      const replies = [...asking, failure].map(({ name, message }) => {
-        const { promise, resolve } = Promise.withResolvers<void>()
-        showcase.pendingReplies.set(message, () => {
-          firstClaudeRequest ??= performance.now()
-
-          return promise
-        })
-
-        return { name, id: find(name).id, release: resolve }
-      })
-
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          for (const reply of replies) reply.release()
-          showcase.pendingReplies.clear()
-        }),
+  const greeterFailed = client.WatchTranscript({ threadId: greeter.id }).pipe(
+    Stream.scan(() => emptyTranscript, applyTranscriptUpdate),
+    Stream.runForEach(({ turns }) => {
+      const [reason] = turns.flatMap(({ ended }) =>
+        ended?.ending._tag === "Failed" ? [ended.ending.reason] : [],
       )
 
-      const failed = find(failure.name)
-
-      yield* Effect.all(
-        [
-          resume(leadKeepsWorking.name, keepWorkingPrompt + " Start with the greeting tests."),
-          resume("demo/keeps-working", keepWorkingPrompt),
-          ...[...asking, failure].map(({ name, message }) => resume(name, message)),
-        ],
-        { concurrency: "unbounded", discard: true },
-      )
-
-      yield* Effect.forEach(
-        Array.from({ length: busy }, (_, index) => index + 1),
-        (number) => thread(`scale/busy-${number}`, "pi", `${busyPrompt} (${number} of ${busy})`),
-        { discard: true },
-      )
-
-      yield* holdGlobalChat
-      yield* client.SendGlobalMessage({
-        message: "Ask me which PR to start with.",
-        images: [],
-        context: null,
-      })
-
-      for (const { name, id, release } of replies) {
-        release()
-
-        if (id !== failed.id)
-          yield* inboxWhen(client, (items) => requestsOf(items, id).length > 0).pipe(
-            Effect.raceFirst(
-              untilTurnsEnd(client, id, 2).pipe(
-                Effect.andThen(
-                  Effect.fail(new DemoTurnFailed({ message: name + " ended without asking" })),
-                ),
-              ),
-            ),
-          )
-      }
-
-      // WARNING: Successful Turns never enter the Inbox, so detect an unexpected success in the transcript.
-      const { turns } = yield* untilTurnsEnd(client, failed.id, 2).pipe(
-        Effect.map(Option.getOrThrow),
-      )
-
-      if (!Predicate.isTagged(turns.at(-1)?.ended?.ending, "Failed"))
-        yield* new DemoTurnFailed({ message: "Expected demo/claude-fails to fail" })
-
-      yield* inboxWhen(
-        client,
-        (items) =>
-          asking.every(({ name }) => requestsOf(items, find(name).id).length > 0) &&
-          threadItem(items, failed.id)?.reasons.some(Predicate.isTagged("TurnFinished")) === true,
-      )
+      return reason === undefined
+        ? Effect.void
+        : Effect.fail(new DemoTurnFailed({ message: "Greeter's Turn failed: " + reason }))
     }),
   )
 
-  yield* inboxWhen(
-    client,
-    (items) =>
-      items.some(Predicate.isTagged("GlobalChat")) &&
-      [...pushed].every(([issue, revision]) =>
-        items.some(
-          (item) =>
-            Predicate.isTagged(item, "Issue") &&
-            item.lead.id === greeter.id &&
-            item.number === issue &&
-            Equal.equals(item.merge?.revision, revision),
-        ),
-      ),
-  )
+  return yield* Effect.gen(function* () {
+    const pushed = new Map<number, Revision>()
 
-  return firstClaudeRequest
+    for (const { issue, movesAfter } of showcase.asks) {
+      if (!movesAfter) continue
+
+      yield* client.WatchIssues().pipe(
+        Stream.filter((issues) =>
+          issues.some(
+            ({ leadId, number, standing }) =>
+              leadId === greeter.id &&
+              number === issue &&
+              Predicate.isTagged(standing, "NeedsYou") &&
+              standing.merge !== undefined,
+          ),
+        ),
+        Stream.runHead,
+        Effect.map(Option.getOrThrow),
+      )
+      pushed.set(issue, movesAfter())
+    }
+
+    if (pushed.size > 0) yield* client.ListPullRequests()
+
+    // WARNING: The Inbox orders requests by arrival. Start the CLIs together and release their replies in order.
+    let firstClaudeRequest: number | undefined
+
+    const asking = [
+      { name: leadAsks.name, message: "Ask me which greeting test to fix first." },
+      { name: checkCommand.name, message: "Run `pnpm test` to reproduce the cold start." },
+      { name: "demo/claude-permission", message: "Run `pnpm test` and tell me what fails." },
+      { name: "demo/claude-question", message: "Ask me which part of the code to look at first." },
+    ]
+
+    const failure = {
+      name: "demo/claude-fails",
+      message: failingPrompt + " to its latest major version.",
+    }
+
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const replies = [...asking, failure].map(({ name, message }) => {
+          const { promise, resolve } = Promise.withResolvers<void>()
+          showcase.pendingReplies.set(message, () => {
+            firstClaudeRequest ??= performance.now()
+
+            return promise
+          })
+
+          return { name, id: find(name).id, release: resolve }
+        })
+
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            for (const reply of replies) reply.release()
+            showcase.pendingReplies.clear()
+          }),
+        )
+
+        const failed = find(failure.name)
+
+        yield* Effect.all(
+          [
+            resume(leadKeepsWorking.name, keepWorkingPrompt + " Start with the greeting tests."),
+            resume("demo/keeps-working", keepWorkingPrompt),
+            ...[...asking, failure].map(({ name, message }) => resume(name, message)),
+          ],
+          { concurrency: "unbounded", discard: true },
+        )
+
+        yield* Effect.forEach(
+          Array.from({ length: busy }, (_, index) => index + 1),
+          (number) => thread(`scale/busy-${number}`, "pi", `${busyPrompt} (${number} of ${busy})`),
+          { discard: true },
+        )
+
+        yield* holdGlobalChat
+        yield* client.SendGlobalMessage({
+          message: "Ask me which PR to start with.",
+          images: [],
+          context: null,
+        })
+
+        for (const { name, id, release } of replies) {
+          release()
+
+          if (id !== failed.id)
+            yield* inboxWhen(client, (items) => requestsOf(items, id).length > 0).pipe(
+              Effect.raceFirst(
+                untilTurnsEnd(client, id, 2).pipe(
+                  Effect.andThen(
+                    Effect.fail(new DemoTurnFailed({ message: name + " ended without asking" })),
+                  ),
+                ),
+              ),
+            )
+        }
+
+        // WARNING: Successful Turns never enter the Inbox, so detect an unexpected success in the transcript.
+        const { turns } = yield* untilTurnsEnd(client, failed.id, 2).pipe(
+          Effect.map(Option.getOrThrow),
+        )
+
+        if (!Predicate.isTagged(turns.at(-1)?.ended?.ending, "Failed"))
+          yield* new DemoTurnFailed({ message: "Expected demo/claude-fails to fail" })
+
+        yield* inboxWhen(
+          client,
+          (items) =>
+            asking.every(({ name }) => requestsOf(items, find(name).id).length > 0) &&
+            threadItem(items, failed.id)?.reasons.some(Predicate.isTagged("TurnFinished")) === true,
+        )
+      }),
+    )
+
+    yield* inboxWhen(
+      client,
+      (items) =>
+        items.some(Predicate.isTagged("GlobalChat")) &&
+        [...pushed].every(([issue, revision]) =>
+          items.some(
+            (item) =>
+              Predicate.isTagged(item, "Issue") &&
+              item.lead.id === greeter.id &&
+              item.number === issue &&
+              Equal.equals(item.merge?.revision, revision),
+          ),
+        ),
+    )
+
+    return firstClaudeRequest
+  }).pipe(Effect.raceFirst(greeterFailed))
 })
 
 export const mergeDemoPullRequests = Effect.fnUntraced(function* (
