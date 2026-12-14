@@ -1,19 +1,18 @@
 import { assert, it } from "@effect/vitest"
 import { type HarnessStatuses, localPlace } from "@glass/contracts"
-import { Effect, Option, Predicate, Stream } from "effect"
+import { Effect, Predicate } from "effect"
 import { join } from "node:path"
 import { isolatedHome } from "../test/harness"
 import { shown } from "../test/hostHarnesses"
 import { threadsFixture, threadsFixtureWith } from "../test/threadsFixture"
+import { until } from "../test/until"
 
 it.live("turns a harness off on the running agent host when Settings change", () =>
   Effect.gen(function* () {
     const { client } = yield* threadsFixture
 
-    const statuses = (until: (statuses: HarnessStatuses) => boolean) =>
-      client
-        .WatchHarnesses({ place: localPlace })
-        .pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
+    const statuses = (holds: (statuses: HarnessStatuses) => boolean) =>
+      until(client.WatchHarnesses({ place: localPlace }), holds)
 
     yield* statuses((all) => Predicate.isTagged(all.pi, "Usable"))
 
@@ -39,13 +38,10 @@ it.live("says why no harness can run when the agent host can't start, except one
       harnesses: { ...saved, pi: { ...saved.pi, enabled: false } },
     })
 
-    const hostless = yield* client.WatchHarnesses({ place: localPlace }).pipe(
-      Stream.filter(
-        (all) =>
-          Predicate.isTagged(all.pi, "Off") && Predicate.isTagged(all["claude-code"], "Unusable"),
-      ),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
+    const hostless = yield* until(
+      client.WatchHarnesses({ place: localPlace }),
+      (all) =>
+        Predicate.isTagged(all.pi, "Off") && Predicate.isTagged(all["claude-code"], "Unusable"),
     )
 
     assert.deepStrictEqual(shown(hostless), [

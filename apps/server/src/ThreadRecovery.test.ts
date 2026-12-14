@@ -12,7 +12,7 @@ import {
   TurnCutOff,
   TurnDone,
 } from "@glass/contracts"
-import { Effect, FileSystem, Option, Predicate, Schema, Stream } from "effect"
+import { Effect, FileSystem, Predicate, Schema } from "effect"
 import { Socket } from "effect/socket"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -21,6 +21,7 @@ import { threadsFixture, holding, lastText, settled } from "../test/threadsFixtu
 import { withSkippableWaits } from "../test/deadlines"
 import { hostExited, runningHost } from "../test/agentHostProcesses"
 import { LAUNCH_TOKEN } from "../test/harness"
+import { until } from "../test/until"
 import {
   HOST_TOKEN_HEADER,
   hostRecordPath,
@@ -114,9 +115,9 @@ it.live(
       assert.deepStrictEqual(cutOff?.ended?.ending, TurnCutOff.make({}))
       assert.equal(cutOff?.parts.find(isRequestPart)?.status, "expired")
 
-      const inbox = yield* f.client.WatchInbox().pipe(Stream.runHead)
+      const inbox = yield* until(f.client.WatchInbox())
       assert.isFalse(
-        Option.getOrThrow(inbox).some(
+        inbox.some(
           (item) =>
             Predicate.isTagged(item, "Thread") &&
             item.reasons.some(Predicate.isTagged("WaitingRequests")),
@@ -170,11 +171,10 @@ const leftHostEnded = (home: string, turnId: string) =>
       [HOST_TOKEN_HEADER]: token,
     }).pipe(Effect.provide(NodeSocket.layerWebSocketConstructor))
 
-    yield* witness.WatchJournal({ host: yield* greet(witness), after: 0 }).pipe(
-      Stream.filter(
-        ({ event }) => Predicate.isTagged(event, "TurnEnded") && event.turnId === turnId,
-      ),
-      Stream.runHead,
+    yield* until(
+      witness.WatchJournal({ host: yield* greet(witness), after: 0 }),
+      ({ event }) => Predicate.isTagged(event, "TurnEnded") && event.turnId === turnId,
+      `Turn ${turnId} ended`,
     )
   }).pipe(Effect.scoped)
 
@@ -310,15 +310,13 @@ it.live(
         yield* f.release("second")
 
         const witness = yield* connections.witness
-        yield* witness.WatchJournal({ host: yield* greet(witness), after: 0 }).pipe(
-          Stream.filter(
-            ({ threadId, event }) =>
-              threadId === thread.id &&
-              Predicate.isTagged(event, "TurnEnded") &&
-              event.turnId === secondTurnId,
-          ),
-          Stream.runHead,
-          Effect.map(Option.getOrThrow),
+        yield* until(
+          witness.WatchJournal({ host: yield* greet(witness), after: 0 }),
+          ({ threadId, event }) =>
+            threadId === thread.id &&
+            Predicate.isTagged(event, "TurnEnded") &&
+            event.turnId === secondTurnId,
+          `Turn ${secondTurnId} ended`,
         )
 
         const beforeReconnect = yield* f.transcript(thread.id, (turns) => turns.length === 2)

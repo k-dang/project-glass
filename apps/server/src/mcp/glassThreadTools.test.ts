@@ -10,7 +10,7 @@ import {
   type Turn,
   threadLists,
 } from "@glass/contracts"
-import { Effect, Option, Predicate, Schema, Stream } from "effect"
+import { Effect, Predicate, Schema } from "effect"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { vi } from "vite-plus/test"
@@ -33,6 +33,7 @@ import { VIEWER } from "../../test/fakePullRequest"
 import { isolatedHome, startBackend } from "../../test/harness"
 import { connectMcp, toolText } from "../../test/mcpClient"
 import { scriptedReviews } from "../../test/scriptedReviews"
+import { until } from "../../test/until"
 import { StartedItem } from "../StartedWork"
 
 const caller = GlobalChatCaller.make({
@@ -248,10 +249,8 @@ const seedGreeting = (github: FakeGitHub, client: Client) => {
 
   const pullRequest = { owner: pr.owner, repo: pr.repo, number: pr.number }
 
-  const review = (until: (state: AgentReviewState) => boolean) =>
-    client
-      .WatchAgentReview({ pullRequest: new PullRequestRef(pullRequest) })
-      .pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
+  const review = (arrived: (state: AgentReviewState) => boolean) =>
+    until(client.WatchAgentReview({ pullRequest: new PullRequestRef(pullRequest) }), arrived)
 
   return { pr, pullRequest, revision: { base: pr.base.sha, head: pr.head.sha }, review }
 }
@@ -460,8 +459,7 @@ describe("Glass's Thread tools called by a Thread", () => {
 })
 
 describe("An Agent review started by a Thread", () => {
-  // Flaky: timed out after 30s in a full local server run; passed alone with the same seed.
-  it.live.skip(
+  it.live(
     "is refused to a Thread in a Sandbox or with a Permission mode, and starts for one on this device, keeping its own Thread unlisted",
     () =>
       Effect.gen(function* () {
@@ -568,9 +566,7 @@ describe("A Lead", () => {
       const grandchild = createdIn(made)
       const relaunched = yield* f.restart
 
-      const listed = yield* relaunched
-        .WatchThreads()
-        .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))
+      const listed = yield* until(relaunched.WatchThreads().pipe(threadLists))
 
       const starters = new Map(listed.map(({ id, startedBy }) => [id, startedBy]))
       assert.equal(starters.get(child.id), lead.id)
@@ -590,14 +586,10 @@ describe("A Lead", () => {
 
       const child = createdIn(callsIn(yield* f.transcript(lead.id, callsSettled(2)))[1])
 
-      const subscriptions = f.client
-        .WatchSubscriptions({ subscriber: lead.id })
-        .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+      const subscriptions = until(f.client.WatchSubscriptions({ subscriber: lead.id }))
 
-      const issues = (until: (issues: ReadonlyArray<unknown>) => boolean) =>
-        f.client
-          .WatchIssues()
-          .pipe(Stream.filter(until), Stream.runHead, Effect.map(Option.getOrThrow))
+      const issues = (arrived: (issues: ReadonlyArray<unknown>) => boolean) =>
+        until(f.client.WatchIssues(), arrived)
 
       assert.lengthOf(yield* subscriptions, 1)
       yield* issues((filed) => filed.length === 1)

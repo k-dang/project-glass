@@ -65,6 +65,7 @@ import {
 } from "../test/threadsFixture"
 import { runningHost } from "../test/agentHostProcesses"
 import { signalingSqlClient } from "../test/signalingSqlClient"
+import { until } from "../test/until"
 
 const onPullRequest = PullRequestContext.make({
   pullRequest: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 }),
@@ -225,8 +226,8 @@ it.live(
       assert.strictEqual(shownSession(before), ended.id)
       assert.notStrictEqual(shownSession(after), ended.id)
 
-      const read = yield* Stream.runHead(f.client.WatchGlobalChatSession({ id: ended.id }))
-      const { turns } = applyTranscriptUpdate(emptyTranscript, Option.getOrThrow(read))
+      const read = yield* until(f.client.WatchGlobalChatSession({ id: ended.id }))
+      const { turns } = applyTranscriptUpdate(emptyTranscript, read)
 
       assert.deepStrictEqual(turns, before === undefined ? [] : [before])
     }),

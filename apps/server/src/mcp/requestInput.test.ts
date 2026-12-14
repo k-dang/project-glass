@@ -10,18 +10,7 @@ import {
   InputChoice,
   InputText,
 } from "@glass/contracts"
-import {
-  Duration,
-  Effect,
-  Exit,
-  Fiber,
-  Option,
-  Predicate,
-  Redacted,
-  Schema,
-  Scope,
-  Stream,
-} from "effect"
+import { Duration, Effect, Exit, Fiber, Predicate, Redacted, Schema, Scope } from "effect"
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { calledBy, glassCall, settled, threadsFixture } from "../../test/threadsFixture"
@@ -29,6 +18,7 @@ import { withGatedDeadline } from "../../test/deadlines"
 import { startBackend } from "../../test/harness"
 import { inboxWhen } from "../../test/inboxWhen"
 import { connectMcp, initialize, mcpPost, toolResult, toolText } from "../../test/mcpClient"
+import { until } from "../../test/until"
 
 const outside = (items: InboxItems) =>
   items.filter((item) => Predicate.isTagged(item, "AgentInput"))
@@ -255,9 +245,7 @@ describe("request_input", () => {
 
       yield* inboxWhen(backend.client, (items) => outside(items).length === 1)
 
-      const [thread] = yield* backend.client
-        .WatchOutsideAgents()
-        .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+      const [thread] = yield* until(backend.client.WatchOutsideAgents())
 
       assert.ok(thread !== undefined)
       yield* backend.client.RevokeOutsideAgent({ id: thread.id })
@@ -299,9 +287,7 @@ describe("request_input", () => {
 
       assert.equal(invalid._tag, "AgentInputNotWaiting")
 
-      const [agent] = yield* client
-        .WatchOutsideAgents()
-        .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+      const [agent] = yield* until(client.WatchOutsideAgents())
 
       assert.ok(agent)
       yield* client.RevokeOutsideAgent({ id: agent.id })
@@ -388,10 +374,7 @@ describe("request_input", () => {
     Effect.gen(function* () {
       const { baseUrl, client, globalChat, mcpCredentials } = yield* startBackend({})
 
-      const sessionId = yield* globalChat.sessions.pipe(
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
-      )
+      const sessionId = yield* until(globalChat.sessions)
 
       const caller = GlobalChatCaller.make({ globalChatId: globalChat.id, sessionId })
       const mcp = yield* connectMcp(baseUrl, yield* mcpCredentials.issue(caller))
@@ -470,7 +453,7 @@ describe("request_input", () => {
       const bearer = yield* mcpCredentials.issue(
         GlobalChatCaller.make({
           globalChatId: globalChat.id,
-          sessionId: yield* globalChat.sessions.pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
+          sessionId: yield* until(globalChat.sessions),
         }),
       )
 

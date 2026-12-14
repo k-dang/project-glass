@@ -27,8 +27,8 @@ Before using ui-sdk (`@ui-sdk/react`, `@ui-sdk/core` in `apps/desktop`), follow 
 
 ## Tests
 
-- Wait on events, never on time: no elapsed-time assertions, no sleeps to order work, and product deadlines in success-path tests set far above the test timeout.
+- Never wait a fixed time or poll for something to appear; wait on the event. Every wait for a first or matching value on a stream goes through `until` (`apps/server/test/until.ts`), which fails after 20s naming what it waited for and the last value it saw. Don't add your own `Effect.timeout`. No elapsed-time assertions, and product deadlines in success-path tests set far above the test timeout.
 - When what Glass sends Claude Code, pi or Codex changes, or a pinned SDK, bundled pi or pinned Codex version moves, recording tests fail until you run `pnpm --filter @glass/server record:sessions [claude|pi|codex] --pi-model <provider/model>` or `pnpm --filter @glass/server record:runners --pi-model <provider/model>`, which use your own logins.
 - Vitest shuffles test order. Before calling a failure flaky, rerun with the printed `--sequence.seed`; a test that fails on that seed or alone with `-t` depends on an earlier test, so fix it.
 - When a test turns out flaky (fails, then passes on a quick rerun with no code change), skip it so it stops blocking work, put a one-line `// Flaky: <what you saw>` comment above it, and log the sighting in [`docs/flaky-tests.md`](docs/flaky-tests.md).
-- Wait with `eventually` from each app's `test/eventually.ts`, or Testing Library's `waitFor` in desktop tests with a DOM. Don't use `Effect.repeat` on a `Schedule`, which stalls under the `TestClock`, or add `Effect.timeout` guards inside tests.
+- Where there is no stream to watch (the DOM, a file on disk), wait with Testing Library's `waitFor` in desktop tests with a DOM, or `eventually` from each app's `test/eventually.ts`; both share `until`'s 20s limit. Don't use `Effect.repeat` on a `Schedule`, which stalls under the `TestClock`.

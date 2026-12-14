@@ -30,6 +30,7 @@ import { RpcClientError } from "effect/rpc"
 import { Socket } from "effect/socket"
 import { TestClock } from "effect/testing"
 import { eventually } from "../test/eventually"
+import { until } from "../test/until"
 import { withWatchedClock } from "../test/deadlines"
 import { type ClaimedThread, type Served, type ThreadHost, ThreadTurns } from "./ThreadTurns"
 import { HOST_CONTROL_DEADLINE, HOST_DIDNT_ANSWER } from "./hostControl"
@@ -141,7 +142,7 @@ const redeliveredOnRestart = Effect.gen(function* () {
 
   yield* transcripts.advanceThreads(["agent-1"], { type: "glassRestarted" })
 
-  return yield* started.pipe(Stream.take(1), Stream.runCollect)
+  return yield* until(started)
 }).pipe(Effect.scoped)
 
 const harness = (
@@ -669,8 +670,8 @@ it.effect("leaves a Turn that retries delivery pending when StartTurn never answ
       assert.equal(waiting.status, HOST_DIDNT_ANSWER)
       assert.equal(waiting.turns[0]?.context?._tag, "Update")
 
-      const [redelivered] = yield* redeliveredOnRestart
-      assert.equal(redelivered?.turnId, update.id)
+      const redelivered = yield* redeliveredOnRestart
+      assert.equal(redelivered.turnId, update.id)
     }),
   ).pipe(Effect.provide(layer)),
 )

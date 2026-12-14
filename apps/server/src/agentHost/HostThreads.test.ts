@@ -8,7 +8,6 @@ import {
   Effect,
   Fiber,
   Layer,
-  Option,
   Predicate,
   Queue,
   Stream,
@@ -21,6 +20,7 @@ import { join } from "node:path"
 import type { HarnessSession, PiHarnessAdapter, SessionStart, StartedSession } from "./adapter"
 import { HostThreads, releaseIdleAfter } from "./HostThreads"
 import { fixedHarnesses } from "../../test/hostHarnesses"
+import { until } from "../../test/until"
 import { HostGlassTools } from "./HostGlassTools"
 import { HostHarnesses } from "./HostHarnesses"
 import { Journal, JournalBudget } from "./Journal"
@@ -413,13 +413,18 @@ const go = { message: "Go", images: [], context: null, prompt: "Go" }
 const defaults = { model: null, effort: null, permissionMode: null }
 
 const endingOf = (journal: Journal["Service"], turnId: string) =>
-  journal.watch(journal.host, 0).pipe(
-    Stream.map(({ event }) =>
-      Predicate.isTagged(event, "TurnEnded") && event.turnId === turnId ? event.ended.ending : null,
-    ),
-    Stream.filter(Predicate.isNotNull),
-    Stream.runHead,
-    Effect.map(Option.getOrNull),
+  until(
+    journal
+      .watch(journal.host, 0)
+      .pipe(
+        Stream.map(({ event }) =>
+          Predicate.isTagged(event, "TurnEnded") && event.turnId === turnId
+            ? event.ended.ending
+            : null,
+        ),
+      ),
+    Predicate.isNotNull,
+    `Turn ${turnId} ended`,
   )
 
 it.effect("stops a Turn once the journal passes its budget, keeping everything it wrote", () =>
@@ -516,19 +521,15 @@ it.effect("keeps the harness's own Turn running when it refuses Glass's Turn", (
     const { threads, offer } = yield* looped()
     yield* offer(Input.Event({ event: { type: "agent_start" } }))
 
-    const own = yield* SubscriptionRef.changes(threads.runningTurns).pipe(
-      Stream.map((turns) => turns.get("a")),
-      Stream.filter(Predicate.isNotUndefined),
-      Stream.runHead,
+    const own = yield* until(
+      SubscriptionRef.changes(threads.runningTurns).pipe(Stream.map((turns) => turns.get("a"))),
+      Predicate.isNotUndefined,
     )
 
     const refused = yield* threads.startTurn("a", "turn-1", go, defaults).pipe(Effect.flip)
 
     assert.equal(refused.message, "The Thread is still working on a Turn.")
-    assert.deepStrictEqual(
-      yield* SubscriptionRef.get(threads.runningTurns),
-      new Map([["a", Option.getOrThrow(own)]]),
-    )
+    assert.deepStrictEqual(yield* SubscriptionRef.get(threads.runningTurns), new Map([["a", own]]))
   }).pipe(Effect.scoped),
 )
 

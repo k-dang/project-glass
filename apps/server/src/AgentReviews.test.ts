@@ -13,7 +13,7 @@ import {
   type Turn,
   threadLists,
 } from "@glass/contracts"
-import { Clock, Effect, Exit, Option, Predicate, Scope, Stream } from "effect"
+import { Clock, Effect, Exit, Predicate, Scope, Stream } from "effect"
 import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -26,6 +26,7 @@ import { isolatedHome, startBackend } from "../test/harness"
 import { type ReviewScript, reviewPrompt, reviewStopped } from "../test/scriptedAdapter"
 import { scriptedReviews } from "../test/scriptedReviews"
 import { scriptedHost } from "../test/threadsFixture"
+import { until } from "../test/until"
 import { Deadlines } from "./ServerConfig"
 
 const answer = {
@@ -44,14 +45,14 @@ type BackendClient = Effect.Success<ReturnType<typeof startBackend>>["client"]
 const transcript = (
   client: BackendClient,
   threadId: string,
-  until: (turns: ReadonlyArray<Turn>) => boolean,
+  arrived: (turns: ReadonlyArray<Turn>) => boolean,
 ) =>
-  client.WatchTranscript({ threadId }).pipe(
-    Stream.scan(() => emptyTranscript, applyTranscriptUpdate),
-    Stream.map(({ turns }) => turns),
-    Stream.filter(until),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
+  until(
+    client.WatchTranscript({ threadId }).pipe(
+      Stream.scan(() => emptyTranscript, applyTranscriptUpdate),
+      Stream.map(({ turns }) => turns),
+    ),
+    arrived,
   )
 
 const ended = (count: number) => (turns: ReadonlyArray<Turn>) =>
@@ -146,21 +147,14 @@ const fixture = Effect.fnUntraced(function* (
   })
 
   const state = (predicate: (state: AgentReviewState) => boolean) =>
-    Effect.suspend(() =>
-      client
-        .WatchAgentReview({ pullRequest: ref })
-        .pipe(Stream.filter(predicate), Stream.runHead, Effect.map(Option.getOrThrow)),
-    )
+    Effect.suspend(() => until(client.WatchAgentReview({ pullRequest: ref }), predicate))
 
   const failed = state((current) => current.job.status === "failed").pipe(
     Effect.map(({ job }) => (job.status === "failed" ? job.reason : assert.fail(job.status))),
   )
 
   const reviewThreads = Effect.suspend(() =>
-    client.WatchThreads().pipe(
-      threadLists,
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
+    until(client.WatchThreads().pipe(threadLists)).pipe(
       Effect.map((threads) => threads.filter(({ forReview }) => forReview)),
     ),
   )
@@ -195,8 +189,8 @@ const fixture = Effect.fnUntraced(function* (
     checkout: (threadId: string) =>
       join(home, ".project-glass", "agent-review-checkouts", threadId),
     start: Effect.suspend(() => client.StartAgentReview({ pullRequest: ref, revision })),
-    transcript: (threadId: string, until: (turns: ReadonlyArray<Turn>) => boolean) =>
-      Effect.suspend(() => transcript(client, threadId, until)),
+    transcript: (threadId: string, arrived: (turns: ReadonlyArray<Turn>) => boolean) =>
+      Effect.suspend(() => transcript(client, threadId, arrived)),
     send: (threadId: string, message: string) =>
       Effect.suspend(() => client.SendMessage({ threadId, message, images: [], feedback: [] })),
     restart: Effect.gen(function* () {
@@ -380,8 +374,7 @@ it.live(
     }),
 )
 
-// Flaky: its kept checkout was gone after restart in a full local root run; passed with the same seed.
-it.live.skip("removes the Threads and checkouts no Agent review keeps when Glass starts", () =>
+it.live("removes the Threads and checkouts no Agent review keeps when Glass starts", () =>
   Effect.gen(function* () {
     const f = yield* fixture()
     yield* f.start
@@ -516,9 +509,7 @@ it.live("removes the previous Thread and its checkout when the Agent review is w
 
     yield* eventually(Effect.sync(() => assert.isFalse(existsSync(f.checkout(previous)))))
 
-    const gone = yield* f.client
-      .WatchTranscript({ threadId: previous })
-      .pipe(Stream.runHead, Effect.flip)
+    const gone = yield* until(f.client.WatchTranscript({ threadId: previous })).pipe(Effect.flip)
 
     assert.strictEqual(gone._tag, "ThreadNotFound")
     assert.deepStrictEqual(

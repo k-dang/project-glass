@@ -20,7 +20,6 @@ import {
   Exit,
   Fiber,
   Layer,
-  Option,
   Predicate,
   Ref,
   Schema,
@@ -45,16 +44,12 @@ import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
 import { gitIn } from "../test/gitRepositories"
 import { isolatedHome } from "../test/harness"
 import { watchSettledIds, watchWorkingIds } from "../test/standings"
+import { until } from "../test/until"
 
 const settledIds = (
   f: Effect.Success<typeof threadsFixture>,
-  until: (ids: ReadonlyArray<string>) => boolean,
-) =>
-  watchSettledIds(f.client).pipe(
-    Stream.filter(until),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
-  )
+  arrived: (ids: ReadonlyArray<string>) => boolean,
+) => until(watchSettledIds(f.client), arrived)
 
 it.live("links a clone as the Local checkout of the GitHub repository it names, and keeps it", () =>
   Effect.gen(function* () {
@@ -146,9 +141,7 @@ it.live(
       assert.equal(gitIn(worktree, "branch", "--show-current"), thread.name)
       assert.equal(gitIn(worktree, "rev-parse", "HEAD"), f.clone.main)
 
-      const [newest, listed] = yield* f.client
-        .WatchThreads()
-        .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))
+      const [newest, listed] = yield* until(f.client.WatchThreads().pipe(threadLists))
 
       assert.equal(newest?.id, other.id)
       assert.deepStrictEqual(
@@ -211,15 +204,11 @@ it.live(
         thread.name,
       )
       assert.deepStrictEqual(
-        (yield* f.client
-          .WatchThreads()
-          .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))).map(({ id }) => id),
+        (yield* until(f.client.WatchThreads().pipe(threadLists))).map(({ id }) => id),
         [going.id],
       )
 
-      const gone = yield* f.client
-        .WatchTranscript({ threadId: thread.id })
-        .pipe(Stream.runHead, Effect.flip)
+      const gone = yield* until(f.client.WatchTranscript({ threadId: thread.id })).pipe(Effect.flip)
 
       assert.equal(gone._tag, "ThreadNotFound")
     }),
@@ -519,18 +508,16 @@ it.live("finds a Thread's PR from the branch its agent left checked out, not a f
     gitIn(f.worktree(thread.name), "switch", "--quiet", "-c", "feature/greeting")
     yield* f.release("first")
 
-    const [found] = yield* f.client.WatchThreadPullRequests().pipe(
-      Stream.map((listed) => listed.filter(({ threadId }) => threadId === thread.id)),
-      Stream.filter((listed) => listed.length > 0),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
+    const [found] = yield* until(
+      f.client
+        .WatchThreadPullRequests()
+        .pipe(Stream.map((listed) => listed.filter(({ threadId }) => threadId === thread.id))),
+      (listed) => listed.length > 0,
     )
 
     assert.equal(found?.ref.number, 7)
 
-    const [listed] = yield* f.client
-      .WatchThreads()
-      .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))
+    const [listed] = yield* until(f.client.WatchThreads().pipe(threadLists))
 
     assert.equal(listed?.branch, "feature/greeting")
   }),
@@ -557,11 +544,11 @@ it.live("shows a Thread's PR as merged before GitHub's search catches up on the 
     yield* f.release("first")
 
     const stateOf = (tag: "Open" | "Merged") =>
-      f.client.WatchThreadPullRequests().pipe(
-        Stream.filter((listed) =>
+      until(
+        f.client.WatchThreadPullRequests(),
+        (listed) =>
           listed.some(({ threadId, state }) => threadId === thread.id && state._tag === tag),
-        ),
-        Stream.runHead,
+        `Thread's PR ${tag}`,
       )
 
     yield* stateOf("Open")
@@ -606,11 +593,7 @@ it.live("leaves out a merged PR from before the Thread on a branch name it reuse
     f.github.seedPullRequest({ ...merged, number: 8, headBranch: "feature/fresh" })
     yield* f.release("fresh")
 
-    const listed = yield* f.client.WatchThreadPullRequests().pipe(
-      Stream.filter((found) => found.length > 0),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
-    )
+    const listed = yield* until(f.client.WatchThreadPullRequests(), (found) => found.length > 0)
 
     assert.deepStrictEqual(
       listed.map(({ threadId, ref }) => [threadId, ref.number]),
@@ -620,11 +603,8 @@ it.live("leaves out a merged PR from before the Thread on a branch name it reuse
     f.github.seedPullRequest({ ...merged, number: 9, headBranch: "feature/reused" })
     yield* f.client.ListPullRequests()
 
-    yield* f.client.WatchThreadPullRequests().pipe(
-      Stream.filter((found) =>
-        found.some(({ threadId, ref }) => threadId === reused.id && ref.number === 9),
-      ),
-      Stream.runHead,
+    yield* until(f.client.WatchThreadPullRequests(), (found) =>
+      found.some(({ threadId, ref }) => threadId === reused.id && ref.number === 9),
     )
 
     const later = yield* f.start("hold:later")
@@ -635,11 +615,8 @@ it.live("leaves out a merged PR from before the Thread on a branch name it reuse
     f.github.seedPullRequest({ ...merged, number: 10, headBranch: "feature/reused" })
     yield* f.client.ListPullRequests()
 
-    yield* f.client.WatchThreadPullRequests().pipe(
-      Stream.filter((found) =>
-        found.some(({ threadId, ref }) => threadId === later.id && ref.number === 10),
-      ),
-      Stream.runHead,
+    yield* until(f.client.WatchThreadPullRequests(), (found) =>
+      found.some(({ threadId, ref }) => threadId === later.id && ref.number === 10),
     )
   }),
 )
@@ -687,13 +664,14 @@ it.live("keeps the branch a Local Thread's agent switched to before its name arr
       agentRunners: heldNamer(Deferred.await(named).pipe(Effect.as("fix/greeting"))),
     })
 
-    const listed = (until: (found: Thread) => boolean) =>
-      f.client.WatchThreads().pipe(
-        threadLists,
-        Stream.map((threads) => threads.find(({ id }) => id === thread.id)),
-        Stream.filter((found): found is Thread => found !== undefined && until(found)),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
+    const listed = (arrived: (found: Thread) => boolean) =>
+      until(
+        f.client.WatchThreads().pipe(
+          threadLists,
+          Stream.map((threads) => threads.find(({ id }) => id === thread.id)),
+        ),
+        (found): found is Thread => found !== undefined && arrived(found),
+        `Thread listed with ${arrived.toString()}`,
       )
 
     const thread = yield* f.start("hold:first")
@@ -723,14 +701,10 @@ it.live("names a Local Thread's branch after a restart cut its naming short", ()
     answer = Effect.succeed("fix/greeting")
     const client = yield* f.restart
 
-    yield* client.WatchThreads().pipe(
-      threadLists,
-      Stream.filter((threads) =>
-        threads.some(
-          ({ id, name, branch }) => id === thread.id && name === "fix/greeting" && branch === name,
-        ),
+    yield* until(client.WatchThreads().pipe(threadLists), (threads) =>
+      threads.some(
+        ({ id, name, branch }) => id === thread.id && name === "fix/greeting" && branch === name,
       ),
-      Stream.runHead,
     )
     assert.equal(gitIn(f.worktree(thread.name), "branch", "--show-current"), "fix/greeting")
   }),
@@ -763,12 +737,9 @@ ${toDoMention({ id: 1, title: "Fix spacing" })}`)
     yield* f.send(thread.id, toDoMention({ id: 2, title: "Tidy later" }))
     yield* f.transcript(thread.id, settled(2))
 
-    const finished = yield* f.client.WatchToDos().pipe(
-      Stream.filter((toDos) => toDos.some(({ done }) => done)),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
-      Effect.forkChild,
-    )
+    const finished = yield* until(f.client.WatchToDos(), (toDos) =>
+      toDos.some(({ done }) => done),
+    ).pipe(Effect.forkChild)
 
     pr.edit({ state: "MERGED" })
     yield* f.client.ListPullRequests()
@@ -805,13 +776,10 @@ it.live("settles a Thread right after its PR is merged from Glass", () =>
 
     yield* f.release("first")
 
-    yield* f.client.WatchThreadPullRequests().pipe(
-      Stream.filter((listed) =>
-        listed.some(
-          ({ threadId, state }) => threadId === thread.id && Predicate.isTagged(state, "Open"),
-        ),
+    yield* until(f.client.WatchThreadPullRequests(), (listed) =>
+      listed.some(
+        ({ threadId, state }) => threadId === thread.id && Predicate.isTagged(state, "Open"),
       ),
-      Stream.runHead,
     )
 
     const { pullRequest, revision } = yield* f.client.LoadPullRequest({
@@ -824,10 +792,7 @@ it.live("settles a Thread right after its PR is merged from Glass", () =>
       action: Merge.make({ method: "merge" }),
     })
 
-    yield* watchSettledIds(f.client).pipe(
-      Stream.filter((ids) => ids.includes(thread.id)),
-      Stream.runHead,
-    )
+    yield* until(watchSettledIds(f.client), (ids) => ids.includes(thread.id))
   }),
 )
 
@@ -890,10 +855,7 @@ it.live("settles a Thread with a background task once settling stops the task", 
     const f = yield* threadsFixture
     const thread = yield* f.start("Please start a background task")
 
-    yield* watchWorkingIds(f.client).pipe(
-      Stream.filter((ids) => ids.includes(thread.id)),
-      Stream.runHead,
-    )
+    yield* until(watchWorkingIds(f.client), (ids) => ids.includes(thread.id))
     yield* f.transcript(thread.id, settled(1))
 
     yield* f.client.SettleThread({ threadId: thread.id })
@@ -908,16 +870,13 @@ it.live(
       const f = yield* threadsFixture
       const thread = yield* f.start("Please start a background task that won't stop")
 
-      yield* watchWorkingIds(f.client).pipe(
-        Stream.filter((ids) => ids.includes(thread.id)),
-        Stream.runHead,
-      )
+      yield* until(watchWorkingIds(f.client), (ids) => ids.includes(thread.id))
       yield* f.transcript(thread.id, settled(1))
 
       yield* f.client.SettleThread({ threadId: thread.id })
-      const settledNow = yield* watchSettledIds(f.client).pipe(Stream.runHead)
+      const settledNow = yield* until(watchSettledIds(f.client))
 
-      assert.notInclude(Option.getOrThrow(settledNow), thread.id)
+      assert.notInclude(settledNow, thread.id)
     }),
 )
 
@@ -926,12 +885,12 @@ it.live("names a Lead's branch but keeps the Lead's own name", () =>
     const f = yield* threadsFixtureWith({ agentRunners: fakeAgentRunners(() => "fix/greeting") })
     const lead = yield* f.startLead("Fix the greeting.")
 
-    const named = yield* f.client.WatchThreads().pipe(
-      threadLists,
-      Stream.map((threads) => threads.find(({ id }) => id === lead.id)),
-      Stream.filter((found) => found?.branch === "fix/greeting"),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
+    const named = yield* until(
+      f.client.WatchThreads().pipe(
+        threadLists,
+        Stream.map((threads) => threads.find(({ id }) => id === lead.id)),
+      ),
+      (found) => found?.branch === "fix/greeting",
     )
 
     assert.equal(named?.name, "Greeter")
@@ -974,27 +933,18 @@ it.live("never settles a Lead, though its PR merged", () =>
     yield* f.transcript(lead.id, settled(1))
     yield* f.transcript(thread.id, settled(1))
 
-    yield* f.client.WatchThreadPullRequests().pipe(
-      Stream.filter((listed) => listed.length === 2),
-      Stream.runHead,
-    )
+    yield* until(f.client.WatchThreadPullRequests(), (listed) => listed.length === 2)
 
     for (const pr of prs) pr.edit({ state: "MERGED" })
     yield* f.client.ListPullRequests()
 
-    yield* f.client.WatchThreadPullRequests().pipe(
-      Stream.filter(
-        (listed) =>
-          listed.length === 2 && listed.every(({ state }) => Predicate.isTagged(state, "Merged")),
-      ),
-      Stream.runHead,
+    yield* until(
+      f.client.WatchThreadPullRequests(),
+      (listed) =>
+        listed.length === 2 && listed.every(({ state }) => Predicate.isTagged(state, "Merged")),
     )
 
-    const ids = yield* watchSettledIds(f.client).pipe(
-      Stream.filter((listed) => listed.includes(thread.id)),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
-    )
+    const ids = yield* until(watchSettledIds(f.client), (listed) => listed.includes(thread.id))
 
     assert.notInclude(ids, lead.id)
   }),
@@ -1025,13 +975,10 @@ it.live(
 
         yield* f.release(gate)
 
-        yield* f.client.WatchThreadPullRequests().pipe(
-          Stream.filter((listed) =>
-            listed.some(
-              ({ threadId, state }) => threadId === thread.id && Predicate.isTagged(state, "Open"),
-            ),
+        yield* until(f.client.WatchThreadPullRequests(), (listed) =>
+          listed.some(
+            ({ threadId, state }) => threadId === thread.id && Predicate.isTagged(state, "Open"),
           ),
-          Stream.runHead,
         )
 
         return { pr, threadId: thread.id }
@@ -1071,19 +1018,15 @@ it.live(
         const restarted = yield* f.restart
         yield* restarted.ListPullRequests()
 
-        const merged = yield* restarted.WatchThreadPullRequests().pipe(
-          Stream.filter(
-            (listed) =>
-              listed.length === 3 &&
-              listed.every(({ state }) => Predicate.isTagged(state, "Merged")),
-          ),
-          Stream.runHead,
-          Effect.map(Option.getOrThrow),
+        const merged = yield* until(
+          restarted.WatchThreadPullRequests(),
+          (listed) =>
+            listed.length === 3 && listed.every(({ state }) => Predicate.isTagged(state, "Merged")),
         )
 
-        const ids = yield* watchSettledIds(restarted).pipe(Stream.runHead)
+        const ids = yield* until(watchSettledIds(restarted))
 
-        return { client: restarted, merged, ids: Option.getOrThrow(ids) }
+        return { client: restarted, merged, ids }
       })
 
       const restarted = yield* settledAfterRestart
@@ -1107,11 +1050,9 @@ const notWorking = (
   f: Pick<Effect.Success<typeof threadServicesFixture>, "transcripts">,
   threadId: string,
 ) =>
-  Stream.zipLatest(f.transcripts.running, f.transcripts.backgrounded).pipe(
-    Stream.filter(
-      ([running, backgrounded]) => !running.has(threadId) && !backgrounded.has(threadId),
-    ),
-    Stream.runHead,
+  until(
+    Stream.zipLatest(f.transcripts.running, f.transcripts.backgrounded),
+    ([running, backgrounded]) => !running.has(threadId) && !backgrounded.has(threadId),
   )
 
 const settledAt = /UPDATE\s+thread\s+SET\s+settled_at\b/
@@ -1146,11 +1087,7 @@ const settleGate = Effect.gen(function* () {
   yield* f.transcript(thread.id, ({ turns }) => Predicate.isNotNullish(turns[0]?.ended))
   yield* notWorking(f, thread.id)
 
-  const recorded = f.threads.settledByHand.pipe(
-    Stream.filter((moments) => moments.has(thread.id)),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
-  )
+  const recorded = until(f.threads.settledByHand, (moments) => moments.has(thread.id))
 
   return { f, thread, reached, held, release, writes, recorded }
 })

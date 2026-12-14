@@ -23,11 +23,9 @@ import {
   Deferred,
   Effect,
   Layer,
-  Option,
   Predicate,
   Redacted,
   Schema,
-  Stream,
   SubscriptionRef,
 } from "effect"
 import { McpServer, Tool, Toolkit } from "effect/ai"
@@ -71,6 +69,7 @@ import { claudeLoginEnvironment, pinnedClaude, pinnedClaudeProgram } from "./pin
 import { type WrittenSkills, writeSentSkills } from "../src/agentHost/sentSkills"
 import { ReplayedTranscript } from "./replayedThreads"
 import { recordingSessions, replayedTranscripts, sessionTape } from "./sessionTape"
+import { until } from "./until.ts"
 
 export const run = (tool: string, command: string, reply: string) =>
   `Use the ${tool} tool to run exactly \`${command}\` and nothing else, then reply with exactly: ${reply}`
@@ -160,23 +159,13 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
       Effect.as(false),
     )
 
-  const until = (holds: (current: ReadonlyArray<Turn>) => boolean) =>
-    SubscriptionRef.changes(turns).pipe(
-      Stream.filter(holds),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
-      Effect.raceFirst(tape.mismatch),
-    )
+  const turnsUntil = (holds: (current: ReadonlyArray<Turn>) => boolean) =>
+    until(SubscriptionRef.changes(turns), holds).pipe(Effect.raceFirst(tape.mismatch))
 
   const untilActivity = (holds: (current: AgentStatusesChanged) => boolean) =>
-    SubscriptionRef.changes(activity).pipe(
-      Stream.filter(holds),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
-      Effect.raceFirst(tape.mismatch),
-    )
+    until(SubscriptionRef.changes(activity), holds).pipe(Effect.raceFirst(tape.mismatch))
 
-  const request = until((current) => waiting(current) !== undefined).pipe(
+  const request = turnsUntil((current) => waiting(current) !== undefined).pipe(
     Effect.map((current) => waiting(current)!),
   )
 
@@ -230,7 +219,7 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
     ),
     statuses: SubscriptionRef.get(activity).pipe(Effect.map(({ agentStatuses }) => agentStatuses)),
     working: Effect.sync(() => working),
-    until,
+    until: turnsUntil,
     untilActivity,
     request,
     open,

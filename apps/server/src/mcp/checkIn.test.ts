@@ -7,7 +7,7 @@ import {
   LineNote,
   type InboxItems,
 } from "@glass/contracts"
-import { Effect, Fiber, Option, Predicate, Schema, Stream } from "effect"
+import { Effect, Fiber, Predicate, Schema } from "effect"
 import { writeFileSync } from "node:fs"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -16,6 +16,7 @@ import { gitIn } from "../../test/gitRepositories"
 import { startBackend } from "../../test/harness"
 import { inboxWhen } from "../../test/inboxWhen"
 import { connectMcp, toolResult, toolText } from "../../test/mcpClient"
+import { until } from "../../test/until"
 
 type Backend = Effect.Success<ReturnType<typeof startBackend>>
 
@@ -140,9 +141,7 @@ describe("request_input", () => {
 
         yield* client.SaveCheckInNote({ checkInId: first.id, note: noteOn(changes.id, "Why 3?") })
 
-        const [agent] = yield* client
-          .WatchOutsideAgents()
-          .pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+        const [agent] = yield* until(client.WatchOutsideAgents())
 
         yield* client.RevokeOutsideAgent({ id: agent!.id })
         yield* inboxWhen(client, (items) => checkIns(items).length === 0)

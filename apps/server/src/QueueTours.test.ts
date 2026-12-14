@@ -1,11 +1,12 @@
 import { assert, it } from "@effect/vitest"
 import { PullRequestRef, type TourState } from "@glass/contracts"
-import { Clock, Effect, Exit, Option, Scope, Stream } from "effect"
+import { Clock, Effect, Exit, Scope } from "effect"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestState, VIEWER } from "../test/fakePullRequest"
 import { gateDeadline } from "../test/deadlines"
 import { isolatedHome, savedQueue, startBackend } from "../test/harness"
 import { scriptedAgentRunners } from "../test/scriptedAgentRunners"
+import { until } from "../test/until"
 import { Deadlines } from "./ServerConfig"
 
 const answer = {
@@ -28,11 +29,8 @@ type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]
 const tourState = (
   client: Client,
   pr: FakePullRequest,
-  predicate: (state: TourState) => boolean = () => true,
-) =>
-  client
-    .WatchTour({ pullRequest: ref(pr) })
-    .pipe(Stream.filter(predicate), Stream.runHead, Effect.map(Option.getOrThrow))
+  predicate?: (state: TourState) => boolean,
+) => until(client.WatchTour({ pullRequest: ref(pr) }), predicate)
 
 const deadline = 60_000
 
@@ -186,7 +184,7 @@ it.live(
     }),
 )
 
-// Flaky: the first two runs omitted the removed PR and passed on the same seed.
+// Flaky: in a full root run (seed 1797227437460) until waited 20s for a count of 2 runner starts and saw 1, so the second queued Tour never started; passed six earlier runs.
 it.live.skip("cancels the Tour of a PR leaving the Queue and starts the next one waiting", () =>
   Effect.gen(function* () {
     const f = yield* fixture()
