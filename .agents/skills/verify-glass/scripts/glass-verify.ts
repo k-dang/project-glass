@@ -17,7 +17,7 @@ import { basename, delimiter, join, resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { parseArgs } from "node:util"
 import { pinDesktop, pinServer, workspaceBuild } from "../../../../scripts/pinBuild.ts"
-import { checkBuilds, demoBuild } from "./builds.ts"
+import { type Builds, buildApps, checkBuilds, currentBuilds } from "./builds.ts"
 import { Cdp, cdpJson } from "./cdp.ts"
 import { checkoutProcesses, listenerPid } from "./processes.ts"
 import { formatAreas, formatSummary, type MemorySample, startSampler } from "./memory.ts"
@@ -137,7 +137,6 @@ interface RunState {
   readonly services?:
     | {
         readonly scenario: WorkspaceScenario
-        readonly build: ReturnType<typeof demoBuild>
         readonly scale?: string | undefined
         readonly pid: number
         readonly port: number
@@ -145,6 +144,7 @@ interface RunState {
     | undefined
   readonly fake?: { readonly pid: number; readonly port: number } | undefined
   readonly otlp: { readonly pid: number; readonly port: number }
+  readonly builds: Builds
   readonly realAgents: boolean
   readonly envChanges: Readonly<Record<string, string | null>>
   readonly cdpPort: number
@@ -563,12 +563,7 @@ const launch = async (options: {
   if (existsSync(paths.stateFile)) fail(`run ${id} is already live; stop it or pick another --run`)
   mkdirSync(paths.evidence, { recursive: true })
 
-  if (!options.noBuild) {
-    console.log("Building (pnpm build)...")
-    const build = spawnSync("pnpm", ["build"], { cwd: root, stdio: "inherit", shell: isWindows })
-
-    if (build.status !== 0) fail("pnpm build failed")
-  }
+  const builds = options.noBuild ? currentBuilds(root) : buildApps(root)
 
   mkdirSync(paths.state)
 
@@ -599,7 +594,6 @@ const launch = async (options: {
       await pinServer(root, paths.state, workspace ? "demo" : "ordinary")
 
       if (!workspace) return
-      const build = demoBuild(paths.state)
 
       const local = await startDemoWorkspace(paths.home, workspace, {
         build: workspaceBuild(paths.state),
@@ -618,7 +612,6 @@ const launch = async (options: {
         throw new Error("the local services started without a pid or GitHub URL")
       services = {
         scenario: workspace,
-        build,
         scale: options.scale,
         pid,
         port: Number(new URL(githubUrl).port),
@@ -719,6 +712,7 @@ const launch = async (options: {
       services,
       fake,
       otlp,
+      builds,
       realAgents: options.realAgents,
       envChanges: Object.fromEntries(
         [...new Set([...Object.keys(env), ...Object.keys(inherited)])].flatMap((key) =>
@@ -949,7 +943,7 @@ const doctor = async (run: RunState) => {
     )
   }
 
-  checkBuilds(root, runPaths(run.id).state, run.launchedAt, run.services?.build, check)
+  checkBuilds(root, run.builds, check)
 
   if (!ok) process.exit(1)
 }
