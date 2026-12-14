@@ -25,7 +25,13 @@ export const gateDeadline = (deadline: number) =>
     const passes = yield* Queue.unbounded<void>()
     let passed = 0
 
-    const pass = Queue.take(passes).pipe(Effect.andThen(Effect.sync(() => void passed++)))
+    const pass = Queue.take(passes).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          passed++
+        }),
+      ),
+    )
 
     const sleep = (duration: Duration.Duration) =>
       nearDeadline(Duration.toMillis(duration), deadline)

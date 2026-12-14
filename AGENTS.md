@@ -27,6 +27,7 @@ Before using ui-sdk (`@ui-sdk/react`, `@ui-sdk/core` in `apps/desktop`), follow 
 
 ## Tests
 
+- After a change, `vp test run --since-last-run` in the app runs only the test files that import what changed, plus last run's failures. It can't see code that only runs in a spawned bundle (`src/agentHost.ts`, the scripted hosts) or files read from disk (`test/recordings/`): for those, and once before you finish, run the full suite.
 - Wait on events, never on time: no elapsed-time assertions, no sleeps to order work, and product deadlines in success-path tests set far above the test timeout.
 - When what Glass sends Claude Code, pi or Codex changes, or a pinned SDK, bundled pi or pinned Codex version moves, recording tests fail until you run `pnpm --filter @glass/server record:sessions [claude|pi|codex] --pi-model <provider/model>` or `pnpm --filter @glass/server record:runners --pi-model <provider/model>`, which use your own logins.
 - Vitest shuffles test order. Before calling a failure flaky, rerun with the printed `--sequence.seed`; a test that fails on that seed or alone with `-t` depends on an earlier test, so fix it.

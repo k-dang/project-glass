@@ -16,9 +16,8 @@ export type HostClient = RpcClient.FromGroup<typeof AgentHostRpcs, RpcClientErro
 
 export const lostHost = "Glass lost the process that runs Threads. Try again."
 
-export const hostFailure = (
-  error: RpcClientError.RpcClientError | HostThreadError | ThreadError,
-) => (Predicate.isTagged(error, "RpcClientError") ? lostHost : error.message)
+export const hostFailure = (error: RpcClientError.RpcClientError | HostThreadError | ThreadError) =>
+  Predicate.isTagged(error, "RpcClientError") ? lostHost : error.message
 
 export type HostCallError = RpcClientError.RpcClientError | HostThreadError | ThreadError
 
