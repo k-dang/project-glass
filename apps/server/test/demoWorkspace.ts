@@ -1,6 +1,6 @@
 import { type ChildProcess, fork } from "node:child_process"
 import { closeSync, mkdirSync, openSync } from "node:fs"
-import { basename, dirname, join } from "node:path"
+import { dirname, join } from "node:path"
 import { tmpdir } from "node:os"
 import { DEMO_MINUTES, type WorkspaceScenario } from "./demoHome.ts"
 
@@ -64,8 +64,7 @@ export const startDemoWorkspace = async (
   const build = options.build?.demo ?? join(import.meta.dirname, "..", "dist-demo")
   const server = options.build?.server ?? join(import.meta.dirname, "..", "dist")
 
-  const logFile =
-    options.logFile ?? join(import.meta.dirname, "../../../.verify", basename(home), "services.log")
+  const logFile = options.logFile ?? join(home, "services.log")
 
   mkdirSync(dirname(logFile), { recursive: true })
   console.log(`Starting local demo services; log: ${logFile}`)
