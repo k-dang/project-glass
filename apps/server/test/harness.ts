@@ -126,9 +126,8 @@ export const restartableBackend = Effect.fnUntraced(function* (
     return stopping === null ? Effect.void : Scope.close(stopping, Exit.void)
   })
 
-  const launch = Effect.gen(function* () {
-    if (running !== null)
-      return yield* Effect.die(new Error("Quit the running backend before launching another"))
+  const restart = Effect.gen(function* () {
+    yield* quit
     const scope = yield* Scope.make()
     running = scope
 
@@ -138,7 +137,7 @@ export const restartableBackend = Effect.fnUntraced(function* (
     )
   })
 
-  return { ...(yield* launch), quit, launch, restart: quit.pipe(Effect.andThen(launch)) }
+  return { ...(yield* restart), quit, restart }
 })
 
 export const startSignedInBackend = Effect.gen(function* () {

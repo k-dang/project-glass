@@ -79,7 +79,7 @@ export const threadsFixtureWith = ({
       GLASS_AGENT_HOST_BUNDLE: agentHostBundle,
     }
 
-    const { client, baseUrl, mcpCredentials, quit, launch, restart } = yield* restartableBackend(
+    const { client, baseUrl, mcpCredentials, quit, restart } = yield* restartableBackend(
       env,
       home,
       agentRunners,
@@ -246,7 +246,6 @@ export const threadsFixtureWith = ({
       worktree: (name: string) =>
         join(home, ".project-glass", "worktrees", repository.owner, repository.repo, name),
       quit,
-      launch: launch.pipe(Effect.map((relaunched) => relaunched.client)),
       restart: restart.pipe(Effect.map((restarted) => restarted.client)),
       restartBackend: restart,
     }

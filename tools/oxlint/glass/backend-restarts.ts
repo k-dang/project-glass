@@ -4,8 +4,6 @@ import { isTest, projectPath } from "./paths.ts"
 
 const HARNESS = "apps/server/test/harness.ts"
 
-const harness = /(?:^|\/)harness(?:\.ts)?$/
-
 const startBackend = /(?:^|\/)harness(?:\.ts)?\.startBackend$/
 
 export const backendRestarts = defineRule({
@@ -20,12 +18,6 @@ export const backendRestarts = defineRule({
     const filename = projectPath(context.filename)
 
     if (!isTest(filename) || filename === HARNESS) return {}
-
-    const importsHarness = context.sourceCode.ast.body.some(
-      (statement) => statement.type === "ImportDeclaration" && harness.test(statement.source.value),
-    )
-
-    if (!importsHarness) return {}
 
     return {
       CallExpression(node) {

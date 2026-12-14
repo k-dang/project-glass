@@ -63,7 +63,7 @@ runtime are not seen.
 [backend-restarts.ts](backend-restarts.ts) rejects a `startBackend` call from `apps/server/test/harness.ts`
 that passes a Glass home, in tests and app test helpers other than the harness itself. A test that holds the
 home can start a second backend on the same data, so it starts through `restartableBackend` instead: that
-fixture's `quit`, `launch` and `restart` never leave two backends on one home, and every launch runs under the
+fixture's `restart` quits the running backend before it starts the next, and every start runs under the
 services the first start had, such as a gated `Clock` or `Deadlines` override. Passing `undefined` for the home
 stays valid; `startBackend` then makes its own.
 

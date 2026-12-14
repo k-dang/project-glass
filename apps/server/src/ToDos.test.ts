@@ -99,7 +99,7 @@ it.live("keeps pasted images with a to-do until they are removed or the to-do is
     const second = shot("BAUGBw==")
     const third = shot("CAkKCw==")
 
-    const { client, quit, launch } = yield* restartableBackend({}, home)
+    const { client, quit, restart } = yield* restartableBackend({}, home)
 
     const added = yield* client.AddToDo({
       title: "Screenshot the dialog",
@@ -152,7 +152,7 @@ it.live("keeps pasted images with a to-do until they are removed or the to-do is
 
     yield* Effect.promise(() => writeFile(join(imageDir(home), "leftover"), "stale"))
 
-    const relaunched = (yield* launch).client
+    const relaunched = (yield* restart).client
     assert.equal((yield* filesIn(home)).includes("leftover"), false)
     assert.deepStrictEqual(
       (yield* relaunched.ListToDos())[0]?.images.map(({ id }) => id),

@@ -438,7 +438,7 @@ describe("Glass's Thread tools called by a Thread", () => {
       yield* f.transcript(thread.id, holding)
 
       yield* f.quit
-      const relaunched = yield* f.launch
+      const relaunched = yield* f.restart
       yield* f.release("x")
       yield* f.transcript(thread.id, settled(1), relaunched)
 
