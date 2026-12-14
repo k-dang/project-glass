@@ -97,7 +97,7 @@ if (process.type === "browser") {
         window.webContents.executeJavaScript("window.glass.backendEndpoint()")
 
       if (controls) {
-        // WARNING: Chromium draws hidden windows at 1 fps, so the wait for a painted Dashboard would take seconds. The window shows transparent until then; verify launches stay transparent through apps/desktop/e2e/background.cjs.
+        // WARNING: Chromium draws hidden windows at 1 fps, so the wait for a painted Dashboard would take seconds. The window shows transparent until then; background launches stay transparent through apps/desktop/e2e/background.cjs.
         window.setOpacity(0)
         window.show = window.showInactive.bind(window)
 

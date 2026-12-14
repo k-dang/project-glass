@@ -32,7 +32,11 @@ const serverDir = join(root, "apps", "server")
 const isWindows = process.platform === "win32"
 
 const { values } = parseArgs({
-  options: { fake: { type: "boolean" }, scenario: { type: "string" } },
+  options: {
+    fake: { type: "boolean" },
+    scenario: { type: "string" },
+    background: { type: "boolean" },
+  },
 })
 
 if (values.scenario !== undefined && (!values.fake || !DEMO_SCENARIOS.includes(values.scenario)))
@@ -361,7 +365,10 @@ const launchElectron = () => {
     )
   }
 
-  const electronArgs = [shell.dist]
+  const electronArgs = [
+    ...(values.background ? ["-r", join(desktopDir, "e2e", "background.cjs")] : []),
+    shell.dist,
+  ]
 
   if (fake) console.log(`[dev] Starting Electron at ${Math.round(performance.now())} ms`)
 

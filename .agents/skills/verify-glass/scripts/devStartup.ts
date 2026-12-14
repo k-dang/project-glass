@@ -41,12 +41,16 @@ const startLauncher = (
   const startedAt = performance.now()
   log.write(`\n=== ${new Date().toISOString()} dev:fake --scenario ${scenario}\n`)
 
-  const child = spawn(process.execPath, [devScript, "--fake", "--scenario", scenario], {
-    cwd: root,
-    env,
-    stdio: ["ignore", "pipe", "pipe", "ipc"],
-    windowsHide: true,
-  })
+  const child = spawn(
+    process.execPath,
+    [devScript, "--fake", "--background", "--scenario", scenario],
+    {
+      cwd: root,
+      env,
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+      windowsHide: true,
+    },
+  )
 
   const lines: Array<Line> = []
   const listeners = new Set<() => void>()

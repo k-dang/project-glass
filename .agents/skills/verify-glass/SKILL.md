@@ -214,7 +214,7 @@ To add a measurement, add a `Measurement` to `MEASUREMENTS` in `scripts/baseline
 
 ### Development startup
 
-`baseline` measures the built app. `dev-baseline` measures `pnpm dev:fake` itself (`scripts/dev.ts --fake`, run without pnpm), the way a developer starts it:
+`baseline` measures the built app. `dev-baseline` measures `pnpm dev:fake` itself (`scripts/dev.ts --fake --background`, run without pnpm), with its window kept invisible:
 
 ```sh
 node $V dev-baseline --out before            # --rounds 3 by default; --scale applies to everyday only
