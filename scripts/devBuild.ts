@@ -77,10 +77,14 @@ export const inputs = (app: string, sources: string[], config: string) => {
   return `${config}:${hash.digest("hex")}`
 }
 
+export const devBuildDist = (app: string) => join(app, "dist-dev")
+
+export const devBuildManifest = (app: string) => join(devBuildDist(app), "installed")
+
 export const devBuild = (app: string, jobs: string[], sources: string[]) => {
-  const dist = join(app, "dist-dev")
+  const dist = devBuildDist(app)
   const staging = dist + "-watch"
-  const complete = join(dist, "installed")
+  const complete = devBuildManifest(app)
 
   const matches = (stamp: string) => {
     const config = configuration(app)

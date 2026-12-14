@@ -19,6 +19,7 @@ const SETTLE_MS = 2000
 const QUIET_MS = 2000
 const MIN_CHANGE = 0.1
 const NOISY = 0.15
+const MIN_SAMPLES = 3
 const WARM_UP_ROUNDS = 2
 const READY_TIMEOUT_MS = 60_000
 
@@ -304,24 +305,54 @@ const startup = async (id: string, spansFile: string, fresh: boolean, start: () 
   return { window: measured.window, numbers, commandMs }
 }
 
-const Summary = Schema.Struct({
+const Base = {
   commit: Schema.String,
   dirty: Schema.Boolean,
   at: Schema.String,
   scale: Schema.String,
-  launches: Schema.Int,
-  repeats: Schema.Int,
-  firstLaunch: Schema.optional(Schema.Struct({
-    build: Schema.Boolean,
-    commandMs: Schema.Number,
-    windowMs: Schema.Number,
-    firstPaintMs: Schema.optional(Schema.Number),
-    contentMs: Schema.Number,
-  })),
   metrics: Schema.Record(Schema.String, Schema.Array(Schema.Number)),
+}
+
+const FirstLaunch = Schema.Struct({
+  build: Schema.Boolean,
+  commandMs: Schema.Number,
+  windowMs: Schema.Number,
+  firstPaintMs: Schema.optional(Schema.Number),
+  contentMs: Schema.Number,
 })
 
+const BuiltSummary = Schema.Struct({
+  ...Base,
+  launcher: Schema.optional(Schema.Literal("built")),
+  launches: Schema.Int,
+  repeats: Schema.Int,
+  firstLaunch: Schema.optional(FirstLaunch),
+})
+
+export const DevSample = Schema.Struct({
+  round: Schema.Int,
+  transition: Schema.Literals(["cold", "reset", "warm", "switch", "return"]),
+  scenario: Schema.Literals(["everyday", "permission"]),
+  cache: Schema.Struct({ devBuilds: Schema.Boolean, snapshot: Schema.Boolean }),
+  readyMs: Schema.Number,
+  settledMs: Schema.Number,
+  phases: Schema.Record(Schema.String, Schema.Number),
+})
+
+const DevSummary = Schema.Struct({
+  ...Base,
+  launcher: Schema.Literal("dev"),
+  rounds: Schema.Int,
+  platform: Schema.String,
+  samples: Schema.Array(DevSample),
+})
+
+const Summary = Schema.Union([BuiltSummary, DevSummary])
+
 type Summary = typeof Summary.Type
+
+export const stamped = (prefix: string) =>
+  `${prefix}-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`
 
 const git = (...args: Array<string>) =>
   spawnSync("git", args, { cwd: root, encoding: "utf8" }).stdout.trim()
@@ -353,7 +384,7 @@ const percent = (fraction: number) => `${(fraction * 100).toFixed(0)}%`
 
 const shown = (value: number) => (Math.abs(value) >= 100 ? value.toFixed(0) : value.toFixed(1))
 
-const round = (value: number) => Math.round(value * 10) / 10
+export const round = (value: number) => Math.round(value * 10) / 10
 
 const scaleEntries = (spec: string) =>
   spec
@@ -381,14 +412,13 @@ export const baseline = async (options: {
   if (!Number.isInteger(launches) || launches < 1) throw new Error("--launches is a positive integer")
   if (!Number.isInteger(repeats) || repeats < 1) throw new Error("--repeats is a positive integer")
   const scale = withDefaults(options.scale)
-  const id = options.out ?? `baseline-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`
+  const id = options.out ?? stamped("baseline")
   const runDir = join(root, ".verify", id)
   const spansFile = join(runDir, "evidence", "spans.jsonl")
   const log = join(runDir, "baseline.log")
   mkdirSync(runDir, { recursive: true })
-  mkdirSync(baselinesDir, { recursive: true })
 
-  let firstLaunch: Summary["firstLaunch"]
+  let firstLaunch: typeof FirstLaunch.Type | undefined
   const metrics: Record<string, Array<number>> = {}
   const add = (prefix: string, numbers: Numbers) => {
     for (const [key, value] of Object.entries(numbers)) (metrics[`${prefix}${key}`] ??= []).push(round(value))
@@ -438,51 +468,58 @@ export const baseline = async (options: {
     await runHelper(["stop", "--run", id], log).catch((error: unknown) => console.error(String(error)))
   }
 
+  saveSummary(id, { launcher: "built", scale, launches, repeats, ...(firstLaunch ? { firstLaunch } : {}), metrics })
+}
+
+type Stamp = "commit" | "dirty" | "at"
+
+type Measured = Omit<typeof BuiltSummary.Type, Stamp> | Omit<typeof DevSummary.Type, Stamp>
+
+export const saveSummary = (id: string, measured: Measured) => {
   const summary: Summary = {
-    commit: git("rev-parse", "--short", "HEAD"),
+    commit: git("rev-parse", "HEAD"),
     dirty: git("status", "--porcelain") !== "",
     at: new Date().toISOString(),
-    scale,
-    launches,
-    repeats,
-    ...(firstLaunch ? { firstLaunch } : {}),
-    metrics,
+    ...measured,
   }
+  mkdirSync(baselinesDir, { recursive: true })
   const file = join(baselinesDir, `${id}.json`)
   writeFileSync(file, `${JSON.stringify(summary, null, 2)}\n`)
-  console.log(
-    [
-      "",
-      ...table(
-        ["median", "spread", "n", "metric"],
-        Object.entries(summary.metrics).map(([metric, values]) => [
-          shown(median(values)),
-          percent(spread(values)),
-          String(values.length),
-          metric,
-        ]),
-        { textLast: true },
-      ),
-      "",
-      "spread: the middle half of the samples as a share of the median.",
-      ...(Object.entries(summary.metrics).some(([metric, values]) => /Ms$/.test(metric) && spread(values) > NOISY)
-        ? [`WARNING: some timings spread over ${percent(NOISY)}; the machine was likely busy, so rerun when it's quiet.`]
-        : []),
-      `Summary: ${file}`,
-    ].join("\n"),
-  )
+  console.log(["", ...metricsTable(summary.metrics), `Summary: ${file}`].join("\n"))
 }
+
+const metricsTable = (metrics: Readonly<Record<string, ReadonlyArray<number>>>) => [
+  ...table(
+    ["median", "spread", "n", "metric"],
+    Object.entries(metrics).map(([metric, values]) => [
+      shown(median(values)),
+      percent(spread(values)),
+      String(values.length),
+      metric,
+    ]),
+    { textLast: true },
+  ),
+  "",
+  "spread: the middle half of the samples as a share of the median.",
+  ...(Object.entries(metrics).some(([metric, values]) => /Ms$/.test(metric) && spread(values) > NOISY)
+    ? [`WARNING: some timings spread over ${percent(NOISY)}; the machine was likely busy, so rerun when it's quiet.`]
+    : []),
+]
 
 const readSummary = (file: string) => {
   if (!existsSync(file)) throw new Error(`no summary at ${file}`)
   return Schema.decodeUnknownSync(Schema.fromJsonString(Summary))(readFileSync(file, "utf8"))
 }
 
-const firstLaunchLine = (first: NonNullable<Summary["firstLaunch"]>) =>
+const firstLaunchLine = (first: typeof FirstLaunch.Type) =>
   `Fresh launch ${first.build ? "including any rebuild" : "without build"} took ${shown(first.commandMs)} ms through command exit. From Electron spawn, window ${shown(first.windowMs)} ms, first paint ${first.firstPaintMs === undefined ? "unavailable" : shown(first.firstPaintMs) + " ms"}, Dashboard content ${shown(first.contentMs)} ms.`
 
 const label = (summary: Summary) =>
-  `${summary.commit}${summary.dirty ? " (dirty)" : ""}, ${summary.at}, scale ${summary.scale}, ${summary.launches} launches, ${summary.repeats} repeats`
+  `${summary.commit.slice(0, 10)}${summary.dirty ? " (dirty)" : ""}, ${summary.at}, scale ${summary.scale}, ${
+    summary.launcher === "dev"
+      ? `dev launcher, ${summary.rounds} rounds`
+      : `${summary.launches} launches, ${summary.repeats} repeats`
+  }`
 
 export const compare = (fileA: string, fileB: string) => {
   const a = readSummary(fileA)
@@ -499,6 +536,7 @@ export const compare = (fileA: string, fileB: string) => {
     const [fromLow, fromHigh] = quartiles(before)
     const [toLow, toHigh] = quartiles(after)
     const apart = fromHigh < toLow || toHigh < fromLow
+    const few = before.length < MIN_SAMPLES || after.length < MIN_SAMPLES
     const noisy = spread(before) > NOISY || spread(after) > NOISY
     const changed = apart && Math.abs(to - from) >= MIN_CHANGE * Math.abs(from)
     return [
@@ -508,7 +546,7 @@ export const compare = (fileA: string, fileB: string) => {
       from === 0 ? "" : `${to >= from ? "+" : ""}${(((to - from) / from) * 100).toFixed(0)}%`,
       percent(spread(before)),
       percent(spread(after)),
-      noisy ? "noisy" : changed ? "*" : "",
+      few ? "few" : noisy ? "noisy" : changed ? "*" : "",
       metric,
     ]
   })
@@ -516,15 +554,17 @@ export const compare = (fileA: string, fileB: string) => {
     [
       `a: ${label(a)}`,
       `b: ${label(b)}`,
-      ...(a.firstLaunch ? [`a: ${firstLaunchLine(a.firstLaunch)}`] : []),
-      ...(b.firstLaunch ? [`b: ${firstLaunchLine(b.firstLaunch)}`] : []),
+      ...(a.launcher !== "dev" && a.firstLaunch ? [`a: ${firstLaunchLine(a.firstLaunch)}`] : []),
+      ...(b.launcher !== "dev" && b.firstLaunch ? [`b: ${firstLaunchLine(b.firstLaunch)}`] : []),
       ...(a.scale === b.scale ? [] : ["WARNING: the scales differ, so the numbers are not like for like"]),
+      ...((a.launcher === "dev") === (b.launcher === "dev") ? [] : ["WARNING: one summary is the dev launcher's and the other the built app's, so the numbers are not like for like"]),
       "",
       ...table(["a", "b", "change", "%", "spread a", "spread b", "", "metric"], rows, { textLast: true }),
       "",
       `Medians. spread is the middle half of a side's samples as a share of its median; a wide one means a noisy machine.`,
       `* marks a change of at least ${percent(MIN_CHANGE)} where the middle halves of a's and b's samples don't overlap;`,
-      `noisy marks a metric whose spread is over ${percent(NOISY)} on either side, too wide to judge.`,
+      `noisy marks a metric whose spread is over ${percent(NOISY)} on either side, too wide to judge;`,
+      `few marks one with under ${MIN_SAMPLES} samples on either side, too few to judge.`,
     ].join("\n"),
   )
 }

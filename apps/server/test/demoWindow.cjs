@@ -34,6 +34,12 @@ if (process.type === "browser") {
         window.setOpacity(0)
         window.show = window.showInactive.bind(window)
 
+        const reset = () => process.send("reset", () => app.quit())
+
+        process.on("message", (message) => {
+          if (message === "reset") reset()
+        })
+
         window.webContents.on("before-input-event", (event, input) => {
           const modifier = process.platform === "darwin" ? input.meta : input.control
 
@@ -80,7 +86,7 @@ if (process.type === "browser") {
                     cancelId: 0,
                   })
 
-                  if (choice === 1) process.send("reset", () => app.quit())
+                  if (choice === 1) reset()
                 },
               },
             ]).popup({ window })

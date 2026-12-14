@@ -1,0 +1,383 @@
+import { spawn } from "node:child_process"
+import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs"
+import { join } from "node:path"
+import { createInterface } from "node:readline"
+import { removeFolder } from "../../../../apps/server/test/glassHome.ts"
+import { devBuildDist, devBuildManifest } from "../../../../scripts/devBuild.ts"
+import { type DevSample, round as tenths, saveSummary, stamped } from "./baseline.ts"
+import { checkoutProcesses, killTree } from "./processes.ts"
+
+const root = join(import.meta.dirname, "..", "..", "..", "..")
+
+const devScript = join(root, "scripts", "dev.ts")
+
+const apps = [join(root, "apps", "desktop"), join(root, "apps", "server")]
+
+const LINE_TIMEOUT_MS = 10 * 60_000
+
+const STOP_TIMEOUT_MS = 60_000
+
+type Sample = typeof DevSample.Type
+
+type Transition = Sample["transition"]
+
+interface Line {
+  readonly at: number
+  readonly text: string
+}
+
+const cacheState = (snapshots: string) => ({
+  devBuilds: apps.every((app) => existsSync(devBuildManifest(app))),
+  snapshot:
+    existsSync(snapshots) &&
+    readdirSync(snapshots).some((name) => existsSync(join(snapshots, name, "snapshot.json"))),
+})
+
+const startLauncher = (
+  scenario: Sample["scenario"],
+  env: NodeJS.ProcessEnv,
+  log: NodeJS.WritableStream,
+) => {
+  const startedAt = performance.now()
+  log.write(`\n=== ${new Date().toISOString()} dev:fake --scenario ${scenario}\n`)
+
+  const child = spawn(process.execPath, [devScript, "--fake", "--scenario", scenario], {
+    cwd: root,
+    env,
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
+    windowsHide: true,
+  })
+
+  const lines: Array<Line> = []
+  const listeners = new Set<() => void>()
+  let exitCode: number | null | undefined
+
+  const exited = new Promise<void>((resolve) =>
+    child.once("exit", (code) => {
+      exitCode = code
+
+      for (const listener of listeners) listener()
+      resolve()
+    }),
+  )
+
+  for (const stream of [child.stdout, child.stderr].filter((piped) => piped !== null)) {
+    createInterface({ input: stream }).on("line", (text) => {
+      const at = performance.now()
+      lines.push({ at, text })
+      log.write(
+        `${Math.round(at - startedAt)
+          .toString()
+          .padStart(7)} ${text}\n`,
+      )
+
+      for (const listener of listeners) listener()
+    })
+  }
+
+  const next = (pattern: RegExp, from: number) =>
+    new Promise<Line>((resolve, reject) => {
+      const settle = (outcome: () => void) => {
+        clearTimeout(deadline)
+        listeners.delete(check)
+        outcome()
+      }
+
+      let scanned = from
+
+      const check = () => {
+        const found = lines.slice(scanned).find((line) => pattern.test(line.text))
+        scanned = lines.length
+
+        if (found) return settle(() => resolve(found))
+
+        if (exitCode !== undefined)
+          settle(() =>
+            reject(new Error(`dev:fake exited with code ${exitCode} before printing ${pattern}`)),
+          )
+      }
+
+      const deadline = setTimeout(
+        () =>
+          settle(() =>
+            reject(
+              new Error(
+                `dev:fake printed nothing matching ${pattern} in ${LINE_TIMEOUT_MS / 60_000} minutes`,
+              ),
+            ),
+          ),
+        LINE_TIMEOUT_MS,
+      )
+
+      listeners.add(check)
+      check()
+    })
+
+  const stop = async () => {
+    if (exitCode !== undefined) return
+
+    if (child.connected) child.disconnect()
+
+    const timer = new Promise<"late">((resolve) =>
+      setTimeout(() => resolve("late"), STOP_TIMEOUT_MS).unref(),
+    )
+
+    if ((await Promise.race([exited, timer])) === "late") {
+      if (child.pid !== undefined) killTree(child.pid)
+      await exited
+      throw new Error(
+        `dev:fake did not stop within ${STOP_TIMEOUT_MS / 1000}s of disconnecting; its tree was killed`,
+      )
+    }
+  }
+
+  const reset = () => {
+    const at = performance.now()
+    child.send("reset")
+
+    return at
+  }
+
+  return { startedAt, lines, next, stop, reset }
+}
+
+type Launcher = ReturnType<typeof startLauncher>
+
+const numberIn = (text: string | undefined, pattern: RegExp) => {
+  const match = text === undefined ? null : pattern.exec(text)
+
+  return match ? Number(match[1]) : undefined
+}
+
+type Phase =
+  | "quitMs"
+  | "retireMs"
+  | "desktopBuildMs"
+  | "serverBuildMs"
+  | "preparationMs"
+  | "restoreMs"
+  | "snapshotSaveMs"
+  | "servicesMs"
+  | "electronMs"
+  | "permissionRequestMs"
+  | "windowMs"
+
+type Phases = Record<Phase, number | undefined>
+
+const EXPECTED: Record<Transition, ReadonlyArray<Phase>> = {
+  cold: [
+    "desktopBuildMs",
+    "serverBuildMs",
+    "preparationMs",
+    "servicesMs",
+    "electronMs",
+    "windowMs",
+  ],
+  reset: [
+    "quitMs",
+    "retireMs",
+    "preparationMs",
+    "restoreMs",
+    "servicesMs",
+    "electronMs",
+    "windowMs",
+  ],
+  warm: [
+    "desktopBuildMs",
+    "serverBuildMs",
+    "preparationMs",
+    "restoreMs",
+    "servicesMs",
+    "electronMs",
+    "windowMs",
+  ],
+  switch: [
+    "desktopBuildMs",
+    "serverBuildMs",
+    "preparationMs",
+    "servicesMs",
+    "permissionRequestMs",
+    "electronMs",
+    "windowMs",
+  ],
+  return: [
+    "desktopBuildMs",
+    "serverBuildMs",
+    "preparationMs",
+    "restoreMs",
+    "servicesMs",
+    "electronMs",
+    "windowMs",
+  ],
+}
+
+const measure = async (
+  launcher: Launcher,
+  from: number,
+  startAt: number,
+  transition: Transition,
+) => {
+  const settled = await launcher.next(/^\[dev\] Ready:/, from)
+  const window = launcher.lines.slice(from, launcher.lines.indexOf(settled) + 1)
+  const find = (pattern: RegExp) => window.find((line) => pattern.test(line.text))
+  const visible = find(/^\[dev\] Demo window visible at /)
+
+  if (visible === undefined) throw new Error("The launcher was Ready without a visible demo window")
+  const since = (line: Line | undefined) => (line === undefined ? undefined : line.at - startAt)
+
+  const desktop = find(/^\[dev\] Vite and desktop available at /)
+  const services = find(/^Starting local demo services/)
+  const prepared = find(/^Demo prepared in \d+ ms \(/)
+  const electron = find(/^\[dev\] Starting Electron at /)
+  const quit = find(/^\[dev\] Resetting demo/)
+  const preparation = prepared && /\((.*)\)$/.exec(prepared.text)?.[1]
+  const permission = find(/^Permission request ready in /)
+
+  const phases: Phases = {
+    quitMs: since(quit),
+    retireMs: quit && services ? services.at - quit.at : undefined,
+    desktopBuildMs: since(desktop),
+    serverBuildMs: transition === "reset" ? undefined : since(services),
+    preparationMs: prepared && services ? prepared.at - services.at : undefined,
+    restoreMs: numberIn(preparation, /snapshot restored in (\d+) ms/),
+    snapshotSaveMs: numberIn(preparation, /snapshot saved in (\d+) ms/),
+    servicesMs: numberIn(preparation, /\bservices (\d+) ms/),
+    electronMs: since(electron),
+    permissionRequestMs: numberIn(permission?.text, /ready in (\d+) ms/),
+    windowMs: electron ? visible.at - electron.at : undefined,
+  }
+
+  const missing = EXPECTED[transition].filter((name) => phases[name] === undefined)
+
+  if (missing.length > 0)
+    throw new Error(
+      `No ${missing.join(", ")} in the launcher's output; if its lines changed, update the patterns in devStartup.ts`,
+    )
+
+  return {
+    readyMs: tenths(visible.at - startAt),
+    settledMs: tenths(settled.at - startAt),
+    phases: Object.fromEntries(
+      Object.entries(phases).flatMap(([name, value]) =>
+        value === undefined ? [] : [[name, tenths(value)]],
+      ),
+    ),
+  }
+}
+
+const sampleLine = ({ round, transition, scenario, cache, readyMs, settledMs, phases }: Sample) =>
+  `Round ${round} ${transition} (${scenario}, dev builds ${cache.devBuilds ? "cached" : "cold"}, snapshot ${cache.snapshot ? "cached" : "none"}): ` +
+  Object.entries({ readyMs, settledMs, ...phases })
+    .map(([name, value]) => `${name} ${Math.round(value)}`)
+    .join(", ")
+
+export const devBaseline = async (options: {
+  readonly rounds: number
+  readonly scale: string | undefined
+  readonly out: string | undefined
+}) => {
+  const { rounds, scale } = options
+
+  if (!Number.isInteger(rounds) || rounds < 1) throw new Error("--rounds is a positive integer")
+  const running = checkoutProcesses(root)
+
+  if (running.length > 0)
+    throw new Error(
+      `Stop this checkout's node and Electron processes first; dev:fake shares its builds and they would skew timings:\n${running.map(({ pid, command }) => `${pid}  ${command}`).join("\n")}`,
+    )
+
+  const id = options.out ?? stamped("dev-baseline")
+  const runDir = join(root, ".verify", id)
+  const tmp = join(runDir, "tmp")
+  const snapshots = join(tmp, "glass-demo-snapshots")
+  const logFile = join(runDir, "dev-baseline.log")
+  mkdirSync(tmp, { recursive: true })
+  const log = createWriteStream(logFile, { flags: "a" })
+
+  const environment = (scenario: Sample["scenario"]) => {
+    const env: NodeJS.ProcessEnv = {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(([key]) => !key.startsWith("GLASS_")),
+      ),
+      TEMP: tmp,
+      TMP: tmp,
+      TMPDIR: tmp,
+    }
+
+    if (scale !== undefined && scenario === "everyday") env["GLASS_FAKE_SCALE"] = scale
+
+    return env
+  }
+
+  const samples: Array<Sample> = []
+
+  const record = (sample: Sample) => {
+    samples.push(sample)
+    console.log(sampleLine(sample))
+  }
+
+  const session = async (
+    round: number,
+    transition: Transition,
+    scenario: Sample["scenario"],
+    reset = false,
+  ) => {
+    const cache = cacheState(snapshots)
+    const launcher = startLauncher(scenario, environment(scenario), log)
+
+    try {
+      record({
+        round,
+        transition,
+        scenario,
+        cache,
+        ...(await measure(launcher, 0, launcher.startedAt, transition)),
+      })
+
+      if (reset) {
+        const resetCache = cacheState(snapshots)
+        const from = launcher.lines.length
+        const measured = await measure(launcher, from, launcher.reset(), "reset")
+        record({ round, transition: "reset", scenario, cache: resetCache, ...measured })
+      }
+    } finally {
+      await launcher.stop()
+    }
+  }
+
+  console.log(
+    `Dev baseline ${id}: ${rounds} rounds of cold, reset, warm, switch and return; scale ${scale ?? "default"}; log in ${logFile}`,
+  )
+
+  try {
+    for (let round = 1; round <= rounds; round++) {
+      for (const app of apps) rmSync(devBuildDist(app), { recursive: true, force: true })
+      rmSync(snapshots, { recursive: true, force: true })
+      await session(round, "cold", "everyday", true)
+      await session(round, "warm", "everyday")
+      await session(round, "switch", "permission")
+      await session(round, "return", "everyday")
+    }
+  } finally {
+    log.end()
+    await removeFolder(tmp).catch((error: Error) =>
+      console.error(`Could not remove ${tmp}: ${String(error)}`),
+    )
+  }
+
+  const metrics: Record<string, Array<number>> = {}
+
+  for (const { transition, readyMs, settledMs, phases } of samples) {
+    for (const [name, value] of Object.entries({ readyMs, settledMs, ...phases }))
+      (metrics[`${transition}.${name}`] ??= []).push(value)
+  }
+
+  saveSummary(id, {
+    launcher: "dev",
+    scale: scale ?? "default",
+    rounds,
+    platform: `${process.platform} ${process.arch}`,
+    samples,
+    metrics,
+  })
+}
