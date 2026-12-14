@@ -115,7 +115,9 @@ const attachPage = () => {
   let reloads = 0
 
   Object.assign(page, {
-    reload: () => void reloads++,
+    reload: () => {
+      reloads++
+    },
     loadURL: (url: string) => Promise.resolve(void loaded.push(url)),
     send: (_channel: string, state: PageState) => Promise.resolve(void toPage.push(state)),
     canGoBack: () => false,

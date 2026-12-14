@@ -24,7 +24,10 @@ const callerUnchecked = failedToolCall(
 const initialize = {
   protocolVersion: "2025-11-25" as const,
   capabilities: new McpSchema.ClientCapabilities({}),
-  clientInfo: { name: RELAY_CLIENT_NAME, version: "1.0.0" },
+  clientInfo: Schema.decodeSync(McpSchema.Implementation)({
+    name: RELAY_CLIENT_NAME,
+    version: "1.0.0",
+  }),
 }
 
 // WARNING: McpServer.callTool needs a client of a session, and a relayed call has none; Glass's tools must not reach back through getClient.

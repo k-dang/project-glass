@@ -5,7 +5,8 @@ export class FollowedRepository extends Schema.Class<FollowedRepository>("Follow
   repo: Schema.String.check(Schema.isPattern(/^(?!\.{1,2}$)[a-z0-9_.-]{1,100}$/)),
 }) {}
 
-export const repositoryKey = ({ owner, repo }: FollowedRepository) => `${owner}/${repo}`
+export const repositoryKey = ({ owner, repo }: Pick<FollowedRepository, "owner" | "repo">) =>
+  `${owner}/${repo}`
 
 export class InvalidRepositoryInput extends Schema.TaggedError<InvalidRepositoryInput>()(
   "InvalidRepositoryInput",

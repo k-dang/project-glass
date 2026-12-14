@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { ToDo, ToDoError, type ToDoImageUpload } from "@glass/contracts"
+import { ToDo, ToDoError, ToDoImage, type ToDoImageUpload } from "@glass/contracts"
 import { ConfigProvider, Context, DateTime, Effect, type FileSystem, Layer, Stream } from "effect"
 import { existsSync } from "node:fs"
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises"
@@ -114,8 +114,8 @@ it.live("keeps pasted images with a to-do until they are removed or the to-do is
         notes: "Red button",
         done: false,
         images: [
-          { id: 1, mediaType: "image/png" },
-          { id: 2, mediaType: "image/png" },
+          new ToDoImage({ id: 1, mediaType: "image/png" }),
+          new ToDoImage({ id: 2, mediaType: "image/png" }),
         ],
       }),
     ])

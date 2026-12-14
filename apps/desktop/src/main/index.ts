@@ -140,7 +140,7 @@ const titleBarOverlay = () => {
   return { color: colors.chrome, symbolColor: colors.symbolColor, height: 44 }
 }
 
-const updateWindowTheme = (window: BrowserWindow) => {
+const updateWindowTheme = (window: Electron.BrowserWindow) => {
   const overlay = titleBarOverlay()
   window.setBackgroundColor(overlay.color)
 
@@ -162,7 +162,9 @@ const glassCommit = () =>
     ),
   )
 
-const recordDogfoodReportOf = async (window: BrowserWindow): Promise<DogfoodReportRecorded> => {
+const recordDogfoodReportOf = async (
+  window: Electron.BrowserWindow,
+): Promise<DogfoodReportRecorded> => {
   const now = new Date()
   const [image, commit] = await Promise.all([window.webContents.capturePage(), glassCommit()])
 

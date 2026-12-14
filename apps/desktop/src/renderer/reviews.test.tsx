@@ -192,8 +192,16 @@ const counted =
   (watchers: { count: number }): Handlers["WatchPullRequests"] =>
   (payload, options) =>
     passThroughStream<void, LatestPullRequestListings, never>(payload, options).pipe(
-      Stream.onStart(Effect.sync(() => void watchers.count++)),
-      Stream.ensuring(Effect.sync(() => void watchers.count--)),
+      Stream.onStart(
+        Effect.sync(() => {
+          watchers.count++
+        }),
+      ),
+      Stream.ensuring(
+        Effect.sync(() => {
+          watchers.count--
+        }),
+      ),
     )
 
 const failNextSync = Effect.map(FakeGitHub, (github) => github.failNext("/user", 503))
