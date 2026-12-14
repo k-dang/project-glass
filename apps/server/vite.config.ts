@@ -1,34 +1,9 @@
-import { randomUUID } from "node:crypto"
-import { readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite-plus"
 import { Rolldown } from "vite-plus/pack"
+import { reportBuild } from "../../scripts/reportBuild"
 
 const devBuild = process.env["GLASS_DEV_SERVER_BUILD"]
-
-const reportBuild = (job: string): Rolldown.Plugin[] => {
-  if (!devBuild) return []
-
-  return [
-    {
-      name: `dev-${job}-ready`,
-      buildStart() {
-        // WARNING: A config reload replaces the plugin but --no-clean keeps the previous build's markers.
-        for (const file of readdirSync(devBuild)) {
-          if (file.startsWith(`${job}-`) && file.endsWith(".ready"))
-            rmSync(join(devBuild, file), { force: true })
-        }
-      },
-      writeBundle(_, bundle) {
-        // WARNING: --no-clean leaves obsolete chunks beside the current build. Publish only this job's files.
-        const marker = join(devBuild, `${job}-${randomUUID()}`)
-        writeFileSync(marker, Object.keys(bundle).join("\n"))
-        renameSync(marker, marker + ".ready")
-      },
-    },
-  ]
-}
 
 const node = {
   format: "esm",
@@ -38,24 +13,28 @@ const node = {
   deps: { onlyBundle: false },
 } as const
 
-const piExtensions = new Map([["virtual:pi-review-tools", "src/agentHost/piReviewTools.ts"]])
+const reviewTools = "virtual:pi-review-tools"
+
+const resolvedReviewTools = "\0" + reviewTools
 
 const piExtensionSources = {
   name: "pi-extension-sources",
-  resolveId: (id: string) => (piExtensions.has(id) ? `\0${id}` : null),
-  load: async (id: string) => {
-    const entry = id.startsWith("\0") ? piExtensions.get(id.slice(1)) : undefined
+  resolveId: {
+    filter: { id: new RegExp("^" + reviewTools + "$") },
+    handler: () => resolvedReviewTools,
+  },
+  load: {
+    filter: { id: new RegExp("^" + resolvedReviewTools + "$") },
+    async handler() {
+      const { output } = await Rolldown.build({
+        input: fileURLToPath(new URL("src/agentHost/piReviewTools.ts", import.meta.url)),
+        platform: "node",
+        write: false,
+        output: { format: "esm", codeSplitting: false },
+      })
 
-    if (entry === undefined) return null
-
-    const { output } = await Rolldown.build({
-      input: fileURLToPath(new URL(entry, import.meta.url)),
-      platform: "node",
-      write: false,
-      output: { format: "esm", codeSplitting: false },
-    })
-
-    return `export default ${JSON.stringify(output[0].code)}`
+      return `export default ${JSON.stringify(output[0].code)}`
+    },
   },
 }
 
@@ -67,7 +46,7 @@ const agentHost = (
   entry,
   outDir,
   outputOptions: { codeSplitting: false } as const,
-  plugins: [piExtensionSources, ...reportBuild("host")],
+  plugins: [piExtensionSources, ...reportBuild(devBuild, "host")],
 })
 
 export default defineConfig({
@@ -75,7 +54,7 @@ export default defineConfig({
     {
       ...node,
       entry: { bin: "src/bin.ts", sqlReadWorker: "src/sqlReadWorker.ts" },
-      plugins: reportBuild("backend"),
+      plugins: reportBuild(devBuild, "backend"),
       outDir: "dist",
     },
     agentHost("dist"),
@@ -88,7 +67,7 @@ export default defineConfig({
               fakeSandboxProvider: "test/fakeSandboxProvider.ts",
             },
             outDir: "dist-demo",
-            plugins: reportBuild("demo"),
+            plugins: reportBuild(devBuild, "demo"),
             // WARNING: @octokit/graphql-schema reads ../schema.json relative to its own module, which breaks once bundled.
             deps: { ...node.deps, neverBundle: ["@octokit/graphql-schema"] },
           },

@@ -1,16 +1,5 @@
 import { type ChildProcess, type SpawnOptions, spawn, spawnSync } from "node:child_process"
-import { createHash } from "node:crypto"
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  watch,
-  writeFileSync,
-} from "node:fs"
+import { mkdtempSync, watch, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { connect } from "node:net"
 import { tmpdir } from "node:os"
@@ -23,6 +12,8 @@ import {
   demoVisible,
   workspaceScenario,
 } from "../apps/server/test/demoHome.ts"
+
+import { devBuild } from "./devBuild.ts"
 
 const root = join(import.meta.dirname, "..")
 
@@ -48,124 +39,19 @@ const fake = workspace !== undefined
 
 const seeded = fake && workspace !== "empty"
 
-const serverDist = join(serverDir, "dist-dev")
+const desktopJobs = ["main", "preload", "browserPreload"]
 
-const serverEntries = [
-  "bin.mjs",
-  ...(fake ? ["fakeSandboxProvider.mjs", "serveDemoWorkspace.mjs"] : []),
-  "sqlReadWorker.mjs",
-  "agentHost.mjs",
-]
-
-const desktopBuild = join(desktopDir, "dist-dev")
-
-const desktopOutputs = ["main", "preload", "browserPreload"].map((name) =>
-  join(desktopBuild, name, "index.cjs"),
+const shell = devBuild(
+  desktopDir,
+  desktopJobs,
+  desktopJobs.map((name) => "src/" + name),
 )
 
-const serverSources = [
-  join(root, "pnpm-lock.yaml"),
-  join(serverDir, "vite.config.ts"),
-  join(serverDir, "src"),
-  ...(fake ? [join(serverDir, "test")] : []),
-  join(root, "packages", "contracts", "src"),
-  join(root, "packages", "plugin", "src"),
-]
-
-const exist = (files: ReadonlyArray<string>) => files.every((file) => existsSync(file))
-
-const lastChanged = (path: string): number => {
-  const stats = statSync(path)
-
-  if (!stats.isDirectory()) return stats.mtimeMs
-
-  return Math.max(0, ...readdirSync(path).map((name) => lastChanged(join(path, name))))
-}
-
-const complete = join(serverDist, "installed")
-
-const installedNames = () => readFileSync(complete, "utf8").split("\n")
-
-const currentServer = () => {
-  if (!existsSync(complete)) return false
-  const names = installedNames()
-
-  return (
-    names.includes("serveDemoWorkspace.mjs") === fake &&
-    serverEntries.every((entry) => names.includes(entry)) &&
-    exist(names.map((name) => join(serverDist, name))) &&
-    Math.max(...serverSources.map(lastChanged)) < statSync(complete).mtimeMs
-  )
-}
-
-// WARNING: Never rebuild reused server bundles in place. A backend that reads a half-written agentHost.mjs takes it for another build and shuts down the running agent host.
-const serverBuild = `${serverDist}-watch`
-
-const readFiles = (dir: string, names: string[]) =>
-  names.map((name) => ({ name, bytes: readFileSync(join(dir, name)) }))
-
-const fingerprint = (files: ReturnType<typeof readFiles>) => {
-  const hash = createHash("sha256")
-
-  for (const file of desktopOutputs) hash.update(readFileSync(file))
-
-  for (const { name, bytes } of files) {
-    if (name.endsWith(".mjs")) hash.update(name).update(bytes)
-  }
-
-  return hash.digest("hex")
-}
-
-const installedVersion = () =>
-  fingerprint(
-    readFiles(
-      serverDist,
-      installedNames().filter((name) => name.endsWith(".mjs")),
-    ),
-  )
-
-const empty = (dir: string) => {
-  mkdirSync(dir, { recursive: true })
-
-  for (const name of readdirSync(dir)) rmSync(join(dir, name), { recursive: true, force: true })
-}
-
-// WARNING: A pack job can start another build while we read the files. Only install bytes covered by the same completion markers throughout.
-const readServer = () => {
-  const ready = readdirSync(serverBuild).filter((name) => name.endsWith(".ready"))
-
-  const jobs = fake ? ["backend", "host", "demo"] : ["backend", "host"]
-
-  if (!jobs.every((job) => ready.some((name) => name.startsWith(`${job}-`)))) return undefined
-
-  const markers = ready.map((name) => join(serverBuild, name))
-
-  let names: string[]
-
-  try {
-    names = markers.flatMap((marker) => readFileSync(marker, "utf8").split("\n")).toSorted()
-  } catch (error) {
-    if (!exist(markers)) return undefined
-    throw error
-  }
-
-  if (!serverEntries.every((entry) => names.includes(entry))) return undefined
-
-  const files = readFiles(serverBuild, names)
-
-  if (!exist(markers)) return undefined
-
-  const install = () => {
-    empty(serverDist)
-
-    for (const { name, bytes } of files) writeFileSync(join(serverDist, name), bytes)
-    writeFileSync(complete, names.join("\n"))
-  }
-
-  const version = exist(desktopOutputs) ? fingerprint(files) : undefined
-
-  return { version, install }
-}
+const server = devBuild(
+  serverDir,
+  fake ? ["backend", "host", "demo"] : ["backend", "host"],
+  fake ? ["src", "test"] : ["src"],
+)
 
 const children = new Set<ChildProcess>()
 
@@ -294,10 +180,6 @@ const RENDERER_PORT = await pickRendererPort()
 
 const devServerUrl = `http://127.0.0.1:${RENDERER_PORT}`
 
-const builtDirs = [serverBuild, ...desktopOutputs.map((file) => join(file, ".."))]
-
-for (const dir of builtDirs) empty(dir)
-
 const vp = (dir: string, args: Array<string>, env?: NodeJS.ProcessEnv) =>
   start(
     process.execPath,
@@ -313,20 +195,26 @@ const vp = (dir: string, args: Array<string>, env?: NodeJS.ProcessEnv) =>
 
 vp(desktopDir, ["dev", "--port", String(RENDERER_PORT)])
 
-const serverUpToDate = currentServer()
+const deferred: Array<() => void> = []
 
-let deferServerWatch = seeded && serverUpToDate
+const prepareBuild = async (
+  build: ReturnType<typeof devBuild>,
+  name: string,
+  startWatch: () => void,
+) => {
+  if (seeded && build.current) deferred.push(startWatch)
+  else startWatch()
 
-const watchServer = () =>
-  vp(serverDir, ["pack", "--watch", "--out-dir", serverBuild, "--no-clean"], {
-    ...process.env,
-    GLASS_DEV_DEMO: fake ? "1" : "0",
-    GLASS_DEV_SERVER_BUILD: serverBuild,
+  if (build.current) return
+  await waitFor("the first " + name + " build", () => {
+    const result = build.read()
+
+    if (!result) return false
+    result.install()
+
+    return true
   })
-
-if (!deferServerWatch) watchServer()
-
-vp(desktopDir, ["pack", "--watch"], { ...process.env, GLASS_DESKTOP_OUT_DIR: desktopBuild })
+}
 
 let launchEnv: NodeJS.ProcessEnv = process.env
 
@@ -335,17 +223,13 @@ let seedWindow: ((child: ChildProcess) => void) | undefined
 const electronPath: string = createRequire(join(desktopDir, "package.json"))("electron")
 
 const prepareServer = async () => {
-  if (!serverUpToDate) {
-    await waitFor("the first server build", () => {
-      const server = readServer()
-
-      if (!server) return false
-      server.install()
-
-      return true
-    })
-  }
-
+  await prepareBuild(server, "server", () =>
+    vp(serverDir, ["pack", "--watch", "--out-dir", server.staging, "--no-clean"], {
+      ...process.env,
+      GLASS_DEV_DEMO: fake ? "1" : "0",
+      GLASS_DEV_SERVER_BUILD: server.staging,
+    }),
+  )
   await prepareWorkspace()
 }
 
@@ -361,7 +245,7 @@ const prepareWorkspace = async () => {
 
   const starting = startDemoWorkspace(fakeHome, workspace, {
     signal: stopping.signal,
-    build: serverDist,
+    build: server.dist,
     scale: process.env["GLASS_FAKE_SCALE"],
   })
 
@@ -384,7 +268,9 @@ const prepareWorkspace = async () => {
 const prepareDesktop = async () => {
   await Promise.all([
     waitFor("the Vite dev server", () => portIsOpen(RENDERER_PORT)),
-    waitFor("the first desktop build", () => exist(desktopOutputs)),
+    prepareBuild(shell, "desktop", () =>
+      vp(desktopDir, ["pack", "--watch"], { ...process.env, GLASS_DESKTOP_OUT_DIR: shell.staging }),
+    ),
   ])
 
   if (fake) console.log(`[dev] Vite and desktop available at ${Math.round(performance.now())} ms`)
@@ -399,23 +285,17 @@ try {
   }
 }
 
-// WARNING: Electron derives the app name, and from it the user data directory, from this package.json's productName or name.
-writeFileSync(
-  join(desktopBuild, "package.json"),
-  JSON.stringify({ ...desktop, main: "main/index.cjs" }),
-)
-
 let electron: ChildProcess | undefined
 
-let launched: string | undefined
+let firstLaunch = true
 
 let seeding = false
 
-let announced: string | undefined
+let announced = false
 
 const announceReady = () => {
-  if (announced === launched) return
-  announced = launched
+  if (announced) return
+  announced = true
   console.log(
     seeded
       ? `[dev] Ready: Electron is running the latest build with the demo seeded at ${Math.round(performance.now())} ms`
@@ -426,11 +306,13 @@ const announceReady = () => {
 const launchElectron = () => {
   if (shuttingDown) return
 
-  const firstLaunch = launched === undefined
-  launched = installedVersion()
-  announced = undefined
-
   const seed = firstLaunch ? seedWindow : undefined
+  firstLaunch = false
+  announced = false
+  writeFileSync(
+    join(shell.dist, "package.json"),
+    JSON.stringify({ ...desktop, main: "main/index.cjs" }),
+  )
 
   if (seed && fakeHome) {
     seeding = true
@@ -440,13 +322,11 @@ const launchElectron = () => {
 
         if (shuttingDown) return
 
-        // WARNING: Even a warm pack watcher rebuilds every server entry on startup. Give the live CLIs the CPU first.
-        if (deferServerWatch) {
-          deferServerWatch = false
-          watchServer()
+        // WARNING: Even warm pack watchers rebuild on startup. Give the live CLIs the CPU first.
+        if (deferred.length) {
+          for (const startWatch of deferred.splice(0)) startWatch()
 
-          if (currentServer() && exist(desktopOutputs) && launched === installedVersion())
-            announceReady()
+          if (server.fresh() && shell.fresh()) announceReady()
         }
 
         scheduleRestart()
@@ -463,7 +343,7 @@ const launchElectron = () => {
 
   if (workspace) configureDemoWindow(env, seed ? workspace : undefined, true)
 
-  const electronArgs = [desktopBuild]
+  const electronArgs = [shell.dist]
 
   if (fakeHome) electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
 
@@ -503,7 +383,7 @@ const resetDemo = async () => {
     await retireWorkspace()
 
     if (shuttingDown) return
-    launched = undefined
+    firstLaunch = true
     await prepareWorkspace()
     launchElectron()
     scheduleRestart()
@@ -520,11 +400,17 @@ const scheduleRestart = () => {
   if (seeding || shuttingDown || !electron) return
   clearTimeout(restartTimer)
   restartTimer = setTimeout(() => {
-    const server = readServer()
+    const backend = server.read()
+    const desktopBuild = shell.read()
 
-    if (!server?.version) return
+    if (!backend || !desktopBuild) return
 
-    if (server.version === launched) return announceReady()
+    if (!backend.changed && !desktopBuild.changed) {
+      backend.install()
+      desktopBuild.install()
+
+      return announceReady()
+    }
 
     console.log("[dev] Rebuilt; restarting Electron")
     const previous = electron
@@ -533,7 +419,8 @@ const scheduleRestart = () => {
     electron = undefined
     previous.once("exit", () => {
       if (shuttingDown) return
-      server.install()
+      backend.install()
+      desktopBuild.install()
       launchElectron()
       scheduleRestart()
     })
@@ -543,14 +430,9 @@ const scheduleRestart = () => {
   }, 300)
 }
 
-for (const dir of builtDirs) {
+for (const dir of [server.staging, shell.staging]) {
   watch(dir, (_event, filename) => {
-    if (
-      filename === null ||
-      filename.endsWith(".ready") ||
-      desktopOutputs.includes(join(dir, filename))
-    )
-      scheduleRestart()
+    if (filename === null || filename.endsWith(".ready")) scheduleRestart()
   })
 }
 
