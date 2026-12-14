@@ -8,7 +8,7 @@ import {
   openSync,
   writeSync,
   existsSync,
-  globSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -17,8 +17,9 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs"
+import { copyFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { basename, join, relative } from "node:path"
+import { basename, join, matchesGlob, relative } from "node:path"
 import { hostRecordPath } from "../src/agentHost/hostAddress.ts"
 import type { FakeScale } from "./demoScale.ts"
 import { pinnedClaudeProgram } from "./pinnedClaude"
@@ -216,6 +217,42 @@ const relocateDatabase = Effect.fnUntraced(function* (moved: Moved) {
   )
 })
 
+const relocatedFiles = [
+  "worktrees/**/.git",
+  "demo/repositories/*/.git/config",
+  "demo/repositories/*/.git/worktrees/*/gitdir",
+  "demo/pi/.pi/agent/sessions/**/*.jsonl",
+  "demo/claude/.claude/projects/**/*.jsonl",
+]
+
+const copySnapshot = Effect.fnUntraced(function* (source: string, destination: string) {
+  const files: string[] = []
+  const folders: string[] = []
+  mkdirSync(destination, { recursive: true, mode: 0o700 })
+
+  for (const entry of readdirSync(source, { recursive: true, withFileTypes: true })) {
+    const path = join(entry.parentPath, entry.name)
+    const name = relative(source, path)
+
+    if (entry.isDirectory()) {
+      mkdirSync(join(destination, name), { recursive: true, mode: 0o700 })
+      folders.push(name)
+    } else if (entry.isFile()) files.push(name)
+    else cpSync(path, join(destination, name))
+  }
+
+  yield* Effect.forEach(
+    files,
+    (name) =>
+      Effect.promise(() => copyFile(join(source, name), join(destination, name))).pipe(
+        Effect.uninterruptible,
+      ),
+    { concurrency: 8, discard: true },
+  )
+
+  return { files, folders }
+})
+
 // WARNING: Git worktrees and CLI sessions name their folders by absolute path, so a restored home rewrites them before git or pi reads them.
 export const restoreDemoSnapshot = Effect.fnUntraced(function* (
   key: string,
@@ -227,7 +264,7 @@ export const restoreDemoSnapshot = Effect.fnUntraced(function* (
   const now = new Date()
   utimesSync(join(snapshot, ABOUT), now, now)
 
-  cpSync(join(snapshot, DATA), dataDirectory, { recursive: true })
+  const { files, folders } = yield* copySnapshot(join(snapshot, DATA), dataDirectory)
 
   const moved: Moved = {
     from: about.dataDirectory,
@@ -235,26 +272,18 @@ export const restoreDemoSnapshot = Effect.fnUntraced(function* (
     by: Date.now() - about.takenAt,
   }
 
+  for (const file of files)
+    if (relocatedFiles.some((glob) => matchesGlob(file, glob)))
+      relocateFile(moved, join(dataDirectory, file))
+
   for (const { glob, encode } of sessionFolders) {
     const from = encode(moved.from)
     const to = encode(moved.to)
 
-    for (const session of globSync(glob, { cwd: dataDirectory }))
-      if (session.includes(from))
+    for (const session of folders)
+      if (session.includes(from) && matchesGlob(session, glob))
         renameSync(join(dataDirectory, session), join(dataDirectory, session.replace(from, to)))
   }
-
-  for (const file of globSync(
-    [
-      "worktrees/**/.git",
-      "demo/repositories/*/.git/config",
-      "demo/repositories/*/.git/worktrees/*/gitdir",
-      "demo/pi/.pi/agent/sessions/**/*.jsonl",
-      "demo/claude/.claude/projects/**/*.jsonl",
-    ],
-    { cwd: dataDirectory },
-  ))
-    if (statSync(join(dataDirectory, file)).isFile()) relocateFile(moved, join(dataDirectory, file))
 
   yield* relocateDatabase(moved).pipe(Effect.provide(database))
 })
