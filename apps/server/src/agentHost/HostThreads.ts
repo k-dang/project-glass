@@ -16,6 +16,7 @@ import {
   FileSystem,
   Layer,
   Match,
+  Option,
   Scope,
   SubscriptionRef,
 } from "effect"
@@ -341,10 +342,21 @@ ${leadNotesInstructions}`
       const threads = HostThreads.of({
         commands: ({ harness, folder, skills, threadId }) =>
           Effect.gen(function* () {
-            const thread = threadId === null ? undefined : running.get(threadId)
+            const fromSession =
+              threadId === null
+                ? Option.none()
+                : yield* withThread(
+                    threadId,
+                    Effect.gen(function* () {
+                      const thread = running.get(threadId)
 
-            if (thread !== undefined && !(yield* thread.session.stopped))
-              return yield* thread.session.commands
+                      return thread === undefined || (yield* thread.session.stopped)
+                        ? Option.none()
+                        : Option.some(yield* thread.session.commands)
+                    }),
+                  )
+
+            if (Option.isSome(fromSession)) return fromSession.value
 
             const [adapter, paths] = yield* Effect.all(
               [harnesses.adapter(harness), written(folder, skills)],
