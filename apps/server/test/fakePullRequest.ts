@@ -170,7 +170,7 @@ export interface FakePullRequestSeed {
   readonly body?: string
   readonly requestedReviewers?: ReadonlyArray<string>
   readonly requestedTeams?: ReadonlyArray<string>
-  readonly checks?: FakeChecks
+  readonly checks?: FakeChecks | null
   readonly checkContexts?: ReadonlyArray<FakeCheck>
   readonly reviewDecision?: FakeReviewDecision
   readonly mergeable?: FakeMergeable

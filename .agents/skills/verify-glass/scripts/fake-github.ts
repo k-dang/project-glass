@@ -8,8 +8,11 @@ import {
 import { VIEWER, wideFiles, wideTitle } from "../../../../apps/server/test/fakePullRequest.ts"
 
 export const FAKE_MODES = ["ok", "401", "500", "down", "busy-500"] as const
+
 const FakeMode = Schema.Literals(FAKE_MODES)
+
 export const isFakeMode = Schema.is(FakeMode)
+
 const decodeMode = Schema.decodeUnknownSync(FakeMode)
 
 const samples = [
@@ -29,7 +32,7 @@ const samples = [
     author: "mona",
     isDraft: false,
     checks: "SUCCESS",
-    merge: { mergeQueue: true },
+    mergeQueue: true,
   },
   {
     number: 99,
@@ -38,7 +41,7 @@ const samples = [
     author: "hubot",
     isDraft: false,
     checks: "FAILURE",
-    merge: { mergeStateStatus: "BLOCKED" },
+    mergeStateStatus: "BLOCKED",
   },
   {
     number: 98,
@@ -47,7 +50,8 @@ const samples = [
     author: "monalisa",
     isDraft: false,
     checks: "PENDING",
-    merge: { mergeQueue: true, mergeStateStatus: "BLOCKED" },
+    mergeQueue: true,
+    mergeStateStatus: "BLOCKED",
   },
   {
     number: 97,
@@ -83,6 +87,12 @@ const samples = [
   },
 ] as const
 
+const ownerAndRepo = (match: RegExpExecArray | null) => {
+  const [, owner, repo] = match ?? []
+
+  return owner === undefined || repo === undefined ? undefined : ([owner, repo] as const)
+}
+
 const repositoryOf = ({ path, graphql }: FakeGitHubRequest) => {
   switch (graphql?.operationName) {
     case "RepositoryPullRequests":
@@ -90,53 +100,65 @@ const repositoryOf = ({ path, graphql }: FakeGitHubRequest) => {
     case "TourInput":
       return [graphql.variables.owner, graphql.variables.name] as const
     case "SearchPullRequests": {
-      const match = /repo:([^/\s]+)\/(\S+)/.exec(graphql.variables.query)
-      return match === null ? undefined : ([match[1]!, match[2]!] as const)
+      return ownerAndRepo(/repo:([^/\s]+)\/(\S+)/.exec(graphql.variables.query))
     }
+
     default: {
-      const match = /^\/repos\/([^/]+)\/([^/]+)\//.exec(path)
-      return match === null ? undefined : ([match[1]!, match[2]!] as const)
+      return ownerAndRepo(/^\/repos\/([^/]+)\/([^/]+)\//.exec(path))
     }
   }
 }
 
 const wideChangedFiles = () => {
   const files = wideFiles(150)
+
   const side = (key: "base" | "head") =>
-    Object.fromEntries(files.flatMap((file) => (file[key] === null ? [] : [[file.path, file[key]]])))
+    Object.fromEntries(
+      files.flatMap((file) => (file[key] === null ? [] : [[file.path, file[key]]])),
+    )
+
   return { changed: files.map((file) => file.change), base: side("base"), head: side("head") }
 }
 
-const seedRepository = (github: FakeGitHub, owner: string, repo: string) => {
+const busySamples = () => {
   const needsReview = samples.filter((pr) => pr.list === "needs-review")
-  const pullRequests =
-    repo === "quiet"
-      ? []
-      : repo === "busy"
-        ? [
-            ...Array.from({ length: 134 }, (_, index) => ({
-              ...needsReview[index % needsReview.length]!,
-              number: 134 - index,
-            })),
-            ...samples
-              .filter((pr) => pr.list !== "needs-review")
-              .map((pr, index) => ({ ...pr, number: 135 + index })),
-          ]
-        : samples
+  const others = samples.filter((pr) => pr.list !== "needs-review")
+
+  return [
+    ...Array.from({ length: 134 }, (_, index) => index).flatMap((index) => {
+      const sample = needsReview[index % needsReview.length]
+
+      return sample === undefined ? [] : [{ ...sample, number: 134 - index }]
+    }),
+    ...others.map((pr, index) => ({ ...pr, number: 135 + index })),
+  ]
+}
+
+const samplesFor = (repo: string) => {
+  switch (repo) {
+    case "quiet":
+      return []
+    case "busy":
+      return busySamples()
+    default:
+      return samples
+  }
+}
+
+const seedRepository = (github: FakeGitHub, owner: string, repo: string) => {
+  const pullRequests = samplesFor(repo)
+
   const now = Date.now()
   const patch = "@@ -1 +1 @@\n-hello\n+hello name"
 
   for (const [index, sample] of pullRequests.entries()) {
-    const wide = "wide" in sample && sample.wide === true ? wideChangedFiles() : undefined
+    const wide = "wide" in sample && sample.wide ? wideChangedFiles() : undefined
+
     const pr = github.seedPullRequest({
+      ...sample,
       owner,
       repo,
-      number: sample.number,
       title: repo === "busy" ? `${sample.title} (${sample.number})` : sample.title,
-      author: sample.author,
-      isDraft: sample.isDraft,
-      checks: sample.checks ?? undefined,
-      ...("merge" in sample ? sample.merge : {}),
       updatedAt: new Date(now - (index + 1) * 3_600_000).toISOString(),
       requestedReviewers: sample.list === "needs-review" ? [VIEWER.login] : [],
       base: { sha: "b0", files: wide?.base ?? { "greet.ts": "hello\n" } },
@@ -145,6 +167,7 @@ const seedRepository = (github: FakeGitHub, owner: string, repo: string) => {
         { path: "greet.ts", status: "modified", additions: 1, deletions: 1, patch },
       ],
     })
+
     if (sample.list === "reviewing") {
       pr.addDraft({ path: "greet.ts", line: 1, side: "RIGHT", body: "Why names?", diffHunk: patch })
     }
@@ -157,7 +180,8 @@ const seedRepository = (github: FakeGitHub, owner: string, repo: string) => {
         diffHunk: patch,
         comments: [{ author: "mona", bodyHtml: "<p>Cache the list, or the lookup?</p>" }],
       })
-      pr.react(reviewThread.comments[0]!.id, "EYES", "hubot")
+
+      for (const comment of reviewThread.comments) pr.react(comment.id, "EYES", "hubot")
     }
   }
 }
@@ -171,9 +195,11 @@ const startVerificationGitHub = Effect.fnUntraced(function* (modeFile: string) {
       console.log(`${request.method} ${request.path} -> ${mode}`)
 
       const repository = repositoryOf(request)
+
       if (repository !== undefined) {
         const [owner, repo] = repository
         const key = `${owner}/${repo}`.toLowerCase()
+
         if (!seeded.has(key)) {
           seeded.add(key)
           seedRepository(github, owner, repo)
@@ -194,8 +220,10 @@ const startVerificationGitHub = Effect.fnUntraced(function* (modeFile: string) {
             ? 500
             : undefined
         case "ok":
-          return undefined
+          break
       }
+
+      return undefined
     },
   })
 })

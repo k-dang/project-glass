@@ -64,7 +64,7 @@ interface WorkerSample {
 export interface MemorySample {
   readonly at: string
   readonly seq: number
-  readonly label?: string
+  readonly label: string | undefined
   readonly renderer: {
     readonly heap: HeapUsage
     readonly metrics: Readonly<Record<string, number>>
@@ -89,14 +89,17 @@ const isWindows = process.platform === "win32"
 const readWindowsProcesses = (): ReadonlyArray<RawProcess> => {
   const script =
     "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,PageFileUsage,CommandLine | ConvertTo-Json -Compress"
+
   const result = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], {
     encoding: "utf8",
     windowsHide: true,
     maxBuffer: 32 * 1024 * 1024,
   })
+
   if (result.status !== 0 || !result.stdout) return []
-  const parsed: unknown = JSON.parse(result.stdout)
+  const parsed = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))(result.stdout)
   const entries = Array.isArray(parsed) ? parsed : [parsed]
+
   const CimProcess = Schema.Struct({
     ProcessId: Schema.Number,
     ParentProcessId: Schema.Number,
@@ -104,16 +107,19 @@ const readWindowsProcesses = (): ReadonlyArray<RawProcess> => {
     PageFileUsage: Schema.NullOr(Schema.Number),
     CommandLine: Schema.NullOr(Schema.String),
   })
+
   const decode = Schema.decodeUnknownSync(CimProcess)
-  return entries.flatMap((entry: unknown) => {
+
+  return entries.flatMap((entry) => {
     try {
       const process = decode(entry)
+
       return [
         {
           pid: process.ProcessId,
           ppid: process.ParentProcessId,
           rss: process.WorkingSetSize ?? 0,
-          // `PageFileUsage` is kilobytes where `WorkingSetSize` is bytes.
+          // WARNING: `PageFileUsage` is kilobytes where `WorkingSetSize` is bytes.
           private: (process.PageFileUsage ?? 0) * 1024,
           command: process.CommandLine ?? "",
         },
@@ -129,19 +135,22 @@ const readPosixProcesses = (): ReadonlyArray<RawProcess> => {
     encoding: "utf8",
     maxBuffer: 32 * 1024 * 1024,
   })
+
   if (result.status !== 0) return []
+
   return result.stdout.split("\n").flatMap((line) => {
-    const match = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(line)
-    return match === null
+    const [, pid, ppid, rss, command] = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(line) ?? []
+
+    return command === undefined
       ? []
       : [
           {
-            pid: Number(match[1]),
-            ppid: Number(match[2]),
-            rss: Number(match[3]) * 1024,
-            // `ps` reports no commit charge; RSS is the only per-process figure it has.
-            private: Number(match[3]) * 1024,
-            command: match[4]!,
+            pid: Number(pid),
+            ppid: Number(ppid),
+            rss: Number(rss) * 1024,
+            // WARNING: `ps` reports no commit charge; RSS is the only per-process figure it has.
+            private: Number(rss) * 1024,
+            command,
           },
         ]
   })
@@ -151,6 +160,7 @@ const readProcesses = () => (isWindows ? readWindowsProcesses() : readPosixProce
 
 const roleOf = (process: RawProcess, parentRole: ProcessRole): ProcessRole => {
   const type = /--type=([a-z-]+)/.exec(process.command)?.[1]
+
   switch (type) {
     case "renderer":
       return "renderer"
@@ -170,27 +180,32 @@ const processTree = (rootPid: number | undefined): ReadonlyArray<ProcessRow> => 
   const processes = readProcesses()
   const byPid = new Map(processes.map((process) => [process.pid, process]))
   const children = new Map<number, Array<RawProcess>>()
+
   for (const process of processes) {
     const siblings = children.get(process.ppid) ?? []
     siblings.push(process)
     children.set(process.ppid, siblings)
   }
+
   if (!byPid.has(rootPid)) return []
 
   const rows: Array<ProcessRow> = []
   const seen = new Set<number>()
   const queue: Array<{ pid: number; role: ProcessRole }> = [{ pid: rootPid, role: "main" }]
-  while (queue.length > 0) {
-    const next = queue.shift()!
+
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
     if (seen.has(next.pid)) continue
     seen.add(next.pid)
     const process = byPid.get(next.pid)
+
     if (process === undefined) continue
     rows.push({ pid: next.pid, role: next.role, rss: process.rss, private: process.private })
+
     for (const child of children.get(next.pid) ?? []) {
       queue.push({ pid: child.pid, role: roleOf(child, next.role) })
     }
   }
+
   return rows
 }
 
@@ -204,7 +219,9 @@ const totalsOf = (processes: ReadonlyArray<ProcessRow>) => {
     child: 0,
     other: 0,
   }
+
   for (const process of processes) totals[process.role] += process.rss
+
   return totals
 }
 
@@ -213,10 +230,6 @@ export interface Sampler {
   readonly close: () => void
 }
 
-/**
- * Worker heaps live in their own V8 isolate and are absent from the page's numbers, so auto-attach
- * is what makes the Shiki workers visible at all.
- */
 export const startSampler = async (page: Cdp, rootPid: number | undefined): Promise<Sampler> => {
   const sessions = new Map<string, { type: string; url: string }>()
   const decodeAttached = Schema.decodeUnknownOption(AttachedToTarget)
@@ -230,6 +243,7 @@ export const startSampler = async (page: Cdp, rootPid: number | undefined): Prom
       sessions.set(sessionId, { type: targetInfo.type, url: targetInfo.url })
     }
   })
+
   const stopDetach = page.on("Target.detachedFromTarget", (params) => {
     const detached = decodeDetached(params)
 
@@ -243,7 +257,7 @@ export const startSampler = async (page: Cdp, rootPid: number | undefined): Prom
     flatten: true,
   })
 
-  let previous: Record<string, number> = {}
+  let previous = new Map<string, number>()
 
   const sample = async (seq: number, label?: string): Promise<MemorySample> => {
     const [heap, metrics, dom] = await Promise.all([
@@ -253,21 +267,28 @@ export const startSampler = async (page: Cdp, rootPid: number | undefined): Prom
     ])
 
     const values: Record<string, number> = {}
+
     for (const metric of metrics.metrics) values[metric.name] = metric.value
 
     const sincePrevious: Record<string, number> = {}
+
     for (const [name, value] of Object.entries(values)) {
       if (!ALWAYS_GROWING_COUNTERS.has(name)) continue
-      const before = previous[name]
+      const before = previous.get(name)
+
       if (before !== undefined) sincePrevious[name] = Math.max(0, value - before)
     }
-    previous = values
+
+    previous = new Map(Object.entries(values))
 
     const workers = (
       await Promise.all(
         [...sessions].map(async ([sessionId, target]) => {
           try {
-            return { ...target, heap: await page.send("Runtime.getHeapUsage", HeapUsage, {}, sessionId) }
+            return {
+              ...target,
+              heap: await page.send("Runtime.getHeapUsage", HeapUsage, {}, sessionId),
+            }
           } catch {
             return undefined
           }
@@ -280,7 +301,7 @@ export const startSampler = async (page: Cdp, rootPid: number | undefined): Prom
     return {
       at: new Date().toISOString(),
       seq,
-      ...(label === undefined ? {} : { label }),
+      label,
       renderer: {
         heap,
         metrics: values,
@@ -313,55 +334,64 @@ export const formatSummary = (
   file: string,
   elapsed: number,
 ) => {
-  if (samples.length === 0) return "no samples"
-  const first = samples[0]!
-  const last = samples.at(-1)!
+  const [first] = samples
+  const last = samples.at(-1)
 
-  const series: Array<{ label: string; values: Array<number>; format: (value: number) => string }> = [
-    { label: "renderer heap used", values: samples.map((s) => s.renderer.heap.usedSize), format: mb },
-    {
-      label: "renderer heap total",
-      values: samples.map((s) => s.renderer.heap.totalSize),
-      format: mb,
-    },
-    {
-      label: "renderer backing storage",
-      values: samples.map((s) => s.renderer.heap.backingStorageSize),
-      format: mb,
-    },
-    { label: "DOM nodes", values: samples.map((s) => s.renderer.dom.nodes), format: String },
-    {
-      label: "event listeners",
-      values: samples.map((s) => s.renderer.dom.jsEventListeners),
-      format: String,
-    },
-    {
-      label: `worker heaps (${last.workers.length})`,
-      values: samples.map((s) => s.workers.reduce((sum, worker) => sum + worker.heap.usedSize, 0)),
-      format: mb,
-    },
-    { label: "main RSS", values: samples.map((s) => s.totals.main), format: mb },
-    { label: "renderer RSS", values: samples.map((s) => s.totals.renderer), format: mb },
-    { label: "backend RSS", values: samples.map((s) => s.totals.backend), format: mb },
-    { label: "GPU RSS", values: samples.map((s) => s.totals.gpu), format: mb },
-    { label: "agent children RSS", values: samples.map((s) => s.totals.child), format: mb },
-    {
-      label: "total RSS",
-      values: samples.map((s) => Object.values(s.totals).reduce((sum, value) => sum + value, 0)),
-      format: mb,
-    },
-    {
-      label: "total private",
-      values: samples.map((s) => s.processes.reduce((sum, process) => sum + process.private, 0)),
-      format: mb,
-    },
-  ]
+  if (first === undefined || last === undefined) return "no samples"
+
+  const series: Array<{ label: string; values: Array<number>; format: (value: number) => string }> =
+    [
+      {
+        label: "renderer heap used",
+        values: samples.map((s) => s.renderer.heap.usedSize),
+        format: mb,
+      },
+      {
+        label: "renderer heap total",
+        values: samples.map((s) => s.renderer.heap.totalSize),
+        format: mb,
+      },
+      {
+        label: "renderer backing storage",
+        values: samples.map((s) => s.renderer.heap.backingStorageSize),
+        format: mb,
+      },
+      { label: "DOM nodes", values: samples.map((s) => s.renderer.dom.nodes), format: String },
+      {
+        label: "event listeners",
+        values: samples.map((s) => s.renderer.dom.jsEventListeners),
+        format: String,
+      },
+      {
+        label: `worker heaps (${last.workers.length})`,
+        values: samples.map((s) =>
+          s.workers.reduce((sum, worker) => sum + worker.heap.usedSize, 0),
+        ),
+        format: mb,
+      },
+      { label: "main RSS", values: samples.map((s) => s.totals.main), format: mb },
+      { label: "renderer RSS", values: samples.map((s) => s.totals.renderer), format: mb },
+      { label: "backend RSS", values: samples.map((s) => s.totals.backend), format: mb },
+      { label: "GPU RSS", values: samples.map((s) => s.totals.gpu), format: mb },
+      { label: "agent children RSS", values: samples.map((s) => s.totals.child), format: mb },
+      {
+        label: "total RSS",
+        values: samples.map((s) => Object.values(s.totals).reduce((sum, value) => sum + value, 0)),
+        format: mb,
+      },
+      {
+        label: "total private",
+        values: samples.map((s) => s.processes.reduce((sum, process) => sum + process.private, 0)),
+        format: mb,
+      },
+    ]
 
   const rows = series.map(({ label, values, format }) => {
     const start = values[0] ?? 0
     const end = values.at(-1) ?? 0
     const peak = Math.max(...values)
     const delta = end - start
+
     return [
       label,
       format(start),
@@ -372,6 +402,7 @@ export const formatSummary = (
   })
 
   const layout = samples.map((s) => s.renderer.sincePrevious)
+
   const layoutTotals = {
     layouts: layout.reduce((sum, delta) => sum + (delta["LayoutCount"] ?? 0), 0),
     styleRecalcs: layout.reduce((sum, delta) => sum + (delta["RecalcStyleCount"] ?? 0), 0),
@@ -396,13 +427,16 @@ export const formatAreas = (
   elapsed: number,
 ) => {
   const lastByLabel = new Map<string, MemorySample>()
+
   for (const sample of samples) {
     if (sample.label !== undefined) lastByLabel.set(sample.label, sample)
   }
+
   if (lastByLabel.size === 0) return "no areas sampled"
 
   const rows = [...lastByLabel].map(([label, sample]) => {
     const renderer = sample.processes.find((process) => process.role === "renderer")
+
     return [
       label,
       mb(sample.renderer.heap.usedSize),

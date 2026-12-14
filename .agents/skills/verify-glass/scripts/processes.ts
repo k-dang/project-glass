@@ -27,7 +27,8 @@ const parsePs = (output: string, root: string): ReadonlyArray<CheckoutProcess> =
     const match = /^\s*(\d+)\s+(.*)$/.exec(line)
     const command = match?.[2] ?? ""
 
-    return command.includes(root) && /(^|\/)(node|electron)(\s|$)/i.test(command.split(" ")[0] ?? "")
+    return command.includes(root) &&
+      /(^|\/)(node|electron)(\s|$)/i.test(command.split(" ")[0] ?? "")
       ? [{ pid: Number(match?.[1]), command }]
       : []
   })
@@ -41,15 +42,17 @@ export const checkoutProcesses = (root: string) =>
   )
 
 export const listenerPid = (port: number) => {
-  const pid = process.platform === "win32"
-    ? spawnSync("netstat", ["-ano", "-p", "TCP"], { encoding: "utf8" })
-        .stdout.split("\n")
-        .find((line) => line.includes(`127.0.0.1:${port} `) && line.includes("LISTENING"))
-        ?.trim()
-        .split(/\s+/)
-        .at(-1)
-    : spawnSync("lsof", ["-ti", `tcp:${port}`, "-sTCP:LISTEN"], { encoding: "utf8" })
-        .stdout.trim()
-        .split("\n")[0]
+  const pid =
+    process.platform === "win32"
+      ? spawnSync("netstat", ["-ano", "-p", "TCP"], { encoding: "utf8" })
+          .stdout.split("\n")
+          .find((line) => line.includes(`127.0.0.1:${port} `) && line.includes("LISTENING"))
+          ?.trim()
+          .split(/\s+/)
+          .at(-1)
+      : spawnSync("lsof", ["-ti", `tcp:${port}`, "-sTCP:LISTEN"], { encoding: "utf8" })
+          .stdout.trim()
+          .split("\n")[0]
+
   return pid ? Number(pid) : undefined
 }

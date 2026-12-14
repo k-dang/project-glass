@@ -15,7 +15,7 @@ export const Span = Schema.Struct({
   startMs: Schema.Number,
   endMs: Schema.Number,
   failed: Schema.Boolean,
-  attributes: Schema.Record(Schema.String, Schema.Unknown),
+  attributes: Schema.Record(Schema.String, Schema.Json),
 })
 
 export type Span = typeof Span.Type
@@ -26,14 +26,18 @@ export const spansSize = (file: string) => (existsSync(file) ? statSync(file).si
 
 const readSpans = (file: string, fromByte: number): ReadonlyArray<Span> => {
   const bytes = Buffer.alloc(Math.max(0, spansSize(file) - fromByte))
+
   if (bytes.length === 0) return []
   const fd = openSync(file, "r")
+
   try {
     readSync(fd, bytes, 0, bytes.length, fromByte)
   } finally {
     closeSync(fd)
   }
+
   const text = bytes.toString("utf8")
+
   return text
     .slice(0, text.lastIndexOf("\n") + 1)
     .split("\n")
@@ -48,12 +52,14 @@ const durationOf = (span: Span) => span.endMs - span.startMs
 
 const numberAttribute = (span: Span, key: string) => {
   const value = span.attributes[key]
-  return typeof value === "number" ? value : undefined
+
+  return Schema.is(Schema.Number)(value) ? value : undefined
 }
 
 const stringAttribute = (span: Span, key: string) => {
   const value = span.attributes[key]
-  return typeof value === "string" ? value : undefined
+
+  return Schema.is(Schema.String)(value) ? value : undefined
 }
 
 export interface SqlGroup {
@@ -113,6 +119,7 @@ interface SqlSpan {
 const sqlSpansOf = (spans: ReadonlyArray<Span>): ReadonlyArray<SqlSpan> =>
   spans.flatMap((span) => {
     const query = stringAttribute(span, "db.query.text")
+
     return query === undefined
       ? []
       : [
@@ -128,6 +135,7 @@ const sqlSpansOf = (spans: ReadonlyArray<Span>): ReadonlyArray<SqlSpan> =>
 
 const sqlGroups = (sqlSpans: ReadonlyArray<SqlSpan>) => {
   const groups = new Map<string, { calls: number; totalMs: number; maxMs: number }>()
+
   for (const { query, durationMs } of sqlSpans) {
     const group = groups.get(query) ?? { calls: 0, totalMs: 0, maxMs: 0 }
     group.calls++
@@ -135,6 +143,7 @@ const sqlGroups = (sqlSpans: ReadonlyArray<SqlSpan>) => {
     group.maxMs = Math.max(group.maxMs, durationMs)
     groups.set(query, group)
   }
+
   return [...groups]
     .map(([query, group]) => ({ query, ...group }))
     .toSorted((a, b) => b.totalMs - a.totalMs)
@@ -144,6 +153,7 @@ const slowestRpcs = (spans: ReadonlyArray<Span>) =>
   spans
     .flatMap((span) => {
       const method = stringAttribute(span, "rpc.method")
+
       return method === undefined || span.kind !== "server" || isSubscription(method)
         ? []
         : [
@@ -161,19 +171,24 @@ const slowestRpcs = (spans: ReadonlyArray<Span>) =>
 
 const stallsOf = (spans: ReadonlyArray<Span>, sqlSpans: ReadonlyArray<SqlSpan>) =>
   spans
-    .filter((span) => span.name === "backend.stall")
-    .map((stall) => ({
-      service: stall.service,
-      atMs: stall.startMs,
-      delayMs: numberAttribute(stall, "delay_ms") ?? durationOf(stall),
-      sql: sqlSpans
-        .filter(
-          (sql) =>
-            sql.service === stall.service && sql.endMs > stall.startMs && sql.startMs < stall.endMs,
-        )
-        .map(({ query, durationMs }) => ({ query, durationMs }))
-        .toSorted((a, b) => b.durationMs - a.durationMs),
-    }))
+    .flatMap((stall) =>
+      stall.name === "backend.stall"
+        ? [
+            {
+              service: stall.service,
+              atMs: stall.startMs,
+              delayMs: numberAttribute(stall, "delay_ms") ?? durationOf(stall),
+              sql: sqlSpans
+                .flatMap(({ service, startMs, endMs, query, durationMs }) =>
+                  service === stall.service && endMs > stall.startMs && startMs < stall.endMs
+                    ? [{ query, durationMs }]
+                    : [],
+                )
+                .toSorted((a, b) => b.durationMs - a.durationMs),
+            },
+          ]
+        : [],
+    )
     .toSorted((a, b) => b.delayMs - a.delayMs)
 
 const streamGroups = (spans: ReadonlyArray<Span>) => {
@@ -187,11 +202,13 @@ const streamGroups = (spans: ReadonlyArray<Span>) => {
       maxLaterBytes: number
     }
   >()
+
   for (const span of spans) {
     if (span.name !== "stream.value") continue
     const rpc = stringAttribute(span, "rpc") ?? "unknown"
     const nth = numberAttribute(span, "nth")
     const bytes = numberAttribute(span, "bytes") ?? 0
+
     const group = groups.get(rpc) ?? {
       subscriptions: 0,
       slowestFirstMs: undefined,
@@ -199,6 +216,7 @@ const streamGroups = (spans: ReadonlyArray<Span>) => {
       laterBytes: 0,
       maxLaterBytes: 0,
     }
+
     if (nth === 0) {
       group.subscriptions++
       group.slowestFirstMs = Math.max(
@@ -210,21 +228,23 @@ const streamGroups = (spans: ReadonlyArray<Span>) => {
       group.laterBytes += bytes
       group.maxLaterBytes = Math.max(group.maxLaterBytes, bytes)
     }
+
     groups.set(rpc, group)
   }
+
   return [...groups]
     .map(([rpc, group]) => ({ rpc, ...group }))
-    .toSorted((a, b) => b.laterBytes - a.laterBytes || (b.slowestFirstMs ?? 0) - (a.slowestFirstMs ?? 0))
+    .toSorted(
+      (a, b) => b.laterBytes - a.laterBytes || (b.slowestFirstMs ?? 0) - (a.slowestFirstMs ?? 0),
+    )
 }
 
-const summarize = (
-  spans: ReadonlyArray<Span>,
-  fromMs: number,
-  toMs: number,
-): TraceSummary => {
+const summarize = (spans: ReadonlyArray<Span>, fromMs: number, toMs: number): TraceSummary => {
   const services: Record<string, number> = {}
+
   for (const span of spans) services[span.service] = (services[span.service] ?? 0) + 1
   const sqlSpans = sqlSpansOf(spans)
+
   return {
     fromMs,
     toMs,
@@ -241,6 +261,7 @@ const QUERY_WIDTH = 90
 
 const oneLine = (query: string) => {
   const flat = query.replaceAll(/\s+/g, " ").trim()
+
   return flat.length > QUERY_WIDTH ? `${flat.slice(0, QUERY_WIDTH - 1)}…` : flat
 }
 
@@ -253,12 +274,20 @@ const SQL_ROWS = 10
 const sqlSection = (sql: ReadonlyArray<SqlGroup>) => {
   if (sql.length === 0) return ["SQL: no SQL spans recorded"]
   const header = ["total", "max", "calls", "query"]
+
   const rows = (groups: ReadonlyArray<SqlGroup>) =>
     groups
       .slice(0, SQL_ROWS)
-      .map((group) => [msText(group.totalMs), msText(group.maxMs), String(group.calls), oneLine(group.query)])
+      .map((group) => [
+        msText(group.totalMs),
+        msText(group.maxMs),
+        String(group.calls),
+        oneLine(group.query),
+      ])
+
   const totalMs = sql.reduce((sum, group) => sum + group.totalMs, 0)
   const calls = sql.reduce((sum, group) => sum + group.calls, 0)
+
   return [
     `SQL: ${calls} statements, ${sql.length} distinct, ${msText(totalMs)} in all`,
     "",
@@ -275,6 +304,7 @@ const sqlSection = (sql: ReadonlyArray<SqlGroup>) => {
 
 const offset = (atMs: number, fromMs: number) => {
   const seconds = (atMs - fromMs) / 1000
+
   return `${seconds < 0 ? "-" : "+"}${Math.abs(seconds).toFixed(1)}s`
 }
 
@@ -339,6 +369,7 @@ export const formatReport = (summary: TraceSummary, file: string) => {
   const services = Object.entries(summary.services)
     .map(([service, count]) => `${service} ${count}`)
     .join(", ")
+
   return [
     `trace: ${summary.spans} spans over ${((summary.toMs - summary.fromMs) / 1000).toFixed(1)}s (${services || "none"}) → ${file}`,
     "",
@@ -356,9 +387,9 @@ export const SPAN_EXPORT_DELAY_MS = 500
 
 export const readWindow = async (spansFile: string, fromByte: number, fromMs: number) => {
   const toMs = Date.now()
-  // A span reaches the receiver up to one export delay after it ends.
   await sleep(SPAN_EXPORT_DELAY_MS * 3)
   const spans = inWindow(readSpans(spansFile, fromByte), fromMs, toMs)
+
   return { spans, summary: summarize(spans, fromMs, toMs) }
 }
 
