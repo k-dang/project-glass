@@ -5,7 +5,6 @@ import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } fro
 import { useMessageScroller, useMessageScrollerVisibility } from "@/components/ui/message-scroller"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { plural } from "./plural"
-import { besideThreadColumn } from "./threadColumn"
 
 export const turnPeek = 16
 
@@ -14,7 +13,6 @@ export type RailTurn = {
   label: string
   reply: string | null
   ending: ReactNode
-  running: boolean
 }
 
 const magnified = ["scale-x-100", "scale-x-[0.667]", "scale-x-[0.417]"]
@@ -44,10 +42,7 @@ export function TurnRail(props: {
   useCenteredOnWindow(rail, ticks)
 
   return (
-    <div
-      ref={rail}
-      className={cn(besideThreadColumn, "absolute inset-y-4 z-10 flex w-6 flex-col justify-center")}
-    >
+    <div ref={rail} className="absolute inset-y-4 left-3 z-10 flex w-6 flex-col justify-center">
       <Toolbar
         ref={ticks}
         aria-label="Turns"
@@ -92,9 +87,6 @@ export function TurnRail(props: {
                   "scale-x-[0.333]",
               )}
             />
-            {turn.running && (
-              <span className="absolute -left-2 size-1.5 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
-            )}
           </ToolbarButton>
         ))}
         <Tooltip controller={preview} delay={0}>
