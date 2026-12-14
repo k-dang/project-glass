@@ -42,6 +42,7 @@ interface Handshake {
   readonly closed: Deferred.Deferred<void>
   readonly exit: Deferred.Deferred<void>
   readonly failure?: HostThreadError
+  readonly commands?: HarnessSession["commands"]
 }
 
 const handshake = ({
@@ -77,13 +78,17 @@ const request = (threadId: string): ThreadStart => ({
   skills: [],
 })
 
-const session = (exit: Deferred.Deferred<void>): HarnessSession => ({
+const session = (
+  exit: Deferred.Deferred<void>,
+  commands: HarnessSession["commands"] = Effect.succeed([{ name: "running", description: "" }]),
+): HarnessSession => ({
   configure: () => Effect.void,
   startTurn: () => Effect.void,
   steer: () => Effect.void,
   stopTurn: () => Effect.succeed(false),
   stopBackgroundTask: () => Effect.void,
   answer: () => Effect.void,
+  commands,
   closed: Deferred.await(exit),
   stopped: Deferred.isDone(exit),
 })
@@ -119,12 +124,12 @@ const hosted = Effect.gen(function* () {
 
       if (next.failure !== undefined) return yield* Effect.fail(next.failure)
 
-      return session(next.exit)
+      return session(next.exit, next.commands)
     })
 
   const adapter = {
     models: Effect.never,
-    commands: () => Effect.die("This test does not list commands"),
+    commands: () => Effect.succeed([{ name: "fresh", description: "" }]),
     start: startSession,
     startReview: startSession,
     startGlobalChat: startSession,
@@ -180,6 +185,73 @@ it.live("starts another Thread while one's Agent harness is still starting", () 
     yield* release(held)
     assert.equal(yield* Fiber.join(starting), "started")
     assert.equal(host.opened(), 2)
+  }),
+)
+
+it.live("lists a running Thread's commands from its own Agent harness, not a fresh one", () =>
+  Effect.gen(function* () {
+    const host = yield* hosted
+    const running = yield* handshake()
+
+    yield* host.offer(running)
+    yield* release(running)
+    yield* host.threads.start(request("a"))
+
+    const listed = (threadId: string | null) =>
+      host.threads
+        .commands({ harness: "pi", folder: request("a").folder, skills: [], threadId })
+        .pipe(Effect.map((commands) => commands.map(({ name }) => name)))
+
+    assert.deepStrictEqual(yield* listed("a"), ["running"])
+    assert.deepStrictEqual(yield* listed(null), ["fresh"])
+
+    yield* Deferred.succeed(running.exit, undefined)
+    assert.deepStrictEqual(yield* listed("a"), ["fresh"])
+  }),
+)
+
+it.live("retires a Thread only once its harness has answered a command listing", () =>
+  Effect.gen(function* () {
+    const host = yield* hosted
+    const asked = yield* Deferred.make<void>()
+    const answer = yield* Deferred.make<void>()
+    const gates = yield* handshake()
+
+    const running = {
+      ...gates,
+      commands: Deferred.succeed(asked, undefined).pipe(
+        Effect.andThen(Deferred.await(answer)),
+        Effect.andThen(Deferred.isDone(gates.cleaning)),
+        Effect.map((closing) => [{ name: closing ? "closing" : "running", description: "" }]),
+      ),
+    }
+
+    yield* host.offer(running)
+    yield* release(running)
+    yield* host.threads.start(request("a"))
+
+    const listing = yield* Effect.forkChild(
+      host.threads.commands({
+        harness: "pi",
+        folder: request("a").folder,
+        skills: [],
+        threadId: "a",
+      }),
+      { startImmediately: true },
+    )
+
+    yield* Deferred.await(asked)
+
+    const stopping = yield* Effect.forkChild(host.threads.stop("a"), { startImmediately: true })
+
+    yield* Deferred.succeed(answer, undefined)
+    assert.deepStrictEqual(
+      (yield* Fiber.join(listing)).map(({ name }) => name),
+      ["running"],
+    )
+
+    yield* Fiber.join(stopping)
+    assert.isTrue(yield* Deferred.isDone(running.closed))
   }),
 )
 

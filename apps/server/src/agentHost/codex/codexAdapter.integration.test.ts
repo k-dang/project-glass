@@ -88,6 +88,23 @@ it.live(
     }).pipe(Effect.scoped),
 )
 
+it.live("lists a running Thread's commands from its own Codex", () =>
+  Effect.gen(function* () {
+    const f = yield* codexSession("codex-session-commands")
+    yield* writeGreetSkill(join(f.codexHome, "skills"))
+
+    const { session } = yield* f.open(threadId, yield* writeGreetPack(f.folder))
+
+    assert.includeDeepMembers(
+      [...(yield* session.commands)],
+      [
+        { name: "team:greet", description: "Greets the team by name." },
+        { name: "greet", description: "Greets the user by name." },
+      ],
+    )
+  }).pipe(Effect.scoped),
+)
+
 const encoder = new TextEncoder()
 
 const hello: SkillSource = {

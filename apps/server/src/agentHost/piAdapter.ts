@@ -41,6 +41,7 @@ import {
   AvailableModels,
   ClearedQueue,
   type PiModel,
+  type PiRpc,
   PromptAccepted,
   SessionState,
   startPiRpc,
@@ -60,6 +61,7 @@ import { globalChatInstructions } from "./globalChatInstructions"
 import { PI_GLASS_TOOLS, piGlassToolsEnvironment, piGlassToolsExtension } from "./piGlassTools"
 import {
   couldNotSwitch,
+  failure,
   type GlassToolsAccess,
   HostThreadError,
   notRunning,
@@ -270,6 +272,17 @@ const logProviderError = (event: PiEvent) =>
   event.type === "message_end" && event.message.stopReason === "error"
     ? Effect.logWarning("pi's model provider returned an error", event.message.errorMessage)
     : Effect.void
+
+const listCommands = (rpc: PiRpc) =>
+  rpc.request({ type: "get_commands" }, AvailableCommands).pipe(
+    Effect.map(({ commands }) =>
+      commands.map(({ name, description }): AgentCommand => ({
+        name,
+        description: description ?? "",
+      })),
+    ),
+    failure("pi didn't list its commands. Try again."),
+  )
 
 export const piAdapter = (command: string) =>
   Effect.gen(function* () {
@@ -572,6 +585,7 @@ export const piAdapter = (command: string) =>
         stopBackgroundTask: () =>
           Effect.fail(new HostThreadError({ message: "pi has no background tasks to stop." })),
         stopTurn: turns.stop,
+        commands: listCommands(rpc),
       } satisfies HarnessSession
     })
 
@@ -601,21 +615,10 @@ export const piAdapter = (command: string) =>
       }).pipe(Effect.scoped),
 
       commands: (folder: string, skills: ReadonlyArray<WrittenSkills>) =>
-        Effect.gen(function* () {
-          const rpc = yield* startPi(folder, undefined, skillFlags(skills))
-
-          const { commands } = yield* rpc.request({ type: "get_commands" }, AvailableCommands).pipe(
-            Effect.tapError((error) => Effect.logWarning("pi didn't list its commands", error)),
-            Effect.mapError(
-              () => new HostThreadError({ message: "pi didn't list its commands. Try again." }),
-            ),
-          )
-
-          return commands.map(({ name, description }): AgentCommand => ({
-            name,
-            description: description ?? "",
-          }))
-        }).pipe(Effect.scoped),
+        startPi(folder, undefined, skillFlags(skills)).pipe(
+          Effect.flatMap(listCommands),
+          Effect.scoped,
+        ),
 
       start: (options) =>
         startSession(options, {

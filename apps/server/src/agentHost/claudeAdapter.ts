@@ -13,6 +13,7 @@ import {
   type SDKControlInitializeResponse,
   type SDKMessage,
   type SDKUserMessage,
+  type SlashCommand,
   tool,
 } from "@anthropic-ai/claude-agent-sdk"
 import {
@@ -55,6 +56,7 @@ import { Input, isFailure, machine } from "./claudeTurn"
 import { agentImages, type DeliveredMessage, type DeliveredTurn } from "./deliveredMessage"
 import {
   couldNotSwitch,
+  failure,
   type GlassToolsAccess,
   HostThreadError,
   notRunning,
@@ -98,6 +100,7 @@ export interface ClaudeQuery extends AsyncIterable<SDKMessage> {
   readonly interrupt: Query["interrupt"]
   readonly stopTask: Query["stopTask"]
   readonly setMcpServers: Query["setMcpServers"]
+  readonly supportedCommands: Query["supportedCommands"]
 }
 
 export interface ClaudeSdk {
@@ -379,6 +382,9 @@ interface Asked {
   readonly answered: Deferred.Deferred<PermissionResult>
 }
 
+const agentCommands = (commands: ReadonlyArray<SlashCommand>) =>
+  commands.map(({ name, description }): AgentCommand => ({ name, description }))
+
 // WARNING: The handshake sends the model nothing but still starts the folder's MCP servers, plugins, and SessionStart hooks.
 const handshake = (sdk: ClaudeSdk, command: string, folder: string, options: Options = {}) =>
   startClaude(
@@ -559,6 +565,10 @@ const startSession = Effect.fnUntraced(function* (
 
       return undefined
     }),
+    commands: Effect.tryPromise(() => session.supportedCommands()).pipe(
+      Effect.map(agentCommands),
+      failure("Claude Code didn't list its commands. Try again."),
+    ),
   } satisfies HarnessSession
 })
 
@@ -590,9 +600,7 @@ export const claudeAdapter = (command: string, sdk: ClaudeSdk = liveSdk): Harnes
 
   commands: (folder, skills) =>
     handshake(sdk, command, folder, pluginOptions(skills)).pipe(
-      Effect.map(({ commands }) =>
-        commands.map(({ name, description }): AgentCommand => ({ name, description })),
-      ),
+      Effect.map(({ commands }) => agentCommands(commands)),
       Effect.scoped,
     ),
 

@@ -148,7 +148,7 @@ export const AvailableCommands = Schema.Struct({
   ),
 })
 
-interface PiRpc {
+export interface PiRpc {
   readonly exited: Effect.Effect<void>
   readonly send: (command: PiCommand) => Effect.Effect<void>
   readonly request: <A>(command: PiCommand, schema: Schema.Decoder<A>) => Effect.Effect<A, string>

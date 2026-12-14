@@ -16,6 +16,7 @@ import {
   FileSystem,
   Layer,
   Match,
+  Option,
   Scope,
   SubscriptionRef,
 } from "effect"
@@ -71,11 +72,12 @@ const sameSettings = (a: TurnSettings, b: TurnSettings) =>
 export class HostThreads extends Context.Service<
   HostThreads,
   {
-    readonly commands: (
-      harness: AgentHarness,
-      folder: string,
-      skills: ReadonlyArray<SkillSource>,
-    ) => Effect.Effect<ReadonlyArray<AgentCommand>, HostThreadError>
+    readonly commands: (listing: {
+      readonly harness: AgentHarness
+      readonly folder: string
+      readonly skills: ReadonlyArray<SkillSource>
+      readonly threadId: string | null
+    }) => Effect.Effect<ReadonlyArray<AgentCommand>, HostThreadError>
     readonly start: (start: ThreadStart) => Effect.Effect<StartOutcome, HostThreadError>
     readonly startGlobalChat: (
       start: GlobalChatStart,
@@ -338,13 +340,31 @@ ${leadNotesInstructions}`
         })
 
       const threads = HostThreads.of({
-        commands: (harness, folder, skills) =>
-          Effect.all([harnesses.adapter(harness), written(folder, skills)], {
-            concurrency: "unbounded",
-          }).pipe(
-            Effect.flatMap(([adapter, paths]) => adapter.commands(folder, paths)),
-            Effect.scoped,
-          ),
+        commands: ({ harness, folder, skills, threadId }) =>
+          Effect.gen(function* () {
+            const fromSession =
+              threadId === null
+                ? Option.none()
+                : yield* withThread(
+                    threadId,
+                    Effect.gen(function* () {
+                      const thread = running.get(threadId)
+
+                      return thread === undefined || (yield* thread.session.stopped)
+                        ? Option.none()
+                        : Option.some(yield* thread.session.commands)
+                    }),
+                  )
+
+            if (Option.isSome(fromSession)) return fromSession.value
+
+            const [adapter, paths] = yield* Effect.all(
+              [harnesses.adapter(harness), written(folder, skills)],
+              { concurrency: "unbounded" },
+            )
+
+            return yield* adapter.commands(folder, paths)
+          }).pipe(Effect.scoped),
         start,
         startGlobalChat,
         startTurn: Effect.fnUntraced(function* (threadId, turnId, message, settings) {

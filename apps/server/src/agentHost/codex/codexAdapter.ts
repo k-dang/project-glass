@@ -105,6 +105,11 @@ const offerSkills = (server: CodexAppServer, skills: ReadonlyArray<WrittenSkills
     ? Effect.void
     : Effect.asVoid(server.request("skills/extraRoots/set", { extraRoots: skillRoots(skills) }))
 
+const couldNotList = failure("Codex didn't list its commands. Try again.")
+
+const listCommands = (server: CodexAppServer, folder: string) =>
+  server.request("skills/list", { cwds: [folder] }).pipe(Effect.map(skillCommands), couldNotList)
+
 const glassToolsConfig = (tools: GlassToolsAccess) => ({
   [`mcp_servers.${GLASS_TOOLS_MCP_SERVER}`]: {
     url: tools.url,
@@ -486,6 +491,7 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
         stopBackgroundTask: () =>
           Effect.fail(new HostThreadError({ message: "Codex has no background tasks to stop." })),
         answer: requests.answer,
+        commands: listCommands(server, folder),
       } satisfies HarnessSession
     })
 
@@ -520,9 +526,8 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
           const { server } = yield* open(refuseAll)
 
           return yield* offerSkills(server, skills).pipe(
-            Effect.andThen(server.request("skills/list", { cwds: [folder] })),
-            Effect.map(skillCommands),
-            failure("Codex didn't list its commands. Try again."),
+            couldNotList,
+            Effect.andThen(listCommands(server, folder)),
           )
         }).pipe(withStartDeadline, Effect.scoped),
 
