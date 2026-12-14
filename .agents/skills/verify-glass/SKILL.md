@@ -35,6 +35,14 @@ node $V launch --backend fake --scale threads=500,turns=40,busy=3   # the everyd
 
 The default demo scenario is `everyday`. Choose `empty` for a first-use workspace with no seeded Threads, Leads or Queue. Try `https://github.com/octo-org/hello-world/pull/1` in Reviews. Choose `permission` to open Inbox with one Claude Code Thread waiting to run `touch notes.txt`. All three run the ordinary backend with a separate local GitHub and scripted providers. `relaunch` preserves the workspace and services. `stop` removes both. Only everyday supports scale. Omit GitHub, credential and real-agent overrides for all three.
 
+After a demo launch is ready, use `node $V fake-github down --run <id>` to drop local GitHub
+requests and `fake-github ok` to reconnect. Click **Try again** in Glass. Check the failed request
+and successful retry in `.verify/<id>/evidence/services.log`. Only `ok` and `down` apply to demos.
+Use `fake-model hold` before a Turn and wait for "Holding a model response" in that log.
+`fake-model release` lets pending Claude Code and pi replies finish. The hold also affects branch naming.
+Both controls survive relaunch. Check them with `doctor`. Dev exposes the same controls with
+Ctrl+Shift+D (Cmd+Shift+D on Mac).
+
 Each run is isolated under `.verify/<id>/` (gitignored): its own Electron profile, its own `GLASS_HOME` (so the backend log and data files go to the run, not `~/.project-glass`), its own ports. Several runs can live side by side; then every command needs `--run <id>`.
 
 GitHub defaults to fake. Explicit `--github real` selects live GitHub. With fake GitHub, the backend's `GLASS_GITHUB_API_URL` points at the shared fake in `apps/server/test/fakeGitHub.ts`. It answers `GET /user` as `octocat` (`ok`), HTTP 401, HTTP 500, or a dropped connection (`down`), and `GH_TOKEN` is a dummy. In `ok` mode it also answers the PR list reads (the full read of open PRs, the catch-up search, and checks) with five Needs review PRs (#97–#101, with Passing, Failing, Running, and Unavailable checks), two My PRs (one a draft), and one Reviewing PR per followed repository; a repository named `quiet` has none and one named `busy` supplies 134 Needs review PRs alongside My PRs and Reviewing. `busy-500` answers like `ok` except that every PR list read of the `busy` repository fails with HTTP 500. Listed PRs open into a PR workspace with a one-file diff; `octo-org/glass#101` is the exception, 150 generated files for scroll and memory runs. The Reviewing PR (#94) carries one saved Draft, and the user's own PR #95 has a Review thread, so Drafts, Replies, and submitting a Review run without real GitHub writes. Tours use the shared fake too. That env var is the backend's real GitHub boundary, so everything from the renderer to the HTTP call is production code. Change its answer mid-run with `node $V fake-github <mode>`.
@@ -69,6 +77,7 @@ Read-only. Checks an Electron process serves the run's CDP port, that port belon
 | `choose-folder <folder>`                         | answers the next "Choose folder…" pick with `<folder>`; see [Linking a Local checkout](#linking-a-local-checkout) |
 | `choose-folder --cancel`                         | makes the next "Choose folder…" pick return as a cancelled dialog                           |
 | `fake-github <mode>`                             | changes the fake GitHub's answer for the next request                                       |
+| `fake-model <hold or release>`                   | holds or releases demo model responses                                                      |
 | `kill-backend`                                   | kills the window's current backend process, as a crash would                                |
 | `relaunch`                                       | quits Glass as closing its window would, then opens it again on the same run's data         |
 

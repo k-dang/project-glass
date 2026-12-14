@@ -110,13 +110,17 @@ const demoSnapshot = (scale: FakeScale) => {
 
 const startFakes = Effect.fnUntraced(function* (dataDirectory: string) {
   const scale = yield* fakeScale
-  const { github, reviewed, showcase, environment } = yield* startDemoServices
+
+  const { github, reviewed, showcase, environment, waitForReplies } = yield* startDemoServices(
+    dirname(dataDirectory),
+  )
+
   seedScaledPullRequests(github, scale.prs)
   seedWidePullRequest(github, scale.files)
 
   const demo = join(dataDirectory, "demo")
   const threadNames = demoThreadNames()
-  const providers = yield* startDemoProviders(demo, showcase, threadNames.branchFor)
+  const providers = yield* startDemoProviders(demo, showcase, waitForReplies, threadNames.branchFor)
 
   github.seedBranches(DEMO_REPOSITORY, { defaultBranch: "main", branches: ["main", "develop"] })
 

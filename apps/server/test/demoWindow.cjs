@@ -1,6 +1,12 @@
-const permission = process.env.GLASS_DEMO_WINDOW === "permission"
+const scenario = process.env.GLASS_DEMO_WINDOW
+
+const permission = scenario === "permission"
+
+const controls = process.env.GLASS_DEMO_CONTROLS === "1"
 
 delete process.env.GLASS_DEMO_WINDOW
+
+delete process.env.GLASS_DEMO_CONTROLS
 
 // WARNING: The renderer can paint its shell before the first Inbox, Queue and To-dos arrive.
 const dashboardPainted = `new Promise((resolve) => {
@@ -29,9 +35,42 @@ if (process.type === "browser") {
 
   // WARNING: Electron is unavailable until after NODE_OPTIONS preloads run.
   process.nextTick(() => {
-    const { app } = require("electron")
+    const { app, Menu } = require("electron")
     const home = process.env.GLASS_HOME
     app.once("browser-window-created", (_, window) => {
+      if (controls) {
+        window.webContents.on("before-input-event", (event, input) => {
+          const modifier = process.platform === "darwin" ? input.meta : input.control
+
+          if (input.type !== "keyDown" || !modifier || !input.shift || input.code !== "KeyD") return
+          event.preventDefault()
+
+          if (input.isAutoRepeat) return
+
+          void import("./demoControls.ts").then(({ demoControls }) => {
+            const { offline, held } = demoControls(home)
+
+            Menu.buildFromTemplate([
+              { label: "Demo controls", enabled: false },
+              { type: "separator" },
+              {
+                label: "GitHub API offline",
+                type: "checkbox",
+                checked: offline.active(),
+                click: (item) => offline.set(item.checked),
+              },
+              {
+                label: "Hold model responses",
+                type: "checkbox",
+                checked: held.active(),
+                click: (item) => held.set(item.checked),
+              },
+            ]).popup({ window })
+          })
+        })
+      }
+
+      if (!scenario) return
       const show = window.show.bind(window)
 
       const showWhenReady = async () => {

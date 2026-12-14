@@ -19,7 +19,7 @@ import { parseArgs } from "node:util"
 import desktop from "../apps/desktop/package.json" with { type: "json" }
 import {
   DEMO_SCENARIOS,
-  gateDemoWindow,
+  configureDemoWindow,
   demoVisible,
   workspaceScenario,
 } from "../apps/server/test/demoHome.ts"
@@ -330,6 +330,8 @@ const prepareServer = async () => {
   fakeHome = mkdtempSync(join(tmpdir(), `glass-dev-${workspace}-`))
   console.log(`[dev] Local GitHub and scripted model responses. Demo data in ${fakeHome}`)
 
+  console.log("[dev] Press Ctrl+Shift+D in Glass for demo controls (Cmd+Shift+D on Mac)")
+
   const starting = startDemoWorkspace(fakeHome, workspace, {
     signal: stopping.signal,
     build: serverDist,
@@ -433,7 +435,7 @@ const launchElectron = () => {
   const env: NodeJS.ProcessEnv = { ...launchEnv, VITE_DEV_SERVER_URL: devServerUrl }
   delete env["ELECTRON_RUN_AS_NODE"]
 
-  if (seed && workspace) gateDemoWindow(env, workspace)
+  if (workspace) configureDemoWindow(env, seed ? workspace : undefined, true)
 
   const child = start(electronPath, electronArgs, {
     env,

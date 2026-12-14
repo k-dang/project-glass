@@ -57,8 +57,8 @@ const permission = Effect.gen(function* () {
 
 Effect.runPromise(
   Effect.gen(function* () {
-    const { environment, showcase } = yield* startDemoServices
-    const providers = yield* startDemoProviders(join(data, "demo"), showcase)
+    const { environment, showcase, waitForReplies } = yield* startDemoServices(home)
+    const providers = yield* startDemoProviders(join(data, "demo"), showcase, waitForReplies)
     mkdirSync(data, { recursive: true })
     writeFileSync(
       join(data, "settings.json"),

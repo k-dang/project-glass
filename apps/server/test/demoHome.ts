@@ -43,8 +43,14 @@ export const demoSeeded = (home: string) => waitForMarker(home, DEMO_READY)
 
 export const demoVisible = (home: string) => waitForMarker(home, DEMO_VISIBLE)
 
-export const gateDemoWindow = (env: NodeJS.ProcessEnv, scenario: WorkspaceScenario) => {
-  env["GLASS_DEMO_WINDOW"] = scenario
+export const configureDemoWindow = (
+  env: NodeJS.ProcessEnv,
+  scenario: WorkspaceScenario | undefined,
+  controls: boolean,
+) => {
+  if (scenario) env["GLASS_DEMO_WINDOW"] = scenario
+
+  if (controls) env["GLASS_DEMO_CONTROLS"] = "1"
   const preload = join(import.meta.dirname, "demoWindow.cjs").replaceAll("\\", "/")
   env["NODE_OPTIONS"] = `${env["NODE_OPTIONS"] ?? ""} --require "${preload}"`.trim()
 }

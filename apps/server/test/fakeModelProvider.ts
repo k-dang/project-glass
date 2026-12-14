@@ -101,6 +101,7 @@ export const runCommands =
 export const FAKE_PI_MODEL = "glass-test/gpt-test"
 
 export interface FakeModelSettings {
+  readonly beforeReply?: () => Promise<void> | undefined
   readonly output?: string | ((input: typeof request.Type) => string)
   readonly reply?: (input: FakeModelRequest) => ReadonlyArray<FakeModelDelta>
   readonly failFirst?: number
@@ -219,7 +220,9 @@ export const fakeModelProvider = Effect.fnUntraced(function* (
       return
     }
 
-    reply(current, input, res)
+    await current.beforeReply?.()
+
+    if (!res.destroyed) reply(current, input, res)
   }
 
   const server = createServer((req, res) => void answer(req, res))

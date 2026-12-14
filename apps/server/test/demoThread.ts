@@ -445,10 +445,13 @@ const branchRequest = "Request:\n"
 const startDemoClaude = Effect.fnUntraced(function* (
   directory: string,
   showcase: DemoShowcase,
+  waitForReplies: () => Promise<void> | undefined,
   branchFor?: (prompt: string) => string | undefined,
 ) {
   const { url, respond } = yield* startFakeAnthropic
   yield* respond(async (request) => {
+    await waitForReplies()
+
     if (instructedTask(request, askInstructions) !== undefined) {
       const input = { answer: "A synthetic answer: no agent read this code." }
 
@@ -496,13 +499,15 @@ const startDemoClaude = Effect.fnUntraced(function* (
 export const startDemoProviders = Effect.fnUntraced(function* (
   demo: string,
   showcase: DemoShowcase,
+  waitForReplies: () => Promise<void> | undefined,
   branchFor?: (prompt: string) => string | undefined,
 ) {
-  const claude = yield* startDemoClaude(join(demo, "claude"), showcase, branchFor)
+  const claude = yield* startDemoClaude(join(demo, "claude"), showcase, waitForReplies, branchFor)
   const directory = join(demo, "pi")
   const scripted = scriptedReply(showcase)
 
   const settings: FakeModelSettings = {
+    beforeReply: waitForReplies,
     reply: (input) => scripted(input) ?? unscriptedReply(input),
     chunkDelay: chunkDelay(scripted),
   }

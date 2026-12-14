@@ -31,10 +31,11 @@ import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.t
 import {
   DEMO_SCENARIOS,
   demoVisible,
-  gateDemoWindow,
+  configureDemoWindow,
   workspaceScenario,
   type WorkspaceScenario,
 } from "../../../../apps/server/test/demoHome.ts"
+import { demoControls } from "../../../../apps/server/test/demoControls.ts"
 import { seedWorkspace, startDemoWorkspace } from "../../../../apps/server/test/demoWorkspace.ts"
 import { removeFolder, removeGlassHome, stopAgentHost } from "../../../../apps/server/test/glassHome.ts"
 import { freePort } from "../../../../apps/server/test/ports.ts"
@@ -101,7 +102,8 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          js-click to frame times, long tasks, and CPU self time
   choose-folder <folder> | --cancel      answer the next "Choose folder…" pick with <folder>, or
                                          cancel it; a pick with nothing set is cancelled
-  fake-github <ok|401|500|down|busy-500> change what the run's fake GitHub answers
+  fake-github <ok|401|500|down|busy-500> change what the run's fake GitHub answers (demo: ok or down)
+  fake-model <hold|release>              pause or resume scripted Claude and pi replies in a demo
   kill-backend                           kill the backend process, as a crash would
   relaunch                               quit Glass and open it again on the same data
   stop                                   quit Glass, keep logs as evidence, delete run state
@@ -640,7 +642,7 @@ const startGlass = async (
   const cdpPort = await freePort()
   startup?.signal.throwIfAborted()
   const electron: string = createRequire(join(desktopDir, "package.json"))("electron")
-  if (startup?.seed && launch.services) gateDemoWindow(env, launch.services.scenario)
+  if (startup?.seed && launch.services) configureDemoWindow(env, launch.services.scenario, false)
   const launchedAt = Date.now()
   const { child, pid: launchedPid } = startDetached(
     electron,
@@ -718,7 +720,11 @@ const doctor = async (run: RunState) => {
   }
   console.log(`Run ${run.id} (backend: real, github: ${run.github})`)
   console.log(`Agents: ${run.services ? "local fakes" : run.realAgents ? "real" : "off"}`)
-  if (run.services) check(listenerPid(run.services.port) === run.services.pid, `${run.services.scenario} demo services`)
+  if (run.services) {
+    const { offline, held } = demoControls(runPaths(run.id).home)
+    check(listenerPid(run.services.port) === run.services.pid, `${run.services.scenario} demo services`,
+      `GitHub API ${offline.active() ? "offline" : "online"}, model responses ${held.active() ? "held" : "running"}`)
+  }
   const pid = glassPid(run)
   check(pid !== undefined, "Electron process", `pid ${pid ?? "none"}`)
   const version = await cdpJson(
@@ -942,6 +948,13 @@ const main = async () => {
   }
 
   const run = loadRun(values.run)
+
+  const liveDemoControls = () => {
+    if (!run.services) return undefined
+    if (listenerPid(run.services.port) !== run.services.pid) fail("Local demo services stopped")
+    return demoControls(runPaths(run.id).home)
+  }
+
   switch (command) {
     case "doctor":
       return doctor(run)
@@ -951,8 +964,19 @@ const main = async () => {
       return relaunch(run)
     case "choose-folder":
       return console.log(setFolderPick(runPaths(run.id).folderPick, arg, values.cancel))
+    case "fake-model": {
+      const { held } = liveDemoControls() ?? fail("fake-model requires a demo launched with --backend fake")
+      if (arg !== "hold" && arg !== "release") fail("Use fake-model hold or release")
+      held.set(arg === "hold")
+      return console.log(`Demo model responses: ${arg}`)
+    }
     case "fake-github": {
-      if (run.services) fail("The demo workspace owns its local GitHub")
+      const demo = liveDemoControls()
+      if (demo) {
+        if (arg !== "ok" && arg !== "down") fail("Demo GitHub supports ok or down")
+        demo.offline.set(arg === "down")
+        return console.log(`Demo GitHub API: ${arg}`)
+      }
       if (run.github !== "fake") fail("this run uses real GitHub; launch with --github fake")
       if (!isFakeMode(arg)) return fail(`mode is one of ${FAKE_MODES.join(", ")}`)
       writeFileSync(runPaths(run.id).fakeModeFile, arg)
