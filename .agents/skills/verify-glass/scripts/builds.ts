@@ -1,9 +1,7 @@
 import { readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
+import { demoDir, desktopFiles, serverFiles } from "../../../../scripts/pinBuild.ts"
 
-const demoDir = "apps/server/dist-demo"
-
-// WARNING: A rebuild can replace a hashed chunk without the running helper ever loading its replacement.
 export const demoBuild = (root: string) => ({
   startedAt: Date.now(),
   modules: readdirSync(join(root, demoDir)).filter((name) => name.endsWith(".mjs")),
@@ -11,6 +9,7 @@ export const demoBuild = (root: string) => ({
 
 export const checkBuilds = (
   root: string,
+  state: string,
   launchedAt: number,
   demo: ReturnType<typeof demoBuild> | undefined,
   check: (pass: boolean, label: string, detail: string) => void,
@@ -25,7 +24,7 @@ export const checkBuilds = (
 
   const build = (name: string, sources: number, started: number, files: string[]) => {
     for (const file of files) {
-      const time = modified(file)
+      const time = statSync(join(state, file), { throwIfNoEntry: false })?.mtimeMs ?? 0
 
       if (time < sources) return check(false, name, `${file} missing or older than sources`)
       if (time > started) return check(false, name, `${file} rebuilt after launch`)
@@ -37,17 +36,8 @@ export const checkBuilds = (
   const server = Math.max(shared, newest("apps/server/src"), modified("apps/server/vite.config.ts"))
   const desktop = Math.max(shared, newest("apps/desktop/src"), modified("apps/desktop/vite.config.ts"), modified("apps/desktop/index.html"))
 
-  build("Server build", server, launchedAt, [
-    "apps/server/dist/bin.mjs",
-    "apps/server/dist/agentHost.mjs",
-    "apps/server/dist/sqlReadWorker.mjs",
-  ])
-  build("Desktop build", desktop, launchedAt, [
-    "apps/desktop/dist/renderer/index.html",
-    "apps/desktop/dist/main/index.cjs",
-    "apps/desktop/dist/preload/index.cjs",
-    "apps/desktop/dist/browserPreload/index.cjs",
-  ])
+  build("Server build", server, launchedAt, serverFiles)
+  build("Desktop build", desktop, launchedAt, desktopFiles)
 
   if (demo) {
     const files = new Set(["serveDemoWorkspace.mjs", "fakeSandboxProvider.mjs", ...demo.modules])

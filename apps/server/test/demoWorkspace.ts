@@ -49,7 +49,7 @@ export const startDemoWorkspace = async (
   options: {
     signal?: AbortSignal
     logFile?: string
-    build?: string
+    build?: { demo: string; server: string }
     scale?: string | undefined
     transcripts?: string
     persist?: boolean
@@ -61,8 +61,8 @@ export const startDemoWorkspace = async (
   const schema = import("effect/Schema")
 
   const everyday = scenario === "everyday"
-  const build = options.build ?? join(import.meta.dirname, "..", "dist-demo")
-  const server = options.build ?? join(import.meta.dirname, "..", "dist")
+  const build = options.build?.demo ?? join(import.meta.dirname, "..", "dist-demo")
+  const server = options.build?.server ?? join(import.meta.dirname, "..", "dist")
 
   const logFile =
     options.logFile ?? join(import.meta.dirname, "../../../.verify", basename(home), "services.log")

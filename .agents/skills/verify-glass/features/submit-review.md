@@ -19,7 +19,7 @@ The PR header has a Finish Review button on every tab, counting the user's Draft
 
 ### Everyday demo
 
-Run `node $V launch --backend fake`. All writes in this recipe go to the run's local GitHub.
+Run `node $V launch --demo`. All writes in this recipe go to the run's local GitHub.
 
 1. From the Dashboard open **Rate-limit the public API**. Choose **Finish Review**, type a unique Review summary and choose **Submit Review**. Check the toast and the summary on Overview. Look for `POST /graphql AddPullRequestReview -> ok` in `.verify/<id>/evidence/services.log` for a Review without Drafts.
 2. Run `node $V fake-github comment`. The next online GraphQL request adds the comment. Hover **Reload** and wait for the tooltip to say “Changed on GitHub”. Click **Reload** and check that monalisa asks about the retry delay. Repeated commands before that request queue one comment. Check the log for `Added external comment` and the PR number.

@@ -15,7 +15,7 @@ Open a Thread and press Ctrl+D (⌘D on macOS), then D, to open the Changes pane
 
 ## Driving it with glass-verify
 
-1. `node $V launch --backend fake`, doctor, and snapshot. Choose the Threads rail link, then `demo/look-around`. `wait --text README`.
+1. `node $V launch --demo`, doctor, and snapshot. Choose the Threads rail link, then `demo/look-around`. `wait --text README`.
 2. Snapshot and screenshot `chat-before`. `type --role textbox --name Message --text "Write a note"`, `press --key Enter`, then `wait --text "hello from the agent"`. Snapshot the transcript and confirm the latest bash tool is marked Done before opening Changes. This exact demo message makes the real pi CLI write notes.txt, scripted by the demo model.
 3. In the floating Details, click Changes: its name includes the line counts, so `click --role button --name "Changes 1 line added"` (copy it from the snapshot). Snapshot and screenshot `thread-changes`: `complementary "Changes"` sits beside the Chat with notes.txt collapsed, since it has no note yet; `click --role button --name "Show notes.txt"` and `wait --text "hello from the agent"`. `click --role button --name "Full width"` widens the pane over the Chat; `press --key Escape` returns it.
 4. Send `Write another` in Message, beside the pane. `wait --text "a second note"` in the transcript, snapshot and confirm the latest bash tool is Done.

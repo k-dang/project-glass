@@ -8,7 +8,7 @@ import {
   openSync,
   writeSync,
   existsSync,
-  globSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -17,8 +17,9 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs"
+import { copyFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { basename, join, relative } from "node:path"
+import { basename, join, matchesGlob, relative } from "node:path"
 import { hostRecordPath } from "../src/agentHost/hostAddress.ts"
 import type { FakeScale } from "./demoScale.ts"
 import { pinnedClaudeProgram } from "./pinnedClaude"
@@ -67,43 +68,39 @@ export const demoSnapshotKey = (inputs: ReadonlyArray<string>, scale: FakeScale)
 
 export const hasDemoSnapshot = (key: string) => existsSync(join(SNAPSHOTS, key, ABOUT))
 
-export const saveDemoSnapshot = (key: string, dataDirectory: string) => {
+export const saveDemoSnapshot = Effect.fnUntraced(function* (key: string, dataDirectory: string) {
   const partial = join(SNAPSHOTS, `${key}.${randomUUID()}.partial`)
   const record = basename(hostRecordPath(dataDirectory))
 
   // WARNING: Claude removes its process keys on exit. Resumable transcripts live under projects.
   const processKeys = join(dataDirectory, "demo", "claude", ".claude", "sessions")
 
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => rmSync(partial, { recursive: true, force: true })),
+  )
+
+  yield* copySnapshot(
+    dataDirectory,
+    join(partial, DATA),
+    (source, name) =>
+      source !== processKeys &&
+      !NOT_KEPT.has(name) &&
+      name !== record &&
+      !SESSION_SCRATCH.test(name),
+  )
+
+  const about: About = { dataDirectory, takenAt: Date.now() }
+  writeFileSync(join(partial, ABOUT), JSON.stringify(about))
+
+  // WARNING: Concurrent launches may publish the same snapshot. Keep the first complete copy.
   try {
-    cpSync(dataDirectory, join(partial, DATA), {
-      recursive: true,
-      filter: (source) => {
-        const name = basename(source)
-
-        return (
-          source !== processKeys &&
-          !NOT_KEPT.has(name) &&
-          name !== record &&
-          !SESSION_SCRATCH.test(name)
-        )
-      },
-    })
-
-    const about: About = { dataDirectory, takenAt: Date.now() }
-    writeFileSync(join(partial, ABOUT), JSON.stringify(about))
-
-    // WARNING: Concurrent launches may publish the same snapshot. Keep the first complete copy.
-    try {
-      renameSync(partial, join(SNAPSHOTS, key))
-    } catch (error) {
-      if (!hasDemoSnapshot(key)) throw error
-    }
-  } finally {
-    rmSync(partial, { recursive: true, force: true })
+    renameSync(partial, join(SNAPSHOTS, key))
+  } catch (error) {
+    if (!hasDemoSnapshot(key)) throw error
   }
 
   removeUnusedSnapshots()
-}
+}, Effect.scoped)
 
 const removeUnusedSnapshots = () => {
   const before = Date.now() - KEPT_UNUSED_FOR
@@ -216,6 +213,54 @@ const relocateDatabase = Effect.fnUntraced(function* (moved: Moved) {
   )
 })
 
+const relocatedFiles = [
+  "worktrees/**/.git",
+  "demo/repositories/*/.git/config",
+  "demo/repositories/*/.git/worktrees/*/gitdir",
+  "demo/pi/.pi/agent/sessions/**/*.jsonl",
+  "demo/claude/.claude/projects/**/*.jsonl",
+]
+
+const copySnapshot = Effect.fnUntraced(function* (
+  source: string,
+  destination: string,
+  keep?: (path: string, name: string) => boolean,
+) {
+  const files: string[] = []
+  const folders: string[] = []
+  mkdirSync(destination, { recursive: true, mode: 0o700 })
+
+  const visit = (folder: string) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name)
+
+      if (keep && !keep(path, entry.name)) continue
+
+      const name = relative(source, path)
+
+      if (entry.isDirectory()) {
+        mkdirSync(join(destination, name), { recursive: true, mode: 0o700 })
+        folders.push(name)
+        visit(path)
+      } else if (entry.isFile()) files.push(name)
+      else cpSync(path, join(destination, name))
+    }
+  }
+
+  visit(source)
+
+  yield* Effect.forEach(
+    files,
+    (name) =>
+      Effect.promise(() => copyFile(join(source, name), join(destination, name))).pipe(
+        Effect.uninterruptible,
+      ),
+    { concurrency: 8, discard: true },
+  )
+
+  return { files, folders }
+})
+
 // WARNING: Git worktrees and CLI sessions name their folders by absolute path, so a restored home rewrites them before git or pi reads them.
 export const restoreDemoSnapshot = Effect.fnUntraced(function* (
   key: string,
@@ -227,7 +272,7 @@ export const restoreDemoSnapshot = Effect.fnUntraced(function* (
   const now = new Date()
   utimesSync(join(snapshot, ABOUT), now, now)
 
-  cpSync(join(snapshot, DATA), dataDirectory, { recursive: true })
+  const { files, folders } = yield* copySnapshot(join(snapshot, DATA), dataDirectory)
 
   const moved: Moved = {
     from: about.dataDirectory,
@@ -235,26 +280,18 @@ export const restoreDemoSnapshot = Effect.fnUntraced(function* (
     by: Date.now() - about.takenAt,
   }
 
+  for (const file of files)
+    if (relocatedFiles.some((glob) => matchesGlob(file, glob)))
+      relocateFile(moved, join(dataDirectory, file))
+
   for (const { glob, encode } of sessionFolders) {
     const from = encode(moved.from)
     const to = encode(moved.to)
 
-    for (const session of globSync(glob, { cwd: dataDirectory }))
-      if (session.includes(from))
+    for (const session of folders)
+      if (session.includes(from) && matchesGlob(session, glob))
         renameSync(join(dataDirectory, session), join(dataDirectory, session.replace(from, to)))
   }
-
-  for (const file of globSync(
-    [
-      "worktrees/**/.git",
-      "demo/repositories/*/.git/config",
-      "demo/repositories/*/.git/worktrees/*/gitdir",
-      "demo/pi/.pi/agent/sessions/**/*.jsonl",
-      "demo/claude/.claude/projects/**/*.jsonl",
-    ],
-    { cwd: dataDirectory },
-  ))
-    if (statSync(join(dataDirectory, file)).isFile()) relocateFile(moved, join(dataDirectory, file))
 
   yield* relocateDatabase(moved).pipe(Effect.provide(database))
 })

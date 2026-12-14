@@ -197,17 +197,28 @@ const partGroups: Record<
   },
 }
 
-export function TurnParts(props: { parts: ReadonlyArray<TurnPart> }) {
+const usePartKind = () => {
   const toolCallView = useToolCallView()
-  const inBackground = useContext(BackgroundToolCalls)
 
-  const kindOf = (part: TurnPart): GroupKind | null => {
+  return (part: TurnPart): GroupKind | null => {
     if (Predicate.isTagged(part, "Thinking")) return "steps"
 
     if (!Predicate.isTagged(part, "ToolCall") || toolCallView(part) !== null) return null
 
     return part.name === SUBAGENT_TOOL ? "subagents" : "steps"
   }
+}
+
+export const useReplyStart = () => {
+  const kindOf = usePartKind()
+
+  return (parts: ReadonlyArray<TurnPart>) =>
+    parts.findLastIndex((part) => kindOf(part) !== null) + 1
+}
+
+export function TurnParts(props: { parts: ReadonlyArray<TurnPart> }) {
+  const kindOf = usePartKind()
+  const inBackground = useContext(BackgroundToolCalls)
 
   return groupParts(nestParts(props.parts), kindOf).map((run) => {
     const [first, ...rest] = run.kind === null ? [run.item] : run.items
