@@ -1152,7 +1152,6 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
             ),
             Stream.runHead,
             Effect.andThen(Effect.sync(movesAfter)),
-            Effect.forkScoped,
           ),
     { discard: true },
   )

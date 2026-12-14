@@ -206,16 +206,27 @@ let servicesStopped: Promise<void> | undefined
 
 let servicesChild: ChildProcess | undefined
 
-let cleanup: Promise<void> | undefined
+const removals = new Set<Promise<void>>()
 
-const removeWorkspace = async () => {
+const retireWorkspace = async () => {
   await servicesStopped
 
-  if (fakeHome) {
-    const { removeGlassHome } = await import("../apps/server/test/glassHome.ts")
-    await removeGlassHome(fakeHome)
-    fakeHome = undefined
-  }
+  const home = fakeHome
+
+  if (!home) return
+
+  fakeHome = undefined
+
+  // WARNING: On Windows the old CLI can keep its checkout locked for seconds after shutdown.
+  const removal = import("../apps/server/test/glassHome.ts")
+    .then(({ removeGlassHome }) => removeGlassHome(home))
+    .catch((error: Error) => {
+      console.error(`[dev] Could not remove ${home}`, error)
+      process.exitCode = 1
+    })
+
+  removals.add(removal)
+  void removal.then(() => removals.delete(removal))
 }
 
 let restartTimer: NodeJS.Timeout | undefined
@@ -237,8 +248,9 @@ const shutdown = async (code: number) => {
     ),
   )
 
-  await (cleanup ??= removeWorkspace())
-  process.exit(code)
+  await retireWorkspace()
+  await Promise.all(removals)
+  process.exit(code || process.exitCode || 0)
 }
 
 process.on("SIGINT", () => void shutdown(0))
@@ -341,7 +353,6 @@ const prepareWorkspace = async () => {
   const { startDemoWorkspace, seedWorkspace } = await import("../apps/server/test/demoWorkspace.ts")
 
   if (shuttingDown) return
-  cleanup = undefined
   fakeHome = mkdtempSync(join(tmpdir(), `glass-dev-${workspace}-`))
   console.log(`[dev] Local GitHub and scripted model responses. Demo data in ${fakeHome}`)
 
@@ -488,7 +499,7 @@ const resetDemo = async () => {
     const previous = servicesChild
     servicesChild = undefined
     previous.kill()
-    await (cleanup ??= removeWorkspace())
+    await retireWorkspace()
 
     if (shuttingDown) return
     launched = undefined
