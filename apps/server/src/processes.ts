@@ -109,5 +109,5 @@ export const sdkExecutable = (command: string, host = thisHost) => {
 
 export const bundledEntry = (name: string, callerUrl: string) =>
   fileURLToPath(
-    new URL(callerUrl.endsWith(".ts") ? `../dist/${name}.mjs` : `./${name}.mjs`, callerUrl),
+    new URL(callerUrl.endsWith(".ts") ? `../dist-test/${name}.mjs` : `./${name}.mjs`, callerUrl),
   )
