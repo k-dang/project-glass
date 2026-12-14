@@ -660,6 +660,7 @@ const startGlass = async (
   const visible = launch.services && !failBackendStart
     ? configureDemoWindow(paths.home, env, startup?.seed ? launch.services.scenario : undefined, false)
     : undefined
+  rmSync(`${paths.folderPick}.quit`, { force: true })
   const launchedAt = Date.now()
   const { child, pid: launchedPid } = startDetached(
     electron,
@@ -792,7 +793,9 @@ const glassRunning = (run: RunState) => portIsOpen(run.cdpPort)
 const quitGlass = async (run: RunState) => {
   const deadline = Date.now() + 15_000
   let backendUrl = run.backendUrl
+  const quitFile = `${runPaths(run.id).folderPick}.quit`
   let goneSince: number | undefined
+  let closingPid: number | undefined
   while (Date.now() < deadline) {
     const page = await tryOpenWindow(run)
     if (page) {
@@ -802,9 +805,14 @@ const quitGlass = async (run: RunState) => {
       page.close()
     }
     if (await glassRunning(run)) goneSince = undefined
-    else if (Date.now() - (goneSince ??= Date.now()) >= 2000) return { quit: true, backendUrl }
+    else {
+      if (!closingPid && existsSync(quitFile)) closingPid = Number(readFileSync(quitFile, "utf8"))
+      if (closingPid ? !isAlive(closingPid) : Date.now() - (goneSince ??= Date.now()) >= 2000)
+        return { quit: true, backendUrl }
+    }
     await sleep(200)
   }
+  if (closingPid && isAlive(closingPid)) fail(`Electron is still exiting (pid ${closingPid}); run state kept`)
   return { quit: false, backendUrl }
 }
 
