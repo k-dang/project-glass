@@ -1,8 +1,7 @@
 import { AgentHarness } from "@glass/contracts"
 import type { Glass, Plugin, SandboxProvider } from "@glass/plugin"
 import { Context, Effect, FileSystem, Layer, Option, Predicate, Result, Schema } from "effect"
-// WARNING: jiti/static imports jiti's TypeScript transform statically, so the backend bundle includes it.
-import { createJiti } from "jiti/static"
+import type { Jiti } from "jiti/static"
 import { extname, join } from "node:path"
 import { ServerConfig } from "./ServerConfig"
 import { missingLogin, noCapacity, SandboxGone } from "./sandboxFailures"
@@ -60,11 +59,7 @@ const validProviderId = /^[a-z0-9][a-z0-9-]*$/
 
 const listsHarnesses = Schema.is(Schema.Struct({ harnesses: Schema.NonEmptyArray(AgentHarness) }))
 
-const loadPlugin = (
-  fs: FileSystem.FileSystem,
-  plugin: PluginPath,
-  jiti: ReturnType<typeof createJiti>,
-) =>
+const loadPlugin = (fs: FileSystem.FileSystem, plugin: PluginPath, jiti: Jiti) =>
   Effect.gen(function* () {
     const entry = yield* entryOf(fs, plugin)
 
@@ -101,10 +96,16 @@ export class Plugins extends Context.Service<
       Plugins,
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
+        const paths = yield* pluginPaths(fs, directory)
+
+        if (paths.length === 0) return Plugins.of({ sandboxProviders: new Map() })
+
+        // WARNING: jiti/static imports jiti's TypeScript transform statically, so the backend bundle includes it.
+        const { createJiti } = yield* Effect.promise(() => import("jiti/static"))
         const jiti = createJiti(import.meta.url, { moduleCache: false })
 
         const loaded = yield* Effect.forEach(
-          yield* pluginPaths(fs, directory),
+          paths,
           (plugin) =>
             loadPlugin(fs, plugin, jiti).pipe(
               Effect.result,

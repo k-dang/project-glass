@@ -62,6 +62,8 @@ const bundles = () => {
     {
       ...node,
       entry: { bin: "src/bin.ts", ...worker },
+      // WARNING: Node keys its compile cache by file path, so hashed chunk names would leave a stale entry per rebuild.
+      outputOptions: { chunkFileNames: "[name].mjs" },
       plugins: reportBuild(devBuild, "backend"),
       outDir: "dist",
     },
