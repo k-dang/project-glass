@@ -649,7 +649,7 @@ function SettleButton(props: { thread: Thread }) {
 
   return (
     <RowAction
-      text={going ? "Stop & settle" : "Settle"}
+      text="Settle"
       threadName={props.thread.name}
       icon={going ? Square : Check}
       onClick={() => settle(props.thread.id)}
