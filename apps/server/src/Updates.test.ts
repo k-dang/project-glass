@@ -211,7 +211,7 @@ it.live(
     }),
 )
 
-// Flaky: timed out after 30s in a full local root run; passed with the same seed.
+// Flaky: under load it ran past 30s across two backend restarts, once with until reporting 20s for settled Turns while only the first two had settled; passes alone.
 it.live.skip(
   "after a restart sends nothing twice, and tells what happened while Glass was closed",
   () =>

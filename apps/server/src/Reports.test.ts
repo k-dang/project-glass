@@ -316,8 +316,7 @@ describe("A Thread's Report", () => {
       }),
   )
 
-  // Flaky: Timed out after 30s in the full server run, then passed with Checkouts using seed 1797119270364.
-  it.live.skip(
+  it.live(
     "shows beside a merge ask the Report written last by a Thread of the Issue whose PR it is",
     () =>
       Effect.gen(function* () {

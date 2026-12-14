@@ -6,7 +6,7 @@ const lastSeen = <A>(last: Option.Option<A>) => {
   if (Option.isNone(last)) return "nothing arrived"
   const shown = Formatter.format(last.value)
 
-  return `last saw ${shown.length > 2_000 ? `${shown.slice(0, 2_000)}...` : shown}`
+  return `last saw ${shown.length > 4_000 ? `${shown.slice(0, 1_000)} ... ${shown.slice(-3_000)}` : shown}`
 }
 
 const afterLimit = (failure: () => string) =>

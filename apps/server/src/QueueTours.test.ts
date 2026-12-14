@@ -184,8 +184,7 @@ it.live(
     }),
 )
 
-// Flaky: the first two runs omitted the removed PR and passed on the same seed.
-it.live.skip("cancels the Tour of a PR leaving the Queue and starts the next one waiting", () =>
+it.live("cancels the Tour of a PR leaving the Queue and starts the next one waiting", () =>
   Effect.gen(function* () {
     const f = yield* fixture()
     const [removed, reviewed, next] = ["Greet", "Wave", "Fibers"].map((title) => f.seed(title))
