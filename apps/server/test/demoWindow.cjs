@@ -96,8 +96,6 @@ if (process.type === "browser") {
       const readEndpoint = () =>
         window.webContents.executeJavaScript("window.glass.backendEndpoint()")
 
-      const sendEndpoint = (endpoint) => process.send(endpoint)
-
       if (controls) {
         // WARNING: Chromium draws hidden windows at 1 fps, so the wait for a painted Dashboard would take seconds. The window shows transparent until then; verify launches stay transparent through apps/desktop/e2e/background.cjs.
         window.setOpacity(0)
@@ -143,7 +141,7 @@ if (process.type === "browser") {
                 ? [
                     {
                       label: "Start live Threads",
-                      click: () => void readEndpoint().then(sendEndpoint),
+                      click: () => void readEndpoint().then((endpoint) => process.send(endpoint)),
                     },
                   ]
                 : []),
@@ -176,7 +174,7 @@ if (process.type === "browser") {
           const endpoint = track("backend", readEndpoint())
 
           const seed = async () => {
-            sendEndpoint(await endpoint)
+            process.send(await endpoint)
             await demoSeeded(home)
           }
 
