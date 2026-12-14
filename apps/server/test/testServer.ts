@@ -1,5 +1,6 @@
 import { ConfigProvider, Layer } from "effect"
 import { AgentRunners } from "../src/agentRunners"
+import { Checkouts } from "../src/Checkouts"
 import { GlassMcpTools } from "../src/mcp/server"
 import { serve } from "../src/server"
 import { ServerConfig } from "../src/ServerConfig"
@@ -17,4 +18,5 @@ export const testServer = (
     Layer.provide(withCommands({ "claude-code": "glass-missing-claude", pi: "glass-missing-pi" })),
   ),
   mcpTools: Parameters<typeof serve>[1] = GlassMcpTools,
-) => serve(agentRunners, mcpTools)
+  checkouts: Parameters<typeof serve>[2] = Checkouts.layer,
+) => serve(agentRunners, mcpTools, checkouts)
