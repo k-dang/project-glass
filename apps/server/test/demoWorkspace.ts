@@ -49,7 +49,7 @@ export const startDemoWorkspace = async (
   options: {
     signal?: AbortSignal
     logFile?: string
-    backend?: string
+    build?: string
     scale?: string | undefined
     transcripts?: string
     persist?: boolean
@@ -61,7 +61,8 @@ export const startDemoWorkspace = async (
   const schema = import("effect/Schema")
 
   const everyday = scenario === "everyday"
-  const backend = options.backend ?? join(import.meta.dirname, "..", "dist-fake", "fakeBackend.mjs")
+  const build = options.build ?? join(import.meta.dirname, "..", "dist-fake")
+  const entry = everyday ? "fakeBackend.mjs" : "serveDemoWorkspace.mjs"
 
   const args = everyday ? [] : [home, scenario]
 
@@ -75,8 +76,8 @@ export const startDemoWorkspace = async (
   let child: ChildProcess
 
   try {
-    child = fork(everyday ? backend : join(import.meta.dirname, "serveDemoWorkspace.ts"), args, {
-      execArgv: everyday ? [] : ["--import", import.meta.resolve("jiti/register")],
+    child = fork(join(build, entry), args, {
+      execArgv: [],
       env: {
         ...env,
         GLASS_FAKE_SCALE: options.scale,

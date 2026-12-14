@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { readdirSync, rmSync, writeFileSync } from "node:fs"
+import { readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite-plus"
@@ -7,7 +7,7 @@ import { Rolldown } from "vite-plus/pack"
 
 const devBuild = process.env["GLASS_DEV_SERVER_BUILD"]
 
-const reportBuild = (job: string) => {
+const reportBuild = (job: string): Rolldown.Plugin[] => {
   if (!devBuild) return []
 
   return [
@@ -20,8 +20,11 @@ const reportBuild = (job: string) => {
             rmSync(join(devBuild, file), { force: true })
         }
       },
-      writeBundle() {
-        writeFileSync(join(devBuild, `${job}-${randomUUID()}.ready`), "")
+      writeBundle(_, bundle) {
+        // WARNING: --no-clean leaves obsolete chunks beside the current build. Publish only this job's files.
+        const marker = join(devBuild, `${job}-${randomUUID()}`)
+        writeFileSync(marker, Object.keys(bundle).join("\n"))
+        renameSync(marker, marker + ".ready")
       },
     },
   ]
@@ -90,6 +93,7 @@ export default defineConfig({
             entry: {
               bin: "src/bin.ts",
               fakeBackend: "test/fakeBackend.ts",
+              serveDemoWorkspace: "test/serveDemoWorkspace.ts",
               fakeSandboxProvider: "test/fakeSandboxProvider.ts",
               sqlReadWorker: "src/sqlReadWorker.ts",
             },
