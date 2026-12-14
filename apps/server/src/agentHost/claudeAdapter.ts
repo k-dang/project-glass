@@ -499,6 +499,13 @@ const startSession = Effect.fnUntraced(function* (
     cancel: () => Effect.map(interruptAll(session), (steers) => ({ steers, others: [] })),
   })
 
+  // WARNING: Closing stdin leaves Claude Code waiting on unanswered tool requests until the SDK kills it.
+  yield* Effect.addFinalizer(() =>
+    waiting.size === 0
+      ? Effect.void
+      : interruptAll(session).pipe(Effect.timeoutOption("1 second"), Effect.asVoid),
+  )
+
   return {
     closed: turns.closed,
     stopped: turns.stopped,
