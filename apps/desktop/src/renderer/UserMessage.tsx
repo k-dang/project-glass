@@ -41,6 +41,7 @@ export const contextLabel = (context: MessageContext) =>
       PullRequest: ({ pullRequest, revision }) =>
         `${referenceText(pullRequest)} at ${shortSha(revision.head)}`,
       Thread: ({ name }) => name,
+      AgentMessage: ({ sender }) => `agent · ${sender}`,
       StartedByLead: ({ lead }) => lead,
     }),
   )

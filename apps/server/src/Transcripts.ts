@@ -27,7 +27,7 @@ import {
   TurnEnded,
   type TurnEnding,
   TurnContext,
-  CapturedContext,
+  QueuedContext,
   MessageContext,
   EarlierTurns,
   type MessageWithContext,
@@ -155,7 +155,7 @@ const decodeQueued = Schema.decodeUnknownEffect(
     Schema.Struct({
       ...QueuedMessage.fields,
       ...StoredMessage.fields,
-      context: Schema.NullOr(Schema.fromJsonString(CapturedContext)),
+      context: Schema.NullOr(Schema.fromJsonString(QueuedContext)),
       feedback: FeedbackJson,
     }),
   ),
@@ -193,6 +193,7 @@ const messageContextTags: ReadonlyArray<MessageContext["_tag"]> = [
   "PullRequest",
   "Thread",
   "StartedByLead",
+  "AgentMessage",
 ]
 
 const decodeContexts = Schema.decodeUnknownEffect(

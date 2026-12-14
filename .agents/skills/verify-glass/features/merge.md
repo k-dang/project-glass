@@ -15,9 +15,9 @@ An open PR's header shows one Merge button, left of Finish Review, when the user
 
 ## Driving it with glass-verify
 
-Fake GitHub only (`node $V launch`); never merge on real GitHub. Open each PR with ⌘L (`press --key l --meta`, `type --role textbox --name "Open a PR" --text "octo-org/glass#<n>"`, `press --key Enter`).
+Fake GitHub only (`node $V launch`); never merge on real GitHub. Open each PR with ⌘L (`press --key l --meta`, `type --role combobox --name "Search actions, or paste a PR" --text "octo-org/glass#<n>"`, `press --key Enter`).
 
-- **`merge-now`:** #97. `click --role button --name Merge`, `wait --text "Merged"`: the Merged badge, no `button "Merge"`.
+- **`merge-now`:** #97. `click --role button --name Merge`, `wait --text "Merged #97"` (the toast): the snapshot then has the Merged badge and no `button "Merge"`.
 - **`merge-when-ready`:** #99. `click --role button --name "Merge when ready"`, `wait --text "Auto-merge on"`: the chip shows and the button is gone.
 - **`merge-queue`:** #100. `click --role button --name "Add to merge queue"`, `wait --text "In merge queue"`.
 - **`merge-queue-when-ready`:** #98. `click --role button --name "Merge when ready"`, `wait --text "Auto-merge on"`.

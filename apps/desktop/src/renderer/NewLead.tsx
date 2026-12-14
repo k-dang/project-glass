@@ -1,5 +1,5 @@
 import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { LeadMark, MAX_NOTE_CHARS } from "@glass/contracts"
+import { LeadMark } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import { Data, Exit, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
@@ -15,10 +15,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { InputGroup, InputGroupAddon } from "@/components/ui/input-group"
-import { Label } from "@/components/ui/label"
-import { Suggestion, Suggestions } from "@/components/ui/suggestion"
-import { Textarea } from "@/components/ui/textarea"
 import { TooltipHint } from "@/components/ui/tooltip"
 import { MarkPicker } from "./leadMark"
 import { ProblemAlert } from "./ProblemAlert"
@@ -37,32 +33,6 @@ type Start = Data.TaggedEnum<{
 const Start = Data.taggedEnum<Start>()
 
 const drafting = Start.Draft()
-
-interface Example {
-  readonly label: string
-  readonly name: string
-  readonly mandate: string
-}
-
-const examplesFor = (repo: string): ReadonlyArray<Example> => [
-  {
-    label: "One repository and its CI",
-    name: repo,
-    mandate: `The ${repo} repository: its README, its CI and its dependencies. Take on what I ask for there and fix what you find broken. Releases stay with me.`,
-  },
-  {
-    label: "A product surface",
-    name: "Settings",
-    mandate:
-      "The Settings screens and their tests. Take on what I ask for there. Leave storage and anything outside Settings to me.",
-  },
-  {
-    label: "Research and write-ups",
-    name: "Research",
-    mandate:
-      "Questions I want answered from primary sources, written up as notes. Start Threads to read and report; never change code.",
-  },
-]
 
 export function NewLeadButton() {
   const setOpen = useAtomSet(newLeadOpenAtom)
@@ -98,7 +68,7 @@ export function NewLeadDialog() {
           <DialogTitle>New Lead</DialogTitle>
           <DialogDescription>
             A Thread you keep for one area of your work. It starts Threads for what you ask and
-            tells you only what needs you.
+            tells you only what needs you. Tell it what to look after in your first message.
           </DialogDescription>
         </DialogHeader>
         <ThreadSetup repository={repository} onRepositoryChange={setRepository}>
@@ -119,7 +89,6 @@ function Fields(props: {
   const navigate = useNavigate()
   const registry = useContext(RegistryContext)
   const [name, setName] = useState("")
-  const [mandate, setMandate] = useState("")
   const [chosenMark, setChosenMark] = useState<LeadMark | null>(null)
 
   const used = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => []).flatMap(
@@ -138,7 +107,6 @@ function Fields(props: {
       ...setup.input,
       name: name.trim(),
       mark,
-      mandate: mandate.trim(),
     })
 
     if (Exit.isFailure(exit)) {
@@ -171,45 +139,11 @@ function Fields(props: {
             onChange={(event) => setName(event.target.value)}
           />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="new-lead-mandate">Mandate</Label>
-          <InputGroup className="has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-ring/50">
-            <Textarea
-              id="new-lead-mandate"
-              className="min-h-24 border-0 bg-transparent font-normal shadow-none focus-visible:ring-0 dark:bg-transparent"
-              placeholder="What this Lead looks after, and what it leaves to you"
-              maxLength={MAX_NOTE_CHARS}
-              value={mandate}
-              onChange={(event) => setMandate(event.target.value)}
-            />
-            <InputGroupAddon
-              align="block-end"
-              aria-label="Where it works"
-              className="@container gap-0.5 border-t px-1 pt-1 pb-1 font-normal [&>button]:min-w-0"
-            >
-              {setup.chips}
-              <span className="flex-1" />
-              {setup.pickers}
-            </InputGroupAddon>
-          </InputGroup>
+        <div aria-label="Where it works" className="flex flex-wrap items-center gap-1">
+          {setup.chips}
+          <span className="flex-1" />
+          {setup.pickers}
         </div>
-        {setup.repository !== undefined && (
-          <Suggestions className="gap-1.5">
-            {examplesFor(setup.repository.repo).map((example) => (
-              <Suggestion
-                key={example.label}
-                className="h-6 text-xs"
-                onClick={() => {
-                  setMandate(example.mandate)
-
-                  if (name.trim() === "") setName(example.name)
-                }}
-              >
-                {example.label}
-              </Suggestion>
-            ))}
-          </Suggestions>
-        )}
         <p className="text-xs text-muted-foreground">
           The Threads it starts ask you no less than it does.
         </p>
@@ -220,13 +154,7 @@ function Fields(props: {
           Cancel
         </Button>
         <Button
-          disabled={
-            starting ||
-            setup.blocked ||
-            setup.input === null ||
-            name.trim() === "" ||
-            mandate.trim() === ""
-          }
+          disabled={starting || setup.blocked || setup.input === null || name.trim() === ""}
           onClick={() => void startLead()}
         >
           Start Lead

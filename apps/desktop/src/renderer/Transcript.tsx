@@ -234,6 +234,7 @@ const turnLabel = (turn: Turn) =>
     : Match.valueTags(turn.context, {
         PullRequest: () => messageLabel(turn),
         Thread: () => messageLabel(turn),
+        AgentMessage: () => messageLabel(turn),
         StartedByLead: () => messageLabel(turn),
         Update: ({ subscriptions }) =>
           subscriptions.length === 0

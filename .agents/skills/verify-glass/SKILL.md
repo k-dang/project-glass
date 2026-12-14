@@ -31,7 +31,7 @@ node $V launch --backend fake --scenario permission  # one waiting Claude Code P
 node $V launch --backend fake --scale threads=500,turns=40,busy=3   # the everyday demo size; see Performance
 ```
 
-`launch` runs `pnpm build` (skip with `--no-build` when the build is current), starts Electron with `--remote-debugging-port` and its own `--user-data-dir`, and returns once the window is at `glass://app/index.html` and the backend answers `/health`. The everyday and permission demos wait for setup and the first Dashboard paint on launch. Relaunch reuses the same local services and home without seeding again. A working Thread may still be active, so `wait` for the UI content you need. It prints `Ready: run <id> ...`; pass `--run <id>` to name the run.
+`launch` runs `pnpm build` (skip with `--no-build` when the build is current), starts Electron with `--remote-debugging-port`, its own `--user-data-dir`, and `--disable-backgrounding-occluded-windows` (so a window covered by other windows keeps drawing, and wheel scrolls and frame timings still work), and returns once the window is at `glass://app/index.html` and the backend answers `/health`. The everyday and permission demos wait for setup and the first Dashboard paint on launch. Relaunch reuses the same local services and home without seeding again. A working Thread may still be active, so `wait` for the UI content you need. It prints `Ready: run <id> ...`; pass `--run <id>` to name the run.
 
 The default demo scenario is `everyday`. Choose `empty` for a first-use workspace with no seeded Threads, Leads or Queue. Try `https://github.com/octo-org/hello-world/pull/1` in Reviews. Choose `permission` to open Inbox with one Claude Code Thread waiting to run `touch notes.txt`. All three run the ordinary backend with a separate local GitHub and scripted providers. `relaunch` preserves the workspace and services. `stop` removes both. Only everyday supports scale. Omit GitHub, credential and real-agent overrides for all three.
 
@@ -223,4 +223,5 @@ If `launch` fails midway, still run `stop --run <id>` so a half-started Electron
 - Never pipe `launch` (`| tail`, `| grep`): on Windows the detached app and fake GitHub inherit the pipe, so the pipeline never ends even though `launch` returned. Run it bare or redirect to a file.
 - Don't drive the user's own Glass window; it has no debug port anyway. Only drive runs `launch` started.
 - `--no-credentials` hides every PATH directory containing `gh`; anything else in those directories is hidden from the app too.
+- `wait --text` matches text as rendered, so a heading styled in capitals (such as a Tour overview's `WHERE TO LOOK FIRST`) needs the capitals; a region's accessible name (such as `Saved Tour`) isn't text at all, so check it in a `snapshot`.
 - On Windows, run the helper from Git Bash or PowerShell with `node`; it does not depend on a shell.

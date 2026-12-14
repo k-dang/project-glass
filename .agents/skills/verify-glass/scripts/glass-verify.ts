@@ -644,7 +644,12 @@ const startGlass = async (
   const launchedAt = Date.now()
   const { child, pid: launchedPid } = startDetached(
     electron,
-    [desktopDir, `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${paths.userData}`],
+    [
+      desktopDir,
+      `--remote-debugging-port=${cdpPort}`,
+      `--user-data-dir=${paths.userData}`,
+      "--disable-backgrounding-occluded-windows",
+    ],
     env,
     paths.electronLog,
     startup?.seed !== undefined,

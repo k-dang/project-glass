@@ -15,10 +15,10 @@ export const useLeadNotes = (leadId: string) =>
 
 const purposeOf = (name: string) => {
   if (name === MANDATE_NOTE)
-    return "Yours to write. The Lead reads it at the start of every Turn and can't change it."
+    return "Tell your Lead what to look after in chat. It keeps this up to date and reads it every turn. Only you can revise text you save here."
 
   if (name === RULES_NOTE)
-    return "The standing rules for the Threads the Lead starts. Glass gives them to each new Thread in its first message."
+    return "Tell your Lead which rules to give new Threads. Changes apply when a Thread starts. Only you can revise text you save here."
 
   return "The Lead and the Threads it started read and write it."
 }
