@@ -109,7 +109,6 @@ export function Reasons(props: { item: InboxItem }) {
       <Badge
         key={reason.label}
         variant="outline"
-        title={reason.label}
         className={cn(
           "h-auto max-w-full rounded-sm px-1.5 font-normal whitespace-normal",
           reason.tone,

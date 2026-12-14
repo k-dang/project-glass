@@ -81,7 +81,7 @@ function RewriteTour(props: { tour: ReturnType<typeof useTour> }) {
   if (tour.writing) return null
 
   return (
-    <Button variant="ghost" title="Write a new Tour" onClick={tour.write} disabled={tour.pending}>
+    <Button variant="ghost" onClick={tour.write} disabled={tour.pending}>
       <RotateCw aria-hidden data-icon="inline-start" />
       Rewrite
     </Button>

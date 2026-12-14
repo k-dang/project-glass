@@ -679,7 +679,6 @@ function ChapterCard(props: {
                   ref={toggle}
                   aria-expanded
                   aria-label={`Collapse Chapter: ${title}`}
-                  title="Collapse"
                   onClick={props.onCollapse}
                   className="-mr-1.5 text-muted-foreground"
                 >

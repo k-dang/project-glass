@@ -445,7 +445,6 @@ function FailedRemovals(props: { failed: ReadonlyArray<FailedRemoval> }) {
               <span className="text-xs text-destructive">{reason}</span>
             </span>
             <Button
-              title="Remove again"
               variant="ghost"
               size="icon-xs"
               aria-label={`Remove ${thread.name} again`}

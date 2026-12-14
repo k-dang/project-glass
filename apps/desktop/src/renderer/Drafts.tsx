@@ -116,7 +116,6 @@ function DraftCard(props: {
           variant="ghost"
           size="icon-xs"
           aria-label={`Delete Draft on ${draftName(draft)}`}
-          title="Delete Draft"
           disabled={
             locked || publishing || (feedback?.type === "sending" && feedback.action === "delete")
           }
@@ -332,7 +331,6 @@ function ListedDraft(props: {
             variant="link"
             onClick={() => props.onShow(draft)}
             className="h-auto p-0 font-mono font-normal text-inherit"
-            title={`Show ${draft.path} in Changes`}
           >
             {draft.path}
           </Button>{" "}

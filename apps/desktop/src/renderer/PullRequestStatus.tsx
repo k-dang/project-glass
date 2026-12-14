@@ -109,13 +109,11 @@ export function PullRequestStateIcon(props: { pullRequest: PullRequest }) {
   const { label, icon: Icon, className } = states[props.pullRequest.state]
 
   return (
-    <TooltipHint content={label}>
-      <span
-        className={cn("flex size-5 shrink-0 items-center justify-center rounded-full", className)}
-      >
-        <Icon aria-label={label} className="size-3" />
-      </span>
-    </TooltipHint>
+    <span
+      className={cn("flex size-5 shrink-0 items-center justify-center rounded-full", className)}
+    >
+      <Icon aria-label={label} className="size-3" />
+    </span>
   )
 }
 
@@ -285,16 +283,14 @@ export function CheckList(props: { checks: ReadonlyArray<Check> }) {
             {check.url === null ? (
               <div className="flex items-center gap-2 px-1.5 py-1">{row}</div>
             ) : (
-              <TooltipHint content={`Open ${check.name} on GitHub`}>
-                <a
-                  href={check.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  {row}
-                </a>
-              </TooltipHint>
+              <a
+                href={check.url}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {row}
+              </a>
             )}
           </li>
         )
