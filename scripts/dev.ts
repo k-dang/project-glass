@@ -55,15 +55,11 @@ const serverEntries = [
   "agentHost.mjs",
 ]
 
-const serverInstalled = serverEntries.map((name) => join(serverDist, name))
-
 const desktopBuild = join(desktopDir, "dist-dev")
 
 const desktopOutputs = ["main", "preload", "browserPreload"].map((name) =>
   join(desktopBuild, name, "index.cjs"),
 )
-
-const installed = [...desktopOutputs, ...serverInstalled]
 
 const serverSources = [
   join(root, "pnpm-lock.yaml"),
@@ -86,25 +82,45 @@ const lastChanged = (path: string): number => {
 
 const complete = join(serverDist, "installed")
 
-const currentServer = () =>
-  existsSync(complete) &&
-  exist(serverInstalled) &&
-  Math.max(...serverSources.map(lastChanged)) < Math.min(...serverInstalled.map(lastChanged))
+const installedNames = () => readFileSync(complete, "utf8").split("\n")
+
+const currentServer = () => {
+  if (!existsSync(complete)) return false
+  const names = installedNames()
+
+  return (
+    names.includes("fakeBackend.mjs") === fake &&
+    serverEntries.every((entry) => names.includes(entry)) &&
+    exist(names.map((name) => join(serverDist, name))) &&
+    Math.max(...serverSources.map(lastChanged)) < statSync(complete).mtimeMs
+  )
+}
 
 // WARNING: Never rebuild reused server bundles in place. A backend that reads a half-written agentHost.mjs takes it for another build and shuts down the running agent host.
 const serverBuild = `${serverDist}-watch`
 
-const serverOutputs = serverEntries.map((name) => join(serverBuild, name))
+const readFiles = (dir: string, names: string[]) =>
+  names.map((name) => ({ name, bytes: readFileSync(join(dir, name)) }))
 
-const built = [...desktopOutputs, ...serverOutputs]
-
-const fingerprint = (files: ReadonlyArray<string>) => {
+const fingerprint = (files: ReturnType<typeof readFiles>) => {
   const hash = createHash("sha256")
 
-  for (const file of files) hash.update(readFileSync(file))
+  for (const file of desktopOutputs) hash.update(readFileSync(file))
+
+  for (const { name, bytes } of files) {
+    if (name.endsWith(".mjs")) hash.update(name).update(bytes)
+  }
 
   return hash.digest("hex")
 }
+
+const installedVersion = () =>
+  fingerprint(
+    readFiles(
+      serverDist,
+      installedNames().filter((name) => name.endsWith(".mjs")),
+    ),
+  )
 
 const empty = (dir: string) => {
   mkdirSync(dir, { recursive: true })
@@ -114,30 +130,36 @@ const empty = (dir: string) => {
 
 // WARNING: Either pack job can start another build while we read the files. Only install bytes covered by the same two completion markers throughout.
 const readServer = () => {
-  const names = readdirSync(serverBuild)
-  const ready = names.filter((name) => name.endsWith(".ready"))
+  const ready = readdirSync(serverBuild).filter((name) => name.endsWith(".ready"))
 
-  if (
-    !ready.some((name) => name.startsWith("backend-")) ||
-    !ready.some((name) => name.startsWith("host-")) ||
-    !exist(serverOutputs)
-  )
+  if (!["backend", "host"].every((job) => ready.some((name) => name.startsWith(`${job}-`))))
     return undefined
 
-  const version = exist(desktopOutputs) ? fingerprint(built) : undefined
+  const markers = ready.map((name) => join(serverBuild, name))
 
-  const files = names
-    .filter((name) => !name.endsWith(".ready"))
-    .map((name) => ({ name, bytes: readFileSync(join(serverBuild, name)) }))
+  let names: string[]
 
-  if (!ready.every((name) => existsSync(join(serverBuild, name)))) return undefined
+  try {
+    names = markers.flatMap((marker) => readFileSync(marker, "utf8").split("\n")).toSorted()
+  } catch (error) {
+    if (!exist(markers)) return undefined
+    throw error
+  }
+
+  if (!serverEntries.every((entry) => names.includes(entry))) return undefined
+
+  const files = readFiles(serverBuild, names)
+
+  if (!exist(markers)) return undefined
 
   const install = () => {
     empty(serverDist)
 
     for (const { name, bytes } of files) writeFileSync(join(serverDist, name), bytes)
-    writeFileSync(complete, "")
+    writeFileSync(complete, names.join("\n"))
   }
+
+  const version = exist(desktopOutputs) ? fingerprint(files) : undefined
 
   return { version, install }
 }
@@ -249,7 +271,7 @@ const RENDERER_PORT = await pickRendererPort()
 
 const devServerUrl = `http://127.0.0.1:${RENDERER_PORT}`
 
-const builtDirs = new Set(built.map((file) => join(file, "..")))
+const builtDirs = [serverBuild, ...desktopOutputs.map((file) => join(file, ".."))]
 
 for (const dir of builtDirs) empty(dir)
 
@@ -370,7 +392,7 @@ const launchElectron = () => {
   if (shuttingDown) return
 
   const firstLaunch = launched === undefined
-  launched = fingerprint(installed)
+  launched = installedVersion()
   announced = undefined
 
   const seed = firstLaunch ? seedWindow : undefined
@@ -387,7 +409,7 @@ const launchElectron = () => {
         if (deferServerWatch) {
           watchServer()
 
-          if (currentServer() && exist(desktopOutputs) && launched === fingerprint(installed))
+          if (currentServer() && exist(desktopOutputs) && launched === installedVersion())
             announceReady()
         }
 
