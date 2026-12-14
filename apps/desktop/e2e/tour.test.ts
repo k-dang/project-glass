@@ -41,8 +41,6 @@ const tour = {
   unplacedFiles: [],
 }
 
-test.slow()
-
 const backendWarnings = async (home: string) => {
   const log = await readFile(join(home, ".project-glass", "backend.log"), "utf8").catch(() => "")
 
@@ -102,7 +100,6 @@ test("reads linked visuals without changing viewed progress", async ({
   home,
   window,
 }, testInfo) => {
-  testInfo.setTimeout(90_000)
   await window.setViewportSize({ width: 1400, height: 1100 })
   const before = ["async function handle(input) {", "  return save(input)", "}"]
 

@@ -1,8 +1,7 @@
 import { VIEWER } from "../../server/test/fakePullRequest"
 import { expect, openPullRequest, test } from "./glass"
 
-// Flaky: Timed out waiting for the reconnecting message to disappear in the full end-to-end run, then passed alone.
-test.skip("restarts a crashed backend and works again", async ({ app, github, window }) => {
+test("restarts a crashed backend and works again", async ({ app, github, window }) => {
   const pr = github.seedPullRequest({
     base: { sha: "b0", files: {} },
     head: { sha: "h1", files: {} },

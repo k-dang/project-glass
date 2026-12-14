@@ -7,10 +7,12 @@ import {
   test as base,
 } from "@playwright/test"
 import { Effect } from "effect"
+import { type ChildProcess, spawnSync } from "node:child_process"
 import { mkdtemp } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { BackendFailure } from "@glass/contracts/desktop"
 import type { TourAnswer } from "../../server/src/tourPrompt"
 import { writeAgentCommands } from "../../server/test/agentCommands"
 import { bundledPi } from "../../server/test/demoThread"
@@ -26,6 +28,56 @@ const desktopDir = join(import.meta.dirname, "..")
 const electronPath: string = createRequire(import.meta.url)("electron")
 
 const UNINHERITED = new Set(["VITE_DEV_SERVER_URL", "ELECTRON_RUN_AS_NODE", "GLASS_HOME"])
+
+const READY_LIMIT = 30_000
+
+const CLOSE_LIMIT = 20_000
+
+const deadline = (limit: number) => {
+  let timer: NodeJS.Timeout | undefined
+
+  const passed = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), limit)
+  })
+
+  return { passed, clear: () => clearTimeout(timer) }
+}
+
+const ready = async (app: ElectronApplication) => {
+  const page = await app.firstWindow()
+  const limit = deadline(READY_LIMIT)
+
+  const outcome = await Promise.race([
+    page.evaluate<BackendFailure | null>(
+      "Promise.race([window.glass.backendEndpoint().then(() => null), window.glass.backendFailure()])",
+    ),
+    limit.passed,
+  ]).finally(limit.clear)
+
+  if (outcome === "late")
+    throw new Error(`Glass's backend was not ready ${READY_LIMIT / 1000}s after launch`)
+
+  if (outcome !== null)
+    throw new Error(`Glass's backend failed to ${outcome.kind}: ${outcome.message}`)
+
+  return page
+}
+
+// WARNING: on Windows Playwright starts Electron through a shell, so killing that process alone leaves Electron running.
+const killTree = (launched: ChildProcess) => {
+  if (process.platform === "win32" && launched.pid !== undefined)
+    spawnSync("taskkill", ["/pid", String(launched.pid), "/T", "/F"], { windowsHide: true })
+  else launched.kill("SIGKILL")
+}
+
+const close = async (app: ElectronApplication) => {
+  const limit = deadline(CLOSE_LIMIT)
+  const outcome = await Promise.race([app.close(), limit.passed]).finally(limit.clear)
+
+  if (outcome !== "late") return
+  killTree(app.process())
+  throw new Error(`Glass didn't close within ${CLOSE_LIMIT / 1000}s, so it was killed`)
+}
 
 interface Claude {
   readonly answer: (tour: TourAnswer) => Promise<void>
@@ -129,23 +181,23 @@ export const test = base.extend<Glass>({
     const app = await launch({ github, claude, pi, home })
 
     await use(app)
-    await app.close()
+    await close(app)
   },
   window: async ({ app }, use) => {
-    await use(await app.firstWindow())
+    await use(await ready(app))
   },
   relaunch: async ({ app, github, claude, pi, home }, use) => {
     const relaunched: Array<ElectronApplication> = []
 
     await use(async () => {
-      await (relaunched.at(-1) ?? app).close()
+      await close(relaunched.at(-1) ?? app)
       const next = await launch({ github, claude, pi, home })
       relaunched.push(next)
 
-      return next.firstWindow()
+      return ready(next)
     })
 
-    for (const launched of relaunched) await launched.close()
+    for (const launched of relaunched) await close(launched)
   },
 })
 
