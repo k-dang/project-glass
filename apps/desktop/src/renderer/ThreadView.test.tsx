@@ -664,9 +664,9 @@ it("stops and settles working Threads from their rows, the second while the firs
     },
   })
 
-  await user.click(await screen.findByRole("button", { name: "Stop & settle agent/swift-otter" }))
+  await user.click(await screen.findByRole("button", { name: "Settle agent/swift-otter" }))
   const first = await next(settles)
-  await user.click(screen.getByRole("button", { name: "Stop & settle agent/calm-heron" }))
+  await user.click(screen.getByRole("button", { name: "Settle agent/calm-heron" }))
   const second = await next(settles)
 
   expect([first.payload.threadId, second.payload.threadId]).toEqual([thread.id, otherThread.id])
