@@ -6,11 +6,14 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
-  rmSync,
   watch,
   writeFileSync,
 } from "node:fs"
 import { join } from "node:path"
+
+export const followLauncher = () => {
+  if (!process.argv.includes("--persist")) process.once("disconnect", () => process.exit(0))
+}
 
 export const DEMO_READY = "demo-ready"
 
@@ -26,21 +29,23 @@ const DEMO_MINUTES = 5
 
 export const DEMO_SCENARIOS = ["everyday", "empty", "permission"]
 
-export type WorkspaceScenario = "empty" | "permission"
+export type WorkspaceScenario = "everyday" | "empty" | "permission"
 
-export const workspaceScenario = (scenario: string | undefined): WorkspaceScenario | undefined =>
-  scenario === "empty" || scenario === "permission" ? scenario : undefined
+export const workspaceScenario = (scenario: string | undefined): WorkspaceScenario =>
+  scenario === "empty" || scenario === "permission" ? scenario : "everyday"
 
-const dataOf = (home: string) => join(home, ".project-glass")
+export const dataOf = (home: string) => join(home, ".project-glass")
 
-// WARNING: The desktop gives the fake backend 20 seconds to report ready, too little to seed the demo without a snapshot, so launchers seed it into the home first.
+export interface DemoPreparation {
+  backend?: string
+  start?: (command: string, args: string[], options: SpawnOptions) => ChildProcess
+  logFile?: string
+}
+
 export const prepareFakeHome = async (
   env: NodeJS.ProcessEnv,
-  options: {
-    backend?: string
-    start?: (command: string, args: string[], options: SpawnOptions) => ChildProcess
-    logFile?: string
-  } = {},
+  backend: string,
+  options: DemoPreparation,
 ) => {
   const home = env["GLASS_HOME"]
 
@@ -49,7 +54,6 @@ export const prepareFakeHome = async (
   const data = dataOf(home)
   const marker = join(data, DEMO_PREPARED)
   const alreadyPrepared = existsSync(marker)
-  const backend = options.backend ?? join(import.meta.dirname, "..", "dist-fake", "fakeBackend.mjs")
   const logFile = options.logFile ?? join(data, PREPARE_LOG)
   mkdirSync(data, { recursive: true })
   console.log(`Preparing the demo; its log is ${logFile}`)
@@ -98,18 +102,12 @@ export const prepareFakeHome = async (
   }
 }
 
-export const waitForNextDemo = (home: string, firstLaunch: boolean) => {
-  for (const name of [DEMO_READY, DEMO_FAILED, DEMO_VISIBLE])
-    rmSync(join(dataOf(home), name), { force: true })
-
-  return waitForMarker(home, firstLaunch ? DEMO_VISIBLE : DEMO_READY)
-}
-
 export const demoSeeded = (home: string) => waitForMarker(home, DEMO_READY)
 
 export const demoVisible = (home: string) => waitForMarker(home, DEMO_VISIBLE)
 
-export const gateDemoWindow = (env: NodeJS.ProcessEnv) => {
+export const gateDemoWindow = (env: NodeJS.ProcessEnv, scenario: WorkspaceScenario) => {
+  env["GLASS_DEMO_WINDOW"] = scenario
   const preload = join(import.meta.dirname, "demoWindow.cjs").replaceAll("\\", "/")
   env["NODE_OPTIONS"] = `${env["NODE_OPTIONS"] ?? ""} --require "${preload}"`.trim()
 }

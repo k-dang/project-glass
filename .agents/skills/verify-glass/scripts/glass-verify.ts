@@ -31,14 +31,12 @@ import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.t
 import {
   DEMO_SCENARIOS,
   PREPARE_LOG,
-  demoSeeded,
   demoVisible,
   gateDemoWindow,
-  prepareFakeHome,
   workspaceScenario,
   type WorkspaceScenario,
 } from "../../../../apps/server/test/demoHome.ts"
-import { seedPermission, startDemoWorkspace } from "../../../../apps/server/test/demoWorkspace.ts"
+import { seedWorkspace, startDemoWorkspace } from "../../../../apps/server/test/demoWorkspace.ts"
 import { removeFolder, removeGlassHome, stopAgentHost } from "../../../../apps/server/test/glassHome.ts"
 import { freePort } from "../../../../apps/server/test/ports.ts"
 import { VIEWER } from "../../../../apps/server/test/fakePullRequest.ts"
@@ -59,14 +57,12 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          GitHub defaults to fake; --github real selects live GitHub
                                          Claude Code and pi are off unless --real-agents, which may
                                          incur model charges
-                                         --backend fake runs pnpm dev:fake's backend and its demo
-                                         Threads; it brings its own fake GitHub and providers, and
-                                         runs Claude Code Threads on the pinned claude against a
-                                         fake Anthropic API
+                                         --backend fake runs Glass with the same isolated demo
+                                         services and Threads as pnpm dev:fake
                                          --backend fake --scenario empty starts the ordinary
                                          server with local services and no seeded workspace
                                          --scenario permission seeds one Claude Code request
-                                         --scale passes <spec> to the fake backend as
+                                         --scale passes <spec> to the everyday workspace as
                                          GLASS_FAKE_SCALE, e.g. threads=500,turns=40,busy=3
   doctor                                 read-only health check of the run
   text                                   print the window's visible text
@@ -126,7 +122,6 @@ Every command except launch/list takes --run <id>; it defaults to the only live 
 interface RunState {
   readonly id: string
   readonly github: "real" | "fake"
-  readonly backend: "real" | "fake"
   readonly services?: { readonly scenario: WorkspaceScenario; readonly pid: number; readonly port: number }
   readonly fake?: { readonly pid: number; readonly port: number }
   readonly otlp: { readonly pid: number; readonly port: number }
@@ -478,12 +473,13 @@ const launch = async (options: {
   if (options.backend !== "real" && options.backend !== "fake") fail("--backend is real or fake")
   if (options.scenario !== undefined && (options.backend !== "fake" || !DEMO_SCENARIOS.includes(options.scenario)))
     fail("--scenario everyday, empty or permission requires --backend fake")
-  const workspace = workspaceScenario(options.scenario)
+  const workspace = options.backend === "fake" ? workspaceScenario(options.scenario) : undefined
   if (workspace === "permission" && options.failBackendStart)
     fail("The permission scenario needs a working backend")
-  if (workspace && (options.github || options.realAgents || options.noCredentials || options.scale !== undefined || options.fakeMode !== "ok"))
-    fail("The workspace owns its GitHub, credentials and agents and cannot be scaled")
-  const fakeBackend = options.backend === "fake" && !workspace
+  if (options.scale !== undefined && workspace !== "everyday") fail("--scale needs the everyday demo")
+  if (workspace && (options.github || options.realAgents || options.noCredentials || options.fakeMode !== "ok"))
+    fail("The workspace owns its GitHub, credentials and agents")
+
   const id = options.run ?? stamped("run")
   const paths = runPaths(id)
   if (existsSync(paths.stateFile)) fail(`run ${id} is already live; stop it or pick another --run`)
@@ -500,12 +496,6 @@ const launch = async (options: {
   let env: NodeJS.ProcessEnv = { ...process.env, GLASS_HOME: paths.home }
   delete env["ELECTRON_RUN_AS_NODE"]
   delete env["VITE_DEV_SERVER_URL"]
-  if (fakeBackend) {
-    env["GLASS_FAKE_BACKEND"] = "1"
-    console.log("Backend: fake, with demo PRs and Threads. Ask a demo pi Thread to work slowly to keep its Turn running.")
-  }
-  if (options.scale !== undefined) env["GLASS_FAKE_SCALE"] = options.scale
-
   let fake: RunState["fake"]
   let services: RunState["services"]
   let otlp: RunState["otlp"] | undefined
@@ -520,17 +510,21 @@ const launch = async (options: {
     helper?.unref()
   }
   try {
-    const freshHome = mkdirSync(paths.home, { recursive: true }) !== undefined
+    mkdirSync(paths.home, { recursive: true })
     mkdirSync(paths.userData, { recursive: true })
     if (workspace) {
       process.on("SIGINT", interrupt)
       process.on("SIGTERM", interrupt)
       const log = openSync(join(paths.evidence, "services.log"), "a")
-      const local = await startDemoWorkspace(paths.home, workspace, log, startup.signal).finally(() => closeSync(log))
+      const local = await startDemoWorkspace(paths.home, workspace, log, startup.signal, {
+        persist: true,
+        scale: options.scale,
+        logFile: join(paths.evidence, PREPARE_LOG),
+      }).finally(() => closeSync(log))
       helper = local.child
       env = local.env
       services = { scenario: workspace, pid: local.child.pid!, port: Number(new URL(env["GLASS_GITHUB_API_URL"]!).port) }
-      console.log(`Scenario ${workspace} with local GitHub and scripted model responses`)
+      console.log(`Scenario ${workspace} with local GitHub and scripted model responses, scale ${options.scale ?? "default"}`)
     }
     otlp = await startHelper(
       "__otlp-receiver",
@@ -558,15 +552,6 @@ const launch = async (options: {
     }
     if (agentsOff) {
       console.log("Agents: off, so no model charges. Use --backend fake for local fakes.")
-    }
-
-    if (fakeBackend) {
-      try {
-        await prepareFakeHome(env, { logFile: join(paths.evidence, PREPARE_LOG) })
-      } catch (error) {
-        if (freshHome) await removeGlassHome(paths.home)
-        throw error
-      }
     }
 
     if (options.backend === "real" && github === "fake") {
@@ -603,8 +588,7 @@ const launch = async (options: {
     const inherited: NodeJS.ProcessEnv = workspace ? {} : process.env
     const run: GlassLaunch = {
       id,
-      github: fakeBackend ? "fake" : github,
-      backend: fakeBackend ? "fake" : "real",
+      github: workspace ? "fake" : github,
       ...(services ? { services } : {}),
       ...(fake === undefined ? {} : { fake }),
       otlp,
@@ -615,13 +599,20 @@ const launch = async (options: {
         ),
       ),
     }
-    return await startGlass(run, options.failBackendStart, { signal: startup.signal, registered, permission: workspace === "permission" ? helper : undefined })
+    return await startGlass(run, options.failBackendStart, {
+      signal: startup.signal,
+      registered,
+      seed: workspace !== "empty" && !options.failBackendStart ? helper : undefined,
+    })
   } catch (error) {
     if (!saved) {
       if (helper?.pid) killTree(helper.pid)
       if (fake !== undefined) killTree(fake.pid)
       if (otlp !== undefined) killTree(otlp.pid)
-      if (workspace) await removeFolder(paths.state)
+      if (workspace) {
+        await removeGlassHome(paths.home)
+        await removeFolder(paths.state)
+      }
     }
     throw error
   } finally {
@@ -634,7 +625,7 @@ type GlassLaunch = Omit<RunState, "cdpPort" | "launchedAt" | "backendUrl">
 const startGlass = async (
   { backendUrl: _, ...launch }: GlassLaunch & { backendUrl?: string },
   failBackendStart = false,
-  startup?: { signal: AbortSignal; registered: () => void; permission: ChildProcess | undefined },
+  startup?: { signal: AbortSignal; registered: () => void; seed: ChildProcess | undefined },
 ) => {
   const { id } = launch
   const paths = runPaths(id)
@@ -649,7 +640,7 @@ const startGlass = async (
   const cdpPort = await freePort()
   startup?.signal.throwIfAborted()
   const electron: string = createRequire(join(desktopDir, "package.json"))("electron")
-  if (startup?.permission) gateDemoWindow(env)
+  if (startup?.seed && launch.services) gateDemoWindow(env, launch.services.scenario)
   const launchedAt = Date.now()
   const { child, pid: launchedPid } = startDetached(
     electron,
@@ -661,9 +652,9 @@ const startGlass = async (
     ],
     env,
     paths.electronLog,
-    startup?.permission !== undefined,
+    startup?.seed !== undefined,
   )
-  if (startup?.permission) seedPermission(child, startup.permission)
+  if (startup?.seed) seedWorkspace(child, startup.seed)
   const run: RunState = { ...launch, cdpPort, launchedAt }
   try {
     saveRun(run)
@@ -700,12 +691,11 @@ const startGlass = async (
       if (endpoint && (await backendHealthy(endpoint))) {
         run.backendUrl = endpoint.url
         saveRun(run)
-        if (run.backend === "fake" || startup?.permission) {
+        if (startup?.seed) {
           const exited = () => backendFailed("Electron exited while seeding the demo")
           if (!isAlive(launchedPid)) exited()
           child.once("exit", exited)
-          const ready = startup?.permission ? demoVisible : demoSeeded
-          await ready(paths.home).catch((error: Error) => backendFailed(error.message))
+          await demoVisible(paths.home).catch((error: Error) => backendFailed(error.message))
           if (!(await backendHealthy(endpoint))) backendFailed("The backend stopped while seeding the demo")
           child.off("exit", exited)
         }
@@ -731,8 +721,8 @@ const doctor = async (run: RunState) => {
     ok &&= pass
     console.log(`${pass ? "OK  " : "FAIL"} ${label}${detail ? `: ${detail}` : ""}`)
   }
-  console.log(`Run ${run.id} (backend: ${run.backend}, github: ${run.backend === "fake" ? "fake, backend-owned" : run.github})`)
-  console.log(`Agents: ${run.backend === "fake" || run.services ? "local fakes" : run.realAgents ? "real" : "off"}`)
+  console.log(`Run ${run.id} (backend: real, github: ${run.github})`)
+  console.log(`Agents: ${run.services ? "local fakes" : run.realAgents ? "real" : "off"}`)
   if (run.services) check(listenerPid(run.services.port) === run.services.pid, `${run.services.scenario} demo services`)
   const pid = glassPid(run)
   check(pid !== undefined, "Electron process", `pid ${pid ?? "none"}`)
@@ -968,7 +958,6 @@ const main = async () => {
       return console.log(setFolderPick(runPaths(run.id).folderPick, arg, values.cancel))
     case "fake-github": {
       if (run.services) fail("The demo workspace owns its local GitHub")
-      if (run.backend === "fake") fail("this backend owns its fake GitHub; launch with --github fake to control GitHub modes")
       if (run.github !== "fake") fail("this run uses real GitHub; launch with --github fake")
       if (!isFakeMode(arg)) return fail(`mode is one of ${FAKE_MODES.join(", ")}`)
       writeFileSync(runPaths(run.id).fakeModeFile, arg)
@@ -989,7 +978,8 @@ const main = async () => {
         const { endpoint } = await backendState(page)
         const port = Number(new URL(endpoint?.url ?? fail("the backend is not up")).port)
         const pid = listenerPid(port) ?? fail(`nothing is listening on backend port ${port}`)
-        killTree(pid)
+        // WARNING: Killing the tree would take the agent host down with the backend.
+        process.kill(pid, "SIGKILL")
         return console.log(`Killed backend pid ${pid} (port ${port})`)
       }
       case "text":

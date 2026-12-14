@@ -1,13 +1,14 @@
-import { Schema } from "effect"
 import { type ChildProcess, fork } from "node:child_process"
 import { join } from "node:path"
-import type { WorkspaceScenario } from "./demoHome"
-
-const environmentOf = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.String))
+import { tmpdir } from "node:os"
+import { type DemoPreparation, prepareFakeHome, type WorkspaceScenario } from "./demoHome.ts"
 
 const PASSED_THROUGH = [
   "PATH",
   "SystemRoot",
+  // WARNING: Without these pi falls back to WSL bash, which cannot use Windows git worktrees.
+  "ProgramFiles",
+  "ProgramFiles(x86)",
   "ComSpec",
   "PATHEXT",
   "LANG",
@@ -18,7 +19,7 @@ const PASSED_THROUGH = [
   "WINDIR",
 ]
 
-const demoEnvironment = (home: string): NodeJS.ProcessEnv => ({
+const demoEnvironment = (home: string) => ({
   ...Object.fromEntries(
     PASSED_THROUGH.flatMap((key) => {
       const value = process.env[key]
@@ -46,16 +47,50 @@ export const startDemoWorkspace = async (
   scenario: WorkspaceScenario,
   log: number | "inherit",
   signal?: AbortSignal,
+  options: DemoPreparation & {
+    scale?: string | undefined
+    transcripts?: string
+    persist?: boolean
+  } = {},
 ) => {
   const env = demoEnvironment(home)
+  const schema = import("effect/Schema")
 
-  const child = fork(join(import.meta.dirname, "serveDemoWorkspace.ts"), [home, scenario], {
-    execArgv: ["--import", import.meta.resolve("jiti/register")],
-    env,
-    detached: true,
-    signal,
-    stdio: ["ignore", log, log, "ipc"],
-  })
+  const everyday = scenario === "everyday"
+  const backend = options.backend ?? join(import.meta.dirname, "..", "dist-fake", "fakeBackend.mjs")
+
+  if (everyday) {
+    const temp = tmpdir()
+    await prepareFakeHome(
+      {
+        ...env,
+        GLASS_FAKE_SCALE: options.scale,
+        TEMP: temp,
+        TMP: temp,
+        TMPDIR: temp,
+        GLASS_REPLAYED_TRANSCRIPTS: options.transcripts,
+      },
+      backend,
+      options,
+    )
+    signal?.throwIfAborted()
+  }
+
+  const args = everyday ? [] : [home, scenario]
+
+  if (options.persist) args.push("--persist")
+
+  const child = fork(
+    everyday ? backend : join(import.meta.dirname, "serveDemoWorkspace.ts"),
+    args,
+    {
+      execArgv: everyday ? [] : ["--import", import.meta.resolve("jiti/register")],
+      env: { ...env, GLASS_FAKE_SCALE: options.scale },
+      detached: options.persist ?? false,
+      signal,
+      stdio: ["ignore", log, log, "ipc"],
+    },
+  )
 
   const timer = setTimeout(() => child.kill(), 60_000)
 
@@ -64,11 +99,11 @@ export const startDemoWorkspace = async (
       child.once("error", reject)
       child.once("exit", () => reject(new Error("Local demo services stopped before startup")))
       child.once("message", (message) => {
-        try {
-          resolve(environmentOf(message))
-        } catch (error) {
-          reject(error)
-        }
+        resolve(
+          schema.then((Schema) =>
+            Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.String))(message),
+          ),
+        )
       })
     })
 
@@ -82,7 +117,7 @@ export const startDemoWorkspace = async (
 }
 
 // WARNING: The endpoint includes the backend token. Forward it over the two private child channels only.
-export const seedPermission = (electron: ChildProcess, services: ChildProcess) => {
+export const seedWorkspace = (electron: ChildProcess, services: ChildProcess) => {
   electron.once("message", (endpoint) => {
     services.send(endpoint, (error) => {
       if (error) electron.kill()

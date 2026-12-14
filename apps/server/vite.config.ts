@@ -88,6 +88,7 @@ export default defineConfig({
           {
             ...node,
             entry: {
+              bin: "src/bin.ts",
               fakeBackend: "test/fakeBackend.ts",
               fakeSandboxProvider: "test/fakeSandboxProvider.ts",
               sqlReadWorker: "src/sqlReadWorker.ts",

@@ -6,11 +6,13 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { connectRpcClient } from "../src/rpcSocket"
 import { writeAgentCommands } from "./agentCommands"
-import { DEMO_FAILED, DEMO_READY } from "./demoHome"
+import { followLauncher, DEMO_FAILED, DEMO_READY } from "./demoHome"
 import { startDemoServices } from "./demoServices"
 import { demoCheckout, startDemoProviders } from "./demoThread"
 import { FAKE_PI_MODEL } from "./fakeModelProvider"
 import { inboxWhen, requestsOf } from "./inboxWhen"
+
+followLauncher()
 
 const home = process.argv[2]!
 
