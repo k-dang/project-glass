@@ -6,7 +6,7 @@ import {
   type TooltipProps,
 } from "@ui-sdk/react/tooltip"
 import { cn } from "cn"
-import type { ReactElement, ReactNode } from "react"
+import { type ReactElement, type ReactNode, useState } from "react"
 import type { Styled } from "./styled"
 
 type ContentProps = Styled<typeof TooltipContentPrimitive, "children"> & {
@@ -23,13 +23,23 @@ function TooltipHint({
   content: ReactNode
   side?: ContentProps["side"]
 }) {
+  const [open, setOpen] = useState(false)
+
   return (
     <Tooltip
-      onOpenChange={(open, details) => {
-        if (open && details.reason === "trigger-focus") details.cancel()
+      open={open}
+      onOpenChange={(next, details) => {
+        if (next && details.reason === "trigger-focus") details.cancel()
+        else setOpen(next)
       }}
     >
-      <TooltipTrigger render={children} />
+      <TooltipTrigger
+        render={children}
+        // WARNING: ui-sdk 0.1.0-beta.2 keeps a hint open when the pointer leaves the page onto a window drag region; React reports that relatedTarget as window, so read the native one.
+        onPointerLeave={(event) => {
+          if (event.nativeEvent.relatedTarget === null) setOpen(false)
+        }}
+      />
       <TooltipContent side={side}>{content}</TooltipContent>
     </Tooltip>
   )
