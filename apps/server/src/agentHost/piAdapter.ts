@@ -107,7 +107,7 @@ const inScope = (models: ReadonlyArray<PiModel>) =>
     if (patterns.length === 0) return { scoped: [], warnings: [] }
 
     // SAFETY: pi-coding-agent 1.5.2's resolver reads only getAvailable() and each model's provider, id, name, and type; piAdapter.integration.test.ts catches a bump that reads more.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- See SAFETY above.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unsafe-class-instance-assignment -- See SAFETY above.
     const reported = { getAvailable: () => Promise.resolve(models) } as ModelRuntime
     const scope = await resolveModelScopeWithDiagnostics(patterns, reported)
 

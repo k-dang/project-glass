@@ -1,6 +1,6 @@
 import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
-  type Issue,
+  Issue,
   IssueNeedsYou,
   type IssueStanding,
   type Lead,
@@ -323,8 +323,10 @@ function Overview(props: LeadWork) {
         {asked.map(({ issue, key }) => (
           <IssueRow
             key={key}
-            issue={{
-              ...issue,
+            issue={Issue.make({
+              number: issue.number,
+              title: issue.title,
+              description: issue.description,
               leadId: lead.id,
               changedAt: issue.since,
               standing: Predicate.isTagged(issue.reason, "NeedsYou")
@@ -334,7 +336,7 @@ function Overview(props: LeadWork) {
                       ? "PR closed without merging"
                       : "Review stalled",
                   }),
-            }}
+            })}
             now={now}
           />
         ))}

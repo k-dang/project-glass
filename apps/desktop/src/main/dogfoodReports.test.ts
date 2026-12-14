@@ -1,4 +1,4 @@
-import { CapturedContext, PullRequestContext, PullRequestRef } from "@glass/contracts"
+import { CapturedContext, PullRequestContext, PullRequestRef, Revision } from "@glass/contracts"
 import { Schema } from "effect"
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -14,7 +14,7 @@ beforeEach(async () => {
 
 afterEach(() => rm(home, { recursive: true, force: true }))
 
-const revision = { base: "base-sha", head: "head-sha" }
+const revision = new Revision({ base: "base-sha", head: "head-sha" })
 
 const context = Schema.encodeSync(CapturedContext)(
   PullRequestContext.make({

@@ -11,6 +11,7 @@ import {
   LoggedEvent,
   MAX_NOTE_CHARS,
   Note,
+  PullRequestRef,
   QuestionPart,
   Report,
   ReportWritten,
@@ -555,7 +556,7 @@ it("folds adjacent routine Lead turns, keeping merges and substantive replies vi
     threadId: working.id,
     name: working.name,
     mergedAt: since,
-    pullRequest: { owner: "glass-demo", repo: "greeter", number: 512 },
+    pullRequest: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 512 }),
   })
 
   const events = [finished, merged, finished, finished].flatMap((event, i) =>

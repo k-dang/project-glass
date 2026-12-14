@@ -60,7 +60,6 @@ export default defineConfig({
       "preserve-caught-error": "error",
       "typescript/no-misused-promises": "error",
       "typescript/no-non-null-assertion": "error",
-      "typescript/no-unsafe-class-instance-assignment": "off",
       "typescript/switch-exhaustiveness-check": [
         "error",
         { allowDefaultCaseForExhaustiveSwitch: true, considerDefaultExhaustiveForUnions: true },
