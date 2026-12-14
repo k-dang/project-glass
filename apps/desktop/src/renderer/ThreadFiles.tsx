@@ -274,7 +274,6 @@ export function FileLink(props: { text: string; children: ReactNode }) {
   return (
     <Button
       variant="bare"
-      title={`Open ${path}`}
       className="cursor-pointer underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground"
       onClick={() => links.open(path)}
     >

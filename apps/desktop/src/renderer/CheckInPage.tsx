@@ -53,13 +53,7 @@ export function CheckInPage(props: { checkInId: string }) {
 
 function BackToInbox(props: { onBack: () => void }) {
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={props.onBack}
-      aria-keyshortcuts="Escape"
-      title="Back to Inbox (Esc)"
-    >
+    <Button variant="outline" size="sm" onClick={props.onBack} aria-keyshortcuts="Escape">
       Back to Inbox
     </Button>
   )

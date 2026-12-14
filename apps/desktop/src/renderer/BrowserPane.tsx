@@ -216,7 +216,6 @@ export const BrowserPane = memo(function BrowserPane(props: {
               variant="ghost"
               size="icon-sm"
               aria-label="Open in your browser"
-              title="Open in your browser"
               onClick={() => window.open(web.href)}
             >
               <ExternalLink aria-hidden />

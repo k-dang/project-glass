@@ -580,7 +580,6 @@ function ToDoRow(props: { toDo: ToDo }) {
         variant="ghost"
         size="icon-xs"
         aria-label={`Edit ${toDo.title}`}
-        title="Edit"
         disabled={pending}
         onClick={() => setEdit({ title: toDo.title, notes: toDo.notes })}
       >
@@ -590,7 +589,6 @@ function ToDoRow(props: { toDo: ToDo }) {
         variant="ghost"
         size="icon-xs"
         aria-label={`Delete ${toDo.title}`}
-        title="Delete"
         disabled={pending}
         onClick={() => remove(toDo.id)}
       >

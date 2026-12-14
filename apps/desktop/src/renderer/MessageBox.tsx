@@ -404,7 +404,6 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
                       size="icon-sm"
                       className="text-muted-foreground"
                       aria-label="Attach images"
-                      title="Attach images"
                       disabled={awaiting}
                       onClick={() => fileInput.current?.click()}
                     >

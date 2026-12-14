@@ -15,7 +15,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { TooltipHint } from "@/components/ui/tooltip"
 import { MarkPicker } from "./leadMark"
 import { ProblemAlert } from "./ProblemAlert"
 import { type Problem, problemOf } from "./problems"
@@ -38,11 +37,9 @@ export function NewLeadButton() {
   const setOpen = useAtomSet(newLeadOpenAtom)
 
   return (
-    <TooltipHint content="New Lead" side="bottom">
-      <Button variant="ghost" size="icon-xs" aria-label="New Lead" onClick={() => setOpen(true)}>
-        <Plus aria-hidden />
-      </Button>
-    </TooltipHint>
+    <Button variant="ghost" size="icon-xs" aria-label="New Lead" onClick={() => setOpen(true)}>
+      <Plus aria-hidden />
+    </Button>
   )
 }
 

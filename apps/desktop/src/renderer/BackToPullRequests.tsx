@@ -41,7 +41,6 @@ export function BackToPullRequests({
       onClick={props.onBack}
       disabled={disabled}
       aria-keyshortcuts="Escape"
-      title="Back to PRs (Esc)"
     >
       Back to PRs
     </Button>

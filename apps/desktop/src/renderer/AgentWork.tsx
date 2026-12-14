@@ -238,13 +238,7 @@ const describe = ({ status, saved, closed }: AgentJob) => {
 
 function IconButton(props: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <Button
-      title={props.label}
-      variant="ghost"
-      size="icon-xs"
-      aria-label={props.label}
-      onClick={props.onClick}
-    >
+    <Button variant="ghost" size="icon-xs" aria-label={props.label} onClick={props.onClick}>
       {props.children}
     </Button>
   )
