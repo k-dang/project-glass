@@ -515,7 +515,8 @@ const launch = async (options: {
   try {
     mkdirSync(paths.home, { recursive: true })
     mkdirSync(paths.userData, { recursive: true })
-    if (workspace) {
+    const prepare = async () => {
+      if (!workspace) return
       process.on("SIGINT", interrupt)
       process.on("SIGTERM", interrupt)
       const build = demoBuild(root)
@@ -530,13 +531,25 @@ const launch = async (options: {
       services = { scenario: workspace, build, scale: options.scale, pid: local.child.pid!, port: Number(new URL(env["GLASS_GITHUB_API_URL"]!).port) }
       console.log(`Scenario ${workspace} with local GitHub and scripted model responses, scale ${options.scale ?? "default"}`)
     }
-    otlp = await startHelper(
+    const receiver = startHelper(
       "__otlp-receiver",
       [paths.spans],
       join(paths.state, "otlp-receiver-ready.json"),
       paths.otlpLog,
       startup.signal,
     )
+    const preparing = prepare()
+    try {
+      const [tracing] = await Promise.all([receiver, preparing])
+      otlp = tracing
+    } catch (error) {
+      startup.abort()
+      const [tracing] = await Promise.allSettled([receiver, preparing])
+      if (tracing.status === "fulfilled") otlp = tracing.value
+      throw error
+    }
+    if (workspace && listenerPid(otlp.port) !== otlp.pid)
+      throw new Error(`Span receiver stopped during demo preparation. See ${paths.otlpLog}`)
     for (const key of Object.keys(env)) if (key.startsWith("OTEL_")) delete env[key]
     env["OTEL_TRACES_EXPORTER"] = "otlp"
     env["OTEL_EXPORTER_OTLP_ENDPOINT"] = `http://127.0.0.1:${otlp.port}`

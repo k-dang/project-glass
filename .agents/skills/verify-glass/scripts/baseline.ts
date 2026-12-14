@@ -167,12 +167,11 @@ const startupScript = `(() => {
   if (${STARTUP_READY}) throw new Error("the window already showed its content when measuring began")
   return ${whenReady(STARTUP_READY)}.then((content) => ({
     origin: performance.timeOrigin,
-    firstPaint: performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? -1,
     content,
   }))
 })()`
 
-const StartupTimes = Schema.Struct({ origin: Schema.Number, firstPaint: Schema.Number, content: Schema.Number })
+const StartupTimes = Schema.Struct({ origin: Schema.Number, content: Schema.Number })
 
 const runStep = (page: Cdp, step: Step, measured: boolean) =>
   page.evaluate(stepScript(step, measured), Schema.Number, READY_TIMEOUT_MS)
@@ -184,7 +183,7 @@ const measure = async (
 ) => {
   const finishers = measurements.map((measurement) => measurement(spansFile))
   const { window, timing } = await action()
-  await sleep(SETTLE_MS)
+  if (finishers.length > 0) await sleep(SETTLE_MS)
   const numbers = [timing]
   for (const finish of finishers) numbers.push(await finish(window))
   return { window, numbers: Object.assign({}, ...numbers) as Numbers }
@@ -265,13 +264,14 @@ const startupTimes = async (page: Cdp): Promise<typeof StartupTimes.Type> => {
 }
 
 /** Starts Glass with `start` and times it from Electron's spawn, so it must connect while the window is still loading. */
-const startup = async (id: string, spansFile: string, start: () => Promise<void>) => {
+const startup = async (id: string, spansFile: string, fresh: boolean, start: () => Promise<void>) => {
   const previous = readRun(id)?.launchedAt ?? 0
   let failure: unknown
-  const starting = start().catch((error: unknown) => {
+  const commandStart = performance.now()
+  const starting = start().then(() => performance.now() - commandStart).catch((error: unknown) => {
     failure = error
   })
-  const measured = await measure(spansFile, STARTUP_MEASUREMENTS, async () => {
+  const measured = await measure(spansFile, fresh ? [] : STARTUP_MEASUREMENTS, async () => {
     for (;;) {
       if (failure !== undefined) throw failure
       const run = readRun(id)
@@ -282,7 +282,6 @@ const startup = async (id: string, spansFile: string, start: () => Promise<void>
           window: { page, cdpPort: run!.cdpPort },
           timing: {
             windowMs: times.origin - run!.launchedAt,
-            firstPaintMs: times.origin + times.firstPaint - run!.launchedAt,
             contentMs: times.origin + times.content - run!.launchedAt,
           },
         }
@@ -290,9 +289,19 @@ const startup = async (id: string, spansFile: string, start: () => Promise<void>
       await sleep(20)
     }
   })
-  await starting
-  if (failure !== undefined) throw failure
-  return measured
+  const commandMs = await starting
+  if (commandMs === undefined) throw failure
+  // The fresh window can render the marker while hidden, before Chromium records a paint.
+  const paint = await measured.window.page.evaluate(
+    'performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? null',
+    Schema.NullOr(Schema.Number),
+    READY_TIMEOUT_MS,
+  )
+  const numbers: Numbers = {
+    ...measured.numbers,
+    ...(paint === null ? {} : { firstPaintMs: measured.numbers.windowMs! + paint }),
+  }
+  return { window: measured.window, numbers, commandMs }
 }
 
 const Summary = Schema.Struct({
@@ -302,6 +311,13 @@ const Summary = Schema.Struct({
   scale: Schema.String,
   launches: Schema.Int,
   repeats: Schema.Int,
+  firstLaunch: Schema.optional(Schema.Struct({
+    build: Schema.Boolean,
+    commandMs: Schema.Number,
+    windowMs: Schema.Number,
+    firstPaintMs: Schema.optional(Schema.Number),
+    contentMs: Schema.Number,
+  })),
   metrics: Schema.Record(Schema.String, Schema.Array(Schema.Number)),
 })
 
@@ -372,18 +388,19 @@ export const baseline = async (options: {
   mkdirSync(runDir, { recursive: true })
   mkdirSync(baselinesDir, { recursive: true })
 
+  let firstLaunch: Summary["firstLaunch"]
   const metrics: Record<string, Array<number>> = {}
   const add = (prefix: string, numbers: Numbers) => {
     for (const [key, value] of Object.entries(numbers)) (metrics[`${prefix}${key}`] ??= []).push(round(value))
   }
 
   console.log(
-    `Baseline ${id} at scale ${scale}: a warm-up launch, then ${launches} measured, each with ${repeats} rounds of the workloads; log in ${log}`,
+    `Baseline ${id} at scale ${scale}: one fresh launch, relaunch count ${launches}, workload rounds per relaunch ${repeats}; log in ${log}`,
   )
   try {
-    // The first launch seeds the fake backend's database and fills a fresh profile, so it only warms up.
+    // The fresh profile and demo preparation would skew the same-home relaunch distribution.
     for (let launch = 0; launch <= launches; launch++) {
-      const { window, numbers } = await startup(id, spansFile, () =>
+      const { window, numbers, commandMs } = await startup(id, spansFile, launch === 0, () =>
         runHelper(
           launch === 0
             ? ["launch", "--backend", "fake", "--scale", scale, "--run", id, ...(options.noBuild ? ["--no-build"] : [])]
@@ -392,7 +409,16 @@ export const baseline = async (options: {
         ),
       )
       try {
-        if (launch > 0) add("startup.", numbers)
+        if (launch === 0) {
+          firstLaunch = {
+            build: !options.noBuild,
+            commandMs: round(commandMs),
+            windowMs: round(numbers.windowMs!),
+            ...(numbers.firstPaintMs === undefined ? {} : { firstPaintMs: round(numbers.firstPaintMs) }),
+            contentMs: round(numbers.contentMs!),
+          }
+          console.log(firstLaunchLine(firstLaunch))
+        } else add("startup.", numbers)
         await window.page.evaluate(quietScript, Schema.Number, READY_TIMEOUT_MS)
         // A view's first visits in a renderer load its code and data and run slower, so unmeasured rounds go first.
         for (let round = 0; round < WARM_UP_ROUNDS; round++) {
@@ -406,7 +432,7 @@ export const baseline = async (options: {
       } finally {
         window.page.close()
       }
-      console.log(`Launch ${launch} of ${launches}${launch === 0 ? " (warm-up)" : ""} measured`)
+      console.log(`${launch === 0 ? "Fresh launch" : "Relaunch " + launch + " of " + launches} measured`)
     }
   } finally {
     await runHelper(["stop", "--run", id], log).catch((error: unknown) => console.error(String(error)))
@@ -419,6 +445,7 @@ export const baseline = async (options: {
     scale,
     launches,
     repeats,
+    ...(firstLaunch ? { firstLaunch } : {}),
     metrics,
   }
   const file = join(baselinesDir, `${id}.json`)
@@ -450,6 +477,9 @@ const readSummary = (file: string) => {
   if (!existsSync(file)) throw new Error(`no summary at ${file}`)
   return Schema.decodeUnknownSync(Schema.fromJsonString(Summary))(readFileSync(file, "utf8"))
 }
+
+const firstLaunchLine = (first: NonNullable<Summary["firstLaunch"]>) =>
+  `Fresh launch ${first.build ? "including build" : "without build"} took ${shown(first.commandMs)} ms through command exit. From Electron spawn, window ${shown(first.windowMs)} ms, first paint ${first.firstPaintMs === undefined ? "unavailable" : shown(first.firstPaintMs) + " ms"}, Dashboard content ${shown(first.contentMs)} ms.`
 
 const label = (summary: Summary) =>
   `${summary.commit}${summary.dirty ? " (dirty)" : ""}, ${summary.at}, scale ${summary.scale}, ${summary.launches} launches, ${summary.repeats} repeats`
@@ -486,6 +516,8 @@ export const compare = (fileA: string, fileB: string) => {
     [
       `a: ${label(a)}`,
       `b: ${label(b)}`,
+      ...(a.firstLaunch ? [`a: ${firstLaunchLine(a.firstLaunch)}`] : []),
+      ...(b.firstLaunch ? [`b: ${firstLaunchLine(b.firstLaunch)}`] : []),
       ...(a.scale === b.scale ? [] : ["WARNING: the scales differ, so the numbers are not like for like"]),
       "",
       ...table(["a", "b", "change", "%", "spread a", "spread b", "", "metric"], rows, { textLast: true }),

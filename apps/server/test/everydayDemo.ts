@@ -4,7 +4,7 @@ import { Cause, ConfigProvider, Duration, Effect, Layer, Redacted, Schema } from
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DatabaseLive, databaseFile } from "../src/Database"
@@ -175,7 +175,10 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   base: Record<string, string | undefined>,
 ) {
   const { scale, reviewed, environment, showcase, threadNames } = yield* startFakes(dataDirectory)
-  const checkout = demoCheckout(join(dataDirectory, "demo", "repositories"))
+
+  const [gitTime, checkout] = yield* Effect.timed(
+    Effect.sync(() => demoCheckout(join(dataDirectory, "demo", "repositories"))),
+  )
 
   Object.assign(process.env, environment)
   const configured = providerOf({ ...base, ...environment })
@@ -233,7 +236,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
   const outcome = settled ? "snapshot saved" : "snapshot skipped because a Turn was still working"
 
-  return `cold seed, history creation ${ms(seeded.creationTime)}, then history completion ${ms(seeded.remainingTime)} alongside Leads and Agent review ${ms(seeded.leadTime)}, ${outcome}`
+  return `cold seed, Git checkout ${ms(gitTime)}, history creation ${ms(seeded.creationTime)}, then history completion ${ms(seeded.remainingTime)} alongside Leads and Agent review ${ms(seeded.leadTime)}, ${outcome}`
 })
 
 const prepareDemo = Effect.gen(function* () {
@@ -253,7 +256,9 @@ const prepareDemo = Effect.gen(function* () {
   if (existsSync(databaseFile(dataDirectory)))
     return yield* Effect.die(new Error("Everyday setup requires a fresh Glass home"))
 
-  const snapshot = demoSnapshot(yield* fakeScale, agentHostBundle)
+  const [lookupTime, snapshot] = yield* Effect.timed(
+    Effect.map(fakeScale, (scale) => demoSnapshot(scale, agentHostBundle)),
+  )
 
   const summary = hasDemoSnapshot(snapshot)
     ? yield* restoreDemoSnapshot(snapshot, dataDirectory, databaseOf(local)).pipe(
@@ -261,7 +266,7 @@ const prepareDemo = Effect.gen(function* () {
       )
     : yield* seedSettledDemo(snapshot, dataDirectory, base)
 
-  return { dataDirectory, summary }
+  return { dataDirectory, summary: `${summary}, snapshot key ${ms(lookupTime)}` }
 })
 
 const endpoint = Schema.decodeUnknownSync(
@@ -302,15 +307,15 @@ const everydayDemo = Effect.fnUntraced(function* ({
     Effect.scoped,
   )
 
-  const prepared = Math.round(performance.now())
-
-  const { scale, github, showcase, threadNames, holdGlobalChat, environment } =
-    yield* startFakes(dataDirectory)
+  const [servicesTime, { scale, github, showcase, threadNames, holdGlobalChat, environment }] =
+    yield* Effect.timed(startFakes(dataDirectory))
 
   const marker = (name: string) => join(dataDirectory, name)
 
-  announce(environment, { summary, prepared })
+  const prepared = Math.round(performance.now())
+  announce(environment, { summary: `${summary}, services ${ms(servicesTime)}`, prepared })
   const message = yield* Effect.promise(() => incoming)
+  const started = performance.now()
   const { url, token } = endpoint(message)
   const port = Number(new URL(url).port)
   const questions = seedOutsideQuestions(url + "?" + TOKEN_PARAM + "=" + token)
@@ -325,10 +330,29 @@ const everydayDemo = Effect.fnUntraced(function* ({
 
   const merging = mergeDemoPullRequests(port, token, ready)
 
-  // WARNING: Launchers wait for the demo-ready file, written once the demo Threads are seeded and these merged PRs' Threads are Settled, or the demo-failed file.
-  yield* Effect.all([questions, live, merging], { concurrency: "unbounded", discard: true }).pipe(
+  const elapsed = () => Math.round(performance.now() - started)
+  const finished = Effect.sync(elapsed)
+  // WARNING: Launchers wait for the demo-ready file, written once the demo Threads are seeded and these merged PRs' Threads are Settled, or the demo-failed file. They print its report, so it appears whole.
+  yield* Effect.all(
+    {
+      questions: questions.pipe(Effect.andThen(finished)),
+      live: live.pipe(Effect.map((first) => ({ first, inbox: elapsed() }))),
+      merging: merging.pipe(Effect.andThen(finished)),
+    },
+    { concurrency: "unbounded" },
+  ).pipe(
     Effect.scoped,
-    Effect.andThen(Effect.sync(() => writeFileSync(marker(DEMO_READY), ""))),
+    Effect.map((times) => {
+      const claude =
+        times.live.first === undefined
+          ? ""
+          : `first Claude request ${Math.round(times.live.first - started)} ms, `
+
+      const report = `Demo ready in ${elapsed()} ms from backend connection (outside questions ${times.questions} ms, ${claude}live Inbox ${times.live.inbox} ms, PR merges ${times.merging} ms)`
+      const path = marker(DEMO_READY)
+      writeFileSync(path + ".tmp", report)
+      renameSync(path + ".tmp", path)
+    }),
     Effect.catchCause((cause) =>
       Effect.logError("Couldn't seed the demo", cause).pipe(
         Effect.andThen(Effect.sync(() => writeFileSync(marker(DEMO_FAILED), Cause.pretty(cause)))),

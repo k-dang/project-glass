@@ -306,7 +306,7 @@ const reviewReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | u
 }
 
 export interface DemoShowcase {
-  readonly pendingReplies: Map<string, Promise<void>>
+  readonly pendingReplies: Map<string, () => Promise<void>>
   readonly leads: Array<ScriptedThread>
   readonly seeded: ReadonlyArray<ScriptedThread>
   readonly asks: ReadonlyArray<MergeAsk>
@@ -482,7 +482,7 @@ const startDemoClaude = Effect.fnUntraced(function* (
       return { type: "tool_use", name: "StructuredOutput", input: { branch } }
     }
 
-    await showcase.pendingReplies.get(words)
+    await showcase.pendingReplies.get(words)?.()
 
     return words.includes(failingPrompt)
       ? {
@@ -1157,6 +1157,8 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   )
 
   // WARNING: The Inbox orders requests by arrival. Start the CLIs together and release their replies in order.
+  let firstClaudeRequest: number | undefined
+
   const asking = [
     { name: leadAsks.name, message: "Ask me which greeting test to fix first." },
     { name: checkCommand.name, message: "Run `pnpm test` to reproduce the cold start." },
@@ -1173,7 +1175,11 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     Effect.gen(function* () {
       const replies = [...asking, failure].map(({ name, message }) => {
         const { promise, resolve } = Promise.withResolvers<void>()
-        showcase.pendingReplies.set(message, promise)
+        showcase.pendingReplies.set(message, () => {
+          firstClaudeRequest ??= performance.now()
+
+          return promise
+        })
 
         return { name, id: find(name).id, release: resolve }
       })
@@ -1242,6 +1248,8 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   )
 
   yield* inboxWhen(client, (items) => items.some(Predicate.isTagged("GlobalChat")))
+
+  return firstClaudeRequest
 })
 
 export const mergeDemoPullRequests = Effect.fnUntraced(function* (
