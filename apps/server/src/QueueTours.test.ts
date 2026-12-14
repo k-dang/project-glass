@@ -1,12 +1,13 @@
 import { assert, it } from "@effect/vitest"
 import { PullRequestRef, type TourState } from "@glass/contracts"
-import { Clock, Effect, Exit, Scope } from "effect"
+import { Clock, Effect, Exit, FileSystem, Layer, Scope } from "effect"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestState, VIEWER } from "../test/fakePullRequest"
 import { gateDeadline } from "../test/deadlines"
 import { isolatedHome, savedQueue, startBackend } from "../test/harness"
 import { scriptedAgentRunners } from "../test/scriptedAgentRunners"
 import { until } from "../test/until"
+import { Checkouts } from "./Checkouts"
 import { Deadlines } from "./ServerConfig"
 
 const answer = {
@@ -34,11 +35,23 @@ const tourState = (
 
 const deadline = 60_000
 
+const emptyCheckouts = Layer.effect(
+  Checkouts,
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+
+    return Checkouts.of({
+      checkout: () => fs.makeTempDirectoryScoped({ prefix: "glass-checkout-" }).pipe(Effect.orDie),
+      checkoutInto: () => Effect.die("unused"),
+    })
+  }),
+)
+
 const fixture = Effect.fnUntraced(function* ({ queueTours = true } = {}) {
   const home = yield* isolatedHome
   const { gated, deadlineSet, passDeadline } = yield* gateDeadline(deadline)
   const runners = yield* scriptedAgentRunners({ reply: "hold" })
-  const github = yield* startFakeGitHub({ git: true })
+  const github = yield* startFakeGitHub()
 
   const seed = (title: string, state: FakePullRequestState = "OPEN") =>
     github.seedPullRequest({
@@ -57,16 +70,14 @@ const fixture = Effect.fnUntraced(function* ({ queueTours = true } = {}) {
       ],
     })
 
-  const env = {
-    GH_TOKEN: VIEWER.token,
-    GLASS_GITHUB_API_URL: github.url,
-    GLASS_GIT_REMOTE: github.gitUrl,
-  }
+  const env = { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url }
+
+  const backend = startBackend(env, home, runners.layer, undefined, emptyCheckouts)
 
   let serverScope = yield* Scope.make()
   yield* Effect.addFinalizer((exit) => Scope.close(serverScope, exit))
 
-  const { client } = yield* startBackend(env, home, runners.layer).pipe(
+  const { client } = yield* backend.pipe(
     Effect.provideService(Scope.Scope, serverScope),
     Effect.provideService(Clock.Clock, gated),
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, tourMs: deadline })),
@@ -85,9 +96,7 @@ const fixture = Effect.fnUntraced(function* ({ queueTours = true } = {}) {
       yield* Scope.close(serverScope, Exit.void)
       serverScope = yield* Scope.make()
 
-      return (yield* startBackend(env, home, runners.layer).pipe(
-        Effect.provideService(Scope.Scope, serverScope),
-      )).client
+      return (yield* backend.pipe(Effect.provideService(Scope.Scope, serverScope))).client
     }),
   }
 })
@@ -184,8 +193,7 @@ it.live(
     }),
 )
 
-// Flaky: in a full root run (seed 1797227437460) until waited 20s for a count of 2 runner starts and saw 1, so the second queued Tour never started; passed six earlier runs.
-it.live.skip("cancels the Tour of a PR leaving the Queue and starts the next one waiting", () =>
+it.live("cancels the Tour of a PR leaving the Queue and starts the next one waiting", () =>
   Effect.gen(function* () {
     const f = yield* fixture()
     const [removed, reviewed, next] = ["Greet", "Wave", "Fibers"].map((title) => f.seed(title))
