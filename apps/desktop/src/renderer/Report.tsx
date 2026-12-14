@@ -233,8 +233,8 @@ export function ThreadReportChip(props: { threadId: string }) {
   const verdict = verdictOf(report)
 
   return (
-    <div className={cn(threadColumn, "w-full px-6 pb-1.5")}>
-      <div ref={setColumn} className="flex justify-end">
+    <div className="px-6 pb-1.5">
+      <div ref={setColumn} className={cn(threadColumn, "flex justify-end")}>
         <Popover>
           <PopoverTrigger className="flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground">
             <verdict.icon aria-hidden className="size-3.5" />
