@@ -32,30 +32,28 @@ const READY_LIMIT = 30_000
 
 const CLOSE_LIMIT = 20_000
 
-const within = <A>(promise: Promise<A>, limit: number, failure: string) => {
+const within = <A>(promise: Promise<A>, limit: number, overrun: () => A) => {
   let timer: NodeJS.Timeout | undefined
 
-  const overrun = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(failure)), limit)
+  const late = new Promise<A>((resolve) => {
+    timer = setTimeout(() => resolve(Promise.resolve().then(overrun)), limit)
   })
 
-  return Promise.race([promise, overrun]).finally(() => clearTimeout(timer))
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer))
 }
 
 const ready = async (app: ElectronApplication) => {
   const page = await app.firstWindow()
 
-  await within(
-    page.evaluate("window.glass.backendEndpoint()"),
-    READY_LIMIT,
-    `Glass's backend was not ready ${READY_LIMIT / 1000}s after launch`,
-  )
+  await within(page.evaluate("window.glass.backendEndpoint()"), READY_LIMIT, () => {
+    throw new Error(`Glass's backend was not ready ${READY_LIMIT / 1000}s after launch`)
+  })
 
   return page
 }
 
 const close = (app: ElectronApplication, testInfo: TestInfo) =>
-  within(app.close(), CLOSE_LIMIT, "").catch(() => {
+  within(app.close(), CLOSE_LIMIT, () => {
     testInfo.annotations.push({
       type: "warning",
       description: `Glass didn't close within ${CLOSE_LIMIT / 1000}s and was killed`,
