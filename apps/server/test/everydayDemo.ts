@@ -22,7 +22,6 @@ import { Transcripts } from "../src/Transcripts"
 import { runMain, wideEventsToStdoutAndOtlp } from "../src/wideEvents"
 import { writeAgentCommands } from "./agentCommands"
 import {
-  bundledPi,
   demoCheckout,
   backdateDemoHistory,
   demoThreadNames,
@@ -106,7 +105,6 @@ const demoSnapshot = (scale: FakeScale, agentHost: string) => {
   return demoSnapshotKey(
     [
       ...modules.toSorted((a, b) => basename(a).localeCompare(basename(b))),
-      bundledPi,
       ...(process.env["GLASS_REPLAYED_TRANSCRIPTS"] === undefined
         ? []
         : [fileURLToPath(new URL("../test/recordings/", import.meta.url))]),

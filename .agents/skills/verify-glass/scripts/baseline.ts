@@ -448,6 +448,7 @@ export const baseline = async (options: {
             contentMs: round(numbers.contentMs!),
           }
           console.log(firstLaunchLine(firstLaunch))
+          await runHelper(["seeded", "--run", id], log)
         } else add("startup.", numbers)
         await window.page.evaluate(quietScript, Schema.Number, READY_TIMEOUT_MS)
         // A view's first visits in a renderer load its code and data and run slower, so unmeasured rounds go first.

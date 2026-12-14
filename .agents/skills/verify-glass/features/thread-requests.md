@@ -20,7 +20,7 @@ A local Claude Code Thread has a Permission mode (Default, Accept edits, Auto, B
 
 Preconditions:
 
-- For a single waiting request, use `node $V launch --demo --scenario permission`, then `click --role link --name Inbox` and `wait --text "Allow Bash?"`. Allow or deny there. Open the Thread to inspect the completed Turn. `relaunch` keeps a pending request or the completed decision. Stop and launch again for a fresh request. The local provider logs to `evidence/services.log`.
+- For a single waiting request, use `node $V launch --demo --scenario permission` and `node $V seeded`, then `click --role link --name Inbox` and `wait --text "Allow Bash?"`. Allow or deny there. Open the Thread to inspect the completed Turn. `relaunch` keeps a pending request or the completed decision. Stop and launch again for a fresh request. The local provider logs to `evidence/services.log`.
 
 - `node $V launch --demo`. `pnpm dev:fake`'s backend runs Claude Code Threads on the real `claude` the pinned SDK ships, against its own fake Anthropic API and Claude config, so no model is called and nothing is charged.
 
