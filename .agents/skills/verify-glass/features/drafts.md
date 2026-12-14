@@ -19,7 +19,7 @@ In Changes, hovering a line inside a diff hunk shows a `+` in its gutter; clicki
 
 ## Driving it with glass-verify
 
-Preconditions, except for the fake-GitHub step: a real-GitHub run (`node $V launch --github real`) as `k-dang`, who can push to the kept probe repo. Its PR #3 (`drafts-change` into `drafts-base`) changes line 20 of the 40-line `long.txt`, so lines 1–16 are context to expand. Start and end with no pending review on it: `gh api graphql` `pullRequest(number: 3) { reviews(states: PENDING) { totalCount } }`.
+Preconditions, except for the fake-GitHub step and the everyday demo: a real-GitHub run (`node $V launch --github real`) as `k-dang`, who can push to the kept probe repo. Its PR #3 (`drafts-change` into `drafts-base`) changes line 20 of the 40-line `long.txt`, so lines 1–16 are context to expand. Start and end with no pending review on it: `gh api graphql` `pullRequest(number: 3) { reviews(states: PENDING) { totalCount } }`.
 
 - **Fake GitHub (`draft-adopt`, `draft-edit`).** Without real writes: `node $V launch --github fake`, then open `octo-org/glass#94` ("Collapse resolved review threads"), which carries one saved Draft. `wait --text "Your Drafts"`: Overview lists "Your Drafts · 1" with `button "Delete Draft on greet.ts line +1"`, and the header has `button "Finish Review , 1 Draft"`. In Changes, `wait --text "Saved privately"`, `type --role textbox --name "Draft on greet.ts line +1" --text <text>`, `wait --text "Not saved"`, `press --key Enter`, `wait --text "Saved privately"`. As the PR's only Draft, its card shows `button "Comment with Draft on greet.ts line +1"`. A failed save runs on fake GitHub too: `fake-github 500`, type new text, `press --key Enter`, `wait --text "Couldn't save"`; then `fake-github ok` and `click --role button --name "Retry Draft on greet.ts line +1"` until "Saved privately". The fake diff has no context lines, so `draft-context`, `draft-stale`, and `draft-flagged` still need the probe repo.
 - **The gutter `+` isn't in the accessibility tree.** Over raw CDP (`doctor` prints the port), scroll the row (`diffs-container` shadow root, `[data-content] [data-line-index="<i>"]`) into view, dispatch `Input.dispatchMouseEvent` `mouseMoved` over it, then press and release on `[data-gutter-utility-slot]`. The first synthetic move after a click elsewhere only wakes the gutter: repeat until `snapshot` shows `textbox "Draft on long.txt line +18"`.
@@ -30,6 +30,12 @@ Preconditions, except for the fake-GitHub step: a real-GitHub run (`node $V laun
 - **Comment (`draft-publish-now`).** On the own-PR probe in [Submitting a Review](./submit-review.md) (PR #4), add one Draft, open the PR, choose Changes: `snapshot` shows `button "Comment with Draft on submit.txt line +2"`. Clicking it publishes a real comment: the card stays read-only with the spinner on Comment until the reload replaces it with "Unresolved Review thread on line +2" and its Reply box; delete it afterwards with `deletePullRequestReviewComment`.
 - **Delete (`draft-delete`).** `click --role button --name "Delete Draft on long.txt line +18"`; the pending review's `totalCount` drops to 0 after the last.
 - **Proof.** Screenshots of each state and the `gh api` answers.
+
+### Check an Ask in the everyday demo
+
+Run `node $V launch --backend fake` for local GitHub and local model responses. Use the default pi model or switch the Agent review engine in Settings from **pi: gpt-test** to **Claude Code** and press Escape. From the Dashboard open **Rate-limit the public API** → **Changes** → **middleware.ts**. Hover the gutter at +14 (`const clientKey`), choose **Start a Draft on this line**, type a question and choose **Ask the agent**.
+
+The private answer should name the PR checkout and quote line 14. Both CLIs read the line locally. For Claude Code, look for `Read` followed by `StructuredOutput` in `evidence/services.log`. A mismatch should say the line couldn't be confirmed. A base-side Ask answers from the diff.
 
 ## Gotchas
 

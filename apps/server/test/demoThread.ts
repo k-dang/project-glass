@@ -241,9 +241,25 @@ const glassToolReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> 
   )
 }
 
-const askAnswer = (answer: string) => [{ text: JSON.stringify({ answer }) }]
-
 const checkoutPath = /^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/
+
+type AskedLine = NonNullable<ReturnType<typeof decodeMaterial>["line"]>
+
+const askReply = ({ path, number, side, text }: AskedLine, result: string | undefined) => {
+  const expected = text.trim()
+
+  if (side === "base" || !checkoutPath.test(path))
+    return { answer: `Demo answer from the diff. This line reads \`${expected}\`.` }
+
+  if (result === undefined) return { read: { path, offset: number, limit: 1 } }
+
+  return {
+    answer:
+      result.split("\n")[0]?.trim() === expected
+        ? `Demo answer. I checked \`${path}\` in the PR checkout. Line ${number} reads \`${expected}\`.`
+        : "Demo answer. I couldn't confirm that line in the PR checkout.",
+  }
+}
 
 const tourReply = (prompt: string, result: string | undefined) => {
   if (decodeMaterial(prompt).title === RATE_LIMIT_TITLE) {
@@ -272,24 +288,12 @@ const reviewReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | u
   }
 
   if (request.kind === "ask") {
-    const { path, number, side } = request.line
-    const text = request.line.text.trim()
-
-    if (side === "base" || !checkoutPath.test(path))
-      return askAnswer(`Demo answer from the diff. This line reads \`${text}\`.`)
-
     const last = input.messages.at(-1)
+    const reply = askReply(request.line, last?.role === "tool" ? textOf(last) : undefined)
 
-    if (last?.role === "tool")
-      return askAnswer(
-        textOf(last).split("\n")[0]?.trim() === text
-          ? `Demo answer. I checked \`${path}\` in the PR checkout. Line ${number} reads \`${text}\`.`
-          : "Demo answer. I couldn't confirm that line in the PR checkout.",
-      )
-
-    return [
-      { toolCall: { id: "demo-ask", name: "read", arguments: { path, offset: number, limit: 1 } } },
-    ]
+    return reply.read
+      ? [{ toolCall: { id: "demo-ask", name: "read", arguments: reply.read } }]
+      : [{ text: JSON.stringify({ answer: reply.answer }) }]
   }
 
   if (input.messages.at(-1)?.role === "tool") return [{ text: "Handed in the Agent review." }]
@@ -452,8 +456,27 @@ const startDemoClaude = Effect.fnUntraced(function* (
 ) {
   const { url, respond } = yield* startFakeAnthropic(waitForReplies)
   yield* respond(async (request) => {
-    if (instructedTask(request, askInstructions) !== undefined) {
-      const input = { answer: "A synthetic answer: no agent read this code." }
+    const ask = instructedTask(request, askInstructions)
+
+    if (ask !== undefined) {
+      const { line } = decodeMaterial(ask.prompt)
+
+      if (!line) return { type: "error", message: "Missing diff line." }
+
+      const prefix = `${line.number}\t`
+
+      const reply = askReply(
+        line,
+        ask.result?.startsWith(prefix) ? ask.result.slice(prefix.length) : ask.result,
+      )
+
+      if (reply.read) {
+        const { path, offset, limit } = reply.read
+
+        return { type: "tool_use", name: "Read", input: { file_path: path, offset, limit } }
+      }
+
+      const input = { answer: reply.answer }
 
       return request.tools?.some(isStructuredOutput)
         ? { type: "tool_use", name: "StructuredOutput", input }
