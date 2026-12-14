@@ -176,16 +176,18 @@ export interface MergeAsk {
   readonly heard: string
   readonly standing: typeof IssueNeedsYou.Type
   readonly reply: string
-  readonly movesAfter?: () => void
+  readonly movesAfter?: () => Revision
   readonly afterReview?: () => typeof IssueNeedsYou.Type
 }
+
+const revisionOf = (pr: FakePullRequest) => new Revision({ base: pr.base.sha, head: pr.head.sha })
 
 const mergeStanding = (pr: FakePullRequest) =>
   IssueNeedsYou.make({
     what: `merge #${pr.number}`,
     merge: {
       pullRequest: new PullRequestRef({ owner: pr.owner, repo: pr.repo, number: pr.number }),
-      revision: new Revision({ base: pr.base.sha, head: pr.head.sha }),
+      revision: revisionOf(pr),
     },
   })
 
@@ -275,7 +277,11 @@ export const mergeAsks = (
       issue: HEALTH_CHECK_ISSUE,
       reply: `The health check's Report says health() answers ok. Asked you to merge #${health.number}.`,
     }),
-    movesAfter: () => pushHealthCheckFollowUp(health),
+    movesAfter: () => {
+      pushHealthCheckFollowUp(health)
+
+      return revisionOf(health)
+    },
     afterReview: () => mergeStanding(health),
   },
 ]
