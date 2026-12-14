@@ -605,7 +605,7 @@ it("reopens a PR as Glass last loaded it, marking Reload once GitHub says it cha
   await user.click(await rowFor("Greet the world"))
   const check = await next(checks)
   expect(screen.getByText("head001")).toBeTruthy()
-  expect(deleteDraft().disabled).toBe(false)
+  expect(deleteDraft().hasAttribute("data-disabled")).toBe(false)
   await user.hover(screen.getByRole("button", { name: "Reload" }))
   await screen.findByRole("tooltip")
   expect(reloadHint()).not.toContain("Changed on GitHub")
@@ -973,7 +973,7 @@ it("reopens a PR without discarded feedback, and keeps it open when a Reload can
   ;(await next(opens)).answer(Effect.fail(new GitHubUnavailable({ message: "Offline." })))
   expect((await screen.findByRole("alert")).textContent).toContain("Couldn't reach GitHub")
   expect(screen.getByText("head001")).toBeTruthy()
-  await waitFor(() => expect(deleteDraft().disabled).toBe(false))
+  await waitFor(() => expect(deleteDraft().hasAttribute("data-disabled")).toBe(false))
   expect((await openReview(user)).value).toBe("")
 })
 
@@ -988,7 +988,9 @@ it("keeps summary text typed during a Reload, and holds Back to PRs until it fin
   await user.click(screen.getByRole("button", { name: "Reload" }))
   const reload = await next(opens)
   await user.type(await openReview(user), " close")
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Back to PRs" }).disabled).toBe(true)
+  expect(screen.getByRole("button", { name: "Back to PRs" }).hasAttribute("data-disabled")).toBe(
+    true,
+  )
 
   await call(() => pushHead("head002"))
   reload.proceed()
@@ -1068,7 +1070,7 @@ it("asks before Back to PRs discards unsaved feedback, and stays on the PR when 
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
   expect((await openReview(user)).value).toBe("Almost there")
   expect(
-    screen.getByRole<HTMLButtonElement>("button", { name: /Delete Draft on greet.ts/ }).disabled,
+    screen.getByRole("button", { name: /Delete Draft on greet.ts/ }).hasAttribute("data-disabled"),
   ).toBe(false)
 
   await user.click(screen.getByRole("button", { name: "Back to PRs" }))
@@ -1121,7 +1123,9 @@ it("waits for the discard choice before reloading unsaved Drafts and unlocks the
   expect(opens).toHaveLength(0)
   await waitFor(() => {
     expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: /Delete Draft on greet.ts/ }).disabled,
+      screen
+        .getByRole("button", { name: /Delete Draft on greet.ts/ })
+        .hasAttribute("data-disabled"),
     ).toBe(false)
   })
 

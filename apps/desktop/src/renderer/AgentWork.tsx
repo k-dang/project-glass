@@ -14,7 +14,6 @@ import {
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { TooltipHint } from "@/components/ui/tooltip"
 import { closedReason, failureOf } from "./AgentReviewCard"
 import { Elapsed } from "./Elapsed"
 import { plural } from "./plural"
@@ -239,11 +238,15 @@ const describe = ({ status, saved, closed }: AgentJob) => {
 
 function IconButton(props: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <TooltipHint content={props.label}>
-      <Button variant="ghost" size="icon-xs" aria-label={props.label} onClick={props.onClick}>
-        {props.children}
-      </Button>
-    </TooltipHint>
+    <Button
+      title={props.label}
+      variant="ghost"
+      size="icon-xs"
+      aria-label={props.label}
+      onClick={props.onClick}
+    >
+      {props.children}
+    </Button>
   )
 }
 

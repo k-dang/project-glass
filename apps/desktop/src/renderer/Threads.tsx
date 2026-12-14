@@ -444,16 +444,15 @@ function FailedRemovals(props: { failed: ReadonlyArray<FailedRemoval> }) {
               />
               <span className="text-xs text-destructive">{reason}</span>
             </span>
-            <TooltipHint content="Remove again">
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Remove ${thread.name} again`}
-                onClick={() => void removeThread(registry, thread)}
-              >
-                <Trash2 aria-hidden />
-              </Button>
-            </TooltipHint>
+            <Button
+              title="Remove again"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Remove ${thread.name} again`}
+              onClick={() => void removeThread(registry, thread)}
+            >
+              <Trash2 aria-hidden />
+            </Button>
           </li>
         ))}
       </ul>

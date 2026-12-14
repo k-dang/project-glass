@@ -8,7 +8,6 @@ import { useContext, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { TooltipHint } from "@/components/ui/tooltip"
 import { defaultDisplay, DiffView, useOpenedFiles, type ViewHandle } from "./ChangedFilesView"
 import { layOut, noneCollapsedWhenSuggested } from "./changesView"
 import { PullRequestDescription } from "./PullRequestDescription"
@@ -74,18 +73,17 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; onClose: (
               onReload={reload}
             />
           )}
-          <TooltipHint content="Open review">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Open review"
-              onClick={() =>
-                void navigate({ to: "/reviews/$owner/$repo/$number", params: props.pullRequest })
-              }
-            >
-              <Maximize2 aria-hidden />
-            </Button>
-          </TooltipHint>
+          <Button
+            title="Open review"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Open review"
+            onClick={() =>
+              void navigate({ to: "/reviews/$owner/$repo/$number", params: props.pullRequest })
+            }
+          >
+            <Maximize2 aria-hidden />
+          </Button>
         </>
       }
       width={threadPaneWidthAtom}

@@ -327,6 +327,7 @@ function HintChip(props: { summary: HintedSummary; look: Look }) {
 
   const chip = (
     <span
+      aria-label={label}
       className={cn("inline-flex items-center border border-transparent", lookClasses[props.look])}
     >
       <Icon aria-hidden className={cn("size-3.5", tone)} />

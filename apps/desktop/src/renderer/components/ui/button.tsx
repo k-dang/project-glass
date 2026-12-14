@@ -5,7 +5,7 @@ import type { Styled } from "./styled"
 import { TooltipHint } from "./tooltip"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,opacity,scale] duration-100 ease-out focus-visible:transition-none outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:active:not-focus-visible:scale-97 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,opacity,scale] duration-100 ease-out focus-visible:transition-none outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:active:not-focus-visible:not-data-disabled:scale-97 disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -57,6 +57,7 @@ function Button({
   const button = (
     <ButtonPrimitive
       className={cn(variant === "bare" ? className : buttonVariants({ variant, size, className }))}
+      focusableWhenDisabled={title !== undefined}
       // WARNING: ui-sdk keeps a button pending on a returned Promise and swallows a throw into its state, so callers' Promises are dropped and throws reported.
       {...(onClick && {
         onClick: (event, details) => {
@@ -71,7 +72,7 @@ function Button({
     />
   )
 
-  return title ? <TooltipHint content={title}>{button}</TooltipHint> : button
+  return title !== undefined ? <TooltipHint content={title}>{button}</TooltipHint> : button
 }
 
 export { Button, buttonVariants }

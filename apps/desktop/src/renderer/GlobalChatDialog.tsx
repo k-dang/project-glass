@@ -158,28 +158,29 @@ function StartFreshButton(props: {
   pending: boolean
   onClick: () => void
 }) {
+  const reason =
+    props.blocked === null
+      ? null
+      : describeError(new StartFreshRefused({ reason: props.blocked })).detail
+
   const button = (
     <Button
       variant="ghost"
       size="icon-sm"
       aria-label="Start fresh"
-      disabled={props.blocked !== null || props.pending}
+      disabled={reason !== null || props.pending}
+      focusableWhenDisabled={reason !== null}
       onClick={props.onClick}
     >
       <SquarePen aria-hidden />
     </Button>
   )
 
-  if (props.blocked === null) return button
-
-  const reason = describeError(new StartFreshRefused({ reason: props.blocked })).detail
+  if (reason === null) return button
 
   return (
     <Tooltip>
-      <TooltipTrigger render={<span />}>
-        {button}
-        <span className="sr-only">{reason}</span>
-      </TooltipTrigger>
+      <TooltipTrigger render={button} />
       <TooltipContent>{reason}</TooltipContent>
     </Tooltip>
   )

@@ -194,7 +194,6 @@ function Frame(props: { rail: ReactNode }) {
           <TooltipHint content="Glass" side="right">
             <span className="flex size-9 items-center justify-center [app-region:no-drag]">
               <GlassMark />
-              <span className="sr-only">Glass</span>
             </span>
           </TooltipHint>
         </div>

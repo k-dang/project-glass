@@ -6,7 +6,6 @@ import { AsyncResult } from "effect/reactivity"
 import { useId, useState } from "react"
 import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { TooltipHint } from "@/components/ui/tooltip"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Backend, useBackendRuntime } from "./backend"
@@ -80,17 +79,16 @@ function CheckInReview(props: { checkIn: CheckIn; onBack: () => void }) {
   return (
     <>
       <header className="box-content flex h-11 shrink-0 items-center gap-2 border-b px-4 text-sm">
-        <TooltipHint content="Back to Inbox (Esc)">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Back to Inbox"
-            aria-keyshortcuts="Escape"
-            onClick={props.onBack}
-          >
-            <ArrowLeft aria-hidden />
-          </Button>
-        </TooltipHint>
+        <Button
+          title="Back to Inbox (Esc)"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Back to Inbox"
+          aria-keyshortcuts="Escape"
+          onClick={props.onBack}
+        >
+          <ArrowLeft aria-hidden />
+        </Button>
         <h1 className="min-w-0 truncate font-medium" title={titleOf(checkIn)}>
           {titleOf(checkIn)}
         </h1>
