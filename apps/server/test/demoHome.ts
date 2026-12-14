@@ -1,18 +1,25 @@
-import { type ChildProcess, type SpawnOptions, spawn } from "node:child_process"
-import { once } from "node:events"
-import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  watch,
-  writeFileSync,
-} from "node:fs"
+import { existsSync, readFileSync, watch, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
+const stop = () => process.exit(0)
+
+const announce = (
+  environment: Record<string, string>,
+  preparation?: { summary: string; prepared: number },
+) => process.send!({ environment, preparation })
+
 export const followLauncher = () => {
-  if (!process.argv.includes("--persist")) process.once("disconnect", () => process.exit(0))
+  process.once("disconnect", stop)
+
+  const incoming = new Promise<unknown>((resolve) => {
+    process.on("message", (message) => {
+      // WARNING: Only verification outlives the launcher, once it has saved the helper PID.
+      if (message === "registered") process.off("disconnect", stop)
+      else resolve(message)
+    })
+  })
+
+  return { announce, incoming }
 }
 
 export const DEMO_READY = "demo-ready"
@@ -21,11 +28,7 @@ const DEMO_VISIBLE = "demo-visible"
 
 export const DEMO_FAILED = "demo-failed"
 
-export const DEMO_PREPARED = "demo-prepared"
-
-export const PREPARE_LOG = "prepare.log"
-
-const DEMO_MINUTES = 5
+export const DEMO_MINUTES = 5
 
 export const DEMO_SCENARIOS = ["everyday", "empty", "permission"]
 
@@ -35,72 +38,6 @@ export const workspaceScenario = (scenario: string | undefined): WorkspaceScenar
   scenario === "empty" || scenario === "permission" ? scenario : "everyday"
 
 export const dataOf = (home: string) => join(home, ".project-glass")
-
-export interface DemoPreparation {
-  backend?: string
-  start?: (command: string, args: string[], options: SpawnOptions) => ChildProcess
-  logFile?: string
-}
-
-export const prepareFakeHome = async (
-  env: NodeJS.ProcessEnv,
-  backend: string,
-  options: DemoPreparation,
-) => {
-  const home = env["GLASS_HOME"]
-
-  if (home === undefined) throw new Error("Preparing a fake Glass home needs GLASS_HOME")
-
-  const data = dataOf(home)
-  const marker = join(data, DEMO_PREPARED)
-  const alreadyPrepared = existsSync(marker)
-  const logFile = options.logFile ?? join(data, PREPARE_LOG)
-  mkdirSync(data, { recursive: true })
-  console.log(`Preparing the demo; its log is ${logFile}`)
-  const log = openSync(logFile, "a")
-
-  try {
-    const started = performance.now()
-
-    const child = (options.start ?? spawn)(process.execPath, [backend, "--prepare"], {
-      env,
-      stdio: ["ignore", log, log],
-      timeout: DEMO_MINUTES * 60_000,
-    })
-
-    let interrupted = false
-
-    const interrupt = () => {
-      interrupted = true
-      child.kill()
-    }
-
-    // WARNING: Dev owns its preparation child and stops the whole process tree on shutdown.
-    if (!options.start) {
-      process.on("SIGINT", interrupt)
-      process.on("SIGTERM", interrupt)
-    }
-
-    const [status] = await once(child, "close").finally(() => {
-      process.off("SIGINT", interrupt)
-      process.off("SIGTERM", interrupt)
-    })
-
-    if (interrupted) throw new Error("Demo preparation interrupted")
-
-    if (status !== 0)
-      throw new Error(
-        `Preparing the demo failed or took over ${DEMO_MINUTES} minutes; see ${logFile}`,
-      )
-
-    const summary =
-      alreadyPrepared || !existsSync(marker) ? "existing home" : readFileSync(marker, "utf8")
-
-    console.log(`Demo prepared in ${Math.round(performance.now() - started)} ms (${summary})`)
-  } finally {
-    closeSync(log)
-  }
-}
 
 export const demoSeeded = (home: string) => waitForMarker(home, DEMO_READY)
 

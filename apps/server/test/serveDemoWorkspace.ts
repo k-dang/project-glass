@@ -1,7 +1,6 @@
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { GlassRpcs, localPlace, TOKEN_PARAM } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
-import { once } from "node:events"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { connectRpcClient } from "../src/rpcSocket"
@@ -12,7 +11,7 @@ import { demoCheckout, startDemoProviders } from "./demoThread"
 import { FAKE_PI_MODEL } from "./fakeModelProvider"
 import { inboxWhen, requestsOf } from "./inboxWhen"
 
-followLauncher()
+const { announce, incoming } = followLauncher()
 
 const home = process.argv[2]!
 
@@ -48,7 +47,7 @@ const requestPermission = Effect.fnUntraced(function* (checkout: string, address
 
 const permission = Effect.gen(function* () {
   const checkout = demoCheckout(join(data, "demo", "repositories"))
-  const [message] = yield* Effect.promise(() => once(process, "message"))
+  const message = yield* Effect.promise(() => incoming)
   const { url, token } = endpoint(message)
 
   yield* requestPermission(checkout, `${url}?${TOKEN_PARAM}=${token}`).pipe(
@@ -67,7 +66,7 @@ Effect.runPromise(
       { flag: "wx" },
     )
     writeAgentCommands(data, providers.commands)
-    process.send!({ ...environment, ...providers.environment })
+    announce({ ...environment, ...providers.environment })
 
     if (process.argv[3] === "permission") {
       yield* permission.pipe(
