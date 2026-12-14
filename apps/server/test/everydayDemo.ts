@@ -5,7 +5,7 @@ import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DatabaseLive, databaseFile } from "../src/Database"
 import { EventLoopStalls } from "../src/eventLoopStalls"
@@ -43,7 +43,7 @@ import {
 } from "./demoPullRequests"
 import { startDemoServices } from "./demoServices"
 import { fakeAgentRunners } from "./fakeAgentRunners"
-import { followLauncher, DEMO_FAILED, DEMO_READY } from "./demoHome"
+import { type followLauncher, DEMO_FAILED, DEMO_READY } from "./demoHome"
 import { type FakeScale, fakeScale, seedScaledThreads } from "./demoScale"
 import {
   demoSnapshotKey,
@@ -91,14 +91,18 @@ const databaseOf = (provider: ReturnType<typeof providerOf>) =>
   )
 
 // WARNING: The key covers every built server bundle, so any backend edit seeds the demo again: a narrower key would miss changes to migrations, seeding, the agent host or the fakes that the snapshot holds. Replays key on their recordings, since each replay stamps its own times.
-const demoSnapshot = (scale: FakeScale) => {
-  const built = dirname(fileURLToPath(import.meta.url))
+const demoSnapshot = (scale: FakeScale, agentHost: string) => {
+  const builds = new Set([import.meta.dirname, dirname(agentHost)])
+
+  const modules = [...builds].flatMap((dir) =>
+    readdirSync(dir)
+      .filter((name) => name.endsWith(".mjs"))
+      .map((name) => join(dir, name)),
+  )
 
   return demoSnapshotKey(
     [
-      ...readdirSync(built)
-        .filter((file) => file.endsWith(".mjs"))
-        .map((file) => join(built, file)),
+      ...modules.toSorted((a, b) => basename(a).localeCompare(basename(b))),
       bundledPi,
       ...(process.env["GLASS_REPLAYED_TRANSCRIPTS"] === undefined
         ? []
@@ -139,7 +143,6 @@ const startFakes = Effect.fnUntraced(function* (dataDirectory: string) {
       piCommand: providers.commands.pi,
       claudeCommand: providers.commands["claude-code"],
     },
-    // WARNING: Resolves next to dist-fake/fakeBackend.mjs, from the fakeSandboxProvider entry in vite.config.ts.
     fileURLToPath(new URL("fakeSandboxProvider.mjs", import.meta.url)),
   )
 
@@ -242,7 +245,7 @@ const prepareDemo = Effect.gen(function* () {
 
   const local = providerOf(base)
 
-  const { dataDirectory } = yield* ServerConfig.pipe(
+  const { dataDirectory, agentHostBundle } = yield* ServerConfig.pipe(
     Effect.provide(ServerConfig.layer),
     Effect.provide(local),
   )
@@ -250,7 +253,7 @@ const prepareDemo = Effect.gen(function* () {
   if (existsSync(databaseFile(dataDirectory)))
     return yield* Effect.die(new Error("Everyday setup requires a fresh Glass home"))
 
-  const snapshot = demoSnapshot(yield* fakeScale)
+  const snapshot = demoSnapshot(yield* fakeScale, agentHostBundle)
 
   const summary = hasDemoSnapshot(snapshot)
     ? yield* restoreDemoSnapshot(snapshot, dataDirectory, databaseOf(local)).pipe(
@@ -290,9 +293,10 @@ const seedOutsideQuestions = Effect.fnUntraced(function* (address: string) {
   ])
 })
 
-const runDemo = Effect.gen(function* () {
-  const { announce, incoming } = followLauncher()
-
+const everydayDemo = Effect.fnUntraced(function* ({
+  announce,
+  incoming,
+}: ReturnType<typeof followLauncher>) {
   const { dataDirectory, summary } = yield* prepareDemo.pipe(
     Effect.provideService(NewId, countedIds()),
     Effect.scoped,
@@ -335,9 +339,10 @@ const runDemo = Effect.gen(function* () {
   return yield* Effect.never
 })
 
-runDemo.pipe(
-  Effect.provide(NodeSocket.layerWebSocketConstructor),
-  Effect.provide(EventLoopStalls),
-  Effect.scoped,
-  runMain(wideEventsToStdoutAndOtlp("backend").pipe(Layer.provide(FetchHttpClient.layer))),
-)
+export const runEveryday = (launcher: ReturnType<typeof followLauncher>) =>
+  everydayDemo(launcher).pipe(
+    Effect.provide(NodeSocket.layerWebSocketConstructor),
+    Effect.provide(EventLoopStalls),
+    Effect.scoped,
+    runMain(wideEventsToStdoutAndOtlp("backend").pipe(Layer.provide(FetchHttpClient.layer))),
+  )

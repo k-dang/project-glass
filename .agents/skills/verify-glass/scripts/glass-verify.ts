@@ -10,13 +10,13 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs"
 import { createRequire } from "node:module"
 import { connect } from "node:net"
 import { basename, delimiter, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { checkBuilds, demoBuild } from "./builds.ts"
 import { Cdp, cdpJson } from "./cdp.ts"
 import { checkoutProcesses, listenerPid } from "./processes.ts"
 import { formatAreas, formatSummary, type MemorySample, startSampler } from "./memory.ts"
@@ -124,7 +124,7 @@ Every command except launch/list takes --run <id>; it defaults to the only live 
 interface RunState {
   readonly id: string
   readonly github: "real" | "fake"
-  readonly services?: { readonly scenario: WorkspaceScenario; readonly scale?: string | undefined; readonly pid: number; readonly port: number }
+  readonly services?: { readonly scenario: WorkspaceScenario; readonly build: ReturnType<typeof demoBuild>; readonly scale?: string | undefined; readonly pid: number; readonly port: number }
   readonly fake?: { readonly pid: number; readonly port: number }
   readonly otlp: { readonly pid: number; readonly port: number }
   readonly realAgents: boolean
@@ -518,6 +518,7 @@ const launch = async (options: {
     if (workspace) {
       process.on("SIGINT", interrupt)
       process.on("SIGTERM", interrupt)
+      const build = demoBuild(root)
       const local = await startDemoWorkspace(paths.home, workspace, {
         signal: startup.signal,
         logFile: join(paths.evidence, "services.log"),
@@ -526,7 +527,7 @@ const launch = async (options: {
       })
       helper = local.child
       env = local.env
-      services = { scenario: workspace, scale: options.scale, pid: local.child.pid!, port: Number(new URL(env["GLASS_GITHUB_API_URL"]!).port) }
+      services = { scenario: workspace, build, scale: options.scale, pid: local.child.pid!, port: Number(new URL(env["GLASS_GITHUB_API_URL"]!).port) }
       console.log(`Scenario ${workspace} with local GitHub and scripted model responses, scale ${options.scale ?? "default"}`)
     }
     otlp = await startHelper(
@@ -766,24 +767,7 @@ const doctor = async (run: RunState) => {
       `port ${run.fake.port}, mode ${readFileSync(runPaths(run.id).fakeModeFile, "utf8")}`,
     )
   }
-  const newestSource = Math.max(
-    ...["apps/server/src", "apps/desktop/src", "packages/contracts/src"].flatMap(
-      (dir) =>
-        readdirSync(join(root, dir), { recursive: true, withFileTypes: true })
-          .filter((entry) => entry.isFile() && !/\.test\.tsx?$/.test(entry.name))
-          .map((entry) => statSync(join(entry.parentPath, entry.name)).mtimeMs),
-    ),
-  )
-  const oldestBuild = Math.min(
-    ...[
-      "apps/server/dist/bin.mjs",
-      "apps/server/dist/agentHost.mjs",
-      "apps/desktop/dist/renderer/index.html",
-      "apps/desktop/dist/main/index.cjs",
-      "apps/desktop/dist/preload/index.cjs",
-    ].map((file) => (existsSync(join(root, file)) ? statSync(join(root, file)).mtimeMs : 0)),
-  )
-  check(oldestBuild >= newestSource, "Build is newer than every source file")
+  checkBuilds(root, run.launchedAt, run.services?.build, check)
   if (!ok) process.exit(1)
 }
 

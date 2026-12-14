@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { MAX_FILE_BYTES } from "../src/agentHost/FolderFiles"
 import { bash, lines, scriptedThread, write } from "./demoScript"
 
-// WARNING: Climbs to test/ so it resolves both from this source and from the bundled dist-fake/fakeBackend.mjs.
+// WARNING: Climbs to test/ so it resolves both from this source and from the bundled demo helper.
 const sketch = new URL("../test/demoSketch.png", import.meta.url)
 
 const page = [

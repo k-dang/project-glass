@@ -17,7 +17,7 @@ const page = (greeting: string) =>
 
 export const startDemoSite = Effect.acquireRelease(
   Effect.promise(() => {
-    // WARNING: Climbs to test/ so it resolves both from this source and from the bundled dist-fake/fakeBackend.mjs.
+    // WARNING: Climbs to test/ so it resolves both from this source and from the bundled demo helper.
     const screenshots = {
       main: readFileSync(new URL("../test/demoHeadingBefore.png", import.meta.url)),
       fixed: readFileSync(new URL("../test/demoHeadingAfter.png", import.meta.url)),

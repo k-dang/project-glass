@@ -70,40 +70,30 @@ const agentHost = (
   plugins: [piExtensionSources, ...reportBuild("host")],
 })
 
-const backend = process.env["GLASS_PACK_BACKEND"]
-
 export default defineConfig({
   pack: [
-    ...(backend === "fake"
-      ? []
-      : [
-          {
-            ...node,
-            entry: { bin: "src/bin.ts", sqlReadWorker: "src/sqlReadWorker.ts" },
-            plugins: reportBuild("backend"),
-            outDir: "dist",
-          },
-          agentHost("dist"),
-        ]),
-    ...(backend === "real"
-      ? []
-      : [
+    {
+      ...node,
+      entry: { bin: "src/bin.ts", sqlReadWorker: "src/sqlReadWorker.ts" },
+      plugins: reportBuild("backend"),
+      outDir: "dist",
+    },
+    agentHost("dist"),
+    ...(!devBuild || process.env["GLASS_DEV_DEMO"] === "1"
+      ? [
           {
             ...node,
             entry: {
-              bin: "src/bin.ts",
-              fakeBackend: "test/fakeBackend.ts",
               serveDemoWorkspace: "test/serveDemoWorkspace.ts",
               fakeSandboxProvider: "test/fakeSandboxProvider.ts",
-              sqlReadWorker: "src/sqlReadWorker.ts",
             },
-            outDir: "dist-fake",
-            plugins: reportBuild("backend"),
+            outDir: "dist-demo",
+            plugins: reportBuild("demo"),
             // WARNING: @octokit/graphql-schema reads ../schema.json relative to its own module, which breaks once bundled.
             deps: { ...node.deps, neverBundle: ["@octokit/graphql-schema"] },
           },
-          agentHost("dist-fake"),
-        ]),
+        ]
+      : []),
     ...(process.env["GLASS_PACK_TEST_HOST"] === "1"
       ? [agentHost("dist-test", { scriptedAgentHost: "test/scriptedAgentHost.ts" })]
       : []),

@@ -61,10 +61,8 @@ export const startDemoWorkspace = async (
   const schema = import("effect/Schema")
 
   const everyday = scenario === "everyday"
-  const build = options.build ?? join(import.meta.dirname, "..", "dist-fake")
-  const entry = everyday ? "fakeBackend.mjs" : "serveDemoWorkspace.mjs"
-
-  const args = everyday ? [] : [home, scenario]
+  const build = options.build ?? join(import.meta.dirname, "..", "dist-demo")
+  const server = options.build ?? join(import.meta.dirname, "..", "dist")
 
   const logFile =
     options.logFile ?? join(import.meta.dirname, "../../../.verify", basename(home), "services.log")
@@ -76,10 +74,11 @@ export const startDemoWorkspace = async (
   let child: ChildProcess
 
   try {
-    child = fork(join(build, entry), args, {
+    child = fork(join(build, "serveDemoWorkspace.mjs"), [home, scenario], {
       execArgv: [],
       env: {
         ...env,
+        GLASS_AGENT_HOST_BUNDLE: join(server, "agentHost.mjs"),
         GLASS_FAKE_SCALE: options.scale,
         GLASS_REPLAYED_TRANSCRIPTS: options.transcripts,
         GLASS_DEMO_TEMP_ROOT: tmpdir(),

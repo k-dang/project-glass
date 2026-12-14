@@ -11,7 +11,7 @@ import { demoCheckout, startDemoProviders } from "./demoThread"
 import { FAKE_PI_MODEL } from "./fakeModelProvider"
 import { inboxWhen, requestsOf } from "./inboxWhen"
 
-const { announce, incoming } = followLauncher()
+const launcher = followLauncher()
 
 const home = process.argv[2]!
 
@@ -47,7 +47,7 @@ const requestPermission = Effect.fnUntraced(function* (checkout: string, address
 
 const permission = Effect.gen(function* () {
   const checkout = demoCheckout(join(data, "demo", "repositories"))
-  const message = yield* Effect.promise(() => incoming)
+  const message = yield* Effect.promise(() => launcher.incoming)
   const { url, token } = endpoint(message)
 
   yield* requestPermission(checkout, `${url}?${TOKEN_PARAM}=${token}`).pipe(
@@ -55,35 +55,37 @@ const permission = Effect.gen(function* () {
   )
 }).pipe(Effect.provide(NodeSocket.layerWebSocketConstructor), Effect.scoped)
 
-Effect.runPromise(
-  Effect.gen(function* () {
-    const { environment, showcase, waitForReplies } = yield* startDemoServices(home)
-    const providers = yield* startDemoProviders(join(data, "demo"), showcase, waitForReplies)
-    mkdirSync(data, { recursive: true })
-    writeFileSync(
-      join(data, "settings.json"),
-      JSON.stringify({ agentReviewEngine: { harness: "pi", model: FAKE_PI_MODEL, effort: null } }),
-      { flag: "wx" },
-    )
-    writeAgentCommands(data, providers.commands)
-    announce({ ...environment, ...providers.environment })
+const start = Effect.gen(function* () {
+  const { environment, showcase, waitForReplies } = yield* startDemoServices(home)
+  const providers = yield* startDemoProviders(join(data, "demo"), showcase, waitForReplies)
+  mkdirSync(data, { recursive: true })
+  writeFileSync(
+    join(data, "settings.json"),
+    JSON.stringify({ agentReviewEngine: { harness: "pi", model: FAKE_PI_MODEL, effort: null } }),
+    { flag: "wx" },
+  )
+  writeAgentCommands(data, providers.commands)
+  launcher.announce({ ...environment, ...providers.environment })
 
-    if (process.argv[3] === "permission") {
-      yield* permission.pipe(
-        Effect.catchCause(() =>
-          Effect.sync(() =>
-            writeFileSync(
-              join(data, DEMO_FAILED),
-              "Claude Code did not reach a waiting Permission request.",
-            ),
+  if (process.argv[3] === "permission") {
+    yield* permission.pipe(
+      Effect.catchCause(() =>
+        Effect.sync(() =>
+          writeFileSync(
+            join(data, DEMO_FAILED),
+            "Claude Code did not reach a waiting Permission request.",
           ),
         ),
-      )
-    }
+      ),
+    )
+  }
 
-    return yield* Effect.never
-  }).pipe(Effect.scoped),
-).catch((error) => {
-  console.error(error)
-  process.exit(1)
-})
+  return yield* Effect.never
+}).pipe(Effect.scoped)
+
+if (process.argv[3] === "everyday") {
+  const { runEveryday } = await import("./everydayDemo")
+  runEveryday(launcher)
+} else {
+  await Effect.runPromise(start)
+}
