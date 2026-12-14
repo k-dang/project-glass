@@ -267,7 +267,6 @@ const railTurnsOf = (
         label: "reply" in row ? row.lead.name : "Background updates",
         reply: replyOf(turn.reply),
         ending: elapsed(turn.sentAt, turn.ended),
-        running: false,
       }
     }
 
@@ -288,7 +287,6 @@ const railTurnsOf = (
       label: turnLabel(first),
       reply: replyOf(parts),
       ending: ending.title,
-      running: ending.look === "Working" || ending.look === "StillRunning",
     }
   })
 
