@@ -158,7 +158,7 @@ it.live(
 
       yield* f.quit
       yield* f.clock.setTime(epoch("2026-11-29T17:00:00Z"))
-      const relaunched = yield* f.launch
+      const relaunched = yield* f.restart
       const [, update] = yield* f.transcript(thread.id, settled(2), relaunched)
 
       assert.deepStrictEqual(scheduleTold(update), [
@@ -187,7 +187,7 @@ it.live("a restart right after a Schedule comes due tells it once", () =>
         ),
     )
     yield* f.quit
-    const relaunched = yield* f.launch
+    const relaunched = yield* f.restart
     yield* f.release("busy")
     const [, , update] = yield* f.transcript(thread.id, settled(3), relaunched)
 
@@ -343,13 +343,11 @@ it.live(
       yield* f.quit
       yield* f.clock.setTime(epoch("2026-11-28T17:10:00Z"))
 
-      const after = yield* f.launch.pipe(
-        Effect.flatMap((relaunched) => subscriptionsWhen(f, thread.id, 1, relaunched)),
-        Effect.scoped,
-      )
+      const after = yield* subscriptionsWhen(f, thread.id, 1, yield* f.restart)
+      yield* f.quit
 
       yield* f.clock.setTime(epoch("2026-11-28T18:05:00Z"))
-      const again = yield* f.launch
+      const again = yield* f.restart
       const [, caughtUp] = yield* f.transcript(thread.id, settled(2), again)
 
       assert.deepStrictEqual(nextDues(before), [["Every", "2026-11-28T17:30:00.000Z"]])
@@ -370,7 +368,7 @@ it.live("after a restart, a cron Schedule that came due just before lists its ne
 
     yield* f.quit
     yield* f.clock.setTime(epoch("2026-11-28T18:05:00Z"))
-    const relaunched = yield* f.launch
+    const relaunched = yield* f.restart
     const listed = yield* subscriptionsWhen(f, thread.id, 1, relaunched)
 
     assert.deepStrictEqual(nextDues(listed), [["Hourly", "2026-11-28T19:00:00.000Z"]])

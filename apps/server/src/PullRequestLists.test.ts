@@ -29,7 +29,13 @@ import { gateDeadline } from "../test/deadlines"
 import { type FakeGitHub, startFakeGitHub } from "../test/fakeGitHub"
 import type { FakePullRequest } from "../test/fakePullRequest"
 import { VIEWER } from "../test/fakePullRequest"
-import { isolatedHome, openPullRequest, startBackend, startSignedInBackend } from "../test/harness"
+import {
+  isolatedHome,
+  openPullRequest,
+  restartableBackend,
+  startBackend,
+  startSignedInBackend,
+} from "../test/harness"
 import { until } from "../test/until"
 import { ActivityLog } from "./ActivityLog"
 import { FollowedRepositories } from "./FollowedRepositories"
@@ -565,12 +571,10 @@ describe("Keeping up with GitHub", () => {
           failChecks && graphql?.operationName === "PullRequestObservations" ? 503 : undefined,
       })
 
-      const home = yield* isolatedHome
-
-      const { client } = yield* startBackend(
-        { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url },
-        home,
-      )
+      const { client } = yield* startBackend({
+        GH_TOKEN: VIEWER.token,
+        GLASS_GITHUB_API_URL: github.url,
+      })
 
       yield* client.FollowRepository({ input: "octo-org/glass" })
 
@@ -619,12 +623,10 @@ describe("Keeping up with GitHub", () => {
         },
       })
 
-      const home = yield* isolatedHome
-
-      const { client } = yield* startBackend(
-        { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url },
-        home,
-      )
+      const { client } = yield* startBackend({
+        GH_TOKEN: VIEWER.token,
+        GLASS_GITHUB_API_URL: github.url,
+      })
 
       yield* client.FollowRepository({ input: "octo-org/glass" })
 
@@ -885,7 +887,7 @@ describe("Watching", () => {
         })
         const github = yield* startFakeGitHub()
         const env = { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url }
-        const { client } = yield* startBackend(env, home)
+        const { client, restart } = yield* restartableBackend(env, home)
         yield* client.FollowRepository({ input: "octo-org/glass" })
         const seed = { owner: "octo-org", repo: "glass", requestedReviewers: [VIEWER.login] }
         const pr = github.seedPullRequest({ ...seed, base, head })
@@ -893,7 +895,7 @@ describe("Watching", () => {
         pr.requestedReviewers.clear()
         github.unavailableRepositories.add("octo-org/glass")
 
-        const restarted = yield* startBackend(env, home)
+        const restarted = yield* restart
 
         assert.deepStrictEqual(requestedNumbers(yield* firstUpdate(restarted.client)), [pr.number])
       }),

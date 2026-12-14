@@ -131,7 +131,7 @@ it.live("fills in what a Sandbox Thread did while Glass was closed, once Glass o
 
     yield* f.quit
     yield* f.release("start")
-    const relaunched = yield* f.launch
+    const relaunched = yield* f.restart
 
     const [turn] = yield* f.transcript(thread.id, settled(1), relaunched)
     assert.deepStrictEqual(turn?.ended?.ending, TurnDone.make({}))
@@ -219,7 +219,7 @@ it.live("cuts off a Turn whose Sandbox host died while Glass was closed", () =>
       yield* f.quit
       yield* Effect.promise(() => f.sandboxes.killHost(thread.id))
       yield* skipQuickRetries
-      const relaunched = yield* f.launch
+      const relaunched = yield* f.restart
 
       yield* f.sandboxStatus(thread.id, ({ reach }) => reach === "unreachable", relaunched)
       const [turn] = yield* f.transcript(thread.id, settled(1), relaunched)

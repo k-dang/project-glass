@@ -23,7 +23,7 @@ import {
   type Turn,
   threadLists,
 } from "@glass/contracts"
-import { Clock, Effect, Exit, Predicate, Schema, Scope, Stream } from "effect"
+import { Clock, Effect, Predicate, Schema, Stream } from "effect"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -31,7 +31,7 @@ import { startFakeGitHub } from "./fakeGitHub"
 import { VIEWER } from "./fakePullRequest"
 import { installFakeSandboxProvider } from "./fakeSandboxProvider"
 import { seedClone } from "./gitRepositories"
-import { isolatedHome, startBackend } from "./harness"
+import { isolatedHome, restartableBackend } from "./harness"
 import { scriptedReviews } from "./scriptedReviews"
 import { until } from "./until.ts"
 import { vi } from "vite-plus/test"
@@ -49,7 +49,7 @@ export const threadsFixtureWith = ({
   clock,
 }: {
   readonly agentHostBundle?: string
-  readonly agentRunners?: Parameters<typeof startBackend>[2]
+  readonly agentRunners?: Parameters<typeof restartableBackend>[2]
   readonly git?: boolean
   readonly clock?: Clock.Clock
 } = {}) =>
@@ -79,20 +79,11 @@ export const threadsFixtureWith = ({
       GLASS_AGENT_HOST_BUNDLE: agentHostBundle,
     }
 
-    const serverScope = yield* Scope.make()
-    yield* Effect.addFinalizer((exit) => Scope.close(serverScope, exit))
-
-    const launchBackend = startBackend(env, home, agentRunners).pipe(
-      clock === undefined ? (backend) => backend : Effect.provideService(Clock.Clock, clock),
-    )
-
-    const { client, baseUrl, mcpCredentials } = yield* launchBackend.pipe(
-      Effect.provideService(Scope.Scope, serverScope),
-    )
-
-    const quit = Scope.close(serverScope, Exit.void)
-
-    const launch = launchBackend.pipe(Effect.map((backend) => backend.client))
+    const { client, baseUrl, mcpCredentials, quit, restart } = yield* restartableBackend(
+      env,
+      home,
+      agentRunners,
+    ).pipe(clock === undefined ? (started) => started : Effect.provideService(Clock.Clock, clock))
 
     const transcripts = (threadId: string, backend: typeof client) =>
       backend
@@ -255,9 +246,8 @@ export const threadsFixtureWith = ({
       worktree: (name: string) =>
         join(home, ".project-glass", "worktrees", repository.owner, repository.repo, name),
       quit,
-      launch,
-      restart: quit.pipe(Effect.andThen(launch)),
-      restartBackend: quit.pipe(Effect.andThen(launchBackend)),
+      restart: restart.pipe(Effect.map((restarted) => restarted.client)),
+      restartBackend: restart,
     }
   })
 
