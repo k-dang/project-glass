@@ -16,6 +16,7 @@ import {
   DEMO_SCENARIOS,
   configureDemoWindow,
   demoSeeded,
+  forgetDemoFailure,
   workspaceScenario,
 } from "../apps/server/test/demoHome.ts"
 
@@ -402,6 +403,7 @@ const startLive = (endpoint: Serializable) => {
   console.log("[dev] Starting live Threads")
   const setup = new AbortController()
   liveSetup = setup
+  clearTimeout(restartTimer)
   demoSeeded(home, setup.signal).then(
     (report) => {
       liveSetup = undefined
@@ -412,6 +414,7 @@ const startLive = (endpoint: Serializable) => {
       if (setup.signal.aborted) return
       liveSetup = undefined
       console.error(`[dev] ${error.message}`)
+      forgetDemoFailure(home)
       scheduleRestart()
     },
   )

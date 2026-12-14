@@ -111,6 +111,9 @@ export const configureDemoWindow = (
   }
 }
 
+export const forgetDemoFailure = (home: string) =>
+  rmSync(join(dataOf(home), DEMO_FAILED), { force: true })
+
 export const markDemoVisible = (home: string) => writeFileSync(join(dataOf(home), DEMO_VISIBLE), "")
 
 const waitForMarker = (home: string, marker: string, signal?: AbortSignal) =>
