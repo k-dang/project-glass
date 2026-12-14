@@ -38,10 +38,11 @@ const piExtensionSources = {
   },
 }
 
-const agentHost = (
-  outDir: string,
-  entry: Record<string, string> = { agentHost: "src/agentHost.ts" },
-) => ({
+const host = { agentHost: "src/agentHost.ts" }
+
+const worker = { sqlReadWorker: "src/sqlReadWorker.ts" }
+
+const agentHost = (outDir: string, entry: Record<string, string>) => ({
   ...node,
   entry,
   outDir,
@@ -49,15 +50,22 @@ const agentHost = (
   plugins: [piExtensionSources, ...reportBuild(devBuild, "host")],
 })
 
-export default defineConfig({
-  pack: [
+const bundles = () => {
+  if (process.env["GLASS_PACK_TEST"] === "1")
+    return [
+      agentHost("dist-test", host),
+      agentHost("dist-test", { scriptedAgentHost: "test/scriptedAgentHost.ts" }),
+      { ...node, entry: worker, outDir: "dist-test" },
+    ]
+
+  return [
     {
       ...node,
-      entry: { bin: "src/bin.ts", sqlReadWorker: "src/sqlReadWorker.ts" },
+      entry: { bin: "src/bin.ts", ...worker },
       plugins: reportBuild(devBuild, "backend"),
       outDir: "dist",
     },
-    agentHost("dist"),
+    agentHost("dist", host),
     ...(!devBuild || process.env["GLASS_DEV_DEMO"] === "1"
       ? [
           {
@@ -73,10 +81,11 @@ export default defineConfig({
           },
         ]
       : []),
-    ...(process.env["GLASS_PACK_TEST_HOST"] === "1"
-      ? [agentHost("dist-test", { scriptedAgentHost: "test/scriptedAgentHost.ts" })]
-      : []),
-  ],
+  ]
+}
+
+export default defineConfig({
+  pack: bundles(),
   plugins: [piExtensionSources],
   test: {
     include: ["src/**/*.test.ts", "test/**/*.test.ts"],
