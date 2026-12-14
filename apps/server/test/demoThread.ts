@@ -24,7 +24,7 @@ import {
   TOKEN_PARAM,
   threadLists,
 } from "@glass/contracts"
-import { Data, DateTime, Effect, Option, Predicate, Schema, Stream } from "effect"
+import { Data, DateTime, Effect, Option, Predicate, Schema, type Scope, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { existsSync } from "node:fs"
 import { mkdtemp } from "node:fs/promises"
@@ -67,6 +67,7 @@ import { globalChatReply, isGlobalChat } from "./fakeGlobalChat"
 import {
   type FakeModelDelta,
   type FakeModelRequest,
+  type FakeModelSettings,
   fakeModelProvider,
   firstUserText,
   askedIndex,
@@ -78,7 +79,7 @@ import {
 } from "./fakeModelProvider"
 import { seedClone } from "./gitRepositories"
 import { removeFolder } from "./glassHome"
-import { inboxWhen } from "./inboxWhen"
+import { inboxWhen, requestsOf, threadItem } from "./inboxWhen"
 import { fakeAnthropicEnvironment, pinnedClaude } from "./pinnedClaude"
 import { installedProgram } from "./replay"
 import { watchSettledIds } from "./standings"
@@ -491,12 +492,17 @@ export const startDemoProviders = Effect.fnUntraced(function* (
   const directory = join(demo, "pi")
   const scripted = scriptedReply(showcase)
 
-  yield* fakeModelProvider(directory, {
+  const settings: FakeModelSettings = {
     reply: (input) => scripted(input) ?? unscriptedReply(input),
     chunkDelay: chunkDelay(scripted),
-  })
+  }
+
+  const pi = yield* fakeModelProvider(directory, settings)
 
   return {
+    holdGlobalChat: Effect.acquireRelease(pi.release({ ...settings, hang: isGlobalChat }), () =>
+      pi.release(settings),
+    ),
     commands: { "claude-code": pinnedClaude(), pi: bundledPi },
     environment: { ...claude, PI_CODING_AGENT_DIR: join(directory, ".pi", "agent") },
   }
@@ -1016,6 +1022,8 @@ export const seedDemoLeadsAndReview = Effect.fnUntraced(function* (
 
 class DemoReviewFailed extends Data.TaggedError("DemoReviewFailed")<{ message: string }> {}
 
+class DemoTurnFailed extends Data.TaggedError("DemoTurnFailed")<{ message: string }> {}
+
 export const seedDemoThreads = Effect.fnUntraced(function* (
   port: number,
   token: string,
@@ -1023,6 +1031,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
   named: ReturnType<typeof demoThreadNames>["named"],
   busy: number,
   showcase: DemoShowcase,
+  holdGlobalChat: Effect.Effect<void, never, Scope.Scope>,
 ) {
   const { client, linked, thread } = yield* connectDemo(port, token, checkout, named)
 
@@ -1147,37 +1156,33 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     { discard: true },
   )
 
-  // WARNING: The Inbox orders asks by arrival, so they ask one after another and the Global chat asks last, for the gallery to see one order.
-  const untilAsking = (names: ReadonlyArray<string>) =>
-    client.WatchInbox().pipe(
-      Stream.filter((items) =>
-        names.every((name) =>
-          items.some(
-            (item) =>
-              Predicate.isTagged(item, "Thread") &&
-              item.thread.name === name &&
-              item.reasons.some(Predicate.isTagged("WaitingRequests")),
-          ),
-        ),
-      ),
-      Stream.runHead,
-    )
-
   // WARNING: Gallery needs stable Thread ids, so create the remaining Threads after the Greeter's.
   yield* checking
   yield* thread("demo/keeps-working", "pi", keepWorkingPrompt)
 
-  yield* untilAsking([leadAsks.name])
+  yield* inboxWhen(client, (items) =>
+    items.some(
+      (item) =>
+        Predicate.isTagged(item, "Thread") &&
+        item.thread.name === leadAsks.name &&
+        item.reasons.some(Predicate.isTagged("WaitingRequests")),
+    ),
+  )
 
   const asking = [
     { name: "demo/claude-permission", message: "Run `pnpm test` and tell me what fails." },
     { name: "demo/claude-question", message: "Ask me which part of the code to look at first." },
   ]
 
-  yield* Effect.forEach(asking, ({ name, message }) => thread(name, "claude-code", message), {
-    discard: true,
-  })
-  yield* thread("demo/claude-fails", "claude-code", `${failingPrompt} to its latest major version.`)
+  const waiting = yield* Effect.forEach(asking, ({ name, message }) =>
+    thread(name, "claude-code", message),
+  )
+
+  const failed = yield* thread(
+    "demo/claude-fails",
+    "claude-code",
+    `${failingPrompt} to its latest major version.`,
+  )
 
   yield* Effect.forEach(
     Array.from({ length: busy }, (_, index) => index + 1),
@@ -1185,13 +1190,30 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     { discard: true },
   )
 
-  yield* untilAsking(asking.map(({ name }) => name))
+  // WARNING: Inbox order follows arrival. Start pi now but release its question only after Claude's failed Turn is visible.
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      yield* holdGlobalChat
+      yield* client.SendGlobalMessage({
+        message: "Ask me which PR to start with.",
+        images: [],
+        context: null,
+      })
 
-  yield* client.SendGlobalMessage({
-    message: "Ask me which PR to start with.",
-    images: [],
-    context: null,
-  })
+      // WARNING: Successful Turns never enter the Inbox, so detect an unexpected success in the transcript.
+      const { turns } = yield* untilTurnsEnd(client, failed.id).pipe(Effect.map(Option.getOrThrow))
+
+      if (!Predicate.isTagged(turns.at(-1)?.ended?.ending, "Failed"))
+        yield* new DemoTurnFailed({ message: "Expected demo/claude-fails to fail" })
+
+      yield* inboxWhen(
+        client,
+        (items) =>
+          waiting.every(({ id }) => requestsOf(items, id).length > 0) &&
+          threadItem(items, failed.id)?.reasons.some(Predicate.isTagged("TurnFinished")) === true,
+      )
+    }),
+  )
 
   yield* inboxWhen(client, (items) => items.some(Predicate.isTagged("GlobalChat")))
 })

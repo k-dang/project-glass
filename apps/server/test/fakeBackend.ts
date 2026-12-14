@@ -172,6 +172,7 @@ const startFakes = Effect.fnUntraced(function* (base: Record<string, string | un
     config,
     showcase,
     checkout: demoCheckout(join(demo, "repositories")),
+    holdGlobalChat: providers.holdGlobalChat,
     threadNames,
     agentRunners: fakeAgentRunners(threadNames.branchFor, Effect.sleep("2 seconds")),
   }
@@ -269,8 +270,17 @@ const prepareDemo = Effect.gen(function* () {
 })
 
 const runDemo = Effect.gen(function* () {
-  const { scale, github, configured, config, showcase, checkout, threadNames, agentRunners } =
-    yield* startFakes(process.env)
+  const {
+    scale,
+    github,
+    configured,
+    config,
+    showcase,
+    checkout,
+    threadNames,
+    agentRunners,
+    holdGlobalChat,
+  } = yield* startFakes(process.env)
 
   const marker = (name: string) => join(config.dataDirectory, name)
 
@@ -327,6 +337,7 @@ const runDemo = Effect.gen(function* () {
         threadNames.named,
         scale.busy,
         showcase,
+        holdGlobalChat,
       )
     : Effect.void
 
