@@ -211,7 +211,9 @@ const message = (model: string, reply: Answer) => ({
   usage: { input_tokens: 1, output_tokens: 1 },
 })
 
-export const startFakeAnthropic = Effect.gen(function* () {
+export const startFakeAnthropic = Effect.fnUntraced(function* (
+  beforeReply?: (response: ServerResponse) => Promise<void> | undefined,
+) {
   let respond: (request: FakeAnthropicRequest) => Reply | Promise<Reply> = replyTo
 
   const answer = async (request: IncomingMessage, response: ServerResponse) => {
@@ -232,6 +234,11 @@ export const startFakeAnthropic = Effect.gen(function* () {
 
     const parsed = decoded.success
     const model = parsed.model ?? "claude-fake"
+
+    if (beforeReply && !response.destroyed) await beforeReply(response)
+
+    if (response.destroyed) return
+
     const reply = await respond(parsed)
 
     console.log(
