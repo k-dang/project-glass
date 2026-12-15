@@ -1,7 +1,7 @@
 import type { Thread, ThreadError, ThreadNotFound } from "@glass/contracts"
 import { Data, Effect, Match, Option, Predicate, Schema, Scope } from "effect"
-import { BranchNames } from "./BranchNames"
 import { boundHostCall } from "./hostControl"
+import { ThreadNames } from "./ThreadNames"
 import { WriteLock } from "./writeLock"
 import { asThreadError, type HostClient } from "./Placement"
 
@@ -28,7 +28,7 @@ export const BranchNamingJson = Schema.fromJsonString(BranchNaming)
 export const encodeBranchNaming = Schema.encodeSync(BranchNamingJson)
 
 export type NamingEvent = Data.TaggedEnum<{
-  Suggested: { readonly branch: string }
+  Suggested: { readonly title: string; readonly branch: string }
   NotSuggested: {}
   CheckedOut: { readonly branch: string | null }
 }>
@@ -49,7 +49,8 @@ export const nextNaming = (state: BranchNaming, event: NamingEvent): Option.Opti
   Match.valueTags(state, {
     Naming: ({ placeholder }) =>
       NamingEvent.$match(event, {
-        Suggested: ({ branch }) => step(Renaming.make({ placeholder, branch }), { name: branch }),
+        Suggested: ({ title, branch }) =>
+          step(Renaming.make({ placeholder, branch }), { name: title }),
         NotSuggested: () => step(Named.make({})),
         CheckedOut: () => Option.none(),
       }),
@@ -79,7 +80,7 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
   readonly save: (threadId: string, step: NamingStep) => Effect.Effect<void, NamingError>
 }) {
   const { branchLock, current, choose, preparedHost, save } = dependencies
-  const branchNames = yield* BranchNames
+  const threadNames = yield* ThreadNames
   const scope = yield* Scope.Scope
 
   const advance = (threadId: string, event: NamingEvent) =>
@@ -116,18 +117,18 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
     )
 
   const suggest = Effect.fnUntraced(function* (threadId: string, request: string) {
-    const suggested = yield* branchNames.suggest(request)
+    const suggested = yield* threadNames.suggest(request)
 
     const advanceLocked = (event: NamingEvent) =>
       branchLock.exclusive(threadId, advance(threadId, event))
 
     yield* Option.match(suggested, {
       onNone: () => advanceLocked(NamingEvent.NotSuggested()),
-      onSome: (branch) =>
+      onSome: ({ title, branch }) =>
         choosingLock.exclusive(
           "choose",
           choose(threadId, branch).pipe(
-            Effect.map((chosen) => NamingEvent.Suggested({ branch: chosen })),
+            Effect.map((chosen) => NamingEvent.Suggested({ title, branch: chosen })),
             Effect.catch((cause) =>
               Effect.logWarning("Couldn't choose a Thread's branch name", cause).pipe(
                 Effect.as(NamingEvent.NotSuggested()),
@@ -149,7 +150,7 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
 
       if (Option.isSome(host)) yield* rename(threadId, host.value)
     }).pipe(
-      Effect.catchCause((cause) => Effect.logWarning("Couldn't name a Thread's branch", cause)),
+      Effect.catchCause((cause) => Effect.logWarning("Couldn't name a Thread", cause)),
       Effect.forkIn(scope),
       Effect.asVoid,
     )

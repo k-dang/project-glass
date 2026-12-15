@@ -50,7 +50,6 @@ it("counts the name a Lead chose but hasn't renamed its branch to yet", () => {
   )
 
   assert.sameMembers(branchesHeldBesides(choosing.thread, [choosing, lead, elsewhere]), [
-    "Greeter",
     "agent/1a2b3c4d",
     "fix/greeting",
   ])

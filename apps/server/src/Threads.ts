@@ -79,7 +79,7 @@ import { boundHostCall } from "./hostControl"
 import { WriteLock } from "./writeLock"
 import { Checkouts } from "./Checkouts"
 import { ActivityLog } from "./ActivityLog"
-import { firstFreeBranch, placeholderBranch } from "./BranchNames"
+import { firstFreeBranch, placeholderBranch } from "./ThreadNames"
 import {
   type BranchChange,
   type BranchNaming,

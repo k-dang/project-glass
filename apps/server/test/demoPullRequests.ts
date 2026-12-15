@@ -318,7 +318,7 @@ export const settledPullRequests: ReadonlyArray<SettledPullRequest> = [
   },
 ]
 
-export const settledBranch = ({ title }: { readonly title: string }) => `demo/${slug(title)}`
+export const demoBranch = (title: string) => `demo/${slug(title)}`
 
 export const scaledSettledPullRequest = (thread: number): SettledPullRequest => ({
   title: `Finish scaled work ${thread + 1}`,
@@ -336,7 +336,7 @@ const seedApproved = (
     {
       title,
       body,
-      headBranch: settledBranch({ title }),
+      headBranch: demoBranch(title),
       author: VIEWER.login,
       state,
       reviewDecision: "APPROVED",

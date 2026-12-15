@@ -80,7 +80,6 @@ export const branchesHeldBesides = (thread: Thread, rows: ReadonlyArray<ThreadRo
   rows.flatMap(({ thread: other, branchNaming }) =>
     other.id !== thread.id && repositoryKey(other.repository) === repositoryKey(thread.repository)
       ? [
-          other.name,
           ...(other.branch === null ? [] : [other.branch]),
           ...(Predicate.isTagged(branchNaming, "Renaming") ? [branchNaming.branch] : []),
         ]

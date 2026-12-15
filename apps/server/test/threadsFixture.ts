@@ -27,6 +27,7 @@ import { Clock, Effect, Predicate, Schema, Stream } from "effect"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { placeholderBranch } from "../src/ThreadNames"
 import { startFakeGitHub } from "./fakeGitHub"
 import { VIEWER } from "./fakePullRequest"
 import { installFakeSandboxProvider } from "./fakeSandboxProvider"
@@ -243,8 +244,15 @@ export const threadsFixtureWith = ({
       startLead,
       startSandbox,
       sandboxes,
-      worktree: (name: string) =>
-        join(home, ".project-glass", "worktrees", repository.owner, repository.repo, name),
+      worktree: (threadId: string) =>
+        join(
+          home,
+          ".project-glass",
+          "worktrees",
+          repository.owner,
+          repository.repo,
+          placeholderBranch(threadId),
+        ),
       quit,
       restart: restart.pipe(Effect.map((restarted) => restarted.client)),
       restartBackend: restart,

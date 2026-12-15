@@ -170,7 +170,7 @@ describe("A Lead's Issues", () => {
       )
 
       yield* f.transcript(thread.id, holding)
-      gitIn(f.worktree(thread.name), "switch", "--quiet", "-c", "feature/french")
+      gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", "feature/french")
 
       const pullRequest = f.github.seedPullRequest({
         owner: "glass-demo",

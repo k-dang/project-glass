@@ -724,6 +724,25 @@ const threadPullRequest: TestBackend = {
 
 type Loading = HeldCall<"LoadPullRequest">
 
+it("finds a Thread by its branch in the Command menu", async () => {
+  const titled = new Thread({
+    ...threadFields,
+    id: "agent-3",
+    name: "Say hello politely",
+    branch: "feat/greeting",
+  })
+
+  const { user } = mount({ seed: seedThreads([titled]) })
+  await screen.findByRole("link", { name: titled.name })
+
+  await user.keyboard("{Control>}k{/Control}")
+  await screen.findByRole("dialog", { name: "Command menu" })
+  await user.keyboard("feat/greeting")
+  expect(await screen.findByRole("option", { name: /Say hello politely/ })).toBeTruthy()
+  await user.keyboard("{Enter}")
+  expect(await screen.findByRole("heading", { name: titled.name })).toBeTruthy()
+})
+
 it("links the Thread's PR from its header, its details, and its row in the list", async () => {
   const loads: Array<Loading> = []
 

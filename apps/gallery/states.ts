@@ -100,7 +100,7 @@ const finishedRows = (list: Locator) =>
   list.getByRole("link", { description: /Finished/ }).filter({ hasNotText: REPLAYED_PREFIX })
 
 const workingRow = (list: Locator) =>
-  list.getByRole("link", { name: "demo/keeps-working", exact: true })
+  list.getByRole("link", { name: "Inspect the repository layout", exact: true })
 
 const openRow = async (window: Page, row: (list: Locator) => Locator) => {
   const list = await threadsList(window)
@@ -120,7 +120,7 @@ const thread = async (window: Page, name: string) => {
 const panePicker = (window: Page) => window.getByRole("complementary", { name: "Pane picker" })
 
 export const openPanePicker = async (window: Page) => {
-  await thread(window, "demo/look-around")
+  await thread(window, "Look around the repository")
   await window.keyboard.press("ControlOrMeta+D")
   await panePicker(window).waitFor()
 }
@@ -422,7 +422,7 @@ export const states: ReadonlyArray<State> = [
     area: "Threads",
     name: "Finished",
     focus: turns,
-    reach: (window) => thread(window, "demo/look-around"),
+    reach: (window) => thread(window, "Look around the repository"),
   },
   {
     area: "Threads",
@@ -449,7 +449,7 @@ export const states: ReadonlyArray<State> = [
     area: "Threads",
     name: "Failed",
     focus: turns,
-    reach: (window) => thread(window, "demo/claude-fails"),
+    reach: (window) => thread(window, "Check for outdated dependencies"),
   },
   {
     area: "Threads",

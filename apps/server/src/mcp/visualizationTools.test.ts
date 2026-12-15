@@ -42,7 +42,7 @@ describe("show_visualization", () => {
         const thread = yield* f.start()
         yield* f.transcript(thread.id, settled(1))
 
-        const folder = f.worktree(thread.name)
+        const folder = f.worktree(thread.id)
         const image = join(folder, "shot.png")
 
         yield* Effect.promise(async () => {

@@ -140,13 +140,17 @@ it.live("makes each Sandbox before its branch is named, then renames its branch"
     const f = yield* threadServicesFixture
     const named = yield* Deferred.make<void>()
     yield* f.takeBranches(["fix/greeting"])
-    yield* f.suggestBranch(Deferred.await(named).pipe(Effect.as(Option.some("fix/greeting"))))
+    yield* f.suggestName(
+      Deferred.await(named).pipe(
+        Effect.as(Option.some({ title: "Fix the greeting", branch: "fix/greeting" })),
+      ),
+    )
 
     const first = yield* createSandboxed(f)
     const second = yield* createSandboxed(f)
     assert.match(first.name, /^agent\/[0-9a-f]{8}$/)
     yield* eventually(
-      Effect.sync(() => assert.equal(f.sandboxes.branches.get(second.id), second.name)),
+      Effect.sync(() => assert.equal(f.sandboxes.branches.get(second.id), second.branch)),
     )
     yield* Deferred.succeed(named, undefined)
 
@@ -160,12 +164,16 @@ it.live("makes each Sandbox before its branch is named, then renames its branch"
     )
 
     const listed = yield* until(f.threads.watch(), (threads) =>
-      threads.every(({ name, branch }) => name === branch),
+      threads.every(({ branch }) => branch?.startsWith("fix/")),
     )
 
     assert.sameMembers(
-      listed.map(({ name }) => name),
+      listed.map(({ branch }) => branch),
       ["fix/greeting-2", "fix/greeting-3"],
+    )
+    assert.deepStrictEqual(
+      listed.map(({ name }) => name),
+      ["Fix the greeting", "Fix the greeting"],
     )
   }),
 )

@@ -8,9 +8,9 @@ Mandate, it files an Issue for each piece of work it takes on, and it keeps Note
 begins with the Thread, so the role can't be added to a Thread that is already going, and a Thread
 that starts one helper does not become a Lead.
 
-The Threads a Lead starts are ordinary Threads with no name of their own. Glass knows which Lead
-started each and which Issue it works on. Since no tool starts a Lead, a Thread a Lead started is
-never a Lead.
+The Threads a Lead starts are ordinary Threads, titled by Glass like any other. Glass knows which
+Lead started each and which Issue it works on. Since no tool starts a Lead, a Thread a Lead started
+is never a Lead.
 
 A Lead says where each Issue stands, and Glass derives nothing: no list of conditions for done, and
 no recorded ruling on a Thread's work. What "done" means is the Lead's judgement, stated in its own

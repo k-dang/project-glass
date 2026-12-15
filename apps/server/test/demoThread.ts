@@ -44,6 +44,7 @@ import { SUBMIT_REVIEW_TOOL } from "../src/agentHost/submitReviewTool"
 import { piTools } from "../src/agentTools"
 import { connectRpcClient } from "../src/rpcSocket"
 import { askInstructions } from "../src/askPrompt"
+import type { ThreadNameAnswer } from "../src/ThreadNames"
 import { tourInstructions } from "../src/tourPrompt"
 import type { FakePullRequest } from "./fakePullRequest"
 import { artifactsThread } from "./demoArtifacts"
@@ -66,9 +67,9 @@ import {
 } from "./demoScript"
 import {
   DEMO_REPOSITORY,
+  demoBranch,
   RATE_LIMIT_TITLE,
   SLOW_QUERY_TITLE,
-  settledBranch,
   settledPullRequests,
 } from "./demoPullRequests"
 import { decodeMaterial, syntheticTour } from "./fakeAgentRunners"
@@ -344,7 +345,7 @@ const writeNote = (name: string, text: string) =>
   glassTool("write_note", { name, text, version: null })
 
 const readmeNotes = scriptedThread({
-  name: "demo/lead-takes-notes",
+  name: "Record the README fix",
   turns: [
     [
       "Record the README spelling fix in Notes.",
@@ -457,13 +458,13 @@ const chunkDelay =
 
 const isStructuredOutput = Schema.is(Schema.Struct({ name: Schema.Literal("StructuredOutput") }))
 
-const branchRequest = "Request:\n"
+const nameRequest = "Request:\n"
 
 const startDemoClaude = Effect.fnUntraced(function* (
   directory: string,
   showcase: DemoShowcase,
   waitForReplies: ReturnType<typeof demoControls>["waitForReplies"],
-  branchFor?: (prompt: string) => string | undefined,
+  nameFor?: (prompt: string) => ThreadNameAnswer | undefined,
 ) {
   const { url, respond } = yield* startFakeAnthropic(waitForReplies)
   yield* respond(async (request) => {
@@ -509,11 +510,12 @@ const startDemoClaude = Effect.fnUntraced(function* (
 
     const words = lastUserWords(request)
 
-    if (words.startsWith(branchRequest) && request.tools?.some(isStructuredOutput)) {
-      const prompt = words.slice(branchRequest.length)
-      const branch = branchFor?.(prompt) ?? `feat/${prompt.split(/\s+/).slice(0, 4).join("-")}`
+    if (words.startsWith(nameRequest) && request.tools?.some(isStructuredOutput)) {
+      const prompt = words.slice(nameRequest.length)
+      const title = prompt.split(/\s+/).slice(0, 4).join(" ")
+      const input = nameFor?.(prompt) ?? { title, branch: `feat/${title}` }
 
-      return { type: "tool_use", name: "StructuredOutput", input: { branch } }
+      return { type: "tool_use", name: "StructuredOutput", input }
     }
 
     await showcase.pendingReplies.get(words)?.()
@@ -534,9 +536,9 @@ export const startDemoProviders = Effect.fnUntraced(function* (
   demo: string,
   showcase: DemoShowcase,
   waitForReplies: ReturnType<typeof demoControls>["waitForReplies"],
-  branchFor?: (prompt: string) => string | undefined,
+  nameFor?: (prompt: string) => ThreadNameAnswer | undefined,
 ) {
-  const claude = yield* startDemoClaude(join(demo, "claude"), showcase, waitForReplies, branchFor)
+  const claude = yield* startDemoClaude(join(demo, "claude"), showcase, waitForReplies, nameFor)
   const directory = join(demo, "pi")
   const scripted = scriptedReply(showcase)
 
@@ -571,7 +573,13 @@ export const demoThreadNames = () => {
   const pending = new Set<string>()
 
   return {
-    branchFor: (request: string) => (pending.delete(request) ? names.get(request) : undefined),
+    nameFor: (request: string): ThreadNameAnswer | undefined => {
+      const title = names.get(request)
+
+      return title !== undefined && pending.delete(request)
+        ? { title, branch: demoBranch(title) }
+        : undefined
+    },
     chosen: (name: string) => [...names.values()].includes(name),
     named: <A, E, R>(name: string, message: string, create: Effect.Effect<A, E, R>) =>
       Effect.sync(() => {
@@ -654,7 +662,7 @@ export const startDemoHistory = Effect.fnUntraced(function* (
 
   const history = [
     {
-      name: "demo/look-around",
+      name: "Look around the repository",
       opening: "Show me around this repository.",
       images: [],
       followUps: [],
@@ -666,7 +674,7 @@ export const startDemoHistory = Effect.fnUntraced(function* (
       followUps,
     })),
     ...settledHistory.map((pr) => ({
-      name: settledBranch(pr),
+      name: pr.title,
       opening: pr.title,
       images: [],
       followUps: [],
@@ -781,30 +789,30 @@ const createThread = ({ message, issue, harness = "pi" }: Asked) =>
   })
 
 const leadKeepsWorking: Asked = {
-  name: "demo/lead-keeps-working",
+  name: "Locate the greeting tests",
   message: "Locate the greeting tests.",
   issue: 1,
 }
 
 const leadAsks: Asked = {
-  name: "demo/lead-asks",
+  name: "Check README test coverage",
   message: "Check which greeting tests cover the README.",
   issue: 1,
   harness: "claude-code",
 }
 
 const checkCommand: Asked = {
-  name: "demo/check-test-command",
+  name: "Check how the tests start",
   message: "Check how the test suite starts.",
   issue: 1,
   harness: "claude-code",
 }
 
 const standalone = [
-  ["demo/keeps-working", "pi", "Inspect the repository layout."],
-  ["demo/claude-permission", "claude-code", "Find the test command."],
-  ["demo/claude-question", "claude-code", "Identify the parts of the code that need review."],
-  ["demo/claude-fails", "claude-code", "Check which dependencies are out of date."],
+  ["Inspect the repository layout", "pi", "Inspect the repository layout."],
+  ["Find the test command", "claude-code", "Find the test command."],
+  ["Pick code to review", "claude-code", "Identify the parts of the code that need review."],
+  ["Check for outdated dependencies", "claude-code", "Check which dependencies are out of date."],
 ] as const
 
 export const seedDemoReview = Effect.fnUntraced(function* (
@@ -872,14 +880,12 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       name,
       mark,
       mandate,
-      branch,
       rules,
       brief,
       reply,
       followUps = [],
     }: Pick<NewLead, "name" | "mark"> & {
       readonly mandate: string
-      readonly branch: string
       readonly rules: string
       readonly brief: string
       readonly reply: string
@@ -891,7 +897,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
     yield* Effect.forEach(asked, (one) => named(one.name, one.message, Effect.void))
 
     const lead = yield* named(
-      branch,
+      name,
       name,
       client.CreateLead({
         repository: demoRepository,
@@ -970,7 +976,6 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
         ],
       ],
       mark: "compass",
-      branch: "demo/greeter",
       mandate:
         "The greeter repository: its README, its CI and its dependencies. Releases stay with me.",
       rules:
@@ -1014,10 +1019,8 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
         message: opening,
         issue,
       })),
-      ...(merged === undefined
-        ? []
-        : [{ name: settledBranch(merged), message: merged.title, issue: 3 }]),
-      { name: "demo/lead-looks-around", message: "Show me around the greeter.", issue: 4 },
+      ...(merged === undefined ? [] : [{ name: merged.title, message: merged.title, issue: 3 }]),
+      { name: "Map the greeter code", message: "Show me around the greeter.", issue: 4 },
       {
         name: readmeNotes.name,
         message: readmeNotes.opening,
@@ -1039,7 +1042,6 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       reply:
         "The [setup guide](glass://issue/1) is underway. For [Issue 2](glass://issue/2), should we put future guides in docs/ or guides/? Reply with either folder.",
       mark: "leaf",
-      branch: "demo/docs",
       mandate: "The docs folder: keep it accurate and short.",
       rules: "- Plain words; no marketing.",
     },
@@ -1059,7 +1061,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
         }),
       },
     ],
-    [{ name: "demo/lead-running-locally", message: draftRunningLocally, issue: 1 }],
+    [{ name: "Draft the local setup guide", message: draftRunningLocally, issue: 1 }],
   )
 
   // WARNING: Save completed sessions and named worktrees. Only the follow-up Turns can be left running.
@@ -1215,12 +1217,12 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     const asking = [
       { name: leadAsks.name, message: "Ask me which greeting test to fix first." },
       { name: checkCommand.name, message: "Run `pnpm test` to reproduce the cold start." },
-      { name: "demo/claude-permission", message: "Run `pnpm test` and tell me what fails." },
-      { name: "demo/claude-question", message: "Ask me which part of the code to look at first." },
+      { name: "Find the test command", message: "Run `pnpm test` and tell me what fails." },
+      { name: "Pick code to review", message: "Ask me which part of the code to look at first." },
     ]
 
     const failure = {
-      name: "demo/claude-fails",
+      name: "Check for outdated dependencies",
       message: failingPrompt + " to its latest major version.",
     }
 
@@ -1249,7 +1251,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         yield* Effect.all(
           [
             resume(leadKeepsWorking.name, keepWorkingPrompt + " Start with the greeting tests."),
-            resume("demo/keeps-working", keepWorkingPrompt),
+            resume("Inspect the repository layout", keepWorkingPrompt),
             ...[...asking, failure].map(({ name, message }) => resume(name, message)),
           ],
           { concurrency: "unbounded", discard: true },
@@ -1289,7 +1291,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         )
 
         if (!Predicate.isTagged(turns.at(-1)?.ended?.ending, "Failed"))
-          yield* new DemoTurnFailed({ message: "Expected demo/claude-fails to fail" })
+          yield* new DemoTurnFailed({ message: "Expected the dependency check to fail" })
 
         yield* inboxWhen(
           client,
@@ -1341,11 +1343,13 @@ export const mergeDemoPullRequests = Effect.fnUntraced(function* (
     { discard: true },
   )
 
-  const mergedBranches = new Set(pullRequests.map(settledBranch))
+  const mergedBranches = new Set(pullRequests.map(({ title }) => demoBranch(title)))
 
   yield* Stream.zipLatest(client.WatchThreads().pipe(threadLists), watchSettledIds(client)).pipe(
     Stream.filter(([threads, settled]) => {
-      const mergedThreads = threads.filter((thread) => mergedBranches.has(thread.name))
+      const mergedThreads = threads.filter(
+        ({ branch }) => branch !== null && mergedBranches.has(branch),
+      )
 
       return (
         mergedThreads.length === mergedBranches.size &&

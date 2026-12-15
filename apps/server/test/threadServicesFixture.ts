@@ -46,7 +46,7 @@ import {
   type TurnSettings,
 } from "../src/agentHost/protocol"
 import { ActivityLog } from "../src/ActivityLog"
-import { BranchNames } from "../src/BranchNames"
+import { ThreadNames, type ThreadNameAnswer } from "../src/ThreadNames"
 import { Threads } from "../src/Threads"
 import { ThreadTurns } from "../src/ThreadTurns"
 import { FeedbackNotes } from "../src/FeedbackNotes"
@@ -220,7 +220,7 @@ export const threadServicesFixture = Effect.gen(function* () {
   } | null = null
 
   let nextAnswer: Effect.Effect<void, HostThreadError | RequestNotWaiting> = Effect.void
-  let suggestion: Effect.Effect<Option.Option<string>> = Effect.succeedNone
+  let suggestion: Effect.Effect<Option.Option<ThreadNameAnswer>> = Effect.succeedNone
   let takenBranches: ReadonlyArray<string> = []
   const models = Effect.succeed(new AgentModels({ defaultModel: null, models: [] }))
 
@@ -441,7 +441,7 @@ export const threadServicesFixture = Effect.gen(function* () {
           ),
           Layer.provide(Layer.mock(ActivityLog)({ record: () => Effect.void })),
           Layer.provide(Layer.mock(Checkouts)({})),
-          Layer.provide(Layer.succeed(BranchNames, BranchNames.of({ suggest: () => suggestion }))),
+          Layer.provide(Layer.succeed(ThreadNames, ThreadNames.of({ suggest: () => suggestion }))),
           Layer.provide(NodeFileSystem.layer),
         ),
       )
@@ -508,7 +508,7 @@ export const threadServicesFixture = Effect.gen(function* () {
         uncommitted = next.uncommitted
       }),
     started: Queue.take(started),
-    suggestBranch: (next: Effect.Effect<Option.Option<string>>) =>
+    suggestName: (next: Effect.Effect<Option.Option<ThreadNameAnswer>>) =>
       Effect.sync(() => {
         suggestion = next
       }),

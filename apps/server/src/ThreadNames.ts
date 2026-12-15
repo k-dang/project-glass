@@ -6,10 +6,13 @@ const MODEL = "claude-haiku-5-5"
 
 const REQUEST_LIMIT = 4000
 
-const instructions = `You name git branches for a coding agent's work.
-Answer with one short branch name for the request: a type prefix (feat, fix, refactor, perf, test, docs or chore), a slash, then two to five lowercase words joined by hyphens, like fix/login-error or feat/add-search.`
+const instructions = `You name a coding agent's work from the user's request. Answer with a title and a git branch name.
+The title says what the work does in two to six plain words, in sentence case with no type prefix and no full stop, like Fix the login error or Add search to the sidebar.
+The branch name is short: a type prefix (feat, fix, refactor, perf, test, docs or chore), a slash, then two to five lowercase words joined by hyphens, like fix/login-error or feat/add-search.`
 
-export const BranchAnswer = Schema.Struct({ branch: Schema.String })
+export const ThreadNameAnswer = Schema.Struct({ title: Schema.String, branch: Schema.String })
+
+export type ThreadNameAnswer = typeof ThreadNameAnswer.Type
 
 export const placeholderBranch = (id: string) => `agent/${id.slice(0, 8)}`
 
@@ -19,6 +22,16 @@ export const firstFreeBranch = (branch: string, taken: ReadonlyArray<string>) =>
       (candidate) => !taken.includes(candidate),
     ),
   )
+
+const titleOf = (raw: string): Option.Option<string> => {
+  const title = raw
+    .trim()
+    .replace(/\s+/g, " ")
+    .slice(0, 60)
+    .replace(/[\s.]+$/, "")
+
+  return title === "" ? Option.none() : Option.some(title)
+}
 
 const branchNameOf = (raw: string): Option.Option<string> => {
   const name = raw
@@ -34,20 +47,20 @@ const branchNameOf = (raw: string): Option.Option<string> => {
   return name === "" ? Option.none() : Option.some(name)
 }
 
-export class BranchNames extends Context.Service<
-  BranchNames,
+export class ThreadNames extends Context.Service<
+  ThreadNames,
   {
-    readonly suggest: (request: string) => Effect.Effect<Option.Option<string>>
+    readonly suggest: (request: string) => Effect.Effect<Option.Option<ThreadNameAnswer>>
   }
->()("@glass/server/BranchNames") {
+>()("@glass/server/ThreadNames") {
   static readonly layer = Layer.effect(
-    BranchNames,
+    ThreadNames,
     Effect.gen(function* () {
       const runners = yield* AgentRunners
       const fs = yield* FileSystem.FileSystem
       const deadlines = yield* Deadlines
 
-      const suggest = Effect.fn("BranchNames.suggest")(
+      const suggest = Effect.fn("ThreadNames.suggest")(
         function* (request: string) {
           const runner = yield* runners.select({
             harness: "claude-code",
@@ -55,30 +68,28 @@ export class BranchNames extends Context.Service<
             effort: null,
           })
 
-          const { branch } = yield* runner.run({
-            subject: "branch name",
+          const { title, branch } = yield* runner.run({
+            subject: "Thread name",
             instructions,
             prompt: `Request:\n${request.slice(0, REQUEST_LIMIT)}`,
-            answer: BranchAnswer,
+            answer: ThreadNameAnswer,
             tools: "none",
-            checkout: yield* fs.makeTempDirectoryScoped({ prefix: "glass-branch-name-" }),
+            checkout: yield* fs.makeTempDirectoryScoped({ prefix: "glass-thread-name-" }),
           })
 
-          return branchNameOf(branch)
+          return Option.all({ title: titleOf(title), branch: branchNameOf(branch) })
         },
         (named) =>
           named.pipe(
             Effect.scoped,
-            Effect.timeout(deadlines.branchNameMs),
+            Effect.timeout(deadlines.threadNameMs),
             Effect.catchCause((cause) =>
-              Effect.logWarning("Couldn't name a Thread's branch", cause).pipe(
-                Effect.as(Option.none()),
-              ),
+              Effect.logWarning("Couldn't name a Thread", cause).pipe(Effect.as(Option.none())),
             ),
           ),
       )
 
-      return BranchNames.of({ suggest })
+      return ThreadNames.of({ suggest })
     }),
   )
 }

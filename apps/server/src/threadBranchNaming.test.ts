@@ -19,7 +19,7 @@ it("keeps the branch it has when no name comes", () => {
 
 it("ignores an event that doesn't belong to the current step", () => {
   const checkedOut = NamingEvent.CheckedOut({ branch: "fix/greeting" })
-  const suggested = NamingEvent.Suggested({ branch: "fix/other" })
+  const suggested = NamingEvent.Suggested({ title: "Fix something else", branch: "fix/other" })
 
   assert.isTrue(Option.isNone(nextNaming(naming, checkedOut)))
   assert.isTrue(Option.isNone(nextNaming(renaming, suggested)))

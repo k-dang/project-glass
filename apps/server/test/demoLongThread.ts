@@ -65,7 +65,7 @@ const parseArgsCli = lines(
 )
 
 export const longThread = scriptedThread({
-  name: "demo/greeting-cli",
+  name: "Build a greeting CLI",
   turns: [
     [
       "Let's turn hello-world into a small greeting CLI. Start by looking around.",

@@ -161,7 +161,7 @@ it.live("stops a Turn whose harness is still starting, which never gets the mess
 it.live("runs a Local Thread's first message before its branch is named", () =>
   Effect.gen(function* () {
     const f = yield* threadServicesFixture
-    yield* f.suggestBranch(Effect.never)
+    yield* f.suggestName(Effect.never)
     const thread = yield* f.create()
 
     assert.equal((yield* f.started).threadId, thread.id)

@@ -67,7 +67,7 @@ import { StartedWork } from "./StartedWork"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
 import { AgentRunners } from "./agentRunners"
-import { BranchNames } from "./BranchNames"
+import { ThreadNames } from "./ThreadNames"
 import { Tours } from "./Tours"
 import { Transcripts } from "./Transcripts"
 import { ScheduleList } from "./ScheduleList"
@@ -182,7 +182,7 @@ const services = (
       Layer.provide(Git.layer),
     )
     .pipe(
-      Layer.provide(BranchNames.layer),
+      Layer.provide(ThreadNames.layer),
       Layer.provide(agentRunners),
       Layer.provide(Layer.mergeAll(ActivityLog.layer, EventLog.layer, Storage.layer)),
       Layer.provideMerge(OutsideAgents.layer),

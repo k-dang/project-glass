@@ -35,7 +35,7 @@ export const openPullRequest = Effect.fnUntraced(function* (
   const gate = gateOf(number)
   const headBranch = `feature/own-${number}`
   yield* f.transcript(thread.id, holding)
-  gitIn(f.worktree(thread.name), "switch", "--quiet", "-c", headBranch)
+  gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", headBranch)
 
   const pullRequest = f.github.seedPullRequest({
     ...greeterPullRequest(number, headBranch),
