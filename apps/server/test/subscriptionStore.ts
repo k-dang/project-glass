@@ -1,10 +1,15 @@
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
-import { Context, Effect, Layer } from "effect"
+import { Context, Effect, Layer, Stream } from "effect"
+import type { Tool } from "effect/ai"
 import { SqlClient } from "effect/sql"
 import { EventLog } from "../src/EventLog"
+import { McpCaller, ThreadCaller } from "../src/mcp/McpCredentials"
+import { SubscriptionTools } from "../src/mcp/subscriptionTools"
 import { migrationLoader } from "../src/Migrations"
 import { Subscriptions } from "../src/Subscriptions"
 import { Transcripts } from "../src/Transcripts"
+
+type Tools = typeof SubscriptionTools.tools
 
 export const databaseWithAThread = Effect.gen(function* () {
   const database = yield* Layer.build(
@@ -43,3 +48,15 @@ export const startUsersTurn = Effect.gen(function* () {
 
   return yield* transcripts.runningTurn("thread")
 })
+
+export const callSubscriptionTool = <Name extends keyof Tools>(
+  caller: { readonly threadId: string; readonly turnId: string | null },
+  name: Name,
+  input: Tool.ParametersEncoded<Tools[Name]>,
+) =>
+  Effect.gen(function* () {
+    const tools = yield* SubscriptionTools
+    const [answer] = yield* tools.handle(name, input).pipe(Stream.unwrap, Stream.runCollect)
+
+    return answer!.encodedResult
+  }).pipe(Effect.provideService(McpCaller, new ThreadCaller(caller)))
