@@ -68,9 +68,9 @@ import {
   type ReviewBrief,
 } from "./protocol"
 import { settleWith } from "./requests"
-import { scopedFolder } from "./scopedFolder"
+import { scratchFolder } from "./scratchFolder"
 import type { WrittenSkills } from "./sentSkills"
-import { piFilesFolder, piLoadsNothing, piTools } from "../agentTools"
+import { piLoadsNothing, piTools } from "../agentTools"
 import { piSubagentStatusExtension, piSubagentStatusKey } from "./piSubagentStatus"
 import { PI_DIFF_LINES } from "./piReviewTools"
 import { PI_QUESTION_TOOL, piQuestionExtension } from "./piQuestionTool"
@@ -183,7 +183,7 @@ const writtenFiles = Effect.fnUntraced(function* (
   files: ReadonlyArray<PiFlagFile>,
 ) {
   const fs = yield* FileSystem.FileSystem
-  const directory = yield* scopedFolder(piFilesFolder(folder))
+  const directory = yield* scratchFolder(folder, "pi")
 
   const flags = yield* Effect.forEach(
     files,

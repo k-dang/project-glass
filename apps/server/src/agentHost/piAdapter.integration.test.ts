@@ -15,7 +15,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { Deferred, Effect, Fiber, Layer, Predicate, Redacted, Schema } from "effect"
 import { createServer } from "node:http"
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import {
   greetPack,
   writeGreetPack,
@@ -754,7 +754,15 @@ it.live("keeps pi's extensions when a stopped Thread is started again straight a
     assert.equal(yield* start, "started")
     yield* Fiber.join(stopping)
 
+    const parent = dirname(f.folder)
+
+    const scratch = readdirSync(parent)
+      .filter((name) => name.startsWith(`${basename(f.folder)}.pi-`))
+      .map((name) => join(parent, name))
+
+    assert.lengthOf(scratch, 1)
+
     for (const extension of ["subagent-status.js", "glass-tools.js"])
-      assert.isTrue(existsSync(join(`${f.folder}.pi`, extension)), extension)
+      assert.isTrue(existsSync(join(scratch[0]!, extension)), extension)
   }).pipe(Effect.scoped),
 )
