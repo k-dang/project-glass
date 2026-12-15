@@ -13,7 +13,12 @@ import { fastImportData } from "./gitRepositories.ts"
 const gitEnv = isolatedGitEnv()
 
 const git = (directory: string, args: ReadonlyArray<string>, input?: Buffer) =>
-  execFileSync("git", ["-C", directory, ...args], { env: gitEnv, input, encoding: "utf8" }).trim()
+  execFileSync("git", ["-C", directory, ...args], {
+    env: gitEnv,
+    input,
+    encoding: "utf8",
+    windowsHide: true,
+  }).trim()
 
 const IDENTITY = "Glass Fake <fake@glass.test> 0 +0000"
 
@@ -164,7 +169,11 @@ const uploadPack = (
         ...(advertising ? ["--advertise-refs"] : []),
         repository,
       ],
-      { env: { ...gitEnv, GIT_PROTOCOL: protocol }, stdio: ["pipe", "pipe", "inherit"] },
+      {
+        env: { ...gitEnv, GIT_PROTOCOL: protocol },
+        stdio: ["pipe", "pipe", "inherit"],
+        windowsHide: true,
+      },
     )
 
     const output: Array<Buffer> = []
