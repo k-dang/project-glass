@@ -12,6 +12,9 @@ import {
   threadLists,
   TurnDone,
   TurnEnded,
+  type TurnEnding,
+  TurnFailed,
+  TurnStopped,
 } from "@glass/contracts"
 import {
   DateTime,
@@ -1055,6 +1058,38 @@ const notWorking = (
     ([running, backgrounded]) => !running.has(threadId) && !backgrounded.has(threadId),
   )
 
+const threadEndedWith = Effect.fnUntraced(function* (
+  f: Effect.Success<typeof threadServicesFixture>,
+  ending: TurnEnding,
+) {
+  const thread = yield* f.create()
+  const turn = yield* f.started
+
+  yield* turn.emit(
+    TurnEnded.make({ turnId: turn.turnId, ended: { at: yield* DateTime.now, ending } }),
+  )
+  yield* f.transcript(thread.id, ({ turns }) => Predicate.isNotNullish(turns[0]?.ended))
+
+  return thread
+})
+
+it.live("lists a failed Turn as finished, but not one the user stopped", () =>
+  Effect.gen(function* () {
+    const f = yield* threadServicesFixture
+    yield* threadEndedWith(f, TurnStopped.make({}))
+    const failed = yield* threadEndedWith(f, TurnFailed.make({ reason: "The model is gone" }))
+
+    const finished = yield* until(f.threads.watchFinished(), (all) =>
+      all.some(({ thread }) => thread.id === failed.id),
+    )
+
+    assert.deepStrictEqual(
+      finished.map(({ thread }) => thread.id),
+      [failed.id],
+    )
+  }),
+)
+
 const settledAt = /UPDATE\s+thread\s+SET\s+settled_at\b/
 
 const settleGate = Effect.gen(function* () {
@@ -1075,16 +1110,7 @@ const settleGate = Effect.gen(function* () {
     }),
   )
 
-  const thread = yield* f.create()
-  const turn = yield* f.started
-
-  yield* turn.emit(
-    TurnEnded.make({
-      turnId: turn.turnId,
-      ended: { at: yield* DateTime.now, ending: TurnDone.make({}) },
-    }),
-  )
-  yield* f.transcript(thread.id, ({ turns }) => Predicate.isNotNullish(turns[0]?.ended))
+  const thread = yield* threadEndedWith(f, TurnDone.make({}))
   yield* notWorking(f, thread.id)
 
   const recorded = until(f.threads.settledByHand, (moments) => moments.has(thread.id))
