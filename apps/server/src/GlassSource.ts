@@ -155,8 +155,9 @@ export const GlassSource = Layer.effectDiscard(
       once: string,
       turn: { readonly threadId: string; readonly name: string; readonly endedAt: DateTime.Utc },
     ) {
-      const [report, last] = yield* Effect.all(
+      const [backgrounded, report, last] = yield* Effect.all(
         [
+          transcripts.backgroundedNow,
           reportAfter(turn.threadId),
           eventLog
             .last("glass", turn.threadId, "ThreadFinished")
@@ -167,10 +168,19 @@ export const GlassSource = Layer.effectDiscard(
         { concurrency: "unbounded" },
       )
 
-      const news =
+      const reportMoved =
         Option.isNone(last) || reportStanding(last.value.report) !== reportStanding(report)
-          ? true
-          : yield* transcripts.messageTurnBetween(turn.threadId, last.value.endedAt, turn.endedAt)
+
+      const wroteReport =
+        reportMoved && report !== null && Predicate.isTagged(report, "Written") && !report.outdated
+
+      const waitsOnBackgroundWork = backgrounded.has(turn.threadId) && !wroteReport
+
+      const news =
+        !waitsOnBackgroundWork &&
+        (Option.isNone(last) ||
+          reportMoved ||
+          (yield* transcripts.messageTurnBetween(turn.threadId, last.value.endedAt, turn.endedAt)))
 
       if (!news) {
         passedOver.set(turn.threadId, once)

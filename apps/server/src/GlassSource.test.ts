@@ -296,6 +296,35 @@ it.live(
     }),
 )
 
+it.live(
+  "passes over a started Thread's finish while its background work runs, until it writes a new report",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* startedThreadWithPullRequest
+      const { finishes, recorded } = yield* recordedFinishes(f)
+
+      yield* recorded(1)
+      yield* f.send(f.thread.id, "start a background task")
+      yield* f.transcript(f.thread.id, settled(2))
+
+      yield* sendGlobal(f.client, createThread("Finish after it"))
+      yield* globalTurns(f.client, (turns) => turns.length > 1 && settled(turns.length)(turns))
+      const other = (yield* f.threads).find(({ id }) => id !== f.thread.id)
+      assert.isDefined(other)
+      const otherFinish = endedAt(yield* f.transcript(other.id, settled(1)), [0])
+      yield* recorded(2)
+
+      yield* callsFrom(
+        f,
+        f.thread.id,
+      )(writingReport({ changed: "Opened the PR.", checked: [], unchecked: [] }))
+      const turns = yield* f.transcript(f.thread.id, settled(3))
+      yield* recorded(3)
+
+      assert.sameMembers(yield* finishes, [...endedAt(turns, [0, 2]), ...otherFinish])
+    }),
+)
+
 it.live.each([
   ["merges", "MERGED", "ThreadPullRequestMerged"],
   ["closes", "CLOSED", "ThreadPullRequestClosed"],

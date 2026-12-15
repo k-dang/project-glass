@@ -252,7 +252,8 @@ _Avoid_: Past chat, Past conversation, history, archived chat
 An Update carrying the Events of work the Global chat or a Thread started: it finished with news
 (a new report, its branch moved past its report, or a Turn someone sent it), failed, asks a
 Question, its PR merged or closed, or, unless the starter is a Lead, it waits on a Permission
-request.
+request. A Turn that ends with background tasks still running isn't a finish unless it wrote a new
+Report.
 _Avoid_: Global chat update, notification, event, wake-up
 
 **Lead**:
