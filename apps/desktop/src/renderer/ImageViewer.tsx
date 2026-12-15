@@ -2,7 +2,6 @@ import type { DialogController } from "@ui-sdk/react/dialog"
 import { ChevronLeft, ChevronRight, Maximize, Minus, Plus, X } from "lucide-react"
 import {
   type Ref,
-  use,
   type RefObject,
   useCallback,
   useEffect,
@@ -12,7 +11,6 @@ import {
   useState,
 } from "react"
 import { flushSync } from "react-dom"
-import { InBackground } from "./inBackground"
 import { Button } from "@/components/ui/button"
 import {
   createDialogController,
@@ -47,11 +45,6 @@ interface ImageCanvasHandle {
 export function ImageViewer(props: { controller: ImageViewerController }) {
   const { controller } = props
   const canvasRef = useRef<ImageCanvasHandle>(null)
-  const background = use(InBackground)
-
-  useEffect(() => {
-    if (background) controller.close()
-  }, [background, controller])
 
   return (
     <Dialog controller={controller}>
