@@ -639,7 +639,6 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
     {
       seed: leadThreads,
       handlers: {
-        ...agentHost,
         WatchInbox: () =>
           Stream.map(waitingOn(asking), (items) => [
             ...items,
