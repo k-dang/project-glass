@@ -48,7 +48,6 @@ import {
   useState,
 } from "react"
 import { createPortal } from "react-dom"
-import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Kbd } from "@/components/ui/kbd"
@@ -63,6 +62,7 @@ import {
   threadsAtom,
   threadsPanelOpenAtom,
   groupThreads,
+  placeIcons,
   placeNames,
   removeThread,
   removeSettledThreads,
@@ -88,15 +88,18 @@ import { isLead, type LeadThread } from "./Leads"
 import { leadRequestsAtom } from "./leadRequests"
 import { Mark } from "./leadMark"
 import {
+  activeLookOf,
   isBusy,
   isWaitingOnYou,
   markerOf,
+  pullRequestLook,
   settledThreadsAtom,
   StandingIcon,
-  standingLooksAtom,
   standingsAtom,
+  waitingLook,
   workingLook,
 } from "./standing"
+import { turnEndingLooks } from "./status"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
 import { shortcutLabel } from "./shortcutLabel"
 
@@ -668,27 +671,27 @@ function BringBackButton(props: { thread: Thread }) {
   )
 }
 
-const lineRow =
-  "flex w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:focus-visible:ring-0"
-
-function useThreadMarker(threadId: string) {
-  const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(threadId)))
-
-  return { marker, showsWorking: marker === workingLook }
-}
-
 function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
   const { lead, started } = props
   const arrival = useArrival<HTMLLIElement>(true)
   const [folded, setFolded] = useAtom(foldedLeadsAtom)
   const standingOf = useAtomValue(standingsAtom)
   const open = !folded.has(lead.id)
-  const markerId = useId()
-  const needsYouId = useId()
-  const { marker } = useThreadMarker(lead.id)
+  const summaryId = useId()
+  const marker = markerOf(standingOf(lead.id))
 
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
   const needing = asks.length + Number(isWaitingOnYou(standingOf(lead.id)))
+  const working = started.filter(({ id }) => isBusy(standingOf(id))).length
+
+  const counts = [needing > 0 && `${needing} waiting on you`, working > 0 && `${working} working`]
+    .filter(Boolean)
+    .join(" · ")
+
+  const ownMarker =
+    marker === waitingLook || (needing > 0 && marker === turnEndingLooks.Done) ? null : marker
+
+  const look = ownMarker ?? (needing > 0 ? waitingLook : working > 0 ? workingLook : null)
 
   const fold = () =>
     setFolded((current) => {
@@ -706,58 +709,48 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
       render={<li ref={arrival} />}
       data-shift-key={lead.id}
     >
-      <div className="relative">
+      <div className="relative flex items-center gap-2.5 rounded-lg p-2 hover:bg-accent has-[[aria-current=page]]:bg-accent">
         <Link
           to="/threads/$threadId"
           params={{ threadId: lead.id }}
           aria-label={lead.name}
-          aria-describedby={
-            [...(marker === null ? [] : [markerId]), ...(needing === 0 ? [] : [needsYouId])].join(
-              " ",
-            ) || undefined
-          }
-          className={cn(lineRow, "pl-6")}
-        >
-          <Mark mark={lead.lead.mark} />
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold">{lead.name}</span>
-          {marker !== null && (
-            <span key={marker.label} className={cn("flex shrink-0 items-center", marker.tone)}>
-              <StandingIcon look={marker} />
-              <span id={markerId} className="sr-only">
-                {marker.label}
-              </span>
-            </span>
-          )}
-          {needing > 0 && (
-            <Badge aria-hidden className="h-4 min-w-4 rounded-full px-1 text-2xs tabular-nums">
-              {needing}
-            </Badge>
-          )}
-          <span id={needsYouId} className="sr-only">
-            {needing} waiting on you
+          aria-describedby={summaryId}
+          className="absolute inset-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:focus-visible:ring-0"
+        />
+        <Mark mark={lead.lead.mark} className="size-8 rounded-lg [&>svg]:size-4" />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex min-w-0 items-center gap-0.5">
+            <span className="truncate text-sm font-semibold">{lead.name}</span>
+            {started.length > 0 && (
+              <CollapsibleTrigger
+                aria-label={open ? `Hide Threads of ${lead.name}` : `Show Threads of ${lead.name}`}
+                className="relative shrink-0 rounded-sm p-0.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ChevronRight
+                  aria-hidden
+                  className={cn(
+                    "size-3.5 transition-transform duration-200 ease-out motion-reduce:transition-none",
+                    open && "rotate-90",
+                  )}
+                />
+              </CollapsibleTrigger>
+            )}
+          </div>
+          <span id={summaryId} className="truncate text-xs text-muted-foreground tabular-nums">
+            {counts !== "" && ownMarker !== null && (
+              <span className="sr-only">{ownMarker.label} </span>
+            )}
+            {counts || (ownMarker?.label ?? "All quiet")}
           </span>
-        </Link>
-        {started.length > 0 && (
-          <CollapsibleTrigger
-            aria-label={open ? `Hide Threads of ${lead.name}` : `Show Threads of ${lead.name}`}
-            className="absolute top-2 left-1 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ChevronRight
-              aria-hidden
-              className={cn(
-                "size-4 transition-transform duration-200 ease-out motion-reduce:transition-none",
-                open && "rotate-90",
-              )}
-            />
-          </CollapsibleTrigger>
-        )}
+        </div>
+        {look !== null && <StandingIcon look={look} />}
       </div>
       {started.length > 0 && (
         <CollapsibleContent
           keepMounted
           render={<ul />}
           aria-label={`Threads of ${lead.name}`}
-          className="ml-3 flex flex-col gap-0.5 border-l pl-1"
+          className="flex flex-col"
         >
           {started.map((thread) => (
             <StartedRow key={thread.id} thread={thread} />
@@ -770,8 +763,12 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
 
 function StartedRow(props: { thread: Thread }) {
   const { thread } = props
-  const look = useAtomValue(standingLooksAtom, (lookOf) => lookOf(thread.id))
+  const pullRequest = useThreadPullRequest(thread.id)
+  const active = useAtomValue(standingsAtom, (standingOf) => activeLookOf(standingOf(thread.id)))
+  const look = active ?? pullRequestLook(pullRequest?.state)
   const standingId = useId()
+  const detailsId = useId()
+  const PlaceIcon = placeIcons[thread.place._tag]
 
   return (
     <li className="group/row relative">
@@ -779,21 +776,44 @@ function StartedRow(props: { thread: Thread }) {
         to="/threads/$threadId"
         params={{ threadId: thread.id }}
         aria-label={thread.name}
-        aria-describedby={standingId}
-        className={cn(lineRow, "group-hover/row:bg-accent")}
+        aria-describedby={`${standingId} ${detailsId}`}
+        className={cn(threadLink, "min-w-0 py-1.5 pl-12.5 text-xs text-muted-foreground")}
       >
-        <StandingIcon look={look} />
-        <span id={standingId} className="sr-only">
-          {look.label}
+        <span className="flex min-w-0 items-center gap-2">
+          <ThreadName
+            name={thread.name}
+            className={cn(
+              "min-w-0 flex-1 overflow-hidden mask-r-from-90% text-sm whitespace-nowrap group-hover/row:text-foreground group-has-[[aria-current=page]]/row:text-foreground",
+              active !== null && active !== workingLook && "font-medium text-foreground",
+            )}
+          />
+          <span className={cn("flex shrink-0", hiddenUnderRowAction)}>
+            {active === null && <Age at={thread.createdAt} className="tabular-nums" />}
+            <span
+              id={standingId}
+              className={cn(
+                active === null ? "sr-only" : "flex items-center gap-1 font-medium",
+                look.tone,
+              )}
+            >
+              {active !== null && <StandingIcon look={active} />}
+              {look === waitingLook ? (
+                <span>
+                  Waiting<span className="sr-only"> on you</span>
+                </span>
+              ) : (
+                look.label
+              )}
+            </span>
+          </span>
         </span>
-        <ThreadName name={thread.name} className="min-w-0 flex-1 truncate text-sm" />
-        <Age
-          at={thread.createdAt}
-          className={cn(
-            "shrink-0 text-xs text-muted-foreground tabular-nums",
-            hiddenUnderRowAction,
-          )}
-        />
+        <span id={detailsId} className="flex min-w-0 items-center gap-1.5">
+          <PlaceIcon aria-hidden className="mr-auto size-3.5 shrink-0" />
+          <span className="sr-only">{placeNames[thread.place._tag]}</span>
+          {pullRequest !== undefined && <ThreadPullRequestBadge pullRequest={pullRequest} />}
+          <AgentHarnessIcon harness={thread.harness} className="size-3 shrink-0" />
+          <span className="sr-only">{harnessDefinitions[thread.harness].name}</span>
+        </span>
       </Link>
       <SettleButton thread={thread} />
     </li>
@@ -857,7 +877,7 @@ const ThreadRow = memo(function ThreadRow(props: {
   const pullRequestId = useId()
   const pullRequest = useThreadPullRequest(thread.id)
 
-  const { marker, showsWorking } = useThreadMarker(thread.id)
+  const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(thread.id)))
 
   return (
     <li ref={arrival} data-shift-key={thread.id} className="group/row relative">
@@ -909,7 +929,10 @@ const ThreadRow = memo(function ThreadRow(props: {
         </span>
         <ThreadName
           name={thread.name}
-          className={cn("truncate text-sm font-semibold", showsWorking && "text-muted-foreground")}
+          className={cn(
+            "truncate text-sm font-semibold",
+            marker === workingLook && "text-muted-foreground",
+          )}
         />
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {sandboxText === null ? (

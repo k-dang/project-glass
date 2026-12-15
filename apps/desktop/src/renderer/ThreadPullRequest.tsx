@@ -103,7 +103,7 @@ export function ThreadPullRequestLink(props: { pullRequest: ThreadPullRequest })
   )
 }
 
-export function ThreadPullRequestBadge(props: { id: string; pullRequest: ThreadPullRequest }) {
+export function ThreadPullRequestBadge(props: { id?: string; pullRequest: ThreadPullRequest }) {
   const { pullRequest } = props
 
   return (

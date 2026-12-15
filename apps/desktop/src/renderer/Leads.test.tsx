@@ -48,6 +48,7 @@ import {
   seedTranscript,
   type HeldCall,
 } from "../../test/testBackend"
+import { RECENT_TURNS } from "../../../server/test/desktopTests"
 import { base } from "../../test/pullRequests"
 import { linkedCheckout } from "../../test/checkouts"
 
@@ -158,7 +159,10 @@ it("lists Leads apart, each with its mark, name and Threads waiting on you, its 
 
   const leads = await screen.findByRole("region", { name: "Leads" })
   expect(
-    await within(leads).findByRole("link", { name: "Desktop", description: "1 waiting on you" }),
+    await within(leads).findByRole("link", {
+      name: "Desktop",
+      description: "1 waiting on you · 1 working",
+    }),
   ).toBeTruthy()
 
   const nested = within(leads).getByRole("list", { name: "Threads of Desktop" })
@@ -168,10 +172,10 @@ it("lists Leads apart, each with its mark, name and Threads waiting on you, its 
       .map((link) => link.getAttribute("aria-label")),
   ).toEqual([asking.name, working.name])
   expect(
-    within(nested).getByRole("link", { name: asking.name, description: "Waiting on you" }),
+    within(nested).getByRole("link", { name: asking.name, description: /^Waiting on you/ }),
   ).toBeTruthy()
   expect(
-    await within(nested).findByRole("link", { name: working.name, description: "Working" }),
+    await within(nested).findByRole("link", { name: working.name, description: /^Working/ }),
   ).toBeTruthy()
 
   const local = screen.getByRole("region", { name: "Local" })
@@ -244,7 +248,7 @@ it("marks a Lead by its own Thread's state, counting its own Question and its Is
   expect(
     await within(leads).findByRole("link", {
       name: "Desktop",
-      description: "Waiting on you 3 waiting on you",
+      description: "3 waiting on you",
     }),
   ).toBeTruthy()
   expect(
@@ -272,7 +276,7 @@ it("keeps showing a Lead's Thread whose last Turn failed as Failed once that end
   const leads = await screen.findByRole("region", { name: "Leads" })
 
   expect(
-    await within(leads).findByRole("link", { name: working.name, description: "Failed" }),
+    await within(leads).findByRole("link", { name: working.name, description: /^Failed/ }),
   ).toBeTruthy()
 })
 
@@ -332,6 +336,9 @@ it("starts a Lead with a name and asks what to look after in the ordinary compos
 
   await screen.findByRole("button", { name: "Change Greeter's mark" })
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "New Lead" })).toBeNull())
+  const intro = await screen.findByRole("region", { name: "Meet Greeter" })
+  expect(within(intro).getByRole("heading", { name: "Greeter" })).toBeTruthy()
+  await within(intro).findByText(/What should I look after/)
   const composer = screen.getByRole("textbox", { name: "Message" })
   expect(composer.getAttribute("aria-placeholder")).toBe("What should Greeter look after?")
   const purpose = "Look after Greeter, our welcome screen."
@@ -340,6 +347,38 @@ it("starts a Lead with a name and asks what to look after in the ordinary compos
   const sent = await next(sending)
   expect(sent.payload).toMatchObject({ message: purpose })
   sent.proceed()
+})
+
+const numberedTurn = (index: number) =>
+  turnEvents({
+    id: `turn-${index}`,
+    message: `Message ${index}`,
+    context: null,
+    sentAt: DateTime.add(since, { minutes: index }),
+    parts: [],
+    ended: { at: DateTime.add(since, { minutes: index }), ending: TurnDone.make({}) },
+  })
+
+it("introduces a Lead above its first Turn, once the earlier Turns are loaded", async () => {
+  const { user } = mount(
+    {
+      seed: Effect.andThen(
+        leadThreads,
+        seedTranscript(
+          lead.id,
+          Array.from({ length: RECENT_TURNS + 1 }, (_, index) => numberedTurn(index)).flat(),
+        ),
+      ),
+      handlers: agentHost,
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const earlier = await screen.findByRole("button", { name: "Show earlier Turns" })
+  expect(screen.queryByRole("region", { name: "Meet Desktop" })).toBeNull()
+
+  await user.click(earlier)
+  expect(await screen.findByRole("region", { name: "Meet Desktop" })).toBeTruthy()
 })
 
 it("keeps the New Lead dialog open with why a Lead couldn't start, and forgets it once closed", async () => {
