@@ -99,9 +99,8 @@ if (process.type === "browser") {
 
       if (controls) {
         // WARNING: Chromium draws hidden windows at 1 fps, so the wait for a painted Dashboard would take seconds. The window shows transparent until then, unthrottled because Windows stops drawing a window another window covers; background launches stay transparent through apps/desktop/e2e/background.cjs.
-        window.setOpacity(0)
-        window.webContents.setBackgroundThrottling(false)
-        window.show = window.showInactive.bind(window)
+        window.showPainted = window.showInactive.bind(window)
+        window.show = () => {}
 
         const reset = () => process.send("reset", () => app.quit())
 
@@ -194,8 +193,7 @@ if (process.type === "browser") {
           if (failure) return fail(`${failure.message}. See ${failure.logFile}`)
 
           if (controls) {
-            window.setOpacity(1)
-            window.webContents.setBackgroundThrottling(true)
+            window.showPainted()
           }
 
           markDashboardPainted(home)
