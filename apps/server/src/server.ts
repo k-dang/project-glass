@@ -6,7 +6,6 @@ import { HttpRouter, HttpServer, HttpServerResponse, UrlParams } from "effect/ht
 import type { ChildProcessSpawner } from "effect/process"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { createServer } from "node:http"
-import { flushCompileCache } from "node:module"
 import { RendererAccess } from "./access"
 import { ActivityLog } from "./ActivityLog"
 import { EventLog } from "./EventLog"
@@ -209,13 +208,7 @@ const releaseAskers = Layer.effectDiscard(
   }),
 )
 
-const reportListening = Layer.effectDiscard(
-  HttpServer.HttpServer.pipe(
-    Effect.andThen(reportReady),
-    // WARNING: Node writes the compile cache only on a clean exit, and dev launchers kill the backend.
-    Effect.andThen(Effect.sync(flushCompileCache)),
-  ),
-)
+const reportListening = Layer.effectDiscard(HttpServer.HttpServer.pipe(Effect.andThen(reportReady)))
 
 export const serve = (
   agentRunners: AgentRunnersLayer,
