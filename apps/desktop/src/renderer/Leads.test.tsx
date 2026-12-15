@@ -159,7 +159,10 @@ it("lists Leads apart, each with its mark, name and Threads waiting on you, its 
 
   const leads = await screen.findByRole("region", { name: "Leads" })
   expect(
-    await within(leads).findByRole("link", { name: "Desktop", description: "1 waiting on you" }),
+    await within(leads).findByRole("link", {
+      name: "Desktop",
+      description: "1 waiting on you · 1 working",
+    }),
   ).toBeTruthy()
 
   const nested = within(leads).getByRole("list", { name: "Threads of Desktop" })
@@ -169,10 +172,10 @@ it("lists Leads apart, each with its mark, name and Threads waiting on you, its 
       .map((link) => link.getAttribute("aria-label")),
   ).toEqual([asking.name, working.name])
   expect(
-    within(nested).getByRole("link", { name: asking.name, description: "Waiting on you" }),
+    within(nested).getByRole("link", { name: asking.name, description: /^Waiting on you/ }),
   ).toBeTruthy()
   expect(
-    await within(nested).findByRole("link", { name: working.name, description: "Working" }),
+    await within(nested).findByRole("link", { name: working.name, description: /^Working/ }),
   ).toBeTruthy()
 
   const local = screen.getByRole("region", { name: "Local" })
@@ -245,7 +248,7 @@ it("marks a Lead by its own Thread's state, counting its own Question and its Is
   expect(
     await within(leads).findByRole("link", {
       name: "Desktop",
-      description: "Waiting on you 3 waiting on you",
+      description: "3 waiting on you",
     }),
   ).toBeTruthy()
   expect(
@@ -273,7 +276,7 @@ it("keeps showing a Lead's Thread whose last Turn failed as Failed once that end
   const leads = await screen.findByRole("region", { name: "Leads" })
 
   expect(
-    await within(leads).findByRole("link", { name: working.name, description: "Failed" }),
+    await within(leads).findByRole("link", { name: working.name, description: /^Failed/ }),
   ).toBeTruthy()
 })
 

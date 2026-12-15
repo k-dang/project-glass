@@ -34,7 +34,7 @@ const pullRequestOpenLook: StatusLabel = {
   tone: "text-added",
 }
 
-const pullRequestLook = (state: ThreadPullRequest["state"] | undefined) =>
+export const pullRequestLook = (state: ThreadPullRequest["state"] | undefined) =>
   Match.value(state).pipe(
     Match.when(Predicate.isTagged("Merged"), () => mergedLook),
     Match.when(Predicate.isTagged("Open"), () => pullRequestOpenLook),
@@ -72,10 +72,7 @@ export const markerOf = (standing: ThreadStanding): StatusLabel | null => {
   return isBusy(standing) ? workingLook : null
 }
 
-export const lookOf = (
-  standing: ThreadStanding,
-  pullRequest: ThreadPullRequest["state"] | undefined,
-): StatusLabel => {
+export const activeLookOf = (standing: ThreadStanding): StatusLabel | null => {
   const marker = markerOf(standing)
 
   if (marker !== null && marker !== turnEndingLooks.Done) return marker
@@ -85,9 +82,14 @@ export const lookOf = (
   const ended = endedOf(standing)
 
   return ended === null || Predicate.isTagged(ended.ending, "Done")
-    ? pullRequestLook(pullRequest)
+    ? null
     : turnEndingLooks[ended.ending._tag]
 }
+
+export const lookOf = (
+  standing: ThreadStanding,
+  pullRequest: ThreadPullRequest["state"] | undefined,
+): StatusLabel => activeLookOf(standing) ?? pullRequestLook(pullRequest)
 
 const standingMapAtom = Atom.make((get) =>
   Option.getOrElse(AsyncResult.value(get(threadStandingsAtom)), () => noStandings),
