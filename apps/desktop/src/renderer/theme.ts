@@ -2,6 +2,7 @@ import { type Appearance, type ColorScheme, ColorSchemePreference, Theme } from 
 import { useAtom } from "@effect/atom-react"
 import { Option, Schema } from "effect"
 import { Atom } from "effect/reactivity"
+import { startViewTransition } from "./viewTransition"
 
 const themeKey = "glass.theme"
 
@@ -53,7 +54,7 @@ const colorSchemeFollows = (colorScheme: ColorScheme) =>
   })
 
 function transitionAppearance(appearance: Appearance) {
-  document.startViewTransition({
+  startViewTransition({
     types: ["theme"],
     update: async () => {
       await colorSchemeFollows(await applyAppearance(appearance))

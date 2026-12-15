@@ -26,6 +26,7 @@ import { MessageBox } from "./MessageBox"
 import { newThreadComposer, usePersistedComposer } from "./composer"
 import { type Problem, problemOf } from "./problems"
 import { type Setup, ThreadSetup } from "./ThreadSetup"
+import { startViewTransition } from "./viewTransition"
 
 const unlisted = Atom.make(noCommands)
 
@@ -117,7 +118,7 @@ function Draft(props: { setup: Setup }) {
   const send = async (message: MessageInput) => {
     if (input === null) return false
 
-    await document.startViewTransition({
+    await startViewTransition({
       types: ["start-thread"],
       update: () =>
         flushSync(() =>
@@ -144,10 +145,9 @@ function Draft(props: { setup: Setup }) {
         })
       else setStart(Start.Failed({ problem }))
     } else if (!left.current)
-      void navigate({
-        to: "/threads/$threadId",
-        params: { threadId: exit.value.id },
-        viewTransition: { types: ["start-thread"] },
+      startViewTransition({
+        types: ["start-thread"],
+        update: () => navigate({ to: "/threads/$threadId", params: { threadId: exit.value.id } }),
       })
 
     return Exit.isSuccess(exit)

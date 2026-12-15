@@ -18,11 +18,23 @@ import { Button } from "@/components/ui/button"
 import { InBackground } from "@/inBackground"
 import { XIcon } from "lucide-react"
 
-function Dialog(props: Omit<DialogProps, "container">) {
+function Dialog({ controller, ...props }: Omit<DialogProps, "container">) {
   const background = React.use(InBackground)
+  const [ownController] = React.useState(() => createDialogController())
+  const dialog = controller ?? ownController
+  const controlled = props.open !== undefined
+
+  React.useLayoutEffect(() => {
+    if (background && !controlled) dialog.close()
+  }, [background, controlled, dialog])
 
   return (
-    <DialogPrimitive container={document.body} {...props} {...(background && { open: false })} />
+    <DialogPrimitive
+      container={document.body}
+      controller={dialog}
+      {...props}
+      {...(background && controlled && { open: false })}
+    />
   )
 }
 
