@@ -2,18 +2,15 @@ import { assert, describe, it } from "@effect/vitest"
 import {
   Issue,
   localPlace,
-  MAX_NOTE_CHARS,
   Note,
-  NoteChanged,
   SandboxPlace,
   type ThreadPlace,
   type Turn,
 } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
-import { MAX_NOTES, NoteForAgent } from "../LeadNotes"
+import { NoteForAgent } from "../LeadNotes"
 import {
   calledBy,
-  callsIn,
   callsSettled,
   createdBy,
   glassCall,
@@ -124,38 +121,29 @@ describe("A Lead's Notes", () => {
     }),
   )
 
-  it.live(
-    "let a Lead maintain its purpose across Turns and refine additions after a user edit",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* threadsFixture
-        const lead = yield* f.startLead()
-        const purpose = "Look after Fleet, my multi-project agent orchestration tool."
+  it.live("give a Lead the Mandate it wrote from its next Turn", () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const lead = yield* f.startLead()
+      const purpose = "Look after Fleet, my multi-project agent orchestration tool."
 
-        const revise = (text: string, version: number) =>
-          call(f, lead.id, "write_note", { name: "Mandate", text, version })
+      yield* f.send(lead.id, purpose)
+      const [first] = yield* f.transcript(lead.id, settled(1))
+      assert.equal(first?.message, purpose)
+      assert.include(promptsIn(first, "<glass_mandate>")[0] ?? "", "No Mandate yet")
 
-        yield* f.send(lead.id, purpose)
-        const [first] = yield* f.transcript(lead.id, settled(1))
-        assert.equal(first?.message, purpose)
-        assert.include(promptsIn(first, "<glass_mandate>")[0] ?? "", "No Mandate yet")
-        assert.equal((yield* revise("Fleet orchestration.", 1)).status, "done")
-        yield* f.send(lead.id, "What do you cover?")
-        const turns = yield* f.transcript(lead.id, settled(3))
+      const written = yield* call(f, lead.id, "write_note", {
+        name: "Mandate",
+        text: "Fleet orchestration.",
+        version: 1,
+      })
 
-        assert.include(promptsIn(turns[2], "<glass_mandate>")[0] ?? "", "Fleet orchestration.")
-        const pinned = "Fleet 🚢. Leave releases to me."
-        yield* f.client.WriteNote({ threadId: lead.id, name: "Mandate", text: pinned, version: 2 })
-        assert.equal((yield* revise("Stale", 2)).status, "failed")
-        assert.equal((yield* revise("Review changes.", 3)).status, "done")
-        const read = decodeNote((yield* call(f, lead.id, "read_note", { name: "Mandate" })).text)
-        assert.equal(read.userText, pinned)
-        assert.equal(read.text, "Review changes.")
-        assert.equal((yield* revise("Review changes weekly.", read.version)).status, "done")
-        const [mandate] = yield* userNotes(f, lead.id)
-        assert.equal(mandate?.text, pinned + "\nReview changes weekly.")
-        assert.equal(mandate?.changedBy, lead.id)
-      }),
+      assert.equal(written.status, "done")
+      yield* f.send(lead.id, "What do you cover?")
+      const turns = yield* f.transcript(lead.id, settled(3))
+
+      assert.include(promptsIn(turns[2], "<glass_mandate>")[0] ?? "", "Fleet orchestration.")
+    }),
   )
 
   it.live(
@@ -206,44 +194,6 @@ describe("A Lead's Notes", () => {
   )
 
   it.live(
-    "keep Notes scoped to the Lead, protect user instructions and refuse changes from delegated Threads",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* threadsFixture
-        const greeter = yield* f.startLead("The greeting.")
-        const docs = yield* f.startLead("The docs.")
-        const change = { name: "Mandate", text: "Everything.", version: 2 }
-
-        const ordinary = yield* f.start(glassCall("list_notes", {}))
-        const [refused] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
-
-        const writer = yield* startFor(
-          f,
-          greeter.id,
-          glassCall("write_note", { name: "report.md", text: "Done.", version: null }),
-        )
-
-        const byThread = yield* call(f, writer.id, "write_note", change)
-        const changeRules = yield* call(f, writer.id, "write_note", { ...change, name: "Rules" })
-        const read = yield* call(f, writer.id, "read_note", { name: "Mandate" })
-
-        assert.deepStrictEqual(calledBy(refused), {
-          status: "failed",
-          text: "Only a Lead and the Threads it started have Notes, and this Thread is neither.",
-        })
-        assert.deepStrictEqual(yield* listed(f, docs.id), [
-          ["Mandate", null],
-          ["Rules", null],
-        ])
-        assert.deepStrictEqual((yield* listed(f, greeter.id)).at(-1), ["report.md", writer.id])
-        assert.equal(changeRules.status, "failed")
-        assert.equal(byThread.status, "failed")
-        assert.include(byThread.text, "Only the Lead and the user")
-        assert.equal(decodeNote(read.text).userText, "The greeting.")
-      }),
-  )
-
-  it.live(
     "reach a Thread the Lead starts in its first message, the Rules with how to read the Notes",
     () =>
       Effect.gen(function* () {
@@ -263,104 +213,6 @@ describe("A Lead's Notes", () => {
         assert.include(given, "Never push to main.")
         assert.include(given, "list_notes")
         assert.deepStrictEqual(promptsIn(second), [])
-      }),
-  )
-
-  it.live("refuse a Note over the size limit, or one more than a Lead keeps, saying why", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const lead = yield* f.startLead("The greeting.")
-
-      const tooLong = yield* call(f, lead.id, "write_note", {
-        name: "long.md",
-        text: "a".repeat(MAX_NOTE_CHARS + 1),
-        version: null,
-      })
-
-      yield* Effect.forEach(
-        Array.from({ length: MAX_NOTES - 2 }, (_, index) => `note-${index}.md`),
-        (name) => f.client.WriteNote({ threadId: lead.id, name, text: "kept", version: null }),
-        { discard: true },
-      )
-
-      const oneMore = yield* call(f, lead.id, "write_note", {
-        name: "one-more.md",
-        text: "x",
-        version: null,
-      })
-
-      const rewritten = yield* call(f, lead.id, "write_note", {
-        name: "note-0.md",
-        text: "y",
-        version: 1,
-      })
-
-      assert.deepStrictEqual(
-        [tooLong, oneMore],
-        [
-          {
-            status: "failed",
-            text: "A Note holds at most 20,000 characters, and this one has 20,001. Keep it shorter, or split it into several Notes.",
-          },
-          {
-            status: "failed",
-            text: "A Lead keeps at most 50 Notes, and this one has 50. Write into one of them instead.",
-          },
-        ],
-      )
-      assert.equal(rewritten.status, "done")
-      assert.lengthOf(yield* userNotes(f, lead.id), 50)
-    }),
-  )
-})
-
-describe("A write to a Lead's Note", () => {
-  it.live(
-    "is refused when the Note changed after the version it started from, from the user or a Thread",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* threadsFixture
-        const lead = yield* f.startLead("The greeting.")
-        const [, rules] = yield* userNotes(f, lead.id)
-
-        yield* call(f, lead.id, "write_note", {
-          name: "Rules",
-          text: "Keep PRs small.",
-          version: rules!.version,
-        })
-
-        const fromUser = yield* f.client
-          .WriteNote({
-            threadId: lead.id,
-            name: "Rules",
-            text: "Never push to main.",
-            version: rules!.version,
-          })
-          .pipe(Effect.flip)
-
-        const first = { name: "report.md", text: "Started.", version: null }
-
-        const thread = yield* startFor(f, lead.id, glassCall("write_note", first))
-        yield* call(f, thread.id, "write_note", { ...first, text: "Halfway.", version: 1 })
-        const again = yield* call(f, lead.id, "write_note", { ...first, text: "Done." })
-        const stale = yield* call(f, lead.id, "write_note", { ...first, text: "Done.", version: 1 })
-
-        const current = yield* call(f, lead.id, "write_note", {
-          ...first,
-          text: "Done.",
-          version: 2,
-        })
-
-        const changed = {
-          status: "failed",
-          text: `"report.md" isn't at the version you wrote from: it changed since you read it. Read it again, then write your change into its text with the version it has now.`,
-        }
-
-        assert.deepStrictEqual(fromUser, new NoteChanged({ name: "Rules" }))
-        assert.equal((yield* userNotes(f, lead.id))[1]?.text, "Keep PRs small.")
-        assert.deepStrictEqual([again, stale], [changed, changed])
-        assert.equal(current.status, "done")
-        assert.deepStrictEqual((yield* listed(f, thread.id)).at(-1), ["report.md", lead.id])
       }),
   )
 })

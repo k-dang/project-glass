@@ -8,7 +8,7 @@ import { fakeAuth } from "../../test/gitHubClient"
 import { isolatedHome } from "../../test/harness"
 import { fail, failed } from "../../test/pullRequestUpdates"
 import {
-  callSubscriptionTool,
+  callTool,
   databaseWithAThread,
   startUsersTurn,
   subscriptionServices,
@@ -65,7 +65,7 @@ const followingGreeter = Effect.gen(function* () {
     name: Name,
     input: Tool.ParametersEncoded<Tools[Name]>,
     threadId = "thread",
-  ) => callSubscriptionTool({ threadId, turnId }, name, input).pipe(Effect.provide(running))
+  ) => callTool(SubscriptionTools, { threadId, turnId }, name, input).pipe(Effect.provide(running))
 
   return {
     github,

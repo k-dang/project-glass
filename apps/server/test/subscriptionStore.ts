@@ -1,15 +1,31 @@
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
-import { Context, Effect, Layer, Stream } from "effect"
-import type { Tool } from "effect/ai"
+import { Effect, Layer, Stream } from "effect"
+import type { Tool, Toolkit } from "effect/ai"
 import { SqlClient } from "effect/sql"
 import { EventLog } from "../src/EventLog"
 import { McpCaller, ThreadCaller } from "../src/mcp/McpCredentials"
-import { SubscriptionTools } from "../src/mcp/subscriptionTools"
 import { migrationLoader } from "../src/Migrations"
 import { Subscriptions } from "../src/Subscriptions"
 import { Transcripts } from "../src/Transcripts"
 
-type Tools = typeof SubscriptionTools.tools
+export const insertThread = Effect.fnUntraced(function* (
+  id: string,
+  startedBy: string | null = null,
+) {
+  const sql = yield* SqlClient.SqlClient
+
+  yield* sql`INSERT INTO thread ${sql.insert({
+    id,
+    name: id,
+    owner: "glass-demo",
+    repo: "greeter",
+    base_branch: "main",
+    harness: "pi",
+    folder: id,
+    created_at: "2026-11-20T00:00:00.000Z",
+    started_by: startedBy,
+  })}`
+})
 
 export const databaseWithAThread = Effect.gen(function* () {
   const database = yield* Layer.build(
@@ -18,18 +34,7 @@ export const databaseWithAThread = Effect.gen(function* () {
     ),
   )
 
-  const sql = Context.get(database, SqlClient.SqlClient)
-
-  yield* sql`INSERT INTO thread ${sql.insert({
-    id: "thread",
-    name: "thread",
-    owner: "glass-demo",
-    repo: "greeter",
-    base_branch: "main",
-    harness: "pi",
-    folder: "thread",
-    created_at: "2026-11-20T00:00:00.000Z",
-  })}`
+  yield* insertThread("thread").pipe(Effect.provide(database))
 
   return database
 })
@@ -49,13 +54,14 @@ export const startUsersTurn = Effect.gen(function* () {
   return yield* transcripts.runningTurn("thread")
 })
 
-export const callSubscriptionTool = <Name extends keyof Tools>(
+export const callTool = <Tools extends Record<string, Tool.Any>, Name extends keyof Tools>(
+  toolkit: Toolkit.Toolkit<Tools>,
   caller: { readonly threadId: string; readonly turnId: string | null },
   name: Name,
   input: Tool.ParametersEncoded<Tools[Name]>,
 ) =>
   Effect.gen(function* () {
-    const tools = yield* SubscriptionTools
+    const tools = yield* toolkit
     const [answer] = yield* tools.handle(name, input).pipe(Stream.unwrap, Stream.runCollect)
 
     return answer!.encodedResult
