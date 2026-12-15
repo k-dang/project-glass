@@ -26,7 +26,6 @@ const MessageScrollerItem = MessageScrollerPrimitive.Item
 const MessageScrollerButton = MessageScrollerPrimitive.Button
 
 type TestMessage = {
-  completed?: boolean
   height?: number
   id: string
   scrollAnchor?: boolean
@@ -184,12 +183,10 @@ beforeEach(() => {
     if (element instanceof HTMLElement && element.dataset.testid === "content") {
       return {
         ...style,
-        gap: "0px",
         paddingBlockEnd: "0px",
         paddingBlockStart: "0px",
         paddingBottom: "0px",
         paddingTop: "0px",
-        rowGap: "0px",
       }
     }
 
@@ -268,203 +265,24 @@ describe("MessageScroller", () => {
     expect(rendered.viewport().scrollTop).toBe(260)
   })
 
-  it("holds a newly appended anchor at the reading line while the reply streams with autoScroll", async () => {
+  it("follows again once a reader who scrolled up returns to the end", async () => {
     const rendered = await renderTestScroller({
       autoScroll: true,
       messages: [
         { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
+        { id: "message-2", height: 160 },
       ],
     })
 
-    expect(rendered.viewport().scrollTop).toBe(140)
-
-    await rendered.rerender(
-      [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-        { id: "message-4", height: 40, scrollAnchor: true },
-      ],
-      { autoScroll: true },
-    )
-
-    expect(rendered.viewport().scrollTop).toBe(176)
-    expect(rendered.message("message-4").getBoundingClientRect().top).toBe(64)
-
-    // The anchored turn was placed with no tail spacer (the content already
-    // fills the viewport), so growth must keep holding it at the reading line
-    // instead of yanking the reader to the live edge.
-    rendered.message("message-4").dataset.testHeight = "160"
+    await scrollViewportTo(rendered, 50)
+    rendered.message("message-2").dataset.testHeight = "180"
     await triggerResize(rendered.content())
+    expect(rendered.viewport().scrollTop).toBe(50)
 
-    expect(rendered.message("message-4").getBoundingClientRect().top).toBe(64)
-  })
-
-  it("hands off from the anchor hold to following once the streamed reply fills the viewport", async () => {
-    const rendered = await renderTestScroller({
-      autoScroll: true,
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-      ],
-    })
-
-    expect(rendered.viewport().scrollTop).toBe(140)
-
-    // The submitted turn anchors at the reading line with tail spacer room
-    // below for the reply to stream into.
-    await rendered.rerender(
-      [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-        { id: "message-4", height: 20, scrollAnchor: true },
-      ],
-      { autoScroll: true },
-    )
-
-    expect(rendered.viewport().scrollTop).toBe(176)
-    expect(rendered.message("message-4").getBoundingClientRect().top).toBe(64)
-
-    // The reply streams in below the anchor. While it still fits in the
-    // spacer room the anchor holds and following stays off.
-    await rendered.rerender(
-      [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-        { id: "message-4", height: 20, scrollAnchor: true },
-        { id: "message-5", height: 8 },
-      ],
-      { autoScroll: true },
-    )
+    await scrollViewportTo(rendered, 160)
+    rendered.message("message-2").dataset.testHeight = "200"
     await triggerResize(rendered.content())
-
-    expect(rendered.viewport().scrollTop).toBe(176)
-    expect(rendered.message("message-4").getBoundingClientRect().top).toBe(64)
-
-    // Growth past the spacer means the reply has filled the viewport and the
-    // reader is at the live edge, so autoScroll takes over from the anchor.
-    rendered.message("message-5").dataset.testHeight = "60"
-    await triggerResize(rendered.content())
-
-    expect(rendered.viewport().scrollTop).toBe(220)
-    expect(rendered.state().end).toBe(false)
-
-    // Follow-output stays engaged for the rest of the stream.
-    rendered.message("message-5").dataset.testHeight = "100"
-    await triggerResize(rendered.content())
-
-    expect(rendered.viewport().scrollTop).toBe(260)
-    expect(rendered.state().end).toBe(false)
-  })
-
-  it("keeps the reader in place when they scroll up into a released tail spacer", async () => {
-    const rendered = await renderTestScroller({
-      autoScroll: true,
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-      ],
-    })
-
-    await rendered.rerender(
-      [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-        { id: "message-4", height: 20, scrollAnchor: true },
-      ],
-      { autoScroll: true },
-    )
-
-    expect(rendered.viewport().scrollTop).toBe(176)
-    expect(rendered.viewport().scrollHeight).toBe(276)
-
-    await act(async () => {
-      await flushAnimationFrames(12)
-    })
-    await act(async () => {
-      rendered.viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
-      rendered.viewport().scrollTop = 170
-      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
-      await flushAnimationFrames()
-    })
-
-    expect(rendered.viewport().scrollTop).toBe(170)
-    expect(rendered.viewport().scrollHeight).toBe(270)
-  })
-
-  it("drops the tail spacer below a reader who scrolled up, and follows again from the live edge", async () => {
-    const rendered = await renderTestScroller({
-      autoScroll: true,
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-      ],
-    })
-
-    expect(rendered.viewport().scrollTop).toBe(140)
-
-    // The submitted turn anchors at the reading line with tail spacer room
-    // below for the reply to stream into.
-    await rendered.rerender(
-      [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-        { id: "message-4", height: 20, scrollAnchor: true },
-      ],
-      { autoScroll: true },
-    )
-
-    expect(rendered.viewport().scrollTop).toBe(176)
-    expect(rendered.message("message-4").getBoundingClientRect().top).toBe(64)
-
-    await act(async () => {
-      await flushAnimationFrames(12)
-    })
-    await act(async () => {
-      rendered.viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
-      rendered.viewport().scrollTop = 150
-      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
-      await flushAnimationFrames()
-    })
-
-    const spacer = rendered.content().querySelector<HTMLElement>("[data-message-scroller-spacer]")
-    expect(spacer?.hidden).toBe(true)
-
-    await rendered.rerender(
-      [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-        { id: "message-4", height: 20, scrollAnchor: true },
-        { id: "message-5", height: 8 },
-      ],
-      { autoScroll: true },
-    )
-    await triggerResize(rendered.content())
-
-    expect(rendered.viewport().scrollTop).toBe(150)
-
-    await act(async () => {
-      rendered.viewport().scrollTop = 168
-      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
-      await flushAnimationFrames()
-    })
-
-    // Follow-output stays engaged for the rest of the stream.
-    rendered.message("message-5").dataset.testHeight = "60"
-    await triggerResize(rendered.content())
-
-    expect(rendered.viewport().scrollTop).toBe(220)
-    expect(rendered.state().end).toBe(false)
+    expect(rendered.viewport().scrollTop).toBe(180)
   })
 
   it("applies the default end target after async messages mount", async () => {
@@ -508,54 +326,55 @@ describe("MessageScroller", () => {
     expect(rendered.viewport().scrollTop).toBe(140)
     expect(rendered.state().end).toBe(true)
 
-    await act(async () => {
-      rendered.viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
-      rendered.viewport().scrollTop = 200
-      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
-      await flushAnimationFrames()
-    })
+    await scrollViewportTo(rendered, 200)
     rendered.message("message-3").dataset.testHeight = "200"
     await triggerResize(rendered.content())
 
     expect(rendered.viewport().scrollTop).toBe(260)
   })
 
-  it("holds position and the tail spacer while an anchored reply streams, until the reader scrolls", async () => {
+  it.each([
+    ["follows a new turn after details open at the end", 140, 300],
+    ["stays put for a new turn after details open further up", 20, 20],
+  ])("%s", async (_, openedAt, scrollTop) => {
     const messages = [
       { id: "message-1", height: 80 },
-      { id: "message-2", height: 80 },
-      { id: "message-3", height: 80 },
-      { id: "message-4", height: 20, scrollAnchor: true },
+      { id: "message-2", height: 160, scrollAnchor: true },
     ]
 
+    const rendered = await renderTestScroller({ autoScroll: true, messages })
+
+    await scrollViewportTo(rendered, openedAt)
+    rendered.api().holdPosition()
+    rendered.message("message-2").dataset.testHeight = "260"
+    await triggerResize(rendered.content())
+    expect(rendered.viewport().scrollTop).toBe(openedAt)
+
+    await rendered.rerender([
+      messages[0]!,
+      { id: "message-2", height: 260, scrollAnchor: true },
+      { id: "message-3", height: 60, scrollAnchor: true },
+    ])
+
+    expect(rendered.viewport().scrollTop).toBe(scrollTop)
+  })
+
+  it("follows a new turn that replaces the one whose details are open", async () => {
     const rendered = await renderTestScroller({
       autoScroll: true,
-      messages: messages.slice(0, 3),
+      messages: [
+        { id: "message-1", height: 20 },
+        { id: "message-2", height: 60, scrollAnchor: true },
+      ],
     })
-
-    await rendered.rerender(messages, { autoScroll: true })
-
-    expect(rendered.viewport().scrollTop).toBe(176)
-
-    const spacer = rendered.content().querySelector<HTMLElement>("[data-message-scroller-spacer]")
-    const spacerHeight = spacer?.style.height
 
     rendered.api().holdPosition()
-    await rendered.rerender([...messages, { id: "message-5", height: 8 }], { autoScroll: true })
-    await triggerResize(rendered.content())
+    await rendered.rerender([
+      { id: "message-1", height: 20 },
+      { id: "message-3", height: 190, scrollAnchor: true },
+    ])
 
-    expect(rendered.viewport().scrollTop).toBe(176)
-    expect(spacer?.style.height).toBe(spacerHeight)
-
-    await act(async () => {
-      rendered.viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
-      rendered.viewport().scrollTop = 150
-      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
-      await flushAnimationFrames()
-    })
-
-    expect(rendered.viewport().scrollTop).toBe(150)
-    expect(spacer?.hidden).toBe(true)
+    expect(rendered.viewport().scrollTop).toBe(110)
   })
 
   it("releases follow-bottom on a bare scroll-away so later appends and resizes do not snap back", async () => {
@@ -570,18 +389,7 @@ describe("MessageScroller", () => {
 
     expect(rendered.viewport().scrollTop).toBe(140)
 
-    // Let the opening scroll-to-end settle so the autoscrolling flag clears.
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(300)
-    })
-
-    // A scrollbar drag fires only a scroll event — no wheel, touch, or keydown,
-    // so it never reaches userScrollIntent. It must still release follow-bottom.
-    await act(async () => {
-      rendered.viewport().scrollTop = 0
-      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
-      await flushAnimationFrames()
-    })
+    await scrollViewportTo(rendered, 0)
 
     expect(rendered.viewport().scrollTop).toBe(0)
 
@@ -610,12 +418,7 @@ describe("MessageScroller", () => {
       ],
     })
 
-    await act(async () => {
-      rendered.viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
-      rendered.viewport().scrollTop = 60
-      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
-      await flushAnimationFrames()
-    })
+    await scrollViewportTo(rendered, 60)
 
     await rendered.rerender(
       [
@@ -660,53 +463,11 @@ describe("MessageScroller", () => {
     expect(rendered.viewport().scrollTop).toBe(jumpedTo)
   })
 
-  it.each(["anchored", "wheel", "details"])(
-    "releases reserved space on completion after %s",
-    async (action) => {
-      const history = [{ id: "first", height: 200 }]
-      const reply = { id: "reply", height: 20, scrollAnchor: true }
-      const rendered = await renderTestScroller({ autoScroll: true, messages: history })
-
-      await rendered.rerender([...history, reply])
-      expect(rendered.viewport().scrollTop).toBe(136)
-
-      if (action === "wheel")
-        rendered.viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
-
-      if (action === "details") rendered.api().holdPosition()
-
-      await rendered.rerender([...history, { ...reply, completed: true }])
-      expect(rendered.viewport().scrollHeight).toBe(220)
-    },
-  )
-
-  it("keeps a jump selected when completion clamps the viewport with details open", async () => {
-    const first = { id: "first", height: 200, scrollAnchor: true }
-    const reply = { id: "reply", height: 20, scrollAnchor: true }
-    const rendered = await renderTestScroller({ messages: [first, reply] })
-    const viewport = rendered.viewport()
-
-    await act(async () => {
-      rendered.api().commands.scrollToMessage("reply", { scrollMargin: 16 })
-      await flushAnimationFrames()
-    })
-    rendered.api().holdPosition()
-    const top = viewport.scrollTop
-
-    Object.defineProperty(viewport, "scrollTop", {
-      get: () => Math.min(top, viewport.scrollHeight - viewport.clientHeight),
-    })
-    await rendered.rerender([first, { ...reply, completed: true }])
-
-    expect(viewport.scrollTop).toBeLessThan(top)
-    expect(rendered.api().visibility.currentAnchorId).toBe("reply")
-  })
-
-  it("keeps a completed jump current when the end stops it below the reading line", async () => {
+  it("keeps a jump current when the end stops it below the reading line", async () => {
     const rendered = await renderTestScroller({
       messages: [
         { id: "first", height: 200, scrollAnchor: true },
-        { id: "reply", height: 20, completed: true, scrollAnchor: true },
+        { id: "reply", height: 20, scrollAnchor: true },
       ],
     })
 
@@ -724,11 +485,7 @@ describe("MessageScroller", () => {
     await triggerResize(rendered.content())
     expect(rendered.api().visibility.currentAnchorId).toBe("reply")
 
-    await act(async () => {
-      rendered.viewport().scrollTop = 20
-      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
-      await flushAnimationFrames()
-    })
+    await scrollViewportTo(rendered, 20)
 
     expect(rendered.api().visibility.currentAnchorId).toBe("first")
   })
@@ -768,48 +525,78 @@ describe("MessageScroller", () => {
     await act(async () => {
       rendered.api().commands.scrollToMessage("message-3", { scrollMargin: 16 })
       await flushAnimationFrames()
-      rendered.viewport().scrollTop = 20
-      rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
-      await flushAnimationFrames()
     })
+    await scrollViewportTo(rendered, 20)
     rendered.message("message-2").dataset.testHeight = "200"
     await triggerResize(rendered.content())
 
     expect(rendered.viewport().scrollTop).toBe(20)
   })
 
-  it("anchors a new turn when the reader wheeled at the end without leaving it", async () => {
-    const rendered = await renderTestScroller({
-      autoScroll: true,
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-      ],
-    })
+  it("follows a new turn when the reader jumped to a message at the end", async () => {
+    const messages = [
+      { id: "message-1", height: 80 },
+      { id: "message-2", height: 80 },
+      { id: "message-3", height: 80 },
+    ]
 
-    expect(rendered.viewport().scrollTop).toBe(140)
+    const rendered = await renderTestScroller({ autoScroll: true, messages })
 
-    // Wheeling down at the end scrolls nothing, so no scroll event follows.
     await act(async () => {
-      rendered.viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
+      rendered.api().commands.scrollToMessage("message-3")
       await flushAnimationFrames()
     })
 
-    await rendered.rerender(
-      [
-        { id: "message-1", height: 80 },
-        { id: "message-2", height: 80 },
-        { id: "message-3", height: 80 },
-        { id: "message-4", height: 40, scrollAnchor: true },
-      ],
-      { autoScroll: true },
-    )
+    await rendered.rerender([...messages, { id: "message-4", height: 40, scrollAnchor: true }])
 
-    expect(rendered.message("message-4").getBoundingClientRect().top).toBe(64)
+    expect(rendered.viewport().scrollTop).toBe(180)
+
+    rendered.message("message-4").dataset.testHeight = "90"
+    await triggerResize(rendered.content())
+
+    expect(rendered.viewport().scrollTop).toBe(230)
   })
 
-  it("keeps following when a state commit sees growth before the coalesced resize handler", async () => {
+  it("lets the reader move up a little right after the reply grows", async () => {
+    const rendered = await renderTestScroller({
+      autoScroll: true,
+      messages: [
+        { id: "message-1", height: 80 },
+        { id: "message-2", height: 160 },
+      ],
+    })
+
+    rendered.message("message-2").dataset.testHeight = "180"
+    await triggerResize(rendered.content(), 0)
+    expect(rendered.viewport().scrollTop).toBe(160)
+
+    await scrollViewportTo(rendered, 155)
+    rendered.message("message-2").dataset.testHeight = "200"
+    await triggerResize(rendered.content())
+
+    expect(rendered.viewport().scrollTop).toBe(155)
+  })
+
+  it("keeps following when the browser moves the viewport up for content that changed height", async () => {
+    const rendered = await renderTestScroller({
+      autoScroll: true,
+      messages: [
+        { id: "message-1", height: 80 },
+        { id: "message-2", height: 160 },
+      ],
+    })
+
+    expect(rendered.viewport().scrollTop).toBe(140)
+
+    rendered.message("message-1").dataset.testHeight = "50"
+    rendered.message("message-2").dataset.testHeight = "220"
+    await scrollViewportTo(rendered, 110)
+    await triggerResize(rendered.content())
+
+    expect(rendered.viewport().scrollTop).toBe(170)
+  })
+
+  it("keeps following when a state commit sees growth before the resize handler", async () => {
     const rendered = await renderTestScroller({
       autoScroll: true,
       messages: [
@@ -821,13 +608,8 @@ describe("MessageScroller", () => {
 
     expect(rendered.viewport().scrollTop).toBe(140)
 
-    // Let the opening scroll-to-end settle so the autoscrolling flag clears.
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(300)
-    })
-
     // A large streamed chunk grows the content past the live edge, and a
-    // scroll event commits state before the frame-coalesced resize handler has
+    // scroll event commits state before the resize handler has
     // caught follow-output up. The reader did not move, so the commit must not
     // release follow-bottom, and the gap it observed must not be published —
     // that would strobe the scroll button once per chunk.
@@ -843,24 +625,6 @@ describe("MessageScroller", () => {
 
     expect(rendered.viewport().scrollTop).toBe(220)
     expect(rendered.state().end).toBe(false)
-  })
-
-  it("anchors a replaced row when item count stays the same", async () => {
-    const rendered = await renderTestScroller({
-      messages: [
-        { id: "message-1", height: 80 },
-        { id: "placeholder", height: 80, scrollAnchor: false },
-      ],
-    })
-
-    expect(rendered.viewport().scrollTop).toBe(60)
-
-    await rendered.rerender([
-      { id: "message-1", height: 80 },
-      { id: "message-2", height: 40, scrollAnchor: true },
-    ])
-
-    expect(rendered.viewport().scrollTop).toBe(16)
   })
 })
 
@@ -921,6 +685,14 @@ async function renderTestScroller(options: TestScrollerOptions) {
   } satisfies RenderedTestScroller
 }
 
+async function scrollViewportTo(rendered: RenderedTestScroller, scrollTop: number) {
+  await act(async () => {
+    rendered.viewport().scrollTop = scrollTop
+    rendered.viewport().dispatchEvent(new Event("scroll", { bubbles: true }))
+    await flushAnimationFrames()
+  })
+}
+
 async function triggerResize(element: Element, frames?: number) {
   await act(async () => {
     resizeObservers.forEach((observer) => {
@@ -953,7 +725,6 @@ function TestScroller({
                 data-test-height={message.height ?? 40}
                 messageId={message.id}
                 scrollAnchor={message.scrollAnchor}
-                completed={message.completed}
               >
                 {message.id}
               </MessageScrollerItem>
@@ -1004,15 +775,10 @@ function getContentHeight(element: HTMLElement) {
     return 0
   }
 
-  const messagesHeight = getMessageElements(content).reduce(
+  return getMessageElements(content).reduce(
     (height, message) => height + getElementHeight(message),
     0,
   )
-
-  const spacer = content.querySelector<HTMLElement>("[data-message-scroller-spacer]")
-  const spacerHeight = spacer && !spacer.hidden ? Number.parseFloat(spacer.style.height) || 0 : 0
-
-  return messagesHeight + spacerHeight
 }
 
 function getTestRect(element: HTMLElement) {

@@ -2,7 +2,6 @@ import * as React from "react"
 
 import { mergeProps, renderElement } from "@ui-sdk/react/primitive"
 
-import { USER_SCROLL_KEYS } from "./types"
 import type {
   MessageScrollerButtonProps,
   MessageScrollerContentProps,
@@ -90,14 +89,12 @@ function MessageScrollerProvider({
   children,
   defaultScrollPosition = "end",
   scrollEdgeThreshold,
-  scrollPreviousItemPeek,
   scrollMargin,
 }: MessageScrollerProviderProps) {
   const { context, registerMessage } = useMessageScrollerController({
     autoScroll,
     defaultScrollPosition,
     scrollEdgeThreshold,
-    scrollPreviousItemPeek,
     scrollMargin,
   })
 
@@ -138,10 +135,7 @@ function MessageScroller({ children, ...props }: MessageScrollerProps) {
 function MessageScrollerViewport({
   "aria-label": ariaLabel,
   children,
-  onKeyDown,
   onScroll,
-  onTouchMove,
-  onWheel,
   preserveScrollOnPrepend = true,
   ref,
   role,
@@ -149,12 +143,10 @@ function MessageScrollerViewport({
   ...props
 }: MessageScrollerViewportProps) {
   const {
-    followEndBeforePaint,
     handleResize,
     preserveScrollOnPrependRef,
     setViewportElement,
     syncAfterScroll,
-    userScrollIntent,
     viewportRef,
   } = useMessageScrollerContext()
 
@@ -175,24 +167,6 @@ function MessageScrollerViewport({
     onScroll?.(event)
   }
 
-  function handleWheel(event: React.WheelEvent<HTMLDivElement>) {
-    userScrollIntent()
-    onWheel?.(event)
-  }
-
-  function handleTouchMove(event: React.TouchEvent<HTMLDivElement>) {
-    userScrollIntent()
-    onTouchMove?.(event)
-  }
-
-  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (USER_SCROLL_KEYS.has(event.key)) {
-      userScrollIntent()
-    }
-
-    onKeyDown?.(event)
-  }
-
   React.useEffect(() => {
     const viewport = viewportRef.current
 
@@ -200,28 +174,12 @@ function MessageScrollerViewport({
       return
     }
 
-    // Coalesce into rAF: handleResize mutates the spacer inside the observed
-    // content, and resizing an observed element during delivery fires
-    // "ResizeObserver loop completed with undelivered notifications".
-    let frame = 0
-
-    const observer = new ResizeObserver(() => {
-      window.cancelAnimationFrame(frame)
-
-      if (followEndBeforePaint()) {
-        return
-      }
-
-      frame = window.requestAnimationFrame(handleResize)
-    })
+    const observer = new ResizeObserver(handleResize)
 
     observer.observe(viewport)
 
-    return () => {
-      window.cancelAnimationFrame(frame)
-      observer.disconnect()
-    }
-  }, [followEndBeforePaint, handleResize, viewportRef])
+    return () => observer.disconnect()
+  }, [handleResize, viewportRef])
 
   return (
     <div
@@ -229,10 +187,7 @@ function MessageScrollerViewport({
       role={role ?? "region"}
       aria-label={ariaLabel ?? "Messages"}
       tabIndex={tabIndex ?? 0}
-      onKeyDown={handleKeyDown}
       onScroll={handleScroll}
-      onTouchMove={handleTouchMove}
-      onWheel={handleWheel}
       {...props}
       {...(pendingDefaultScroll ? { "data-pending-scroll": "" } : null)}
     >
@@ -246,16 +201,9 @@ function MessageScrollerContent({
   children,
   ref,
   role,
-  spacerClassName,
   ...props
 }: MessageScrollerContentProps) {
-  const {
-    followEndBeforePaint,
-    handleContentChange,
-    handleResize,
-    setContentElement,
-    setSpacerElement,
-  } = useMessageScrollerContext()
+  const { handleContentChange, handleResize, setContentElement } = useMessageScrollerContext()
 
   const contentRef = React.useRef<HTMLDivElement | null>(null)
 
@@ -297,28 +245,12 @@ function MessageScrollerContent({
       return
     }
 
-    // Coalesce into rAF: handleResize mutates the spacer inside this observed
-    // element, and resizing an observed element during delivery fires
-    // "ResizeObserver loop completed with undelivered notifications".
-    let frame = 0
-
-    const observer = new ResizeObserver(() => {
-      window.cancelAnimationFrame(frame)
-
-      if (followEndBeforePaint()) {
-        return
-      }
-
-      frame = window.requestAnimationFrame(handleResize)
-    })
+    const observer = new ResizeObserver(handleResize)
 
     observer.observe(content)
 
-    return () => {
-      window.cancelAnimationFrame(frame)
-      observer.disconnect()
-    }
-  }, [followEndBeforePaint, handleResize])
+    return () => observer.disconnect()
+  }, [handleResize])
 
   return (
     <div
@@ -328,19 +260,11 @@ function MessageScrollerContent({
       {...props}
     >
       {children}
-      <div
-        ref={setSpacerElement}
-        aria-hidden="true"
-        data-message-scroller-spacer=""
-        hidden
-        className={spacerClassName}
-      />
     </div>
   )
 }
 
 function MessageScrollerItem({
-  completed,
   messageId,
   ref,
   scrollAnchor = false,
@@ -368,7 +292,6 @@ function MessageScrollerItem({
     <div
       ref={setItemRef}
       data-message-id={messageId}
-      data-completed={completed ? "" : undefined}
       data-scroll-anchor={scrollAnchor ? "true" : "false"}
       {...props}
     />

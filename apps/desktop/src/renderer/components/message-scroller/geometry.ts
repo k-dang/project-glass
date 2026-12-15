@@ -10,25 +10,19 @@ import type {
 } from "./types"
 
 function getMessageScrollerScrollable({
-  content,
   scrollEdgeThreshold,
-  spacer,
   viewport,
 }: {
-  content: HTMLElement | null
   scrollEdgeThreshold: number
-  spacer: HTMLElement | null
   viewport: HTMLElement | null
 }): MessageScrollerScrollable {
-  if (!viewport || !content) {
+  if (!viewport) {
     return EMPTY_MESSAGE_SCROLLER_SCROLLABLE
   }
 
-  const contentBottom = getContentBottom({ content, spacer, viewport })
-
   return {
     start: viewport.scrollTop > scrollEdgeThreshold,
-    end: contentBottom - viewport.scrollTop - viewport.clientHeight > scrollEdgeThreshold,
+    end: getMaxScrollTop(viewport) - viewport.scrollTop > scrollEdgeThreshold,
   }
 }
 
@@ -36,16 +30,12 @@ function getMessageScrollerVisibilityState({
   jumpTarget,
   content,
   scrollMargin,
-  scrollPreviousItemPeek,
-  spacer,
   viewport,
   visibleMessageIds,
 }: {
   jumpTarget?: HTMLElement | undefined
   content: HTMLElement | null
   scrollMargin: number
-  scrollPreviousItemPeek: number
-  spacer: HTMLElement | null
   viewport: HTMLElement | null
   visibleMessageIds: Set<string>
 }): MessageScrollerVisibilityState {
@@ -54,18 +44,16 @@ function getMessageScrollerVisibilityState({
   }
 
   const viewportRect = viewport.getBoundingClientRect()
-  // The reading line sits scrollPreviousItemPeek below scrollMargin: anchored
-  // turns land there with the previous turn peeking above. A row only peeking in
-  // that band has not been read down to yet, so it counts as neither visible nor
-  // current.
-  const lineTop = viewportRect.top + scrollMargin + scrollPreviousItemPeek
+  // The reading line sits at scrollMargin. A row only peeking in that band has
+  // not been read down to yet, so it counts as neither visible nor current.
+  const lineTop = viewportRect.top + scrollMargin
   const trackByLayout = typeof IntersectionObserver === "undefined"
 
   const visible: string[] = []
   let currentAnchorId: string | null = null
 
   // Walk rows in document order so visible ids come out top-to-bottom.
-  for (const item of getMessageScrollerItems(content, spacer)) {
+  for (const item of getMessageScrollerItems(content)) {
     const messageId = item.dataset.messageId
 
     if (!messageId) {
@@ -110,81 +98,22 @@ function getMessageScrollerVisibilityState({
   }
 }
 
-function getMessageScrollerItems(content: HTMLElement, spacer: HTMLElement | null) {
+function getMessageScrollerItems(content: HTMLElement) {
   return Array.from(content.children).filter(
-    (child): child is HTMLElement => child instanceof HTMLElement && child !== spacer,
+    (child): child is HTMLElement => child instanceof HTMLElement,
   )
-}
-
-function getNewScrollAnchor(items: HTMLElement[], previousItemCount: number) {
-  for (let index = previousItemCount; index < items.length; index++) {
-    const item = items[index]
-
-    if (item?.dataset.scrollAnchor === "true") {
-      return item
-    }
-  }
-
-  return null
-}
-
-function getUnanchoredScrollAnchor(
-  items: HTMLElement[],
-  handledAnchors: { has(element: HTMLElement): boolean },
-) {
-  for (const item of items) {
-    if (item.dataset.scrollAnchor === "true" && !handledAnchors.has(item)) {
-      return item
-    }
-  }
-
-  return null
-}
-
-function hasMultipleNewScrollAnchors(items: HTMLElement[], previousItemCount: number) {
-  let count = 0
-
-  for (let index = previousItemCount; index < items.length; index++) {
-    const item = items[index]
-
-    if (item?.dataset.scrollAnchor !== "true") {
-      continue
-    }
-
-    count += 1
-
-    if (count > 1) {
-      return true
-    }
-  }
-
-  return false
-}
-
-function getLastScrollAnchor(items: HTMLElement[]) {
-  for (let index = items.length - 1; index >= 0; index--) {
-    const item = items[index]
-
-    if (item?.dataset.scrollAnchor === "true") {
-      return item
-    }
-  }
-
-  return null
 }
 
 function getFirstVisibleMessageItem({
   content,
-  spacer,
   viewport,
 }: {
   content: HTMLElement
-  spacer: HTMLElement | null
   viewport: HTMLElement
 }) {
   const viewportRect = viewport.getBoundingClientRect()
 
-  for (const item of getMessageScrollerItems(content, spacer)) {
+  for (const item of getMessageScrollerItems(content)) {
     if (!item.dataset.messageId) {
       continue
     }
@@ -201,20 +130,20 @@ function getFirstVisibleMessageItem({
 
 function getElementScrollTop({
   align,
+  content,
   element,
   scrollMargin,
-  spacer,
   viewport,
 }: {
   align: MessageScrollerScrollAlign
+  content: HTMLElement
   element: HTMLElement
   scrollMargin: number
-  spacer: HTMLElement | null
   viewport: HTMLElement
 }) {
   const elementTop = getElementTop(element, viewport)
   const elementHeight = element.getBoundingClientRect().height
-  const contentPadding = getContentBlockPadding(spacer)
+  const contentPadding = getBlockPadding(content)
 
   if (align === "center") {
     const insetHeight = Math.max(
@@ -259,49 +188,6 @@ function getElementViewportTop(element: HTMLElement, viewport: HTMLElement) {
   return element.getBoundingClientRect().top - viewport.getBoundingClientRect().top
 }
 
-function getTailSpacerHeight({
-  content,
-  scrollTop,
-  spacer,
-  viewport,
-}: {
-  content: HTMLElement
-  scrollTop: number
-  spacer: HTMLElement | null
-  viewport: HTMLElement
-}) {
-  const contentBottom = getContentBottom({ content, spacer, viewport })
-
-  return scrollTop + viewport.clientHeight - contentBottom
-}
-
-function getContentBottom({
-  content,
-  spacer,
-  viewport,
-}: {
-  content: HTMLElement
-  spacer: HTMLElement | null
-  viewport: HTMLElement
-}) {
-  const items = getMessageScrollerItems(content, spacer)
-  const padding = getBlockPadding(content)
-  const viewportRect = viewport.getBoundingClientRect()
-  const scrollTop = viewport.scrollTop
-  let contentBottom = padding.start + padding.end
-
-  for (const item of items) {
-    const rect = item.getBoundingClientRect()
-
-    contentBottom = Math.max(
-      contentBottom,
-      rect.bottom - viewportRect.top + scrollTop + padding.end,
-    )
-  }
-
-  return contentBottom
-}
-
 function getMaxScrollTop(viewport: HTMLElement) {
   return Math.max(0, viewport.scrollHeight - viewport.clientHeight)
 }
@@ -315,30 +201,6 @@ function getBlockPadding(element: HTMLElement) {
   }
 }
 
-function getContentBlockPadding(spacer: HTMLElement | null) {
-  const content = spacer?.parentElement
-
-  if (!content) {
-    return {
-      end: 0,
-      start: 0,
-    }
-  }
-
-  return getBlockPadding(content)
-}
-
-function getFlexGap(element: HTMLElement | null) {
-  if (!element) {
-    return 0
-  }
-
-  const style = window.getComputedStyle(element)
-  const gap = style.rowGap === "normal" ? style.gap : style.rowGap
-
-  return readCssPixel(gap)
-}
-
 function readCssPixel(value: string | undefined) {
   if (!value) {
     return 0
@@ -350,20 +212,11 @@ function readCssPixel(value: string | undefined) {
 }
 
 export {
-  getContentBlockPadding,
-  getContentBottom,
   getElementScrollTop,
-  getElementTop,
   getElementViewportTop,
   getFirstVisibleMessageItem,
-  getFlexGap,
-  getLastScrollAnchor,
   getMaxScrollTop,
   getMessageScrollerItems,
   getMessageScrollerScrollable,
   getMessageScrollerVisibilityState,
-  getNewScrollAnchor,
-  getTailSpacerHeight,
-  getUnanchoredScrollAnchor,
-  hasMultipleNewScrollAnchors,
 }

@@ -6,8 +6,6 @@ import { useMessageScroller, useMessageScrollerVisibility } from "@/components/u
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { plural } from "./plural"
 
-export const turnPeek = 16
-
 export type RailTurn = {
   id: string
   label: string
@@ -76,7 +74,7 @@ export function TurnRail(props: {
             data-visible={visibleMessageIds.includes(turn.id) ? "" : undefined}
             data-active={turn.id === active ? "" : undefined}
             className="group relative flex min-h-0 w-6 shrink basis-2 items-center outline-none"
-            onClick={() => scrollToMessage(turn.id, { scrollMargin: turnPeek })}
+            onClick={() => scrollToMessage(turn.id)}
             onPointerEnter={() => show(turn.id)}
             onFocus={() => show(turn.id)}
           >
