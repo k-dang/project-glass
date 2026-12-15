@@ -401,7 +401,7 @@ const markdownComponents: Components = {
 
 const remarkPlugins = [...Object.values(defaultRemarkPlugins), remarkLocalFiles, remarkGlassLinks]
 
-function ThreadMarkdown(props: { text: string }) {
+export function ThreadMarkdown(props: { text: string }) {
   return (
     <Streamdown
       className="thread-markdown text-sm"

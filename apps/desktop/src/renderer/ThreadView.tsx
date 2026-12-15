@@ -44,6 +44,7 @@ import { ThreadName } from "./ThreadName"
 import { isLead, LeadPane, type LeadThread, LeadTitle, StartedByLead, useOpenIssue } from "./Leads"
 import { IssueLinks } from "./glassLinks"
 import { LeadDock } from "./LeadDock"
+import { LeadIntro } from "./LeadIntro"
 import { PullRequestPanes, useThreadPullRequest } from "./ThreadPullRequest"
 import { SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
@@ -412,11 +413,15 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
   const atoms = useThreadAtoms()
   const loadEarlier = useAtomSet(atoms.loadEarlier)
 
+  const loaded = AsyncResult.value(useAtomValue(atoms.transcript))
+
   const { turns, earlierTurns, queued, status, agentStatuses, backgroundTasks } = Option.getOrElse(
-    AsyncResult.value(useAtomValue(atoms.transcript)),
+    loaded,
     () => emptyTranscript,
   )
 
+  const lead = isLead(thread) ? thread : null
+  const atStart = Option.exists(loaded, (transcript) => transcript.earlierTurns === 0)
   const inBackground = new Set(backgroundTasks.flatMap(({ toolCallId }) => toolCallId ?? []))
   const waitingInInbox = props.place === "inbox" && turns.at(-1)?.parts.some(isWaiting) === true
   const reach = thread.sandbox?.reach
@@ -430,16 +435,15 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
           earlierTurns={earlierTurns}
           onShowEarlier={loadEarlier}
           status={status}
-          lead={isLead(thread) ? thread : null}
+          above={props.place === "thread" && lead !== null && atStart && <LeadIntro lead={lead} />}
+          lead={lead}
           latestOnly={props.place === "inbox"}
           waitingInInbox={waitingInInbox}
         />
       </BackgroundToolCalls>
       {props.place === "thread" && <ThreadReportChip threadId={thread.id} />}
       <AgentStatuses threadId={thread.id} statuses={agentStatuses} tasks={backgroundTasks} />
-      {props.place === "thread" && isLead(thread) && (
-        <LeadDock key={thread.id} leadId={thread.id} />
-      )}
+      {props.place === "thread" && lead !== null && <LeadDock key={thread.id} leadId={thread.id} />}
       {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
       {readOnly !== null ? (
         <output
