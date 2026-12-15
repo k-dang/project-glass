@@ -266,11 +266,14 @@ export const fakeSandboxProvider =
         progress("Cloning the repository")
         const clone = join(folder, request.folder)
         const env = isolatedGitEnv()
-        execFileSync("git", ["clone", "--quiet", settings.cloneFrom, clone], { env })
+        execFileSync("git", ["clone", "--quiet", settings.cloneFrom, clone], {
+          env,
+          windowsHide: true,
+        })
         execFileSync(
           "git",
           ["checkout", "--quiet", "-b", request.branch, `origin/${request.baseBranch}`],
-          { cwd: clone, env },
+          { cwd: clone, env, windowsHide: true },
         )
         record({ folder, ingressPort: await ingress(folder) })
       },
@@ -304,6 +307,7 @@ export const fakeSandboxProvider =
           env: hostEnv,
           stdio: ["ignore", "inherit", "inherit", "pipe"],
           detached: process.platform !== "win32",
+          windowsHide: true,
         })
 
         if (host.pid === undefined) throw new Error("The agent host didn't start")

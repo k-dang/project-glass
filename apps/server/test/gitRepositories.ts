@@ -12,7 +12,7 @@ const env = {
 }
 
 export const gitIn = (cwd: string, ...args: ReadonlyArray<string>) =>
-  execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim()
+  execFileSync("git", args, { cwd, env, encoding: "utf8", windowsHide: true }).trim()
 
 export const fastImportData = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`
 
@@ -27,6 +27,7 @@ export const seedClone = (directory: string, owner: string, repo: string) => {
 
   const main = execFileSync("git", ["-C", origin, "fast-import", "--quiet"], {
     env,
+    windowsHide: true,
     encoding: "utf8",
     input: [
       "commit refs/heads/main\nmark :1\n",
