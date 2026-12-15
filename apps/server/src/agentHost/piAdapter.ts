@@ -68,7 +68,7 @@ import {
   type ReviewBrief,
 } from "./protocol"
 import { settleWith } from "./requests"
-import { scratchFolder } from "./scratchFolder"
+import { piFilesFolder, removeUnusedFiles, storedFile } from "./piFiles"
 import type { WrittenSkills } from "./sentSkills"
 import { piLoadsNothing, piTools } from "../agentTools"
 import { piSubagentStatusExtension, piSubagentStatusKey } from "./piSubagentStatus"
@@ -79,8 +79,6 @@ import { parsePiModelId, piModelId } from "../piModelId"
 import { runTurns } from "./turnLoop"
 import { redelivery, SessionEntries } from "./piRedelivery"
 import piReviewToolsSource from "virtual:pi-review-tools"
-
-const WRITES_AT_ONCE = 8
 
 const thinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
 
@@ -155,59 +153,22 @@ const refused = (what: "model" | "effort") => (error: string) =>
     Effect.andThen(Effect.fail(couldNotSwitch("pi", what))),
   )
 
-interface PiFile {
-  readonly name: string
-  readonly source: string
-}
+const flagFile = (flag: string, name: string, source: string) =>
+  storedFile(piFilesFolder, name, source).pipe(Effect.map((path) => [flag, path]))
 
-interface PiFlagFile extends PiFile {
-  readonly flag: "--extension" | "--append-system-prompt"
-  readonly besideIt: ReadonlyArray<PiFile>
-}
+const extension = (name: string, source: string) => flagFile("--extension", name, source)
 
-const extension = (
-  name: string,
-  source: string,
-  besideIt: ReadonlyArray<PiFile> = [],
-): PiFlagFile => ({ flag: "--extension", name, source, besideIt })
+const instructions = (source: string) =>
+  flagFile("--append-system-prompt", "instructions.md", source)
 
-const instructions = (source: string): PiFlagFile => ({
-  flag: "--append-system-prompt",
-  name: "instructions.md",
-  source,
-  besideIt: [],
-})
-
-const writtenFiles = Effect.fnUntraced(function* (
-  folder: string,
-  files: ReadonlyArray<PiFlagFile>,
-) {
-  const fs = yield* FileSystem.FileSystem
-  const directory = yield* scratchFolder(folder, "pi")
-
-  const flags = yield* Effect.forEach(
-    files,
-    ({ flag, name, source, besideIt }) => {
-      const file = join(directory, name)
-
-      return Effect.forEach(
-        besideIt,
-        (data) => fs.writeFileString(join(directory, data.name), data.source),
-        { concurrency: WRITES_AT_ONCE },
-      ).pipe(Effect.andThen(fs.writeFileString(file, source)), Effect.as([flag, file]))
-    },
-    { concurrency: WRITES_AT_ONCE },
-  )
-
-  return flags.flat()
-})
+const writtenFiles = (files: ReadonlyArray<ReturnType<typeof flagFile>>) =>
+  Effect.all(files, { concurrency: "unbounded" }).pipe(Effect.map((flags) => flags.flat()))
 
 const lockedDownFlags = (
-  folder: string,
   tools: ReadonlyArray<string>,
-  files: ReadonlyArray<PiFlagFile>,
+  files: ReadonlyArray<ReturnType<typeof flagFile>>,
 ) =>
-  writtenFiles(folder, files).pipe(
+  writtenFiles(files).pipe(
     Effect.map((flags) => ["--tools", tools.join(","), ...piLoadsNothing, ...flags]),
   )
 
@@ -215,12 +176,11 @@ const skillFlags = (skills: ReadonlyArray<WrittenSkills>) =>
   skills.flatMap((plugin) => plugin.skills.flatMap((skill) => ["--skill", skill]))
 
 const threadFlags = (
-  folder: string,
   tools: GlassToolsAccess,
   skills: ReadonlyArray<WrittenSkills>,
   threadInstructions: string,
 ) =>
-  writtenFiles(folder, [
+  writtenFiles([
     extension("subagent-status.js", piSubagentStatusExtension),
     extension("glass-tools.js", piGlassToolsExtension),
     instructions(threadInstructions),
@@ -231,26 +191,26 @@ const threadFlags = (
     })),
   )
 
-const reviewFlags = (folder: string, review: ReviewBrief) =>
-  lockedDownFlags(
-    folder,
-    [...piTools.review, SUBMIT_REVIEW_TOOL, SUGGEST_DRAFT_TOOL],
-    [
-      extension("review-tools.mjs", piReviewToolsSource, [
-        { name: PI_DIFF_LINES, source: JSON.stringify(review.diffLines) },
-      ]),
-      instructions(review.instructions),
-    ],
-  ).pipe(
-    Effect.map((flags) => ({
-      flags: ["--session-dir", join(getAgentDir(), "sessions", "glass-reviews"), ...flags],
-      env: {},
-    })),
+const reviewFlags = Effect.fnUntraced(function* (review: ReviewBrief) {
+  const diffLines = yield* storedFile(
+    piFilesFolder,
+    "diff-lines.json",
+    JSON.stringify(review.diffLines),
   )
 
-const globalChatFlags = (folder: string, tools: GlassToolsAccess) =>
+  const flags = yield* lockedDownFlags(
+    [...piTools.review, SUBMIT_REVIEW_TOOL, SUGGEST_DRAFT_TOOL],
+    [extension("review-tools.mjs", piReviewToolsSource), instructions(review.instructions)],
+  )
+
+  return {
+    flags: ["--session-dir", join(getAgentDir(), "sessions", "glass-reviews"), ...flags],
+    env: { [PI_DIFF_LINES]: diffLines },
+  }
+})
+
+const globalChatFlags = (tools: GlassToolsAccess) =>
   lockedDownFlags(
-    folder,
     [PI_QUESTION_TOOL, PI_GLASS_TOOLS],
     [
       extension("ask-user.js", piQuestionExtension),
@@ -263,7 +223,7 @@ interface PiSetup {
   readonly launch: Effect.Effect<
     { readonly flags: ReadonlyArray<string>; readonly env: Record<string, string> },
     PlatformError.PlatformError,
-    FileSystem.FileSystem | Scope.Scope
+    FileSystem.FileSystem
   >
   readonly retriesUpdates: boolean
 }
@@ -288,6 +248,8 @@ export const piAdapter = (command: string) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const fs = yield* FileSystem.FileSystem
+
+    yield* removeUnusedFiles(piFilesFolder)
 
     const startPi = (
       folder: string,
@@ -622,19 +584,19 @@ export const piAdapter = (command: string) =>
 
       start: (options) =>
         startSession(options, {
-          launch: threadFlags(options.folder, options.tools, options.skills, options.instructions),
+          launch: threadFlags(options.tools, options.skills, options.instructions),
           retriesUpdates: false,
         }),
 
       startReview: (options) =>
         startSession(options, {
-          launch: reviewFlags(options.folder, options.review),
+          launch: reviewFlags(options.review),
           retriesUpdates: false,
         }),
 
       startGlobalChat: (options) =>
         startSession(options, {
-          launch: globalChatFlags(options.folder, options.tools),
+          launch: globalChatFlags(options.tools),
           retriesUpdates: true,
         }),
     } satisfies PiHarnessAdapter

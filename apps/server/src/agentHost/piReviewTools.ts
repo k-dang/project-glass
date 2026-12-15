@@ -10,11 +10,11 @@ import {
 } from "./submitReviewTool"
 import { suggestDraft, suggestDraftDescription, suggestDraftParameters } from "./suggestDraftTool"
 
-export const PI_DIFF_LINES = "diff-lines.json"
+export const PI_DIFF_LINES = "GLASS_DIFF_LINES"
 
 export default function piReviewTools(pi: PiExtensionApi) {
   const diffLines: ReviewBrief["diffLines"] = JSON.parse(
-    readFileSync(new URL(PI_DIFF_LINES, import.meta.url), "utf8"),
+    readFileSync(process.env[PI_DIFF_LINES] ?? "", "utf8"),
   )
 
   registerHostTool(

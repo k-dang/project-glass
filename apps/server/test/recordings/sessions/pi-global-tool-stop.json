@@ -18,11 +18,11 @@
         "--no-context-files",
         "--no-approve",
         "--extension",
-        "<folder>.pi-184d1017-ff4b-468c-889b-2cd205b1af88/ask-user.js",
+        "<pi-files>/ask-user.js",
         "--extension",
-        "<folder>.pi-184d1017-ff4b-468c-889b-2cd205b1af88/glass-tools.js",
+        "<pi-files>/glass-tools.js",
         "--append-system-prompt",
-        "<folder>.pi-184d1017-ff4b-468c-889b-2cd205b1af88/instructions.md"
+        "<pi-files>/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-24-299Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-12-178Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797293844810,
+              "timestamp": 1797295692313,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -1218,7 +1218,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797293844810,
+              "timestamp": 1797295692313,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -2335,7 +2335,7 @@
                   "text": "Wait for release."
                 }
               ],
-              "timestamp": 1797293844808
+              "timestamp": 1797295692311
             }
           }
         },
@@ -2350,7 +2350,7 @@
                   "text": "Wait for release."
                 }
               ],
-              "timestamp": 1797293844808
+              "timestamp": 1797295692311
             }
           }
         },
@@ -2378,7 +2378,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797293844844
+              "timestamp": 1797295692342
             }
           }
         },
@@ -2491,7 +2491,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797293844844,
+              "timestamp": 1797295692342,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 12,
@@ -2553,7 +2553,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 6
+            "durationMs": 8
           }
         },
         {
@@ -2571,8 +2571,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 6,
-              "timestamp": 1797293844865
+              "durationMs": 8,
+              "timestamp": 1797295692365
             }
           }
         },
@@ -2591,8 +2591,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 6,
-              "timestamp": 1797293844865
+              "durationMs": 8,
+              "timestamp": 1797295692365
             }
           }
         },
@@ -2627,7 +2627,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797293844844,
+              "timestamp": 1797295692342,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 12,
@@ -2646,8 +2646,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 6,
-                "timestamp": 1797293844865
+                "durationMs": 8,
+                "timestamp": 1797295692365
               }
             ]
           }
@@ -2682,7 +2682,8 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1797293844869,
+              "timestamp": 1797295692371,
+              "durationMs": 0,
               "thinkingLevel": "off"
             }
           }
@@ -2712,7 +2713,8 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1797293844869,
+              "timestamp": 1797295692371,
+              "durationMs": 0,
               "thinkingLevel": "off"
             }
           }
@@ -2742,7 +2744,8 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1797293844869,
+              "timestamp": 1797295692371,
+              "durationMs": 0,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -2756,7 +2759,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797293844810,
+                "timestamp": 1797295692313,
                 "toolsAdded": [
                   {
                     "name": "ask_user",
@@ -3868,7 +3871,7 @@
                     "text": "Wait for release."
                   }
                 ],
-                "timestamp": 1797293844808
+                "timestamp": 1797295692311
               },
               {
                 "role": "assistant",
@@ -3898,7 +3901,7 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797293844844,
+                "timestamp": 1797295692342,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
                 "durationMs": 12,
@@ -3916,8 +3919,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 6,
-                "timestamp": 1797293844865
+                "durationMs": 8,
+                "timestamp": 1797295692365
               },
               {
                 "role": "assistant",
@@ -3941,7 +3944,8 @@
                 },
                 "stopReason": "aborted",
                 "errorMessage": "This operation was aborted",
-                "timestamp": 1797293844869,
+                "timestamp": 1797295692371,
+                "durationMs": 0,
                 "thinkingLevel": "off"
               }
             ],
@@ -3997,7 +4001,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-24-299Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-12-178Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

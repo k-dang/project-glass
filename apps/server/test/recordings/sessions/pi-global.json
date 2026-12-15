@@ -18,11 +18,11 @@
         "--no-context-files",
         "--no-approve",
         "--extension",
-        "<folder>.pi-2a01a84a-2bf1-4a18-bd97-f93696c3ab6b/ask-user.js",
+        "<pi-files>/ask-user.js",
         "--extension",
-        "<folder>.pi-2a01a84a-2bf1-4a18-bd97-f93696c3ab6b/glass-tools.js",
+        "<pi-files>/glass-tools.js",
         "--append-system-prompt",
-        "<folder>.pi-2a01a84a-2bf1-4a18-bd97-f93696c3ab6b/instructions.md"
+        "<pi-files>/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-09-669Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-15-172Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797293829929,
+              "timestamp": 1797295695316,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -1218,7 +1218,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797293829929,
+              "timestamp": 1797295695316,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -2335,7 +2335,7 @@
                   "text": "Ask me which greeting I prefer."
                 }
               ],
-              "timestamp": 1797293829927
+              "timestamp": 1797295695314
             }
           }
         },
@@ -2350,7 +2350,7 @@
                   "text": "Ask me which greeting I prefer."
                 }
               ],
-              "timestamp": 1797293829927
+              "timestamp": 1797295695314
             }
           }
         },
@@ -2378,7 +2378,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797293829971
+              "timestamp": 1797295695353
             }
           }
         },
@@ -2497,10 +2497,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797293829971,
+              "timestamp": 1797295695353,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 20,
+              "durationMs": 14,
               "thinkingLevel": "off"
             }
           }
@@ -2519,7 +2519,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "7711f467-f7ca-4b1c-b66f-fbffec8fcb05",
+            "id": "77586751-2a90-4241-b01b-f36bf3c2f638",
             "method": "select",
             "title": "Which greeting?",
             "options": ["Hi", "Hello"]
@@ -2528,7 +2528,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "7711f467-f7ca-4b1c-b66f-fbffec8fcb05",
+            "id": "77586751-2a90-4241-b01b-f36bf3c2f638",
             "value": "Hello"
           }
         },
@@ -2564,7 +2564,7 @@
               ],
               "isError": false,
               "durationMs": 2,
-              "timestamp": 1797293829997
+              "timestamp": 1797295695373
             }
           }
         },
@@ -2583,7 +2583,7 @@
               ],
               "isError": false,
               "durationMs": 2,
-              "timestamp": 1797293829997
+              "timestamp": 1797295695373
             }
           }
         },
@@ -2621,10 +2621,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797293829971,
+              "timestamp": 1797295695353,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 20,
+              "durationMs": 14,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2640,7 +2640,7 @@
                 ],
                 "isError": false,
                 "durationMs": 2,
-                "timestamp": 1797293829997
+                "timestamp": 1797295695373
               }
             ]
           }
@@ -2674,7 +2674,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797293830002
+              "timestamp": 1797295695378
             }
           }
         },
@@ -2778,10 +2778,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797293830002,
+              "timestamp": 1797295695378,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 4,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -2815,10 +2815,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797293830002,
+              "timestamp": 1797295695378,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 4,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -2832,7 +2832,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797293829929,
+                "timestamp": 1797295695316,
                 "toolsAdded": [
                   {
                     "name": "ask_user",
@@ -3944,7 +3944,7 @@
                     "text": "Ask me which greeting I prefer."
                   }
                 ],
-                "timestamp": 1797293829927
+                "timestamp": 1797295695314
               },
               {
                 "role": "assistant",
@@ -3977,10 +3977,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797293829971,
+                "timestamp": 1797295695353,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 20,
+                "durationMs": 14,
                 "thinkingLevel": "off"
               },
               {
@@ -3995,7 +3995,7 @@
                 ],
                 "isError": false,
                 "durationMs": 2,
-                "timestamp": 1797293829997
+                "timestamp": 1797295695373
               },
               {
                 "role": "assistant",
@@ -4023,10 +4023,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1797293830002,
+                "timestamp": 1797295695378,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 4,
+                "durationMs": 3,
                 "thinkingLevel": "off"
               }
             ],
@@ -4074,7 +4074,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-09-669Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-15-172Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

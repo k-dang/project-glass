@@ -69,7 +69,7 @@ it.live(
         assert.deepStrictEqual(
           yield* sentSkills(thread),
           TextPart.make({
-            text: "glass-owner.pid,team/.claude-plugin/plugin.json,team/skills/architect/SKILL.md,team/skills/architect/run.sh,team/skills/critic/SKILL.md",
+            text: "team/.claude-plugin/plugin.json,team/skills/architect/SKILL.md,team/skills/architect/run.sh,team/skills/critic/SKILL.md",
           }),
         )
         assert.deepStrictEqual(yield* commandsOf(thread), ["team:architect", "team:critic"])

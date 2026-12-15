@@ -56,6 +56,7 @@ export const normalizer = (places: Readonly<Record<string, string>>) => {
     known
       .reduce((current, [name, spelling]) => current.replaceAll(spelling, name), text)
       .replace(/<tmp>(?:\\\\|\\|\/)+glass-agent-[A-Za-z0-9]+/g, "<workdir>")
+      .replace(/<tmp>(?:\\\\|\\|\/)+glass-pi(?:\\\\|\\|\/)+[0-9a-f]{64}-/g, "<pi-files>/")
       .replace(
         /(<[a-z-]+>)([\w.@-]*(?:(?:\\\\|\\|\/)[\w.@-]+)*)/g,
         (_, place: string, rest: string) => `${place}${rest.replace(/\\\\|\\/g, "/")}`,

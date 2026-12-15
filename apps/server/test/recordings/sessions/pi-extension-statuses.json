@@ -9,11 +9,11 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi-91bf045d-cb72-401b-99ef-e8d213fd90c9/subagent-status.js",
+        "<pi-files>/subagent-status.js",
         "--extension",
-        "<folder>.pi-91bf045d-cb72-401b-99ef-e8d213fd90c9/glass-tools.js",
+        "<pi-files>/glass-tools.js",
         "--append-system-prompt",
-        "<folder>.pi-91bf045d-cb72-401b-99ef-e8d213fd90c9/instructions.md"
+        "<pi-files>/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -26,7 +26,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "393d3488-2988-4fb0-938a-8c518246b110",
+            "id": "94e992ca-effb-4167-8d54-5ad0309e9fe1",
             "method": "setStatus",
             "statusKey": "mode",
             "statusText": "\u001b[33mPlan mode\u001b[39m"
@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-19-035Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-13-036Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -80,7 +80,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "fb605062-76fa-4b74-9339-f02f44e0eac8",
+            "id": "0bab5298-b543-4014-8a36-3799f96d3ac4",
             "method": "setStatus",
             "statusKey": "mode"
           }

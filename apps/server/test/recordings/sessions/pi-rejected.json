@@ -9,11 +9,11 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi-a75ffc06-18de-491c-ac24-051a8fb4b40e/subagent-status.js",
+        "<pi-files>/subagent-status.js",
         "--extension",
-        "<folder>.pi-a75ffc06-18de-491c-ac24-051a8fb4b40e/glass-tools.js",
+        "<pi-files>/glass-tools.js",
         "--append-system-prompt",
-        "<folder>.pi-a75ffc06-18de-491c-ac24-051a8fb4b40e/instructions.md"
+        "<pi-files>/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -81,7 +81,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-02-003Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-03-710Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -125,7 +125,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797293822295,
+              "timestamp": 1797295683852,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -244,7 +244,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797293822295,
+              "timestamp": 1797295683852,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -367,7 +367,7 @@
                   "text": "Say hello"
                 }
               ],
-              "timestamp": 1797293822293
+              "timestamp": 1797295683851
             }
           }
         },
@@ -382,7 +382,7 @@
                   "text": "Say hello"
                 }
               ],
-              "timestamp": 1797293822293
+              "timestamp": 1797295683851
             }
           }
         },
@@ -410,9 +410,9 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1797293822320,
+              "timestamp": 1797295683872,
               "errorMessage": "401 {\"error\":{\"message\":\"Authentication failed. Create an API key and set in AI_GATEWAY_API_KEY environment variable: https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys%3FshowCreateKeyModal\",\"type\":\"authentication_error\"}}",
-              "durationMs": 515,
+              "durationMs": 176,
               "thinkingLevel": "medium"
             }
           }
@@ -441,9 +441,9 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1797293822320,
+              "timestamp": 1797295683872,
               "errorMessage": "401 {\"error\":{\"message\":\"Authentication failed. Create an API key and set in AI_GATEWAY_API_KEY environment variable: https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys%3FshowCreateKeyModal\",\"type\":\"authentication_error\"}}",
-              "durationMs": 515,
+              "durationMs": 176,
               "thinkingLevel": "medium"
             }
           }
@@ -472,9 +472,9 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1797293822320,
+              "timestamp": 1797295683872,
               "errorMessage": "401 {\"error\":{\"message\":\"Authentication failed. Create an API key and set in AI_GATEWAY_API_KEY environment variable: https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys%3FshowCreateKeyModal\",\"type\":\"authentication_error\"}}",
-              "durationMs": 515,
+              "durationMs": 176,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -488,7 +488,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797293822295,
+                "timestamp": 1797295683852,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -606,7 +606,7 @@
                     "text": "Say hello"
                   }
                 ],
-                "timestamp": 1797293822293
+                "timestamp": 1797295683851
               },
               {
                 "role": "assistant",
@@ -629,9 +629,9 @@
                   }
                 },
                 "stopReason": "error",
-                "timestamp": 1797293822320,
+                "timestamp": 1797295683872,
                 "errorMessage": "401 {\"error\":{\"message\":\"Authentication failed. Create an API key and set in AI_GATEWAY_API_KEY environment variable: https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys%3FshowCreateKeyModal\",\"type\":\"authentication_error\"}}",
-                "durationMs": 515,
+                "durationMs": 176,
                 "thinkingLevel": "medium"
               }
             ],
@@ -708,7 +708,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-02-003Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-03-710Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 3,
