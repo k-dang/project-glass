@@ -52,7 +52,8 @@ Use `--scenario permission` to try a single Permission request. Open **Inbox** a
 `touch notes.txt`. Allow creates the file in the Thread's disposable worktree. Both scenarios use the
 ordinary backend with local services that stay up through Electron rebuilds. Closing dev removes the workspace.
 
-In a demo window press **Ctrl+Shift+D** (**Cmd+Shift+D** on Mac) for demo controls.
+In a demo window click **Demo** near the bottom of the left rail for demo controls. The button shows
+how many controls are on.
 Toggle **GitHub API offline** to drop requests. Turn it off and click **Try again** in Glass.
 Choose **Queue comment on Rate-limit the public API** and reload that PR to see a new comment
 from monalisa. The local GitHub adds it on the next online GraphQL request.
