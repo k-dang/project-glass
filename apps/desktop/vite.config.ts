@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite-plus"
 import type { UserConfig } from "vite-plus/pack"
 import { reportBuild } from "../../scripts/reportBuild"
+import { workerCap } from "../../scripts/testWorkers"
 
 const devBuild = process.env["GLASS_DESKTOP_OUT_DIR"]
 
@@ -36,6 +37,7 @@ export default defineConfig({
     globalSetup: ["../server/test/migratedDatabase.ts"],
     setupFiles: ["test/setup.ts"],
     testTimeout: 30_000,
+    ...workerCap,
     sequence: { shuffle: true },
   },
 })

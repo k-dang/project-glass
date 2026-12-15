@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite-plus"
 import { Rolldown } from "vite-plus/pack"
 import { reportBuild } from "../../scripts/reportBuild"
+import { workerCap } from "../../scripts/testWorkers"
 
 const devBuild = process.env["GLASS_DEV_SERVER_BUILD"]
 
@@ -92,6 +93,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts", "test/**/*.test.ts"],
     testTimeout: 30_000,
+    ...workerCap,
     sequence: { shuffle: true },
     silent: "passed-only",
     globalSetup: ["test/buildBundles.ts", "test/isolateHome.ts"],
