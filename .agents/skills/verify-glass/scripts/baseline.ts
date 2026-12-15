@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { Cdp, cdpJson } from "./cdp.ts"
 import { startSampler } from "./memory.ts"
 import { listenerPid } from "./processes.ts"
-import { table } from "./table.ts"
+import { percent, shown, table } from "./table.ts"
 import { readWindow, spansSize } from "./trace.ts"
 import { judge, median, spread, THRESHOLDS } from "./verdict.ts"
 
@@ -17,7 +17,6 @@ const RENDERER_URL = "glass://app/index.html"
 export const DEFAULT_SCALE = "threads=500,turns=40,files=150"
 const SETTLE_MS = 2000
 const QUIET_MS = 2000
-const WARM_UP_ROUNDS = 2
 const READY_TIMEOUT_MS = 60_000
 
 type Numbers = Readonly<Record<string, number>>
@@ -355,10 +354,6 @@ export const stamped = (prefix: string) =>
 export const git = (checkout: string, ...args: Array<string>) =>
   spawnSync("git", args, { cwd: checkout, encoding: "utf8" }).stdout.trim()
 
-export const percent = (fraction: number) => `${(fraction * 100).toFixed(0)}%`
-
-export const shown = (value: number) => (Math.abs(value) >= 100 ? value.toFixed(0) : value.toFixed(1))
-
 export const round = (value: number) => Math.round(value * 10) / 10
 
 const scaleEntries = (spec: string) =>
@@ -400,9 +395,9 @@ export const openBaseline = async (options: {
   const settleAndWarmUp = async (window: GlassWindow) => {
     await window.page.evaluate(quietScript, Schema.Number, READY_TIMEOUT_MS)
     // A view's first visits in a renderer load its code and data and run slower, so unmeasured rounds go first.
-    for (let round = 0; round < WARM_UP_ROUNDS; round++) {
-      for (const workload of WORKLOADS) await warmUp(window, workload)
-    }
+    for (const workload of WORKLOADS) await warmUp(window, workload)
+    // The last one measures and drops its numbers, so every kept round follows the same settles and garbage collections.
+    for (const workload of WORKLOADS) await runWorkload(window, spansFile, workload)
   }
 
   // The fresh profile and demo preparation would skew the same-home relaunch distribution.
@@ -448,7 +443,7 @@ export const openBaseline = async (options: {
       }
       launches++
     },
-    /** Quits Glass but keeps its data, so nothing of this run loads the machine until the next launch. */
+    /** Quits Glass and its backend; the idle demo services, span receiver and agent host stay for the next launch. */
     quit: () => helper("quit"),
     close,
     summary: () => summarize(checkout, { launcher: "built", scale, launches, repeats, firstLaunch, metrics }),
@@ -463,8 +458,6 @@ export const baseline = async (options: {
   readonly out: string | undefined
 }) => {
   const { launches, repeats, noBuild } = options
-  if (!Number.isInteger(launches) || launches < 1) throw new Error("--launches is a positive integer")
-  if (!Number.isInteger(repeats) || repeats < 1) throw new Error("--repeats is a positive integer")
   const scale = withDefaults(options.scale)
   const id = options.out ?? stamped("baseline")
 

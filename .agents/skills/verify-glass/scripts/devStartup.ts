@@ -397,8 +397,6 @@ export const devBaseline = async (options: {
   readonly out: string | undefined
 }) => {
   const { rounds, scale } = options
-
-  if (!Number.isInteger(rounds) || rounds < 1) throw new Error("--rounds is a positive integer")
   const id = options.out ?? stamped("dev-baseline")
   const run = openDevBaseline({ checkout: root, id, scale })
 
