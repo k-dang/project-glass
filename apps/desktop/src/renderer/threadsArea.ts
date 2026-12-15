@@ -55,13 +55,22 @@ export const foldedLeadsAtom = Atom.make<ReadonlySet<string>>(new Set<string>())
   Atom.keepAlive,
 )
 
+export interface ShownIssue {
+  readonly number: number
+}
+
 export interface LeadPane {
   readonly tab: string
-  readonly shownIssue: number | null
+  readonly shownIssue: ShownIssue | null
+  readonly unfoldedIssues: ReadonlySet<number>
 }
 
 export const leadPaneAtom = Atom.family((_leadId: string) =>
-  Atom.make<LeadPane>({ tab: "overview", shownIssue: null }).pipe(Atom.keepAlive),
+  Atom.make<LeadPane>({
+    tab: "overview",
+    shownIssue: null,
+    unfoldedIssues: new Set<number>(),
+  }).pipe(Atom.keepAlive),
 )
 
 export const placeKey = (place: ThreadPlace) =>
