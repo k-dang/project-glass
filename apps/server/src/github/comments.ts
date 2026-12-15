@@ -67,7 +67,7 @@ export const REVIEWS_QUERY = `query PullRequestReviews($id: ID!, $after: String)
     ... on PullRequest {
       connection: reviews(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
-        nodes { id author { login } state bodyHTML submittedAt }
+        nodes { id author { login avatarUrl(size: 48) } state bodyHTML submittedAt }
       }
     }
   }
@@ -206,6 +206,7 @@ export const toReviewThreadsAndTimeline = (
       new Review({
         id: review.id,
         author: login(review.author),
+        avatarUrl: avatarUrl(review.author),
         state: states[review.state],
         bodyHtml,
         submittedAt: review.submittedAt,
