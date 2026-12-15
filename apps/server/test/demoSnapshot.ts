@@ -31,8 +31,8 @@ const KEPT_UNUSED_FOR = 7 * 24 * 60 * 60 * 1000
 
 const NOT_KEPT = new Set(["backend.log", "mcp-oauth.key"])
 
-// WARNING: The agent host exits once the seeding backend leaves, and deletes each session's scratch folder beside its worktree while this copies, so those folders stay out.
-const SESSION_SCRATCH = /.\.(?:pi|skills)-[\da-f-]+$/
+// WARNING: The agent host exits once the seeding backend leaves, and deletes each session's sent skills folder beside its worktree while this copies, so those folders stay out.
+const SENT_SKILLS = /.\.skills-[\da-f-]+$/
 
 const About = Schema.Struct({ dataDirectory: Schema.String, takenAt: Schema.Number })
 
@@ -81,10 +81,7 @@ export const saveDemoSnapshot = Effect.fnUntraced(function* (key: string, dataDi
 
   yield* copySnapshot(dataDirectory, join(partial, DATA), {
     keep: (source, name) =>
-      source !== processKeys &&
-      !NOT_KEPT.has(name) &&
-      name !== record &&
-      !SESSION_SCRATCH.test(name),
+      source !== processKeys && !NOT_KEPT.has(name) && name !== record && !SENT_SKILLS.test(name),
   })
 
   const about: About = { dataDirectory, takenAt: Date.now() }

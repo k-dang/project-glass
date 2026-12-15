@@ -246,18 +246,15 @@ export class AgentReviews extends Context.Service<
           { concurrency: "unbounded" },
         )
 
-        const keptFolders = reviewThreads.flatMap(({ id, folder }) =>
-          kept.has(id) ? [folder] : [],
+        const keptFolders = new Set(
+          reviewThreads.flatMap(({ id, folder }) => (kept.has(id) ? [folder] : [])),
         )
 
         return {
           threadIds: reviewThreads.flatMap(({ id }) => (kept.has(id) ? [] : [id])),
           paths: entries
             .map((entry) => join(checkoutsFolder, entry))
-            .filter(
-              (path) =>
-                !keptFolders.some((folder) => path === folder || path.startsWith(`${folder}.`)),
-            ),
+            .filter((path) => !keptFolders.has(path)),
         }
       })
 

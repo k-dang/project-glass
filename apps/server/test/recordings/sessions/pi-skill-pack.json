@@ -7,7 +7,7 @@
         "--mode",
         "rpc",
         "--skill",
-        "<folder>.skills-0268febb-ad31-4390-8c5b-c35dd0a0470e/team/skills/greet"
+        "<folder>.skills-f4f52521-f62e-48ac-a825-2432792cd2ed/team/skills/greet"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -52,11 +52,11 @@
                   "description": "Greets the team by name.",
                   "source": "skill",
                   "sourceInfo": {
-                    "path": "<folder>.skills-0268febb-ad31-4390-8c5b-c35dd0a0470e/team/skills/greet/SKILL.md",
+                    "path": "<folder>.skills-f4f52521-f62e-48ac-a825-2432792cd2ed/team/skills/greet/SKILL.md",
                     "source": "local",
                     "scope": "temporary",
                     "origin": "top-level",
-                    "baseDir": "<folder>.skills-0268febb-ad31-4390-8c5b-c35dd0a0470e/team/skills/greet"
+                    "baseDir": "<folder>.skills-f4f52521-f62e-48ac-a825-2432792cd2ed/team/skills/greet"
                   }
                 }
               ]
@@ -70,7 +70,7 @@
         "--mode",
         "rpc",
         "--skill",
-        "<folder>.skills-3696b7d3-b934-44c2-b371-9d93bc126766/team/skills/greet"
+        "<folder>.skills-6ac919ac-9e29-4225-87b2-9e8119491d1a/team/skills/greet"
       ],
       "cwd": "<folder>",
       "frames": [

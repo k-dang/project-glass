@@ -10,12 +10,9 @@ import {
   TurnDone,
   TurnStopped,
 } from "@glass/contracts"
-import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
-import * as NodeServices from "@effect/platform-node/NodeServices"
-import { Deferred, Effect, Fiber, Layer, Predicate, Redacted, Schema } from "effect"
-import { createServer } from "node:http"
+import { Effect, Predicate, Schema } from "effect"
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
-import { basename, dirname, join } from "node:path"
+import { join } from "node:path"
 import {
   greetPack,
   writeGreetPack,
@@ -44,15 +41,6 @@ import {
 } from "../../test/fakeModelProvider"
 import { recordingSessions } from "../../test/sessionTape"
 import { PI_MODEL_ID } from "../../test/piLogin"
-import { Changes } from "../Changes"
-import { Git } from "../git"
-import { FolderFiles } from "./FolderFiles"
-import { HostThreads } from "./HostThreads"
-import { fixedHarnesses } from "../../test/hostHarnesses"
-import { HostGlassTools } from "./HostGlassTools"
-import { Journal } from "./Journal"
-import { newHostToken } from "./protocol"
-import { hostServer } from "./server"
 
 const threadId = "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d"
 
@@ -710,59 +698,5 @@ it.live("stops the Global chat's Turn while a Glass tool runs, cancelling the ca
     assert.deepStrictEqual(turn?.ended?.ending, TurnStopped.make({}))
 
     if (recordingSessions) yield* glass.waitInterrupted
-  }).pipe(Effect.scoped),
-)
-
-it.live("keeps pi's extensions when a stopped Thread is started again straight away", () =>
-  Effect.gen(function* () {
-    const f = yield* piSession("pi-restart", { fake: {} })
-
-    const context = yield* Layer.build(
-      hostServer({
-        token: Redacted.make(newHostToken()),
-        shutDown: yield* Deferred.make<void>(),
-      }).pipe(
-        Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
-        Layer.provideMerge(HostThreads.layer),
-        Layer.provideMerge(
-          fixedHarnesses({ "claude-code": f.adapter, pi: f.adapter, codex: f.adapter }),
-        ),
-        Layer.provideMerge(HostGlassTools.layer),
-        Layer.provideMerge(Journal.layer),
-        Layer.provide(Changes.layer),
-        Layer.provide(FolderFiles.layer),
-        Layer.provide(Git.layer),
-        Layer.provide(NodeServices.layer),
-      ),
-    )
-
-    const host = yield* HostThreads.pipe(Effect.provideContext(context))
-
-    const start = host.start({
-      threadId,
-      harness: "pi",
-      folder: f.folder,
-      review: null,
-      skills: [],
-      lead: false,
-    })
-
-    assert.equal(yield* start, "started")
-
-    const stopping = yield* Effect.forkChild(host.stop(threadId), { startImmediately: true })
-
-    assert.equal(yield* start, "started")
-    yield* Fiber.join(stopping)
-
-    const parent = dirname(f.folder)
-
-    const scratch = readdirSync(parent)
-      .filter((name) => name.startsWith(`${basename(f.folder)}.pi-`))
-      .map((name) => join(parent, name))
-
-    assert.lengthOf(scratch, 1)
-
-    for (const extension of ["subagent-status.js", "glass-tools.js"])
-      assert.isTrue(existsSync(join(scratch[0]!, extension)), extension)
   }).pipe(Effect.scoped),
 )
