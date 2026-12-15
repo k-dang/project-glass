@@ -8,9 +8,8 @@ import {
   PullRequestSummary,
   QueuedPullRequest,
   Revision,
+  defaultHarnessSettings,
 } from "@glass/contracts"
-import { mkdtemp } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   Context,
@@ -33,8 +32,8 @@ import { migrationLoader } from "./Migrations"
 import { PullRequestMirror } from "./PullRequestMirror"
 import { Queue } from "./Queue"
 import { ServerConfig } from "./ServerConfig"
-import { SettingsStore } from "./SettingsStore"
 import { Tours } from "./Tours"
+import { fixedSettings } from "../test/fixedSettings"
 import { signalingSqlClient } from "../test/signalingSqlClient"
 
 const signaled = (statement: RegExp, reached: Deferred.Deferred<void>) =>
@@ -57,7 +56,11 @@ const interruptedAt = <A, E>(effect: Effect.Effect<A, E>, reached: Deferred.Defe
     return yield* Fiber.await(fiber)
   })
 
-const temporaryDirectory = Effect.promise(() => mkdtemp(join(tmpdir(), "glass-write-lock-")))
+const temporaryDirectory = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+
+  return yield* fs.makeTempDirectoryScoped({ prefix: "glass-write-lock-" })
+}).pipe(Effect.provide(NodeFileSystem.layer))
 
 const serverConfig = (home: string) =>
   Layer.succeed(ServerConfig, {
@@ -78,7 +81,6 @@ it.effect("keeps a queued PR in the Queue when interrupted after its commit", ()
   Effect.gen(function* () {
     const reached = yield* Deferred.make<void>()
     const database = yield* signaled(/^COMMIT$/, reached)
-    const home = yield* temporaryDirectory
     const at = yield* updatedAt
     const ref = new PullRequestRef({ owner: "octo", repo: "glass", number: 1 })
 
@@ -126,7 +128,7 @@ it.effect("keeps a queued PR in the Queue when interrupted after its commit", ()
     }).pipe(
       Effect.provide(
         Queue.layer.pipe(
-          Layer.provide(SettingsStore.layer),
+          Layer.provide(fixedSettings(defaultHarnessSettings)),
           Layer.provide(
             Layer.mock(GitHubClient)({
               queuedPullRequests: () => Effect.succeed([lookedUp]),
@@ -135,8 +137,6 @@ it.effect("keeps a queued PR in the Queue when interrupted after its commit", ()
           Layer.provide(Layer.mock(Tours)({})),
           Layer.provide(Layer.mock(AgentReviews)({})),
           Layer.provideMerge(database),
-          Layer.provideMerge(NodeFileSystem.layer),
-          Layer.provide(serverConfig(home)),
         ),
       ),
     )
