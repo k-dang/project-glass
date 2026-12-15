@@ -194,12 +194,17 @@ const warmUp = async (window: GlassWindow, { name, steps, reset = [] }: Workload
   }
 }
 
-const runWorkload = async (window: GlassWindow, spansFile: string, { name, steps, reset = [] }: Workload) => {
+const runWorkload = async (
+  window: GlassWindow,
+  spansFile: string,
+  measurements: ReadonlyArray<Measurement>,
+  { name, steps, reset = [] }: Workload,
+) => {
   const setup = steps.slice(0, -1)
   const last = steps.at(-1)!
   try {
     for (const step of setup) await runStep(window.page, step, false)
-    const { numbers } = await measure(spansFile, MEASUREMENTS, async () => ({
+    const { numbers } = await measure(spansFile, measurements, async () => ({
       window,
       timing: { readyMs: await runStep(window.page, last, true) },
     }))
@@ -377,8 +382,10 @@ export const openBaseline = async (options: {
   readonly scale: string
   readonly repeats: number
   readonly noBuild: boolean
+  readonly traceSpans: boolean
 }) => {
   const { checkout, id, scale, repeats, noBuild } = options
+  const measurements = options.traceSpans ? MEASUREMENTS : [memory]
   const runDir = join(checkout, ".verify", id)
   const spansFile = join(runDir, "evidence", "spans.jsonl")
   const log = join(runDir, "baseline.log")
@@ -396,7 +403,7 @@ export const openBaseline = async (options: {
     // A view's first visits in a renderer load its code and data and run slower, so unmeasured rounds go first.
     for (const workload of WORKLOADS) await warmUp(window, workload)
     // The last one measures and drops its numbers, so every kept round follows the same settles and garbage collections.
-    for (const workload of WORKLOADS) await runWorkload(window, spansFile, workload)
+    for (const workload of WORKLOADS) await runWorkload(window, spansFile, measurements, workload)
   }
 
   // The fresh profile and demo preparation would skew the same-home relaunch distribution.
@@ -435,7 +442,7 @@ export const openBaseline = async (options: {
         add("startup.", numbers)
         await settleAndWarmUp(window)
         for (let round = 0; round < repeats; round++) {
-          for (const workload of WORKLOADS) add(`${workload.name}.`, await runWorkload(window, spansFile, workload))
+          for (const workload of WORKLOADS) add(`${workload.name}.`, await runWorkload(window, spansFile, measurements, workload))
         }
       } finally {
         window.page.close()
@@ -462,7 +469,7 @@ export const baseline = async (options: {
   console.log(
     `Baseline ${id} at scale ${scale}: one fresh launch, relaunch count ${launches}, workload rounds per relaunch ${repeats}; log in ${join(root, ".verify", id, "baseline.log")}`,
   )
-  const run = await openBaseline({ checkout: root, id, scale, repeats, noBuild })
+  const run = await openBaseline({ checkout: root, id, scale, repeats, noBuild, traceSpans: true })
   try {
     for (let launch = 1; launch <= launches; launch++) {
       await run.measureLaunch()

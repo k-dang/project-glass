@@ -34,7 +34,7 @@ const RUN = {
   harnessFrom: "base",
   runner: { os: "linux", label: "ubuntu-latest" },
   scale: "threads=500",
-  samples: { launches: 2, rounds: 2, interleaved: true },
+  samples: { launches: 2, rounds: 2, devLaunches: 2, interleaved: true },
   durationMs: 1,
 } as const
 

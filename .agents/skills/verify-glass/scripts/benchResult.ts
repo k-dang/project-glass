@@ -55,6 +55,7 @@ interface BenchRun {
   readonly samples: {
     readonly launches: number
     readonly rounds: number
+    readonly devLaunches: number
     readonly interleaved: true
   }
   readonly durationMs: number
