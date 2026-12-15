@@ -9,11 +9,11 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/subagent-status.js",
+        "<folder>.pi-ca1dd9f0-d5a1-4bd7-9a19-691ebbef1367/subagent-status.js",
         "--extension",
-        "<folder>.pi/glass-tools.js",
+        "<folder>.pi-ca1dd9f0-d5a1-4bd7-9a19-691ebbef1367/glass-tools.js",
         "--append-system-prompt",
-        "<folder>.pi/instructions.md"
+        "<folder>.pi-ca1dd9f0-d5a1-4bd7-9a19-691ebbef1367/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -33,11 +33,16 @@
               "model": {
                 "id": "<pi-model>",
                 "name": "Claude Haiku 5.5",
-                "api": "<pi-provider>-messages",
-                "provider": "<pi-provider>",
+                "api": "anthropic-messages",
                 "baseUrl": "<redacted>",
+                "provider": "<pi-provider>",
                 "reasoning": true,
                 "input": ["text", "image"],
+                "compat": {
+                  "allowEmptySignature": true,
+                  "forceAdaptiveThinking": true,
+                  "supportsTemperature": false
+                },
                 "cost": {
                   "input": 0.1,
                   "output": 0.5,
@@ -56,29 +61,11 @@
                 "contextWindow": 1000000,
                 "maxTokens": 128000,
                 "thinkingLevelMap": {
-                  "minimal": null,
-                  "low": "low",
-                  "medium": "medium",
-                  "high": "high",
                   "xhigh": "xhigh",
                   "max": "max"
                 },
-                "compat": {
-                  "forceAdaptiveThinking": true,
-                  "supportsTemperature": false,
-                  "supportsMidConvoEffort": true,
-                  "supportsMidConvoSystemMessages": true,
-                  "supportsMidConvoToolChanges": true,
-                  "supportsStrictTools": true
-                },
-                "promptCache": {
-                  "short": 300,
-                  "long": 3600
-                },
                 "inputLimits": {
-                  "maxRequestBytes": 33554432,
                   "images": {
-                    "maxPerRequest": 600,
                     "resize": {
                       "maxWidth": 2000,
                       "maxHeight": 2000,
@@ -94,7 +81,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-11-51-122Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-10-604Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -138,7 +125,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795979511346,
+              "timestamp": 1797293830904,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -257,7 +244,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795979511346,
+              "timestamp": 1797293830904,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -380,7 +367,7 @@
                   "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
                 }
               ],
-              "timestamp": 1795979511344
+              "timestamp": 1797293830903
             }
           }
         },
@@ -395,7 +382,7 @@
                   "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
                 }
               ],
-              "timestamp": 1795979511344
+              "timestamp": 1797293830903
             }
           }
         },
@@ -405,7 +392,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -423,8 +410,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795979511373,
-              "providerThinkingLevel": "medium"
+              "timestamp": 1797293830931
             }
           }
         },
@@ -450,34 +436,8 @@
             "assistantMessageEvent": {
               "type": "toolcall_start",
               "contentIndex": 0,
-              "id": "toolu_013ZCW9L5759naUaKJYzVT2q",
+              "id": "toolu_01Njt5oYX865rEWBVirzHzps",
               "toolName": "bash"
-            }
-          }
-        },
-        {
-          "in": {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0,
-                "totalFromProvider": false
-              },
-              "cacheWrite1h": 0
-            },
-            "assistantMessageEvent": {
-              "type": "toolcall_delta",
-              "contentIndex": 0,
-              "delta": ""
             }
           }
         },
@@ -529,33 +489,7 @@
             "assistantMessageEvent": {
               "type": "toolcall_delta",
               "contentIndex": 0,
-              "delta": "\", \"timeout\": null"
-            }
-          }
-        },
-        {
-          "in": {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0,
-                "totalFromProvider": false
-              },
-              "cacheWrite1h": 0
-            },
-            "assistantMessageEvent": {
-              "type": "toolcall_delta",
-              "contentIndex": 0,
-              "delta": "}"
+              "delta": "\"}"
             }
           }
         },
@@ -583,11 +517,10 @@
               "contentIndex": 0,
               "toolCall": {
                 "type": "toolCall",
-                "id": "toolu_013ZCW9L5759naUaKJYzVT2q",
+                "id": "toolu_01Njt5oYX865rEWBVirzHzps",
                 "name": "bash",
                 "arguments": {
-                  "command": "echo hi",
-                  "timeout": null
+                  "command": "echo hi"
                 }
               }
             }
@@ -601,15 +534,14 @@
               "content": [
                 {
                   "type": "toolCall",
-                  "id": "toolu_013ZCW9L5759naUaKJYzVT2q",
+                  "id": "toolu_01Njt5oYX865rEWBVirzHzps",
                   "name": "bash",
                   "arguments": {
-                    "command": "echo hi",
-                    "timeout": null
+                    "command": "echo hi"
                   }
                 }
               ],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -630,11 +562,10 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1795979511373,
-              "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXkSeugUDAQf5JTzV5Er",
+              "timestamp": 1797293830931,
+              "responseId": "gen_01M9VGYWT20M8DH70AXFSPAXK5",
               "rawStopReason": "tool_use",
-              "durationMs": 1034,
+              "durationMs": 802,
               "thinkingLevel": "medium"
             }
           }
@@ -642,18 +573,17 @@
         {
           "in": {
             "type": "tool_execution_start",
-            "toolCallId": "toolu_013ZCW9L5759naUaKJYzVT2q",
+            "toolCallId": "toolu_01Njt5oYX865rEWBVirzHzps",
             "toolName": "bash",
             "args": {
-              "command": "echo hi",
-              "timeout": null
+              "command": "echo hi"
             }
           }
         },
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "c8b95bb3-69d2-4f08-aa8c-52061fc1b5f6",
+            "id": "5701d819-ade9-4228-b203-f0e59a7fdfdf",
             "method": "confirm",
             "title": "Run it?",
             "message": "bash"
@@ -687,7 +617,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "c8b95bb3-69d2-4f08-aa8c-52061fc1b5f6",
+            "id": "5701d819-ade9-4228-b203-f0e59a7fdfdf",
             "cancelled": true
           }
         },
@@ -700,7 +630,7 @@
         {
           "in": {
             "type": "tool_execution_end",
-            "toolCallId": "toolu_013ZCW9L5759naUaKJYzVT2q",
+            "toolCallId": "toolu_01Njt5oYX865rEWBVirzHzps",
             "toolName": "bash",
             "result": {
               "content": [
@@ -719,7 +649,7 @@
             "type": "message_start",
             "message": {
               "role": "toolResult",
-              "toolCallId": "toolu_013ZCW9L5759naUaKJYzVT2q",
+              "toolCallId": "toolu_01Njt5oYX865rEWBVirzHzps",
               "toolName": "bash",
               "content": [
                 {
@@ -729,7 +659,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1795979512411
+              "timestamp": 1797293831738
             }
           }
         },
@@ -738,7 +668,7 @@
             "type": "message_end",
             "message": {
               "role": "toolResult",
-              "toolCallId": "toolu_013ZCW9L5759naUaKJYzVT2q",
+              "toolCallId": "toolu_01Njt5oYX865rEWBVirzHzps",
               "toolName": "bash",
               "content": [
                 {
@@ -748,7 +678,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1795979512411
+              "timestamp": 1797293831738
             }
           }
         },
@@ -760,15 +690,14 @@
               "content": [
                 {
                   "type": "toolCall",
-                  "id": "toolu_013ZCW9L5759naUaKJYzVT2q",
+                  "id": "toolu_01Njt5oYX865rEWBVirzHzps",
                   "name": "bash",
                   "arguments": {
-                    "command": "echo hi",
-                    "timeout": null
+                    "command": "echo hi"
                   }
                 }
               ],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -789,17 +718,16 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1795979511373,
-              "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXkSeugUDAQf5JTzV5Er",
+              "timestamp": 1797293830931,
+              "responseId": "gen_01M9VGYWT20M8DH70AXFSPAXK5",
               "rawStopReason": "tool_use",
-              "durationMs": 1034,
+              "durationMs": 802,
               "thinkingLevel": "medium"
             },
             "toolResults": [
               {
                 "role": "toolResult",
-                "toolCallId": "toolu_013ZCW9L5759naUaKJYzVT2q",
+                "toolCallId": "toolu_01Njt5oYX865rEWBVirzHzps",
                 "toolName": "bash",
                 "content": [
                   {
@@ -809,7 +737,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1795979512411
+                "timestamp": 1797293831738
               }
             ]
           }
@@ -825,7 +753,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -843,10 +771,9 @@
                 }
               },
               "stopReason": "aborted",
-              "timestamp": 1795979512414,
-              "providerThinkingLevel": "medium",
+              "timestamp": 1797293831741,
               "errorMessage": "Request aborted",
-              "durationMs": 3,
+              "durationMs": 4,
               "thinkingLevel": "medium"
             }
           }
@@ -857,7 +784,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -875,10 +802,9 @@
                 }
               },
               "stopReason": "aborted",
-              "timestamp": 1795979512414,
-              "providerThinkingLevel": "medium",
+              "timestamp": 1797293831741,
               "errorMessage": "Request aborted",
-              "durationMs": 3,
+              "durationMs": 4,
               "thinkingLevel": "medium"
             }
           }
@@ -889,7 +815,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -907,10 +833,9 @@
                 }
               },
               "stopReason": "aborted",
-              "timestamp": 1795979512414,
-              "providerThinkingLevel": "medium",
+              "timestamp": 1797293831741,
               "errorMessage": "Request aborted",
-              "durationMs": 3,
+              "durationMs": 4,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -924,7 +849,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1795979511346,
+                "timestamp": 1797293830904,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -1042,22 +967,21 @@
                     "text": "Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: DONE"
                   }
                 ],
-                "timestamp": 1795979511344
+                "timestamp": 1797293830903
               },
               {
                 "role": "assistant",
                 "content": [
                   {
                     "type": "toolCall",
-                    "id": "toolu_013ZCW9L5759naUaKJYzVT2q",
+                    "id": "toolu_01Njt5oYX865rEWBVirzHzps",
                     "name": "bash",
                     "arguments": {
-                      "command": "echo hi",
-                      "timeout": null
+                      "command": "echo hi"
                     }
                   }
                 ],
-                "api": "<pi-provider>-messages",
+                "api": "anthropic-messages",
                 "provider": "<pi-provider>",
                 "model": "<pi-model>",
                 "usage": {
@@ -1078,16 +1002,15 @@
                   "reasoning": 0
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795979511373,
-                "providerThinkingLevel": "medium",
-                "responseId": "msg_011ChXkSeugUDAQf5JTzV5Er",
+                "timestamp": 1797293830931,
+                "responseId": "gen_01M9VGYWT20M8DH70AXFSPAXK5",
                 "rawStopReason": "tool_use",
-                "durationMs": 1034,
+                "durationMs": 802,
                 "thinkingLevel": "medium"
               },
               {
                 "role": "toolResult",
-                "toolCallId": "toolu_013ZCW9L5759naUaKJYzVT2q",
+                "toolCallId": "toolu_01Njt5oYX865rEWBVirzHzps",
                 "toolName": "bash",
                 "content": [
                   {
@@ -1097,12 +1020,12 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1795979512411
+                "timestamp": 1797293831738
               },
               {
                 "role": "assistant",
                 "content": [],
-                "api": "<pi-provider>-messages",
+                "api": "anthropic-messages",
                 "provider": "<pi-provider>",
                 "model": "<pi-model>",
                 "usage": {
@@ -1120,10 +1043,9 @@
                   }
                 },
                 "stopReason": "aborted",
-                "timestamp": 1795979512414,
-                "providerThinkingLevel": "medium",
+                "timestamp": 1797293831741,
                 "errorMessage": "Request aborted",
-                "durationMs": 3,
+                "durationMs": 4,
                 "thinkingLevel": "medium"
               }
             ],
@@ -1160,11 +1082,16 @@
               "model": {
                 "id": "<pi-model>",
                 "name": "Claude Haiku 5.5",
-                "api": "<pi-provider>-messages",
-                "provider": "<pi-provider>",
+                "api": "anthropic-messages",
                 "baseUrl": "<redacted>",
+                "provider": "<pi-provider>",
                 "reasoning": true,
                 "input": ["text", "image"],
+                "compat": {
+                  "allowEmptySignature": true,
+                  "forceAdaptiveThinking": true,
+                  "supportsTemperature": false
+                },
                 "cost": {
                   "input": 0.1,
                   "output": 0.5,
@@ -1183,29 +1110,11 @@
                 "contextWindow": 1000000,
                 "maxTokens": 128000,
                 "thinkingLevelMap": {
-                  "minimal": null,
-                  "low": "low",
-                  "medium": "medium",
-                  "high": "high",
                   "xhigh": "xhigh",
                   "max": "max"
                 },
-                "compat": {
-                  "forceAdaptiveThinking": true,
-                  "supportsTemperature": false,
-                  "supportsMidConvoEffort": true,
-                  "supportsMidConvoSystemMessages": true,
-                  "supportsMidConvoToolChanges": true,
-                  "supportsStrictTools": true
-                },
-                "promptCache": {
-                  "short": 300,
-                  "long": 3600
-                },
                 "inputLimits": {
-                  "maxRequestBytes": 33554432,
                   "images": {
-                    "maxPerRequest": 600,
                     "resize": {
                       "maxWidth": 2000,
                       "maxHeight": 2000,
@@ -1221,7 +1130,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-11-51-122Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-10-604Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

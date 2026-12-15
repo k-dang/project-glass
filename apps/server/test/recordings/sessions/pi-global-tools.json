@@ -18,11 +18,11 @@
         "--no-context-files",
         "--no-approve",
         "--extension",
-        "<folder>.pi/ask-user.js",
+        "<folder>.pi-b9248464-c230-4003-8191-32da12983743/ask-user.js",
         "--extension",
-        "<folder>.pi/glass-tools.js",
+        "<folder>.pi-b9248464-c230-4003-8191-32da12983743/glass-tools.js",
         "--append-system-prompt",
-        "<folder>.pi/instructions.md"
+        "<folder>.pi-b9248464-c230-4003-8191-32da12983743/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-12-00-383Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-23-234Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795979520579,
+              "timestamp": 1797293843482,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -127,6 +127,194 @@
                     },
                     "required": ["question"],
                     "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "mcp__glass__file_issue",
+                  "description": "For a Lead: files an Issue, a piece of work you take on, with a title and a description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "A short title in one line."
+                      },
+                      "description": {
+                        "type": "string",
+                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                        "minLength": 1,
+                        "maxLength": 4000,
+                        "description": "What the work is and why, in plain words the user can read on its own."
+                      }
+                    },
+                    "required": ["title", "description"],
+                    "additionalProperties": true
+                  }
+                },
+                {
+                  "name": "mcp__glass__change_issue",
+                  "description": "For a Lead: changes the title or description of one of your Issues, leaving where it stands as it is. Pass only what changes.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "number": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "The Issue's number among your Issues, from file_issue."
+                      },
+                      "title": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "description": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                            "minLength": 1,
+                            "maxLength": 4000
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["number"],
+                    "additionalProperties": true
+                  }
+                },
+                {
+                  "name": "mcp__glass__say_where_issue_stands",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as \"merge #8357\", which the user sees first; Done once you judge the work done. When what the Issue needs is a merge, also name the PR and the Revision you read in merge, and the user merges it from the Inbox at that Revision; if the PR changes after you ask, read it again and ask again. Once the PR you asked to merge merges, Glass marks the Issue Done; set it back if work remains. If the base or head changes, Glass puts the Issue back in progress and sends you an Update to review it again. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "number": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "The Issue's number among your Issues, from file_issue."
+                      },
+                      "standing": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "_tag": {
+                                "type": "string",
+                                "enum": ["InProgress"]
+                              }
+                            },
+                            "required": ["_tag"],
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "_tag": {
+                                "type": "string",
+                                "enum": ["NeedsYou"]
+                              },
+                              "what": {
+                                "type": "string",
+                                "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "description": "What the Issue needs from the user, in one line, such as \"merge #8357\"."
+                              },
+                              "choices": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "minItems": 2,
+                                "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for merges and open-ended requests."
+                              },
+                              "merge": {
+                                "type": "object",
+                                "properties": {
+                                  "pullRequest": {
+                                    "$ref": "#/$defs/PullRequestRefEncoded"
+                                  },
+                                  "revision": {
+                                    "$ref": "#/$defs/RevisionEncoded"
+                                  }
+                                },
+                                "required": ["pullRequest", "revision"],
+                                "additionalProperties": true,
+                                "description": "When what the Issue needs is a merge: the PR and the Revision you read. The user merges it from the Inbox at that Revision."
+                              }
+                            },
+                            "required": ["_tag", "what"],
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "_tag": {
+                                "type": "string",
+                                "enum": ["Done"]
+                              }
+                            },
+                            "required": ["_tag"],
+                            "additionalProperties": true
+                          }
+                        ],
+                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"}, {\"_tag\":\"NeedsYou\",\"what\":\"merge #8357\",\"merge\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"revision\":{\"base\":\"<baseRefOid>\",\"head\":\"<headRefOid>\"}}} or {\"_tag\":\"Done\"}."
+                      }
+                    },
+                    "required": ["number", "standing"],
+                    "additionalProperties": true,
+                    "$defs": {
+                      "PullRequestRefEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "owner": {
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "exclusiveMinimum": 0
+                          }
+                        },
+                        "required": ["owner", "repo", "number"],
+                        "additionalProperties": true
+                      },
+                      "RevisionEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "base": {
+                            "type": "string"
+                          },
+                          "head": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["base", "head"],
+                        "additionalProperties": true
+                      }
+                    }
                   }
                 },
                 {
@@ -173,14 +361,6 @@
                 {
                   "name": "mcp__glass__list_threads",
                   "description": "Lists the user's Threads, each with its repository, base branch, harness, and whether it waits for the user's answer.",
-                  "parameters": {
-                    "type": "object",
-                    "additionalProperties": false
-                  }
-                },
-                {
-                  "name": "mcp__glass__list_inbox",
-                  "description": "Lists the user's Glass Inbox: what waits on them now, in four groups in this order. Stopped on you: Threads with a Permission request or Question waiting, questions from an agent outside Glass, Check-ins, and the Global chat's own waiting requests. Agent reviews to read: queued PRs whose Agent review is finished. Your pull requests: the user's own PRs with changes requested, failing checks, Review threads awaiting their reply, or ready to merge. Threads that finished: Threads whose latest Turn ended since the user last looked. Within a group, the longest waiting comes first.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -404,7 +584,7 @@
                       },
                       "harness": {
                         "type": "string",
-                        "enum": ["claude-code", "pi"]
+                        "enum": ["claude-code", "pi", "codex"]
                       }
                     },
                     "required": ["place", "repository", "harness"],
@@ -428,7 +608,7 @@
                 },
                 {
                   "name": "mcp__glass__create_thread",
-                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user, so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, and can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
+                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, and can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -471,7 +651,7 @@
                       },
                       "harness": {
                         "type": "string",
-                        "enum": ["claude-code", "pi"],
+                        "enum": ["claude-code", "pi", "codex"],
                         "description": "The Agent harness that runs the Thread."
                       },
                       "model": {
@@ -501,6 +681,19 @@
                         "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                         "minLength": 1,
                         "description": "The Thread's first message: its task."
+                      },
+                      "issue": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "For a Lead: the number of the Issue the Thread works on, which a Lead names for every Thread it creates. Leave it out otherwise."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -532,7 +725,7 @@
                 },
                 {
                   "name": "mcp__glass__send_thread_message",
-                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user, so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -551,17 +744,44 @@
                   }
                 },
                 {
-                  "name": "mcp__glass__ask_user",
-                  "description": "For an agent outside Glass: asks the user a question and waits for their answer in the Glass Inbox, in Stopped on you, under the name the user approved. A Thread Glass launched asks with its own Question tool instead. Waits 10 minutes unless timeoutSeconds is set. timeoutSeconds is a whole number of seconds from 1 to 600. Glass sends a progress notification immediately and every 15 seconds while it waits, so a client that resets its timeout when progress arrives is not cut off before Glass's own limit. Pass a progress token on the call. The result is Answered with the user's answer (by is choice or text), TimedOut when they do not answer in time, or Cancelled when Glass shuts down. A timed out or cancelled question leaves the Inbox. choices are optional. The user can pick one or type their own answer. Each MCP session may have one question waiting.",
+                  "name": "mcp__glass__list_inbox",
+                  "description": "Lists pending Inbox items with each requested decision or intervention. Document contents are omitted. Blocking requests stop work. Nonblocking requests can be answered later.",
+                  "parameters": {
+                    "type": "object",
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "mcp__glass__request_input",
+                  "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Threads can use {name, path} for images in their own folder. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
                   "parameters": {
                     "type": "object",
                     "properties": {
-                      "question": {
+                      "type": {
+                        "type": "string",
+                        "enum": ["question", "approval", "review", "action"]
+                      },
+                      "blocking": {
+                        "type": "boolean"
+                      },
+                      "title": {
                         "type": "string",
                         "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                         "minLength": 1,
-                        "maxLength": 2000,
-                        "description": "The question to show in the Inbox."
+                        "maxLength": 2000
+                      },
+                      "message": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                            "minLength": 1,
+                            "maxLength": 8000
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "choices": {
                         "anyOf": [
@@ -575,65 +795,113 @@
                             },
                             "minItems": 1,
                             "maxItems": 8,
-                            "uniqueItems": true,
-                            "description": "Choices the user can pick. They can still type their own answer. Omit this to ask for text only."
+                            "uniqueItems": true
                           },
                           {
                             "type": "null"
                           }
                         ]
                       },
-                      "timeoutSeconds": {
+                      "attachments": {
                         "anyOf": [
                           {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 600,
-                            "description": "Seconds to wait. Defaults to 600, the most allowed."
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        },
+                                        "markdown": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100000
+                                        }
+                                      },
+                                      "required": ["name", "markdown"],
+                                      "additionalProperties": true
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        },
+                                        "mediaType": {
+                                          "type": "string",
+                                          "enum": [
+                                            "image/png",
+                                            "image/jpeg",
+                                            "image/gif",
+                                            "image/webp"
+                                          ]
+                                        },
+                                        "data": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": ["name", "mediaType", "data"],
+                                      "additionalProperties": true
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "path": {
+                                      "type": "string",
+                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                      "minLength": 1,
+                                      "description": "Image file in the calling Thread's folder."
+                                    }
+                                  },
+                                  "required": ["name", "path"],
+                                  "additionalProperties": true
+                                }
+                              ]
+                            },
+                            "minItems": 1,
+                            "maxItems": 4
                           },
                           {
                             "type": "null"
                           }
                         ]
-                      }
-                    },
-                    "required": ["question"],
-                    "additionalProperties": true
-                  }
-                },
-                {
-                  "name": "mcp__glass__check_in",
-                  "description": "For an agent outside Glass: asks the user to read the changes in a folder and approve them or send feedback, and waits for their answer in the Glass Inbox, under the name the user approved. Pass the absolute path of your working directory. Glass reads the changes itself: the working tree, staged or not and including untracked files, against where the branch forked from baseRef, frozen as they are when you call. Waits 60 minutes unless timeoutSeconds is set, at most 120 minutes. Glass sends a progress notification immediately and every 15 seconds while it waits; pass a progress token on the call. The result is Approved or Feedback, each with the user's optional message and their Feedback notes (a file path, the side of the diff, the line range, the code they read there, and their note); NoChanges when there is nothing to read; TimedOut when they do not answer in time; or Cancelled when Glass shuts down. Feedback asks you to change the code. Notes on an approval are guidance and ask for no more work. A Check-in that timed out or was cancelled is not approval; the user's notes come back if you check in again from the same folder. Each MCP session may have one Check-in waiting.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
+                      },
                       "folder": {
-                        "type": "string",
-                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                        "minLength": 1,
-                        "description": "The absolute path of the folder whose changes to read, such as your working directory."
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "baseRef": {
                         "anyOf": [
                           {
                             "type": "string",
                             "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                            "minLength": 1,
-                            "description": "The branch or commit the changes started from. Defaults to the repository's default branch (origin/HEAD)."
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "summary": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                            "minLength": 1,
-                            "maxLength": 2000,
-                            "description": "Plain text on what changed and where to look. Its first line titles the Check-in in the Inbox."
+                            "minLength": 1
                           },
                           {
                             "type": "null"
@@ -645,8 +913,7 @@
                           {
                             "type": "integer",
                             "minimum": 1,
-                            "maximum": 7200,
-                            "description": "Seconds to wait. Defaults to 3600."
+                            "maximum": 7200
                           },
                           {
                             "type": "null"
@@ -654,7 +921,21 @@
                         ]
                       }
                     },
-                    "required": ["folder"],
+                    "required": ["type", "blocking", "title"],
+                    "additionalProperties": true
+                  }
+                },
+                {
+                  "name": "mcp__glass__get_input_result",
+                  "description": "Read your own nonblocking request by requestId. Returns Pending until answered or timed out. Check after other work. Results expire after one hour or when Glass closes.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "requestId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["requestId"],
                     "additionalProperties": true
                   }
                 },
@@ -756,7 +1037,7 @@
                 },
                 {
                   "name": "mcp__glass__subscribe",
-                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after a PR, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with every new Event since the last one, if at least one is of a kind you asked for. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after a PR, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -937,7 +1218,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795979520579,
+              "timestamp": 1797293843482,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -959,6 +1240,194 @@
                     },
                     "required": ["question"],
                     "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "mcp__glass__file_issue",
+                  "description": "For a Lead: files an Issue, a piece of work you take on, with a title and a description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "A short title in one line."
+                      },
+                      "description": {
+                        "type": "string",
+                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                        "minLength": 1,
+                        "maxLength": 4000,
+                        "description": "What the work is and why, in plain words the user can read on its own."
+                      }
+                    },
+                    "required": ["title", "description"],
+                    "additionalProperties": true
+                  }
+                },
+                {
+                  "name": "mcp__glass__change_issue",
+                  "description": "For a Lead: changes the title or description of one of your Issues, leaving where it stands as it is. Pass only what changes.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "number": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "The Issue's number among your Issues, from file_issue."
+                      },
+                      "title": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "description": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                            "minLength": 1,
+                            "maxLength": 4000
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["number"],
+                    "additionalProperties": true
+                  }
+                },
+                {
+                  "name": "mcp__glass__say_where_issue_stands",
+                  "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as \"merge #8357\", which the user sees first; Done once you judge the work done. When what the Issue needs is a merge, also name the PR and the Revision you read in merge, and the user merges it from the Inbox at that Revision; if the PR changes after you ask, read it again and ask again. Once the PR you asked to merge merges, Glass marks the Issue Done; set it back if work remains. If the base or head changes, Glass puts the Issue back in progress and sends you an Update to review it again. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "number": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "The Issue's number among your Issues, from file_issue."
+                      },
+                      "standing": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "_tag": {
+                                "type": "string",
+                                "enum": ["InProgress"]
+                              }
+                            },
+                            "required": ["_tag"],
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "_tag": {
+                                "type": "string",
+                                "enum": ["NeedsYou"]
+                              },
+                              "what": {
+                                "type": "string",
+                                "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "description": "What the Issue needs from the user, in one line, such as \"merge #8357\"."
+                              },
+                              "choices": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "minItems": 2,
+                                "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for merges and open-ended requests."
+                              },
+                              "merge": {
+                                "type": "object",
+                                "properties": {
+                                  "pullRequest": {
+                                    "$ref": "#/$defs/PullRequestRefEncoded"
+                                  },
+                                  "revision": {
+                                    "$ref": "#/$defs/RevisionEncoded"
+                                  }
+                                },
+                                "required": ["pullRequest", "revision"],
+                                "additionalProperties": true,
+                                "description": "When what the Issue needs is a merge: the PR and the Revision you read. The user merges it from the Inbox at that Revision."
+                              }
+                            },
+                            "required": ["_tag", "what"],
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "_tag": {
+                                "type": "string",
+                                "enum": ["Done"]
+                              }
+                            },
+                            "required": ["_tag"],
+                            "additionalProperties": true
+                          }
+                        ],
+                        "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"}, {\"_tag\":\"NeedsYou\",\"what\":\"merge #8357\",\"merge\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"revision\":{\"base\":\"<baseRefOid>\",\"head\":\"<headRefOid>\"}}} or {\"_tag\":\"Done\"}."
+                      }
+                    },
+                    "required": ["number", "standing"],
+                    "additionalProperties": true,
+                    "$defs": {
+                      "PullRequestRefEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "owner": {
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "exclusiveMinimum": 0
+                          }
+                        },
+                        "required": ["owner", "repo", "number"],
+                        "additionalProperties": true
+                      },
+                      "RevisionEncoded": {
+                        "type": "object",
+                        "properties": {
+                          "base": {
+                            "type": "string"
+                          },
+                          "head": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["base", "head"],
+                        "additionalProperties": true
+                      }
+                    }
                   }
                 },
                 {
@@ -1005,14 +1474,6 @@
                 {
                   "name": "mcp__glass__list_threads",
                   "description": "Lists the user's Threads, each with its repository, base branch, harness, and whether it waits for the user's answer.",
-                  "parameters": {
-                    "type": "object",
-                    "additionalProperties": false
-                  }
-                },
-                {
-                  "name": "mcp__glass__list_inbox",
-                  "description": "Lists the user's Glass Inbox: what waits on them now, in four groups in this order. Stopped on you: Threads with a Permission request or Question waiting, questions from an agent outside Glass, Check-ins, and the Global chat's own waiting requests. Agent reviews to read: queued PRs whose Agent review is finished. Your pull requests: the user's own PRs with changes requested, failing checks, Review threads awaiting their reply, or ready to merge. Threads that finished: Threads whose latest Turn ended since the user last looked. Within a group, the longest waiting comes first.",
                   "parameters": {
                     "type": "object",
                     "additionalProperties": false
@@ -1236,7 +1697,7 @@
                       },
                       "harness": {
                         "type": "string",
-                        "enum": ["claude-code", "pi"]
+                        "enum": ["claude-code", "pi", "codex"]
                       }
                     },
                     "required": ["place", "repository", "harness"],
@@ -1260,7 +1721,7 @@
                 },
                 {
                   "name": "mcp__glass__create_thread",
-                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user, so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, and can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
+                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, and can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1303,7 +1764,7 @@
                       },
                       "harness": {
                         "type": "string",
-                        "enum": ["claude-code", "pi"],
+                        "enum": ["claude-code", "pi", "codex"],
                         "description": "The Agent harness that runs the Thread."
                       },
                       "model": {
@@ -1333,6 +1794,19 @@
                         "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                         "minLength": 1,
                         "description": "The Thread's first message: its task."
+                      },
+                      "issue": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "For a Lead: the number of the Issue the Thread works on, which a Lead names for every Thread it creates. Leave it out otherwise."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -1364,7 +1838,7 @@
                 },
                 {
                   "name": "mcp__glass__send_thread_message",
-                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user, so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1383,17 +1857,44 @@
                   }
                 },
                 {
-                  "name": "mcp__glass__ask_user",
-                  "description": "For an agent outside Glass: asks the user a question and waits for their answer in the Glass Inbox, in Stopped on you, under the name the user approved. A Thread Glass launched asks with its own Question tool instead. Waits 10 minutes unless timeoutSeconds is set. timeoutSeconds is a whole number of seconds from 1 to 600. Glass sends a progress notification immediately and every 15 seconds while it waits, so a client that resets its timeout when progress arrives is not cut off before Glass's own limit. Pass a progress token on the call. The result is Answered with the user's answer (by is choice or text), TimedOut when they do not answer in time, or Cancelled when Glass shuts down. A timed out or cancelled question leaves the Inbox. choices are optional. The user can pick one or type their own answer. Each MCP session may have one question waiting.",
+                  "name": "mcp__glass__list_inbox",
+                  "description": "Lists pending Inbox items with each requested decision or intervention. Document contents are omitted. Blocking requests stop work. Nonblocking requests can be answered later.",
+                  "parameters": {
+                    "type": "object",
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "mcp__glass__request_input",
+                  "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Threads can use {name, path} for images in their own folder. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
                   "parameters": {
                     "type": "object",
                     "properties": {
-                      "question": {
+                      "type": {
+                        "type": "string",
+                        "enum": ["question", "approval", "review", "action"]
+                      },
+                      "blocking": {
+                        "type": "boolean"
+                      },
+                      "title": {
                         "type": "string",
                         "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                         "minLength": 1,
-                        "maxLength": 2000,
-                        "description": "The question to show in the Inbox."
+                        "maxLength": 2000
+                      },
+                      "message": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                            "minLength": 1,
+                            "maxLength": 8000
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "choices": {
                         "anyOf": [
@@ -1407,65 +1908,113 @@
                             },
                             "minItems": 1,
                             "maxItems": 8,
-                            "uniqueItems": true,
-                            "description": "Choices the user can pick. They can still type their own answer. Omit this to ask for text only."
+                            "uniqueItems": true
                           },
                           {
                             "type": "null"
                           }
                         ]
                       },
-                      "timeoutSeconds": {
+                      "attachments": {
                         "anyOf": [
                           {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 600,
-                            "description": "Seconds to wait. Defaults to 600, the most allowed."
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        },
+                                        "markdown": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100000
+                                        }
+                                      },
+                                      "required": ["name", "markdown"],
+                                      "additionalProperties": true
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string",
+                                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        },
+                                        "mediaType": {
+                                          "type": "string",
+                                          "enum": [
+                                            "image/png",
+                                            "image/jpeg",
+                                            "image/gif",
+                                            "image/webp"
+                                          ]
+                                        },
+                                        "data": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": ["name", "mediaType", "data"],
+                                      "additionalProperties": true
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "path": {
+                                      "type": "string",
+                                      "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                      "minLength": 1,
+                                      "description": "Image file in the calling Thread's folder."
+                                    }
+                                  },
+                                  "required": ["name", "path"],
+                                  "additionalProperties": true
+                                }
+                              ]
+                            },
+                            "minItems": 1,
+                            "maxItems": 4
                           },
                           {
                             "type": "null"
                           }
                         ]
-                      }
-                    },
-                    "required": ["question"],
-                    "additionalProperties": true
-                  }
-                },
-                {
-                  "name": "mcp__glass__check_in",
-                  "description": "For an agent outside Glass: asks the user to read the changes in a folder and approve them or send feedback, and waits for their answer in the Glass Inbox, under the name the user approved. Pass the absolute path of your working directory. Glass reads the changes itself: the working tree, staged or not and including untracked files, against where the branch forked from baseRef, frozen as they are when you call. Waits 60 minutes unless timeoutSeconds is set, at most 120 minutes. Glass sends a progress notification immediately and every 15 seconds while it waits; pass a progress token on the call. The result is Approved or Feedback, each with the user's optional message and their Feedback notes (a file path, the side of the diff, the line range, the code they read there, and their note); NoChanges when there is nothing to read; TimedOut when they do not answer in time; or Cancelled when Glass shuts down. Feedback asks you to change the code. Notes on an approval are guidance and ask for no more work. A Check-in that timed out or was cancelled is not approval; the user's notes come back if you check in again from the same folder. Each MCP session may have one Check-in waiting.",
-                  "parameters": {
-                    "type": "object",
-                    "properties": {
+                      },
                       "folder": {
-                        "type": "string",
-                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                        "minLength": 1,
-                        "description": "The absolute path of the folder whose changes to read, such as your working directory."
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "baseRef": {
                         "anyOf": [
                           {
                             "type": "string",
                             "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                            "minLength": 1,
-                            "description": "The branch or commit the changes started from. Defaults to the repository's default branch (origin/HEAD)."
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "summary": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                            "minLength": 1,
-                            "maxLength": 2000,
-                            "description": "Plain text on what changed and where to look. Its first line titles the Check-in in the Inbox."
+                            "minLength": 1
                           },
                           {
                             "type": "null"
@@ -1477,8 +2026,7 @@
                           {
                             "type": "integer",
                             "minimum": 1,
-                            "maximum": 7200,
-                            "description": "Seconds to wait. Defaults to 3600."
+                            "maximum": 7200
                           },
                           {
                             "type": "null"
@@ -1486,7 +2034,21 @@
                         ]
                       }
                     },
-                    "required": ["folder"],
+                    "required": ["type", "blocking", "title"],
+                    "additionalProperties": true
+                  }
+                },
+                {
+                  "name": "mcp__glass__get_input_result",
+                  "description": "Read your own nonblocking request by requestId. Returns Pending until answered or timed out. Check after other work. Results expire after one hour or when Glass closes.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "requestId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["requestId"],
                     "additionalProperties": true
                   }
                 },
@@ -1588,7 +2150,7 @@
                 },
                 {
                   "name": "mcp__glass__subscribe",
-                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after a PR, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with every new Event since the last one, if at least one is of a kind you asked for. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                  "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after a PR, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1773,7 +2335,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1795979520578
+              "timestamp": 1797293843481
             }
           }
         },
@@ -1788,7 +2350,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1795979520578
+              "timestamp": 1797293843481
             }
           }
         },
@@ -1816,7 +2378,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795979520614
+              "timestamp": 1797293843515
             }
           }
         },
@@ -1929,10 +2491,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795979520614,
+              "timestamp": 1797293843515,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 9,
+              "durationMs": 13,
               "thinkingLevel": "off"
             }
           }
@@ -1959,7 +2521,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 5
+            "durationMs": 6
           }
         },
         {
@@ -1976,8 +2538,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 5,
-              "timestamp": 1795979520630
+              "durationMs": 6,
+              "timestamp": 1797293843537
             }
           }
         },
@@ -1995,8 +2557,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 5,
-              "timestamp": 1795979520630
+              "durationMs": 6,
+              "timestamp": 1797293843537
             }
           }
         },
@@ -2031,10 +2593,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795979520614,
+              "timestamp": 1797293843515,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 9,
+              "durationMs": 13,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2049,8 +2611,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 5,
-                "timestamp": 1795979520630
+                "durationMs": 6,
+                "timestamp": 1797293843537
               }
             ]
           }
@@ -2084,7 +2646,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795979520633
+              "timestamp": 1797293843541
             }
           }
         },
@@ -2188,10 +2750,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1795979520633,
+              "timestamp": 1797293843541,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -2225,10 +2787,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1795979520633,
+              "timestamp": 1797293843541,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -2242,7 +2804,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1795979520579,
+                "timestamp": 1797293843482,
                 "toolsAdded": [
                   {
                     "name": "ask_user",
@@ -2264,6 +2826,194 @@
                       },
                       "required": ["question"],
                       "additionalProperties": false
+                    }
+                  },
+                  {
+                    "name": "mcp__glass__file_issue",
+                    "description": "For a Lead: files an Issue, a piece of work you take on, with a title and a description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string",
+                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "A short title in one line."
+                        },
+                        "description": {
+                          "type": "string",
+                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                          "minLength": 1,
+                          "maxLength": 4000,
+                          "description": "What the work is and why, in plain words the user can read on its own."
+                        }
+                      },
+                      "required": ["title", "description"],
+                      "additionalProperties": true
+                    }
+                  },
+                  {
+                    "name": "mcp__glass__change_issue",
+                    "description": "For a Lead: changes the title or description of one of your Issues, leaving where it stands as it is. Pass only what changes.",
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "number": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "The Issue's number among your Issues, from file_issue."
+                        },
+                        "title": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                              "minLength": 1,
+                              "maxLength": 4000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": ["number"],
+                      "additionalProperties": true
+                    }
+                  },
+                  {
+                    "name": "mcp__glass__say_where_issue_stands",
+                    "description": "For a Lead: says where one of your Issues stands. InProgress while work goes on; NeedsYou with one line saying what the user must do, such as \"merge #8357\", which the user sees first; Done once you judge the work done. When what the Issue needs is a merge, also name the PR and the Revision you read in merge, and the user merges it from the Inbox at that Revision; if the PR changes after you ask, read it again and ask again. Once the PR you asked to merge merges, Glass marks the Issue Done; set it back if work remains. If the base or head changes, Glass puts the Issue back in progress and sends you an Update to review it again. A merged PR or a finished Thread reaches you as an Update, and you decide what it means for the Issue.",
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "number": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "The Issue's number among your Issues, from file_issue."
+                        },
+                        "standing": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "_tag": {
+                                  "type": "string",
+                                  "enum": ["InProgress"]
+                                }
+                              },
+                              "required": ["_tag"],
+                              "additionalProperties": true
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "_tag": {
+                                  "type": "string",
+                                  "enum": ["NeedsYou"]
+                                },
+                                "what": {
+                                  "type": "string",
+                                  "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "description": "What the Issue needs from the user, in one line, such as \"merge #8357\"."
+                                },
+                                "choices": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "minItems": 2,
+                                  "description": "For a decision with distinct alternatives, give short replies the user can send to the Lead. Omit for merges and open-ended requests."
+                                },
+                                "merge": {
+                                  "type": "object",
+                                  "properties": {
+                                    "pullRequest": {
+                                      "$ref": "#/$defs/PullRequestRefEncoded"
+                                    },
+                                    "revision": {
+                                      "$ref": "#/$defs/RevisionEncoded"
+                                    }
+                                  },
+                                  "required": ["pullRequest", "revision"],
+                                  "additionalProperties": true,
+                                  "description": "When what the Issue needs is a merge: the PR and the Revision you read. The user merges it from the Inbox at that Revision."
+                                }
+                              },
+                              "required": ["_tag", "what"],
+                              "additionalProperties": true
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "_tag": {
+                                  "type": "string",
+                                  "enum": ["Done"]
+                                }
+                              },
+                              "required": ["_tag"],
+                              "additionalProperties": true
+                            }
+                          ],
+                          "description": "Where the Issue stands, such as {\"_tag\":\"InProgress\"}, {\"_tag\":\"NeedsYou\",\"what\":\"Pick a name for the setting\"}, {\"_tag\":\"NeedsYou\",\"what\":\"merge #8357\",\"merge\":{\"pullRequest\":{\"owner\":\"octo-org\",\"repo\":\"glass\",\"number\":8357},\"revision\":{\"base\":\"<baseRefOid>\",\"head\":\"<headRefOid>\"}}} or {\"_tag\":\"Done\"}."
+                        }
+                      },
+                      "required": ["number", "standing"],
+                      "additionalProperties": true,
+                      "$defs": {
+                        "PullRequestRefEncoded": {
+                          "type": "object",
+                          "properties": {
+                            "owner": {
+                              "type": "string"
+                            },
+                            "repo": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "integer",
+                              "maximum": 2147483647,
+                              "exclusiveMinimum": 0
+                            }
+                          },
+                          "required": ["owner", "repo", "number"],
+                          "additionalProperties": true
+                        },
+                        "RevisionEncoded": {
+                          "type": "object",
+                          "properties": {
+                            "base": {
+                              "type": "string"
+                            },
+                            "head": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["base", "head"],
+                          "additionalProperties": true
+                        }
+                      }
                     }
                   },
                   {
@@ -2310,14 +3060,6 @@
                   {
                     "name": "mcp__glass__list_threads",
                     "description": "Lists the user's Threads, each with its repository, base branch, harness, and whether it waits for the user's answer.",
-                    "parameters": {
-                      "type": "object",
-                      "additionalProperties": false
-                    }
-                  },
-                  {
-                    "name": "mcp__glass__list_inbox",
-                    "description": "Lists the user's Glass Inbox: what waits on them now, in four groups in this order. Stopped on you: Threads with a Permission request or Question waiting, questions from an agent outside Glass, Check-ins, and the Global chat's own waiting requests. Agent reviews to read: queued PRs whose Agent review is finished. Your pull requests: the user's own PRs with changes requested, failing checks, Review threads awaiting their reply, or ready to merge. Threads that finished: Threads whose latest Turn ended since the user last looked. Within a group, the longest waiting comes first.",
                     "parameters": {
                       "type": "object",
                       "additionalProperties": false
@@ -2541,7 +3283,7 @@
                         },
                         "harness": {
                           "type": "string",
-                          "enum": ["claude-code", "pi"]
+                          "enum": ["claude-code", "pi", "codex"]
                         }
                       },
                       "required": ["place", "repository", "harness"],
@@ -2565,7 +3307,7 @@
                   },
                   {
                     "name": "mcp__glass__create_thread",
-                    "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user, so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, and can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
+                    "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, and can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -2608,7 +3350,7 @@
                         },
                         "harness": {
                           "type": "string",
-                          "enum": ["claude-code", "pi"],
+                          "enum": ["claude-code", "pi", "codex"],
                           "description": "The Agent harness that runs the Thread."
                         },
                         "model": {
@@ -2638,6 +3380,19 @@
                           "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                           "minLength": 1,
                           "description": "The Thread's first message: its task."
+                        },
+                        "issue": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "For a Lead: the number of the Issue the Thread works on, which a Lead names for every Thread it creates. Leave it out otherwise."
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -2669,7 +3424,7 @@
                   },
                   {
                     "name": "mcp__glass__send_thread_message",
-                    "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user, so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                    "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -2688,17 +3443,44 @@
                     }
                   },
                   {
-                    "name": "mcp__glass__ask_user",
-                    "description": "For an agent outside Glass: asks the user a question and waits for their answer in the Glass Inbox, in Stopped on you, under the name the user approved. A Thread Glass launched asks with its own Question tool instead. Waits 10 minutes unless timeoutSeconds is set. timeoutSeconds is a whole number of seconds from 1 to 600. Glass sends a progress notification immediately and every 15 seconds while it waits, so a client that resets its timeout when progress arrives is not cut off before Glass's own limit. Pass a progress token on the call. The result is Answered with the user's answer (by is choice or text), TimedOut when they do not answer in time, or Cancelled when Glass shuts down. A timed out or cancelled question leaves the Inbox. choices are optional. The user can pick one or type their own answer. Each MCP session may have one question waiting.",
+                    "name": "mcp__glass__list_inbox",
+                    "description": "Lists pending Inbox items with each requested decision or intervention. Document contents are omitted. Blocking requests stop work. Nonblocking requests can be answered later.",
+                    "parameters": {
+                      "type": "object",
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "name": "mcp__glass__request_input",
+                    "description": "Ask for a decision or intervention in the Glass Inbox. Use question for choices or free text, approval for Approve/Deny, action for Done/Unable to complete, review for Approve/Request changes. An approval here never grants tool permissions. Attach up to four snapshots as {name, markdown} or {name, mediaType, data} with raw base64 PNG, JPEG, GIF or WebP data. Threads can use {name, path} for images in their own folder. Maximum 8 MiB of images per request. Only outside agents can pass an absolute folder for a git diff review (optional baseRef). Set blocking true to wait with progress notifications, false to get Pending and use get_input_result later. Default timeout is 10 minutes for blocking prompts or 1 hour for reviews and asynchronous requests. Only an explicit positive answer is approval.",
                     "parameters": {
                       "type": "object",
                       "properties": {
-                        "question": {
+                        "type": {
+                          "type": "string",
+                          "enum": ["question", "approval", "review", "action"]
+                        },
+                        "blocking": {
+                          "type": "boolean"
+                        },
+                        "title": {
                           "type": "string",
                           "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                           "minLength": 1,
-                          "maxLength": 2000,
-                          "description": "The question to show in the Inbox."
+                          "maxLength": 2000
+                        },
+                        "message": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                              "minLength": 1,
+                              "maxLength": 8000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "choices": {
                           "anyOf": [
@@ -2712,65 +3494,113 @@
                               },
                               "minItems": 1,
                               "maxItems": 8,
-                              "uniqueItems": true,
-                              "description": "Choices the user can pick. They can still type their own answer. Omit this to ask for text only."
+                              "uniqueItems": true
                             },
                             {
                               "type": "null"
                             }
                           ]
                         },
-                        "timeoutSeconds": {
+                        "attachments": {
                           "anyOf": [
                             {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 600,
-                              "description": "Seconds to wait. Defaults to 600, the most allowed."
+                              "type": "array",
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "name": {
+                                            "type": "string",
+                                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          },
+                                          "markdown": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 100000
+                                          }
+                                        },
+                                        "required": ["name", "markdown"],
+                                        "additionalProperties": true
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "name": {
+                                            "type": "string",
+                                            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          },
+                                          "mediaType": {
+                                            "type": "string",
+                                            "enum": [
+                                              "image/png",
+                                              "image/jpeg",
+                                              "image/gif",
+                                              "image/webp"
+                                            ]
+                                          },
+                                          "data": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": ["name", "mediaType", "data"],
+                                        "additionalProperties": true
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      "path": {
+                                        "type": "string",
+                                        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                                        "minLength": 1,
+                                        "description": "Image file in the calling Thread's folder."
+                                      }
+                                    },
+                                    "required": ["name", "path"],
+                                    "additionalProperties": true
+                                  }
+                                ]
+                              },
+                              "minItems": 1,
+                              "maxItems": 4
                             },
                             {
                               "type": "null"
                             }
                           ]
-                        }
-                      },
-                      "required": ["question"],
-                      "additionalProperties": true
-                    }
-                  },
-                  {
-                    "name": "mcp__glass__check_in",
-                    "description": "For an agent outside Glass: asks the user to read the changes in a folder and approve them or send feedback, and waits for their answer in the Glass Inbox, under the name the user approved. Pass the absolute path of your working directory. Glass reads the changes itself: the working tree, staged or not and including untracked files, against where the branch forked from baseRef, frozen as they are when you call. Waits 60 minutes unless timeoutSeconds is set, at most 120 minutes. Glass sends a progress notification immediately and every 15 seconds while it waits; pass a progress token on the call. The result is Approved or Feedback, each with the user's optional message and their Feedback notes (a file path, the side of the diff, the line range, the code they read there, and their note); NoChanges when there is nothing to read; TimedOut when they do not answer in time; or Cancelled when Glass shuts down. Feedback asks you to change the code. Notes on an approval are guidance and ask for no more work. A Check-in that timed out or was cancelled is not approval; the user's notes come back if you check in again from the same folder. Each MCP session may have one Check-in waiting.",
-                    "parameters": {
-                      "type": "object",
-                      "properties": {
+                        },
                         "folder": {
-                          "type": "string",
-                          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                          "minLength": 1,
-                          "description": "The absolute path of the folder whose changes to read, such as your working directory."
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "baseRef": {
                           "anyOf": [
                             {
                               "type": "string",
                               "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                              "minLength": 1,
-                              "description": "The branch or commit the changes started from. Defaults to the repository's default branch (origin/HEAD)."
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "summary": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                              "minLength": 1,
-                              "maxLength": 2000,
-                              "description": "Plain text on what changed and where to look. Its first line titles the Check-in in the Inbox."
+                              "minLength": 1
                             },
                             {
                               "type": "null"
@@ -2782,8 +3612,7 @@
                             {
                               "type": "integer",
                               "minimum": 1,
-                              "maximum": 7200,
-                              "description": "Seconds to wait. Defaults to 3600."
+                              "maximum": 7200
                             },
                             {
                               "type": "null"
@@ -2791,7 +3620,21 @@
                           ]
                         }
                       },
-                      "required": ["folder"],
+                      "required": ["type", "blocking", "title"],
+                      "additionalProperties": true
+                    }
+                  },
+                  {
+                    "name": "mcp__glass__get_input_result",
+                    "description": "Read your own nonblocking request by requestId. Returns Pending until answered or timed out. Check after other work. Results expire after one hour or when Glass closes.",
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["requestId"],
                       "additionalProperties": true
                     }
                   },
@@ -2893,7 +3736,7 @@
                   },
                   {
                     "name": "mcp__glass__subscribe",
-                    "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after a PR, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with every new Event since the last one, if at least one is of a kind you asked for. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
+                    "description": "Subscribes you to a subject, so Glass tells you about the Events that happen to it after your Turn ends. A PR is the only subject you can subscribe to; Glass subscribes you to the work you start by itself, and schedule adds a Subscription to a set time. Use it when the user asks you to look after a PR, such as keeping it green or handling its review feedback, or to be told when a PR you depend on merges. The PR must be open, in a repository the user follows in Glass. Glass replies with what already stands on the PR as Events in standing, or with null there when it hasn't read the PR in detail yet; then its first read sends what stands in an Update. After that, Glass tells what changes. When you are idle, you get one Update with the new Events of the kinds you asked for since the last one. Subscribing again to the same subject replaces its kinds and note, and tells only the Events from then on. A Subscription to a PR ends when the PR merges or closes. Glass allows this only in a Turn a message started, not in one with a glass_update block, nor in one that began by itself.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3073,7 +3916,7 @@
                     "text": "What are my To-dos?"
                   }
                 ],
-                "timestamp": 1795979520578
+                "timestamp": 1797293843481
               },
               {
                 "role": "assistant",
@@ -3103,10 +3946,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795979520614,
+                "timestamp": 1797293843515,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 9,
+                "durationMs": 13,
                 "thinkingLevel": "off"
               },
               {
@@ -3120,8 +3963,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 5,
-                "timestamp": 1795979520630
+                "durationMs": 6,
+                "timestamp": 1797293843537
               },
               {
                 "role": "assistant",
@@ -3149,10 +3992,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1795979520633,
+                "timestamp": 1797293843541,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 2,
+                "durationMs": 3,
                 "thinkingLevel": "off"
               }
             ],
@@ -3200,7 +4043,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-12-00-383Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-23-234Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,
@@ -3248,7 +4091,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1795979520640
+              "timestamp": 1797293843550
             }
           }
         },
@@ -3263,7 +4106,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1795979520640
+              "timestamp": 1797293843550
             }
           }
         },
@@ -3291,7 +4134,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795979520643
+              "timestamp": 1797293843554
             }
           }
         },
@@ -3424,10 +4267,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795979520643,
+              "timestamp": 1797293843554,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -3465,7 +4308,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 31
+            "durationMs": 32
           }
         },
         {
@@ -3483,8 +4326,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 31,
-              "timestamp": 1795979520678
+              "durationMs": 32,
+              "timestamp": 1797293843591
             }
           }
         },
@@ -3503,8 +4346,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 31,
-              "timestamp": 1795979520678
+              "durationMs": 32,
+              "timestamp": 1797293843591
             }
           }
         },
@@ -3549,10 +4392,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1795979520643,
+              "timestamp": 1797293843554,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -3568,8 +4411,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 31,
-                "timestamp": 1795979520678
+                "durationMs": 32,
+                "timestamp": 1797293843591
               }
             ]
           }
@@ -3603,7 +4446,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795979520681
+              "timestamp": 1797293843595
             }
           }
         },
@@ -3707,10 +4550,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1795979520681,
+              "timestamp": 1797293843595,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -3744,10 +4587,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1795979520681,
+              "timestamp": 1797293843595,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -3765,7 +4608,7 @@
                     "text": "Read acme/api#42 at a stale Revision."
                   }
                 ],
-                "timestamp": 1795979520640
+                "timestamp": 1797293843550
               },
               {
                 "role": "assistant",
@@ -3805,10 +4648,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795979520643,
+                "timestamp": 1797293843554,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 2,
+                "durationMs": 3,
                 "thinkingLevel": "off"
               },
               {
@@ -3823,8 +4666,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 31,
-                "timestamp": 1795979520678
+                "durationMs": 32,
+                "timestamp": 1797293843591
               },
               {
                 "role": "assistant",
@@ -3852,10 +4695,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1795979520681,
+                "timestamp": 1797293843595,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 2,
+                "durationMs": 3,
                 "thinkingLevel": "off"
               }
             ],
@@ -3903,7 +4746,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-12-00-383Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-23-234Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 9,

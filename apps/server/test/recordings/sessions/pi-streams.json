@@ -9,11 +9,11 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/subagent-status.js",
+        "<folder>.pi-f329b93b-2a16-492e-bd07-78097a40f1d6/subagent-status.js",
         "--extension",
-        "<folder>.pi/glass-tools.js",
+        "<folder>.pi-f329b93b-2a16-492e-bd07-78097a40f1d6/glass-tools.js",
         "--append-system-prompt",
-        "<folder>.pi/instructions.md"
+        "<folder>.pi-f329b93b-2a16-492e-bd07-78097a40f1d6/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -33,11 +33,16 @@
               "model": {
                 "id": "<pi-model>",
                 "name": "Claude Haiku 5.5",
-                "api": "<pi-provider>-messages",
-                "provider": "<pi-provider>",
+                "api": "anthropic-messages",
                 "baseUrl": "<redacted>",
+                "provider": "<pi-provider>",
                 "reasoning": true,
                 "input": ["text", "image"],
+                "compat": {
+                  "allowEmptySignature": true,
+                  "forceAdaptiveThinking": true,
+                  "supportsTemperature": false
+                },
                 "cost": {
                   "input": 0.1,
                   "output": 0.5,
@@ -56,29 +61,11 @@
                 "contextWindow": 1000000,
                 "maxTokens": 128000,
                 "thinkingLevelMap": {
-                  "minimal": null,
-                  "low": "low",
-                  "medium": "medium",
-                  "high": "high",
                   "xhigh": "xhigh",
                   "max": "max"
                 },
-                "compat": {
-                  "forceAdaptiveThinking": true,
-                  "supportsTemperature": false,
-                  "supportsMidConvoEffort": true,
-                  "supportsMidConvoSystemMessages": true,
-                  "supportsMidConvoToolChanges": true,
-                  "supportsStrictTools": true
-                },
-                "promptCache": {
-                  "short": 300,
-                  "long": 3600
-                },
                 "inputLimits": {
-                  "maxRequestBytes": 33554432,
                   "images": {
-                    "maxPerRequest": 600,
                     "resize": {
                       "maxWidth": 2000,
                       "maxHeight": 2000,
@@ -94,7 +81,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-11-54-219Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-12-982Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -119,11 +106,16 @@
             "data": {
               "id": "<pi-model>",
               "name": "Claude Haiku 5.5",
-              "api": "<pi-provider>-messages",
-              "provider": "<pi-provider>",
+              "api": "anthropic-messages",
               "baseUrl": "<redacted>",
+              "provider": "<pi-provider>",
               "reasoning": true,
               "input": ["text", "image"],
+              "compat": {
+                "allowEmptySignature": true,
+                "forceAdaptiveThinking": true,
+                "supportsTemperature": false
+              },
               "cost": {
                 "input": 0.1,
                 "output": 0.5,
@@ -142,29 +134,11 @@
               "contextWindow": 1000000,
               "maxTokens": 128000,
               "thinkingLevelMap": {
-                "minimal": null,
-                "low": "low",
-                "medium": "medium",
-                "high": "high",
                 "xhigh": "xhigh",
                 "max": "max"
               },
-              "compat": {
-                "forceAdaptiveThinking": true,
-                "supportsTemperature": false,
-                "supportsMidConvoEffort": true,
-                "supportsMidConvoSystemMessages": true,
-                "supportsMidConvoToolChanges": true,
-                "supportsStrictTools": true
-              },
-              "promptCache": {
-                "short": 300,
-                "long": 3600
-              },
               "inputLimits": {
-                "maxRequestBytes": 33554432,
                 "images": {
-                  "maxPerRequest": 600,
                   "resize": {
                     "maxWidth": 2000,
                     "maxHeight": 2000,
@@ -234,7 +208,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795979514460,
+              "timestamp": 1797293833283,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -353,7 +327,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795979514460,
+              "timestamp": 1797293833283,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -476,7 +450,7 @@
                   "text": "Think it through step by step first. Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: It says hi."
                 }
               ],
-              "timestamp": 1795979514459
+              "timestamp": 1797293833282
             }
           }
         },
@@ -491,7 +465,7 @@
                   "text": "Think it through step by step first. Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: It says hi."
                 }
               ],
-              "timestamp": 1795979514459
+              "timestamp": 1797293833282
             }
           }
         },
@@ -501,7 +475,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -519,8 +493,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795979514498,
-              "providerThinkingLevel": "high"
+              "timestamp": 1797293833310
             }
           }
         },
@@ -571,7 +544,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "I'm"
+              "delta": "I'm not going to reve"
             }
           }
         },
@@ -597,7 +570,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " being asked to think step by step"
+              "delta": "al my reasoning here,"
             }
           }
         },
@@ -623,7 +596,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " first, but I'"
+              "delta": " so I'll sk"
             }
           }
         },
@@ -649,7 +622,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "ll"
+              "delta": "ip ahead to"
             }
           }
         },
@@ -675,7 +648,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " keep my reasoning to"
+              "delta": " running"
             }
           }
         },
@@ -701,7 +674,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " myself and just run the command."
+              "delta": " the command. I'm going to"
             }
           }
         },
@@ -727,7 +700,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " The task"
+              "delta": " execute `echo hi`"
             }
           }
         },
@@ -753,59 +726,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " is to execute exactly `"
-            }
-          }
-        },
-        {
-          "in": {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0,
-                "totalFromProvider": false
-              },
-              "cacheWrite1h": 0
-            },
-            "assistantMessageEvent": {
-              "type": "thinking_delta",
-              "contentIndex": 0,
-              "delta": "echo hi` through"
-            }
-          }
-        },
-        {
-          "in": {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0,
-                "totalFromProvider": false
-              },
-              "cacheWrite1h": 0
-            },
-            "assistantMessageEvent": {
-              "type": "thinking_delta",
-              "contentIndex": 0,
-              "delta": " bash."
+              "delta": "."
             }
           }
         },
@@ -855,9 +776,35 @@
               "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
+              "type": "thinking_delta",
+              "contentIndex": 0,
+              "delta": ""
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
               "type": "thinking_end",
               "contentIndex": 0,
-              "content": "I'm being asked to think step by step first, but I'll keep my reasoning to myself and just run the command. The task is to execute exactly `echo hi` through bash.\n\n"
+              "content": "I'm not going to reveal my reasoning here, so I'll skip ahead to running the command. I'm going to execute `echo hi`.\n\n"
             }
           }
         },
@@ -883,34 +830,8 @@
             "assistantMessageEvent": {
               "type": "toolcall_start",
               "contentIndex": 1,
-              "id": "toolu_01NQw2wYUbMurxQTJ9aEoMU9",
+              "id": "toolu_01KvQWZjvefBbi9ZUGYoqnzr",
               "toolName": "bash"
-            }
-          }
-        },
-        {
-          "in": {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0,
-                "totalFromProvider": false
-              },
-              "cacheWrite1h": 0
-            },
-            "assistantMessageEvent": {
-              "type": "toolcall_delta",
-              "contentIndex": 1,
-              "delta": ""
             }
           }
         },
@@ -962,33 +883,7 @@
             "assistantMessageEvent": {
               "type": "toolcall_delta",
               "contentIndex": 1,
-              "delta": "\", \"timeout\": null"
-            }
-          }
-        },
-        {
-          "in": {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0,
-                "totalFromProvider": false
-              },
-              "cacheWrite1h": 0
-            },
-            "assistantMessageEvent": {
-              "type": "toolcall_delta",
-              "contentIndex": 1,
-              "delta": "}"
+              "delta": "\"}"
             }
           }
         },
@@ -1016,11 +911,10 @@
               "contentIndex": 1,
               "toolCall": {
                 "type": "toolCall",
-                "id": "toolu_01NQw2wYUbMurxQTJ9aEoMU9",
+                "id": "toolu_01KvQWZjvefBbi9ZUGYoqnzr",
                 "name": "bash",
                 "arguments": {
-                  "command": "echo hi",
-                  "timeout": null
+                  "command": "echo hi"
                 }
               }
             }
@@ -1034,20 +928,19 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "I'm being asked to think step by step first, but I'll keep my reasoning to myself and just run the command. The task is to execute exactly `echo hi` through bash.\n\n",
-                  "thinkingSignature": "CAQS7gUKEAgUGAI4AUIIdGhpbmtpbmcSDABT+BdRCYTzhJyJvxoMivgtf192X5bOPhRMIjBz1majGjyb9NYyvI30luIdoDl2HflkRnBP7VsjdWsrPQesRH7l/yVsIyBZdKjnGwgqiwXLc1pfnWNTtwJmM+F27EGEBWu+iOVxc0tLa+lVE2DjKShjJBn1txqnlGqVr8Bn+iX9H6fRvBF7b25idmXoxPu2X5c6FiARhy9p2PHh2Lfpzo0zBFrvuJNPerftZnnJ6YptvhRgJEKGiwCqNdgl8XzQFR7nb4udfJ07j/TmG5JrlhZ2HJ4zUIyI088CKAivV7K9qE+f2iBz0j7hF65TXjHxiImiJXoyE6yn+OfA5XatATy/j8eosHjo1rupzFlKsFxLJ9eiETQpt5l+mMYspAQXy/3hXapvzlL3faAZ9EQviyDQ882TdtfyAVufYAZ0fq373+soxpc5Ser4CqGmNmJFLEspdU7xF5m2DHfNW3MqDIgeQL+RMM/K+MXEM9taraYqXiMI5hT0JFl+s4voouJp0yX8hyEUT0ZgmaHHAPbpRpj5R0+7HC+dvNrwWysP/9nf8DWDu6IWKTVRR3xg7jw9kJh/+9PfRqKXLsC8uRTxNnATeK2lWImuIDW33SllkEWe+uqG+6w1Q6lXYZcRDZcHYYoZq8C0uVdIXS5R8uVnLIpaKtwfbb+lFhBeANkzIMQkSlsmh0TkGWNYpNLOoCZdwj9kOLJzPx42dYCFxgH5h0Iqk36DrqPT8dKR9UO75hw0u5llGdifdzD3vjHtw+G2O/HxyPFSq1Ht6aqnr1NJa0q892UJ4Zpg2Nsa0dZoqN70iE24GJhXt5MdwIMjUQNjetDhzyBzDAh0ObGEphc5lZpCuEQR1Y8V5ZJ9tdMRwLgFXhMKOb216fMONDqikBfAIAQ0uzz1lTZsnk1zxrUShK9vPZdhK/2ChOHCa6wMIXnaj42bwlaLzCOmivs40coHdvcVv4Z6wkEslaMYAQ=="
+                  "thinking": "I'm not going to reveal my reasoning here, so I'll skip ahead to running the command. I'm going to execute `echo hi`.\n\n",
+                  "thinkingSignature": "CAQSjAYKEAgUGAI4AUIIdGhpbmtpbmcSDDDFApAe6vV+tbgojRoMQzzYKr3uYvr/KzzAIjDz22BJB/dRqkzd362iIf37Zdv37E0Jk21RnMMbyOl2lOCMa84rYCjVt/stMuyCIWYqqQWNI0Q9BVwc6+D7zC9W1aX4PLVCs1PhHs1w63PwZnWWLL4h0nKSWX+mNYi8xRQkjgbsxISJK/FTzthZwwNIT7FTIxW7UiBQYnqkSPs4YOzbL2IjCHrtsVnBm61damHNQE5CDjweMX0fDwzppL/R5spUe4NTxDY7IP6ZRVnprCY/rXlzm2E/j8cfDj5Ce06IzmlfCIHL6Ntqt19uxHjFy4UOjlKe205XIaTR1x7fJWWvABs9FR3HjwQjt455f/07HRf3nkvYWwpIPYI5RAz19AqrEKF1glQCeDvAJRf27J91XQJMdsNUUjWcFoItbSCWX9U6SLXs1DKkJdBe+QQ6tiSGJAE2r+qUZ3PK7xvcO6Ji+MZlXnJFoHg0P9uQUqlzN8bgznDtR9x8aDMc3WdkQ+wb/lCG/B+7gFKVOI/Q5TYKxnzSkGzPY5WkkGEo0eKpD9AIBxQZ7er/lt+A8v4Y1Q27exPqGrJXiT7cxj8zFUMUZPSA0wIIqxvB5G43Pf/O67x3C2rXh0wlZvqATZbLA4pd1gbZskie0dl5eVrnV/kUTpPRHsK6lAs0VAPI5cOf1b1O95U5A+/CpDHDZOuJUMW4X1IQEN+gpH5PkcEJMw7RR6vE+zbzwmlRxtLrdKr1JCP7yIhULwWF5MMFy0OGSLOaEqJHN/Kv1Xrk9vBMD03BpnIBYjU8n5fibAkFexgANiT6SXCNnLMjE0jD0R+UH+9wJeNo28ThWvPVWiP+V3i9v+5X6g355o5NTanmsfla25km+5QgsOF9RJBWjAGeJq9TXv/mL42lhQJxK6r5tURSDYOlHKyOpaEUiWkBuq0M0BWR4XEQB9VKEqnGut8ydPsv1HlCi/z+OyhTeN0jjPr+itQwI9SDKOLg6gHy2wrPmEKJMmheAsWER24YAQ=="
                 },
                 {
                   "type": "toolCall",
-                  "id": "toolu_01NQw2wYUbMurxQTJ9aEoMU9",
+                  "id": "toolu_01KvQWZjvefBbi9ZUGYoqnzr",
                   "name": "bash",
                   "arguments": {
-                    "command": "echo hi",
-                    "timeout": null
+                    "command": "echo hi"
                   }
                 }
               ],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -1068,11 +961,10 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1795979514498,
-              "providerThinkingLevel": "high",
-              "responseId": "msg_011ChXkStF7Qjijo1HyyiNQ1",
+              "timestamp": 1797293833310,
+              "responseId": "gen_01M9VGYZ4FQ9CK1DEXKA3HFDA0",
               "rawStopReason": "tool_use",
-              "durationMs": 2615,
+              "durationMs": 1174,
               "thinkingLevel": "high"
             }
           }
@@ -1080,22 +972,20 @@
         {
           "in": {
             "type": "tool_execution_start",
-            "toolCallId": "toolu_01NQw2wYUbMurxQTJ9aEoMU9",
+            "toolCallId": "toolu_01KvQWZjvefBbi9ZUGYoqnzr",
             "toolName": "bash",
             "args": {
-              "command": "echo hi",
-              "timeout": null
+              "command": "echo hi"
             }
           }
         },
         {
           "in": {
             "type": "tool_execution_update",
-            "toolCallId": "toolu_01NQw2wYUbMurxQTJ9aEoMU9",
+            "toolCallId": "toolu_01KvQWZjvefBbi9ZUGYoqnzr",
             "toolName": "bash",
             "args": {
-              "command": "echo hi",
-              "timeout": null
+              "command": "echo hi"
             },
             "partialResult": {
               "content": []
@@ -1105,11 +995,10 @@
         {
           "in": {
             "type": "tool_execution_update",
-            "toolCallId": "toolu_01NQw2wYUbMurxQTJ9aEoMU9",
+            "toolCallId": "toolu_01KvQWZjvefBbi9ZUGYoqnzr",
             "toolName": "bash",
             "args": {
-              "command": "echo hi",
-              "timeout": null
+              "command": "echo hi"
             },
             "partialResult": {
               "content": [
@@ -1125,7 +1014,7 @@
         {
           "in": {
             "type": "tool_execution_end",
-            "toolCallId": "toolu_01NQw2wYUbMurxQTJ9aEoMU9",
+            "toolCallId": "toolu_01KvQWZjvefBbi9ZUGYoqnzr",
             "toolName": "bash",
             "result": {
               "content": [
@@ -1138,11 +1027,11 @@
                 "output": "hi\n",
                 "truncated": false,
                 "exit_code": 0,
-                "wall_time_seconds": 0
+                "wall_time_seconds": 0.1
               }
             },
             "isError": false,
-            "durationMs": 42
+            "durationMs": 61
           }
         },
         {
@@ -1150,7 +1039,7 @@
             "type": "message_start",
             "message": {
               "role": "toolResult",
-              "toolCallId": "toolu_01NQw2wYUbMurxQTJ9aEoMU9",
+              "toolCallId": "toolu_01KvQWZjvefBbi9ZUGYoqnzr",
               "toolName": "bash",
               "content": [
                 {
@@ -1159,8 +1048,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 42,
-              "timestamp": 1795979517159
+              "durationMs": 61,
+              "timestamp": 1797293834549
             }
           }
         },
@@ -1169,7 +1058,7 @@
             "type": "message_end",
             "message": {
               "role": "toolResult",
-              "toolCallId": "toolu_01NQw2wYUbMurxQTJ9aEoMU9",
+              "toolCallId": "toolu_01KvQWZjvefBbi9ZUGYoqnzr",
               "toolName": "bash",
               "content": [
                 {
@@ -1178,8 +1067,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 42,
-              "timestamp": 1795979517159
+              "durationMs": 61,
+              "timestamp": 1797293834549
             }
           }
         },
@@ -1191,20 +1080,19 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "I'm being asked to think step by step first, but I'll keep my reasoning to myself and just run the command. The task is to execute exactly `echo hi` through bash.\n\n",
-                  "thinkingSignature": "CAQS7gUKEAgUGAI4AUIIdGhpbmtpbmcSDABT+BdRCYTzhJyJvxoMivgtf192X5bOPhRMIjBz1majGjyb9NYyvI30luIdoDl2HflkRnBP7VsjdWsrPQesRH7l/yVsIyBZdKjnGwgqiwXLc1pfnWNTtwJmM+F27EGEBWu+iOVxc0tLa+lVE2DjKShjJBn1txqnlGqVr8Bn+iX9H6fRvBF7b25idmXoxPu2X5c6FiARhy9p2PHh2Lfpzo0zBFrvuJNPerftZnnJ6YptvhRgJEKGiwCqNdgl8XzQFR7nb4udfJ07j/TmG5JrlhZ2HJ4zUIyI088CKAivV7K9qE+f2iBz0j7hF65TXjHxiImiJXoyE6yn+OfA5XatATy/j8eosHjo1rupzFlKsFxLJ9eiETQpt5l+mMYspAQXy/3hXapvzlL3faAZ9EQviyDQ882TdtfyAVufYAZ0fq373+soxpc5Ser4CqGmNmJFLEspdU7xF5m2DHfNW3MqDIgeQL+RMM/K+MXEM9taraYqXiMI5hT0JFl+s4voouJp0yX8hyEUT0ZgmaHHAPbpRpj5R0+7HC+dvNrwWysP/9nf8DWDu6IWKTVRR3xg7jw9kJh/+9PfRqKXLsC8uRTxNnATeK2lWImuIDW33SllkEWe+uqG+6w1Q6lXYZcRDZcHYYoZq8C0uVdIXS5R8uVnLIpaKtwfbb+lFhBeANkzIMQkSlsmh0TkGWNYpNLOoCZdwj9kOLJzPx42dYCFxgH5h0Iqk36DrqPT8dKR9UO75hw0u5llGdifdzD3vjHtw+G2O/HxyPFSq1Ht6aqnr1NJa0q892UJ4Zpg2Nsa0dZoqN70iE24GJhXt5MdwIMjUQNjetDhzyBzDAh0ObGEphc5lZpCuEQR1Y8V5ZJ9tdMRwLgFXhMKOb216fMONDqikBfAIAQ0uzz1lTZsnk1zxrUShK9vPZdhK/2ChOHCa6wMIXnaj42bwlaLzCOmivs40coHdvcVv4Z6wkEslaMYAQ=="
+                  "thinking": "I'm not going to reveal my reasoning here, so I'll skip ahead to running the command. I'm going to execute `echo hi`.\n\n",
+                  "thinkingSignature": "CAQSjAYKEAgUGAI4AUIIdGhpbmtpbmcSDDDFApAe6vV+tbgojRoMQzzYKr3uYvr/KzzAIjDz22BJB/dRqkzd362iIf37Zdv37E0Jk21RnMMbyOl2lOCMa84rYCjVt/stMuyCIWYqqQWNI0Q9BVwc6+D7zC9W1aX4PLVCs1PhHs1w63PwZnWWLL4h0nKSWX+mNYi8xRQkjgbsxISJK/FTzthZwwNIT7FTIxW7UiBQYnqkSPs4YOzbL2IjCHrtsVnBm61damHNQE5CDjweMX0fDwzppL/R5spUe4NTxDY7IP6ZRVnprCY/rXlzm2E/j8cfDj5Ce06IzmlfCIHL6Ntqt19uxHjFy4UOjlKe205XIaTR1x7fJWWvABs9FR3HjwQjt455f/07HRf3nkvYWwpIPYI5RAz19AqrEKF1glQCeDvAJRf27J91XQJMdsNUUjWcFoItbSCWX9U6SLXs1DKkJdBe+QQ6tiSGJAE2r+qUZ3PK7xvcO6Ji+MZlXnJFoHg0P9uQUqlzN8bgznDtR9x8aDMc3WdkQ+wb/lCG/B+7gFKVOI/Q5TYKxnzSkGzPY5WkkGEo0eKpD9AIBxQZ7er/lt+A8v4Y1Q27exPqGrJXiT7cxj8zFUMUZPSA0wIIqxvB5G43Pf/O67x3C2rXh0wlZvqATZbLA4pd1gbZskie0dl5eVrnV/kUTpPRHsK6lAs0VAPI5cOf1b1O95U5A+/CpDHDZOuJUMW4X1IQEN+gpH5PkcEJMw7RR6vE+zbzwmlRxtLrdKr1JCP7yIhULwWF5MMFy0OGSLOaEqJHN/Kv1Xrk9vBMD03BpnIBYjU8n5fibAkFexgANiT6SXCNnLMjE0jD0R+UH+9wJeNo28ThWvPVWiP+V3i9v+5X6g355o5NTanmsfla25km+5QgsOF9RJBWjAGeJq9TXv/mL42lhQJxK6r5tURSDYOlHKyOpaEUiWkBuq0M0BWR4XEQB9VKEqnGut8ydPsv1HlCi/z+OyhTeN0jjPr+itQwI9SDKOLg6gHy2wrPmEKJMmheAsWER24YAQ=="
                 },
                 {
                   "type": "toolCall",
-                  "id": "toolu_01NQw2wYUbMurxQTJ9aEoMU9",
+                  "id": "toolu_01KvQWZjvefBbi9ZUGYoqnzr",
                   "name": "bash",
                   "arguments": {
-                    "command": "echo hi",
-                    "timeout": null
+                    "command": "echo hi"
                   }
                 }
               ],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -1225,17 +1113,16 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1795979514498,
-              "providerThinkingLevel": "high",
-              "responseId": "msg_011ChXkStF7Qjijo1HyyiNQ1",
+              "timestamp": 1797293833310,
+              "responseId": "gen_01M9VGYZ4FQ9CK1DEXKA3HFDA0",
               "rawStopReason": "tool_use",
-              "durationMs": 2615,
+              "durationMs": 1174,
               "thinkingLevel": "high"
             },
             "toolResults": [
               {
                 "role": "toolResult",
-                "toolCallId": "toolu_01NQw2wYUbMurxQTJ9aEoMU9",
+                "toolCallId": "toolu_01KvQWZjvefBbi9ZUGYoqnzr",
                 "toolName": "bash",
                 "content": [
                   {
@@ -1244,8 +1131,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 42,
-                "timestamp": 1795979517159
+                "durationMs": 61,
+                "timestamp": 1797293834549
               }
             ]
           }
@@ -1261,7 +1148,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -1279,8 +1166,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795979517163,
-              "providerThinkingLevel": "high"
+              "timestamp": 1797293834552
             }
           }
         },
@@ -1372,7 +1258,7 @@
                   "text": "It says hi."
                 }
               ],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -1393,11 +1279,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795979517163,
-              "providerThinkingLevel": "high",
-              "responseId": "msg_011ChXkT5Zk2ugX4cdvofRDt",
+              "timestamp": 1797293834552,
+              "responseId": "gen_01M9VGZ09NGFNPW6CGD7R0483S",
               "rawStopReason": "end_turn",
-              "durationMs": 1018,
+              "durationMs": 515,
               "thinkingLevel": "high"
             }
           }
@@ -1413,7 +1298,7 @@
                   "text": "It says hi."
                 }
               ],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -1434,11 +1319,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795979517163,
-              "providerThinkingLevel": "high",
-              "responseId": "msg_011ChXkT5Zk2ugX4cdvofRDt",
+              "timestamp": 1797293834552,
+              "responseId": "gen_01M9VGZ09NGFNPW6CGD7R0483S",
               "rawStopReason": "end_turn",
-              "durationMs": 1018,
+              "durationMs": 515,
               "thinkingLevel": "high"
             },
             "toolResults": []
@@ -1452,7 +1336,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1795979514460,
+                "timestamp": 1797293833283,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -1570,27 +1454,26 @@
                     "text": "Think it through step by step first. Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: It says hi."
                   }
                 ],
-                "timestamp": 1795979514459
+                "timestamp": 1797293833282
               },
               {
                 "role": "assistant",
                 "content": [
                   {
                     "type": "thinking",
-                    "thinking": "I'm being asked to think step by step first, but I'll keep my reasoning to myself and just run the command. The task is to execute exactly `echo hi` through bash.\n\n",
-                    "thinkingSignature": "CAQS7gUKEAgUGAI4AUIIdGhpbmtpbmcSDABT+BdRCYTzhJyJvxoMivgtf192X5bOPhRMIjBz1majGjyb9NYyvI30luIdoDl2HflkRnBP7VsjdWsrPQesRH7l/yVsIyBZdKjnGwgqiwXLc1pfnWNTtwJmM+F27EGEBWu+iOVxc0tLa+lVE2DjKShjJBn1txqnlGqVr8Bn+iX9H6fRvBF7b25idmXoxPu2X5c6FiARhy9p2PHh2Lfpzo0zBFrvuJNPerftZnnJ6YptvhRgJEKGiwCqNdgl8XzQFR7nb4udfJ07j/TmG5JrlhZ2HJ4zUIyI088CKAivV7K9qE+f2iBz0j7hF65TXjHxiImiJXoyE6yn+OfA5XatATy/j8eosHjo1rupzFlKsFxLJ9eiETQpt5l+mMYspAQXy/3hXapvzlL3faAZ9EQviyDQ882TdtfyAVufYAZ0fq373+soxpc5Ser4CqGmNmJFLEspdU7xF5m2DHfNW3MqDIgeQL+RMM/K+MXEM9taraYqXiMI5hT0JFl+s4voouJp0yX8hyEUT0ZgmaHHAPbpRpj5R0+7HC+dvNrwWysP/9nf8DWDu6IWKTVRR3xg7jw9kJh/+9PfRqKXLsC8uRTxNnATeK2lWImuIDW33SllkEWe+uqG+6w1Q6lXYZcRDZcHYYoZq8C0uVdIXS5R8uVnLIpaKtwfbb+lFhBeANkzIMQkSlsmh0TkGWNYpNLOoCZdwj9kOLJzPx42dYCFxgH5h0Iqk36DrqPT8dKR9UO75hw0u5llGdifdzD3vjHtw+G2O/HxyPFSq1Ht6aqnr1NJa0q892UJ4Zpg2Nsa0dZoqN70iE24GJhXt5MdwIMjUQNjetDhzyBzDAh0ObGEphc5lZpCuEQR1Y8V5ZJ9tdMRwLgFXhMKOb216fMONDqikBfAIAQ0uzz1lTZsnk1zxrUShK9vPZdhK/2ChOHCa6wMIXnaj42bwlaLzCOmivs40coHdvcVv4Z6wkEslaMYAQ=="
+                    "thinking": "I'm not going to reveal my reasoning here, so I'll skip ahead to running the command. I'm going to execute `echo hi`.\n\n",
+                    "thinkingSignature": "CAQSjAYKEAgUGAI4AUIIdGhpbmtpbmcSDDDFApAe6vV+tbgojRoMQzzYKr3uYvr/KzzAIjDz22BJB/dRqkzd362iIf37Zdv37E0Jk21RnMMbyOl2lOCMa84rYCjVt/stMuyCIWYqqQWNI0Q9BVwc6+D7zC9W1aX4PLVCs1PhHs1w63PwZnWWLL4h0nKSWX+mNYi8xRQkjgbsxISJK/FTzthZwwNIT7FTIxW7UiBQYnqkSPs4YOzbL2IjCHrtsVnBm61damHNQE5CDjweMX0fDwzppL/R5spUe4NTxDY7IP6ZRVnprCY/rXlzm2E/j8cfDj5Ce06IzmlfCIHL6Ntqt19uxHjFy4UOjlKe205XIaTR1x7fJWWvABs9FR3HjwQjt455f/07HRf3nkvYWwpIPYI5RAz19AqrEKF1glQCeDvAJRf27J91XQJMdsNUUjWcFoItbSCWX9U6SLXs1DKkJdBe+QQ6tiSGJAE2r+qUZ3PK7xvcO6Ji+MZlXnJFoHg0P9uQUqlzN8bgznDtR9x8aDMc3WdkQ+wb/lCG/B+7gFKVOI/Q5TYKxnzSkGzPY5WkkGEo0eKpD9AIBxQZ7er/lt+A8v4Y1Q27exPqGrJXiT7cxj8zFUMUZPSA0wIIqxvB5G43Pf/O67x3C2rXh0wlZvqATZbLA4pd1gbZskie0dl5eVrnV/kUTpPRHsK6lAs0VAPI5cOf1b1O95U5A+/CpDHDZOuJUMW4X1IQEN+gpH5PkcEJMw7RR6vE+zbzwmlRxtLrdKr1JCP7yIhULwWF5MMFy0OGSLOaEqJHN/Kv1Xrk9vBMD03BpnIBYjU8n5fibAkFexgANiT6SXCNnLMjE0jD0R+UH+9wJeNo28ThWvPVWiP+V3i9v+5X6g355o5NTanmsfla25km+5QgsOF9RJBWjAGeJq9TXv/mL42lhQJxK6r5tURSDYOlHKyOpaEUiWkBuq0M0BWR4XEQB9VKEqnGut8ydPsv1HlCi/z+OyhTeN0jjPr+itQwI9SDKOLg6gHy2wrPmEKJMmheAsWER24YAQ=="
                   },
                   {
                     "type": "toolCall",
-                    "id": "toolu_01NQw2wYUbMurxQTJ9aEoMU9",
+                    "id": "toolu_01KvQWZjvefBbi9ZUGYoqnzr",
                     "name": "bash",
                     "arguments": {
-                      "command": "echo hi",
-                      "timeout": null
+                      "command": "echo hi"
                     }
                   }
                 ],
-                "api": "<pi-provider>-messages",
+                "api": "anthropic-messages",
                 "provider": "<pi-provider>",
                 "model": "<pi-model>",
                 "usage": {
@@ -1611,16 +1494,15 @@
                   "reasoning": 0
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1795979514498,
-                "providerThinkingLevel": "high",
-                "responseId": "msg_011ChXkStF7Qjijo1HyyiNQ1",
+                "timestamp": 1797293833310,
+                "responseId": "gen_01M9VGYZ4FQ9CK1DEXKA3HFDA0",
                 "rawStopReason": "tool_use",
-                "durationMs": 2615,
+                "durationMs": 1174,
                 "thinkingLevel": "high"
               },
               {
                 "role": "toolResult",
-                "toolCallId": "toolu_01NQw2wYUbMurxQTJ9aEoMU9",
+                "toolCallId": "toolu_01KvQWZjvefBbi9ZUGYoqnzr",
                 "toolName": "bash",
                 "content": [
                   {
@@ -1629,8 +1511,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 42,
-                "timestamp": 1795979517159
+                "durationMs": 61,
+                "timestamp": 1797293834549
               },
               {
                 "role": "assistant",
@@ -1640,7 +1522,7 @@
                     "text": "It says hi."
                   }
                 ],
-                "api": "<pi-provider>-messages",
+                "api": "anthropic-messages",
                 "provider": "<pi-provider>",
                 "model": "<pi-model>",
                 "usage": {
@@ -1661,11 +1543,10 @@
                   "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1795979517163,
-                "providerThinkingLevel": "high",
-                "responseId": "msg_011ChXkT5Zk2ugX4cdvofRDt",
+                "timestamp": 1797293834552,
+                "responseId": "gen_01M9VGZ09NGFNPW6CGD7R0483S",
                 "rawStopReason": "end_turn",
-                "durationMs": 1018,
+                "durationMs": 515,
                 "thinkingLevel": "high"
               }
             ],
@@ -1694,11 +1575,16 @@
               "model": {
                 "id": "<pi-model>",
                 "name": "Claude Haiku 5.5",
-                "api": "<pi-provider>-messages",
-                "provider": "<pi-provider>",
+                "api": "anthropic-messages",
                 "baseUrl": "<redacted>",
+                "provider": "<pi-provider>",
                 "reasoning": true,
                 "input": ["text", "image"],
+                "compat": {
+                  "allowEmptySignature": true,
+                  "forceAdaptiveThinking": true,
+                  "supportsTemperature": false
+                },
                 "cost": {
                   "input": 0.1,
                   "output": 0.5,
@@ -1717,29 +1603,11 @@
                 "contextWindow": 1000000,
                 "maxTokens": 128000,
                 "thinkingLevelMap": {
-                  "minimal": null,
-                  "low": "low",
-                  "medium": "medium",
-                  "high": "high",
                   "xhigh": "xhigh",
                   "max": "max"
                 },
-                "compat": {
-                  "forceAdaptiveThinking": true,
-                  "supportsTemperature": false,
-                  "supportsMidConvoEffort": true,
-                  "supportsMidConvoSystemMessages": true,
-                  "supportsMidConvoToolChanges": true,
-                  "supportsStrictTools": true
-                },
-                "promptCache": {
-                  "short": 300,
-                  "long": 3600
-                },
                 "inputLimits": {
-                  "maxRequestBytes": 33554432,
                   "images": {
-                    "maxPerRequest": 600,
                     "resize": {
                       "maxWidth": 2000,
                       "maxHeight": 2000,
@@ -1755,7 +1623,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-11-54-219Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-12-982Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,
