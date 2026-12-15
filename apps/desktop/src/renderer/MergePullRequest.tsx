@@ -1,31 +1,63 @@
+import { useAtom } from "@effect/atom-react"
 import type { MergeAction, PullRequest, Revision } from "@glass/contracts"
 import { Exit, Match } from "effect"
 import { GitMerge, LoaderCircle } from "lucide-react"
-import { useState } from "react"
+import { type ComponentProps, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/toast"
-import { Backend, useBackendRuntime } from "./backend"
+import { mergeAtom } from "./merges"
 import { problemOf } from "./problems"
+
+const autoMerge = {
+  label: "Merge when ready",
+  sending: "Turning on auto-merge…",
+  done: "Auto-merge on",
+}
 
 const copy = (action: MergeAction) =>
   Match.value(action).pipe(
     Match.tagsExhaustive({
-      Merge: () => ({ label: "Merge", done: "Merged" }),
-      MergeWhenReady: () => ({ label: "Merge when ready", done: "Auto-merge on" }),
-      AddToMergeQueue: () => ({ label: "Add to merge queue", done: "Added to merge queue" }),
-      AddToMergeQueueWhenReady: () => ({ label: "Merge when ready", done: "Auto-merge on" }),
+      Merge: () => ({ label: "Merge", sending: "Merging…", done: "Merged" }),
+      MergeWhenReady: () => autoMerge,
+      AddToMergeQueue: () => ({
+        label: "Add to merge queue",
+        sending: "Adding to merge queue…",
+        done: "Added to merge queue",
+      }),
+      AddToMergeQueueWhenReady: () => autoMerge,
     }),
   )
+
+export function MergeButton({
+  sending = false,
+  children,
+  ...props
+}: Pick<ComponentProps<typeof Button>, "disabled" | "onClick"> & {
+  sending?: boolean
+  children: string
+}) {
+  return (
+    <Button variant="outline" className="inert:opacity-50" disabled={sending} {...props}>
+      {sending ? (
+        <LoaderCircle data-icon="inline-start" className="animate-spin" aria-hidden />
+      ) : (
+        <GitMerge data-icon="inline-start" aria-hidden />
+      )}
+      {children}
+    </Button>
+  )
+}
 
 export function MergePullRequest(props: {
   pullRequest: Pick<PullRequest, "id" | "ref" | "mergeAction">
   revision: Revision
   onReload: () => void
+  onFailed?: () => void
 }) {
   const { pullRequest } = props
   const action = pullRequest.mergeAction
-  const runtime = useBackendRuntime()
-  const [sending, setSending] = useState(false)
+  const [{ waiting: sending }, send] = useAtom(mergeAtom(pullRequest.id), { mode: "promiseExit" })
+  const [pressed, setPressed] = useState<MergeAction | null>(null)
   const [sent, setSent] = useState<string | null>(null)
 
   const actionKey = action === null ? null : JSON.stringify(action)
@@ -37,26 +69,15 @@ export function MergePullRequest(props: {
   const { label, done } = copy(action)
 
   const merge = async () => {
-    setSending(true)
-
-    const exit = await runtime.runPromiseExit(
-      Backend.use((backend) =>
-        backend.MergePullRequest({
-          pullRequestId: pullRequest.id,
-          revision: props.revision,
-          action,
-        }),
-      ),
-    )
-
-    setSending(false)
+    setPressed(action)
+    const exit = await send({ pullRequest: pullRequest.ref, revision: props.revision, action })
 
     if (Exit.isFailure(exit)) {
       const problem = problemOf(exit.cause)
 
       toast({
         type: "error",
-        title: problem.title,
+        title: `${problem.title} (#${pullRequest.ref.number})`,
         description: problem.detail,
         ...(problem.fixedByReload && {
           action: {
@@ -65,23 +86,19 @@ export function MergePullRequest(props: {
           },
         }),
       })
+      props.onFailed?.()
 
       return
     }
 
-    setSent(JSON.stringify(action))
+    setSent(actionKey)
     toast({ type: "success", title: `${done} #${pullRequest.ref.number}` })
     props.onReload()
   }
 
   return (
-    <Button variant="outline" disabled={sending} onClick={() => void merge()}>
-      {sending ? (
-        <LoaderCircle data-icon="inline-start" className="animate-spin" aria-hidden />
-      ) : (
-        <GitMerge data-icon="inline-start" aria-hidden />
-      )}
-      {label}
-    </Button>
+    <MergeButton sending={sending} onClick={() => void merge()}>
+      {sending ? copy(pressed ?? action).sending : label}
+    </MergeButton>
   )
 }

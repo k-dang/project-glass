@@ -17,6 +17,7 @@ import {
   PullRequestRef,
   Report,
   Revision,
+  StaleRevision,
   TextPart,
   Thread,
   TranscriptSnapshot,
@@ -53,6 +54,9 @@ import {
   seedTranscript,
   type TestBackend,
   VIEWER,
+  hold,
+  type HeldCall,
+  next,
 } from "../../test/testBackend"
 import { base } from "../../test/pullRequests"
 
@@ -712,7 +716,12 @@ it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", a
 })
 
 it("merges the PR a Lead asks to merge from its Issue's row, at the Revision the Lead read", async () => {
-  const { user } = mount(askingToMerge(askedRevision.head), "/inbox")
+  const merges: Array<HeldCall<"MergePullRequest">> = []
+
+  const { user } = mount(
+    combined(askingToMerge(askedRevision.head), { handlers: { MergePullRequest: hold(merges) } }),
+    "/inbox",
+  )
 
   const waiting = within(await screen.findByRole("listbox", { name: "Waiting on you" }))
   await user.click(waiting.getByRole("option", { name: /Keep Schedules across a restart/ }))
@@ -721,9 +730,45 @@ it("merges the PR a Lead asks to merge from its Issue's row, at the Revision the
   expect(asked.getByText("octo-org/glass#8357 at a1b2c3d")).toBeTruthy()
   expect(asked.getByText("Checks passing")).toBeTruthy()
 
-  await user.click(await detail.findByRole("button", { name: "Merge" }))
+  await waitFor(() =>
+    expect(detail.getByRole("button", { name: "Merge" }).hasAttribute("disabled")).toBe(false),
+  )
+  await user.click(detail.getByRole("button", { name: "Merge" }))
+  await screen.findByText("Nothing needs you right now.", { selector: "article *" })
+  expect(screen.queryByRole("option", { name: /Keep Schedules/ })).toBeNull()
+  expect(screen.getByRole("heading", { name: /^Inbox/ }).textContent).not.toContain("1")
 
+  const held = await next(merges)
+  expect(held.payload.revision).toEqual(askedRevision)
+  expect(screen.queryByText("Merged #8357")).toBeNull()
+  held.proceed()
   expect(await screen.findByText("Merged #8357")).toBeTruthy()
+})
+
+it("brings a refused merge back to the Inbox, selected", async () => {
+  const merges: Array<HeldCall<"MergePullRequest">> = []
+
+  const { user } = mount(
+    combined(
+      askingToMerge(askedRevision.head),
+      { seed: seedIssues([editingIssue]) },
+      { handlers: { MergePullRequest: hold(merges) } },
+    ),
+    "/inbox",
+  )
+
+  await user.click(await screen.findByRole("option", { name: /Keep Schedules/ }))
+  const asking = within(articleOf("Keep Schedules across a restart"))
+  await waitFor(() =>
+    expect(asking.getByRole("button", { name: "Merge" }).hasAttribute("disabled")).toBe(false),
+  )
+  await user.click(asking.getByRole("button", { name: "Merge" }))
+  expect(articleOf("Edit a Schedule's note")).toBeTruthy()
+
+  const merge = await next(merges)
+  merge.answer(Effect.fail(new StaleRevision()))
+  await screen.findByRole("option", { name: /Keep Schedules/, selected: true })
+  expect(screen.getByText("The pull request has new commits (#8357)")).toBeTruthy()
 })
 
 const reportOf = async (head: string, report: Report | null) => {

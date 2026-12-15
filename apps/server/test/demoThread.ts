@@ -1335,6 +1335,7 @@ export const mergeDemoPullRequests = Effect.fnUntraced(function* (
         Effect.flatMap(({ pullRequest, revision }) =>
           client.MergePullRequest({
             pullRequestId: pullRequest.id,
+            pullRequest: pullRequest.ref,
             revision,
             action: Merge.make({ method: "merge" }),
           }),

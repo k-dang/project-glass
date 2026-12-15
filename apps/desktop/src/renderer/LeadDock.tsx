@@ -8,12 +8,14 @@ import { use, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { IssueLinks } from "./glassLinks"
-import { leadRequestsAtom } from "./leadRequests"
+import { leadRequestsAtom, pickedRequestAtom } from "./leadRequests"
 import { InboxMerge } from "./InboxMerge"
+import { PauseAfterMerge } from "./PauseAfterMerge"
 import { RequestCard } from "./RequestCard"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { sendMessageAtom } from "./threadsArea"
+import { useSelectedKey } from "./useSelectedKey"
 
 export function IssueReplies({
   issue,
@@ -67,7 +69,7 @@ export function IssueReplies({
   )
 }
 
-function IssueAsk({ issue }: { issue: InboxIssue }) {
+function IssueAsk({ issue, onMergeFailed }: { issue: InboxIssue; onMergeFailed: () => void }) {
   const open = use(IssueLinks)
   const { merge, reason, number, title } = issue
 
@@ -125,27 +127,19 @@ function IssueAsk({ issue }: { issue: InboxIssue }) {
           </Link>
         )}
       </div>
-      {merge !== null && <InboxMerge merge={merge} pullRequest={merge.pullRequest.ref} />}
+      {merge !== null && <InboxMerge merge={merge} onFailed={onMergeFailed} />}
     </div>
   )
 }
 
 export function LeadDock({ leadId }: { leadId: string }) {
   const { requests, issues, asks } = useAtomValue(leadRequestsAtom(leadId))
-  const [selected, select] = useState<string | null>(null)
-
-  const index = Math.max(
-    0,
-    asks.findIndex((ask) => ask.key === selected),
-  )
-
+  const keys = asks.map((ask) => ask.key)
+  const [selectedKey, select] = useSelectedKey(pickedRequestAtom(leadId), keys)
+  const index = asks.findIndex((ask) => ask.key === selectedKey)
   const current = asks[index]
 
-  const step = (by: number) => {
-    const ask = asks.at((index + by) % asks.length)
-
-    if (ask !== undefined) select(ask.key)
-  }
+  const step = (by: number) => select(keys[(index + by + keys.length) % keys.length] ?? null)
 
   if (!current) return null
 
@@ -190,30 +184,32 @@ export function LeadDock({ leadId }: { leadId: string }) {
           keepMounted
           className="flex max-h-[max(38vh,18rem)] flex-col overflow-y-auto px-3 pb-3"
         >
-          {requests.map(({ key, thread, part }) => (
-            <div key={key} hidden={key !== current.key} className="flex min-h-0 flex-col">
-              <div className="mb-2 flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                <Link
-                  to="/threads/$threadId"
-                  params={{ threadId: thread.id }}
-                  className="truncate font-medium text-foreground hover:underline"
-                >
-                  {thread.name}
-                </Link>
-                {thread.issue !== null && <span>Issue {thread.issue}</span>}
+          <PauseAfterMerge>
+            {requests.map(({ key, thread, part }) => (
+              <div key={key} hidden={key !== current.key} className="flex min-h-0 flex-col">
+                <div className="mb-2 flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                  <Link
+                    to="/threads/$threadId"
+                    params={{ threadId: thread.id }}
+                    className="truncate font-medium text-foreground hover:underline"
+                  >
+                    {thread.name}
+                  </Link>
+                  {thread.issue !== null && <span>Issue {thread.issue}</span>}
+                </div>
+                <ThreadAtomsContext value={threadAtoms(thread.id)}>
+                  <RequestCard part={part} className="min-h-0" />
+                </ThreadAtomsContext>
               </div>
-              <ThreadAtomsContext value={threadAtoms(thread.id)}>
-                <RequestCard part={part} className="min-h-0" />
-              </ThreadAtomsContext>
-            </div>
-          ))}
-          {issues.map(({ key, issue }) =>
-            key !== current.key && issue.merge ? null : (
-              <div key={key} hidden={key !== current.key} className="shrink-0">
-                <IssueAsk issue={issue} />
-              </div>
-            ),
-          )}
+            ))}
+            {issues.map(({ key, issue }) =>
+              key !== current.key && issue.merge ? null : (
+                <div key={key} hidden={key !== current.key} className="shrink-0">
+                  <IssueAsk issue={issue} onMergeFailed={() => select(key)} />
+                </div>
+              ),
+            )}
+          </PauseAfterMerge>
         </CollapsibleContent>
       </Collapsible>
     </div>

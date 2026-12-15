@@ -4,6 +4,10 @@ import { AsyncResult, Atom } from "effect/reactivity"
 import { watchedInboxAtom } from "./inboxArea"
 import { waitingRequests } from "./standing"
 
+export const pickedRequestAtom = Atom.family((_leadId: string) =>
+  Atom.make<string | null>(null).pipe(Atom.keepAlive),
+)
+
 export const leadRequestsAtom = Atom.family((leadId: string) =>
   Atom.make((get) => {
     const inbox: InboxItems = Option.getOrElse(AsyncResult.value(get(watchedInboxAtom)), () => [])

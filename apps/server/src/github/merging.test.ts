@@ -62,6 +62,7 @@ describe("Merging", () => {
 
       yield* client.MergePullRequest({
         pullRequestId: pullRequest.id,
+        pullRequest: pullRequest.ref,
         revision,
         action: Merge.make({ method: "squash" }),
       })
@@ -93,7 +94,12 @@ describe("Merging", () => {
         const ref = new PullRequestRef(pr)
         const { pullRequest, revision } = yield* client.LoadPullRequest({ pullRequest: ref })
 
-        yield* client.MergePullRequest({ pullRequestId: pullRequest.id, revision, action })
+        yield* client.MergePullRequest({
+          pullRequestId: pullRequest.id,
+          pullRequest: ref,
+          revision,
+          action,
+        })
 
         const reloaded = (yield* client.LoadPullRequest({ pullRequest: ref })).pullRequest
         assert.deepStrictEqual(
@@ -118,6 +124,7 @@ describe("Merging", () => {
       const error = yield* client
         .MergePullRequest({
           pullRequestId: pullRequest.id,
+          pullRequest: pullRequest.ref,
           revision,
           action: Merge.make({ method: "merge" }),
         })
@@ -139,6 +146,7 @@ describe("Merging", () => {
       const error = yield* client
         .MergePullRequest({
           pullRequestId: pullRequest.id,
+          pullRequest: pullRequest.ref,
           revision,
           action: Merge.make({ method: "merge" }),
         })

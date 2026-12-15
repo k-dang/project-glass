@@ -605,7 +605,7 @@ it("reloads the pane's PR after a stale merge while Reviews still has the PR ope
   const pullRequest = await call(() => fakePullRequest())
   pullRequest.push(diff("h2", ["greet.ts", "farewell.ts"]))
   await user.click(within(pane).getByRole("button", { name: "Merge" }))
-  await screen.findByText("The pull request has new commits")
+  await screen.findByText("The pull request has new commits (#42)")
   await user.click(within(pane).getByRole("button", { name: "Reload" }))
   await user.click(within(pane).getByRole("tab", { name: "Code" }))
   await within(pane).findByRole("button", { name: "Hide farewell.ts" })
