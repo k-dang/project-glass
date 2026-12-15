@@ -28,13 +28,15 @@ it.live("stores each contents once, at a path every host shares", () =>
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 )
 
-it.live("removes files unused for a week, and keeps the rest", () =>
+it.live("removes files unused for a week, and keeps one stored again", () =>
   Effect.gen(function* () {
     const folder = join(yield* isolatedHome, "pi")
     const unused = yield* storedFile(folder, "instructions.md", "old")
     const used = yield* storedFile(folder, "instructions.md", "new")
     const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)
     utimesSync(unused, eightDaysAgo, eightDaysAgo)
+    utimesSync(used, eightDaysAgo, eightDaysAgo)
+    yield* storedFile(folder, "instructions.md", "new")
 
     yield* removeUnusedFiles(folder)
 
