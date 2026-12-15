@@ -5,7 +5,7 @@ import type { Tool } from "effect/ai"
 import { TestClock } from "effect/testing"
 import { vi } from "vite-plus/test"
 import {
-  callSubscriptionTool,
+  callTool,
   databaseWithAThread,
   startUsersTurn,
   subscriptionServices,
@@ -14,7 +14,7 @@ import { until } from "../test/until"
 import { ClockSource } from "./ClockSource"
 import { EventLog } from "./EventLog"
 import { GitHubSource } from "./GitHubSource"
-import { SubscriptionToolHandlers, type SubscriptionTools } from "./mcp/subscriptionTools"
+import { SubscriptionToolHandlers, SubscriptionTools } from "./mcp/subscriptionTools"
 import { Subscriptions } from "./Subscriptions"
 import { deliveredOf, isTelling } from "./updateDelivery"
 import { pendingOf } from "./Updates"
@@ -97,10 +97,15 @@ const schedulesFrom = Effect.fnUntraced(function* (now: string) {
 
   const schedule = Effect.fnUntraced(
     function* (when: ScheduleInput["when"]) {
-      const answer = yield* callSubscriptionTool({ threadId: "thread", turnId }, "schedule", {
-        note: "Check",
-        when,
-      })
+      const answer = yield* callTool(
+        SubscriptionTools,
+        { threadId: "thread", turnId },
+        "schedule",
+        {
+          note: "Check",
+          when,
+        },
+      )
 
       return JSON.stringify(answer)
     },
