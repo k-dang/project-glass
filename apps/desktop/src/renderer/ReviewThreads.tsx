@@ -40,6 +40,17 @@ export function Time(props: { time: DateTime.Utc }) {
 const reviewThreadLine =
   "not-last:before:absolute not-last:before:top-8 not-last:before:-bottom-3 not-last:before:left-[11.5px] not-last:before:w-px not-last:before:bg-border not-last:before:content-['']"
 
+export function AuthorAvatar(props: { author: string; avatarUrl: string | null }) {
+  return (
+    <Avatar size="sm" aria-hidden>
+      <AvatarImage src={props.avatarUrl ?? undefined} alt="" />
+      <AvatarFallback className="font-medium text-foreground uppercase">
+        {props.author[0]}
+      </AvatarFallback>
+    </Avatar>
+  )
+}
+
 function CommentLayout(props: {
   author: string
   avatarUrl: string | null
@@ -51,12 +62,7 @@ function CommentLayout(props: {
 
   return (
     <article className={cn("relative grid grid-cols-[24px_1fr] gap-x-3", props.className)}>
-      <Avatar size="sm" aria-hidden>
-        <AvatarImage src={avatarUrl ?? undefined} alt="" />
-        <AvatarFallback className="font-medium text-foreground uppercase">
-          {author[0]}
-        </AvatarFallback>
-      </Avatar>
+      <AuthorAvatar author={author} avatarUrl={avatarUrl} />
       <div className="flex min-w-0 flex-col gap-1">
         <header className="flex items-baseline gap-2 text-sm">
           <span className="font-medium">{author}</span>

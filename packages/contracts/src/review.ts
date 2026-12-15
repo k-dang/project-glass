@@ -13,6 +13,7 @@ export type ReviewState = typeof ReviewState.Type
 export class Review extends Schema.TaggedClass<Review>()("Review", {
   id: Schema.String,
   author: Schema.String,
+  avatarUrl: Schema.NullOr(Schema.String),
   state: ReviewState,
   bodyHtml: Schema.String,
   submittedAt: Schema.DateTimeUtcFromString,
