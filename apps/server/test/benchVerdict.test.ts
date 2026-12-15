@@ -85,6 +85,7 @@ describe("compare and bench judge the same two summaries alike", () => {
       )
 
       const bench = benched(base, head)
+      assert.isDefined(row)
       assert.strictEqual(/(noisy|few|\*)? *startup\.contentMs$/.exec(row ?? "")?.[1] ?? "", mark)
       assert.strictEqual(bench.result.metrics[0]?.verdict, verdict)
       assert.strictEqual(bench.result.result, overall)

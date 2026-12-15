@@ -1131,6 +1131,12 @@ const main = async () => {
 
   const [command, arg] = positionals
 
+  const count = (option: "launches" | "repeats" | "rounds") => {
+    const value = Number(values[option])
+
+    return Number.isInteger(value) && value > 0 ? value : fail(`--${option} is a positive integer`)
+  }
+
   switch (command) {
     case "__fake-github":
       return serveFakeGitHub(
@@ -1162,21 +1168,21 @@ const main = async () => {
     case "baseline":
       return baseline({
         scale: values.scale,
-        launches: Number(values.launches),
-        repeats: Number(values.repeats),
+        launches: count("launches"),
+        repeats: count("repeats"),
         noBuild: values["no-build"],
         out: values.out,
       })
     case "dev-baseline":
-      return devBaseline({ rounds: Number(values.rounds), scale: values.scale, out: values.out })
+      return devBaseline({ rounds: count("rounds"), scale: values.scale, out: values.out })
     case "bench":
       return bench({
         base: resolve(values.base ?? fail("bench needs --base")),
         head: resolve(values.head ?? fail("bench needs --head")),
         baseSha: values["base-sha"],
         runner: values.runner,
-        launches: Number(values.launches),
-        repeats: Number(values.repeats),
+        launches: count("launches"),
+        repeats: count("repeats"),
         out: resolve(values.out ?? join(root, ".verify", stamped("bench"))),
       })
     case "compare":
