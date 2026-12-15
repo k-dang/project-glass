@@ -10,7 +10,7 @@ function Confirmation({ className, ...props }: React.ComponentProps<"section">) 
       size="sm"
       render={<section {...props} />}
       className={cn(
-        "flex-col flex-nowrap items-stretch gap-3 bg-card text-card-foreground",
+        "min-h-0 flex-col flex-nowrap items-stretch gap-3 bg-card text-card-foreground",
         className,
       )}
     />
@@ -30,7 +30,7 @@ function ConfirmationTitle({ className, children, ...props }: React.ComponentPro
 }
 
 function ConfirmationActions({ className, ...props }: React.ComponentProps<"div">) {
-  return <ItemActions className={cn("justify-end", className)} {...props} />
+  return <ItemActions className={cn("shrink-0 justify-end", className)} {...props} />
 }
 
 function ConfirmationAction(props: React.ComponentProps<typeof Button>) {

@@ -180,11 +180,14 @@ export function LeadDock({ leadId }: { leadId: string }) {
             </>
           )}
         </div>
-        <CollapsibleContent keepMounted className="max-h-[38vh] overflow-y-auto px-3 pb-3">
+        <CollapsibleContent
+          keepMounted
+          className="flex max-h-[max(38vh,18rem)] flex-col overflow-y-auto px-3 pb-3"
+        >
           <PauseAfterMerge>
             {requests.map(({ key, thread, part }) => (
-              <div key={key} hidden={key !== current.key}>
-                <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+              <div key={key} hidden={key !== current.key} className="flex min-h-0 flex-col">
+                <div className="mb-2 flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                   <Link
                     to="/threads/$threadId"
                     params={{ threadId: thread.id }}
@@ -195,13 +198,13 @@ export function LeadDock({ leadId }: { leadId: string }) {
                   {thread.issue !== null && <span>Issue {thread.issue}</span>}
                 </div>
                 <ThreadAtomsContext value={threadAtoms(thread.id)}>
-                  <RequestCard part={part} />
+                  <RequestCard part={part} className="min-h-0" />
                 </ThreadAtomsContext>
               </div>
             ))}
             {issues.map(({ key, issue }) =>
               key !== current.key && issue.merge ? null : (
-                <div key={key} hidden={key !== current.key}>
+                <div key={key} hidden={key !== current.key} className="shrink-0">
                   <IssueAsk issue={issue} onMergeFailed={() => select(key)} />
                 </div>
               ),

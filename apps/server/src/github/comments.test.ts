@@ -40,6 +40,7 @@ const review = (fake: FakeReview, state: ReviewState) =>
   new Review({
     id: fake.id,
     author: fake.author ?? "ghost",
+    avatarUrl: fake.author === null ? null : avatarUrl(fake.author),
     state,
     bodyHtml: fake.bodyHtml,
     submittedAt: DateTime.makeUnsafe(fake.submittedAt),

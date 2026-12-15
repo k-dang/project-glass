@@ -3,7 +3,7 @@ import { Predicate } from "effect"
 import { cn } from "cn"
 import { CircleCheck, FileDiff, type LucideIcon, MessageSquare, Undo2 } from "lucide-react"
 import { GitHubHtml } from "./GitHubHtml"
-import { Comment, Time } from "./ReviewThreads"
+import { AuthorAvatar, Comment, Time } from "./ReviewThreads"
 import type { Reactions } from "./workspaceFeedback"
 
 const states: Record<
@@ -21,16 +21,21 @@ const states: Record<
 }
 
 function ReviewEntry(props: { review: Review }) {
-  const { author, state, bodyHtml, submittedAt } = props.review
+  const { author, avatarUrl, state, bodyHtml, submittedAt } = props.review
   const { verb, icon: Icon, className } = states[state]
 
   return (
     <li className="overflow-hidden rounded-lg border">
-      <header className="flex items-center gap-2 px-4 py-3 text-sm">
-        <Icon className={cn("size-4", className)} aria-hidden />
-        <span className="font-medium">{author}</span>
-        <span>{verb}</span>
-        <Time time={submittedAt} />
+      <header className="flex items-center gap-3 px-4 py-3 text-sm">
+        <AuthorAvatar author={author} avatarUrl={avatarUrl} />
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{author}</span>
+          <span className="flex items-center gap-1">
+            <Icon className={cn("size-4 shrink-0", className)} aria-hidden />
+            {verb}
+          </span>
+          <Time time={submittedAt} />
+        </div>
       </header>
       {bodyHtml !== "" && <GitHubHtml html={bodyHtml} className="border-t px-4 py-3 text-sm" />}
     </li>

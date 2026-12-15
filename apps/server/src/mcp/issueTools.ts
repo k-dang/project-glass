@@ -25,14 +25,21 @@ const IssueNumber = Schema.Int.annotate({
 
 const forLeads = acting.pipe(Context.merge(forThreadsAndTheGlobalChat))
 
+const ShortTitle = IssueTitle.annotate({
+  description: "What the work is, in a few plain words.",
+})
+
+const OneSentence = IssueDescription.annotate({
+  description:
+    "One plain sentence adding what the title doesn't say, such as why the work matters. Don't restate the title.",
+})
+
 const FileIssue = Tool.make("file_issue", {
   description:
-    "For a Lead: files an Issue, a piece of work you take on, with a title and a description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+    "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
   parameters: Schema.Struct({
-    title: IssueTitle.annotate({ description: "A short title in one line." }),
-    description: IssueDescription.annotate({
-      description: "What the work is and why, in plain words the user can read on its own.",
-    }),
+    title: ShortTitle,
+    description: OneSentence,
   }),
   success: Schema.Struct({ issue: Issue }),
   failure: GlassToolFailure,
@@ -43,8 +50,8 @@ const ChangeIssue = Tool.make("change_issue", {
     "For a Lead: changes the title or description of one of your Issues, leaving where it stands as it is. Pass only what changes.",
   parameters: Schema.Struct({
     number: IssueNumber,
-    title: Schema.optional(IssueTitle),
-    description: Schema.optional(IssueDescription),
+    title: Schema.optional(ShortTitle),
+    description: Schema.optional(OneSentence),
   }),
   success: Schema.Struct({ issue: Issue }),
   failure: GlassToolFailure,
