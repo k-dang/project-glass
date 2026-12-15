@@ -47,7 +47,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { createPortal } from "react-dom"
+import { createPortal, flushSync } from "react-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Kbd } from "@/components/ui/kbd"
@@ -131,22 +131,30 @@ const panelId = "threads-panel"
 
 const panelToggleId = "threads-panel-toggle"
 
-export function ThreadsLayout() {
+function useThreadsPanel() {
   const [panelOpen, setPanelOpen] = useAtom(threadsPanelOpenAtom)
+
+  const togglePanel = () => {
+    const focused = document.activeElement
+
+    const movesFocus =
+      focused?.id === panelToggleId || document.getElementById(panelId)?.contains(focused)
+
+    flushSync(() => setPanelOpen((open) => !open))
+
+    if (movesFocus) document.getElementById(panelToggleId)?.focus()
+  }
+
+  return { panelOpen, togglePanel }
+}
+
+export function ThreadsLayout() {
+  const { panelOpen, togglePanel } = useThreadsPanel()
   const threadId = useParams({ from: "/threads/$threadId", shouldThrow: false })?.threadId ?? null
 
   const panelSlot = useShellSlotHost(ShellPanelSlot)
 
   const setNewLeadOpen = useAtomSet(newLeadOpenAtom)
-
-  const togglePanel = () => {
-    if (panelOpen && document.getElementById(panelId)?.contains(document.activeElement))
-      Array.from(document.querySelectorAll<HTMLElement>(`#${panelToggleId}`))
-        .find((toggle) => toggle.checkVisibility())
-        ?.focus()
-
-    setPanelOpen((open) => !open)
-  }
 
   useActions([
     {
@@ -173,8 +181,9 @@ export function ThreadsLayout() {
       hidden={!panelOpen}
       className="flex w-64 shrink-0 flex-col gap-2 pr-2 pb-2"
     >
-      <div className="title-strip flex shrink-0 items-center justify-between pl-[max(0.5rem,calc(env(titlebar-area-x,0px)-3rem))]">
-        <h2 className="text-base font-semibold">Threads</h2>
+      <div className="title-strip flex shrink-0 items-center gap-1 pl-[max(0.5rem,calc(env(titlebar-area-x,0px)-3rem))]">
+        {panelOpen && <ThreadsPanelToggle />}
+        <h2 className="flex-1 text-base font-semibold">Threads</h2>
         <NewThreadLink />
       </div>
       <div className="no-scrollbar min-h-0 flex-1 scroll-fade-y overflow-y-auto">
@@ -196,7 +205,7 @@ export function ThreadsLayout() {
 }
 
 export function ThreadsPanelToggle() {
-  const [panelOpen, setPanelOpen] = useAtom(threadsPanelOpenAtom)
+  const { panelOpen, togglePanel } = useThreadsPanel()
   const panelLabel = panelOpen ? "Hide Threads panel" : "Show Threads panel"
   const PanelIcon = panelOpen ? PanelLeftClose : PanelLeftOpen
 
@@ -216,7 +225,7 @@ export function ThreadsPanelToggle() {
         aria-label={panelLabel}
         aria-expanded={panelOpen}
         aria-controls={panelId}
-        onClick={() => setPanelOpen((open) => !open)}
+        onClick={togglePanel}
       >
         <PanelIcon aria-hidden />
       </Button>
