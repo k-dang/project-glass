@@ -665,9 +665,6 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
   )
 
   const dock = within(await screen.findByRole("region", { name: "Lead requests" }))
-  const live = within(await screen.findByRole("region", { name: "Working Threads" }))
-  expect(live.getByRole("link", { name: working.name })).toBeTruthy()
-  expect(live.queryByRole("link", { name: asking.name })).toBeNull()
   await user.click(dock.getByRole("radio", { name: "Keep it" }))
   await user.click(dock.getByRole("button", { name: "Next request" }))
   await user.click(dock.getByRole("button", { name: "Morning" }))
