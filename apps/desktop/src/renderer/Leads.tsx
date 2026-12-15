@@ -16,6 +16,7 @@ import { AsyncResult, Atom } from "effect/reactivity"
 import { Archive, CircleDot, FolderGit2, type LucideIcon } from "lucide-react"
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { ago, useMinuteClock } from "./age"
@@ -24,22 +25,15 @@ import { leadRequestsAtom } from "./leadRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { daysBetween } from "./recency"
 import { SidePanel } from "./SidePanel"
-import {
-  finishedLook,
-  StandingIcon,
-  standingLooksAtom,
-  waitingLook,
-  workingLook,
-  noPullRequests,
-} from "./standing"
+import { finishedLook, StandingIcon, standingLooksAtom, waitingLook, workingLook } from "./standing"
 import { checksLabels, StatusIcon } from "./status"
-import { useThreadPullRequest } from "./ThreadPullRequest"
+import { useThreadPullRequest, useThreadPullRequests } from "./ThreadPullRequest"
 import {
   changeLeadAtom,
   leadIssuesAtom,
   leadPaneAtom,
   removeThread,
-  threadPullRequestsAtom,
+  type ShownIssue,
   threadsAtom,
 } from "./threadsArea"
 
@@ -74,6 +68,8 @@ export function LeadTitle(props: { thread: LeadThread }) {
   )
 }
 
+const issueName = ({ number, title }: Issue) => `Issue ${number}: ${title}`
+
 export function StartedByLead(props: { lead: LeadThread; issue: number | null }) {
   const { lead } = props
   const issue = useAtomValue(leadIssuesAtom(lead.id)).find(({ number }) => number === props.issue)
@@ -87,7 +83,7 @@ export function StartedByLead(props: { lead: LeadThread; issue: number | null })
       <Mark mark={lead.lead.mark} className="size-4" />
       <span className="truncate">
         {lead.name}
-        {issue !== undefined && ` · Issue ${issue.number}: ${issue.title}`}
+        {issue !== undefined && ` · ${issueName(issue)}`}
       </span>
     </Link>
   )
@@ -194,68 +190,116 @@ export const useOpenIssue = (leadId: string, openPane: () => void) => {
   const registry = useContext(RegistryContext)
 
   return (number: number) => {
-    registry.set(leadPaneAtom(leadId), { tab: "issues", shownIssue: number })
+    registry.update(leadPaneAtom(leadId), ({ unfoldedIssues }) => ({
+      tab: "issues",
+      shownIssue: { number },
+      unfoldedIssues: new Set([...unfoldedIssues, number]),
+    }))
     openPane()
   }
 }
 
-function IssueRow(props: { issue: Issue; now: Date; detailed?: boolean; shown?: boolean }) {
-  const { issue, detailed = false, shown = false } = props
+function IssueSummary(props: { issue: Issue; now: Date; pullRequests?: string }) {
+  const { issue, pullRequests } = props
   const look = issueLooks[issue.standing._tag]
-  const row = useRef<HTMLElement>(null)
 
-  useEffect(() => {
-    if (shown) row.current?.scrollIntoView({ block: "nearest" })
-  }, [shown])
+  return (
+    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-2">
+      <span
+        className={cn(
+          "font-medium",
+          Predicate.isTagged(issue.standing, "Done") && "text-muted-foreground",
+        )}
+      >
+        {issue.title}
+      </span>
+      <span className="text-xs text-muted-foreground tabular-nums">
+        {ago(DateTime.toDateUtc(issue.changedAt), props.now)}
+      </span>
+      <span className="text-xs text-muted-foreground">
+        Issue {issue.number}
+        <span className="sr-only">, {look.label}</span>
+        {Predicate.isTagged(issue.standing, "NeedsYou") ? (
+          <span className={cn("font-medium", look.tone)}> · {issue.standing.what}</span>
+        ) : (
+          pullRequests && ` · ${pullRequests}`
+        )}
+      </span>
+    </span>
+  )
+}
+
+function OverviewIssue(props: { issue: Issue; now: Date }) {
+  const { issue, now } = props
 
   return (
     <article
-      ref={row}
-      aria-label={`Issue ${issue.number}: ${issue.title}`}
-      aria-current={shown || undefined}
-      className="flex gap-2 rounded-md px-2 py-1.5 text-sm aria-[current]:bg-accent"
+      aria-label={issueName(issue)}
+      className="flex flex-col gap-1.5 rounded-md px-2 py-1.5 text-sm"
     >
-      {detailed && (
-        <look.icon aria-hidden className={cn("mt-0.5 size-3.5 w-4 shrink-0", look.tone)} />
-      )}
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2">
-          <span
-            className={cn(
-              "font-medium",
-              Predicate.isTagged(issue.standing, "Done") && "text-muted-foreground",
-            )}
-          >
-            {issue.title}
-          </span>
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {ago(DateTime.toDateUtc(issue.changedAt), props.now)}
-          </span>
-          <span className="text-xs text-muted-foreground">
-            Issue {issue.number}
-            <span className="sr-only">, {look.label}</span>
-            {Predicate.isTagged(issue.standing, "NeedsYou") && (
-              <span className={cn("font-medium", look.tone)}> · {issue.standing.what}</span>
-            )}
-          </span>
-        </div>
-        {detailed && (
-          <p className="text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
-            {issue.description}
-          </p>
-        )}
-        <IssueThreads leadId={issue.leadId} number={issue.number} className="-mx-2" />
-      </div>
+      <IssueSummary issue={issue} now={now} />
+      <IssueThreads leadId={issue.leadId} number={issue.number} className="-mx-2" />
     </article>
+  )
+}
+
+const useIssueThreads = (leadId: string, number: number) =>
+  Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => []).filter(
+    ({ startedBy, issue }) => startedBy === leadId && issue === number,
+  )
+
+function IssueFold(props: {
+  issue: Issue
+  now: Date
+  shown: ShownIssue | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const { issue, shown } = props
+  const look = issueLooks[issue.standing._tag]
+  const row = useRef<HTMLDivElement>(null)
+  const threads = useIssueThreads(issue.leadId, issue.number)
+  const pullRequests = useThreadPullRequests()
+
+  const numbers = new Set(
+    threads.flatMap(({ id }) => {
+      const pullRequest = pullRequests.get(id)
+
+      return pullRequest === undefined ? [] : [`#${pullRequest.ref.number}`]
+    }),
+  )
+
+  useEffect(() => {
+    if (shown !== null) row.current?.scrollIntoView({ block: "nearest" })
+  }, [shown])
+
+  return (
+    <Collapsible
+      ref={row}
+      render={<article />}
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      aria-label={issueName(issue)}
+      aria-current={shown !== null || undefined}
+      className="rounded-md text-sm aria-[current]:bg-accent"
+    >
+      <CollapsibleTrigger className={cn(overviewRow, "items-start")}>
+        <StandingIcon look={look} className="mt-0.5 w-4" />
+        <IssueSummary issue={issue} now={props.now} pullRequests={[...numbers].join(", ")} />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="flex flex-col gap-1.5 pb-1.5 pl-6">
+        <p className="px-2 text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
+          {issue.description}
+        </p>
+        <IssueThreads leadId={issue.leadId} number={issue.number} />
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
 export function IssueThreads(props: { leadId: string; number: number; className?: string }) {
   const lookOf = useAtomValue(standingLooksAtom)
-
-  const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => []).filter(
-    ({ startedBy, issue }) => startedBy === props.leadId && issue === props.number,
-  )
+  const threads = useIssueThreads(props.leadId, props.number)
 
   if (threads.length === 0) return null
 
@@ -278,7 +322,6 @@ interface LeadWork {
   readonly issues: ReadonlyArray<Issue>
   readonly started: ReadonlyArray<Thread>
   readonly notes: ReadonlyArray<Note>
-  readonly shownIssue: number | null
   readonly now: Date
 }
 
@@ -286,10 +329,7 @@ function Overview(props: LeadWork) {
   const { lead, issues, started, now } = props
   const { requests, issues: asked, asks } = useAtomValue(leadRequestsAtom(lead.id))
 
-  const pullRequests = Option.getOrElse(
-    AsyncResult.value(useAtomValue(threadPullRequestsAtom)),
-    () => noPullRequests,
-  )
+  const pullRequests = useThreadPullRequests()
 
   const open = started.flatMap(({ id }) => {
     const pullRequest = pullRequests.get(id)
@@ -310,13 +350,13 @@ function Overview(props: LeadWork) {
       Predicate.isTagged(standing, "Done") && daysBetween(DateTime.toDateUtc(changedAt), now) < 7,
   )
 
-  const row = (issue: Issue) => <IssueRow key={issue.number} issue={issue} now={now} />
+  const row = (issue: Issue) => <OverviewIssue key={issue.number} issue={issue} now={now} />
 
   return (
     <>
       <Group label="Needs you" count={asks.length}>
         {asked.map(({ issue, key }) => (
-          <IssueRow
+          <OverviewIssue
             key={key}
             issue={Issue.make({
               number: issue.number,
@@ -364,7 +404,8 @@ function Overview(props: LeadWork) {
 }
 
 function IssuesTab(props: LeadWork) {
-  const { lead, issues, now, shownIssue } = props
+  const { lead, issues, now } = props
+  const [{ shownIssue, unfoldedIssues }, setPane] = useAtom(leadPaneAtom(lead.id))
 
   if (issues.length === 0)
     return (
@@ -373,11 +414,27 @@ function IssuesTab(props: LeadWork) {
       </p>
     )
 
+  const fold = (number: number, open: boolean) =>
+    setPane((pane) => {
+      const unfolded = new Set(pane.unfoldedIssues)
+
+      if (open) unfolded.add(number)
+      else unfolded.delete(number)
+
+      return { ...pane, unfoldedIssues: unfolded }
+    })
+
   return (
     <ul className="flex flex-col divide-y">
       {issues.map((issue) => (
         <li key={issue.number} className="py-1">
-          <IssueRow issue={issue} now={now} detailed shown={issue.number === shownIssue} />
+          <IssueFold
+            issue={issue}
+            now={now}
+            shown={issue.number === shownIssue?.number ? shownIssue : null}
+            open={unfoldedIssues.has(issue.number)}
+            onOpenChange={(open) => fold(issue.number, open)}
+          />
         </li>
       ))}
     </ul>
@@ -419,7 +476,6 @@ export function LeadPane(props: { lead: LeadThread; onClose: () => void }) {
     issues,
     started: listed.filter(({ startedBy }) => startedBy === lead.id),
     notes,
-    shownIssue: pane.shownIssue,
     now,
   }
 
@@ -433,7 +489,7 @@ export function LeadPane(props: { lead: LeadThread; onClose: () => void }) {
     >
       <Tabs
         value={pane.tab}
-        onValueChange={(tab: string) => setPane({ tab, shownIssue: null })}
+        onValueChange={(tab: string) => setPane({ ...pane, tab, shownIssue: null })}
         className="min-h-0 flex-1 gap-0"
       >
         <div className="shrink-0 border-b px-5 py-2">

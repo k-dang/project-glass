@@ -34,7 +34,7 @@ import {
 } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect, Stream } from "effect"
-import { expect, it } from "vite-plus/test"
+import { expect, it, vi } from "vite-plus/test"
 import { turnEvents, settleThreads, thread, threadFields } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 import {
@@ -703,10 +703,20 @@ it("groups a Lead's Overview by Issue, leaving out empty groups and saying what 
   expect(within(pane).queryByRole("region", { name: "In progress" })).toBeNull()
 })
 
-it("lists every Issue in a Lead's Issues tab, newest change first, each with its description and Threads", async () => {
+it("lists every Issue in a Lead's Issues tab, newest change first, each unfolding to its description and Threads", async () => {
   const { user } = mount(
     {
-      seed: Effect.all([leadThreads, seedIssues([naming, listing, editing, restarting])]),
+      seed: Effect.all([
+        listingPullRequest,
+        leadThreads,
+        seedIssues([
+          naming,
+          issueOf(1, "List every Schedule", IssueInProgress.make({}), 1),
+          editing,
+          restarting,
+        ]),
+      ]),
+      setup: (client) => client.FollowRepository({ input: "glass-demo/greeter" }),
       handlers: agentHost,
     },
     `/threads/${lead.id}`,
@@ -724,10 +734,19 @@ it("lists every Issue in a Lead's Issues tab, newest change first, each with its
     ]),
   )
   const [edited] = within(pane).getAllByRole("article")
+  const row = within(edited!).getByRole("button", { name: /Issue 2/ })
+  expect(within(edited!).queryByText(editing.description)).toBeNull()
+  expect(within(edited!).queryByRole("link")).toBeNull()
+  expect(await within(pane).findByRole("button", { name: /Issue 1.*#512$/ })).toBeTruthy()
+
+  await user.click(row)
   expect(within(edited!).getByText(editing.description)).toBeTruthy()
   expect(
     await within(edited!).findByRole("link", { name: `${asking.name}, Waiting on you` }),
   ).toBeTruthy()
+
+  await user.click(row)
+  expect(within(edited!).queryByText(editing.description)).toBeNull()
 })
 
 it("links the Issues and Threads a Lead's message mentions", async () => {
@@ -761,12 +780,22 @@ it("links the Issues and Threads a Lead's message mentions", async () => {
   await user.click(await screen.findByRole("button", { name: "Issue 2" }))
 
   const pane = await screen.findByRole("complementary", { name: "Lead pane" })
-  expect(
-    await within(pane).findByRole("article", {
-      name: "Issue 2: Edit a Schedule's note",
-      current: true,
-    }),
-  ).toBeTruthy()
+
+  const linked = await within(pane).findByRole("article", {
+    name: "Issue 2: Edit a Schedule's note",
+    current: true,
+  })
+
+  expect(within(linked).getByText(editing.description)).toBeTruthy()
+
+  await user.click(within(linked).getByRole("button", { name: /Issue 2/ }))
+  expect(within(linked).queryByText(editing.description)).toBeNull()
+  await user.click(screen.getByRole("button", { name: "Issue 2" }))
+  expect(within(linked).getByText(editing.description)).toBeTruthy()
+
+  const scrolled = vi.spyOn(linked, "scrollIntoView")
+  await user.click(screen.getByRole("button", { name: "Issue 2" }))
+  expect(scrolled).toHaveBeenCalledOnce()
 
   await user.click(screen.getByRole("link", { name: "the list Thread" }))
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${working.id}`))
@@ -791,6 +820,7 @@ it("keeps a Lead's Settled Thread under its Issue in the Overview's Done group a
 
   await user.click(within(pane).getByRole("tab", { name: "Issues" }))
   const issue = await within(pane).findByRole("article", { name: "Issue 1: List every Schedule" })
+  await user.click(within(issue).getByRole("button", { name: /Issue 1/ }))
   expect(within(issue).getByRole("link", { name: `${working.name}, Working` })).toBeTruthy()
 })
 

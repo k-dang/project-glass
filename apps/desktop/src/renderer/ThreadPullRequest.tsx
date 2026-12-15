@@ -7,6 +7,7 @@ import { Equal, Match, Option } from "effect"
 import { type ComponentProps, createContext, use } from "react"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { buttonVariants } from "@/components/ui/button"
+import { noPullRequests } from "./standing"
 import { threadPullRequestsAtom } from "./threadsArea"
 import { usePreloadOnHover } from "./preloadPullRequest"
 import { checksLabels, closedLabel, mergedLabel, StatusIcon, type StatusLabel } from "./status"
@@ -31,6 +32,9 @@ const threadPullRequestAtom = Atom.family((threadId: string) =>
 
 export const useThreadPullRequest = (threadId: string) =>
   useAtomValue(threadPullRequestAtom(threadId))
+
+export const useThreadPullRequests = () =>
+  Option.getOrElse(AsyncResult.value(useAtomValue(threadPullRequestsAtom)), () => noPullRequests)
 
 const statusOf = (state: ThreadPullRequestState): StatusLabel =>
   Match.valueTags(state, {
