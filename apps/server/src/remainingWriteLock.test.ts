@@ -56,12 +56,6 @@ const interruptedAt = <A, E>(effect: Effect.Effect<A, E>, reached: Deferred.Defe
     return yield* Fiber.await(fiber)
   })
 
-const temporaryDirectory = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem
-
-  return yield* fs.makeTempDirectoryScoped({ prefix: "glass-write-lock-" })
-}).pipe(Effect.provide(NodeFileSystem.layer))
-
 const serverConfig = (home: string) =>
   Layer.succeed(ServerConfig, {
     port: 0,
@@ -149,7 +143,8 @@ it.effect(
     Effect.gen(function* () {
       const reached = yield* Deferred.make<void>()
       const database = yield* signaled(/INSERT OR IGNORE INTO event\b/, reached)
-      const home = yield* temporaryDirectory
+      const fs = yield* FileSystem.FileSystem
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "glass-write-lock-" })
       const at = yield* updatedAt
       const followed = new FollowedRepository({ owner: "octo", repo: "glass" })
       const ref = new PullRequestRef({ owner: "octo", repo: "glass", number: 7 })
@@ -157,7 +152,6 @@ it.effect(
       yield* Effect.gen(function* () {
         const mirror = yield* PullRequestMirror
         const sql = yield* SqlClient.SqlClient
-        const fs = yield* FileSystem.FileSystem
 
         yield* mirror.readInDetail((current) =>
           Effect.succeed(
@@ -248,10 +242,9 @@ it.effect(
               }),
             ),
             Layer.provideMerge(database),
-            Layer.provideMerge(NodeFileSystem.layer),
             Layer.provide(serverConfig(home)),
           ),
         ),
       )
-    }),
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
 )
