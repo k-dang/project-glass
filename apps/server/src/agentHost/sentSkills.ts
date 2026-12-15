@@ -1,7 +1,7 @@
 import { Effect, FileSystem, type Scope } from "effect"
+import { randomUUID } from "node:crypto"
 import { dirname, isAbsolute, join, relative } from "node:path"
 import { HostThreadError, type SkillSource } from "./protocol"
-import { scratchFolder } from "./scratchFolder"
 
 export interface WrittenSkills {
   readonly plugin: string
@@ -39,7 +39,11 @@ export const writeSentSkills = (
     if (sources.length === 0) return []
 
     const fs = yield* FileSystem.FileSystem
-    const directory = yield* scratchFolder(folder, "skills")
+    const directory = `${folder}.skills-${randomUUID()}`
+
+    yield* Effect.acquireRelease(fs.makeDirectory(directory, { recursive: true }), () =>
+      fs.remove(directory, { recursive: true, force: true }).pipe(Effect.ignore),
+    )
 
     const planned = yield* Effect.forEach(sources, ({ name, skills }) =>
       Effect.gen(function* () {

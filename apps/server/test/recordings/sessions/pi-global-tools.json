@@ -18,11 +18,11 @@
         "--no-context-files",
         "--no-approve",
         "--extension",
-        "<folder>.pi-b9248464-c230-4003-8191-32da12983743/ask-user.js",
+        "<pi-files>/ask-user.js",
         "--extension",
-        "<folder>.pi-b9248464-c230-4003-8191-32da12983743/glass-tools.js",
+        "<pi-files>/glass-tools.js",
         "--append-system-prompt",
-        "<folder>.pi-b9248464-c230-4003-8191-32da12983743/instructions.md"
+        "<pi-files>/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-23-234Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-10-750Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797293843482,
+              "timestamp": 1797295691070,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -1218,7 +1218,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797293843482,
+              "timestamp": 1797295691070,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -2335,7 +2335,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1797293843481
+              "timestamp": 1797295691068
             }
           }
         },
@@ -2350,7 +2350,7 @@
                   "text": "What are my To-dos?"
                 }
               ],
-              "timestamp": 1797293843481
+              "timestamp": 1797295691068
             }
           }
         },
@@ -2378,7 +2378,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797293843515
+              "timestamp": 1797295691111
             }
           }
         },
@@ -2491,10 +2491,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797293843515,
+              "timestamp": 1797295691111,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 13,
+              "durationMs": 17,
               "thinkingLevel": "off"
             }
           }
@@ -2521,7 +2521,7 @@
               ]
             },
             "isError": false,
-            "durationMs": 6
+            "durationMs": 8
           }
         },
         {
@@ -2538,8 +2538,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 6,
-              "timestamp": 1797293843537
+              "durationMs": 8,
+              "timestamp": 1797295691139
             }
           }
         },
@@ -2557,8 +2557,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 6,
-              "timestamp": 1797293843537
+              "durationMs": 8,
+              "timestamp": 1797295691139
             }
           }
         },
@@ -2593,10 +2593,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797293843515,
+              "timestamp": 1797295691111,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 13,
+              "durationMs": 17,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2611,8 +2611,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 6,
-                "timestamp": 1797293843537
+                "durationMs": 8,
+                "timestamp": 1797295691139
               }
             ]
           }
@@ -2646,7 +2646,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797293843541
+              "timestamp": 1797295691144
             }
           }
         },
@@ -2750,7 +2750,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797293843541,
+              "timestamp": 1797295691144,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -2787,7 +2787,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797293843541,
+              "timestamp": 1797295691144,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -2804,7 +2804,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797293843482,
+                "timestamp": 1797295691070,
                 "toolsAdded": [
                   {
                     "name": "ask_user",
@@ -3916,7 +3916,7 @@
                     "text": "What are my To-dos?"
                   }
                 ],
-                "timestamp": 1797293843481
+                "timestamp": 1797295691068
               },
               {
                 "role": "assistant",
@@ -3946,10 +3946,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797293843515,
+                "timestamp": 1797295691111,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 13,
+                "durationMs": 17,
                 "thinkingLevel": "off"
               },
               {
@@ -3963,8 +3963,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 6,
-                "timestamp": 1797293843537
+                "durationMs": 8,
+                "timestamp": 1797295691139
               },
               {
                 "role": "assistant",
@@ -3992,7 +3992,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1797293843541,
+                "timestamp": 1797295691144,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 3,
@@ -4043,7 +4043,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-23-234Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-10-750Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,
@@ -4091,7 +4091,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1797293843550
+              "timestamp": 1797295691153
             }
           }
         },
@@ -4106,7 +4106,7 @@
                   "text": "Read acme/api#42 at a stale Revision."
                 }
               ],
-              "timestamp": 1797293843550
+              "timestamp": 1797295691153
             }
           }
         },
@@ -4134,7 +4134,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797293843554
+              "timestamp": 1797295691157
             }
           }
         },
@@ -4267,7 +4267,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797293843554,
+              "timestamp": 1797295691157,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 3,
@@ -4308,7 +4308,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 32
+            "durationMs": 35
           }
         },
         {
@@ -4326,8 +4326,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 32,
-              "timestamp": 1797293843591
+              "durationMs": 35,
+              "timestamp": 1797295691197
             }
           }
         },
@@ -4346,8 +4346,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 32,
-              "timestamp": 1797293843591
+              "durationMs": 35,
+              "timestamp": 1797295691197
             }
           }
         },
@@ -4392,7 +4392,7 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797293843554,
+              "timestamp": 1797295691157,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
               "durationMs": 3,
@@ -4411,8 +4411,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 32,
-                "timestamp": 1797293843591
+                "durationMs": 35,
+                "timestamp": 1797295691197
               }
             ]
           }
@@ -4446,7 +4446,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797293843595
+              "timestamp": 1797295691201
             }
           }
         },
@@ -4550,7 +4550,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797293843595,
+              "timestamp": 1797295691201,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -4587,7 +4587,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797293843595,
+              "timestamp": 1797295691201,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 3,
@@ -4608,7 +4608,7 @@
                     "text": "Read acme/api#42 at a stale Revision."
                   }
                 ],
-                "timestamp": 1797293843550
+                "timestamp": 1797295691153
               },
               {
                 "role": "assistant",
@@ -4648,7 +4648,7 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797293843554,
+                "timestamp": 1797295691157,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
                 "durationMs": 3,
@@ -4666,8 +4666,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 32,
-                "timestamp": 1797293843591
+                "durationMs": 35,
+                "timestamp": 1797295691197
               },
               {
                 "role": "assistant",
@@ -4695,7 +4695,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1797293843595,
+                "timestamp": 1797295691201,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 3,
@@ -4746,7 +4746,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-23-234Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-10-750Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 9,

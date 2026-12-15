@@ -9,11 +9,11 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi-e83580df-8bea-4001-a9f6-22fbdbc9c7ba/subagent-status.js",
+        "<pi-files>/subagent-status.js",
         "--extension",
-        "<folder>.pi-e83580df-8bea-4001-a9f6-22fbdbc9c7ba/glass-tools.js",
+        "<pi-files>/glass-tools.js",
         "--append-system-prompt",
-        "<folder>.pi-e83580df-8bea-4001-a9f6-22fbdbc9c7ba/instructions.md"
+        "<pi-files>/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -81,7 +81,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-31-992Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-16-715Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -125,7 +125,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797293852303,
+              "timestamp": 1797295696927,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -244,7 +244,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797293852303,
+              "timestamp": 1797295696927,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -367,7 +367,7 @@
                   "text": "Remember the word lantern. Reply with exactly: Noted."
                 }
               ],
-              "timestamp": 1797293852301
+              "timestamp": 1797295696926
             }
           }
         },
@@ -382,7 +382,7 @@
                   "text": "Remember the word lantern. Reply with exactly: Noted."
                 }
               ],
-              "timestamp": 1797293852301
+              "timestamp": 1797295696926
             }
           }
         },
@@ -410,7 +410,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797293852331
+              "timestamp": 1797295696951
             }
           }
         },
@@ -482,7 +482,8 @@
                 "total": 0,
                 "totalFromProvider": false
               },
-              "cacheWrite1h": 0
+              "cacheWrite1h": 0,
+              "reasoning": 0
             },
             "assistantMessageEvent": {
               "type": "text_end",
@@ -523,10 +524,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1797293852331,
-              "responseId": "gen_01M9VGZHPJSKZXA6P8BMHCBS1W",
+              "timestamp": 1797295696951,
+              "responseId": "gen_01M9VJQV5FF3KDHD6RHEJYX0X6",
               "rawStopReason": "end_turn",
-              "durationMs": 515,
+              "durationMs": 621,
               "thinkingLevel": "medium"
             }
           }
@@ -563,10 +564,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1797293852331,
-              "responseId": "gen_01M9VGZHPJSKZXA6P8BMHCBS1W",
+              "timestamp": 1797295696951,
+              "responseId": "gen_01M9VJQV5FF3KDHD6RHEJYX0X6",
               "rawStopReason": "end_turn",
-              "durationMs": 515,
+              "durationMs": 621,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -580,7 +581,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797293852303,
+                "timestamp": 1797295696927,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -698,7 +699,7 @@
                     "text": "Remember the word lantern. Reply with exactly: Noted."
                   }
                 ],
-                "timestamp": 1797293852301
+                "timestamp": 1797295696926
               },
               {
                 "role": "assistant",
@@ -729,10 +730,10 @@
                   "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1797293852331,
-                "responseId": "gen_01M9VGZHPJSKZXA6P8BMHCBS1W",
+                "timestamp": 1797295696951,
+                "responseId": "gen_01M9VJQV5FF3KDHD6RHEJYX0X6",
                 "rawStopReason": "end_turn",
-                "durationMs": 515,
+                "durationMs": 621,
                 "thinkingLevel": "medium"
               }
             ],
@@ -809,7 +810,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-31-992Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-16-715Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 3,
@@ -857,7 +858,7 @@
                   "text": "Which word did I ask you to remember? Reply with only that word, in lowercase."
                 }
               ],
-              "timestamp": 1797293852850
+              "timestamp": 1797295697575
             }
           }
         },
@@ -872,7 +873,7 @@
                   "text": "Which word did I ask you to remember? Reply with only that word, in lowercase."
                 }
               ],
-              "timestamp": 1797293852850
+              "timestamp": 1797295697575
             }
           }
         },
@@ -900,7 +901,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797293852853
+              "timestamp": 1797295697578
             }
           }
         },
@@ -1013,10 +1014,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1797293852853,
-              "responseId": "gen_01M9VGZJ5GCZ7PS6WWMCJH63E0",
+              "timestamp": 1797295697578,
+              "responseId": "gen_01M9VJQVN8H2W1DRA83N3J2237",
               "rawStopReason": "end_turn",
-              "durationMs": 546,
+              "durationMs": 568,
               "thinkingLevel": "medium"
             }
           }
@@ -1053,10 +1054,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1797293852853,
-              "responseId": "gen_01M9VGZJ5GCZ7PS6WWMCJH63E0",
+              "timestamp": 1797295697578,
+              "responseId": "gen_01M9VJQVN8H2W1DRA83N3J2237",
               "rawStopReason": "end_turn",
-              "durationMs": 546,
+              "durationMs": 568,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -1074,7 +1075,7 @@
                     "text": "Which word did I ask you to remember? Reply with only that word, in lowercase."
                   }
                 ],
-                "timestamp": 1797293852850
+                "timestamp": 1797295697575
               },
               {
                 "role": "assistant",
@@ -1105,10 +1106,10 @@
                   "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1797293852853,
-                "responseId": "gen_01M9VGZJ5GCZ7PS6WWMCJH63E0",
+                "timestamp": 1797295697578,
+                "responseId": "gen_01M9VJQVN8H2W1DRA83N3J2237",
                 "rawStopReason": "end_turn",
-                "durationMs": 546,
+                "durationMs": 568,
                 "thinkingLevel": "medium"
               }
             ],
@@ -1185,7 +1186,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-31-992Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-16-715Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

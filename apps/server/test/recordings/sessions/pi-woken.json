@@ -9,11 +9,11 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi-72694f9a-05a9-4149-bd61-15157103cb1f/subagent-status.js",
+        "<pi-files>/subagent-status.js",
         "--extension",
-        "<folder>.pi-72694f9a-05a9-4149-bd61-15157103cb1f/glass-tools.js",
+        "<pi-files>/glass-tools.js",
         "--append-system-prompt",
-        "<folder>.pi-72694f9a-05a9-4149-bd61-15157103cb1f/instructions.md"
+        "<pi-files>/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -52,7 +52,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-16-59-269Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-31-385Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -96,7 +96,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797293819493,
+              "timestamp": 1797295711627,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -215,7 +215,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797293819493,
+              "timestamp": 1797295711627,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -338,7 +338,7 @@
                   "text": "Start the background task"
                 }
               ],
-              "timestamp": 1797293819492
+              "timestamp": 1797295711626
             }
           }
         },
@@ -353,7 +353,7 @@
                   "text": "Start the background task"
                 }
               ],
-              "timestamp": 1797293819492
+              "timestamp": 1797295711626
             }
           }
         },
@@ -381,7 +381,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797293819517
+              "timestamp": 1797295711651
             }
           }
         },
@@ -485,7 +485,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797293819517,
+              "timestamp": 1797295711651,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 9,
@@ -522,7 +522,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797293819517,
+              "timestamp": 1797295711651,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 9,
@@ -539,7 +539,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797293819493,
+                "timestamp": 1797295711627,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -657,7 +657,7 @@
                     "text": "Start the background task"
                   }
                 ],
-                "timestamp": 1797293819492
+                "timestamp": 1797295711626
               },
               {
                 "role": "assistant",
@@ -685,7 +685,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1797293819517,
+                "timestamp": 1797295711651,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 9,
@@ -736,7 +736,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-16-59-269Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-31-385Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 3,
@@ -762,7 +762,7 @@
               "customType": "report",
               "content": "The background task finished.",
               "display": true,
-              "timestamp": 1797293819530
+              "timestamp": 1797295711664
             }
           }
         },
@@ -774,7 +774,7 @@
               "customType": "report",
               "content": "The background task finished.",
               "display": true,
-              "timestamp": 1797293819530
+              "timestamp": 1797295711664
             }
           }
         },
@@ -802,7 +802,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797293819532
+              "timestamp": 1797295711666
             }
           }
         },
@@ -906,7 +906,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797293819532,
+              "timestamp": 1797295711666,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -943,7 +943,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797293819532,
+              "timestamp": 1797295711666,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -961,7 +961,7 @@
                 "customType": "report",
                 "content": "The background task finished.",
                 "display": true,
-                "timestamp": 1797293819530
+                "timestamp": 1797295711664
               },
               {
                 "role": "assistant",
@@ -989,7 +989,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1797293819532,
+                "timestamp": 1797295711666,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 2,
@@ -1040,7 +1040,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-16-59-269Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-31-385Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,
