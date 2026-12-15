@@ -1,23 +1,16 @@
 import * as React from "react"
 
 import {
-  getContentBottom,
-  getElementTop,
   getElementViewportTop,
   getFirstVisibleMessageItem,
-  getFlexGap,
-  getLastScrollAnchor,
+  getMaxScrollTop,
   getMessageScrollerItems,
   getMessageScrollerScrollable,
   getMessageScrollerVisibilityState,
-  getNewScrollAnchor,
-  getUnanchoredScrollAnchor,
-  hasMultipleNewScrollAnchors,
 } from "./geometry"
 import {
   DEFAULT_SCROLL_EDGE_THRESHOLD,
   DEFAULT_SCROLL_MARGIN,
-  DEFAULT_SCROLL_PREVIOUS_ITEM_PEEK,
   EMPTY_MESSAGE_SCROLLER_VISIBILITY_STATE,
   SCROLL_POSITION_EPSILON,
 } from "./types"
@@ -55,7 +48,6 @@ function useMessageScrollerController({
   autoScroll = false,
   defaultScrollPosition = "end",
   scrollEdgeThreshold = DEFAULT_SCROLL_EDGE_THRESHOLD,
-  scrollPreviousItemPeek = DEFAULT_SCROLL_PREVIOUS_ITEM_PEEK,
   scrollMargin = DEFAULT_SCROLL_MARGIN,
 }: MessageScrollerProviderProps) {
   const refs = useMessageScrollerRefs({
@@ -63,18 +55,17 @@ function useMessageScrollerController({
     defaultScrollPosition,
     scrollEdgeThreshold,
     scrollMargin,
-    scrollPreviousItemPeek,
   })
 
   const {
-    placementRef,
+    jumpTargetRef,
     autoScrollRef,
-    autoscrollingRef,
-    autoscrollingTimeoutRef,
     contentRef,
     defaultScrollPositionAppliedRef,
     firstItemRef,
     itemCountRef,
+    lastTurnRef,
+    lastScrollHeightRef,
     lastScrollTopRef,
     messageElementsRef,
     modeRef,
@@ -86,10 +77,6 @@ function useMessageScrollerController({
     rootRef,
     scrollEdgeThresholdRef,
     scrollMarginRef,
-    scrollPreviousItemPeekRef,
-    spacerGapRef,
-    spacerHeightRef,
-    spacerRef,
     stateFrameRef,
     stateStore,
     viewportRef,
@@ -97,7 +84,6 @@ function useMessageScrollerController({
     visibilityObserverRef,
     visibilityStore,
     visibleMessageIdsRef,
-    handledScrollAnchorsRef,
   } = refs
 
   const previousDefaultScrollPositionRef = React.useRef(defaultScrollPosition)
@@ -113,7 +99,6 @@ function useMessageScrollerController({
     const root = rootRef.current
     const viewport = viewportRef.current
     const scrollable = [state.start && "start", state.end && "end"].filter(Boolean).join(" ")
-    const autoScrolling = autoscrollingRef.current
 
     for (const element of [root, viewport]) {
       if (!element) {
@@ -125,65 +110,51 @@ function useMessageScrollerController({
       } else {
         element.removeAttribute("data-scrollable")
       }
-
-      element.toggleAttribute("data-autoscrolling", autoScrolling)
     }
   }, [])
 
-  // Owns the one follow-bottom transition: arm at the bottom, release on any
-  // scroll away (including a scrollbar drag), suppressed during a programmatic
-  // scroll so the auto-scroll animation cannot release itself. Arming also
-  // skips the anchored-to-message hold: the tail spacer makes a freshly
-  // anchored turn read as "at the end", and re-arming there would let the
-  // first streamed chunk yank the reader off the anchor. The hold hands back
-  // to following in handleResize, once the reply consumes the tail spacer.
-  const reconcileFollowMode = React.useCallback((scrollable: MessageScrollerScrollable) => {
-    const scrollTop = viewportRef.current?.scrollTop ?? 0
-    // Content growing past the live edge also reads as "not at the end", but
-    // only a scrollbar drag moves scrollTop up. Growth must not release
-    // follow-output: the resize handler is coalesced onto a frame, so a state
-    // commit can observe the grown content before follow catches up.
-    const scrolledUp = scrollTop < lastScrollTopRef.current - SCROLL_POSITION_EPSILON
+  // Owns the one follow-bottom transition: arm at the end, release when the
+  // reader scrolls up.
+  const reconcileFollowMode = React.useCallback(() => {
+    const viewport = viewportRef.current
+
+    if (!viewport) {
+      return
+    }
+
+    const { scrollHeight, scrollTop } = viewport
+    const atEnd = getMaxScrollTop(viewport) - scrollTop <= 1
+
+    const readerScrolledUp =
+      !atEnd &&
+      scrollTop < lastScrollTopRef.current - SCROLL_POSITION_EPSILON &&
+      scrollHeight === lastScrollHeightRef.current
 
     if (Math.abs(scrollTop - lastScrollTopRef.current) > SCROLL_POSITION_EPSILON) {
-      if (placementRef.current) placementRef.current.jump = null
+      jumpTargetRef.current = null
 
       if (modeRef.current === "holding-position" || modeRef.current === "holding-jump") {
         modeRef.current = "free-scrolling"
       }
     }
 
+    lastScrollHeightRef.current = scrollHeight
     lastScrollTopRef.current = scrollTop
 
-    if (
-      autoScrollRef.current &&
-      !scrollable.end &&
-      spacerHeightRef.current === 0 &&
-      modeRef.current !== "settling-jump" &&
-      modeRef.current !== "holding-jump" &&
-      modeRef.current !== "anchored-to-message" &&
-      modeRef.current !== "holding-position"
-    ) {
+    if (autoScrollRef.current && atEnd && modeRef.current === "free-scrolling") {
       modeRef.current = "following-bottom"
-    } else if (
-      modeRef.current === "following-bottom" &&
-      scrollable.end &&
-      scrolledUp &&
-      !autoscrollingRef.current
-    ) {
+    } else if (modeRef.current === "following-bottom" && readerScrolledUp) {
       modeRef.current = "free-scrolling"
     }
   }, [])
 
   const commitScrollState = React.useCallback(() => {
     const nextState = getMessageScrollerScrollable({
-      content: contentRef.current,
       scrollEdgeThreshold: scrollEdgeThresholdRef.current,
-      spacer: spacerRef.current,
       viewport: viewportRef.current,
     })
 
-    reconcileFollowMode(nextState)
+    reconcileFollowMode()
 
     // While follow-output is engaged the scroller is already closing any gap a
     // streamed chunk just opened, so publishing it as scrollable toward the
@@ -229,11 +200,9 @@ function useMessageScrollerController({
 
       visibilityStore.setSnapshot(
         getMessageScrollerVisibilityState({
-          jumpTarget: placementRef.current?.jump ? placementRef.current.element : undefined,
+          jumpTarget: jumpTargetRef.current?.element,
           content: contentRef.current,
           scrollMargin: scrollMarginRef.current,
-          scrollPreviousItemPeek: scrollPreviousItemPeekRef.current,
-          spacer: spacerRef.current,
           viewport: viewportRef.current,
           visibleMessageIds: visibleMessageIdsRef.current,
         }),
@@ -241,21 +210,13 @@ function useMessageScrollerController({
     })
   }, [visibilityStore])
 
-  const {
-    flushPendingScrollToMessage,
-    reanchorToAnchoredMessage,
-    reholdJump,
-    scrollToElement,
-    scrollToEnd,
-    scrollToMessage,
-    scrollToStart,
-    setTailSpacerHeight,
-  } = useMessageScrollerCommands({
-    refs,
-    commitScrollState,
-    scheduleStateCommit,
-    scheduleVisibilitySync,
-  })
+  const { flushPendingScrollToMessage, reholdJump, scrollToEnd, scrollToMessage, scrollToStart } =
+    useMessageScrollerCommands({
+      refs,
+      commitScrollState,
+      scheduleStateCommit,
+      scheduleVisibilitySync,
+    })
 
   const restorePrependedAnchor = React.useCallback(() => {
     const anchor = prependRestoreRef.current
@@ -297,7 +258,6 @@ function useMessageScrollerController({
 
     const anchor = getFirstVisibleMessageItem({
       content,
-      spacer: spacerRef.current,
       viewport,
     })
 
@@ -332,42 +292,10 @@ function useMessageScrollerController({
       return false
     }
 
-    let handled = false
-
-    if (defaultScrollPosition === "last-anchor") {
-      const content = contentRef.current
-      const viewport = viewportRef.current
-
-      const anchor =
-        content && viewport
-          ? getLastScrollAnchor(getMessageScrollerItems(content, spacerRef.current))
-          : null
-
-      if (!content || !viewport || !anchor) {
-        handled = scrollToEnd({ behavior: "auto" })
-      } else {
-        const anchorTop = getElementTop(anchor, viewport)
-
-        const contentBottom = getContentBottom({
-          content,
-          spacer: spacerRef.current,
-          viewport,
-        })
-
-        // A short last turn already fits below the anchor, so opening at the end
-        // shows the whole turn without leaving a blank gap beneath it.
-        const lastTurnFits = contentBottom - anchorTop <= viewport.clientHeight
-
-        handled = lastTurnFits
-          ? scrollToEnd({ behavior: "auto" })
-          : scrollToElement(anchor, { align: "start" }, { keepPreviousPeek: true })
-      }
-    } else {
-      handled =
-        defaultScrollPosition === "end"
-          ? scrollToEnd({ behavior: "auto" })
-          : scrollToStart({ behavior: "auto" })
-    }
+    const handled =
+      defaultScrollPosition === "end"
+        ? scrollToEnd({ behavior: "auto" })
+        : scrollToStart({ behavior: "auto" })
 
     if (!handled) {
       return false
@@ -376,7 +304,15 @@ function useMessageScrollerController({
     markDefaultScrollPositionApplied(refs)
 
     return true
-  }, [defaultScrollPosition, scrollToElement, scrollToEnd, scrollToStart])
+  }, [defaultScrollPosition, scrollToEnd, scrollToStart])
+
+  const followEnd = React.useCallback(() => {
+    if (modeRef.current !== "following-bottom" || !autoScrollRef.current) {
+      return false
+    }
+
+    return scrollToEnd({ behavior: "auto" })
+  }, [scrollToEnd])
 
   const handleContentChange = React.useCallback(() => {
     const content = contentRef.current
@@ -385,12 +321,15 @@ function useMessageScrollerController({
       return
     }
 
-    const items = getMessageScrollerItems(content, spacerRef.current)
+    const items = getMessageScrollerItems(content)
     const previousItemCount = itemCountRef.current
     const previousFirstItem = firstItemRef.current
+    const previousLastTurn = lastTurnRef.current
+    const lastTurn = items.findLast((item) => item.dataset.scrollAnchor === "true") ?? null
 
     itemCountRef.current = items.length
     firstItemRef.current = items[0] ?? null
+    lastTurnRef.current = lastTurn
 
     // Reconcile the scroll position with the new content. Every path re-captures
     // the prepend anchor afterward, so each branch just returns.
@@ -427,72 +366,22 @@ function useMessageScrollerController({
         return
       }
 
-      if (items.length > previousItemCount) {
-        const anchor = getNewScrollAnchor(items, previousItemCount)
+      const wasAtEnd = !stateStore.getSnapshot().end
 
-        if (anchor) {
-          // While the reader is following the live end, a batch of several
-          // anchored turns arriving at once should keep following the end — not
-          // yank back to anchor the first turn of the batch. A single new anchor
-          // still moves to the top as usual.
-          if (
-            autoScrollRef.current &&
-            modeRef.current === "following-bottom" &&
-            hasMultipleNewScrollAnchors(items, previousItemCount)
-          ) {
-            scrollToEnd({ behavior: "auto" })
-
-            return
-          }
-
-          handledScrollAnchorsRef.current.add(anchor)
-
-          // A reader who scrolled away stays put. The mode alone can't tell: a
-          // wheel at the end scrolls nothing, so no scroll event re-arms
-          // following. They were at the end if the appended items start within
-          // the viewport.
-          const viewport = viewportRef.current
-          const firstAppended = items[previousItemCount]
-
-          const wasAtEnd =
-            !!viewport &&
-            !!firstAppended &&
-            getElementTop(firstAppended, viewport) - spacerGapRef.current <=
-              viewport.scrollTop + viewport.clientHeight + scrollEdgeThresholdRef.current
-
-          if (
-            autoScrollRef.current &&
-            (modeRef.current === "free-scrolling" || modeRef.current === "holding-jump") &&
-            !wasAtEnd
-          ) {
-            commitScrollState()
-            scheduleVisibilitySync()
-
-            return
-          }
-
-          scrollToElement(anchor, { align: "start" }, { keepPreviousPeek: true })
-
-          return
-        }
-      }
-
-      if (items.length === previousItemCount) {
-        const anchor = getUnanchoredScrollAnchor(items, handledScrollAnchorsRef.current)
-
-        if (anchor) {
-          scrollToElement(anchor, { align: "start" }, { keepPreviousPeek: true })
-          handledScrollAnchorsRef.current.add(anchor)
-
-          return
-        }
-      }
-
-      // Appends with no new anchor (and content-only updates) fall through here:
-      // keep following the end if we still are, otherwise just recommit state.
-      if (modeRef.current === "following-bottom" && autoScrollRef.current) {
+      if (
+        autoScrollRef.current &&
+        lastTurn &&
+        lastTurn !== previousLastTurn &&
+        (wasAtEnd || modeRef.current === "holding-position")
+      ) {
         scrollToEnd({ behavior: "auto" })
-      } else {
+
+        return
+      }
+
+      // Other appends (and content-only updates) fall through here:
+      // keep following the end if we still are, otherwise just recommit state.
+      if (!followEnd()) {
         commitScrollState()
         scheduleVisibilitySync()
       }
@@ -505,129 +394,20 @@ function useMessageScrollerController({
     capturePrependAnchor,
     commitScrollState,
     flushPendingScrollToMessage,
+    followEnd,
     restorePrependedAnchor,
     scheduleVisibilitySync,
-    scrollToElement,
     scrollToEnd,
   ])
-
-  // A manual scroll during an anchored streaming turn releases the anchor
-  // (userScrollIntent -> free-scrolling) and strands the reserved tail spacer.
-  // Trim it to the part the reader can see, the gap between the content bottom
-  // and the viewport bottom, so it shrinks as they scroll up or as the reply
-  // grows into it. Removing only room below the viewport never shortens the
-  // page past the reader, so the browser has no reason to clamp scrollTop and
-  // the reader stays put. Once the spacer is gone, reconcileFollowMode re-arms
-  // following if the reader is at the live edge.
-  //
-  // The drain is skipped while a programmatic scroll is in flight (autoscrolling
-  // or an anchored/settling jump): those paths already consume the spacer via
-  // reanchorToAnchoredMessage.
-  const drainReleasedSpacer = React.useCallback(() => {
-    if (
-      !autoScrollRef.current ||
-      spacerHeightRef.current <= 0 ||
-      modeRef.current === "following-bottom" ||
-      modeRef.current === "anchored-to-message" ||
-      modeRef.current === "settling-jump" ||
-      modeRef.current === "holding-jump" ||
-      modeRef.current === "holding-position" ||
-      autoscrollingRef.current
-    ) {
-      return
-    }
-
-    const viewport = viewportRef.current
-    const content = contentRef.current
-
-    if (!viewport || !content) {
-      return
-    }
-
-    const contentBottom = getContentBottom({
-      content,
-      spacer: spacerRef.current,
-      viewport,
-    })
-
-    const visibleSpacer = viewport.scrollTop + viewport.clientHeight - contentBottom
-
-    if (visibleSpacer < spacerHeightRef.current) {
-      setTailSpacerHeight(visibleSpacer)
-    }
-  }, [setTailSpacerHeight])
-
-  const followEndBeforePaint = React.useCallback(() => {
-    if (
-      modeRef.current !== "following-bottom" ||
-      !autoScrollRef.current ||
-      spacerHeightRef.current > 0
-    ) {
-      return false
-    }
-
-    return scrollToEnd({ behavior: "auto" })
-  }, [scrollToEnd])
 
   const handleResize = React.useCallback(() => {
-    if (followEndBeforePaint()) {
+    if (followEnd() || reholdJump()) {
       return
     }
 
-    // Hold the anchored turn in place as content below it resizes (a reply
-    // streaming in, or a transient marker collapsing) — otherwise the shrinking
-    // content lets the browser clamp scrollTop and the turn drops.
-    const previousSpacerHeight = spacerHeightRef.current
-
-    if (reanchorToAnchoredMessage()) {
-      // The reply streaming below the anchor consumes the tail spacer as it
-      // grows. Once the last of it is gone the reply has filled the viewport
-      // and the reader is genuinely at the live edge, so autoScroll hands off
-      // from the anchor hold to following the bottom. Requiring the >0 → 0
-      // transition keeps a turn taller than the viewport (placed with no
-      // spacer) held instead of yanked to the end.
-      if (autoScrollRef.current && previousSpacerHeight > 0 && spacerHeightRef.current === 0) {
-        scrollToEnd({ behavior: "auto" })
-      }
-
-      return
-    }
-
-    if (reholdJump()) {
-      return
-    }
-
-    drainReleasedSpacer()
     scheduleStateCommit()
     scheduleVisibilitySync()
-  }, [
-    drainReleasedSpacer,
-    followEndBeforePaint,
-    reanchorToAnchoredMessage,
-    reholdJump,
-    scheduleStateCommit,
-    scheduleVisibilitySync,
-    scrollToEnd,
-  ])
-
-  // Completion can leave the row exactly the same height, so ResizeObserver may never fire.
-  React.useLayoutEffect(() => {
-    if (spacerHeightRef.current === 0) return
-
-    if (!placementRef.current?.element.hasAttribute("data-completed")) return
-
-    if (modeRef.current === "anchored-to-message" || modeRef.current === "holding-jump") {
-      handleResize()
-
-      return
-    }
-
-    setTailSpacerHeight(0)
-    // The browser can clamp scrollTop when the spacer disappears, without a reader gesture.
-    lastScrollTopRef.current = viewportRef.current?.scrollTop ?? 0
-    scheduleStateCommit()
-    scheduleVisibilitySync()
-  })
+  }, [followEnd, reholdJump, scheduleStateCommit, scheduleVisibilitySync])
 
   const observeVisibility = React.useCallback(() => {
     const viewport = viewportRef.current
@@ -663,13 +443,11 @@ function useMessageScrollerController({
         },
         {
           root: viewport,
-          // Shrink the root's top edge to the anchoring line so a previous turn
-          // peeking in the scrollMargin + peek band is not reported as visible,
-          // keeping visibleMessageIds consistent with currentAnchorId. Captured
-          // at observe time; a prop change rebuilds the observer on resubscribe.
-          rootMargin: `${-(
-            scrollMarginRef.current + scrollPreviousItemPeekRef.current
-          )}px 0px 0px 0px`,
+          // Shrink the root's top edge to the reading line so a previous turn
+          // peeking in the scrollMargin band is not reported as visible, keeping
+          // visibleMessageIds consistent with currentAnchorId. Captured at observe
+          // time; a prop change rebuilds the observer on resubscribe.
+          rootMargin: `${-scrollMarginRef.current}px 0px 0px 0px`,
           threshold: [0, 0.01, 0.5, 1],
         },
       )
@@ -717,23 +495,10 @@ function useMessageScrollerController({
     [schedulePendingScrollToMessageFlush, scheduleVisibilitySync],
   )
 
-  const userScrollIntent = React.useCallback(() => {
-    if (
-      modeRef.current === "following-bottom" ||
-      modeRef.current === "anchored-to-message" ||
-      modeRef.current === "settling-jump" ||
-      modeRef.current === "holding-jump" ||
-      modeRef.current === "holding-position"
-    ) {
-      // A deliberate gesture releases auto-follow, turn-anchoring, an in-flight
-      // programmatic jump, and a held position so re-pinning (and re-arming)
-      // never fights the reader.
-      modeRef.current = "free-scrolling"
-    }
-  }, [])
-
   const holdPosition = React.useCallback(() => {
-    modeRef.current = "holding-position"
+    const wasAtEnd = modeRef.current === "holding-position" || !stateStore.getSnapshot().end
+
+    modeRef.current = wasAtEnd ? "holding-position" : "free-scrolling"
     lastScrollTopRef.current = viewportRef.current?.scrollTop ?? 0
   }, [])
 
@@ -749,21 +514,14 @@ function useMessageScrollerController({
     contentRef.current = element
   }, [])
 
-  const setSpacerElement = React.useCallback((element: HTMLDivElement | null) => {
-    spacerRef.current = element
-    spacerGapRef.current = getFlexGap(element?.parentElement ?? null)
-  }, [])
-
   const syncAfterScroll = React.useCallback(() => {
-    drainReleasedSpacer()
     commitScrollState()
     scheduleVisibilitySync()
     capturePrependAnchor()
-  }, [capturePrependAnchor, commitScrollState, drainReleasedSpacer, scheduleVisibilitySync])
+  }, [capturePrependAnchor, commitScrollState, scheduleVisibilitySync])
 
   const context = React.useMemo<MessageScrollerContextValue>(
     () => ({
-      followEndBeforePaint,
       handleContentChange,
       handleResize,
       holdPosition,
@@ -775,17 +533,14 @@ function useMessageScrollerController({
       scrollToStart,
       setContentElement,
       setRootElement,
-      setSpacerElement,
       setViewportElement,
       stateStore,
       syncAfterScroll,
       unobserveVisibility,
-      userScrollIntent,
       viewportRef,
       visibilityStore,
     }),
     [
-      followEndBeforePaint,
       handleContentChange,
       handleResize,
       holdPosition,
@@ -796,12 +551,10 @@ function useMessageScrollerController({
       scrollToStart,
       setContentElement,
       setRootElement,
-      setSpacerElement,
       setViewportElement,
       stateStore,
       syncAfterScroll,
       unobserveVisibility,
-      userScrollIntent,
       visibilityStore,
     ],
   )
@@ -829,11 +582,6 @@ function useMessageScrollerController({
       if (visibilityFrameRef.current !== null) {
         window.cancelAnimationFrame(visibilityFrameRef.current)
         visibilityFrameRef.current = null
-      }
-
-      if (autoscrollingTimeoutRef.current !== null) {
-        window.clearTimeout(autoscrollingTimeoutRef.current)
-        autoscrollingTimeoutRef.current = null
       }
 
       if (pendingScrollFrameRef.current !== null) {

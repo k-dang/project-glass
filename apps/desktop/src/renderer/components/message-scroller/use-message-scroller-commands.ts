@@ -1,13 +1,8 @@
 import * as React from "react"
 
-import {
-  getElementScrollTop,
-  getElementViewportTop,
-  getMaxScrollTop,
-  getTailSpacerHeight,
-} from "./geometry"
-import { AUTOSCROLLING_CLEAR_DELAY, SCROLL_POSITION_EPSILON } from "./types"
-import type { MessageScrollerScrollOptions } from "./types"
+import { getElementScrollTop, getElementViewportTop, getMaxScrollTop } from "./geometry"
+import { SCROLL_POSITION_EPSILON } from "./types"
+import type { MessageScrollerScrollOptions, MessageScrollerScrollToMessageOptions } from "./types"
 import {
   markDefaultScrollPositionApplied,
   type MessageScrollerRefs,
@@ -28,84 +23,27 @@ function useMessageScrollerCommands({
   scheduleVisibilitySync: () => void
 }) {
   const {
-    placementRef,
+    jumpTargetRef,
     autoScrollRef,
-    autoscrollingRef,
-    autoscrollingTimeoutRef,
     contentRef,
     itemCountRef,
+    lastScrollHeightRef,
     lastScrollTopRef,
     messageElementsRef,
     modeRef,
     pendingScrollToMessageRef,
     prependRestoreRef,
     scrollMarginRef,
-    scrollPreviousItemPeekRef,
-    spacerGapRef,
-    spacerHeightRef,
-    spacerRef,
     viewportRef,
   } = refs
-
-  const setAutoScrolling = React.useCallback(
-    (autoscrolling: boolean) => {
-      if (autoscrollingTimeoutRef.current !== null) {
-        window.clearTimeout(autoscrollingTimeoutRef.current)
-        autoscrollingTimeoutRef.current = null
-      }
-
-      if (autoscrollingRef.current !== autoscrolling) {
-        autoscrollingRef.current = autoscrolling
-        commitScrollState()
-      }
-
-      if (autoscrolling) {
-        autoscrollingTimeoutRef.current = window.setTimeout(() => {
-          autoscrollingTimeoutRef.current = null
-          autoscrollingRef.current = false
-          commitScrollState()
-        }, AUTOSCROLLING_CLEAR_DELAY)
-      }
-    },
-    [commitScrollState],
-  )
-
-  // Low-level spacer primitive. Unlike the scroll commands, this does not move
-  // the viewport: it only writes the tail spacer's reserved height (hiding it
-  // at zero). It lives on the commands surface rather than staying private to
-  // the controller because the controller both reserves room for an anchored
-  // turn (via reanchorToAnchoredMessage) and consumes it while draining a
-  // released spacer (in drainReleasedSpacer), and both need the same write. It
-  // is intentionally not a user-facing scroll command - treat it as an internal
-  // handle the orchestrator threads through to keep spacer writes in one place.
-  const setTailSpacerHeight = React.useCallback((height: number) => {
-    const spacer = spacerRef.current
-
-    if (!spacer) {
-      return
-    }
-
-    const nextHeight = Math.max(0, Math.ceil(height))
-
-    if (spacerHeightRef.current === nextHeight) {
-      return
-    }
-
-    spacerHeightRef.current = nextHeight
-    spacer.hidden = nextHeight === 0
-    spacer.style.height = `${nextHeight}px`
-    spacer.style.marginTop = nextHeight > 0 ? `${-spacerGapRef.current}px` : ""
-  }, [])
 
   const scrollToPosition = React.useCallback(
     (
       scrollTop: number,
       {
         behavior = "auto",
-        autoscrolling = false,
       }: {
         behavior?: ScrollBehavior
-        autoscrolling?: boolean
       } = {},
     ) => {
       const viewport = viewportRef.current
@@ -123,17 +61,15 @@ function useMessageScrollerCommands({
         return
       }
 
-      if (autoscrolling) {
-        setAutoScrolling(true)
-      }
-
       viewport.scrollTo({
         top: nextScrollTop,
         behavior,
       })
+      lastScrollHeightRef.current = viewport.scrollHeight
+      lastScrollTopRef.current = viewport.scrollTop
       scheduleStateCommit()
     },
-    [commitScrollState, scheduleStateCommit, setAutoScrolling],
+    [commitScrollState, scheduleStateCommit],
   )
 
   const scrollToStart = React.useCallback(
@@ -142,15 +78,14 @@ function useMessageScrollerCommands({
         return false
       }
 
-      setTailSpacerHeight(0)
-      placementRef.current = null
+      jumpTargetRef.current = null
       modeRef.current = "free-scrolling"
       scrollToPosition(0, { behavior })
       scheduleVisibilitySync()
 
       return true
     },
-    [scheduleVisibilitySync, scrollToPosition, setTailSpacerHeight],
+    [scheduleVisibilitySync, scrollToPosition],
   )
 
   const scrollToEnd = React.useCallback(
@@ -161,18 +96,14 @@ function useMessageScrollerCommands({
         return false
       }
 
-      setTailSpacerHeight(0)
-      placementRef.current = null
+      jumpTargetRef.current = null
       modeRef.current = autoScrollRef.current ? "following-bottom" : "free-scrolling"
-      scrollToPosition(getMaxScrollTop(viewport), {
-        autoscrolling: true,
-        behavior,
-      })
+      scrollToPosition(getMaxScrollTop(viewport), { behavior })
       scheduleVisibilitySync()
 
       return true
     },
-    [scheduleVisibilitySync, scrollToPosition, setTailSpacerHeight],
+    [scheduleVisibilitySync, scrollToPosition],
   )
 
   const scrollToElement = React.useCallback(
@@ -180,14 +111,8 @@ function useMessageScrollerCommands({
       element: HTMLElement,
       {
         align = "start",
-        behavior = "auto",
         scrollMargin = scrollMarginRef.current,
-      }: MessageScrollerScrollOptions = {},
-      {
-        keepPreviousPeek = false,
-      }: {
-        keepPreviousPeek?: boolean
-      } = {},
+      }: MessageScrollerScrollToMessageOptions = {},
     ) => {
       const content = contentRef.current
       const viewport = viewportRef.current
@@ -198,20 +123,12 @@ function useMessageScrollerCommands({
 
       const scrollTop = getElementScrollTop({
         align,
+        content,
         element,
-        scrollMargin: keepPreviousPeek
-          ? scrollMargin + scrollPreviousItemPeekRef.current
-          : scrollMargin,
-        spacer: spacerRef.current,
+        scrollMargin,
         viewport,
       })
 
-      const completed = element.hasAttribute("data-completed")
-      setTailSpacerHeight(
-        completed
-          ? 0
-          : getTailSpacerHeight({ content, scrollTop, spacer: spacerRef.current, viewport }),
-      )
       // Seed the prepend anchor with the jump target so a prepend that lands
       // before this scroll settles still preserves the jumped-to row; once it
       // settles, syncAfterScroll's capturePrependAnchor re-captures it from the
@@ -221,48 +138,28 @@ function useMessageScrollerCommands({
         viewportTop: getElementViewportTop(element, viewport),
       }
 
-      modeRef.current = keepPreviousPeek
-        ? "anchored-to-message"
-        : behavior === "smooth"
-          ? "settling-jump"
-          : "holding-jump"
-      placementRef.current = {
-        element,
-        jump: modeRef.current === "holding-jump" ? { align, scrollMargin } : null,
-      }
+      modeRef.current = "holding-jump"
+      jumpTargetRef.current = { element, align, scrollMargin }
 
-      scrollToPosition(scrollTop, { behavior })
-      lastScrollTopRef.current = viewport.scrollTop
+      scrollToPosition(scrollTop)
       scheduleVisibilitySync()
 
       return true
     },
-    [scheduleVisibilitySync, scrollToPosition, setTailSpacerHeight],
+    [scheduleVisibilitySync, scrollToPosition],
   )
-
-  const reanchorToAnchoredMessage = React.useCallback(() => {
-    const element = placementRef.current?.element
-
-    if (!element || !element.isConnected || modeRef.current !== "anchored-to-message") {
-      return false
-    }
-
-    // Re-run the placement so the tail spacer is recomputed for the new content
-    // height and the turn is held at the reading line.
-    return scrollToElement(element, { align: "start" }, { keepPreviousPeek: true })
-  }, [scrollToElement])
 
   // Rows that have never rendered sit at an estimated height until they come
   // into view, so a jump past them lands short until they render. Re-placing on
   // each resize keeps the target where the jump put it.
   const reholdJump = React.useCallback(() => {
-    const placement = placementRef.current
+    const target = jumpTargetRef.current
 
-    if (!placement?.jump || !placement.element.isConnected || modeRef.current !== "holding-jump") {
+    if (!target?.element.isConnected || modeRef.current !== "holding-jump") {
       return false
     }
 
-    return scrollToElement(placement.element, placement.jump)
+    return scrollToElement(target.element, target)
   }, [scrollToElement])
 
   // The target row may not be mounted yet (e.g. an async-loaded transcript).
@@ -271,7 +168,7 @@ function useMessageScrollerCommands({
   // change. An explicit jump also marks the mount default as applied, so
   // defaultScrollPosition does not override it.
   const scrollToMessage = React.useCallback(
-    (messageId: string, options?: MessageScrollerScrollOptions) => {
+    (messageId: string, options?: MessageScrollerScrollToMessageOptions) => {
       const element = messageElementsRef.current.get(messageId)
 
       if (!element) {
@@ -333,13 +230,10 @@ function useMessageScrollerCommands({
 
   return {
     flushPendingScrollToMessage,
-    reanchorToAnchoredMessage,
     reholdJump,
-    scrollToElement,
     scrollToEnd,
     scrollToMessage,
     scrollToStart,
-    setTailSpacerHeight,
   }
 }
 

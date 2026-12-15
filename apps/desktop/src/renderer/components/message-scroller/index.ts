@@ -27,6 +27,7 @@ export type {
   MessageScrollerDefaultScrollPosition,
   MessageScrollerScrollAlign,
   MessageScrollerScrollOptions,
+  MessageScrollerScrollToMessageOptions,
   MessageScrollerScrollable,
   MessageScrollerVisibilityState,
 } from "./types"

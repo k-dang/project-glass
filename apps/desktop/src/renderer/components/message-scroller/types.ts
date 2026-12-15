@@ -6,10 +6,6 @@ import type { PartProps } from "@ui-sdk/react/primitive"
 // flicker across engines that round scrollTop differently.
 const DEFAULT_SCROLL_EDGE_THRESHOLD = 8
 
-// Default scrollPreviousItemPeek. Pixels of the previous item kept visible above
-// a newly anchored row.
-const DEFAULT_SCROLL_PREVIOUS_ITEM_PEEK = 64
-
 // Default scrollMargin for scrollToMessage and programmatic targets.
 const DEFAULT_SCROLL_MARGIN = 0
 
@@ -17,33 +13,16 @@ const DEFAULT_SCROLL_MARGIN = 0
 // absorb zoom and HiDPI rounding drift.
 const SCROLL_POSITION_EPSILON = 0.5
 
-// How long (ms) data-autoscrolling stays set during a programmatic smooth scroll
-// before clearing.
-const AUTOSCROLLING_CLEAR_DELAY = 180
-
-// Viewport keys that count as deliberate scroll intent and release follow-bottom.
-const USER_SCROLL_KEYS = new Set([
-  "ArrowDown",
-  "ArrowUp",
-  "End",
-  "Home",
-  "PageDown",
-  "PageUp",
-  " ", // Space key.
-])
-
 // Internal scroll mode. Derived from intent and commands; decides how the
 // viewport reacts to content and resize.
 type MessageScrollerMode =
   | "following-bottom" // autoScroll on, pinned to the latest message.
   | "free-scrolling" // reader scrolled away; position left alone (prepends still preserved).
-  | "anchored-to-message" // holding a turn at the reading line while it streams.
-  | "settling-jump" // a programmatic jump is animating; intent detection suppressed until it settles.
   | "holding-jump" // an instant jump holds its target in place while the rows around it render, until the reader scrolls.
   | "holding-position"
 
 // Where a saved transcript opens on the first non-empty render.
-type MessageScrollerDefaultScrollPosition = "start" | "end" | "last-anchor"
+type MessageScrollerDefaultScrollPosition = "start" | "end"
 
 // Which transcript edge MessageScrollerButton scrolls toward.
 type MessageScrollerButtonDirection = "start" | "end"
@@ -51,12 +30,16 @@ type MessageScrollerButtonDirection = "start" | "end"
 // Viewport alignment for scrollToMessage and programmatic jumps.
 type MessageScrollerScrollAlign = "start" | "center" | "end" | "nearest"
 
-// Options for scrollToMessage, scrollToEnd, and scrollToStart.
+// Options for scrollToEnd and scrollToStart.
 type MessageScrollerScrollOptions = {
-  // Viewport edge or center to align the target to.
-  align?: MessageScrollerScrollAlign
   // Native scroll behavior.
   behavior?: ScrollBehavior
+}
+
+// Options for scrollToMessage.
+type MessageScrollerScrollToMessageOptions = {
+  // Viewport edge or center to align the target to.
+  align?: MessageScrollerScrollAlign
   // Margin on the aligned edge, in pixels. Defaults to the provider scrollMargin.
   scrollMargin?: number
 }
@@ -89,8 +72,6 @@ type MessageScrollerProviderProps = {
   defaultScrollPosition?: MessageScrollerDefaultScrollPosition | undefined
   // Distance from an edge that still counts as at-top/at-bottom. Defaults to 8.
   scrollEdgeThreshold?: number | undefined
-  // Extra top margin for a newly anchored row, added to scrollMargin. Defaults to 64.
-  scrollPreviousItemPeek?: number | undefined
   // Default margin on the aligned edge for commands and visibility. Defaults to 0.
   scrollMargin?: number | undefined
 }
@@ -106,19 +87,14 @@ type MessageScrollerViewportProps = React.ComponentProps<"div"> & {
 }
 
 // Transcript row container. Every direct child should be a MessageScrollerItem.
-type MessageScrollerContentProps = React.ComponentProps<"div"> & {
-  // Class name for the internal tail spacer used when anchoring turns near the top.
-  spacerClassName?: string | undefined
-}
+type MessageScrollerContentProps = React.ComponentProps<"div">
 
 // One transcript row: a message, marker, typing row, separator, or load-more row.
 type MessageScrollerItemProps = React.ComponentProps<"div"> & {
   // Stable row id for scrollToMessage, visibility, and prepend preservation.
   messageId?: string | undefined
-  // Marks a turn boundary that newly appended anchors and last-anchor restore use.
+  // Marks a turn boundary for newly appended turns and visibility.
   scrollAnchor?: boolean | undefined
-  // Completed rows never need extra space below them for a growing reply.
-  completed?: boolean | undefined
 }
 
 // State passed to MessageScrollerButton's render prop.
@@ -167,24 +143,21 @@ type MessageScrollerRegisterMessage = (
 
 // Internal context wiring the parts together. Not part of the public API.
 type MessageScrollerContextValue = {
-  followEndBeforePaint: () => boolean
   handleContentChange: () => void
   handleResize: () => void
   holdPosition: () => void
   observeVisibility: () => void
   preserveScrollOnPrependRef: React.RefObject<boolean>
   scrollToEnd: (options?: MessageScrollerScrollOptions) => boolean
-  scrollToMessage: (messageId: string, options?: MessageScrollerScrollOptions) => boolean
+  scrollToMessage: (messageId: string, options?: MessageScrollerScrollToMessageOptions) => boolean
   scrollToStart: (options?: MessageScrollerScrollOptions) => boolean
   setContentElement: (element: HTMLDivElement | null) => void
   setRootElement: (element: HTMLDivElement | null) => void
-  setSpacerElement: (element: HTMLDivElement | null) => void
   setViewportElement: (element: HTMLDivElement | null) => void
   pendingDefaultScrollStore: MessageScrollerStore<boolean>
   stateStore: MessageScrollerStore<MessageScrollerScrollable>
   syncAfterScroll: () => void
   unobserveVisibility: () => void
-  userScrollIntent: () => void
   viewportRef: React.RefObject<HTMLDivElement | null>
   visibilityStore: MessageScrollerVisibilityStore
 }
@@ -206,15 +179,12 @@ const EMPTY_MESSAGE_SCROLLER_VISIBILITY_STATE: MessageScrollerVisibilityState = 
 }
 
 export {
-  AUTOSCROLLING_CLEAR_DELAY,
   DEFAULT_SCROLL_EDGE_THRESHOLD,
   DEFAULT_SCROLL_MARGIN,
-  DEFAULT_SCROLL_PREVIOUS_ITEM_PEEK,
   EMPTY_MESSAGE_SCROLLER_SCROLLABLE,
   EMPTY_MESSAGE_SCROLLER_VISIBILITY_STATE,
   EMPTY_VISIBLE_MESSAGE_IDS,
   SCROLL_POSITION_EPSILON,
-  USER_SCROLL_KEYS,
 }
 
 export type {
@@ -231,6 +201,7 @@ export type {
   MessageScrollerRegisterMessage,
   MessageScrollerScrollAlign,
   MessageScrollerScrollOptions,
+  MessageScrollerScrollToMessageOptions,
   MessageScrollerScrollable,
   MessageScrollerStore,
   MessageScrollerViewportProps,

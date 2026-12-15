@@ -47,7 +47,7 @@ import {
 import { UpdateMessage, subjectText } from "./UpdateMessage"
 import { elapsed } from "./turnDuration"
 import { InBackground } from "./inBackground"
-import { type RailTurn, TurnRail, turnPeek } from "./TurnRail"
+import { type RailTurn, TurnRail } from "./TurnRail"
 import { firstLine } from "./firstLine"
 
 export function Transcript(props: {
@@ -92,7 +92,7 @@ export function Transcript(props: {
   )
 
   return (
-    <MessageScrollerProvider autoScroll scrollPreviousItemPeek={turnPeek}>
+    <MessageScrollerProvider autoScroll scrollEdgeThreshold={24} scrollMargin={16}>
       <section aria-label="Transcript" className="flex min-h-0 flex-1 flex-col">
         <MessageScroller className="min-h-0 flex-1">
           <MessageScrollerViewport className="px-9 py-4">
@@ -139,7 +139,6 @@ export function Transcript(props: {
                     key={id}
                     messageId={id}
                     scrollAnchor={false}
-                    completed
                     exactHeight={latest}
                   >
                     {"reply" in row ? (
@@ -344,7 +343,6 @@ const TurnChain = memo(
     return (
       <MessageScrollerItem
         messageId={first.id}
-        completed={last.ended !== null}
         scrollAnchor={!props.lead || !Predicate.isTagged(first.context, "Update")}
         exactHeight={props.latest}
       >

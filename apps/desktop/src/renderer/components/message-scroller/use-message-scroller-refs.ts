@@ -11,14 +11,15 @@ import type {
   MessageScrollerScrollAlign,
   MessageScrollerMode,
   MessageScrollerScrollable,
-  MessageScrollerScrollOptions,
+  MessageScrollerScrollToMessageOptions,
   MessageScrollerStore,
   MessageScrollerVisibilityStore,
 } from "./types"
 
-type Placement = {
+type JumpTarget = {
   element: HTMLElement
-  jump: { align: MessageScrollerScrollAlign; scrollMargin: number } | null
+  align: MessageScrollerScrollAlign
+  scrollMargin: number
 }
 
 // Shared mutable ref bag for one MessageScroller, closed over by both the
@@ -26,20 +27,20 @@ type Placement = {
 // threading. stateStore and visibilityStore fan out via useSyncExternalStore.
 type MessageScrollerRefs = {
   autoScrollRef: React.RefObject<boolean>
-  autoscrollingRef: React.RefObject<boolean>
-  autoscrollingTimeoutRef: React.RefObject<number | null>
-  placementRef: React.RefObject<Placement | null>
+  jumpTargetRef: React.RefObject<JumpTarget | null>
   contentRef: React.RefObject<HTMLDivElement | null>
   defaultScrollPositionAppliedRef: React.RefObject<boolean>
   firstItemRef: React.RefObject<HTMLElement | null>
   itemCountRef: React.RefObject<number>
+  lastTurnRef: React.RefObject<HTMLElement | null>
+  lastScrollHeightRef: React.RefObject<number>
   lastScrollTopRef: React.RefObject<number>
   messageElementsRef: React.RefObject<Map<string, HTMLElement>>
   modeRef: React.RefObject<MessageScrollerMode>
   pendingScrollFrameRef: React.RefObject<number | null>
   pendingScrollToMessageRef: React.RefObject<{
     messageId: string
-    options?: MessageScrollerScrollOptions | undefined
+    options?: MessageScrollerScrollToMessageOptions | undefined
   } | null>
   prependRestoreRef: React.RefObject<{
     element: HTMLElement
@@ -50,10 +51,6 @@ type MessageScrollerRefs = {
   rootRef: React.RefObject<HTMLDivElement | null>
   scrollEdgeThresholdRef: React.RefObject<number>
   scrollMarginRef: React.RefObject<number>
-  scrollPreviousItemPeekRef: React.RefObject<number>
-  spacerGapRef: React.RefObject<number>
-  spacerHeightRef: React.RefObject<number>
-  spacerRef: React.RefObject<HTMLDivElement | null>
   stateFrameRef: React.RefObject<number | null>
   stateStore: MessageScrollerStore<MessageScrollerScrollable>
   viewportRef: React.RefObject<HTMLDivElement | null>
@@ -61,7 +58,6 @@ type MessageScrollerRefs = {
   visibilityObserverRef: React.RefObject<IntersectionObserver | null>
   visibilityStore: MessageScrollerVisibilityStore
   visibleMessageIdsRef: React.RefObject<Set<string>>
-  handledScrollAnchorsRef: React.RefObject<WeakSet<HTMLElement>>
 }
 
 // Builds the per-instance ref bag: the two external stores constructed once, and
@@ -71,23 +67,22 @@ function useMessageScrollerRefs({
   defaultScrollPosition,
   scrollEdgeThreshold,
   scrollMargin,
-  scrollPreviousItemPeek,
 }: {
   autoScroll: boolean
   defaultScrollPosition: MessageScrollerDefaultScrollPosition
   scrollEdgeThreshold: number
   scrollMargin: number
-  scrollPreviousItemPeek: number
 }): MessageScrollerRefs {
   const autoScrollRef = React.useRef(autoScroll)
-  const autoscrollingRef = React.useRef(false)
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const defaultScrollPositionAppliedRef = React.useRef(false)
   const scrollEdgeThresholdRef = React.useRef(scrollEdgeThreshold)
   const itemCountRef = React.useRef(0)
   const firstItemRef = React.useRef<HTMLElement | null>(null)
-  // The scrollTop seen by the previous state commit, so follow-release can tell
-  // a reader scrolling up from content growing past the live edge.
+  const lastTurnRef = React.useRef<HTMLElement | null>(null)
+  // The scroll geometry last committed or scrolled to, so follow-release can
+  // tell a reader scrolling up from content growing or shrinking.
+  const lastScrollHeightRef = React.useRef(0)
   const lastScrollTopRef = React.useRef(0)
 
   const modeRef = React.useRef<MessageScrollerMode>(
@@ -98,7 +93,7 @@ function useMessageScrollerRefs({
 
   const pendingScrollToMessageRef = React.useRef<{
     messageId: string
-    options?: MessageScrollerScrollOptions | undefined
+    options?: MessageScrollerScrollToMessageOptions | undefined
   } | null>(null)
 
   // The row to hold steady on the next prepend: the first visible row, or a jump
@@ -108,30 +103,23 @@ function useMessageScrollerRefs({
     viewportTop: number
   } | null>(null)
 
-  // Releasing the scroll position leaves the row responsible for its reserved space.
-  const placementRef = React.useRef<Placement | null>(null)
-  const scrollPreviousItemPeekRef = React.useRef(scrollPreviousItemPeek)
+  const jumpTargetRef = React.useRef<JumpTarget | null>(null)
   const preserveScrollOnPrependRef = React.useRef(true)
   const rootRef = React.useRef<HTMLDivElement | null>(null)
   const scrollMarginRef = React.useRef(scrollMargin)
   const pendingScrollFrameRef = React.useRef<number | null>(null)
-  const spacerGapRef = React.useRef(0)
-  const spacerHeightRef = React.useRef(0)
-  const spacerRef = React.useRef<HTMLDivElement | null>(null)
   const stateFrameRef = React.useRef<number | null>(null)
   const pendingDefaultScrollStoreRef = React.useRef<MessageScrollerStore<boolean> | null>(null)
   const stateStoreRef = React.useRef<MessageScrollerStore<MessageScrollerScrollable> | null>(null)
-  const autoscrollingTimeoutRef = React.useRef<number | null>(null)
   const viewportRef = React.useRef<HTMLDivElement | null>(null)
   const visibilityFrameRef = React.useRef<number | null>(null)
   const visibilityObserverRef = React.useRef<IntersectionObserver | null>(null)
   const visibilityStoreRef = React.useRef<MessageScrollerVisibilityStore | null>(null)
   const visibleMessageIdsRef = React.useRef(new Set<string>())
-  const handledScrollAnchorsRef = React.useRef(new WeakSet<HTMLElement>())
 
   if (pendingDefaultScrollStoreRef.current === null) {
     pendingDefaultScrollStoreRef.current = createExternalStore(
-      defaultScrollPosition === "end" || defaultScrollPosition === "last-anchor",
+      defaultScrollPosition === "end",
       (current, next) => current === next,
     )
   }
@@ -152,17 +140,16 @@ function useMessageScrollerRefs({
   autoScrollRef.current = autoScroll
   scrollEdgeThresholdRef.current = scrollEdgeThreshold
   scrollMarginRef.current = scrollMargin
-  scrollPreviousItemPeekRef.current = scrollPreviousItemPeek
 
   return {
     autoScrollRef,
-    autoscrollingRef,
-    autoscrollingTimeoutRef,
-    placementRef,
+    jumpTargetRef,
     contentRef,
     defaultScrollPositionAppliedRef,
     firstItemRef,
     itemCountRef,
+    lastTurnRef,
+    lastScrollHeightRef,
     lastScrollTopRef,
     messageElementsRef,
     modeRef,
@@ -174,10 +161,6 @@ function useMessageScrollerRefs({
     rootRef,
     scrollEdgeThresholdRef,
     scrollMarginRef,
-    scrollPreviousItemPeekRef,
-    spacerGapRef,
-    spacerHeightRef,
-    spacerRef,
     stateFrameRef,
     stateStore: stateStoreRef.current,
     viewportRef,
@@ -185,7 +168,6 @@ function useMessageScrollerRefs({
     visibilityObserverRef,
     visibilityStore: visibilityStoreRef.current,
     visibleMessageIdsRef,
-    handledScrollAnchorsRef,
   }
 }
 
