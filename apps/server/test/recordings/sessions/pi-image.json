@@ -9,11 +9,11 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/subagent-status.js",
+        "<folder>.pi-d77a739a-7825-45bb-b1bd-2b5c7532090a/subagent-status.js",
         "--extension",
-        "<folder>.pi/glass-tools.js",
+        "<folder>.pi-d77a739a-7825-45bb-b1bd-2b5c7532090a/glass-tools.js",
         "--append-system-prompt",
-        "<folder>.pi/instructions.md"
+        "<folder>.pi-d77a739a-7825-45bb-b1bd-2b5c7532090a/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -33,11 +33,16 @@
               "model": {
                 "id": "<pi-model>",
                 "name": "Claude Haiku 5.5",
-                "api": "<pi-provider>-messages",
-                "provider": "<pi-provider>",
+                "api": "anthropic-messages",
                 "baseUrl": "<redacted>",
+                "provider": "<pi-provider>",
                 "reasoning": true,
                 "input": ["text", "image"],
+                "compat": {
+                  "allowEmptySignature": true,
+                  "forceAdaptiveThinking": true,
+                  "supportsTemperature": false
+                },
                 "cost": {
                   "input": 0.1,
                   "output": 0.5,
@@ -56,29 +61,11 @@
                 "contextWindow": 1000000,
                 "maxTokens": 128000,
                 "thinkingLevelMap": {
-                  "minimal": null,
-                  "low": "low",
-                  "medium": "medium",
-                  "high": "high",
                   "xhigh": "xhigh",
                   "max": "max"
                 },
-                "compat": {
-                  "forceAdaptiveThinking": true,
-                  "supportsTemperature": false,
-                  "supportsMidConvoEffort": true,
-                  "supportsMidConvoSystemMessages": true,
-                  "supportsMidConvoToolChanges": true,
-                  "supportsStrictTools": true
-                },
-                "promptCache": {
-                  "short": 300,
-                  "long": 3600
-                },
                 "inputLimits": {
-                  "maxRequestBytes": 33554432,
                   "images": {
-                    "maxPerRequest": 600,
                     "resize": {
                       "maxWidth": 2000,
                       "maxHeight": 2000,
@@ -94,7 +81,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-12-06-366Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-16-740Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -144,7 +131,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795979526655,
+              "timestamp": 1797293837081,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -263,7 +250,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795979526655,
+              "timestamp": 1797293837081,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -391,7 +378,7 @@
                   "mimeType": "image/png"
                 }
               ],
-              "timestamp": 1795979526654
+              "timestamp": 1797293837078
             }
           }
         },
@@ -411,7 +398,7 @@
                   "mimeType": "image/png"
                 }
               ],
-              "timestamp": 1795979526654
+              "timestamp": 1797293837078
             }
           }
         },
@@ -421,7 +408,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -439,8 +426,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795979526686,
-              "providerThinkingLevel": "medium"
+              "timestamp": 1797293837107
             }
           }
         },
@@ -491,7 +477,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "I can't make"
+              "delta": "I'm looking at a"
             }
           }
         },
@@ -517,7 +503,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " out much in"
+              "delta": " tiny,"
             }
           }
         },
@@ -543,7 +529,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " this image"
+              "delta": " blurry image that"
             }
           }
         },
@@ -569,7 +555,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": ";"
+              "delta": "'s m"
             }
           }
         },
@@ -595,7 +581,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " it's tiny and bl"
+              "delta": "ostly a green gradient,"
             }
           }
         },
@@ -621,7 +607,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "urry, just"
+              "delta": " too"
             }
           }
         },
@@ -647,7 +633,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " a pale green field with no cl"
+              "delta": " low-res"
             }
           }
         },
@@ -673,7 +659,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "ear detail. I'll answ"
+              "delta": "olution to make out any detail"
             }
           }
         },
@@ -699,7 +685,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "er in"
+              "delta": ","
             }
           }
         },
@@ -725,7 +711,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " one short sentence without using"
+              "delta": " and I can't use tools here"
             }
           }
         },
@@ -751,7 +737,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " any"
+              "delta": ", so I'll describe it"
             }
           }
         },
@@ -777,7 +763,85 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " tools."
+              "delta": " bri"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "thinking_delta",
+              "contentIndex": 0,
+              "delta": "efly as"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "thinking_delta",
+              "contentIndex": 0,
+              "delta": " such"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "thinking_delta",
+              "contentIndex": 0,
+              "delta": "."
             }
           }
         },
@@ -827,9 +891,35 @@
               "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
+              "type": "thinking_delta",
+              "contentIndex": 0,
+              "delta": ""
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
               "type": "thinking_end",
               "contentIndex": 0,
-              "content": "I can't make out much in this image; it's tiny and blurry, just a pale green field with no clear detail. I'll answer in one short sentence without using any tools.\n\n"
+              "content": "I'm looking at a tiny, blurry image that's mostly a green gradient, too low-resolution to make out any detail, and I can't use tools here, so I'll describe it briefly as such.\n\n"
             }
           }
         },
@@ -932,7 +1022,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": "iny, bl"
+              "delta": "iny, blurry image"
             }
           }
         },
@@ -958,7 +1048,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": "urry image that loo"
+              "delta": " d"
             }
           }
         },
@@ -984,7 +1074,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": "ks like"
+              "delta": "ominated by a so"
             }
           }
         },
@@ -1010,7 +1100,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": " a pl"
+              "delta": "ft green gradient, too low"
             }
           }
         },
@@ -1036,7 +1126,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": "ain pale green field"
+              "delta": "-"
             }
           }
         },
@@ -1062,7 +1152,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": " with no disc"
+              "delta": "resolution to show"
             }
           }
         },
@@ -1088,7 +1178,7 @@
             "assistantMessageEvent": {
               "type": "text_delta",
               "contentIndex": 1,
-              "delta": "ernible details."
+              "delta": " any cl"
             }
           }
         },
@@ -1109,13 +1199,38 @@
                 "total": 0,
                 "totalFromProvider": false
               },
-              "cacheWrite1h": 0,
-              "reasoning": 0
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "contentIndex": 1,
+              "delta": "ear detail."
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
               "type": "text_end",
               "contentIndex": 1,
-              "content": "It's a tiny, blurry image that looks like a plain pale green field with no discernible details."
+              "content": "It's a tiny, blurry image dominated by a soft green gradient, too low-resolution to show any clear detail."
             }
           }
         },
@@ -1127,15 +1242,15 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "I can't make out much in this image; it's tiny and blurry, just a pale green field with no clear detail. I'll answer in one short sentence without using any tools.\n\n",
-                  "thinkingSignature": "CAQS3wYKEAgUGAI4AUIIdGhpbmtpbmcSDPgDPAa3Rt1aJBIcKRoMsrtC15VQLGRwKEizIjC2CYLgt1qFZmCMOFkJFW5rsuUqq72Q2mzgwzWKRPTp/PB4KwmO3VVEyJAFjwAUGaIq/AXwOEmKiPsrhB/jaFX88dlOi02yV36BP/hSUmi5sfNxnH4Fb7qIbTjFzbXSXBtCWJCzwgS9KxXN+upVaNqvIIXZhARdP14OEKW4dV49DQ2LmfiN04SpTNG6kYEDn4hPi972ozXcOtJG+haFnCfzTLpxnDb8WSptyEXNLy5nuRaM01bRg4BbgDDqma3HUKGTIhsXT2TMLPssuhxO3PihrP1q7Z6AEAENswjX0dE66FmMiEfPUSD3FoXsKyMM9wcHVY7m6r9vofe7M4Yz1Sh6bclL3LUSeqDVzteP43ghC7WDuctNEWNdBK4nT58XVViAVNddJ03Y0flEZuE9VxDsGZp1NQ1z00k8ecvB3L8ROWetRuTbylbfYZ9L+oirk1Xl6EzrJzODJYGDy4kAmBIrWXQztCfLuVMj77Xg1XJG+9yP/oKURkEHxHZaNHPJhSVCsg7cXlQdj++Un2vNJAENggxBmp5l6bL335xZWWXdBMy41B1+/7JrEweaCIHp+YvBVD19m8irExxopUXILYLeyxuyswquJ8X+K91qlJEpLsgTbIYqbWFYuTgPNQKevWIK4d5zv4LezspPzQSDmeuujjDzT8qeiYIdCRdObBZKUNW9La+0OHMF3MpYwVvu2ryQ0qwnW8/5F/59mq+8GcPg/K13azCU7k062ZLn2vd6N9skE51FuVDUUe+e3cRUchpxK4zMuk1q8cl7D4mJno0INve1tHqj6ZL+OMG41+L6UWfBUyFcEsY+it4gechYHE9onfjqFizi0wf13DCvTi+YxFy8LploIjPI0UAHlGbCdBEhi+fO28s665m+NDQr5K8NKYCIqzxzHzMuSxuUkmoX5M+z7Ki/ENN7l6yQBH0TyD2AvoPYEzi9NBN4atX0JtlRJ7JDiYht9/qju4rA5GmjA42n62xc/Dgv86sB5KTbPugXvuWI0ignK/+HVHIzvBmgLnwiwX0xokFoXd6k5rnkDcRVAAmrcd0nxqM3QUMwvfClDIcm8pdICb8By7U84BgB"
+                  "thinking": "I'm looking at a tiny, blurry image that's mostly a green gradient, too low-resolution to make out any detail, and I can't use tools here, so I'll describe it briefly as such.\n\n",
+                  "thinkingSignature": "CAQS7wYKEAgUGAI4AUIIdGhpbmtpbmcSDBYHatOALAoncPnz8BoMiLh4O5q827G5myVHIjBdA2sKBBJTlDxd31C+OduZQkopbwJlhxiGSECnxiZ3Tjdjj4wrF1Ub18FAqAj0WGYqjAbzM4eKB/HRUckxvayEYXWnA6jsYP0O6iXbITWQm1JudwcrYDOJ9qtWPb7jvkoVA7O9BNMVKb5IdDWAqSGBBnkhs89ofP/UVqLA1KKIz4mm28hWmObiBxLvsh15SWxMcSvLqwqhj1E2aFQ2RpIzE3gRtgnFzAZBl17FUtkynstMoz+gc53Zc/B5Sk/4NLvsBH9jf9BymhAvN9XXPl9Y46baKIalW1fqAXxtxYBLjRFQWl6yYYTe9i7LMgUl52j174dj/llMydmG7dbLujuRNpjOVnMn89BKbYllKhJ3AeS+vvDBRlF0Vm8RMcomzPaDlbISW2x4ABkyCa0MQUvLYuW5PTGv2TclosUtIZXyF/FWT35Ky2x7hRMFN6KyNg50HCIDt6TYl9GRHtPB5U8E57i4hLWN+hI7Cg6KcKaHdh0ThseGLR+XD0E8hTbIOjiHFFtHm/agEr7w+r4mHtcMhTlZErgCC4YHS6iHqEAXdzratP3P28QkcO16SHxg36lHQHt3P6YorNjkmr1rMfiBkKuvBo69x6OtDsehCguODWkPzTwk09GIouHJjAxxG5ZESrP1kgsHVXlz/PisyHUVOtVwq3jVBNXq1erjdAPAlu5pDwEwV1qDI0WTIlcapw+v848dXrwj0RIgQ1KD5PztTdA0JniIC3qmvjgLbHTEBNER9/5OpsGvNvej0JXUFERIbHkexYJCbDHqcV/VFtEbiIaCQFj+7SkReUHenzV607IwuR1Xa1upDWp4A5G1dSdgKbPlG8uBke2+5ecxc7+kHv3s6+RC/n7QU/0E24R0IWaOrNbC2Hl9Su7hVW/zD8iNtqZXrkyLDsDH9CehV97WKQgVrNIBgq3uywkiabmWCkZu9C9V78WM9eXWkp7kal7DbWU72As0LZnYchqevV5nQ2ewKQP8g0LlkAj9BsY7VVLxtrd7HP1DwAS2fWg7RSaEBaKPsQjJWkox1FeOf9sqFYMP3XOqCsfg49B9qyePtXb5BReCowBNtI3pjo2owvjti8gFbvNYP4URoMpKwHcYAQ=="
                 },
                 {
                   "type": "text",
-                  "text": "It's a tiny, blurry image that looks like a plain pale green field with no discernible details."
+                  "text": "It's a tiny, blurry image dominated by a soft green gradient, too low-resolution to show any clear detail."
                 }
               ],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -1156,11 +1271,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795979526686,
-              "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXkTnLw1kT2RzTX6RnVV",
+              "timestamp": 1797293837107,
+              "responseId": "gen_01M9VGZ2TMP16CE29170AGHMS8",
               "rawStopReason": "end_turn",
-              "durationMs": 2118,
+              "durationMs": 1434,
               "thinkingLevel": "medium"
             }
           }
@@ -1173,15 +1287,15 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "I can't make out much in this image; it's tiny and blurry, just a pale green field with no clear detail. I'll answer in one short sentence without using any tools.\n\n",
-                  "thinkingSignature": "CAQS3wYKEAgUGAI4AUIIdGhpbmtpbmcSDPgDPAa3Rt1aJBIcKRoMsrtC15VQLGRwKEizIjC2CYLgt1qFZmCMOFkJFW5rsuUqq72Q2mzgwzWKRPTp/PB4KwmO3VVEyJAFjwAUGaIq/AXwOEmKiPsrhB/jaFX88dlOi02yV36BP/hSUmi5sfNxnH4Fb7qIbTjFzbXSXBtCWJCzwgS9KxXN+upVaNqvIIXZhARdP14OEKW4dV49DQ2LmfiN04SpTNG6kYEDn4hPi972ozXcOtJG+haFnCfzTLpxnDb8WSptyEXNLy5nuRaM01bRg4BbgDDqma3HUKGTIhsXT2TMLPssuhxO3PihrP1q7Z6AEAENswjX0dE66FmMiEfPUSD3FoXsKyMM9wcHVY7m6r9vofe7M4Yz1Sh6bclL3LUSeqDVzteP43ghC7WDuctNEWNdBK4nT58XVViAVNddJ03Y0flEZuE9VxDsGZp1NQ1z00k8ecvB3L8ROWetRuTbylbfYZ9L+oirk1Xl6EzrJzODJYGDy4kAmBIrWXQztCfLuVMj77Xg1XJG+9yP/oKURkEHxHZaNHPJhSVCsg7cXlQdj++Un2vNJAENggxBmp5l6bL335xZWWXdBMy41B1+/7JrEweaCIHp+YvBVD19m8irExxopUXILYLeyxuyswquJ8X+K91qlJEpLsgTbIYqbWFYuTgPNQKevWIK4d5zv4LezspPzQSDmeuujjDzT8qeiYIdCRdObBZKUNW9La+0OHMF3MpYwVvu2ryQ0qwnW8/5F/59mq+8GcPg/K13azCU7k062ZLn2vd6N9skE51FuVDUUe+e3cRUchpxK4zMuk1q8cl7D4mJno0INve1tHqj6ZL+OMG41+L6UWfBUyFcEsY+it4gechYHE9onfjqFizi0wf13DCvTi+YxFy8LploIjPI0UAHlGbCdBEhi+fO28s665m+NDQr5K8NKYCIqzxzHzMuSxuUkmoX5M+z7Ki/ENN7l6yQBH0TyD2AvoPYEzi9NBN4atX0JtlRJ7JDiYht9/qju4rA5GmjA42n62xc/Dgv86sB5KTbPugXvuWI0ignK/+HVHIzvBmgLnwiwX0xokFoXd6k5rnkDcRVAAmrcd0nxqM3QUMwvfClDIcm8pdICb8By7U84BgB"
+                  "thinking": "I'm looking at a tiny, blurry image that's mostly a green gradient, too low-resolution to make out any detail, and I can't use tools here, so I'll describe it briefly as such.\n\n",
+                  "thinkingSignature": "CAQS7wYKEAgUGAI4AUIIdGhpbmtpbmcSDBYHatOALAoncPnz8BoMiLh4O5q827G5myVHIjBdA2sKBBJTlDxd31C+OduZQkopbwJlhxiGSECnxiZ3Tjdjj4wrF1Ub18FAqAj0WGYqjAbzM4eKB/HRUckxvayEYXWnA6jsYP0O6iXbITWQm1JudwcrYDOJ9qtWPb7jvkoVA7O9BNMVKb5IdDWAqSGBBnkhs89ofP/UVqLA1KKIz4mm28hWmObiBxLvsh15SWxMcSvLqwqhj1E2aFQ2RpIzE3gRtgnFzAZBl17FUtkynstMoz+gc53Zc/B5Sk/4NLvsBH9jf9BymhAvN9XXPl9Y46baKIalW1fqAXxtxYBLjRFQWl6yYYTe9i7LMgUl52j174dj/llMydmG7dbLujuRNpjOVnMn89BKbYllKhJ3AeS+vvDBRlF0Vm8RMcomzPaDlbISW2x4ABkyCa0MQUvLYuW5PTGv2TclosUtIZXyF/FWT35Ky2x7hRMFN6KyNg50HCIDt6TYl9GRHtPB5U8E57i4hLWN+hI7Cg6KcKaHdh0ThseGLR+XD0E8hTbIOjiHFFtHm/agEr7w+r4mHtcMhTlZErgCC4YHS6iHqEAXdzratP3P28QkcO16SHxg36lHQHt3P6YorNjkmr1rMfiBkKuvBo69x6OtDsehCguODWkPzTwk09GIouHJjAxxG5ZESrP1kgsHVXlz/PisyHUVOtVwq3jVBNXq1erjdAPAlu5pDwEwV1qDI0WTIlcapw+v848dXrwj0RIgQ1KD5PztTdA0JniIC3qmvjgLbHTEBNER9/5OpsGvNvej0JXUFERIbHkexYJCbDHqcV/VFtEbiIaCQFj+7SkReUHenzV607IwuR1Xa1upDWp4A5G1dSdgKbPlG8uBke2+5ecxc7+kHv3s6+RC/n7QU/0E24R0IWaOrNbC2Hl9Su7hVW/zD8iNtqZXrkyLDsDH9CehV97WKQgVrNIBgq3uywkiabmWCkZu9C9V78WM9eXWkp7kal7DbWU72As0LZnYchqevV5nQ2ewKQP8g0LlkAj9BsY7VVLxtrd7HP1DwAS2fWg7RSaEBaKPsQjJWkox1FeOf9sqFYMP3XOqCsfg49B9qyePtXb5BReCowBNtI3pjo2owvjti8gFbvNYP4URoMpKwHcYAQ=="
                 },
                 {
                   "type": "text",
-                  "text": "It's a tiny, blurry image that looks like a plain pale green field with no discernible details."
+                  "text": "It's a tiny, blurry image dominated by a soft green gradient, too low-resolution to show any clear detail."
                 }
               ],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -1202,11 +1316,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795979526686,
-              "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXkTnLw1kT2RzTX6RnVV",
+              "timestamp": 1797293837107,
+              "responseId": "gen_01M9VGZ2TMP16CE29170AGHMS8",
               "rawStopReason": "end_turn",
-              "durationMs": 2118,
+              "durationMs": 1434,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -1220,7 +1333,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1795979526655,
+                "timestamp": 1797293837081,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -1343,22 +1456,22 @@
                     "mimeType": "image/png"
                   }
                 ],
-                "timestamp": 1795979526654
+                "timestamp": 1797293837078
               },
               {
                 "role": "assistant",
                 "content": [
                   {
                     "type": "thinking",
-                    "thinking": "I can't make out much in this image; it's tiny and blurry, just a pale green field with no clear detail. I'll answer in one short sentence without using any tools.\n\n",
-                    "thinkingSignature": "CAQS3wYKEAgUGAI4AUIIdGhpbmtpbmcSDPgDPAa3Rt1aJBIcKRoMsrtC15VQLGRwKEizIjC2CYLgt1qFZmCMOFkJFW5rsuUqq72Q2mzgwzWKRPTp/PB4KwmO3VVEyJAFjwAUGaIq/AXwOEmKiPsrhB/jaFX88dlOi02yV36BP/hSUmi5sfNxnH4Fb7qIbTjFzbXSXBtCWJCzwgS9KxXN+upVaNqvIIXZhARdP14OEKW4dV49DQ2LmfiN04SpTNG6kYEDn4hPi972ozXcOtJG+haFnCfzTLpxnDb8WSptyEXNLy5nuRaM01bRg4BbgDDqma3HUKGTIhsXT2TMLPssuhxO3PihrP1q7Z6AEAENswjX0dE66FmMiEfPUSD3FoXsKyMM9wcHVY7m6r9vofe7M4Yz1Sh6bclL3LUSeqDVzteP43ghC7WDuctNEWNdBK4nT58XVViAVNddJ03Y0flEZuE9VxDsGZp1NQ1z00k8ecvB3L8ROWetRuTbylbfYZ9L+oirk1Xl6EzrJzODJYGDy4kAmBIrWXQztCfLuVMj77Xg1XJG+9yP/oKURkEHxHZaNHPJhSVCsg7cXlQdj++Un2vNJAENggxBmp5l6bL335xZWWXdBMy41B1+/7JrEweaCIHp+YvBVD19m8irExxopUXILYLeyxuyswquJ8X+K91qlJEpLsgTbIYqbWFYuTgPNQKevWIK4d5zv4LezspPzQSDmeuujjDzT8qeiYIdCRdObBZKUNW9La+0OHMF3MpYwVvu2ryQ0qwnW8/5F/59mq+8GcPg/K13azCU7k062ZLn2vd6N9skE51FuVDUUe+e3cRUchpxK4zMuk1q8cl7D4mJno0INve1tHqj6ZL+OMG41+L6UWfBUyFcEsY+it4gechYHE9onfjqFizi0wf13DCvTi+YxFy8LploIjPI0UAHlGbCdBEhi+fO28s665m+NDQr5K8NKYCIqzxzHzMuSxuUkmoX5M+z7Ki/ENN7l6yQBH0TyD2AvoPYEzi9NBN4atX0JtlRJ7JDiYht9/qju4rA5GmjA42n62xc/Dgv86sB5KTbPugXvuWI0ignK/+HVHIzvBmgLnwiwX0xokFoXd6k5rnkDcRVAAmrcd0nxqM3QUMwvfClDIcm8pdICb8By7U84BgB"
+                    "thinking": "I'm looking at a tiny, blurry image that's mostly a green gradient, too low-resolution to make out any detail, and I can't use tools here, so I'll describe it briefly as such.\n\n",
+                    "thinkingSignature": "CAQS7wYKEAgUGAI4AUIIdGhpbmtpbmcSDBYHatOALAoncPnz8BoMiLh4O5q827G5myVHIjBdA2sKBBJTlDxd31C+OduZQkopbwJlhxiGSECnxiZ3Tjdjj4wrF1Ub18FAqAj0WGYqjAbzM4eKB/HRUckxvayEYXWnA6jsYP0O6iXbITWQm1JudwcrYDOJ9qtWPb7jvkoVA7O9BNMVKb5IdDWAqSGBBnkhs89ofP/UVqLA1KKIz4mm28hWmObiBxLvsh15SWxMcSvLqwqhj1E2aFQ2RpIzE3gRtgnFzAZBl17FUtkynstMoz+gc53Zc/B5Sk/4NLvsBH9jf9BymhAvN9XXPl9Y46baKIalW1fqAXxtxYBLjRFQWl6yYYTe9i7LMgUl52j174dj/llMydmG7dbLujuRNpjOVnMn89BKbYllKhJ3AeS+vvDBRlF0Vm8RMcomzPaDlbISW2x4ABkyCa0MQUvLYuW5PTGv2TclosUtIZXyF/FWT35Ky2x7hRMFN6KyNg50HCIDt6TYl9GRHtPB5U8E57i4hLWN+hI7Cg6KcKaHdh0ThseGLR+XD0E8hTbIOjiHFFtHm/agEr7w+r4mHtcMhTlZErgCC4YHS6iHqEAXdzratP3P28QkcO16SHxg36lHQHt3P6YorNjkmr1rMfiBkKuvBo69x6OtDsehCguODWkPzTwk09GIouHJjAxxG5ZESrP1kgsHVXlz/PisyHUVOtVwq3jVBNXq1erjdAPAlu5pDwEwV1qDI0WTIlcapw+v848dXrwj0RIgQ1KD5PztTdA0JniIC3qmvjgLbHTEBNER9/5OpsGvNvej0JXUFERIbHkexYJCbDHqcV/VFtEbiIaCQFj+7SkReUHenzV607IwuR1Xa1upDWp4A5G1dSdgKbPlG8uBke2+5ecxc7+kHv3s6+RC/n7QU/0E24R0IWaOrNbC2Hl9Su7hVW/zD8iNtqZXrkyLDsDH9CehV97WKQgVrNIBgq3uywkiabmWCkZu9C9V78WM9eXWkp7kal7DbWU72As0LZnYchqevV5nQ2ewKQP8g0LlkAj9BsY7VVLxtrd7HP1DwAS2fWg7RSaEBaKPsQjJWkox1FeOf9sqFYMP3XOqCsfg49B9qyePtXb5BReCowBNtI3pjo2owvjti8gFbvNYP4URoMpKwHcYAQ=="
                   },
                   {
                     "type": "text",
-                    "text": "It's a tiny, blurry image that looks like a plain pale green field with no discernible details."
+                    "text": "It's a tiny, blurry image dominated by a soft green gradient, too low-resolution to show any clear detail."
                   }
                 ],
-                "api": "<pi-provider>-messages",
+                "api": "anthropic-messages",
                 "provider": "<pi-provider>",
                 "model": "<pi-model>",
                 "usage": {
@@ -1379,11 +1492,10 @@
                   "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1795979526686,
-                "providerThinkingLevel": "medium",
-                "responseId": "msg_011ChXkTnLw1kT2RzTX6RnVV",
+                "timestamp": 1797293837107,
+                "responseId": "gen_01M9VGZ2TMP16CE29170AGHMS8",
                 "rawStopReason": "end_turn",
-                "durationMs": 2118,
+                "durationMs": 1434,
                 "thinkingLevel": "medium"
               }
             ],
@@ -1412,11 +1524,16 @@
               "model": {
                 "id": "<pi-model>",
                 "name": "Claude Haiku 5.5",
-                "api": "<pi-provider>-messages",
-                "provider": "<pi-provider>",
+                "api": "anthropic-messages",
                 "baseUrl": "<redacted>",
+                "provider": "<pi-provider>",
                 "reasoning": true,
                 "input": ["text", "image"],
+                "compat": {
+                  "allowEmptySignature": true,
+                  "forceAdaptiveThinking": true,
+                  "supportsTemperature": false
+                },
                 "cost": {
                   "input": 0.1,
                   "output": 0.5,
@@ -1435,29 +1552,11 @@
                 "contextWindow": 1000000,
                 "maxTokens": 128000,
                 "thinkingLevelMap": {
-                  "minimal": null,
-                  "low": "low",
-                  "medium": "medium",
-                  "high": "high",
                   "xhigh": "xhigh",
                   "max": "max"
                 },
-                "compat": {
-                  "forceAdaptiveThinking": true,
-                  "supportsTemperature": false,
-                  "supportsMidConvoEffort": true,
-                  "supportsMidConvoSystemMessages": true,
-                  "supportsMidConvoToolChanges": true,
-                  "supportsStrictTools": true
-                },
-                "promptCache": {
-                  "short": 300,
-                  "long": 3600
-                },
                 "inputLimits": {
-                  "maxRequestBytes": 33554432,
                   "images": {
-                    "maxPerRequest": 600,
                     "resize": {
                       "maxWidth": 2000,
                       "maxHeight": 2000,
@@ -1473,7 +1572,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-12-06-366Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-16-740Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 3,

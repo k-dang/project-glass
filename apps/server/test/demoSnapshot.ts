@@ -32,7 +32,7 @@ const KEPT_UNUSED_FOR = 7 * 24 * 60 * 60 * 1000
 const NOT_KEPT = new Set(["backend.log", "mcp-oauth.key"])
 
 // WARNING: The agent host exits once the seeding backend leaves, and deletes each session's scratch folder beside its worktree while this copies, so those folders stay out.
-const SESSION_SCRATCH = /.\.(?:pi|skills-[\da-f-]+)$/
+const SESSION_SCRATCH = /.\.(?:pi|skills)-[\da-f-]+$/
 
 const About = Schema.Struct({ dataDirectory: Schema.String, takenAt: Schema.Number })
 

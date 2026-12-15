@@ -16,8 +16,6 @@ export const piTools: ToolList = {
   review: [...piReadTools, "bash"],
 }
 
-export const piFilesFolder = (folder: string) => `${folder}.pi`
-
 export const piLoadsNothing = [
   "--no-extensions",
   "--no-mcp",

@@ -9,11 +9,11 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--extension",
-        "<folder>.pi/subagent-status.js",
+        "<folder>.pi-e83580df-8bea-4001-a9f6-22fbdbc9c7ba/subagent-status.js",
         "--extension",
-        "<folder>.pi/glass-tools.js",
+        "<folder>.pi-e83580df-8bea-4001-a9f6-22fbdbc9c7ba/glass-tools.js",
         "--append-system-prompt",
-        "<folder>.pi/instructions.md"
+        "<folder>.pi-e83580df-8bea-4001-a9f6-22fbdbc9c7ba/instructions.md"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -33,11 +33,16 @@
               "model": {
                 "id": "<pi-model>",
                 "name": "Claude Haiku 5.5",
-                "api": "<pi-provider>-messages",
-                "provider": "<pi-provider>",
+                "api": "anthropic-messages",
                 "baseUrl": "<redacted>",
+                "provider": "<pi-provider>",
                 "reasoning": true,
                 "input": ["text", "image"],
+                "compat": {
+                  "allowEmptySignature": true,
+                  "forceAdaptiveThinking": true,
+                  "supportsTemperature": false
+                },
                 "cost": {
                   "input": 0.1,
                   "output": 0.5,
@@ -56,29 +61,11 @@
                 "contextWindow": 1000000,
                 "maxTokens": 128000,
                 "thinkingLevelMap": {
-                  "minimal": null,
-                  "low": "low",
-                  "medium": "medium",
-                  "high": "high",
                   "xhigh": "xhigh",
                   "max": "max"
                 },
-                "compat": {
-                  "forceAdaptiveThinking": true,
-                  "supportsTemperature": false,
-                  "supportsMidConvoEffort": true,
-                  "supportsMidConvoSystemMessages": true,
-                  "supportsMidConvoToolChanges": true,
-                  "supportsStrictTools": true
-                },
-                "promptCache": {
-                  "short": 300,
-                  "long": 3600
-                },
                 "inputLimits": {
-                  "maxRequestBytes": 33554432,
                   "images": {
-                    "maxPerRequest": 600,
                     "resize": {
                       "maxWidth": 2000,
                       "maxHeight": 2000,
@@ -94,7 +81,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-12-11-927Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-31-992Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -138,7 +125,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795979532174,
+              "timestamp": 1797293852303,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -257,7 +244,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1795979532174,
+              "timestamp": 1797293852303,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -380,7 +367,7 @@
                   "text": "Remember the word lantern. Reply with exactly: Noted."
                 }
               ],
-              "timestamp": 1795979532172
+              "timestamp": 1797293852301
             }
           }
         },
@@ -395,7 +382,7 @@
                   "text": "Remember the word lantern. Reply with exactly: Noted."
                 }
               ],
-              "timestamp": 1795979532172
+              "timestamp": 1797293852301
             }
           }
         },
@@ -405,7 +392,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -423,8 +410,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795979532212,
-              "providerThinkingLevel": "medium"
+              "timestamp": 1797293852331
             }
           }
         },
@@ -516,7 +502,7 @@
                   "text": "Noted."
                 }
               ],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -537,11 +523,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795979532212,
-              "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXkUByF27XUpHZo4faqL",
+              "timestamp": 1797293852331,
+              "responseId": "gen_01M9VGZHPJSKZXA6P8BMHCBS1W",
               "rawStopReason": "end_turn",
-              "durationMs": 969,
+              "durationMs": 515,
               "thinkingLevel": "medium"
             }
           }
@@ -557,7 +542,7 @@
                   "text": "Noted."
                 }
               ],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -578,11 +563,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795979532212,
-              "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXkUByF27XUpHZo4faqL",
+              "timestamp": 1797293852331,
+              "responseId": "gen_01M9VGZHPJSKZXA6P8BMHCBS1W",
               "rawStopReason": "end_turn",
-              "durationMs": 969,
+              "durationMs": 515,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -596,7 +580,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1795979532174,
+                "timestamp": 1797293852303,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -714,7 +698,7 @@
                     "text": "Remember the word lantern. Reply with exactly: Noted."
                   }
                 ],
-                "timestamp": 1795979532172
+                "timestamp": 1797293852301
               },
               {
                 "role": "assistant",
@@ -724,7 +708,7 @@
                     "text": "Noted."
                   }
                 ],
-                "api": "<pi-provider>-messages",
+                "api": "anthropic-messages",
                 "provider": "<pi-provider>",
                 "model": "<pi-model>",
                 "usage": {
@@ -745,11 +729,10 @@
                   "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1795979532212,
-                "providerThinkingLevel": "medium",
-                "responseId": "msg_011ChXkUByF27XUpHZo4faqL",
+                "timestamp": 1797293852331,
+                "responseId": "gen_01M9VGZHPJSKZXA6P8BMHCBS1W",
                 "rawStopReason": "end_turn",
-                "durationMs": 969,
+                "durationMs": 515,
                 "thinkingLevel": "medium"
               }
             ],
@@ -778,11 +761,16 @@
               "model": {
                 "id": "<pi-model>",
                 "name": "Claude Haiku 5.5",
-                "api": "<pi-provider>-messages",
-                "provider": "<pi-provider>",
+                "api": "anthropic-messages",
                 "baseUrl": "<redacted>",
+                "provider": "<pi-provider>",
                 "reasoning": true,
                 "input": ["text", "image"],
+                "compat": {
+                  "allowEmptySignature": true,
+                  "forceAdaptiveThinking": true,
+                  "supportsTemperature": false
+                },
                 "cost": {
                   "input": 0.1,
                   "output": 0.5,
@@ -801,29 +789,11 @@
                 "contextWindow": 1000000,
                 "maxTokens": 128000,
                 "thinkingLevelMap": {
-                  "minimal": null,
-                  "low": "low",
-                  "medium": "medium",
-                  "high": "high",
                   "xhigh": "xhigh",
                   "max": "max"
                 },
-                "compat": {
-                  "forceAdaptiveThinking": true,
-                  "supportsTemperature": false,
-                  "supportsMidConvoEffort": true,
-                  "supportsMidConvoSystemMessages": true,
-                  "supportsMidConvoToolChanges": true,
-                  "supportsStrictTools": true
-                },
-                "promptCache": {
-                  "short": 300,
-                  "long": 3600
-                },
                 "inputLimits": {
-                  "maxRequestBytes": 33554432,
                   "images": {
-                    "maxPerRequest": 600,
                     "resize": {
                       "maxWidth": 2000,
                       "maxHeight": 2000,
@@ -839,7 +809,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-12-11-927Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-31-992Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 3,
@@ -887,7 +857,7 @@
                   "text": "Which word did I ask you to remember? Reply with only that word, in lowercase."
                 }
               ],
-              "timestamp": 1795979533184
+              "timestamp": 1797293852850
             }
           }
         },
@@ -902,7 +872,7 @@
                   "text": "Which word did I ask you to remember? Reply with only that word, in lowercase."
                 }
               ],
-              "timestamp": 1795979533184
+              "timestamp": 1797293852850
             }
           }
         },
@@ -912,7 +882,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -930,8 +900,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1795979533186,
-              "providerThinkingLevel": "medium"
+              "timestamp": 1797293852853
             }
           }
         },
@@ -1023,7 +992,7 @@
                   "text": "lantern"
                 }
               ],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -1044,11 +1013,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795979533186,
-              "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXkUG4ovFJgB84KY76PV",
+              "timestamp": 1797293852853,
+              "responseId": "gen_01M9VGZJ5GCZ7PS6WWMCJH63E0",
               "rawStopReason": "end_turn",
-              "durationMs": 1261,
+              "durationMs": 546,
               "thinkingLevel": "medium"
             }
           }
@@ -1064,7 +1032,7 @@
                   "text": "lantern"
                 }
               ],
-              "api": "<pi-provider>-messages",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -1085,11 +1053,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1795979533186,
-              "providerThinkingLevel": "medium",
-              "responseId": "msg_011ChXkUG4ovFJgB84KY76PV",
+              "timestamp": 1797293852853,
+              "responseId": "gen_01M9VGZJ5GCZ7PS6WWMCJH63E0",
               "rawStopReason": "end_turn",
-              "durationMs": 1261,
+              "durationMs": 546,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -1107,7 +1074,7 @@
                     "text": "Which word did I ask you to remember? Reply with only that word, in lowercase."
                   }
                 ],
-                "timestamp": 1795979533184
+                "timestamp": 1797293852850
               },
               {
                 "role": "assistant",
@@ -1117,7 +1084,7 @@
                     "text": "lantern"
                   }
                 ],
-                "api": "<pi-provider>-messages",
+                "api": "anthropic-messages",
                 "provider": "<pi-provider>",
                 "model": "<pi-model>",
                 "usage": {
@@ -1138,11 +1105,10 @@
                   "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1795979533186,
-                "providerThinkingLevel": "medium",
-                "responseId": "msg_011ChXkUG4ovFJgB84KY76PV",
+                "timestamp": 1797293852853,
+                "responseId": "gen_01M9VGZJ5GCZ7PS6WWMCJH63E0",
                 "rawStopReason": "end_turn",
-                "durationMs": 1261,
+                "durationMs": 546,
                 "thinkingLevel": "medium"
               }
             ],
@@ -1171,11 +1137,16 @@
               "model": {
                 "id": "<pi-model>",
                 "name": "Claude Haiku 5.5",
-                "api": "<pi-provider>-messages",
-                "provider": "<pi-provider>",
+                "api": "anthropic-messages",
                 "baseUrl": "<redacted>",
+                "provider": "<pi-provider>",
                 "reasoning": true,
                 "input": ["text", "image"],
+                "compat": {
+                  "allowEmptySignature": true,
+                  "forceAdaptiveThinking": true,
+                  "supportsTemperature": false
+                },
                 "cost": {
                   "input": 0.1,
                   "output": 0.5,
@@ -1194,29 +1165,11 @@
                 "contextWindow": 1000000,
                 "maxTokens": 128000,
                 "thinkingLevelMap": {
-                  "minimal": null,
-                  "low": "low",
-                  "medium": "medium",
-                  "high": "high",
                   "xhigh": "xhigh",
                   "max": "max"
                 },
-                "compat": {
-                  "forceAdaptiveThinking": true,
-                  "supportsTemperature": false,
-                  "supportsMidConvoEffort": true,
-                  "supportsMidConvoSystemMessages": true,
-                  "supportsMidConvoToolChanges": true,
-                  "supportsStrictTools": true
-                },
-                "promptCache": {
-                  "short": 300,
-                  "long": 3600
-                },
                 "inputLimits": {
-                  "maxRequestBytes": 33554432,
                   "images": {
-                    "maxPerRequest": 600,
                     "resize": {
                       "maxWidth": 2000,
                       "maxHeight": 2000,
@@ -1232,7 +1185,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-11-29T19-12-11-927Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-17-31-992Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

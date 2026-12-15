@@ -31,7 +31,6 @@ import {
 import { SqlClient } from "effect/sql"
 import { join } from "node:path"
 import { type AgentReviewAnswer, acceptedReviewOf } from "./agentHost/submitReviewTool"
-import { piFilesFolder } from "./agentTools"
 import { agentReviewInstructions, agentReviewPrompt, MAX_HOTSPOTS } from "./agentReviewPrompt"
 import { type CheckoutRunFailure, CheckoutRuns } from "./CheckoutRuns"
 import { GitHubClient } from "./github/GitHubClient"
@@ -247,17 +246,18 @@ export class AgentReviews extends Context.Service<
           { concurrency: "unbounded" },
         )
 
-        const keptPaths = new Set(
-          reviewThreads.flatMap(({ id, folder }) =>
-            kept.has(id) ? [folder, piFilesFolder(folder)] : [],
-          ),
+        const keptFolders = reviewThreads.flatMap(({ id, folder }) =>
+          kept.has(id) ? [folder] : [],
         )
 
         return {
           threadIds: reviewThreads.flatMap(({ id }) => (kept.has(id) ? [] : [id])),
           paths: entries
             .map((entry) => join(checkoutsFolder, entry))
-            .filter((path) => !keptPaths.has(path)),
+            .filter(
+              (path) =>
+                !keptFolders.some((folder) => path === folder || path.startsWith(`${folder}.`)),
+            ),
         }
       })
 
