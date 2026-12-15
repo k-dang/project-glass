@@ -187,6 +187,7 @@ it("folds a file when marked Viewed and unfolds it when unmarked", async () => {
   await f.user.click(viewed)
   expect(toggles("api.ts")).toEqual(["Hide api.ts"])
   await eventually(async () => expect((await f.pullRequest()).viewedPaths).toEqual(new Set()))
+  await waitFor(() => expect(viewed.getAttribute("aria-busy")).toBe("false"))
 })
 
 it("announces a Tour that finishes writing, but not one already saved, cancelled or failed", async () => {
