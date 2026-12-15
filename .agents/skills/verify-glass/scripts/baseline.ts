@@ -8,18 +8,15 @@ import { startSampler } from "./memory.ts"
 import { listenerPid } from "./processes.ts"
 import { table } from "./table.ts"
 import { readWindow, spansSize } from "./trace.ts"
+import { judge, median, spread, THRESHOLDS } from "./verdict.ts"
 
 const root = join(import.meta.dirname, "..", "..", "..", "..")
 const helper = join(import.meta.dirname, "glass-verify.ts")
-const baselinesDir = join(root, ".verify", "baselines")
 const RENDERER_URL = "glass://app/index.html"
 
-const DEFAULT_SCALE = "threads=500,turns=40,files=150"
+export const DEFAULT_SCALE = "threads=500,turns=40,files=150"
 const SETTLE_MS = 2000
 const QUIET_MS = 2000
-const MIN_CHANGE = 0.1
-const NOISY = 0.15
-const MIN_SAMPLES = 3
 const WARM_UP_ROUNDS = 2
 const READY_TIMEOUT_MS = 60_000
 
@@ -216,10 +213,10 @@ const runWorkload = async (window: GlassWindow, spansFile: string, { name, steps
 
 const RunFile = Schema.fromJsonString(Schema.Struct({ cdpPort: Schema.Int, launchedAt: Schema.Number }))
 
-const readRun = (id: string) => {
+const readRun = (runDir: string) => {
   try {
     return Schema.decodeUnknownSync(RunFile)(
-      readFileSync(join(root, ".verify", id, "state", "run.json"), "utf8"),
+      readFileSync(join(runDir, "state", "run.json"), "utf8"),
     )
   } catch {
     return undefined
@@ -239,11 +236,12 @@ const openWindow = async (cdpPort: number) => {
   return target && Cdp.open(target.webSocketDebuggerUrl).catch(() => undefined)
 }
 
-const runHelper = (args: ReadonlyArray<string>, log: string) =>
+const runHelper = (checkout: string, args: ReadonlyArray<string>, log: string) =>
   new Promise<void>((resolve, reject) => {
     const out = openSync(log, "a")
     const child = spawn(process.execPath, [helper, ...args], {
-      cwd: root,
+      cwd: checkout,
+      env: { ...process.env, VERIFY_GLASS_CHECKOUT: checkout },
       stdio: ["ignore", out, out],
       windowsHide: true,
     })
@@ -265,8 +263,8 @@ const startupTimes = async (page: Cdp): Promise<typeof StartupTimes.Type> => {
 }
 
 /** Starts Glass with `start` and times it from Electron's spawn, so it must connect while the window is still loading. */
-const startup = async (id: string, spansFile: string, fresh: boolean, start: () => Promise<void>) => {
-  const previous = readRun(id)?.launchedAt ?? 0
+const startup = async (runDir: string, spansFile: string, fresh: boolean, start: () => Promise<void>) => {
+  const previous = readRun(runDir)?.launchedAt ?? 0
   let failure: unknown
   const commandStart = performance.now()
   const starting = start().then(() => performance.now() - commandStart).catch((error: unknown) => {
@@ -275,7 +273,7 @@ const startup = async (id: string, spansFile: string, fresh: boolean, start: () 
   const measured = await measure(spansFile, fresh ? [] : STARTUP_MEASUREMENTS, async () => {
     for (;;) {
       if (failure !== undefined) throw failure
-      const run = readRun(id)
+      const run = readRun(runDir)
       const page = run !== undefined && run.launchedAt > previous ? await openWindow(run.cdpPort) : undefined
       if (page !== undefined) {
         const times = await startupTimes(page)
@@ -349,40 +347,17 @@ const DevSummary = Schema.Struct({
 
 const Summary = Schema.Union([BuiltSummary, DevSummary])
 
-type Summary = typeof Summary.Type
+export type Summary = typeof Summary.Type
 
 export const stamped = (prefix: string) =>
   `${prefix}-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`
 
-const git = (...args: Array<string>) =>
-  spawnSync("git", args, { cwd: root, encoding: "utf8" }).stdout.trim()
+export const git = (checkout: string, ...args: Array<string>) =>
+  spawnSync("git", args, { cwd: checkout, encoding: "utf8" }).stdout.trim()
 
-const median = (values: ReadonlyArray<number>) => {
-  const sorted = values.toSorted((a, b) => a - b)
-  const middle = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2
-}
+export const percent = (fraction: number) => `${(fraction * 100).toFixed(0)}%`
 
-const quartiles = (values: ReadonlyArray<number>) => {
-  const sorted = values.toSorted((a, b) => a - b)
-  const at = (fraction: number) => {
-    const position = (sorted.length - 1) * fraction
-    const below = sorted[Math.floor(position)]!
-    return below + (sorted[Math.ceil(position)]! - below) * (position - Math.floor(position))
-  }
-  return [at(0.25), at(0.75)] as const
-}
-
-/** The middle half of the samples, as a share of their median. */
-const spread = (values: ReadonlyArray<number>) => {
-  const [low, high] = quartiles(values)
-  const middle = median(values)
-  return middle === 0 ? 0 : (high - low) / middle
-}
-
-const percent = (fraction: number) => `${(fraction * 100).toFixed(0)}%`
-
-const shown = (value: number) => (Math.abs(value) >= 100 ? value.toFixed(0) : value.toFixed(1))
+export const shown = (value: number) => (Math.abs(value) >= 100 ? value.toFixed(0) : value.toFixed(1))
 
 export const round = (value: number) => Math.round(value * 10) / 10
 
@@ -401,6 +376,85 @@ const withDefaults = (given: string | undefined) => {
   return [...merged.values()].join(",")
 }
 
+/** One demo run of the built app in `checkout`, relaunched on the same data for every measured launch. */
+export const openBaseline = async (options: {
+  readonly checkout: string
+  readonly id: string
+  readonly scale: string
+  readonly repeats: number
+  readonly noBuild: boolean
+}) => {
+  const { checkout, id, scale, repeats, noBuild } = options
+  const runDir = join(checkout, ".verify", id)
+  const spansFile = join(runDir, "evidence", "spans.jsonl")
+  const log = join(runDir, "baseline.log")
+  const helper = (...args: Array<string>) => runHelper(checkout, [...args, "--run", id], log)
+  mkdirSync(runDir, { recursive: true })
+
+  const metrics: Record<string, Array<number>> = {}
+  let launches = 0
+  const add = (prefix: string, numbers: Numbers) => {
+    for (const [key, value] of Object.entries(numbers)) (metrics[`${prefix}${key}`] ??= []).push(round(value))
+  }
+
+  const settleAndWarmUp = async (window: GlassWindow) => {
+    await window.page.evaluate(quietScript, Schema.Number, READY_TIMEOUT_MS)
+    // A view's first visits in a renderer load its code and data and run slower, so unmeasured rounds go first.
+    for (let round = 0; round < WARM_UP_ROUNDS; round++) {
+      for (const workload of WORKLOADS) await warmUp(window, workload)
+    }
+  }
+
+  // The fresh profile and demo preparation would skew the same-home relaunch distribution.
+  const launchFresh = async (): Promise<typeof FirstLaunch.Type> => {
+    const { window, numbers, commandMs } = await startup(runDir, spansFile, true, () =>
+      helper("launch", "--demo", "--scale", scale, ...(noBuild ? ["--no-build"] : [])),
+    )
+    try {
+      const first = {
+        build: !noBuild,
+        commandMs: round(commandMs),
+        windowMs: round(numbers.windowMs!),
+        ...(numbers.firstPaintMs === undefined ? {} : { firstPaintMs: round(numbers.firstPaintMs) }),
+        contentMs: round(numbers.contentMs!),
+      }
+      console.log(firstLaunchLine(first))
+      await helper("seeded")
+      await settleAndWarmUp(window)
+      return first
+    } finally {
+      window.page.close()
+    }
+  }
+
+  const close = () => helper("stop").catch((error: unknown) => console.error(String(error)))
+
+  const firstLaunch = await launchFresh().catch(async (error: unknown) => {
+    await close()
+    throw error
+  })
+
+  return {
+    measureLaunch: async () => {
+      const { window, numbers } = await startup(runDir, spansFile, false, () => helper("relaunch"))
+      try {
+        add("startup.", numbers)
+        await settleAndWarmUp(window)
+        for (let round = 0; round < repeats; round++) {
+          for (const workload of WORKLOADS) add(`${workload.name}.`, await runWorkload(window, spansFile, workload))
+        }
+      } finally {
+        window.page.close()
+      }
+      launches++
+    },
+    /** Quits Glass but keeps its data, so nothing of this run loads the machine until the next launch. */
+    quit: () => helper("quit"),
+    close,
+    summary: () => summarize(checkout, { launcher: "built", scale, launches, repeats, firstLaunch, metrics }),
+  }
+}
+
 export const baseline = async (options: {
   readonly scale: string | undefined
   readonly launches: number
@@ -408,83 +462,43 @@ export const baseline = async (options: {
   readonly noBuild: boolean
   readonly out: string | undefined
 }) => {
-  const { launches, repeats } = options
+  const { launches, repeats, noBuild } = options
   if (!Number.isInteger(launches) || launches < 1) throw new Error("--launches is a positive integer")
   if (!Number.isInteger(repeats) || repeats < 1) throw new Error("--repeats is a positive integer")
   const scale = withDefaults(options.scale)
   const id = options.out ?? stamped("baseline")
-  const runDir = join(root, ".verify", id)
-  const spansFile = join(runDir, "evidence", "spans.jsonl")
-  const log = join(runDir, "baseline.log")
-  mkdirSync(runDir, { recursive: true })
-
-  let firstLaunch: typeof FirstLaunch.Type | undefined
-  const metrics: Record<string, Array<number>> = {}
-  const add = (prefix: string, numbers: Numbers) => {
-    for (const [key, value] of Object.entries(numbers)) (metrics[`${prefix}${key}`] ??= []).push(round(value))
-  }
 
   console.log(
-    `Baseline ${id} at scale ${scale}: one fresh launch, relaunch count ${launches}, workload rounds per relaunch ${repeats}; log in ${log}`,
+    `Baseline ${id} at scale ${scale}: one fresh launch, relaunch count ${launches}, workload rounds per relaunch ${repeats}; log in ${join(root, ".verify", id, "baseline.log")}`,
   )
+  const run = await openBaseline({ checkout: root, id, scale, repeats, noBuild })
   try {
-    // The fresh profile and demo preparation would skew the same-home relaunch distribution.
-    for (let launch = 0; launch <= launches; launch++) {
-      const { window, numbers, commandMs } = await startup(id, spansFile, launch === 0, () =>
-        runHelper(
-          launch === 0
-            ? ["launch", "--demo", "--scale", scale, "--run", id, ...(options.noBuild ? ["--no-build"] : [])]
-            : ["relaunch", "--run", id],
-          log,
-        ),
-      )
-      try {
-        if (launch === 0) {
-          firstLaunch = {
-            build: !options.noBuild,
-            commandMs: round(commandMs),
-            windowMs: round(numbers.windowMs!),
-            ...(numbers.firstPaintMs === undefined ? {} : { firstPaintMs: round(numbers.firstPaintMs) }),
-            contentMs: round(numbers.contentMs!),
-          }
-          console.log(firstLaunchLine(firstLaunch))
-          await runHelper(["seeded", "--run", id], log)
-        } else add("startup.", numbers)
-        await window.page.evaluate(quietScript, Schema.Number, READY_TIMEOUT_MS)
-        // A view's first visits in a renderer load its code and data and run slower, so unmeasured rounds go first.
-        for (let round = 0; round < WARM_UP_ROUNDS; round++) {
-          for (const workload of WORKLOADS) await warmUp(window, workload)
-        }
-        if (launch > 0) {
-          for (let round = 0; round < repeats; round++) {
-            for (const workload of WORKLOADS) add(`${workload.name}.`, await runWorkload(window, spansFile, workload))
-          }
-        }
-      } finally {
-        window.page.close()
-      }
-      console.log(`${launch === 0 ? "Fresh launch" : "Relaunch " + launch + " of " + launches} measured`)
+    for (let launch = 1; launch <= launches; launch++) {
+      await run.measureLaunch()
+      console.log(`Relaunch ${launch} of ${launches} measured`)
     }
   } finally {
-    await runHelper(["stop", "--run", id], log).catch((error: unknown) => console.error(String(error)))
+    await run.close()
   }
 
-  saveSummary(id, { launcher: "built", scale, launches, repeats, ...(firstLaunch ? { firstLaunch } : {}), metrics })
+  saveBaseline(id, run.summary())
 }
 
 type Stamp = "commit" | "dirty" | "at"
 
 type Measured = Omit<typeof BuiltSummary.Type, Stamp> | Omit<typeof DevSummary.Type, Stamp>
 
-export const saveSummary = (id: string, measured: Measured) => {
-  const summary: Summary = {
-    commit: git("rev-parse", "HEAD"),
-    dirty: git("status", "--porcelain") !== "",
-    at: new Date().toISOString(),
-    ...measured,
-  }
-  mkdirSync(baselinesDir, { recursive: true })
-  const file = join(baselinesDir, `${id}.json`)
+export const summarize = (checkout: string, measured: Measured): Summary => ({
+  commit: git(checkout, "rev-parse", "HEAD"),
+  dirty: git(checkout, "status", "--porcelain") !== "",
+  at: new Date().toISOString(),
+  ...measured,
+})
+
+export const saveBaseline = (id: string, summary: Summary) => {
+  const dir = join(root, ".verify", "baselines")
+  mkdirSync(dir, { recursive: true })
+  const file = join(dir, `${id}.json`)
   writeFileSync(file, `${JSON.stringify(summary, null, 2)}\n`)
   console.log(["", ...metricsTable(summary.metrics), `Summary: ${file}`].join("\n"))
 }
@@ -502,8 +516,8 @@ const metricsTable = (metrics: Readonly<Record<string, ReadonlyArray<number>>>) 
   ),
   "",
   "spread: the middle half of the samples as a share of the median.",
-  ...(Object.entries(metrics).some(([metric, values]) => /Ms$/.test(metric) && spread(values) > NOISY)
-    ? [`WARNING: some timings spread over ${percent(NOISY)}; the machine was likely busy, so rerun when it's quiet.`]
+  ...(Object.entries(metrics).some(([metric, values]) => /Ms$/.test(metric) && spread(values) > THRESHOLDS.noisySpread)
+    ? [`WARNING: some timings spread over ${percent(THRESHOLDS.noisySpread)}; the machine was likely busy, so rerun when it's quiet.`]
     : []),
 ]
 
@@ -522,24 +536,19 @@ const label = (summary: Summary) =>
       : `${summary.launches} launches, ${summary.repeats} repeats`
   }`
 
-export const compare = (fileA: string, fileB: string) => {
-  const a = readSummary(fileA)
-  const b = readSummary(fileB)
+const MARKS = { improved: "*", regressed: "*", neutral: "", noisy: "noisy", few: "few" } as const
+
+export const comparison = (a: Summary, b: Summary) => {
   const names = [...new Set([...Object.keys(a.metrics), ...Object.keys(b.metrics)])]
   const rows = names.map((metric) => {
     const before = a.metrics[metric] ?? []
     const after = b.metrics[metric] ?? []
+    const mark = MARKS[judge(before, after)]
     if (before.length === 0 || after.length === 0) {
-      return [before.length === 0 ? "-" : shown(median(before)), after.length === 0 ? "-" : shown(median(after)), "", "", "", "", "", metric]
+      return [before.length === 0 ? "-" : shown(median(before)), after.length === 0 ? "-" : shown(median(after)), "", "", "", "", mark, metric]
     }
     const from = median(before)
     const to = median(after)
-    const [fromLow, fromHigh] = quartiles(before)
-    const [toLow, toHigh] = quartiles(after)
-    const apart = fromHigh < toLow || toHigh < fromLow
-    const few = before.length < MIN_SAMPLES || after.length < MIN_SAMPLES
-    const noisy = spread(before) > NOISY || spread(after) > NOISY
-    const changed = apart && Math.abs(to - from) >= MIN_CHANGE * Math.abs(from)
     return [
       shown(from),
       shown(to),
@@ -547,25 +556,26 @@ export const compare = (fileA: string, fileB: string) => {
       from === 0 ? "" : `${to >= from ? "+" : ""}${(((to - from) / from) * 100).toFixed(0)}%`,
       percent(spread(before)),
       percent(spread(after)),
-      few ? "few" : noisy ? "noisy" : changed ? "*" : "",
+      mark,
       metric,
     ]
   })
-  console.log(
-    [
-      `a: ${label(a)}`,
-      `b: ${label(b)}`,
-      ...(a.launcher !== "dev" && a.firstLaunch ? [`a: ${firstLaunchLine(a.firstLaunch)}`] : []),
-      ...(b.launcher !== "dev" && b.firstLaunch ? [`b: ${firstLaunchLine(b.firstLaunch)}`] : []),
-      ...(a.scale === b.scale ? [] : ["WARNING: the scales differ, so the numbers are not like for like"]),
-      ...((a.launcher === "dev") === (b.launcher === "dev") ? [] : ["WARNING: one summary is the dev launcher's and the other the built app's, so the numbers are not like for like"]),
-      "",
-      ...table(["a", "b", "change", "%", "spread a", "spread b", "", "metric"], rows, { textLast: true }),
-      "",
-      `Medians. spread is the middle half of a side's samples as a share of its median; a wide one means a noisy machine.`,
-      `* marks a change of at least ${percent(MIN_CHANGE)} where the middle halves of a's and b's samples don't overlap;`,
-      `noisy marks a metric whose spread is over ${percent(NOISY)} on either side, too wide to judge;`,
-      `few marks one with under ${MIN_SAMPLES} samples on either side, too few to judge.`,
-    ].join("\n"),
-  )
+  return [
+    `a: ${label(a)}`,
+    `b: ${label(b)}`,
+    ...(a.launcher !== "dev" && a.firstLaunch ? [`a: ${firstLaunchLine(a.firstLaunch)}`] : []),
+    ...(b.launcher !== "dev" && b.firstLaunch ? [`b: ${firstLaunchLine(b.firstLaunch)}`] : []),
+    ...(a.scale === b.scale ? [] : ["WARNING: the scales differ, so the numbers are not like for like"]),
+    ...((a.launcher === "dev") === (b.launcher === "dev") ? [] : ["WARNING: one summary is the dev launcher's and the other the built app's, so the numbers are not like for like"]),
+    "",
+    ...table(["a", "b", "change", "%", "spread a", "spread b", "", "metric"], rows, { textLast: true }),
+    "",
+    `Medians. spread is the middle half of a side's samples as a share of its median; a wide one means a noisy machine.`,
+    `* marks a change of at least ${percent(THRESHOLDS.minChange)} where the middle halves of a's and b's samples don't overlap;`,
+    `noisy marks a metric whose spread is over ${percent(THRESHOLDS.noisySpread)} on either side, too wide to judge;`,
+    `few marks one with under ${THRESHOLDS.minSamples} samples on either side, too few to judge.`,
+  ]
 }
+
+export const compare = (fileA: string, fileB: string) =>
+  console.log(comparison(readSummary(fileA), readSummary(fileB)).join("\n"))

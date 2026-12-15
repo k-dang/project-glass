@@ -1,0 +1,75 @@
+name: Bench
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled]
+  schedule:
+    - cron: "23 8 * * *"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  # Measures a pull request's head against its merge base. The nightly run measures main against
+  # itself, so anything but neutral there is the harness's own noise.
+  measure:
+    if: >-
+      github.event_name == 'schedule' ||
+      (contains(github.event.pull_request.labels.*.name, 'perf') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'perf'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    concurrency:
+      group: bench-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Check out the merge base beside the head
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+          echo "BASE=$RUNNER_TEMP/base" >> "$GITHUB_ENV"
+          echo "OUT=$RUNNER_TEMP/bench" >> "$GITHUB_ENV"
+      - name: Build both sides
+        timeout-minutes: 8
+        run: |
+          pnpm --dir "$BASE" install
+          for side in "$BASE" "$GITHUB_WORKSPACE"; do
+            pnpm --dir "$side" --filter ./apps/server --filter ./apps/desktop build
+          done
+      - name: Let Chromium's sandbox create the user namespaces Ubuntu's AppArmor blocks
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The base's harness measures and judges both sides, so a pull request can't change how it is
+      # measured, unless the pull request changes the harness itself.
+      - name: Measure
+        id: measure
+        timeout-minutes: 25
+        run: |
+          harness="$BASE"
+          git diff --quiet "$(git -C "$BASE" rev-parse HEAD)" "$HEAD_SHA" -- \
+            .agents/skills/verify-glass/scripts .github/workflows/bench.yml || harness="$GITHUB_WORKSPACE"
+          # -ac: the demo starts Electron without XAUTHORITY, so the display can't ask for it.
+          xvfb-run -a -s "-screen 0 1280x1024x24 -nolisten tcp -ac" \
+            node "$harness/.agents/skills/verify-glass/scripts/glass-verify.ts" bench \
+            --base "$BASE" --head "$GITHUB_WORKSPACE" --base-sha "$BASE_SHA" \
+            --runner ubuntu-latest --out "$OUT"
+      - name: Report
+        if: ${{ !cancelled() && steps.measure.outcome != 'skipped' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat "$OUT/bench-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$GITHUB_REPOSITORY/check-runs" --input "$OUT/bench-check.json" --jq .html_url
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: bench
+          path: ${{ env.OUT }}

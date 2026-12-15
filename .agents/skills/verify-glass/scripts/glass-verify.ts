@@ -28,6 +28,7 @@ import { serveOtlpReceiver } from "./otlp-receiver.ts"
 import { record, SPAN_EXPORT_DELAY_MS } from "./trace.ts"
 import { CLICK_MARK, profile, SHOWN_MARK } from "./profile.ts"
 import { baseline, compare, stamped } from "./baseline.ts"
+import { bench } from "./bench.ts"
 import { devBaseline } from "./devStartup.ts"
 import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.ts"
 import {
@@ -49,7 +50,8 @@ import {
 import { freePort } from "../../../../apps/server/test/ports.ts"
 import { VIEWER } from "../../../../apps/server/test/fakePullRequest.ts"
 
-const root = join(import.meta.dirname, "..", "..", "..", "..")
+const root =
+  process.env["VERIFY_GLASS_CHECKOUT"] ?? join(import.meta.dirname, "..", "..", "..", "..")
 
 const desktopDir = join(root, "apps", "desktop")
 
@@ -125,6 +127,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   kill-backend                           kill the backend process, as a crash would
   reset                                  discard demo changes and reopen the same scenario
   relaunch                               quit Glass and open it again on the same data
+  quit                                   quit Glass but keep the run, so relaunch can reopen it
   stop                                   quit Glass, keep logs as evidence, delete run state
   baseline [--scale <spec>] [--launches <n>] [--repeats <n>] [--out <name>] [--no-build]
                                          launch a demo run, then relaunch it <n> times
@@ -139,6 +142,12 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          its phases
   compare <a.json> <b.json>              print each baseline number of a and b with its change,
                                          marking changes beyond the noise
+  bench --base <checkout> --head <checkout> [--base-sha <sha>] [--runner <label>]
+        [--launches <n>] [--repeats <n>] [--out <folder>]
+                                         measure two built checkouts in alternating launches and
+                                         judge the second against the first by compare's rule;
+                                         write bench-result.json, its summary and check run, and
+                                         each side's summaries to <folder>
   ps                                     list this checkout's node and Electron processes, naming
                                          the live run each belongs to
   list                                   show runs with live state
@@ -755,6 +764,9 @@ const startGlass = async (
   delete env["VITE_DEV_SERVER_URL"]
   delete env["ELECTRON_RUN_AS_NODE"]
 
+  // WARNING: Outside CI, background.cjs never shows a window on Linux, and Chromium draws hidden windows at 1 fps.
+  if (process.env["CI"]) env["CI"] = process.env["CI"]
+
   const cdpPort = await freePort()
   startup?.signal.throwIfAborted()
   const electron: string = createRequire(join(desktopDir, "package.json"))("electron")
@@ -861,11 +873,14 @@ const startGlass = async (
   return fail(`Glass did not become ready in 60s; see ${paths.electronLog}`)
 }
 
-const relaunch = async (run: RunState) => {
+const quitOnly = async (run: RunState) => {
   const { quit } = await quitGlass(run)
 
-  if (!quit) return fail("Glass did not quit")
-  console.log("Glass quit")
+  return quit ? console.log("Glass quit") : fail("Glass did not quit")
+}
+
+const relaunch = async (run: RunState) => {
+  await quitOnly(run)
 
   return startGlass(run)
 }
@@ -1103,6 +1118,10 @@ const main = async () => {
       repeats: { type: "string", default: "2" },
       rounds: { type: "string", default: "3" },
       out: { type: "string" },
+      base: { type: "string" },
+      head: { type: "string" },
+      "base-sha": { type: "string" },
+      runner: { type: "string", default: "local" },
       until: { type: "string" },
       by: { type: "string" },
       x: { type: "string" },
@@ -1150,6 +1169,16 @@ const main = async () => {
       })
     case "dev-baseline":
       return devBaseline({ rounds: Number(values.rounds), scale: values.scale, out: values.out })
+    case "bench":
+      return bench({
+        base: resolve(values.base ?? fail("bench needs --base")),
+        head: resolve(values.head ?? fail("bench needs --head")),
+        baseSha: values["base-sha"],
+        runner: values.runner,
+        launches: Number(values.launches),
+        repeats: Number(values.repeats),
+        out: resolve(values.out ?? join(root, ".verify", stamped("bench"))),
+      })
     case "compare":
       return compare(
         arg ?? fail("compare needs two summaries"),
@@ -1198,6 +1227,8 @@ const main = async () => {
 
     case "relaunch":
       return relaunch(run)
+    case "quit":
+      return quitOnly(run)
     case "seeded": {
       const services = run.services ?? fail("seeded requires a demo launched with --demo")
 

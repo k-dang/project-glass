@@ -92,6 +92,7 @@ Read-only. Checks an Electron process serves the run's CDP port, that port belon
 | `seeded`                                         | waits until the demo's live Threads are seeded, then prints the seeding report              |
 | `reset`                                          | discards demo changes and reopens the same scenario and scale with controls restored; run `seeded` again before using live Threads |
 | `relaunch`                                       | quits Glass as closing its window would, then opens it again on the same run's data         |
+| `quit`                                           | quits Glass but keeps the run, so `relaunch` can reopen it |
 
 Target elements by accessible role and name from a `snapshot` (e.g. `--role button --name "Try again"`), never by coordinates. Use `wait`, not `sleep`, after any action that triggers an RPC.
 
@@ -206,7 +207,7 @@ It starts its own `--demo` run at `--scale threads=500,turns=40,files=150` (keys
 
 Startup gives `windowMs` (spawn to the renderer's navigation start), `firstPaintMs` (to its first contentful paint; the main process shows the window on `ready-to-show`, which fires on that paint) and `contentMs` (to the frame showing the marker). The other workloads give `readyMs`, from the click to the first painted frame showing the marker, checked once a frame. Every sample then settles for two seconds and adds, after a garbage collection, `heapMB`, `domNodes` and `rendererPrivateMB`. The click workloads also add `streamLaterKB`, the bytes subscriptions resent during the window. SQL counts, the slowest RPC and stalls aren't kept, because background refreshes landing in a window make them noise; use `trace` for those. After each sample the workload puts back what Glass remembers (the PR goes back to Overview and the list), so every round starts alike. A run fails rather than measures when a marker never shows or already shows before its click, which means the fake data or the UI moved; fix the marker in `scripts/baseline.ts`.
 
-The summary in `.verify/baselines/<out>.json` holds the commit, whether the tree was dirty, the scale, the counts, and every sample of every metric. `compare` prints each side's median, the change, and each side's spread: the middle half of its samples as a share of its median. It marks `*` only where the change is at least 10% and the two sides' middle halves don't overlap. Where either side's spread is over 15% it prints `noisy` instead of judging, and `baseline` itself warns when its timings spread that wide. Where either side has fewer than three samples it prints `few`.
+The summary in `.verify/baselines/<out>.json` holds the commit, whether the tree was dirty, the scale, the counts, and every sample of every metric. `compare` prints each side's median, the change, and each side's spread: the middle half of its samples as a share of its median. It marks `*` only where the change is at least 10% and the two sides' middle halves don't overlap. Where either side's spread is over 15% it prints `noisy` instead of judging, and `baseline` itself warns when its timings spread that wide. Where either side has fewer than three samples it prints `few`. The rule lives in `scripts/verdict.ts`.
 
 What it can see depends on the machine being quiet. On a quiet machine, startup and `threads-list` timings spread 2–4%, and two back-to-back startups' medians agreed within 2%, so a change of 10% or more in them shows. `open-thread` hasn't had a quiet run since its second warm-up round was added; before that, its first measured round read about 190ms against 105ms after. `pr-changes.readyMs` is one or two frames (17–40ms), so it can't see a change under a frame. Under outside load, such as another Glass, a build or a test suite, timings spread 20–45% and medians moved up to 50% between back-to-back runs. Load comes and goes within minutes, so a quiet `before` and a busy `after` disagree; `compare` then says `noisy`. Run both when nothing else loads the machine, and rerun any side that warned. Summaries stay out of git: their numbers hold for one machine under one load.
 
@@ -243,6 +244,27 @@ Every sample ends at the same boundary, `readyMs`: the demo window becoming visi
 `.verify/baselines/<name>.json` records `launcher: "dev"`, the full commit SHA, whether the tree was dirty, the scale, the platform, every sample with its cache state and phases, and `metrics` keyed `<transition>.<metric>` for `compare`. The cache state says whether the dev build manifests and a demo snapshot existed; the launcher still checks them against the sources. `dev-baseline.log` beside the run holds every launcher line with its time. A run fails rather than drops a metric when a phase its transition always has is missing, which means a launcher line was reworded; fix the pattern in `scripts/devStartup.ts`.
 
 It refuses to start while any process from this checkout runs, since `dev:fake` shares the checkout's dev builds. Each `cold` deletes `apps/*/dist-dev`. Every launch points `TEMP` at `.verify/<name>/tmp`, so demo homes and snapshots stay out of the shared temp folder, and removes it at the end. The demo services hand Glass only their own isolated environment and local fakes. A round takes several minutes, most of it the cold build; the same quiet-machine rules as `baseline` apply.
+
+### Base against head in CI
+
+The `Bench` workflow (`.github/workflows/bench.yml`) runs on a pull request with the `perf` label, and nightly on main, where it measures main against itself. It builds the merge base and the head in two checkouts on one runner and runs:
+
+```sh
+node $V bench --base <checkout> --head <checkout> --out <folder>    # both already built
+```
+
+`bench` runs `baseline`'s workloads on both checkouts at once, one launch at a time: base, head, base, head, with the other side's Glass quit. Then it does the same with `dev-baseline`'s `warm` start, after one uncounted cold start per side. It judges the five metrics in `SCENARIOS` (`scripts/benchResult.ts`) with `judge` in `scripts/verdict.ts`, the same function and thresholds as `compare`, so `compare <folder>/base-built.json <folder>/head-built.json` reaches the same verdicts.
+
+| Result         | When                                                                           | `bench` check |
+| -------------- | ------------------------------------------------------------------------------ | ------------- |
+| `regress`      | a judged metric regressed                                                      | failure       |
+| `inconclusive` | none regressed, but one is `noisy` or `few`; or the run failed. Not proven     | neutral       |
+| `improve`      | a judged metric improved, and the rest are neutral or improved                 | success       |
+| `neutral`      | every judged metric is neutral                                                 | success       |
+
+`pr-changes.readyMs` is reported but not judged. A run that fails (a marker never showed, Glass didn't start) also fails the workflow's `measure` job, and the artifact holds both sides' logs. Don't rerun a noisy run until it passes.
+
+The merge base's `bench` measures both sides, so a pull request can't change how it is measured. A pull request that touches `.agents/skills/verify-glass/scripts` or the workflow is measured by its own, and `harnessFrom` in `bench-result.json` says `head`. The demo fixtures and `scripts/dev.ts` still come from each side's checkout, because they are part of what it measures.
 
 ## Evidence
 
