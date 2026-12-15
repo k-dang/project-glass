@@ -334,6 +334,10 @@ function ThreadNav(props: {
     ({ threadId }) => threadId === null || !listedIds.has(threadId),
   )
 
+  useState(() => {
+    const started = performance.now()
+    while (performance.now() - started < 300);
+  })
   const mounted = useRef(false)
   const nav = useRef<HTMLElement>(null)
   useShift(nav)
