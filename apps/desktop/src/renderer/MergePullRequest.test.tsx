@@ -91,7 +91,7 @@ it("keeps Merge disabled while sending, even when GitHub's merge action changes"
   await next(merges)
   changeAction(Merge.make({ method: "squash" }))
 
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Merge" }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Merging…" }).disabled).toBe(true)
 })
 
 it("shows GitHub's reason when it won't merge, leaving Merge in place", async () => {

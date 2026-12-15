@@ -8,6 +8,7 @@ import {
   IssueInProgress,
   IssueNeedsYou,
   Merge,
+  MergeWhenReady,
   Revision,
 } from "@glass/contracts"
 import { Deferred, Effect, Predicate, Ref, Stream } from "effect"
@@ -326,6 +327,60 @@ hold:lead`,
     }),
   )
 
+  it.live("marks the Issue done as soon as Glass merges its PR, and still tells the Lead", () =>
+    Effect.gen(function* () {
+      const { f, lead, fromLead, pr } = yield* leadWithReadyPullRequest()
+      yield* fromLead(askingToMergeAtHead(pr))
+      const asked = yield* inboxWhen(f.client, (items) => mergeAskOf(items, lead.id) !== null)
+      const ask = mergeAskOf(asked, lead.id)!
+
+      yield* f.client.MergePullRequest({
+        pullRequestId: ask.pullRequestId,
+        pullRequest: ask.pullRequest.ref,
+        revision: ask.revision,
+        action: Merge.make({ method: "squash" }),
+      })
+
+      assert.strictEqual(yield* standingOfFirst(f.client), "Done")
+
+      yield* f.transcript(lead.id, (turns) =>
+        turns.some(
+          ({ context }) =>
+            Predicate.isTagged(context, "Update") &&
+            context.subscriptions.some(({ events }) =>
+              events.some(({ event }) => Predicate.isTagged(event, "ThreadPullRequestMerged")),
+            ),
+        ),
+      )
+    }),
+  )
+
+  it.live("keeps the Issue waiting under auto-merge until GitHub merges its PR", () =>
+    Effect.gen(function* () {
+      const { f, lead, fromLead, pr } = yield* leadWithReadyPullRequest({
+        mergeStateStatus: "BLOCKED",
+      })
+
+      yield* fromLead(askingToMergeAtHead(pr))
+      const asked = yield* inboxWhen(f.client, (items) => mergeAskOf(items, lead.id) !== null)
+      const ask = mergeAskOf(asked, lead.id)!
+
+      yield* f.client.MergePullRequest({
+        pullRequestId: ask.pullRequestId,
+        pullRequest: ask.pullRequest.ref,
+        revision: ask.revision,
+        action: MergeWhenReady.make({ method: "squash" }),
+      })
+
+      assert.isTrue(pr.autoMerge)
+      assert.strictEqual(yield* standingOfFirst(f.client), "NeedsYou")
+
+      pr.edit({ state: "MERGED" })
+      yield* f.client.ListPullRequests()
+      yield* inboxWhen(f.client, (items) => issuesListed(items).length === 0)
+    }),
+  )
+
   it.live(
     "returns a changed PR to its Lead, merges at the asked Revision, and marks the Issue done once the PR merges, even a PR opened before its Thread",
     () =>
@@ -366,6 +421,7 @@ hold:lead`,
         const refused = yield* f.client
           .MergePullRequest({
             pullRequestId: stale.pullRequestId,
+            pullRequest: stale.pullRequest.ref,
             revision: stale.revision,
             action: Merge.make({ method: "squash" }),
           })
@@ -385,6 +441,7 @@ hold:lead`,
 
         yield* f.client.MergePullRequest({
           pullRequestId: ask.pullRequestId,
+          pullRequest: ask.pullRequest.ref,
           revision: ask.revision,
           action: Merge.make({ method: "squash" }),
         })
@@ -399,6 +456,11 @@ hold:lead`,
       }),
   )
 })
+
+const standingOfFirst = (client: Client) =>
+  until(client.WatchIssues(), (listed) => listed.length > 0).pipe(
+    Effect.map((listed) => listed.find(({ number }) => number === 1)?.standing._tag),
+  )
 
 const leadWithReadyPullRequest = Effect.fnUntraced(function* (
   seed: Partial<FakePullRequestSeed> = {},

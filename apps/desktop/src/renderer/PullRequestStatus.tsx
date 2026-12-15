@@ -126,7 +126,7 @@ export function StatusChips(props: { pullRequest: PullRequest }) {
       <ChecksChip pullRequest={pullRequest} look="chip" />
       <ConflictsChip pullRequest={pullRequest} look="chip" />
       {pullRequest.mergeUnderWay !== null && (
-        <HintChip summary={mergesUnderWay[pullRequest.mergeUnderWay]} look="chip" />
+        <MergeUnderWayChip underWay={pullRequest.mergeUnderWay} />
       )}
     </>
   )
@@ -312,6 +312,10 @@ const mergesUnderWay: Record<MergeUnderWay, HintedSummary> = {
     tone: "text-viewed",
     title: "GitHub's merge queue merges this PR after its checks pass.",
   },
+}
+
+export function MergeUnderWayChip(props: { underWay: MergeUnderWay }) {
+  return <HintChip summary={mergesUnderWay[props.underWay]} look="chip" />
 }
 
 interface HintedSummary extends StatusLabel {

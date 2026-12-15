@@ -8,7 +8,8 @@ import { use, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { IssueLinks } from "./glassLinks"
-import { leadRequestsAtom } from "./leadRequests"
+import { dockRequestsAtom } from "./leadRequests"
+import { isMerged, useMergeStep } from "./mergeSteps"
 import { InboxMerge } from "./InboxMerge"
 import { RequestCard } from "./RequestCard"
 import { threadAtoms, ThreadAtomsContext } from "./thread"
@@ -125,26 +126,28 @@ function IssueAsk({ issue }: { issue: InboxIssue }) {
           </Link>
         )}
       </div>
-      {merge !== null && <InboxMerge merge={merge} pullRequest={merge.pullRequest.ref} />}
+      {merge !== null && <InboxMerge merge={merge} />}
     </div>
   )
 }
 
 export function LeadDock({ leadId }: { leadId: string }) {
-  const { requests, issues, asks } = useAtomValue(leadRequestsAtom(leadId))
-  const [selected, select] = useState<string | null>(null)
-
-  const index = Math.max(
-    0,
-    asks.findIndex((ask) => ask.key === selected),
-  )
+  const { requests, issues, asks } = useAtomValue(dockRequestsAtom(leadId))
+  const [selected, select] = useState({ key: "", index: 0 })
+  const found = asks.findIndex((ask) => ask.key === selected.key)
+  const index = found === -1 ? Math.min(selected.index, Math.max(0, asks.length - 1)) : found
 
   const current = asks[index]
 
-  const step = (by: number) => {
-    const ask = asks.at((index + by) % asks.length)
+  const merged = isMerged(
+    useMergeStep(issues.find(({ key }) => key === current?.key)?.issue.merge?.pullRequestId),
+  )
 
-    if (ask !== undefined) select(ask.key)
+  const step = (by: number) => {
+    const next = (index + by + asks.length) % asks.length
+    const ask = asks[next]
+
+    if (ask !== undefined) select({ key: ask.key, index: next })
   }
 
   if (!current) return null
@@ -160,9 +163,9 @@ export function LeadDock({ leadId }: { leadId: string }) {
         <div className="flex items-center gap-1 px-3 py-1.5 text-xs">
           <CollapsibleTrigger className="group flex flex-1 items-center gap-2 font-medium">
             <ChevronDown aria-hidden className="size-3.5 -rotate-90 group-data-open:rotate-0" />
-            Needs you
+            {merged ? "Merged" : "Needs you"}
             <span aria-live="polite" className="text-muted-foreground tabular-nums">
-              {index + 1} of {asks.length}
+              {!merged && `${index + 1} of ${asks.length}`}
             </span>
           </CollapsibleTrigger>
           {asks.length > 1 && (

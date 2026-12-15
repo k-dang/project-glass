@@ -33,7 +33,7 @@ import {
   turnSeenOf,
   Waited,
 } from "./inboxItem"
-import { markTurnSeenAtom, type InboxResult, watchedInboxAtom } from "./inboxArea"
+import { markTurnSeenAtom, type InboxResult, shownInboxAtom, watchedInboxAtom } from "./inboxArea"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem } from "./problems"
 import { useShortcuts } from "./useShortcuts"
@@ -283,7 +283,7 @@ function useInboxActions(selected: InboxItem | null): ReadonlyArray<InboxAction>
 }
 
 export function Inbox() {
-  const status = useAtomValue(watchedInboxAtom)
+  const status = useAtomValue(shownInboxAtom)
   const now = useMinuteClock()
   const retry = useAtomRefresh(watchedInboxAtom)
 

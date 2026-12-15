@@ -89,9 +89,7 @@ export class Issues extends Context.Service<
       reviews: ReadonlyArray<PendingReview>,
       send: (record: Effect.Effect<void, ThreadError>) => Effect.Effect<boolean, ThreadError>,
     ) => Effect.Effect<void, ThreadError>
-    readonly completeMerged: (
-      merged: ReadonlyArray<PullRequestRef>,
-    ) => Effect.Effect<void, ThreadError>
+    readonly completeMerged: (merged: ReadonlyArray<PullRequestRef>) => Effect.Effect<void>
     readonly forNewThread: (
       starter: Thread | null,
       issue: number | null,
@@ -313,41 +311,46 @@ export class Issues extends Context.Service<
             apply: publish,
           })
         }),
-        completeMerged: Effect.fn("Issues.completeMerged")(function* (merged) {
-          yield* issuesLock.step(issuesKey, {
-            check: Effect.gen(function* () {
-              const keys = new Set(merged.map(referenceKey))
-              const changedAt = yield* DateTime.now
+        completeMerged: Effect.fn("Issues.completeMerged")(
+          function* (merged) {
+            yield* issuesLock.step(issuesKey, {
+              check: Effect.gen(function* () {
+                const keys = new Set(merged.map(referenceKey))
+                const changedAt = yield* DateTime.now
 
-              return (yield* SubscriptionRef.get(issues)).flatMap((issue) => {
-                const asked = askedMerge(issue.standing)
+                return (yield* SubscriptionRef.get(issues)).flatMap((issue) => {
+                  const asked = askedMerge(issue.standing)
 
-                if (asked === undefined || !keys.has(referenceKey(asked))) return []
+                  if (asked === undefined || !keys.has(referenceKey(asked))) return []
 
-                return [
-                  new Issue({
-                    leadId: issue.leadId,
-                    number: issue.number,
-                    title: issue.title,
-                    description: issue.description,
-                    standing: IssueDone.make({}),
-                    changedAt,
-                  }),
-                ]
-              })
-            }),
-            save: (updates) =>
-              updates.length === 0
-                ? underIssues(Effect.succeed(updates))
-                : underIssues(
-                    sql
-                      .withTransaction(Effect.forEach(updates, writeRow, { discard: true }))
-                      .pipe(Effect.catch(couldNotSave), Effect.as(updates)),
-                  ),
-            apply: (updates) =>
-              updates.length === 0 ? underIssues(Effect.void) : underIssues(mirror(updates)),
-          })
-        }),
+                  return [
+                    new Issue({
+                      leadId: issue.leadId,
+                      number: issue.number,
+                      title: issue.title,
+                      description: issue.description,
+                      standing: IssueDone.make({}),
+                      changedAt,
+                    }),
+                  ]
+                })
+              }),
+              save: (updates) =>
+                updates.length === 0
+                  ? underIssues(Effect.succeed(updates))
+                  : underIssues(
+                      sql
+                        .withTransaction(Effect.forEach(updates, writeRow, { discard: true }))
+                        .pipe(Effect.catch(couldNotSave), Effect.as(updates)),
+                    ),
+              apply: (updates) =>
+                updates.length === 0 ? underIssues(Effect.void) : underIssues(mirror(updates)),
+            })
+          },
+          Effect.catch((error) =>
+            Effect.logWarning("Couldn't mark done an Issue whose PR merged", error),
+          ),
+        ),
         forNewThread: Effect.fnUntraced(function* (starter, issue) {
           if (starter === null || starter.lead === null) {
             if (issue !== null)

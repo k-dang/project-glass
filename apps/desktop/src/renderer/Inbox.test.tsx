@@ -55,6 +55,7 @@ import {
   VIEWER,
 } from "../../test/testBackend"
 import { base } from "../../test/pullRequests"
+import { holdMerged } from "../../test/mergedHold"
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -712,6 +713,7 @@ it("opens an Issue's Lead at that Issue, even after its Lead pane was closed", a
 })
 
 it("merges the PR a Lead asks to merge from its Issue's row, at the Revision the Lead read", async () => {
+  const merged = holdMerged()
   const { user } = mount(askingToMerge(askedRevision.head), "/inbox")
 
   const waiting = within(await screen.findByRole("listbox", { name: "Waiting on you" }))
@@ -721,9 +723,18 @@ it("merges the PR a Lead asks to merge from its Issue's row, at the Revision the
   expect(asked.getByText("octo-org/glass#8357 at a1b2c3d")).toBeTruthy()
   expect(asked.getByText("Checks passing")).toBeTruthy()
 
-  await user.click(await detail.findByRole("button", { name: "Merge" }))
+  await waitFor(() =>
+    expect(detail.getByRole("button", { name: "Merge" }).hasAttribute("disabled")).toBe(false),
+  )
+  await user.click(detail.getByRole("button", { name: "Merge" }))
 
-  expect(await screen.findByText("Merged #8357")).toBeTruthy()
+  expect(await detail.findByText("Merged #8357")).toBeTruthy()
+  expect(detail.queryByRole("button", { name: "Merge" })).toBeNull()
+
+  await merged.end()
+  await waitFor(() =>
+    expect(screen.queryByText("Merged #8357", { selector: "article *" })).toBeNull(),
+  )
 })
 
 const reportOf = async (head: string, report: Report | null) => {

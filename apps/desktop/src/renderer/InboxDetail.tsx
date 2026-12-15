@@ -425,7 +425,7 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
     <DetailShell
       buttons={
         <>
-          {merge !== null && <InboxMerge merge={merge} pullRequest={merge.pullRequest.ref} />}
+          {merge !== null && <InboxMerge merge={merge} />}
           <Button
             variant={merge === null && !choices ? "default" : "outline"}
             onClick={() => openIssue(number)}

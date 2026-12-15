@@ -339,7 +339,12 @@ export class GlassRpcs extends RpcGroup.make(
     error: SubmitReviewError,
   }),
   Rpc.make("MergePullRequest", {
-    payload: { pullRequestId: Schema.String, revision: Revision, action: MergeAction },
+    payload: {
+      pullRequestId: Schema.String,
+      pullRequest: PullRequestRef,
+      revision: Revision,
+      action: MergeAction,
+    },
     error: MergePullRequestError,
   }),
   Rpc.make("ReplyToReviewThread", {

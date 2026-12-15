@@ -170,10 +170,17 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
           .pipe(Effect.tap(() => queue.reviewed(pullRequestId))),
       ReplyToReviewThread: ({ reviewThreadId, body }) =>
         github.replyToReviewThread(reviewThreadId, body),
-      MergePullRequest: ({ pullRequestId, revision, action }) =>
+      MergePullRequest: ({ pullRequestId, pullRequest, revision, action }) =>
         github
           .mergePullRequest(pullRequestId, revision, action)
-          .pipe(Effect.ensuring(lists.refreshSoon)),
+          .pipe(
+            Effect.andThen(
+              Predicate.isTagged(action, "Merge")
+                ? issues.completeMerged([pullRequest])
+                : Effect.void,
+            ),
+            Effect.ensuring(lists.refreshSoon),
+          ),
       SetReviewThreadResolved: ({ reviewThreadId, resolved }) =>
         github.setReviewThreadResolved(reviewThreadId, resolved),
       SetReaction: ({ subjectId, reaction, reacted }) =>
