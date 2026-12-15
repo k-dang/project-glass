@@ -19,7 +19,7 @@ jobs:
       (contains(github.event.pull_request.labels.*.name, 'perf') &&
       (github.event.action != 'labeled' || github.event.label.name == 'perf'))
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     concurrency:
       group: bench-${{ github.ref }}
       cancel-in-progress: true
@@ -51,7 +51,7 @@ jobs:
       # measured, unless it changes the harness itself: the scripts or what they import.
       - name: Measure
         id: measure
-        timeout-minutes: 25
+        timeout-minutes: 18
         run: |
           harness="$BASE"
           git diff --quiet "$(git -C "$BASE" rev-parse HEAD)" "$HEAD_SHA" -- \

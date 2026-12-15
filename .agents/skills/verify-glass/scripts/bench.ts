@@ -10,7 +10,13 @@ const harness = join(import.meta.dirname, "..", "..", "..", "..")
 
 const RUN_ID = "bench"
 
-const LIMIT_MINUTES = 22
+const BUILT_LAUNCHES = 6
+
+const ROUNDS = 2
+
+const DEV_LAUNCHES = 3
+
+const LIMIT_MINUTES = 15
 
 const LEFTOVERS_LIMIT_MS = 90_000
 
@@ -20,13 +26,14 @@ interface Run {
   readonly summary: () => Summary
 }
 
-const openBuilt = async (checkout: string, repeats: number): Promise<Run> => {
+const openBuilt = async (checkout: string): Promise<Run> => {
   const run = await openBaseline({
     checkout,
     id: RUN_ID,
     scale: DEFAULT_SCALE,
-    repeats,
+    repeats: ROUNDS,
     noBuild: true,
+    traceSpans: false,
   })
 
   await run.quit()
@@ -64,11 +71,9 @@ export const bench = async (options: {
   readonly head: string
   readonly baseSha: string | undefined
   readonly runner: string
-  readonly launches: number
-  readonly repeats: number
   readonly out: string
 }) => {
-  const { base, head, launches, repeats, runner, out } = options
+  const { base, head, runner, out } = options
   const harnessIs = (checkout: string) => relative(harness, checkout) === ""
 
   if (!harnessIs(base) && !harnessIs(head))
@@ -99,6 +104,7 @@ export const bench = async (options: {
   const measure = async (
     what: string,
     runs: Map<SideName, Run>,
+    launches: number,
     open: (checkout: string) => Promise<Run>,
   ) => {
     try {
@@ -116,8 +122,8 @@ export const bench = async (options: {
   }
 
   const measureAll = async () => {
-    await measure("built app", built, (checkout) => openBuilt(checkout, repeats))
-    await measure("warm dev:fake", dev, openDev)
+    await measure("built app", built, BUILT_LAUNCHES, openBuilt)
+    await measure("warm dev:fake", dev, DEV_LAUNCHES, openDev)
   }
 
   const limit = new Promise<never>((_resolve, reject) => {
@@ -149,7 +155,12 @@ export const bench = async (options: {
       harnessFrom: harnessIs(head) ? "head" : "base",
       runner: { os: process.platform, label: runner },
       scale: DEFAULT_SCALE,
-      samples: { launches, rounds: repeats, interleaved: true },
+      samples: {
+        launches: BUILT_LAUNCHES,
+        rounds: ROUNDS,
+        devLaunches: DEV_LAUNCHES,
+        interleaved: true,
+      },
       durationMs: Math.round(performance.now() - startedAt),
     },
     measured,
