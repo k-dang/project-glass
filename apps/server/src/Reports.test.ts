@@ -102,7 +102,7 @@ describe("A Thread's Report", () => {
         const f = yield* threadsFixture
         const thread = yield* f.start("Say hello")
         yield* f.transcript(thread.id, settled(1))
-        const head = commitIn(f.worktree(thread.name), "greeting.txt")
+        const head = commitIn(f.worktree(thread.id), "greeting.txt")
         const fromThread = callsFrom(f, thread.id)
 
         assert.deepStrictEqual(yield* fromThread(writingReport(greeted)), {
@@ -131,7 +131,7 @@ describe("A Thread's Report", () => {
 
         assert.deepStrictEqual([second?.outdated, second?.report.unchecked], [false, []])
 
-        commitIn(f.worktree(thread.name), "farewell.txt")
+        commitIn(f.worktree(thread.id), "farewell.txt")
         yield* finishTurn(f, thread, 4)
 
         const outdated = yield* reportWhen(f, thread.id, (report) => !!written(report)?.outdated)
@@ -146,7 +146,7 @@ describe("A Thread's Report", () => {
         const f = yield* threadsFixture
         const thread = yield* f.start("Say hello")
         yield* f.transcript(thread.id, settled(1))
-        const draft = join(f.worktree(thread.name), "draft.txt")
+        const draft = join(f.worktree(thread.id), "draft.txt")
 
         writeFileSync(draft, "hello\n")
         yield* finishTurn(f, thread, 2)
@@ -157,7 +157,7 @@ describe("A Thread's Report", () => {
         )
 
         rmSync(draft)
-        gitIn(f.worktree(thread.name), "commit", "--quiet", "--allow-empty", "-m", "Nothing")
+        gitIn(f.worktree(thread.id), "commit", "--quiet", "--allow-empty", "-m", "Nothing")
         yield* finishTurn(f, thread, 3)
 
         assert.isNull(yield* reportWhen(f, thread.id, (report) => report === null))
@@ -171,7 +171,7 @@ describe("A Thread's Report", () => {
         const f = yield* threadsFixture
         const thread = yield* f.start("Say hello")
         yield* f.transcript(thread.id, settled(1))
-        const folder = f.worktree(thread.name)
+        const folder = f.worktree(thread.id)
         writeFileSync(join(folder, "before.png"), png)
         writeFileSync(join(folder, "after.png"), png)
         writeFileSync(join(folder, "notes.txt"), "Not a picture\n")
@@ -225,7 +225,7 @@ describe("A Thread's Report", () => {
       const thread = yield* f.start("Say hello")
       yield* f.transcript(thread.id, settled(1))
       const restarted = yield* f.restart
-      writeFileSync(join(f.worktree(thread.name), "draft.txt"), "hello\n")
+      writeFileSync(join(f.worktree(thread.id), "draft.txt"), "hello\n")
 
       assert.deepStrictEqual(
         yield* until(
@@ -282,13 +282,13 @@ describe("A Thread's Report", () => {
 
         yield* f.transcript(reporting.id, holding)
         yield* f.transcript(silent.id, holding)
-        commitIn(f.worktree(reporting.name), "bonjour.txt")
-        commitIn(f.worktree(silent.name), "salut.txt")
+        commitIn(f.worktree(reporting.id), "bonjour.txt")
+        commitIn(f.worktree(silent.id), "salut.txt")
         yield* f.release("reporting")
         yield* f.release("silent")
         yield* f.transcript(reporting.id, settled(1))
         yield* f.transcript(silent.id, settled(1))
-        writeFileSync(join(f.worktree(reporting.name), "after.png"), png)
+        writeFileSync(join(f.worktree(reporting.id), "after.png"), png)
         const fromReporting = callsFrom(f, reporting.id)
         yield* fromReporting(
           writingReport({
@@ -342,7 +342,7 @@ describe("A Thread's Report", () => {
         ] as const) {
           yield* f.transcript(thread.id, holding)
           gitIn(
-            f.worktree(thread.name),
+            f.worktree(thread.id),
             "switch",
             "--quiet",
             "--ignore-other-worktrees",

@@ -3,8 +3,8 @@ import { basename } from "node:path"
 import { agentFailure } from "../src/agentFailure"
 import { AgentRunners } from "../src/agentRunners"
 import { AskAgentAnswer } from "../src/askPrompt"
-import { BranchAnswer } from "../src/BranchNames"
 import { parsePiModelId } from "../src/piModelId"
+import { ThreadNameAnswer } from "../src/ThreadNames"
 import { TourAnswer } from "../src/tourPrompt"
 import { RATE_LIMIT_TITLE } from "./demoPullRequests"
 import { demoTour } from "./demoTour"
@@ -65,10 +65,10 @@ export const syntheticTour = (prompt: string): TourAnswer => {
   }
 }
 
-type SyntheticAnswer = typeof BranchAnswer.Type | AskAgentAnswer
+type SyntheticAnswer = ThreadNameAnswer | AskAgentAnswer
 
 export const fakeAgentRunners = (
-  branchFor: (request: string) => string | undefined,
+  nameFor: (request: string) => ThreadNameAnswer | undefined,
   pace: Effect.Effect<void> = Effect.void,
 ) =>
   Layer.effect(
@@ -81,11 +81,11 @@ export const fakeAgentRunners = (
               const decode = (answer: SyntheticAnswer) =>
                 Schema.decodeUnknownEffect(task.answer)(answer).pipe(Effect.orDie)
 
-              if (Object.is(task.answer, BranchAnswer)) {
+              if (Object.is(task.answer, ThreadNameAnswer)) {
                 const request = task.prompt.split("\n").slice(1).join("\n")
-                const branch = branchFor(request)
+                const named = nameFor(request)
 
-                if (branch !== undefined) return decode({ branch })
+                if (named !== undefined) return decode(named)
               } else if (
                 Object.is(task.answer, AskAgentAnswer) &&
                 (engine.harness !== "pi" || engine.model !== FAKE_PI_MODEL)

@@ -20,7 +20,7 @@ it.live(
       const sandboxed = yield* f.startSandbox()
       yield* f.transcript(local.id, settled(1))
       yield* f.transcript(sandboxed.id, settled(1))
-      const worktree = f.worktree(local.name)
+      const worktree = f.worktree(local.id)
 
       yield* Effect.promise(async () => {
         await mkdir(join(worktree, "docs", "my plan"), { recursive: true })

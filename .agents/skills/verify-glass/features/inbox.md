@@ -19,7 +19,7 @@ The Inbox rail area collects everything waiting on the user, and the rail link s
 1. `node $V launch --demo`, doctor, then `node $V seeded`. The demo seeds Leads and Threads that wait on the user.
 2. `click --role link --name Inbox`, then snapshot: `main "Inbox"` holds `heading "Inbox <n>"`, `region "Stopped on you"` and `region "Waiting on you"`, each a `listbox` of `option` rows, and an `article` whose header reads "1 / <n>" beside `button "Previous request"` and `button "Next request"`. Screenshot.
 3. With "Decide where the guides live" (Docs · Issue 2) shown, `click --role button --name "docs/"`, then `click --role button --name "Open Docs at this Issue"` and `wait --text "For Issue 2, I choose docs/"`: the Lead got the answer as a message. The demo Lead only acknowledges it, so the Issue still asks.
-4. Back in Inbox, `click --role button --name "Next request"`: the detail shows the next request; for `demo/lead-asks` it is the "The Thread asks" card with "Open the Thread" below. Screenshot.
+4. Back in Inbox, `click --role button --name "Next request"`: the detail shows the next request; for `Check README test coverage` it is the "The Thread asks" card with "Open the Thread" below. Screenshot.
 
 ## Gotchas
 

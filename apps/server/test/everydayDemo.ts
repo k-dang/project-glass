@@ -125,7 +125,7 @@ const startFakes = Effect.fnUntraced(function* (dataDirectory: string) {
 
   const demo = join(dataDirectory, "demo")
   const threadNames = demoThreadNames()
-  const providers = yield* startDemoProviders(demo, showcase, waitForReplies, threadNames.branchFor)
+  const providers = yield* startDemoProviders(demo, showcase, waitForReplies, threadNames.nameFor)
 
   github.seedBranches(DEMO_REPOSITORY, { defaultBranch: "main", branches: ["main", "develop"] })
 
@@ -183,7 +183,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
   Object.assign(process.env, environment)
   const configured = providerOf({ ...base, ...environment })
-  const agentRunners = fakeAgentRunners(threadNames.branchFor, Effect.sleep("2 seconds"))
+  const agentRunners = fakeAgentRunners(threadNames.nameFor, Effect.sleep("2 seconds"))
 
   const config = yield* ServerConfig.pipe(
     Effect.provide(ServerConfig.layer),

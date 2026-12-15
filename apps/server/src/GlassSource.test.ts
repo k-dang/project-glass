@@ -285,7 +285,7 @@ it.live(
       yield* f.transcript(f.thread.id, settled(3))
       yield* recorded(3)
 
-      commitIn(f.worktree(f.thread.name), "fix.txt")
+      commitIn(f.worktree(f.thread.id), "fix.txt")
       fail(f.pullRequest, failed("lint"))
       yield* f.client.ListPullRequests()
       const turns = yield* f.transcript(f.thread.id, settled(4))

@@ -325,12 +325,12 @@ function useJumps({ onOpen, onOpenThread }: Destinations) {
     })),
     threads: threads
       .filter(({ forReview }) => !forReview)
-      .map(({ id, name, repository }): Row => ({
+      .map(({ id, name, branch, repository }): Row => ({
         id: `thread:${id}`,
         title: name,
         detail: repositoryKey(repository),
         icon: Sparkles,
-        keywords: [repositoryKey(repository)],
+        keywords: [repositoryKey(repository), ...(branch === null ? [] : [branch])],
         run: () => onOpenThread(id),
       })),
   }

@@ -401,7 +401,7 @@ describe("request_input", () => {
       const data =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 
-      const path = join(f.worktree(thread.name), "screen.png")
+      const path = join(f.worktree(thread.id), "screen.png")
       yield* Effect.promise(() => writeFile(path, Buffer.from(data, "base64")))
       yield* f.send(
         thread.id,

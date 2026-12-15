@@ -41,6 +41,7 @@ import {
 } from "../test/threadsFixture"
 import { SqlStepGate, threadServicesFixture } from "../test/threadServicesFixture"
 import { AgentRunners } from "./agentRunners"
+import type { ThreadNameAnswer } from "./ThreadNames"
 import { eventually } from "../test/eventually"
 import { fakeAgentRunners } from "../test/fakeAgentRunners"
 import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
@@ -137,11 +138,11 @@ it.live(
       const f = yield* threadsFixture
       const thread = yield* f.start()
       const other = yield* f.start()
-      const worktree = f.worktree(thread.name)
+      const worktree = f.worktree(thread.id)
 
       assert.match(thread.name, /^agent\//)
       assert.notEqual(other.name, thread.name)
-      assert.equal(gitIn(worktree, "branch", "--show-current"), thread.name)
+      assert.equal(gitIn(worktree, "branch", "--show-current"), thread.branch)
       assert.equal(gitIn(worktree, "rev-parse", "HEAD"), f.clone.main)
 
       const [newest, listed] = yield* until(f.client.WatchThreads().pipe(threadLists))
@@ -175,7 +176,7 @@ it.live(
       const clean = yield* f.start()
       const thread = yield* f.start()
       const going = yield* f.start("hold:never")
-      const worktree = f.worktree(thread.name)
+      const worktree = f.worktree(thread.id)
       yield* f.transcript(clean.id, settled(1))
       yield* f.transcript(thread.id, settled(1))
       yield* f.transcript(going.id, holding)
@@ -203,8 +204,8 @@ it.live(
 
       assert.isFalse(existsSync(worktree))
       assert.equal(
-        gitIn(f.clone.checkout, "branch", "--list", thread.name).replace("*", "").trim(),
-        thread.name,
+        gitIn(f.clone.checkout, "branch", "--list", thread.branch!).replace("*", "").trim(),
+        thread.branch,
       )
       assert.deepStrictEqual(
         (yield* until(f.client.WatchThreads().pipe(threadLists))).map(({ id }) => id),
@@ -221,14 +222,14 @@ it.live("removes a Thread whose worktree an earlier removal left half deleted", 
   Effect.gen(function* () {
     const f = yield* threadsFixture
     const thread = yield* f.start()
-    const worktree = f.worktree(thread.name)
+    const worktree = f.worktree(thread.id)
     yield* f.transcript(thread.id, settled(1))
     yield* Effect.promise(() => rm(join(worktree, ".git")))
 
     yield* f.client.RemoveThread({ threadId: thread.id })
 
     assert.isFalse(existsSync(worktree))
-    assert.notInclude(gitIn(f.clone.checkout, "worktree", "list"), thread.name)
+    assert.notInclude(gitIn(f.clone.checkout, "worktree", "list"), thread.branch!)
   }),
 )
 
@@ -238,7 +239,7 @@ it.live(
     Effect.gen(function* () {
       const f = yield* threadsFixture
       const thread = yield* f.start("Make changes")
-      const worktree = f.worktree(thread.name)
+      const worktree = f.worktree(thread.id)
       yield* f.transcript(thread.id, settled(1))
 
       yield* Effect.promise(async () => {
@@ -273,7 +274,7 @@ it.live(
       const before = git()
       const { files } = yield* f.client.GetThreadChanges({ threadId: thread.id })
       assert.deepStrictEqual(git(), before)
-      assert.equal(before.branch, thread.name)
+      assert.equal(before.branch, thread.branch)
       assert.notEqual(before.head, f.clone.main)
 
       assert.deepStrictEqual(
@@ -303,7 +304,7 @@ it.live(
     Effect.gen(function* () {
       const f = yield* threadsFixture
       const thread = yield* f.start("Make changes")
-      const worktree = f.worktree(thread.name)
+      const worktree = f.worktree(thread.id)
       yield* f.transcript(thread.id, settled(1))
       yield* Effect.promise(() => writeFile(join(worktree, "notes.txt"), "one\ntwo\n"))
 
@@ -508,7 +509,7 @@ it.live("finds a Thread's PR from the branch its agent left checked out, not a f
 
     const thread = yield* f.start("hold:first")
     yield* f.transcript(thread.id, holding)
-    gitIn(f.worktree(thread.name), "switch", "--quiet", "-c", "feature/greeting")
+    gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", "feature/greeting")
     yield* f.release("first")
 
     const [found] = yield* until(
@@ -533,7 +534,7 @@ it.live("shows a Thread's PR as merged before GitHub's search catches up on the 
 
     const thread = yield* f.start("hold:first")
     yield* f.transcript(thread.id, holding)
-    gitIn(f.worktree(thread.name), "switch", "--quiet", "-c", "feature/greeting")
+    gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", "feature/greeting")
 
     const pr = f.github.seedPullRequest({
       owner: "glass-demo",
@@ -586,13 +587,13 @@ it.live("leaves out a merged PR from before the Thread on a branch name it reuse
 
     const reused = yield* f.start("hold:reused")
     yield* f.transcript(reused.id, holding)
-    gitIn(f.worktree(reused.name), "switch", "--quiet", "-c", "feature/reused")
+    gitIn(f.worktree(reused.id), "switch", "--quiet", "-c", "feature/reused")
     yield* f.release("reused")
     yield* f.transcript(reused.id, settled(1))
 
     const fresh = yield* f.start("hold:fresh")
     yield* f.transcript(fresh.id, holding)
-    gitIn(f.worktree(fresh.name), "switch", "--quiet", "-c", "feature/fresh")
+    gitIn(f.worktree(fresh.id), "switch", "--quiet", "-c", "feature/fresh")
     f.github.seedPullRequest({ ...merged, number: 8, headBranch: "feature/fresh" })
     yield* f.release("fresh")
 
@@ -612,7 +613,7 @@ it.live("leaves out a merged PR from before the Thread on a branch name it reuse
 
     const later = yield* f.start("hold:later")
     yield* f.transcript(later.id, holding)
-    gitIn(f.worktree(later.name), "switch", "--quiet", "--ignore-other-worktrees", "feature/reused")
+    gitIn(f.worktree(later.id), "switch", "--quiet", "--ignore-other-worktrees", "feature/reused")
     yield* f.release("later")
     yield* f.transcript(later.id, settled(1))
     f.github.seedPullRequest({ ...merged, number: 10, headBranch: "feature/reused" })
@@ -624,10 +625,12 @@ it.live("leaves out a merged PR from before the Thread on a branch name it reuse
   }),
 )
 
+const greetingName: ThreadNameAnswer = { title: "Fix the greeting", branch: "fix/greeting" }
+
 it.live("names a Local Thread past a branch pushed since its checkout last fetched", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixtureWith({
-      agentRunners: fakeAgentRunners(() => "fix/greeting"),
+      agentRunners: fakeAgentRunners(() => greetingName),
     })
 
     gitIn(f.clone.origin, "branch", "fix/greeting", "main")
@@ -637,24 +640,21 @@ it.live("names a Local Thread past a branch pushed since its checkout last fetch
 
     yield* eventually(
       Effect.sync(() =>
-        assert.equal(gitIn(f.worktree(thread.name), "branch", "--show-current"), "fix/greeting-2"),
+        assert.equal(gitIn(f.worktree(thread.id), "branch", "--show-current"), "fix/greeting-2"),
       ),
     )
     yield* f.release("first")
   }),
 )
 
-const heldNamer = (answer: Effect.Effect<string>) =>
+const heldNamer = (answer: Effect.Effect<ThreadNameAnswer>) =>
   Layer.succeed(
     AgentRunners,
     AgentRunners.of({
       select: () =>
         Effect.succeed({
           run: (task) =>
-            answer.pipe(
-              Effect.flatMap((branch) => Schema.decodeUnknownEffect(task.answer)({ branch })),
-              Effect.orDie,
-            ),
+            answer.pipe(Effect.flatMap(Schema.decodeUnknownEffect(task.answer)), Effect.orDie),
         }),
     }),
   )
@@ -664,7 +664,7 @@ it.live("keeps the branch a Local Thread's agent switched to before its name arr
     const named = yield* Deferred.make<void>()
 
     const f = yield* threadsFixtureWith({
-      agentRunners: heldNamer(Deferred.await(named).pipe(Effect.as("fix/greeting"))),
+      agentRunners: heldNamer(Deferred.await(named).pipe(Effect.as(greetingName))),
     })
 
     const listed = (arrived: (found: Thread) => boolean) =>
@@ -679,13 +679,16 @@ it.live("keeps the branch a Local Thread's agent switched to before its name arr
 
     const thread = yield* f.start("hold:first")
     yield* f.transcript(thread.id, holding)
-    gitIn(f.worktree(thread.name), "switch", "--quiet", "-c", "feature/greeting")
+    gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", "feature/greeting")
     yield* f.release("first")
     yield* listed(({ branch }) => branch === "feature/greeting")
     yield* Deferred.succeed(named, undefined)
 
-    assert.equal((yield* listed(({ name }) => name === "fix/greeting")).branch, "feature/greeting")
-    assert.equal(gitIn(f.worktree(thread.name), "branch", "--show-current"), "feature/greeting")
+    assert.equal(
+      (yield* listed(({ name }) => name === greetingName.title)).branch,
+      "feature/greeting",
+    )
+    assert.equal(gitIn(f.worktree(thread.id), "branch", "--show-current"), "feature/greeting")
   }),
 )
 
@@ -693,7 +696,7 @@ it.live("names a Local Thread's branch after a restart cut its naming short", ()
   Effect.gen(function* () {
     const asked = yield* Deferred.make<void>()
 
-    let answer: Effect.Effect<string> = Deferred.succeed(asked, undefined).pipe(
+    let answer: Effect.Effect<ThreadNameAnswer> = Deferred.succeed(asked, undefined).pipe(
       Effect.andThen(Effect.never),
     )
 
@@ -701,15 +704,16 @@ it.live("names a Local Thread's branch after a restart cut its naming short", ()
 
     const thread = yield* f.start()
     yield* Deferred.await(asked)
-    answer = Effect.succeed("fix/greeting")
+    answer = Effect.succeed(greetingName)
     const client = yield* f.restart
 
     yield* until(client.WatchThreads().pipe(threadLists), (threads) =>
       threads.some(
-        ({ id, name, branch }) => id === thread.id && name === "fix/greeting" && branch === name,
+        ({ id, name, branch }) =>
+          id === thread.id && name === greetingName.title && branch === greetingName.branch,
       ),
     )
-    assert.equal(gitIn(f.worktree(thread.name), "branch", "--show-current"), "fix/greeting")
+    assert.equal(gitIn(f.worktree(thread.id), "branch", "--show-current"), "fix/greeting")
   }),
 )
 
@@ -724,7 +728,7 @@ it.live("marks the To-dos a Thread started from done once its PR merges", () =>
 ${toDoMention({ id: 1, title: "Fix spacing" })}`)
 
     yield* f.transcript(thread.id, holding)
-    gitIn(f.worktree(thread.name), "switch", "--quiet", "-c", "feature/spacing")
+    gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", "feature/spacing")
 
     const pr = f.github.seedPullRequest({
       owner: "glass-demo",
@@ -766,7 +770,7 @@ it.live("settles a Thread right after its PR is merged from Glass", () =>
 
     const thread = yield* f.start("hold:first")
     yield* f.transcript(thread.id, holding)
-    gitIn(f.worktree(thread.name), "switch", "--quiet", "-c", "feature/merge-here")
+    gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", "feature/merge-here")
 
     const pr = f.github.seedPullRequest({
       owner: "glass-demo",
@@ -885,7 +889,7 @@ it.live(
 
 it.live("names a Lead's branch but keeps the Lead's own name", () =>
   Effect.gen(function* () {
-    const f = yield* threadsFixtureWith({ agentRunners: fakeAgentRunners(() => "fix/greeting") })
+    const f = yield* threadsFixtureWith({ agentRunners: fakeAgentRunners(() => greetingName) })
     const lead = yield* f.startLead("Fix the greeting.")
 
     const named = yield* until(
@@ -897,7 +901,7 @@ it.live("names a Lead's branch but keeps the Lead's own name", () =>
     )
 
     assert.equal(named?.name, "Greeter")
-    assert.equal(gitIn(f.worktree(lead.branch!), "branch", "--show-current"), named?.branch)
+    assert.equal(gitIn(f.worktree(lead.id), "branch", "--show-current"), named?.branch)
   }),
 )
 
@@ -912,13 +916,13 @@ it.live("never settles a Lead, though its PR merged", () =>
 
     const prs = yield* Effect.forEach(
       [
-        { threadId: lead.id, folder: lead.branch!, gate: "lead", number: 7 },
-        { threadId: thread.id, folder: thread.name, gate: "thread", number: 8 },
+        { threadId: lead.id, gate: "lead", number: 7 },
+        { threadId: thread.id, gate: "thread", number: 8 },
       ],
-      ({ threadId, folder, gate, number }) =>
+      ({ threadId, gate, number }) =>
         Effect.gen(function* () {
           yield* f.transcript(threadId, holding)
-          gitIn(f.worktree(folder), "switch", "--quiet", "-c", `feature/${gate}`)
+          gitIn(f.worktree(threadId), "switch", "--quiet", "-c", `feature/${gate}`)
 
           return f.github.seedPullRequest({
             owner: "glass-demo",
@@ -965,7 +969,7 @@ it.live(
 
         const thread = yield* f.start(`hold:${gate}`)
         yield* f.transcript(thread.id, holding)
-        gitIn(f.worktree(thread.name), "switch", "--quiet", "-c", headBranch)
+        gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", headBranch)
 
         const pr = f.github.seedPullRequest({
           owner: "glass-demo",

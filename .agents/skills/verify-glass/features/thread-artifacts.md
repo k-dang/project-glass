@@ -12,11 +12,11 @@ An agent's files open beside its Thread. Paths the agent names in inline code or
 
 ## How to get to it (user POV)
 
-In the everyday demo, the seeded pi Thread `demo/artifacts` covers every sub-feature, with no prompt to type.
+In the everyday demo, the seeded pi Thread `Write up the rate limit plan` covers every sub-feature, with no prompt to type.
 
 ## Driving it with glass-verify
 
-1. `node $V launch --demo`, doctor. Open Threads, then `click --role link --name demo/artifacts`. `wait --text "Done in"`, so the Turn has ended and its file paths are buttons, then `wait --text "Message box"`. Screenshot the Mermaid block and check it is drawn as a diagram: an undrawn block falls back to its source, which holds the same text.
+1. `node $V launch --demo`, doctor. Open Threads, then `click --role link --name "Write up the rate limit plan"`. `wait --text "Done in"`, so the Turn has ended and its file paths are buttons, then `wait --text "Message box"`. Screenshot the Mermaid block and check it is drawn as a diagram: an undrawn block falls back to its source, which holds the same text.
 2. Click each file button and wait for what only its pane shows, then screenshot:
    - `the plan`: `wait --text "pick an element"`.
    - `notes.md`: `wait --text "Give each Connection a token bucket."`.

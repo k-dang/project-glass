@@ -44,7 +44,7 @@ and successful retry in `.verify/<id>/evidence/services.log`. Demos support `ok`
 Use `fake-github comment` to queue a comment on **Rate-limit the public API** for the next online
 GraphQL request. Reload the PR to see it. See [Submitting a Review](./features/submit-review.md).
 Use `fake-model hold` before a Turn and wait for "Holding a model response" in that log.
-`fake-model release` lets pending Claude Code and pi replies finish. The hold also affects branch naming.
+`fake-model release` lets pending Claude Code and pi replies finish. The hold also affects naming Threads.
 Both controls survive relaunch. Check them with `doctor`. Dev exposes the same controls with
 Ctrl+Shift+D (Cmd+Shift+D on Mac). Dev opens `everyday` without live Threads; its **Start live Threads** control runs the setup a demo launch runs.
 

@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto"
 import type { HostEvent } from "../src/agentHost/protocol"
 import { NewId } from "../src/NewId"
 import { Transcripts } from "../src/Transcripts"
-import { DEMO_REPOSITORY, scaledSettledPullRequest, settledBranch } from "./demoPullRequests"
+import { DEMO_REPOSITORY, demoBranch, scaledSettledPullRequest } from "./demoPullRequests"
 import { lines } from "./demoScript"
 
 const scaleKeys = ["threads", "turns", "prs", "busy", "settled", "files"] as const
@@ -236,7 +236,8 @@ export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, 
           harness: harnesses[thread % harnesses.length]!,
           folder,
           created_at: DateTime.formatIso(createdAt),
-          branch: thread < scale.settled ? settledBranch(scaledSettledPullRequest(thread)) : null,
+          branch:
+            thread < scale.settled ? demoBranch(scaledSettledPullRequest(thread).title) : null,
           turn_seen_at: seen ? DateTime.formatIso(endOf(createdAt, scale.turns - 1)) : null,
         })}`
 

@@ -15,7 +15,7 @@ const commit = (message: string) =>
 const report = (input: ReportInput) => glassTool(WRITE_REPORT_TOOL, input)
 
 export const onboardingNoteThread = scriptedThread({
-  name: "demo/onboarding-note",
+  name: "Write an onboarding note",
   turns: [
     [
       "Write a short note for whoever picks this repository up next.",
@@ -61,7 +61,7 @@ const screenshot = (page: string, path: string) => bash(`curl -sfo ${path} ${pag
 
 export const greetingHeadingThread = (site: string) =>
   scriptedThread({
-    name: "demo/greeting-heading",
+    name: "Fix the greeting heading",
     turns: [
       [
         `The greeter page's heading says Helo. Fix it, and show me the page before and after: main is served at ${site}/main/ and your branch at ${site}/fix-the-greeting-heading/. Each page serves a screenshot of itself at screenshot.png.`,
@@ -116,7 +116,7 @@ export const greetingHeadingThread = (site: string) =>
   })
 
 export const changelogThread = scriptedThread({
-  name: "demo/changelog",
+  name: "Start a changelog",
   turns: [
     [
       "Start a CHANGELOG with the README fix in it.",
@@ -236,7 +236,7 @@ export const mergeAsks = (
   health: FakePullRequest,
 ): ReadonlyArray<MergeAsk> => [
   pickedUp({
-    name: "demo/lead-readme-typo",
+    name: "Pick up the README typo fix",
     message: "Pick up the README typo PR",
     branch: "fix-the-typo-in-the-readme",
     report: {
@@ -260,7 +260,7 @@ export const mergeAsks = (
   }),
   {
     ...pickedUp({
-      name: "demo/lead-health-check",
+      name: "Pick up the health check",
       message: "Pick up the health check PR",
       branch: "add-a-health-check",
       report: {

@@ -60,7 +60,7 @@ const messageFlow = [
 ]
 
 export const artifactsThread = scriptedThread({
-  name: "demo/artifacts",
+  name: "Write up the rate limit plan",
   images: () => [{ mediaType: "image/png", data: readFileSync(sketch).toString("base64") }],
   turns: [
     [
