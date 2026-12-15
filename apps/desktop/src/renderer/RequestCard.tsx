@@ -56,16 +56,17 @@ function Outcome(props: { icon: ReactNode; children: ReactNode }) {
   )
 }
 
-export function RequestCard(props: { part: RequestPart }) {
+export function RequestCard(props: { part: RequestPart; className?: string }) {
   const { part } = props
 
   return (
     <div
       data-request-id={part.requestId}
       className={cn(
-        "scroll-mt-4",
+        "flex scroll-mt-4 flex-col",
         part.status === "waiting" &&
           "transition-[opacity,translate] duration-200 ease-out starting:translate-y-1.5 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:duration-150 motion-reduce:starting:translate-y-0",
+        props.className,
       )}
     >
       {Predicate.isTagged(part, "Question") ? (
@@ -106,6 +107,7 @@ function Permission(props: {
             </Label>
             <Input
               id={reasonId}
+              className="shrink-0"
               placeholder="Why not? Tells the agent what to do instead (optional)"
               value={reason}
               onChange={(event) => update({ ...draft, text: [event.target.value] })}
@@ -185,19 +187,21 @@ function Questions(props: { question: Extract<RequestPart, { readonly _tag: "Que
         <CircleHelp aria-hidden />
         {question.questions.length === 1 ? "The Thread asks" : "The Thread asks you a few things"}
       </ConfirmationTitle>
-      {question.questions.map((asked, index) => (
-        <QuestionView
-          key={index}
-          asked={asked}
-          waiting={question.status === "waiting"}
-          chosen={chosen[index] ?? []}
-          onChoose={(labels) => update({ ...draft, chosen: change(chosen, index, labels) })}
-          typed={typed[index] ?? ""}
-          onType={(text) => update({ ...draft, text: change(typed, index, text) })}
-          reply={question.answers?.[index] ?? null}
-          answeredBy={question.answeredBy}
-        />
-      ))}
+      <div className="-m-1 flex min-h-0 flex-col gap-3 overflow-y-auto p-1">
+        {question.questions.map((asked, index) => (
+          <QuestionView
+            key={index}
+            asked={asked}
+            waiting={question.status === "waiting"}
+            chosen={chosen[index] ?? []}
+            onChoose={(labels) => update({ ...draft, chosen: change(chosen, index, labels) })}
+            typed={typed[index] ?? ""}
+            onType={(text) => update({ ...draft, text: change(typed, index, text) })}
+            reply={question.answers?.[index] ?? null}
+            answeredBy={question.answeredBy}
+          />
+        ))}
+      </div>
       {question.status === "waiting" && (
         <>
           <ConfirmationActions>
