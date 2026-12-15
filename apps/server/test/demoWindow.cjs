@@ -98,8 +98,8 @@ if (process.type === "browser") {
         window.webContents.executeJavaScript("window.glass.backendEndpoint()")
 
       if (controls) {
-        // WARNING: Chromium draws hidden windows at 1 fps, so the wait for a painted Dashboard would take seconds. The window shows transparent until then, unthrottled because Windows stops drawing a window another window covers; background launches stay transparent through apps/desktop/e2e/background.cjs.
-        window.setOpacity(0)
+        // WARNING: Chromium draws hidden windows at 1 fps, so the wait for a painted Dashboard would take seconds. The window shows transparent until then, unthrottled because Windows stops drawing a window another window covers; background launches stay transparent through apps/desktop/e2e/background.cjs. Linux skips the transparency, because Chromium draws transparent windows there at 1 fps too.
+        if (process.platform !== "linux") window.setOpacity(0)
         window.webContents.setBackgroundThrottling(false)
         window.show = window.showInactive.bind(window)
 

@@ -4,14 +4,15 @@ import { join } from "node:path"
 import { createInterface } from "node:readline"
 import { removeFolder } from "../../../../apps/server/test/glassHome.ts"
 import { devBuildDist, devBuildManifest } from "../../../../scripts/devBuild.ts"
-import { type DevSample, round as tenths, saveSummary, stamped } from "./baseline.ts"
+import { type DevSample, round as tenths, saveBaseline, stamped, summarize } from "./baseline.ts"
 import { checkoutProcesses, killTree } from "./processes.ts"
 
 const root = join(import.meta.dirname, "..", "..", "..", "..")
 
-const devScript = join(root, "scripts", "dev.ts")
-
-const apps = [join(root, "apps", "desktop"), join(root, "apps", "server")]
+const appsIn = (checkout: string) => [
+  join(checkout, "apps", "desktop"),
+  join(checkout, "apps", "server"),
+]
 
 const LINE_TIMEOUT_MS = 10 * 60_000
 
@@ -26,14 +27,15 @@ interface Line {
   readonly text: string
 }
 
-const cacheState = (snapshots: string) => ({
-  devBuilds: apps.every((app) => existsSync(devBuildManifest(app))),
+const cacheState = (checkout: string, snapshots: string) => ({
+  devBuilds: appsIn(checkout).every((app) => existsSync(devBuildManifest(app))),
   snapshot:
     existsSync(snapshots) &&
     readdirSync(snapshots).some((name) => existsSync(join(snapshots, name, "snapshot.json"))),
 })
 
 const startLauncher = (
+  checkout: string,
   scenario: Sample["scenario"],
   env: NodeJS.ProcessEnv,
   log: NodeJS.WritableStream,
@@ -43,9 +45,16 @@ const startLauncher = (
 
   const child = spawn(
     process.execPath,
-    [devScript, "--fake", "--background", "--scenario", scenario],
+    [
+      join(checkout, "scripts", "dev.ts"),
+      "--fake",
+      // WARNING: --background never shows the window on Linux, and Chromium draws hidden windows at 1 fps. CI has no one to cover.
+      ...(process.env["CI"] ? [] : ["--background"]),
+      "--scenario",
+      scenario,
+    ],
     {
-      cwd: root,
+      cwd: checkout,
       env,
       stdio: ["ignore", "pipe", "pipe", "ipc"],
       windowsHide: true,
@@ -275,28 +284,24 @@ const sampleLine = ({ round, transition, scenario, cache, readyMs, settledMs, ph
     .map(([name, value]) => `${name} ${Math.round(value)}`)
     .join(", ")
 
-export const devBaseline = async (options: {
-  readonly rounds: number
+export const openDevBaseline = (options: {
+  readonly checkout: string
+  readonly id: string
   readonly scale: string | undefined
-  readonly out: string | undefined
 }) => {
-  const { rounds, scale } = options
-
-  if (!Number.isInteger(rounds) || rounds < 1) throw new Error("--rounds is a positive integer")
-  const running = checkoutProcesses(root)
+  const { checkout, id, scale } = options
+  const running = checkoutProcesses(checkout)
 
   if (running.length > 0)
     throw new Error(
       `Stop this checkout's node and Electron processes first; dev:fake shares its builds and they would skew timings:\n${running.map(({ pid, command }) => `${pid}  ${command}`).join("\n")}`,
     )
 
-  const id = options.out ?? stamped("dev-baseline")
-  const runDir = join(root, ".verify", id)
+  const runDir = join(checkout, ".verify", id)
   const tmp = join(runDir, "tmp")
   const snapshots = join(tmp, "glass-demo-snapshots")
-  const logFile = join(runDir, "dev-baseline.log")
   mkdirSync(tmp, { recursive: true })
-  const log = createWriteStream(logFile, { flags: "a" })
+  const log = createWriteStream(join(runDir, "dev-baseline.log"), { flags: "a" })
 
   const environment = (scenario: Sample["scenario"]) => {
     const env: NodeJS.ProcessEnv = {
@@ -326,8 +331,8 @@ export const devBaseline = async (options: {
     scenario: Sample["scenario"],
     reset = false,
   ) => {
-    const cache = cacheState(snapshots)
-    const launcher = startLauncher(scenario, environment(scenario), log)
+    const cache = cacheState(checkout, snapshots)
+    const launcher = startLauncher(checkout, scenario, environment(scenario), log)
 
     try {
       record({
@@ -339,7 +344,7 @@ export const devBaseline = async (options: {
       })
 
       if (reset) {
-        const resetCache = cacheState(snapshots)
+        const resetCache = cacheState(checkout, snapshots)
         const from = launcher.lines.length
         const measured = await measure(launcher, from, launcher.reset(), "reset")
         record({ round, transition: "reset", scenario, cache: resetCache, ...measured })
@@ -349,39 +354,66 @@ export const devBaseline = async (options: {
     }
   }
 
+  return {
+    cold: (round: number, { reset }: { readonly reset: boolean }) => {
+      for (const app of appsIn(checkout))
+        rmSync(devBuildDist(app), { recursive: true, force: true })
+      rmSync(snapshots, { recursive: true, force: true })
+
+      return session(round, "cold", "everyday", reset)
+    },
+    warm: (round: number) => session(round, "warm", "everyday"),
+    switch: (round: number) => session(round, "switch", "permission"),
+    return: (round: number) => session(round, "return", "everyday"),
+    close: async () => {
+      log.end()
+      await removeFolder(tmp).catch((error: Error) =>
+        console.error(`Could not remove ${tmp}: ${String(error)}`),
+      )
+    },
+    summary: () => {
+      const metrics: Record<string, Array<number>> = {}
+
+      for (const { transition, readyMs, settledMs, phases } of samples) {
+        for (const [name, value] of Object.entries({ readyMs, settledMs, ...phases }))
+          (metrics[`${transition}.${name}`] ??= []).push(value)
+      }
+
+      return summarize(checkout, {
+        launcher: "dev",
+        scale: scale ?? "default",
+        rounds: Math.max(0, ...samples.map(({ round }) => round)),
+        platform: `${process.platform} ${process.arch}`,
+        samples,
+        metrics,
+      })
+    },
+  }
+}
+
+export const devBaseline = async (options: {
+  readonly rounds: number
+  readonly scale: string | undefined
+  readonly out: string | undefined
+}) => {
+  const { rounds, scale } = options
+  const id = options.out ?? stamped("dev-baseline")
+  const run = openDevBaseline({ checkout: root, id, scale })
+
   console.log(
-    `Dev baseline ${id}: ${rounds} rounds of cold, reset, warm, switch and return; scale ${scale ?? "default"}; log in ${logFile}`,
+    `Dev baseline ${id}: ${rounds} rounds of cold, reset, warm, switch and return; scale ${scale ?? "default"}; log in ${join(root, ".verify", id, "dev-baseline.log")}`,
   )
 
   try {
     for (let round = 1; round <= rounds; round++) {
-      for (const app of apps) rmSync(devBuildDist(app), { recursive: true, force: true })
-      rmSync(snapshots, { recursive: true, force: true })
-      await session(round, "cold", "everyday", true)
-      await session(round, "warm", "everyday")
-      await session(round, "switch", "permission")
-      await session(round, "return", "everyday")
+      await run.cold(round, { reset: true })
+      await run.warm(round)
+      await run.switch(round)
+      await run.return(round)
     }
   } finally {
-    log.end()
-    await removeFolder(tmp).catch((error: Error) =>
-      console.error(`Could not remove ${tmp}: ${String(error)}`),
-    )
+    await run.close()
   }
 
-  const metrics: Record<string, Array<number>> = {}
-
-  for (const { transition, readyMs, settledMs, phases } of samples) {
-    for (const [name, value] of Object.entries({ readyMs, settledMs, ...phases }))
-      (metrics[`${transition}.${name}`] ??= []).push(value)
-  }
-
-  saveSummary(id, {
-    launcher: "dev",
-    scale: scale ?? "default",
-    rounds,
-    platform: `${process.platform} ${process.arch}`,
-    samples,
-    metrics,
-  })
+  saveBaseline(id, run.summary())
 }
