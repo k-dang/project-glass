@@ -17,6 +17,7 @@ import {
   ReportWritten,
   type RequestAnswer,
   TextPart,
+  ToolCallPart,
   Thread,
   ThreadError,
   ThreadFinishedEvent,
@@ -629,6 +630,61 @@ it("folds adjacent routine Lead turns, keeping merges and substantive replies vi
 
   await user.click(first)
   expect(await screen.findByText(/glass-demo\/greeter#512 merged/)).toBeTruthy()
+})
+
+it.each([
+  { does: "folds a reply that only acknowledges a merge", calls: [], folded: true },
+  {
+    does: "shows the reply to a merge the Lead acted on",
+    calls: [
+      ToolCallPart.make({
+        toolCallId: "call",
+        name: "create_thread",
+        inputSummary: "",
+        input: "{}",
+        output: "",
+        status: "done",
+        parentToolCallId: null,
+      }),
+    ],
+    folded: false,
+  },
+])("$does", async ({ calls, folded }) => {
+  const event = ThreadPullRequestMergedEvent.make({
+    threadId: working.id,
+    name: working.name,
+    mergedAt: since,
+    pullRequest: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 512 }),
+  })
+
+  const events = turnEvents({
+    id: "merged",
+    message: "",
+    sentAt: since,
+    ended: { at: since, ending: TurnDone.make({}) },
+    parts: [...calls, TextPart.make({ text: "That completes the work." })],
+    context: Update.make({
+      subscriptions: [
+        {
+          subscriptionId: "sub",
+          subject: ThreadSubject.make({ threadId: working.id }),
+          note: "",
+          events: [new LoggedEvent({ id: 1, source: "glass", occurredAt: since, event })],
+        },
+      ],
+    }),
+  })
+
+  const { user } = mount(
+    { seed: Effect.andThen(leadThreads, seedTranscript(lead.id, events)) },
+    `/threads/${lead.id}`,
+  )
+
+  const updates = await screen.findByRole("button", { name: /1 background update · #512 merged/ })
+  expect(screen.queryByText("That completes the work.") === null).toBe(folded)
+
+  await user.click(updates)
+  expect(await screen.findByText("That completes the work.")).toBeTruthy()
 })
 
 it("keeps an unfinished answer while paging through a Lead’s requests and routes it to the asking Thread", async () => {
