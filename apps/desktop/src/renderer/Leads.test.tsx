@@ -862,11 +862,7 @@ it("lists a Lead's Notes, the Mandate and the Rules first with who last changed 
   await user.type(text, "Only Settings.")
   await user.click(within(mandate).getByRole("button", { name: "Save" }))
 
-  await waitFor(() =>
-    expect(screen.getByRole("heading", { level: 1, name: /Desktop/ }).textContent).toContain(
-      "Only Settings.",
-    ),
-  )
+  expect(await within(mandate).findByText("Only Settings.", { selector: "p" })).toBeTruthy()
 })
 
 it("keeps a refused save's reason on the Note it was for", async () => {
