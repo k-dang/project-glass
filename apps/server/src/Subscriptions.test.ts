@@ -1,4 +1,3 @@
-import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { assert, it } from "@effect/vitest"
 import {
   Event,
@@ -10,7 +9,6 @@ import {
   Subscription,
 } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Predicate, Schema } from "effect"
-import { SqlClient } from "effect/sql"
 import { fail, failed, subscribe, subscribeArguments } from "../test/pullRequestUpdates"
 import {
   calledBy,
@@ -24,11 +22,14 @@ import {
   settled,
   threadsFixture,
 } from "../test/threadsFixture"
+import {
+  databaseWithAThread,
+  startUsersTurn,
+  subscriptionServices,
+} from "../test/subscriptionStore"
 import { greeterPullRequest } from "../test/threadWithPullRequest"
 import { EventLog } from "./EventLog"
-import { migrationLoader } from "./Migrations"
 import { Subscriptions } from "./Subscriptions"
-import { Transcripts } from "./Transcripts"
 import { Continues } from "./updateDelivery"
 import { watchSettledIds } from "../test/standings"
 import { until } from "../test/until"
@@ -279,39 +280,13 @@ it.live("refuses a Subscription asked for in a Turn the Agent harness started by
 
 const storeInAUsersTurn = Effect.gen(function* () {
   const context = yield* Layer.build(
-    Subscriptions.layer.pipe(
-      Layer.provideMerge(Layer.merge(Transcripts.layer, EventLog.layer)),
-      Layer.provideMerge(
-        SqliteMigrator.layer({ loader: migrationLoader }).pipe(
-          Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
-        ),
-      ),
-    ),
+    subscriptionServices.pipe(Layer.provide(Layer.succeedContext(yield* databaseWithAThread))),
   )
-
-  const sql = Context.get(context, SqlClient.SqlClient)
-
-  yield* sql`INSERT INTO thread ${sql.insert({
-    id: "thread",
-    name: "thread",
-    owner: "glass-demo",
-    repo: "greeter",
-    base_branch: "main",
-    harness: "pi",
-    folder: "thread",
-    created_at: "2026-11-20T00:00:00.000Z",
-  })}`
-
-  yield* Context.get(context, Transcripts).startOrQueue("thread", {
-    message: "Look after the PR",
-    images: [],
-    context: null,
-  })
 
   return {
     subscriptions: Context.get(context, Subscriptions),
     eventLog: Context.get(context, EventLog),
-    usersTurn: yield* Context.get(context, Transcripts).runningTurn("thread"),
+    usersTurn: yield* startUsersTurn.pipe(Effect.provide(context)),
   }
 })
 
