@@ -17,7 +17,6 @@ const RENDERER_URL = "glass://app/index.html"
 export const DEFAULT_SCALE = "threads=500,turns=40,files=150"
 const SETTLE_MS = 2000
 const QUIET_MS = 2000
-const WARM_UP_ROUNDS = 2
 const READY_TIMEOUT_MS = 60_000
 
 type Numbers = Readonly<Record<string, number>>
@@ -396,9 +395,9 @@ export const openBaseline = async (options: {
   const settleAndWarmUp = async (window: GlassWindow) => {
     await window.page.evaluate(quietScript, Schema.Number, READY_TIMEOUT_MS)
     // A view's first visits in a renderer load its code and data and run slower, so unmeasured rounds go first.
-    for (let round = 0; round < WARM_UP_ROUNDS; round++) {
-      for (const workload of WORKLOADS) await warmUp(window, workload)
-    }
+    for (const workload of WORKLOADS) await warmUp(window, workload)
+    // The last one measures and drops its numbers, so every kept round follows the same settles and garbage collections.
+    for (const workload of WORKLOADS) await runWorkload(window, spansFile, workload)
   }
 
   // The fresh profile and demo preparation would skew the same-home relaunch distribution.

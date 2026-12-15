@@ -1,14 +1,18 @@
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
 import { DEFAULT_SCALE, git, openBaseline, type Summary } from "./baseline.ts"
 import { benchCheck, benchResult, type SideName } from "./benchResult.ts"
 import { openDevBaseline } from "./devStartup.ts"
+import { checkoutProcesses } from "./processes.ts"
 
 const harness = join(import.meta.dirname, "..", "..", "..", "..")
 
 const RUN_ID = "bench"
 
 const LIMIT_MINUTES = 22
+
+const LEFTOVERS_LIMIT_MS = 90_000
 
 interface Run {
   readonly measure: (launch: number) => Promise<void>
@@ -36,7 +40,15 @@ const openBuilt = async (checkout: string, repeats: number): Promise<Run> => {
   }
 }
 
+// WARNING: An agent host can outlive its Glass by up to a minute before it stops itself (apps/server/src/agentHost/forgotten.ts).
+const leftoversGone = async (checkout: string) => {
+  const deadline = Date.now() + LEFTOVERS_LIMIT_MS
+
+  while (checkoutProcesses(checkout).length > 0 && Date.now() < deadline) await sleep(500)
+}
+
 const openDev = async (checkout: string): Promise<Run> => {
+  await leftoversGone(checkout)
   const run = openDevBaseline({ checkout, id: RUN_ID, scale: undefined })
 
   await run.cold(0, { reset: false }).catch(async (error: Error) => {
