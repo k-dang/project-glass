@@ -321,6 +321,7 @@ const sidebarGroups = (shown: ReadonlyArray<Thread>, settledIds: ReadonlySet<str
   return { leads, leadsById, startedByLead, ordinary, settled }
 }
 
+// WARNING: This comment only proves that the bench check stays neutral.
 function ThreadNav(props: {
   list: ReadonlyArray<Thread>
   failed: ReadonlyArray<FailedRemoval>
