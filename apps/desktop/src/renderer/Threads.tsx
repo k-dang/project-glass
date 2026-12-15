@@ -750,7 +750,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
           keepMounted
           render={<ul />}
           aria-label={`Threads of ${lead.name}`}
-          className="flex flex-col"
+          className="flex flex-col gap-0.5 pt-0.5"
         >
           {started.map((thread) => (
             <StartedRow key={thread.id} thread={thread} />
