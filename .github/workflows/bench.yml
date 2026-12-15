@@ -2,7 +2,7 @@ name: Bench
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize, labeled]
+    types: [labeled, reopened, synchronize]
   schedule:
     - cron: "23 8 * * *"
 
@@ -41,9 +41,9 @@ jobs:
       - name: Build both sides
         timeout-minutes: 8
         run: |
-          pnpm --dir "$BASE" install
+          (cd "$BASE" && pnpm install)
           for side in "$BASE" "$GITHUB_WORKSPACE"; do
-            pnpm --dir "$side" --filter ./apps/server --filter ./apps/desktop build
+            (cd "$side" && pnpm --filter ./apps/server --filter ./apps/desktop --fail-if-no-match build)
           done
       - name: Let Chromium's sandbox create the user namespaces Ubuntu's AppArmor blocks
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
