@@ -1,17 +1,7 @@
-import * as NodeSocket from "@effect/platform-node/NodeSocket"
-import { Layer } from "effect"
-import { FetchHttpClient } from "effect/http"
-import { EventLoopStalls } from "./eventLoopStalls"
-import { takeGlassVariables } from "./glassVariables"
-import { ServerLive } from "./server"
-import { ServerConfig } from "./ServerConfig"
-import { runMain, wideEventsToStdoutAndOtlp } from "./wideEvents"
+import { enableCompileCache } from "node:module"
 
-Layer.launch(
-  ServerLive.pipe(
-    Layer.provide(EventLoopStalls),
-    Layer.provide(ServerConfig.layer),
-    Layer.provide(NodeSocket.layerWebSocketConstructor),
-    Layer.provide(takeGlassVariables()),
-  ),
-).pipe(runMain(wideEventsToStdoutAndOtlp("backend").pipe(Layer.provide(FetchHttpClient.layer))))
+// WARNING: Demo homes and their temp folders are deleted, and launchers rebuild when the bundle's folder changes, so the cache sits beside that folder.
+enableCompileCache(`${import.meta.dirname}-compile-cache`)
+
+// WARNING: Node caches only what it compiles after enableCompileCache, so the backend loads behind a dynamic import.
+await import("./backend")
