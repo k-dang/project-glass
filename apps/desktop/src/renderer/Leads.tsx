@@ -4,7 +4,6 @@ import {
   IssueNeedsYou,
   type IssueStanding,
   type Lead,
-  MANDATE_NOTE,
   type Note,
   repositoryKey,
   type Thread,
@@ -58,7 +57,6 @@ export function LeadTitle(props: { thread: LeadThread }) {
   const { thread } = props
   const { lead } = thread
   const change = useAtomSet(changeLeadAtom(thread.id))
-  const mandate = useLeadNotes(thread.id).find(({ name }) => name === MANDATE_NOTE)?.text ?? ""
 
   return (
     <h1 className="flex min-w-0 items-center gap-2">
@@ -67,13 +65,10 @@ export function LeadTitle(props: { thread: LeadThread }) {
         label={`Change ${thread.name}'s mark`}
         onChange={(mark) => change({ ...lead, mark })}
       />
-      <span className="shrink-0 font-medium">{thread.name}</span>
-      <span className="flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">
-        <FolderGit2 aria-hidden className="size-3.5" />
-        {repositoryKey(thread.repository)}
-      </span>
-      <span className="truncate text-xs text-muted-foreground" title={mandate}>
-        {mandate}
+      <span className="truncate font-medium">{thread.name}</span>
+      <span className="flex min-w-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">
+        <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
+        <span className="truncate">{repositoryKey(thread.repository)}</span>
       </span>
     </h1>
   )
