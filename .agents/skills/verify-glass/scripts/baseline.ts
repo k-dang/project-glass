@@ -371,7 +371,6 @@ const withDefaults = (given: string | undefined) => {
   return [...merged.values()].join(",")
 }
 
-/** One demo run of the built app in `checkout`, relaunched on the same data for every measured launch. */
 export const openBaseline = async (options: {
   readonly checkout: string
   readonly id: string
@@ -443,7 +442,6 @@ export const openBaseline = async (options: {
       }
       launches++
     },
-    /** Quits Glass and its backend; the idle demo services, span receiver and agent host stay for the next launch. */
     quit: () => helper("quit"),
     close,
     summary: () => summarize(checkout, { launcher: "built", scale, launches, repeats, firstLaunch, metrics }),

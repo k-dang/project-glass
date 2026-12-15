@@ -184,4 +184,7 @@ export const bench = async (options: {
   console.log(`\n${check.output.summary}\nWritten to ${out}`)
 
   if (failure !== undefined) throw failure
+
+  // WARNING: A process that outlives its dev:fake launcher holds the launcher's output pipe open, which keeps Node running.
+  process.exit()
 }
