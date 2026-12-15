@@ -168,7 +168,7 @@ export function CommandMenu(props: Destinations) {
         const row = chosen.current
         chosen.current = null
 
-        if (!isOpen) row?.run()
+        if (!isOpen && row !== null) queueMicrotask(row.run)
       }}
     >
       <DialogContent

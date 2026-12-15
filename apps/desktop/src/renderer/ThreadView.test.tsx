@@ -619,26 +619,46 @@ it("keeps the hidden panel recoverable across Thread navigation", async () => {
 
   await screen.findByText("This Thread is gone. Pick another Thread or start a new one.")
   const panel = screen.getByRole("complementary", { name: "Threads panel" })
-  await user.click(screen.getByRole("button", { name: "Hide Threads panel" }))
+  await user.click(within(panel).getByRole("button", { name: "Hide Threads panel" }))
 
   expect(panel).toHaveProperty("hidden", true)
   expect(screen.queryByRole("navigation", { name: "Threads list" })).toBeNull()
   const toggle = screen.getByRole("button", { name: "Show Threads panel" })
   expect(toggle.getAttribute("aria-controls")).toBe(panel.id)
   expect(toggle.getAttribute("aria-expanded")).toBe("false")
+  expect(document.activeElement).toBe(toggle)
 
   await user.keyboard("{Control>}n{/Control}")
   await screen.findByRole("region", { name: "New Thread" })
   expect(screen.getByRole("button", { name: "Show Threads panel" })).toBeTruthy()
 
+  const outside = screen.getByRole("link", { name: "Dashboard" })
+  outside.focus()
   await user.keyboard("{Control>}b{/Control}")
   const link = await screen.findByRole("link", { name: thread.name })
+  expect(document.activeElement).toBe(outside)
   link.focus()
   await user.keyboard("{Meta>}b{/Meta}")
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show Threads panel" }))
 
   await user.keyboard(" ")
   expect(screen.getByRole("link", { name: thread.name })).toBeTruthy()
+  expect(document.activeElement).toBe(
+    within(panel).getByRole("button", { name: "Hide Threads panel" }),
+  )
+  expect(screen.queryByRole("button", { name: "Show Threads panel" })).toBeNull()
+})
+
+it("moves focus to the show button when the command menu hides the panel", async () => {
+  const { user } = mount()
+
+  const hide = await screen.findByRole("button", { name: "Hide Threads panel" })
+  hide.focus()
+  await user.keyboard("{Control>}k{/Control}")
+  await user.type(await screen.findByRole("combobox"), "Hide the Threads list{Enter}")
+
+  const show = await screen.findByRole("button", { name: "Show Threads panel" })
+  await waitFor(() => expect(document.activeElement).toBe(show))
 })
 
 it("settles a Thread from its row", async () => {

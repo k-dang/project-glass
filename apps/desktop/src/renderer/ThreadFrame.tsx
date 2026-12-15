@@ -24,7 +24,12 @@ import { InBackground } from "./inBackground"
 import { ThreadPullRequestLink, PullRequestLink, PullRequestStatusIcon } from "./ThreadPullRequest"
 import { ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadsPanelToggle } from "./Threads"
-import { threadDetailsPinnedAtom, placeIcons, placeNames } from "./threadsArea"
+import {
+  threadDetailsPinnedAtom,
+  threadsPanelOpenAtom,
+  placeIcons,
+  placeNames,
+} from "./threadsArea"
 import { LOCAL_SKILLS_LABEL } from "./skillChoice"
 
 const fact =
@@ -120,6 +125,7 @@ export function ThreadFrame(props: {
 }) {
   const wide = useSyncExternalStore(subscribeToWidth, isWide)
   const [pinned, setPinned] = useAtom(threadDetailsPinnedAtom)
+  const panelOpen = useAtomValue(threadsPanelOpenAtom)
   const island = use(DetailsIsland)
   const background = use(InBackground)
   const { details } = props
@@ -132,7 +138,7 @@ export function ThreadFrame(props: {
 
   const header = (
     <header className="flex min-w-0 flex-auto items-center gap-2 pr-3 pl-2 text-sm">
-      <ThreadsPanelToggle />
+      {!panelOpen && <ThreadsPanelToggle />}
       <div className="flex min-w-0 flex-1 items-center gap-2">{props.heading}</div>
       {details?.pullRequest !== undefined && (
         <ThreadPullRequestLink pullRequest={details.pullRequest} />
