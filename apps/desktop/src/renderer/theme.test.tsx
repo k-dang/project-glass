@@ -20,6 +20,8 @@ const stubViewTransitions = () => {
     configurable: true,
     value: ({ update }: { update: () => Promise<void> }) => {
       updates.push(update())
+
+      return { ready: Promise.resolve() }
     },
   })
 

@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
-import { afterEach, expect, it } from "vite-plus/test"
+import { afterEach, expect, it, vi } from "vite-plus/test"
 import { createImageViewer, ImageViewer } from "./ImageViewer"
 import { InBackground } from "./inBackground"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
-it("closes when its Thread moves into the background", async () => {
+it("closes when its Thread moves into the background, and stays closed when it returns", async () => {
+  const warn = vi.spyOn(console, "warn")
   const viewer = createImageViewer()
 
   const shown = (background: boolean) => (
@@ -25,4 +29,9 @@ it("closes when its Thread moves into the background", async () => {
   rerender(shown(true))
 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+  rerender(shown(false))
+
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(warn).not.toHaveBeenCalled()
 })
