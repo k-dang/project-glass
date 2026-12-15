@@ -142,10 +142,14 @@ type Row =
   | { reply: CompletedUpdate; lead: LeadThread }
   | { background: Arr.NonEmptyArray<CompletedUpdate> }
 
+const isMerge = Predicate.or(
+  Predicate.isTagged("ThreadPullRequestMerged"),
+  Predicate.isTagged("PullRequestMerged"),
+)
+
 const routineEvent = (event: Event) =>
   (Predicate.isTagged(event, "ThreadFinished") && !event.report) ||
-  Predicate.isTagged(event, "ThreadPullRequestMerged") ||
-  Predicate.isTagged(event, "PullRequestMerged") ||
+  isMerge(event) ||
   Predicate.isTagged(event, "ChecksPassed") ||
   Predicate.isTagged(event, "MergeConflictCleared")
 
@@ -202,6 +206,10 @@ export function transcriptRows(
 
     const { visible, background } = splitUpdates(context.subscriptions)
 
+    const onlyAcknowledgesMerge =
+      context.subscriptions.every(({ events }) => events.every(({ event }) => isMerge(event))) &&
+      !steps.some((part) => Predicate.isTagged(part, "ToolCall"))
+
     const update = {
       id: turn.id,
       context: { ...context, subscriptions: visible },
@@ -213,20 +221,20 @@ export function transcriptRows(
     }
 
     if (
-      !ended.ending.quiet ||
       context.mergeReviews ||
       visible.length ||
-      update.reply.length ||
-      !background.length
+      !background.length ||
+      (!onlyAcknowledgesMerge && (!ended.ending.quiet || update.reply.length))
     ) {
       rows.push({ reply: update, lead })
       continue
     }
 
+    const folded = { ...update, steps: [...steps, ...update.reply] }
     const previous = rows.at(-1)
 
-    if (previous && "background" in previous) previous.background.push(update)
-    else rows.push({ background: [update] })
+    if (previous && "background" in previous) previous.background.push(folded)
+    else rows.push({ background: [folded] })
   }
 
   return rows
@@ -265,10 +273,7 @@ export function LeadReply({ turn, lead }: { turn: CompletedUpdate; lead: LeadThr
 function backgroundTitle(subscriptions: UpdatedSubscription[]) {
   const merges = subscriptions.flatMap((sub) =>
     sub.events.flatMap(({ event }) =>
-      Predicate.isTagged(event, "ThreadPullRequestMerged") ||
-      Predicate.isTagged(event, "PullRequestMerged")
-        ? [`#${event.pullRequest.number} merged`]
-        : [],
+      isMerge(event) ? [`#${event.pullRequest.number} merged`] : [],
     ),
   )
 
