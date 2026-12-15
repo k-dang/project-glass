@@ -16,3 +16,8 @@ export const table = (
 
   return [line(header), ...rows.map(line)]
 }
+
+export const percent = (fraction: number) => `${(fraction * 100).toFixed(0)}%`
+
+export const shown = (value: number) =>
+  Math.abs(value) >= 100 ? value.toFixed(0) : value.toFixed(1)

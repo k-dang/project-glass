@@ -262,9 +262,9 @@ node $V bench --base <checkout> --head <checkout> --out <folder>    # both alrea
 | `improve`      | a judged metric improved, and the rest are neutral or improved                 | success       |
 | `neutral`      | every judged metric is neutral                                                 | success       |
 
-`pr-changes.readyMs` is reported but not judged. A run that fails (a marker never showed, Glass didn't start) also fails the workflow's `measure` job, and the artifact holds both sides' logs. Don't rerun a noisy run until it passes.
+`pr-changes.readyMs` is reported but not judged. A run that fails (a marker never showed, Glass didn't start, or measuring ran past its limit in `scripts/bench.ts`) also fails the workflow's `measure` job, and the artifact holds both sides' logs. Don't rerun a noisy run until it passes.
 
-The merge base's `bench` measures both sides, so a pull request can't change how it is measured. A pull request that touches `.agents/skills/verify-glass/scripts` or the workflow is measured by its own, and `harnessFrom` in `bench-result.json` says `head`. The demo fixtures and `scripts/dev.ts` still come from each side's checkout, because they are part of what it measures.
+The merge base's `bench` measures both sides, so a pull request can't change how it is measured. A pull request that changes the harness is measured by its own, and `harnessFrom` in `bench-result.json` says `head`. The harness is `.agents/skills/verify-glass/scripts`, the workflow, and the build and demo launch files the scripts import (the list is in the workflow). The seeded demo data and `scripts/dev.ts` come from each side's checkout, because they are part of what it measures.
 
 ## Evidence
 

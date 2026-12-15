@@ -1,18 +1,50 @@
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
-import { DEFAULT_SCALE, git, openBaseline } from "./baseline.ts"
-import { benchCheck, benchMarkdown, benchResult, type SideName } from "./benchResult.ts"
+import { DEFAULT_SCALE, git, openBaseline, type Summary } from "./baseline.ts"
+import { benchCheck, benchResult, type SideName } from "./benchResult.ts"
 import { openDevBaseline } from "./devStartup.ts"
 
 const harness = join(import.meta.dirname, "..", "..", "..", "..")
 
 const RUN_ID = "bench"
 
-interface Side {
-  readonly name: SideName
-  readonly checkout: string
-  built?: Awaited<ReturnType<typeof openBaseline>>
-  dev?: ReturnType<typeof openDevBaseline>
+const LIMIT_MINUTES = 22
+
+interface Run {
+  readonly measure: (launch: number) => Promise<void>
+  readonly close: () => Promise<void>
+  readonly summary: () => Summary
+}
+
+const openBuilt = async (checkout: string, repeats: number): Promise<Run> => {
+  const run = await openBaseline({
+    checkout,
+    id: RUN_ID,
+    scale: DEFAULT_SCALE,
+    repeats,
+    noBuild: true,
+  })
+
+  await run.quit()
+
+  return {
+    ...run,
+    measure: async () => {
+      await run.measureLaunch()
+      await run.quit()
+    },
+  }
+}
+
+const openDev = async (checkout: string): Promise<Run> => {
+  const run = openDevBaseline({ checkout, id: RUN_ID, scale: undefined })
+
+  await run.cold(0, { reset: false }).catch(async (error: Error) => {
+    await run.close()
+    throw error
+  })
+
+  return { ...run, measure: run.warm }
 }
 
 export const bench = async (options: {
@@ -24,107 +56,104 @@ export const bench = async (options: {
   readonly repeats: number
   readonly out: string
 }) => {
-  const { launches, repeats, runner, out } = options
-
-  if (!Number.isInteger(launches) || launches < 1)
-    throw new Error("--launches is a positive integer")
-
-  if (!Number.isInteger(repeats) || repeats < 1) throw new Error("--repeats is a positive integer")
+  const { base, head, launches, repeats, runner, out } = options
   const harnessIs = (checkout: string) => relative(harness, checkout) === ""
 
-  if (!harnessIs(options.base) && !harnessIs(options.head))
+  if (!harnessIs(base) && !harnessIs(head))
     throw new Error("Run bench from the base or the head checkout, so the result can name it")
 
   const startedAt = performance.now()
-  const base: Side = { name: "base", checkout: options.base }
-  const head: Side = { name: "head", checkout: options.head }
 
-  const alternate = async (what: string, step: (side: Side) => Promise<void>) => {
-    for (const side of [base, head]) {
-      await step(side).catch((error: Error) => {
-        throw new Error(`${side.name}, ${what}: ${error.message}`, { cause: error })
+  const sides = [
+    ["base", base],
+    ["head", head],
+  ] as const satisfies ReadonlyArray<readonly [SideName, string]>
+
+  const alternate = async (
+    what: string,
+    step: (side: SideName, checkout: string) => Promise<void>,
+  ) => {
+    for (const [side, checkout] of sides) {
+      await step(side, checkout).catch((error: Error) => {
+        throw new Error(`${side}, ${what}: ${error.message}`, { cause: error })
       })
-      console.log(`${side.name}: ${what} done`)
+      console.log(`${side}: ${what} done`)
     }
   }
 
-  const measureBuilt = async () => {
+  const built = new Map<SideName, Run>()
+  const dev = new Map<SideName, Run>()
+
+  const measure = async (
+    what: string,
+    runs: Map<SideName, Run>,
+    open: (checkout: string) => Promise<Run>,
+  ) => {
     try {
-      await alternate("fresh launch", async (side) => {
-        side.built = await openBaseline({
-          checkout: side.checkout,
-          id: RUN_ID,
-          scale: DEFAULT_SCALE,
-          repeats,
-          noBuild: true,
-        })
-        await side.built.quit()
+      await alternate(`${what} unmeasured first launch`, async (side, checkout) => {
+        runs.set(side, await open(checkout))
       })
 
       for (let launch = 1; launch <= launches; launch++)
-        await alternate(`launch ${launch} of ${launches}`, async ({ built }) => {
-          await built?.measureLaunch()
-          await built?.quit()
-        })
+        await alternate(`${what} launch ${launch} of ${launches}`, async (side) =>
+          runs.get(side)?.measure(launch),
+        )
     } finally {
-      await base.built?.close()
-      await head.built?.close()
+      for (const run of runs.values()) await run.close()
     }
   }
 
-  const measureDev = async () => {
-    try {
-      await alternate("cold dev:fake", async (side) => {
-        side.dev = openDevBaseline({ checkout: side.checkout, id: RUN_ID, scale: undefined })
-        await side.dev.cold(0, { reset: false })
-      })
-
-      for (let launch = 1; launch <= launches; launch++)
-        await alternate(`warm dev:fake ${launch} of ${launches}`, async ({ dev }) => {
-          await dev?.warm(launch)
-        })
-    } finally {
-      await base.dev?.close()
-      await head.dev?.close()
-    }
+  const measureAll = async () => {
+    await measure("built app", built, (checkout) => openBuilt(checkout, repeats))
+    await measure("warm dev:fake", dev, openDev)
   }
 
-  const failure = await measureBuilt()
-    .then(measureDev)
-    .then(
-      () => undefined,
-      (error: Error) => error,
-    )
+  const limit = new Promise<never>((_resolve, reject) => {
+    setTimeout(
+      () => reject(new Error(`measuring took over ${LIMIT_MINUTES} minutes`)),
+      LIMIT_MINUTES * 60_000,
+    ).unref()
+  })
 
-  const summaries = ({ built, dev }: Side) => ({ built: built?.summary(), dev: dev?.summary() })
-  const sides = { base: summaries(base), head: summaries(head) }
-  const mergeBaseSha = git(base.checkout, "rev-parse", "HEAD")
+  const failure = await Promise.race([measureAll(), limit]).then(
+    () => undefined,
+    (error: Error) => error,
+  )
+
+  const summaries = (side: SideName) => ({
+    built: built.get(side)?.summary(),
+    dev: dev.get(side)?.summary(),
+  })
+
+  const measured = { base: summaries("base"), head: summaries("head") }
+  const mergeBaseSha = git(base, "rev-parse", "HEAD")
 
   const result = benchResult(
     {
       baseSha: options.baseSha ?? mergeBaseSha,
-      headSha: git(head.checkout, "rev-parse", "HEAD"),
+      headSha: git(head, "rev-parse", "HEAD"),
       mergeBaseSha,
       harnessSha: git(harness, "rev-parse", "HEAD"),
-      harnessFrom: harnessIs(head.checkout) ? "head" : "base",
+      harnessFrom: harnessIs(head) ? "head" : "base",
       runner: { os: process.platform, label: runner },
       scale: DEFAULT_SCALE,
       samples: { launches, rounds: repeats, interleaved: true },
       durationMs: Math.round(performance.now() - startedAt),
     },
-    sides,
+    measured,
     failure?.message,
   )
 
+  const check = benchCheck(result)
   mkdirSync(out, { recursive: true })
 
   const files = {
     "bench-result.json": result,
-    "bench-check.json": benchCheck(result),
-    "base-built.json": sides.base.built,
-    "base-dev.json": sides.base.dev,
-    "head-built.json": sides.head.built,
-    "head-dev.json": sides.head.dev,
+    "bench-check.json": check,
+    "base-built.json": measured.base.built,
+    "base-dev.json": measured.base.dev,
+    "head-built.json": measured.head.built,
+    "head-dev.json": measured.head.dev,
   }
 
   for (const [name, content] of Object.entries(files)) {
@@ -132,17 +161,15 @@ export const bench = async (options: {
       writeFileSync(join(out, name), `${JSON.stringify(content, null, 2)}\n`)
   }
 
-  for (const { name, checkout } of [base, head]) {
+  for (const [side, checkout] of sides) {
     for (const log of ["baseline.log", "dev-baseline.log"]) {
       const file = join(checkout, ".verify", RUN_ID, log)
 
-      if (existsSync(file)) copyFileSync(file, join(out, `${name}-${log}`))
+      if (existsSync(file)) copyFileSync(file, join(out, `${side}-${log}`))
     }
   }
 
-  const markdown = benchMarkdown(result)
-  writeFileSync(join(out, "bench-summary.md"), markdown)
-  console.log(`\n${markdown}\nWritten to ${out}`)
+  console.log(`\n${check.output.summary}\nWritten to ${out}`)
 
   if (failure !== undefined) throw failure
 }

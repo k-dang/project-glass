@@ -1,4 +1,5 @@
-import { percent, shown, type Summary } from "./baseline.ts"
+import type { Summary } from "./baseline.ts"
+import { percent, shown } from "./table.ts"
 import { judge, median, spread, THRESHOLDS, type Verdict } from "./verdict.ts"
 
 export type SideName = "base" | "head"

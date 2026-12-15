@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { Cdp, cdpJson } from "./cdp.ts"
 import { startSampler } from "./memory.ts"
 import { listenerPid } from "./processes.ts"
-import { table } from "./table.ts"
+import { percent, shown, table } from "./table.ts"
 import { readWindow, spansSize } from "./trace.ts"
 import { judge, median, spread, THRESHOLDS } from "./verdict.ts"
 
@@ -355,10 +355,6 @@ export const stamped = (prefix: string) =>
 export const git = (checkout: string, ...args: Array<string>) =>
   spawnSync("git", args, { cwd: checkout, encoding: "utf8" }).stdout.trim()
 
-export const percent = (fraction: number) => `${(fraction * 100).toFixed(0)}%`
-
-export const shown = (value: number) => (Math.abs(value) >= 100 ? value.toFixed(0) : value.toFixed(1))
-
 export const round = (value: number) => Math.round(value * 10) / 10
 
 const scaleEntries = (spec: string) =>
@@ -448,7 +444,7 @@ export const openBaseline = async (options: {
       }
       launches++
     },
-    /** Quits Glass but keeps its data, so nothing of this run loads the machine until the next launch. */
+    /** Quits Glass and its backend; the idle demo services, span receiver and agent host stay for the next launch. */
     quit: () => helper("quit"),
     close,
     summary: () => summarize(checkout, { launcher: "built", scale, launches, repeats, firstLaunch, metrics }),
@@ -463,8 +459,6 @@ export const baseline = async (options: {
   readonly out: string | undefined
 }) => {
   const { launches, repeats, noBuild } = options
-  if (!Number.isInteger(launches) || launches < 1) throw new Error("--launches is a positive integer")
-  if (!Number.isInteger(repeats) || repeats < 1) throw new Error("--repeats is a positive integer")
   const scale = withDefaults(options.scale)
   const id = options.out ?? stamped("baseline")
 
