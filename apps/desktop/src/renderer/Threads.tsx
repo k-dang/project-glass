@@ -162,7 +162,7 @@ export function ThreadsLayout() {
       title: panelOpen ? "Hide the Threads list" : "Show the Threads list",
       group: "Thread",
       icon: panelOpen ? PanelLeftClose : PanelLeftOpen,
-      shortcut: { key: "b", mod: true, allowInEditable: true },
+      shortcut: { key: "b", mod: true, allowInEditable: true, beforeWidgets: true },
       run: togglePanel,
     },
     {
