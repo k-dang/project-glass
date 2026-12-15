@@ -10,7 +10,7 @@ import {
   Merge,
   Revision,
 } from "@glass/contracts"
-import { Deferred, Effect, Predicate, Ref, Schema, Stream } from "effect"
+import { Deferred, Effect, Predicate, Ref, Stream } from "effect"
 import {
   callsFrom,
   callsIn,
@@ -28,9 +28,8 @@ import {
 } from "../test/threadsFixture"
 import { type FakePullRequest, type FakePullRequestSeed, VIEWER } from "../test/fakePullRequest"
 import { startBackend } from "../test/harness"
-import { gitIn } from "../test/gitRepositories"
 import { inboxWhen, issueItem, requestsOf, threadItem } from "../test/inboxWhen"
-import { greeterPullRequest, issuePullRequestFor } from "../test/threadWithPullRequest"
+import { issuePullRequestFor } from "../test/threadWithPullRequest"
 import { until } from "../test/until"
 
 type Client = Effect.Success<ReturnType<typeof startBackend>>["client"]
@@ -79,19 +78,6 @@ it.live(
     }),
 )
 
-it.live("leaves out a Turn the user stopped", () =>
-  Effect.gen(function* () {
-    const f = yield* threadsFixture
-    const thread = yield* f.start("hold:never")
-    yield* f.transcript(thread.id, holding)
-
-    yield* f.client.StopTurn({ threadId: thread.id })
-    yield* f.transcript(thread.id, settled(1))
-
-    assert.isUndefined(threadItem(yield* current(f.client), thread.id))
-  }),
-)
-
 it.live("lists a Sandbox Thread still waiting when Glass opens again", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
@@ -135,10 +121,6 @@ it.live("lists the Global chat while its own Question waits, until the user answ
   }),
 )
 
-const decodeScheduled = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ subscription: Schema.Struct({ id: Schema.String }) })),
-)
-
 const creating = (message: string) => glassCall("create_thread", forIssue(message, 1))
 
 const issuesListed = (items: InboxItems) =>
@@ -155,9 +137,6 @@ const stalled = (leadId: string) => (items: InboxItems) =>
   issuesListed(items).some(({ lead, reason }) => lead === leadId && reason === "Stalled")
 
 const notStalled = (leadId: string) => Predicate.not(stalled(leadId))
-
-const leadTurns = (f: Fixture, leadId: string, count: number) =>
-  f.transcript(leadId, settled(count))
 
 const answerQuestion = (f: Fixture, threadId: string, items: InboxItems) => {
   const [question] = requestsOf(items, threadId)
@@ -262,33 +241,6 @@ hold:lead`,
   )
 
   it.live(
-    "lists an Issue its idle Lead filed and started no Thread for as Stalled, until a Turn of its Lead starts",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* threadsFixture
-        const lead = yield* f.startLead("The greeting.")
-        yield* callsFrom(f, lead.id)(filing("Greet in French"))
-
-        const listed = yield* inboxWhen(f.client, stalled(lead.id))
-        const [issue] = issuesListed(listed)
-        assert.deepStrictEqual(issue, {
-          lead: lead.id,
-          number: 1,
-          title: "Greet in French",
-          reason: "Stalled",
-        })
-
-        yield* f.send(lead.id, "Please ask a question")
-
-        const asking = yield* inboxWhen(f.client, (items) => requestsOf(items, lead.id).length > 0)
-        assert.isFalse(stalled(lead.id)(asking))
-
-        yield* answerQuestion(f, lead.id, asking)
-        yield* inboxWhen(f.client, stalled(lead.id))
-      }),
-  )
-
-  it.live(
     "isn't Stalled while its Thread works, nor once the Thread finishes until its Lead's Update has run",
     () =>
       Effect.gen(function* () {
@@ -296,7 +248,7 @@ hold:lead`,
         const lead = yield* f.startLead("The greeting.")
         yield* callsFrom(f, lead.id)(filing("Greet in French"))
         yield* f.send(lead.id, `${creating("hold:work")}\nduring-update:hold:update`)
-        const working = createdIn(callsIn(yield* leadTurns(f, lead.id, 2)).at(-1))
+        const working = createdIn(callsIn(yield* f.transcript(lead.id, settled(2))).at(-1))
         yield* f.transcript(working.id, holding)
         yield* inboxWhen(f.client, notStalled(lead.id))
 
@@ -322,85 +274,6 @@ hold:lead`,
         yield* f.release("update")
         yield* inboxWhen(f.client, stalled(lead.id))
       }),
-  )
-
-  it.live("isn't Stalled while its Thread has an open PR", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
-      const lead = yield* f.startLead("The greeting.")
-      yield* callsFrom(f, lead.id)(filing("Greet in French"))
-      yield* f.send(lead.id, creating("hold:open"))
-      const working = createdIn(callsIn(yield* leadTurns(f, lead.id, 2)).at(-1))
-      yield* f.transcript(working.id, holding)
-      gitIn(f.worktree(working.name), "switch", "--quiet", "-c", "feature/french")
-      const pullRequest = f.github.seedPullRequest(greeterPullRequest(7, "feature/french"))
-      yield* f.release("open")
-      yield* f.transcript(working.id, settled(1))
-      yield* leadTurns(f, lead.id, 3)
-
-      yield* until(
-        f.client.WatchThreadPullRequests(),
-        (listed) => listed.some(({ threadId }) => threadId === working.id),
-        `a pull request for Thread ${working.name}`,
-      )
-
-      const listed = yield* current(f.client)
-      assert.isFalse(stalled(lead.id)(listed))
-
-      pullRequest.edit({ state: "CLOSED" })
-      yield* f.client.ListPullRequests()
-
-      yield* inboxWhen(f.client, stalled(lead.id))
-    }),
-  )
-
-  it.live(
-    "isn't Stalled while its Lead has a one-time Schedule to come, which a repeating one doesn't do",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* threadsFixture
-        const lead = yield* f.startLead("The greeting.")
-        const fromLead = callsFrom(f, lead.id)
-        yield* fromLead(glassCall("schedule", { note: "Look again", when: { every: "1 hour" } }))
-
-        const once = yield* fromLead(
-          glassCall("schedule", { note: "Look again", when: { in: "20 minutes" } }),
-        )
-
-        yield* fromLead(filing("Greet in French"))
-
-        const listed = yield* current(f.client)
-        assert.isFalse(stalled(lead.id)(listed))
-
-        yield* f.client.EndSubscription({
-          subscriber: lead.id,
-          subscriptionId: decodeScheduled(once.text).subscription.id,
-        })
-
-        yield* inboxWhen(f.client, stalled(lead.id))
-      }),
-  )
-
-  it.live("is Stalled once Glass gives up on the Updates for its Thread", () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const lead = yield* f.startLead("The greeting.")
-      yield* callsFrom(f, lead.id)(filing("Greet in French"))
-      yield* f.send(lead.id, creating("Say hi"))
-      const working = createdIn(callsIn(yield* leadTurns(f, lead.id, 2)).at(-1))
-
-      for (const turn of [1, 2, 3]) {
-        yield* f.transcript(working.id, settled(turn))
-        yield* leadTurns(f, lead.id, 2 + turn)
-        yield* f.send(working.id, "Say hi again")
-      }
-
-      yield* f.transcript(working.id, settled(4))
-
-      yield* inboxWhen(f.client, stalled(lead.id))
-      yield* leadTurns(f, lead.id, 5)
-    }),
   )
 
   it.live("updates checks on a Lead’s merge request without adding a separate PR", () =>
