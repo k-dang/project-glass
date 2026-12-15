@@ -127,18 +127,3 @@ export const failedRuns = (turn: Turn | undefined) =>
       Predicate.isTagged(event, "ChecksFailed") ? event.checks.map(({ url }) => url) : [],
     ),
   )
-
-export const failThreeTimes = Effect.fnUntraced(function* (
-  f: Pick<Fixture, "client" | "transcript"> & {
-    readonly thread: { readonly id: string }
-    readonly pullRequest: FakePullRequest
-  },
-) {
-  for (const run of [1, 2, 3]) {
-    fail(f.pullRequest, failed("lint", run))
-    yield* f.client.ListPullRequests()
-    yield* f.transcript(f.thread.id, settled(2 + run))
-    rerun(f.pullRequest)
-    yield* f.client.ListPullRequests()
-  }
-})
