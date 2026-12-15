@@ -1,18 +1,17 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
 import { BinaryFile, ImageFile, TextFile } from "@glass/contracts"
-import { Effect, Layer } from "effect"
+import { Effect, FileSystem, Layer } from "effect"
 import { symlinkSync, writeFileSync } from "node:fs"
-import { mkdtemp } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { FolderFiles } from "./FolderFiles"
 import { HostThreadError } from "./protocol"
 
 it.effect("finds and reads a folder's files by kind, refusing paths that leave it", () =>
   Effect.gen(function* () {
-    const outside = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "glass-outside-")))
-    const folder = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "glass-read-")))
+    const fs = yield* FileSystem.FileSystem
+    const outside = yield* fs.makeTempDirectoryScoped({ prefix: "glass-outside-" })
+    const folder = yield* fs.makeTempDirectoryScoped({ prefix: "glass-read-" })
     const png = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0)
 
     writeFileSync(join(outside, "secret.txt"), "secret\n")
@@ -44,5 +43,5 @@ it.effect("finds and reads a folder's files by kind, refusing paths that leave i
       ".",
     ])
       assert.instanceOf(yield* Effect.flip(read(path)), HostThreadError)
-  }).pipe(Effect.provide(FolderFiles.layer.pipe(Layer.provide(NodeServices.layer)))),
+  }).pipe(Effect.provide(FolderFiles.layer.pipe(Layer.provideMerge(NodeServices.layer)))),
 )

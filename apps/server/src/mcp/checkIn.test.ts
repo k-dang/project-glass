@@ -9,11 +9,9 @@ import {
 } from "@glass/contracts"
 import { Effect, Fiber, Predicate, Schema } from "effect"
 import { writeFileSync } from "node:fs"
-import { mkdtemp } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { gitIn } from "../../test/gitRepositories"
-import { startBackend } from "../../test/harness"
+import { isolatedHome, startBackend } from "../../test/harness"
 import { inboxWhen } from "../../test/inboxWhen"
 import { connectMcp, toolResult, toolText } from "../../test/mcpClient"
 import { until } from "../../test/until"
@@ -29,10 +27,8 @@ const waitingCheckIn = (client: Backend["client"]) =>
     Effect.map((items) => checkIns(items)[0]!),
   )
 
-const temporaryFolder = Effect.promise(() => mkdtemp(join(tmpdir(), "glass-check-in-")))
-
 const repositoryWithWork = Effect.gen(function* () {
-  const folder = yield* temporaryFolder
+  const folder = yield* isolatedHome
 
   gitIn(folder, "init", "--quiet", "--initial-branch=main")
   writeFileSync(join(folder, "retry.ts"), "export const attempts = 1\n")

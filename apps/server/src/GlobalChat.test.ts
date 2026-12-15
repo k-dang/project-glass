@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest"
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import {
   ThreadContext,
   AnswerQuestion,
@@ -26,6 +25,7 @@ import {
   Effect,
   Exit,
   Fiber,
+  FileSystem,
   Layer,
   Option,
   Predicate,
@@ -37,9 +37,6 @@ import {
 import { RpcTest } from "effect/rpc"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 import { watchDeadlines } from "../test/deadlines"
 import { AgentHostRpcs, HOST_PROTOCOL } from "./agentHost/protocol"
 import type { HostClient } from "./Placement"
@@ -343,8 +340,6 @@ const openGlobal = <E>(
   reattached = false,
   database?: Layer.Layer<SqlClient.SqlClient, E>,
 ) => {
-  const home = mkdtempSync(join(tmpdir(), "glass-host-"))
-
   const host = LocalAgentHost.of({
     client: Effect.succeed(client),
     clientFor: () => Effect.succeed(client),
@@ -382,12 +377,12 @@ const openGlobal = <E>(
         githubApiUrl: "http://127.0.0.1",
         agentHostBundle: "agentHost.mjs",
         gitRemote: "https://github.com",
-        dataDirectory: home,
-        homeDirectory: home,
-        logFile: join(home, "backend.log"),
+        dataDirectory: "glass-home",
+        homeDirectory: "glass-home",
+        logFile: "glass-home/backend.log",
       }),
     ),
-    Layer.provide(NodeFileSystem.layer),
+    Layer.provide(FileSystem.layerNoop({ makeDirectory: () => Effect.void })),
     Layer.provide(ThreadTurns.layer),
     Layer.provideMerge(Transcripts.layer),
     Layer.provideMerge(Layer.mock(ToDos)({})),

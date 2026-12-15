@@ -1,10 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
 import { BinaryFile, ChangedFile, NoTextChanges, TextPatch } from "@glass/contracts"
-import { Effect, Layer } from "effect"
+import { Effect, FileSystem, Layer } from "effect"
 import { utimesSync, writeFileSync } from "node:fs"
-import { mkdtemp } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { gitIn } from "../test/gitRepositories"
 import { Git } from "./git"
@@ -15,7 +13,11 @@ const ChangesLive = Changes.layer.pipe(
   Layer.provideMerge(NodeServices.layer),
 )
 
-const temporaryFolder = Effect.promise(() => mkdtemp(join(tmpdir(), "glass-changes-")))
+const temporaryFolder = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+
+  return yield* fs.makeTempDirectoryScoped({ prefix: "glass-changes-" })
+})
 
 const branchWithWork = Effect.gen(function* () {
   const folder = yield* temporaryFolder
