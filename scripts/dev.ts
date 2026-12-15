@@ -258,8 +258,6 @@ const prepareWorkspace = async () => {
   fakeHome = mkdtempSync(join(tmpdir(), `glass-dev-${workspace}-`))
   console.log(`[dev] Local GitHub and scripted model responses. Demo data in ${fakeHome}`)
 
-  console.log("[dev] Press Ctrl+Shift+D in Glass for demo controls (Cmd+Shift+D on Mac)")
-
   const starting = startDemoWorkspace(fakeHome, workspace, {
     signal: stopping.signal,
     build: { demo: server.dist, server: server.dist },

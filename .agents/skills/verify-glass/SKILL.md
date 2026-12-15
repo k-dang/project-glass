@@ -45,8 +45,8 @@ Use `fake-github comment` to queue a comment on **Rate-limit the public API** fo
 GraphQL request. Reload the PR to see it. See [Submitting a Review](./features/submit-review.md).
 Use `fake-model hold` before a Turn and wait for "Holding a model response" in that log.
 `fake-model release` lets pending Claude Code and pi replies finish. The hold also affects naming Threads.
-Both controls survive relaunch. Check them with `doctor`. Dev exposes the same controls with
-Ctrl+Shift+D (Cmd+Shift+D on Mac). Dev opens `everyday` without live Threads; its **Start live Threads** control runs the setup a demo launch runs.
+Both controls survive relaunch. Check them with `doctor`. Dev exposes the same controls in the
+**Demo** menu in its left rail. Dev opens `everyday` without live Threads; its **Start live Threads** control runs the setup a demo launch runs.
 
 Use `relaunch` to keep edits, permission decisions and controls. Use `reset --run <id>` to
 discard them and reopen the original demo scenario and scale with the existing build. Evidence

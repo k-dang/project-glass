@@ -109,62 +109,63 @@ if (process.type === "browser") {
           if (message === "reset") reset()
         })
 
-        window.webContents.on("before-input-event", (event, input) => {
-          const modifier = process.platform === "darwin" ? input.meta : input.control
+        const { demoControls } = require("./demoControls.ts")
+        const { offline, comment, held } = demoControls(home)
 
-          if (input.type !== "keyDown" || !modifier || !input.shift || input.code !== "KeyD") return
-          event.preventDefault()
+        const toggles = [
+          { label: "GitHub API offline", control: offline },
+          { label: "Hold model responses", control: held },
+        ]
 
-          if (input.isAutoRepeat) return
+        const showActive = () =>
+          window.webContents.send(
+            "demo-controls-active",
+            toggles.flatMap(({ label, control }) => (control.active() ? [label] : [])),
+          )
 
-          void import("./demoControls.ts").then(({ demoControls }) => {
-            const { offline, comment, held } = demoControls(home)
-
-            Menu.buildFromTemplate([
-              { label: "Demo controls", enabled: false },
-              { type: "separator" },
-              {
-                label: "GitHub API offline",
-                type: "checkbox",
-                checked: offline.active(),
-                click: (item) => offline.set(item.checked),
+        window.webContents.session.registerPreloadScript({
+          type: "frame",
+          filePath: require.resolve("./demoButton.cjs"),
+        })
+        window.webContents.on("dom-ready", showActive)
+        window.webContents.ipc.on("demo-controls-open", (_event, { x, y }) => {
+          Menu.buildFromTemplate([
+            ...toggles.map(({ label, control }) => ({
+              label,
+              type: "checkbox",
+              checked: control.active(),
+              click: (item) => {
+                control.set(item.checked)
+                showActive()
               },
-              {
-                label: "Queue comment on Rate-limit the public API",
-                click: comment.queue,
-              },
-              {
-                label: "Hold model responses",
-                type: "checkbox",
-                checked: held.active(),
-                click: (item) => held.set(item.checked),
-              },
-              ...(controls === "everyday"
-                ? [
-                    {
-                      label: "Start live Threads",
-                      click: () => void readEndpoint().then((endpoint) => process.send(endpoint)),
-                    },
-                  ]
-                : []),
-              { type: "separator" },
-              {
-                label: "Reset demo…",
-                click: () => {
-                  const choice = dialog.showMessageBoxSync(window, {
-                    type: "warning",
-                    message: "Discard changes and reset this demo?",
-                    detail: "Glass will reopen the original scenario with both controls off.",
-                    buttons: ["Cancel", "Reset demo"],
-                    defaultId: 0,
-                    cancelId: 0,
-                  })
+            })),
+            { type: "separator" },
+            { label: "Queue comment on Rate-limit the public API", click: comment.queue },
+            ...(controls === "everyday"
+              ? [
+                  {
+                    label: "Start live Threads",
+                    click: () => void readEndpoint().then((endpoint) => process.send(endpoint)),
+                  },
+                ]
+              : []),
+            { type: "separator" },
+            {
+              label: "Reset demo…",
+              click: () => {
+                const choice = dialog.showMessageBoxSync(window, {
+                  type: "warning",
+                  message: "Discard changes and reset this demo?",
+                  detail: "Glass will reopen the original scenario with both controls off.",
+                  buttons: ["Cancel", "Reset demo"],
+                  defaultId: 0,
+                  cancelId: 0,
+                })
 
-                  if (choice === 1) reset()
-                },
+                if (choice === 1) reset()
               },
-            ]).popup({ window })
-          })
+            },
+          ]).popup({ window, x, y })
         })
       }
 
