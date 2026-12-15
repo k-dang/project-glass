@@ -1,12 +1,16 @@
 import { InboxIssue, InboxThread, type InboxItems } from "@glass/contracts"
 import { Option, Predicate, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { type InboxResult, shownInboxAtom, watchedInboxAtom } from "./inboxArea"
+import { watchedInboxAtom } from "./inboxArea"
 import { waitingRequests } from "./standing"
 
-const requestsIn = (inboxAtom: Atom.Atom<InboxResult>) => (leadId: string) =>
+export const pickedRequestAtom = Atom.family((_leadId: string) =>
+  Atom.make<string | null>(null).pipe(Atom.keepAlive),
+)
+
+export const leadRequestsAtom = Atom.family((leadId: string) =>
   Atom.make((get) => {
-    const inbox: InboxItems = Option.getOrElse(AsyncResult.value(get(inboxAtom)), () => [])
+    const inbox: InboxItems = Option.getOrElse(AsyncResult.value(get(watchedInboxAtom)), () => [])
 
     const requests = inbox
       .filter(Schema.is(InboxThread))
@@ -31,8 +35,5 @@ const requestsIn = (inboxAtom: Atom.Atom<InboxResult>) => (leadId: string) =>
     const asks = [...requests, ...issues]
 
     return { requests, issues, asks }
-  })
-
-export const leadRequestsAtom = Atom.family(requestsIn(watchedInboxAtom))
-
-export const dockRequestsAtom = Atom.family(requestsIn(shownInboxAtom))
+  }),
+)

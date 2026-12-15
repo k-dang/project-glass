@@ -11,11 +11,11 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect } from "effect"
 import { expect, it } from "vite-plus/test"
 import type { FakePullRequestSeed } from "../../../server/test/desktopTests"
-import { holdMerged } from "../../test/mergedHold"
 import { base } from "../../test/pullRequests"
 import {
   combined,
   FakeGitHub,
+  fakePullRequest,
   hold,
   type HeldCall,
   next,
@@ -57,9 +57,10 @@ const askingForMerges = (firstSeed: Partial<FakePullRequestSeed> = {}) =>
           mergeAsk(1, "Greet in French"),
           mergeAsk(2, "Greet in Dutch"),
           mergeAsk(3, "Greet in Welsh"),
+          mergeAsk(4, "Greet in Irish"),
         ]),
         Effect.map(FakeGitHub, (github) => {
-          for (const number of [1, 2, 3])
+          for (const number of [1, 2, 3, 4])
             github.seedPullRequest({
               owner: "glass-demo",
               repo: "greeter",
@@ -89,55 +90,110 @@ const dockOf = async (firstTitle: RegExp) => {
   return dock
 }
 
-it("shows a request as merging, then merged, before the next one takes its place", async () => {
-  const merges: Array<HeldCall<"MergePullRequest">> = []
-  const merged = holdMerged()
+type Dock = Awaited<ReturnType<typeof dockOf>>
 
-  const { user } = mount(
+const mergeIn = async (dock: Dock) => {
+  await waitFor(() => expect(enabled(dock.getByRole("button", { name: "Merge" }))).toBe(true))
+
+  return dock.getByRole("button", { name: "Merge" })
+}
+
+const mountHolding = async () => {
+  const merges: Array<HeldCall<"MergePullRequest">> = []
+
+  const { user, call } = mount(
     combined(askingForMerges(), { handlers: { MergePullRequest: hold(merges) } }),
     `/threads/${lead.id}`,
   )
 
-  const dock = await dockOf(/Greet in French/)
-  await waitFor(() => expect(enabled(dock.getByRole("button", { name: "Merge" }))).toBe(true))
-  await user.click(dock.getByRole("button", { name: "Merge" }))
+  return { merges, user, call, dock: await dockOf(/Greet in French/) }
+}
+
+it("puts the next request in a merged one's place on press, and says it merged once GitHub has", async () => {
+  const { merges, user, dock } = await mountHolding()
+  await user.click(dock.getByRole("button", { name: "Next request" }))
+  await dock.findByRole("button", { name: /Greet in Dutch/ })
+  await user.click(await mergeIn(dock))
+
+  expect(dock.getByRole("button", { name: /Greet in Welsh/ })).toBeTruthy()
+  expect(dock.getByText("2 of 3")).toBeTruthy()
+
+  const needsYou = within(screen.getByRole("region", { name: "Needs you" }))
+  expect(needsYou.queryByText("Greet in Dutch")).toBeNull()
+  expect(screen.queryByText("Merged #2")).toBeNull()
 
   const merge = await next(merges)
-  expect(enabled(dock.getByRole("button", { name: "Merging…" }))).toBe(false)
-
   merge.proceed()
-  expect(await dock.findByText("Merged #1")).toBeTruthy()
-  await waitFor(() =>
-    expect(
-      within(screen.getByRole("region", { name: "Done" })).getByText("Greet in French"),
-    ).toBeTruthy(),
-  )
-  expect(dock.getByRole("button", { name: /Greet in French/ })).toBeTruthy()
-  expect(dock.queryByRole("button", { name: "Merge" })).toBeNull()
-  expect(dock.queryByText("Needs you")).toBeNull()
-
-  await merged.end()
-  expect(await dock.findByRole("button", { name: /Greet in Dutch/ })).toBeTruthy()
-  expect(dock.getByText("Needs you")).toBeTruthy()
-  expect(dock.queryByText("Merged #1")).toBeNull()
+  expect(await screen.findByText("Merged #2")).toBeTruthy()
+  expect(dock.getByRole("button", { name: /Greet in Welsh/ })).toBeTruthy()
 })
 
-it("brings a request's Merge back when GitHub refuses", async () => {
-  const merges: Array<HeldCall<"MergePullRequest">> = []
+it("merges only the pressed request on a double-click", async () => {
+  const { merges, user, dock } = await mountHolding()
+  await user.dblClick(await mergeIn(dock))
 
-  const { user } = mount(
-    combined(askingForMerges(), { handlers: { MergePullRequest: hold(merges) } }),
-    `/threads/${lead.id}`,
+  const following = await mergeIn(dock)
+  expect(dock.getByRole("button", { name: /Greet in Dutch/ })).toBeTruthy()
+  expect(following.closest("[inert]")).not.toBeNull()
+
+  const merge = await next(merges)
+  expect(merge.payload.pullRequest.number).toBe(1)
+  merge.proceed()
+  await screen.findByText("Merged #1")
+  expect(merges).toHaveLength(0)
+})
+
+it.each([
+  ["refuses", Effect.fail(new StaleRevision()), "The pull request has new commits (#1)", true],
+  ["fails unexpectedly", Effect.die("boom"), /\(#1\)$/, false],
+] as const)(
+  "brings the request back, selected, when a merge %s",
+  async (_, answer, title, reloads) => {
+    const { merges, user, dock } = await mountHolding()
+    await user.click(await mergeIn(dock))
+    await user.click(dock.getByRole("button", { name: "Next request" }))
+    await dock.findByRole("button", { name: /Greet in Welsh/ })
+    ;(await next(merges)).answer(answer)
+
+    expect(await screen.findByText(title)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Reload" }) !== null).toBe(reloads)
+    expect(dock.getByRole("button", { name: /Greet in French/ })).toBeTruthy()
+    await mergeIn(dock)
+  },
+)
+
+it("moves to the request after the merged one when an earlier one has already left", async () => {
+  const { merges, user, call, dock } = await mountHolding()
+  await user.click(dock.getByRole("button", { name: "Next request" }))
+  await call((client) =>
+    fakePullRequest({ owner: "glass-demo", repo: "greeter", number: 1 }).pipe(
+      Effect.tap((pullRequest) => Effect.sync(() => pullRequest.edit({ state: "MERGED" }))),
+      Effect.andThen(client.ListPullRequests()),
+    ),
   )
+  await dock.findByText("1 of 3")
+  expect(dock.getByRole("button", { name: /Greet in Dutch/ })).toBeTruthy()
 
-  const dock = await dockOf(/Greet in French/)
-  await waitFor(() => expect(enabled(dock.getByRole("button", { name: "Merge" }))).toBe(true))
-  await user.click(dock.getByRole("button", { name: "Merge" }))
-  ;(await next(merges)).answer(Effect.fail(new StaleRevision()))
+  await user.click(await mergeIn(dock))
+  expect(dock.getByRole("button", { name: /Greet in Welsh/ })).toBeTruthy()
+  ;(await next(merges)).proceed()
+  await screen.findByText("Merged #2")
+  expect(dock.getByRole("button", { name: /Greet in Welsh/ })).toBeTruthy()
+})
 
-  expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy()
-  expect(enabled(dock.getByRole("button", { name: "Merge" }))).toBe(true)
-  expect(dock.getByText("merge #1")).toBeTruthy()
+it("selects a request whose merge failed while its Lead was closed", async () => {
+  const { merges, user, dock } = await mountHolding()
+  await user.click(dock.getByRole("button", { name: "Next request" }))
+  await user.click(await mergeIn(dock))
+  const merge = await next(merges)
+
+  await user.click(screen.getByRole("link", { name: "Dashboard" }))
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Lead requests" })).toBeNull())
+  merge.answer(Effect.fail(new StaleRevision()))
+  await screen.findByText("The pull request has new commits (#2)")
+
+  window.history.back()
+  await dockOf(/Greet in Dutch/)
 })
 
 it("says auto-merge is on without taking the request for merged", async () => {
@@ -150,34 +206,4 @@ it("says auto-merge is on without taking the request for merged", async () => {
   expect(dock.getByText("merge #1")).toBeTruthy()
   expect(dock.getByText("Needs you")).toBeTruthy()
   expect(dock.queryByRole("button", { name: /^Merge/ })).toBeNull()
-})
-
-it("brings Merge back when Glass fails unexpectedly, rather than merging forever", async () => {
-  const merges: Array<HeldCall<"MergePullRequest">> = []
-
-  const { user } = mount(
-    combined(askingForMerges(), { handlers: { MergePullRequest: hold(merges) } }),
-    `/threads/${lead.id}`,
-  )
-
-  const dock = await dockOf(/Greet in French/)
-  await waitFor(() => expect(enabled(dock.getByRole("button", { name: "Merge" }))).toBe(true))
-  await user.click(dock.getByRole("button", { name: "Merge" }))
-  ;(await next(merges)).answer(Effect.die("boom"))
-
-  await waitFor(() => expect(enabled(dock.getByRole("button", { name: "Merge" }))).toBe(true))
-})
-
-it("moves on to the request after the merged one, not back to the first", async () => {
-  const merged = holdMerged()
-  const { user } = mount(askingForMerges(), `/threads/${lead.id}`)
-  const dock = await dockOf(/Greet in French/)
-  await user.click(dock.getByRole("button", { name: "Next request" }))
-  await dock.findByRole("button", { name: /Greet in Dutch/ })
-  await waitFor(() => expect(enabled(dock.getByRole("button", { name: "Merge" }))).toBe(true))
-  await user.click(dock.getByRole("button", { name: "Merge" }))
-
-  expect(await dock.findByText("Merged #2")).toBeTruthy()
-  await merged.end()
-  expect(await dock.findByRole("button", { name: /Greet in Welsh/ })).toBeTruthy()
 })

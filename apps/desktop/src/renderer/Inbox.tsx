@@ -1,4 +1,4 @@
-import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   AllowRequest,
   type InboxGroup,
@@ -7,7 +7,7 @@ import {
   inboxGroups,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Equivalence, Predicate } from "effect"
+import { Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Listbox, ListboxItem, ListboxItemIcon } from "@ui-sdk/react/listbox"
 import { ChevronDown, ChevronLeft, ChevronRight, Inbox as InboxIcon } from "lucide-react"
@@ -33,13 +33,13 @@ import {
   turnSeenOf,
   Waited,
 } from "./inboxItem"
-import { markTurnSeenAtom, type InboxResult, shownInboxAtom, watchedInboxAtom } from "./inboxArea"
+import { markTurnSeenAtom, type InboxResult, pickedAtom, watchedInboxAtom } from "./inboxArea"
+import { PauseAfterMerge } from "./PauseAfterMerge"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem } from "./problems"
+import { useSelectedKey } from "./useSelectedKey"
 import { useShortcuts } from "./useShortcuts"
 import { useMinuteClock } from "./age"
-
-const pickedAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
 
 const draftsAtom = Atom.make((get) => {
   const drafts: AnswerDrafts = new Map()
@@ -63,32 +63,6 @@ const draftsAtom = Atom.make((get) => {
 
   return drafts
 }).pipe(Atom.keepAlive)
-
-const sameOrder = Equivalence.Array(Equivalence.String)
-
-const nextRemaining = (
-  previous: readonly string[],
-  current: string | null,
-  next: readonly string[],
-): string | null => {
-  if (next.length === 0) return null
-
-  if (current !== null && next.includes(current)) return current
-
-  if (current === null) return next[0] ?? null
-
-  const at = previous.indexOf(current)
-  const later = at === -1 ? undefined : previous.slice(at + 1).find((key) => next.includes(key))
-
-  if (later !== undefined) return later
-
-  const earlier = previous
-    .slice(0, Math.max(at, 0))
-    .toReversed()
-    .find((key) => next.includes(key))
-
-  return earlier ?? next[0] ?? null
-}
 
 interface GroupRows {
   readonly group: InboxGroup
@@ -246,12 +220,14 @@ function InboxPane(props: {
           </p>
         </div>
       ) : (
-        <InboxDetail
-          key={inboxItemKey(props.selected)}
-          item={props.selected}
-          now={props.now}
-          actions={props.actions}
-        />
+        <PauseAfterMerge>
+          <InboxDetail
+            key={inboxItemKey(props.selected)}
+            item={props.selected}
+            now={props.now}
+            actions={props.actions}
+          />
+        </PauseAfterMerge>
       ),
   })
 }
@@ -283,7 +259,7 @@ function useInboxActions(selected: InboxItem | null): ReadonlyArray<InboxAction>
 }
 
 export function Inbox() {
-  const status = useAtomValue(shownInboxAtom)
+  const status = useAtomValue(watchedInboxAtom)
   const now = useMinuteClock()
   const retry = useAtomRefresh(watchedInboxAtom)
 
@@ -300,16 +276,7 @@ export function Inbox() {
   const flat = groups.flatMap(({ group, rows }) => (folded.has(group) ? [] : rows))
 
   const keys = flat.map(inboxItemKey)
-  const [picked, setPicked] = useAtom(pickedAtom)
-  const [previous, setPrevious] = useState(keys)
-  const selectedKey = nextRemaining(previous, picked, keys)
-
-  if (!sameOrder(previous, keys)) {
-    setPrevious(keys)
-
-    if (selectedKey !== picked) setPicked(selectedKey)
-  }
-
+  const [selectedKey, setPicked] = useSelectedKey(pickedAtom, keys)
   const index = selectedKey === null ? -1 : keys.indexOf(selectedKey)
   const selected = flat[index] ?? null
   const actions = useInboxActions(selected)

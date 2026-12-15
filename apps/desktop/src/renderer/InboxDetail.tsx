@@ -40,9 +40,18 @@ import { ThreadChat, TranscriptProblem } from "./ThreadView"
 import { globalChat, globalChatOpenAtom } from "./globalChat"
 import { IssueReplies } from "./LeadDock"
 import { IssueThreads, useOpenIssue } from "./Leads"
+import { pickedAtom } from "./inboxArea"
 import { InboxMerge } from "./InboxMerge"
 import { MergeAskReport, ThreadReportCard } from "./Report"
-import { contextOf, type InboxAction, ItemIcon, Reasons, summaryParts, Waited } from "./inboxItem"
+import {
+  contextOf,
+  type InboxAction,
+  inboxItemKey,
+  ItemIcon,
+  Reasons,
+  summaryParts,
+  Waited,
+} from "./inboxItem"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem, settledProblem } from "./problems"
 import { RequestCard } from "./RequestCard"
@@ -415,6 +424,7 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
   })
 
   const navigate = useNavigate()
+  const pick = useAtomSet(pickedAtom)
 
   const openIssue = useOpenIssue(
     lead.id,
@@ -425,7 +435,9 @@ function IssueDetail(props: DetailProps<InboxIssue>) {
     <DetailShell
       buttons={
         <>
-          {merge !== null && <InboxMerge merge={merge} />}
+          {merge !== null && (
+            <InboxMerge merge={merge} onFailed={() => pick(inboxItemKey(props.item))} />
+          )}
           <Button
             variant={merge === null && !choices ? "default" : "outline"}
             onClick={() => openIssue(number)}

@@ -1,42 +1,42 @@
-import { InboxThread, type InboxItems, type TurnSeen } from "@glass/contracts"
-import { type Cause, Option, Schema, Stream } from "effect"
+import {
+  type InboxItem,
+  type InboxItems,
+  InboxThread,
+  referenceKey,
+  type TurnSeen,
+} from "@glass/contracts"
+import { type Cause, Option, Predicate, Schema, Stream } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { type BackendError, Backend, backendRuntime } from "./backend"
-import { inboxItemKey } from "./inboxItem"
-import { mergeStepsAtom, staysWhileMerging, sayingMerged } from "./mergeSteps"
+import { sentMergesAtom } from "./merges"
 
-export const watchedInboxAtom = backendRuntime
+const inboxAtom = backendRuntime
   .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchInbox())))
   .pipe(Atom.keepAlive)
+
+const asksForOneOf = (merges: ReadonlySet<string>, item: InboxItem) =>
+  Predicate.isTagged(item, "Issue") &&
+  Predicate.isTagged(item.reason, "NeedsYou") &&
+  item.reason.merge !== undefined &&
+  merges.has(referenceKey(item.reason.merge.pullRequest))
+
+export const watchedInboxAtom = Atom.readable(
+  (get) => {
+    const sent = get(sentMergesAtom)
+
+    return AsyncResult.map(get(inboxAtom), (items): InboxItems =>
+      items.filter((item) => !asksForOneOf(sent, item)),
+    )
+  },
+  (refresh) => refresh(inboxAtom),
+).pipe(Atom.keepAlive)
+
+export const pickedAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
 
 export type InboxResult = AsyncResult.AsyncResult<
   InboxItems,
   BackendError | Cause.NoSuchElementError
 >
-
-export const shownInboxAtom = Atom.make((get): InboxResult => {
-  const steps = get(mergeStepsAtom)
-  const inbox = get(watchedInboxAtom)
-
-  const before = get.self<InboxResult>().pipe(
-    Option.flatMap(AsyncResult.value),
-    Option.getOrElse((): InboxItems => []),
-  )
-
-  return AsyncResult.map(inbox, (latest) => {
-    const held = new Map(
-      before.flatMap((item, index) =>
-        staysWhileMerging(steps, item) ? [[inboxItemKey(item), { item, index }] as const] : [],
-      ),
-    )
-
-    const shown = latest.filter((item) => !held.has(inboxItemKey(item)))
-
-    for (const { item, index } of held.values()) shown.splice(index, 0, item)
-
-    return shown.map((item) => sayingMerged(steps, item))
-  })
-})
 
 export const threadsInInboxAtom = Atom.make(
   (get): ReadonlyMap<string, InboxThread> =>

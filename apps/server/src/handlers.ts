@@ -176,7 +176,13 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
           .pipe(
             Effect.andThen(
               Predicate.isTagged(action, "Merge")
-                ? issues.completeMerged([pullRequest])
+                ? issues
+                    .completeMerged([pullRequest])
+                    .pipe(
+                      Effect.catch((error) =>
+                        Effect.logWarning("Couldn't mark done an Issue whose PR merged", error),
+                      ),
+                    )
                 : Effect.void,
             ),
             Effect.ensuring(lists.refreshSoon),

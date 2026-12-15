@@ -1,11 +1,11 @@
-import { useAtomSet } from "@effect/atom-react"
+import { useAtom } from "@effect/atom-react"
 import type { MergeAction, PullRequest, Revision } from "@glass/contracts"
 import { Exit, Match } from "effect"
 import { GitMerge, LoaderCircle } from "lucide-react"
 import { type ComponentProps, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/toast"
-import { isMerged, mergeAtom, useMergeStep } from "./mergeSteps"
+import { mergeAtom } from "./merges"
 import { problemOf } from "./problems"
 
 const autoMerge = {
@@ -37,7 +37,7 @@ export function MergeButton({
   children: string
 }) {
   return (
-    <Button variant="outline" disabled={sending} {...props}>
+    <Button variant="outline" className="inert:opacity-50" disabled={sending} {...props}>
       {sending ? (
         <LoaderCircle data-icon="inline-start" className="animate-spin" aria-hidden />
       ) : (
@@ -52,23 +52,24 @@ export function MergePullRequest(props: {
   pullRequest: Pick<PullRequest, "id" | "ref" | "mergeAction">
   revision: Revision
   onReload: () => void
+  onFailed?: () => void
 }) {
   const { pullRequest } = props
   const action = pullRequest.mergeAction
-  const send = useAtomSet(mergeAtom(pullRequest.id), { mode: "promiseExit" })
+  const [{ waiting: sending }, send] = useAtom(mergeAtom(pullRequest.id), { mode: "promiseExit" })
+  const [pressed, setPressed] = useState<MergeAction | null>(null)
   const [sent, setSent] = useState<string | null>(null)
 
-  const step = useMergeStep(pullRequest.id)
-  const sending = step === "sending"
   const actionKey = action === null ? null : JSON.stringify(action)
 
   if (sent !== null && sent !== actionKey) setSent(null)
 
-  if (action === null || sent === actionKey || isMerged(step)) return null
+  if (action === null || sent === actionKey) return null
 
-  const { label, sending: sendingLabel, done } = copy(action)
+  const { label, done } = copy(action)
 
   const merge = async () => {
+    setPressed(action)
     const exit = await send({ pullRequest: pullRequest.ref, revision: props.revision, action })
 
     if (Exit.isFailure(exit)) {
@@ -76,7 +77,7 @@ export function MergePullRequest(props: {
 
       toast({
         type: "error",
-        title: problem.title,
+        title: `${problem.title} (#${pullRequest.ref.number})`,
         description: problem.detail,
         ...(problem.fixedByReload && {
           action: {
@@ -85,6 +86,7 @@ export function MergePullRequest(props: {
           },
         }),
       })
+      props.onFailed?.()
 
       return
     }
@@ -96,7 +98,7 @@ export function MergePullRequest(props: {
 
   return (
     <MergeButton sending={sending} onClick={() => void merge()}>
-      {sending ? sendingLabel : label}
+      {sending ? copy(pressed ?? action).sending : label}
     </MergeButton>
   )
 }
