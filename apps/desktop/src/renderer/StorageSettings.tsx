@@ -106,7 +106,6 @@ function StorageRow(props: { row: Row; total: number; index: number }) {
 
   return (
     <Collapsible
-      defaultOpen={props.index === 0}
       className="enter-motion border-b"
       style={{ transitionDelay: `${props.index * 32}ms` }}
     >
