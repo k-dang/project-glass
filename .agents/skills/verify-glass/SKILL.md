@@ -253,7 +253,7 @@ The `Bench` workflow (`.github/workflows/bench.yml`) runs on a pull request with
 node $V bench --base <checkout> --head <checkout> --out <folder>    # both already built
 ```
 
-`bench` runs `baseline`'s workloads on both checkouts at once, one launch at a time: base, head, base, head, with the other side's Glass quit. Then it does the same with `dev-baseline`'s `warm` start, after one uncounted cold start per side. It judges the five metrics in `SCENARIOS` (`scripts/benchResult.ts`) with `judge` in `scripts/verdict.ts`, the same function and thresholds as `compare`, so `compare <folder>/base-built.json <folder>/head-built.json` reaches the same verdicts.
+`bench` runs `baseline`'s workloads on both checkouts at once, one launch at a time: base, head, base, head, with the other side's Glass quit. Then it does the same with `dev-baseline`'s `warm` start, after one uncounted cold start per side. It measures 6 built launches of 2 rounds and 3 warm starts per side, and leaves out `streamLaterKB`, whose spans cost 1.5 seconds a sample. With fewer than 6 launches, replays of CI's own samples called `startup` regressed when nothing had changed. It judges the five metrics in `SCENARIOS` (`scripts/benchResult.ts`) with `judge` in `scripts/verdict.ts`, the same function and thresholds as `compare`, so `compare <folder>/base-built.json <folder>/head-built.json` reaches the same verdicts.
 
 | Result         | When                                                                           | `bench` check |
 | -------------- | ------------------------------------------------------------------------------ | ------------- |

@@ -143,7 +143,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   compare <a.json> <b.json>              print each baseline number of a and b with its change,
                                          marking changes beyond the noise
   bench --base <checkout> --head <checkout> [--base-sha <sha>] [--runner <label>]
-        [--launches <n>] [--repeats <n>] [--out <folder>]
+        [--out <folder>]
                                          measure two built checkouts in alternating launches and
                                          judge the second against the first by compare's rule;
                                          write bench-result.json, its summary and check run, and
@@ -1181,8 +1181,6 @@ const main = async () => {
         head: resolve(values.head ?? fail("bench needs --head")),
         baseSha: values["base-sha"],
         runner: values.runner,
-        launches: count("launches"),
-        repeats: count("repeats"),
         out: resolve(values.out ?? join(root, ".verify", stamped("bench"))),
       })
     case "compare":
