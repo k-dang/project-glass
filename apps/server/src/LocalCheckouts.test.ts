@@ -2,10 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { assert, it } from "@effect/vitest"
 import { FollowedRepository } from "@glass/contracts"
-import { Effect, Layer } from "effect"
-import { mkdtemp } from "node:fs/promises"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { Effect, FileSystem, Layer } from "effect"
 import { gitIn, seedClone } from "../test/gitRepositories"
 import { overlappingGit } from "../test/overlappingGit"
 import { LocalCheckouts } from "./LocalCheckouts"
@@ -15,7 +12,8 @@ const repository = new FollowedRepository({ owner: "glass-demo", repo: "checkout
 
 it.effect("lists the remote branches while it finds the remote's default branch", () =>
   Effect.gen(function* () {
-    const directory = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "glass-checkouts-")))
+    const fs = yield* FileSystem.FileSystem
+    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "glass-checkouts-" })
     const { checkout } = seedClone(directory, repository.owner, repository.repo)
     gitIn(checkout, "remote", "set-head", "origin", "develop")
 
@@ -35,7 +33,7 @@ it.effect("lists the remote branches while it finds the remote's default branch"
             Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
           ),
         ),
-        Layer.provide(NodeServices.layer),
+        Layer.provideMerge(NodeServices.layer),
       ),
     ),
   ),
