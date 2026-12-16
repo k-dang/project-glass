@@ -120,9 +120,7 @@ export function ChangesToolbar(props: {
       </Button>
       <Popover>
         <PopoverTrigger
-          render={
-            <Button variant="ghost" size="icon-sm" aria-label="Display settings" title="Display" />
-          }
+          render={<Button variant="ghost" size="icon-sm" aria-label="Display settings" />}
         >
           <Settings2 aria-hidden />
         </PopoverTrigger>

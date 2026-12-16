@@ -74,7 +74,6 @@ function CheckInReview(props: { checkIn: CheckIn; onBack: () => void }) {
     <>
       <header className="box-content flex h-11 shrink-0 items-center gap-2 border-b px-4 text-sm">
         <Button
-          title="Back to Inbox (Esc)"
           variant="ghost"
           size="icon-sm"
           aria-label="Back to Inbox"

@@ -50,8 +50,6 @@ import {
 import { createPortal, flushSync } from "react-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { Kbd } from "@/components/ui/kbd"
-import { TooltipHint } from "@/components/ui/tooltip"
 import {
   bringBackThreadAtom,
   settleThreadAtom,
@@ -101,7 +99,6 @@ import {
 } from "./standing"
 import { turnEndingLooks } from "./status"
 import { NewLeadButton, NewLeadDialog, newLeadOpenAtom } from "./NewLead"
-import { shortcutLabel } from "./shortcutLabel"
 
 const groupNames: Record<PlaceTag, string> = { ...placeNames, sandbox: "Sandboxes" }
 
@@ -210,47 +207,29 @@ export function ThreadsPanelToggle() {
   const PanelIcon = panelOpen ? PanelLeftClose : PanelLeftOpen
 
   return (
-    <TooltipHint
-      content={
-        <span className="flex items-center gap-2">
-          {panelLabel} <Kbd>{shortcutLabel("B")}</Kbd>
-        </span>
-      }
-      side="bottom"
+    <Button
+      id={panelToggleId}
+      variant="ghost"
+      size="icon-sm"
+      aria-label={panelLabel}
+      aria-expanded={panelOpen}
+      aria-controls={panelId}
+      onClick={togglePanel}
     >
-      <Button
-        id={panelToggleId}
-        variant="ghost"
-        size="icon-sm"
-        aria-label={panelLabel}
-        aria-expanded={panelOpen}
-        aria-controls={panelId}
-        onClick={togglePanel}
-      >
-        <PanelIcon aria-hidden />
-      </Button>
-    </TooltipHint>
+      <PanelIcon aria-hidden />
+    </Button>
   )
 }
 
 function NewThreadLink() {
   return (
-    <TooltipHint
-      content={
-        <span className="flex items-center gap-2">
-          New Thread <Kbd>{shortcutLabel("N")}</Kbd>
-        </span>
-      }
-      side="bottom"
+    <Link
+      to="/threads/new"
+      aria-label="New Thread"
+      className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
     >
-      <Link
-        to="/threads/new"
-        aria-label="New Thread"
-        className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
-      >
-        <SquarePen aria-hidden />
-      </Link>
-    </TooltipHint>
+      <SquarePen aria-hidden />
+    </Link>
   )
 }
 

@@ -142,7 +142,7 @@ export function NotesList(props: {
               type="button"
               variant="link"
               onClick={() => props.show.file(path)}
-              title={`Show ${path} in Changes`}
+              title={path}
               className="block h-auto w-full truncate rounded-none px-3 pt-3 pb-1 text-left font-mono text-xs font-normal text-muted-foreground hover:text-foreground"
             >
               {path}
