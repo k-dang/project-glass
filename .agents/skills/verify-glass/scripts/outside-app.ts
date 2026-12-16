@@ -1,7 +1,7 @@
 import { Effect, Redacted } from "effect"
 import { readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { connectMcp } from "../../../../apps/server/test/mcpClient.ts"
+import { connectMcp, toolText } from "../../../../apps/server/test/mcpClient.ts"
 import { requestSignIn } from "../../../../apps/server/test/mcpSignIn.ts"
 
 const USAGE = `Usage: node .agents/skills/verify-glass/scripts/outside-app.ts <token file> <mcp address> [<folder> <title>]
@@ -43,10 +43,10 @@ const checkIn = Effect.fnUntraced(function* (
     folder: resolve(folder),
     baseRef: "main",
     title,
-    message: "Adds a third line.",
+    message: "Please read this change.",
   })
 
-  console.log(JSON.stringify(answered.structuredContent))
+  console.log(toolText(answered))
 })
 
 const [tokenFile, mcp, folder, title] = process.argv.slice(2)
