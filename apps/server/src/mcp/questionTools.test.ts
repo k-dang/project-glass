@@ -12,31 +12,14 @@ import { inboxWhen, requestsOf } from "../../test/inboxWhen"
 import { eventsTool } from "../../test/pullRequestUpdates"
 import {
   calledBy,
-  callsFrom,
   callsIn,
   callsSettled,
-  createdBy,
-  filing,
   type Fixture,
-  forIssue,
   glassCall,
+  leadWithAThread,
   settled,
   threadEventsTold,
-  threadsFixture,
 } from "../../test/threadsFixture"
-
-const leadWithAThread = Effect.gen(function* () {
-  const f = yield* threadsFixture
-  const lead = yield* f.startLead("The greeting.")
-  const fromLead = callsFrom(f, lead.id)
-  yield* fromLead(filing("Greet in French"))
-
-  const asking = createdBy(yield* fromLead(glassCall("create_thread", forIssue("Say hi", 1))))
-
-  yield* f.transcript(lead.id, settled(3))
-
-  return { f, lead, fromLead, asking }
-})
 
 const waitingIn = (f: Fixture, threadId: string) =>
   f
@@ -62,7 +45,7 @@ describe("A Lead answering its Threads' Questions", () => {
     "is woken with the Question a Thread it started asks, and its answer carries the Thread on as the Lead's",
     () =>
       Effect.gen(function* () {
-        const { f, lead, fromLead, asking } = yield* leadWithAThread
+        const { f, lead, fromLead, thread: asking } = yield* leadWithAThread()
         yield* f.send(asking.id, "Please ask a question")
         const question = yield* waitingIn(f, asking.id)
         const [, , , update] = yield* f.transcript(lead.id, settled(4))
@@ -88,7 +71,7 @@ describe("A Lead answering its Threads' Questions", () => {
 
   it.live("is not told of a Permission request, and can't allow one", () =>
     Effect.gen(function* () {
-      const { f, lead, fromLead, asking } = yield* leadWithAThread
+      const { f, lead, fromLead, thread: asking } = yield* leadWithAThread()
       yield* f.send(asking.id, "Please ask permission")
       const request = yield* waitingIn(f, asking.id)
       const { events } = yield* eventsTool(f)
@@ -141,7 +124,7 @@ describe("A Lead answering its Threads' Questions", () => {
     "is refused an answer that doesn't fit, one the user gave first, and anyone else's Thread",
     () =>
       Effect.gen(function* () {
-        const { f, lead, fromLead, asking } = yield* leadWithAThread
+        const { f, lead, fromLead, thread: asking } = yield* leadWithAThread()
         yield* f.send(asking.id, "Please ask a question")
         const question = yield* waitingIn(f, asking.id)
         yield* f.transcript(lead.id, settled(4))

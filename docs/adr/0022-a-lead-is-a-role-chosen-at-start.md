@@ -35,7 +35,8 @@ A Lead can change its Mandate or Rules only during a Turn started by a direct us
 Glass labels messages from other agents to a Lead, including queued messages, and checks the
 calling Turn before accepting a change. Updates and background work cannot authorize a change.
 
-A Lead gets one power a Thread lacks: it can answer a Question that a Thread it started asks.
+A Lead gets two powers a Thread lacks, both only on Threads it started. The first is answering a
+Question that such a Thread asks.
 Glass wakes it with the Question in an Update, and it answers with a tool when its Mandate, its
 Notes or what the user told it settles the Question, or asks the user in its reply and passes the
 answer on. The Question stays in the Inbox and on the Thread too, and whoever answers first wins.
@@ -45,6 +46,15 @@ doesn't tell a Lead of them: an agent allowing another agent's tool call would b
 Permission mode the user chose. Otherwise a Lead starts Threads and Agent reviews under the rule
 every Thread follows, never work that asks the user less than it does, and nothing stops it from
 changing code itself.
+
+The second is redirecting work in progress: a Lead can Steer a Thread it started or stop its Turn,
+so a change of plan doesn't wait for the wrong work to finish. A Steer follows the same permission
+rule as any message between Threads and shows in the Thread as the Lead's. Every message a Lead
+sends a Thread it started carries the Lead's name and id. A stop also cancels the Lead's own
+messages that the agent hasn't taken in, since they would otherwise run after the Lead's next one,
+out of date. Messages from the user or other agents stay queued, and the stop tells the Lead how
+many. The stop answers once the Turn has ended, because a Turn being stopped starts no Queued
+message when it ends, so a message sent before that would wait.
 
 A Lead's Notes are text files Glass stores and serves through its tools, not a folder on this
 device, because a Thread in a Sandbox can't see this device's disk.
@@ -66,6 +76,10 @@ device, because a Thread in a Sandbox can't see this device's disk.
 - **Leaving every Question to the user**: the user would answer what the Lead already knows, such
   as a licence its Notes name, and a Question the user answered in the Lead's Thread would still
   need answering again on the Thread.
+- **A Lead's stop that cancels every Queued message**: the user's own message would disappear
+  without them knowing.
+- **A Lead's stop that leaves its own Queued messages**: the Lead would need another tool to cancel
+  them, and forgetting to would run an instruction it meant to withdraw.
 - **A Lead that also answers Permission requests**: one agent would grant another what the user's
   Permission mode withholds.
 - **A Lead that can't change code**: it would need enforcement Glass doesn't have, for something a

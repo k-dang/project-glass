@@ -10,10 +10,12 @@ export type ThreadEvent =
   | { readonly type: "send"; readonly message: QueuedMessage }
   | { readonly type: "startIfIdle"; readonly message: StartingTurn }
   | { readonly type: "sendQueued" | "cancelQueued"; readonly queuedId: string }
+  | { readonly type: "cancelQueuedFrom"; readonly threadId: string }
   | {
       readonly type: "turnEnded"
       readonly ending: TurnEnding
       readonly requeued: ReadonlyArray<QueuedMessage>
+      readonly whileStopping: boolean
     }
 
 export type StartingTurn = Omit<QueuedMessage, "context"> &
@@ -25,9 +27,15 @@ export type ThreadWrite =
   | { readonly type: "prepend"; readonly messages: ReadonlyArray<QueuedMessage> }
   | { readonly type: "dequeue"; readonly queuedId: string }
 
+export interface CanceledFrom {
+  readonly canceled: number
+  readonly stillQueued: number
+}
+
 type StepOutcome =
   | { readonly type: "started" | "queued" | "busy" | "unchanged" }
   | { readonly type: "canceled"; readonly feedback: ReadonlyArray<FeedbackNote> }
+  | ({ readonly type: "canceledFrom" } & CanceledFrom)
 
 export interface ThreadStep {
   readonly outcome: StepOutcome
@@ -75,13 +83,29 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
               writes: [{ type: "dequeue", queuedId }],
             }
       },
-      turnEnded: ({ ending, requeued }) => {
+      cancelQueuedFrom: ({ threadId }) => {
+        const theirs = state.queued.filter(
+          ({ context }) =>
+            Predicate.isTagged(context, "AgentMessage") && context.threadId === threadId,
+        )
+
+        return {
+          outcome: {
+            type: "canceledFrom",
+            canceled: theirs.length,
+            stillQueued: state.queued.length - theirs.length,
+          },
+          writes: theirs.map(({ id }) => ({ type: "dequeue", queuedId: id })),
+        }
+      },
+      turnEnded: ({ ending, requeued, whileStopping }) => {
         if (requeued.length > 0)
           return { outcome: { type: "queued" }, writes: [{ type: "prepend", messages: requeued }] }
 
         const [head] = state.queued
 
-        return state.running === null &&
+        return !whileStopping &&
+          state.running === null &&
           head !== undefined &&
           (Predicate.isTagged(ending, "Done") || Predicate.isTagged(ending, "Failed"))
           ? startQueued(head)

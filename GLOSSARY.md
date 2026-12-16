@@ -372,7 +372,8 @@ name.
 _Avoid_: Slash command (in UI copy), skill (for the whole list)
 
 **Steer**:
-A message sent into the running Turn, for the agent to take in before it finishes.
+A message sent into the running Turn, for the agent to take in before it finishes. The user can
+Steer any Thread, and a Lead the Threads it started.
 _Avoid_: Interrupt, inject
 
 **Unsent message**:

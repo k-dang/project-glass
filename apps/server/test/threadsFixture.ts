@@ -43,6 +43,10 @@ export const scriptedHost = fileURLToPath(
   new URL("../dist-test/scriptedAgentHost.mjs", import.meta.url),
 )
 
+type LeadAgent = Pick<NewThread, "harness" | "permissionMode">
+
+const piAgent: LeadAgent = { harness: "pi", permissionMode: null }
+
 export const threadsFixtureWith = ({
   agentHostBundle = scriptedHost,
   agentRunners,
@@ -146,19 +150,24 @@ export const threadsFixtureWith = ({
         ),
       )
 
-    const startLead = Effect.fnUntraced(function* (mandate?: string) {
+    const startLead = Effect.fnUntraced(function* (
+      mandate?: string,
+      agent: Pick<NewThread, "harness" | "permissionMode"> = {
+        harness: "pi",
+        permissionMode: null,
+      },
+    ) {
       yield* client.LinkLocalCheckout({ path: clone.checkout })
 
       const lead = yield* client.CreateLead({
         repository,
         baseBranch: "main",
-        harness: "pi",
         model: null,
         effort: null,
-        permissionMode: null,
         place: localPlace,
         skillPacks: [],
         localSkills: false,
+        ...agent,
         name: "Greeter",
         mark: "compass",
       })
@@ -403,3 +412,20 @@ export const thisDevice = (message: string) => ({
 })
 
 export const forIssue = (message: string, issue: number) => ({ ...thisDevice(message), issue })
+
+export const leadWithAThread = Effect.fnUntraced(function* (agent: LeadAgent = piAgent) {
+  const f = yield* threadsFixture
+  const lead = yield* f.startLead("The greeting.", agent)
+  const fromLead = callsFrom(f, lead.id)
+  yield* fromLead(filing("Greet in French"))
+
+  const thread = createdBy(
+    yield* fromLead(
+      glassCall("create_thread", { ...forIssue("Say hi", 1), harness: agent.harness }),
+    ),
+  )
+
+  yield* f.transcript(lead.id, settled(3))
+
+  return { f, lead, fromLead, thread }
+})
