@@ -56,3 +56,8 @@ Each feature file has an H1 title, one paragraph of user-visible behavior, then 
 - [Thread artifacts](./thread-artifacts.md): what an agent shows from its worktree: file links and inline images opening in a File pane, HTML files in the Browser pane, a Mermaid block in a reply, and attached images full size.
 - [Browser pane](./browser-pane.md): a web page beside a Thread, opened by address, from a transcript's `localhost` link, or from an HTML file, with Sandbox Threads kept off this device.
 - [Feedback notes on a page](./page-notes.md): pointing at parts of a page in the Browser pane, its pinned notes, and sending them with the next message.
+- [Outside agents and Check-ins](./outside-agents.md): approving or denying an outside app's connection, reading the changes it asks about in a folder, answering with Feedback notes or an approval, and disconnecting it in Settings.
+- [Schedules](./schedules.md): a set time a Thread's agent adds for itself, seen in the Thread and in Settings, coming due as an Update, and ended by the user.
+- [Global chat](./global-chat.md): opening it over any Area, sending with the PR in view, answering its Question, Start fresh, Earlier Sessions, and a Thread it starts.
+- [Skill packs](./skill-packs.md): previewing, adding, updating and removing a pack of skills in Settings, and giving one to a new Thread.
+- [Settings: Appearance and Storage](./settings.md): the Color scheme and Theme, CPU and memory in the rail, and what Glass's database takes up.
