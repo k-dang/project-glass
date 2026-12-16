@@ -27,5 +27,4 @@ Preconditions: `node $V launch --demo` and doctor. The demo's GitHub has `octo-o
 
 ## Gotchas
 
-- In Git Bash, put `MSYS_NO_PATHCONV=1` before a command whose text starts with `/`, or it types a Windows path.
 - The demo has no way to add a commit to `octo-org/skills`, so an update that changes skills, with its "Update to <commit>" button, isn't covered.

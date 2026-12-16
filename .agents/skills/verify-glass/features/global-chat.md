@@ -31,4 +31,4 @@ Preconditions: `node $V launch --demo`, doctor, then `node $V seeded`, which lea
 ## Gotchas
 
 - The demo's Global chat answers by its prompt: "ask" brings a Question, "this PR" reads the PR in view, the "Start a Thread in …" line starts one, and anything else gets "Fake reply to: …".
-- Answering the Question from its Inbox row uses the same card.
+- Opening the chat from its Inbox row isn't driven here.

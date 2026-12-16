@@ -2,8 +2,6 @@
 
 Settings is one page of sections, and each change saves at once. Appearance picks a Color scheme (System, Light or Dark) and a Theme, which repaint the whole window, code and diffs included, and stay after a restart. Its "Show CPU and memory" switch adds live readings to the bottom of the rail, which open a table by process. Storage shows the size of Glass's database, the largest Storage group, and a row for each, largest first, that opens to the tables in it.
 
-Other sections have their own recipes: [GitHub connection](./github-connection.md), [PR list](./pr-list.md) for Followed repositories, [Outside agents](./outside-agents.md), [Schedules](./schedules.md), and [Skill packs](./skill-packs.md).
-
 ## Sub-features
 
 - `appearance-theme` changes the Color scheme and Theme and keeps them after a restart.
@@ -25,6 +23,6 @@ Preconditions: `node $V launch --demo`, doctor, then `node $V seeded`.
 
 ## Gotchas
 
-- A snapshot doesn't say which radio or switch is on, and can't show colors; look at the screenshots.
+- Colors only show in the screenshots; look at them.
 - The System scheme follows the computer's own setting, which the helper can't change, so switching with it isn't covered.
 - Sizes and their order change from run to run, and SQLite overhead shrinks on a restart; assert on the group and table names.

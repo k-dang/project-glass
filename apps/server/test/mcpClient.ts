@@ -1,7 +1,7 @@
 import { fetch, Headers } from "@effect/platform-node/Undici"
 import { Effect, Redacted, Schema } from "effect"
 import { McpSchema } from "effect/ai"
-import { MCP_PATH } from "../src/mcp/mcpHttp"
+import { MCP_PATH } from "../src/mcp/mcpHttp.ts"
 
 export interface JsonRpcMessage {
   readonly jsonrpc: "2.0"
