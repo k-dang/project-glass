@@ -15,7 +15,7 @@ import {
   SkillPackSource,
   SkillPackUpdate,
 } from "@glass/contracts"
-import { type Array as Arr, Context, Effect, Layer, Predicate, Schema } from "effect"
+import { type Array as Arr, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import type { SkillSource } from "./agentHost/protocol"
 import { GitHubClient } from "./github/GitHubClient"
@@ -31,6 +31,7 @@ import {
   suggestedName,
   claimFolder,
 } from "./skillPackContents"
+import { storedOr } from "./storedOr"
 
 type PackFile = Omit<ArchiveFile, "contents">
 
@@ -80,6 +81,8 @@ const decodeFiles = Schema.decodeUnknownEffect(
 )
 
 const decodeId = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })))
+
+const decodeInserted = Schema.decodeUnknownEffect(Schema.Tuple([Schema.Struct({ id: Schema.Int })]))
 
 const decodePins = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ name: Schema.String, pin_id: Schema.Int })),
@@ -138,14 +141,9 @@ const sameSkill = (a: PackSkill, b: PackSkill) =>
 
 const byName = (a: Skill, b: Skill) => a.name.localeCompare(b.name)
 
-const storageFailure = (cause: unknown) =>
-  Effect.logWarning("Couldn't access the Skill packs", cause).pipe(
-    Effect.andThen(
-      Effect.fail(
-        new SkillPackError({ message: "Glass couldn't access your Skill packs. Try again." }),
-      ),
-    ),
-  )
+const stored = storedOr(
+  () => new SkillPackError({ message: "Glass couldn't access your Skill packs. Try again." }),
+)
 
 type SkillPackList = Effect.Effect<ReadonlyArray<SkillPack>, SkillPackError>
 
@@ -302,7 +300,7 @@ export class SkillPacks extends Context.Service<
             ),
           }),
         }))
-      }).pipe(Effect.catch(storageFailure))
+      }).pipe(stored("read the Skill packs"))
 
       const list = packRows.pipe(Effect.map((rows) => rows.map(({ pack }) => pack)))
 
@@ -317,7 +315,7 @@ export class SkillPacks extends Context.Service<
         )
 
       const preparePin = Effect.fnUntraced(function* (source: SkillPackSource, commit: string) {
-        const existing = yield* existingPin(source, commit).pipe(Effect.catch(storageFailure))
+        const existing = yield* existingPin(source, commit).pipe(stored("read a saved Skill pack"))
 
         if (existing !== undefined) {
           return existingPin(source, commit).pipe(
@@ -344,7 +342,7 @@ export class SkillPacks extends Context.Service<
 
           if (storedMeanwhile !== undefined) return storedMeanwhile
 
-          const [created] = yield* decodeId(
+          const [created] = yield* decodeInserted(
             yield* sql`
               INSERT INTO skill_pack_pin ${sql.insert({
                 owner: source.owner,
@@ -355,9 +353,6 @@ export class SkillPacks extends Context.Service<
               RETURNING id
             `,
           )
-
-          if (created === undefined)
-            return yield* storageFailure("The new Skill pack pin has no id")
 
           const pinId = created.id
 
@@ -448,7 +443,7 @@ export class SkillPacks extends Context.Service<
             skill: new Skill({ name, description }),
             files: bySkill.get(directory) ?? [],
           }))
-        }).pipe(Effect.catch(storageFailure))
+        }).pipe(stored("read the Skills a Thread is sent"))
 
       return SkillPacks.of({
         list: Effect.fn("SkillPacks.list")(() => list),
@@ -477,7 +472,7 @@ export class SkillPacks extends Context.Service<
             Effect.map((rows) => rows.length > 0),
           )
 
-          if (yield* taken.pipe(Effect.catch(storageFailure))) {
+          if (yield* taken.pipe(stored("check a Skill pack's name"))) {
             return yield* new SkillPackNameTaken({ name })
           }
 
@@ -491,17 +486,7 @@ export class SkillPacks extends Context.Service<
             return yield* sql`
               INSERT INTO skill_pack ${sql.insert({ name, ref: source.ref, pin_id: pinId })}
             `
-          }).pipe(
-            sql.withTransaction,
-            Effect.catchIf(
-              (error) =>
-                !(
-                  Predicate.isTagged(error, "SkillPackNameTaken") ||
-                  Predicate.isTagged(error, "SkillPackError")
-                ),
-              storageFailure,
-            ),
-          )
+          }).pipe(sql.withTransaction, stored("add a Skill pack"))
 
           return yield* list
         }),
@@ -555,10 +540,7 @@ export class SkillPacks extends Context.Service<
 
             yield* sql`UPDATE skill_pack SET pin_id = ${pinId} WHERE name = ${name}`
             yield* releaseUnusedPins
-          }).pipe(
-            sql.withTransaction,
-            Effect.catchIf((error) => !Predicate.isTagged(error, "SkillPackError"), storageFailure),
-          )
+          }).pipe(sql.withTransaction, stored("update a Skill pack"))
 
           return yield* list
         }),
@@ -580,7 +562,7 @@ export class SkillPacks extends Context.Service<
                 pin_id: pinId,
               })),
             )}
-          `.pipe(Effect.catch(storageFailure))
+          `.pipe(stored("save a Thread's Skill packs"))
 
           return chosen.map(({ pack }) => ({ name: pack.name, commit: pack.commit }))
         }),
@@ -589,7 +571,7 @@ export class SkillPacks extends Context.Service<
           Effect.gen(function* () {
             yield* sql`DELETE FROM thread_skill_pack WHERE thread_id = ${threadId}`
             yield* releaseUnusedPins
-          }).pipe(Effect.catch(storageFailure)),
+          }).pipe(stored("release a Thread's Skill packs")),
 
         threadPacks: sql`
             SELECT assigned.thread_id, assigned.name, pin.commit_sha
@@ -606,7 +588,7 @@ export class SkillPacks extends Context.Service<
                 ]),
               ),
           ),
-          Effect.catch(storageFailure),
+          stored("read the Threads' Skill packs"),
         ),
 
         threadSkills: Effect.fn("SkillPacks.threadSkills")(function* (threadId) {
@@ -617,7 +599,7 @@ export class SkillPacks extends Context.Service<
             Effect.flatMap((pins) =>
               Effect.forEach(pins, ({ name, pin_id }) => sentSkills(name, pin_id)),
             ),
-            Effect.catch(storageFailure),
+            stored("read a Thread's Skills"),
           )
         }),
 
@@ -630,7 +612,7 @@ export class SkillPacks extends Context.Service<
               Effect.forEach(pins, ({ name, pin_id }) => sentSkills(name, pin_id)),
             ),
             sql.withTransaction,
-            Effect.catch(storageFailure),
+            stored("read the current Skills"),
           )
         }),
 
@@ -638,7 +620,7 @@ export class SkillPacks extends Context.Service<
           yield* Effect.gen(function* () {
             yield* sql`DELETE FROM skill_pack WHERE name = ${name}`
             yield* releaseUnusedPins
-          }).pipe(sql.withTransaction, Effect.catch(storageFailure))
+          }).pipe(sql.withTransaction, stored("remove a Skill pack"))
 
           return yield* list
         }),

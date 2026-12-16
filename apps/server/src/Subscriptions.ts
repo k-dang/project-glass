@@ -1,5 +1,6 @@
 import {
   EventKind,
+  type EventLogError,
   EventSource,
   isSchedule,
   ScheduleSubject,
@@ -21,10 +22,11 @@ import {
   Struct,
   SubscriptionRef,
 } from "effect"
-import { SqlClient, type SqlError, type Statement } from "effect/sql"
+import { SqlClient, type Statement } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import { EventLog } from "./EventLog"
 import { nextDue } from "./scheduleTimes"
+import { storedOr } from "./storedOr"
 import { Transcripts } from "./Transcripts"
 import type { Delivered } from "./updateDelivery"
 
@@ -106,14 +108,11 @@ export const subscriptionOf = (state: SubscriptionState) => {
 
 const sameSubscriptions = Schema.toEquivalence(Schema.Array(Subscription))
 
-const storageFailure = (
-  cause: SqlError.SqlError | Schema.SchemaError | { readonly _tag: "EventLogError" },
-) =>
-  Effect.logWarning("Couldn't read or save a Subscription", cause).pipe(
-    Effect.andThen(
-      Effect.fail(new ThreadError({ message: "Couldn't read or save the Subscription." })),
-    ),
-  )
+const stored = storedOr(
+  () => new ThreadError({ message: "Couldn't read or save the Subscription." }),
+)
+
+const noEvents = ({ message }: EventLogError) => new ThreadError({ message })
 
 export class Subscriptions extends Context.Service<
   Subscriptions,
@@ -165,13 +164,13 @@ export class Subscriptions extends Context.Service<
         after_message AS afterMessage, due_after AS dueAfter, created_at AS createdAt
       `
 
-      const stored = (matching: Statement.Fragment) =>
+      const matching = (condition: Statement.Fragment) =>
         sql`
-          SELECT ${columns} FROM subscription WHERE ${matching} ORDER BY created_at, id
-        `.pipe(Effect.flatMap(decodeStored), Effect.catch(storageFailure))
+          SELECT ${columns} FROM subscription WHERE ${condition} ORDER BY created_at, id
+        `.pipe(Effect.flatMap(decodeStored), stored("read Subscriptions"))
 
       const list = (subscriber: string) =>
-        stored(sql`subscriber = ${subscriber}`).pipe(
+        matching(sql`subscriber = ${subscriber}`).pipe(
           Effect.map((found) => found.map(subscriptionOf)),
         )
 
@@ -188,7 +187,7 @@ export class Subscriptions extends Context.Service<
 
         const subject = yield* input.subject
         const source = subjectSource(subject)
-        const deliveredThrough = yield* eventLog.latestId.pipe(Effect.catch(storageFailure))
+        const deliveredThrough = yield* eventLog.latestId.pipe(Effect.mapError(noEvents))
         const createdAt = yield* DateTime.now
 
         const [saved] = yield* sql`
@@ -208,7 +207,7 @@ export class Subscriptions extends Context.Service<
           DO UPDATE SET kinds = excluded.kinds, note = excluded.note,
             delivered_through = excluded.delivered_through
           RETURNING ${columns}
-        `.pipe(Effect.flatMap(decodeSaved), Effect.catch(storageFailure))
+        `.pipe(Effect.flatMap(decodeSaved), stored("save a Subscription"))
 
         yield* wrote
 
@@ -222,7 +221,7 @@ export class Subscriptions extends Context.Service<
         note: string,
         since: DateTime.Utc,
       ) {
-        const deliveredThrough = yield* eventLog.latestId.pipe(Effect.catch(storageFailure))
+        const deliveredThrough = yield* eventLog.latestId.pipe(Effect.mapError(noEvents))
 
         yield* sql`
           INSERT INTO subscription ${sql.insert({
@@ -237,7 +236,7 @@ export class Subscriptions extends Context.Service<
             created_at: DateTime.formatIso(since),
           })}
           ON CONFLICT (subscriber, source, subject_key) DO NOTHING
-        `.pipe(Effect.catch(storageFailure))
+        `.pipe(stored("save a Subscription"))
 
         yield* wrote
       })
@@ -249,7 +248,7 @@ export class Subscriptions extends Context.Service<
         const ended = yield* sql`
           DELETE FROM subscription WHERE id = ${subscriptionId} AND subscriber = ${subscriber}
           RETURNING id
-        `.pipe(Effect.catch(storageFailure))
+        `.pipe(stored("end a Subscription"))
 
         yield* wrote
 
@@ -258,7 +257,7 @@ export class Subscriptions extends Context.Service<
 
       const endAll = Effect.fn("Subscriptions.endAll")(function* (subscriber: string) {
         yield* sql`DELETE FROM subscription WHERE subscriber = ${subscriber}`.pipe(
-          Effect.catch(storageFailure),
+          stored("end a Thread's Subscriptions"),
         )
 
         yield* wrote
@@ -279,7 +278,7 @@ export class Subscriptions extends Context.Service<
             `,
           }),
         ).pipe(
-          Effect.catch(storageFailure),
+          stored("save what a Subscription delivered"),
           Effect.flatMap((rows) =>
             rows.every((row) => row.length > 0)
               ? Effect.void
@@ -300,7 +299,7 @@ export class Subscriptions extends Context.Service<
                 WHERE id = ${subscriptionId}
               `,
               { discard: true },
-            ).pipe(Effect.catch(storageFailure), Effect.andThen(wrote))
+            ).pipe(stored("move when a Subscription is due"), Effect.andThen(wrote))
 
       return Subscriptions.of({
         subscribe,
@@ -322,10 +321,10 @@ export class Subscriptions extends Context.Service<
         `.pipe(
           Effect.flatMap(decodeSubscribers),
           Effect.map((found) => found.map(({ subscriber }) => subscriber)),
-          Effect.catch(storageFailure),
+          stored("read who has Subscriptions"),
         ),
-        states: (subscriber) => stored(sql`subscriber = ${subscriber}`),
-        about: (source) => stored(sql`source = ${source}`),
+        states: (subscriber) => matching(sql`subscriber = ${subscriber}`),
+        about: (source) => matching(sql`source = ${source}`),
       })
     }),
   )

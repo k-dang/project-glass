@@ -9,6 +9,7 @@ import {
 } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
+import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
 
 export const MAX_NOTES = 50
@@ -38,10 +39,7 @@ const decodeRoom = Schema.decodeUnknownEffect(
 
 const sameNotes = Schema.toEquivalence(Schema.Array(Note))
 
-const storageFailure = (cause: SqlError.SqlError | Schema.SchemaError) =>
-  Effect.logWarning("Couldn't read or save a Lead's Notes", cause).pipe(
-    Effect.andThen(Effect.fail(new ThreadError({ message: "Couldn't read or save the Notes." }))),
-  )
+const stored = storedOr(() => new ThreadError({ message: "Couldn't read or save the Notes." }))
 
 const notesLock = WriteLock.keyed("LeadNotes.lead")
 
@@ -110,7 +108,7 @@ export class LeadNotes extends Context.Service<
           FROM lead_note
           WHERE lead_id = ${leadId} ${name === undefined ? sql`` : sql`AND name = ${name}`}
           ORDER BY CASE name WHEN ${MANDATE_NOTE} THEN 0 WHEN ${RULES_NOTE} THEN 1 ELSE 2 END, name
-        `.pipe(Effect.flatMap(decodeNotes), Effect.catch(storageFailure))
+        `.pipe(Effect.flatMap(decodeNotes), stored("read a Lead's Notes"))
 
       const insert = (leadId: string, note: Note) =>
         sql`
@@ -147,7 +145,7 @@ export class LeadNotes extends Context.Service<
               FROM lead l
               LEFT JOIN lead_note n ON n.lead_id = l.thread_id AND n.name = ${name}
               WHERE l.thread_id = ${leadId}
-            `.pipe(Effect.flatMap(decodeRoom), Effect.catch(storageFailure))
+            `.pipe(Effect.flatMap(decodeRoom), stored("read a Note before saving it"))
 
             if (room === undefined)
               return yield* new ThreadError({ message: "This Thread isn't a Lead." })
@@ -182,7 +180,7 @@ export class LeadNotes extends Context.Service<
             })
           }),
           save: (note) =>
-            underNotes(insert(leadId, note).pipe(Effect.catch(storageFailure), Effect.as(note))),
+            underNotes(insert(leadId, note).pipe(stored("save a Note"), Effect.as(note))),
           apply: (note) => underNotes(Effect.as(wrote, note)),
         })
 
@@ -194,7 +192,7 @@ export class LeadNotes extends Context.Service<
             WHERE t.id = ${threadId}
           `.pipe(
             Effect.flatMap(decodeLeads),
-            Effect.catch(storageFailure),
+            stored("read whose Notes a Thread shares"),
             Effect.flatMap(([found]) =>
               found === undefined
                 ? Effect.fail(
@@ -220,7 +218,7 @@ export class LeadNotes extends Context.Service<
             FROM lead_note WHERE lead_id = ${leadId} AND name = ${name}
           `.pipe(
             Effect.flatMap(decodeForAgent),
-            Effect.catch(storageFailure),
+            stored("read a Note"),
             Effect.map(([found]) => Option.fromUndefinedOr(found)),
           ),
         text: (leadId, name) =>

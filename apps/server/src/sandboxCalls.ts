@@ -173,7 +173,7 @@ const waitForHost = (provider: SandboxProvider, state: SandboxState) =>
       ).pipe(
         Effect.filterOrFail((response) => response.ok),
         Effect.retry({ schedule: Schedule.spaced("250 millis") }),
-        Effect.mapError(hostDidntStart),
+        Effect.orDie,
       ),
     ),
     Effect.timeoutOrElse({

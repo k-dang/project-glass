@@ -76,6 +76,7 @@ import {
 import { SqlClient, type SqlError } from "effect/sql"
 import { changesId } from "./Changes"
 import { boundHostCall } from "./hostControl"
+import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
 import { Checkouts } from "./Checkouts"
 import { ActivityLog } from "./ActivityLog"
@@ -179,13 +180,9 @@ const refuseReach = (
       ? Effect.fail(new ThreadError({ message: refusals.asksLess }))
       : Effect.void
 
-const storageFailure = () =>
-  new ThreadError({ message: "Couldn't read or save your Threads. Try again." })
-
-const couldNotSave = (cause: SqlError.SqlError) =>
-  Effect.logWarning("Couldn't save a Thread", cause).pipe(
-    Effect.andThen(Effect.fail(storageFailure())),
-  )
+const stored = storedOr(
+  () => new ThreadError({ message: "Couldn't read or save your Threads. Try again." }),
+)
 
 type Purpose = Data.TaggedEnum<{
   Work: {
@@ -460,7 +457,7 @@ export class Threads extends Context.Service<
       const checkouts = yield* Checkouts
       const newId = yield* NewId
 
-      const stored = yield* sql`
+      const savedThreads = yield* sql`
         SELECT t.id, t.name, t.sandbox_provider AS sandboxProvider, t.owner, t.repo,
           t.base_branch AS baseBranch, t.branch, t.harness, t.model, t.effort,
           t.permission_mode AS permissionMode, t.local_skills AS localSkills, t.folder,
@@ -473,7 +470,7 @@ export class Threads extends Context.Service<
 
       const packsOfThreads = yield* skillPacks.threadPacks.pipe(Effect.orDie)
 
-      const [active, removing] = Arr.partition(stored, ({ removing: saved, ...thread }) => {
+      const [active, removing] = Arr.partition(savedThreads, ({ removing: saved, ...thread }) => {
         const row = toRow(thread, packsOfThreads.get(thread.id) ?? [])
 
         return saved ? Result.fail(row) : Result.succeed(row)
@@ -510,7 +507,7 @@ export class Threads extends Context.Service<
 
         yield* sql`
           UPDATE thread SET kept_going_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
-        `.pipe(Effect.catchTag("SqlError", couldNotSave))
+        `.pipe(stored("save a Thread"))
         yield* setKeptGoing(threadId, now)
       })
 
@@ -567,7 +564,7 @@ export class Threads extends Context.Service<
         )
       }
 
-      const review = reviewThreadHosting({ sql, fs, checkouts, localPlacement, storageFailure })
+      const review = reviewThreadHosting({ sql, fs, checkouts, localPlacement, stored })
 
       const hostingOf = (row: PlacedThread): ThreadHosting =>
         row.forReview ? review.hosting : placementFor(row.thread.place)
@@ -581,10 +578,7 @@ export class Threads extends Context.Service<
           }),
           save: ({ branchNaming }) =>
             sql`UPDATE thread SET ${sql.update({ ...change, branch_naming: encodeBranchNaming(branchNaming) })} WHERE id = ${threadId}`.pipe(
-              Effect.tapError((cause) =>
-                Effect.logWarning("Couldn't save a Thread's branch", cause),
-              ),
-              Effect.mapError(storageFailure),
+              stored("save a Thread's branch"),
             ),
           apply: ({ found, branchNaming }) =>
             replaceRow({ ...found, thread: threadWith(found.thread, change), branchNaming }),
@@ -776,10 +770,7 @@ export class Threads extends Context.Service<
           check: find(threadId),
           save: () =>
             sql`UPDATE thread SET ${sql.update({ head: head.commit, changed: head.changed ? 1 : 0 })} WHERE id = ${threadId}`.pipe(
-              Effect.tapError((cause) =>
-                Effect.logWarning("Couldn't save the head of a Thread's branch", cause),
-              ),
-              Effect.mapError(storageFailure),
+              stored("save the head of a Thread's branch"),
             ),
           apply: (found) => replaceRow({ ...found, head }),
         })
@@ -923,8 +914,8 @@ export class Threads extends Context.Service<
                   }),
                 ),
               SkillPackError: ({ message }) => Effect.fail(new ThreadError({ message })),
-              SqlError: couldNotSave,
             }),
+            stored("save a Thread"),
             Effect.onError(() => forget),
           )
       }
@@ -1204,7 +1195,7 @@ export class Threads extends Context.Service<
               yield* subscriptions.endAll(threadId)
               yield* sql`
                 UPDATE thread SET settled_at = ${DateTime.formatIso(now)} WHERE id = ${threadId}
-              `.pipe(Effect.catchTag("SqlError", couldNotSave))
+              `.pipe(stored("save a Thread"))
 
               return now
             }),
@@ -1346,12 +1337,7 @@ export class Threads extends Context.Service<
               UPDATE thread SET model = ${next.model}, effort = ${next.effort},
                 permission_mode = ${next.permissionMode}
               WHERE id = ${threadId}
-            `.pipe(
-              Effect.tapError((cause) =>
-                Effect.logWarning("Couldn't save a Thread's settings", cause),
-              ),
-              Effect.mapError(storageFailure),
-            ),
+            `.pipe(stored("save a Thread's settings")),
           apply: (next) => replace(next).pipe(Effect.as(next)),
         })
 
@@ -1373,10 +1359,7 @@ export class Threads extends Context.Service<
           save: (next) =>
             sql`
               UPDATE lead SET mark = ${lead.mark} WHERE thread_id = ${next.id}
-            `.pipe(
-              Effect.tapError((cause) => Effect.logWarning("Couldn't save a Lead", cause)),
-              Effect.mapError(storageFailure),
-            ),
+            `.pipe(stored("save a Lead")),
           apply: (next) => replace(next).pipe(Effect.as(next)),
         })
 
@@ -1477,30 +1460,30 @@ export class Threads extends Context.Service<
         hostingOf,
         // WARNING: Take both write locks before SQLite. Holding its one connection while waiting for either lock can deadlock a save.
         forget: (threadId) =>
-          issues
-            .removeOf(threadId, (deleteRows) =>
-              transcripts.remove(
-                threadId,
-                Effect.gen(function* () {
-                  yield* turns.removeUnsent(threadId)
-                  yield* notes.removeAll(threadNotes(threadId))
-                  yield* skillPacks.releaseThread(threadId)
-                  yield* sql`DELETE FROM started_thread WHERE thread_id = ${threadId} OR started_by = ${threadId}`
-                  yield* sql`DELETE FROM started_agent_review WHERE started_by = ${threadId}`
-                  yield* sql`DELETE FROM subscription
+          issues.removeOf(threadId, (deleteRows) =>
+            transcripts.remove(
+              threadId,
+              Effect.gen(function* () {
+                yield* turns.removeUnsent(threadId)
+                yield* notes.removeAll(threadNotes(threadId))
+                yield* skillPacks
+                  .releaseThread(threadId)
+                  .pipe(Effect.mapError(({ message }) => new ThreadError({ message })))
+                yield* sql`DELETE FROM started_thread WHERE thread_id = ${threadId} OR started_by = ${threadId}`
+                yield* sql`DELETE FROM started_agent_review WHERE started_by = ${threadId}`
+                yield* sql`DELETE FROM subscription
                     WHERE subscriber = ${threadId} OR (source = 'glass' AND subject_key = ${threadId})
                 `
-                  yield* toDos.unlinkThread(threadId)
-                  yield* deleteRows
-                  yield* leadNotes.forget(threadId)
-                  yield* sql`DELETE FROM lead WHERE thread_id = ${threadId}`
-                  yield* sql`DELETE FROM thread_report WHERE thread_id = ${threadId}`
-                  yield* sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`
-                }),
-              ),
-            )
-            .pipe(Effect.mapError(storageFailure)),
-        storageFailure,
+                yield* toDos.unlinkThread(threadId)
+                yield* deleteRows
+                yield* leadNotes.forget(threadId)
+                yield* sql`DELETE FROM lead WHERE thread_id = ${threadId}`
+                yield* sql`DELETE FROM thread_report WHERE thread_id = ${threadId}`
+                yield* sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`
+              }).pipe(stored("remove what a Thread kept")),
+            ),
+          ),
+        stored,
       })
 
       const remove = Effect.fn("Threads.remove")(function* (threadId: string) {

@@ -52,8 +52,9 @@ import {
   Stream,
   SubscriptionRef,
 } from "effect"
-import { SqlClient, type SqlError, type Statement } from "effect/sql"
+import { SqlClient, type Statement } from "effect/sql"
 import { randomUUID } from "node:crypto"
+import { type StorageCause, storedOr } from "./storedOr"
 import {
   type ThreadEvent,
   type ThreadState,
@@ -284,15 +285,12 @@ const turnExit = (ending: TurnEnding): Exit.Exit<void, TurnFailure> =>
       ? Exit.fail(new TurnFailure({ message: ending.reason }))
       : Exit.interrupt()
 
-type StorageError = SqlError.SqlError | Schema.SchemaError
-
-const isStorageError = <E>(cause: E): cause is Extract<E, StorageError> =>
-  Predicate.isTagged(cause, "SqlError") || Predicate.isTagged(cause, "SchemaError")
-
-const storageFailure = () =>
-  new ThreadError({
-    message: "Couldn't read or save the Thread's transcript. Try again.",
-  })
+const stored = storedOr(
+  () =>
+    new ThreadError({
+      message: "Couldn't read or save the Thread's transcript. Try again.",
+    }),
+)
 
 const queuedAgain = (inputs: ReadonlyArray<MessageWithContext>): ReadonlyArray<QueuedMessage> =>
   inputs.map((input) => ({ ...input, feedback: [], id: randomUUID() }))
@@ -399,9 +397,9 @@ export class Transcripts extends Context.Service<
     readonly backgroundTasks: (threadId: string) => Effect.Effect<ReadonlyArray<BackgroundTask>>
     readonly markSeen: (threadId: string, endedAt: DateTime.Utc) => Effect.Effect<void, ThreadError>
     readonly setStatus: (threadId: string, status: string | null) => Effect.Effect<void>
-    readonly remove: <E>(
+    readonly remove: (
       threadId: string,
-      effect: Effect.Effect<void, E>,
+      effect: Effect.Effect<void, ThreadError>,
     ) => Effect.Effect<void, ThreadError>
   }
 >()("@glass/server/Transcripts") {
@@ -758,7 +756,7 @@ export class Transcripts extends Context.Service<
       const whenTakesParts = (
         threadId: string,
         turnId: string,
-        write: Effect.Effect<ReadonlyArray<SavedEvent>, StorageError, TranscriptsLock>,
+        write: Effect.Effect<ReadonlyArray<SavedEvent>, StorageCause, TranscriptsLock>,
       ) =>
         stateOfTurn(threadId, turnId).pipe(
           Effect.flatMap((state) =>
@@ -774,7 +772,7 @@ export class Transcripts extends Context.Service<
       const writeApplied = (threadId: string, event: Exclude<SavedEvent, SavedTurnEnded>) =>
         Match.value(event).pipe(
           Match.withReturnType<
-            Effect.Effect<ReadonlyArray<SavedEvent>, StorageError, TranscriptsLock>
+            Effect.Effect<ReadonlyArray<SavedEvent>, StorageCause, TranscriptsLock>
           >(),
           Match.tagsExhaustive({
             TurnStarted: (started) =>
@@ -1073,7 +1071,7 @@ export class Transcripts extends Context.Service<
 
       const settle = <A>(
         threadId: string,
-        write: Effect.Effect<Written<A>, StorageError, TranscriptsLock>,
+        write: Effect.Effect<Written<A>, StorageCause, TranscriptsLock>,
         journal?: SavedThrough,
       ) =>
         changeWith(
@@ -1119,8 +1117,7 @@ export class Transcripts extends Context.Service<
               : ([[decided, ended] as const, nextUpdates, reported, follow] as const)
           }),
         ).pipe(
-          Effect.tapError((cause) => Effect.logWarning("Couldn't save a transcript", cause)),
-          Effect.mapError(storageFailure),
+          stored("save a transcript"),
           Effect.flatMap(([decided, ended]) =>
             Effect.forEach(ended, (event) => recordTurn(threadId, event), {
               discard: true,
@@ -1270,7 +1267,7 @@ export class Transcripts extends Context.Service<
           threadIds,
           (threadId) =>
             Effect.gen(function* () {
-              const turnId = yield* runningTurn(threadId).pipe(Effect.mapError(storageFailure))
+              const turnId = yield* runningTurn(threadId).pipe(stored("read a running Turn"))
 
               if (turnId !== null) yield* advance(threadId, turnId, event)
 
@@ -1295,11 +1292,6 @@ export class Transcripts extends Context.Service<
           }),
         )
 
-      const withStorageFailure = <A, E, R>(name: string, effect: Effect.Effect<A, E, R>) =>
-        Effect.catchIf(effect, isStorageError, (cause) =>
-          Effect.logWarning(`Couldn't ${name}`, cause).pipe(Effect.andThen(storageFailure())),
-        )
-
       return Transcripts.of({
         save,
         advance: Effect.fn("Transcripts.advance")(advance),
@@ -1321,16 +1313,12 @@ export class Transcripts extends Context.Service<
                   ),
                 )
               }),
-            ),
-          ).pipe(
-            Stream.tapError((cause) => Effect.logWarning("Couldn't read a transcript", cause)),
-            Stream.mapError(storageFailure),
+            ).pipe(stored("read a transcript")),
           ),
         read: (threadId, turns) =>
-          withStorageFailure("read a transcript", withThread(threadId, snapshot(threadId, turns))),
+          stored("read a transcript")(withThread(threadId, snapshot(threadId, turns))),
         loadEarlier: (threadId, before) =>
-          withStorageFailure(
-            "read earlier Turns",
+          stored("read earlier Turns")(
             withThread(
               threadId,
               turnPage(threadId, RECENT_TURNS, before).pipe(
@@ -1343,17 +1331,15 @@ export class Transcripts extends Context.Service<
               ),
             ),
           ),
-        runningTurn: (threadId) => withStorageFailure("read a running Turn", runningTurn(threadId)),
+        runningTurn: (threadId) => stored("read a running Turn")(runningTurn(threadId)),
         idle: (threadId) =>
-          withStorageFailure(
-            "read whether a Thread is idle",
+          stored("read whether a Thread is idle")(
             thread(threadId).pipe(
               Effect.map((state) => state.running === null && state.queued.length === 0),
             ),
           ),
         runningMessage: (threadId) =>
-          withStorageFailure(
-            "read a running Turn",
+          stored("read a running Turn")(
             sql`SELECT message FROM thread_turn WHERE thread_id = ${threadId} AND ended IS NULL`.pipe(
               Effect.flatMap(decodeMessages),
               Effect.map(([turn]) => turn?.message ?? null),
@@ -1362,8 +1348,7 @@ export class Transcripts extends Context.Service<
         startedByMessage: (threadId, turnId) =>
           turnId === null
             ? Effect.succeed(false)
-            : withStorageFailure(
-                "read what started a Turn",
+            : stored("read what started a Turn")(
                 sql`
                   SELECT context FROM thread_turn
                   WHERE id = ${turnId} AND thread_id = ${threadId} AND unprompted = 0
@@ -1377,8 +1362,7 @@ export class Transcripts extends Context.Service<
                 ),
               ),
         lastMessageTurn: (threadId) =>
-          withStorageFailure(
-            "read the last Turn a message reached",
+          stored("read the last Turn a message reached")(
             sql`
               SELECT t.id FROM thread_turn t
               WHERE t.thread_id = ${threadId} AND ${messageReached}
@@ -1389,8 +1373,7 @@ export class Transcripts extends Context.Service<
             ),
           ),
         messageTurnBetween: (threadId, after, until) =>
-          withStorageFailure(
-            "read whether a message reached a Thread",
+          stored("read whether a message reached a Thread")(
             sql`
               SELECT t.id FROM thread_turn t
               WHERE t.thread_id = ${threadId}
@@ -1403,14 +1386,12 @@ export class Transcripts extends Context.Service<
               Effect.map((turns) => turns.length > 0),
             ),
           ),
-        unfinishedTurns: withStorageFailure(
-          "read the unfinished Turns",
+        unfinishedTurns: stored("read the unfinished Turns")(
           sql`SELECT thread_id AS threadId, id AS turnId FROM thread_turn WHERE ended IS NULL`.pipe(
             Effect.flatMap(decodeUnfinished),
           ),
         ),
-        runningUpdates: withStorageFailure(
-          "read the running Updates",
+        runningUpdates: stored("read the running Updates")(
           sql`SELECT thread_id AS threadId, context FROM thread_turn WHERE ended IS NULL`.pipe(
             Effect.flatMap(decodeRunningContexts),
             Effect.map((running) =>
@@ -1421,8 +1402,7 @@ export class Transcripts extends Context.Service<
           ),
         ),
         lastEndedUpdate: (threadId) =>
-          withStorageFailure(
-            "read the last Update that ended",
+          stored("read the last Update that ended")(
             sql`
               SELECT context, ended FROM thread_turn
               WHERE thread_id = ${threadId} AND ended IS NOT NULL
@@ -1437,8 +1417,7 @@ export class Transcripts extends Context.Service<
             ),
           ),
         startIfIdle: (threadId, turn, record) =>
-          withStorageFailure(
-            "start a Turn",
+          stored("start a Turn")(
             changeWith(
               threadId,
               Effect.gen(function* () {
@@ -1456,8 +1435,7 @@ export class Transcripts extends Context.Service<
             ),
           ),
         startOrQueue: (threadId, sent, feedback = Effect.succeed([])) =>
-          withStorageFailure(
-            "send a message",
+          stored("send a message")(
             changeWith(
               threadId,
               Effect.gen(function* () {
@@ -1469,8 +1447,7 @@ export class Transcripts extends Context.Service<
             ),
           ),
         cancelQueued: (threadId, queuedId, restore = () => Effect.void) =>
-          withStorageFailure(
-            "cancel a Queued message",
+          stored("cancel a Queued message")(
             change(
               threadId,
               Effect.gen(function* () {
@@ -1494,8 +1471,7 @@ export class Transcripts extends Context.Service<
             ),
           ),
         startQueued: (threadId, queuedId) =>
-          withStorageFailure(
-            "start a Queued message",
+          stored("start a Queued message")(
             change(
               threadId,
               Effect.flatMap(
@@ -1541,8 +1517,7 @@ export class Transcripts extends Context.Service<
           ),
         ),
         lastEnds: (threadIds) =>
-          withStorageFailure(
-            "read how Turns ended",
+          stored("read how Turns ended")(
             threadIds.length === 0
               ? Effect.succeed(new Map())
               : lastEnds([sql.in("a.id", threadIds)]).pipe(
@@ -1566,8 +1541,7 @@ export class Transcripts extends Context.Service<
         markSeen: (threadId, endedAt) => {
           const at = DateTime.formatIso(endedAt)
 
-          return withStorageFailure(
-            "mark a Turn seen",
+          return stored("mark a Turn seen")(
             withThread(
               threadId,
               Effect.all(
@@ -1612,7 +1586,7 @@ export class Transcripts extends Context.Service<
                 yield* setBackgrounded(threadId, false)
               }),
           })
-        }, Effect.mapError(storageFailure)),
+        }, stored("remove a transcript")),
       })
     }),
   )
