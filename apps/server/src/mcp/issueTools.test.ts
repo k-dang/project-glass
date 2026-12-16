@@ -15,6 +15,7 @@ import {
   callsIn,
   callsSettled,
   createdBy,
+  decodeCall,
   filing,
   type Fixture,
   forIssue,
@@ -29,7 +30,7 @@ import {
 import { watchSettledIds } from "../../test/standings"
 import { until } from "../../test/until"
 
-const decodeIssue = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ issue: Issue })))
+const decodeIssue = decodeCall(Schema.Struct({ issue: Issue }))
 
 const issuesWhere = (f: Fixture, arrived: (issues: ReadonlyArray<Issue>) => boolean) =>
   until(f.client.WatchIssues(), arrived)
@@ -48,7 +49,7 @@ describe("A Lead's Issues", () => {
       const fromLead = callsFrom(f, lead.id)
 
       const filed = yield* fromLead(filing("Greet in French"))
-      assert.equal(decodeIssue(filed.text).issue.number, 1)
+      assert.equal(decodeIssue(filed).issue.number, 1)
 
       yield* fromLead(
         glassCall("change_issue", { number: 1, description: "Say bonjour, not hello." }),
@@ -114,7 +115,7 @@ describe("A Lead's Issues", () => {
       const ordinary = yield* f.start(glassCall("create_thread", forIssue("Say hi", 1)))
       const [fromOrdinary] = callsIn(yield* f.transcript(ordinary.id, callsSettled(1)))
 
-      const thread = createdBy(created.text)
+      const thread = createdBy(created)
       assert.deepStrictEqual([thread.startedBy, thread.issue], [lead.id, 1])
       assert.deepStrictEqual(
         [unnamed, unknown, calledBy(fromOrdinary)].map(({ text }) => text),
@@ -138,9 +139,7 @@ describe("A Lead's Issues", () => {
       const fromLead = callsFrom(f, lead.id)
       yield* fromLead(filing("Find where the greeting is built"))
 
-      const thread = createdBy(
-        (yield* fromLead(glassCall("create_thread", forIssue("Say hi", 1)))).text,
-      )
+      const thread = createdBy(yield* fromLead(glassCall("create_thread", forIssue("Say hi", 1))))
 
       yield* f.transcript(thread.id, settled(1))
 
@@ -165,7 +164,7 @@ describe("A Lead's Issues", () => {
       yield* fromLead(filing("Greet in French"))
 
       const thread = createdBy(
-        (yield* fromLead(glassCall("create_thread", forIssue("hold:child", 1)))).text,
+        yield* fromLead(glassCall("create_thread", forIssue("hold:child", 1))),
       )
 
       yield* f.transcript(thread.id, holding)

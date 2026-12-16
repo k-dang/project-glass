@@ -35,7 +35,7 @@ import { seedClone } from "./gitRepositories"
 import { isolatedHome, restartableBackend } from "./harness"
 import { scriptedReviews } from "./scriptedReviews"
 import { until } from "./until.ts"
-import { vi } from "vite-plus/test"
+import { assert, vi } from "vite-plus/test"
 
 export const repository = new FollowedRepository({ owner: "glass-demo", repo: "greeter" })
 
@@ -354,23 +354,27 @@ const decodeResult = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Tuple([Schema.Struct({ text: Schema.String })])),
 )
 
-const decodeCreated = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ thread: Thread })),
-)
-
-export const createdBy = (text: string) => {
-  if (!text.startsWith("{")) throw new Error(`create_thread failed: ${text}`)
-
-  return decodeCreated(text).thread
-}
-
 export const calledBy = (turn: Turn | undefined) => {
   const [called] = glassCalls(turn) ?? []
 
   return { status: called?.status, text: decodeResult(called?.output)[0].text }
 }
 
-export const createdIn = (turn: Turn | undefined) => createdBy(calledBy(turn).text)
+export const decodeCall = <A>(schema: Schema.ConstraintDecoder<A>) => {
+  const decode = Schema.decodeUnknownSync(Schema.fromJsonString(schema))
+
+  return ({ status, text }: ReturnType<typeof calledBy>) => {
+    assert.equal(status, "done", text)
+
+    return decode(text)
+  }
+}
+
+const decodeCreated = decodeCall(Schema.Struct({ thread: Thread }))
+
+export const createdBy = (called: ReturnType<typeof calledBy>) => decodeCreated(called).thread
+
+export const createdIn = (turn: Turn | undefined) => createdBy(calledBy(turn))
 
 export type Fixture = Effect.Success<typeof threadsFixture>
 

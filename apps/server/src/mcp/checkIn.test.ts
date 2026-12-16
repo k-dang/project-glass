@@ -7,20 +7,20 @@ import {
   LineNote,
   type InboxItems,
 } from "@glass/contracts"
-import { Effect, Fiber, Predicate, Schema } from "effect"
+import { Effect, Fiber, Predicate } from "effect"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { gitIn } from "../../test/gitRepositories"
 import { isolatedHome, startBackend } from "../../test/harness"
 import { inboxWhen } from "../../test/inboxWhen"
-import { connectMcp, toolResult, toolText } from "../../test/mcpClient"
+import { connectMcp, decodeStructured, toolResult, toolText } from "../../test/mcpClient"
 import { until } from "../../test/until"
 
 type Backend = Effect.Success<ReturnType<typeof startBackend>>
 
 const checkIns = (items: InboxItems) => items.filter((item) => Predicate.isTagged(item, "CheckIn"))
 
-const checkInResult = Schema.decodeUnknownSync(CheckInResult)
+const checkInResult = decodeStructured(CheckInResult)
 
 const waitingCheckIn = (client: Backend["client"]) =>
   inboxWhen(client, (items) => checkIns(items).length === 1).pipe(
@@ -102,7 +102,7 @@ describe("request_input", () => {
       })
 
       assert.deepStrictEqual(
-        checkInResult(toolResult(yield* Fiber.join(inFlight)).structuredContent),
+        checkInResult(toolResult(yield* Fiber.join(inFlight))),
         CheckInFeedback.make({
           message: "Close, one thing",
           notes: [
@@ -188,7 +188,7 @@ describe("request_input", () => {
 
       const result = toolResult(yield* checkIn(mcp, { folder, baseRef: "main" }))
 
-      assert.deepStrictEqual(checkInResult(result.structuredContent), CheckInNoChanges.make({}))
+      assert.deepStrictEqual(checkInResult(result), CheckInNoChanges.make({}))
     }),
   )
 })

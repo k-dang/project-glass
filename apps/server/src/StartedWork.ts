@@ -14,6 +14,7 @@ import {
 import { Context, DateTime, Effect, Layer, Match, Option, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { AgentReviews } from "./AgentReviews"
+import { storedOr } from "./storedOr"
 import { Subscriptions } from "./Subscriptions"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
@@ -85,8 +86,10 @@ export interface Starter {
   readonly sessionId: string
 }
 
-const storageFailure = () =>
-  new ThreadError({ message: "Couldn't read or save what the Global chat or a Thread started." })
+const stored = storedOr(
+  () =>
+    new ThreadError({ message: "Couldn't read or save what the Global chat or a Thread started." }),
+)
 
 const endingState = (ending: TurnEnding): StartedState =>
   Match.value(ending).pipe(
@@ -117,13 +120,6 @@ const reviewStates: Record<AgentReviewState["job"]["status"], StartedState> = {
   cancelled: "cancelled",
   interrupted: "failed",
 }
-
-const saved = (what: string) => (statement: Effect.Effect<unknown, unknown>) =>
-  statement.pipe(
-    Effect.tapError((cause) => Effect.logWarning(`Couldn't save ${what}`, cause)),
-    Effect.mapError(storageFailure),
-    Effect.asVoid,
-  )
 
 export class StartedWork extends Context.Service<
   StartedWork,
@@ -168,7 +164,7 @@ export class StartedWork extends Context.Service<
             `.pipe(Effect.flatMap(decodeReviewRows)),
           },
           { concurrency: "unbounded" },
-        ).pipe(Effect.mapError(storageFailure))
+        ).pipe(stored("read started work"))
 
       const threadKindsFor = (startedBy: string) =>
         threads
@@ -190,7 +186,7 @@ export class StartedWork extends Context.Service<
               INSERT INTO started_thread (started_by, thread_id, asked_with, started_at)
               VALUES (${startedBy}, ${threadId}, ${askedWith}, ${startedAt})
               ON CONFLICT DO NOTHING
-            `.pipe(saved("a started Thread"))
+            `.pipe(stored("save a started Thread"))
             yield* subscriptions.follow(
               startedBy,
               ThreadSubject.make({ threadId }),
@@ -211,7 +207,7 @@ export class StartedWork extends Context.Service<
               VALUES (${startedBy}, ${owner}, ${repo}, ${number}, ${askedWith}, ${startedAt})
               ON CONFLICT DO UPDATE
                 SET asked_with = excluded.asked_with, started_at = excluded.started_at
-            `.pipe(saved("a started Agent review"))
+            `.pipe(stored("save a started Agent review"))
             yield* subscriptions.follow(
               startedBy,
               AgentReviewSubject.make({ pullRequest }),
@@ -277,7 +273,7 @@ export class StartedWork extends Context.Service<
           `.pipe(
             Effect.flatMap(decodeStartedAt),
             Effect.map(([found]) => found?.startedAt ?? null),
-            Effect.mapError(storageFailure),
+            stored("read when an Agent review started"),
           ),
       })
     }),

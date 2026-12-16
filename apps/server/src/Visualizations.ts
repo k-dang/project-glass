@@ -1,7 +1,8 @@
 import { ThreadError } from "@glass/contracts"
 import { Context, Data, Effect, Layer, Match, Option, Predicate, Result, Schema } from "effect"
-import { SqlClient, type SqlError } from "effect/sql"
+import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
+import { storedOr } from "./storedOr"
 import { Threads } from "./Threads"
 import {
   isHtmlDocument,
@@ -42,14 +43,9 @@ const transcriptOf = (by: ShownBy) =>
 
 const refuse = (message: string) => Effect.fail(new VisualizationRefused({ message }))
 
-const storageFailure = (cause: SqlError.SqlError) =>
-  Effect.logWarning("Couldn't read or save a Visualization", cause).pipe(
-    Effect.andThen(
-      Effect.fail(
-        new ThreadError({ message: "Couldn't read or save the Visualization. Try again." }),
-      ),
-    ),
-  )
+const stored = storedOr(
+  () => new ThreadError({ message: "Couldn't read or save the Visualization. Try again." }),
+)
 
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ html: Schema.String })))
 
@@ -190,14 +186,15 @@ export class Visualizations extends Context.Service<
 
           yield* sql`
             INSERT INTO visualization ${sql.insert({ id, thread_id: transcriptOf(by), html })}
-          `.pipe(Effect.catchTag("SqlError", storageFailure))
+          `.pipe(stored("save a Visualization"))
 
           return id
         }),
         page: Effect.fn("Visualizations.page")(function* (id) {
           const rows = yield* sql`SELECT html FROM visualization WHERE id = ${id}`.pipe(
             Effect.flatMap(decodeRows),
-            Effect.catchTags({ SqlError: storageFailure, SchemaError: Effect.die }),
+            Effect.catchTag("SchemaError", Effect.die),
+            stored("read a Visualization"),
           )
 
           return Option.map(Option.fromNullishOr(rows[0]), ({ html }) => html)
