@@ -25,17 +25,7 @@ import {
   TOKEN_PARAM,
   threadLists,
 } from "@glass/contracts"
-import {
-  Data,
-  DateTime,
-  Effect,
-  Equal,
-  Option,
-  Predicate,
-  Schema,
-  type Scope,
-  Stream,
-} from "effect"
+import { Data, DateTime, Effect, Equal, Predicate, Schema, type Scope, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
@@ -96,6 +86,7 @@ import { inboxWhen, requestsOf, threadItem } from "./inboxWhen"
 import { fakeAnthropicEnvironment, pinnedClaude } from "./pinnedClaude"
 import { installedProgram } from "./replay"
 import { watchSettledIds } from "./standings"
+import { until } from "./until"
 
 const bundledPiPackage = new URL(
   "../node_modules/@earendil-works/pi-coding-agent/",
@@ -637,18 +628,16 @@ const [merged, ...settledHistory] = settledPullRequests
 
 const untilTurnsEnd = (
   client: Effect.Success<ReturnType<typeof connectDemo>>["client"],
-  threadId: string,
+  { id, name }: { readonly id: string; readonly name: string },
   atLeast = 1,
 ) =>
-  client.WatchTranscript({ threadId }).pipe(
-    Stream.scan(() => emptyTranscript, applyTranscriptUpdate),
-    Stream.filter(
-      ({ queued, turns }) =>
-        queued.length === 0 &&
-        turns.length >= atLeast &&
-        turns.every((turn) => turn.ended !== null),
-    ),
-    Stream.runHead,
+  until(
+    client
+      .WatchTranscript({ threadId: id })
+      .pipe(Stream.scan(() => emptyTranscript, applyTranscriptUpdate)),
+    ({ queued, turns }) =>
+      queued.length === 0 && turns.length >= atLeast && turns.every((turn) => turn.ended !== null),
+    `${name} to end ${atLeast} or more Turns`,
   )
 
 export const startDemoHistory = Effect.fnUntraced(function* (
@@ -693,24 +682,22 @@ export const startDemoHistory = Effect.fnUntraced(function* (
           { discard: true },
         ),
       ),
-      Effect.map(({ id }) => ({ id, turns: 1 + followUps.length })),
+      Effect.map(({ id }) => ({ id, name, turns: 1 + followUps.length })),
     ),
   )
 
   const names = history.map(({ name }) => name)
 
   return Effect.gen(function* () {
-    yield* Effect.forEach(started, ({ id, turns }) => untilTurnsEnd(client, id, turns), {
+    yield* Effect.forEach(started, (one) => untilTurnsEnd(client, one, one.turns), {
       concurrency: "unbounded",
       discard: true,
     })
 
-    yield* client.WatchThreads().pipe(
-      threadLists,
-      Stream.filter((threads) =>
-        names.every((name) => threads.some((listed) => listed.name === name)),
-      ),
-      Stream.runHead,
+    yield* until(
+      client.WatchThreads().pipe(threadLists),
+      (threads) => names.every((name) => threads.some((listed) => listed.name === name)),
+      "every history Thread to get its name",
     )
 
     return names
@@ -825,7 +812,7 @@ export const seedDemoReview = Effect.fnUntraced(function* (
   const client = yield* demoClient(port, token)
 
   yield* client.AddToQueue({ references: [reviewed] })
-  const queued = yield* client.WatchQueue().pipe(Stream.runHead, Effect.map(Option.getOrThrow))
+  const queued = yield* until(client.WatchQueue(), undefined, "the Queue")
 
   const key = referenceKey(reviewed)
 
@@ -835,10 +822,10 @@ export const seedDemoReview = Effect.fnUntraced(function* (
 
   yield* client.StartAgentReview({ pullRequest: reviewed, revision })
 
-  const { review, job } = yield* client.WatchAgentReview({ pullRequest: reviewed }).pipe(
-    Stream.filter((state) => !jobBusy(state.job)),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
+  const { review, job } = yield* until(
+    client.WatchAgentReview({ pullRequest: reviewed }),
+    (state) => !jobBusy(state.job),
+    `the Agent review of ${key} to finish`,
   )
 
   if (jobFinished(job) && review !== null) return review
@@ -941,13 +928,11 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       feedback: [],
     })
 
-    yield* client.WatchThreads().pipe(
-      threadLists,
-      Stream.filter(
-        (threads) =>
-          threads.filter((started) => started.startedBy === lead.id).length === asked.length,
-      ),
-      Stream.runHead,
+    yield* until(
+      client.WatchThreads().pipe(threadLists),
+      (threads) =>
+        threads.filter((started) => started.startedBy === lead.id).length === asked.length,
+      `${name} to start ${asked.length} Threads`,
     )
 
     return lead
@@ -1067,25 +1052,25 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
   )
 
   // WARNING: Save completed sessions and named worktrees. Only the follow-up Turns can be left running.
-  const prepared = yield* Effect.forEach(standalone, ([name, harness, message]) =>
-    thread(name, harness, message),
-  )
+  yield* Effect.forEach(standalone, ([name, harness, message]) => thread(name, harness, message), {
+    discard: true,
+  })
 
-  const listed = yield* client.WatchThreads().pipe(
-    threadLists,
-    Stream.filter(
-      (threads) =>
-        threads.every(({ startedBy: starter, name }) => starter === null || chosen(name)) &&
-        standalone.every(([name]) => threads.some((t) => t.name === name)),
-    ),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
+  const listed = yield* until(
+    client.WatchThreads().pipe(threadLists),
+    (threads) =>
+      threads.every(({ startedBy: starter, name }) => starter === null || chosen(name)) &&
+      standalone.every(([name]) => threads.some((t) => t.name === name)),
+    "every Lead's Threads and every standalone Thread to get its name",
   )
 
   const leadIds = new Set(listed.filter(({ lead }) => lead !== null).map(({ id }) => id))
 
   const settling = listed.filter(
-    ({ id, startedBy: starter }) => leadIds.has(id) || (starter !== null && leadIds.has(starter)),
+    ({ id, name, startedBy: starter }) =>
+      leadIds.has(id) ||
+      (starter !== null && leadIds.has(starter)) ||
+      standalone.some(([prepared]) => prepared === name),
   )
 
   const resumable = new Set([
@@ -1096,13 +1081,12 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
   ])
 
   yield* Effect.forEach(
-    [...settling, ...prepared],
-    ({ id }) =>
+    settling,
+    ({ id, name }) =>
       Effect.gen(function* () {
-        const { turns } = yield* untilTurnsEnd(client, id).pipe(Effect.map(Option.getOrThrow))
-        const name = listed.find((t) => t.id === id)?.name
+        const { turns } = yield* untilTurnsEnd(client, { id, name })
 
-        if (name && resumable.has(name) && !Predicate.isTagged(turns[0]?.ended?.ending, "Done"))
+        if (resumable.has(name) && !Predicate.isTagged(turns[0]?.ended?.ending, "Done"))
           yield* new DemoTurnFailed({ message: "Could not prepare " + name })
       }),
     {
@@ -1160,12 +1144,19 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
 ) {
   const { client, thread } = yield* connectDemo(port, token, named)
 
-  const listed = yield* client
-    .WatchThreads()
-    .pipe(threadLists, Stream.runHead, Effect.map(Option.getOrThrow))
+  const listed = yield* until(
+    client.WatchThreads().pipe(threadLists),
+    undefined,
+    "the prepared Threads",
+  )
 
-  const find = (name: string) =>
-    Option.getOrThrow(Option.fromUndefinedOr(listed.find((t) => t.name === name)))
+  const find = (name: string) => {
+    const found = listed.find((t) => t.name === name)
+
+    if (found === undefined) throw new Error(`The prepared demo has no Thread named ${name}`)
+
+    return found
+  }
 
   const resume = (name: string, message: string) =>
     client.SendMessage({ threadId: find(name).id, message, images: [], feedback: [] })
@@ -1195,8 +1186,9 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
     for (const { issue, movesAfter } of showcase.asks) {
       if (!movesAfter) continue
 
-      yield* client.WatchIssues().pipe(
-        Stream.filter((issues) =>
+      yield* until(
+        client.WatchIssues(),
+        (issues) =>
           issues.some(
             ({ leadId, number, standing }) =>
               leadId === greeter.id &&
@@ -1204,9 +1196,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
               Predicate.isTagged(standing, "NeedsYou") &&
               standing.merge !== undefined,
           ),
-        ),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
+        `Greeter to ask for Issue ${issue}'s merge`,
       )
       pushed.set(issue, movesAfter())
     }
@@ -1278,7 +1268,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
           if (id !== failed.id)
             yield* inboxWhen(client, (items) => requestsOf(items, id).length > 0).pipe(
               Effect.raceFirst(
-                untilTurnsEnd(client, id, 2).pipe(
+                untilTurnsEnd(client, { id, name }, 2).pipe(
                   Effect.andThen(
                     Effect.fail(new DemoTurnFailed({ message: name + " ended without asking" })),
                   ),
@@ -1288,9 +1278,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         }
 
         // WARNING: Successful Turns never enter the Inbox, so detect an unexpected success in the transcript.
-        const { turns } = yield* untilTurnsEnd(client, failed.id, 2).pipe(
-          Effect.map(Option.getOrThrow),
-        )
+        const { turns } = yield* untilTurnsEnd(client, failed, 2)
 
         if (!Predicate.isTagged(turns.at(-1)?.ended?.ending, "Failed"))
           yield* new DemoTurnFailed({ message: "Expected the dependency check to fail" })
@@ -1348,8 +1336,9 @@ export const mergeDemoPullRequests = Effect.fnUntraced(function* (
 
   const mergedBranches = new Set(pullRequests.map(({ title }) => demoBranch(title)))
 
-  yield* Stream.zipLatest(client.WatchThreads().pipe(threadLists), watchSettledIds(client)).pipe(
-    Stream.filter(([threads, settled]) => {
+  yield* until(
+    Stream.zipLatest(client.WatchThreads().pipe(threadLists), watchSettledIds(client)),
+    ([threads, settled]) => {
       const mergedThreads = threads.filter(
         ({ branch }) => branch !== null && mergedBranches.has(branch),
       )
@@ -1358,7 +1347,7 @@ export const mergeDemoPullRequests = Effect.fnUntraced(function* (
         mergedThreads.length === mergedBranches.size &&
         mergedThreads.every((thread) => settled.includes(thread.id))
       )
-    }),
-    Stream.runHead,
+    },
+    "every merged PR's Thread to be Settled",
   )
 })

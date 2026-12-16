@@ -120,10 +120,9 @@ export default defineConfig({
       "landmines-testing/no-unbounded-waits": [
         "error",
         {
-          // WARNING: until owns the one runHead; the demo seeding in demoThread still waits unbounded, and the rest unwrap a decode or lookup, not a wait.
+          // WARNING: until owns the one runHead, and the rest unwrap a decode or lookup, not a wait.
           allow: {
             "apps/server/test/until.ts": 1,
-            "apps/server/test/demoThread.ts": 17,
             "apps/server/src/OutsideAgents.test.ts": 1,
             "apps/server/src/Tours.test.ts": 1,
             "apps/server/src/recordedArguments.test.ts": 1,
