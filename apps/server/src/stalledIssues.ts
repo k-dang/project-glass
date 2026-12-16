@@ -1,6 +1,7 @@
 import { FollowedRepository, type Issue, type TurnEnd } from "@glass/contracts"
 import { Array as Arr, DateTime, Effect, Predicate, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
+import { wakes } from "./cutOffTurns"
 import { EventLog } from "./EventLog"
 import { endedOnce } from "./GlassSource"
 import { Issues } from "./Issues"
@@ -107,6 +108,8 @@ export const stalledIssues = Effect.gen(function* () {
   })
 
   const leadHearsAgain = Effect.fnUntraced(function* (leadId: string) {
+    if (wakes(yield* transcripts.lostWork(leadId))) return true
+
     const states = yield* subscriptions.states(leadId)
 
     if (states.some(({ subject }) => endsWhenDue(subject))) return true

@@ -42,22 +42,25 @@ it("advances the queue head only after Done and Failed", () => {
     )
 })
 
-it("starts an idle-only Turn only after the running Turn and all Queued messages", () => {
+it("starts an idle-only Turn after the running Turn, and after Queued messages unless it goes ahead of them", () => {
   const idleOnly = { ...message("idleOnly"), redelivers: true }
+  const empty: ThreadState = { running: null, queued: [] }
 
-  for (const state of [busy, idle])
-    assert.deepStrictEqual(stepThread(state, { type: "startIfIdle", message: idleOnly }), {
-      outcome: { type: "busy" },
-      writes: [],
-    })
+  const step = (state: ThreadState, aheadOfQueued: boolean) =>
+    stepThread(state, { type: "startIfIdle", message: idleOnly, aheadOfQueued })
 
-  assert.deepStrictEqual(
-    stepThread({ running: null, queued: [] }, { type: "startIfIdle", message: idleOnly }),
-    {
-      outcome: { type: "started" },
-      writes: [{ type: "startTurn", message: idleOnly }],
-    },
-  )
+  const held: ThreadStep = { outcome: { type: "busy" }, writes: [] }
+
+  const starts: ThreadStep = {
+    outcome: { type: "started" },
+    writes: [{ type: "startTurn", message: idleOnly }],
+  }
+
+  assert.deepStrictEqual(step(busy, false), held)
+  assert.deepStrictEqual(step(busy, true), held)
+  assert.deepStrictEqual(step(idle, false), held)
+  assert.deepStrictEqual(step(idle, true), starts)
+  assert.deepStrictEqual(step(empty, false), starts)
 })
 
 it("starts a chosen Queued message only when no Turn is running", () => {

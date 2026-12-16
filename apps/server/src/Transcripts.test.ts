@@ -341,7 +341,7 @@ it.effect("shows a watch a Turn sent again without the parts of its lost attempt
 
     yield* transcripts.startIfIdle(
       "agent-1",
-      { message: "Tell it", images: [], context: null, redelivers: true },
+      { message: "Tell it", images: [], feedback: [], context: null, redelivers: true },
       () => Effect.void,
     )
     const turnId = yield* transcripts.runningTurn("agent-1")

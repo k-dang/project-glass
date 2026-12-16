@@ -1,0 +1,9 @@
+{
+  "StopCountsAsLost": "WokenOncePerLoss",
+  "HeardUpdateStaysLost": "WokenOncePerLoss",
+  "NeverGiveUp": "GivesUpWaking",
+  "RestartForgetsCount": "GivesUpWaking",
+  "ForgetNews": "NewsComesBack",
+  "ForgetMessages": "MessageComesBack",
+  "WakeWaitsForQueued": "QueuedNeverStuck"
+}

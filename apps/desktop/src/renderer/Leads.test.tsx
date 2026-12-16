@@ -586,6 +586,34 @@ it("attributes a Report snapshot to the renamed Thread and opens its evidence in
   expect(await update.findByText("The agent changed files without writing one.")).toBeTruthy()
 })
 
+it("says in the transcript why a Lead started working again after a cut-off Turn", async () => {
+  mount(
+    {
+      seed: Effect.andThen(
+        leadThreads,
+        seedTranscript(
+          lead.id,
+          turnEvents({
+            id: "woken",
+            message: "",
+            sentAt: since,
+            ended: { at: since, ending: TurnDone.make({ quiet: true }) },
+            parts: [],
+            context: Update.make({
+              subscriptions: [],
+              cutOff: { inARow: 1, messages: [{ text: "Ship the parser", sender: null }] },
+            }),
+          }),
+        ),
+      ),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const update = within(await screen.findByRole("list", { name: "Update from Glass" }))
+  expect(update.getByText(/A Turn was cut off, so Glass woke the Lead/)).toBeTruthy()
+})
+
 it("folds adjacent routine Lead turns, keeping merges and substantive replies visible", async () => {
   const finished = ThreadFinishedEvent.make({
     threadId: working.id,

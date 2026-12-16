@@ -47,11 +47,12 @@ lets it try again. That stops the Global chat and a Thread it started from wakin
 nobody there, while a Global chat that started five Threads still hears from each, since each has
 its own Subscription.
 
-Glass still marks a started Thread's Turn seen, and an Agent review done, once an Update that
-told it finished or failed ends without failing, so the Inbox doesn't list what the starter was
-already told. Glass reads which work an Update told from the ended Update itself. Telling that a
-Thread waits marks nothing, and a failed Update leaves the work unseen, which is how its news still
-reaches the user.
+Glass still marks a started Thread's Turn seen, and an Agent review done, once an Update that told
+it finished or failed ends without failing, being cut off or being interrupted, so the Inbox doesn't
+list what the starter was already told. Glass reads which work an Update told from the ended Update
+itself. Telling that a Thread waits marks nothing, and an Update that failed or was lost leaves the
+work unseen, which is how its news still reaches the user. Glass can't tell whether a cut-off Update
+was heard, so it counts as unheard.
 
 ## Considered options
 

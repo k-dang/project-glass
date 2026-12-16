@@ -898,7 +898,7 @@ export class Threads extends Context.Service<
               if (purposed.firstTurn !== null)
                 yield* transcripts.startIfIdle(
                   id,
-                  { ...purposed.firstTurn, redelivers: false },
+                  { ...purposed.firstTurn, feedback: [], redelivers: false },
                   () => Effect.void,
                 )
 

@@ -165,7 +165,13 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
 
     yield* transcripts.startIfIdle(
       LEAD,
-      { message: "", images: [], context: Update.make({ subscriptions: [] }), redelivers: false },
+      {
+        message: "",
+        images: [],
+        feedback: [],
+        context: Update.make({ subscriptions: [] }),
+        redelivers: false,
+      },
       () => subscriptions.deliver(deliveredOf(pending)),
     )
   })
@@ -173,6 +179,9 @@ const issueFiledInALeadsTurn = Effect.gen(function* () {
   return {
     startTurn,
     endTurn,
+    loseLeadsTurn: transcripts
+      .advance(LEAD, leadsTurn!, { type: "handOver" })
+      .pipe(Effect.andThen(transcripts.advanceThreads([LEAD], { type: "notOnHost" }))),
     openPullRequestOn: (headBranch: string) =>
       SubscriptionRef.set(mirror, mirrorWithOpenPullRequest(headBranch)),
     stalledNow: until(stalled).pipe(Effect.map(isStalled)),
@@ -214,6 +223,15 @@ describe("an Issue in progress", () => {
 
       yield* f.startTurn(LEAD)
       yield* f.stopsBeingStalled
+    }),
+  )
+
+  it.effect("isn't Stalled while Glass is about to wake its Lead after a cut-off Turn", () =>
+    Effect.gen(function* () {
+      const f = yield* issueFiledInALeadsTurn
+      yield* f.loseLeadsTurn
+
+      assert.isFalse(yield* f.stalledNow)
     }),
   )
 

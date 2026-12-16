@@ -2,6 +2,7 @@ import { ThreadError, Update, type UpdatedSubscription } from "@glass/contracts"
 import { Array as Arr, DateTime, Effect, Exit, Layer, Predicate, Ref, Stream } from "effect"
 import { EventLog } from "./EventLog"
 import { Issues, type PendingReview } from "./Issues"
+import { withLostNews, type LostWork, wakes } from "./cutOffTurns"
 import { GlobalChat } from "./GlobalChat"
 import { ThreadStandings } from "./ThreadStandings"
 import { Subscriptions, type SubscriptionState } from "./Subscriptions"
@@ -99,12 +100,25 @@ export const Updates = Layer.effectDiscard(
     const whenIdleFor = (subscriber: string): (typeof GlobalChat.Service)["whenIdle"] =>
       subscriber === global.id ? global.whenIdle : (effect) => threads.whenIdle(subscriber, effect)
 
+    const undecidedOf = (leadId: string, lost: LostWork["mergeReviews"]) =>
+      Effect.forEach(lost, ({ number }) => issues.lookup(leadId, number), { concurrency: 1 }).pipe(
+        Effect.map((found) =>
+          found.flatMap((issue): ReadonlyArray<PendingReview> => {
+            if (!Predicate.isTagged(issue?.standing, "InProgress")) return []
+
+            const { review } = issue.standing
+
+            return review === undefined || review.pending ? [] : [{ issue, review }]
+          }),
+        ),
+      )
+
     const sendUpdate = (
       subscriber: string,
       reviews: ReadonlyArray<PendingReview>,
       waits: Effect.Effect<void>,
     ) =>
-      whenIdleFor(subscriber)((start, threadId) =>
+      whenIdleFor(subscriber)((start, threadId, lost) =>
         Effect.gen(function* () {
           const lastMessageTurn = yield* transcripts.lastMessageTurn(threadId)
 
@@ -118,7 +132,7 @@ export const Updates = Layer.effectDiscard(
           const told = pending.filter(isTelling)
           const quiet = pending.filter(Predicate.not(isTelling))
 
-          if (told.length === 0 && reviews.length === 0)
+          if (told.length === 0 && reviews.length === 0 && !wakes(lost))
             return yield* subscriptions.deliver(deliveredOf(quiet))
 
           if ((yield* transcripts.runningUpdates).length >= RUN_AT_ONCE) {
@@ -127,23 +141,34 @@ export const Updates = Layer.effectDiscard(
             return yield* waits
           }
 
-          const entries = told.map(updated)
+          const undecided = [
+            ...(yield* undecidedOf(subscriber, lost?.mergeReviews ?? [])),
+            ...reviews,
+          ]
 
-          const mergeReviews = reviews.map(({ issue, review }) => {
+          const mergeReviews = undecided.map(({ issue, review }) => {
             const { pullRequest, revision } = review
             const request = { number: issue.number, pullRequest, revision }
 
             return review.closed ? { ...request, closed: review.closed } : request
           })
 
-          const context = Arr.isReadonlyArrayNonEmpty(mergeReviews)
-            ? Update.make({ subscriptions: entries, mergeReviews })
-            : Update.make({ subscriptions: entries })
+          const context = Update.make({
+            subscriptions: withLostNews(lost?.subscriptions ?? [], told.map(updated)),
+            ...(Arr.isArrayNonEmpty(mergeReviews) && { mergeReviews }),
+            ...(lost !== null && { cutOff: lost.cutOff }),
+          })
 
-          return yield* issues.deliverReviews(reviews, (record) =>
+          return yield* issues.deliverReviews(undecided, (record) =>
             asUnitOfWork(subscriber, threadId, told, (started) =>
               start(
-                { message: "", images: [], context, redelivers: subscriber === global.id },
+                {
+                  message: "",
+                  images: lost?.images ?? [],
+                  feedback: lost?.feedback ?? [],
+                  context,
+                  redelivers: subscriber === global.id,
+                },
                 (turnId) =>
                   subscriptions
                     .deliver(deliveredOf(pending))
@@ -158,7 +183,12 @@ export const Updates = Layer.effectDiscard(
 
     const sendUpdates = Effect.gen(function* () {
       const reviews = Map.groupBy(yield* issues.pendingReviews, ({ issue }) => issue.leadId)
-      const subscribed = Arr.dedupe([...(yield* subscriptions.subscribers), ...reviews.keys()])
+
+      const subscribed = Arr.dedupe([
+        ...(yield* transcripts.leadsToWake),
+        ...(yield* subscriptions.subscribers),
+        ...reviews.keys(),
+      ])
 
       const inLine = (yield* Ref.get(waiting)).filter((subscriber) =>
         subscribed.includes(subscriber),

@@ -5,7 +5,8 @@ windows, does the work (ADR 0007). Now the backend starts the local host detache
 running on quit, so a Turn keeps going while Glass is closed, as a Sandbox's does (ADR 0012). On the
 next launch the backend finds the host from a record in the data directory, asks which Turns it
 hasn't yet handed over the end of, and follows its journal from what each Thread last saved. Every
-other running Turn ends interrupted.
+other running Turn ends cut off, or interrupted when no host had it yet. An ordinary Thread then
+waits for the user. A Lead is woken to carry on (ADR 0022).
 
 The host stops itself, rather than on a timer, once no backend follows its journal, no Turn is
 running, and a backend has acknowledged everything in the journal. The journal lives only in the

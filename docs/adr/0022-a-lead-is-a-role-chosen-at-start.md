@@ -46,11 +46,32 @@ Permission mode the user chose. Otherwise a Lead starts Threads and Agent review
 every Thread follows, never work that asks the user less than it does, and nothing stops it from
 changing code itself.
 
+A Lead also picks up again by itself after losing a Turn. When a Turn ends because Glass or its
+agent host went away, such as when the device restarts, Glass wakes the Lead with a new Update once
+it is idle. The Update says a Turn was cut off and to check what is already done, and gives
+back what the Turn was on: its Events and merge reviews, or the message that started it. It goes
+ahead of Queued messages, which were written to follow the lost Turn. A message from the user that
+arrives first takes the place of the message that was lost, since the user is there to steer, but
+not of lost news. After three wakes in a row that were lost too, Glass stops, and tries again once
+another Turn runs. Glass reads all of this from the transcript, so there is no second record to keep
+in step, and a restart can't reset the count. Every other Thread waits: its Lead hears that it
+failed, or the user decides.
+
+Two things a wake doesn't do. It can't change the Mandate or Rules, which still takes a direct
+message from the user (an Update also carries news from outside). And it doesn't repeat Steers sent
+into the lost Turn: only the message that started it comes back.
+
 A Lead's Notes are text files Glass stores and serves through its tools, not a folder on this
 device, because a Thread in a Sandbox can't see this device's disk.
 
 ## Considered options
 
+- **Sending a Lead's lost Turn again, as for the Global chat**: the Global chat runs only pi, and Glass
+  reads pi's session to tell whether the Turn had reached it (ADR 0020). A Lead can run on any Agent
+  harness with part of its work done, and the same message again would have it do that part twice.
+- **Moving the Subscriptions' cursors back when an Update is lost**: the Events would come again by
+  themselves, but a Subscription that ended with its last Event is gone, and a lost message has no
+  cursor.
 - **Any Thread that started a Thread is a Lead**: nothing to store, but the role would appear on
   Threads with no Mandate, no Issues and no Notes.
 - **Turning a Thread into a Lead later**: its earlier Turns ran without the Mandate, and the Threads

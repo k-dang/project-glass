@@ -31,7 +31,7 @@ import { join } from "node:path"
 import { LocalAgentHost } from "./LocalAgentHost"
 import { GlobalChatCaller, McpCredentials } from "./mcp/McpCredentials"
 import { storedOr } from "./storedOr"
-import { type ClaimedThread, type ThreadHost, ThreadTurns, type StartIdle } from "./ThreadTurns"
+import { type ClaimedThread, type ThreadHost, ThreadTurns, type IdleWork } from "./ThreadTurns"
 import { boundHostCall } from "./hostControl"
 import { ServerConfig } from "./ServerConfig"
 import { Transcripts, type WaitingRequest } from "./Transcripts"
@@ -107,9 +107,7 @@ export class GlobalChat extends Context.Service<
     readonly waiting: Stream.Stream<ReadonlyArray<WaitingRequest>>
     readonly unseen: Stream.Stream<TurnEnd | null>
     readonly markSeen: (endedAt: DateTime.Utc) => Effect.Effect<void, ThreadError>
-    readonly whenIdle: <E>(
-      effect: (start: StartIdle, sessionId: string) => Effect.Effect<void, E>,
-    ) => Effect.Effect<void, E | ThreadError>
+    readonly whenIdle: <E>(effect: IdleWork<E>) => Effect.Effect<void, E | ThreadError>
   }
 >()("@glass/server/GlobalChat") {
   static readonly layer = Layer.effect(

@@ -8,7 +8,11 @@ export interface ThreadState {
 
 export type ThreadEvent =
   | { readonly type: "send"; readonly message: QueuedMessage }
-  | { readonly type: "startIfIdle"; readonly message: StartingTurn }
+  | {
+      readonly type: "startIfIdle"
+      readonly message: StartingTurn
+      readonly aheadOfQueued: boolean
+    }
   | { readonly type: "sendQueued" | "cancelQueued"; readonly queuedId: string }
   | {
       readonly type: "turnEnded"
@@ -50,8 +54,8 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
   Match.value(event).pipe(
     Match.withReturnType<ThreadStep>(),
     Match.discriminatorsExhaustive("type")({
-      startIfIdle: ({ message }) =>
-        state.running === null && state.queued.length === 0
+      startIfIdle: ({ message, aheadOfQueued }) =>
+        state.running === null && (aheadOfQueued || state.queued.length === 0)
           ? { outcome: { type: "started" }, writes: [{ type: "startTurn", message }] }
           : { outcome: { type: "busy" }, writes: [] },
       send: ({ message }) =>

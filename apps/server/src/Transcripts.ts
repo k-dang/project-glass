@@ -65,6 +65,7 @@ import {
 import type { HostEvent } from "./agentHost/protocol"
 import type { SavedThrough } from "./hostJournal"
 import { type Held, WriteLock } from "./writeLock"
+import { givenBack, type LostWork, lostWork, wakes } from "./cutOffTurns"
 import {
   stateOf,
   stepTurn,
@@ -121,6 +122,10 @@ const decodePagedTurns = Schema.decodeUnknownEffect(
 
 const decodeParts = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ turnId: Schema.String, part: Schema.fromJsonString(TurnPart) })),
+)
+
+const decodePastTurns = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ ...TurnRow.fields, unprompted: Schema.BooleanFromBit })),
 )
 
 const decodeStates = Schema.decodeUnknownEffect(Schema.Array(TurnStateRow))
@@ -244,7 +249,7 @@ type UnseenByThread = ReadonlyMap<string, TurnEnd>
 
 export type StartedTurn = typeof TurnStarted.Type & { readonly threadId: string }
 
-export type IdleTurn = Omit<StartingTurn, "id" | "feedback">
+export type IdleTurn = Omit<StartingTurn, "id">
 
 const joinConsecutiveAppends = (events: ReadonlyArray<SavedEvent>) => {
   const joined: Array<SavedEvent> = []
@@ -343,10 +348,13 @@ export class Transcripts extends Context.Service<
     ) => Effect.Effect<void, ThreadError>
     readonly runningTurn: (threadId: string) => Effect.Effect<string | null, ThreadError>
     readonly idle: (threadId: string) => Effect.Effect<boolean, ThreadError>
+    readonly leadsToWake: Effect.Effect<ReadonlyArray<string>, ThreadError>
+    readonly lostWork: (threadId: string) => Effect.Effect<LostWork | null, ThreadError>
     readonly startIfIdle: (
       threadId: string,
       turn: IdleTurn,
       record: (turnId: string) => Effect.Effect<void, ThreadError>,
+      aheadOfQueued?: boolean,
     ) => Effect.Effect<void, ThreadError>
     readonly runningMessage: (threadId: string) => Effect.Effect<string | null, ThreadError>
     readonly startedByMessage: (
@@ -940,6 +948,32 @@ export class Transcripts extends Context.Service<
         return { outcome, updates: yield* execute(threadId, writes) }
       })
 
+      const lostWorkOf = Effect.fnUntraced(function* (threadId: string) {
+        const lastTurnWhere = (condition: Statement.Fragment) => sql`
+          SELECT t.rowid FROM thread_turn t
+          WHERE t.thread_id = ${threadId} AND ${condition}
+          ORDER BY t.rowid DESC LIMIT 1
+        `
+
+        return lostWork(
+          yield* sql`
+            SELECT id, message, context, feedback, sent_at AS sentAt, ended, unprompted,
+              CASE WHEN json_extract(ended, '$.ending._tag') IN ('CutOff', 'Interrupted')
+                THEN images ELSE '[]' END AS images
+            FROM thread_turn
+            WHERE thread_id = (
+              SELECT l.thread_id FROM lead l JOIN thread a ON a.id = l.thread_id
+              WHERE l.thread_id = ${threadId} AND a.removing = 0
+            ) AND rowid >= COALESCE(
+              (${lastTurnWhere(sql`json_extract(t.context, '$._tag') = 'Update'`)}),
+              (${lastTurnWhere(sql`t.unprompted = 0 AND t.context IS NULL`)}),
+              0
+            )
+            ORDER BY rowid
+          `.pipe(Effect.flatMap(decodePastTurns)),
+        )
+      })
+
       let publishCleared = publishNoClear
 
       const mirrorsAfter = (threadId: string, updates: ReadonlyArray<TranscriptUpdate>) =>
@@ -1340,6 +1374,19 @@ export class Transcripts extends Context.Service<
               Effect.map((state) => state.running === null && state.queued.length === 0),
             ),
           ),
+        lostWork: (threadId) => stored("read the work a Lead lost")(lostWorkOf(threadId)),
+        leadsToWake: stored("read which Leads lost a Turn")(
+          sql`SELECT thread_id AS id FROM lead ORDER BY thread_id`.pipe(
+            Effect.flatMap(decodeTurnIds),
+            Effect.flatMap((leads) =>
+              Effect.filter(
+                leads.map(({ id }) => id),
+                (id) => lostWorkOf(id).pipe(Effect.map(wakes)),
+                { concurrency: 1 },
+              ),
+            ),
+          ),
+        ),
         runningMessage: (threadId) =>
           stored("read a running Turn")(
             sql`SELECT message FROM thread_turn WHERE thread_id = ${threadId} AND ended IS NULL`.pipe(
@@ -1359,7 +1406,9 @@ export class Transcripts extends Context.Service<
                   Effect.map(
                     ([turn]) =>
                       turn !== undefined &&
-                      (turn.context === null || isMessageContext(turn.context)),
+                      (turn.context === null ||
+                        isMessageContext(turn.context) ||
+                        givenBack(turn.context).length > 0),
                   ),
                 ),
               ),
@@ -1418,16 +1467,17 @@ export class Transcripts extends Context.Service<
               ),
             ),
           ),
-        startIfIdle: (threadId, turn, record) =>
+        startIfIdle: (threadId, turn, record, aheadOfQueued = false) =>
           stored("start a Turn")(
             changeWith(
               threadId,
               Effect.gen(function* () {
-                const message = { ...turn, feedback: [], id: randomUUID() }
+                const message = { ...turn, id: randomUUID() }
 
                 const { outcome, updates } = yield* step(threadId, {
                   type: "startIfIdle",
                   message,
+                  aheadOfQueued,
                 })
 
                 if (outcome.type === "started") yield* record(message.id)
