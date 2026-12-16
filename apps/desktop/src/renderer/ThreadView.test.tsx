@@ -396,6 +396,96 @@ it("removes the Settled Threads, then the kept ones once you confirm again", asy
   )
 })
 
+it("removes only the selected Settled Threads from the context menu", async () => {
+  const removals: Array<HeldCall<"RemoveSettledThreads">> = []
+
+  const rows = Array.from(
+    { length: 4 },
+    (_, index) =>
+      new Thread({
+        ...threadFields,
+        id: `row-${index}`,
+        name: `agent/row-${index}`,
+        createdAt: DateTime.subtract(threadFields.createdAt, { minutes: index }),
+      }),
+  )
+
+  const { user } = mount(
+    {
+      seed: seedThreads(rows).pipe(Effect.andThen(settleThreads(rows.map(({ id }) => id)))),
+      handlers: { RemoveSettledThreads: hold(removals) },
+    },
+    "/threads",
+  )
+
+  const section = await screen.findByRole("region", { name: "Settled" })
+  await user.click(within(section).getByRole("button", { name: "Settled 4" }))
+  const links = await within(section).findAllByRole("link")
+  await user.keyboard("{Control>}")
+  await user.click(links[0]!)
+  await user.keyboard("{/Control}{Shift>}")
+  await user.click(links[2]!)
+  await user.keyboard("{/Shift}")
+  await user.pointer({ keys: "[MouseRight]", target: links[1]! })
+  await user.click(await screen.findByRole("menuitem", { name: "Remove 3 Threads" }))
+  await user.click(
+    within(await screen.findByRole("alertdialog", { name: "Remove 3 Settled Threads?" })).getByRole(
+      "button",
+      { name: "Remove Threads" },
+    ),
+  )
+  const removal = await next(removals)
+  expect(removal.payload).toEqual({ threadIds: ["row-0", "row-1", "row-2"], force: false })
+  removal.answer(
+    Effect.succeed(new ThreadsRemoved({ removed: removal.payload.threadIds, kept: [] })),
+  )
+  await screen.findByText("Removed 3 Settled Threads")
+})
+
+it("keeps the removal pending across navigation and only discards selected work", async () => {
+  const removals: Array<HeldCall<"RemoveSettledThreads">> = []
+
+  const { user } = mount(
+    {
+      seed: seedThreads([otherThread]).pipe(
+        Effect.andThen(settleThreads([thread.id, otherThread.id])),
+      ),
+      handlers: { RemoveSettledThreads: hold(removals) },
+    },
+    "/threads",
+  )
+
+  await user.click(await screen.findByRole("button", { name: "Remove Settled Threads" }))
+  await user.click(
+    within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove Threads" }),
+  )
+  const removal = await next(removals)
+  await user.click(screen.getByRole("link", { name: "Inbox" }))
+  await screen.findByRole("main", { name: "Inbox" })
+  await user.click(screen.getByRole("link", { name: "Threads" }))
+  await screen.findByRole("button", { name: "Removing Settled Threads" })
+  removal.answer(
+    Effect.succeed(
+      new ThreadsRemoved({
+        removed: [],
+        kept: [
+          new KeptThread({ thread, reason: "uncommittedChanges" }),
+          new KeptThread({ thread: otherThread, reason: "unchecked" }),
+        ],
+      }),
+    ),
+  )
+  const dialog = within(await screen.findByRole("alertdialog"))
+  const confirm = dialog.getByRole<HTMLButtonElement>("button", { name: "Remove anyway" })
+  expect(confirm.disabled).toBe(true)
+  await user.click(dialog.getByRole("checkbox", { name: otherThread.name }))
+  await user.click(confirm)
+  const forced = await next(removals)
+  expect(forced.payload).toEqual({ threadIds: [otherThread.id], force: true })
+  forced.proceed()
+  await screen.findByText("Removed 1 Settled Thread")
+})
+
 it("shows Settled Threads being removed until they're gone", async () => {
   const removals: Array<HeldCall<"RemoveSettledThreads">> = []
 
