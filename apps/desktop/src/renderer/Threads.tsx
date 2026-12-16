@@ -530,7 +530,7 @@ function SettledSection(props: {
     >
       <div data-shift-key="settled" className="group/settled flex items-center pr-1">
         <h2 className="min-w-0 flex-1">
-          <CollapsibleTrigger className="group/trigger flex w-full items-center gap-1 rounded-sm px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          <CollapsibleTrigger className="group/trigger flex w-full items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
             Settled
             <span className="tabular-nums">{props.threads.length}</span>
             <ChevronRight
