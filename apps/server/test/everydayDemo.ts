@@ -12,7 +12,7 @@ import { EventLoopStalls } from "../src/eventLoopStalls"
 import { GlassRpcs, TOKEN_PARAM, InputPending } from "@glass/contracts"
 import { connectRpcClient } from "../src/rpcSocket"
 import { signIn } from "./outsideAgent"
-import { connectMcp } from "./mcpClient"
+import { connectMcp, decodeStructured } from "./mcpClient"
 import { GlassMcpTools } from "../src/mcp/server"
 import { Checkouts } from "../src/Checkouts"
 import { NewId } from "../src/NewId"
@@ -314,7 +314,7 @@ const seedOutsideQuestions = Effect.fnUntraced(function* (address: string) {
       choices,
     })
 
-    Schema.decodeUnknownSync(InputPending)(result.structuredContent)
+    decodeStructured(InputPending)(result)
   })
 
   yield* ask("Claude Code", "Ship the retry change?", ["Ship it", "Hold it"])

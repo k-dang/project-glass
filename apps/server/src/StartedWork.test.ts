@@ -1,9 +1,10 @@
 import { assert, it } from "@effect/vitest"
-import { localPlace, type Turn } from "@glass/contracts"
+import { localPlace } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import {
   threadsFixture,
-  glassCalls,
+  calledBy,
+  decodeCall,
   globalTurns,
   lastSettled,
   threadEventsTold,
@@ -13,22 +14,7 @@ import {
 } from "../test/threadsFixture"
 import { StartedItem } from "./StartedWork"
 
-const decodeListed = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Tuple([
-      Schema.Struct({
-        text: Schema.fromJsonString(Schema.Struct({ items: Schema.Array(StartedItem) })),
-      }),
-    ]),
-  ),
-)
-
-const listedBy = (turn: Turn | undefined) => {
-  const [call] = glassCalls(turn) ?? []
-  assert.equal(call?.status, "done", "list_started_work didn't run")
-
-  return decodeListed(call?.output)[0].text.items
-}
+const decodeListed = decodeCall(Schema.Struct({ items: Schema.Array(StartedItem) }))
 
 it.live(
   "lists the Threads the Global chat created or messaged, with the message that asked, after a restart",
@@ -76,7 +62,7 @@ it.live(
       const turns = yield* globalTurns(restarted, lastSettled("call:list_started_work"))
 
       assert.deepStrictEqual(
-        listedBy(turns.at(-1)).map((item) => [
+        decodeListed(calledBy(turns.at(-1))).items.map((item) => [
           Predicate.isTagged(item, "Thread") && item.thread.id,
           item.state,
           item.askedWith,

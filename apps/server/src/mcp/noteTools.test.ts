@@ -13,6 +13,7 @@ import {
   calledBy,
   callsSettled,
   createdBy,
+  decodeCall,
   glassCall,
   repository,
   settled,
@@ -35,17 +36,15 @@ const asked = (message: string, place: ThreadPlace, issue: number) => ({
 
 const inSandbox = SandboxPlace.make({ providerId: "fake" })
 
-const decodeIssue = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ issue: Issue })))
+const decodeIssue = decodeCall(Schema.Struct({ issue: Issue }))
 
-const decodeListed = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Struct({
-      notes: Schema.Array(Schema.Struct({ name: Schema.String, changedBy: Note.fields.changedBy })),
-    }),
-  ),
+const decodeListed = decodeCall(
+  Schema.Struct({
+    notes: Schema.Array(Schema.Struct({ name: Schema.String, changedBy: Note.fields.changedBy })),
+  }),
 )
 
-const decodeNote = Schema.decodeUnknownSync(Schema.fromJsonString(NoteForAgent))
+const decodeNote = decodeCall(NoteForAgent)
 
 const call = Effect.fnUntraced(function* (
   f: Fixture,
@@ -76,9 +75,9 @@ const startFor = Effect.fnUntraced(function* (
     description: "Work the user asked for.",
   })
 
-  const { number } = decodeIssue(filed.text).issue
-  const { text } = yield* call(f, leadId, "create_thread", asked(message, place, number))
-  const thread = createdBy(text)
+  const { number } = decodeIssue(filed).issue
+  const created = yield* call(f, leadId, "create_thread", asked(message, place, number))
+  const thread = createdBy(created)
   yield* f.transcript(thread.id, settled(1))
 
   return thread
@@ -86,8 +85,8 @@ const startFor = Effect.fnUntraced(function* (
 
 const listed = (f: Fixture, threadId: string) =>
   call(f, threadId, "list_notes", {}).pipe(
-    Effect.map(({ text }) =>
-      decodeListed(text).notes.map(({ name, changedBy }) => [name, changedBy]),
+    Effect.map((called) =>
+      decodeListed(called).notes.map(({ name, changedBy }) => [name, changedBy]),
     ),
   )
 
@@ -182,8 +181,8 @@ describe("A Lead's Notes", () => {
         const fromSandbox = yield* call(f, sandboxed.id, "read_note", { name: "local.md" })
         const fromHere = yield* call(f, local.id, "read_note", { name: "sandbox.md" })
 
-        assert.equal(decodeNote(fromSandbox.text).text, "Renamed the greeting.")
-        assert.equal(decodeNote(fromHere.text).changedBy, sandboxed.id)
+        assert.equal(decodeNote(fromSandbox).text, "Renamed the greeting.")
+        assert.equal(decodeNote(fromHere).changedBy, sandboxed.id)
         assert.deepStrictEqual(yield* listed(f, sandboxed.id), [
           ["Mandate", null],
           ["Rules", lead.id],

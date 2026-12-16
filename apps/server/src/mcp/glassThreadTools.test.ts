@@ -19,6 +19,7 @@ import {
   callsIn,
   callsSettled,
   createdIn,
+  decodeCall,
   glassCall,
   threadsFixture,
   threadsFixtureWith,
@@ -31,7 +32,7 @@ import {
 import { type FakeGitHub, startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
 import { type Backend, isolatedHome, restartableBackend } from "../../test/harness"
-import { connectMcp, toolText } from "../../test/mcpClient"
+import { connectMcp, decodeStructured, toolText } from "../../test/mcpClient"
 import { scriptedReviews } from "../../test/scriptedReviews"
 import { until } from "../../test/until"
 import { StartedItem } from "../StartedWork"
@@ -59,9 +60,9 @@ const onThisDevice = (message: string) => ({
   message,
 })
 
-const decodeCreated = Schema.decodeUnknownSync(Schema.Struct({ thread: Thread }))
+const decodeCreated = decodeStructured(Schema.Struct({ thread: Thread }))
 
-const decodeStarted = Schema.decodeUnknownSync(Schema.Struct({ items: Schema.Array(StartedItem) }))
+const decodeStarted = decodeStructured(Schema.Struct({ items: Schema.Array(StartedItem) }))
 
 describe("Glass's Thread tools over MCP", () => {
   it.live(
@@ -149,10 +150,8 @@ describe("Glass's Thread tools over MCP", () => {
           lead: { name: "Greeter" },
         })
 
-        assert.isFalse(defaulted.isError, toolText(defaulted))
-        assert.isNull(decodeCreated(defaulted.structuredContent).thread.model)
-        assert.isFalse(asLead.isError, toolText(asLead))
-        assert.isNull(decodeCreated(asLead.structuredContent).thread.lead)
+        assert.isNull(decodeCreated(defaulted).thread.model)
+        assert.isNull(decodeCreated(asLead).thread.lead)
       }),
   )
 
@@ -205,7 +204,7 @@ describe("Glass's Thread tools over MCP", () => {
         const listed = yield* f.call("list_started_work")
 
         assert.deepStrictEqual(
-          decodeStarted(listed.structuredContent).items.map(({ state }) => state),
+          decodeStarted(listed).items.map(({ state }) => state),
           ["finished"],
         )
       }),
@@ -281,7 +280,7 @@ const startReviewing = Effect.gen(function* () {
   return { ...backend, ...seedGreeting(github, backend.client), reviews, call }
 })
 
-const decodeReview = Schema.decodeUnknownSync(AgentReviewState)
+const decodeReview = decodeStructured(AgentReviewState)
 
 describe("Glass's Agent review tools over MCP", () => {
   it.live(
@@ -298,8 +297,8 @@ describe("Glass's Agent review tools over MCP", () => {
         const listed = f
           .call("list_started_work")
           .pipe(
-            Effect.map(({ structuredContent }) =>
-              decodeStarted(structuredContent).items.map((item) => [
+            Effect.map((result) =>
+              decodeStarted(result).items.map((item) => [
                 Predicate.isTagged(item, "AgentReview") && item.pullRequest,
                 item.state,
               ]),
@@ -309,14 +308,13 @@ describe("Glass's Agent review tools over MCP", () => {
         yield* f.reviews.hold
         const started = yield* start
 
-        assert.isFalse(started.isError, toolText(started))
-        assert.equal(decodeReview(started.structuredContent).job.status, "reviewing")
+        assert.equal(decodeReview(started).job.status, "reviewing")
         yield* f.reviews.release({ submit: [answer] })
         yield* f.review(({ review }) => review !== null)
 
         const read = yield* f.call("read_agent_review", { pullRequest: f.pullRequest })
 
-        const written = decodeReview(read.structuredContent)
+        const written = decodeReview(read)
         assert.equal(written.job.status, "finished")
         assert.equal(written.review?.markdown, markdown)
         assert.equal(written.review?.revision.head, f.revision.head)
@@ -341,7 +339,7 @@ describe("Glass's Agent review tools over MCP", () => {
       yield* f.review(({ job }) => job.status === "failed")
 
       const { job } = decodeReview(
-        (yield* f.call("read_agent_review", { pullRequest: f.pullRequest })).structuredContent,
+        yield* f.call("read_agent_review", { pullRequest: f.pullRequest }),
       )
 
       assert.equal(job.status === "failed" && job.reason.reason, "stale-revision")
@@ -458,6 +456,10 @@ describe("Glass's Thread tools called by a Thread", () => {
   )
 })
 
+const decodeThreads = decodeCall(
+  Schema.Struct({ threads: Schema.Array(Schema.Struct({ thread: Thread })) }),
+)
+
 describe("An Agent review started by a Thread", () => {
   it.live(
     "is refused to a Thread in a Sandbox or with a Permission mode, and starts for one on this device, keeping its own Thread unlisted",
@@ -495,16 +497,14 @@ describe("An Agent review started by a Thread", () => {
         const thread = yield* f.start(f.startReview)
         const [started] = callsIn(yield* f.transcript(thread.id, callsSettled(1)))
 
-        assert.equal(calledBy(started).status, "done")
+        assert.equal(calledBy(started).status, "done", calledBy(started).text)
         assert.equal((yield* f.review(({ review }) => review !== null)).review?.markdown, markdown)
 
         yield* f.send(thread.id, glassCall("list_threads", {}))
         const [, listed] = callsIn(yield* f.transcript(thread.id, callsSettled(2)))
 
         assert.sameMembers(
-          JSON.parse(calledBy(listed).text).threads.map(
-            (entry: { readonly thread: { readonly id: string } }) => entry.thread.id,
-          ),
+          decodeThreads(calledBy(listed)).threads.map(({ thread: { id } }) => id),
           [thread.id, withMode.id, sandboxed.id],
         )
       }),

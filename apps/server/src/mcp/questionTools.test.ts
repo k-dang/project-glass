@@ -31,9 +31,7 @@ const leadWithAThread = Effect.gen(function* () {
   const fromLead = callsFrom(f, lead.id)
   yield* fromLead(filing("Greet in French"))
 
-  const asking = createdBy(
-    (yield* fromLead(glassCall("create_thread", forIssue("Say hi", 1)))).text,
-  )
+  const asking = createdBy(yield* fromLead(glassCall("create_thread", forIssue("Say hi", 1))))
 
   yield* f.transcript(lead.id, settled(3))
 

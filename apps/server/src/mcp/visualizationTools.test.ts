@@ -5,12 +5,12 @@ import {
   VISUALIZATIONS_PATH,
   VisualizationShown,
 } from "@glass/contracts"
-import { Effect, Schema } from "effect"
+import { Effect } from "effect"
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { LAUNCH_TOKEN } from "../../test/harness"
-import { connectMcp, toolText } from "../../test/mcpClient"
-import { calledBy, glassCall, settled, threadsFixture } from "../../test/threadsFixture"
+import { connectMcp, decodeStructured, toolText } from "../../test/mcpClient"
+import { calledBy, decodeCall, glassCall, settled, threadsFixture } from "../../test/threadsFixture"
 import { GlobalChatCaller } from "./McpCredentials"
 
 const png = Buffer.from(
@@ -18,7 +18,9 @@ const png = Buffer.from(
   "base64",
 )
 
-const decodeShown = Schema.decodeUnknownSync(VisualizationShown)
+const decodeInline = decodeStructured(VisualizationShown)
+
+const decodeShown = decodeCall(VisualizationShown)
 
 const pageAt = (baseUrl: string, id: string) =>
   Effect.promise(async () => {
@@ -60,9 +62,8 @@ describe("show_visualization", () => {
           )
 
         const shown = yield* show(2, { path: join(folder, "chart.html") })
-        assert.equal(shown.status, "done", shown.text)
 
-        const page = yield* pageAt(f.baseUrl, decodeShown(JSON.parse(shown.text)).visualization.id)
+        const page = yield* pageAt(f.baseUrl, decodeShown(shown).visualization.id)
         assert.equal(page.status, 200)
         assert.include(page.policy, "sandbox allow-scripts")
         assert.include(page.policy, "connect-src 'none'")
@@ -101,9 +102,7 @@ describe("show_visualization", () => {
           html: "<!doctype html><table><tr><td>1</td></tr></table>",
         })
 
-        assert.isFalse(inline.isError, toolText(inline))
-
-        const { visualization } = decodeShown(inline.structuredContent)
+        const { visualization } = decodeInline(inline)
 
         assert.include((yield* pageAt(f.baseUrl, visualization.id)).body, "<td>1</td>")
 
