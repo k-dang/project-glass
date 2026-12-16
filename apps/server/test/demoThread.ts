@@ -638,14 +638,17 @@ const untilTurnsEnd = Effect.fnUntraced(function* (
   for (let count = 1; count < atLeast; count++)
     yield* until(
       transcript,
-      ({ turns }) => turns.filter(({ ended }) => ended !== null).length >= count,
+      ({ earlierTurns, turns }) =>
+        earlierTurns + turns.filter(({ ended }) => ended !== null).length >= count,
       `${name} to end Turn ${count}`,
     )
 
   return yield* until(
     transcript,
-    ({ queued, turns }) =>
-      queued.length === 0 && turns.length >= atLeast && turns.every((turn) => turn.ended !== null),
+    ({ earlierTurns, queued, turns }) =>
+      queued.length === 0 &&
+      earlierTurns + turns.length >= atLeast &&
+      turns.every((turn) => turn.ended !== null),
     `${name} to end Turn ${atLeast} and every queued one`,
   )
 })
