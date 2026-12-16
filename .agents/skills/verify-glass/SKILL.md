@@ -302,4 +302,5 @@ If `launch` fails midway, still run `stop --run <id>` so a half-started Electron
 - Don't drive the user's own Glass window; it has no debug port anyway. Only drive runs `launch` started.
 - `--no-credentials` hides every PATH directory containing `gh`; anything else in those directories is hidden from the app too.
 - `wait --text` matches text as rendered, so a heading styled in capitals (such as a Tour overview's `WHERE TO LOOK FIRST`) needs the capitals; a region's accessible name (such as `Saved Tour`) isn't text at all, so check it in a `snapshot`.
-- On Windows, run the helper from Git Bash or PowerShell with `node`; it does not depend on a shell.
+- On Windows, run the helper from Git Bash or PowerShell with `node`; it does not depend on a shell. In Git Bash, put `MSYS_NO_PATHCONV=1` before a command with `--text` that starts with `/`, such as `/team:architect`, or it becomes a Windows path.
+- A `snapshot` doesn't say which radio or switch is on; look at a screenshot.
