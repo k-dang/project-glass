@@ -649,6 +649,24 @@ it("keeps the hidden panel recoverable across Thread navigation", async () => {
   expect(screen.queryByRole("button", { name: "Show Threads panel" })).toBeNull()
 })
 
+it("toggles the Threads panel from the message box, keeping focus and the draft", async () => {
+  const { user } = mount()
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(composer, "Half a")
+
+  const panel = screen.getByRole("complementary", { name: "Threads panel" })
+
+  for (const hidden of [true, false]) {
+    fireEvent.keyDown(composer, { key: "b", code: "KeyB", keyCode: 66, ctrlKey: true })
+    expect(panel).toHaveProperty("hidden", hidden)
+    expect(document.activeElement).toBe(composer)
+  }
+
+  await user.keyboard(" message")
+  expect(composer).toHaveProperty("textContent", "Half a message")
+})
+
 it("moves focus to the show button when the command menu hides the panel", async () => {
   const { user } = mount()
 
