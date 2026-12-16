@@ -31,11 +31,11 @@ Two models check this:
 ## Run
 
 ```sh
-node tools/tla/tlc.ts .agents/skills/verify-update-delivery/model/Updates.tla --mutants
-node tools/tla/tlc.ts .agents/skills/verify-update-delivery/seen-marks/SeenMarks.tla --mutants
+node tools/tla/check.ts .agents/skills/verify-update-delivery/model/Updates.tla --mutants
+node tools/tla/check.ts .agents/skills/verify-update-delivery/seen-marks/SeenMarks.tla --mutants
 ```
 
-Expect `Result: ok` from each: every rule holds and every mutant is caught. The first takes about two minutes, the second a few seconds. [`tools/tla/README.md`](../../../tools/tla/README.md) explains the output. Read a counterexample, or chart the model, with the `/statechart` skill.
+Expect `Result: ok` from each: every rule holds and every mutant is caught. The first takes about ten seconds, the second about one. [`tools/tla/README.md`](../../../tools/tla/README.md) explains the output. Read a counterexample, or chart the model, with the `/statechart` skill.
 
 ## Coverage
 

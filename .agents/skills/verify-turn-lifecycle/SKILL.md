@@ -23,10 +23,10 @@ A running Turn has one phase, saved in `thread_turn.phase`: `sent` (Glass saved 
 ## Run
 
 ```sh
-node tools/tla/tlc.ts .agents/skills/verify-turn-lifecycle/model/TurnLifecycle.tla --mutants
+node tools/tla/check.ts .agents/skills/verify-turn-lifecycle/model/TurnLifecycle.tla --mutants
 ```
 
-Expect `Result: ok`: every rule holds and every mutant is caught. The full check takes ten to fifteen minutes. [`tools/tla/README.md`](../../../tools/tla/README.md) explains the output. Read a counterexample, or chart the model, with the `/statechart` skill. It retells each broken rule as its shortest path in plain words.
+Expect `Result: ok`: every rule holds and every mutant is caught. The full check takes about 40 seconds on 16 cores. [`tools/tla/README.md`](../../../tools/tla/README.md) explains the output. Read a counterexample, or chart the model, with the `/statechart` skill. It retells each broken rule as its shortest path in plain words.
 
 ## Coverage
 
