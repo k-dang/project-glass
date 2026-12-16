@@ -21,6 +21,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
+import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
 
 const StoredIssue = Schema.Struct({
@@ -39,12 +40,7 @@ const issuesKey = "issues"
 const underIssues = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.andThen(issuesLock.held, effect)
 
-const couldNotSave = (cause: SqlError.SqlError) =>
-  Effect.logWarning("Couldn't save an Issue", cause).pipe(
-    Effect.andThen(
-      Effect.fail(new ThreadError({ message: "Couldn't save the Issue. Try again." })),
-    ),
-  )
+const stored = storedOr(() => new ThreadError({ message: "Couldn't save the Issue. Try again." }))
 
 export const askedMerge = (standing: IssueStanding): PullRequestRef | undefined =>
   Predicate.isTagged(standing, "NeedsYou")
@@ -109,16 +105,16 @@ export class Issues extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
 
-      const stored = yield* sql`
+      const rows = yield* sql`
         SELECT lead_id AS leadId, number, title, description, standing, changed_at AS changedAt
         FROM issue
       `.pipe(
         Effect.flatMap(decodeStored),
-        Effect.map((rows) => rows.map((row) => new Issue(row))),
+        Effect.map((found) => found.map((row) => new Issue(row))),
         Effect.orDie,
       )
 
-      const issues = yield* SubscriptionRef.make<ReadonlyArray<Issue>>(stored)
+      const issues = yield* SubscriptionRef.make<ReadonlyArray<Issue>>(rows)
 
       const lookup = Effect.fnUntraced(function* (leadId: string, number: number) {
         return (yield* SubscriptionRef.get(issues)).find(
@@ -170,7 +166,7 @@ export class Issues extends Context.Service<
         )
 
       const persist = (issue: Issue) =>
-        underIssues(writeRow(issue).pipe(Effect.catch(couldNotSave), Effect.as(issue)))
+        underIssues(writeRow(issue).pipe(stored("save an Issue"), Effect.as(issue)))
 
       const publish = (issue: Issue) => underIssues(mirror([issue]).pipe(Effect.as(issue)))
 
@@ -249,7 +245,7 @@ export class Issues extends Context.Service<
                 ? Effect.succeed(false)
                 : send(
                     Effect.forEach(updates, writeRow, { concurrency: 1, discard: true }).pipe(
-                      Effect.catch(couldNotSave),
+                      stored("save an Issue"),
                     ),
                   ),
             apply: (updates, sent) => (sent ? mirror(updates) : Effect.void),
@@ -342,7 +338,7 @@ export class Issues extends Context.Service<
                 : underIssues(
                     sql
                       .withTransaction(Effect.forEach(updates, writeRow, { discard: true }))
-                      .pipe(Effect.catch(couldNotSave), Effect.as(updates)),
+                      .pipe(stored("save an Issue"), Effect.as(updates)),
                   ),
             apply: (updates) =>
               updates.length === 0 ? underIssues(Effect.void) : underIssues(mirror(updates)),

@@ -9,6 +9,7 @@ import {
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { defaultBranchOf, Git, topLevelOf } from "./git"
+import { storedOr } from "./storedOr"
 
 const LinkedCheckout = Schema.Struct({ path: Schema.String, remote: Schema.String })
 
@@ -32,8 +33,9 @@ const parseGitHubRemote = (url: string) => {
     : { owner: owner.toLowerCase(), repo: repo.toLowerCase() }
 }
 
-const storageFailure = () =>
-  new ThreadError({ message: "Couldn't read or save your Local checkouts. Try again." })
+const stored = storedOr(
+  () => new ThreadError({ message: "Couldn't read or save your Local checkouts. Try again." }),
+)
 
 export class LocalCheckouts extends Context.Service<
   LocalCheckouts,
@@ -60,11 +62,7 @@ export class LocalCheckouts extends Context.Service<
         const [found] = yield* sql`
           SELECT path, remote FROM local_checkout
           WHERE owner = ${repository.owner} AND repo = ${repository.repo}
-        `.pipe(
-          Effect.flatMap(decodeLinked),
-          Effect.tapError((cause) => Effect.logWarning("Couldn't read a Local checkout", cause)),
-          Effect.mapError(storageFailure),
-        )
+        `.pipe(Effect.flatMap(decodeLinked), stored("read a Local checkout"))
 
         if (found === undefined)
           return yield* new InvalidLocalCheckout({
@@ -102,10 +100,7 @@ export class LocalCheckouts extends Context.Service<
         yield* sql`
           INSERT INTO local_checkout ${sql.insert({ owner, repo, path: top, remote })}
           ON CONFLICT (owner, repo) DO UPDATE SET path = excluded.path, remote = excluded.remote
-        `.pipe(
-          Effect.tapError((cause) => Effect.logWarning("Couldn't save a Local checkout", cause)),
-          Effect.mapError(storageFailure),
-        )
+        `.pipe(stored("save a Local checkout"))
 
         return new LocalCheckout({ repository: new FollowedRepository({ owner, repo }), path: top })
       })
@@ -148,13 +143,7 @@ export class LocalCheckouts extends Context.Service<
         list: Effect.fn("LocalCheckouts.list")(function* () {
           const rows = yield* sql`
             SELECT owner, repo, path FROM local_checkout ORDER BY owner, repo
-          `.pipe(
-            Effect.flatMap(decodeCheckouts),
-            Effect.tapError((cause) =>
-              Effect.logWarning("Couldn't read the Local checkouts", cause),
-            ),
-            Effect.mapError(storageFailure),
-          )
+          `.pipe(Effect.flatMap(decodeCheckouts), stored("read the Local checkouts"))
 
           return rows.map(
             ({ owner, repo, path }) =>

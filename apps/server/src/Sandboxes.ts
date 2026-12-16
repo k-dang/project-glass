@@ -67,6 +67,7 @@ import {
 } from "./sandboxRecord"
 import { ServerConfig } from "./ServerConfig"
 import { skillCommands } from "./skillCommands"
+import { storedOr } from "./storedOr"
 import { Transcripts } from "./Transcripts"
 import { WriteLock } from "./writeLock"
 
@@ -149,8 +150,9 @@ const closedConnection = () =>
 
 const goneFailure = (reach: GoneReach) => new ThreadError({ message: goneExplanation(reach) })
 
-const storageFailure = () =>
-  new ThreadError({ message: "Couldn't save the Thread's Sandbox. Try again." })
+const stored = storedOr(
+  () => new ThreadError({ message: "Couldn't save the Thread's Sandbox. Try again." }),
+)
 
 interface ConnectedHost {
   readonly rpc: HostClient
@@ -277,19 +279,19 @@ export class Sandboxes extends Context.Service<
       const scope = yield* Scope.Scope
       const lost = yield* PubSub.unbounded<LostThreadIds>()
 
-      const stored = yield* sql`
+      const savedSandboxes = yield* sql`
         SELECT id, sandbox_provider AS provider, sandbox, journal_host AS journalHost,
           journal_saved AS journalSaved
         FROM thread WHERE sandbox IS NOT NULL
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
 
       const known = yield* SubscriptionRef.make<ReadonlyMap<string, KnownSandbox>>(
-        new Map(stored.map(({ id, sandbox }) => [id, withRecord(unknown, sandbox)])),
+        new Map(savedSandboxes.map(({ id, sandbox }) => [id, withRecord(unknown, sandbox)])),
       )
 
       const links = new Map<string, HostLink>()
 
-      for (const { id, journalHost, journalSaved } of stored)
+      for (const { id, journalHost, journalSaved } of savedSandboxes)
         links.set(
           id,
           newLink(journalHost === null ? null : { host: journalHost, saved: journalSaved }),
@@ -344,11 +346,7 @@ export class Sandboxes extends Context.Service<
         sql`
           UPDATE thread SET sandbox = ${record === null ? null : encodeRecord(record)}
           WHERE id = ${threadId}
-        `.pipe(
-          Effect.asVoid,
-          Effect.tapError((cause) => Effect.logWarning("Couldn't save a Sandbox", cause)),
-          Effect.mapError(storageFailure),
-        )
+        `.pipe(Effect.asVoid, stored("save a Sandbox"))
 
       const write = (threadId: string, event: RecordEvent) =>
         recordLock.step(threadId, {
@@ -392,10 +390,7 @@ export class Sandboxes extends Context.Service<
           yield* sql`
             UPDATE thread SET journal_host = ${host}, journal_saved = 0
             WHERE id = ${threadId}
-          `.pipe(
-            Effect.tapError((cause) => Effect.logWarning("Couldn't save a Sandbox", cause)),
-            Effect.mapError(storageFailure),
-          )
+          `.pipe(stored("save a Sandbox"))
           link.position = { host, saved: 0 }
 
           return link.position
@@ -831,7 +826,7 @@ export class Sandboxes extends Context.Service<
 
       const launchedAt = yield* DateTime.now
 
-      for (const { id, provider: providerId, sandbox } of stored) {
+      for (const { id, provider: providerId, sandbox } of savedSandboxes) {
         const provider = sandboxProviders.get(providerId)
 
         if (Predicate.isTagged(sandbox, "Building") && provider !== undefined)
@@ -843,7 +838,7 @@ export class Sandboxes extends Context.Service<
       const resume = Effect.gen(function* () {
         const resumed = new Set<string>()
 
-        for (const { id, provider } of stored) {
+        for (const { id, provider } of savedSandboxes) {
           const found = placed.get(provider)
           const { record } = yield* knownOf(id)
 

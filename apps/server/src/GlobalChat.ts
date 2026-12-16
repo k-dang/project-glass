@@ -30,6 +30,7 @@ import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { LocalAgentHost } from "./LocalAgentHost"
 import { GlobalChatCaller, McpCredentials } from "./mcp/McpCredentials"
+import { storedOr } from "./storedOr"
 import { type ClaimedThread, type ThreadHost, ThreadTurns, type StartIdle } from "./ThreadTurns"
 import { boundHostCall } from "./hostControl"
 import { ServerConfig } from "./ServerConfig"
@@ -64,14 +65,9 @@ const holdingSession = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 const holdingModel = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.andThen(modelLock.held, effect)
 
-const storageFailure = () =>
-  new ThreadError({ message: "Couldn't read or save the Global chat. Try again." })
-
-const stored = <A, E, R>(what: string, effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(
-    Effect.tapError((cause) => Effect.logWarning(`Couldn't ${what}`, cause)),
-    Effect.mapError(storageFailure),
-  )
+const stored = storedOr(
+  () => new ThreadError({ message: "Couldn't read or save the Global chat. Try again." }),
+)
 
 export class GlobalChat extends Context.Service<
   GlobalChat,
@@ -247,14 +243,11 @@ export class GlobalChat extends Context.Service<
           check: Effect.void,
           save: () =>
             holdingModel(
-              stored(
-                "save the Global chat's model",
-                sql`
+              stored("save the Global chat's model")(sql`
                   UPDATE global_chat
                   SET model = ${choice.model}, effort = ${choice.effort}
                   WHERE id = ${id}
-                `,
-              ),
+                `),
             ),
           apply: () => holdingModel(SubscriptionRef.set(model, choice)),
         })
@@ -288,8 +281,7 @@ export class GlobalChat extends Context.Service<
           }),
           save: ({ ending, next, at }) =>
             holdingSession(
-              stored(
-                "start the Global chat fresh",
+              stored("start the Global chat fresh")(
                 sql.withTransaction(
                   Effect.all(
                     [
@@ -307,8 +299,7 @@ export class GlobalChat extends Context.Service<
         })
         .pipe(Effect.asVoid, Effect.withSpan("GlobalChat.startFresh"))
 
-      const endedSessions = stored(
-        "read the Global chat's ended Sessions",
+      const endedSessions = stored("read the Global chat's ended Sessions")(
         sql`
           SELECT id, started_at AS startedAt, ended_at AS endedAt
           FROM global_chat_session WHERE ended_at IS NOT NULL ORDER BY started_at DESC
@@ -316,8 +307,7 @@ export class GlobalChat extends Context.Service<
       )
 
       const findSession = Effect.fnUntraced(function* (sessionId: string) {
-        const [found] = yield* stored(
-          "read a Global chat Session",
+        const [found] = yield* stored("read a Global chat Session")(
           sql`
             SELECT id FROM global_chat_session WHERE id = ${sessionId}
           `.pipe(Effect.flatMap(decodeIds)),

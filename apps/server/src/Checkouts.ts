@@ -5,21 +5,12 @@ import {
   type Revision,
   StaleRevision,
 } from "@glass/contracts"
-import {
-  Context,
-  Data,
-  Effect,
-  FileSystem,
-  Layer,
-  type PlatformError,
-  Predicate,
-  Redacted,
-  type Scope,
-} from "effect"
+import { Context, Data, Effect, FileSystem, Layer, Predicate, Redacted, type Scope } from "effect"
 import { randomUUID } from "node:crypto"
 import { dirname, join } from "node:path"
 import { Git } from "./git"
 import { gitBasicAuthorization } from "./gitEnv"
+import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
 import { GitHubAuth } from "./github/GitHubAuth"
 import { Deadlines, ServerConfig } from "./ServerConfig"
@@ -85,14 +76,7 @@ const authenticatedEnv = (token: Redacted.Redacted) => ({
   GIT_CONFIG_VALUE_1: `Authorization: ${gitBasicAuthorization(Redacted.value(token))}`,
 })
 
-const storageFailure = <A, E, R>(effect: Effect.Effect<A, E | PlatformError.PlatformError, R>) =>
-  effect.pipe(
-    Effect.catchTag("PlatformError", (error) =>
-      Effect.logWarning("Couldn't prepare the checkout", error).pipe(
-        Effect.andThen(Effect.fail(new CheckoutFailure({ reason: "storage" }))),
-      ),
-    ),
-  )
+const stored = storedOr(() => new CheckoutFailure({ reason: "storage" }))
 
 export class Checkouts extends Context.Service<
   Checkouts,
@@ -242,30 +226,29 @@ export class Checkouts extends Context.Service<
         )
       })
 
-      const checkout = Effect.fn("Checkouts.checkout")(function* (
-        pr: PullRequestRef,
-        revision: Revision,
-      ) {
-        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "glass-checkout-" })
-        const files = join(directory, pr.repo)
+      const checkout = Effect.fn("Checkouts.checkout")(
+        function* (pr: PullRequestRef, revision: Revision) {
+          const directory = yield* fs.makeTempDirectoryScoped({ prefix: "glass-checkout-" })
+          const files = join(directory, pr.repo)
 
-        yield* checkoutFromSharedClone(pr, revision, files)
+          yield* checkoutFromSharedClone(pr, revision, files)
 
-        return files
-      }, storageFailure)
+          return files
+        },
+        (effect) => effect.pipe(stored("prepare the checkout")),
+      )
 
-      const checkoutInto = Effect.fn("Checkouts.checkoutInto")(function* (
-        pr: PullRequestRef,
-        revision: Revision,
-        folder: string,
-      ) {
-        yield* fs.makeDirectory(dirname(folder), { recursive: true })
-        yield* checkoutFromSharedClone(pr, revision, folder).pipe(
-          Effect.onError(() =>
-            fs.remove(folder, { recursive: true, force: true }).pipe(Effect.ignore),
-          ),
-        )
-      }, storageFailure)
+      const checkoutInto = Effect.fn("Checkouts.checkoutInto")(
+        function* (pr: PullRequestRef, revision: Revision, folder: string) {
+          yield* fs.makeDirectory(dirname(folder), { recursive: true })
+          yield* checkoutFromSharedClone(pr, revision, folder).pipe(
+            Effect.onError(() =>
+              fs.remove(folder, { recursive: true, force: true }).pipe(Effect.ignore),
+            ),
+          )
+        },
+        (effect) => effect.pipe(stored("prepare the checkout")),
+      )
 
       return Checkouts.of({ checkout, checkoutInto })
     }),

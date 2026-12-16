@@ -29,6 +29,7 @@ import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { ActivityLog } from "./ActivityLog"
 import { ServerConfig } from "./ServerConfig"
+import { storedOr } from "./storedOr"
 import { annotateUnit } from "./wideEvents"
 
 const REMOVES_AT_ONCE = 4
@@ -67,9 +68,13 @@ const decodeMediaType = Schema.decodeUnknownEffect(ImageMediaType)
 
 const saveFailed = () => new ToDoError({ message: "Couldn't save your to-do. Try again." })
 
-const loadFailed = () => new ToDoError({ message: "Couldn't load your to-dos. Try again." })
+const saved = storedOr(saveFailed)
+
+const loaded = storedOr(() => new ToDoError({ message: "Couldn't load your to-dos. Try again." }))
 
 const openFailed = () => new ToDoError({ message: "Couldn't open that image. Try again." })
+
+const opened = storedOr(openFailed)
 
 interface StoredImage {
   readonly mediaType: ImageMediaType
@@ -165,10 +170,7 @@ export class ToDos extends Context.Service<
         return (yield* decodeRows(rows)).map((row) => new ToDo(row))
       })
 
-      const list = read.pipe(
-        Effect.tapError((cause) => Effect.logWarning("Couldn't load the to-dos", cause)),
-        Effect.mapError(loadFailed),
-      )
+      const list = read.pipe(loaded("load the to-dos"))
 
       const published = yield* SubscriptionRef.make(Option.none<ReadonlyArray<ToDo>>())
 
@@ -176,12 +178,8 @@ export class ToDos extends Context.Service<
         Effect.tap((toDos) => SubscriptionRef.set(published, Option.some(toDos))),
       )
 
-      const logSaveFailure = Effect.tapError((cause: unknown) =>
-        Effect.logWarning("Couldn't save a to-do", cause),
-      )
-
       const change = <E, R>(statement: Effect.Effect<unknown, E, R>) =>
-        statement.pipe(logSaveFailure, Effect.mapError(saveFailed), Effect.andThen(publish))
+        statement.pipe(saved("save a to-do"), Effect.andThen(publish))
 
       const record = <E, R>(
         statement: Effect.Effect<ReadonlyArray<unknown>, E, R>,
@@ -189,8 +187,7 @@ export class ToDos extends Context.Service<
       ) =>
         statement.pipe(
           Effect.flatMap(decodeChanged),
-          logSaveFailure,
-          Effect.mapError(saveFailed),
+          saved("save a to-do"),
           Effect.tap(
             Effect.forEach((changed) => activityLog.record(activity(new ActivityToDo(changed)))),
           ),
@@ -421,26 +418,20 @@ export class ToDos extends Context.Service<
             thumbnail_type: string
           }>`
             SELECT file_name, media_type, thumbnail_type FROM to_do_image WHERE id = ${id}
-          `.pipe(
-            Effect.tapError((cause) => Effect.logWarning("Couldn't open a to-do image", cause)),
-            Effect.mapError(openFailed),
-          )
+          `.pipe(opened("open a to-do image"))
 
           const row = rows[0]
 
           if (row === undefined) return yield* Effect.fail(openFailed())
 
-          const image = yield* decodeImageRow(row).pipe(Effect.mapError(openFailed))
+          const image = yield* decodeImageRow(row).pipe(opened("open a to-do image"))
           const path = size === "full" ? imagePath(image.file_name) : thumbnailPath(image.file_name)
 
-          const bytes = yield* fs.readFile(path).pipe(
-            Effect.tapError((cause) => Effect.logWarning("Couldn't open a to-do image", cause)),
-            Effect.mapError(openFailed),
-          )
+          const bytes = yield* fs.readFile(path).pipe(opened("open a to-do image"))
 
           const mediaType = yield* decodeMediaType(
             size === "full" ? image.media_type : image.thumbnail_type,
-          ).pipe(Effect.mapError(openFailed))
+          ).pipe(opened("open a to-do image"))
 
           return { mediaType, data: Base64.encode(bytes) }
         }),
