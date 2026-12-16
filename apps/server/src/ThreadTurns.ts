@@ -21,6 +21,7 @@ import { SqlClient } from "effect/sql"
 import type { DeliveredTurn } from "./agentHost/deliveredMessage"
 import type { TurnSettings } from "./agentHost/protocol"
 import { boundHostCall } from "./hostControl"
+import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
 import { type HostCallError, type HostClient, hostFailure, replyLost } from "./Placement"
 import { type LeadMandate, prompt } from "./prompt"
@@ -87,8 +88,9 @@ interface Prepared {
 
 const decodeUnsent = Schema.decodeUnknownEffect(Schema.Array(StoredMessage))
 
-const unsentFailure = () =>
-  new ThreadError({ message: "Couldn't read or save your unsent message. Try again." })
+const stored = storedOr(
+  () => new ThreadError({ message: "Couldn't read or save your unsent message. Try again." }),
+)
 
 const refused = (error: HostCallError): TurnEvent => ({
   type: "refused",
@@ -472,11 +474,7 @@ export class ThreadTurns extends Context.Service<
       const unsent = Effect.fn("ThreadTurns.unsent")(function* (threadId: string) {
         const [saved] = yield* sql`
           SELECT message, images FROM thread_unsent_message WHERE thread_id = ${threadId}
-        `.pipe(
-          Effect.flatMap(decodeUnsent),
-          Effect.tapError((cause) => Effect.logWarning("Couldn't read an unsent message", cause)),
-          Effect.mapError(unsentFailure),
-        )
+        `.pipe(Effect.flatMap(decodeUnsent), stored("read an unsent message"))
 
         return saved ?? nothingUnsent
       })
@@ -496,10 +494,7 @@ export class ThreadTurns extends Context.Service<
                 })}
                 ON CONFLICT (thread_id) DO UPDATE SET message = excluded.message, images = excluded.images
               `
-        ).pipe(
-          Effect.tapError((cause) => Effect.logWarning("Couldn't save an unsent message", cause)),
-          Effect.mapError(unsentFailure),
-        )
+        ).pipe(stored("save an unsent message"))
       })
 
       const startOrQueue = (
@@ -552,7 +547,7 @@ export class ThreadTurns extends Context.Service<
         removeUnsent: (threadId) =>
           sql`DELETE FROM thread_unsent_message WHERE thread_id = ${threadId}`.pipe(
             Effect.asVoid,
-            Effect.mapError(unsentFailure),
+            stored("remove an unsent message"),
           ),
       })
 

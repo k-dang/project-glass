@@ -22,9 +22,10 @@ import {
   SubscriptionRef,
 } from "effect"
 import type { Mutable } from "effect/Types"
-import { SqlClient, type SqlError } from "effect/sql"
+import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import type { ThreadHead } from "./agentHost/protocol"
+import { storedOr } from "./storedOr"
 import { Threads } from "./Threads"
 
 export class ReportRefused extends Schema.TaggedError<ReportRefused>()("ReportRefused", {
@@ -35,15 +36,15 @@ const withPictureIds = (
   { before, after, ...claim }: ReportInput["checked"][number],
   idOf: (path: string) => PictureId | undefined,
 ): CheckedClaim => {
-  const stored: Mutable<CheckedClaim> = claim
+  const withIds: Mutable<CheckedClaim> = claim
   const beforeId = before === undefined ? undefined : idOf(before)
   const afterId = after === undefined ? undefined : idOf(after)
 
-  if (beforeId !== undefined) stored.before = beforeId
+  if (beforeId !== undefined) withIds.before = beforeId
 
-  if (afterId !== undefined) stored.after = afterId
+  if (afterId !== undefined) withIds.after = afterId
 
-  return stored
+  return withIds
 }
 
 export const standingOf = (
@@ -75,12 +76,9 @@ const decodePictures = Schema.decodeUnknownEffect(
 
 const encodeReport = Schema.encodeEffect(ReportJson)
 
-const storageFailure = (cause: SqlError.SqlError | Schema.SchemaError) =>
-  Effect.logWarning("Couldn't read or save a Report", cause).pipe(
-    Effect.andThen(
-      Effect.fail(new ThreadError({ message: "Couldn't read or save the Report. Try again." })),
-    ),
-  )
+const stored = storedOr(
+  () => new ThreadError({ message: "Couldn't read or save the Report. Try again." }),
+)
 
 export class Reports extends Context.Service<
   Reports,
@@ -219,7 +217,7 @@ export class Reports extends Context.Service<
                 [...pictures.values()].map(({ id, png }) => ({ id, thread_id: threadId, png })),
               )}
             `
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", storageFailure))
+        }).pipe(sql.withTransaction, stored("save a Report"))
 
         const replaced = yield* SubscriptionRef.modify(reports, (all) => [
           all.has(threadId),
@@ -243,7 +241,7 @@ export class Reports extends Context.Service<
         picture: Effect.fn("Reports.picture")(function* (id) {
           const [found] = yield* sql`SELECT png FROM thread_picture WHERE id = ${id}`.pipe(
             Effect.flatMap(decodePictures),
-            Effect.catchTags({ SqlError: storageFailure, SchemaError: storageFailure }),
+            stored("read a Report's picture"),
           )
 
           if (found === undefined)

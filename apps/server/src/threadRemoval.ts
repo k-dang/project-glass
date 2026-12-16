@@ -13,6 +13,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import type { SqlClient } from "effect/sql"
+import type { Stored } from "./storedOr"
 import type { WriteLock } from "./writeLock"
 import type { PlacedThread, ThreadHosting } from "./Placement"
 import { stopOnHost } from "./reviewHosting"
@@ -77,20 +78,14 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
   readonly find: (threadId: string) => Effect.Effect<PlacedThread, ThreadNotFound>
   readonly hostingOf: (row: PlacedThread) => ThreadHosting
   readonly forget: (threadId: string) => Effect.Effect<void, ThreadError>
-  readonly storageFailure: () => ThreadError
+  readonly stored: Stored<ThreadError>
 }) {
-  const { sql, lock, rowsKey, rows, find, hostingOf, forget, storageFailure } = services
+  const { sql, lock, rowsKey, rows, find, hostingOf, forget, stored } = services
   const scope = yield* Scope.Scope
 
   const held = yield* SubscriptionRef.make<ReadonlyMap<string, Held>>(
     new Map(services.saved.map((row) => [row.thread.id, { row, removal: Removal.Removing() }])),
   )
-
-  const save = <A, E>(effect: Effect.Effect<A, E>, what: string) =>
-    effect.pipe(
-      Effect.tapError((cause) => Effect.logWarning(`Couldn't ${what}`, cause)),
-      Effect.mapError(storageFailure),
-    )
 
   const heldAfter = (all: ReadonlyMap<string, Held>, row: PlacedThread, event: RemovalEvent) => {
     const threadId = row.thread.id
@@ -120,7 +115,7 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
     // WARNING: The host can start a Turn delivered before the first stop, so stop it again once its Turns are gone.
     yield* stopOnHost(hosting, row)
 
-    yield* save(sql`DELETE FROM thread WHERE id = ${threadId}`, "delete a removed Thread")
+    yield* sql`DELETE FROM thread WHERE id = ${threadId}`.pipe(stored("delete a removed Thread"))
   })
 
   const finish = (row: PlacedThread, stopped = false) =>
@@ -153,9 +148,8 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
       }),
       save: ({ active }) =>
         Option.isSome(active)
-          ? save(
-              sql`UPDATE thread SET removing = 1 WHERE id = ${threadId}`,
-              "save that a Thread is being removed",
+          ? sql`UPDATE thread SET removing = 1 WHERE id = ${threadId}`.pipe(
+              stored("save that a Thread is being removed"),
             )
           : Effect.void,
       apply: ({ row }) =>

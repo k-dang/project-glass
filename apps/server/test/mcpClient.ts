@@ -136,3 +136,13 @@ export const toolResult = (response: McpResponse) => decodeToolResult(resultOrTh
 
 export const toolText = (result: typeof McpSchema.CallToolResult.Type) =>
   result.content.map((block) => ("text" in block ? block.text : "")).join("\n")
+
+export const decodeStructured = <S extends Schema.ConstraintDecoder<unknown>>(schema: S) => {
+  const decode = Schema.decodeUnknownSync(schema)
+
+  return (result: typeof McpSchema.CallToolResult.Type) => {
+    if (result.isError) throw new Error(toolText(result))
+
+    return decode(result.structuredContent)
+  }
+}

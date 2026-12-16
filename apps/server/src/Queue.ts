@@ -19,6 +19,7 @@ import { AgentReviews } from "./AgentReviews"
 import { GitHubClient } from "./github/GitHubClient"
 import type { LookedUpPullRequest } from "./github/queuedPullRequests"
 import { queueWorkOf, SettingsStore, withQueueWork } from "./SettingsStore"
+import { storedOr } from "./storedOr"
 import { Tours } from "./Tours"
 import { WriteLock } from "./writeLock"
 
@@ -48,9 +49,9 @@ const decodeSummary = Schema.decodeUnknownEffect(Schema.fromJsonString(PullReque
 
 const encodeSummary = Schema.encodeEffect(Schema.fromJsonString(PullRequestSummary))
 
-const loadFailed = () => new QueueError({ message: "Couldn't load your Queue. Try again." })
+const loaded = storedOr(() => new QueueError({ message: "Couldn't load your Queue. Try again." }))
 
-const saveFailed = () => new QueueError({ message: "Couldn't save your Queue. Try again." })
+const saved = storedOr(() => new QueueError({ message: "Couldn't save your Queue. Try again." }))
 
 const missingProblem = new GitHubUnavailable({
   message: "GitHub no longer gives Glass this PR. It may be gone, or this Connection can't see it.",
@@ -129,14 +130,7 @@ export class Queue extends Context.Service<
               problem: missing ? missingProblem : null,
             }),
         )
-      }).pipe(
-        Effect.tapError((cause) => Effect.logWarning("Couldn't load the Queue", cause)),
-        Effect.mapError(loadFailed),
-      )
-
-      const logSaveFailure = Effect.tapError((cause: unknown) =>
-        Effect.logWarning("Couldn't save the Queue", cause),
-      )
+      }).pipe(loaded("load the Queue"))
 
       const work: Record<EngineFeature, QueueWork> = {
         tours: {
@@ -154,12 +148,12 @@ export class Queue extends Context.Service<
       }
 
       const enabled = (feature: EngineFeature) =>
-        settings.read().pipe(Effect.map((saved) => queueWorkOf(saved, feature)))
+        settings.read().pipe(Effect.map((current) => queueWorkOf(current, feature)))
 
       const startWork = (candidates: ReadonlyArray<Candidate>) =>
         Effect.gen(function* () {
-          const saved = yield* settings.read()
-          const turnedOn = EngineFeature.literals.filter((feature) => queueWorkOf(saved, feature))
+          const current = yield* settings.read()
+          const turnedOn = EngineFeature.literals.filter((feature) => queueWorkOf(current, feature))
 
           for (const candidate of candidates) {
             if (!canRunQueueWork(candidate)) continue
@@ -298,7 +292,7 @@ export class Queue extends Context.Service<
                     )
                   }),
                 )
-                .pipe(logSaveFailure, Effect.mapError(saveFailed), Effect.as(planned)),
+                .pipe(saved("save the Queue"), Effect.as(planned)),
             ),
           apply: (planned) =>
             holdingQueue(
@@ -350,11 +344,7 @@ export class Queue extends Context.Service<
                         { concurrency: 1, discard: true },
                       ),
                     )
-                    .pipe(
-                      logSaveFailure,
-                      Effect.mapError(saveFailed),
-                      Effect.as({ before, found }),
-                    ),
+                    .pipe(saved("save the Queue"), Effect.as({ before, found })),
             ),
           apply: () => holdingQueue(told(undefined).pipe(Effect.asVoid)),
         }),
@@ -377,8 +367,7 @@ export class Queue extends Context.Service<
           save: (removed) =>
             holdingQueue(
               sql`DELETE FROM queued_pull_request WHERE reference_key = ${referenceKey(reference)}`.pipe(
-                logSaveFailure,
-                Effect.mapError(saveFailed),
+                saved("save the Queue"),
                 Effect.as(removed),
               ),
             ),
@@ -409,7 +398,7 @@ export class Queue extends Context.Service<
                   revision: queued.revision,
                 },
                 { openedAt, missing: queued.problem !== null },
-              ).pipe(logSaveFailure, Effect.mapError(saveFailed)),
+              ).pipe(saved("save the Queue")),
             ),
           apply: () => holdingQueue(startWork([queued]).pipe(Effect.andThen(told(undefined)))),
         }),

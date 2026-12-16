@@ -10,6 +10,7 @@ import {
 	moduleCallName,
 	moduleMemberName,
 	precedingSteps,
+	resolveInitializer,
 	returnedExpressions,
 	unwrapNode,
 	walk,
@@ -35,6 +36,17 @@ function ignoresError(handler: FunctionNode, sourceCode: SourceCode): boolean {
 		.getDeclaredVariables(handler)
 		.find((candidate) => candidate.identifiers.some((identifier) => identifier === parameter));
 	return variable !== undefined && variable.references.length === 0;
+}
+
+/** The handler function itself, or the one a name in this file stands for. */
+function handlerFunction(handler: ESTree.Node, sourceCode: SourceCode): FunctionNode | null {
+	const expression = unwrapNode(handler);
+	if (isFunction(expression)) { return expression; }
+	if (expression.type !== "Identifier") { return null; }
+	const initializer = resolveInitializer(sourceCode, expression);
+	if (initializer === null) { return null; }
+	const resolved = unwrapNode(initializer);
+	return isFunction(resolved) ? resolved : null;
 }
 
 /** `new X(...)` or `X.make(...)` for a capitalized `X` that is not an Effect module. */
@@ -95,9 +107,11 @@ function constructedErrors(handler: FunctionNode, names: EffectModuleNames): rea
 	return [...new Set(found)];
 }
 
-/** Whether `node` is a call of a tap operator, or the operator itself. */
-function isTapStep(node: ESTree.Node, names: EffectModuleNames): boolean {
-	const expression = unwrapNode(node);
+/** Whether `node` is a call of a tap operator, the operator itself, or a name in this file for either. */
+function isTapStep(node: ESTree.Node, names: EffectModuleNames, sourceCode: SourceCode): boolean {
+	const written = unwrapNode(node);
+	const named = written.type === "Identifier" ? resolveInitializer(sourceCode, written) : null;
+	const expression = named === null ? written : unwrapNode(named);
 	const member = moduleCallName(expression, names, "Effect") ?? moduleMemberName(expression, names, "Effect");
 	return member !== null && tapOperators.has(member);
 }
@@ -122,18 +136,19 @@ export const requireCauseWhenNarrowingRule = defineRule({
 			CallExpression(node) {
 				const operator = moduleCallName(node, names, "Effect");
 				if (operator === null || !narrowingOperators.has(operator)) { return; }
-				const handler = node.arguments.at(-1);
-				if (handler === undefined || !isFunction(handler)) { return; }
+				const argument = node.arguments.at(-1);
+				const handler = argument === undefined ? null : handlerFunction(argument, context.sourceCode);
+				if (argument === undefined || handler === null) { return; }
 				if (!ignoresError(handler, context.sourceCode)) { return; }
 				const constructed = constructedErrors(handler, names).find((construction) => !passesCause(construction));
 				if (constructed === undefined) { return; }
 				const dataFirstSource = node.arguments.length > 1 ? node.arguments[0] : undefined;
 				const earlier = dataFirstSource === undefined ? precedingSteps(node) : [dataFirstSource];
-				if (earlier.some((step) => isTapStep(step, names))) { return; }
+				if (earlier.some((step) => isTapStep(step, names, context.sourceCode))) { return; }
 				const callee = unwrapNode(constructed.callee);
 				const errorName =
 					callee.type === "MemberExpression" ? context.sourceCode.getText(callee.object) : context.sourceCode.getText(callee);
-				context.report({ node: constructed, messageId: "missingCause", data: { operator: `Effect.${operator}`, error: errorName } });
+				context.report({ node: handler === argument ? constructed : argument, messageId: "missingCause", data: { operator: `Effect.${operator}`, error: errorName } });
 			},
 		};
 	},

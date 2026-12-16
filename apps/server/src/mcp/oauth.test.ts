@@ -8,12 +8,12 @@ import { DatabaseSync } from "node:sqlite"
 import { join } from "node:path"
 import { type Backend, isolatedHome, restartableBackend } from "../../test/harness"
 import { until } from "../../test/until"
-import { connectMcp, initialize, mcpPost, toolResult } from "../../test/mcpClient"
+import { connectMcp, decodeStructured, initialize, mcpPost, toolResult } from "../../test/mcpClient"
 
 const outside = (items: InboxItems) =>
   items.filter((item) => Predicate.isTagged(item, "AgentInput"))
 
-const askResult = Schema.decodeUnknownSync(InputResult)
+const askResult = decodeStructured(InputResult)
 
 type Client = Backend["client"]
 
@@ -313,7 +313,7 @@ describe("MCP OAuth", () => {
       })
 
       assert.deepStrictEqual(
-        askResult(toolResult(yield* Fiber.join(inFlight)).structuredContent),
+        askResult(toolResult(yield* Fiber.join(inFlight))),
         InputAnswered.make({ answer: "Yes", by: "text" }),
       )
     }),

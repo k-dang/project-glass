@@ -26,6 +26,7 @@ import {
   Exit,
   Fiber,
   Layer,
+  Logger,
   Predicate,
   Queue,
   Schema,
@@ -33,6 +34,7 @@ import {
 } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
+import { inspect } from "node:util"
 import { signalingSqlClient } from "../test/signalingSqlClient"
 import { until } from "../test/until"
 import { migrationLoader } from "./Migrations"
@@ -98,6 +100,26 @@ it.live("writes nothing through a Turn another Thread owns", () =>
     assert.deepStrictEqual(yield* transcripts.read("agent-1"), before)
   }).pipe(Effect.provide(transcriptsLayer)),
 )
+
+it.live("logs why a Thread's transcript couldn't be removed", () => {
+  const logged: Array<string> = []
+  const logger = Logger.make(({ message }) => logged.push(inspect(message, { depth: null })))
+
+  return Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`DROP TABLE visualization`
+
+    const failure = yield* Effect.flip(transcripts.remove("agent-1", Effect.void))
+
+    assert.equal(failure.message, "Couldn't read or save the Thread's transcript. Try again.")
+    assert.lengthOf(logged, 1)
+    assert.include(logged[0], "no such table: visualization")
+  }).pipe(
+    Effect.provide(Layer.provideMerge(transcriptsLayer, database)),
+    Effect.provide(Logger.layer([logger])),
+  )
+})
 
 it.live("shows a Thread's Agent statuses until Glass loses the Thread", () =>
   Effect.gen(function* () {

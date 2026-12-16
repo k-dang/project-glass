@@ -81,7 +81,7 @@ it.live(
       yield* subscriptionsWhen(f, thread.id, 0)
 
       assert.strictEqual(calledBy(refused).status, "failed")
-      assert.strictEqual(calledBy(scheduled).status, "done")
+      assert.strictEqual(calledBy(scheduled).status, "done", calledBy(scheduled).text)
       assert.include(calledBy(scheduled).text, "2026-11-28T09:20:00.000-08:00")
       assert.deepStrictEqual(scheduleTold(update), [
         {
@@ -161,7 +161,7 @@ it.live("a Schedule set in the Global chat starts an Update there after Start fr
     yield* f.clock.adjust("1 hour")
     const [update] = yield* globalTurns(f.client, settled(1))
 
-    assert.strictEqual(calledBy(scheduled).status, "done")
+    assert.strictEqual(calledBy(scheduled).status, "done", calledBy(scheduled).text)
     assert.include(calledBy(listed).text, "Go through my PRs")
     assert.include(calledBy(listed).text, "2026-11-28T18:00:00.000Z")
     assert.deepStrictEqual(scheduleTold(update), [
@@ -193,7 +193,7 @@ it.live(
       yield* f.clock.adjust("10 minutes")
       const [, , , second] = yield* f.transcript(thread.id, settled(4))
 
-      assert.strictEqual(calledBy(scheduled).status, "done")
+      assert.strictEqual(calledBy(scheduled).status, "done", calledBy(scheduled).text)
       assert.include(calledBy(scheduled).text, "2026-11-28T09:10:00.000-08:00")
       assert.deepStrictEqual(scheduleTold(first), [
         {
@@ -239,7 +239,7 @@ it.live(
       assert.include(updateText(update), subscription!.id)
       assert.notInclude(updateText(update), subjectKey(subscription!.subject))
       assert.include(updateText(update), "end_subscription")
-      assert.strictEqual(calledBy(update).status, "done")
+      assert.strictEqual(calledBy(update).status, "done", calledBy(update).text)
     }),
 )
 

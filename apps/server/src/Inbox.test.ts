@@ -198,7 +198,7 @@ describe("Leads in the Inbox", () => {
       const lead = yield* f.startLead("The greeting.")
       const fromLead = callsFrom(f, lead.id)
       yield* fromLead(filing("Greet in French"))
-      const asking = createdBy((yield* fromLead(creating("Say hi"))).text)
+      const asking = createdBy(yield* fromLead(creating("Say hi")))
       yield* f.transcript(asking.id, settled(1))
       yield* f.send(
         lead.id,

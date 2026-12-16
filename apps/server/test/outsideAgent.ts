@@ -8,7 +8,7 @@ import {
 import { Effect, Fiber, Predicate, Redacted, Schema } from "effect"
 import type { RpcClient, RpcClientError } from "effect/rpc"
 import { inboxWhen } from "./inboxWhen"
-import { connectMcp } from "./mcpClient"
+import { connectMcp, decodeStructured } from "./mcpClient"
 import { requestSignIn } from "./mcpSignIn"
 
 type GlassClient = RpcClient.FromGroup<typeof GlassRpcs, RpcClientError.RpcClientError>
@@ -40,7 +40,7 @@ const callTool = <S extends Schema.ConstraintDecoder<unknown>>(
 ) =>
   connectMcp(origin, token, "Claude Code").pipe(
     Effect.flatMap((mcp) => mcp.call(name, args)),
-    Effect.map(({ structuredContent }) => Schema.decodeUnknownSync(content)(structuredContent)),
+    Effect.map(decodeStructured(content)),
   )
 
 export const requestReview = (
