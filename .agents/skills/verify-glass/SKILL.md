@@ -94,7 +94,9 @@ Read-only. Checks an Electron process serves the run's CDP port, that port belon
 | `kill-backend`                                   | kills the window's current backend process, as a crash would                                |
 | `seeded`                                         | waits until the demo's live Threads are seeded, then prints the seeding report              |
 | `reset`                                          | discards demo changes and reopens the same scenario and scale with controls restored; run `seeded` again before using live Threads |
-| `relaunch`                                       | quits Glass as closing its window would, then opens it again on the same run's data         |
+| `close-window`                                   | closes the window, which leaves Glass running in the tray on Windows                        |
+| `launch-again`                                   | starts a second copy on the run's data, and waits for it to open the running one's window and exit (Windows) |
+| `relaunch`                                       | quits Glass, then opens it again on the same run's data         |
 | `quit`                                           | quits Glass but keeps the run, so `relaunch` can reopen it |
 
 `snapshot`, `click` and `type` act on the page open in a [Browser pane](features/browser-pane.md) with `--pane`, and on the Glass window without it.

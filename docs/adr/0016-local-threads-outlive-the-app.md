@@ -2,14 +2,14 @@
 
 Quitting Glass used to end every local Turn, even though the agent host, not the backend or the
 windows, does the work (ADR 0007). Now the backend starts the local host detached and leaves it
-running on quit, so a Turn keeps going while Glass is closed, as a Sandbox's does (ADR 0012). On the
+running on quit, so a Turn keeps going after Glass quits, as a Sandbox's does (ADR 0012). On the
 next launch the backend finds the host from a record in the data directory, asks which Turns it
 hasn't yet handed over the end of, and follows its journal from what each Thread last saved. Every
 other running Turn ends interrupted.
 
 The host stops itself, rather than on a timer, once no backend follows its journal, no Turn is
 running, and a backend has acknowledged everything in the journal. The journal lives only in the
-host's memory, so a Turn that ends while Glass is closed, or waits on a Permission request, keeps
+host's memory, so a Turn that ends after Glass quits, or waits on a Permission request, keeps
 its host until Glass opens again. Starting a new host later costs nothing, because Claude Code and
 pi pick up a Thread from their own saved sessions. A host whose record is gone or names another
 host also stops once no backend follows its journal, so a host Glass forgot, or whose data

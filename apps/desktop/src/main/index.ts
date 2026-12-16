@@ -29,6 +29,7 @@ import {
   net,
   protocol,
   shell,
+  Tray,
 } from "electron"
 import { execFile } from "node:child_process"
 import { homedir } from "node:os"
@@ -46,9 +47,15 @@ const APP_ORIGIN = `${APP_SCHEME}://app`
 
 const rendererOrigin = devServerUrl === undefined ? APP_ORIGIN : new URL(devServerUrl).origin
 
-const devIcon = app.isPackaged
-  ? undefined
-  : join(__dirname, "../../build", process.platform === "darwin" ? "icon-mac.png" : "icon.png")
+const runsInTray = process.platform === "win32" && devServerUrl === undefined
+
+const icon = join(
+  __dirname,
+  "../../build",
+  process.platform === "darwin" ? "icon-mac.png" : "icon.png",
+)
+
+const devIcon = app.isPackaged ? undefined : icon
 
 const resources = app.isPackaged
   ? {
@@ -181,6 +188,15 @@ const recordDogfoodReportOf = async (
   return { id, screenshot: `data:image/jpeg;base64,${thumbnail}` }
 }
 
+let glassWindow: Electron.BrowserWindow | undefined
+
+let tray: Tray | undefined
+
+const removeTray = () => {
+  tray?.destroy()
+  tray = undefined
+}
+
 const createWindow = () => {
   const initialOverlay = titleBarOverlay()
 
@@ -204,12 +220,17 @@ const createWindow = () => {
     },
   })
 
+  glassWindow = window
+
   if (devIcon !== undefined && process.platform !== "darwin") window.setIcon(devIcon)
 
   const updateTheme = () => updateWindowTheme(window)
 
   nativeTheme.on("updated", updateTheme)
-  window.once("closed", () => nativeTheme.off("updated", updateTheme))
+  window.once("closed", () => {
+    glassWindow = undefined
+    nativeTheme.off("updated", updateTheme)
+  })
 
   window.removeMenu()
   window.webContents.on("context-menu", (_event, params) => {
@@ -253,7 +274,10 @@ const createWindow = () => {
 
     if (items.length > 0) Menu.buildFromTemplate(items).popup({ window })
   })
-  window.once("ready-to-show", () => window.show())
+  window.once("ready-to-show", () => {
+    window.show()
+    removeTray()
+  })
   window.webContents.setWindowOpenHandler(({ url }) => {
     openInBrowser(url)
 
@@ -268,6 +292,31 @@ const createWindow = () => {
   void window.loadURL(devServerUrl ?? `${APP_ORIGIN}/index.html`)
 }
 
+const openGlass = () => {
+  if (glassWindow === undefined) return createWindow()
+
+  if (glassWindow.isMinimized()) glassWindow.restore()
+
+  glassWindow.show()
+  // WARNING: macOS won't activate an app another app is in front of without steal.
+  app.focus({ steal: true })
+  glassWindow.focus()
+}
+
+const createTray = () => {
+  const created = new Tray(icon)
+  created.setToolTip("Glass")
+  created.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "Open Glass", click: openGlass },
+      { label: "Quit Glass", click: () => app.quit() },
+    ]),
+  )
+  created.on("click", openGlass)
+
+  return created
+}
+
 let backendEndpoint = Promise.withResolvers<BackendEndpoint>()
 
 const backendUp = (endpoint: BackendEndpoint) => backendEndpoint.resolve(endpoint)
@@ -280,6 +329,17 @@ const backendFailed = Promise.withResolvers<BackendFailure>()
 
 const reportFailure = (kind: BackendFailure["kind"], message: string) =>
   backendFailed.resolve({ kind, message, logFile })
+
+if (runsInTray) {
+  if (!app.requestSingleInstanceLock()) app.exit()
+
+  app.on("second-instance", openGlass)
+  app.once("before-quit", () => {
+    removeTray()
+    app.off("second-instance", openGlass)
+    app.once("second-instance", () => app.relaunch())
+  })
+}
 
 void app.whenReady().then(() => {
   ipcMain.handle(BACKEND_ENDPOINT_CHANNEL, () => backendEndpoint.promise)
@@ -304,18 +364,7 @@ void app.whenReady().then(() => {
 
     return chosen.canceled ? null : (chosen.filePaths[0] ?? null)
   })
-  ipcMain.handle(BRING_TO_FRONT_CHANNEL, (event) => {
-    const window = BrowserWindow.fromWebContents(event.sender)
-
-    if (window === null) return
-
-    if (window.isMinimized()) window.restore()
-
-    window.show()
-    // WARNING: macOS won't activate an app another app is in front of without steal.
-    app.focus({ steal: true })
-    window.focus()
-  })
+  ipcMain.handle(BRING_TO_FRONT_CHANNEL, openGlass)
 
   ipcMain.handle(RECORD_DOGFOOD_REPORT_CHANNEL, async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender)
@@ -400,5 +449,6 @@ void app.whenReady().then(() => {
 })
 
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit()
+  if (runsInTray) tray ??= createTray()
+  else if (process.platform !== "darwin") app.quit()
 })

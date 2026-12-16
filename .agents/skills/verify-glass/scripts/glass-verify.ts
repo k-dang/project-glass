@@ -132,6 +132,9 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   fake-model <hold|release>              pause or resume scripted agent replies in a demo
   kill-backend                           kill the backend process, as a crash would
   reset                                  discard demo changes and reopen the same scenario
+  close-window                           close the window, which leaves Glass in the tray on Windows
+  launch-again                           start Glass a second time on the run's data and wait for
+                                         that copy to hand over to the running one and exit
   relaunch                               quit Glass and open it again on the same data
   quit                                   quit Glass but keep the run, so relaunch can reopen it
   stop                                   quit Glass, keep logs as evidence, delete run state
@@ -283,6 +286,17 @@ const tryOpenWindow = async (run: RunState) => {
   const target = await findWindow(run).catch(() => undefined)
 
   return target && Cdp.open(target.webSocketDebuggerUrl).catch(() => undefined)
+}
+
+const requestQuit = async (run: RunState) => {
+  const { webSocketDebuggerUrl } = await cdpJson(
+    `http://127.0.0.1:${run.cdpPort}/json/version`,
+    Schema.Struct({ webSocketDebuggerUrl: Schema.String }),
+  )
+
+  const browser = await Cdp.open(webSocketDebuggerUrl)
+  browser.fire("Browser.close")
+  browser.close()
 }
 
 const openWindow = async (run: RunState) =>
@@ -797,6 +811,44 @@ const launch = async (options: {
 
 type GlassLaunch = Omit<RunState, "cdpPort" | "launchedAt" | "backendUrl">
 
+const glassEnv = (state: GlassLaunch) => {
+  const env: NodeJS.ProcessEnv = state.services ? {} : { ...process.env }
+
+  for (const [key, value] of Object.entries(state.envChanges)) {
+    if (value === null) delete env[key]
+    else env[key] = value
+  }
+
+  env["GLASS_HOME"] = runPaths(state.id).home
+  delete env["GLASS_DATA_DIRECTORY"]
+  delete env["GLASS_AGENT_HOST_BUNDLE"]
+  delete env["VITE_DEV_SERVER_URL"]
+  delete env["ELECTRON_RUN_AS_NODE"]
+
+  // WARNING: Outside CI, background.cjs never shows a window on Linux, and Chromium draws hidden windows at 1 fps.
+  if (process.env["CI"]) env["CI"] = process.env["CI"]
+
+  return env
+}
+
+const spawnGlass = (id: string, env: NodeJS.ProcessEnv, args: Array<string> = []) => {
+  const paths = runPaths(id)
+  const electron: string = createRequire(join(desktopDir, "package.json"))("electron")
+
+  return startDetached(
+    electron,
+    [
+      "-r",
+      join(desktopDir, "e2e", "background.cjs"),
+      join(paths.state, "apps/desktop"),
+      `--user-data-dir=${paths.userData}`,
+      ...args,
+    ],
+    env,
+    paths.electronLog,
+  )
+}
+
 const startGlass = async (
   state: GlassLaunch,
   failBackendStart = false,
@@ -807,25 +859,10 @@ const startGlass = async (
 
   if (state.services && listenerPid(state.services.port) !== state.services.pid)
     throw new Error("Local services stopped. Stop this run and start a new one.")
-  const env: NodeJS.ProcessEnv = state.services ? {} : { ...process.env }
 
-  for (const [key, value] of Object.entries(state.envChanges)) {
-    if (value === null) delete env[key]
-    else env[key] = value
-  }
-
-  env["GLASS_HOME"] = paths.home
-  delete env["GLASS_DATA_DIRECTORY"]
-  delete env["GLASS_AGENT_HOST_BUNDLE"]
-  delete env["VITE_DEV_SERVER_URL"]
-  delete env["ELECTRON_RUN_AS_NODE"]
-
-  // WARNING: Outside CI, background.cjs never shows a window on Linux, and Chromium draws hidden windows at 1 fps.
-  if (process.env["CI"]) env["CI"] = process.env["CI"]
-
+  const env = glassEnv(state)
   const cdpPort = await freePort()
   startup?.signal.throwIfAborted()
-  const electron: string = createRequire(join(desktopDir, "package.json"))("electron")
 
   const visible =
     state.services && !failBackendStart
@@ -837,18 +874,7 @@ const startGlass = async (
   rmSync(`${paths.folderPick}.quit`, { force: true })
   const launchedAt = Date.now()
 
-  const { child, pid: launchedPid } = startDetached(
-    electron,
-    [
-      "-r",
-      join(desktopDir, "e2e", "background.cjs"),
-      join(paths.state, "apps/desktop"),
-      `--remote-debugging-port=${cdpPort}`,
-      `--user-data-dir=${paths.userData}`,
-    ],
-    env,
-    paths.electronLog,
-  )
+  const { child, pid: launchedPid } = spawnGlass(id, env, [`--remote-debugging-port=${cdpPort}`])
 
   const run: RunState = { ...state, cdpPort, launchedAt, backendUrl: undefined }
 
@@ -933,6 +959,34 @@ const quitOnly = async (run: RunState) => {
   const { quit } = await quitGlass(run)
 
   return quit ? console.log("Glass quit") : fail("Glass did not quit")
+}
+
+const launchAgain = async (run: RunState) => {
+  const env = glassEnv(run)
+  delete env["VERIFY_GLASS_FOLDER_PICK"]
+  const { pid } = spawnGlass(run.id, env)
+  const deadline = Date.now() + 15_000
+
+  while (isAlive(pid) && Date.now() < deadline) await sleep(100)
+
+  if (isAlive(pid)) {
+    killTree(pid)
+    fail(`A second copy of Glass kept running (pid ${pid}), so it was killed`)
+  }
+
+  while (Date.now() < deadline) {
+    const page = await tryOpenWindow(run)
+
+    if (page) {
+      page.close()
+
+      return console.log(`Second copy (pid ${pid}) exited; the running Glass has its window open`)
+    }
+
+    await sleep(100)
+  }
+
+  return fail(`Second copy (pid ${pid}) exited, but the running Glass opened no window`)
 }
 
 const relaunch = async (run: RunState) => {
@@ -1038,9 +1092,10 @@ const quitGlass = async (run: RunState) => {
     if (page) {
       const { endpoint } = await backendState(page)
       backendUrl = endpoint?.url ?? backendUrl
-      page.fire("Browser.close")
       page.close()
     }
+
+    await requestQuit(run).catch(() => undefined)
 
     if (await glassRunning(run)) goneSince = undefined
     else {
@@ -1300,6 +1355,8 @@ const main = async () => {
       return relaunch(run)
     case "quit":
       return quitOnly(run)
+    case "launch-again":
+      return launchAgain(run)
     case "seeded": {
       const services = run.services ?? fail("seeded requires a demo launched with --demo")
 
@@ -1372,6 +1429,10 @@ const main = async () => {
         return console.log(`Killed backend pid ${pid} (port ${port})`)
       }
 
+      case "close-window":
+        page.fire("Page.close")
+
+        return console.log("Closed the window")
       case "text":
         return console.log(await page.evaluate("document.body.innerText", Schema.String))
       case "scroll": {
