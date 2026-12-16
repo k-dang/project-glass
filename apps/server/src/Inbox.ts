@@ -13,7 +13,6 @@ import {
   type AgentInput,
   inboxGroupOf,
   inboxGroups,
-  type PullRequestRef,
   Thread,
   type ThreadPullRequest,
   type ThreadReport,
@@ -50,7 +49,7 @@ import {
 import { Reports } from "./Reports"
 import { issueThreadPullRequests, ThreadPullRequests } from "./ThreadPullRequests"
 import { issueKey, type Stalled, stalledIssues } from "./stalledIssues"
-import type { WaitingRequest } from "./Transcripts"
+import { Transcripts, type WaitingRequest } from "./Transcripts"
 
 const order: Order.Order<InboxItem> = Order.combine(
   Order.mapInput(Order.Number, (item: InboxItem) => inboxGroups.indexOf(inboxGroupOf(item))),
@@ -91,39 +90,29 @@ const ListedThread = Schema.Struct(Struct.pick(Thread.fields, listedKeys))
 
 type ListedThread = typeof ListedThread.Type
 
-type ReportingThread = (issue: Issue, pullRequest: PullRequestRef) => string | null
+const reportingThread = (
+  onPullRequest: ReadonlyArray<ThreadPullRequest>,
+  reports: ReadonlyMap<string, ThreadReport>,
+) => {
+  const written = onPullRequest.flatMap(({ threadId }) => {
+    const report = reports.get(threadId)
 
-const reportingThreadOf =
-  (
-    listed: ReadonlyArray<ListedThread>,
-    opened: ReadonlyArray<ThreadPullRequest>,
-    reports: ReadonlyMap<string, ThreadReport>,
-  ): ReportingThread =>
-  (issue, pullRequest) => {
-    const working = issueThreadPullRequests(listed, opened, issue, pullRequest)
+    return report !== undefined && Predicate.isTagged(report, "Written")
+      ? [{ threadId, writtenAt: report.report.writtenAt }]
+      : []
+  })
 
-    const written = working.flatMap(({ threadId }) => {
-      const report = reports.get(threadId)
-
-      return report !== undefined && Predicate.isTagged(report, "Written")
-        ? [{ threadId, writtenAt: report.report.writtenAt }]
-        : []
-    })
-
-    return Arr.isReadonlyArrayNonEmpty(written)
-      ? Arr.max(
-          written,
-          Order.mapInput(DateTime.Order, ({ writtenAt }) => writtenAt),
-        ).threadId
-      : (working[0]?.threadId ?? null)
-  }
+  return Arr.isReadonlyArrayNonEmpty(written)
+    ? Arr.max(
+        written,
+        Order.mapInput(DateTime.Order, ({ writtenAt }) => writtenAt),
+      ).threadId
+    : (onPullRequest[0]?.threadId ?? null)
+}
 
 const issueItems = (
   leads: ReadonlyMap<string, IssueLead>,
-  issues: ReadonlyArray<Issue>,
-  stalled: Stalled,
-  mirror: Mirror | undefined,
-  reportingThread: ReportingThread,
+  { listed, opened, reports, running, issues, stalled, mirror }: Waiting,
 ) =>
   issues.flatMap((issue) => {
     const { leadId, number, title, description, standing, changedAt } = issue
@@ -135,22 +124,30 @@ const issueItems = (
 
     return Match.valueTags(standing, {
       NeedsYou: (needs) => {
+        const ask = (merge: InboxMergeAsk | null) => [
+          InboxIssue.make({ ...item, reason: needs, merge, since: changedAt }),
+        ]
+
         const request = needs.merge
-        const pr = request && mirror && mirroredPullRequest(mirror, request.pullRequest)
 
-        if (pr && request && !Equal.equals(request.revision, mirroredRevision(pr))) return []
+        if (!request) return ask(null)
 
-        const merge: InboxMergeAsk | null =
-          pr && request
-            ? {
-                pullRequestId: pr.id,
-                revision: request.revision,
-                pullRequest: summaryOf(pr),
-                threadId: reportingThread(issue, request.pullRequest),
-              }
-            : null
+        const onPullRequest = issueThreadPullRequests(listed, opened, issue, request.pullRequest)
 
-        return [InboxIssue.make({ ...item, reason: needs, merge, since: changedAt })]
+        if (onPullRequest.some(({ threadId }) => running.has(threadId))) return []
+
+        const pr = mirror && mirroredPullRequest(mirror, request.pullRequest)
+
+        if (!pr) return ask(null)
+
+        if (!Equal.equals(request.revision, mirroredRevision(pr))) return []
+
+        return ask({
+          pullRequestId: pr.id,
+          revision: request.revision,
+          pullRequest: summaryOf(pr),
+          threadId: reportingThread(onPullRequest, reports),
+        })
       },
       InProgress: ({ review }) => {
         if (review?.pending) return []
@@ -184,6 +181,7 @@ interface Waiting {
   readonly listed: ReadonlyArray<ListedThread>
   readonly opened: ReadonlyArray<ThreadPullRequest>
   readonly reports: ReadonlyMap<string, ThreadReport>
+  readonly running: ReadonlySet<string>
   readonly issues: ReadonlyArray<Issue>
   readonly stalled: Stalled
   readonly mirror: Mirror | undefined
@@ -198,18 +196,10 @@ interface Waiting {
 const inboxOf = (waiting: Waiting): InboxItems => {
   const leads = new Map(leadsOf(waiting.listed).map((lead) => [lead.id, lead]))
 
-  const issues = issueItems(
-    leads,
-    waiting.issues,
-    waiting.stalled,
-    waiting.mirror,
-    reportingThreadOf(waiting.listed, waiting.opened, waiting.reports),
-  )
-
   return Arr.sort(
     [
       ...waiting.threads.map(waitingItem),
-      ...issues,
+      ...issueItems(leads, waiting),
       ...Arr.filter(waiting.finished, Predicate.not(leftOut(leads))).map(finishedItem),
       ...waiting.inputs,
       ...waiting.checkIns,
@@ -239,6 +229,7 @@ export class Inbox extends Context.Service<
       const stalled = yield* stalledIssues
       const threadPullRequests = yield* ThreadPullRequests
       const reports = yield* Reports
+      const transcripts = yield* Transcripts
 
       return Inbox.of({
         watch: () =>
@@ -250,6 +241,7 @@ export class Inbox extends Context.Service<
             ),
             threadPullRequests.watch(),
             reports.watch(),
+            transcripts.running,
             issues.watch(),
             stalled,
             mirror.changes,
@@ -265,6 +257,7 @@ export class Inbox extends Context.Service<
                 listed,
                 opened,
                 reported,
+                running,
                 filed,
                 stalledNow,
                 mirrored,
@@ -279,6 +272,7 @@ export class Inbox extends Context.Service<
                   listed,
                   opened,
                   reports: reported,
+                  running,
                   issues: filed,
                   stalled: stalledNow,
                   mirror: mirrored,

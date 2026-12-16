@@ -12,6 +12,7 @@ import {
   MAX_NOTE_CHARS,
   Note,
   PullRequestRef,
+  Revision,
   QuestionPart,
   Report,
   ReportWritten,
@@ -757,6 +758,49 @@ it("groups a Lead's Overview by Issue, leaving out empty groups and saying what 
     issueNames(within(within(pane).getByRole("region", { name: "Done" })).getAllByRole("article")),
   ).toEqual(["Issue 3: Keep Schedules across a restart"])
   expect(within(pane).queryByRole("region", { name: "In progress" })).toBeNull()
+})
+
+const merging = issueOf(
+  1,
+  "List every Schedule",
+  IssueNeedsYou.make({
+    what: "merge #512",
+    merge: {
+      pullRequest: new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 512 }),
+      revision: new Revision({ base: "b0", head: "h1" }),
+    },
+  }),
+  1,
+)
+
+it("shows an Issue as in progress while the Inbox hides its merge request", async () => {
+  const { user } = mount(
+    { seed: Effect.all([leadThreads, seedIssues([merging])]), handlers: agentHost },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  const inProgress = await within(pane).findByRole("region", { name: "In progress" })
+  expect(within(inProgress).getByRole("article", { name: /^Issue 1:/ })).toBeTruthy()
+  expect(within(pane).queryByText(/merge #512/)).toBeNull()
+
+  await user.click(within(pane).getByRole("tab", { name: "Issues" }))
+  expect(await within(pane).findByRole("article", { name: /^Issue 1:/ })).toBeTruthy()
+  expect(within(pane).queryByText(/merge #512/)).toBeNull()
+})
+
+it("keeps an Issue's merge request in the Lead pane until the Inbox arrives", async () => {
+  const { user } = mount(
+    {
+      seed: Effect.all([leadThreads, seedIssues([merging])]),
+      handlers: { ...agentHost, WatchInbox: () => Stream.never },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await screen.findByRole("complementary", { name: "Lead pane" })
+  await user.click(within(pane).getByRole("tab", { name: "Issues" }))
+  expect(await within(pane).findByText(/merge #512/)).toBeTruthy()
 })
 
 it("lists every Issue in a Lead's Issues tab, newest change first, each unfolding to its description and Threads", async () => {
