@@ -101,10 +101,6 @@ export const greetingHeadingThread = (site: string) =>
                     claim: "The heading fits on one line in a narrow window.",
                     why: "I only looked at the screenshot's width.",
                   },
-                  {
-                    claim: "The page's title in the tab still says Greeter.",
-                    why: "I looked at the page, not the tab.",
-                  },
                 ],
               }),
             ],
@@ -247,16 +243,11 @@ export const mergeAsks = (
           how: "Read the README change in the PR's diff.",
         },
       ],
-      unchecked: [
-        {
-          claim: "The README renders the same on GitHub.",
-          why: "I read the Markdown, not the rendered page.",
-        },
-      ],
+      unchecked: [],
     },
     pr: readmeFix,
     issue: README_ISSUE,
-    reply: `The README fix's Report checked that the first line says Hello and left GitHub's rendering unchecked, which a one-word fix doesn't need. Asked you to merge #${readmeFix.number}.`,
+    reply: `The README fix's Report checked that the first line says Hello. Asked you to merge #${readmeFix.number}.`,
   }),
   {
     ...pickedUp({

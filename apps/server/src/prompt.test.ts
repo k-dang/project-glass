@@ -352,7 +352,7 @@ it("tells a Lead what a finished Thread's Report says, in the same places every 
       "Checked:",
       "- It says bonjour. How: Opened the page. With a before and an after picture, which the user sees.",
       "Not checked:",
-      "- Nothing.",
+      "- Nothing it flagged.",
       "</report>",
     ].join("\n"),
   )

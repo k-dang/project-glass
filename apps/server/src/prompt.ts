@@ -98,14 +98,14 @@ const reportLines = (report: ThreadReport | undefined): ReadonlyArray<string> =>
       `What changed: ${withoutBlockTags(changed)}`,
       "Checked:",
       ...(checked.length === 0
-        ? ["- Nothing."]
+        ? ["- Nothing it listed."]
         : checked.map(
             (claim) =>
               `- ${withoutBlockTags(claim.claim)} How: ${withoutBlockTags(claim.how)}${picturesText(claim)}`,
           )),
       "Not checked:",
       ...(unchecked.length === 0
-        ? ["- Nothing."]
+        ? ["- Nothing it flagged."]
         : unchecked.map(
             ({ claim, why }) => `- ${withoutBlockTags(claim)} Why: ${withoutBlockTags(why)}`,
           )),

@@ -63,7 +63,7 @@ rebuilds. In `everyday`, **Start live Threads** runs once per workspace. Choose 
 the same scenario without restarting the build watchers. The dev terminal prints the path to the local services log.
 
 The default `pnpm dev:fake` scenario is `everyday`. To explore Leads, open **Threads** and select **Greeter** or **Docs**.
-In Greeter, expand a blue **Report** below the Lead’s reply to see what the Thread checked.
+In Greeter, expand a blue **Report** below the Lead’s reply to see what the Thread changed and left unchecked.
 Open **background updates** for routine completions and merges, or page through **Needs you** above the composer.
 In Docs, choose `docs/` or `guides/` in **Needs you** and check Issue 2 and the guides.md Note.
 The window opens on finished history with no Thread running. Start or continue a Thread yourself, or

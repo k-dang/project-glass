@@ -784,13 +784,18 @@ const reportOf = async (head: string, report: Report | null) => {
   return within(await within(articleOf(thread.name)).findByRole("region", { name: "Report" }))
 }
 
-it("leads a failed Thread's Report with what it did not check, and marks it outdated once the branch moved on", async () => {
+it("leads a failed Thread's Report with what changed, then what it did not check, and marks it outdated once the branch moved on", async () => {
   const report = await reportOf(
     "f00ba12345",
     greetingReport([{ claim: "Names with accents.", why: "No test data has one." }]),
   )
 
-  expect(report.getByRole("heading").textContent).toBe("1 thing not checked")
+  const heading = report.getByRole("heading")
+  expect(heading.textContent).toBe("1 thing not checked")
+  expect(
+    report.getByText("The greeting names the user.").compareDocumentPosition(heading) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
   expect(report.getByText("Outdated: written before the branch's latest commits.")).toBeTruthy()
   expect(report.getByRole("list", { name: "Not checked" }).textContent).toBe(
     "Names with accents.No test data has one.",
@@ -798,19 +803,16 @@ it("leads a failed Thread's Report with what it did not check, and marks it outd
   expect(report.getByText(/^Report at/).textContent).toBe("Report at a1b2c3d · 3m")
 })
 
-it("folds away what changed and what the agent checked until you open it", async () => {
+it("folds away what the agent checked until you open it", async () => {
   const report = await reportOf("a1b2c3d4e5", greetingReport([]))
 
-  expect(report.getByRole("heading").textContent).toBe("The agent checked everything")
+  expect(report.getByRole("heading").textContent).toBe("No gaps flagged")
   expect(report.queryByRole("list", { name: "Not checked" })).toBeNull()
   expect(report.queryByText(/Outdated/)).toBeNull()
-  expect(report.queryByText("The greeting names the user.")).toBeNull()
+  expect(report.queryByRole("list", { name: "Checked" })).toBeNull()
 
-  await userEvent.click(
-    report.getByRole("button", { name: "What changed, and what the agent checked (1)" }),
-  )
+  await userEvent.click(report.getByRole("button", { name: "What the agent checked (1)" }))
 
-  expect(report.getByText("The greeting names the user.")).toBeTruthy()
   expect(report.getByRole("list", { name: "Checked" }).textContent).toBe(
     "It greets Ada by name.Ran the greeter.",
   )
