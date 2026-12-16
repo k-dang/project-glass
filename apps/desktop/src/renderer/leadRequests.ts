@@ -1,8 +1,9 @@
-import { InboxIssue, InboxThread, type InboxItems } from "@glass/contracts"
+import { InboxIssue, InboxThread, type InboxItems, Issue, IssueInProgress } from "@glass/contracts"
 import { Option, Predicate, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { watchedInboxAtom } from "./inboxArea"
 import { waitingRequests } from "./standing"
+import { leadIssuesAtom } from "./threadsArea"
 
 export const pickedRequestAtom = Atom.family((_leadId: string) =>
   Atom.make<string | null>(null).pipe(Atom.keepAlive),
@@ -35,5 +36,40 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
     const asks = [...requests, ...issues]
 
     return { requests, issues, asks }
+  }),
+)
+
+export const shownIssuesAtom = Atom.family((leadId: string) =>
+  Atom.make((get): ReadonlyArray<Issue> => {
+    const issues = get(leadIssuesAtom(leadId))
+    const inbox = AsyncResult.value(get(watchedInboxAtom))
+
+    if (Option.isNone(inbox)) return issues
+
+    const listed = new Set(
+      inbox.value
+        .filter(Schema.is(InboxIssue))
+        .flatMap(({ lead, number }) => (lead.id === leadId ? [number] : [])),
+    )
+
+    return issues.map((issue) => {
+      const { number, title, description, standing, changedAt } = issue
+
+      const mergeHidden =
+        Predicate.isTagged(standing, "NeedsYou") &&
+        standing.merge !== undefined &&
+        !listed.has(number)
+
+      return mergeHidden
+        ? Issue.make({
+            leadId,
+            number,
+            title,
+            description,
+            standing: IssueInProgress.make({}),
+            changedAt,
+          })
+        : issue
+    })
   }),
 )

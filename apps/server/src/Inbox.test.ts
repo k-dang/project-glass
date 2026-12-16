@@ -304,6 +304,36 @@ hold:lead`,
     }),
   )
 
+  it.live("hides a merge request while its Thread works, but not a decision the Issue needs", () =>
+    Effect.gen(function* () {
+      const { f, lead, fromLead, thread, pr } = yield* leadWithReadyPullRequest()
+      yield* fromLead(filing("Pick a greeting"))
+      yield* fromLead(sayingWhereIssueStands(2, IssueNeedsYou.make({ what: "Pick a name" })))
+      yield* fromLead(askingToMergeAtHead(pr))
+
+      const needs = (...expected: ReadonlyArray<string>) =>
+        inboxWhen(
+          f.client,
+          (items) =>
+            issuesListed(items)
+              .filter(({ lead: id }) => id === lead.id)
+              .map(({ reason }) => reason)
+              .toSorted()
+              .join() === expected.join(),
+        )
+
+      yield* needs("Pick a name", "merge #7")
+
+      yield* f.send(thread.id, "hold:changes")
+      yield* f.transcript(thread.id, holding)
+      yield* needs("Pick a name")
+
+      yield* f.release("changes")
+      yield* f.transcript(thread.id, settled(2))
+      yield* needs("Pick a name", "merge #7")
+    }),
+  )
+
   it.live("withdraws a closed merge request and tells the Lead why", () =>
     Effect.gen(function* () {
       const { f, lead, fromLead, pr } = yield* leadWithReadyPullRequest()
@@ -471,7 +501,7 @@ const leadWithReadyPullRequest = Effect.fnUntraced(function* (
   const fromLead = callsFrom(f, lead.id)
   yield* fromLead(filing("Greet in French"))
 
-  const { pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7, {
+  const { thread, pullRequest } = yield* issuePullRequestFor(f, fromLead, 1, 7, {
     author: VIEWER.login,
     checks: "SUCCESS",
     ...seed,
@@ -480,7 +510,7 @@ const leadWithReadyPullRequest = Effect.fnUntraced(function* (
   pullRequest.addReview({ author: "mona", state: "APPROVED" })
   yield* f.client.ListPullRequests()
 
-  return { f, lead, fromLead, pr: pullRequest }
+  return { f, lead, fromLead, thread, pr: pullRequest }
 })
 
 const mergeAskOf = (items: InboxItems, leadId: string) => issueItem(items, leadId)?.merge ?? null

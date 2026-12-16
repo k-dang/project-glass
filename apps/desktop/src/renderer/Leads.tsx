@@ -21,7 +21,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ConfirmationDialog } from "./ConfirmationDialog"
 import { ago, useMinuteClock } from "./age"
 import { Mark, MarkPicker } from "./leadMark"
-import { leadRequestsAtom } from "./leadRequests"
+import { leadRequestsAtom, shownIssuesAtom } from "./leadRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { daysBetween } from "./recency"
 import { SidePanel } from "./SidePanel"
@@ -467,7 +467,7 @@ export function LeadPane(props: { lead: LeadThread; onClose: () => void }) {
   const { lead } = props
   const listed = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
   const [pane, setPane] = useAtom(leadPaneAtom(lead.id))
-  const issues = useAtomValue(leadIssuesAtom(lead.id))
+  const issues = useAtomValue(shownIssuesAtom(lead.id))
   const notes = useLeadNotes(lead.id)
   const now = useMinuteClock()
 
