@@ -10,9 +10,10 @@ const PicturePath = Schema.Trimmed.check(Schema.isNonEmpty()).annotate({
 })
 
 const claimFields = {
-  claim: Prose.annotate({ description: "What you claim works, in one sentence." }),
+  claim: Prose.annotate({ description: "What works, in one short sentence." }),
   how: Prose.annotate({
-    description: "How you checked it, such as the command you ran or what you did in the page.",
+    description:
+      "How you checked it, in a few words, such as the command you ran or what you did in the page.",
   }),
 }
 
@@ -44,20 +45,26 @@ export const picturesOf = ({ before, after }: CheckedClaim) => [
 ]
 
 export const UncheckedClaim = Schema.Struct({
-  claim: Prose.annotate({ description: "What you did not check, in one sentence." }),
-  why: Prose.annotate({ description: "Why you did not check it." }),
+  claim: Prose.annotate({ description: "What you did not check, in one short sentence." }),
+  why: Prose.annotate({
+    description: "Why it matters and why you did not check it, in one short sentence.",
+  }),
 })
 
 export type UncheckedClaim = typeof UncheckedClaim.Type
 
 const reportFields = <Claim extends Schema.Top>(claim: Claim) => ({
-  changed: Prose.annotate({ description: "What changed, as short prose." }),
+  changed: Prose.annotate({
+    description:
+      "What is different now for whoever uses it, and anything the task asked for that is missing or still failing, in one or two sentences, without the PR's link or how you got there.",
+  }),
   checked: Schema.Array(claim).annotate({
-    description: "What you checked, each claim with how you checked it.",
+    description:
+      "The few claims the user would want proven before accepting the work. Combine similar ones, such as the same behavior on several pages, into one.",
   }),
   unchecked: Schema.Array(UncheckedClaim).annotate({
     description:
-      "What you did not check, each with why. Required: pass an empty list only when you checked everything.",
+      "Only the gaps the user might act on before accepting the work, including a check that matters but you couldn't run. Leave out what the task never asked for. Required: pass an empty list when there are none.",
   }),
 })
 

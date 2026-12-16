@@ -10,13 +10,14 @@ import { cn } from "cn"
 import { Match, Option, Predicate, Stream } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { ChevronRight, CircleCheck, CircleDashed, FileQuestion } from "lucide-react"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Age } from "./age"
 import { Backend, backendRuntime } from "./backend"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
 import { imageSrc } from "./pastedImages"
+import { plural } from "./plural"
 import { ShortSha } from "./shortSha"
 import { threadColumn } from "./threadColumn"
 
@@ -32,15 +33,17 @@ const pictureAtom = Atom.family((id: string) =>
 
 const SIDES = { before: "Before", after: "After" } as const
 
-const notChecked = (count: number) => `${count} ${count === 1 ? "thing" : "things"} not checked`
-
 const verdictOf = (report: ThreadReport) =>
   Match.valueTags(report, {
     NoReport: () => ({ text: "No Report", warns: true, icon: FileQuestion }),
     Written: ({ report: { unchecked } }) =>
       unchecked.length === 0
-        ? { text: "The agent checked everything", warns: false, icon: CircleCheck }
-        : { text: notChecked(unchecked.length), warns: true, icon: CircleDashed },
+        ? { text: "No gaps flagged", warns: false, icon: CircleCheck }
+        : {
+            text: `${plural(unchecked.length, "thing")} not checked`,
+            warns: true,
+            icon: CircleDashed,
+          },
   })
 
 function Picture(props: { id: string; label: string; viewer: ImageViewerController }) {
@@ -88,18 +91,13 @@ function Pictures(props: { claim: CheckedClaim; viewer: ImageViewerController })
   )
 }
 
-function Written(props: { report: WrittenReport; outdated: boolean; expanded: boolean }) {
-  const { changed, checked, unchecked } = props.report
+function Claims(props: { report: WrittenReport }) {
+  const { checked, unchecked } = props.report
   const [viewer] = useState(createImageViewer)
   const pictured = checked.filter((claim) => picturesOf(claim).length > 0)
 
   return (
     <>
-      {props.outdated && (
-        <p className="text-xs text-pretty text-modified">
-          Outdated: written before the branch's latest commits.
-        </p>
-      )}
       {unchecked.length > 0 && (
         <ul aria-label="Not checked" className="flex flex-col gap-1.5 pl-5.5">
           {unchecked.map(({ claim, why }, index) => (
@@ -118,19 +116,16 @@ function Written(props: { report: WrittenReport; outdated: boolean; expanded: bo
           <Pictures claim={claim} viewer={viewer} />
         </figure>
       ))}
-      <Collapsible defaultOpen={props.expanded}>
-        <CollapsibleTrigger className="group/trigger flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-          <ChevronRight
-            aria-hidden
-            className="size-3.5 transition-transform duration-200 ease-out group-data-open/trigger:rotate-90 motion-reduce:transition-none"
-          />
-          {checked.length === 0
-            ? "What changed"
-            : `What changed, and what the agent checked (${checked.length})`}
-        </CollapsibleTrigger>
-        <CollapsibleContent className="flex flex-col gap-3 pt-2 pl-5.5">
-          <p className="whitespace-pre-wrap text-pretty break-words">{changed}</p>
-          {checked.length > 0 && (
+      {checked.length > 0 && (
+        <Collapsible>
+          <CollapsibleTrigger className="group/trigger flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+            <ChevronRight
+              aria-hidden
+              className="size-3.5 transition-transform duration-200 ease-out group-data-open/trigger:rotate-90 motion-reduce:transition-none"
+            />
+            What the agent checked ({checked.length})
+          </CollapsibleTrigger>
+          <CollapsibleContent className="pt-2 pl-5.5">
             <ul aria-label="Checked" className="flex flex-col gap-2">
               {checked.map(({ claim, how }, index) => (
                 <li key={index} className="flex gap-2">
@@ -144,47 +139,61 @@ function Written(props: { report: WrittenReport; outdated: boolean; expanded: bo
                 </li>
               ))}
             </ul>
-          )}
-        </CollapsibleContent>
-      </Collapsible>
+          </CollapsibleContent>
+        </Collapsible>
+      )}
       <ImageViewer controller={viewer} />
     </>
   )
 }
 
-export function ReportSummary(props: { report: ThreadReport; expanded?: boolean }) {
+function Verdict(props: { report: ThreadReport; children?: ReactNode }) {
   const verdict = verdictOf(props.report)
+
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+      <h3
+        className={cn(
+          "flex items-center gap-1.5 font-medium",
+          verdict.warns ? "text-modified" : "text-added",
+        )}
+      >
+        <verdict.icon aria-hidden className="size-4 shrink-0" />
+        {verdict.text}
+      </h3>
+      {props.children}
+    </div>
+  )
+}
+
+export function ReportSummary(props: { report: ThreadReport }) {
   const { report } = props
 
   return (
     <section aria-label="Report" className="flex flex-col gap-3 text-sm">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h3
-          className={cn(
-            "flex items-center gap-1.5 font-medium",
-            verdict.warns ? "text-modified" : "text-added",
-          )}
-        >
-          <verdict.icon aria-hidden className="size-4 shrink-0" />
-          {verdict.text}
-        </h3>
-        {Predicate.isTagged(report, "Written") && (
-          <span className="text-xs text-muted-foreground">
-            Report at <ShortSha sha={report.report.commit} /> ·{" "}
-            <Age at={report.report.writtenAt} className="" />
-          </span>
-        )}
-      </div>
       {Predicate.isTagged(report, "Written") ? (
-        <Written
-          report={report.report}
-          outdated={report.outdated}
-          expanded={props.expanded ?? false}
-        />
+        <>
+          {report.outdated && (
+            <p className="text-xs text-pretty text-modified">
+              Outdated: written before the branch's latest commits.
+            </p>
+          )}
+          <p className="whitespace-pre-wrap text-pretty break-words">{report.report.changed}</p>
+          <Verdict report={report}>
+            <span className="text-xs text-muted-foreground">
+              Report at <ShortSha sha={report.report.commit} /> ·{" "}
+              <Age at={report.report.writtenAt} className="" />
+            </span>
+          </Verdict>
+          <Claims report={report.report} />
+        </>
       ) : (
-        <p className="text-pretty text-muted-foreground">
-          The agent changed files without writing one.
-        </p>
+        <>
+          <Verdict report={report} />
+          <p className="text-pretty text-muted-foreground">
+            The agent changed files without writing one.
+          </p>
+        </>
       )}
     </section>
   )
@@ -217,13 +226,6 @@ export function MergeAskReport(props: { threadId: string }) {
   )
 }
 
-const chipLabel = (report: ThreadReport) =>
-  Match.valueTags(report, {
-    NoReport: () => "No Report",
-    Written: ({ report: { unchecked }, outdated }) =>
-      `Report · ${unchecked.length === 0 ? "all checked" : notChecked(unchecked.length)}${outdated ? " · Outdated" : ""}`,
-  })
-
 export function ThreadReportChip(props: { threadId: string }) {
   const report = useThreadReport(props.threadId)
   const [column, setColumn] = useState<HTMLDivElement | null>(null)
@@ -238,7 +240,9 @@ export function ThreadReportChip(props: { threadId: string }) {
         <Popover>
           <PopoverTrigger className="flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground">
             <verdict.icon aria-hidden className="size-3.5" />
-            {chipLabel(report)}
+            {Predicate.isTagged(report, "Written")
+              ? `Report · ${verdict.text}${report.outdated ? " · Outdated" : ""}`
+              : verdict.text}
           </PopoverTrigger>
           <PopoverContent
             side="top"

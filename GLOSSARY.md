@@ -330,10 +330,10 @@ when background work reports back.
 _Avoid_: Run, execution, exchange
 
 **Report**:
-A Thread's agent's own statement of the work in its folder: what changed, what it checked and how,
-with pictures it saved in its folder, and what it did not check. A Thread has at most one, replaced
-by the next and outdated once its branch moves on. It is kept on this device and never published. A
-Thread with changes can finish without one, and Glass says so.
+A Thread's agent's own short statement of the work in its folder: what changed, the checks that
+matter and how it made them, with pictures it saved in its folder, and the gaps you might act on. A
+Thread has at most one, replaced by the next and outdated once its branch moves on. It is kept on
+this device and never published. A Thread with changes can finish without one, and Glass says so.
 _Avoid_: Evidence, handover, summary
 
 **Agent status**:

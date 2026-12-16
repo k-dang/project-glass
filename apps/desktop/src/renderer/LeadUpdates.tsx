@@ -104,7 +104,7 @@ export function LeadUpdate(
                     </CollapsibleTrigger>
                     <CollapsibleContent className="mt-2 flex flex-col gap-2 border-l-2 border-info/40 pl-3">
                       {link}
-                      <ReportSummary report={report} expanded />
+                      <ReportSummary report={report} />
                     </CollapsibleContent>
                   </Collapsible>
                 </li>
