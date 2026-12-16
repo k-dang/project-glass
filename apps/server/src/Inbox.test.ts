@@ -191,8 +191,7 @@ describe("Leads in the Inbox", () => {
       }),
   )
 
-  // Flaky: git fetch failed with "unable to write flush packet: Broken pipe", so create_thread returned an error instead of JSON.
-  it.live.skip("leaves out what a Lead's Threads finish or fail, but lists their Questions", () =>
+  it.live("leaves out what a Lead's Threads finish or fail, but lists their Questions", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture
       const lead = yield* f.startLead("The greeting.")

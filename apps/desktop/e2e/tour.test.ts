@@ -239,8 +239,7 @@ test("reads linked visuals without changing viewed progress", async ({
   await window.screenshot({ path: testInfo.outputPath("diagram-narrow.png") })
 })
 
-// Flaky: after the wheel scroll, the docs.md link sometimes never got aria-current="location".
-test.skip("moves between Chapters from the keyboard and the sidebar in a tall window", async ({
+test("moves between Chapters from the keyboard and the sidebar in a tall window", async ({
   github,
   claude,
   home,
@@ -276,8 +275,15 @@ test.skip("moves between Chapters from the keyboard and the sidebar in a tall wi
   await window.keyboard.press("]")
   await expect(first).not.toBeInViewport()
   await expect(docsLink).toBeInViewport({ ratio: 1 })
-  await last.locator(".overflow-auto").hover()
-  await window.mouse.wheel(0, 2000)
+  const diff = last.locator(".overflow-auto")
+  await diff.hover()
+  await expect
+    .poll(async () => {
+      await window.mouse.wheel(0, 2000)
+
+      return diff.evaluate((element) => element.scrollTop)
+    })
+    .toBeGreaterThan(0)
   await expect(docsLink).toHaveAttribute("aria-current", "location")
 
   await changes.getByRole("button", { name: "Path" }).click()
