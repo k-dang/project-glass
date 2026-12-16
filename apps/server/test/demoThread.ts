@@ -76,7 +76,7 @@ import {
 import { decodeMaterial, syntheticTour } from "./fakeAgentRunners"
 import type { demoControls } from "./demoControls"
 import { instructedTask, lastUserWords, replyTo, startFakeAnthropic } from "./fakeAnthropic"
-import { startFakeCodexModel } from "./fakeCodexModel"
+import { fakeCodexEnvironment, startFakeCodexModel } from "./fakeCodexModel"
 import { globalChatReply, isGlobalChat } from "./fakeGlobalChat"
 import {
   type FakeModelDelta,
@@ -94,7 +94,6 @@ import {
 import { seedClone } from "./gitRepositories"
 import { inboxWhen, requestsOf, threadItem } from "./inboxWhen"
 import { fakeAnthropicEnvironment, pinnedClaude } from "./pinnedClaude"
-import { fakeCodexEnvironment, pinnedCodex } from "./pinnedCodex"
 import { installedProgram } from "./replay"
 import { watchSettledIds } from "./standings"
 
@@ -553,7 +552,7 @@ export const startDemoProviders = Effect.fnUntraced(function* (
     holdGlobalChat: Effect.acquireRelease(pi.release({ ...settings, hang: isGlobalChat }), () =>
       pi.release(settings),
     ),
-    commands: { "claude-code": pinnedClaude(), pi: bundledPi, codex: pinnedCodex() },
+    commands: { "claude-code": pinnedClaude(), pi: bundledPi, codex: "codex" },
     environment: {
       ...claude,
       ...fakeCodexEnvironment(join(demo, "codex"), codexUrl),

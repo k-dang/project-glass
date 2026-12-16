@@ -85,7 +85,6 @@ export const pinServer = async (
     "@octokit/graphql-schema",
     "@anthropic-ai/claude-agent-sdk",
     "@earendil-works/pi-coding-agent",
-    `@openai/codex-${process.platform}-${process.arch}`,
   ]) {
     const path = join("apps/server/node_modules", name)
     mkdirSync(dirname(join(state, path)), { recursive: true })

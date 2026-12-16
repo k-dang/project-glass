@@ -1,6 +1,8 @@
 import { Predicate, Result, Schema } from "effect"
 import { randomUUID } from "node:crypto"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
+import { join } from "node:path"
 import { GLASS_TOOLS_MCP_PREFIX } from "../src/agentHost/toolCalls"
 import { slowReply } from "./demoScript"
 import { scriptedCall, sseEvent } from "./fakeAnthropic"
@@ -123,4 +125,25 @@ export const startFakeCodexModel = (
   }
 
   return listenLocally(createServer((request, response) => void answer(request, response)))
+}
+
+// WARNING: With plugins or apps on, Codex calls github.com and chatgpt.com as it opens a thread.
+const config = (url: string) => `model = "gpt-6-luna"
+model_provider = "glass-test"
+
+[model_providers.glass-test]
+name = "Glass test"
+base_url = "${url}/v1"
+wire_api = "responses"
+
+[features]
+plugins = false
+apps = false
+`
+
+export const fakeCodexEnvironment = (home: string, url: string) => {
+  mkdirSync(home, { recursive: true })
+  writeFileSync(join(home, "config.toml"), config(url))
+
+  return { CODEX_HOME: home }
 }
