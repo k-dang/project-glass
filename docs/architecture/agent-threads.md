@@ -1,7 +1,7 @@
 # How Threads run
 
-Every Thread runs in an agent host. The host is a small Node server built from Glass's own code. It drives Claude Code
-or pi, keeps a journal of numbered events, and serves Effect RPC over WebSocket. The backend keeps the transcript of record.
+Every Thread runs in an agent host. The host is a small Node server built from Glass's own code. It drives Claude Code,
+pi or Codex, keeps a journal of numbered events, and serves Effect RPC over WebSocket. The backend keeps the transcript of record.
 
 ## Where the host runs
 
@@ -57,9 +57,9 @@ local Thread that isn't running an Agent review.
 
 `StartThread` names the harness, folder and skills, and an Agent review's brief when the Thread runs
 one; `StartGlobalChat` starts the Global chat. The host writes Local skills and Skill
-packs into a folder beside the Thread's folder. Claude Code loads them as plugins, and pi loads them with
-`--skill`. Tools that need nothing from the backend, `submit_review`, `suggest_draft` and `ask_user`,
-are defined in the host and answered there.
+packs into a folder beside the Thread's folder. Claude Code loads them as plugins, pi loads them with
+`--skill`, and Codex takes their folders as extra skill roots. Tools that need nothing from the backend,
+`submit_review`, `suggest_draft` and `ask_user`, are defined in the host and answered there.
 
 ## Agent reviews' Threads
 
