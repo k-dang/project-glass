@@ -112,11 +112,12 @@ const check = (keep: ReadonlyArray<string>, mutant: string | null): Outcome => {
     const output = `${run.stdout}${run.stderr}`
 
     const broken = [
-      ...[
-        ...output.matchAll(
+      ...Array.from(
+        output.matchAll(
           /(?:Invariant|Action property|Temporal property) (\w+) (?:is|was) violated/g,
         ),
-      ].map((match) => match[1] ?? ""),
+        (match) => match[1] ?? "",
+      ),
       ...(output.includes("Deadlock reached") ? ["<deadlock>"] : []),
     ]
 

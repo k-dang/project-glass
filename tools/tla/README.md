@@ -6,7 +6,7 @@ The `verify-*` skills under `.agents/skills/` each keep a TLA+ model of one Glas
 node tools/tla/check.ts <path/to/Model.tla> --mutants
 ```
 
-The first run installs the pinned checker, [everystate](https://github.com/mattzcarey/everystate), from [`mise.toml`](mise.toml) and needs the network. It reads the same files as TLC, the original TLA+ checker, and prints the same kind of output. Every run uses all cores and takes seconds; `verify-turn-lifecycle` takes under a minute on 16 cores.
+The first run installs the pinned checker, [everystate](https://github.com/mattzcarey/everystate), from [`mise.toml`](mise.toml) and needs the network. It reads the same files as TLC, the original TLA+ checker, and prints the same kind of output. A run uses all cores and takes from about a second to under a minute.
 
 ## What a model folder holds
 
