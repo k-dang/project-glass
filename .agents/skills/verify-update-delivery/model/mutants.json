@@ -6,7 +6,7 @@
   "ReviewPassesOverHeldEvents": "NoneLost",
   "SettledHearsNothing": "NoneLost",
   "SettledHearsEverything": "SettledHearsOnlyItsPullRequestEnd",
-  "SettledKeepsSubscription": "SkippedNewsEndsSubscription",
+  "UnaskedEventKeepsSubscription": "SettledEndsAtNextEvent",
   "IgnoreLimit": "RunsAtMostTheLimit",
   "CountRunningInMemory": "RunsAtMostTheLimit",
   "NeverCount": "StopsAtTheLimit",
