@@ -626,19 +626,29 @@ const connectDemo = Effect.fnUntraced(function* (
 
 const [merged, ...settledHistory] = settledPullRequests
 
-const untilTurnsEnd = (
+const untilTurnsEnd = Effect.fnUntraced(function* (
   client: Effect.Success<ReturnType<typeof connectDemo>>["client"],
   { id, name }: { readonly id: string; readonly name: string },
   atLeast = 1,
-) =>
-  until(
-    client
-      .WatchTranscript({ threadId: id })
-      .pipe(Stream.scan(() => emptyTranscript, applyTranscriptUpdate)),
+) {
+  const transcript = client
+    .WatchTranscript({ threadId: id })
+    .pipe(Stream.scan(() => emptyTranscript, applyTranscriptUpdate))
+
+  for (let count = 1; count < atLeast; count++)
+    yield* until(
+      transcript,
+      ({ turns }) => turns.filter(({ ended }) => ended !== null).length >= count,
+      `${name} to end Turn ${count}`,
+    )
+
+  return yield* until(
+    transcript,
     ({ queued, turns }) =>
       queued.length === 0 && turns.length >= atLeast && turns.every((turn) => turn.ended !== null),
-    `${name} to end ${atLeast} or more Turns`,
+    `${name} to end Turn ${atLeast} and every queued one`,
   )
+})
 
 export const startDemoHistory = Effect.fnUntraced(function* (
   port: number,
@@ -822,8 +832,16 @@ export const seedDemoReview = Effect.fnUntraced(function* (
 
   yield* client.StartAgentReview({ pullRequest: reviewed, revision })
 
+  const reviewing = client.WatchAgentReview({ pullRequest: reviewed })
+
+  yield* until(
+    Stream.zipLatest(reviewing, client.WatchThreads().pipe(threadLists)),
+    ([state, threads]) => !jobBusy(state.job) || threads.some(({ forReview }) => forReview),
+    `the Agent review of ${key} to start its Thread`,
+  )
+
   const { review, job } = yield* until(
-    client.WatchAgentReview({ pullRequest: reviewed }),
+    reviewing,
     (state) => !jobBusy(state.job),
     `the Agent review of ${key} to finish`,
   )
@@ -928,12 +946,12 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
       feedback: [],
     })
 
-    yield* until(
-      client.WatchThreads().pipe(threadLists),
-      (threads) =>
-        threads.filter((started) => started.startedBy === lead.id).length === asked.length,
-      `${name} to start ${asked.length} Threads`,
-    )
+    for (const [index, one] of asked.entries())
+      yield* until(
+        client.WatchThreads().pipe(threadLists),
+        (threads) => threads.filter((started) => started.startedBy === lead.id).length > index,
+        `${name} to start ${one.name}`,
+      )
 
     return lead
   })
@@ -1066,19 +1084,17 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
 
   const leadIds = new Set(listed.filter(({ lead }) => lead !== null).map(({ id }) => id))
 
-  const settling = listed.filter(
-    ({ id, name, startedBy: starter }) =>
-      leadIds.has(id) ||
-      (starter !== null && leadIds.has(starter)) ||
-      standalone.some(([prepared]) => prepared === name),
-  )
-
   const resumable = new Set([
     ...standalone.map(([name]) => name),
     leadAsks.name,
     leadKeepsWorking.name,
     checkCommand.name,
   ])
+
+  const settling = listed.filter(
+    ({ id, name, startedBy: starter }) =>
+      leadIds.has(id) || (starter !== null && leadIds.has(starter)) || resumable.has(name),
+  )
 
   yield* Effect.forEach(
     settling,
@@ -1266,7 +1282,11 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
           release()
 
           if (id !== failed.id)
-            yield* inboxWhen(client, (items) => requestsOf(items, id).length > 0).pipe(
+            yield* until(
+              client.WatchInbox(),
+              (items) => requestsOf(items, id).length > 0,
+              `${name} to ask`,
+            ).pipe(
               Effect.raceFirst(
                 untilTurnsEnd(client, { id, name }, 2).pipe(
                   Effect.andThen(
