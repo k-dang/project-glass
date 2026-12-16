@@ -7,7 +7,17 @@ import {
   ThreadsRemoved,
   ThreadStandingList,
 } from "@glass/contracts"
-import { Context, type DateTime, Effect, Layer, Option, Predicate, Schema, Stream } from "effect"
+import {
+  Context,
+  type DateTime,
+  Effect,
+  Exit,
+  Layer,
+  Option,
+  Predicate,
+  Schema,
+  Stream,
+} from "effect"
 import { Issues } from "./Issues"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
@@ -148,36 +158,35 @@ export class ThreadStandings extends Context.Service<
         })
       })
 
-      const removeOne = (thread: Thread, force: boolean) =>
-        threads.removeIf(thread.id, settledById(thread.id), force).pipe(
-          Effect.map((outcome) => {
-            if (outcome === "removed") return thread.id
-
-            if (outcome === "unwanted") return null
-
-            return new KeptThread({ thread, reason: outcome })
-          }),
-          Effect.catchCause((cause) =>
-            Effect.logWarning("Couldn't remove a Settled Thread", cause).pipe(Effect.as(null)),
-          ),
-        )
-
       const removeSettled = Effect.fn("ThreadStandings.removeSettled")(function* (
         threadIds: ReadonlyArray<string>,
         force: boolean,
       ) {
-        const requested = new Set(threadIds)
+        const settled = new Map((yield* settledNow).map((thread) => [thread.id, thread]))
+        const removed: string[] = []
+        const kept: KeptThread[] = []
+        const skipped: string[] = []
+        const failed: string[] = []
 
-        const outcomes = yield* Effect.forEach(
-          (yield* settledNow).filter(({ id }) => requested.has(id)),
-          (thread) => removeOne(thread, force),
-          { concurrency: 1 },
-        )
+        for (const id of new Set(threadIds)) {
+          const thread = settled.get(id)
 
-        return new ThreadsRemoved({
-          removed: outcomes.filter(Predicate.isString),
-          kept: outcomes.filter(Schema.is(KeptThread)),
-        })
+          if (!thread) {
+            skipped.push(id)
+            continue
+          }
+
+          const exit = yield* Effect.exit(threads.removeIf(id, settledById(id), force))
+
+          if (Exit.isFailure(exit)) {
+            yield* Effect.logWarning("Couldn't remove a Settled Thread", id, exit.cause)
+            failed.push(id)
+          } else if (exit.value === "unwanted") skipped.push(id)
+          else if (exit.value === "removed") removed.push(id)
+          else kept.push(new KeptThread({ thread, reason: exit.value }))
+        }
+
+        return new ThreadsRemoved({ removed, kept, skipped, failed })
       })
 
       return ThreadStandings.of({
