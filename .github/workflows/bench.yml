@@ -5,17 +5,19 @@ on:
     types: [labeled, reopened, synchronize]
   schedule:
     - cron: "23 8 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
   checks: write
 
 jobs:
-  # Measures a pull request's head against its merge base. The nightly run measures main against
-  # itself, so anything but neutral there is the harness's own noise.
+  # Measures a pull request's head against its merge base. A scheduled or dispatched run measures
+  # main against itself, so anything but neutral there is the harness's own noise.
   measure:
     if: >-
       github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' ||
       (contains(github.event.pull_request.labels.*.name, 'perf') &&
       (github.event.action != 'labeled' || github.event.label.name == 'perf'))
     runs-on: ubuntu-latest
