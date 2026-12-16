@@ -53,7 +53,11 @@ const callGlass = (access: GlassToolsAccess, name: string, args: Schema.JsonObje
     const baseUrl = access.url.slice(0, -MCP_PATH.length)
     const opened = yield* mcpPost(baseUrl, initialize, { bearer: access.bearer })
 
-    if (opened.status !== 200) return { output: `Refused with ${opened.status}`, done: false }
+    if (opened.status !== 200)
+      return {
+        output: JSON.stringify([{ type: "text", text: `Refused with ${opened.status}` }]),
+        done: false,
+      }
 
     const mcp = yield* connectMcp(baseUrl, access.bearer, PI_CLIENT_NAME)
     const result = yield* mcp.call(name, args)

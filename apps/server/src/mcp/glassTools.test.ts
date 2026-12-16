@@ -65,7 +65,7 @@ describe("Glass tools over MCP", () => {
         revision: { base: "b0", head: "h1" },
       })
 
-      assert.isFalse(result.isError)
+      assert.isFalse(result.isError, toolText(result))
       assert.include(toolText(result), "Greet by name")
       assert.include(toolText(result), "hello name")
       assert.deepStrictEqual(yield* client.ListActivity({ limit: 10 }), before)

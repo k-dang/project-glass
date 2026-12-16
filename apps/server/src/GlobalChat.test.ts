@@ -51,6 +51,7 @@ import { ToDos } from "./ToDos"
 import { Transcripts } from "./Transcripts"
 import {
   threadsFixture,
+  calledBy,
   glassCalls,
   globalTurns,
   holding,
@@ -143,7 +144,7 @@ it.live(
       yield* sendGlobal(f.client, "call:list_to_dos")
       const [, ended, restarted] = yield* globalTurns(f.client, settled(3))
 
-      assert.deepStrictEqual(glassCalls(ended), [{ status: "failed", output: "Refused with 401" }])
+      assert.deepStrictEqual(calledBy(ended), { status: "failed", text: "Refused with 401" })
       assert.deepStrictEqual(
         glassCalls(restarted)?.map(({ status }) => status),
         ["done"],

@@ -194,7 +194,7 @@ describe("request_input", () => {
         yield* passDeadline
         yield* inboxWhen(client, (items) => outside(items).length === 0)
         assert.deepStrictEqual(
-          (yield* mcp.call("get_input_result", { requestId })).structuredContent,
+          askResult(yield* mcp.call("get_input_result", { requestId })),
           InputTimedOut.make({}),
         )
       }),
@@ -484,7 +484,7 @@ describe("request_input", () => {
         { name: "design.md", markdown: "# Retry" },
       ])
       const listing = yield* mcp.call("list_inbox", {})
-      assert.isFalse(listing.isError === true)
+      assert.isFalse(listing.isError === true, toolText(listing))
       assert.include(JSON.stringify(listing.structuredContent), "Retry design")
       assert.notInclude(JSON.stringify(listing.structuredContent), "# Retry")
 
@@ -501,7 +501,7 @@ describe("request_input", () => {
         answer: InputChoice.make({ choice: "Request changes", context: "Use jitter" }),
       })
       assert.deepStrictEqual(
-        (yield* mcp.call("get_input_result", { requestId: review.id })).structuredContent,
+        askResult(yield* mcp.call("get_input_result", { requestId: review.id })),
         InputAnswered.make({ by: "choice", answer: "Request changes", context: "Use jitter" }),
       )
     }),

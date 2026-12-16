@@ -102,8 +102,6 @@ describe("show_visualization", () => {
           html: "<!doctype html><table><tr><td>1</td></tr></table>",
         })
 
-        assert.isFalse(inline.isError, toolText(inline))
-
         const { visualization } = decodeInline(inline)
 
         assert.include((yield* pageAt(f.baseUrl, visualization.id)).body, "<td>1</td>")

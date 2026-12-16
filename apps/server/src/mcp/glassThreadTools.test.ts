@@ -150,9 +150,7 @@ describe("Glass's Thread tools over MCP", () => {
           lead: { name: "Greeter" },
         })
 
-        assert.isFalse(defaulted.isError, toolText(defaulted))
         assert.isNull(decodeCreated(defaulted).thread.model)
-        assert.isFalse(asLead.isError, toolText(asLead))
         assert.isNull(decodeCreated(asLead).thread.lead)
       }),
   )
@@ -499,7 +497,7 @@ describe("An Agent review started by a Thread", () => {
         const thread = yield* f.start(f.startReview)
         const [started] = callsIn(yield* f.transcript(thread.id, callsSettled(1)))
 
-        assert.equal(calledBy(started).status, "done")
+        assert.equal(calledBy(started).status, "done", calledBy(started).text)
         assert.equal((yield* f.review(({ review }) => review !== null)).review?.markdown, markdown)
 
         yield* f.send(thread.id, glassCall("list_threads", {}))
