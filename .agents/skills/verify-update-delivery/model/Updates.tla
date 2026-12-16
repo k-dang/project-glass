@@ -1,12 +1,14 @@
 -------------------------------- MODULE Updates --------------------------------
 EXTENDS Naturals, FiniteSets, TLC
 
-CONSTANTS Subscribers, Retries, RunAtOnce, GivesUpAfter, MaxEvents, MaxMessages, MaxRestarts, Broken
+CONSTANTS Subscribers, GlobalChat, RunAtOnce, GivesUpAfter, MaxEvents, MaxMessages, MaxRestarts, Broken
 
 VARIABLES
     logged,
     wakes,
+    ends,
     cursor,
+    subscribed,
     count,
     afterNewMessage,
     turn,
@@ -21,13 +23,15 @@ VARIABLES
     cutIn,
     dropped,
     streak,
-    sinceMessage
+    wokenSettled,
+    keptSettled
 
-vars == <<logged, wakes, cursor, count, afterNewMessage, turn, queued, unsaved, tracked,
-          messages, restarts, told, toldTwice, lost, cutIn, dropped, streak, sinceMessage>>
+vars == <<logged, wakes, ends, cursor, subscribed, count, afterNewMessage, turn, queued, unsaved,
+          tracked, messages, restarts, told, toldTwice, lost, cutIn, dropped, streak, wokenSettled,
+          keptSettled>>
 
-log == <<logged, wakes>>
-ghosts == <<told, toldTwice, lost, cutIn, dropped, streak, sinceMessage>>
+log == <<logged, wakes, ends>>
+ghosts == <<told, toldTwice, lost, cutIn, dropped, streak, wokenSettled, keptSettled>>
 bounds == <<messages, restarts>>
 
 Mutant(name) == name \in Broken
@@ -35,7 +39,9 @@ Mutant(name) == name \in Broken
 Init ==
     /\ logged = [t \in Subscribers |-> 0]
     /\ wakes = [t \in Subscribers |-> {}]
+    /\ ends = [t \in Subscribers |-> {}]
     /\ cursor = [t \in Subscribers |-> 0]
+    /\ subscribed = [t \in Subscribers |-> TRUE]
     /\ count = [t \in Subscribers |-> 0]
     /\ afterNewMessage = [t \in Subscribers |-> FALSE]
     /\ turn = [t \in Subscribers |-> "idle"]
@@ -50,7 +56,8 @@ Init ==
     /\ cutIn = FALSE
     /\ dropped = FALSE
     /\ streak = [t \in Subscribers |-> 0]
-    /\ sinceMessage = [t \in Subscribers |-> 0]
+    /\ wokenSettled = FALSE
+    /\ keptSettled = FALSE
 
 Idle(t) == turn[t] = "idle" /\ ~queued[t]
 
@@ -58,90 +65,131 @@ Running == {t \in Subscribers : turn[t] = "update"}
 
 Count(t) == IF afterNewMessage[t] THEN 0 ELSE count[t]
 
-Pending(t) == {e \in 1..logged[t] : e > cursor[t]}
+Pending(t) == IF subscribed[t] THEN {e \in 1..logged[t] : e > cursor[t]} ELSE {}
 
-Wakes(t) == Pending(t) \cap wakes[t] # {}
+\* A Settled Thread still hears only that its PR merged or closed.
+Owed(t, settled) == Pending(t) \cap (IF settled THEN ends[t] ELSE wakes[t])
+
+\* standingOf in apps/server/src/updateDelivery.ts: the Events it would tell.
+Asked(t, settled) ==
+    IF settled /\ Mutant("SettledHearsNothing") THEN {}
+    ELSE Owed(t, settled /\ ~Mutant("SettledHearsEverything"))
+
+GaveUp(t, settled) == ~settled /\ Asked(t, settled) # {} /\ Count(t) >= GivesUpAfter
+
+\* deliver in apps/server/src/Subscriptions.ts deletes a Subscription that Ends.
+SubscribedAfter(t, settled) ==
+    [subscribed EXCEPT ![t] =
+        /\ @
+        /\ Pending(t) \cap ends[t] = {}
+        /\ settled => Mutant("UnaskedEventKeepsSubscription") /\ Pending(t) \cap wakes[t] = {}]
 
 SlotFree ==
     \/ Mutant("IgnoreLimit")
     \/ Cardinality(IF Mutant("CountRunningInMemory") THEN tracked ELSE Running) < RunAtOnce
 
-\* A read of the PR mirror records an Event, of a kind the Subscription asked for or not.
+\* A read of the PR mirror records an Event: of a kind the Subscription didn't ask for, of one it
+\* did, or, for a Thread, the PR merging or closing, which it asked for. Events after the
+\* Subscription ended are before the cursor of any new one.
 RecordEvent(t) ==
+    /\ subscribed[t]
     /\ logged[t] < MaxEvents
     /\ logged' = [logged EXCEPT ![t] = @ + 1]
-    /\ \/ wakes' = [wakes EXCEPT ![t] = @ \cup {logged[t] + 1}]
-       \/ UNCHANGED wakes
-    /\ UNCHANGED <<cursor, count, afterNewMessage, turn, queued, unsaved, tracked, bounds,
-                   ghosts>>
+    /\ \/ UNCHANGED <<wakes, ends>>
+       \/ /\ wakes' = [wakes EXCEPT ![t] = @ \cup {logged[t] + 1}]
+          /\ \/ UNCHANGED ends
+             \/ t \notin GlobalChat /\ ends' = [ends EXCEPT ![t] = @ \cup {logged[t] + 1}]
+    /\ UNCHANGED <<cursor, subscribed, count, afterNewMessage, turn, queued, unsaved, tracked,
+                   bounds, ghosts>>
 
-\* Moving the cursor past Events without telling them.
-PassOver(t) ==
+\* Moving the cursor past Events, or ending the Subscription, without telling them.
+PassOver(t, settled) ==
     /\ cursor' = [cursor EXCEPT ![t] = logged[t]]
-    /\ lost' = (lost \/ Wakes(t))
+    /\ subscribed' = SubscribedAfter(t, settled)
+    /\ lost' = (lost \/ Owed(t, settled) # {})
+    /\ keptSettled' = (keptSettled \/ (settled /\ subscribed'[t]))
     /\ UNCHANGED <<log, count, afterNewMessage, turn, queued, unsaved, tracked, bounds, told,
-                   toldTwice, cutIn, dropped, streak, sinceMessage>>
+                   toldTwice, cutIn, dropped, streak, wokenSettled>>
 
-DecideQuiet(t) ==
+DecideQuiet(t, settled) ==
     /\ Pending(t) # {}
-    /\ ~Wakes(t)
-    /\ PassOver(t)
+    /\ Asked(t, settled) = {}
+    /\ PassOver(t, settled)
 
-DecidePassOverWhileGivenUp(t) ==
+DecidePassOverWhileGivenUp(t, settled) ==
     /\ Mutant("PassOverWhileGivenUp")
-    /\ Wakes(t)
-    /\ Count(t) >= GivesUpAfter
-    /\ PassOver(t)
+    /\ GaveUp(t, settled)
+    /\ PassOver(t, settled)
 
-DecidePassOverWhileWaiting(t) ==
+DecidePassOverWhileWaiting(t, settled) ==
     /\ Mutant("PassOverWhileWaiting")
-    /\ Wakes(t)
-    /\ Count(t) < GivesUpAfter
+    /\ Asked(t, settled) # {}
+    /\ ~GaveUp(t, settled)
     /\ ~SlotFree
-    /\ PassOver(t)
+    /\ PassOver(t, settled)
 
 \* An Update carries the pending Events of the kinds the Subscription asked for; the cursor moves
-\* past the rest untold.
-StartUpdate(t) ==
-    /\ Wakes(t)
-    /\ Count(t) < GivesUpAfter
+\* past the rest untold. A pending merge review starts one for a Lead too, also when its
+\* Subscription tells nothing or gave up, and a Subscription that gave up then keeps its Events.
+\* An Update to a Settled Thread isn't counted: it ends the Subscription.
+StartUpdate(t, settled, review) ==
+    LET carried == IF GaveUp(t, settled) THEN {} ELSE Asked(t, settled)
+        delivers == ~GaveUp(t, settled) \/ Mutant("ReviewPassesOverHeldEvents")
+        more == IF carried # {} /\ ~settled THEN 1 ELSE 0
+    IN
+    /\ carried # {} \/ review
     /\ SlotFree
     /\ turn' = [turn EXCEPT ![t] = "update"]
     /\ tracked' = IF Mutant("CountRunningInMemory") THEN tracked \cup {t} ELSE tracked
     /\ IF Mutant("RecordCursorAfterStart")
           THEN /\ unsaved' = [unsaved EXCEPT ![t] = logged[t]]
-               /\ UNCHANGED cursor
-          ELSE /\ cursor' = [cursor EXCEPT ![t] = logged[t]]
+               /\ UNCHANGED <<cursor, subscribed>>
+          ELSE /\ cursor' = [cursor EXCEPT ![t] = IF delivers THEN logged[t] ELSE @]
+               /\ subscribed' = IF delivers THEN SubscribedAfter(t, settled) ELSE subscribed
                /\ UNCHANGED unsaved
-    /\ count' = [count EXCEPT ![t] = IF Mutant("NeverCount") THEN Count(t) ELSE Count(t) + 1]
-    /\ afterNewMessage' = [afterNewMessage EXCEPT ![t] = FALSE]
-    /\ told' = [told EXCEPT ![t] = @ \cup (Pending(t) \cap wakes[t])]
-    /\ toldTwice' = (toldTwice \/ Pending(t) \cap wakes[t] \cap told[t] # {})
+    /\ count' = [count EXCEPT ![t] = Count(t) + (IF Mutant("NeverCount") THEN 0 ELSE more)]
+    /\ afterNewMessage' = [afterNewMessage EXCEPT ![t] = @ /\ carried = {}]
+    /\ told' = [told EXCEPT ![t] = @ \cup carried]
+    /\ toldTwice' = (toldTwice \/ carried \cap told[t] # {})
+    /\ lost' = (lost \/ (delivers /\ ~(Owed(t, settled) \subseteq carried)))
     /\ cutIn' = (cutIn \/ ~Idle(t))
-    /\ streak' = [streak EXCEPT ![t] = @ + 1]
-    /\ sinceMessage' = [sinceMessage EXCEPT ![t] = @ + 1]
-    /\ UNCHANGED <<log, queued, bounds, lost, dropped>>
+    /\ streak' = [streak EXCEPT ![t] = @ + more]
+    /\ wokenSettled' = (wokenSettled \/ (settled /\ ~(carried \subseteq ends[t])))
+    /\ keptSettled' = (keptSettled \/ (settled /\ subscribed'[t]))
+    /\ UNCHANGED <<log, queued, bounds, dropped>>
 
+\* A Thread can become Settled by itself, or stop being Settled, between any two decisions. The
+\* Global chat and a Lead never are, and only a Lead has merge reviews.
 Decide(t) ==
     /\ Idle(t) \/ Mutant("SkipIdleCheck")
-    /\ \/ DecideQuiet(t)
-       \/ DecidePassOverWhileGivenUp(t)
-       \/ DecidePassOverWhileWaiting(t)
-       \/ StartUpdate(t)
+    /\ \E settled \in IF t \in GlobalChat THEN {FALSE} ELSE BOOLEAN :
+           \/ DecideQuiet(t, settled)
+           \/ DecidePassOverWhileGivenUp(t, settled)
+           \/ DecidePassOverWhileWaiting(t, settled)
+           \/ StartUpdate(t, settled, FALSE)
+           \/ t \notin GlobalChat /\ ~settled /\ StartUpdate(t, settled, TRUE)
+
+\* settle in apps/server/src/Threads.ts: settling a Thread by hand ends its Subscriptions, dropping
+\* what they still had to tell.
+YouSettle(t) ==
+    /\ t \notin GlobalChat
+    /\ subscribed[t]
+    /\ subscribed' = [subscribed EXCEPT ![t] = FALSE]
+    /\ UNCHANGED <<log, cursor, count, afterNewMessage, turn, queued, unsaved, tracked, bounds,
+                   ghosts>>
 
 RecordCursorLate(t) ==
     /\ unsaved[t] # 0
     /\ cursor' = [cursor EXCEPT ![t] = unsaved[t]]
     /\ unsaved' = [unsaved EXCEPT ![t] = 0]
-    /\ UNCHANGED <<log, count, afterNewMessage, turn, queued, tracked, bounds, ghosts>>
+    /\ UNCHANGED <<log, subscribed, count, afterNewMessage, turn, queued, tracked, bounds, ghosts>>
 
 MessageReaches(t) ==
     /\ afterNewMessage' =
            IF Mutant("IgnoreMessages") THEN afterNewMessage
            ELSE [afterNewMessage EXCEPT ![t] = TRUE]
     /\ streak' = [streak EXCEPT ![t] = 0]
-    /\ sinceMessage' = [sinceMessage EXCEPT ![t] = 0]
-    /\ UNCHANGED <<told, toldTwice, lost, cutIn, dropped>>
+    /\ UNCHANGED <<told, toldTwice, lost, cutIn, dropped, wokenSettled, keptSettled>>
 
 SendMessage(t) ==
     /\ messages < MaxMessages
@@ -149,14 +197,14 @@ SendMessage(t) ==
     /\ Idle(t)
     /\ turn' = [turn EXCEPT ![t] = "message"]
     /\ MessageReaches(t)
-    /\ UNCHANGED <<log, cursor, count, queued, unsaved, tracked, restarts>>
+    /\ UNCHANGED <<log, cursor, subscribed, count, queued, unsaved, tracked, restarts>>
 
 Steer(t) ==
     /\ messages < MaxMessages
     /\ messages' = messages + 1
     /\ turn[t] # "idle"
     /\ MessageReaches(t)
-    /\ UNCHANGED <<log, cursor, count, turn, queued, unsaved, tracked, restarts>>
+    /\ UNCHANGED <<log, cursor, subscribed, count, turn, queued, unsaved, tracked, restarts>>
 
 QueueMessage(t) ==
     /\ messages < MaxMessages
@@ -164,7 +212,8 @@ QueueMessage(t) ==
     /\ ~Idle(t)
     /\ ~queued[t]
     /\ queued' = [queued EXCEPT ![t] = TRUE]
-    /\ UNCHANGED <<log, cursor, count, afterNewMessage, turn, unsaved, tracked, restarts, ghosts>>
+    /\ UNCHANGED <<log, cursor, subscribed, count, afterNewMessage, turn, unsaved, tracked,
+                   restarts, ghosts>>
 
 \* The Agent harness starts a Turn by itself, which is no message.
 HarnessStartsTurn(t) ==
@@ -175,7 +224,7 @@ HarnessStartsTurn(t) ==
     /\ afterNewMessage' =
            IF Mutant("UnpromptedCounts") THEN [afterNewMessage EXCEPT ![t] = TRUE]
            ELSE afterNewMessage
-    /\ UNCHANGED <<log, cursor, count, queued, unsaved, tracked, restarts, ghosts>>
+    /\ UNCHANGED <<log, cursor, subscribed, count, queued, unsaved, tracked, restarts, ghosts>>
 
 QueuedMessageStarts(t) ==
     /\ queued[t]
@@ -183,13 +232,14 @@ QueuedMessageStarts(t) ==
     /\ turn' = [turn EXCEPT ![t] = "message"]
     /\ tracked' = tracked \ {t}
     /\ MessageReaches(t)
-    /\ UNCHANGED <<log, cursor, count, unsaved, bounds>>
+    /\ UNCHANGED <<log, cursor, subscribed, count, unsaved, bounds>>
 
 TurnEnds(t) ==
     /\ turn[t] # "idle"
     /\ \/ /\ turn' = [turn EXCEPT ![t] = "idle"]
           /\ tracked' = tracked \ {t}
-          /\ UNCHANGED <<log, cursor, count, afterNewMessage, queued, unsaved, bounds, ghosts>>
+          /\ UNCHANGED <<log, cursor, subscribed, count, afterNewMessage, queued, unsaved, bounds,
+                         ghosts>>
        \/ QueuedMessageStarts(t)
 
 StoppedQueueStarts(t) ==
@@ -197,25 +247,26 @@ StoppedQueueStarts(t) ==
     /\ QueuedMessageStarts(t)
 
 \* A Turn whose agent host Glass didn't keep ends, and one on a kept host keeps running. An Update
-\* to the Global chat, one of the Retries, is delivered again in the same Turn.
+\* to the Global chat is delivered again in the same Turn.
 GlassRestarts ==
     /\ restarts < MaxRestarts
     /\ restarts' = restarts + 1
     /\ \E interrupted \in SUBSET {t \in Subscribers : turn[t] # "idle"} :
            /\ \A t \in interrupted :
-                  t \in Retries /\ turn[t] = "update" => Mutant("GlobalChatDoesNotRetry")
+                  t \in GlobalChat /\ turn[t] = "update" => Mutant("GlobalChatDoesNotRetry")
            /\ turn' = [t \in Subscribers |-> IF t \in interrupted THEN "idle" ELSE turn[t]]
-           /\ dropped' = (dropped \/ \E t \in interrupted : t \in Retries /\ turn[t] = "update")
+           /\ dropped' = (dropped \/ \E t \in interrupted : t \in GlobalChat /\ turn[t] = "update")
     /\ unsaved' = [t \in Subscribers |-> 0]
     /\ tracked' = {}
     /\ count' = IF Mutant("RestartForgetsCount") THEN [t \in Subscribers |-> 0] ELSE count
-    /\ UNCHANGED <<log, cursor, afterNewMessage, queued, messages, told, toldTwice, lost, cutIn,
-                   streak, sinceMessage>>
+    /\ UNCHANGED <<log, cursor, subscribed, afterNewMessage, queued, messages, told, toldTwice, lost,
+                   cutIn, streak, wokenSettled, keptSettled>>
 
 Next ==
     \/ \E t \in Subscribers :
            \/ RecordEvent(t)
            \/ Decide(t)
+           \/ YouSettle(t)
            \/ RecordCursorLate(t)
            \/ SendMessage(t)
            \/ Steer(t)
@@ -237,7 +288,11 @@ RunsAtMostTheLimit == Cardinality(Running) <= RunAtOnce
 
 StopsAtTheLimit == \A t \in Subscribers : streak[t] <= GivesUpAfter
 
-MessageLetsItTryAgain == \A t \in Subscribers : Idle(t) => Count(t) <= sinceMessage[t]
+SettledHearsOnlyItsPullRequestEnd == ~wokenSettled
+
+SettledEndsAtNextEvent == ~keptSettled
+
+MessageLetsItTryAgain == \A t \in Subscribers : Idle(t) => Count(t) <= streak[t]
 
 GlobalChatUpdatesSurviveRestart == ~dropped
 ==============================================================================

@@ -6,7 +6,7 @@ The `verify-*` skills under `.agents/skills/` each keep a TLA+ model of one Glas
 node tools/tla/tlc.ts <path/to/Model.tla> --mutants
 ```
 
-The first run installs the pinned Java and TLC from [`mise.toml`](mise.toml) and needs the network. A run takes seconds.
+The first run installs the pinned Java and TLC from [`mise.toml`](mise.toml) and needs the network. Most runs take seconds to a few minutes; `verify-turn-lifecycle` takes longer.
 
 ## What a model folder holds
 

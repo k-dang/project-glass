@@ -34,7 +34,7 @@ None open. Mutants keep the fixed ones shown to fail: `StopRepliesWithSteers` ha
 
 ## Coverage
 
-Synced with the code at commit `5009878ffde64a01bad808fdd375c75954244466`. Before you trust a result, run `git diff 5009878f -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `494b575f`. Before you trust a result, run `git diff 494b575f -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
@@ -60,4 +60,4 @@ Synced with the code at commit `5009878ffde64a01bad808fdd375c75954244466`. Befor
 
 ## Scope
 
-Bounds: 2 Turns, 2 Steers, one Thread. A new Turn starts only once the last stop's cancel and its RPC messages are done, so the model doesn't test that the Thread's lock in `ThreadTurns.stop` keeps a new Turn from starting. A Steer's `commit` and its offer to Claude Code are one step. Covers Claude Code only: pi stops and steers through `piTurn.ts` and `piAdapter.ts`, whose `cancel` clears pi's queue and whose Steers are shown on `SteerHandled`, though pi shares `turnLoop`'s phases, stops and hand-back. Also left out: late Steers that start the next run (`lateSteerStartsNextRun`), background work, the `running` map and `runningTurns` (`retire`, `unacknowledgedTurns`), and Glass saving an earlier Turn's `TurnEnded` again: only the last Turn's is saved again. When a result or an exit comes before a stop's receipt, the Turn shows the Steers Claude Code is about to cancel instead of handing them back: nothing is lost or doubled, but the transcript shows a Steer the agent never read.
+Bounds: 2 Turns, 2 Steers, one Thread. A new Turn starts only once the last stop's cancel and its RPC messages are done, so the model doesn't test that the Thread's lock in `ThreadTurns.stop` keeps a new Turn from starting. A Steer's `commit` and its offer to Claude Code are one step. Covers Claude Code only: pi stops and steers through `piTurn.ts` and `piAdapter.ts`, whose `cancel` clears pi's queue and whose Steers are shown on `SteerHandled`, though pi shares `turnLoop`'s phases, stops and hand-back. Codex shares them too, and stops and steers through `codex/codexAdapter.ts`, whose `cancel` hands back every Steer the Turn still holds. Also left out: a session released after ten idle minutes (`idleRelease.ts`, which counts a Turn as running until its `TurnEnded` is reported), late Steers that start the next run (`lateSteerStartsNextRun`), background work, the `running` map and `runningTurns` (`retire`, `unacknowledgedTurns`), and Glass saving an earlier Turn's `TurnEnded` again: only the last Turn's is saved again. When a result or an exit comes before a stop's receipt, the Turn shows the Steers Claude Code is about to cancel instead of handing them back: nothing is lost or doubled, but the transcript shows a Steer the agent never read.
