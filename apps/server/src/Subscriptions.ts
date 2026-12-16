@@ -264,10 +264,12 @@ export class Subscriptions extends Context.Service<
       })
 
       const deliver = (delivered: ReadonlyArray<Delivered>) =>
-        Effect.forEach(delivered, ({ subscriptionId, next }) =>
-          Match.valueTags(next, {
-            Ends: () => sql`DELETE FROM subscription WHERE id = ${subscriptionId} RETURNING id`,
-            Continues: ({ progress }) => sql`
+        Effect.forEach(
+          delivered,
+          ({ subscriptionId, next }) =>
+            Match.valueTags(next, {
+              Ends: () => sql`DELETE FROM subscription WHERE id = ${subscriptionId} RETURNING id`,
+              Continues: ({ progress }) => sql`
               UPDATE subscription
               SET delivered_through = ${progress.deliveredThrough},
                 updates_in_a_row = ${progress.updatesInARow},
@@ -276,7 +278,8 @@ export class Subscriptions extends Context.Service<
               WHERE id = ${subscriptionId}
               RETURNING id
             `,
-          }),
+            }),
+          { concurrency: 1 },
         ).pipe(
           stored("save what a Subscription delivered"),
           Effect.flatMap((rows) =>
@@ -298,7 +301,7 @@ export class Subscriptions extends Context.Service<
                 UPDATE subscription SET due_after = ${DateTime.formatIso(at)}
                 WHERE id = ${subscriptionId}
               `,
-              { discard: true },
+              { concurrency: 1, discard: true },
             ).pipe(stored("move when a Subscription is due"), Effect.andThen(wrote))
 
       return Subscriptions.of({

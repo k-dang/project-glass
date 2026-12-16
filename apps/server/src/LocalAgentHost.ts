@@ -324,11 +324,14 @@ export class LocalAgentHost extends Context.Service<
       const carriedOn = (client: HostClient) =>
         client.UnacknowledgedTurns().pipe(
           Effect.flatMap((unacknowledged) =>
-            Effect.filter(unacknowledged, ({ threadId, turnId }) =>
-              transcripts.runningTurn(threadId).pipe(
-                Effect.map((running) => glassStartedNoOtherTurn(running, turnId)),
-                Effect.orElseSucceed(() => false),
-              ),
+            Effect.filter(
+              unacknowledged,
+              ({ threadId, turnId }) =>
+                transcripts.runningTurn(threadId).pipe(
+                  Effect.map((running) => glassStartedNoOtherTurn(running, turnId)),
+                  Effect.orElseSucceed(() => false),
+                ),
+              { concurrency: 1 },
             ),
           ),
           Effect.map((kept): CarriedOn => new Set(kept.map(({ threadId }) => threadId))),

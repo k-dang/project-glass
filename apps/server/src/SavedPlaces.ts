@@ -30,8 +30,10 @@ export class SavedPlaces extends Context.Service<
               SELECT destination, saved_at AS savedAt FROM saved_place ORDER BY saved_at DESC
             `
 
-            return yield* Effect.forEach(rows, (row) =>
-              decodeStored(row).pipe(Effect.map((stored) => new SavedPlace(stored))),
+            return yield* Effect.forEach(
+              rows,
+              (row) => decodeStored(row).pipe(Effect.map((stored) => new SavedPlace(stored))),
+              { concurrency: 1 },
             )
           },
           Effect.tapError((cause) => Effect.logWarning("Couldn't read the saved place", cause)),

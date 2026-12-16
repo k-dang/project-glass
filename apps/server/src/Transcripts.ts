@@ -912,7 +912,7 @@ export class Transcripts extends Context.Service<
               yield* Effect.forEach(
                 write.messages,
                 (message, index) => insertQueued(threadId, start + index, message),
-                { discard: true },
+                { concurrency: 1, discard: true },
               )
               break
             }
@@ -1097,6 +1097,7 @@ export class Transcripts extends Context.Service<
                   ending,
                   requeued: queuedAgain(steersNotTakenIn),
                 }),
+              { concurrency: 1 },
             )
 
             const requeued =
@@ -1120,6 +1121,7 @@ export class Transcripts extends Context.Service<
           stored("save a transcript"),
           Effect.flatMap(([decided, ended]) =>
             Effect.forEach(ended, (event) => recordTurn(threadId, event), {
+              concurrency: 1,
               discard: true,
             }).pipe(
               Effect.catch((cause) => Effect.logWarning("Couldn't describe an ended Turn", cause)),
@@ -1274,7 +1276,7 @@ export class Transcripts extends Context.Service<
               if (event.type === "notOnHost")
                 yield* setAgentStatuses(threadId, AgentStatusesChanged.make({ agentStatuses: [] }))
             }),
-          { discard: true },
+          { concurrency: 1, discard: true },
         )
       })
 
@@ -1481,10 +1483,9 @@ export class Transcripts extends Context.Service<
               ),
             ),
           ),
-        subscribeStarted: Effect.all([
-          PubSub.subscribe(published),
-          PubSub.subscribe(redelivered),
-        ]).pipe(
+        subscribeStarted: Effect.all([PubSub.subscribe(published), PubSub.subscribe(redelivered)], {
+          concurrency: 1,
+        }).pipe(
           Effect.map(([live, again]) =>
             Stream.fromSubscription(live).pipe(
               Stream.flatMap(({ threadId, update, reported }) =>
@@ -1555,7 +1556,7 @@ export class Transcripts extends Context.Service<
                     WHERE id = ${threadId} AND (turn_seen_at IS NULL OR turn_seen_at < ${at})
                   `,
                 ],
-                { discard: true },
+                { concurrency: 1, discard: true },
               ).pipe(Effect.andThen(refreshUnseen(threadId))),
             ),
           )

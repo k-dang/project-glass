@@ -407,7 +407,9 @@ export const GlassSource = Layer.effectDiscard(
 
     const markToldBy = (threadId: string) =>
       transcripts.lastEndedUpdate(threadId).pipe(
-        Effect.flatMap((last) => Effect.forEach(toldIn(last), markSeen, { discard: true })),
+        Effect.flatMap((last) =>
+          Effect.forEach(toldIn(last), markSeen, { concurrency: 1, discard: true }),
+        ),
         Effect.catch((cause) => Effect.logWarning("Couldn't mark told work seen", cause)),
       )
 

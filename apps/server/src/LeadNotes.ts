@@ -232,7 +232,7 @@ export class LeadNotes extends Context.Service<
                 leadId,
                 new Note({ name, text: "", changedBy: null, changedAt: at, version: 1 }),
               ),
-            { discard: true },
+            { concurrency: 1, discard: true },
           ).pipe(Effect.andThen(wrote)),
         forget: (leadId) =>
           sql`DELETE FROM lead_note WHERE lead_id = ${leadId}`.pipe(Effect.andThen(wrote)),

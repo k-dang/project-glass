@@ -238,7 +238,9 @@ export const startPiRpc = Effect.fnUntraced(function* (
 
     yield* child.stdout.pipe(
       Stream.decodeText(),
-      Stream.runForEach((chunk) => Effect.forEach(frame(chunk), route, { discard: true })),
+      Stream.runForEach((chunk) =>
+        Effect.forEach(frame(chunk), route, { concurrency: 1, discard: true }),
+      ),
       Effect.ignore,
     )
 

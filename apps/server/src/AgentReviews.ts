@@ -259,7 +259,7 @@ export class AgentReviews extends Context.Service<
       })
 
       const removeAll = ({ threadIds, paths }: Effect.Success<typeof unkept>) =>
-        Effect.forEach(threadIds, removeThread, { discard: true }).pipe(
+        Effect.forEach(threadIds, removeThread, { concurrency: 1, discard: true }).pipe(
           Effect.andThen(
             Effect.forEach(
               paths,

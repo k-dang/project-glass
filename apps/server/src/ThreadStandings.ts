@@ -171,6 +171,7 @@ export class ThreadStandings extends Context.Service<
         const outcomes = yield* Effect.forEach(
           (yield* settledNow).filter(({ id }) => requested.has(id)),
           (thread) => removeOne(thread, force),
+          { concurrency: 1 },
         )
 
         return new ThreadsRemoved({

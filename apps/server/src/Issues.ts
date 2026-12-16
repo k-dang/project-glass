@@ -337,7 +337,9 @@ export class Issues extends Context.Service<
                 ? underIssues(Effect.succeed(updates))
                 : underIssues(
                     sql
-                      .withTransaction(Effect.forEach(updates, writeRow, { discard: true }))
+                      .withTransaction(
+                        Effect.forEach(updates, writeRow, { concurrency: 1, discard: true }),
+                      )
                       .pipe(stored("save an Issue"), Effect.as(updates)),
                   ),
             apply: (updates) =>

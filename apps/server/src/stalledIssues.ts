@@ -157,6 +157,7 @@ export const stalledIssues = Effect.gen(function* () {
               unworked.filter((issue) => issue.reviewPending === null).map(({ leadId }) => leadId),
             ),
             leadHearsAgain,
+            { concurrency: 1 },
           ),
         )
 

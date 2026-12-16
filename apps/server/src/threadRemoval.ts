@@ -170,7 +170,7 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
   return {
     begin,
     remove: (threadId: string) => begin(threadId, false).pipe(Effect.flatMap(Fiber.join)),
-    resume: Effect.forEach(services.saved, (row) => finish(row), { discard: true }),
+    resume: Effect.forEach(services.saved, (row) => finish(row), { concurrency: 1, discard: true }),
     watchFailed: () =>
       SubscriptionRef.changes(held).pipe(
         Stream.map((all) =>

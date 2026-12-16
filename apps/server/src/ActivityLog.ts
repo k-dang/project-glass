@@ -95,15 +95,18 @@ export class ActivityLog extends Context.Service<
             LIMIT ${limit + 1}
           `
 
-          const logged = yield* Effect.forEach(rows.slice(0, limit), (row) =>
-            decodeLogged(row).pipe(
-              Effect.map((decoded) => Option.some(new LoggedActivity(decoded))),
-              Effect.catch((cause) =>
-                Effect.logWarning("Skipped an unreadable Activity", cause).pipe(
-                  Effect.as(Option.none()),
+          const logged = yield* Effect.forEach(
+            rows.slice(0, limit),
+            (row) =>
+              decodeLogged(row).pipe(
+                Effect.map((decoded) => Option.some(new LoggedActivity(decoded))),
+                Effect.catch((cause) =>
+                  Effect.logWarning("Skipped an unreadable Activity", cause).pipe(
+                    Effect.as(Option.none()),
+                  ),
                 ),
               ),
-            ),
+            { concurrency: 1 },
           )
 
           return new ActivityPage({

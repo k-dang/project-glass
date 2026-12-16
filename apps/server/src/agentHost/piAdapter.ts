@@ -376,7 +376,7 @@ export const piAdapter = (command: string) =>
           yield* Effect.forEach(
             open,
             (id) => rpc.send({ type: "extension_ui_response", id, cancelled: true }),
-            { discard: true },
+            { concurrency: 1, discard: true },
           ).pipe(Effect.ignore)
 
           yield* rpc
@@ -410,7 +410,7 @@ export const piAdapter = (command: string) =>
                 yield* Effect.forEach(
                   rest,
                   (steer) => rpc.request(piMessage("steer", steer), PromptAccepted),
-                  { discard: true },
+                  { concurrency: 1, discard: true },
                 )
               }).pipe(
                 Effect.tapError((error) => Effect.logWarning("pi refused a held Steer", error)),

@@ -104,7 +104,7 @@ export class PullRequestWorkspaces extends Context.Service<
           { discard: true, concurrency: "unbounded" },
         )
 
-        yield* Effect.forEach(pullRequests, prefetchOne, { discard: true })
+        yield* Effect.forEach(pullRequests, prefetchOne, { concurrency: 1, discard: true })
       })
 
       yield* queue.watch().pipe(

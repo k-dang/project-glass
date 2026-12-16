@@ -288,7 +288,7 @@ export class GlobalChat extends Context.Service<
                       sql`UPDATE global_chat_session SET ended_at = ${at} WHERE id = ${ending}`,
                       sql`INSERT INTO global_chat_session ${sql.insert({ id: next, started_at: at })}`,
                     ],
-                    { discard: true },
+                    { concurrency: 1, discard: true },
                   ),
                 ),
               ).pipe(Effect.as({ next })),
