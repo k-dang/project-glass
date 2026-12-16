@@ -8,7 +8,6 @@ import {
 import {
   type FailedRemoval,
   harnessDefinitions,
-  type KeptThread,
   type Thread,
   isGone,
   isOutOfReach,
@@ -16,7 +15,7 @@ import {
   repositoryKey,
   type SandboxStatus,
 } from "@glass/contracts"
-import { Link, Outlet, useParams, useRouter } from "@tanstack/react-router"
+import { Link, Outlet, useParams } from "@tanstack/react-router"
 import { DateTime, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import {
@@ -49,6 +48,7 @@ import {
 } from "react"
 import { createPortal, flushSync } from "react-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { Menu, MenuContent, MenuContextTrigger, MenuItem } from "@/components/ui/menu"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
   bringBackThreadAtom,
@@ -63,7 +63,6 @@ import {
   placeIcons,
   placeNames,
   removeThread,
-  removeSettledThreads,
   settledOpenAtom,
   type StartingThread,
   startingThreadsAtom,
@@ -73,7 +72,7 @@ import { watchedInboxAtom } from "./inboxArea"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { ThreadPullRequestBadge, useThreadPullRequest } from "./ThreadPullRequest"
 import { Age } from "./age"
-import { ConfirmationDialog } from "./ConfirmationDialog"
+import { SettledRemovalDialog, settledRemovalAtom } from "./SettledRemoval"
 import { ThreadName } from "./ThreadName"
 import { fadeIn } from "./fadeIn"
 import { useShift } from "./useShift"
@@ -197,6 +196,7 @@ export function ThreadsLayout() {
         <Outlet />
       </div>
       <NewLeadDialog />
+      <SettledRemovalDialog />
     </main>
   )
 }
@@ -370,7 +370,7 @@ function ThreadNav(props: {
                   ))}
                 </ul>
               )}
-              <ThreadRows threads={onMachine} leads={leadsById} settled={false} />
+              <ThreadRows threads={onMachine} leads={leadsById} />
             </section>
           ),
         )}
@@ -394,9 +394,15 @@ function GroupHeading(props: { name: string }) {
   )
 }
 
+type SettledSelection = {
+  ids: ReadonlySet<string>
+  select: (id: string, range: boolean) => void
+  clear: () => void
+}
+
 function ThreadRows(props: {
   threads: ReadonlyArray<Thread>
-  settled: boolean
+  selection?: SettledSelection
   leads: ReadonlyMap<string, LeadThread>
 }) {
   return (
@@ -405,7 +411,7 @@ function ThreadRows(props: {
         <ThreadRow
           key={thread.id}
           thread={thread}
-          settled={props.settled}
+          selection={props.selection}
           startedBy={thread.startedBy === null ? undefined : props.leads.get(thread.startedBy)}
         />
       ))}
@@ -453,6 +459,8 @@ function FailedRemovals(props: { failed: ReadonlyArray<FailedRemoval> }) {
 const settledPage = 25
 
 function SettledRows(props: {
+  removing: boolean
+  onRemove: (threads: ReadonlyArray<Thread>) => void
   threads: ReadonlyArray<Thread>
   leads: ReadonlyMap<string, LeadThread>
 }) {
@@ -460,13 +468,66 @@ function SettledRows(props: {
   const [shown, setShown] = useState(settledPage)
   const visible = props.threads.filter(({ id }, index) => index < shown || id === openId)
 
+  const [ids, setIds] = useState<ReadonlySet<string>>(() => new Set())
+  const anchor = useRef<string | null>(null)
+  const selected = visible.filter(({ id }) => ids.has(id))
+
+  if (selected.length !== ids.size) setIds(new Set(selected.map(({ id }) => id)))
+
+  const clear = () => {
+    anchor.current = null
+
+    if (ids.size > 0) setIds(new Set())
+  }
+
+  const select = (id: string, range: boolean) => {
+    const from = visible.findIndex((thread) => thread.id === anchor.current)
+
+    if (range && from !== -1) {
+      const to = visible.findIndex((thread) => thread.id === id)
+      const rows = visible.slice(Math.min(from, to), Math.max(from, to) + 1)
+
+      setIds(new Set(rows.map((thread) => thread.id)))
+
+      return
+    }
+
+    anchor.current = id
+    const updated = new Set(ids)
+
+    if (!updated.delete(id)) updated.add(id)
+    setIds(updated)
+  }
+
   const next = props.threads
     .slice(shown, shown + settledPage)
     .filter(({ id }) => id !== openId).length
 
   return (
     <>
-      <ThreadRows threads={visible} leads={props.leads} settled />
+      <Menu>
+        <ThreadRows threads={visible} leads={props.leads} selection={{ ids, select, clear }} />
+        <MenuContent<string> aria-label="Settled Thread actions">
+          {({ payload }) => {
+            const targets =
+              payload !== undefined && ids.has(payload)
+                ? selected
+                : visible.filter(({ id }) => id === payload)
+
+            return (
+              <MenuItem
+                value="remove"
+                destructive
+                disabled={props.removing || targets.length === 0}
+                onSelect={() => props.onRemove(targets)}
+              >
+                <Trash2 aria-hidden className="size-4" />
+                {targets.length > 1 ? `Remove ${targets.length} Threads` : "Remove Thread"}
+              </MenuItem>
+            )
+          }}
+        </MenuContent>
+      </Menu>
       {next > 0 && (
         <Button
           variant="ghost"
@@ -481,44 +542,14 @@ function SettledRows(props: {
   )
 }
 
-function useLeaveIfRemoved() {
-  const router = useRouter()
-
-  return (removed: ReadonlyArray<string>) => {
-    const isOpen = router.state.matches.some(
-      (match) => match.routeId === "/threads/$threadId" && removed.includes(match.params.threadId),
-    )
-
-    if (isOpen) void router.navigate({ to: "/threads" })
-  }
-}
-
-const keptBecause: Record<KeptThread["reason"], string> = {
-  uncommittedChanges: "Uncommitted changes",
-  unchecked: "Couldn't check",
-}
-
 function SettledSection(props: {
   threads: ReadonlyArray<Thread>
   leads: ReadonlyMap<string, LeadThread>
 }) {
   const [open, setOpen] = useAtom(settledOpenAtom)
-  const registry = useContext(RegistryContext)
-  const leaveIfRemoved = useLeaveIfRemoved()
-  const [removeAllState, setRemoveAllState] = useState<"idle" | "confirming" | "removing">("idle")
-  const [kept, setKept] = useState<ReadonlyArray<KeptThread>>([])
-  const removing = removeAllState === "removing"
-
-  const remove = async (threads: ReadonlyArray<Thread>, force: boolean) => {
-    setKept([])
-    setRemoveAllState("removing")
-
-    const result = await removeSettledThreads(registry, threads, force)
-
-    leaveIfRemoved(result.removed)
-    setKept(result.kept)
-    setRemoveAllState("idle")
-  }
+  const [removal, setRemoval] = useAtom(settledRemovalAtom)
+  const removing = removal === "removing"
+  const confirm = (threads: ReadonlyArray<Thread>) => setRemoval({ threads })
 
   return (
     <Collapsible
@@ -544,7 +575,7 @@ function SettledSection(props: {
           size="icon-xs"
           aria-label={removing ? "Removing Settled Threads" : "Remove Settled Threads"}
           disabled={removing}
-          onClick={() => setRemoveAllState("confirming")}
+          onClick={() => confirm(props.threads)}
           className={cn(
             "group-hover/settled:opacity-100 focus-visible:opacity-100",
             removing ? "disabled:opacity-100" : "opacity-0",
@@ -558,46 +589,13 @@ function SettledSection(props: {
         </Button>
       </div>
       <CollapsibleContent className="flex flex-col gap-1">
-        <SettledRows threads={props.threads} leads={props.leads} />
+        <SettledRows
+          threads={props.threads}
+          leads={props.leads}
+          removing={removing}
+          onRemove={confirm}
+        />
       </CollapsibleContent>
-      <ConfirmationDialog
-        open={removeAllState === "confirming"}
-        title={
-          props.threads.length === 1
-            ? "Remove 1 Settled Thread?"
-            : `Remove ${props.threads.length} Settled Threads?`
-        }
-        description="Glass removes each one, deleting its worktree or Sandbox and its transcript. Branches and their commits stay. It asks again before removing any with uncommitted changes."
-        confirmLabel="Remove Threads"
-        onConfirm={() => void remove(props.threads, false)}
-        onCancel={() => setRemoveAllState("idle")}
-      />
-      <ConfirmationDialog
-        open={kept.length > 0}
-        title={
-          kept.length === 1
-            ? "Remove 1 kept Thread anyway?"
-            : `Remove ${kept.length} kept Threads anyway?`
-        }
-        description="Glass kept these because they have uncommitted changes, or it couldn't check. Removing them anyway deletes that work with their worktrees or Sandboxes."
-        confirmLabel="Remove anyway"
-        onConfirm={() =>
-          void remove(
-            kept.map(({ thread }) => thread),
-            true,
-          )
-        }
-        onCancel={() => setKept([])}
-      >
-        <ul className="flex max-h-[40vh] flex-col gap-1 overflow-y-auto text-sm">
-          {kept.map(({ thread, reason }) => (
-            <li key={thread.id} className="flex min-w-0 justify-between gap-3">
-              <span className="truncate font-medium">{thread.name}</span>
-              <span className="shrink-0 text-muted-foreground">{keptBecause[reason]}</span>
-            </li>
-          ))}
-        </ul>
-      </ConfirmationDialog>
     </Collapsible>
   )
 }
@@ -843,16 +841,17 @@ function StartingRow(props: { starting: StartingThread }) {
 
 const ThreadRow = memo(function ThreadRow(props: {
   thread: Thread
-  settled: boolean
+  selection: SettledSelection | undefined
   startedBy: LeadThread | undefined
 }) {
-  const { thread, startedBy } = props
+  const { thread, startedBy, selection } = props
+  const selected = selection?.ids.has(thread.id)
 
   const replacesStarting = useAtomValue(startingThreadsAtom, (starting) =>
     starting.some(({ threadId }) => threadId === thread.id),
   )
 
-  const [arrives] = useState(!props.settled && !replacesStarting)
+  const [arrives] = useState(selection === undefined && !replacesStarting)
   const arrival = useArrival<HTMLLIElement>(arrives)
   const repositoryId = useId()
   const leadId = useId()
@@ -867,92 +866,119 @@ const ThreadRow = memo(function ThreadRow(props: {
 
   const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(thread.id)))
 
-  return (
-    <li ref={arrival} data-shift-key={thread.id} className="group/row relative">
-      <Link
-        to="/threads/$threadId"
-        params={{ threadId: thread.id }}
-        aria-label={thread.name}
-        aria-describedby={[
-          ...(startedBy === undefined ? [] : [leadId]),
-          repositoryId,
-          ...(marker === null ? [] : [markerId]),
-          originId,
-          ...(pullRequest === undefined ? [] : [pullRequestId]),
-          harnessId,
-        ].join(" ")}
-        className={cn(threadLink, sandbox !== null && isOutOfReach(sandbox.reach) && "opacity-60")}
-      >
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          {startedBy === undefined ? (
-            <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
-          ) : (
-            <>
-              <Mark mark={startedBy.lead.mark} className="size-4" />
-              <span id={leadId} className="shrink-0 font-medium">
-                {startedBy.name}
-              </span>
-            </>
-          )}
-          <span id={repositoryId} className="min-w-0 flex-1 truncate">
-            {repositoryKey(thread.repository)}
-          </span>
-          <span className={cn("flex shrink-0", hiddenUnderRowAction)}>
-            {marker === null ? (
-              <Age at={thread.createdAt} className="tabular-nums" />
-            ) : (
-              <span
-                key={marker.label}
-                id={markerId}
-                className={cn(
-                  "flex items-center gap-1 font-medium transition-[opacity,filter] duration-200 ease-out starting:opacity-0 starting:blur-[2px]",
-                  marker.tone,
-                )}
-              >
-                <StandingIcon look={marker} />
-                {marker.label}
-              </span>
-            )}
-          </span>
+  const link = (
+    <Link
+      to="/threads/$threadId"
+      params={{ threadId: thread.id }}
+      aria-label={thread.name}
+      data-selected={selected || undefined}
+      onClick={(event) => {
+        if (!selection) return
+
+        if (event.ctrlKey || event.metaKey || event.shiftKey) {
+          event.preventDefault()
+          selection.select(thread.id, event.shiftKey)
+        } else selection.clear()
+      }}
+      onKeyDown={(event) => {
+        if (!selection) return
+
+        if (event.key === "Escape") selection.clear()
+
+        if (event.key === " ") {
+          event.preventDefault()
+
+          if (!event.repeat) selection.select(thread.id, event.shiftKey)
+        }
+      }}
+      aria-describedby={[
+        ...(startedBy === undefined ? [] : [leadId]),
+        repositoryId,
+        ...(marker === null ? [] : [markerId]),
+        originId,
+        ...(pullRequest === undefined ? [] : [pullRequestId]),
+        harnessId,
+      ].join(" ")}
+      className={cn(
+        threadLink,
+        selection && "select-none",
+        selected && "bg-primary/10 ring-1 ring-primary/60 ring-inset",
+        sandbox !== null && isOutOfReach(sandbox.reach) && "opacity-60",
+      )}
+    >
+      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {startedBy === undefined ? (
+          <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
+        ) : (
+          <>
+            <Mark mark={startedBy.lead.mark} className="size-4" />
+            <span id={leadId} className="shrink-0 font-medium">
+              {startedBy.name}
+            </span>
+          </>
+        )}
+        <span id={repositoryId} className="min-w-0 flex-1 truncate">
+          {selected && <span className="sr-only">Selected </span>}
+          {repositoryKey(thread.repository)}
         </span>
-        <ThreadName
-          name={thread.name}
-          className={cn(
-            "truncate text-sm font-semibold",
-            marker === workingLook && "text-muted-foreground",
-          )}
-        />
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          {sandboxText === null ? (
-            <>
-              <GitBranch aria-hidden className="size-3.5 shrink-0" />
-              <span id={originId} className="min-w-0 flex-1 truncate">
-                from {thread.baseBranch}
-              </span>
-            </>
+        <span className={cn("flex shrink-0", hiddenUnderRowAction)}>
+          {marker === null ? (
+            <Age at={thread.createdAt} className="tabular-nums" />
           ) : (
             <span
-              id={originId}
+              key={marker.label}
+              id={markerId}
               className={cn(
-                "min-w-0 flex-1 truncate",
-                isGone(sandbox?.reach) && "text-destructive",
+                "flex items-center gap-1 font-medium transition-[opacity,filter] duration-200 ease-out starting:opacity-0 starting:blur-[2px]",
+                marker.tone,
               )}
             >
-              {sandboxText}
+              <StandingIcon look={marker} />
+              {marker.label}
             </span>
           )}
-          <span className="flex shrink-0 items-center gap-1.5">
-            {pullRequest !== undefined && (
-              <ThreadPullRequestBadge id={pullRequestId} pullRequest={pullRequest} />
-            )}
-            <AgentHarnessIcon harness={thread.harness} className="size-3" />
-            <span id={harnessId} className="sr-only">
-              {harnessDefinitions[thread.harness].name}
+        </span>
+      </span>
+      <ThreadName
+        name={thread.name}
+        className={cn(
+          "truncate text-sm font-semibold",
+          marker === workingLook && "text-muted-foreground",
+        )}
+      />
+      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {sandboxText === null ? (
+          <>
+            <GitBranch aria-hidden className="size-3.5 shrink-0" />
+            <span id={originId} className="min-w-0 flex-1 truncate">
+              from {thread.baseBranch}
             </span>
+          </>
+        ) : (
+          <span
+            id={originId}
+            className={cn("min-w-0 flex-1 truncate", isGone(sandbox?.reach) && "text-destructive")}
+          >
+            {sandboxText}
+          </span>
+        )}
+        <span className="flex shrink-0 items-center gap-1.5">
+          {pullRequest !== undefined && (
+            <ThreadPullRequestBadge id={pullRequestId} pullRequest={pullRequest} />
+          )}
+          <AgentHarnessIcon harness={thread.harness} className="size-3" />
+          <span id={harnessId} className="sr-only">
+            {harnessDefinitions[thread.harness].name}
           </span>
         </span>
-      </Link>
-      {props.settled ? <BringBackButton thread={thread} /> : <SettleButton thread={thread} />}
+      </span>
+    </Link>
+  )
+
+  return (
+    <li ref={arrival} data-shift-key={thread.id} className="group/row relative">
+      {selection ? <MenuContextTrigger payload={thread.id} render={link} /> : link}
+      {selection ? <BringBackButton thread={thread} /> : <SettleButton thread={thread} />}
     </li>
   )
 })
