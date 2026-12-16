@@ -108,7 +108,7 @@ export class HostGlassTools extends Context.Service<
 
             return Deferred.succeed(waiting.answered, lostConnection)
           },
-          { discard: true },
+          { concurrency: 1, discard: true },
         )
 
       const call = (
@@ -164,7 +164,7 @@ export class HostGlassTools extends Context.Service<
               tools,
               (tool) =>
                 server.addTool({ tool, annotations: Context.empty(), handle: relayed(tool.name) }),
-              { discard: true },
+              { concurrency: 1, discard: true },
             ).pipe(
               Effect.andThen(
                 Effect.sync(() => {

@@ -615,7 +615,9 @@ export class SkillPacks extends Context.Service<
           `.pipe(
             Effect.flatMap(decodePins),
             Effect.flatMap((pins) =>
-              Effect.forEach(pins, ({ name, pin_id }) => sentSkills(name, pin_id)),
+              Effect.forEach(pins, ({ name, pin_id }) => sentSkills(name, pin_id), {
+                concurrency: 1,
+              }),
             ),
             Effect.catch(storageFailure),
           )
@@ -627,7 +629,9 @@ export class SkillPacks extends Context.Service<
           `.pipe(
             Effect.flatMap(decodePins),
             Effect.flatMap((pins) =>
-              Effect.forEach(pins, ({ name, pin_id }) => sentSkills(name, pin_id)),
+              Effect.forEach(pins, ({ name, pin_id }) => sentSkills(name, pin_id), {
+                concurrency: 1,
+              }),
             ),
             sql.withTransaction,
             Effect.catch(storageFailure),

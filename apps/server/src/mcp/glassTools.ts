@@ -491,7 +491,9 @@ export const GlassToolHandlers = GlassTools.toLayer(
           Effect.mapError(explained),
         ),
       list_threads: () =>
-        Effect.all([first(threads.watch()), first(threads.watchWaiting())]).pipe(
+        Effect.all([first(threads.watch()), first(threads.watchWaiting())], {
+          concurrency: 1,
+        }).pipe(
           Effect.map(([listed, waiting]) => ({
             threads: listed
               .filter(({ forReview }) => !forReview)

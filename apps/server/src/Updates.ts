@@ -174,7 +174,7 @@ export const Updates = Layer.effectDiscard(
             reviews.get(subscriber) ?? [],
             Ref.update(next, Arr.append(subscriber)),
           ).pipe(Effect.catch((cause) => Effect.logWarning("Couldn't send an Update", cause))),
-        { discard: true },
+        { concurrency: 1, discard: true },
       )
 
       yield* Ref.set(waiting, yield* Ref.get(next))

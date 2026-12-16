@@ -14,7 +14,7 @@ export const refuseTunnel = (status: number, message: string) =>
   HttpServerResponse.text(message, { status })
 
 export const openTunnelEnd = (socket: Socket.Socket) =>
-  Effect.all({ pull: Socket.readerBytes(socket), writer: socket.writer })
+  Effect.all({ pull: Socket.readerBytes(socket), writer: socket.writer }, { concurrency: 1 })
 
 export const carryTo = (request: HttpServerRequest.HttpServerRequest, far: Socket.Socket) =>
   Effect.gen(function* () {

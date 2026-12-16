@@ -104,14 +104,17 @@ export const runTurns = Effect.fnUntraced(function* <
   }: ReturnType<typeof commit>) {
     const handedBack = Phase.$is("Stopping")(before) ? before.stop.handedBack : null
 
-    const full = yield* Effect.forEach(events, (event) =>
-      handedBack !== null && Predicate.isTagged(event, "TurnEnded")
-        ? Deferred.await(handedBack).pipe(
-            Effect.flatMap((steers) =>
-              report(steers.length === 0 ? event : { ...event, steersNotTakenIn: steers }),
-            ),
-          )
-        : report(event),
+    const full = yield* Effect.forEach(
+      events,
+      (event) =>
+        handedBack !== null && Predicate.isTagged(event, "TurnEnded")
+          ? Deferred.await(handedBack).pipe(
+              Effect.flatMap((steers) =>
+                report(steers.length === 0 ? event : { ...event, steersNotTakenIn: steers }),
+              ),
+            )
+          : report(event),
+      { concurrency: 1 },
     )
 
     if (full.includes(true)) yield* stopOverBudget
@@ -119,7 +122,10 @@ export const runTurns = Effect.fnUntraced(function* <
     if (runningTurnOf(before) !== runningTurnOf(after)) yield* turnChanged(runningTurnOf(after))
 
     if (run !== undefined)
-      yield* Effect.forEach(commands, (command) => run(command, offer), { discard: true })
+      yield* Effect.forEach(commands, (command) => run(command, offer), {
+        concurrency: 1,
+        discard: true,
+      })
   })
 
   const settleNow = (happening: (at: DateTime.Utc) => Happening<Input>) =>

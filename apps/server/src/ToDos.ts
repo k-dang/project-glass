@@ -85,13 +85,19 @@ const decodeBytes = (encoded: string) => {
 }
 
 const decodeUploads = (images: ReadonlyArray<ToDoImageUpload>) =>
-  Effect.forEach(images, (image) =>
-    Effect.all({
-      mediaType: Effect.succeed(image.mediaType),
-      bytes: decodeBytes(image.data),
-      thumbnail: decodeBytes(image.thumbnail),
-      thumbnailMediaType: Effect.succeed(image.thumbnailMediaType),
-    }),
+  Effect.forEach(
+    images,
+    (image) =>
+      Effect.all(
+        {
+          mediaType: Effect.succeed(image.mediaType),
+          bytes: decodeBytes(image.data),
+          thumbnail: decodeBytes(image.thumbnail),
+          thumbnailMediaType: Effect.succeed(image.thumbnailMediaType),
+        },
+        { concurrency: 1 },
+      ),
+    { concurrency: 1 },
   )
 
 type ToDoList = Effect.Effect<ReadonlyArray<ToDo>, ToDoError>
@@ -192,7 +198,9 @@ export class ToDos extends Context.Service<
           logSaveFailure,
           Effect.mapError(saveFailed),
           Effect.tap(
-            Effect.forEach((changed) => activityLog.record(activity(new ActivityToDo(changed)))),
+            Effect.forEach((changed) => activityLog.record(activity(new ActivityToDo(changed))), {
+              concurrency: 1,
+            }),
           ),
         )
 
@@ -275,6 +283,7 @@ export class ToDos extends Context.Service<
                 created_at: createdAt,
               })}
             `,
+            { concurrency: 1 },
           )
         })
 
@@ -459,10 +468,12 @@ export class ToDos extends Context.Service<
         completeLinked: Effect.fn("ToDos.completeLinked")(function* (completions) {
           const done = yield* record(
             sql.withTransaction(
-              Effect.forEach(completions, ({ threadId, completedAt }) => {
-                const at = DateTime.formatIso(completedAt)
+              Effect.forEach(
+                completions,
+                ({ threadId, completedAt }) => {
+                  const at = DateTime.formatIso(completedAt)
 
-                return sql`
+                  return sql`
                   UPDATE to_do SET completed_at = ${at}
                   WHERE completed_at IS NULL AND id IN (
                     SELECT to_do_id FROM thread_to_do
@@ -470,14 +481,16 @@ export class ToDos extends Context.Service<
                   )
                   RETURNING id, title
                 `.pipe(
-                  Effect.tap(
-                    () => sql`
+                    Effect.tap(
+                      () => sql`
                       DELETE FROM thread_to_do
                       WHERE thread_id = ${threadId} AND linked_at < ${at}
                     `,
-                  ),
-                )
-              }).pipe(Effect.map((rows) => rows.flat())),
+                    ),
+                  )
+                },
+                { concurrency: 1 },
+              ).pipe(Effect.map((rows) => rows.flat())),
             ),
             (toDo) => ToDoDone.make({ toDo }),
           )

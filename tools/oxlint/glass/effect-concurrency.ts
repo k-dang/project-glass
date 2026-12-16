@@ -1,5 +1,4 @@
 import { defineRule, type ESTree } from "vite-plus/lint/plugins"
-import { effectConcurrencyBaseline } from "./effect-concurrency-baseline.ts"
 import { binding, importedPath, literalString } from "./imports.ts"
 import { isTest, projectPath } from "./paths.ts"
 
@@ -50,18 +49,13 @@ export const effectConcurrency = defineRule({
     schema: [],
     messages: {
       missing:
-        "Effect.{{name}} runs one item at a time unless you pass `concurrency`. Add `{ concurrency: 1 }` when order, a lock, or a transaction needs it, or `{ concurrency: <limit> }` when the items are independent I/O. Fixing an old call? Lower its file's count in tools/oxlint/glass/effect-concurrency-baseline.ts.",
-      stale:
-        "{{file}} has {{actual}} Effect calls without `concurrency`, but effect-concurrency-baseline.ts allows {{allowed}}. Lower the baseline to {{actual}} so new calls stay caught.",
+        "Effect.{{name}} runs one item at a time unless you pass `concurrency`. Add `{ concurrency: 1 }` when order, a lock, or a transaction needs it, or `{ concurrency: <limit> }` when the items are independent I/O.",
     },
   },
   create(context) {
     const filename = projectPath(context.filename)
 
     if (!filename.startsWith("apps/server/src/") || isTest(filename)) return {}
-
-    const allowed = effectConcurrencyBaseline.get(filename) ?? 0
-    const missing: Array<{ node: ESTree.CallExpression; name: string }> = []
 
     return {
       CallExpression(node) {
@@ -70,18 +64,7 @@ export const effectConcurrency = defineRule({
         if (!name) return
 
         if (!node.arguments.some((argument) => setsConcurrency(argument, context.sourceCode)))
-          missing.push({ node, name })
-      },
-      "Program:exit"(program) {
-        for (const { node, name } of missing.slice(allowed))
           context.report({ node, messageId: "missing", data: { name } })
-
-        if (missing.length < allowed)
-          context.report({
-            node: program,
-            messageId: "stale",
-            data: { file: filename, actual: missing.length, allowed },
-          })
       },
     }
   },

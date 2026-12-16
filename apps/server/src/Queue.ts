@@ -178,7 +178,7 @@ export class Queue extends Context.Service<
                       ),
                     ),
                   ),
-              { discard: true },
+              { concurrency: 1, discard: true },
             )
           }
         }).pipe(
@@ -187,6 +187,7 @@ export class Queue extends Context.Service<
 
       const cancelWork = (ref: PullRequestRef) =>
         Effect.forEach(EngineFeature.literals, (feature) => work[feature].cancel(ref), {
+          concurrency: 1,
           discard: true,
         })
 
@@ -293,7 +294,7 @@ export class Queue extends Context.Service<
                           openedAt: null,
                           missing: false,
                         }),
-                      { discard: true },
+                      { concurrency: 1, discard: true },
                     )
                   }),
                 )
@@ -346,7 +347,7 @@ export class Queue extends Context.Service<
                       Effect.forEach(
                         before,
                         (queued, index) => update(queued, found[index] ?? null),
-                        { discard: true },
+                        { concurrency: 1, discard: true },
                       ),
                     )
                     .pipe(
@@ -448,7 +449,7 @@ export class Queue extends Context.Service<
                 rows,
                 ({ summary }) =>
                   decodeSummary(summary).pipe(Effect.flatMap(({ ref }) => cancelWork(ref))),
-                { discard: true },
+                { concurrency: 1, discard: true },
               ).pipe(
                 Effect.catch((cause) =>
                   Effect.logWarning("Couldn't take a reviewed PR out of the Queue", cause),

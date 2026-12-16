@@ -377,7 +377,7 @@ export class ThreadTurns extends Context.Service<
           Effect.forEach(
             before.filter(({ threadId }) => threadIds.includes(threadId)),
             ({ threadId, turnId }) => transcripts.advance(threadId, turnId, event),
-            { discard: true },
+            { concurrency: 1, discard: true },
           )
 
         yield* restart([...kept, ...gone], { type: "glassRestarted" }).pipe(

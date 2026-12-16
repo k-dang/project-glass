@@ -45,36 +45,45 @@ export const writeSentSkills = (
       fs.remove(directory, { recursive: true, force: true }).pipe(Effect.ignore),
     )
 
-    const planned = yield* Effect.forEach(sources, ({ name, skills }) =>
-      Effect.gen(function* () {
-        const plugin = yield* inside(directory, name)
+    const planned = yield* Effect.forEach(
+      sources,
+      ({ name, skills }) =>
+        Effect.gen(function* () {
+          const plugin = yield* inside(directory, name)
 
-        const perSkill = yield* Effect.forEach(skills, (skill) =>
-          Effect.gen(function* () {
-            const skillFolder = yield* inside(join(plugin, "skills"), skill.name)
+          const perSkill = yield* Effect.forEach(
+            skills,
+            (skill) =>
+              Effect.gen(function* () {
+                const skillFolder = yield* inside(join(plugin, "skills"), skill.name)
 
-            const files = yield* Effect.forEach(skill.files, ({ path, executable, contents }) =>
-              inside(skillFolder, path).pipe(
-                Effect.map((target) => ({ target, contents, executable })),
-              ),
-            )
+                const files = yield* Effect.forEach(
+                  skill.files,
+                  ({ path, executable, contents }) =>
+                    inside(skillFolder, path).pipe(
+                      Effect.map((target) => ({ target, contents, executable })),
+                    ),
+                  { concurrency: 1 },
+                )
 
-            return { skillFolder, files }
-          }),
-        )
+                return { skillFolder, files }
+              }),
+            { concurrency: 1 },
+          )
 
-        return {
-          written: { plugin, skills: perSkill.map(({ skillFolder }) => skillFolder) },
-          files: [
-            {
-              target: join(plugin, ".claude-plugin", "plugin.json"),
-              contents: new TextEncoder().encode(JSON.stringify({ name })),
-              executable: false,
-            },
-            ...perSkill.flatMap(({ files }) => files),
-          ],
-        }
-      }),
+          return {
+            written: { plugin, skills: perSkill.map(({ skillFolder }) => skillFolder) },
+            files: [
+              {
+                target: join(plugin, ".claude-plugin", "plugin.json"),
+                contents: new TextEncoder().encode(JSON.stringify({ name })),
+                executable: false,
+              },
+              ...perSkill.flatMap(({ files }) => files),
+            ],
+          }
+        }),
+      { concurrency: 1 },
     )
 
     yield* Effect.forEach(

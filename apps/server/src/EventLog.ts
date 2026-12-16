@@ -32,17 +32,20 @@ const LoggedRow = Schema.Struct({
 const decodeLogged = Schema.decodeUnknownEffect(LoggedRow)
 
 const readable = (rows: ReadonlyArray<unknown>) =>
-  Effect.forEach(rows, (row) =>
-    decodeLogged(row).pipe(
-      Effect.map(({ subject, ...logged }) =>
-        Option.some({ subject, logged: new LoggedEvent(logged) }),
-      ),
-      Effect.catch((cause) =>
-        Effect.logWarning("Skipped an unreadable Event", cause).pipe(
-          Effect.as(Option.none<SubjectEvent>()),
+  Effect.forEach(
+    rows,
+    (row) =>
+      decodeLogged(row).pipe(
+        Effect.map(({ subject, ...logged }) =>
+          Option.some({ subject, logged: new LoggedEvent(logged) }),
+        ),
+        Effect.catch((cause) =>
+          Effect.logWarning("Skipped an unreadable Event", cause).pipe(
+            Effect.as(Option.none<SubjectEvent>()),
+          ),
         ),
       ),
-    ),
+    { concurrency: 1 },
   ).pipe(Effect.map((decoded) => decoded.flatMap(Option.toArray)))
 
 const unavailable = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -143,7 +146,9 @@ export class EventLog extends Context.Service<
 
         const occurredAt = DateTime.formatIso(yield* DateTime.now)
 
-        const written = yield* Effect.forEach(events, (event) => write(source, event, occurredAt))
+        const written = yield* Effect.forEach(events, (event) => write(source, event, occurredAt), {
+          concurrency: 1,
+        })
 
         if (written.some(Boolean)) yield* SubscriptionRef.update(recorded, (count) => count + 1)
 

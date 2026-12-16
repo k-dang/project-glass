@@ -28,7 +28,5 @@ export const reportRendererEvents = (events: ReadonlyArray<RendererEvent>) =>
   Effect.forEach(
     events,
     (event) => logOf(event).pipe(Effect.annotateLogs({ source: "renderer" })),
-    {
-      discard: true,
-    },
+    { concurrency: 1, discard: true },
   )

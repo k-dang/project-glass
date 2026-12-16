@@ -404,10 +404,10 @@ ${leadNotesInstructions}`
             Effect.suspend(() => retire(threadId, running.get(threadId))),
           ),
         runningTurns,
-        unacknowledgedTurns: Effect.all([
-          SubscriptionRef.get(runningTurns),
-          journal.unacknowledgedEnds,
-        ]).pipe(
+        unacknowledgedTurns: Effect.all(
+          [SubscriptionRef.get(runningTurns), journal.unacknowledgedEnds],
+          { concurrency: 1 },
+        ).pipe(
           Effect.map(([turns, ended]) => [
             ...Array.from(turns, ([threadId, turnId]) => ({ threadId, turnId })),
             ...ended,
