@@ -123,7 +123,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          cancel it; a pick with nothing set is cancelled
   fake-github <ok|401|500|down|busy-500> change what the run's fake GitHub answers (demo: ok or down)
   fake-github comment                    queue a comment on Rate-limit the public API in a demo
-  fake-model <hold|release>              pause or resume scripted Claude and pi replies in a demo
+  fake-model <hold|release>              pause or resume scripted agent replies in a demo
   kill-backend                           kill the backend process, as a crash would
   reset                                  discard demo changes and reopen the same scenario
   relaunch                               quit Glass and open it again on the same data

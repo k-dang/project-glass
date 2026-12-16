@@ -8,7 +8,7 @@ export const GLASS_TOOLS_MCP_SERVER = "glass_tools"
 // WARNING: Claude Code names an MCP server's tools mcp__<server>__<tool>, and pi's Glass tools match.
 export const GLASS_MCP_PREFIX = `mcp__${GLASS_MCP_SERVER}__`
 
-const GLASS_TOOLS_MCP_PREFIX = `mcp__${GLASS_TOOLS_MCP_SERVER}__`
+export const GLASS_TOOLS_MCP_PREFIX = `mcp__${GLASS_TOOLS_MCP_SERVER}__`
 
 const glassPrefixOf = (name: string) =>
   [GLASS_MCP_PREFIX, GLASS_TOOLS_MCP_PREFIX].find((prefix) => name.startsWith(prefix))

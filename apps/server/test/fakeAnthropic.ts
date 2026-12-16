@@ -1,7 +1,8 @@
-import { Effect, Predicate, Result, Schema } from "effect"
+import { Effect, Option, Predicate, Result, Schema } from "effect"
 import { randomUUID } from "node:crypto"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
-import { portOf } from "./ports.ts"
+import { GLASS_TOOLS_MCP_PREFIX } from "../src/agentHost/toolCalls.ts"
+import { listenLocally } from "./ports.ts"
 
 const TextBlock = Schema.Struct({
   type: Schema.String,
@@ -65,7 +66,7 @@ const lastWords = (message: Message | undefined) =>
     .filter((block) => block.type === "text" && !isSystemReminder(block.text))
     .at(-1)?.text ?? ""
 
-const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
 const isSideRequest = (request: FakeAnthropicRequest) => (request.tools ?? []).length === 0
 
@@ -89,6 +90,19 @@ export const instructedTask = (request: FakeAnthropicRequest, instructions: stri
   }
 }
 
+export const scriptedCall = (words: string) => {
+  const glassCall = /^call:(\S+) (.+)$/.exec(words.split("\n")[0] ?? "")
+
+  if (glassCall !== null)
+    return Option.getOrUndefined(
+      Option.map(decodeJson(glassCall[2]!), (input) => ({ glassTool: glassCall[1]!, input })),
+    )
+
+  const command = /`([^`]+)`/.exec(words)?.[1]
+
+  return command === undefined ? undefined : { command }
+}
+
 export const replyTo = (request: FakeAnthropicRequest): Reply => {
   const last = lastUser(request)
 
@@ -102,27 +116,20 @@ export const replyTo = (request: FakeAnthropicRequest): Reply => {
   if (onlyCancelledToolResult)
     return { type: "text", text: `The fake model saw: ${textOf(result.content).slice(0, 200)}` }
 
-  const glassCall = /^call:(\S+) (.+)$/.exec(words.split("\n")[0] ?? "")
+  const call = scriptedCall(words)
 
-  if (glassCall !== null)
-    return {
-      type: "tool_use",
-      name: `mcp__glass_tools__${glassCall[1]}`,
-      input: decodeJson(glassCall[2]!),
-    }
-
-  const command = /`([^`]+)`/.exec(words)?.[1]
-
-  if (command !== undefined)
-    return {
-      type: "tool_use",
-      name: "Bash",
-      input: {
-        command,
-        description: `Run ${command}`,
-        ...(/\bin the background\b/i.test(words) && { run_in_background: true }),
-      },
-    }
+  if (call !== undefined)
+    return "command" in call
+      ? {
+          type: "tool_use",
+          name: "Bash",
+          input: {
+            command: call.command,
+            description: `Run ${call.command}`,
+            ...(/\bin the background\b/i.test(words) && { run_in_background: true }),
+          },
+        }
+      : { type: "tool_use", name: `${GLASS_TOOLS_MCP_PREFIX}${call.glassTool}`, input: call.input }
 
   if (/\bask\b/i.test(words))
     return {
@@ -151,11 +158,14 @@ const send = (response: ServerResponse, status: number, body: Schema.Json) => {
   response.end(JSON.stringify(body))
 }
 
+export const sseEvent = (type: string, data: Readonly<Record<string, Schema.Json>>) =>
+  `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`
+
 const stream = (response: ServerResponse, model: string, reply: Answer) => {
   const id = `msg_${randomUUID()}`
 
   const event = (type: string, data: Readonly<Record<string, Schema.Json>>) =>
-    response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
+    response.write(sseEvent(type, data))
 
   response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" })
   event("message_start", {
@@ -263,28 +273,12 @@ export const startFakeAnthropic = Effect.fnUntraced(function* (
       : send(response, 200, message(model, reply))
   }
 
-  const server = createServer((request, response) => void answer(request, response))
-
-  yield* Effect.acquireRelease(
-    Effect.promise(
-      () =>
-        new Promise<void>((resolve, reject) => {
-          server.once("error", reject)
-          server.listen(0, "127.0.0.1", resolve)
-        }),
-    ),
-    () =>
-      Effect.promise(
-        () =>
-          new Promise<void>((resolve, reject) => {
-            server.closeAllConnections()
-            server.close((error) => (error ? reject(error) : resolve()))
-          }),
-      ),
+  const url = yield* listenLocally(
+    createServer((request, response) => void answer(request, response)),
   )
 
   return {
-    url: `http://127.0.0.1:${portOf(server)}`,
+    url,
     respond: (reply: (request: FakeAnthropicRequest) => Reply | Promise<Reply>) =>
       Effect.sync(() => {
         respond = reply

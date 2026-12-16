@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { join } from "node:path"
 import { counter } from "./counter.ts"
 import { type PiSettings, writePiLogin, writePiSettings } from "./piLogin.ts"
-import { portOf } from "./ports.ts"
+import { listenLocally } from "./ports.ts"
 
 const request = Schema.fromJsonString(
   Schema.Struct({
@@ -163,6 +163,21 @@ const replyChunks = (deltas: ReadonlyArray<FakeModelDelta>, finishReason = "stop
   ]
 }
 
+export const sendChunks = (res: ServerResponse, chunks: ReadonlyArray<string>, delay: number) => {
+  const send = ([chunk, ...rest]: ReadonlyArray<string>) => {
+    if (res.destroyed) return
+
+    if (chunk === undefined) res.end()
+    else {
+      res.write(chunk)
+      setTimeout(() => send(rest), delay)
+    }
+  }
+
+  if (delay === 0) res.end(chunks.join(""))
+  else send(chunks)
+}
+
 export const fakeModelProvider = Effect.fnUntraced(function* (
   home: string,
   initial: FakeModelSettings,
@@ -179,20 +194,7 @@ export const fakeModelProvider = Effect.fnUntraced(function* (
       : (current.output ?? "")
 
     const chunks = replyChunks(current.reply?.(input) ?? [{ text: output }], current.finishReason)
-    const delay = current.chunkDelay?.(input) ?? 0
-
-    const send = ([chunk, ...rest]: ReadonlyArray<string>) => {
-      if (res.destroyed) return
-
-      if (chunk === undefined) res.end()
-      else {
-        res.write(chunk)
-        setTimeout(() => send(rest), delay)
-      }
-    }
-
-    if (delay === 0) res.end(chunks.join(""))
-    else send(chunks)
+    sendChunks(res, chunks, current.chunkDelay?.(input) ?? 0)
   }
 
   const answer = async (req: IncomingMessage, res: ServerResponse) => {
@@ -225,20 +227,8 @@ export const fakeModelProvider = Effect.fnUntraced(function* (
     if (!res.destroyed) reply(current, input, res)
   }
 
-  const server = createServer((req, res) => void answer(req, res))
-
-  yield* Effect.acquireRelease(
-    Effect.promise(() => new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))),
-    () =>
-      Effect.promise(
-        () =>
-          new Promise<void>((resolve, reject) => {
-            server.closeAllConnections()
-            server.close((error) => (error ? reject(error) : resolve()))
-          }),
-      ),
-  )
-  const url = `http://127.0.0.1:${portOf(server)}/v1`
+  const origin = yield* listenLocally(createServer((req, res) => void answer(req, res)))
+  const url = `${origin}/v1`
   const directory = join(home, ".pi", "agent")
   writePiLogin(home, "glass-test", "test-pi-key")
   writePiSettings(home, "glass-test", "gpt-test", piSettings)

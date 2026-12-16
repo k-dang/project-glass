@@ -61,6 +61,7 @@ import {
   bash,
   glassTool,
   scriptedThread,
+  slowReply,
   type ScriptedTurn,
   type ScriptedThread,
   type Tool,
@@ -75,6 +76,7 @@ import {
 import { decodeMaterial, syntheticTour } from "./fakeAgentRunners"
 import type { demoControls } from "./demoControls"
 import { instructedTask, lastUserWords, replyTo, startFakeAnthropic } from "./fakeAnthropic"
+import { startFakeCodexModel } from "./fakeCodexModel"
 import { globalChatReply, isGlobalChat } from "./fakeGlobalChat"
 import {
   type FakeModelDelta,
@@ -92,6 +94,7 @@ import {
 import { seedClone } from "./gitRepositories"
 import { inboxWhen, requestsOf, threadItem } from "./inboxWhen"
 import { fakeAnthropicEnvironment, pinnedClaude } from "./pinnedClaude"
+import { fakeCodexEnvironment, pinnedCodex } from "./pinnedCodex"
 import { installedProgram } from "./replay"
 import { watchSettledIds } from "./standings"
 
@@ -150,11 +153,6 @@ const answersFollowUp = (input: FakeModelRequest) =>
   !isGlobalChat(input) &&
   input.messages.at(-1)?.role === "user" &&
   input.messages.some(({ role }) => role === "assistant")
-
-const slowReply = `Working through it one step at a time. ${Array.from(
-  { length: 12 },
-  (_, step) => `Step ${step + 1} looks fine.`,
-).join(" ")} All done.`
 
 const decodeToolArguments = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject))
 
@@ -539,6 +537,7 @@ export const startDemoProviders = Effect.fnUntraced(function* (
   nameFor?: (prompt: string) => ThreadNameAnswer | undefined,
 ) {
   const claude = yield* startDemoClaude(join(demo, "claude"), showcase, waitForReplies, nameFor)
+  const codexUrl = yield* startFakeCodexModel(waitForReplies)
   const directory = join(demo, "pi")
   const scripted = scriptedReply(showcase)
 
@@ -554,8 +553,12 @@ export const startDemoProviders = Effect.fnUntraced(function* (
     holdGlobalChat: Effect.acquireRelease(pi.release({ ...settings, hang: isGlobalChat }), () =>
       pi.release(settings),
     ),
-    commands: { "claude-code": pinnedClaude(), pi: bundledPi },
-    environment: { ...claude, PI_CODING_AGENT_DIR: join(directory, ".pi", "agent") },
+    commands: { "claude-code": pinnedClaude(), pi: bundledPi, codex: pinnedCodex() },
+    environment: {
+      ...claude,
+      ...fakeCodexEnvironment(join(demo, "codex"), codexUrl),
+      PI_CODING_AGENT_DIR: join(directory, ".pi", "agent"),
+    },
   }
 })
 

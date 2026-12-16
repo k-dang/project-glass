@@ -28,5 +28,10 @@
     "vitest": "catalog:",
     "yaml": "2.9.0",
     "zod": "catalog:"
+  },
+  "optionalDependencies": {
+    "@openai/codex-darwin-arm64": "npm:@openai/codex@0.177.0-darwin-arm64",
+    "@openai/codex-linux-x64": "npm:@openai/codex@0.177.0-linux-x64",
+    "@openai/codex-win32-x64": "npm:@openai/codex@0.177.0-win32-x64"
   }
 }
