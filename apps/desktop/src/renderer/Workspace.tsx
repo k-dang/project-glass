@@ -364,7 +364,6 @@ export function Workspace(props: {
       aria-label={filePanelLabel}
       aria-expanded={filePanelOpen}
       aria-controls={filePanelId}
-      title={filePanelLabel}
       onClick={() => setFilePanelOpen((open) => !open)}
     >
       <PanelLeft aria-hidden />

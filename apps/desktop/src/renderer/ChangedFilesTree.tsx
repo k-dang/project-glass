@@ -221,7 +221,6 @@ function ChangeTypeFilter(props: {
                 ? "Filter by change type"
                 : `Filter by change type, ${shown.size} chosen`
             }
-            title="Filter by change type"
             className="relative"
           />
         }

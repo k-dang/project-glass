@@ -2,7 +2,6 @@ import { useCanGoBack, useRouter, useRouterState } from "@tanstack/react-router"
 import { ArrowLeft, ArrowRight } from "lucide-react"
 import { useEffect, useEffectEvent } from "react"
 import { Button } from "@/components/ui/button"
-import { shortcutLabel } from "./shortcutLabel"
 import { useShortcuts } from "./useShortcuts"
 
 const BACK_BUTTON = 3
@@ -49,7 +48,6 @@ export function HistoryNav() {
         size="icon-sm"
         aria-label="Back"
         aria-keyshortcuts="Meta+ArrowLeft Control+ArrowLeft"
-        title={`Back (${shortcutLabel("←")})`}
         disabled={!canGoBack}
         onClick={back}
       >
@@ -60,7 +58,6 @@ export function HistoryNav() {
         size="icon-sm"
         aria-label="Forward"
         aria-keyshortcuts="Meta+ArrowRight Control+ArrowRight"
-        title={`Forward (${shortcutLabel("→")})`}
         disabled={!canGoForward}
         onClick={forward}
       >
