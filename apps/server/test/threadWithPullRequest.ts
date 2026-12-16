@@ -72,7 +72,7 @@ export const issuePullRequestFor = Effect.fnUntraced(function* (
     glassCall("create_thread", forIssue(`hold:${gateOf(number)}`, issue)),
   )
 
-  return yield* openPullRequest(f, createdBy(created.text), number, seed)
+  return yield* openPullRequest(f, createdBy(created), number, seed)
 })
 
 export const threadWithPullRequest = Effect.gen(function* () {

@@ -75,7 +75,7 @@ it.live(
       const fromLead = callsFrom(f, lead.id)
       yield* fromLead(filing("Keep the greeting green"))
       const asked = forIssue(subscribe("Keep it green", greeter(7)), 1)
-      const thread = createdBy((yield* fromLead(glassCall("create_thread", asked))).text)
+      const thread = createdBy(yield* fromLead(glassCall("create_thread", asked)))
       yield* f.transcript(thread.id, settled(1))
       yield* subscriptionsOf(f, thread.id, (all) => all.length === 1)
 

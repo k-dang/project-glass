@@ -10,20 +10,29 @@ import {
   InputChoice,
   InputText,
 } from "@glass/contracts"
-import { Duration, Effect, Exit, Fiber, Predicate, Redacted, Schema, Scope } from "effect"
+import { Duration, Effect, Exit, Fiber, Predicate, Redacted, Scope } from "effect"
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { calledBy, glassCall, settled, threadsFixture } from "../../test/threadsFixture"
 import { withGatedDeadline } from "../../test/deadlines"
 import { startBackend } from "../../test/harness"
 import { inboxWhen } from "../../test/inboxWhen"
-import { connectMcp, initialize, mcpPost, toolResult, toolText } from "../../test/mcpClient"
+import {
+  connectMcp,
+  decodeStructured,
+  initialize,
+  mcpPost,
+  toolResult,
+  toolText,
+} from "../../test/mcpClient"
 import { until } from "../../test/until"
 
 const outside = (items: InboxItems) =>
   items.filter((item) => Predicate.isTagged(item, "AgentInput"))
 
-const askResult = Schema.decodeUnknownSync(InputResult)
+const askResult = decodeStructured(InputResult)
+
+const decodePending = decodeStructured(InputPending)
 
 const approve = (backend: Effect.Success<ReturnType<typeof startBackend>>) =>
   backend.outsideAgents.issue("Claude Code")
@@ -117,7 +126,7 @@ describe("request_input", () => {
       })
 
       assert.deepStrictEqual(
-        askResult(toolResult(yield* Fiber.join(inFlight)).structuredContent),
+        askResult(toolResult(yield* Fiber.join(inFlight))),
         InputAnswered.make({ answer: "Hold it", by: "choice" }),
       )
       assert.equal(outside(yield* inboxWhen(client, () => true)).length, 0)
@@ -150,7 +159,7 @@ describe("request_input", () => {
         yield* passDeadline
 
         assert.deepStrictEqual(
-          askResult(toolResult(yield* Fiber.join(inFlight)).structuredContent),
+          askResult(toolResult(yield* Fiber.join(inFlight))),
           InputTimedOut.make({}),
         )
         yield* inboxWhen(client, (items) => outside(items).length === 0)
@@ -178,7 +187,7 @@ describe("request_input", () => {
           timeoutSeconds: 3,
         })
 
-        const { requestId } = Schema.decodeUnknownSync(InputPending)(sent.structuredContent)
+        const { requestId } = decodePending(sent)
         const [request] = outside(yield* inboxWhen(client, (items) => outside(items).length === 1))
         assert.deepStrictEqual(request?.choices, ["Done", "Unable to complete"])
         yield* deadlineSet
@@ -210,7 +219,7 @@ describe("request_input", () => {
       yield* Scope.close(scope, Exit.void)
 
       assert.deepStrictEqual(
-        askResult(toolResult(yield* Fiber.join(inFlight)).structuredContent),
+        askResult(toolResult(yield* Fiber.join(inFlight))),
         InputCancelled.make({}),
       )
     }),
@@ -277,7 +286,7 @@ describe("request_input", () => {
         title: "Use this rollout?",
       })
 
-      const { requestId } = Schema.decodeUnknownSync(InputPending)(approval.structuredContent)
+      const { requestId } = decodePending(approval)
       const [request] = outside(yield* inboxWhen(client, (items) => outside(items).length === 1))
       assert.deepStrictEqual(request?.choices, ["Approve", "Deny"])
 
@@ -385,7 +394,7 @@ describe("request_input", () => {
         title: "Review this plan",
       })
 
-      const { requestId } = Schema.decodeUnknownSync(InputPending)(sent.structuredContent)
+      const { requestId } = decodePending(sent)
       yield* inboxWhen(client, (items) => outside(items).some((item) => item.id === requestId))
       yield* client.StartGlobalChatFresh()
       yield* inboxWhen(client, (items) => outside(items).length === 0)

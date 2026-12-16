@@ -11,6 +11,7 @@ import { Effect, Predicate, Schema } from "effect"
 import { withSkippableWaits } from "../test/deadlines"
 import {
   calledBy,
+  decodeCall,
   glassCall,
   threadEventsTold,
   threadsFixture,
@@ -34,7 +35,7 @@ const createIn = (place: ThreadPlace, message: string) =>
     message,
   })
 
-const decodeStarted = Schema.decodeUnknownSync(Schema.Struct({ items: Schema.Array(StartedItem) }))
+const decodeStarted = decodeCall(Schema.Struct({ items: Schema.Array(StartedItem) }))
 
 it.live(
   "a Thread in a Sandbox creates a Thread through Glass's tools, hears when it ends, and lists it as its started work",
@@ -60,7 +61,7 @@ it.live(
         [child!.id, "ThreadFinished"],
       ])
       assert.deepStrictEqual(
-        decodeStarted(JSON.parse(calledBy(listed).text)).items.map(
+        decodeStarted(calledBy(listed)).items.map(
           (item) => Predicate.isTagged(item, "Thread") && item.thread.id,
         ),
         [child!.id],

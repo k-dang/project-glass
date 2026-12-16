@@ -273,11 +273,11 @@ describe("A Thread's Report", () => {
         yield* fromLead(filing("Greet in French"))
 
         const reporting = createdBy(
-          (yield* fromLead(glassCall("create_thread", forIssue("hold:reporting", 1)))).text,
+          yield* fromLead(glassCall("create_thread", forIssue("hold:reporting", 1))),
         )
 
         const silent = createdBy(
-          (yield* fromLead(glassCall("create_thread", forIssue("hold:silent", 1)))).text,
+          yield* fromLead(glassCall("create_thread", forIssue("hold:silent", 1))),
         )
 
         yield* f.transcript(reporting.id, holding)
@@ -331,7 +331,7 @@ describe("A Thread's Report", () => {
         })
 
         const second = createdBy(
-          (yield* fromLead(glassCall("create_thread", forIssue("hold:second", 1)))).text,
+          yield* fromLead(glassCall("create_thread", forIssue("hold:second", 1))),
         )
 
         const outside = yield* f.start("hold:outside")

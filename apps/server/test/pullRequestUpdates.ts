@@ -10,13 +10,13 @@ import {
 import { Effect, Predicate, Schema } from "effect"
 import { GlobalChatCaller } from "../src/mcp/McpCredentials"
 import type { FakeCheck, FakePullRequest } from "./fakePullRequest"
-import { connectMcp } from "./mcpClient"
+import { connectMcp, decodeStructured } from "./mcpClient"
 import { glassCall, settled, type threadsFixture } from "./threadsFixture"
 import { threadWithPullRequest } from "./threadWithPullRequest"
 
 type Fixture = Effect.Success<typeof threadsFixture>
 
-const decodePage = Schema.decodeUnknownSync(EventPage)
+const decodePage = decodeStructured(EventPage)
 
 interface EventFilter {
   readonly pullRequest?: { readonly owner: string; readonly repo: string; readonly number: number }
@@ -35,9 +35,7 @@ export const eventsTool = Effect.fnUntraced(function* ({
   )
 
   const page = (filter: EventFilter = {}) =>
-    mcp
-      .call("list_recent_events", { limit: 50, ...filter })
-      .pipe(Effect.map((result) => decodePage(result.structuredContent)))
+    mcp.call("list_recent_events", { limit: 50, ...filter }).pipe(Effect.map(decodePage))
 
   return {
     page,

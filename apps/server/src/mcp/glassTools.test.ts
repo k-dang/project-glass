@@ -5,7 +5,7 @@ import { Effect, Schema } from "effect"
 import { type FakeGitHubRequest, startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
 import { savedQueue, startBackend } from "../../test/harness"
-import { connectMcp, listedTools, toolText } from "../../test/mcpClient"
+import { connectMcp, decodeStructured, listedTools, toolText } from "../../test/mcpClient"
 import { subscribeArguments } from "../../test/pullRequestUpdates"
 
 const startGlass = Effect.gen(function* () {
@@ -88,11 +88,9 @@ describe("Glass tools over MCP", () => {
           pullRequest: { owner: "acme", repo: "api", number: 42 },
         })
 
-        assert.isFalse(result.isError)
-        assert.deepInclude(
-          Schema.decodeUnknownSync(Schema.Struct({ revision: Revision }))(result.structuredContent),
-          { revision: new Revision({ base: "b0", head: "h2" }) },
-        )
+        assert.deepInclude(decodeStructured(Schema.Struct({ revision: Revision }))(result), {
+          revision: new Revision({ base: "b0", head: "h2" }),
+        })
         assert.deepStrictEqual(
           requests
             .map(({ graphql, method, path }) => graphql?.operationName ?? `${method} ${path}`)
