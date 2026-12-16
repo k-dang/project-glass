@@ -1,6 +1,6 @@
 # Permission requests and Questions
 
-A local Claude Code Thread has a Permission mode (Default, Accept edits, Auto, Bypass), chosen in New Thread and changeable from the composer. When the agent wants to run something its mode doesn't allow, an "Allow <tool>?" card shows the tool and its input, to Allow, or Deny with an optional reason. A Question card shows the agent's question with options and a box for the user's own words. While a card waits, the Threads list marks the Thread "Waiting on you" and the composer reads "Answer the Permission request above first". Stop ends the Turn "Stopped after …" and the card reads "No longer answerable: its Turn ended."
+A local Claude Code or Codex Thread has a Permission mode (Default, Accept edits, Auto, Bypass), chosen in New Thread and changeable from the composer. When the agent wants to run something its mode doesn't allow, an "Allow <tool>?" card shows the tool and its input, to Allow, or Deny with an optional reason. A Question card shows the agent's question with options and a box for the user's own words. While a card waits, the Threads list marks the Thread "Waiting on you" and the composer reads "Answer the Permission request above first". Stop ends the Turn "Stopped after …" and the card reads "No longer answerable: its Turn ended."
 
 ## Sub-features
 
@@ -29,7 +29,7 @@ Preconditions:
 - **Allow or Deny (`request-allow`, `request-deny`).** `click --role button --name "Allow"`, then `wait --text "The fake model saw"`; or type a reason into `textbox "Why not? (optional)"` and `click --role button --name "Deny"`.
 - **A Question (`question-answer`).** Send `Please ask me which files to read`, `wait --text "Which files should I look at?"`, click an option, such as `click --role radio --name "Only the README The quickest overview"` (each radio's name includes its description), or type into "Or answer in your own words", then `click --role button --name "Answer"` and `wait --text "Answered: Only the README"`.
 - **Stop while a card waits (`request-stop`).** With a card waiting, `click --role button --name "Stop"`, `wait --text "Stopped after"`, `wait --text "No longer answerable"`, and capture `stopped`; the Thread's own row in the Threads list no longer reads "Waiting on you" (some seeded Threads always do). A next message then runs and ends "Done in …".
-- **Proof.** A snapshot and screenshot of each state, and `backend.log` in the evidence: one `messages` line per model call, naming the tool the fake asked for, shows the real CLI reached the fake.
+- **Proof.** A snapshot and screenshot of each state, and `services.log` in the evidence: one `messages` line per model call, naming the tool the fake asked for, shows the real CLI reached the fake.
 
 ## Gotchas
 

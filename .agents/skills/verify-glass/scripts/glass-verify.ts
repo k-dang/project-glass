@@ -88,6 +88,8 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   snapshot <name>                        print the accessibility tree; save evidence/<name>.aria.txt
   screenshot <name>                      save evidence/<name>.png
   click --role <role> --name <name>      real mouse click on an accessible element
+  hover --role <role> --name <name>      move the mouse over an accessible element, for a tooltip or
+                                         a control that only a hover shows
   js-click --selector <css> [--text <text>] [--until <text>]
                                          JavaScript click on the first element matching <css>
                                          whose text contains <text>; leaves the renderer's
@@ -298,6 +300,7 @@ const backendState = (page: Cdp, timeout = 1000) =>
         new Promise((resolve) => setTimeout(() => resolve({}), ${timeout})),
       ])`,
       BackendState,
+      timeout + 1000,
     )
     .catch((): typeof BackendState.Type => ({}))
 
@@ -405,7 +408,7 @@ const jsClick = async (page: Cdp, selector: string, text?: string, until?: strin
   return `Clicked ${target}${shownMs === null ? "" : `; "${until}" showed after ${shownMs.toFixed(1)}ms`}`
 }
 
-const clickElement = async (page: Cdp, role: string, name: string) => {
+const hoverElement = async (page: Cdp, role: string, name: string) => {
   const node = (await axTree(page)).find(
     (n) => !n.ignored && n.role?.value === role && n.name?.value === name,
   )
@@ -435,6 +438,12 @@ const clickElement = async (page: Cdp, role: string, name: string) => {
   })
 
   await page.send("Input.dispatchMouseEvent", EmptyResponse, { type: "mouseMoved", ...at })
+
+  return at
+}
+
+const clickElement = async (page: Cdp, role: string, name: string) => {
+  const at = await hoverElement(page, role, name)
 
   for (const type of ["mousePressed", "mouseReleased"]) {
     await page.send("Input.dispatchMouseEvent", EmptyResponse, {
@@ -933,13 +942,19 @@ const doctor = async (run: RunState) => {
   check(page !== undefined, "Window shows the built renderer", RENDERER_URL)
 
   if (page) {
-    const { endpoint, failure } = await backendState(page)
+    const answers = await page.evaluate("true", Schema.Boolean, 5000).catch(() => false)
+    check(answers, "Window answers", answers ? "" : "its renderer crashed or hung; run relaunch")
+
+    if (answers) {
+      const { endpoint, failure } = await backendState(page)
+      check(
+        endpoint !== undefined && (await backendHealthy(endpoint)),
+        "Backend health",
+        failure ? `failed (${failure.kind}): ${failure.message}` : (endpoint?.url ?? "not up"),
+      )
+    }
+
     page.close()
-    check(
-      endpoint !== undefined && (await backendHealthy(endpoint)),
-      "Backend health",
-      failure ? `failed (${failure.kind}): ${failure.message}` : (endpoint?.url ?? "not up"),
-    )
   }
 
   check(
@@ -1419,6 +1434,20 @@ const main = async () => {
         await clickElement(page, role, name)
 
         return console.log(`Clicked ${role} "${name}"`)
+      }
+
+      case "hover": {
+        const { role, name } = values
+
+        if (!role || !name) return fail("hover needs --role and --name")
+        await page.send("Input.dispatchMouseEvent", EmptyResponse, {
+          type: "mouseMoved",
+          x: 0,
+          y: 0,
+        })
+        await hoverElement(page, role, name)
+
+        return console.log(`Hovering ${role} "${name}"`)
       }
 
       case "js-click": {
