@@ -1,6 +1,6 @@
 # Backend access
 
-The backend runs on its own with plain Node (`node apps/server/dist/bin.mjs`), configured only by environment variables. Every request must carry the launch secret in the `token` query parameter, and browser requests must come from an allowed origin; `/health` answers 204 when both hold.
+The backend runs on its own with plain Node (`node apps/server/dist/bin.mjs`), configured only by environment variables. Every renderer request (`/health`, `/rpc`, Thread files, the Sandbox tunnel, Visualizations) must carry the launch secret in the `token` query parameter, and browser requests must come from an allowed origin; `/health` answers 204 when both hold. Outside agents' routes are separate: `/mcp` takes a bearer credential instead, and the OAuth routes that hand one out need no secret.
 
 ## Sub-features
 
@@ -8,6 +8,7 @@ The backend runs on its own with plain Node (`node apps/server/dist/bin.mjs`), c
 - `access-token` answers 401 "Unauthorized" with a missing or wrong token.
 - `access-origin` answers 403 "Forbidden origin" when an `Origin` header isn't in `GLASS_ALLOWED_ORIGINS`; no `Origin` header needs only the token.
 - `access-rpc` serves the RPC WebSocket at `/rpc` behind the same checks.
+- `access-mcp` refuses `/mcp` without a bearer credential, even with the launch secret.
 
 ## How to get to it (user POV)
 
@@ -25,7 +26,8 @@ Preconditions:
 - **Token.** `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4917/health` prints `401`; with `?token=wrong`, `401`; with `?token=verify-secret`, `204`.
 - **Origin.** Add `-H 'Origin: https://evil.example'` to the good-token request: `403`. With `-H 'Origin: glass://app'`: `204`.
 - **RPC.** `curl` of `/rpc` without the token: `401`.
-- **Stop.** `kill $(cat .verify/backend/pid)`; the same curl now prints `000`. Remove `.verify/backend/pid` and keep `.verify/backend/evidence/`.
+- **MCP.** `curl -si -X POST 'http://127.0.0.1:4917/mcp?token=verify-secret'`: `401` with a `www-authenticate: Bearer` header. `/.well-known/oauth-authorization-server` without a token: `200`.
+- **Stop.** From Git Bash, whose own process id the file holds, `kill $(cat .verify/backend/pid)`; the same curl now prints `000`. Remove `.verify/backend/pid` and keep `.verify/backend/evidence/`.
 - **Proof.** Save each command with its status code in `.verify/backend/evidence/access.txt`, next to `backend.log`.
 
 ## Gotchas

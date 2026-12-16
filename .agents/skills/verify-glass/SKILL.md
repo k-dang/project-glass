@@ -65,7 +65,7 @@ Verify Tours and Agent reviews with `--demo`: they read a checkout, and only the
 node $V doctor
 ```
 
-Read-only. Checks an Electron process serves the run's CDP port, that port belongs to our Electron (prints its version), the window shows the built renderer, the backend answers `/health` with the run's secret, the folder picker answers `choose-folder`, the helper-owned fake GitHub and the span receiver are up, and the run's server and desktop builds match the checkout's current sources. For `--demo`, it checks the local services process, reports whether the live Threads are seeded or still seeding (a seeding failure is a `FAIL`), and labels agents as local fakes; the fake Anthropic API supplies the pinned real Claude CLI. Exit code 1 on any `FAIL`. Run it first whenever anything looks off; a build `FAIL` means the sources changed since launch, or `--no-build` used an out-of-date build: start a fresh run without `--no-build`. Relaunch keeps the existing demo services.
+Read-only. Checks an Electron process serves the run's CDP port, that port belongs to our Electron (prints its version), the window shows the built renderer and its renderer answers, the backend answers `/health` with the run's secret, the folder picker answers `choose-folder`, the helper-owned fake GitHub and the span receiver are up, and the run's server and desktop builds match the checkout's current sources. For `--demo`, it checks the local services process, reports whether the live Threads are seeded or still seeding (a seeding failure is a `FAIL`), and labels agents as local fakes; the fake Anthropic API supplies the pinned real Claude CLI. Exit code 1 on any `FAIL`. Run it first whenever anything looks off; a build `FAIL` means the sources changed since launch, or `--no-build` used an out-of-date build: start a fresh run without `--no-build`. Relaunch keeps the existing demo services.
 
 ## Drive
 
@@ -76,6 +76,7 @@ Read-only. Checks an Electron process serves the run's CDP port, that port belon
 | `screenshot <name>`                              | saves `evidence/<name>.png`                                                                 |
 | `click --role <role> --name <name>`              | finds the element in the accessibility tree and dispatches a real mouse click at its center |
 | `js-click --selector <css> [--text <text>] [--until <text>]` | calls `click()` on the first element matching `<css>` whose text contains `<text>`; leaves accessibility off, for measuring. `--until` waits for text the click brings and prints how long it took |
+| `hover --role <role> --name <name>`              | moves the mouse over the element, for a tooltip or a control that only a hover shows         |
 | `type --role <role> --name <name> --text <text>` | clicks the element, then replaces its contents with `<text>` as a paste would               |
 | `press --key <key> [--meta] [--shift]`           | presses a key such as `Enter` or `ArrowUp` in the focused element, holding ⌘ with `--meta` and Shift with `--shift` |
 | `wait --text <text> [--timeout ms]`              | polls body text and accessible StaticText, including shadow-root diffs (default 15s); exit 1 on timeout                                      |

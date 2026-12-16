@@ -10,12 +10,12 @@ An Agent review is private criticism of a PR Revision. Read it beside Changes or
 
 ## How to get to it (user POV)
 
-Open a PR, open Agent work in its header, then Start on the Agent review row and, once written, Read; or choose Read the full review on Overview's Agent review card.
+Open a PR, choose Threads in its header (`button "Agent work"`), then Start on the Agent review row and, once written, Read; or choose Read the full review on Overview's Agent review card.
 
 ## Driving it with glass-verify
 
 1. `node $V launch --demo`, then doctor and snapshot. This uses the shared demo PRs and the demo pi model, without model charges.
-2. `type --role textbox --name "Open a PR" --text "https://github.com/octo-org/hello-world/pull/1"`, `click --role button --name Open`, `wait --text "Rate-limit the public API"`, then `click --role tab --name Changes`.
+2. `type --role textbox --name "Open a PR" --text "https://github.com/octo-org/hello-world/pull/1"`, `click --role button --name Open`, `wait --text "PR overview"`, then `click --role tab --name Changes`.
 3. Snapshot and screenshot `review-before`. `click --role button --name "Agent work"`. The everyday demo saves this PR's Agent review with its history, so the row should already say `Ready` on both fresh and restored launches. `click --role button --name Read`.
 4. `wait --text "Any caller can mint a fresh bucket"`. Snapshot and screenshot `review-beside`: the Agent review panel appears right of the diff with the demo's curated review, its three ranked Hotspots between the opening and the Minor list. `config/default.json`, the docs, the changelog, and `package.json` start collapsed in the diff, marked Low attention.
 5. `type --role textbox --name "Follow up" --text "Is the first point blocking?"`, `click --role button --name Send`, then `wait --text "Got it: “Is the first point blocking?”" --timeout 40000`. Screenshot `review-follow-up`: the message and the demo pi Thread's reply under Follow-ups.
@@ -28,4 +28,3 @@ Open a PR, open Agent work in its header, then Start on the Agent review row and
 
 - Synthetic output proves UI and persistence, not model quality or live authentication.
 - The demo model can't call `suggest_draft`, so adding a Suggested draft isn't drivable here; `AgentReviewSidePanel.test.tsx` and the `*-review` adapter recordings cover it.
-- dev:fake points Agent reviews' pi at the demo model only in a fresh `settings.json`; an older run's Settings may still name a real model, which fails to sign in.

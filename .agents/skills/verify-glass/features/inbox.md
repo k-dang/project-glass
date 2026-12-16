@@ -1,12 +1,14 @@
 # Inbox
 
-The Inbox rail area collects everything waiting on the user, and the rail link shows how many. Its list has two sections, "Stopped on you" and "Waiting on you", each row naming where the request comes from (a Lead's Issue, or a Thread with its repository and harness), how long it has waited, its title, and what it asks. The detail beside the list shows the chosen request with "i / N" and Previous request and Next request. A Lead's Issue question offers its choices as buttons; choosing one sends that answer to the Lead as a message, and "Open <Lead> at this Issue" opens the Lead there. A Thread's Permission request or Question shows the same card as in its transcript, with "Open the Thread".
+The Inbox rail area collects everything waiting on the user, and the rail link shows how many. Its list has two sections, "Stopped on you" and "Waiting on you", each row naming where the request comes from (a Lead's Issue, a Thread with its repository and harness, the Global chat, or "Asked by <agent>" for an agent outside Glass), how long it has waited, its title, and what it asks. The detail beside the list shows the chosen request with "i / N" and Previous request and Next request. A Lead's Issue question offers its choices as buttons; choosing one sends that answer to the Lead as a message, and "Open <Lead> at this Issue" opens the Lead there. A Thread's Permission request or Question shows the same card as in its transcript, with "Open the Thread". An outside agent's question offers its choices and a text box, sent with Send. A Thread whose Turn failed stays until Done, and a Lead's merge request has the Merge button described in [Merge](./merge.md).
 
 ## Sub-features
 
 - `inbox-list` groups waiting requests under Stopped on you and Waiting on you, with counts in the heading and on the rail link.
 - `inbox-step` moves through requests with Previous request and Next request.
 - `inbox-answer` answers a Lead Issue's question by its choice buttons, sending the answer to the Lead.
+- `inbox-outside` answers an outside agent's question with Send.
+- `inbox-done` clears a failed Thread with Done.
 - `inbox-open` opens the Lead or Thread behind a request.
 
 ## How to get to it (user POV)
@@ -18,8 +20,10 @@ The Inbox rail area collects everything waiting on the user, and the rail link s
 
 1. `node $V launch --demo`, doctor, then `node $V seeded`. The demo seeds Leads and Threads that wait on the user.
 2. `click --role link --name Inbox`, then snapshot: `main "Inbox"` holds `heading "Inbox <n>"`, `region "Stopped on you"` and `region "Waiting on you"`, each a `listbox` of `option` rows, and an `article` whose header reads "1 / <n>" beside `button "Previous request"` and `button "Next request"`. Screenshot.
-3. With "Decide where the guides live" (Docs · Issue 2) shown, `click --role button --name "docs/"`, then `click --role button --name "Open Docs at this Issue"` and `wait --text "For Issue 2, I choose docs/"`: the Lead got the answer as a message. The demo Lead only acknowledges it, so the Issue still asks.
-4. Back in Inbox, `click --role button --name "Next request"`: the detail shows the next request; for `Check README test coverage` it is the "The Thread asks" card with "Open the Thread" below. Screenshot.
+3. With "Decide where the guides live" (Docs · Issue 2) shown, `click --role button --name "docs/"`, and the row leaves the list: the demo Lead records the answer and closes the Issue. Open Threads, `click --role link --name Docs`, and `wait --text "Recorded docs/ in Notes"`: "For Issue 2, I choose docs/" sits above that reply.
+4. Back in Inbox, `js-click --selector '[role="option"]' --text "Check README test coverage"`: the detail is the "The Thread asks" card with "Open the Thread" below. Screenshot. `click --role button --name "Next request"` steps to the next row.
+5. `js-click` the option "Ship the retry change?", `click --role radio --name "Ship it"`, `click --role button --name Send`: the row leaves. `js-click` "Check for outdated dependencies" and `click --role button --name Done`: it leaves too.
+6. `js-click` "Write down how to run the greeter locally" and `click --role button --name "Open Docs at this Issue"`: the Lead opens there.
 
 ## Gotchas
 
