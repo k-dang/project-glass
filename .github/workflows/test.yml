@@ -87,3 +87,21 @@ jobs:
         with:
           name: playwright-report-${{ matrix.shard }}
           path: apps/desktop/playwright-report
+
+  # `main` requires this check in place of the jobs above, so they can be split or renamed without
+  # changing GitHub's settings. It fails unless every other job in this file is in `needs` and
+  # succeeded. `always()` matters: GitHub counts a skipped required check as passed.
+  tests:
+    if: always()
+    needs: [server, desktop, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          diff \
+            <(yq -o=json .jobs .github/workflows/test.yml | jq -S 'del(.tests) | map_values("success")') \
+            <(jq -S 'map_values(.result)' <<< "$NEEDS")
