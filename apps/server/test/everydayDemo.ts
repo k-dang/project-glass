@@ -4,7 +4,7 @@ import { Cause, ConfigProvider, Duration, Effect, Latch, Layer, Redacted, Schema
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
-import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DatabaseLive, databaseFile } from "../src/Database"
@@ -45,7 +45,7 @@ import {
 } from "./demoPullRequests"
 import { startDemoServices } from "./demoServices"
 import { fakeAgentRunners } from "./fakeAgentRunners"
-import { type followLauncher, DEMO_FAILED, DEMO_READY } from "./demoHome"
+import { type followLauncher, DEMO_FAILED, DEMO_READY, writeMarker } from "./demoHome"
 import { type FakeScale, fakeScale, seedScaledThreads } from "./demoScale"
 import {
   demoSnapshotKey,
@@ -357,7 +357,7 @@ const everydayDemo = Effect.fnUntraced(function* ({
 
   const elapsed = () => Math.round(performance.now() - started)
   const finished = Effect.sync(elapsed)
-  // WARNING: Launchers wait for the demo-ready file, written once the demo Threads are seeded and these merged PRs' Threads are Settled, or the demo-failed file. They print its report, so it appears whole.
+  // WARNING: Launchers wait for the demo-ready file, written once the demo Threads are seeded and these merged PRs' Threads are Settled, or the demo-failed file.
   yield* Effect.all(
     {
       questions: questions.pipe(Effect.andThen(finished)),
@@ -374,13 +374,11 @@ const everydayDemo = Effect.fnUntraced(function* ({
           : `first Claude request ${Math.round(times.live.first - started)} ms, `
 
       const report = `Demo ready in ${elapsed()} ms from backend connection (outside questions ${times.questions} ms, ${claude}live Inbox ${times.live.inbox} ms, PR merges ${times.merging} ms)`
-      const path = marker(DEMO_READY)
-      writeFileSync(path + ".tmp", report)
-      renameSync(path + ".tmp", path)
+      writeMarker(marker(DEMO_READY), report)
     }),
     Effect.catchCause((cause) =>
       Effect.logError("Couldn't seed the demo", cause).pipe(
-        Effect.andThen(Effect.sync(() => writeFileSync(marker(DEMO_FAILED), Cause.pretty(cause)))),
+        Effect.andThen(Effect.sync(() => writeMarker(marker(DEMO_FAILED), Cause.pretty(cause)))),
       ),
     ),
   )

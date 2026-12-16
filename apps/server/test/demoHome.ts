@@ -1,5 +1,5 @@
 import type { ChildProcess, Serializable } from "node:child_process"
-import { existsSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 const stop = () => process.exit(0)
@@ -114,6 +114,12 @@ export const configureDemoWindow = (
 
     if (seeds) console.log(await demoSeeded(home))
   }
+}
+
+// WARNING: waitForMarker reads a marker as soon as it exists, so it must appear whole.
+export const writeMarker = (path: string, report: string) => {
+  writeFileSync(path + ".tmp", report)
+  renameSync(path + ".tmp", path)
 }
 
 export const forgetDemoFailure = (home: string) =>
