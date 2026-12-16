@@ -1561,35 +1561,32 @@ export class Transcripts extends Context.Service<
           )
         },
         setStatus,
-        remove: Effect.fn("Transcripts.remove")(
-          function* (threadId, effect) {
-            yield* threadLock.step(threadId, {
-              check: Effect.void,
-              save: () =>
-                Effect.gen(function* () {
-                  yield* sql`
+        remove: Effect.fn("Transcripts.remove")(function* (threadId, effect) {
+          yield* threadLock.step(threadId, {
+            check: Effect.void,
+            save: () =>
+              Effect.gen(function* () {
+                yield* sql`
                   DELETE FROM thread_turn_part
                   WHERE turn_id IN (SELECT id FROM thread_turn WHERE thread_id = ${threadId})
                 `
-                  yield* sql`DELETE FROM thread_turn WHERE thread_id = ${threadId}`
-                  yield* sql`DELETE FROM thread_queued_message WHERE thread_id = ${threadId}`
-                  yield* sql`DELETE FROM visualization WHERE thread_id = ${threadId}`
-                  yield* effect
-                }).pipe(sql.withTransaction),
-              apply: () =>
-                Effect.gen(function* () {
-                  statuses.delete(threadId)
-                  agentStatuses.delete(threadId)
-                  yield* markWaiting(threadId, [])
-                  yield* setUnseen(threadId, undefined)
-                  yield* setLastEnded(threadId, undefined)
-                  yield* setRunning(threadId, false)
-                  yield* setBackgrounded(threadId, false)
-                }),
-            })
-          },
-          (effect) => effect.pipe(stored("remove a transcript")),
-        ),
+                yield* sql`DELETE FROM thread_turn WHERE thread_id = ${threadId}`
+                yield* sql`DELETE FROM thread_queued_message WHERE thread_id = ${threadId}`
+                yield* sql`DELETE FROM visualization WHERE thread_id = ${threadId}`
+                yield* effect
+              }).pipe(sql.withTransaction),
+            apply: () =>
+              Effect.gen(function* () {
+                statuses.delete(threadId)
+                agentStatuses.delete(threadId)
+                yield* markWaiting(threadId, [])
+                yield* setUnseen(threadId, undefined)
+                yield* setLastEnded(threadId, undefined)
+                yield* setRunning(threadId, false)
+                yield* setBackgrounded(threadId, false)
+              }),
+          })
+        }, stored("remove a transcript")),
       })
     }),
   )

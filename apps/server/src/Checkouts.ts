@@ -226,29 +226,30 @@ export class Checkouts extends Context.Service<
         )
       })
 
-      const checkout = Effect.fn("Checkouts.checkout")(
-        function* (pr: PullRequestRef, revision: Revision) {
-          const directory = yield* fs.makeTempDirectoryScoped({ prefix: "glass-checkout-" })
-          const files = join(directory, pr.repo)
+      const checkout = Effect.fn("Checkouts.checkout")(function* (
+        pr: PullRequestRef,
+        revision: Revision,
+      ) {
+        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "glass-checkout-" })
+        const files = join(directory, pr.repo)
 
-          yield* checkoutFromSharedClone(pr, revision, files)
+        yield* checkoutFromSharedClone(pr, revision, files)
 
-          return files
-        },
-        (effect) => effect.pipe(stored("prepare the checkout")),
-      )
+        return files
+      }, stored("prepare the checkout"))
 
-      const checkoutInto = Effect.fn("Checkouts.checkoutInto")(
-        function* (pr: PullRequestRef, revision: Revision, folder: string) {
-          yield* fs.makeDirectory(dirname(folder), { recursive: true })
-          yield* checkoutFromSharedClone(pr, revision, folder).pipe(
-            Effect.onError(() =>
-              fs.remove(folder, { recursive: true, force: true }).pipe(Effect.ignore),
-            ),
-          )
-        },
-        (effect) => effect.pipe(stored("prepare the checkout")),
-      )
+      const checkoutInto = Effect.fn("Checkouts.checkoutInto")(function* (
+        pr: PullRequestRef,
+        revision: Revision,
+        folder: string,
+      ) {
+        yield* fs.makeDirectory(dirname(folder), { recursive: true })
+        yield* checkoutFromSharedClone(pr, revision, folder).pipe(
+          Effect.onError(() =>
+            fs.remove(folder, { recursive: true, force: true }).pipe(Effect.ignore),
+          ),
+        )
+      }, stored("prepare the checkout"))
 
       return Checkouts.of({ checkout, checkoutInto })
     }),

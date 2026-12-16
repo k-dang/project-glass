@@ -418,23 +418,23 @@ export class ToDos extends Context.Service<
             thumbnail_type: string
           }>`
             SELECT file_name, media_type, thumbnail_type FROM to_do_image WHERE id = ${id}
-          `.pipe(opened("open a to-do image"))
+          `
 
           const row = rows[0]
 
           if (row === undefined) return yield* Effect.fail(openFailed())
 
-          const image = yield* decodeImageRow(row).pipe(opened("open a to-do image"))
+          const image = yield* decodeImageRow(row)
           const path = size === "full" ? imagePath(image.file_name) : thumbnailPath(image.file_name)
 
-          const bytes = yield* fs.readFile(path).pipe(opened("open a to-do image"))
+          const bytes = yield* fs.readFile(path)
 
           const mediaType = yield* decodeMediaType(
             size === "full" ? image.media_type : image.thumbnail_type,
-          ).pipe(opened("open a to-do image"))
+          )
 
           return { mediaType, data: Base64.encode(bytes) }
-        }),
+        }, opened("open a to-do image")),
         linkThread: Effect.fn("ToDos.linkThread")(function* (threadId, toDoIds) {
           const linkedAt = yield* now
 
