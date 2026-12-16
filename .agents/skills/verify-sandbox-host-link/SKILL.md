@@ -22,7 +22,7 @@ A Turn handed over whose `StartTurn` never reached the host also ends Cut off: G
 ## Run
 
 ```sh
-node tools/tla/tlc.ts .agents/skills/verify-sandbox-host-link/model/SandboxHostLink.tla --mutants
+node tools/tla/check.ts .agents/skills/verify-sandbox-host-link/model/SandboxHostLink.tla --mutants
 ```
 
 Expect `Result: ok`: every rule holds and every mutant is caught. [`tools/tla/README.md`](../../../tools/tla/README.md) explains the output. Read a counterexample, or chart the model, with the `/statechart` skill.

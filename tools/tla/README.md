@@ -3,10 +3,10 @@
 The `verify-*` skills under `.agents/skills/` each keep a TLA+ model of one Glass state machine in their `model/` folder. This folder holds the runner they share.
 
 ```sh
-node tools/tla/tlc.ts <path/to/Model.tla> --mutants
+node tools/tla/check.ts <path/to/Model.tla> --mutants
 ```
 
-The first run installs the pinned Java and TLC from [`mise.toml`](mise.toml) and needs the network. Most runs take seconds to a few minutes; `verify-turn-lifecycle` takes longer.
+The first run installs the pinned checker, [everystate](https://github.com/mattzcarey/everystate), from [`mise.toml`](mise.toml) and needs the network. It reads the same files as TLC, the original TLA+ checker, and prints the same kind of output. Every run uses all cores and takes seconds; `verify-turn-lifecycle` takes under a minute on 16 cores.
 
 ## What a model folder holds
 

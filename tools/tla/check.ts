@@ -8,7 +8,7 @@ const toolsDir = import.meta.dirname
 const [specArg, ...flags] = process.argv.slice(2)
 
 if (specArg === undefined || flags.some((flag) => flag !== "--mutants")) {
-  console.error("Usage: node tools/tla/tlc.ts <Model.tla> [--mutants]")
+  console.error("Usage: node tools/tla/check.ts <Model.tla> [--mutants]")
   process.exit(2)
 }
 
@@ -45,9 +45,7 @@ mise("trust", "--quiet", toolsDir)
 
 mise("install", "--quiet")
 
-const jar = join(mise("where", "http:tla2tools"), "tla2tools.jar")
-
-const java = mise("which", "java")
+const everystate = mise("which", "everystate")
 
 const baseConfig = readFileSync(config, "utf8")
 
@@ -99,39 +97,26 @@ interface Outcome {
 const check = (keep: ReadonlyArray<string>, mutant: string | null): Outcome => {
   const configText = configWith(keep, mutant)
 
-  const work = mkdtempSync(join(tmpdir(), "glass-tlc-"))
+  const work = mkdtempSync(join(tmpdir(), "glass-tla-"))
 
   try {
     const runConfig = join(work, basename(config))
     writeFileSync(runConfig, configText)
 
-    const run = spawnSync(
-      java,
-      [
-        "-XX:+UseParallelGC",
-        "-cp",
-        jar,
-        "tlc2.TLC",
-        "-workers",
-        "1",
-        "-metadir",
-        join(work, "states"),
-        "-config",
-        runConfig,
-        basename(spec),
-      ],
-      { cwd: modelDir, encoding: "utf8", maxBuffer: 1 << 28 },
-    )
+    const run = spawnSync(everystate, ["-workers", "auto", "-config", runConfig, basename(spec)], {
+      cwd: modelDir,
+      encoding: "utf8",
+      maxBuffer: 1 << 28,
+    })
 
     const output = `${run.stdout}${run.stderr}`
 
     const broken = [
-      ...[...output.matchAll(/(?:Invariant|Action property) (\w+) is violated/g)].map(
-        (match) => match[1] ?? "",
-      ),
-      ...(output.includes("Temporal properties were violated")
-        ? [keep.length === 1 ? (keep[0] ?? "") : "<temporal property>"]
-        : []),
+      ...[
+        ...output.matchAll(
+          /(?:Invariant|Action property|Temporal property) (\w+) (?:is|was) violated/g,
+        ),
+      ].map((match) => match[1] ?? ""),
       ...(output.includes("Deadlock reached") ? ["<deadlock>"] : []),
     ]
 
