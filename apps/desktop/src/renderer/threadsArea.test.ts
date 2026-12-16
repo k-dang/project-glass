@@ -1,7 +1,12 @@
-import { Thread, ThreadsListed, threadChanges, threadLists } from "@glass/contracts"
+import { Thread, ThreadsListed, ThreadsRemoved, threadChanges, threadLists } from "@glass/contracts"
 import { Effect, Predicate, Stream } from "effect"
-import { expect, it } from "vite-plus/test"
+import { expect, it, vi } from "vite-plus/test"
 import { threadFields } from "../../test/thread"
+import { testRegistry } from "../../test/testBackend"
+import { toast } from "@/components/ui/toast"
+import { removeSettledThreads } from "./threadsArea"
+
+vi.mock("@/components/ui/toast", () => ({ toast: vi.fn<typeof toast>() }))
 
 const threadOf = (id: string, name: string) => new Thread({ ...threadFields, id, name })
 
@@ -62,4 +67,23 @@ it("replaces the list with a whole list, so a Thread gone while it wasn't watche
 
   expect(lists[1]).toEqual([kept])
   expect(lists[1]?.[0]).toBe(kept)
+})
+
+it("reports failures alongside removed and skipped Settled Threads", async () => {
+  const result = new ThreadsRemoved({ removed: ["a"], kept: [], skipped: ["b"], failed: ["c"] })
+
+  const registry = testRegistry({
+    handlers: { RemoveSettledThreads: () => Effect.succeed(result) },
+  })
+
+  await removeSettledThreads(
+    registry,
+    ["a", "b", "c"].map((id) => threadOf(id, id)),
+    false,
+  )
+
+  expect(toast).toHaveBeenCalledWith({
+    type: "error",
+    title: "Settled Threads: 1 removed, 1 skipped, 1 failed",
+  })
 })

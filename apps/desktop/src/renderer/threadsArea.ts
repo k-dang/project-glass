@@ -661,11 +661,26 @@ export const removeSettledThreads = async (
       description: problemOf(exit.cause).detail,
     })
 
-    return new ThreadsRemoved({ removed: [], kept: [] })
+    return new ThreadsRemoved({ removed: [], kept: [], skipped: [], failed: [] })
   }
 
-  if (exit.value.removed.length > 0)
-    toast({ type: "success", title: `Removed ${settledThreads(exit.value.removed.length)}` })
+  const { removed, kept, skipped, failed } = exit.value
+
+  if (kept.length || skipped.length || failed.length) {
+    const summary = [
+      removed.length && `${removed.length} removed`,
+      kept.length && `${kept.length} kept`,
+      skipped.length && `${skipped.length} skipped`,
+      failed.length && `${failed.length} failed`,
+    ].filter(Boolean)
+
+    toast({
+      type: failed.length ? "error" : "info",
+      title: `Settled Threads: ${summary.join(", ")}`,
+    })
+  } else if (removed.length) {
+    toast({ type: "success", title: `Removed ${settledThreads(removed.length)}` })
+  }
 
   return exit.value
 }

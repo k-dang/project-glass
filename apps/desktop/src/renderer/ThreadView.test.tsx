@@ -363,9 +363,11 @@ it("removes the Settled Threads, then the kept ones once you confirm again", asy
             removals.push({ threadIds, force })
 
             return force
-              ? new ThreadsRemoved({ removed: threadIds, kept: [] })
+              ? new ThreadsRemoved({ removed: threadIds, kept: [], skipped: [], failed: [] })
               : new ThreadsRemoved({
                   removed: [otherThread.id],
+                  skipped: [],
+                  failed: [],
                   kept: [new KeptThread({ thread, reason: "uncommittedChanges" })],
                 })
           }),
@@ -419,7 +421,9 @@ it("shows Settled Threads being removed until they're gone", async () => {
       .disabled,
   ).toBe(true)
 
-  removal.answer(Effect.succeed(new ThreadsRemoved({ removed: [thread.id], kept: [] })))
+  removal.answer(
+    Effect.succeed(new ThreadsRemoved({ removed: [thread.id], kept: [], skipped: [], failed: [] })),
+  )
 
   await screen.findByText("Removed 1 Settled Thread")
 })

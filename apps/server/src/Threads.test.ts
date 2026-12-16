@@ -196,11 +196,13 @@ it.live(
       )
 
       const forced = yield* f.client.RemoveSettledThreads({
-        threadIds: [thread.id, going.id],
+        threadIds: [thread.id, going.id, "missing", going.id, thread.id],
         force: true,
       })
 
       assert.deepStrictEqual(forced.removed, [thread.id])
+      assert.deepStrictEqual(forced.skipped, [going.id, "missing"])
+      assert.deepStrictEqual(forced.failed, [])
 
       assert.isFalse(existsSync(worktree))
       assert.equal(
