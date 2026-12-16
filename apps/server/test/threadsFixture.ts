@@ -358,7 +358,11 @@ const decodeCreated = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ thread: Thread })),
 )
 
-export const createdBy = (text: string) => decodeCreated(text).thread
+export const createdBy = (text: string) => {
+  if (!text.startsWith("{")) throw new Error(`create_thread failed: ${text}`)
+
+  return decodeCreated(text).thread
+}
 
 export const calledBy = (turn: Turn | undefined) => {
   const [called] = glassCalls(turn) ?? []
