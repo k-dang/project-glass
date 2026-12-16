@@ -21,8 +21,8 @@ Open a Thread and choose Browser in its Details, which float over the Chat in a 
 
 1. Serve a page on this device, e.g. `python3 -m http.server 47321 --bind 127.0.0.1` in a scratch folder holding an `index.html` with a link and a `target="_blank"` link. `node $V launch --demo`, doctor.
 2. In Threads, open the seeded pi Thread `Look around the repository`. Send `The app is at [the app](http://localhost:47321/)`. The demo agent echoes the message, so its reply holds a link: `wait --text "the app”."` for the whole reply, then `click --role link --name "the app"`. The pane opens on the page. Screenshot.
-3. `type --role textbox --name Address --text "localhost:47321"`, `press --key Enter`. Follow a link with raw CDP on the `webview` target (see Feedback notes on a page), then `Previous page` and `Next page`.
-4. Click the pop-up link: `/json/list` gains a `page` target for it, without a `glass-page-notes` element.
+3. `type --role textbox --name Address --text "localhost:47321"`, `press --key Enter`. `snapshot --pane` shows the page's own tree. Follow its link with `click --pane --role link --name <name>`, then `Previous page` and `Next page`.
+4. Click the pop-up link with `click --pane`: `/json/list` gains a `page` target for it, without a `glass-page-notes` element.
 5. New Thread, Where the Thread runs: `Fake Sandboxes`, send `Say hello`, `wait --text "Fake reply"`. Open Browser and type `localhost:47321`: the pane's heading becomes the page's title, since a fake Sandbox runs on this device. Kill the pid in `.verify/<id>/state/home/.project-glass/demo/sandboxes/<thread id>/host.json`, `wait --text "Can't reach its Sandbox"`, click Reload: `wait --text "Sandbox is stopped"`. In another Sandbox Thread, load `wikipedia.org`, then raw CDP `Page.navigate` the `webview` target to `http://<this device's LAN address>:47321/`: it fails with `net::ERR_EMPTY_RESPONSE`, and the server logs no request. A `fetch` from an https page can't test this, since mixed content blocks it first.
 
 ## Gotchas
