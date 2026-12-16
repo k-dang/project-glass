@@ -4,6 +4,8 @@ A desktop work hub for reviewing GitHub pull requests and working with coding ag
 
 - **Single user**: Kevin is Glass's only user, with one install and no releases. A migration only has to carry his one database forward; backward-compatibility shims and tests for already-run migrations protect nobody.
 - **Domain words** come from [`GLOSSARY.md`](GLOSSARY.md); use them in code, UI copy, and specs.
+- **Decisions** are recorded in [`docs/adr/`](docs/adr/). Check there before changing a design; when the decision itself changes, edit its ADR in place.
+- **Before you finish**, run `pnpm check`.
 
 ## Effect 4
 
