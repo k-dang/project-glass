@@ -23,13 +23,15 @@ VARIABLES
     cutIn,
     dropped,
     streak,
-    wokenSettled
+    wokenSettled,
+    keptSettled
 
 vars == <<logged, wakes, ends, cursor, subscribed, count, afterNewMessage, turn, queued, unsaved,
-          tracked, messages, restarts, told, toldTwice, lost, cutIn, dropped, streak, wokenSettled>>
+          tracked, messages, restarts, told, toldTwice, lost, cutIn, dropped, streak, wokenSettled,
+          keptSettled>>
 
 log == <<logged, wakes, ends>>
-ghosts == <<told, toldTwice, lost, cutIn, dropped, streak, wokenSettled>>
+ghosts == <<told, toldTwice, lost, cutIn, dropped, streak, wokenSettled, keptSettled>>
 bounds == <<messages, restarts>>
 
 Mutant(name) == name \in Broken
@@ -55,6 +57,7 @@ Init ==
     /\ dropped = FALSE
     /\ streak = [t \in Subscribers |-> 0]
     /\ wokenSettled = FALSE
+    /\ keptSettled = FALSE
 
 Idle(t) == turn[t] = "idle" /\ ~queued[t]
 
@@ -77,7 +80,9 @@ GaveUp(t, settled) == ~settled /\ Asked(t, settled) # {} /\ Count(t) >= GivesUpA
 \* deliver in apps/server/src/Subscriptions.ts deletes a Subscription that Ends.
 SubscribedAfter(t, settled) ==
     [subscribed EXCEPT ![t] =
-        @ /\ Pending(t) \cap ends[t] = {} /\ (settled => Mutant("SettledKeepsSubscription"))]
+        /\ @
+        /\ Pending(t) \cap ends[t] = {}
+        /\ settled => Mutant("UnaskedEventKeepsSubscription") /\ Pending(t) \cap wakes[t] = {}]
 
 SlotFree ==
     \/ Mutant("IgnoreLimit")
@@ -102,6 +107,7 @@ PassOver(t, settled) ==
     /\ cursor' = [cursor EXCEPT ![t] = logged[t]]
     /\ subscribed' = SubscribedAfter(t, settled)
     /\ lost' = (lost \/ Owed(t, settled) # {})
+    /\ keptSettled' = (keptSettled \/ (settled /\ subscribed'[t]))
     /\ UNCHANGED <<log, count, afterNewMessage, turn, queued, unsaved, tracked, bounds, told,
                    toldTwice, cutIn, dropped, streak, wokenSettled>>
 
@@ -149,6 +155,7 @@ StartUpdate(t, settled, review) ==
     /\ cutIn' = (cutIn \/ ~Idle(t))
     /\ streak' = [streak EXCEPT ![t] = @ + more]
     /\ wokenSettled' = (wokenSettled \/ (settled /\ ~(carried \subseteq ends[t])))
+    /\ keptSettled' = (keptSettled \/ (settled /\ subscribed'[t]))
     /\ UNCHANGED <<log, queued, bounds, dropped>>
 
 \* A Thread can become Settled by itself, or stop being Settled, between any two decisions. The
@@ -182,7 +189,7 @@ MessageReaches(t) ==
            IF Mutant("IgnoreMessages") THEN afterNewMessage
            ELSE [afterNewMessage EXCEPT ![t] = TRUE]
     /\ streak' = [streak EXCEPT ![t] = 0]
-    /\ UNCHANGED <<told, toldTwice, lost, cutIn, dropped, wokenSettled>>
+    /\ UNCHANGED <<told, toldTwice, lost, cutIn, dropped, wokenSettled, keptSettled>>
 
 SendMessage(t) ==
     /\ messages < MaxMessages
@@ -253,7 +260,7 @@ GlassRestarts ==
     /\ tracked' = {}
     /\ count' = IF Mutant("RestartForgetsCount") THEN [t \in Subscribers |-> 0] ELSE count
     /\ UNCHANGED <<log, cursor, subscribed, afterNewMessage, queued, messages, told, toldTwice, lost,
-                   cutIn, streak, wokenSettled>>
+                   cutIn, streak, wokenSettled, keptSettled>>
 
 Next ==
     \/ \E t \in Subscribers :
@@ -283,9 +290,7 @@ StopsAtTheLimit == \A t \in Subscribers : streak[t] <= GivesUpAfter
 
 SettledHearsOnlyItsPullRequestEnd == ~wokenSettled
 
-SkippedNewsEndsSubscription ==
-    \A t \in Subscribers :
-        subscribed[t] => {e \in wakes[t] : e <= cursor[t]} \subseteq told[t]
+SettledEndsAtNextEvent == ~keptSettled
 
 MessageLetsItTryAgain == \A t \in Subscribers : Idle(t) => Count(t) <= streak[t]
 
