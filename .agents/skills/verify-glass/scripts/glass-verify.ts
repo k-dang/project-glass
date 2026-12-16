@@ -87,7 +87,9 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
   text                                   print the window's visible text
   snapshot <name>                        print the accessibility tree; save evidence/<name>.aria.txt
   screenshot <name>                      save evidence/<name>.png
-  click --role <role> --name <name>      real mouse click on an accessible element
+  click --role <role> --name <name> [--times <n>]
+                                         real mouse click on an accessible element; --times 3
+                                         selects the paragraph under it
   hover --role <role> --name <name>      move the mouse over an accessible element, for a tooltip or
                                          a control that only a hover shows
   js-click --selector <css> [--text <text>] [--until <text>]
@@ -99,6 +101,8 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          profile reports the frame that painted it
   type --role <role> --name <name> --text <text>
                                          click the element, then replace its text with <text>
+  paste-image <file>                     paste an image file into the focused element, without
+                                         touching the system clipboard
   press --key <key> [--meta] [--shift]   press a key (e.g. Enter, ArrowUp) in the focused element,
                                          holding ⌘ with --meta and Shift with --shift
   scroll --by <pixels> [--x <n>] [--y <n>]
@@ -154,6 +158,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          the live run each belongs to
   list                                   show runs with live state
 
+snapshot, click and type take --pane to act on the page open in a Browser pane.
 Every command except launch/list takes --run <id>; it defaults to the only live run.`
 
 interface RunState {
@@ -266,16 +271,13 @@ const CdpTarget = Schema.Struct({
 
 const EmptyResponse = Schema.Struct({})
 
-const findWindow = async (run: RunState) => {
-  const targets = await cdpJson(
-    `http://127.0.0.1:${run.cdpPort}/json/list`,
-    Schema.Array(CdpTarget),
-  )
+const listTargets = (run: RunState) =>
+  cdpJson(`http://127.0.0.1:${run.cdpPort}/json/list`, Schema.Array(CdpTarget))
 
-  return targets.find(
+const findWindow = async (run: RunState) =>
+  (await listTargets(run)).find(
     (target) => target.type === "page" && target.url.split("#", 1)[0] === RENDERER_URL,
   )
-}
 
 const tryOpenWindow = async (run: RunState) => {
   const target = await findWindow(run).catch(() => undefined)
@@ -285,6 +287,18 @@ const tryOpenWindow = async (run: RunState) => {
 
 const openWindow = async (run: RunState) =>
   (await tryOpenWindow(run)) ?? fail(`no Glass window at ${RENDERER_URL}; run doctor`)
+
+const PANE_COMMANDS = ["snapshot", "click", "type"]
+
+const openPane = async (run: RunState) => {
+  const target =
+    (await listTargets(run)).find(({ type, url }) => type === "webview" && url !== "about:blank") ??
+    fail(
+      "no page is open in a Browser pane; open Browser in the Thread on screen and type an address",
+    )
+
+  return Cdp.open(target.webSocketDebuggerUrl)
+}
 
 const BackendState = Schema.Struct({
   endpoint: Schema.optional(Schema.Struct({ url: Schema.String, token: Schema.String })),
@@ -442,17 +456,50 @@ const hoverElement = async (page: Cdp, role: string, name: string) => {
   return at
 }
 
-const clickElement = async (page: Cdp, role: string, name: string) => {
+const clickElement = async (page: Cdp, role: string, name: string, times = 1) => {
   const at = await hoverElement(page, role, name)
 
-  for (const type of ["mousePressed", "mouseReleased"]) {
-    await page.send("Input.dispatchMouseEvent", EmptyResponse, {
-      type,
-      ...at,
-      button: "left",
-      clickCount: 1,
-    })
+  for (let clickCount = 1; clickCount <= times; clickCount++) {
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await page.send("Input.dispatchMouseEvent", EmptyResponse, {
+        type,
+        ...at,
+        button: "left",
+        clickCount,
+      })
+    }
   }
+}
+
+const pasteImage = async (page: Cdp, file: string) => {
+  const { result: input } = await page.send(
+    "Runtime.evaluate",
+    Schema.Struct({ result: Schema.Struct({ objectId: Schema.String }) }),
+    { expression: `Object.assign(document.createElement("input"), { type: "file" })` },
+  )
+
+  await page.send("DOM.setFileInputFiles", EmptyResponse, {
+    files: [file],
+    objectId: input.objectId,
+  })
+
+  const { result } = await page.send(
+    "Runtime.callFunctionOn",
+    Schema.Struct({ result: Schema.Struct({ value: Schema.Boolean }) }),
+    {
+      objectId: input.objectId,
+      returnByValue: true,
+      functionDeclaration: `function () {
+        const clipboardData = new DataTransfer()
+        clipboardData.items.add(this.files[0])
+        return !document.activeElement.dispatchEvent(
+          new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+        )
+      }`,
+    },
+  )
+
+  return result.value
 }
 
 const evidenceDir = (run: RunState) => {
@@ -1117,6 +1164,8 @@ const main = async () => {
       key: { type: "string" },
       meta: { type: "boolean", default: false },
       shift: { type: "boolean", default: false },
+      pane: { type: "boolean", default: false },
+      times: { type: "string", default: "1" },
       role: { type: "string" },
       selector: { type: "string" },
       name: { type: "string" },
@@ -1146,7 +1195,7 @@ const main = async () => {
 
   const [command, arg] = positionals
 
-  const count = (option: "launches" | "repeats" | "rounds") => {
+  const count = (option: "launches" | "repeats" | "rounds" | "times") => {
     const value = Number(values[option])
 
     return Number.isInteger(value) && value > 0 ? value : fail(`--${option} is a positive integer`)
@@ -1207,6 +1256,9 @@ const main = async () => {
     case "help":
       return console.log(USAGE)
   }
+
+  if (values.pane && !PANE_COMMANDS.includes(command))
+    fail(`--pane works with ${PANE_COMMANDS.join(", ")}`)
 
   const run = loadRun(values.run)
 
@@ -1306,7 +1358,7 @@ const main = async () => {
     return waitForText(run, values.text ?? fail("wait needs --text"), Number(values.timeout))
   }
 
-  const page = await openWindow(run)
+  const page = await (values.pane ? openPane(run) : openWindow(run))
 
   try {
     switch (command) {
@@ -1431,7 +1483,7 @@ const main = async () => {
         const { role, name } = values
 
         if (!role || !name) return fail("click needs --role and --name")
-        await clickElement(page, role, name)
+        await clickElement(page, role, name, count("times"))
 
         return console.log(`Clicked ${role} "${name}"`)
       }
@@ -1492,6 +1544,17 @@ const main = async () => {
         await page.send("Input.insertText", EmptyResponse, { text })
 
         return console.log(`Typed into ${role} "${name}"`)
+      }
+
+      case "paste-image": {
+        const file = resolve(arg ?? fail("paste-image needs an image file"))
+
+        if (!existsSync(file)) fail(`no file at ${file}`)
+
+        if (!(await pasteImage(page, file)))
+          fail(`the focused element didn't take ${file}; click a field that takes images first`)
+
+        return console.log(`Pasted ${file}`)
       }
 
       case "press": {

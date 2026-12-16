@@ -75,10 +75,11 @@ Read-only. Checks an Electron process serves the run's CDP port, that port belon
 | `text`                                           | prints `document.body.innerText`                                                            |
 | `snapshot <name>`                                | prints the accessibility tree as `role "name"` lines, saves `evidence/<name>.aria.txt`      |
 | `screenshot <name>`                              | saves `evidence/<name>.png`                                                                 |
-| `click --role <role> --name <name>`              | finds the element in the accessibility tree and dispatches a real mouse click at its center |
+| `click --role <role> --name <name> [--times n]`  | finds the element in the accessibility tree and dispatches a real mouse click at its center; `--times 3` selects the paragraph there |
 | `js-click --selector <css> [--text <text>] [--until <text>]` | calls `click()` on the first element matching `<css>` whose text contains `<text>`; leaves accessibility off, for measuring. `--until` waits for text the click brings and prints how long it took |
 | `hover --role <role> --name <name>`              | moves the mouse over the element, for a tooltip or a control that only a hover shows         |
 | `type --role <role> --name <name> --text <text>` | clicks the element, then replaces its contents with `<text>` as a paste would               |
+| `paste-image <file>`                             | pastes an image file into the focused element as a synthetic paste event, leaving the system clipboard alone; exit 1 if nothing there takes it |
 | `press --key <key> [--meta] [--shift]`           | presses a key such as `Enter` or `ArrowUp` in the focused element, holding ⌘ with `--meta` and Shift with `--shift` |
 | `wait --text <text> [--timeout ms]`              | polls body text and accessible StaticText, including shadow-root diffs (default 15s); exit 1 on timeout                                      |
 | `scroll --by <pixels> [--x n] [--y n]`           | turns the wheel over the window, for views that load as you scroll                          |
@@ -95,6 +96,8 @@ Read-only. Checks an Electron process serves the run's CDP port, that port belon
 | `reset`                                          | discards demo changes and reopens the same scenario and scale with controls restored; run `seeded` again before using live Threads |
 | `relaunch`                                       | quits Glass as closing its window would, then opens it again on the same run's data         |
 | `quit`                                           | quits Glass but keeps the run, so `relaunch` can reopen it |
+
+`snapshot`, `click` and `type` act on the page open in a [Browser pane](features/browser-pane.md) with `--pane`, and on the Glass window without it.
 
 Target elements by accessible role and name from a `snapshot` (e.g. `--role button --name "Try again"`), never by coordinates. Use `wait`, not `sleep`, after any action that triggers an RPC.
 
