@@ -896,8 +896,8 @@ export class KeptThread extends Schema.Class<KeptThread>("KeptThread")({
 export class ThreadsRemoved extends Schema.Class<ThreadsRemoved>("ThreadsRemoved")({
   removed: Schema.Array(Schema.String),
   kept: Schema.Array(KeptThread),
-  skipped: Schema.Array(Schema.String),
-  failed: Schema.Array(Schema.String),
+  skipped: Schema.Array(Schema.String).pipe(Schema.withConstructorDefault(Effect.succeed([]))),
+  failed: Schema.Array(Schema.String).pipe(Schema.withConstructorDefault(Effect.succeed([]))),
 }) {}
 
 export class FailedRemoval extends Schema.Class<FailedRemoval>("FailedRemoval")({
