@@ -16,7 +16,7 @@ In the everyday demo, the seeded pi Thread `Write up the rate limit plan` covers
 
 ## Driving it with glass-verify
 
-1. `node $V launch --demo`, doctor. Open Threads, then `click --role link --name "Write up the rate limit plan"`. `wait --text "Done in"`, so the Turn has ended and its file paths are buttons, then `wait --text "Message box"`. Screenshot the Mermaid block and check it is drawn as a diagram: an undrawn block falls back to its source, which holds the same text.
+1. `node $V launch --demo`, doctor. Open Threads, then `click --role link --name "Write up the rate limit plan"`. `wait --text "Worked for"`, so the Turn has ended and its file paths are buttons, then `wait --text "Message box"`. Screenshot the Mermaid block and check it is drawn as a diagram: an undrawn block falls back to its source, which holds the same text.
 2. Click each file button and wait for what only its pane shows, then screenshot:
    - `the plan`: `wait --text "pick an element"`.
    - `notes.md`: `wait --text "Give each Connection a token bucket."`.
@@ -25,9 +25,8 @@ In the everyday demo, the seeded pi Thread `Write up the rate limit plan` covers
    - `poller.log`: `wait --text "File too large to show"`.
    - `chart.svg`: screenshot the chart in the File pane.
    - The inline image `Requests per minute`: screenshot the chart in the image viewer, then `press --key Escape`.
-3. `scroll --by=-2000 --x 800 --y 400`, click `Open attachment 1`. Screenshot: the image viewer.
+3. Click `Open attachment 1`, which scrolls it into view. Screenshot: the image viewer.
 
 ## Gotchas
 
-- `scroll --by` needs `=` before a negative number.
 - The Thread writes `poller.log` as a 10 MB file in its worktree, so its Changes show it too.

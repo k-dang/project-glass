@@ -32,6 +32,7 @@ if (pickFile) {
       app.once("quit", recordQuit)
       app.relaunch = (...args) => {
         app.removeListener("quit", recordQuit)
+        process.env.VERIFY_GLASS_FOLDER_PICK = pickFile
 
         return relaunch(...args)
       }

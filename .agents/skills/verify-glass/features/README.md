@@ -12,7 +12,8 @@ This directory is the maintained source for verifying Glass's user-facing behavi
 ## Driving conventions
 
 - Start each recipe from a fresh `launch` unless it says otherwise; the connection status loads once at startup.
-- Target elements by accessible role and name from `node $V snapshot`.
+- Glass opens on Dashboard. Before a recipe types into `Open a PR`, `click --role link --name Reviews`; if a PR is still open there, `click --role button --name "Back to PRs"` first.
+- Target elements by accessible role and name from `node $V snapshot`. `click` takes the first exact match, so use `js-click --text` for a row whose name also holds its age or checks.
 - Wait for visible text with `node $V wait --text`, never a fixed sleep.
 - Change GitHub's answer with `node $V fake-github <mode>`; it takes effect on the next request.
 - `node $V stop` after each run. It keeps `.verify/<id>/evidence/` and removes the rest.
@@ -31,10 +32,11 @@ Each feature file has an H1 title, one paragraph of user-visible behavior, then 
 ## Features
 
 - [GitHub connection](./github-connection.md): the rail avatar status that shows who Glass is signed in as, or a problem alert explaining why it can't be, with Try again.
-- [PR list](./pr-list.md): the Needs review, My PRs, and Reviewing lists grouped by followed repository, opening a PR from it, and Back to PRs without losing feedback silently.
+- [PR list](./pr-list.md): the Needs review, My PRs, and Reviewing lists of followed repositories' PRs, opening a PR from it, and Back to PRs without losing feedback silently.
 - [PR workspace](./pr-workspace.md): pasting a PR URL to open its metadata and description pinned to a Revision, Reload, and the open errors.
 - [Activity log](./activity-log.md): the read-only Activity area listing what the user did in Glass by day, newest first, with Load more.
 - [Inbox](./inbox.md): requests waiting on the user from Leads and Threads, stepping through them, and answering a Lead's Issue question.
+- [Leads](./leads.md): a Lead's chat, the requests it needs answered, its Issues and Notes, and starting a new Lead.
 - [App navigation](./app-navigation.md): the icon rail, app routes, keeping a PR workspace while switching areas, and Dashboard's Continue card restoring the Saved place.
 - [Changed files](./changed-files.md): the changed-files tree and each file's diff or placeholder.
 - [Merge](./merge.md): merging a PR from its header, auto-merge, and the merge queue, against the fake GitHub.

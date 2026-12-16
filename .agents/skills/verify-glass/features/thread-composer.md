@@ -23,14 +23,14 @@ Preconditions:
 
 - **A running Turn.** `click --role link --name "Threads"`, then `click --role link --name "Inspect the repository layout"`, and `wait --text "Keep working until I stop you."`: its Turn is already running and keeps going until stopped, so Queue, Stop, Send now, and Cancel need no race. For a Turn that ends by itself, open `Look around the repository`, `wait --text "README"`, send "Write the greeting, slowly", and `wait --text "Step 1"`: it streams for about 18 seconds.
 - **Queue (`composer-queue`).** While a Turn runs, `type` and `press --key Enter`, `wait --text "Starts when the agent finishes"`, and capture `queued`: `region "Queued messages"` lists `button "Cancel: <message>"` and no Send now. On `Look around the repository`'s slow Turn, each Queued message starts as its own Turn once it ends, answered "Got it: …".
-- **Steer (`composer-steer`).** In a slow Turn on `Look around the repository`, `type` a message and `press --key Enter --meta`, then `wait --text "Got it: “<message>”" --timeout 40000` (the slow reply finishes first) and capture `steered`: "Steered" sits over the message inside the Turn.
+- **Steer (`composer-steer`).** In a slow Turn on `Look around the repository`, `type` a message and `press --key Enter --meta`, then `wait --text "Steered" --timeout 40000` (the slow reply finishes first) and capture `steered`: "Steered" sits over the message inside the Turn. `wait --text "Got it: “<message>”"` for its answer. Once the Turn ends, its work, the Steer included, folds behind `button "Worked for <n>s"`.
 - **Stop (`composer-stop`).** On `Inspect the repository layout`, Queue one message, Steer another, `click --role button --name "Stop"`, `wait --text "Waiting until you send them"`, and capture `stopped`: the Turn reads "Stopped after …" and the Steer is the first Queued message.
-- **Send now and Cancel.** `click --role button --name "Send now: <message>"` (only after Stop) or `"Cancel: <message>"`; Send now starts a Turn with that message, which ends "Done in …".
+- **Send now and Cancel.** `click --role button --name "Send now: <message>"` (only after Stop) or `"Cancel: <message>"`; Send now starts a Turn with that message, which ends with `button "Worked for <n>s"` above its reply.
 - **Proof.** A snapshot and screenshot of each state; `region "Queued messages"` in the snapshot lists the Send now and Cancel buttons that the screenshot shows only on hover.
 
 ## Gotchas
 
-- Besides the seeded `Inspect the repository layout`, only a message containing "slowly", sent to a pi Thread, keeps a demo Turn running; every other demo reply ends at once, so Queue, Steer, and Stop have nothing to act on.
+- Besides the seeded `Inspect the repository layout` and `Locate the greeting tests`, only a message containing "slowly", sent to a pi Thread, keeps a demo Turn running; other demo replies end within seconds, so Queue, Steer, and Stop have nothing to act on. `fake-model hold` before sending keeps any Turn running until `fake-model release`.
 - Send now and Cancel are hidden until hover; target them by name rather than by sight.
 - `type` replaces the box's text without a key press, so send with `press --key Enter`.
 - `--demo` brings its own fake GitHub, so it doesn't combine with `--github fake`.
