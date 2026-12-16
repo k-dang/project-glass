@@ -26,6 +26,7 @@ node $V launch --no-credentials                 # no token env vars, gh hidden f
 node $V launch --github fake --fail-backend-start  # the backend exits as it starts
 node $V launch --demo                           # pnpm dev:fake's workspace with its live Threads started
                                                 # Claude Code runs the pinned claude on a fake Anthropic API
+                                                # Codex runs your installed codex on a fake Responses API
 node $V launch --demo --scenario empty          # ordinary server, fresh workspace, local providers
 node $V launch --demo --scenario permission     # one waiting Claude Code Permission request, after seeded
 node $V launch --demo --scale threads=500,turns=40,busy=3   # the everyday demo size; see Performance
@@ -44,7 +45,7 @@ and successful retry in `.verify/<id>/evidence/services.log`. Demos support `ok`
 Use `fake-github comment` to queue a comment on **Rate-limit the public API** for the next online
 GraphQL request. Reload the PR to see it. See [Submitting a Review](./features/submit-review.md).
 Use `fake-model hold` before a Turn and wait for "Holding a model response" in that log.
-`fake-model release` lets pending Claude Code and pi replies finish. The hold also affects naming Threads.
+`fake-model release` lets pending Claude Code, pi and Codex replies finish. The hold also affects naming Threads.
 Both controls survive relaunch. Check them with `doctor`. Dev exposes the same controls in the
 **Demo** menu in its left rail. Dev opens `everyday` without live Threads; its **Start live Threads** control runs the setup a demo launch runs.
 
@@ -65,7 +66,7 @@ Verify Tours and Agent reviews with `--demo`: they read a checkout, and only the
 node $V doctor
 ```
 
-Read-only. Checks an Electron process serves the run's CDP port, that port belongs to our Electron (prints its version), the window shows the built renderer and its renderer answers, the backend answers `/health` with the run's secret, the folder picker answers `choose-folder`, the helper-owned fake GitHub and the span receiver are up, and the run's server and desktop builds match the checkout's current sources. For `--demo`, it checks the local services process, reports whether the live Threads are seeded or still seeding (a seeding failure is a `FAIL`), and labels agents as local fakes; the fake Anthropic API supplies the pinned real Claude CLI. Exit code 1 on any `FAIL`. Run it first whenever anything looks off; a build `FAIL` means the sources changed since launch, or `--no-build` used an out-of-date build: start a fresh run without `--no-build`. Relaunch keeps the existing demo services.
+Read-only. Checks an Electron process serves the run's CDP port, that port belongs to our Electron (prints its version), the window shows the built renderer and its renderer answers, the backend answers `/health` with the run's secret, the folder picker answers `choose-folder`, the helper-owned fake GitHub and the span receiver are up, and the run's server and desktop builds match the checkout's current sources. For `--demo`, it checks the local services process, reports whether the live Threads are seeded or still seeding (a seeding failure is a `FAIL`), and labels agents as local fakes; local fake model APIs answer the pinned real Claude Code and pi, and your installed Codex. Exit code 1 on any `FAIL`. Run it first whenever anything looks off; a build `FAIL` means the sources changed since launch, or `--no-build` used an out-of-date build: start a fresh run without `--no-build`. Relaunch keeps the existing demo services.
 
 ## Drive
 

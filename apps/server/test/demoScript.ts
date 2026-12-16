@@ -43,6 +43,11 @@ export const glassTool = (name: string, args: Schema.JsonObject): Tool => ({
 
 export const lines = (...parts: ReadonlyArray<string>) => parts.join("\n")
 
+export const slowReply = `Working through it one step at a time. ${Array.from(
+  { length: 12 },
+  (_, step) => `Step ${step + 1} looks fine.`,
+).join(" ")} All done.`
+
 export const scriptedThread = ({
   name,
   images = () => [],

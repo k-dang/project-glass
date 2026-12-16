@@ -30,8 +30,8 @@ Preconditions:
 
 ## Gotchas
 
-- Besides the seeded `Inspect the repository layout` and `Locate the greeting tests`, only a message containing "slowly", sent to a pi Thread, keeps a demo Turn running; other demo replies end within seconds, so Queue, Steer, and Stop have nothing to act on. `fake-model hold` before sending keeps any Turn running until `fake-model release`.
+- Besides the seeded `Inspect the repository layout` and `Locate the greeting tests`, only a message containing "slowly", sent to a pi or Codex Thread, keeps a demo Turn running; other demo replies end within seconds, so Queue, Steer, and Stop have nothing to act on. `fake-model hold` before sending keeps any Turn running until `fake-model release`.
 - Send now and Cancel are hidden until hover; target them by name rather than by sight.
 - `type` replaces the box's text without a key press, so send with `press --key Enter`.
 - `--demo` brings its own fake GitHub, so it doesn't combine with `--github fake`.
-- A message that is `call:<glass tool> <json input>`, such as `call:list_thread_places {}`, has a Thread's agent, pi or Claude Code, call that Glass tool, so `create_thread` and `send_thread_message` start and message other Threads and the parent gets "Update from Glass" when they end. It works on this device and in a Sandbox, but a Thread in a Sandbox can only create and message Threads in a Sandbox.
+- A message that is `call:<glass tool> <json input>`, such as `call:list_thread_places {}`, has a Thread's agent, pi, Claude Code or Codex, call that Glass tool, so `create_thread` and `send_thread_message` start and message other Threads and the parent gets "Update from Glass" when they end. It works on this device and in a Sandbox (Codex on this device only), but a Thread in a Sandbox can only create and message Threads in a Sandbox.

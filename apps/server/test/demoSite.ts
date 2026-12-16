@@ -1,7 +1,7 @@
 import { Effect } from "effect"
 import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
-import { portOf } from "./ports.ts"
+import { listenLocally } from "./ports.ts"
 
 const page = (greeting: string) =>
   [
@@ -15,15 +15,15 @@ const page = (greeting: string) =>
     "</main></body></html>",
   ].join("")
 
-export const startDemoSite = Effect.acquireRelease(
-  Effect.promise(() => {
-    // WARNING: Climbs to test/ so it resolves both from this source and from the bundled demo helper.
-    const screenshots = {
-      main: readFileSync(new URL("../test/demoHeadingBefore.png", import.meta.url)),
-      fixed: readFileSync(new URL("../test/demoHeadingAfter.png", import.meta.url)),
-    }
+export const startDemoSite = Effect.suspend(() => {
+  // WARNING: Climbs to test/ so it resolves both from this source and from the bundled demo helper.
+  const screenshots = {
+    main: readFileSync(new URL("../test/demoHeadingBefore.png", import.meta.url)),
+    fixed: readFileSync(new URL("../test/demoHeadingAfter.png", import.meta.url)),
+  }
 
-    const server = createServer((req, res) => {
+  return listenLocally(
+    createServer((req, res) => {
       const main = req.url?.startsWith("/main/") === true
 
       if (req.url?.endsWith("/screenshot.png") === true) {
@@ -35,18 +35,6 @@ export const startDemoSite = Effect.acquireRelease(
 
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" })
       res.end(page(main ? "Helo" : "Hello"))
-    })
-
-    return new Promise<typeof server>((resolve) =>
-      server.listen(0, "127.0.0.1", () => resolve(server)),
-    )
-  }),
-  (server) =>
-    Effect.promise(
-      () =>
-        new Promise<void>((resolve) => {
-          server.closeAllConnections()
-          server.close(() => resolve())
-        }),
-    ),
-).pipe(Effect.map((server) => `http://127.0.0.1:${portOf(server)}`))
+    }),
+  )
+})

@@ -35,4 +35,5 @@ Preconditions:
 
 - The real CLI approves read-only commands such as `ls` itself, even in Default; ask for a command that changes something, such as `touch`, to get a card.
 - The fake model only calls a tool for a command in backticks, a message containing "ask", or a message that is `call:<glass tool> <json input>`, such as `call:list_thread_places {}`, which calls that Glass tool; anything else gets "Fake reply to: …" and the Turn ends at once.
+- The demo runs the `codex` on your PATH; without one, Settings says "Codex isn't installed" and Codex Threads can't start. A Codex Thread takes the same prompts, except "ask": the demo's Codex scripts no Questions. Its card reads "Allow shell?", and on Windows the command runs in PowerShell. In Auto the fake model approves the command itself, so choose Default for a card. Every model but GPT-5.5 can run a command, since GPT-5.5 lacks the tool the fake calls.
 - The seeded `Find the test command` and `Pick code to review`, and some of the Lead Greeter's Threads, already wait on you; start a new Claude Code Thread so the cards you drive are your own.
