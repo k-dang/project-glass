@@ -3,6 +3,7 @@
   "PartsWrittenAfterFailure": "NoPartsAfterFailure",
   "RetriedTurnsCutOff": "RetriedTurnsSurviveLoss",
   "RestartKeepsLostTurns": "OrdinaryTurnsEnd",
+  "IdleHostRefusalIgnored": "OrdinaryTurnsEnd",
   "StopKeepsRetrying": "StoppedTurnsEnd",
   "RestartInterruptsHandedTurns": "InterruptedNeverHandedOver",
   "LostTurnsWaitForRestart": "SentTurnsGetDelivered",

@@ -29,7 +29,7 @@ Expect `Result: ok`: every rule holds and every mutant is caught. [`tools/tla/RE
 
 ## Coverage
 
-Synced with the code at commit `4f42048d3d83e97b55465307f59fbd6818106407`. Before you trust a result, run `git diff 4f42048d -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `494b575f`. Before you trust a result, run `git diff 494b575f -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code (`apps/server/src/Sandboxes.ts` unless named) |
 | --- | --- |
@@ -43,11 +43,11 @@ Synced with the code at commit `4f42048d3d83e97b55465307f59fbd6818106407`. Befor
 | `GlassFindsOtherProtocol`, `GlassStopsOldHost`, `GlassStartsNewHost` | `replacingIfIncompatible`, `afterReplacing`, `write` with `replacingHost` (`stepRecord` in `apps/server/src/sandboxRecord.ts`); `replaceHost` in `apps/server/src/sandboxCalls.ts` |
 | `GlassFollowsHost`, `Asked`, `Carried` | `connection` in `follow` (`greet`, `write` with `hostAnswered`, which clears `replacingHost`, `placeLostTurn` with `UnacknowledgedTurns` and `notOnHost`, which leaves a `sent` Turn alone, `followFrom`) |
 | `GlassCutsOffLostHost` | `change` publishing to `lost`; `serve` (the `lost` stream) in `ThreadTurns.ts`; `advanceThreads` with `notOnHost` in `Transcripts.ts` |
-| `GlassRestarts` | The `links` built from `stored` (`journal_host`); `resume`; `restarted` in `apps/server/src/Threads.ts`; `serve` in `apps/server/src/ThreadTurns.ts` calling `advance` with `glassRestarted` on the Turns unfinished before `restarted` |
+| `GlassRestarts` | The `links` built from `savedSandboxes` (`journal_host`); `resume`; `restarted` in `apps/server/src/Threads.ts`; `serve` in `apps/server/src/ThreadTurns.ts` calling `advance` with `glassRestarted` on the Turns unfinished before `restarted` |
 
 ## When a change touches this code
 
-1. Find the actions for each covered function you changed, and make them do what the code now does. A section under `connectLock` or `recordLock`, or one SQL statement, is one action in the model.
+1. Find the actions for each covered function you changed, and make them do what the code now does. A section under `connectLock`, one `recordLock.step`, or one SQL statement, is one action in the model.
 2. Run the command. A rule that newly breaks is either a bug in the change or a model that no longer matches the code. Replay the path in the code. If the code can't take a step, fix the model. If it can, report the path in the code's words. Don't weaken a rule to make it pass.
 3. When you find a bug the code ships with, record it in `model/findings.json` and in a Finding section here. When it is fixed, the runner prints `NOW HOLDS`: remove it from both, and add a mutant to `model/mutants.json` that brings the bug back, so the rule is still shown to fail.
 4. When the model matches the code, move the sync commit above to the commit you checked.

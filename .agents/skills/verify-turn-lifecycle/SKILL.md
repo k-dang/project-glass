@@ -26,18 +26,18 @@ A running Turn has one phase, saved in `thread_turn.phase`: `sent` (Glass saved 
 node tools/tla/tlc.ts .agents/skills/verify-turn-lifecycle/model/TurnLifecycle.tla --mutants
 ```
 
-Expect `Result: ok`: every rule holds and every mutant is caught. The full check takes about ten minutes. [`tools/tla/README.md`](../../../tools/tla/README.md) explains the output. Read a counterexample, or chart the model, with the `/statechart` skill. It retells each broken rule as its shortest path in plain words.
+Expect `Result: ok`: every rule holds and every mutant is caught. The full check takes ten to fifteen minutes. [`tools/tla/README.md`](../../../tools/tla/README.md) explains the output. Read a counterexample, or chart the model, with the `/statechart` skill. It retells each broken rule as its shortest path in plain words.
 
 ## Coverage
 
-Synced with the code at commit `5009878ffde64a01bad808fdd375c75954244466`. Before you trust a result, run `git diff 5009878f -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `494b575f`. Before you trust a result, run `git diff 494b575f -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
 | `Step`, `Redelivered`, `TakesParts` | `stepTurn` (its state and its `redeliver` effect) and `takesParts` in `apps/server/src/turnState.ts` |
 | `YouSend`, `YouSendQueued`, `GlobalChatStartsUpdate`, `StartTurn`, `Settle` | `stepThread` in `apps/server/src/threadState.ts`; `execute`, `insertTurn` and `settle` in `apps/server/src/Transcripts.ts`; `startIfIdle` with `redelivers` in `apps/server/src/Updates.ts` |
 | `PrepareFails`, `HandOver`, `HostRefuses`, `GlassGetsReply`, `DeliveryTimesOut`, `Refuse` | `deliver`, `dispatch`, `settleUndelivered` in `apps/server/src/ThreadTurns.ts`; `advance` and `writeStep` in `Transcripts.ts`; `begin` in `apps/server/src/agentHost/turnLoop.ts` |
-| `HostAccepts` | `startTurn` in `apps/server/src/agentHost/HostThreads.ts` |
+| `HostAccepts`, `HostRefuses` | `startTurn` in `apps/server/src/agentHost/HostThreads.ts`, which refuses a Turn whose harness is turned off (`adapter` in `apps/server/src/agentHost/HostHarnesses.ts`) |
 | `GlassSavesJournal` | `save` and `writeApplied` in `Transcripts.ts` |
 | `YouStop` | `stop` and `stopHost` in `ThreadTurns.ts`; `stop` in `turnLoop.ts` |
 | `ConnectionDrops` | `whileOpen` in `follow` in `apps/server/src/Sandboxes.ts` failing `StartTurn` calls on a released connection |

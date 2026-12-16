@@ -180,13 +180,16 @@ HostAccepts(t) ==
     /\ UNCHANGED <<phase, redelivers, delivering, held, journal,
                    connected, queued, started, partOnFailed, interruptedHanded>>
 
-\* The host refuses StartTurn while it works on another Turn; settleUndelivered in ThreadTurns.ts.
+\* The host refuses StartTurn, also when idle: it works on another Turn, or the Thread's harness is
+\* turned off or isn't running.
+\* settleUndelivered in ThreadTurns.ts.
 HostRefuses(t) ==
     /\ t \in handing
     /\ connected
-    /\ hostTurn # NoTurn
     /\ handing' = handing \ {t}
-    /\ Refuse(t, delivering)
+    /\ IF Mutant("IdleHostRefusalIgnored") /\ hostTurn = NoTurn
+       THEN UNCHANGED <<phase, redelivers, delivering, started, queued, held>>
+       ELSE Refuse(t, delivering)
     /\ UNCHANGED <<replying, hostTurn, journal, connected,
                    partOnFailed, interruptedHanded>>
 
