@@ -20,7 +20,7 @@ Open a Thread whose agent named an `.html` file in inline code or a Markdown lin
 3. Click `Pick element`, `wait --text "Click part of the page"`. `click --pane --role cell --name "5"`, then `wait --text "Add feedback"`. Snapshot: `form "Add Feedback note"` names `Table cell · Token bucket × Refill / min`.
 4. `type --role textbox --name "Feedback on the selected part of the page" --text "Make this ten"`, `press --key Enter --meta`, `wait --text "attached to this message"`. Screenshot: pin 1 on the cell.
 5. Pick element turned off once the cell was picked. Select the paragraph with `click --pane --role StaticText --name "Each Connection gets a burst of 20 requests and a refill of five per minute." --times 3`, then `click --pane --role button --name "Add Feedback note"`. Write and save a second note as in step 4. `wait --text "2 Feedback notes attached"`.
-6. Type a message, `press --key Enter`, `wait --text "selector="`: the demo agent's reply quotes the `<glass_feedback>` block with each note's selector and text, and the sent message shows "2 Feedback notes". The pins are gone: `snapshot --pane` had `button "Feedback note 1"` and `button "Feedback note 2"` before sending and has neither now. Screenshot.
+6. Type a message, `press --key Enter`, `wait --text "selector="`: the demo agent's reply quotes the `<glass_feedback>` block with each note's selector and text, and the sent message shows "2 Feedback notes". The pins are gone: `snapshot pins --pane` had `button "Feedback note 1"` and `button "Feedback note 2"` before sending and has neither now. Screenshot.
 
 ## Gotchas
 
