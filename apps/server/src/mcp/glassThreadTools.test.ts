@@ -9,6 +9,7 @@ import {
   SandboxPlace,
   type Turn,
   threadLists,
+  listValues,
 } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { mkdirSync } from "node:fs"
@@ -620,7 +621,7 @@ describe("A Lead", () => {
       const subscriptions = until(f.client.WatchSubscriptions({ subscriber: lead.id }))
 
       const issues = (arrived: (issues: ReadonlyArray<unknown>) => boolean) =>
-        until(f.client.WatchIssues(), arrived)
+        until(f.client.WatchIssues().pipe(listValues), arrived)
 
       assert.lengthOf(yield* subscriptions, 1)
       yield* issues((filed) => filed.length === 1)

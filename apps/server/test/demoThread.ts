@@ -23,6 +23,7 @@ import {
   localPlace,
   TOKEN_PARAM,
   threadLists,
+  listValues,
 } from "@glass/contracts"
 import { Data, DateTime, Effect, Equal, Predicate, Schema, type Scope, Stream } from "effect"
 import { SqlClient } from "effect/sql"
@@ -1205,7 +1206,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
       if (!movesAfter) continue
 
       yield* until(
-        client.WatchIssues(),
+        client.WatchIssues().pipe(listValues),
         (issues) =>
           issues.some(
             ({ leadId, number, standing }) =>

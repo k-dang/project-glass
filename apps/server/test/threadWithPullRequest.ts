@@ -1,4 +1,4 @@
-import type { Thread } from "@glass/contracts"
+import { listValues, type Thread } from "@glass/contracts"
 import { Effect } from "effect"
 import type { FakePullRequestSeed } from "./fakePullRequest"
 import { gitIn } from "./gitRepositories"
@@ -45,7 +45,7 @@ export const openPullRequest = Effect.fnUntraced(function* (
   yield* f.release(gate)
   yield* f.transcript(thread.id, settled(1))
 
-  yield* until(f.client.WatchThreadPullRequests(), (listed) =>
+  yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (listed) =>
     listed.some(({ threadId }) => threadId === thread.id),
   )
 

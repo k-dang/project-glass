@@ -5,7 +5,7 @@ import {
   type ThreadPullRequest,
   type ThreadStanding,
   ThreadsRemoved,
-  ThreadStandingList,
+  type ThreadStandingList,
 } from "@glass/contracts"
 import {
   Context,
@@ -25,8 +25,6 @@ import { isSettledBy, standingOf } from "./threadStanding"
 import { Transcripts } from "./Transcripts"
 
 const sameIds = Schema.toEquivalence(Schema.Array(Schema.String))
-
-const sameStandings = Schema.toEquivalence(ThreadStandingList)
 
 type DoneIssues = ReadonlyMap<string, ReadonlyMap<number, DateTime.Utc>>
 
@@ -195,7 +193,6 @@ export class ThreadStandings extends Context.Service<
             Stream.map((all) =>
               all.map(({ thread, standing }) => ({ threadId: thread.id, standing })),
             ),
-            Stream.changesWith(sameStandings),
           ),
         watchSettled: () =>
           standings().pipe(

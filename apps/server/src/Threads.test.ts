@@ -15,6 +15,7 @@ import {
   type TurnEnding,
   TurnFailed,
   TurnStopped,
+  listValues,
 } from "@glass/contracts"
 import {
   DateTime,
@@ -515,9 +516,10 @@ it.live("finds a Thread's PR from the branch its agent left checked out, not a f
     yield* f.release("first")
 
     const [found] = yield* until(
-      f.client
-        .WatchThreadPullRequests()
-        .pipe(Stream.map((listed) => listed.filter(({ threadId }) => threadId === thread.id))),
+      f.client.WatchThreadPullRequests().pipe(
+        listValues,
+        Stream.map((listed) => listed.filter(({ threadId }) => threadId === thread.id)),
+      ),
       (listed) => listed.length > 0,
     )
 
@@ -551,7 +553,7 @@ it.live("shows a Thread's PR as merged before GitHub's search catches up on the 
 
     const stateOf = (tag: "Open" | "Merged") =>
       until(
-        f.client.WatchThreadPullRequests(),
+        f.client.WatchThreadPullRequests().pipe(listValues),
         (listed) =>
           listed.some(({ threadId, state }) => threadId === thread.id && state._tag === tag),
         `Thread's PR ${tag}`,
@@ -599,7 +601,10 @@ it.live("leaves out a merged PR from before the Thread on a branch name it reuse
     f.github.seedPullRequest({ ...merged, number: 8, headBranch: "feature/fresh" })
     yield* f.release("fresh")
 
-    const listed = yield* until(f.client.WatchThreadPullRequests(), (found) => found.length > 0)
+    const listed = yield* until(
+      f.client.WatchThreadPullRequests().pipe(listValues),
+      (found) => found.length > 0,
+    )
 
     assert.deepStrictEqual(
       listed.map(({ threadId, ref }) => [threadId, ref.number]),
@@ -609,7 +614,7 @@ it.live("leaves out a merged PR from before the Thread on a branch name it reuse
     f.github.seedPullRequest({ ...merged, number: 9, headBranch: "feature/reused" })
     yield* f.client.ListPullRequests()
 
-    yield* until(f.client.WatchThreadPullRequests(), (found) =>
+    yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (found) =>
       found.some(({ threadId, ref }) => threadId === reused.id && ref.number === 9),
     )
 
@@ -621,7 +626,7 @@ it.live("leaves out a merged PR from before the Thread on a branch name it reuse
     f.github.seedPullRequest({ ...merged, number: 10, headBranch: "feature/reused" })
     yield* f.client.ListPullRequests()
 
-    yield* until(f.client.WatchThreadPullRequests(), (found) =>
+    yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (found) =>
       found.some(({ threadId, ref }) => threadId === later.id && ref.number === 10),
     )
   }),
@@ -746,7 +751,7 @@ ${toDoMention({ id: 1, title: "Fix spacing" })}`)
     yield* f.send(thread.id, toDoMention({ id: 2, title: "Tidy later" }))
     yield* f.transcript(thread.id, settled(2))
 
-    const finished = yield* until(f.client.WatchToDos(), (toDos) =>
+    const finished = yield* until(f.client.WatchToDos().pipe(listValues), (toDos) =>
       toDos.some(({ done }) => done),
     ).pipe(Effect.forkChild)
 
@@ -785,7 +790,7 @@ it.live("settles a Thread right after its PR is merged from Glass", () =>
 
     yield* f.release("first")
 
-    yield* until(f.client.WatchThreadPullRequests(), (listed) =>
+    yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (listed) =>
       listed.some(
         ({ threadId, state }) => threadId === thread.id && Predicate.isTagged(state, "Open"),
       ),
@@ -943,13 +948,16 @@ it.live("never settles a Lead, though its PR merged", () =>
     yield* f.transcript(lead.id, settled(1))
     yield* f.transcript(thread.id, settled(1))
 
-    yield* until(f.client.WatchThreadPullRequests(), (listed) => listed.length === 2)
+    yield* until(
+      f.client.WatchThreadPullRequests().pipe(listValues),
+      (listed) => listed.length === 2,
+    )
 
     for (const pr of prs) pr.edit({ state: "MERGED" })
     yield* f.client.ListPullRequests()
 
     yield* until(
-      f.client.WatchThreadPullRequests(),
+      f.client.WatchThreadPullRequests().pipe(listValues),
       (listed) =>
         listed.length === 2 && listed.every(({ state }) => Predicate.isTagged(state, "Merged")),
     )
@@ -985,7 +993,7 @@ it.live(
 
         yield* f.release(gate)
 
-        yield* until(f.client.WatchThreadPullRequests(), (listed) =>
+        yield* until(f.client.WatchThreadPullRequests().pipe(listValues), (listed) =>
           listed.some(
             ({ threadId, state }) => threadId === thread.id && Predicate.isTagged(state, "Open"),
           ),
@@ -1029,7 +1037,7 @@ it.live(
         yield* restarted.ListPullRequests()
 
         const merged = yield* until(
-          restarted.WatchThreadPullRequests(),
+          restarted.WatchThreadPullRequests().pipe(listValues),
           (listed) =>
             listed.length === 3 && listed.every(({ state }) => Predicate.isTagged(state, "Merged")),
         )

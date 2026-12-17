@@ -10,6 +10,7 @@ import {
   Merge,
   MergeWhenReady,
   Revision,
+  listValues,
 } from "@glass/contracts"
 import { Deferred, Effect, Predicate, Ref, Stream } from "effect"
 import {
@@ -475,7 +476,7 @@ hold:lead`,
           action: Merge.make({ method: "squash" }),
         })
 
-        yield* until(f.client.WatchIssues(), (listed) =>
+        yield* until(f.client.WatchIssues().pipe(listValues), (listed) =>
           listed.some(
             ({ number, standing }) => number === 1 && Predicate.isTagged(standing, "Done"),
           ),
@@ -487,7 +488,7 @@ hold:lead`,
 })
 
 const standingOfFirst = (client: Client) =>
-  until(client.WatchIssues(), (listed) => listed.length > 0).pipe(
+  until(client.WatchIssues().pipe(listValues), (listed) => listed.length > 0).pipe(
     Effect.map((listed) => listed.find(({ number }) => number === 1)?.standing._tag),
   )
 
