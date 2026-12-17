@@ -72,6 +72,7 @@ import {
 } from "./protocol"
 import {
   gateAnswer,
+  gatedCallIn,
   piPermissionGateExtension,
   piPermissionGateFlags,
   Ruling,
@@ -333,8 +334,8 @@ export const piAdapter = (command: string) =>
 
       let applied: TurnSettings = { model: null, effort: null, permissionMode: null }
 
-      const rule = ({ id, method, placeholder }: Dialog): Effect.Effect<void> =>
-        rulingOn(placeholder, applied.permissionMode, folder).pipe(
+      const rule = ({ id, method }: Dialog, gatedCall: string): Effect.Effect<void> =>
+        rulingOn(gatedCall, applied.permissionMode, folder).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.flatMap(
             Ruling.$match({
@@ -345,9 +346,11 @@ export const piAdapter = (command: string) =>
           ),
         )
 
-      const openDialog = (dialog: Dialog) =>
-        dialog.title === gateToken
-          ? rule(dialog)
+      const openDialog = (dialog: Dialog) => {
+        const gatedCall = gatedCallIn(dialog.placeholder, gateToken)
+
+        return gatedCall !== null
+          ? rule(dialog, gatedCall)
           : ask(dialog.method, dialogQuestion(dialog)).pipe(
               Effect.andThen(
                 dialog.timeout === undefined
@@ -359,6 +362,7 @@ export const piAdapter = (command: string) =>
                     ),
               ),
             )
+      }
 
       const statuses = new Map<string, string>()
 

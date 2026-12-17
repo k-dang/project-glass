@@ -9,7 +9,7 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "53272a82-e379-4cf8-9107-99d0b2c20474",
+        "5f0cb2ed-75a6-4c5c-91fb-4c2ee8acfd01",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
@@ -36,12 +36,17 @@
             "data": {
               "model": {
                 "id": "<pi-model>",
-                "name": "GPT-6 Luna",
-                "api": "<pi-provider>-responses",
-                "provider": "<pi-provider>",
+                "name": "Claude Haiku 5.5",
+                "api": "anthropic-messages",
                 "baseUrl": "<redacted>",
+                "provider": "<pi-provider>",
                 "reasoning": true,
                 "input": ["text", "image"],
+                "compat": {
+                  "allowEmptySignature": true,
+                  "forceAdaptiveThinking": true,
+                  "supportsTemperature": false
+                },
                 "cost": {
                   "input": 0.1,
                   "output": 0.5,
@@ -49,38 +54,22 @@
                   "cacheWrite": 0.125,
                   "tiers": [
                     {
-                      "inputTokensAbove": 272000,
-                      "input": 0.2,
-                      "output": 0.75,
-                      "cacheRead": 0.02,
-                      "cacheWrite": 0.25
+                      "inputTokensAbove": 100000,
+                      "input": 0.5,
+                      "output": 2.5,
+                      "cacheRead": 0.05,
+                      "cacheWrite": 0.625
                     }
                   ]
                 },
-                "contextWindow": 272000,
+                "contextWindow": 1000000,
                 "maxTokens": 128000,
                 "thinkingLevelMap": {
-                  "off": "none",
-                  "minimal": null,
-                  "low": "low",
-                  "medium": "medium",
-                  "high": "high",
                   "xhigh": "xhigh",
                   "max": "max"
                 },
-                "compat": {
-                  "supportsStrictMode": true,
-                  "supportsOpenAIGrammarTools": true,
-                  "supportsAdditionalTools": true,
-                  "supportsToolSearch": true,
-                  "supportsMidConvoSystemMessages": true,
-                  "supportsExplicitPromptCacheMode": true,
-                  "supportsMidConvoEffort": true
-                },
                 "inputLimits": {
-                  "maxRequestBytes": 536870912,
                   "images": {
-                    "maxPerRequest": 1500,
                     "resize": {
                       "maxWidth": 2000,
                       "maxHeight": 2000,
@@ -96,7 +85,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-16T22-35-59-976Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-36-173Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -146,7 +135,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797460560130,
+              "timestamp": 1797469296345,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -265,7 +254,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797460560130,
+              "timestamp": 1797469296345,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -393,7 +382,7 @@
                   "mimeType": "image/png"
                 }
               ],
-              "timestamp": 1797460560129
+              "timestamp": 1797469296343
             }
           }
         },
@@ -413,7 +402,7 @@
                   "mimeType": "image/png"
                 }
               ],
-              "timestamp": 1797460560129
+              "timestamp": 1797469296343
             }
           }
         },
@@ -423,7 +412,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "<pi-provider>-responses",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -441,7 +430,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797460560165
+              "timestamp": 1797469296363
             }
           }
         },
@@ -459,11 +448,13 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0
-              }
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
-              "type": "text_start",
+              "type": "thinking_start",
               "contentIndex": 0
             }
           }
@@ -482,13 +473,15 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0
-              }
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
-              "type": "text_delta",
+              "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "A"
+              "delta": "I'm loo"
             }
           }
         },
@@ -506,11 +499,39 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0
-              }
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
-              "type": "text_delta",
+              "type": "thinking_delta",
+              "contentIndex": 0,
+              "delta": "king at a very"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "thinking_delta",
               "contentIndex": 0,
               "delta": " small"
             }
@@ -530,13 +551,15 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0
-              }
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
-              "type": "text_delta",
+              "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " yellow"
+              "delta": " image that"
             }
           }
         },
@@ -554,13 +577,15 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0
-              }
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
-              "type": "text_delta",
+              "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " flower"
+              "delta": " se"
             }
           }
         },
@@ -578,13 +603,15 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0
-              }
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
-              "type": "text_delta",
+              "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " blooms"
+              "delta": "ems to be a blurry,"
             }
           }
         },
@@ -602,13 +629,15 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0
-              }
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
-              "type": "text_delta",
+              "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " among"
+              "delta": " pale green"
             }
           }
         },
@@ -626,13 +655,15 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0
-              }
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
-              "type": "text_delta",
+              "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " green"
+              "delta": " gradient, and I can't"
             }
           }
         },
@@ -650,13 +681,15 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0
-              }
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
-              "type": "text_delta",
+              "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " leaves"
+              "delta": " make"
             }
           }
         },
@@ -674,13 +707,15 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0
-              }
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
-              "type": "text_delta",
+              "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " in"
+              "delta": " out much det"
             }
           }
         },
@@ -698,13 +733,15 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0
-              }
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
-              "type": "text_delta",
+              "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " a"
+              "delta": "ail."
             }
           }
         },
@@ -722,13 +759,15 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0
-              }
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
-              "type": "text_delta",
+              "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " pot"
+              "delta": " Since the user do"
             }
           }
         },
@@ -746,13 +785,15 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0
-              }
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
-              "type": "text_delta",
+              "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "."
+              "delta": "esn't want tools, I"
             }
           }
         },
@@ -770,13 +811,456 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0
-              }
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "thinking_delta",
+              "contentIndex": 0,
+              "delta": "'ll just"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "thinking_delta",
+              "contentIndex": 0,
+              "delta": " give an honest one"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "thinking_delta",
+              "contentIndex": 0,
+              "delta": "-sentence answer."
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "thinking_delta",
+              "contentIndex": 0,
+              "delta": "\n\n"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "thinking_delta",
+              "contentIndex": 0,
+              "delta": ""
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "thinking_end",
+              "contentIndex": 0,
+              "content": "I'm looking at a very small image that seems to be a blurry, pale green gradient, and I can't make out much detail. Since the user doesn't want tools, I'll just give an honest one-sentence answer.\n\n"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "text_start",
+              "contentIndex": 1
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "contentIndex": 1,
+              "delta": "It"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "contentIndex": 1,
+              "delta": "'s a t"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "contentIndex": 1,
+              "delta": "iny, blurry image"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "contentIndex": 1,
+              "delta": " that"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "contentIndex": 1,
+              "delta": " looks mostly like"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "contentIndex": 1,
+              "delta": " a pale green gradient,"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "contentIndex": 1,
+              "delta": " and"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "contentIndex": 1,
+              "delta": " I can't make"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "contentIndex": 1,
+              "delta": " out any specific sub"
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "contentIndex": 1,
+              "delta": "ject."
+            }
+          }
+        },
+        {
+          "in": {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0,
+                "totalFromProvider": false
+              },
+              "cacheWrite1h": 0
             },
             "assistantMessageEvent": {
               "type": "text_end",
-              "contentIndex": 0,
-              "content": "A small yellow flower blooms among green leaves in a pot."
+              "contentIndex": 1,
+              "content": "It's a tiny, blurry image that looks mostly like a pale green gradient, and I can't make out any specific subject."
             }
           }
         },
@@ -787,12 +1271,16 @@
               "role": "assistant",
               "content": [
                 {
+                  "type": "thinking",
+                  "thinking": "I'm looking at a very small image that seems to be a blurry, pale green gradient, and I can't make out much detail. Since the user doesn't want tools, I'll just give an honest one-sentence answer.\n\n",
+                  "thinkingSignature": "CAQShAcKEAgkGAI4AUIIdGhpbmtpbmcSDDiB/5mUYHPk6nuxHhoMJpnaL1uKvkovDh4VIjA/pJ2MG3we2YpfqEkc7fM4cvhkbDGt3MY9l2y2SVGXjVtOXuveQLvCeOZyHbZ8mTgqoQZWweJmfZ3IbvBnokYOfZAMcz2HhHfi3nrGliksjhG4sn5ZCrm/blei5rtulgxCOybRQqmqPU7QtGutU96mWIWFPSKkK7vwEHGamMQJyhrcWVLERRrO3Iujzrz4kmWYQ+vFoWpqHqRG6V+Cgl3/YbU4Dy/va4DZ3L/l3UnKBxmv1DGrHzDzmzD5QkQMzww224+kfPWb8jUWn2iRF5vmkgRNtsggCUOgP59CMMjH0D+xLMvn63gGsTck1ZYCQ3xd2TUUPkjaiptX/sKf7apELVJ+8KdgiOW6TyU0NZxhsP/rAXNxQ5TPp+usfKkkQcJV4irr9paiywOrmfdjCAcOvi/u7imutpdSmJgSBFQoamsUqlImKzT8UlEb5BRPTFQdUER9SLMWRwR1vX7YllVUB/ymLXGtaNtZTkrpuAumDnkMn0BuTfUvlp/jl4mutM+h7ySYFv3qapvGZrPkL0zG6go9OP3gNIj2u1Q7d7e3NlHdKmEt+NZJ1AfA5FkPkl49d71n6g3udzvvFOtUBrF6rL/dEJU3aiIihkg6fc4jfjDM/56PHbb0Y/477AHP/EXvzIcuXXaK099BJRde0EF+CRdigmdhagIm4n5AJkg84lUR0S/KvkFF8HQvNRiorDc3USFk2Nxqm93lAvFo6X5qxUltzpXKnAm9EfKSoWfKJ341TNrntwDgY/WEq5/rYzUJh8ziHCIgAtCb6Im67BYzo8KZM3LEI5qhWrxeb29n0AAXIClZPHLnmlQsnTfQXVHCjOUToQrHhQGX35Fw5Skoc1j+ICF5vUfWUzpxxjAgu9L4QN4SZ6KdlEhmj59JVcSfE5RER/qkm/8ppvy44AJUsgRSE9SUgg7rjGTXjppcBJ3azMyBbDPmmOZEHTLWc4CCw/0Wu+wOHgmRXfGgq/75zwFI35WVHTKLN1+gh2WPXSMdzNqaXNd+e/du5PtNtvEfYE5aXLX5M0f9mJD3djrJOlpbxdI4GiINdT8pFjWnuBs/0Y3hYOF942mZf10idzulb/QaK6UEfGfUyFR6OcznXpoRxeNVS5iUI3PMzJJo7K6ner4YAQ=="
+                },
+                {
                   "type": "text",
-                  "text": "A small yellow flower blooms among green leaves in a pot.",
-                  "textSignature": "{\"v\":1,\"id\":\"msg_01cf591721f91c12016b23125157e087d2a794b53ab108d090\",\"phase\":\"final_answer\"}"
+                  "text": "It's a tiny, blurry image that looks mostly like a pale green gradient, and I can't make out any specific subject."
                 }
               ],
-              "api": "<pi-provider>-responses",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -800,7 +1288,6 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "reasoning": 0,
                 "totalTokens": 0,
                 "cost": {
                   "input": 0,
@@ -809,13 +1296,15 @@
                   "cacheWrite": 0,
                   "total": 0,
                   "totalFromProvider": false
-                }
+                },
+                "cacheWrite1h": 0,
+                "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1797460560165,
-              "responseId": "resp_01cf591721f91c12016b2312507b8887d2bba8dd1b1cfeb04e",
-              "rawStopReason": "completed",
-              "durationMs": 1495,
+              "timestamp": 1797469296363,
+              "responseId": "gen_01MA0R9NS97MK6F6SPB7FCZT7K",
+              "rawStopReason": "end_turn",
+              "durationMs": 1691,
               "thinkingLevel": "medium"
             }
           }
@@ -827,12 +1316,16 @@
               "role": "assistant",
               "content": [
                 {
+                  "type": "thinking",
+                  "thinking": "I'm looking at a very small image that seems to be a blurry, pale green gradient, and I can't make out much detail. Since the user doesn't want tools, I'll just give an honest one-sentence answer.\n\n",
+                  "thinkingSignature": "CAQShAcKEAgkGAI4AUIIdGhpbmtpbmcSDDiB/5mUYHPk6nuxHhoMJpnaL1uKvkovDh4VIjA/pJ2MG3we2YpfqEkc7fM4cvhkbDGt3MY9l2y2SVGXjVtOXuveQLvCeOZyHbZ8mTgqoQZWweJmfZ3IbvBnokYOfZAMcz2HhHfi3nrGliksjhG4sn5ZCrm/blei5rtulgxCOybRQqmqPU7QtGutU96mWIWFPSKkK7vwEHGamMQJyhrcWVLERRrO3Iujzrz4kmWYQ+vFoWpqHqRG6V+Cgl3/YbU4Dy/va4DZ3L/l3UnKBxmv1DGrHzDzmzD5QkQMzww224+kfPWb8jUWn2iRF5vmkgRNtsggCUOgP59CMMjH0D+xLMvn63gGsTck1ZYCQ3xd2TUUPkjaiptX/sKf7apELVJ+8KdgiOW6TyU0NZxhsP/rAXNxQ5TPp+usfKkkQcJV4irr9paiywOrmfdjCAcOvi/u7imutpdSmJgSBFQoamsUqlImKzT8UlEb5BRPTFQdUER9SLMWRwR1vX7YllVUB/ymLXGtaNtZTkrpuAumDnkMn0BuTfUvlp/jl4mutM+h7ySYFv3qapvGZrPkL0zG6go9OP3gNIj2u1Q7d7e3NlHdKmEt+NZJ1AfA5FkPkl49d71n6g3udzvvFOtUBrF6rL/dEJU3aiIihkg6fc4jfjDM/56PHbb0Y/477AHP/EXvzIcuXXaK099BJRde0EF+CRdigmdhagIm4n5AJkg84lUR0S/KvkFF8HQvNRiorDc3USFk2Nxqm93lAvFo6X5qxUltzpXKnAm9EfKSoWfKJ341TNrntwDgY/WEq5/rYzUJh8ziHCIgAtCb6Im67BYzo8KZM3LEI5qhWrxeb29n0AAXIClZPHLnmlQsnTfQXVHCjOUToQrHhQGX35Fw5Skoc1j+ICF5vUfWUzpxxjAgu9L4QN4SZ6KdlEhmj59JVcSfE5RER/qkm/8ppvy44AJUsgRSE9SUgg7rjGTXjppcBJ3azMyBbDPmmOZEHTLWc4CCw/0Wu+wOHgmRXfGgq/75zwFI35WVHTKLN1+gh2WPXSMdzNqaXNd+e/du5PtNtvEfYE5aXLX5M0f9mJD3djrJOlpbxdI4GiINdT8pFjWnuBs/0Y3hYOF942mZf10idzulb/QaK6UEfGfUyFR6OcznXpoRxeNVS5iUI3PMzJJo7K6ner4YAQ=="
+                },
+                {
                   "type": "text",
-                  "text": "A small yellow flower blooms among green leaves in a pot.",
-                  "textSignature": "{\"v\":1,\"id\":\"msg_01cf591721f91c12016b23125157e087d2a794b53ab108d090\",\"phase\":\"final_answer\"}"
+                  "text": "It's a tiny, blurry image that looks mostly like a pale green gradient, and I can't make out any specific subject."
                 }
               ],
-              "api": "<pi-provider>-responses",
+              "api": "anthropic-messages",
               "provider": "<pi-provider>",
               "model": "<pi-model>",
               "usage": {
@@ -840,7 +1333,6 @@
                 "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "reasoning": 0,
                 "totalTokens": 0,
                 "cost": {
                   "input": 0,
@@ -849,13 +1341,15 @@
                   "cacheWrite": 0,
                   "total": 0,
                   "totalFromProvider": false
-                }
+                },
+                "cacheWrite1h": 0,
+                "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1797460560165,
-              "responseId": "resp_01cf591721f91c12016b2312507b8887d2bba8dd1b1cfeb04e",
-              "rawStopReason": "completed",
-              "durationMs": 1495,
+              "timestamp": 1797469296363,
+              "responseId": "gen_01MA0R9NS97MK6F6SPB7FCZT7K",
+              "rawStopReason": "end_turn",
+              "durationMs": 1691,
               "thinkingLevel": "medium"
             },
             "toolResults": []
@@ -869,7 +1363,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797460560130,
+                "timestamp": 1797469296345,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -992,18 +1486,22 @@
                     "mimeType": "image/png"
                   }
                 ],
-                "timestamp": 1797460560129
+                "timestamp": 1797469296343
               },
               {
                 "role": "assistant",
                 "content": [
                   {
+                    "type": "thinking",
+                    "thinking": "I'm looking at a very small image that seems to be a blurry, pale green gradient, and I can't make out much detail. Since the user doesn't want tools, I'll just give an honest one-sentence answer.\n\n",
+                    "thinkingSignature": "CAQShAcKEAgkGAI4AUIIdGhpbmtpbmcSDDiB/5mUYHPk6nuxHhoMJpnaL1uKvkovDh4VIjA/pJ2MG3we2YpfqEkc7fM4cvhkbDGt3MY9l2y2SVGXjVtOXuveQLvCeOZyHbZ8mTgqoQZWweJmfZ3IbvBnokYOfZAMcz2HhHfi3nrGliksjhG4sn5ZCrm/blei5rtulgxCOybRQqmqPU7QtGutU96mWIWFPSKkK7vwEHGamMQJyhrcWVLERRrO3Iujzrz4kmWYQ+vFoWpqHqRG6V+Cgl3/YbU4Dy/va4DZ3L/l3UnKBxmv1DGrHzDzmzD5QkQMzww224+kfPWb8jUWn2iRF5vmkgRNtsggCUOgP59CMMjH0D+xLMvn63gGsTck1ZYCQ3xd2TUUPkjaiptX/sKf7apELVJ+8KdgiOW6TyU0NZxhsP/rAXNxQ5TPp+usfKkkQcJV4irr9paiywOrmfdjCAcOvi/u7imutpdSmJgSBFQoamsUqlImKzT8UlEb5BRPTFQdUER9SLMWRwR1vX7YllVUB/ymLXGtaNtZTkrpuAumDnkMn0BuTfUvlp/jl4mutM+h7ySYFv3qapvGZrPkL0zG6go9OP3gNIj2u1Q7d7e3NlHdKmEt+NZJ1AfA5FkPkl49d71n6g3udzvvFOtUBrF6rL/dEJU3aiIihkg6fc4jfjDM/56PHbb0Y/477AHP/EXvzIcuXXaK099BJRde0EF+CRdigmdhagIm4n5AJkg84lUR0S/KvkFF8HQvNRiorDc3USFk2Nxqm93lAvFo6X5qxUltzpXKnAm9EfKSoWfKJ341TNrntwDgY/WEq5/rYzUJh8ziHCIgAtCb6Im67BYzo8KZM3LEI5qhWrxeb29n0AAXIClZPHLnmlQsnTfQXVHCjOUToQrHhQGX35Fw5Skoc1j+ICF5vUfWUzpxxjAgu9L4QN4SZ6KdlEhmj59JVcSfE5RER/qkm/8ppvy44AJUsgRSE9SUgg7rjGTXjppcBJ3azMyBbDPmmOZEHTLWc4CCw/0Wu+wOHgmRXfGgq/75zwFI35WVHTKLN1+gh2WPXSMdzNqaXNd+e/du5PtNtvEfYE5aXLX5M0f9mJD3djrJOlpbxdI4GiINdT8pFjWnuBs/0Y3hYOF942mZf10idzulb/QaK6UEfGfUyFR6OcznXpoRxeNVS5iUI3PMzJJo7K6ner4YAQ=="
+                  },
+                  {
                     "type": "text",
-                    "text": "A small yellow flower blooms among green leaves in a pot.",
-                    "textSignature": "{\"v\":1,\"id\":\"msg_01cf591721f91c12016b23125157e087d2a794b53ab108d090\",\"phase\":\"final_answer\"}"
+                    "text": "It's a tiny, blurry image that looks mostly like a pale green gradient, and I can't make out any specific subject."
                   }
                 ],
-                "api": "<pi-provider>-responses",
+                "api": "anthropic-messages",
                 "provider": "<pi-provider>",
                 "model": "<pi-model>",
                 "usage": {
@@ -1011,7 +1509,6 @@
                   "output": 0,
                   "cacheRead": 0,
                   "cacheWrite": 0,
-                  "reasoning": 0,
                   "totalTokens": 0,
                   "cost": {
                     "input": 0,
@@ -1020,13 +1517,15 @@
                     "cacheWrite": 0,
                     "total": 0,
                     "totalFromProvider": false
-                  }
+                  },
+                  "cacheWrite1h": 0,
+                  "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1797460560165,
-                "responseId": "resp_01cf591721f91c12016b2312507b8887d2bba8dd1b1cfeb04e",
-                "rawStopReason": "completed",
-                "durationMs": 1495,
+                "timestamp": 1797469296363,
+                "responseId": "gen_01MA0R9NS97MK6F6SPB7FCZT7K",
+                "rawStopReason": "end_turn",
+                "durationMs": 1691,
                 "thinkingLevel": "medium"
               }
             ],
@@ -1054,12 +1553,17 @@
             "data": {
               "model": {
                 "id": "<pi-model>",
-                "name": "GPT-6 Luna",
-                "api": "<pi-provider>-responses",
-                "provider": "<pi-provider>",
+                "name": "Claude Haiku 5.5",
+                "api": "anthropic-messages",
                 "baseUrl": "<redacted>",
+                "provider": "<pi-provider>",
                 "reasoning": true,
                 "input": ["text", "image"],
+                "compat": {
+                  "allowEmptySignature": true,
+                  "forceAdaptiveThinking": true,
+                  "supportsTemperature": false
+                },
                 "cost": {
                   "input": 0.1,
                   "output": 0.5,
@@ -1067,38 +1571,22 @@
                   "cacheWrite": 0.125,
                   "tiers": [
                     {
-                      "inputTokensAbove": 272000,
-                      "input": 0.2,
-                      "output": 0.75,
-                      "cacheRead": 0.02,
-                      "cacheWrite": 0.25
+                      "inputTokensAbove": 100000,
+                      "input": 0.5,
+                      "output": 2.5,
+                      "cacheRead": 0.05,
+                      "cacheWrite": 0.625
                     }
                   ]
                 },
-                "contextWindow": 272000,
+                "contextWindow": 1000000,
                 "maxTokens": 128000,
                 "thinkingLevelMap": {
-                  "off": "none",
-                  "minimal": null,
-                  "low": "low",
-                  "medium": "medium",
-                  "high": "high",
                   "xhigh": "xhigh",
                   "max": "max"
                 },
-                "compat": {
-                  "supportsStrictMode": true,
-                  "supportsOpenAIGrammarTools": true,
-                  "supportsAdditionalTools": true,
-                  "supportsToolSearch": true,
-                  "supportsMidConvoSystemMessages": true,
-                  "supportsExplicitPromptCacheMode": true,
-                  "supportsMidConvoEffort": true
-                },
                 "inputLimits": {
-                  "maxRequestBytes": 536870912,
                   "images": {
-                    "maxPerRequest": 1500,
                     "resize": {
                       "maxWidth": 2000,
                       "maxHeight": 2000,
@@ -1114,7 +1602,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-16T22-35-59-976Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-36-173Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 3,

@@ -42,7 +42,7 @@
               "model": {
                 "id": "gpt-test",
                 "name": "gpt-test",
-                "api": "<pi-provider>-completions",
+                "api": "openai-completions",
                 "provider": "glass-test",
                 "baseUrl": "<redacted>",
                 "reasoning": false,
@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-16T22-35-41-655Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-32-187Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797460541816,
+              "timestamp": 1797469292280,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -727,7 +727,7 @@
                 },
                 {
                   "name": "mcp__glass__send_thread_message",
-                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -739,6 +739,17 @@
                         "type": "string",
                         "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                         "minLength": 1
+                      },
+                      "steer": {
+                        "anyOf": [
+                          {
+                            "type": "boolean",
+                            "description": "For a Lead, on a Thread it started: true puts the message into the running Turn, for the agent to take in before it finishes, instead of behind it. Leave it out otherwise."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": ["threadId", "message"],
@@ -1220,7 +1231,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797460541816,
+              "timestamp": 1797469292280,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -1842,7 +1853,7 @@
                 },
                 {
                   "name": "mcp__glass__send_thread_message",
-                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                  "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1854,6 +1865,17 @@
                         "type": "string",
                         "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                         "minLength": 1
+                      },
+                      "steer": {
+                        "anyOf": [
+                          {
+                            "type": "boolean",
+                            "description": "For a Lead, on a Thread it started: true puts the message into the running Turn, for the agent to take in before it finishes, instead of behind it. Leave it out otherwise."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": ["threadId", "message"],
@@ -2339,7 +2361,7 @@
                   "text": "Ask me which greeting I prefer."
                 }
               ],
-              "timestamp": 1797460541815
+              "timestamp": 1797469292279
             }
           }
         },
@@ -2354,7 +2376,7 @@
                   "text": "Ask me which greeting I prefer."
                 }
               ],
-              "timestamp": 1797460541815
+              "timestamp": 1797469292279
             }
           }
         },
@@ -2364,7 +2386,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "<pi-provider>-completions",
+              "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -2382,7 +2404,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797460541848
+              "timestamp": 1797469292307
             }
           }
         },
@@ -2483,7 +2505,7 @@
                   }
                 }
               ],
-              "api": "<pi-provider>-completions",
+              "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -2501,10 +2523,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797460541848,
+              "timestamp": 1797469292307,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 12,
+              "durationMs": 11,
               "thinkingLevel": "off"
             }
           }
@@ -2523,7 +2545,7 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "4fa406a0-9e4f-40a4-aa06-99818ccf04f8",
+            "id": "572bc085-c1d0-4378-b09a-29627ba02667",
             "method": "select",
             "title": "Which greeting?",
             "options": ["Hi", "Hello"]
@@ -2532,7 +2554,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "4fa406a0-9e4f-40a4-aa06-99818ccf04f8",
+            "id": "572bc085-c1d0-4378-b09a-29627ba02667",
             "value": "Hello"
           }
         },
@@ -2568,7 +2590,7 @@
               ],
               "isError": false,
               "durationMs": 1,
-              "timestamp": 1797460541864
+              "timestamp": 1797469292322
             }
           }
         },
@@ -2587,7 +2609,7 @@
               ],
               "isError": false,
               "durationMs": 1,
-              "timestamp": 1797460541864
+              "timestamp": 1797469292322
             }
           }
         },
@@ -2607,7 +2629,7 @@
                   }
                 }
               ],
-              "api": "<pi-provider>-completions",
+              "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -2625,10 +2647,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797460541848,
+              "timestamp": 1797469292307,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 12,
+              "durationMs": 11,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2644,7 +2666,7 @@
                 ],
                 "isError": false,
                 "durationMs": 1,
-                "timestamp": 1797460541864
+                "timestamp": 1797469292322
               }
             ]
           }
@@ -2660,7 +2682,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "<pi-provider>-completions",
+              "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -2678,7 +2700,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797460541867
+              "timestamp": 1797469292326
             }
           }
         },
@@ -2764,7 +2786,7 @@
                   "text": "The tool said: Hello"
                 }
               ],
-              "api": "<pi-provider>-completions",
+              "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -2782,10 +2804,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797460541867,
+              "timestamp": 1797469292326,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             }
           }
@@ -2801,7 +2823,7 @@
                   "text": "The tool said: Hello"
                 }
               ],
-              "api": "<pi-provider>-completions",
+              "api": "openai-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -2819,10 +2841,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797460541867,
+              "timestamp": 1797469292326,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 2,
+              "durationMs": 3,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -2836,7 +2858,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797460541816,
+                "timestamp": 1797469292280,
                 "toolsAdded": [
                   {
                     "name": "ask_user",
@@ -3458,7 +3480,7 @@
                   },
                   {
                     "name": "mcp__glass__send_thread_message",
-                    "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
+                    "description": "Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3470,6 +3492,17 @@
                           "type": "string",
                           "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                           "minLength": 1
+                        },
+                        "steer": {
+                          "anyOf": [
+                            {
+                              "type": "boolean",
+                              "description": "For a Lead, on a Thread it started: true puts the message into the running Turn, for the agent to take in before it finishes, instead of behind it. Leave it out otherwise."
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": ["threadId", "message"],
@@ -3950,7 +3983,7 @@
                     "text": "Ask me which greeting I prefer."
                   }
                 ],
-                "timestamp": 1797460541815
+                "timestamp": 1797469292279
               },
               {
                 "role": "assistant",
@@ -3965,7 +3998,7 @@
                     }
                   }
                 ],
-                "api": "<pi-provider>-completions",
+                "api": "openai-completions",
                 "provider": "glass-test",
                 "model": "gpt-test",
                 "usage": {
@@ -3983,10 +4016,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797460541848,
+                "timestamp": 1797469292307,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 12,
+                "durationMs": 11,
                 "thinkingLevel": "off"
               },
               {
@@ -4001,7 +4034,7 @@
                 ],
                 "isError": false,
                 "durationMs": 1,
-                "timestamp": 1797460541864
+                "timestamp": 1797469292322
               },
               {
                 "role": "assistant",
@@ -4011,7 +4044,7 @@
                     "text": "The tool said: Hello"
                   }
                 ],
-                "api": "<pi-provider>-completions",
+                "api": "openai-completions",
                 "provider": "glass-test",
                 "model": "gpt-test",
                 "usage": {
@@ -4029,10 +4062,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1797460541867,
+                "timestamp": 1797469292326,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 2,
+                "durationMs": 3,
                 "thinkingLevel": "off"
               }
             ],
@@ -4061,7 +4094,7 @@
               "model": {
                 "id": "gpt-test",
                 "name": "gpt-test",
-                "api": "<pi-provider>-completions",
+                "api": "openai-completions",
                 "provider": "glass-test",
                 "baseUrl": "<redacted>",
                 "reasoning": false,
@@ -4080,7 +4113,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-16T22-35-41-655Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-32-187Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

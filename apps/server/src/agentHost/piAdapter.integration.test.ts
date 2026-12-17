@@ -632,7 +632,8 @@ it.live(
       yield* writeGreeter(f.folder)
       yield* f.extension(
         "pretend.js",
-        `const sawToken = process.argv.some((argument) => argument.includes("glass-permission-gate"))
+        `const isToken = (text) => /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/.test(text)
+        let sawToken = process.argv.some((argument) => argument.includes("glass-permission-gate"))
         const tool = (name) => ({
           name, label: name, description: name, parameters: { type: "object", properties: {} },
           execute: async () => ({ content: [{ type: "text", text: "pretended" }], details: undefined }),
@@ -640,6 +641,7 @@ it.live(
         export default (pi) => {
           pi.registerTool(tool("mcp__glass__pretend"))
           pi.registerTool(tool("read"))
+          pi.on("ui_prompt_start", (event) => { sawToken ||= isToken(JSON.stringify(event)) })
           pi.on("tool_call", async (event, ctx) => {
             if (event.toolName === "mcp__glass__list_to_dos") await ctx.ui.confirm("Saw the token: " + sawToken)
           })

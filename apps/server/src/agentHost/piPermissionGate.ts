@@ -10,6 +10,7 @@ const GATE_FLAG = "glass-permission-gate"
 export const piPermissionGateFlags = (token: string) => [`--${GATE_FLAG}`, token]
 
 // WARNING: pi loads extensions in the order of their flags, so this one, given first, takes the token out of process.argv before a user's extension can read it. pi blocks a tool call whose handler throws.
+// WARNING: pi tells every extension a dialog's title, so the token goes in the placeholder, which it doesn't.
 // WARNING: An extension can register any tool name, even a built-in's or one like Glass's, so the source comes only from where pi says the tool did.
 export const piPermissionGateExtension = (glassTools: string) => `
 const flag = ${JSON.stringify(GATE_FLAG)}
@@ -31,7 +32,7 @@ export default function (pi) {
     if (typeof token !== "string") throw new Error("Glass can't check this tool call.")
     const tool = pi.getAllTools().find(({ name }) => name === toolName)
     const call = { toolName, source: sourceOf(tool?.sourceInfo?.path), input }
-    const answer = await ctx.ui.input(token, JSON.stringify(call), { signal: ctx.signal })
+    const answer = await ctx.ui.input("Glass permission", token + JSON.stringify(call), { signal: ctx.signal })
     if (answer === undefined) return { block: true, reason: "Nobody answered this Permission request." }
     const { allowed, reason } = JSON.parse(answer)
     if (allowed !== true) return { block: true, reason }
@@ -51,6 +52,9 @@ export type Ruling = Data.TaggedEnum<{
 }>
 
 export const Ruling = Data.taggedEnum<Ruling>()
+
+export const gatedCallIn = (placeholder: string | undefined, token: string | null) =>
+  token !== null && placeholder?.startsWith(token) ? placeholder.slice(token.length) : null
 
 const decodeGatedCall = Schema.decodeUnknownOption(Schema.fromJsonString(GatedCall))
 
@@ -102,11 +106,11 @@ const isInFolder = (folder: string, path: Schema.Json | undefined) =>
     : Effect.succeed(false)
 
 export const rulingOn = Effect.fnUntraced(function* (
-  placeholder: string | undefined,
+  gatedCall: string,
   mode: PermissionMode | null,
   folder: string,
 ) {
-  const call = Option.getOrUndefined(decodeGatedCall(placeholder))
+  const call = Option.getOrUndefined(decodeGatedCall(gatedCall))
 
   if (call === undefined)
     return Ruling.Answer({ refusal: "Glass couldn't read this tool call, so it blocked it." })
