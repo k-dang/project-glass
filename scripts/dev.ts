@@ -335,7 +335,6 @@ const launchElectron = () => {
   if (fakeHome) {
     const visible = configureDemoWindow(fakeHome, env, {
       scenario: first ? workspace : undefined,
-      seeds: first && workspace === "permission",
       controls: workspace,
     })
 

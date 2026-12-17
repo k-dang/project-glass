@@ -100,8 +100,7 @@ export const launchBackend = Effect.fn("launchBackend")(function* (options: {
       options.fork({
         GLASS_PORT: String(port),
         GLASS_TOKEN: token,
-        GLASS_ALLOWED_ORIGINS: options.rendererOrigin,
-        GLASS_DATA_DIRECTORY: options.dataDirectory,
+        GLASS_RENDERER_ORIGIN: options.rendererOrigin,
       }),
     ),
     (started) =>

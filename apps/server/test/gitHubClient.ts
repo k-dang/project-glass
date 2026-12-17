@@ -21,7 +21,7 @@ export const clientWith = Effect.fnUntraced(function* (
         Layer.succeed(ServerConfig, {
           port: 0,
           token: Redacted.make("test-launch-token"),
-          allowedOrigins: new Set<string>(),
+          rendererOrigin: undefined,
           githubApiUrl: "http://127.0.0.1",
           agentHostBundle: "agentHost.mjs",
           gitRemote: "https://github.com",
