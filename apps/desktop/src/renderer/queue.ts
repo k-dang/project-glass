@@ -49,6 +49,8 @@ const refreshProblemAtom = backendRuntime
   .atom((get) => {
     if (!get(documentVisibleAtom) || !get(backendReachableAtom)) return Stream.never
 
+    get.mount(refreshQueueAtom)
+
     const focus = () => {
       if (document.visibilityState === "visible" && !get.once(refreshQueueAtom).waiting) {
         get.set(refreshQueueAtom, undefined)

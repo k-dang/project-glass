@@ -11,7 +11,7 @@ import {
 } from "@glass/contracts"
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import { Effect, Stream } from "effect"
-import { AtomRegistry } from "effect/reactivity"
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
 import type { FakePullRequest } from "../../../server/test/desktopTests"
 import {
@@ -22,7 +22,7 @@ import {
   reloadPullRequest,
   targetAtom,
 } from "./reviewsArea"
-import { savedQueueAtom, watchedQueueAtom } from "./queue"
+import { refreshQueueAtom, savedQueueAtom, watchedQueueAtom } from "./queue"
 import { backendReachableAtom } from "./backend"
 import { inboxStatusAtom } from "./liveStatus"
 import { eventually } from "../../test/eventually"
@@ -679,8 +679,13 @@ it("keeps saved Queue updates separate from visible refreshes across reconnects"
   await next(active)
   window.dispatchEvent(new Event("focus"))
   const refresh = await next(refreshes)
+  const transient = Atom.make(0)
+  registry.get(transient)
+  await eventually(() => expect(registry.getNodes().has(transient)).toBe(false))
+  expect(registry.get(refreshQueueAtom).waiting).toBe(true)
   window.dispatchEvent(new Event("focus"))
   refresh.proceed()
+  await eventually(() => expect(AsyncResult.isSuccess(registry.get(refreshQueueAtom))).toBe(true))
   setDocumentVisible(false)
   registry.set(backendReachableAtom, false)
   registry.set(backendReachableAtom, true)
