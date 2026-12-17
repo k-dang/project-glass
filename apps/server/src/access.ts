@@ -29,7 +29,7 @@ export const RendererAccess = HttpRouter.middleware(
 
         const origin = request.headers["origin"]
 
-        if (origin === undefined || config.allowedOrigins.has(origin)) {
+        if (origin === undefined || origin === config.rendererOrigin) {
           return yield* httpEffect
         }
 

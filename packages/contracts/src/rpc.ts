@@ -14,7 +14,7 @@ import { RendererEvent } from "./diagnostics"
 import { AgentHarness, HarnessSettings, PermissionMode } from "./harness"
 import {
   Thread,
-  ThreadStandingList,
+  ListedStanding,
   ThreadsChange,
   ThreadBusy,
   ThreadChanges,
@@ -75,6 +75,7 @@ import {
   TurnSeen,
 } from "./inbox"
 import { Issue } from "./issue"
+import { ListChange } from "./listChange"
 import {
   OutsideAgent,
   OutsideAgentDecision,
@@ -388,7 +389,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: Schema.Union([ConnectionError, ActivityLogError]),
   }),
   Rpc.make("ListToDos", { success: Schema.Array(ToDo), error: ToDoError }),
-  Rpc.make("WatchToDos", { success: Schema.Array(ToDo), error: ToDoError, stream: true }),
+  Rpc.make("WatchToDos", { success: ListChange(ToDo), error: ToDoError, stream: true }),
   Rpc.make("AddToDo", {
     payload: { title: ToDoTitle, notes: Schema.String, images: ToDoImageUploads },
     ...toDoSave,
@@ -415,8 +416,8 @@ export class GlassRpcs extends RpcGroup.make(
     stream: true,
   }),
   Rpc.make("WatchFailedRemovals", { success: Schema.Array(FailedRemoval), stream: true }),
-  Rpc.make("WatchThreadStandings", { success: ThreadStandingList, stream: true }),
-  Rpc.make("WatchIssues", { success: Schema.Array(Issue), stream: true }),
+  Rpc.make("WatchThreadStandings", { success: ListChange(ListedStanding), stream: true }),
+  Rpc.make("WatchIssues", { success: ListChange(Issue), stream: true }),
   Rpc.make("BringBackThread", {
     payload: { threadId: Schema.String },
     error: Schema.Union([ThreadNotFound, ThreadError]),
@@ -436,7 +437,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
   Rpc.make("WatchThreadPullRequests", {
-    success: Schema.Array(ThreadPullRequest),
+    success: ListChange(ThreadPullRequest),
     error: ThreadError,
     stream: true,
   }),

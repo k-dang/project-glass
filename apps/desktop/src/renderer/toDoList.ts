@@ -1,4 +1,4 @@
-import { ToDo } from "@glass/contracts"
+import { ToDo, listValues } from "@glass/contracts"
 import { Effect, Stream } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Backend, type BackendError, backendRuntime } from "./backend"
@@ -11,7 +11,7 @@ export interface ToDoChange {
 }
 
 export const savedToDosAtom = backendRuntime
-  .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchToDos())))
+  .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchToDos())).pipe(listValues))
   .pipe(Atom.keepAlive)
 
 export const pendingToggleAtom = Atom.make<ToDoChange["toggle"]>(undefined).pipe(Atom.keepAlive)

@@ -1,4 +1,12 @@
-import { GlassRpcs, threadChanges } from "@glass/contracts"
+import {
+  GlassRpcs,
+  listChanges,
+  ListedStanding,
+  ThreadPullRequest,
+  Issue,
+  ToDo,
+  threadChanges,
+} from "@glass/contracts"
 import { Clock, Effect, Predicate, Stream } from "effect"
 import type { Rpc } from "effect/rpc"
 import { ActivityLog } from "./ActivityLog"
@@ -33,9 +41,18 @@ import { ScheduleList } from "./ScheduleList"
 import { Subscriptions } from "./Subscriptions"
 import { LocalSkills } from "./LocalSkills"
 import { SkillPacks } from "./SkillPacks"
+import { issueKey } from "./stalledIssues"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
 import { Tours } from "./Tours"
+
+const standingChanges = listChanges(ListedStanding, ({ threadId }) => threadId)
+
+const issueChanges = listChanges(Issue, issueKey)
+
+const associationChanges = listChanges(ThreadPullRequest, ({ threadId }) => threadId)
+
+const toDoChanges = listChanges(ToDo, ({ id }) => id)
 
 export const tracingValues =
   <P, A, E, R>(watch: (payload: P) => Stream.Stream<A, E, R>) =>
@@ -199,7 +216,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ListActivityStamps: ({ since, kinds }) =>
         github.viewer.pipe(Effect.flatMap(({ login }) => activityLog.stamps(login, since, kinds))),
       ListToDos: () => toDos.list(),
-      WatchToDos: tracingValues(() => toDos.watch()),
+      WatchToDos: tracingValues(() => toDos.watch().pipe(toDoChanges)),
       AddToDo: ({ title, notes, images = [] }) => toDos.add(title, notes, images),
       EditToDo: ({ id, title, notes }) => toDos.edit(id, title, notes),
       SetToDoDone: ({ id, done }) => toDos.setDone(id, done),
@@ -244,11 +261,13 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       CreateThread: (input) => threads.create(input),
       WatchFailedRemovals: tracingValues(() => threads.watchFailedRemovals()),
       CreateLead: (input) => threads.createLead(input),
-      WatchIssues: tracingValues(() => issues.watch()),
-      WatchThreadPullRequests: tracingValues(() => threadPullRequests.watch()),
+      WatchIssues: tracingValues(() => issues.watch().pipe(issueChanges)),
+      WatchThreadPullRequests: tracingValues(() =>
+        threadPullRequests.watch().pipe(associationChanges),
+      ),
       WatchThreadReport: tracingValues(({ threadId }) => reports.watchThread(threadId)),
       ReadReportPicture: ({ id }) => reports.picture(id),
-      WatchThreadStandings: tracingValues(() => standings.watch()),
+      WatchThreadStandings: tracingValues(() => standings.watch().pipe(standingChanges)),
       WatchSubscriptions: tracingValues(({ subscriber }) => subscriptions.watch(subscriber)),
       EndSubscription: ({ subscriber, subscriptionId }) =>
         subscriptions.end(subscriber, subscriptionId).pipe(Effect.asVoid),

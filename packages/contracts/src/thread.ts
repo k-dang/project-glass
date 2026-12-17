@@ -583,11 +583,9 @@ export const ThreadStanding = Schema.Union([
 
 export type ThreadStanding = typeof ThreadStanding.Type
 
-export const ThreadStandingList = Schema.Array(
-  Schema.Struct({ threadId: Schema.String, standing: ThreadStanding }),
-)
+export const ListedStanding = Schema.Struct({ threadId: Schema.String, standing: ThreadStanding })
 
-export type ThreadStandingList = typeof ThreadStandingList.Type
+export type ThreadStandingList = ReadonlyArray<typeof ListedStanding.Type>
 
 export const Turn = Schema.Struct({
   id: Schema.String,

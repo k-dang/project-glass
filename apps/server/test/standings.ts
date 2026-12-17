@@ -1,4 +1,4 @@
-import type { GlassRpcs, ThreadStanding } from "@glass/contracts"
+import { listValues, type GlassRpcs, type ThreadStanding } from "@glass/contracts"
 import { Predicate, Schema, Stream } from "effect"
 import type { RpcClient } from "effect/rpc"
 
@@ -8,6 +8,7 @@ const sameIds = Schema.toEquivalence(Schema.Array(Schema.String))
 
 const idsWhere = (client: Client, tags: ReadonlyArray<ThreadStanding["_tag"]>) =>
   client.WatchThreadStandings().pipe(
+    listValues,
     Stream.map((standings) =>
       standings.flatMap(({ threadId, standing }) =>
         tags.includes(standing._tag) ? [threadId] : [],
@@ -21,14 +22,13 @@ export const watchSettledIds = (client: Client) => idsWhere(client, ["Settled"])
 export const watchWorkingIds = (client: Client) => idsWhere(client, ["Working", "Backgrounded"])
 
 export const watchUnseenTurns = (client: Client) =>
-  client
-    .WatchThreadStandings()
-    .pipe(
-      Stream.map((standings) =>
-        standings.flatMap(({ threadId, standing }) =>
-          Predicate.hasProperty(standing, "ended") && standing.ended !== null && standing.unseen
-            ? [{ threadId, ended: standing.ended }]
-            : [],
-        ),
+  client.WatchThreadStandings().pipe(
+    listValues,
+    Stream.map((standings) =>
+      standings.flatMap(({ threadId, standing }) =>
+        Predicate.hasProperty(standing, "ended") && standing.ended !== null && standing.unseen
+          ? [{ threadId, ended: standing.ended }]
+          : [],
       ),
-    )
+    ),
+  )

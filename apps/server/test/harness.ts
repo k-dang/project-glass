@@ -76,7 +76,7 @@ export const startBackend = Effect.fnUntraced(function* (
       Layer.provide(
         testConfig({
           GLASS_TOKEN: LAUNCH_TOKEN,
-          GLASS_ALLOWED_ORIGINS: RENDERER_ORIGIN,
+          GLASS_RENDERER_ORIGIN: RENDERER_ORIGIN,
           GLASS_HOME: home,
           GLASS_GIT_REMOTE: join(home, "no-git-remote"),
           ...github,
