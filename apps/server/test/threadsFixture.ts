@@ -298,6 +298,9 @@ export const sendGlobal = (
   context: CapturedContext | null = null,
 ) => client.SendGlobalMessage({ message, images: [], context })
 
+export const cutOffIn = (turn: Turn | undefined) =>
+  Predicate.isTagged(turn?.context, "Update") ? turn.context.cutOff : undefined
+
 export const startedWorkTold = (turns: ReadonlyArray<Turn>) =>
   turns.flatMap(({ context }) =>
     Predicate.isTagged(context, "Update")

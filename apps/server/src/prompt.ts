@@ -1,6 +1,7 @@
 import {
   type AskedQuestion,
   type CapturedContext,
+  type CutOffWork,
   type FeedbackNote,
   isLineNote,
   isRepeating,
@@ -30,6 +31,7 @@ const blockTags = [
   "glass_feedback",
   "feedback_note",
   "glass_update",
+  "cut_off_message",
   "subscription",
   "event",
   "failed_check",
@@ -229,8 +231,28 @@ const subscriptionEntry = ({ subscriptionId, subject, note, events }: UpdatedSub
   ].join("\n")
 }
 
-const updateBlock = ({ subscriptions, mergeReviews }: Update) =>
+const cutOffLines = ({ messages }: CutOffWork) => [
+  "A Turn of yours was cut off, because Glass or the process that runs its agents stopped. Part of its work may already be done, so check what is before you continue: your Issues and Notes, the Threads you started and what you sent them. Don't start a Thread, send a message or ask for a merge a second time. Then carry on with what is left.",
+  ...(messages.length === 0
+    ? []
+    : [
+        "It was working on what follows, repeated here in case it never reached you, with its images and Feedback notes after this block. Reply to the user if their message still needs an answer.",
+        ...messages.map(({ text, sender }) =>
+          [
+            opening(
+              "cut_off_message",
+              sender === null ? 'from="the user"' : `from="another agent, ${attribute(sender)}"`,
+            ),
+            withoutBlockTags(withMentions(text)),
+            closing("cut_off_message"),
+          ].join("\n"),
+        ),
+      ]),
+]
+
+const updateBlock = ({ subscriptions, mergeReviews, cutOff }: Update) =>
   block("glass_update", [
+    ...(cutOff === undefined ? [] : cutOffLines(cutOff)),
     ...(mergeReviews ?? []).map(({ number, pullRequest, revision, closed }) =>
       closed
         ? `Issue ${number}: ${referenceText(pullRequest)} closed without merging. Glass withdrew the request. Decide whether to resume work or close the Issue and update its standing.`
@@ -320,6 +342,13 @@ const feedbackIntro = (feedback: ReadonlyArray<FeedbackNote>) => {
   return "The user left these Feedback notes on your changes and on pages. A note with lines is on the code they read: lines on the old side are from before your changes, on the new side from after them. A note with a selector is on the part of the page they pointed at. Either may have changed since."
 }
 
+const withMentions = (message: string) =>
+  replaceMentions(message, (mentioned) =>
+    mentioned.kind === "toDo"
+      ? `To-do ${mentioned.id} ("${mentioned.title}")`
+      : `the file \`${mentioned.path}\``,
+  )
+
 const block = (tag: BlockTag, lines: ReadonlyArray<string>) =>
   [opening(tag), ...lines, closing(tag)].join("\n")
 
@@ -357,11 +386,7 @@ export const prompt = (
     readonly mandate?: LeadMandate | null
   } = {},
 ) => {
-  const marked = replaceMentions(message, (mentioned) =>
-    mentioned.kind === "toDo"
-      ? `To-do ${mentioned.id} ("${mentioned.title}")`
-      : `the file \`${mentioned.path}\``,
-  )
+  const marked = withMentions(message)
 
   const blocks = [
     context === null ? null : contextBlock(context),

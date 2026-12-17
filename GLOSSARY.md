@@ -181,7 +181,8 @@ _Avoid_: Watch, trigger, rule, hook
 
 **Update**:
 A Turn Glass starts in a Thread or the Global chat to tell it about the Events its Subscriptions
-are about.
+are about. One also wakes a Lead whose last Turn was lost with Glass or its agent, with what that
+Turn was on.
 _Avoid_: Notification, wake-up
 
 **PR update**:

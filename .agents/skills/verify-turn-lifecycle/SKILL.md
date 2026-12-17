@@ -17,7 +17,7 @@ A running Turn has one phase, saved in `thread_turn.phase`: `sent` (Glass saved 
 | `OrdinaryTurnsEnd` | A running Turn that doesn't redeliver is always on the host, being delivered, or has its end waiting in the journal. | The Thread shows "running" forever and every message you send only queues. |
 | `StoppedTurnsEnd` | A Turn you are stopping is always on the host, being delivered, or has its end waiting in the journal. | The Turn you stopped stays running, or runs again after a restart. |
 | `SentTurnsGetDelivered` | A sent Turn is always being delivered, or, after its agent host refused it, waits for Glass to restart. | An Update to the Global chat whose host went away stays sent and never reaches the agent until Glass restarts. |
-| `InterruptedNeverHandedOver` | Only a Turn Glass never handed to an agent host ends Interrupted. | A Turn an agent worked on says "Interrupted when Glass quit", and Glass marks the work an Update told as unheard. |
+| `InterruptedNeverHandedOver` | Only a Turn Glass never handed to an agent host ends Interrupted. | A Turn an agent worked on says "Interrupted when Glass quit", as if it had never started. |
 | `FinalEndingsStay` | Once a Turn is Done, Failed, Stopped, or Interrupted, its ending never changes. Only Cut off can be replaced. | The transcript and Started work outcomes change after the fact. |
 
 ## Run
@@ -30,12 +30,12 @@ Expect `Result: ok`: every rule holds and every mutant is caught. The full check
 
 ## Coverage
 
-Synced with the code at commit `47cb65ca`. Before you trust a result, run `git diff 47cb65ca -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `f829dd33`. Before you trust a result, run `git diff f829dd33 -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
 | `Step`, `Redelivered`, `TakesParts` | `stepTurn` (its state and its `redeliver` effect) and `takesParts` in `apps/server/src/turnState.ts` |
-| `YouSend`, `YouSendQueued`, `GlobalChatStartsUpdate`, `StartTurn`, `Settle` | `stepThread` in `apps/server/src/threadState.ts`; `execute`, `insertTurn` and `settle` in `apps/server/src/Transcripts.ts`; `startIfIdle` with `redelivers` in `apps/server/src/Updates.ts` |
+| `YouSend`, `YouSendQueued`, `GlobalChatStartsUpdate`, `StartTurn`, `Settle` | `stepThread` in `apps/server/src/threadState.ts`; `execute`, `insertTurn` and `settle` in `apps/server/src/Transcripts.ts`; `startIfIdle` with `redelivers` in `apps/server/src/Updates.ts`. The Update that wakes a Lead after a lost Turn starts like `YouSend`: it doesn't redeliver and can start ahead of a Queued message. The `verify-update-delivery` skill checks when |
 | `PrepareFails`, `HandOver`, `HostRefuses`, `GlassGetsReply`, `DeliveryTimesOut`, `Refuse` | `deliver`, `dispatch`, `settleUndelivered` in `apps/server/src/ThreadTurns.ts`; `advance` and `writeStep` in `Transcripts.ts`; `begin` in `apps/server/src/agentHost/turnLoop.ts` |
 | `HostAccepts`, `HostRefuses` | `startTurn` in `apps/server/src/agentHost/HostThreads.ts`, which refuses a Turn whose harness is turned off (`adapter` in `apps/server/src/agentHost/HostHarnesses.ts`) |
 | `GlassSavesJournal` | `save` and `writeApplied` in `Transcripts.ts` |

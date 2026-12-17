@@ -244,9 +244,11 @@ const turnLabel = (turn: Turn) =>
         Thread: () => messageLabel(turn),
         AgentMessage: () => messageLabel(turn),
         StartedByLead: () => messageLabel(turn),
-        Update: ({ subscriptions }) =>
+        Update: ({ subscriptions, cutOff }) =>
           subscriptions.length === 0
-            ? "Merge review"
+            ? cutOff
+              ? "Picked up a cut-off Turn"
+              : "Merge review"
             : `Update from Glass: ${subscriptions.map(subjectText).join(", ")}`,
         AgentReview: () => "Agent review",
         BackgroundWorkEnded: ({ work }) => work.map(backgroundWorkText).join(", "),

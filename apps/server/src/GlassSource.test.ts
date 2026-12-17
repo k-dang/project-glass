@@ -7,6 +7,7 @@ import {
   ThreadSubject,
   ThreadWaitingEvent,
   type Turn,
+  TurnCutOff,
   TurnDone,
   TurnFailed,
   TurnInterrupted,
@@ -212,7 +213,10 @@ it("marks finished work seen only once an Update that told it reached the agent"
     toldIn({ update, ended: { at, ending: TurnFailed.make({ reason: "Gone" }) } }),
     [],
   )
-  assert.deepStrictEqual(toldIn({ update, ended: { at, ending: TurnInterrupted.make({}) } }), [])
+
+  for (const ending of [TurnInterrupted.make({}), TurnCutOff.make({})])
+    assert.deepStrictEqual(toldIn({ update, ended: { at, ending } }), [])
+
   assert.deepStrictEqual(toldIn(null), [])
 })
 
