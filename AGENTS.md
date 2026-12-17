@@ -24,7 +24,7 @@ Before using ui-sdk (`@ui-sdk/react`, `@ui-sdk/core` in `apps/desktop`), read `a
 
 - Run `pnpm dev:fake` with `--background`, which keeps its window invisible and unfocused so it never covers Kevin's windows.
 - The per-launch secret travels in the `token` query parameter, so request logging stays off (`disableLogger` in `apps/server/src/server.ts`) and HTTP spans redact it (`UrlParams.CurrentRedactedNames` there).
-- Delete a Glass home with `removeGlassHome` (`apps/server/test/glassHome.ts`), which stops its agent host first; while that host runs, Windows keeps the folder locked (`EBUSY`, `EPERM`).
+- If a temporary Glass home that you created for a test or demo won't delete (`EBUSY`, `EPERM`), its agent host is probably still running. `removeGlassHome` (`apps/server/test/glassHome.ts`) stops that host, then deletes the folder.
 
 ## Tests
 
