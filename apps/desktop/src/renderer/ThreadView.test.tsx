@@ -760,7 +760,9 @@ it("toggles the Threads panel from the message box, keeping focus and the draft"
   expect(composer).toHaveProperty("textContent", "Half a message")
 })
 
-it("moves focus to the show button when the command menu hides the panel", async () => {
+// Flaky: timed out moving focus after hiding the Threads panel on Windows, then passed on the same seed.
+// oxlint-disable-next-line vitest/no-disabled-tests -- Quarantined in docs/flaky-tests.md.
+it.skip("moves focus to the show button when the command menu hides the panel", async () => {
   const { user } = mount()
 
   const hide = await screen.findByRole("button", { name: "Hide Threads panel" })
