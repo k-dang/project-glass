@@ -14,7 +14,6 @@ import { ProblemAlert, Problems } from "./ProblemAlert"
 import { QueueBar } from "./QueueBar"
 import { type Problem, settledProblem } from "./problems"
 import {
-  changedOnGitHubAtom,
   listSearchAtom,
   openWorkspaceAtom,
   reloadPullRequest,
@@ -34,7 +33,6 @@ export function PullRequestPage() {
   const result = useAtomValue(openWorkspaceAtom)
   const resumeNotice = useAtomValue(resumeNoticeAtom)
   const list = useAtomValue(listSearchAtom)
-  const changed = Option.getOrNull(AsyncResult.value(useAtomValue(changedOnGitHubAtom)))
   const reload = () => void reloadPullRequest(registry)
 
   const back = () => void navigate({ to: "/reviews", search: list })
@@ -82,7 +80,6 @@ export function PullRequestPage() {
             reactions={open.feedback.reactions}
             viewedFiles={open.feedback.viewedFiles}
             reloading={result.waiting}
-            changedOnGitHub={changed === open.workspace}
             onReload={reload}
             onBack={back}
             onOpen={openOther}

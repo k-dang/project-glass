@@ -9,6 +9,7 @@ import {
 import { Context, DateTime, Effect, Exit, Fiber, Layer, Scope, Semaphore, Stream } from "effect"
 import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
+import { PullRequestStatuses } from "./pullRequestStatus"
 import { Queue } from "./Queue"
 import { annotateUnit } from "./wideEvents"
 
@@ -37,6 +38,7 @@ export class PullRequestWorkspaces extends Context.Service<
     PullRequestWorkspaces,
     Effect.gen(function* () {
       const github = yield* GitHubClient
+      const statuses = yield* PullRequestStatuses
       const queue = yield* Queue
       const scope = yield* Scope.Scope
       const slots = yield* Semaphore.make(PREFETCH_SLOTS)
@@ -139,7 +141,7 @@ export class PullRequestWorkspaces extends Context.Service<
 
         yield* annotateUnit({ prefetched: ready !== null })
 
-        return ready ?? (yield* github.pullRequest(ref))
+        return ready ?? (yield* statuses.load(ref))
       })
 
       return PullRequestWorkspaces.of({ open })

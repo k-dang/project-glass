@@ -22,6 +22,8 @@ import {
   reloadPullRequest,
   targetAtom,
 } from "./reviewsArea"
+import { backendReachableAtom } from "./backend"
+import { inboxStatusAtom } from "./liveStatus"
 import { eventually } from "../../test/eventually"
 import { openReview } from "../../test/finishReview"
 import { ago, base, diff, known, type Known } from "../../test/pullRequests"
@@ -549,22 +551,20 @@ it("starts loading a hovered PR and opens it from that same load", async () => {
 
 it("keeps the open PR's checks current as GitHub runs them", async () => {
   const opens: Opens = []
-  const statuses: Array<HeldCall<"GetPullRequestStatus">> = []
 
   const { user, call } = mount({
-    handlers: { LoadPullRequest: hold(opens), GetPullRequestStatus: hold(statuses) },
+    handlers: { LoadPullRequest: hold(opens) },
   })
 
   await user.click(await rowFor("Greet the world"))
-  ;(await next(opens)).proceed()
-  const status = await next(statuses)
+  const open = await next(opens)
   await call(() =>
     onGitHub((greeting) => {
       greeting.checks = "PENDING"
       greeting.checkContexts = [{ kind: "CheckRun", name: "test", status: "IN_PROGRESS" }]
     }),
   )
-  status.proceed()
+  open.proceed()
   await screen.findByText("1 running")
 
   await call(() =>
@@ -576,7 +576,6 @@ it("keeps the open PR's checks current as GitHub runs them", async () => {
     }),
   )
   act(() => void window.dispatchEvent(new Event("focus")))
-  ;(await next(statuses)).proceed()
   expect(await screen.findByText("Checks passed")).toBeTruthy()
 })
 
@@ -585,33 +584,28 @@ const deleteDraft = () =>
 
 const reloadHint = () => screen.getByRole("tooltip").textContent
 
-type Checks = Array<HeldCall<"HasPullRequestChanged">>
-
 it("reopens a PR as Glass last loaded it, marking Reload once GitHub says it changed", async () => {
   const opens: Opens = []
-  const checks: Checks = []
 
   const { user, call } = mount({
     drafts: [savedDraft],
-    handlers: { LoadPullRequest: hold(opens), HasPullRequestChanged: hold(checks) },
+    handlers: { LoadPullRequest: hold(opens) },
   })
 
   await user.click(await rowFor("Greet the world"))
   ;(await next(opens)).proceed()
   await screen.findByText("Private feedback")
-  ;(await next(checks)).proceed()
   await user.click(screen.getByRole("button", { name: "Back to PRs" }))
 
   await user.click(await rowFor("Greet the world"))
-  const check = await next(checks)
-  expect(screen.getByText("head001")).toBeTruthy()
+  await screen.findByText("head001")
   expect(deleteDraft().hasAttribute("data-disabled")).toBe(false)
   await user.hover(screen.getByRole("button", { name: "Reload" }))
   await screen.findByRole("tooltip")
   expect(reloadHint()).not.toContain("Changed on GitHub")
 
   await call(() => pushHead("head002"))
-  check.proceed()
+  act(() => void window.dispatchEvent(new Event("focus")))
   await waitFor(() => expect(reloadHint()).toContain("Changed on GitHub"))
   expect(opens).toHaveLength(0)
 
@@ -624,41 +618,31 @@ it("reopens a PR as Glass last loaded it, marking Reload once GitHub says it cha
   expect(reloadHint()).not.toContain("Changed on GitHub")
 })
 
-it("monitors a visible workspace without overlapping reads or replacing its Revision and Drafts", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
-  const checks: Checks = []
-  const calls: Array<void> = []
+it("resumes watching a visible workspace without replacing its Revision and Drafts", async () => {
+  const watches: Array<unknown> = []
+  const refreshes: Array<unknown> = []
   const opens: Array<{ pullRequest: PullRequestRef }> = []
 
   const { user, call } = mount({
     drafts: [savedDraft],
     handlers: {
       LoadPullRequest: recording(opens),
-      HasPullRequestChanged: (input, options) => {
-        calls.push(undefined)
-
-        return hold(checks)(input, options)
-      },
+      WatchPullRequestStatus: recordingStream(watches),
+      RefreshPullRequestStatus: recording(refreshes),
     },
   })
 
   await user.click(await rowFor("Greet the world"))
   await screen.findByText("Private feedback")
-  const initial = await next(checks)
-  act(() => void window.dispatchEvent(new Event("focus")))
-  act(() => void vi.advanceTimersByTime(30_000))
-  expect(calls).toHaveLength(1)
-  await act(async () => initial.proceed())
-
+  await next(watches)
   act(() => setDocumentVisible(false))
-  act(() => void vi.advanceTimersByTime(60_000))
   act(() => void window.dispatchEvent(new Event("focus")))
-  expect(calls).toHaveLength(1)
-  act(() => setDocumentVisible(true))
-  const changed = await next(checks)
+  expect(refreshes).toHaveLength(0)
   await call(() => pushHead("head002"))
-  await act(async () => changed.proceed())
-
+  act(() => setDocumentVisible(true))
+  await next(watches)
+  act(() => void window.dispatchEvent(new Event("focus")))
+  await next(refreshes)
   await user.hover(screen.getByRole("button", { name: "Reload" }))
   await screen.findByRole("tooltip")
   await waitFor(() => expect(reloadHint()).toContain("Changed on GitHub"))
@@ -666,14 +650,29 @@ it("monitors a visible workspace without overlapping reads or replacing its Revi
   expect(screen.getByText("Private feedback")).toBeTruthy()
   expect(opens).toEqual([{ pullRequest: greet.ref }])
 
-  act(() => void vi.advanceTimersByTime(60_000))
-  act(() => void window.dispatchEvent(new Event("focus")))
-  expect(calls).toHaveLength(2)
-
   await user.click(screen.getByRole("button", { name: "Back to PRs" }))
-  act(() => void vi.advanceTimersByTime(60_000))
+  await screen.findByRole("tabpanel", { name: "Needs review" })
   act(() => void window.dispatchEvent(new Event("focus")))
-  expect(calls).toHaveLength(2)
+  expect(refreshes).toHaveLength(0)
+})
+
+it("resubscribes visible Inbox merge controls after a backend reconnect", async () => {
+  const watches: Array<unknown> = []
+
+  const registry = testRegistry(
+    backend({ handlers: { WatchPullRequestStatus: recordingStream(watches) } }),
+  )
+
+  const id = await callBackend(registry, () =>
+    Effect.map(fakePullRequest(greet.ref), (pr) => pr.id),
+  )
+
+  const stop = registry.mount(inboxStatusAtom(id))
+  await next(watches)
+  registry.set(backendReachableAtom, false)
+  registry.set(backendReachableAtom, true)
+  expect(await next(watches)).toEqual({ pullRequestId: id, workspace: null })
+  stop()
 })
 
 const openedWorkspace = (registry: AtomRegistry.AtomRegistry) =>

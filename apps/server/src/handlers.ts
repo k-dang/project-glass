@@ -21,6 +21,7 @@ import { CheckIns } from "./CheckIns"
 import { McpCredentials } from "./mcp/McpCredentials"
 import { McpOAuth } from "./mcp/McpOAuth"
 import { PullRequestLists } from "./PullRequestLists"
+import { PullRequestStatuses } from "./pullRequestStatus"
 import { PullRequestWorkspaces } from "./PullRequestWorkspaces"
 import { Queue } from "./Queue"
 import { reportRendererEvents } from "./rendererEvents"
@@ -69,6 +70,7 @@ export const tracingValues =
 export const GlassRpcHandlers = GlassRpcs.toLayer(
   Effect.gen(function* () {
     const github = yield* GitHubClient
+    const status = yield* PullRequestStatuses
     const activityLog = yield* ActivityLog
     const repositories = yield* FollowedRepositories
     const lists = yield* PullRequestLists
@@ -147,14 +149,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       RestoreToQueue: ({ queued }) => queue.restore(queued),
       GetConnection: () => github.viewer,
       LoadPullRequest: ({ pullRequest: ref }) => workspaces.open(ref),
-      HasPullRequestChanged: ({ pullRequestId, revision, updatedAt }) =>
-        github
-          .hasChanged(pullRequestId, revision, updatedAt)
-          .pipe(Effect.provideService(BackgroundGitHubRequest, true)),
-      GetPullRequestStatus: ({ pullRequestId }) =>
-        github
-          .pullRequestStatus(pullRequestId)
-          .pipe(Effect.provideService(BackgroundGitHubRequest, true)),
+      WatchPullRequestStatus: tracingValues(status.watch),
+      RefreshPullRequestStatus: ({ pullRequestId }) => status.refresh(pullRequestId),
       GetFileContents: ({ pullRequest, revision, side, path }) =>
         github.fileContents(pullRequest, revision, side, path),
       ListRepositoryFiles: ({ pullRequest, revision }) =>
@@ -171,22 +167,21 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ReplyToReviewThread: ({ reviewThreadId, body }) =>
         github.replyToReviewThread(reviewThreadId, body),
       MergePullRequest: ({ pullRequestId, pullRequest, revision, action }) =>
-        github
-          .mergePullRequest(pullRequestId, revision, action)
-          .pipe(
-            Effect.andThen(
-              Predicate.isTagged(action, "Merge")
-                ? issues
-                    .completeMerged([pullRequest])
-                    .pipe(
-                      Effect.catch((error) =>
-                        Effect.logWarning("Couldn't mark done an Issue whose PR merged", error),
-                      ),
-                    )
-                : Effect.void,
-            ),
-            Effect.ensuring(lists.refreshSoon),
+        github.mergePullRequest(pullRequestId, revision, action).pipe(
+          Effect.tap(() => status.merged(pullRequestId)),
+          Effect.andThen(
+            Predicate.isTagged(action, "Merge")
+              ? issues
+                  .completeMerged([pullRequest])
+                  .pipe(
+                    Effect.catch((error) =>
+                      Effect.logWarning("Couldn't mark done an Issue whose PR merged", error),
+                    ),
+                  )
+              : Effect.void,
           ),
+          Effect.ensuring(lists.refreshSoon),
+        ),
       SetReviewThreadResolved: ({ reviewThreadId, resolved }) =>
         github.setReviewThreadResolved(reviewThreadId, resolved),
       SetReaction: ({ subjectId, reaction, reacted }) =>
