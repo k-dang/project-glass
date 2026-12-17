@@ -33,6 +33,8 @@ import {
   Scope,
   Stream,
 } from "effect"
+import { existsSync } from "node:fs"
+import { join, resolve } from "node:path"
 import { RpcTest } from "effect/rpc"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -195,6 +197,22 @@ const shownSession = (turn: Turn | undefined) => {
   return Predicate.isTagged(shown, "Text") ? shown.text : undefined
 }
 
+it.live("reopens the same Global chat session from its stored working directory", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    yield* sendGlobal(f.client, "show the session")
+    const [before] = yield* globalTurns(f.client, settled(1))
+    const session = shownSession(before)
+    assert.isDefined(session)
+    assert.isTrue(existsSync(join(f.home, ".project-glass", "global-conversation")))
+
+    const reopened = yield* f.restart
+    yield* sendGlobal(reopened, "show the session")
+    const [, after] = yield* globalTurns(reopened, settled(2))
+    assert.equal(shownSession(after), session)
+  }),
+)
+
 it.live(
   "starts fresh in a new pi session, carrying over the model and Unsent message and keeping the old transcript readable",
   () =>
@@ -306,7 +324,12 @@ const stallableHost = (calls: {
             RecheckHarness: () => Effect.die("This test does not call RecheckHarness"),
             ListCommands: () => Effect.die("This test does not call ListCommands"),
             StartThread: () => Effect.succeed("started" as const),
-            StartGlobalChat: () => Effect.succeed("started" as const),
+            StartGlobalChat: ({ folder }) =>
+              Effect.sync(() => {
+                assert.equal(resolve(folder), resolve("glass-home", "global-conversation"))
+
+                return "started" as const
+              }),
             StartTurn: () => calls.startTurn(),
             AnswerRequest: () => Effect.die("This test does not call AnswerRequest"),
             Steer: () => Effect.die("This test does not call Steer"),

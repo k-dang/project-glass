@@ -74,3 +74,7 @@ export class ServerConfig extends Context.Service<
     }),
   )
 }
+
+export const globalChatSessionDirectory = ServerConfig.pipe(
+  Effect.map(({ dataDirectory }) => join(dataDirectory, "global-conversation")),
+)
