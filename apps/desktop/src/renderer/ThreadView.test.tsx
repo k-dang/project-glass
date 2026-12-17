@@ -281,6 +281,42 @@ it("lists Settled Threads apart from the ones still going, in a section that sta
   expect(within(local).getByRole("link", { name: thread.name })).toBeTruthy()
 })
 
+it("windows the Local list while retaining the open Thread and keyboard focus", async () => {
+  const rows = Array.from(
+    { length: 100 },
+    (_, index) =>
+      new Thread({
+        ...threadFields,
+        id: "local-" + index,
+        name: "Local " + index,
+        createdAt: DateTime.subtract(threadFields.createdAt, { minutes: index + 1 }),
+      }),
+  )
+
+  const { user } = mount({ seed: seedThreads(rows) }, "/threads/local-80")
+  const nav = await screen.findByRole("navigation", { name: "Threads list" })
+  const viewport = nav.parentElement!
+  const list = within(within(nav).getByRole("region", { name: "Local" })).getByRole("list")
+  Object.defineProperty(viewport, "clientHeight", { value: 370 })
+  vi.spyOn(list, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, -viewport.scrollTop, 240, 7472),
+  )
+  const links = within(list)
+  const focused = links.getByRole("link", { name: "Local 1" })
+  focused.focus()
+  viewport.scrollTop = 3700
+  fireEvent.scroll(viewport)
+  const middle = await links.findByRole("link", { name: "Local 49" })
+  expect(middle.closest("li")?.getAttribute("aria-posinset")).toBe("51")
+  expect(middle.closest("li")?.getAttribute("aria-setsize")).toBe("101")
+  expect(links.getAllByRole("link").length).toBeLessThan(25)
+  expect(links.getByRole("link", { name: "Local 80" }).getAttribute("aria-current")).toBe("page")
+  expect(document.activeElement).toBe(focused)
+  await user.tab()
+  await user.tab()
+  expect(document.activeElement).toBe(links.getByRole("link", { name: "Local 2" }))
+})
+
 it("lists the newest 25 Settled Threads and 25 more on each ask, keeping the open one listed", async () => {
   const settled = Array.from(
     { length: 60 },
@@ -303,6 +339,8 @@ it("lists the newest 25 Settled Threads and 25 more on each ask, keeping the ope
   )
 
   const section = await screen.findByRole("region", { name: "Settled" })
+  const nav = screen.getByRole("navigation", { name: "Threads list" })
+  Object.defineProperty(nav.parentElement!, "clientHeight", { value: 5000 })
   await user.click(within(section).getByRole("button", { name: "Settled 60" }))
 
   const listed = async () =>
