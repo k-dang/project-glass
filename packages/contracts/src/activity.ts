@@ -86,7 +86,10 @@ export class LoggedActivity extends Schema.Class<LoggedActivity>("LoggedActivity
   activity: Activity,
 }) {}
 
+export const ACTIVITY_PAGE_SIZE = 100
+
 export class ActivityPage extends Schema.Class<ActivityPage>("ActivityPage")({
   activities: Schema.Array(LoggedActivity),
-  hasMore: Schema.Boolean,
+  viewer: Schema.String,
+  nextBeforeId: Schema.NullOr(Schema.Int),
 }) {}

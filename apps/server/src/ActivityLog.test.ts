@@ -99,20 +99,22 @@ describe("Activity log", () => {
       }
 
       const firstPage = yield* client.ListActivity({ limit: 2 })
-      const fullPage = yield* client.ListActivity({ limit: 3 })
+      assert.strictEqual(firstPage.nextBeforeId, firstPage.activities[1]!.id)
+      yield* client.RecordActivity(viewed("new.ts"))
+      const secondPage = yield* client.ListActivity({ limit: 2, beforeId: firstPage.nextBeforeId! })
+      const combined = [...firstPage.activities, ...secondPage.activities]
 
       assert.deepStrictEqual(
         firstPage.activities.map(({ activity }) => activity),
         activities.toReversed().slice(0, 2),
       )
-      assert.isTrue(firstPage.hasMore)
       assert.deepStrictEqual(
-        fullPage.activities.map(({ activity }) => activity),
+        combined.map(({ activity }) => activity),
         activities.toReversed(),
       )
-      assert.isFalse(fullPage.hasMore)
+      assert.isNull(secondPage.nextBeforeId)
       assert.deepStrictEqual(
-        fullPage.activities.map(({ occurredAt }) => occurredAt),
+        combined.map(({ occurredAt }) => occurredAt),
         readLog(home)
           .slice(0, 3)
           .toReversed()
@@ -181,7 +183,15 @@ describe("Activity log", () => {
         page.activities.map(({ activity }) => activity),
         [viewed("a.ts")],
       )
-      assert.isTrue(page.hasMore)
+      const unreadable = yield* client.ListActivity({ limit: 1, beforeId: page.activities[0]!.id })
+      assert.deepStrictEqual(unreadable.activities, [])
+      assert.strictEqual(unreadable.nextBeforeId, page.nextBeforeId)
+      const last = yield* client.ListActivity({ limit: 1, beforeId: unreadable.nextBeforeId! })
+      assert.deepStrictEqual(
+        last.activities.map(({ activity }) => activity),
+        [opened],
+      )
+      assert.isNull(last.nextBeforeId)
     }),
   )
 
