@@ -116,7 +116,6 @@ const retireWorkspace = async () => {
 
   fakeHome = undefined
 
-  // WARNING: On Windows the old CLI can keep its checkout locked for seconds after shutdown.
   const removal = import("../apps/server/test/glassHome.ts")
     .then(({ removeGlassHome }) => removeGlassHome(home))
     .catch((error: Error) => {

@@ -2,7 +2,6 @@ import { Effect, Formatter, Option, Stream } from "effect"
 
 export const waitLimit = 20_000
 
-// WARNING: a real timer, so a wait's limit still runs out under TestClock.
 export const nativeSleep = (millis: number) =>
   Effect.callback<void>((resume) => {
     const timer = setTimeout(() => resume(Effect.void), millis)

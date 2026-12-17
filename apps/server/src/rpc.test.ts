@@ -8,9 +8,11 @@ it("validates structured PR references at the LoadPullRequest RPC", () => {
   const decode = Schema.decodeUnknownOption(rpc.payloadSchema)
   const reference = { owner: "octo-org", repo: "Hello.World_repo", number: 2147483647 }
 
-  expect(Option.getOrThrow(decode({ pullRequest: reference }))).toMatchObject({
-    pullRequest: new PullRequestRef(reference),
-  })
+  expect(decode({ pullRequest: reference })).toEqual(
+    Option.some({
+      pullRequest: new PullRequestRef(reference),
+    }),
+  )
 
   for (const invalid of [
     { owner: "" },

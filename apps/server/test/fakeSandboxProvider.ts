@@ -1,6 +1,8 @@
 import { AgentHarness } from "@glass/contracts"
-import { Schema } from "effect"
+import { Predicate, Schema } from "effect"
 import { execFile, execFileSync, spawn } from "node:child_process"
+import { randomUUID } from "node:crypto"
+import { once } from "node:events"
 import {
   copyFileSync,
   existsSync,
@@ -10,10 +12,9 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs"
-import { rm } from "node:fs/promises"
+import { removeFolder } from "../src/removeFolder.ts"
 import { connect, createServer, type Socket } from "node:net"
 import { join } from "node:path"
-import { setTimeout as sleep } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import { isolatedGitEnv } from "../src/gitEnv.ts"
@@ -49,8 +50,15 @@ const droppedAll = (folder: string) => join(folder, "dropped-all")
 const INGRESS_PATH = "/fake-ingress"
 
 const HostFile = Schema.fromJsonString(
-  Schema.Struct({ pid: Schema.Int, port: Schema.Int, token: Schema.String }),
+  Schema.Struct({
+    pid: Schema.Int.check(Schema.isGreaterThan(0)),
+    launchId: Schema.String.check(Schema.isUUID()),
+    port: Schema.Int,
+    token: Schema.String,
+  }),
 )
+
+const bundleIn = (folder: string) => join(folder, "agentHost.mjs")
 
 const hostFileIn = (folder: string) => join(folder, "host.json")
 
@@ -155,29 +163,34 @@ const ingress = (folder: string) =>
 
 const execFileAsync = promisify(execFile)
 
-const killAndAwaitExit = (pid: number) =>
+const launchArgument = (launchId: string) => `--glass-sandbox=${launchId}`
+
+const killAndAwaitExit = (pid: number, argument: string) =>
   [
     `$target = Get-Process -Id ${pid} -ErrorAction SilentlyContinue`,
     "if (-not $target) { exit 0 }",
     "$null = $target.Handle",
+    `$process = Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}' -ErrorAction Stop`,
+    "if ($target.HasExited -or -not $process.CommandLine) { exit 0 }",
+    `if (-not $process.CommandLine.EndsWith(' ${argument}')) { exit 0 }`,
     `taskkill /PID ${pid} /T /F | Out-Null`,
     "if ($LASTEXITCODE -ne 0 -and -not $target.HasExited) { exit 1 }",
     "$target.WaitForExit()",
   ].join("; ")
 
-const killTree = async (pid: number) => {
+const killTree = async ({ pid, launchId }: typeof HostFile.Type) => {
+  const argument = launchArgument(launchId)
+
   if (process.platform === "win32") {
-    // WARNING: taskkill returns before a process lets go of its working directory, which blocks deleting it.
     await execFileAsync(
       "powershell",
-      ["-NoProfile", "-NonInteractive", "-Command", killAndAwaitExit(pid)],
+      ["-NoProfile", "-NonInteractive", "-Command", killAndAwaitExit(pid, argument)],
       { windowsHide: true },
     )
 
     return
   }
 
-  // WARNING: Effect gives Agent harness processes their own process groups, outside the host's group.
   const { stdout } = await execFileAsync("ps", ["-A", "-o", "pid=,ppid="])
 
   const processes = stdout
@@ -189,23 +202,25 @@ const killTree = async (pid: number) => {
       return { pid: Number(child), parent: Number(parent) }
     })
 
-  const pids = [pid]
+  const command = await execFileAsync("ps", ["-ww", "-p", String(pid), "-o", "args="]).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (Number(error.code) === 1) return undefined
+      throw error
+    },
+  )
 
-  for (const parent of pids)
-    pids.push(...processes.filter((child) => child.parent === parent).map((child) => child.pid))
+  if (!command?.stdout.trimEnd().endsWith(` ${argument}`)) return
 
-  await execFileAsync("kill", ["-KILL", ...pids.toReversed().map(String)]).catch(() => {})
-}
+  const tree = new Set([pid])
 
-// WARNING: Electron's rmSync can't delete read-only files, such as git's objects, on Windows; rm can.
-const removeFolder = async (folder: string) => {
-  for (let attempt = 1; ; attempt++) {
+  for (const parent of tree)
+    for (const child of processes) if (child.parent === parent) tree.add(child.pid)
+
+  for (const child of [...tree].toReversed()) {
     try {
-      return await rm(folder, { recursive: true, force: true })
+      process.kill(child, "SIGKILL")
     } catch (error) {
-      if (attempt === 5) throw error
-      // oxlint-disable-next-line glass/test-waits -- A Sandbox provider backing off, not a test waiting on work.
-      await sleep(100 * attempt)
+      if (!(Predicate.hasProperty(error, "code") && error.code === "ESRCH")) throw error
     }
   }
 }
@@ -213,12 +228,12 @@ const removeFolder = async (folder: string) => {
 const endHost = async (folder: string) => {
   const host = hostIn(folder)
 
-  if (host !== undefined) await killTree(host.pid)
+  if (host !== undefined) await killTree(host)
 }
 
 const removeSandbox = async (folder: string) => {
   await endHost(folder)
-  await removeFolder(folder)
+  await removeFolder(folder, 4)
 }
 
 const claudeEfforts = ["low", "medium", "high", "xhigh", "max"]
@@ -284,7 +299,7 @@ export const fakeSandboxProvider =
         if (!existsSync(folder)) throw glass.sandboxGone()
 
         await endHost(folder)
-        const bundle = join(folder, "agentHost.mjs")
+        const bundle = bundleIn(folder)
         copyFileSync(source, bundle)
 
         const hostEnv: NodeJS.ProcessEnv = {
@@ -302,7 +317,9 @@ export const fakeSandboxProvider =
           hostEnv["USERPROFILE"] = settings.home
         }
 
-        const host = spawn(process.execPath, [bundle], {
+        const launchId = randomUUID()
+
+        const host = spawn(process.execPath, [bundle, launchArgument(launchId)], {
           cwd: folder,
           env: hostEnv,
           stdio: ["ignore", "inherit", "inherit", "pipe"],
@@ -310,15 +327,23 @@ export const fakeSandboxProvider =
           windowsHide: true,
         })
 
-        if (host.pid === undefined) throw new Error("The agent host didn't start")
-        writeFileSync(
-          hostFileIn(folder),
-          Schema.encodeSync(HostFile)({
-            pid: host.pid,
-            port: await hostPort(host),
-            token: environment["GLASS_HOST_TOKEN"] ?? "",
-          }),
-        )
+        try {
+          await once(host, "spawn")
+
+          if (host.pid === undefined) throw new Error("The agent host didn't start")
+          writeFileSync(
+            hostFileIn(folder),
+            Schema.encodeSync(HostFile)({
+              pid: host.pid,
+              launchId,
+              port: await hostPort(host),
+              token: environment["GLASS_HOST_TOKEN"] ?? "",
+            }),
+          )
+        } catch (error) {
+          host.kill("SIGKILL")
+          throw error
+        }
       },
       target: async (state) => {
         const { folder, ingressPort } = decodeSandbox(state)
@@ -389,7 +414,7 @@ export const installFakeSandboxProvider = (
 
       return join(folder, clone.name)
     },
-    killHost: (threadId: string) => killTree(host(threadId).pid),
+    killHost: (threadId: string) => killTree(host(threadId)),
     remove: (threadId: string) => removeSandbox(sandboxFolder(threadId)),
     stopHosts: async () => {
       for (const threadId of readdirSync(settings.root)) await endHost(sandboxFolder(threadId))
