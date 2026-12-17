@@ -72,11 +72,12 @@ const resources = app.isPackaged
       renderer: join(__dirname, "../renderer"),
     }
 
+const STYLES_FOR_INLINE_DIFFS = "style-src 'self' 'unsafe-inline'"
+
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self'",
-  // WARNING: @pierre/diffs injects <style> elements and inline style attributes, so style-src needs 'unsafe-inline'.
-  "style-src 'self' 'unsafe-inline'",
+  STYLES_FOR_INLINE_DIFFS,
   "img-src 'self' data: https://github.com https://*.githubusercontent.com",
   "media-src https://github.com https://*.githubusercontent.com",
   "connect-src ws://127.0.0.1:*",
@@ -226,9 +227,14 @@ const createWindow = () => {
 
   const updateTheme = () => updateWindowTheme(window)
 
+  const releaseWindow = () => {
+    if (glassWindow === window) glassWindow = undefined
+  }
+
   nativeTheme.on("updated", updateTheme)
+  window.once("close", releaseWindow)
   window.once("closed", () => {
-    glassWindow = undefined
+    releaseWindow()
     nativeTheme.off("updated", updateTheme)
   })
 
@@ -292,15 +298,13 @@ const createWindow = () => {
   void window.loadURL(devServerUrl ?? `${APP_ORIGIN}/index.html`)
 }
 
-const openGlass = () => {
-  if (glassWindow === undefined) return createWindow()
+const bringGlassToFront = () => {
+  if (glassWindow === undefined || glassWindow.isDestroyed()) return createWindow()
 
   if (glassWindow.isMinimized()) glassWindow.restore()
 
+  if (process.platform === "darwin") app.focus({ steal: true })
   glassWindow.show()
-  // WARNING: macOS won't activate an app another app is in front of without steal.
-  app.focus({ steal: true })
-  glassWindow.focus()
 }
 
 const createTray = () => {
@@ -308,11 +312,11 @@ const createTray = () => {
   created.setToolTip("Glass")
   created.setContextMenu(
     Menu.buildFromTemplate([
-      { label: "Open Glass", click: openGlass },
+      { label: "Open Glass", click: bringGlassToFront },
       { label: "Quit Glass", click: () => app.quit() },
     ]),
   )
-  created.on("click", openGlass)
+  created.on("click", bringGlassToFront)
 
   return created
 }
@@ -333,10 +337,10 @@ const reportFailure = (kind: BackendFailure["kind"], message: string) =>
 if (runsInTray) {
   if (!app.requestSingleInstanceLock()) app.exit()
 
-  app.on("second-instance", openGlass)
+  app.on("second-instance", bringGlassToFront)
   app.once("before-quit", () => {
     removeTray()
-    app.off("second-instance", openGlass)
+    app.off("second-instance", bringGlassToFront)
     app.once("second-instance", () => app.relaunch())
   })
 }
@@ -364,7 +368,7 @@ void app.whenReady().then(() => {
 
     return chosen.canceled ? null : (chosen.filePaths[0] ?? null)
   })
-  ipcMain.handle(BRING_TO_FRONT_CHANNEL, openGlass)
+  ipcMain.handle(BRING_TO_FRONT_CHANNEL, bringGlassToFront)
 
   ipcMain.handle(RECORD_DOGFOOD_REPORT_CHANNEL, async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender)
@@ -429,7 +433,6 @@ void app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 
-  // WARNING: Importing Effect before ready delays the window and the GPU process that gate first paint.
   import("./backend")
     .then(({ runBackend }) =>
       runBackend({
