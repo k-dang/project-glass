@@ -262,6 +262,10 @@ export class GlassRpcs extends RpcGroup.make(
   }),
   Rpc.make("WatchPullRequests", { success: LatestPullRequestListings, stream: true }),
   Rpc.make("WatchQueue", { success: Queue, error: QueueError, stream: true }),
+  Rpc.make("WatchQueueRefresh", {
+    success: Schema.NullOr(Schema.Union([QueueError, ConnectionError])),
+    stream: true,
+  }),
   Rpc.make("RefreshQueue", { error: Schema.Union([QueueError, ConnectionError]) }),
   Rpc.make("AddToQueue", {
     payload: { references: Schema.Array(PullRequestRef) },

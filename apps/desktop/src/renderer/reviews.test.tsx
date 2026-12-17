@@ -22,6 +22,7 @@ import {
   reloadPullRequest,
   targetAtom,
 } from "./reviewsArea"
+import { savedQueueAtom, watchedQueueAtom } from "./queue"
 import { backendReachableAtom } from "./backend"
 import { inboxStatusAtom } from "./liveStatus"
 import { eventually } from "../../test/eventually"
@@ -654,6 +655,47 @@ it("resumes watching a visible workspace without replacing its Revision and Draf
   await screen.findByRole("tabpanel", { name: "Needs review" })
   act(() => void window.dispatchEvent(new Event("focus")))
   expect(refreshes).toHaveLength(0)
+})
+
+it("keeps saved Queue updates separate from visible refreshes across reconnects", async () => {
+  const saved: unknown[] = []
+  const active: unknown[] = []
+  const refreshes: Array<HeldCall<"RefreshQueue">> = []
+
+  const registry = testRegistry(
+    backend({
+      handlers: {
+        WatchQueue: recordingStream(saved),
+        WatchQueueRefresh: recordingStream(active),
+        RefreshQueue: hold(refreshes),
+      },
+    }),
+  )
+
+  const passive = registry.mount(savedQueueAtom)
+  await next(saved)
+  expect(active).toHaveLength(0)
+  const stop = registry.mount(watchedQueueAtom)
+  await next(active)
+  window.dispatchEvent(new Event("focus"))
+  const refresh = await next(refreshes)
+  window.dispatchEvent(new Event("focus"))
+  refresh.proceed()
+  setDocumentVisible(false)
+  registry.set(backendReachableAtom, false)
+  registry.set(backendReachableAtom, true)
+  await next(saved)
+  window.dispatchEvent(new Event("focus"))
+  expect(refreshes).toHaveLength(0)
+  expect(active).toHaveLength(0)
+  setDocumentVisible(true)
+  await next(active)
+  registry.set(backendReachableAtom, false)
+  registry.set(backendReachableAtom, true)
+  await next(active)
+  await next(saved)
+  stop()
+  passive()
 })
 
 it("resubscribes visible Inbox merge controls after a backend reconnect", async () => {
