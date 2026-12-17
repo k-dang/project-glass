@@ -168,7 +168,7 @@ describe("Reading Tour and Agent review inputs", () => {
 
   it.live("a new Revision cannot inherit an in-flight files page from an earlier read", () =>
     Effect.gen(function* () {
-      const { client, pr, ref, arrived, holdFilesResponse } = yield* startRelay
+      const { client, pr, ref, holdFilesResponse } = yield* startRelay
       const { ready, release } = holdFilesResponse()
       const earlier = yield* Effect.forkChild(client.pullRequest(ref))
       yield* ready
@@ -177,14 +177,10 @@ describe("Reading Tour and Agent review inputs", () => {
         changedFiles: [{ path: "new.ts", status: "added", additions: 1 }],
       })
 
-      const reading = yield* Effect.forkChild(
-        client.reviewInput(ref, new Revision({ base: "b0", head: "h2" })),
-      )
+      const review = yield* client.reviewInput(ref, new Revision({ base: "b0", head: "h2" }))
 
-      yield* arrived("TourInput")
       yield* release
 
-      const review = yield* Fiber.join(reading)
       assert.deepStrictEqual(
         review.files.map(({ path }) => path),
         ["new.ts"],

@@ -34,7 +34,6 @@ import {
   StaleRevision,
   TextFile,
   TokenRejected,
-  type TokenSource,
   Viewer,
 } from "@glass/contracts"
 import {
@@ -83,11 +82,7 @@ import {
 } from "./drafts"
 import { fromGitHubSide, toGitHubSide } from "./diffSide"
 import { GitHubAuth } from "./GitHubAuth"
-import {
-  BackgroundGitHubRequest,
-  GitHubErrorResponse,
-  GitHubRequestPolicy,
-} from "./GitHubRequestPolicy"
+import { GitHubErrorResponse, GitHubRequestPolicy } from "./GitHubRequestPolicy"
 import {
   type Attention,
   type PullRequestObservation,
@@ -216,14 +211,12 @@ const unavailable = (message: string) => (cause: { readonly message: string }) =
     Effect.andThen(Effect.fail(new GitHubUnavailable({ message }))),
   )
 
-const pendingReviewLock = WriteLock.keyed("GitHubClient.pendingReview")
+const unreadable = unavailable("GitHub sent a response Glass couldn't read. Try again in a moment.")
 
-const readsLock = WriteLock.keyed("GitHubClient.reads")
+const pendingReviewLock = WriteLock.keyed("GitHubClient.pendingReview")
 
 const withPendingReview = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   pendingReviewLock.exclusive("reviews", effect)
-
-const withReads = <A, E, R>(effect: Effect.Effect<A, E, R>) => readsLock.exclusive("reads", effect)
 
 const withGitHubDeadline = Effect.timeoutOrElse({
   duration: "30 seconds",
@@ -406,13 +399,7 @@ export class GitHubClient extends Context.Service<
     Effect.gen(function* () {
       const config = yield* ServerConfig
       const auth = yield* GitHubAuth
-
       const policy = yield* GitHubRequestPolicy
-
-      const reads = new Map<
-        string,
-        Effect.Effect<{ readonly body: unknown; readonly source: TokenSource }, ConnectionError>
-      >()
 
       const http = (yield* HttpClient.HttpClient).pipe(
         HttpClient.mapRequest(
@@ -430,34 +417,15 @@ export class GitHubClient extends Context.Service<
       const send = Effect.fnUntraced(function* <A extends Schema.Top>(
         request: HttpClientRequest.HttpClientRequest,
         schema: A,
-        {
-          readKey,
-          fresh = false,
-          read = (response) => response.json,
-        }: {
-          readonly readKey?: string | undefined
-          readonly fresh?: boolean | undefined
-          readonly read?: (
-            response: HttpClientResponse.HttpClientResponse,
-          ) => Effect.Effect<unknown, { readonly message: string }>
-        } = {},
+        read: (
+          response: HttpClientResponse.HttpClientResponse,
+        ) => Effect.Effect<unknown, { readonly message: string }> = (response) => response.json,
       ) {
         const { token, source } = yield* auth.resolveToken
         const credential = createHash("sha256").update(Redacted.value(token)).digest("hex")
         const resource = request.url === "/graphql" ? "graphql" : "core"
-        const mutation = request.method !== "GET" && readKey === undefined
-        const background = yield* BackgroundGitHubRequest
 
-        const key = JSON.stringify([
-          credential,
-          source,
-          background,
-          request.url,
-          request.urlParams,
-          readKey,
-        ])
-
-        const perform = policy
+        const raw = yield* policy
           .run(
             credential,
             resource,
@@ -474,13 +442,7 @@ export class GitHubClient extends Context.Service<
 
               const body =
                 response.status === 200
-                  ? yield* read(response).pipe(
-                      Effect.catch(
-                        unavailable(
-                          "GitHub sent a response Glass couldn't read. Try again in a moment.",
-                        ),
-                      ),
-                    )
+                  ? yield* read(response).pipe(Effect.catch(unreadable))
                   : yield* response.json.pipe(Effect.orElseSucceed(() => null))
 
               yield* policy.observe(
@@ -497,11 +459,10 @@ export class GitHubClient extends Context.Service<
                 })
               }
 
-              return { body, source }
+              return body
             }),
           )
           .pipe(
-            withGitHubDeadline,
             Effect.catchTag("GitHubRequestPaused", ({ retryAt }) =>
               Effect.fail(
                 new GitHubUnavailable({
@@ -511,49 +472,13 @@ export class GitHubClient extends Context.Service<
             ),
           )
 
-        const answer = mutation
-          ? yield* Effect.sync(() => reads.clear()).pipe(
-              Effect.andThen(perform),
-              Effect.onExit(() => Effect.sync(() => reads.clear())),
-            )
-          : fresh
-            ? yield* perform
-            : yield* Effect.gen(function* () {
-                const shared = yield* Effect.gen(function* () {
-                  const pending = reads.get(key)
+        const body = yield* Schema.decodeUnknownEffect(schema)(raw).pipe(Effect.catch(unreadable))
 
-                  if (pending !== undefined) return pending
-
-                  const created = yield* Effect.cached(
-                    perform.pipe(
-                      Effect.onExit(() =>
-                        Effect.sync(() => {
-                          if (reads.get(key) === created) reads.delete(key)
-                        }),
-                      ),
-                    ),
-                  )
-
-                  reads.set(key, created)
-
-                  return created
-                }).pipe(withReads)
-
-                return yield* shared
-              })
-
-        const body = yield* Schema.decodeUnknownEffect(schema)(answer.body).pipe(
-          Effect.catch(
-            unavailable("GitHub sent a response Glass couldn't read. Try again in a moment."),
-          ),
-        )
-
-        return { body, source: answer.source }
+        return { body, source }
       }, withGitHubDeadline)
 
       const graphql = Effect.fnUntraced(function* <Data, E>(operation: {
         readonly name: string
-        readonly fresh?: boolean
         readonly query: string
         readonly variables: Record<string, string | number | ReadonlyArray<string> | null>
         readonly response: Schema.Codec<GraphQLBody<Data>, unknown>
@@ -568,12 +493,6 @@ export class GitHubClient extends Context.Service<
             }),
           ),
           operation.response,
-          {
-            fresh: operation.fresh,
-            readKey: /^\s*mutation\b/.test(operation.query)
-              ? undefined
-              : JSON.stringify([operation.query, operation.variables]),
-          },
         )
 
         for (const error of body.errors ?? []) {
@@ -734,7 +653,6 @@ export class GitHubClient extends Context.Service<
       const currentRevision = Effect.fnUntraced(function* (pullRequestId: string) {
         const { node } = yield* graphql({
           name: "PullRequestRevision",
-          fresh: true,
           query: PULL_REQUEST_REVISION_QUERY,
           variables: { id: pullRequestId },
           response: PullRequestRevisionResponse,
@@ -756,7 +674,6 @@ export class GitHubClient extends Context.Service<
           Effect.gen(function* () {
             const data = yield* graphql({
               name,
-              fresh: true,
               query,
               variables: { id: pullRequestId, after },
               response,
@@ -794,7 +711,6 @@ export class GitHubClient extends Context.Service<
               HttpClientRequest.setUrlParams({ per_page: GITHUB_MAX_FILES_PER_PAGE, page }),
             ),
             Schema.Array(GitHubChangedFile),
-            { fresh: true },
           )
 
           files.push(...body)
@@ -1009,7 +925,6 @@ export class GitHubClient extends Context.Service<
                   }),
                 ),
                 lookup.response,
-                { readKey: JSON.stringify([lookup.name, variables]) },
               )
 
               return yield* Result.match(aliasedAnswers(lookup, batch, body), {
@@ -1204,7 +1119,7 @@ export class GitHubClient extends Context.Service<
         const { body } = yield* send(
           HttpClientRequest.get(`/repos/${owner}/${repo}/tarball/${commit}`),
           Schema.instanceOf(ArrayBuffer),
-          { read: (response) => response.arrayBuffer },
+          (response) => response.arrayBuffer,
         )
 
         return new Uint8Array(body)
@@ -1252,7 +1167,6 @@ export class GitHubClient extends Context.Service<
       const draftState = Effect.fnUntraced(function* (id: string) {
         const { node } = yield* graphql({
           name: "DraftState",
-          fresh: true,
           query: DRAFT_STATE_QUERY,
           variables: { id },
           response: DraftStateResponse,
