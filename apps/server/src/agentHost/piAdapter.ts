@@ -78,7 +78,7 @@ import {
 } from "./piEfforts"
 import { piFilesFolder, removeUnusedFiles, storedFile } from "./piFiles"
 import type { WrittenSkills } from "./sentSkills"
-import { piLoadsNothing, piTools } from "../agentTools"
+import { isolatedPiResources, piTools } from "../agentTools"
 import { piSubagentStatusExtension, piSubagentStatusKey } from "./piSubagentStatus"
 import { PI_DIFF_LINES } from "./piReviewTools"
 import { PI_QUESTION_TOOL, piQuestionExtension } from "./piQuestionTool"
@@ -153,7 +153,7 @@ const lockedDownFlags = (
   files: ReadonlyArray<ReturnType<typeof flagFile>>,
 ) =>
   writtenFiles(files).pipe(
-    Effect.map((flags) => ["--tools", tools.join(","), ...piLoadsNothing, ...flags]),
+    Effect.map((flags) => ["--tools", tools.join(","), ...isolatedPiResources, ...flags]),
   )
 
 const skillFlags = (skills: ReadonlyArray<WrittenSkills>) =>

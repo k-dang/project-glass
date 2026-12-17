@@ -1,7 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
 import { defaultHarnessSettings } from "@glass/contracts"
-import { Effect, Fiber, Layer } from "effect"
+import { Effect, Fiber, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { mkdirSync, readdirSync } from "node:fs"
 import { join } from "node:path"
@@ -19,6 +19,7 @@ import {
   seedCheckout,
 } from "../test/runnerReplay"
 import { AgentRunners } from "./agentRunners"
+import { argumentLength } from "./processes"
 import { SettingsStore } from "./SettingsStore"
 
 const scenarioNamed = (name: string) => runnerScenarios.find((scenario) => scenario.name === name)!
@@ -78,6 +79,43 @@ for (const scenario of runnerScenarios)
       assert.deepStrictEqual(f.replay.unexpected, [])
       assert.strictEqual(f.replay.unused(), 0)
       assert.isEmpty(f.leftovers())
+    }),
+  )
+
+const paddedAnswer = (length: number) =>
+  Schema.Struct({ summary: Schema.String.annotate({ description: "a".repeat(length) }) })
+
+const paddedSchema = (length: number) => {
+  const document = Schema.toJsonSchemaDocument(paddedAnswer(length))
+
+  return JSON.stringify({ ...document.schema, $defs: document.definitions })
+}
+
+for (const [size, name] of [
+  [999, "claude-answer"],
+  [1000, "claude-long-schema"],
+] as const)
+  it.live(`uses ${name} transport for a ${size}-character argument after quoting`, () =>
+    Effect.gen(function* () {
+      const length = size - argumentLength("claude.exe", paddedSchema(1)) + 1
+      const expected = paddedSchema(length)
+      assert.strictEqual(argumentLength("claude.exe", expected), size)
+      const recording = readRecording(name)
+
+      const spawns = recording.spawns.map((spawn) => {
+        if (!spawn.args.includes("-p")) return spawn
+
+        return size === 999
+          ? { ...spawn, args: [...spawn.args.slice(0, -1), expected] }
+          : { ...spawn, stdin: spawn.stdin.slice(0, spawn.stdin.indexOf("{")) + expected }
+      })
+
+      const f = yield* fixture(
+        { ...scenarioNamed(name), answer: paddedAnswer(length) },
+        { recording: { ...recording, spawns } },
+      )
+
+      assert.deepStrictEqual(yield* f.run, { summary: "Fine." })
     }),
   )
 
@@ -182,7 +220,23 @@ it.live("refuses a Claude Code that can't restrict its tools", () =>
         "claude-read-only",
         (spawn) => spawn.args[0] === "--help",
         "--restricted",
-        "--unrelated",
+        "--restricted-extra",
+      ),
+    })
+
+    const failure = yield* Effect.flip(f.run)
+    assert.strictEqual(failure.reason, "not-ready")
+  }),
+)
+
+it.live("refuses fuzzy pi matches unless both provider and model match", () =>
+  Effect.gen(function* () {
+    const f = yield* fixture(scenarioNamed("pi-answer"), {
+      recording: edited(
+        "pi-answer",
+        (spawn) => spawn.args.includes("--list-models"),
+        "glass-test  gpt-test           128K",
+        "other-test  gpt-test           128K\nglass-test  gpt-test wide      128K",
       ),
     })
 

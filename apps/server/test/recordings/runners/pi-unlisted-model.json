@@ -3,7 +3,7 @@
   "program": "1.5.2",
   "engine": {
     "harness": "pi",
-    "model": "anthropic/glass-no-such-model",
+    "model": "glass-test/glass-no-such-model",
     "effort": null
   },
   "outcome": {
@@ -11,10 +11,21 @@
   },
   "spawns": [
     {
-      "args": ["--offline", "--list-models", "glass-no-such-model"],
+      "args": [
+        "--offline",
+        "--no-extensions",
+        "--no-mcp",
+        "--no-skills",
+        "--no-prompt-templates",
+        "--no-themes",
+        "--no-context-files",
+        "--no-approve",
+        "--list-models",
+        "glass-test glass-no-such-model"
+      ],
       "cwd": "<workdir>",
       "stdin": "",
-      "stdout": "No models matching \"glass-no-such-model\"\n",
+      "stdout": "No models matching \"glass-test glass-no-such-model\"\n",
       "stderr": "",
       "exitCode": 0
     }
