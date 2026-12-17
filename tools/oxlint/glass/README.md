@@ -50,11 +50,16 @@ tiers. This preserves fixtures such as `apps/desktop/e2e/glass.ts`.
 [architecture.ts](architecture.ts) also rejects a literal git argument list whose command is `fetch`
 or `worktree` (after any leading `--git-dir <path>` or `-C <path>`) in production code under
 `apps/server/src/`. Git fails a worktree add or remove that overlaps a fetch or another worktree change
-on the same checkout, so these run through `withLockedCheckout` in `apps/server/src/checkoutGit.ts`, which
-hands out the commands only while it holds one lock for that checkout. A fetch followed by a worktree add
-goes inside one `withLockedCheckout`, so nothing runs between them. `Checkouts.ts` is exempt: it fetches
-into bare clones that have no worktrees, under its own `repositoryLock`. Argument lists built at
-runtime are not seen.
+on the same checkout. Only `apps/server/src/checkoutGit.ts` builds these commands. It locks the
+checkout for a complete operation, including fetching and creating a worktree together.
+`Checkouts.ts` uses the separate `fetchIntoBareClone` operation under its own `repositoryLock`.
+The rule checks literal argument lists.
+
+## Write locks
+
+Only `writeLock.ts` can allocate arbitrary semaphores in server code. The rule allows specific
+bindings for GitHub requests, PR prefetch, Local skill reads, background job slots and HostLink
+connections. Each binding name is allowed once per module.
 
 ## Backend restarts
 

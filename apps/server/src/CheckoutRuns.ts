@@ -7,7 +7,16 @@ import {
   type Revision,
   type StaleRevision,
 } from "@glass/contracts"
-import { Context, Data, type Duration, Effect, Layer, Predicate, type Schema } from "effect"
+import {
+  Context,
+  Data,
+  type Duration,
+  Effect,
+  Layer,
+  Predicate,
+  type Schema,
+  type Scope,
+} from "effect"
 import type { AgentFailure } from "./agentFailure"
 import type { AgentTools } from "./agentTools"
 import { AgentRunners } from "./agentRunners"
@@ -112,7 +121,7 @@ export class CheckoutRuns extends Context.Service<
   CheckoutRuns,
   {
     readonly select: (feature: EngineFeature) => Effect.Effect<CheckoutRunner, CheckoutRunFailure>
-    readonly copy: <I>(copy: CheckoutCopy<I>) => Effect.Effect<I, CheckoutRunFailure>
+    readonly copy: <I>(copy: CheckoutCopy<I>) => Effect.Effect<I, CheckoutRunFailure, Scope.Scope>
   }
 >()("@glass/server/CheckoutRuns") {
   static readonly layer = Layer.effect(

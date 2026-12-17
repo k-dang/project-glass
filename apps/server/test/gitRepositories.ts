@@ -39,7 +39,6 @@ export const seedClone = (directory: string, owner: string, repo: string) => {
     ].join(""),
   })
 
-  // WARNING: Each Thread fetch otherwise spawns Git maintenance for this disposable clone.
   gitIn(
     directory,
     "clone",

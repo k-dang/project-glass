@@ -83,11 +83,9 @@ export class Git extends Context.Service<
   )
 }
 
-// WARNING: Git for Windows prints the top level with forward slashes.
 export const topLevelOf = (git: Git["Service"], path: string) =>
   git.run(path, ["rev-parse", "--show-toplevel"]).pipe(Effect.map((printed) => resolve(printed)))
 
-// WARNING: `git branch -m` and `branch -D` rewrite .git/config, which fails on Windows while any other git process reads it.
 export const renameBranch = (git: Git["Service"], folder: string, from: string, to: string) =>
   git.run(folder, ["switch", "--no-track", "-c", to]).pipe(
     Effect.andThen(

@@ -25,6 +25,7 @@ import { type FakePullRequest, type FakePullRequestSeed, VIEWER } from "../test/
 import { isolatedHome, LAUNCH_TOKEN } from "../test/harness"
 import { CheckoutFailure, Checkouts, repositoryLock } from "./Checkouts"
 import { Git } from "./git"
+import { gitBasicAuthorization } from "./gitEnv"
 import { GitHubAuth } from "./github/GitHubAuth"
 import { Deadlines, ServerConfig } from "./ServerConfig"
 
@@ -52,7 +53,7 @@ const fixture = Effect.fnUntraced(function* ({
       Layer.provide(
         Layer.succeed(GitHubAuth, GitHubAuth.of({ resolveToken, forgetToken: Effect.void })),
       ),
-      Layer.provide(Git.layer),
+      Layer.provideMerge(Git.layer),
       Layer.provide(ServerConfig.layer),
       Layer.provide(NodeServices.layer),
       Layer.provide(
@@ -76,7 +77,7 @@ const fixture = Effect.fnUntraced(function* ({
   const failure = (pr: FakePullRequest, requested = revision(pr)) =>
     Effect.flip(Effect.scoped(checkout(pr, requested)))
 
-  return { github, home, checkout, failure }
+  return { github, home, checkout, failure, checkouts, git: Context.get(services, Git) }
 })
 
 const seed = (github: FakeGitHub, overrides: Partial<FakePullRequestSeed> = {}) =>
@@ -123,6 +124,68 @@ it.live(
       yield* Scope.close(scope, Exit.void)
       assert.isFalse(existsSync(directory))
     }),
+)
+
+it.live("a failed checkout never removes a destination it did not create", () =>
+  Effect.gen(function* () {
+    const { github, home, checkouts } = yield* fixture()
+    const pr = seed(github)
+    const folder = join(home, "held")
+    const keep = join(folder, "notes.txt")
+    yield* Effect.promise(() => mkdir(folder))
+    yield* Effect.promise(() => writeFile(keep, "keep me"))
+
+    const error = yield* Effect.flip(
+      Effect.scoped(checkouts.checkoutInto(reference(pr), revision(pr), folder)),
+    )
+
+    assertFailure(error, "storage")
+    assert.strictEqual(readFileSync(keep, "utf8"), "keep me")
+  }),
+)
+
+it.live("discards a new checkout when its caller fails before accepting it", () =>
+  Effect.gen(function* () {
+    const { github, home, checkouts } = yield* fixture()
+    const pr = seed(github)
+    const folder = join(home, "review")
+
+    const preparing = checkouts
+      .checkoutInto(reference(pr), revision(pr), folder)
+      .pipe(Effect.andThen(Effect.fail("review failed")), Effect.scoped)
+
+    assert.strictEqual(yield* Effect.flip(preparing), "review failed")
+    assert.isFalse(existsSync(folder))
+  }),
+)
+
+it.live("retains the base and fills a blobless clone for an offline diff", () =>
+  Effect.gen(function* () {
+    const { github, home, checkout, git } = yield* fixture()
+    const pr = seed(github)
+    const clone = cloneOf(home, pr)
+    const auth = `http.extraHeader=Authorization: ${gitBasicAuthorization(VIEWER.token)}`
+    const remote = `${github.gitUrl}/${pr.owner}/${pr.repo}.git`
+    const ref = `refs/pull/${pr.number}`
+
+    yield* git.isolated(
+      ["-c", auth, "clone", "--bare", "--quiet", "--filter=blob:none", remote, clone],
+      {},
+    )
+    yield* git.isolated(["-C", clone, "-c", auth, "fetch", "--quiet", "origin", `${ref}/head`], {})
+    assert.match(
+      gitIn(clone, "rev-list", "--objects", "--missing=print", "FETCH_HEAD"),
+      /^\?[0-9a-f]+$/m,
+    )
+
+    const directory = yield* checkout(pr)
+    github.unavailableRepositories.add(`${pr.owner}/${pr.repo}`)
+
+    assert.strictEqual(gitIn(clone, "rev-parse", `${ref}/base`), pr.base.sha)
+    assert.strictEqual(gitIn(directory, "rev-parse", "HEAD^"), pr.base.sha)
+    assert.strictEqual(gitIn(directory, "rev-parse", "HEAD"), pr.head.sha)
+    assert.include(gitIn(directory, "diff", `${pr.base.sha}...HEAD`), "+hello name")
+  }).pipe(Effect.scoped),
 )
 
 it.live("clones a repository once and only fetches for later checkouts", () =>
