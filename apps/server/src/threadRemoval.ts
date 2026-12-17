@@ -2,7 +2,6 @@ import { FailedRemoval, ThreadNotFound, type ThreadError } from "@glass/contract
 import {
   Cause,
   Data,
-  Deferred,
   Effect,
   Exit,
   Option,
@@ -152,9 +151,10 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
             : RemovalEvent.Fail({ reason: removalFailure(exit.cause) }),
         ),
       ),
+      Effect.forkIn(scope),
     )
 
-  const publish = (threadId: string, ready: Deferred.Deferred<PlacedThread>) =>
+  const begin = (threadId: string, stopped: boolean) =>
     lock.step({
       check: Effect.gen(function* () {
         const active = yield* find(threadId).pipe(Effect.option)
@@ -185,28 +185,13 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
             current.filter(({ thread }) => thread.id !== threadId),
           )
 
-          yield* Deferred.succeed(ready, row)
+          return yield* finish(row, stopped)
         }),
-    })
-
-  const begin = (threadId: string, stopped: boolean) =>
-    Effect.gen(function* () {
-      const ready = yield* Deferred.make<PlacedThread>()
-
-      return yield* Effect.acquireUseRelease(
-        Deferred.await(ready).pipe(
-          Effect.flatMap((row) => finish(row, stopped)),
-          Effect.forkIn(scope, { uninterruptible: false }),
-        ),
-        (job) => publish(threadId, ready).pipe(Effect.as(job)),
-        () => Deferred.interrupt(ready),
-      )
     })
 
   return {
     begin,
-
-    resume: Effect.forEach(services.saved, (row) => finish(row).pipe(Effect.forkIn(scope)), {
+    resume: Effect.forEach(services.saved, (row) => finish(row), {
       concurrency: 1,
       discard: true,
     }),

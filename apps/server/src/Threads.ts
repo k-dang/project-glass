@@ -75,7 +75,6 @@ import {
   Struct,
   SubscriptionRef,
   RcMap,
-  TxReentrantLock,
 } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
 import { cachedFileSearch } from "./fileSearch"
@@ -145,6 +144,8 @@ const NEW_THREAD_UNSENT = "new-thread"
 const STOPS_AT_ONCE = 4
 
 const NAMES_AT_ONCE = 4
+
+const threadRemoved = () => Effect.fail(new ThreadError({ message: "This Thread was removed." }))
 
 const changesOf = (files: ReadonlyArray<ChangedFile>) =>
   new ThreadChanges({
@@ -692,36 +693,40 @@ export class Threads extends Context.Service<
       const deliveries = yield* RcMap.make({
         lookup: (_id: string) =>
           Effect.all(
-            {
-              lock: TxReentrantLock.make(),
-              preparing: FiberSet.make<HostClient, ThreadError>(),
-            },
+            { preparing: FiberSet.make(), delivering: FiberSet.make() },
             { concurrency: 1 },
           ),
       })
 
-      const prepareHostOf = (threadId: string) =>
+      const runHostWork = <A, E>(
+        threadId: string,
+        phase: "preparing" | "delivering",
+        work: (row: PlacedThread) => Effect.Effect<A, E>,
+      ) =>
         Effect.gen(function* () {
-          const { lock, preparing } = yield* RcMap.get(deliveries, threadId)
+          const jobs = yield* RcMap.get(deliveries, threadId)
 
-          const preparingHost = yield* TxReentrantLock.withReadLock(
-            lock,
+          const job = yield* threadWriteLock.exclusive(
+            threadId,
             find(threadId).pipe(
               Effect.flatMap((row) =>
-                FiberSet.run(
-                  preparing,
-                  hostingOf(row)
-                    .prepareHost(row)
-                    .pipe(Effect.tap((client) => renameOnPreparedHost(threadId, client))),
+                Effect.acquireRelease(
+                  FiberSet.run(jobs[phase], work(row), { startImmediately: false }),
+                  Fiber.interrupt,
                 ),
               ),
             ),
           )
 
-          return yield* Fiber.join(preparingHost).pipe(
-            Effect.onInterrupt(() => Fiber.interrupt(preparingHost)),
-          )
+          return yield* Fiber.join(job)
         }).pipe(Effect.scoped)
+
+      const prepareHostOf = (threadId: string) =>
+        runHostWork(threadId, "preparing", (row) =>
+          hostingOf(row)
+            .prepareHost(row)
+            .pipe(Effect.tap((client) => renameOnPreparedHost(threadId, client))),
+        )
 
       const withSandbox = (thread: Thread) =>
         sandboxes.status(thread.id).pipe(Effect.map((sandbox) => threadWith(thread, { sandbox })))
@@ -765,25 +770,18 @@ export class Threads extends Context.Service<
             ).pipe(Effect.as([])),
         )
 
-      const stillActive = (id: string) =>
-        find(id).pipe(
-          Effect.catchTag("ThreadNotFound", () =>
-            Effect.fail(new ThreadError({ message: "This Thread was removed." })),
-          ),
-        )
-
       const threadOf = (row: PlacedThread): ClaimedThread => {
         const hosting = hostingOf(row)
         const { id, name, harness, model, effort, permissionMode, lead } = row.thread
 
         return {
           id,
+          withDelivery: (deliver) =>
+            runHostWork(id, "delivering", () => deliver).pipe(
+              Effect.catchTag("ThreadNotFound", threadRemoved),
+            ),
           ensureStarted: (client) =>
             Effect.gen(function* () {
-              const { lock } = yield* RcMap.get(deliveries, id)
-              yield* TxReentrantLock.readLock(lock)
-              yield* stillActive(id)
-
               const [brief, skills] = yield* Effect.all(
                 [row.forReview ? review.brief(id) : Effect.succeed(null), skillsOf(row.thread)],
                 { concurrency: "unbounded" },
@@ -806,11 +804,7 @@ export class Threads extends Context.Service<
             lead === null
               ? Effect.succeed(null)
               : leadNotes.text(id, MANDATE_NOTE).pipe(Effect.map((mandate) => ({ name, mandate }))),
-          prepareHost: prepareHostOf(id).pipe(
-            Effect.catchTag("ThreadNotFound", () =>
-              Effect.fail(new ThreadError({ message: "This Thread was removed." })),
-            ),
-          ),
+          prepareHost: prepareHostOf(id).pipe(Effect.catchTag("ThreadNotFound", threadRemoved)),
           connectedHost: hosting.connectedHost(row),
         }
       }
@@ -1638,7 +1632,7 @@ export class Threads extends Context.Service<
         threadWriteLock.exclusive(
           threadId,
           RcMap.get(deliveries, threadId).pipe(
-            Effect.flatMap(({ lock }) => boundHostCall(TxReentrantLock.writeLock(lock))),
+            Effect.flatMap(({ delivering }) => boundHostCall(FiberSet.awaitEmpty(delivering))),
             Effect.andThen(effect),
             Effect.scoped,
           ),

@@ -19,6 +19,7 @@ import {
   DateTime,
   Effect,
   FileSystem,
+  identity,
   Layer,
   Option,
   Schema,
@@ -193,6 +194,7 @@ export class GlobalChat extends Context.Service<
         SubscriptionRef.get(model).pipe(
           Effect.map((choice): ClaimedThread => ({
             id: sessionId,
+            withDelivery: identity,
             ensureStarted: start(sessionId),
             settings: { ...choice, permissionMode: null },
             mandate: Effect.succeed(null),

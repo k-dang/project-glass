@@ -20,6 +20,7 @@ import {
   Effect,
   Exit,
   Fiber,
+  identity,
   Layer,
   Option,
   Schema,
@@ -165,6 +166,7 @@ const harness = (
 
     const thread: ClaimedThread = {
       id: "agent-1",
+      withDelivery: identity,
       ensureStarted,
       settings: { model: null, effort: null, permissionMode: null },
       mandate: Effect.succeed(null),
@@ -208,6 +210,7 @@ const scripted = (scripts: { readonly [id: string]: Script }) =>
 
       threads.set(id, {
         id,
+        withDelivery: identity,
         ensureStarted: () => Effect.void,
         settings: { model: null, effort: null, permissionMode: null },
         mandate: Effect.succeed(null),

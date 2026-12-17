@@ -26,6 +26,7 @@ import { resolve } from "node:path"
 import { threadServicesFixture } from "../test/threadServicesFixture"
 import { withWatchedClock } from "../test/deadlines"
 import { HOST_PROTOCOL } from "./agentHost/protocol"
+import { HOST_CONTROL_DEADLINE, HOST_DIDNT_ANSWER } from "./hostControl"
 import { eventually } from "../test/eventually"
 import { until } from "../test/until"
 import { creating } from "../test/inProcessSandboxes"
@@ -748,6 +749,41 @@ const sendingHeld = Effect.fnUntraced(function* (f: Fixture) {
 
   return { thread, release: reading.release }
 })
+
+it.effect("a stopped delivery can outlive the next Turn and still delay removal", () =>
+  Effect.gen(function* () {
+    const f = yield* threadServicesFixture
+    const { thread, release } = yield* sendingHeld(f)
+    yield* f.threads.stop(thread.id)
+
+    const next = yield* f.holdLocalSkills
+    yield* f.threads.send(thread.id, say("Next"))
+    yield* next.reached
+    yield* next.release
+    const turn = yield* f.started
+    assert.equal(turn.input.message, "Next")
+    yield* end(turn)
+    yield* f.transcript(thread.id, settled(3))
+
+    yield* withWatchedClock(HOST_CONTROL_DEADLINE, (deadlineSet) =>
+      Effect.gen(function* () {
+        const removal = yield* Effect.forkChild(Effect.flip(f.threads.remove(thread.id)))
+        yield* deadlineSet
+        yield* TestClock.adjust(HOST_CONTROL_DEADLINE)
+        assert.equal((yield* Fiber.join(removal)).message, HOST_DIDNT_ANSWER)
+      }),
+    )
+
+    yield* release
+    yield* f.setChanges({ files: [], uncommitted: true })
+    assert.equal(
+      yield* f.threads.removeIf(thread.id, Effect.succeed(true), false),
+      "uncommittedChanges",
+    )
+    yield* f.threads.send(thread.id, say("Keep going"))
+    assert.equal((yield* f.started).input.message, "Keep going")
+  }),
+)
 
 it.effect(
   "interrupts a Sandbox Thread's message that Glass quit while sending, once Glass relaunches",
