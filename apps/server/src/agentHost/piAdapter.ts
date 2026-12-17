@@ -88,6 +88,7 @@ import { permissionRequest } from "./toolCalls"
 import { runTurns } from "./turnLoop"
 import { redelivery, SessionEntries } from "./piRedelivery"
 import piReviewToolsSource from "virtual:pi-review-tools"
+import { warn } from "../diagnosticLog"
 
 const toModel = (model: PiModel): AgentModel => ({
   id: piModelId(model),
@@ -99,7 +100,7 @@ const inScope = (models: ReadonlyArray<PiModel>) =>
   Effect.tryPromise(async () => {
     const patterns = SettingsManager.create(homedir()).getEnabledModels() ?? []
 
-    if (patterns.length === 0) return { scoped: [], warnings: [] }
+    if (patterns.length === 0) return { scoped: [], warned: false }
 
     // SAFETY: pi-coding-agent 1.5.2's resolver reads only getAvailable() and each model's provider, id, name, and type; piAdapter.integration.test.ts catches a bump that reads more.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unsafe-class-instance-assignment -- See SAFETY above.
@@ -111,14 +112,12 @@ const inScope = (models: ReadonlyArray<PiModel>) =>
         ({ model }) =>
           models.find(({ provider, id }) => provider === model.provider && id === model.id) ?? [],
       ),
-      warnings: scope.diagnostics.map(({ message }) => message),
+      warned: scope.diagnostics.length > 0,
     }
   }).pipe(
-    Effect.tap(({ warnings }) =>
-      warnings.length === 0 ? Effect.void : Effect.logWarning("pi's model scope", warnings),
-    ),
+    Effect.tap(({ warned }) => (warned ? warn("pi reported a model scope warning") : Effect.void)),
     Effect.map(({ scoped }) => scoped),
-    Effect.tapError((error) => Effect.logWarning("pi's model scope could not be read", error)),
+    Effect.tapError((error) => warn("pi's model scope could not be read", error)),
     Effect.orElseSucceed((): ReadonlyArray<PiModel> => []),
   )
 
@@ -132,10 +131,8 @@ const piMessage = (type: "prompt" | "steer", delivered: DeliveredTurn) => ({
   })),
 })
 
-const refused = (what: "model" | "effort") => (error: string) =>
-  Effect.logWarning(`pi refused a ${what}`, error).pipe(
-    Effect.andThen(Effect.fail(couldNotSwitch("pi", what))),
-  )
+const refused = (what: "model" | "effort") =>
+  warn(`pi refused a ${what}`).pipe(Effect.andThen(Effect.fail(couldNotSwitch("pi", what))))
 
 const flagFile = (flag: string, name: string, source: string) =>
   storedFile(piFilesFolder, name, source).pipe(Effect.map((path) => [flag, path]))
@@ -234,7 +231,7 @@ const dialogReply = (method: string, settled: RequestPart): DialogReply => {
 
 const logProviderError = (event: PiEvent) =>
   event.type === "message_end" && event.message.stopReason === "error"
-    ? Effect.logWarning("pi's model provider returned an error", event.message.errorMessage)
+    ? warn("pi's model provider returned an error")
     : Effect.void
 
 const listCommands = (rpc: PiRpc) =>
@@ -277,7 +274,7 @@ export const piAdapter = (command: string) =>
 
       const { flags, env, gateToken } = yield* setup.launch.pipe(
         Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.tapError((error) => Effect.logWarning("Couldn't prepare pi's tools", error)),
+        Effect.tapError((error) => warn("Couldn't prepare pi's tools", error)),
         Effect.mapError(
           () => new HostThreadError({ message: "Couldn't prepare pi's tools. Try again." }),
         ),
@@ -377,15 +374,16 @@ export const piAdapter = (command: string) =>
         turnChanged,
         cancel: Effect.fnUntraced(function* (held) {
           const cleared = yield* rpc.request({ type: "clear_queue" }, ClearedQueue).pipe(
-            Effect.tapError((error) => Effect.logWarning("pi didn't clear its queue", error)),
+            Effect.tapError((error) => warn("pi didn't clear its queue", error)),
             Effect.orElseSucceed(() => ({ steering: [], followUp: [] })),
           )
 
           yield* dialogs.withdrawAll
 
-          yield* rpc
-            .request({ type: "abort" }, Schema.Unknown)
-            .pipe(Effect.ignore({ log: "Warn", message: "pi didn't abort" }), Effect.forkIn(scope))
+          yield* rpc.request({ type: "abort" }, Schema.Unknown).pipe(
+            Effect.catch((cause) => warn("pi didn't abort", cause)),
+            Effect.forkIn(scope),
+          )
 
           return clearedSteers(held, cleared)
         }),
@@ -414,7 +412,7 @@ export const piAdapter = (command: string) =>
                   { concurrency: 1, discard: true },
                 )
               }).pipe(
-                Effect.tapError((error) => Effect.logWarning("pi refused a held Steer", error)),
+                Effect.tapError((error) => warn("pi refused a held Steer", error)),
                 Effect.catch(() => offer(Input.Refused({ turnId }))),
                 Effect.forkIn(scope),
                 Effect.asVoid,
@@ -446,7 +444,7 @@ export const piAdapter = (command: string) =>
       )
 
       const startingModel = (yield* rpc.request({ type: "get_state" }, SessionState).pipe(
-        Effect.tapError((error) => Effect.logWarning("pi didn't report its state", error)),
+        Effect.tapError((error) => warn("pi didn't report its state", error)),
         Effect.mapError(() => new HostThreadError({ message: stoppedReason })),
       )).model
 
@@ -457,7 +455,7 @@ export const piAdapter = (command: string) =>
           Effect.map(({ disposition }) =>
             Input.Accepted({ turnId, handled: disposition === "handled" }),
           ),
-          Effect.tapError((error) => Effect.logWarning("pi refused a message", error)),
+          Effect.tapError((error) => warn("pi refused a message", error)),
           Effect.orElseSucceed(() => Input.Refused({ turnId })),
         )
 
@@ -468,7 +466,7 @@ export const piAdapter = (command: string) =>
         const delivery = yield* rpc.request({ type: "get_entries" }, SessionEntries).pipe(
           Effect.map((session) => redelivery(turnId, sent.prompt, session)),
           Effect.tapError((error) =>
-            Effect.logWarning("Couldn't recover what pi was sent before Glass restarted", error),
+            warn("Couldn't recover what pi was sent before Glass restarted", error),
           ),
           Effect.mapError(
             () =>
@@ -493,9 +491,7 @@ export const piAdapter = (command: string) =>
           .request(piMessage("prompt", { ...sent, prompt: delivery.prompt }), PromptAccepted)
           .pipe(
             Effect.tapError(() => Queue.offer(inbox, Input.Refused({ turnId }))),
-            Effect.tapError((error) =>
-              Effect.logWarning("Couldn't confirm pi got the Turn again", error),
-            ),
+            Effect.tapError((error) => warn("Couldn't confirm pi got the Turn again", error)),
             Effect.mapError(
               () =>
                 new HostThreadError({
@@ -510,7 +506,7 @@ export const piAdapter = (command: string) =>
       const choose = Effect.fnUntraced(function* ({ model, effort }: TurnSettings) {
         const target = model === null ? startingModel : parsePiModelId(model)
 
-        if (model !== null && target === undefined) return yield* refused("model")(model)
+        if (model !== null && target === undefined) return yield* refused("model")
 
         if (target != null)
           yield* rpc
@@ -518,14 +514,14 @@ export const piAdapter = (command: string) =>
               { type: "set_model", provider: target.provider, modelId: target.id },
               Schema.Unknown,
             )
-            .pipe(Effect.catch(refused("model")))
+            .pipe(Effect.catch(() => refused("model")))
 
         const level = effort ?? (target == null ? null : freshThinkingLevel(effortSettings, target))
 
         if (level !== null)
           yield* rpc
             .request({ type: "set_thinking_level", level }, Schema.Unknown)
-            .pipe(Effect.catch(refused("effort")))
+            .pipe(Effect.catch(() => refused("effort")))
 
         return undefined
       })
@@ -549,7 +545,7 @@ export const piAdapter = (command: string) =>
 
           const accepted = yield* rpc.request(piMessage("steer", sent), PromptAccepted).pipe(
             Effect.map(({ disposition }) => disposition),
-            Effect.tapError((error) => Effect.logWarning("pi refused a Steer", error)),
+            Effect.tapError((error) => warn("pi refused a Steer", error)),
             Effect.option,
           )
 
@@ -580,7 +576,7 @@ export const piAdapter = (command: string) =>
           ],
           { concurrency: "unbounded" },
         ).pipe(
-          Effect.tapError((error) => Effect.logWarning("pi didn't list its models", error)),
+          Effect.tapError((error) => warn("pi didn't list its models", error)),
           Effect.mapError(
             () => new HostThreadError({ message: "pi didn't list its models. Try again." }),
           ),

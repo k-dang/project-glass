@@ -37,6 +37,7 @@ import {
 } from "./Transcripts"
 import type { TurnEvent } from "./turnState"
 import { annotateUnit, withUnit } from "./wideEvents"
+import { warn } from "./diagnosticLog"
 
 const threadLock = WriteLock.keyed("ThreadTurns.thread")
 
@@ -113,7 +114,7 @@ const steerReplyLost = () =>
 
 const stopOn = (client: ThreadHost, threadId: string, turnId: string) =>
   boundHostCall(client.StopTurn({ threadId, turnId })).pipe(
-    Effect.tapError((cause) => Effect.logWarning("Couldn't stop a Turn", cause)),
+    Effect.tapError((cause) => warn("Couldn't stop a Turn", cause)),
     Effect.orElseSucceed(() => false),
   )
 
@@ -190,9 +191,7 @@ export class ThreadTurns extends Context.Service<
           ids.length === 0
             ? []
             : yield* toDos.list().pipe(
-                Effect.tapError((cause) =>
-                  Effect.logWarning("Couldn't read mentioned To-dos", cause),
-                ),
+                Effect.tapError((cause) => warn("Couldn't read mentioned To-dos", cause)),
                 Effect.orElseSucceed(() => []),
               )
 
@@ -205,9 +204,7 @@ export class ThreadTurns extends Context.Service<
               concurrency: "unbounded",
             }).pipe(
               Effect.map((images) => ({ toDo, images })),
-              Effect.tapError((cause) =>
-                Effect.logWarning("Couldn't read a mentioned To-do's images", cause),
-              ),
+              Effect.tapError((cause) => warn("Couldn't read a mentioned To-do's images", cause)),
               Effect.orElseSucceed(() => {
                 const { id, title, notes, done } = toDo
 
@@ -247,7 +244,7 @@ export class ThreadTurns extends Context.Service<
 
       const failTurn = (threadId: string, turnId: string, reason: string) =>
         transcripts.advance(threadId, turnId, { type: "refused", reason }).pipe(
-          Effect.catch((cause) => Effect.logWarning("Couldn't fail an undelivered Turn", cause)),
+          Effect.catch((cause) => warn("Couldn't fail an undelivered Turn", cause)),
           Effect.as("failed" as const satisfies Delivery),
         )
 
@@ -275,7 +272,7 @@ export class ThreadTurns extends Context.Service<
           return "pending" as const satisfies Delivery
         }).pipe(
           Effect.catch((cause) =>
-            Effect.logWarning("Couldn't settle an undelivered Turn", cause).pipe(
+            warn("Couldn't settle an undelivered Turn", cause).pipe(
               Effect.as("failed" as const satisfies Delivery),
             ),
           ),
@@ -377,7 +374,7 @@ export class ThreadTurns extends Context.Service<
           Stream.runForEach((threadIds) =>
             transcripts
               .advanceThreads(threadIds, { type: "notOnHost" })
-              .pipe(Effect.catch((cause) => Effect.logWarning("Couldn't cut off Turns", cause))),
+              .pipe(Effect.catch((cause) => warn("Couldn't cut off Turns", cause))),
           ),
           Effect.forkIn(scope),
         )
@@ -420,7 +417,7 @@ export class ThreadTurns extends Context.Service<
 
           return yield* boundHostCall(running.value.Steer({ threadId, ...message })).pipe(
             Effect.as(true),
-            Effect.tapError((cause) => Effect.logWarning("Couldn't Steer a Turn", cause)),
+            Effect.tapError((cause) => warn("Couldn't Steer a Turn", cause)),
             Effect.catch((error) =>
               replyLost(error) ||
               Predicate.isTagged(error, "ThreadError") ||

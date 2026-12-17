@@ -215,10 +215,7 @@ it.live("deletes a Sandbox that fails part-way, failing the first message safely
     const thread = yield* createSandboxed(f)
 
     const failed = yield* f.transcript(thread.id, settled(1))
-    assert.equal(
-      failedReason(failed),
-      "Couldn't create the Sandbox. Try again; Glass's backend log has the details.",
-    )
+    assert.equal(failedReason(failed), "Couldn't create the Sandbox. Try again.")
     yield* removed(f, thread.id)
   }),
 )
@@ -682,7 +679,7 @@ const failedReplacement = Effect.fnUntraced(function* (
   yield* f.threads.send(thread.id, say("Still there?"))
   assert.equal(
     failedReason(yield* f.transcript(thread.id, settled(2))),
-    "Couldn't start the agent in the Sandbox. Try again; Glass's backend log has the details.",
+    "Couldn't start the agent in the Sandbox. Try again.",
   )
   yield* eventually(Effect.sync(() => assert.include(f.sandboxes.events, `ended ${thread.id}`)))
   f.sandboxes.configure({})

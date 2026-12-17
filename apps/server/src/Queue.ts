@@ -36,6 +36,7 @@ import { queueWorkOf, SettingsStore, withQueueWork } from "./SettingsStore"
 import { storedOr } from "./storedOr"
 import { Tours } from "./Tours"
 import { WriteLock } from "./writeLock"
+import { warn } from "./diagnosticLog"
 
 const queueLock = WriteLock.keyed("Queue.write")
 
@@ -88,7 +89,7 @@ type Saved = Pick<LookedUpPullRequest, "id" | "summary" | "state"> & {
 type Candidate = Pick<QueuedPullRequest, "pullRequest" | "state" | "revision" | "problem">
 
 interface QueueWork {
-  readonly subject: string
+  readonly subject: "Tour" | "Agent review"
   readonly start: (pr: PullRequestRef, revision: Revision) => Effect.Effect<void, unknown>
   readonly cancel: (pr: PullRequestRef) => Effect.Effect<void>
   readonly cancelBackground: () => Effect.Effect<void>
@@ -196,18 +197,13 @@ export class Queue extends Context.Service<
                   .start(pullRequest.ref, revision)
                   .pipe(
                     Effect.catch((cause) =>
-                      Effect.logWarning(
-                        `Couldn't start a ${work[feature].subject} for a queued PR`,
-                        cause,
-                      ),
+                      warn(`Couldn't start a ${work[feature].subject} for a queued PR`, cause),
                     ),
                   ),
               { concurrency: 1, discard: true },
             )
           }
-        }).pipe(
-          Effect.catch((cause) => Effect.logWarning("Couldn't start work for the Queue", cause)),
-        )
+        }).pipe(Effect.catch((cause) => warn("Couldn't start work for the Queue", cause)))
 
       const cancelWork = (ref: PullRequestRef) =>
         Effect.forEach(EngineFeature.literals, (feature) => work[feature].cancel(ref), {
@@ -516,9 +512,7 @@ export class Queue extends Context.Service<
           `),
             apply: (_, rows) => holdingQueue(rows.length === 0 ? Effect.void : changed),
           })
-          .pipe(
-            Effect.catch((cause) => Effect.logWarning("Couldn't mark a queued PR opened", cause)),
-          ),
+          .pipe(Effect.catch((cause) => warn("Couldn't mark a queued PR opened", cause))),
       )
 
       const reviewed = Effect.fn("Queue.reviewed")((pullRequestId: string) =>
@@ -530,9 +524,7 @@ export class Queue extends Context.Service<
                 DELETE FROM queued_pull_request WHERE node_id = ${pullRequestId} RETURNING summary
               `.pipe(
                 Effect.catch((cause) =>
-                  Effect.logWarning("Couldn't take a reviewed PR out of the Queue", cause).pipe(
-                    Effect.as([]),
-                  ),
+                  warn("Couldn't take a reviewed PR out of the Queue", cause).pipe(Effect.as([])),
                 ),
               ),
             ),
@@ -545,7 +537,7 @@ export class Queue extends Context.Service<
                 { concurrency: 1, discard: true },
               ).pipe(
                 Effect.catch((cause) =>
-                  Effect.logWarning("Couldn't take a reviewed PR out of the Queue", cause),
+                  warn("Couldn't take a reviewed PR out of the Queue", cause),
                 ),
                 Effect.andThen(rows.length === 0 ? Effect.void : changed),
                 Effect.asVoid,

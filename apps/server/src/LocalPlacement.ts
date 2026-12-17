@@ -8,6 +8,7 @@ import { type CarriedOn, LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { asThreadError, type Placement, type PlacedThread, type SubscribeLost } from "./Placement"
 import { ServerConfig } from "./ServerConfig"
+import { warn } from "./diagnosticLog"
 
 export class LocalPlacement extends Context.Service<
   LocalPlacement,
@@ -88,7 +89,7 @@ export class LocalPlacement extends Context.Service<
         const message = `Couldn't remove ${placed.thread.name}'s worktree. Try again.`
 
         yield* Effect.tryPromise(() => removeFolder(placed.folder, 10)).pipe(
-          Effect.tapError((cause) => Effect.logWarning(message, cause)),
+          Effect.tapError((cause) => warn("Couldn't remove the Thread's worktree", cause)),
           Effect.mapError(() => new ThreadError({ message })),
         )
 

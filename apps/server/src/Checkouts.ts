@@ -27,6 +27,7 @@ import { WriteLock } from "./writeLock"
 import { GitHubAuth } from "./github/GitHubAuth"
 import { Deadlines, ServerConfig } from "./ServerConfig"
 import { annotateUnit } from "./wideEvents"
+import { warn } from "./diagnosticLog"
 
 export const repositoryLock = WriteLock.keyed("Checkouts.repository")
 
@@ -45,7 +46,7 @@ const failureMessages: Record<CheckoutFailure["reason"], readonly [CheckoutRunRe
   ],
   "fetch-failed": [
     "fetch-failed",
-    "Fetching the PR's code failed. Git's output is in Glass's backend log; try again.",
+    "Fetching the PR's code failed. Check Git access to the repository and try again.",
   ],
   timeout: ["fetch-failed", "Fetching the PR's code took too long. Try again."],
   storage: [
@@ -92,9 +93,7 @@ const stored = storedOr(() => new CheckoutFailure({ reason: "storage" }))
 
 const asCheckoutResult = (run: Effect.Effect<string, GitFailed>) =>
   run.pipe(
-    Effect.tapError(({ args, stderr }) =>
-      Effect.logWarning(`git ${args.join(" ")} failed`, stderr),
-    ),
+    Effect.tapError((cause) => warn("Git failed while fetching a PR", cause)),
     Effect.mapError(
       ({ code, stderr }) =>
         new CheckoutFailure({

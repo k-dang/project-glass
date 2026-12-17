@@ -49,6 +49,7 @@ import {
   type SkillSource,
   type TurnSettings,
 } from "./protocol"
+import { warn } from "../diagnosticLog"
 
 const threadLock = WriteLock.keyed("HostThreads.thread")
 
@@ -122,7 +123,7 @@ export class HostThreads extends Context.Service<
         fs.makeDirectory(join(folder, PICTURES), { recursive: true }).pipe(
           Effect.andThen(fs.writeFileString(join(folder, PICTURES, ".gitignore"), "*\n")),
           Effect.catchTag("PlatformError", (cause) =>
-            Effect.logWarning("Couldn't make a Thread's picture folder", cause).pipe(
+            warn("Couldn't make a Thread's picture folder", cause).pipe(
               Effect.andThen(
                 Effect.fail(
                   new HostThreadError({

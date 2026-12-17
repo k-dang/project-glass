@@ -36,6 +36,7 @@ import { globalChatSessionDirectory } from "./ServerConfig"
 import { Transcripts, type WaitingRequest } from "./Transcripts"
 import { annotateUnit } from "./wideEvents"
 import { WriteLock } from "./writeLock"
+import { warn } from "./diagnosticLog"
 
 const StoredGlobalChat = Schema.Struct({
   id: Schema.String,
@@ -177,9 +178,7 @@ export class GlobalChat extends Context.Service<
 
             if (Option.isSome(running))
               yield* boundHostCall(running.value.StopThread({ threadId: sessionId })).pipe(
-                Effect.catch((cause) =>
-                  Effect.logWarning("Couldn't stop pi for the ended Global chat", cause),
-                ),
+                Effect.catch((cause) => warn("Couldn't stop pi for the ended Global chat", cause)),
               )
 
             yield* credentials.revoke(callerOf(sessionId))

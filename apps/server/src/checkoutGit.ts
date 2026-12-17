@@ -2,6 +2,7 @@ import { ThreadError } from "@glass/contracts"
 import { Effect } from "effect"
 import type { Git, GitFailed } from "./git"
 import { WriteLock } from "./writeLock"
+import { warn } from "./diagnosticLog"
 
 const checkoutLock = WriteLock.keyed("checkoutGit.checkout")
 
@@ -9,7 +10,7 @@ export const gitFailure =
   (message: string) =>
   <A, R>(effect: Effect.Effect<A, GitFailed, R>) =>
     effect.pipe(
-      Effect.tapError((cause) => Effect.logWarning(message, cause)),
+      Effect.tapError((cause) => warn("Git failed while preparing or removing a worktree", cause)),
       Effect.mapError(() => new ThreadError({ message })),
     )
 

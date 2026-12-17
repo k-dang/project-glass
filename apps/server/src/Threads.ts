@@ -134,6 +134,7 @@ import {
   stopOnHost,
 } from "./reviewHosting"
 import { annotateUnit } from "./wideEvents"
+import { warn } from "./diagnosticLog"
 
 const branchLock = WriteLock.keyed("Threads.branch")
 
@@ -687,9 +688,7 @@ export class Threads extends Context.Service<
               ? branchNaming.rename(threadId, { client, folder })
               : Effect.void,
           ),
-          Effect.catch((cause) =>
-            Effect.logWarning("Left a Thread's branch to rename on its next Turn", cause),
-          ),
+          Effect.catch((cause) => warn("Left a Thread's branch to rename on its next Turn", cause)),
         )
 
       const deliveries = yield* RcMap.make({
@@ -761,10 +760,9 @@ export class Threads extends Context.Service<
           sendsLocalSkills(place, chosen.localSkills),
           skillPacks.currentSkills(chosen.skillPacks),
           (cause) =>
-            Effect.logWarning(
-              "Couldn't read the skills a new Thread's commands would include",
-              cause,
-            ).pipe(Effect.as([])),
+            warn("Couldn't read the skills a new Thread's commands would include", cause).pipe(
+              Effect.as([]),
+            ),
         )
 
       const stillActive = (id: string) =>
@@ -1331,7 +1329,7 @@ export class Threads extends Context.Service<
                     .stopBackgroundTask(thread, taskId)
                     .pipe(
                       Effect.catch((cause) =>
-                        Effect.logWarning("Couldn't stop a background task while settling", cause),
+                        warn("Couldn't stop a background task while settling", cause),
                       ),
                     ),
                 { concurrency: STOPS_AT_ONCE, discard: true },
@@ -1609,7 +1607,7 @@ export class Threads extends Context.Service<
           Effect.timeout("10 seconds"),
           Effect.map((some) => (some ? Option.some("uncommittedChanges" as const) : Option.none())),
           Effect.catchCause((cause) =>
-            Effect.logWarning("Couldn't check a Thread for uncommitted work", cause).pipe(
+            warn("Couldn't check a Thread for uncommitted work", cause).pipe(
               Effect.as(Option.some("unchecked" as const)),
             ),
           ),

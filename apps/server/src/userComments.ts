@@ -6,6 +6,7 @@ import {
 } from "@glass/contracts"
 import { DateTime, Duration, Effect, Predicate, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+import { warn } from "./diagnosticLog"
 
 const CLOCK_DIFFERENCE = Duration.seconds(10)
 
@@ -48,9 +49,7 @@ export const withoutAgentComments = Effect.map(SqlClient.SqlClient, (sql) => {
       Effect.flatMap(decodeFound),
       Effect.map(([{ found }]) => found),
       Effect.catch((cause) =>
-        Effect.logWarning("Couldn't tell whether the user wrote a comment", cause).pipe(
-          Effect.as(false),
-        ),
+        warn("Couldn't tell whether the user wrote a comment", cause).pipe(Effect.as(false)),
       ),
     )
   }

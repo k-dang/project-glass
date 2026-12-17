@@ -27,6 +27,7 @@ import { randomUUID } from "node:crypto"
 import type { ThreadHead } from "./agentHost/protocol"
 import { storedOr } from "./storedOr"
 import { Threads } from "./Threads"
+import { warn } from "./diagnosticLog"
 
 export class ReportRefused extends Schema.TaggedError<ReportRefused>()("ReportRefused", {
   message: Schema.String,
@@ -230,11 +231,7 @@ export class Reports extends Context.Service<
       const readBranch = (threadId: string) =>
         threads
           .refreshBranch(threadId)
-          .pipe(
-            Effect.catchCause((cause) =>
-              Effect.logWarning("Couldn't read a Thread's branch", cause),
-            ),
-          )
+          .pipe(Effect.catchCause((cause) => warn("Couldn't read a Thread's branch", cause)))
 
       return Reports.of({
         write,

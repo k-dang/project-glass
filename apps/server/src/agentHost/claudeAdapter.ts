@@ -66,6 +66,7 @@ import type { HostTool } from "./hostTool"
 import { reviewTools } from "./reviewTools"
 import { GLASS_MCP_SERVER, GLASS_TOOLS_MCP_SERVER, permissionRequest, ToolInput } from "./toolCalls"
 import { runTurns } from "./turnLoop"
+import { warn } from "../diagnosticLog"
 
 const QUESTION_TOOL = "AskUserQuestion"
 
@@ -231,7 +232,7 @@ const startClaude = (
             ...options,
             canUseTool,
             stderr: (data) => {
-              if (data.trim() !== "") runFork(Effect.logWarning("claude wrote to stderr", data))
+              if (data.trim() !== "") runFork(warn("claude wrote to stderr"))
             },
           },
         }),
@@ -250,12 +251,12 @@ const startClaude = (
         duration: START_TIMEOUT,
         orElse: () => Effect.fail("claude didn't finish starting"),
       }),
-      Effect.tapError((cause) => Effect.logWarning("Claude Code could not start", cause)),
+      Effect.tapError((cause) => warn("Claude Code could not start", cause)),
       Effect.mapError(startFailure),
     )
 
     if (Object.keys(unconnected).length > 0)
-      yield* Effect.logWarning("Claude Code couldn't connect to MCP servers", unconnected)
+      yield* warn("Claude Code couldn't connect to MCP servers")
 
     return { session, initialized }
   })
@@ -302,7 +303,7 @@ const interruptAll = (session: ClaudeQuery) =>
 
     return receipt?.cancelled ?? []
   }).pipe(
-    Effect.tapError((cause) => Effect.logWarning("Claude Code refused to stop", cause)),
+    Effect.tapError((cause) => warn("Claude Code refused to stop", cause)),
     Effect.orElseSucceed((): ReadonlyArray<string> => []),
   )
 
@@ -310,7 +311,7 @@ const sameActivity = Schema.toEquivalence(AgentStatusesChanged)
 
 const control = (what: "model" | "effort" | "Permission mode", call: () => Promise<void>) =>
   Effect.tryPromise(call).pipe(
-    Effect.tapError((cause) => Effect.logWarning(`Claude Code refused a ${what}`, cause)),
+    Effect.tapError((cause) => warn(`Claude Code refused a ${what}`, cause)),
     Effect.mapError(() => couldNotSwitch("Claude Code", what)),
   )
 
@@ -429,7 +430,7 @@ const startSession = Effect.fnUntraced(function* (
     }).pipe(Effect.onInterrupt(() => waiting.withdraw(requestId)))
 
   const saved = yield* Effect.tryPromise(() => sdk.getSessionInfo(thread, { dir: folder })).pipe(
-    Effect.tapError((cause) => Effect.logWarning("Couldn't look up a Claude Code session", cause)),
+    Effect.tapError((cause) => warn("Couldn't look up a Claude Code session", cause)),
     Effect.mapError(
       () =>
         new HostThreadError({
@@ -500,9 +501,7 @@ const startSession = Effect.fnUntraced(function* (
     machine,
     events: Stream.fromAsyncIterable(session, (cause) => cause).pipe(
       Stream.tap((message) =>
-        isFailure(message)
-          ? Effect.logWarning("Claude Code ended a Turn with an error", message)
-          : Effect.void,
+        isFailure(message) ? warn("Claude Code ended a Turn with an error") : Effect.void,
       ),
       Stream.mapEffect(follow),
       Stream.flattenIterable,
@@ -553,9 +552,7 @@ const startSession = Effect.fnUntraced(function* (
     stopTurn: turns.stop,
     stopBackgroundTask: (taskId) =>
       Effect.tryPromise(() => session.stopTask(taskId)).pipe(
-        Effect.tapError((cause) =>
-          Effect.logWarning("Claude Code refused to stop a background task", cause),
-        ),
+        Effect.tapError((cause) => warn("Claude Code refused to stop a background task", cause)),
         Effect.mapError(
           () => new HostThreadError({ message: "Claude Code couldn't stop that task. Try again." }),
         ),

@@ -36,6 +36,7 @@ import { Changes, changesId } from "./Changes"
 import { FeedbackNotes, folderNotes, type NotesOwner } from "./FeedbackNotes"
 import { defaultBranchOf, Git, topLevelOf } from "./git"
 import { inboxWaitsOf } from "./inboxWaits"
+import { warn } from "./diagnosticLog"
 
 export const CHECK_IN_TIMEOUT_SECONDS = 60 * 60
 
@@ -151,9 +152,7 @@ export class CheckIns extends Context.Service<
           })
 
         const files = yield* changes.since(root, base).pipe(
-          Effect.tapError((cause) =>
-            Effect.logWarning("Couldn't read a Check-in's changes", cause),
-          ),
+          Effect.tapError((cause) => warn("Couldn't read a Check-in's changes", cause)),
           Effect.mapError(
             refused(
               `Glass couldn't read the changes in ${root} against ${base}. Check that baseRef names a branch or commit there.`,
