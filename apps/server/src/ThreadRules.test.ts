@@ -249,14 +249,14 @@ it.live("gives the agent each mentioned To-do's images apart from the user's own
     const own = { mediaType: "image/png", data: "b3du" } as const
     const screenshot = { mediaType: "image/png", data: "c2hvdA==" } as const
 
-    const [toDo] = yield* f.toDos.add("Fix spacing", "Looks off", [
+    const { id } = yield* f.toDos.add("Fix spacing", "Looks off", [
       { ...screenshot, thumbnail: "dGh1bWI=", thumbnailMediaType: "image/png" },
     ])
 
     const thread = yield* f.create()
     yield* end(yield* f.started)
     yield* f.threads.send(thread.id, {
-      message: `Do ${toDoMention(toDo!)}`,
+      message: `Do ${toDoMention({ id, title: "Fix spacing" })}`,
       images: [own],
     })
     const turn = yield* f.started

@@ -131,7 +131,10 @@ export const NewDraft = Schema.Struct({
 
 export type NewDraft = typeof NewDraft.Type
 
-const toDoList = { success: Schema.Array(ToDo), error: ToDoError }
+const toDoSave = {
+  success: Schema.Struct({ id: Schema.Int, savedImages: Schema.Int }),
+  error: ToDoError,
+}
 
 const skillPackList = { success: Schema.Array(SkillPack), error: SkillPackError }
 
@@ -372,23 +375,23 @@ export class GlassRpcs extends RpcGroup.make(
     success: Schema.Array(ActivityStamp),
     error: Schema.Union([ConnectionError, ActivityLogError]),
   }),
-  Rpc.make("ListToDos", toDoList),
+  Rpc.make("ListToDos", { success: Schema.Array(ToDo), error: ToDoError }),
   Rpc.make("WatchToDos", { success: Schema.Array(ToDo), error: ToDoError, stream: true }),
   Rpc.make("AddToDo", {
     payload: { title: ToDoTitle, notes: Schema.String, images: ToDoImageUploads },
-    ...toDoList,
+    ...toDoSave,
   }),
   Rpc.make("EditToDo", {
     payload: { id: Schema.Int, title: ToDoTitle, notes: Schema.String },
-    ...toDoList,
+    error: ToDoError,
   }),
-  Rpc.make("SetToDoDone", { payload: { id: Schema.Int, done: Schema.Boolean }, ...toDoList }),
-  Rpc.make("DeleteToDo", { payload: { id: Schema.Int }, ...toDoList }),
+  Rpc.make("SetToDoDone", { payload: { id: Schema.Int, done: Schema.Boolean }, error: ToDoError }),
+  Rpc.make("DeleteToDo", { payload: { id: Schema.Int }, error: ToDoError }),
   Rpc.make("AttachToDoImages", {
     payload: { id: Schema.Int, images: ToDoImageUploads },
-    ...toDoList,
+    ...toDoSave,
   }),
-  Rpc.make("RemoveToDoImage", { payload: { id: Schema.Int }, ...toDoList }),
+  Rpc.make("RemoveToDoImage", { payload: { id: Schema.Int }, error: ToDoError }),
   Rpc.make("ReadToDoImage", {
     payload: { id: Schema.Int, size: ToDoImageSize },
     success: Image,

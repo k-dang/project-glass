@@ -5,7 +5,7 @@ import { Backend, type BackendError, backendRuntime } from "./backend"
 import { newestFirst } from "./toDoOrder"
 
 export interface ToDoChange {
-  readonly save: Effect.Effect<ReadonlyArray<ToDo>, BackendError, Backend>
+  readonly save: Effect.Effect<void, BackendError, Backend>
   readonly onSaved?: () => void
   readonly toggle?: { readonly id: number; readonly done: boolean }
 }
@@ -21,7 +21,7 @@ export const changeAtom = backendRuntime
     Effect.gen(function* () {
       get.set(pendingToggleAtom, change.toggle)
 
-      const { saved } = yield* Effect.all(
+      yield* Effect.all(
         {
           saved: change.save,
           feedback: change.toggle?.done ? Effect.sleep("250 millis") : Effect.void,
@@ -30,8 +30,6 @@ export const changeAtom = backendRuntime
       )
 
       change.onSaved?.()
-
-      return saved
     }).pipe(Effect.ensuring(Effect.sync(() => get.set(pendingToggleAtom, undefined)))),
   )
   .pipe(Atom.keepAlive)
