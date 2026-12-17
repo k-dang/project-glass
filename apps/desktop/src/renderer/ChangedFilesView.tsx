@@ -22,13 +22,12 @@ import {
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
-import { lineOptions } from "./codeCard"
+import { lineOptions, stickyHeaderClassName } from "./codeCard"
 import { ReviewThread } from "./ReviewThreads"
 import { LineAsk } from "./Asks"
 import { LineDraft } from "./Drafts"
 import {
   type CollapseChoices,
-  type FileAnnotations,
   inHunk,
   type LineNote,
   type LineNotes,
@@ -100,12 +99,12 @@ export function useOpenedFiles<M>(viewOf: (path: string) => ViewHandle<M> | null
 
 const hideHeaderCounts = "[data-additions-count], [data-deletions-count] { display: none; }"
 
-const noAnnotations = () => ({ annotations: [], drawn: null })
+const noAnnotations = () => []
 
 export interface DiffViewProps<M> {
   initialPath: string | null
   files: ReadonlyArray<ParsedFile>
-  annotationsFor?: (path: string) => FileAnnotations<M>
+  annotationsFor?: (path: string) => Array<DiffLineAnnotation<M>>
   display: Display
   loadDiffFiles?: FileDiffContentsLoader
   opened: CollapseChoices["opened"]
@@ -172,7 +171,6 @@ export function DiffView<M>(props: DiffViewProps<M>) {
     lineHoverHighlight: "number",
     layout: { paddingTop: 0, paddingBottom: 0, gap: inTour ? 12 : 1 },
     hunkSeparators: "line-info-basic",
-    stickyHeaders: true,
     enableGutterUtility: props.renderGutterUtility !== null || onGutterUtilityClick !== undefined,
     enableLineSelection: true,
     onPostRender: (_node, _instance, _phase, context) => {
@@ -312,7 +310,8 @@ export function DiffView<M>(props: DiffViewProps<M>) {
       onScroll={onScroll}
       onRevealSearchMatch={(item) => onOpenChange(item.id, true)}
       className={cn(
-        "min-h-0 min-w-0 flex-1 overflow-auto outline-none [&_diffs-container]:overflow-clip",
+        "min-h-0 min-w-0 flex-1 overflow-auto outline-none",
+        stickyHeaderClassName,
         inTour
           ? "[scrollbar-width:thin] [&_diffs-container]:rounded-t-[6px] [&_diffs-container]:bg-transparent"
           : "border-t [&_diffs-container]:shadow-[0_1px_0_var(--border)]",

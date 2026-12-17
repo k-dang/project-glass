@@ -22,7 +22,6 @@ export interface ParsedFile {
   readonly placeholder: string | null
 }
 
-// WARNING: Diffs reads file names and change type from a git file header, which GitHub's hunks omit.
 const toFileDiff = (file: ChangedFile, hunks: string | null): FileDiffMetadata | undefined => {
   const oldPath = file.previousPath ?? file.path
   const header = [`diff --git a/${oldPath} b/${file.path}`]
@@ -31,7 +30,6 @@ const toFileDiff = (file: ChangedFile, hunks: string | null): FileDiffMetadata |
 
   if (file.changeType === "deleted") header.push("deleted file mode 100644")
 
-  // WARNING: In Git-diff mode, Diffs recognizes a rename only by its similarity header (100% means unchanged).
   if (file.changeType === "renamed") {
     const similarity = hunks === null ? 100 : 50
     header.push(
@@ -173,11 +171,6 @@ const notesOn = (notes: LineNotes) => {
   })
 }
 
-export interface FileAnnotations<M> {
-  readonly annotations: Array<DiffLineAnnotation<M>>
-  readonly drawn: unknown
-}
-
 const annotationsOf = (notes: LineNotes): Array<DiffLineAnnotation<LineNote>> => [
   ...notes.reviewThreads.map((reviewThread): DiffLineAnnotation<LineNote> => ({
     side: annotationSides[reviewThread.side],
@@ -199,25 +192,10 @@ const annotationsOf = (notes: LineNotes): Array<DiffLineAnnotation<LineNote>> =>
 export const lineNoteAnnotations = (notes: LineNotes) => {
   const notesFor = notesOn(notes)
 
-  return (path: string): FileAnnotations<LineNote> => {
-    const fileNotes = notesFor(path)
-
-    return {
-      annotations: annotationsOf(fileNotes),
-      drawn: [
-        fileNotes.reviewThreads.map(({ id, resolved, comments }) => [
-          id,
-          resolved,
-          comments.map((comment) => [comment.id, comment.bodyHtml]),
-        ]),
-        fileNotes.drafts.map((draft) => draft.key),
-        fileNotes.asks.map((ask) => ask.key),
-      ],
-    }
-  }
+  return (path: string) => annotationsOf(notesFor(path))
 }
 
-const hash = (text: string) => {
+export const itemVersion = (text: string) => {
   let value = 0x811c9dc5
 
   for (let index = 0; index < text.length; index++) {
@@ -227,16 +205,15 @@ const hash = (text: string) => {
   return value >>> 0
 }
 
-// WARNING: Diffs accepts controlled item-data updates only when the item's version changes.
 export const toItems = <M>(
   files: ReadonlyArray<ParsedFile>,
-  annotationsFor: (path: string) => FileAnnotations<M>,
+  annotationsFor: (path: string) => Array<DiffLineAnnotation<M>>,
   choices: CollapseChoices,
   leads: ReadonlyMap<string, number> = new Map(),
 ) =>
   files.map((entry): CodeViewDiffItem<M> => {
     const { path } = entry.file
-    const { annotations, drawn } = annotationsFor(path)
+    const annotations = annotationsFor(path)
     const collapsed = isCollapsed(entry, choices)
     const lead = leads.get(path)
 
@@ -246,7 +223,7 @@ export const toItems = <M>(
       fileDiff: entry.fileDiff,
       annotations,
       collapsed,
-      version: hash(JSON.stringify([collapsed, lead, drawn])),
+      version: itemVersion(JSON.stringify([entry.fileDiff.cacheKey, collapsed, lead, annotations])),
     }
 
     if (lead !== undefined) item.lead = lead

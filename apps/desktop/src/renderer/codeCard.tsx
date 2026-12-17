@@ -3,26 +3,28 @@ import type { ReactNode } from "react"
 
 const HEADER_HEIGHT = 44
 
+const WRAPPED_PADDING_BOTTOM = 0
+
 type CodeOptions = CodeViewReactOptions<undefined, undefined>
 
-// WARNING: Diffs' paddingBottom metric must match the rendered padding; unified wrapping keeps a scroll container, split wrapping pads a shared grid.
 export const lineOptions = (
   wrap: boolean,
-  headerHeight = HEADER_HEIGHT,
-): Pick<CodeOptions, "overflow" | "unsafeCSS" | "itemMetrics"> =>
-  wrap
-    ? {
-        overflow: "wrap",
-        unsafeCSS: "[data-code] { scrollbar-width: none; } [data-diff] { padding-bottom: 0; }",
-        itemMetrics: { diffHeaderHeight: headerHeight, paddingBottom: 0 },
-      }
-    : { overflow: "scroll", itemMetrics: { diffHeaderHeight: headerHeight } }
+): Pick<CodeOptions, "overflow" | "unsafeCSS" | "itemMetrics" | "stickyHeaders"> => ({
+  stickyHeaders: true,
+  overflow: wrap ? "wrap" : "scroll",
+  itemMetrics: wrap
+    ? { diffHeaderHeight: HEADER_HEIGHT, paddingBottom: WRAPPED_PADDING_BOTTOM }
+    : { diffHeaderHeight: HEADER_HEIGHT },
+  unsafeCSS: wrap
+    ? `[data-code] { scrollbar-width: none; } [data-diff] { padding-bottom: ${WRAPPED_PADDING_BOTTOM}px; }`
+    : "",
+})
 
 export const codeCardOptions: CodeOptions = lineOptions(true)
 
-// WARNING: overflow: hidden can change sticky headers' scroll ancestor; overflow: clip does not.
-export const codeCardClassName =
-  "[&_diffs-container]:overflow-clip [&_diffs-container]:rounded-lg [&_diffs-container]:ring-1 [&_diffs-container]:ring-border"
+export const stickyHeaderClassName = "[&_diffs-container]:overflow-clip"
+
+export const codeCardClassName = `${stickyHeaderClassName} [&_diffs-container]:rounded-lg [&_diffs-container]:ring-1 [&_diffs-container]:ring-border`
 
 export function CodeCardHeader(props: { children: ReactNode }) {
   return (

@@ -277,6 +277,10 @@ test("moves between Chapters from the keyboard and the sidebar in a tall window"
   await expect(docsLink).toBeInViewport({ ratio: 1 })
   const diff = last.locator(".overflow-auto")
   await diff.hover()
+  await last.evaluate((chapter) => chapter.scrollIntoView({ block: "end", behavior: "instant" }))
+  await expect(
+    last.getByRole("navigation").getByRole("button", { name: /notes.txt/ }),
+  ).toHaveAttribute("aria-current", "location")
   await expect
     .poll(async () => {
       await window.mouse.wheel(0, 2000)
@@ -284,6 +288,13 @@ test("moves between Chapters from the keyboard and the sidebar in a tall window"
       return diff.evaluate((element) => element.scrollTop)
     })
     .toBeGreaterThan(0)
+  await expect(docsLink).toHaveAttribute("aria-current", "location")
+
+  await last.evaluate((chapter) => chapter.scrollIntoView({ block: "start", behavior: "instant" }))
+  await window.keyboard.press("[")
+  await expect(first).toBeInViewport()
+  await window.keyboard.press("]")
+  await expect(first).not.toBeInViewport()
   await expect(docsLink).toHaveAttribute("aria-current", "location")
 
   await changes.getByRole("button", { name: "Path" }).click()
