@@ -1,4 +1,3 @@
-// WARNING: Follows pi-subagents' documented lifecycle events, which its terminal widget shows but pi's RPC mode drops.
 export const piSubagentStatusKey = "glass-subagents"
 
 export const piSubagentStatusExtension = `
@@ -20,14 +19,16 @@ export default function (pi) {
     ui = ctx.ui
   })
 
-  pi.events.on("subagents:started", ({ id, type, description }) => {
+  pi.events.on("subagents:started", (event) => {
+    const { id, type, description } = event ?? {}
+    if (typeof id !== "string" || !id || typeof type !== "string" || typeof description !== "string") return
     running.set(id, type + ": " + description)
     show()
   })
 
   for (const ended of ["subagents:completed", "subagents:failed"])
-    pi.events.on(ended, ({ id }) => {
-      if (running.delete(id)) show()
+    pi.events.on(ended, (event) => {
+      if (running.delete(event?.id)) show()
     })
 }
 `

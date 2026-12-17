@@ -70,6 +70,12 @@ import {
 } from "./protocol"
 import { gateAnswer, gatedCallIn, piPermissionGate, Ruling, rulingOn } from "./piPermissionGate"
 import { denialReason, waitingRequests } from "./requests"
+import {
+  decodeEffortSettings,
+  freshThinkingLevel,
+  supportedThinkingLevels,
+  userEffortSettings,
+} from "./piEfforts"
 import { piFilesFolder, removeUnusedFiles, storedFile } from "./piFiles"
 import type { WrittenSkills } from "./sentSkills"
 import { piLoadsNothing, piTools } from "../agentTools"
@@ -82,20 +88,6 @@ import { permissionRequest } from "./toolCalls"
 import { runTurns } from "./turnLoop"
 import { redelivery, SessionEntries } from "./piRedelivery"
 import piReviewToolsSource from "virtual:pi-review-tools"
-
-const thinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
-
-// WARNING: Copies getSupportedThinkingLevels from pi-ai 1.5.2; pi's RPC doesn't report thinking levels per model.
-const supportedThinkingLevels = (model: PiModel) =>
-  model.reasoning === true
-    ? thinkingLevels.filter((level) => {
-        const mapped = model.thinkingLevelMap?.[level]
-
-        return (
-          mapped !== null && (level === "xhigh" || level === "max" ? mapped !== undefined : true)
-        )
-      })
-    : []
 
 const toModel = (model: PiModel): AgentModel => ({
   id: piModelId(model),
@@ -129,17 +121,6 @@ const inScope = (models: ReadonlyArray<PiModel>) =>
     Effect.tapError((error) => Effect.logWarning("pi's model scope could not be read", error)),
     Effect.orElseSucceed((): ReadonlyArray<PiModel> => []),
   )
-
-// WARNING: Mirrors how pi-coding-agent 1.5.2's createAgentSession picks a fresh session's thinking level.
-const freshThinkingLevel = (folder: string, model: { provider: string; id: string }) => {
-  const settings = SettingsManager.create(folder)
-
-  return (
-    settings.getModelThinkingLevel(model.provider, model.id) ??
-    settings.getDefaultThinkingLevel() ??
-    "medium"
-  )
-}
 
 const piMessage = (type: "prompt" | "steer", delivered: DeliveredTurn) => ({
   type,
@@ -350,6 +331,7 @@ export const piAdapter = (command: string) =>
         return gatedCall !== null ? rule(dialog, gatedCall) : ask(dialog, dialogQuestion(dialog))
       }
 
+      let effortSettings = userEffortSettings(folder)
       const statuses = new Map<string, string>()
 
       const showStatuses = Effect.suspend(() =>
@@ -367,6 +349,14 @@ export const piAdapter = (command: string) =>
           event.statusKey === undefined
         )
           return Effect.void
+
+        if (event.statusKey === gateToken) {
+          effortSettings = Option.getOrElse(decodeEffortSettings(event.statusText), () =>
+            userEffortSettings(folder),
+          )
+
+          return Effect.void
+        }
 
         const text = stripVTControlCharacters(event.statusText ?? "").trim()
 
@@ -530,7 +520,7 @@ export const piAdapter = (command: string) =>
             )
             .pipe(Effect.catch(refused("model")))
 
-        const level = effort ?? (target == null ? null : freshThinkingLevel(folder, target))
+        const level = effort ?? (target == null ? null : freshThinkingLevel(effortSettings, target))
 
         if (level !== null)
           yield* rpc

@@ -198,27 +198,40 @@ it.live("shows the subagents pi-subagents runs as a status until they finish", (
     yield* f.extension(
       "fake-subagents.js",
       `export default (pi) => {
+  const explore = { id: "a1", type: "Explore", description: "Trace composer to harness" }
+  const plan = { id: "a2", type: "Plan", description: "Check status handoff" }
   pi.registerCommand("spawn", {
-    handler: async () =>
-      pi.events.emit("subagents:started", { id: "a1", type: "Explore", description: "Trace composer to harness" }),
+    handler: async () => {
+      pi.events.emit("subagents:started", { id: "incomplete" })
+      pi.events.emit("subagents:started", { ...explore, status: "running" })
+      pi.events.emit("subagents:started", { ...plan, status: "running" })
+    },
   })
   pi.registerCommand("finish", {
-    handler: async () => pi.events.emit("subagents:completed", { id: "a1" }),
+    handler: async () => pi.events.emit("subagents:completed", { ...explore, status: "completed" }),
+  })
+  pi.registerCommand("halt", {
+    handler: async () => pi.events.emit("subagents:failed", { ...plan, status: "stopped" }),
   })
 }`,
     )
     const session = yield* f.open(threadId)
 
     yield* session.send("/spawn")
-    yield* f.untilActivity(({ agentStatuses }) => agentStatuses.length > 0)
+    yield* f.until(settled(1))
     assert.deepStrictEqual(yield* f.statuses, [
-      "Running a subagent: Explore: Trace composer to harness",
+      "Running 2 subagents: Explore: Trace composer to harness, Plan: Check status handoff",
     ])
     assert.isTrue(yield* f.working)
 
-    yield* f.until(settled(1))
     yield* session.send("/finish")
-    yield* f.untilActivity(({ agentStatuses }) => agentStatuses.length === 0)
+    yield* f.until(settled(2))
+    assert.deepStrictEqual(yield* f.statuses, ["Running a subagent: Plan: Check status handoff"])
+    assert.isTrue(yield* f.working)
+
+    yield* session.send("/halt")
+    yield* f.until(settled(3))
+    assert.deepStrictEqual(yield* f.statuses, [])
     assert.isFalse(yield* f.working)
   }).pipe(Effect.scoped),
 )
