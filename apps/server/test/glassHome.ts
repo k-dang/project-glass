@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { existsSync, readFileSync } from "node:fs"
-import { rm } from "node:fs/promises"
+import { removeFolder as removeWithRetries } from "../src/removeFolder.ts"
 import { join } from "node:path"
 import {
   HOST_TOKEN_HEADER,
@@ -23,9 +23,7 @@ export const stopAgentHost = async (home: string) => {
   }).catch(() => undefined)
 }
 
-// WARNING: On Windows the folder stays locked until the stopped host and its agents exit, and exiting Claude Code processes still write session files into it, so rm retries.
-export const removeFolder = (folder: string) =>
-  rm(folder, { recursive: true, force: true, maxRetries: 20 })
+export const removeFolder = (folder: string) => removeWithRetries(folder, 20)
 
 export const removeGlassHome = async (home: string) => {
   await stopAgentHost(home)

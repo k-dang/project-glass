@@ -6,7 +6,7 @@ import {
   TOKEN_PARAM,
   type TourState,
 } from "@glass/contracts"
-import { Array as Arr, Effect, Fiber, Option, Schema, Stream } from "effect"
+import { Array as Arr, Effect, Fiber, Schema, Stream } from "effect"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
 import { isolatedHome, LAUNCH_TOKEN, restartableBackend } from "../test/harness"
@@ -269,7 +269,9 @@ it.live(
         return f.revision
       }).pipe(Effect.scoped, Effect.provide(wideEvents("backend", (line) => lines.push(line))))
 
-      const tour = Option.getOrThrow(Arr.findFirst(lines, (line) => decodeTourUnit(line)))
+      const tours = Arr.getSomes(lines.map((line) => decodeTourUnit(line)))
+      assert.lengthOf(tours, 1)
+      const tour = tours[0]!
 
       assert.include(tour, {
         outcome: "failure",

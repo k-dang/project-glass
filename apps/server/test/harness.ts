@@ -39,7 +39,6 @@ export const stubHome = (home: string) => {
 }
 
 export const isolatedHome = Effect.acquireRelease(
-  // WARNING: On macOS the temporary folder sits behind /private, so use the real path programs print.
   Effect.promise(() => mkdtemp(join(tmpdir(), "glass-test-")).then((made) => realpath(made))),
   (directory) => Effect.promise(() => removeGlassHome(directory)),
 )
