@@ -5,10 +5,9 @@ import {
   ThreadPullRequest,
   Issue,
   ToDo,
-  Queue as SavedQueue,
   threadChanges,
 } from "@glass/contracts"
-import { Clock, Effect, Predicate, Schema, Stream } from "effect"
+import { Clock, Effect, Predicate, Stream } from "effect"
 import type { Rpc } from "effect/rpc"
 import { ActivityLog } from "./ActivityLog"
 import { AgentReviews } from "./AgentReviews"
@@ -46,8 +45,6 @@ import { issueKey } from "./stalledIssues"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
 import { Tours } from "./Tours"
-
-const sameQueue = Schema.toEquivalence(SavedQueue)
 
 const standingChanges = listChanges(ListedStanding, ({ threadId }) => threadId)
 
@@ -159,9 +156,9 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ListPullRequests: () =>
         lists.list().pipe(Effect.provideService(BackgroundGitHubRequest, true)),
       WatchPullRequests: tracingValues(() => lists.watch()),
-      WatchQueue: tracingValues(() => queue.watch().pipe(Stream.changesWith(sameQueue))),
-      RefreshQueue: () =>
-        queue.refresh().pipe(Effect.provideService(BackgroundGitHubRequest, true)),
+      WatchQueue: tracingValues(() => queue.watch()),
+      WatchQueueRefresh: tracingValues(() => queue.watchRefresh()),
+      RefreshQueue: () => queue.refresh(),
       AddToQueue: ({ references }) => queue.add(references),
       RemoveFromQueue: ({ reference }) => queue.remove(reference),
       RestoreToQueue: ({ queued }) => queue.restore(queued),

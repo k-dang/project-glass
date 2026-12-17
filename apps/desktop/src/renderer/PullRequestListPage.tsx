@@ -28,7 +28,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Empty } from "./Lists"
 import { plural } from "./plural"
 import { ProblemAlert } from "./ProblemAlert"
-import { type Problem, problemText, settledProblem, streamProblem } from "./problems"
+import { type Problem, problemText, streamProblem } from "./problems"
 import {
   columns,
   columnsWithRepository,
@@ -38,7 +38,7 @@ import {
   subgridRow,
 } from "./PullRequestRow"
 import { type Group, Health, Latest, listingsAtom, syncListingsAtom } from "./pullRequestLists"
-import { queueRefreshAtom } from "./queue"
+import { queueRefreshProblemAtom, refreshQueueAtom } from "./queue"
 import { QueueTab, QueueTabTrigger } from "./QueueTab"
 import { recency, recencyOf } from "./recency"
 import type { ListSearch, ListView } from "./reviewsArea"
@@ -78,9 +78,7 @@ export function PullRequestListPage(props: {
 }) {
   const [synced, sync] = useAtom(syncListingsAtom)
 
-  const queue = useAtomValue(queueRefreshAtom)
-
-  const refreshQueue = useAtomRefresh(queueRefreshAtom)
+  const [queue, refreshQueue] = useAtom(refreshQueueAtom)
 
   return (
     <div className="relative min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
@@ -198,7 +196,7 @@ function ListNotRefreshedNote(props: { list: PullRequestList }) {
 }
 
 function QueueNotRefreshedNote() {
-  const problem = settledProblem(useAtomValue(queueRefreshAtom)) ?? undefined
+  const problem = useAtomValue(queueRefreshProblemAtom)
 
   return <NotRefreshedNote label="Queue status" problem={problem} />
 }
