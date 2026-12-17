@@ -10,6 +10,7 @@ import {
   Subscriptions,
 } from "./Subscriptions"
 import { cursorsOf } from "./updateDelivery"
+import { warn } from "./diagnosticLog"
 
 const LONGEST_WAIT = Duration.minutes(1)
 
@@ -105,7 +106,7 @@ export const ClockSource = Layer.effectDiscard(
         )
       },
       Effect.catch((cause) =>
-        Effect.logWarning("Couldn't report the Schedules that came due", cause).pipe(
+        warn("Couldn't report the Schedules that came due", cause).pipe(
           Effect.andThen(DateTime.now),
           Effect.map((now) => Option.some(DateTime.addDuration(now, LONGEST_WAIT))),
         ),

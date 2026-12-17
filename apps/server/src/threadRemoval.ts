@@ -22,6 +22,7 @@ import { Transcripts } from "./Transcripts"
 import { LeadNotes } from "./LeadNotes"
 import { threadNotes } from "./FeedbackNotes"
 import { unusedPinDeletes } from "./SkillPacks"
+import { warn } from "./diagnosticLog"
 
 export type Removal = Data.TaggedEnum<{
   Removing: {}
@@ -147,7 +148,7 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
 
   const finish = (row: PlacedThread, stopped = false) =>
     tearDown(row, stopped).pipe(
-      Effect.tapCause((cause) => Effect.logWarning("Couldn't remove a Thread", cause)),
+      Effect.tapCause((cause) => warn("Couldn't remove a Thread", cause)),
       Effect.onExit((exit) =>
         settle(
           row,

@@ -6,6 +6,7 @@ import { failure, HostThreadError } from "../protocol"
 import { pathInside } from "../sentSkills"
 import type { CodexAppServer } from "./appServer"
 import type { ThreadStartParams } from "./protocol"
+import { warn } from "../../diagnosticLog"
 
 const mappings = WriteLock.keyed("CodexThreads.mapping")
 
@@ -40,9 +41,7 @@ const resumeOrStart = (
         return server.request("thread/unarchive", { threadId: saved }).pipe(Effect.andThen(resume))
 
       if (error.message === `no rollout found for thread id ${saved}`)
-        return Effect.logWarning("The saved Codex thread is missing", error).pipe(
-          Effect.andThen(fresh),
-        )
+        return warn("The saved Codex thread is missing", error).pipe(Effect.andThen(fresh))
 
       return Effect.fail(error)
     }),

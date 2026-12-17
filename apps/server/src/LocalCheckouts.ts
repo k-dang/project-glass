@@ -10,6 +10,7 @@ import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { defaultBranchOf, Git, topLevelOf } from "./git"
 import { storedOr } from "./storedOr"
+import { warn } from "./diagnosticLog"
 
 const LinkedCheckout = Schema.Struct({ path: Schema.String, remote: Schema.String })
 
@@ -113,7 +114,7 @@ export class LocalCheckouts extends Context.Service<
         const listBranches = git
           .run(path, ["for-each-ref", "--format=%(refname:strip=3)", `refs/remotes/${remote}`])
           .pipe(
-            Effect.tapError((cause) => Effect.logWarning("Couldn't list branches", cause)),
+            Effect.tapError((cause) => warn("Couldn't list branches", cause)),
             Effect.mapError(
               () =>
                 new ThreadError({

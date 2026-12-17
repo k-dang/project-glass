@@ -14,6 +14,7 @@ import { HEALTH_PATH, HOST_TOKEN_HEADER, SHUTDOWN_PATH, TUNNEL_PATH } from "./ag
 import { AgentHostRpcs } from "./agentHost/protocol"
 import { connectRpcClient } from "./rpcSocket"
 import { isMissingLogin, isNoCapacity, isSandboxGone, SandboxGone } from "./sandboxFailures"
+import { warn } from "./diagnosticLog"
 
 export const SANDBOX_DEADLINES = {
   startHost: Duration.minutes(3),
@@ -58,8 +59,17 @@ const fromProvider = <A>(run: (signal: AbortSignal) => Promise<A>) =>
 const fromProviderAwaitingCleanup = <A>(run: (signal: AbortSignal) => Promise<A>) =>
   runProvider(run, abortThenAwaitProvider)
 
+type SandboxAction =
+  | "create the Sandbox"
+  | "list what its Sandboxes offer"
+  | "reach the Sandbox"
+  | "extend the Sandbox"
+  | "start the agent in the Sandbox"
+  | "delete the half-built Sandbox"
+  | "delete the Sandbox"
+
 const providerFailure =
-  (provider: SandboxProvider, action: string) =>
+  (provider: SandboxProvider, action: SandboxAction) =>
   ({ rejected }: { readonly rejected: unknown }) => {
     if (isMissingLogin(rejected))
       return Effect.fail(
@@ -73,11 +83,11 @@ const providerFailure =
         new ThreadError({ message: `${rejected.message} Try again in a little while.` }),
       )
 
-    return Effect.logWarning(`${provider.name} couldn't ${action}`, rejected).pipe(
+    return warn(`A provider couldn't ${action}`, rejected).pipe(
       Effect.andThen(
         Effect.fail(
           new ThreadError({
-            message: `Couldn't ${action}. Try again; Glass's backend log has the details.`,
+            message: `Couldn't ${action}. Try again.`,
           }),
         ),
       ),
@@ -85,13 +95,13 @@ const providerFailure =
   }
 
 const boundSandboxCall =
-  (provider: SandboxProvider, action: string, deadline: Duration.Duration) =>
+  (provider: SandboxProvider, action: SandboxAction, deadline: Duration.Duration) =>
   <A, E, R>(operation: Effect.Effect<A, E, R>) =>
     operation.pipe(
       Effect.timeoutOrElse({
         duration: deadline,
         orElse: () =>
-          Effect.logWarning(`${provider.name} didn't answer in time to ${action}`).pipe(
+          warn(`A provider didn't answer in time to ${action}`).pipe(
             Effect.andThen(
               Effect.fail(
                 new ThreadError({
@@ -129,7 +139,7 @@ const hostUrl = (target: SandboxTarget, path: string) => {
 }
 
 const failureAbout =
-  (provider: SandboxProvider, action: string) =>
+  (provider: SandboxProvider, action: SandboxAction) =>
   ({ rejected }: { readonly rejected: unknown }): Effect.Effect<never, ThreadError | SandboxGone> =>
     isSandboxGone(rejected)
       ? Effect.fail(rejected)
@@ -137,7 +147,7 @@ const failureAbout =
 
 const callAbout = <A>(
   provider: SandboxProvider,
-  action: string,
+  action: SandboxAction,
   run: (signal: AbortSignal) => Promise<A>,
 ) => fromProvider(run).pipe(Effect.catch(failureAbout(provider, action)))
 
@@ -244,10 +254,7 @@ const shutDownHost = (provider: SandboxProvider, state: SandboxState, token: str
       ).pipe(Effect.filterOrFail((response) => response.ok)),
     ),
     Effect.timeout(SANDBOX_DEADLINES.endHost),
-    Effect.ignore({
-      log: "Warn",
-      message: `Couldn't end the agent host in a Sandbox of ${provider.name}`,
-    }),
+    Effect.catch((cause) => warn("Couldn't end the agent host in a Sandbox", cause)),
   )
 
 export const replaceHost = (
@@ -259,7 +266,7 @@ export const replaceHost = (
 export const deleteSandbox = (
   provider: SandboxProvider,
   { state, token }: { readonly state: SandboxState; readonly token: string },
-  action: string,
+  action: SandboxAction,
 ) =>
   shutDownHost(provider, state, token).pipe(
     Effect.andThen(callAbout(provider, action, (signal) => provider.remove(state, signal))),

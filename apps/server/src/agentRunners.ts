@@ -25,6 +25,7 @@ import { argumentLength, launchCommand } from "./processes"
 import { type AgentTools, claudeTaskFlags, isolatedPiResources, piTaskFlags } from "./agentTools"
 import { parsePiModelId } from "./piModelId"
 import { SettingsStore } from "./SettingsStore"
+import { piExited, restrictionsFailed, warn } from "./diagnosticLog"
 
 export interface AgentTask<A> {
   readonly subject: string
@@ -99,8 +100,15 @@ const claudeInvocation = <A>(command: string, engine: EngineSettings, task: File
 
 const unusableFailure =
   (name: string, subject: string, engine: EngineSettings) =>
-  (why: string, ...details: ReadonlyArray<unknown>) =>
-    Effect.logWarning(`${name} returned an unusable ${subject}: ${why}`, ...details).pipe(
+  (
+    why:
+      | "The agent returned no answer"
+      | "The agent returned an answer in the wrong format"
+      | "pi ended without an agent_end event"
+      | "The final pi message was not an answer"
+      | "pi stopped for an unexpected reason",
+  ) =>
+    warn(why).pipe(
       Effect.andThen(
         Effect.fail(
           agentFailure(
@@ -121,7 +129,11 @@ const startFailure = (name: string) => (error: { readonly reason: unknown }) => 
   )
 }
 
-const claudeFlags = ["--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands"]
+const claudeFlags = [
+  "--strict-mcp-config",
+  "--no-session-persistence",
+  "--disable-slash-commands",
+] as const
 
 const claudeRequiredFlags = [
   ...claudeFlags,
@@ -129,7 +141,7 @@ const claudeRequiredFlags = [
   "--setting-sources",
   "--tools",
   "--json-schema",
-]
+] as const
 
 const missingClaudeFlags = (help: string) => {
   const options = new Set(
@@ -160,10 +172,10 @@ const piModelFlags = (model: PiModel | null) =>
 
 const optionalFlag = (name: string, value: string | null) => (value === null ? [] : [name, value])
 
-const logFailedRun = <A, E, R>(run: Effect.Effect<A, E, R>, command: string) =>
+const logFailedRun = <A, E, R>(run: Effect.Effect<A, E, R>) =>
   run.pipe(
     Effect.scoped,
-    Effect.tapError((cause) => Effect.logWarning(`Couldn't run ${command}`, cause)),
+    Effect.tapError((cause) => warn("Couldn't run the agent command", cause)),
   )
 
 const runnerStrategies = Effect.gen(function* () {
@@ -172,7 +184,7 @@ const runnerStrategies = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
 
   const workingDirectory = fs.makeTempDirectoryScoped({ prefix: "glass-agent-" }).pipe(
-    Effect.tapError((cause) => Effect.logWarning("Couldn't make the agent's directory", cause)),
+    Effect.tapError((cause) => warn("Couldn't make the agent's directory", cause)),
     Effect.mapError(() =>
       agentFailure("storage", "Couldn't prepare a directory for the agent. Try again."),
     ),
@@ -233,12 +245,10 @@ const runnerStrategies = Effect.gen(function* () {
 
       const answer = envelope === null ? undefined : invocation.pick(envelope)
 
-      if (answer === undefined) return yield* unusable("its output had no answer", result.stdout)
+      if (answer === undefined) return yield* unusable("The agent returned no answer")
 
       return yield* Schema.decodeUnknownEffect(invocation.decode)(answer).pipe(
-        Effect.catch((error) =>
-          unusable("the answer didn't match the schema", error.message, answer),
-        ),
+        Effect.catch(() => unusable("The agent returned an answer in the wrong format")),
       )
     })
 
@@ -275,11 +285,7 @@ const runnerStrategies = Effect.gen(function* () {
     const missing = missingClaudeFlags(help.success.stdout)
 
     if (help.success.code !== 0 || missing.length > 0) {
-      yield* Effect.logWarning("Claude Code restrictions check failed", {
-        exitCode: help.success.code,
-        helpLength: help.success.stdout.length,
-        missing,
-      })
+      yield* restrictionsFailed(help.success.code, help.success.stdout.length, missing)
 
       return yield* agentFailure(
         "not-ready",
@@ -316,7 +322,7 @@ const runnerStrategies = Effect.gen(function* () {
       const failed = (reason: AgentFailure["reason"]) =>
         agentFailure(
           reason,
-          `pi could not write the ${task.subject}. The provider's error is in Glass's backend log; check pi's login and model, then try again.`,
+          `pi could not write the ${task.subject}. Check pi's login and model, then try again.`,
           engine,
         )
 
@@ -343,7 +349,7 @@ const runnerStrategies = Effect.gen(function* () {
       )
 
       if (result.code !== 0) {
-        yield* Effect.logWarning("The pi CLI exited with an error", result.code, result.stderr)
+        yield* piExited(result.code)
 
         return yield* failed(runnerFailureReason(result.stderr))
       }
@@ -352,30 +358,27 @@ const runnerStrategies = Effect.gen(function* () {
 
       const end = Arr.findLast(result.stdout.split("\n"), (line) => decodePiCliEnd(line))
 
-      if (Option.isNone(end)) return yield* unusable("its output had no agent_end event")
+      if (Option.isNone(end)) return yield* unusable("pi ended without an agent_end event")
 
       const last = end.value.messages.at(-1)
       const answer = decodePiCliAnswer(last)
 
-      if (Option.isNone(answer)) return yield* unusable("its last message wasn't an answer", last)
+      if (Option.isNone(answer)) return yield* unusable("The final pi message was not an answer")
 
       const { stopReason, errorMessage = "", content } = answer.value
 
       if (stopReason === "error" || stopReason === "aborted") {
-        yield* Effect.logWarning("pi's provider rejected the request", engine.model, errorMessage)
+        yield* warn("pi's provider rejected the request")
 
         return yield* failed(runnerFailureReason(errorMessage))
       }
 
-      if (stopReason !== "stop")
-        return yield* unusable(`the model stopped with "${stopReason}"`, errorMessage)
+      if (stopReason !== "stop") return yield* unusable("pi stopped for an unexpected reason")
 
       const text = content.flatMap((part) => ("text" in part ? [part.text] : [])).join("")
 
       return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(task.answer))(text).pipe(
-        Effect.catch((error) =>
-          unusable("the answer didn't match the schema", error.message, text),
-        ),
+        Effect.catch(() => unusable("The agent returned an answer in the wrong format")),
       )
     })
 
@@ -436,9 +439,7 @@ const runnerStrategies = Effect.gen(function* () {
       const name = harnessDefinitions[engine.harness].name
       const instructionsFile = join(yield* workingDirectory, "instructions.md")
       yield* fs.writeFileString(instructionsFile, instructions).pipe(
-        Effect.tapError((cause) =>
-          Effect.logWarning(`Couldn't write ${name}'s instructions`, cause),
-        ),
+        Effect.tapError((cause) => warn("Couldn't write the agent's instructions", cause)),
         Effect.mapError(() =>
           agentFailure("storage", `Couldn't prepare ${name}'s instructions. Try again.`, engine),
         ),

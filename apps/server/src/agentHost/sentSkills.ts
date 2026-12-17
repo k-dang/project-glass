@@ -2,6 +2,7 @@ import { Effect, FileSystem, type Scope } from "effect"
 import { randomUUID } from "node:crypto"
 import { dirname, isAbsolute, join, relative } from "node:path"
 import { HostThreadError, type SkillSource } from "./protocol"
+import { warn } from "../diagnosticLog"
 
 export interface WrittenSkills {
   readonly plugin: string
@@ -101,7 +102,7 @@ export const writeSentSkills = (
     return planned.map(({ written }) => written)
   }).pipe(
     Effect.catchTag("PlatformError", (cause) =>
-      Effect.logWarning("Couldn't write a Thread's skills", cause).pipe(
+      warn("Couldn't write a Thread's skills", cause).pipe(
         Effect.andThen(Effect.fail(couldNotWrite)),
       ),
     ),

@@ -11,6 +11,7 @@ import {
   leftTheMirror,
   PullRequestMirror,
 } from "./PullRequestMirror"
+import { warn } from "./diagnosticLog"
 
 export const CompleteIssuesOnMerge = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -62,7 +63,7 @@ export const CompleteIssuesOnMerge = Layer.effectDiscard(
         Object.values(groups),
         (group) =>
           reviewChanged(group, mirrored).pipe(
-            Effect.catch((error) => Effect.logWarning("Couldn't check a merge request", error)),
+            Effect.catch((error) => warn("Couldn't check a merge request", error)),
           ),
         { discard: true, concurrency: 4 },
       )
@@ -118,7 +119,7 @@ export const CompleteIssuesOnMerge = Layer.effectDiscard(
       Stream.runForEach(([listed, mirrored]) =>
         clear(listed, mirrored).pipe(
           Effect.catch((error) =>
-            Effect.logWarning("Couldn't mark done an Issue whose asked merge happened", error),
+            warn("Couldn't mark done an Issue whose asked merge happened", error),
           ),
           withUnit("CompleteIssuesOnMerge"),
         ),

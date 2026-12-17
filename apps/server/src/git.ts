@@ -3,6 +3,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { resolve } from "node:path"
 import { isolatedGitEnv } from "./gitEnv"
 import { launchCommand } from "./processes"
+import { warn } from "./diagnosticLog"
 
 export class GitFailed extends Schema.TaggedError<GitFailed>()("GitFailed", {
   args: Schema.Array(Schema.String),
@@ -59,7 +60,7 @@ export class Git extends Context.Service<
             return { stdout: out, stderr: err, code: Number(exit) }
           }),
         ).pipe(
-          Effect.tapError((cause) => Effect.logWarning("Couldn't run git", cause)),
+          Effect.tapError((cause) => warn("Couldn't run git", cause)),
           Effect.mapError(() => new GitFailed({ args: [...args], code: null, stderr: "" })),
         )
 
@@ -90,9 +91,7 @@ export const renameBranch = (git: Git["Service"], folder: string, from: string, 
   git.run(folder, ["switch", "--no-track", "-c", to]).pipe(
     Effect.andThen(
       git.run(folder, ["update-ref", "-d", `refs/heads/${from}`]).pipe(
-        Effect.tapError((cause) =>
-          Effect.logWarning(`Couldn't delete the placeholder branch ${from}`, cause),
-        ),
+        Effect.tapError((cause) => warn("Couldn't delete the placeholder branch", cause)),
         Effect.ignore,
       ),
     ),

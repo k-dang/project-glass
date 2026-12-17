@@ -1,16 +1,13 @@
 import { ChangeType, Chapter, Tour, type ChangedFile } from "@glass/contracts"
-import { Effect, Option, Predicate, Schema, SchemaIssue } from "effect"
+import { Effect, Option, Predicate, Schema } from "effect"
 import type { TourInput } from "./github/GitHubClient"
-
-const formatIssue = SchemaIssue.makeFormatterDefault()
+import { warn } from "./diagnosticLog"
 
 const optionalVisual = <S extends Schema.Constraint>(
   schema: S,
 ): Schema.middlewareDecoding<S, S["DecodingServices"]> =>
-  Schema.catchDecoding<S>((issue) =>
-    Effect.logWarning("Dropped a malformed Tour visual", formatIssue(issue)).pipe(
-      Effect.as(Option.none()),
-    ),
+  Schema.catchDecoding<S>(() =>
+    warn("Dropped a malformed Tour visual").pipe(Effect.as(Option.none())),
   )(schema)
 
 const chapterAnswer = Schema.Struct({

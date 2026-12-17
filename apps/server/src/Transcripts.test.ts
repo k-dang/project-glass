@@ -25,7 +25,6 @@ import {
   Effect,
   Exit,
   Layer,
-  Logger,
   Predicate,
   Queue,
   Schema,
@@ -33,7 +32,6 @@ import {
 } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-import { inspect } from "node:util"
 import { interruptedAt, signaled, type SqlWrite } from "../test/signalingSqlClient"
 import { until } from "../test/until"
 import { migrationLoader } from "./Migrations"
@@ -102,7 +100,6 @@ it.live("writes nothing through a Turn another Thread owns", () =>
 
 it.live("logs why a Thread's transcript couldn't be removed", () => {
   const logged: Array<string> = []
-  const logger = Logger.make(({ message }) => logged.push(inspect(message, { depth: null })))
 
   return Effect.gen(function* () {
     const transcripts = yield* Transcripts
@@ -113,10 +110,11 @@ it.live("logs why a Thread's transcript couldn't be removed", () => {
 
     assert.equal(failure.message, "Couldn't read or save the Thread's transcript. Try again.")
     assert.lengthOf(logged, 1)
-    assert.include(logged[0], "no such table: visualization")
+    assert.strictEqual(JSON.parse(logged[0]!).error.tag, "SqlError")
+    assert.notInclude(logged[0], "no such table: visualization")
   }).pipe(
     Effect.provide(Layer.provideMerge(transcriptsLayer, database)),
-    Effect.provide(Logger.layer([logger])),
+    Effect.provide(wideEvents("backend", (line) => logged.push(line))),
   )
 })
 

@@ -76,6 +76,7 @@ import {
   type TurnState,
 } from "./turnState"
 import { recordUnit } from "./wideEvents"
+import { warn } from "./diagnosticLog"
 
 const threadLock = WriteLock.keyed("Transcripts.thread")
 
@@ -498,7 +499,7 @@ export class Transcripts extends Context.Service<
 
       const seeded = yield* waitingParts().pipe(
         Effect.catch((cause) =>
-          Effect.logWarning("Couldn't read the waiting requests", cause).pipe(Effect.as([])),
+          warn("Couldn't read the waiting requests", cause).pipe(Effect.as([])),
         ),
       )
 
@@ -566,7 +567,7 @@ export class Transcripts extends Context.Service<
         new Map(
           (yield* unseenEnds().pipe(
             Effect.catch((cause) =>
-              Effect.logWarning("Couldn't read the unseen Turns", cause).pipe(Effect.as([])),
+              warn("Couldn't read the unseen Turns", cause).pipe(Effect.as([])),
             ),
           )).map(({ threadId, ended }) => [threadId, ended] as const),
         ),
@@ -591,7 +592,7 @@ export class Transcripts extends Context.Service<
         new Map(
           (yield* lastEnds([]).pipe(
             Effect.catch((cause) =>
-              Effect.logWarning("Couldn't read how Turns ended", cause).pipe(Effect.as([])),
+              warn("Couldn't read how Turns ended", cause).pipe(Effect.as([])),
             ),
           )).map(({ threadId, ended }) => [threadId, ended] as const),
         ),
@@ -615,7 +616,7 @@ export class Transcripts extends Context.Service<
           (yield* sql`SELECT DISTINCT thread_id AS id FROM thread_turn WHERE ended IS NULL`.pipe(
             Effect.flatMap(decodeTurnIds),
             Effect.catch((cause) =>
-              Effect.logWarning("Couldn't read the running Turns", cause).pipe(Effect.as([])),
+              warn("Couldn't read the running Turns", cause).pipe(Effect.as([])),
             ),
           )).map(({ id }) => id),
         ),
@@ -1054,9 +1055,7 @@ export class Transcripts extends Context.Service<
 
               if (follow?.cleared) {
                 yield* refreshWaiting(threadId).pipe(
-                  Effect.catch((cause) =>
-                    Effect.logWarning("Couldn't refresh waiting requests", cause),
-                  ),
+                  Effect.catch((cause) => warn("Couldn't refresh waiting requests", cause)),
                 )
                 yield* publishCleared(threadId)
               }
@@ -1182,7 +1181,7 @@ export class Transcripts extends Context.Service<
               concurrency: 1,
               discard: true,
             }).pipe(
-              Effect.catch((cause) => Effect.logWarning("Couldn't describe an ended Turn", cause)),
+              Effect.catch((cause) => warn("Couldn't describe an ended Turn", cause)),
               Effect.as(decided),
             ),
           ),
@@ -1319,7 +1318,7 @@ export class Transcripts extends Context.Service<
       publishCleared = (threadId) =>
         snapshot(threadId).pipe(
           Effect.flatMap((update) => PubSub.publish(published, { threadId, update })),
-          Effect.catch((cause) => Effect.logWarning("Couldn't publish a cleared Turn", cause)),
+          Effect.catch((cause) => warn("Couldn't publish a cleared Turn", cause)),
         )
 
       const advanceThreads = Effect.fn("Transcripts.advanceThreads")(function* (

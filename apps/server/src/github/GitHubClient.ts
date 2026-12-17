@@ -155,6 +155,7 @@ import {
   COMMIT_AT_REVISION_QUERY,
   CommitAtRevisionResponse,
 } from "./queries"
+import { warn } from "../diagnosticLog"
 
 const GitHubUser = Schema.Struct({ login: Schema.String })
 
@@ -206,8 +207,8 @@ const SUBSCRIBED_BATCH_SIZE = 10
 
 class CommentGone extends Data.TaggedError("CommentGone") {}
 
-const unavailable = (message: string) => (cause: { readonly message: string }) =>
-  Effect.logWarning("GitHub request failed", cause.message).pipe(
+const unavailable = (message: string) => (cause: unknown) =>
+  warn("GitHub request failed", cause).pipe(
     Effect.andThen(Effect.fail(new GitHubUnavailable({ message }))),
   )
 
@@ -231,10 +232,10 @@ const withGitHubDeadline = Effect.timeoutOrElse({
 const revisionOf = (current: { readonly baseRefOid: string; readonly headRefOid: string }) =>
   new Revision({ base: current.baseRefOid, head: current.headRefOid })
 
-const missingPullRequest = (operation: string) =>
-  unavailable("GitHub had a problem answering. Try again in a moment.")({
-    message: `GraphQL ${operation} couldn't resolve the pull request it just read`,
-  })
+const incomplete = (message = "GitHub had a problem answering. Try again in a moment.") =>
+  warn("GitHub returned an incomplete GraphQL response").pipe(
+    Effect.andThen(Effect.fail(new GitHubUnavailable({ message }))),
+  )
 
 const inaccessible =
   (ref: PullRequestRef) =>
@@ -502,9 +503,7 @@ export class GitHubClient extends Context.Service<
         }
 
         if (body.errors !== undefined || body.data == null) {
-          return yield* unavailable("GitHub had a problem answering. Try again in a moment.")({
-            message: body.errors?.[0]?.message ?? `GraphQL ${operation.name} answered without data`,
-          })
+          return yield* incomplete()
         }
 
         return body.data
@@ -613,7 +612,7 @@ export class GitHubClient extends Context.Service<
           domainError: () => undefined,
         })
 
-        if (node == null) return yield* missingPullRequest("PullRequestStatus")
+        if (node == null) return yield* incomplete()
 
         return {
           status: new PullRequestStatus(toPullRequestStatus(node)),
@@ -659,7 +658,7 @@ export class GitHubClient extends Context.Service<
           domainError: () => undefined,
         })
 
-        return node ?? (yield* missingPullRequest("PullRequestRevision"))
+        return node ?? (yield* incomplete())
       })
 
       const allNodes = <A>(
@@ -680,7 +679,7 @@ export class GitHubClient extends Context.Service<
               domainError: () => undefined,
             })
 
-            if (data.node == null) return yield* missingPullRequest(name)
+            if (data.node == null) return yield* incomplete()
 
             return data.node.connection
           }),
@@ -929,10 +928,7 @@ export class GitHubClient extends Context.Service<
 
               return yield* Result.match(aliasedAnswers(lookup, batch, body), {
                 onSuccess: Effect.succeed,
-                onFailure: (message) =>
-                  unavailable("GitHub had a problem answering. Try again in a moment.")({
-                    message,
-                  }),
+                onFailure: () => incomplete(),
               })
             }),
           { concurrency: "unbounded" },
@@ -961,7 +957,7 @@ export class GitHubClient extends Context.Service<
           domainError: () => undefined,
         })
 
-        if (node === null) return yield* missingPullRequest("PullRequestReviewRequests")
+        if (node === null) return yield* incomplete()
 
         const page = toReviewRequestsPage(node.connection)
 
@@ -1146,11 +1142,9 @@ export class GitHubClient extends Context.Service<
         const comment = reviewThread?.comments.nodes[0]
 
         if (reviewThread == null || reviewThread.line === null || comment === undefined) {
-          return yield* unavailable(
+          return yield* incomplete(
             "GitHub didn't accept a Draft on that line. Reload, then try again.",
-          )({
-            message: `GraphQL AddPullRequestReviewThread placed no review thread on ${draft.path}:${draft.line}`,
-          })
+          )
         }
 
         return new Draft({
@@ -1277,9 +1271,7 @@ export class GitHubClient extends Context.Service<
           const comment = addPullRequestReviewThreadReply?.comment
 
           if (comment == null) {
-            return yield* unavailable("GitHub didn't accept the Reply. Try again in a moment.")({
-              message: `GraphQL AddPullRequestReviewThreadReply added no comment to ${reviewThreadId}`,
-            })
+            return yield* incomplete("GitHub didn't accept the Reply. Try again in a moment.")
           }
 
           if (comment.state === "PENDING" && (yield* deletePending(comment.id)) !== "SUBMITTED") {
@@ -1311,11 +1303,7 @@ export class GitHubClient extends Context.Service<
           ?.thread
 
         if (reviewThread == null) {
-          return yield* unavailable(
-            "GitHub didn't update the Review thread. Try again in a moment.",
-          )({
-            message: `GraphQL ${name} returned no review thread for ${reviewThreadId}`,
-          })
+          return yield* incomplete("GitHub didn't update the Review thread. Try again in a moment.")
         }
 
         return reviewThread.isResolved
@@ -1340,9 +1328,7 @@ export class GitHubClient extends Context.Service<
         const groups = data[field]?.subject?.reactionGroups
 
         if (groups == null) {
-          return yield* unavailable("GitHub didn't update the Reaction. Try again in a moment.")({
-            message: `GraphQL ${name} returned no reactions for ${subjectId}`,
-          })
+          return yield* incomplete("GitHub didn't update the Reaction. Try again in a moment.")
         }
 
         return toReactionGroups(groups)

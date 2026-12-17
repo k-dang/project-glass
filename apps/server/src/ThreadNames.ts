@@ -1,6 +1,7 @@
 import { Context, Effect, FileSystem, Layer, Option, Schema } from "effect"
 import { AgentRunners } from "./agentRunners"
 import { Deadlines } from "./ServerConfig"
+import { warn } from "./diagnosticLog"
 
 const MODEL = "claude-haiku-5-5"
 
@@ -84,7 +85,7 @@ export class ThreadNames extends Context.Service<
             Effect.scoped,
             Effect.timeout(deadlines.threadNameMs),
             Effect.catchCause((cause) =>
-              Effect.logWarning("Couldn't name a Thread", cause).pipe(Effect.as(Option.none())),
+              warn("Couldn't name a Thread", cause).pipe(Effect.as(Option.none())),
             ),
           ),
       )

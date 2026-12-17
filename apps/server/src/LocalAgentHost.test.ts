@@ -52,9 +52,9 @@ it.live("says why no harness can run when the agent host can't start, except one
     )
 
     assert.deepStrictEqual(shown(hostless), [
-      "claude-code: Glass couldn't start the process that runs Threads. Try again; Glass's backend log has the details.",
+      "claude-code: Glass couldn't start the process that runs Threads. Restart Glass and try again.",
       "pi: Off",
-      "codex: Glass couldn't start the process that runs Threads. Try again; Glass's backend log has the details.",
+      "codex: Glass couldn't start the process that runs Threads. Restart Glass and try again.",
     ])
   }).pipe(Effect.scoped),
 )

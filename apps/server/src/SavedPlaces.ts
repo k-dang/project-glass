@@ -1,6 +1,7 @@
 import { ResumableDestination, SavedPlace, SavedPlaceError } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+import { warn } from "./diagnosticLog"
 
 const encodeDestination = Schema.encodeEffect(Schema.fromJsonString(ResumableDestination))
 
@@ -36,7 +37,7 @@ export class SavedPlaces extends Context.Service<
               { concurrency: 1 },
             )
           },
-          Effect.tapError((cause) => Effect.logWarning("Couldn't read the saved place", cause)),
+          Effect.tapError((cause) => warn("Couldn't read the saved place", cause)),
           Effect.mapError(
             () => new SavedPlaceError({ message: "Couldn't read your saved place. Try again." }),
           ),
@@ -55,7 +56,7 @@ export class SavedPlaces extends Context.Service<
 
             return new SavedPlace({ destination, savedAt })
           },
-          Effect.tapError((cause) => Effect.logWarning("Couldn't save the place", cause)),
+          Effect.tapError((cause) => warn("Couldn't save the place", cause)),
           Effect.mapError(
             () => new SavedPlaceError({ message: "Couldn't save your place. Try again." }),
           ),

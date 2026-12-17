@@ -1,6 +1,7 @@
 import { Effect, FileSystem, Predicate, Redacted, SubscriptionRef } from "effect"
 import { readHostRecord } from "./hostAddress"
 import type { Journal } from "./Journal"
+import { warn } from "../diagnosticLog"
 
 export const RECORD_CHECK_INTERVAL = "1 minute"
 
@@ -31,5 +32,5 @@ export const forgottenByGlass = (
       Effect.repeat({ until: (gone) => gone }),
     )
 
-    yield* Effect.logWarning("Glass no longer records this agent host, so it stops")
+    yield* warn("Glass no longer records this agent host, so it stops")
   })

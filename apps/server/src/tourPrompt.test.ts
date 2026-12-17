@@ -23,7 +23,7 @@ it("omits an empty diagram without discarding prose or valid sibling visuals", (
   expect(Schema.is(Chapter)(result.chapters[0])).toBe(true)
 })
 
-it("accepts null callouts quietly and warns readably about malformed ones", () => {
+it("accepts null callouts quietly and reports malformed ones without their contents", () => {
   const logged: Array<unknown> = []
   const logger = Logger.make(({ message }) => logged.push(message))
 
@@ -38,7 +38,7 @@ it("accepts null callouts quietly and warns readably about malformed ones", () =
   )
 
   expect(result.chapters).toEqual([{ ...chapter, callouts: null }, chapter])
-  expect(logged).toEqual([["Dropped a malformed Tour visual", "Expected array | null"]])
+  expect(logged).toEqual([["Dropped a malformed Tour visual"]])
 })
 
 it("still rejects malformed required Chapter content", () => {
