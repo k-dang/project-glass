@@ -187,7 +187,8 @@ _Avoid_: Notification, wake-up
 
 **PR update**:
 An Update carrying the Events on a PR a Thread or the Global chat has a Subscription to, such as
-checks failing, review feedback, changes requested, a merge conflict, or the PR merging.
+checks failing, review feedback, the user's own comments on GitHub, changes requested, a merge
+conflict, or the PR merging.
 _Avoid_: Babysitting, PR watch
 
 **Schedule**:

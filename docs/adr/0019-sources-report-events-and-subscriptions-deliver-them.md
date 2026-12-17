@@ -26,6 +26,21 @@ Glass already reads hears what stands in the reply to its subscribing instead, s
 reported it before the Subscription began. The mirror is already polled, and a desktop app has no
 public address for webhooks.
 
+The user's own comments on a subscribed PR are Events too: a comment on the PR, one in a Review
+thread, or a review's summary. Agents post through the same GitHub account, so GitHub can't say who
+wrote one. The GitHub Source decides by time. A comment is the user's when it was posted after a
+Subscription to the PR began and while none of the PR's agents had a Turn running. Those are its
+subscribers and the Thread whose PR it is. The Source compares GitHub's time of posting with the saved
+Turns, so a comment it first reads after the Turn ended, or after a restart, gets the same answer. A
+Turn counts for 10 seconds past its end, in case GitHub's clock runs ahead of the device's. Leaving
+every subscriber's comments out, rather than only a subscriber's own, keeps two agents on one PR from
+waking each other. An agent that isn't on the PR, such as a Lead commenting on its Thread's PR, reads
+as the user.
+
+A user's comment counts as the user having written to the subscriber, so it lets a Subscription that
+gave up try again. Delivery knows this from the kind of Event, as it knows which kinds end a
+Subscription. A Thread subscribes to each PR it opens, because its instructions say so.
+
 ## Considered options
 
 - **Deliver what is still true, decided from the PR's state**: no stale Updates, but every Source
@@ -36,12 +51,19 @@ public address for webhooks.
 - **No log, one derived stream per reaction**: what Glass had. Each reaction reinvents delivery,
   and "why did this Thread wake?" has no answer.
 - **Webhooks**: need a public address or a relay the user doesn't run.
+- **A mark agents put in what they post**: would tell every agent's comments apart, also during a
+  Turn, but one forgotten mark makes an agent answer itself without end.
+- **Leaving out comments posted during any Turn in Glass**: would cover agents that aren't on the PR,
+  but with several Threads at work it would drop much of what the user writes.
 
 ## Consequences
 
 - An Update can tell the agent about something already undone, at the cost of a short Turn.
-- A Subscription that gave up keeps its Events, and the next message its subscriber gets lets
-  them through.
+- A Subscription that gave up keeps its Events, and the next message its subscriber gets, or the
+  user's next comment on the PR, lets them through.
+- A comment the user posts while one of the PR's agents works is never an Event. A Thread's
+  instructions have it read the PR for new ones before it ends its Turn.
+- A comment an agent outside Glass posts through the user's account reads as the user's.
 - Something that happens and is undone between two reads of the mirror is never an Event.
 - Glass reports nothing after it quits, and the first read once it opens again reports what changed.
 - A new Source, such as a folder, adds Events and a subject; delivery stays as it is unless the

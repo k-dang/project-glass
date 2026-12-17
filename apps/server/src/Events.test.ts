@@ -15,10 +15,17 @@ import { Context, DateTime, Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import { eventually } from "../test/eventually"
-import type { FakePullRequest } from "../test/fakePullRequest"
-import { eventsTool, fail, failed, pass, subscribe } from "../test/pullRequestUpdates"
-import { settled, threadsFixture } from "../test/threadsFixture"
-import { greeterPullRequest } from "../test/threadWithPullRequest"
+import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
+import {
+  eventsTool,
+  fail,
+  failed,
+  minutesFromNow,
+  pass,
+  subscribe,
+} from "../test/pullRequestUpdates"
+import { globalTurns, holding, sendGlobal, settled, threadsFixture } from "../test/threadsFixture"
+import { greeterPullRequest, threadWithPullRequest } from "../test/threadWithPullRequest"
 import { EventLog } from "./EventLog"
 import { migrationLoader } from "./Migrations"
 
@@ -123,6 +130,61 @@ describe("Events from GitHub", () => {
             ],
           }),
         ])
+      }),
+  )
+
+  it.live(
+    "records the user's comment, but no draft and nothing posted while the PR's Thread or a subscriber worked, also when first read after a restart",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* threadWithPullRequest
+        const follower = yield* f.start(subscribe("Watch it", f.pullRequest, ["PullRequestMerged"]))
+        yield* f.transcript(follower.id, settled(1))
+        yield* f.client.ListPullRequests()
+
+        for (const { id } of [f.thread, follower]) {
+          yield* f.send(id, `hold:${id}`)
+          yield* f.transcript(id, holding)
+          f.pullRequest.addComment({ author: VIEWER.login, bodyHtml: "Pushed a fix" })
+          yield* f.release(id)
+          yield* f.transcript(id, settled(2))
+        }
+
+        yield* sendGlobal(f.client, subscribe("Watch it", f.pullRequest, ["PullRequestMerged"]))
+        yield* globalTurns(f.client, settled(1))
+        yield* sendGlobal(f.client, "hold:global")
+        yield* globalTurns(f.client, holding)
+        f.pullRequest.addComment({ author: VIEWER.login, bodyHtml: "Looks green" })
+        yield* f.release("global")
+        yield* globalTurns(f.client, settled(2))
+
+        f.pullRequest.addDraft({
+          path: "src/greet.ts",
+          line: 3,
+          side: "RIGHT",
+          diffHunk: "",
+          body: "Not sent yet",
+        })
+
+        const restarted = yield* f.restartBackend
+        yield* restarted.client.ListPullRequests()
+        const { events } = yield* eventsTool(restarted)
+        const before = yield* events()
+
+        const { id } = f.pullRequest.addComment({
+          author: VIEWER.login,
+          bodyHtml: "Use a map here",
+          createdAt: yield* minutesFromNow(1),
+        })
+
+        yield* restarted.client.ListPullRequests()
+        yield* restarted.client.ListPullRequests()
+
+        assert.deepStrictEqual(before, [])
+        assert.deepStrictEqual(
+          (yield* events()).map((event) => ["id" in event && event.id, event._tag]),
+          [[id, "UserComment"]],
+        )
       }),
   )
 

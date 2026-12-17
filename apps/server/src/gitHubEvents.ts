@@ -10,6 +10,7 @@ import {
   type PullRequestRef,
   referenceKey,
   ReviewFeedbackEvent,
+  UserCommentEvent,
   type WaitingReviewThread,
 } from "@glass/contracts"
 import { Array as Arr, DateTime, Predicate } from "effect"
@@ -103,6 +104,17 @@ const mergeConflictEvents = (
     : []
 }
 
+const userCommentEvents = (
+  was: Detailed | undefined,
+  now: Detailed,
+): ReadonlyArray<PullRequestEvent> => {
+  const before = new Set((was?.details.viewerComments ?? []).map(({ id }) => id))
+
+  return now.details.viewerComments.flatMap((comment) =>
+    before.has(comment.id) ? [] : [UserCommentEvent.make({ pullRequest: now.ref, ...comment })],
+  )
+}
+
 const changesOf = (was: Detailed | undefined, now: Detailed) => [
   ...checksEvents(was, now),
   ...reviewFeedbackEvents(was, now),
@@ -127,7 +139,9 @@ export const eventsBetween = (
   )
 
   return pullRequestsOf(after).flatMap((pr) =>
-    isDetailed(pr) ? changesOf(known.get(pr.id), pr) : [],
+    isDetailed(pr)
+      ? [...changesOf(known.get(pr.id), pr), ...userCommentEvents(known.get(pr.id), pr)]
+      : [],
   )
 }
 
@@ -149,6 +163,10 @@ const endedAt = (event: PullRequestEvent) => {
 export const recorded = (events: ReadonlyArray<PullRequestEvent>) =>
   events.map((event): NewEvent => {
     const subject = referenceKey(event.pullRequest)
+
+    if (Predicate.isTagged(event, "UserComment"))
+      return { event, subject, once: `${event._tag} ${event.id}` }
+
     const at = endedAt(event)
 
     return at === undefined

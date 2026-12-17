@@ -234,6 +234,7 @@ it.effect(
                             mergeConflict: false,
                             reviewThreads: [],
                             changesRequested: [],
+                            viewerComments: [],
                           },
                         },
                       ],
