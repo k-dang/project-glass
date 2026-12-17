@@ -133,6 +133,10 @@ interface ClaudeLaunch {
     | "sessionId"
     | "resume"
     | "plugins"
+    | "settings"
+    | "persistSession"
+    | "allowDangerouslySkipPermissions"
+    | "includePartialMessages"
   >
   readonly connect?: (session: ClaudeQuery) => Promise<Record<string, string>>
 }
@@ -224,10 +228,8 @@ const startClaude = (
             pathToClaudeCodeExecutable: sdkExecutable(command),
             cwd: folder,
             systemPrompt: { type: "preset", preset: "claude_code" },
-            includePartialMessages: true,
             ...options,
             canUseTool,
-            allowDangerouslySkipPermissions: true,
             stderr: (data) => {
               if (data.trim() !== "") runFork(Effect.logWarning("claude wrote to stderr", data))
             },
@@ -381,12 +383,11 @@ const permissionResult = (settled: RequestPart, input: ToolInput): PermissionRes
 const agentCommands = (commands: ReadonlyArray<SlashCommand>) =>
   commands.map(({ name, description }): AgentCommand => ({ name, description }))
 
-// WARNING: The handshake sends the model nothing but still starts the folder's MCP servers, plugins, and SessionStart hooks.
-const handshake = (
+const startClaudeForDiscovery = (
   sdk: ClaudeSdk,
   command: string,
   folder: string,
-  options: ClaudeLaunch["options"] = {},
+  options: Pick<Options, "plugins" | "settingSources" | "strictMcpConfig">,
 ) =>
   startClaude(
     sdk,
@@ -394,8 +395,11 @@ const handshake = (
     folder,
     Stream.toAsyncIterable(Stream.never),
     () => Promise.resolve({ behavior: "deny", message: "Glass is only asking what it offers." }),
-    { options },
-  ).pipe(Effect.map(({ initialized }) => initialized))
+    { options: { ...options, persistSession: false, settings: { disableAllHooks: true } } },
+  ).pipe(
+    Effect.map(({ initialized }) => initialized),
+    Effect.scoped,
+  )
 
 const startSession = Effect.fnUntraced(function* (
   sdk: ClaudeSdk,
@@ -424,7 +428,6 @@ const startSession = Effect.fnUntraced(function* (
       return yield* Deferred.await(answered)
     }).pipe(Effect.onInterrupt(() => waiting.withdraw(requestId)))
 
-  // WARNING: Claude Code refuses to resume a session it hasn't saved, and to start one it has.
   const saved = yield* Effect.tryPromise(() => sdk.getSessionInfo(thread, { dir: folder })).pipe(
     Effect.tapError((cause) => Effect.logWarning("Couldn't look up a Claude Code session", cause)),
     Effect.mapError(
@@ -458,6 +461,8 @@ const startSession = Effect.fnUntraced(function* (
       options: {
         ...(saved === undefined ? { sessionId: thread } : { resume: thread }),
         ...policy.options,
+        includePartialMessages: true,
+        allowDangerouslySkipPermissions: true,
         ...pluginOptions(skills),
       },
     },
@@ -509,7 +514,6 @@ const startSession = Effect.fnUntraced(function* (
     cancel: () => Effect.map(interruptAll(session), (steers) => ({ steers, others: [] })),
   })
 
-  // WARNING: Closing stdin leaves Claude Code waiting on unanswered tool requests until the SDK kills it.
   yield* Effect.addFinalizer(() =>
     waiting.size === 0
       ? Effect.void
@@ -542,7 +546,6 @@ const startSession = Effect.fnUntraced(function* (
 
       if (!(yield* turns.steer({ ...sent, id: uuid }))) return yield* notRunning
 
-      // WARNING: Claude Code folds a priority next message into the running Turn between tool rounds.
       return yield* Queue.offer(prompts, { ...userMessage(sent), uuid, priority: "next" }).pipe(
         Effect.asVoid,
       )
@@ -567,9 +570,11 @@ const startSession = Effect.fnUntraced(function* (
 
 export const claudeAdapter = (command: string, sdk: ClaudeSdk = liveSdk): HarnessAdapter => ({
   models: Effect.gen(function* () {
-    const initialized = yield* handshake(sdk, command, homedir())
+    const { models } = yield* startClaudeForDiscovery(sdk, command, homedir(), {
+      settingSources: ["user"],
+      strictMcpConfig: true,
+    })
 
-    const { models } = initialized
     const defaultModelEntry = models.find((model) => model.value === "default")
     const others = models.filter((model) => model !== defaultModelEntry)
 
@@ -589,12 +594,11 @@ export const claudeAdapter = (command: string, sdk: ClaudeSdk = liveSdk): Harnes
             },
       models: others.map(toModel),
     })
-  }).pipe(Effect.scoped),
+  }),
 
   commands: (folder, skills) =>
-    handshake(sdk, command, folder, pluginOptions(skills)).pipe(
+    startClaudeForDiscovery(sdk, command, folder, pluginOptions(skills)).pipe(
       Effect.map(({ commands }) => agentCommands(commands)),
-      Effect.scoped,
     ),
 
   start: (options) =>
