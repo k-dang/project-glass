@@ -2,15 +2,16 @@
 import { PullRequestRef } from "@glass/contracts"
 import { cleanup, screen, within } from "@testing-library/react"
 import { Effect } from "effect"
-import { afterEach, expect, it } from "vite-plus/test"
+import { afterEach, expect, it, vi } from "vite-plus/test"
 import { FakeGitHub, type TestBackend } from "../../test/testBackend"
 import { base } from "../../test/pullRequests"
 import { mountApp } from "../../test/app"
 
 const mount = (backend: TestBackend) => mountApp(backend, "/")
 
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  await vi.dynamicImportSettled()
   window.history.replaceState(null, "", "#/")
 })
 
