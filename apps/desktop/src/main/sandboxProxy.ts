@@ -142,6 +142,12 @@ export const startSandboxProxy = async (threadId: string, reach: SandboxReach) =
         return
       }
 
+      if (incoming.socket.destroyed || outgoing.destroyed) {
+        opened.destroy()
+
+        return
+      }
+
       const {
         "proxy-authorization": _credentials,
         "proxy-connection": _kept,

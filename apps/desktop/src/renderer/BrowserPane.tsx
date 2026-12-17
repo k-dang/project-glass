@@ -15,6 +15,7 @@ import {
   type KeyboardEvent,
   memo,
   type Ref,
+  useCallback,
   useEffect,
   useEffectEvent,
   useImperativeHandle,
@@ -26,7 +27,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Toggle } from "@/components/ui/toggle"
-import { addressOf, isLoopback, pageOf, webAddress } from "./browserAddress"
+import { addressOf, isLoopback, pageOf, rememberedKey, webAddress } from "./browserAddress"
 import { browserPane, browserPaneOf, canPick, noteEditorOf } from "./browserPaneState"
 import { fileName } from "./fileName"
 import { PageNotes } from "./PageNotes"
@@ -39,8 +40,6 @@ export const BrowserLinks = createContext<{
 export interface BrowserPaneHandle {
   readonly open: (address: string) => void
 }
-
-const rememberedKey = (threadId: string) => `glass.browserPane.${threadId}`
 
 const remember = (threadId: string, url: string) => {
   if (url !== "about:blank") localStorage.setItem(rememberedKey(threadId), url)
@@ -75,9 +74,9 @@ export const BrowserPane = memo(function BrowserPane(props: {
 
   const [first] = useState(() => opening ?? localStorage.getItem(rememberedKey(threadId)))
   const [state, dispatch] = useReducer(browserPane, first, browserPaneOf)
-  const [view, setView] = useState<HTMLWebViewElement | null>(null)
-  const [started, setStarted] = useState(false)
-  const pending = useRef(first)
+  const [view, setReadyView] = useState<HTMLWebViewElement | null>(null)
+  const [request, setRequest] = useState({ address: first })
+  const navigation = useRef(0)
   const [draft, setDraft] = useState<string | null>(null)
   const [title, setTitle] = useState("")
   const [history, setHistory] = useState({ back: false, forward: false })
@@ -90,88 +89,96 @@ export const BrowserPane = memo(function BrowserPane(props: {
   }, [first])
 
   const open = (address: string) => {
+    navigation.current += 1
     setDraft(null)
     dispatch({ type: "opened", address })
 
-    if (view !== null && started) load(view, address)
-    else pending.current = address
+    setRequest({ address })
   }
 
   useImperativeHandle(ref, () => ({ open }))
 
   useEffect(() => {
-    if (view === null) return undefined
+    if (view !== null && request.address !== null) load(view, request.address)
+  }, [view, request])
 
-    const onReady = () => {
-      view.removeEventListener("dom-ready", onReady)
+  const attach = useCallback(
+    (guest: HTMLWebViewElement | null) => {
+      if (guest === null) return undefined
 
-      if (pending.current !== null) load(view, pending.current)
+      const onReady = () => {
+        guest.removeEventListener("dom-ready", onReady)
 
-      pending.current = null
-      setStarted(true)
-    }
+        setReadyView(guest)
+      }
 
-    const navigated = (url: string) => {
-      remember(threadId, url)
-      dispatch({ type: "navigated", url })
-      setHistory({ back: view.canGoBack(), forward: view.canGoForward() })
-    }
+      const navigated = (url: string) => {
+        navigation.current += 1
+        remember(threadId, url)
+        dispatch({ type: "navigated", url })
+        setHistory({ back: guest.canGoBack(), forward: guest.canGoForward() })
+      }
 
-    let loads = 0
+      const onNavigate = (event: { readonly url: string }) => {
+        navigated(event.url)
+      }
 
-    const onNavigate = (event: { readonly url: string }) => {
-      loads += 1
-      navigated(event.url)
-    }
+      const onNavigateInPage = (event: { readonly url: string; readonly isMainFrame: boolean }) => {
+        if (event.isMainFrame) navigated(event.url)
+      }
 
-    const onNavigateInPage = (event: { readonly url: string; readonly isMainFrame: boolean }) => {
-      if (event.isMainFrame) navigated(event.url)
-    }
+      const onFailed = (event: {
+        readonly errorCode: number
+        readonly validatedURL: string
+        readonly isMainFrame: boolean
+      }) => {
+        if (!sandbox || !event.isMainFrame || event.errorCode === LOAD_ABORTED) return
 
-    const onFailed = (event: {
-      readonly errorCode: number
-      readonly validatedURL: string
-      readonly isMainFrame: boolean
-    }) => {
-      if (!sandbox || !event.isMainFrame || event.errorCode === LOAD_ABORTED) return
+        navigation.current += 1
+        const failed = navigation.current
 
-      loads += 1
-      const failed = loads
+        if (!isLoopback(event.validatedURL))
+          return dispatch({ type: "failed", sandboxStopped: false })
 
-      if (!isLoopback(event.validatedURL))
-        return dispatch({ type: "failed", sandboxStopped: false })
+        void window.glass
+          .sandboxStopped(threadId)
+          .catch(() => false)
+          .then((sandboxStopped) => {
+            if (failed === navigation.current) dispatch({ type: "failed", sandboxStopped })
+          })
+      }
 
-      void window.glass
-        .sandboxStopped(threadId)
-        .catch(() => false)
-        .then((sandboxStopped) => {
-          if (failed === loads) dispatch({ type: "failed", sandboxStopped })
-        })
-    }
+      const onTitle = (event: { readonly title: string }) => setTitle(event.title)
 
-    const onTitle = (event: { readonly title: string }) => setTitle(event.title)
-    const onLoading = () => setLoading(true)
-    const onLoaded = () => setLoading(false)
+      const onLoading = () => {
+        navigation.current += 1
+        setLoading(true)
+      }
 
-    view.addEventListener("dom-ready", onReady)
-    view.addEventListener("did-navigate", onNavigate)
-    view.addEventListener("did-navigate-in-page", onNavigateInPage)
-    view.addEventListener("did-fail-load", onFailed)
-    view.addEventListener("page-title-updated", onTitle)
-    view.addEventListener("did-start-loading", onLoading)
-    view.addEventListener("did-stop-loading", onLoaded)
+      const onLoaded = () => setLoading(false)
 
-    return () => {
-      loads += 1
-      view.removeEventListener("dom-ready", onReady)
-      view.removeEventListener("did-navigate", onNavigate)
-      view.removeEventListener("did-navigate-in-page", onNavigateInPage)
-      view.removeEventListener("did-fail-load", onFailed)
-      view.removeEventListener("page-title-updated", onTitle)
-      view.removeEventListener("did-start-loading", onLoading)
-      view.removeEventListener("did-stop-loading", onLoaded)
-    }
-  }, [view, sandbox, threadId])
+      guest.addEventListener("dom-ready", onReady)
+      guest.addEventListener("did-navigate", onNavigate)
+      guest.addEventListener("did-navigate-in-page", onNavigateInPage)
+      guest.addEventListener("did-fail-load", onFailed)
+      guest.addEventListener("page-title-updated", onTitle)
+      guest.addEventListener("did-start-loading", onLoading)
+      guest.addEventListener("did-stop-loading", onLoaded)
+
+      return () => {
+        navigation.current += 1
+        setReadyView(null)
+        guest.removeEventListener("dom-ready", onReady)
+        guest.removeEventListener("did-navigate", onNavigate)
+        guest.removeEventListener("did-navigate-in-page", onNavigateInPage)
+        guest.removeEventListener("did-fail-load", onFailed)
+        guest.removeEventListener("page-title-updated", onTitle)
+        guest.removeEventListener("did-start-loading", onLoading)
+        guest.removeEventListener("did-stop-loading", onLoaded)
+      }
+    },
+    [sandbox, threadId],
+  )
 
   const { shows, address, notes } = state
 
@@ -226,7 +233,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
             size="icon-sm"
             aria-label="Open DevTools"
             title="Open DevTools"
-            disabled={!started}
+            disabled={view === null}
             onClick={() => view?.openDevTools()}
           >
             <Bug aria-hidden />
@@ -310,12 +317,12 @@ export const BrowserPane = memo(function BrowserPane(props: {
         )}
         <div className="relative min-h-0 flex-1">
           <webview
-            ref={setView}
+            ref={attach}
             partition={browserPartitionOf(threadId, sandbox)}
             src="about:blank"
             className="absolute inset-0 size-full"
           />
-          {view !== null && started && page !== null && (
+          {view !== null && page !== null && (
             <PageNotes
               view={view}
               threadId={threadId}

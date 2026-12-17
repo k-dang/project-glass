@@ -20,7 +20,6 @@ interface PageChannel {
   readonly onState: (receive: (state: PageState) => void) => void
 }
 
-// WARNING: This runs in every page of a Browser pane, so it builds PageParts by hand rather than load Effect into each one.
 export function pageNotes(window: typeof globalThis, { post, onState }: PageChannel): void {
   const {
     document,

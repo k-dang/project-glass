@@ -42,7 +42,7 @@ export interface DesktopBridge {
   readonly bringToFront: () => Promise<void>
   readonly dogfoodReports: DogfoodReportsBridge
   readonly sandboxStopped: (threadId: string) => Promise<boolean>
-  readonly forgetSandboxBrowser: (threadId: string) => Promise<void>
+  readonly forgetSandboxBrowser: (threadId: string) => Promise<"deleted" | "deferred">
 }
 
 export interface DogfoodReportsBridge {
