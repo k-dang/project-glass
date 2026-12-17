@@ -5,6 +5,7 @@ import { PullRequestRef, referenceKey } from "./pullRequest"
 export const defaultSubscriptionKinds: ReadonlyArray<typeof PullRequestEventKind.Type> = [
   "ChecksFailed",
   "ReviewFeedback",
+  "UserComment",
   "ChangesRequested",
   "MergeConflict",
 ]

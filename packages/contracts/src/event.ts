@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Schema, Struct } from "effect"
 import { PullRequestRef } from "./pullRequest"
 import { AskedQuestion } from "./question"
 import { ThreadReport } from "./report"
@@ -47,6 +47,14 @@ export const ChecksPassedEvent = Schema.TaggedStruct("ChecksPassed", {
 export const ReviewFeedbackEvent = Schema.TaggedStruct("ReviewFeedback", {
   pullRequest: PullRequestRef,
   reviewThreads: Schema.NonEmptyArray(WaitingReviewThread),
+})
+
+export const UserCommentEvent = Schema.TaggedStruct("UserComment", {
+  pullRequest: PullRequestRef,
+  id: Schema.String,
+  body: Schema.String,
+  postedAt: Schema.DateTimeUtcFromString,
+  reviewThread: Schema.NullOr(Schema.Struct(Struct.omit(WaitingReviewThread.fields, ["comments"]))),
 })
 
 export const ChangesRequestedEvent = Schema.TaggedStruct("ChangesRequested", {
@@ -135,6 +143,7 @@ export const Event = Schema.Union([
   ChecksFailedEvent,
   ChecksPassedEvent,
   ReviewFeedbackEvent,
+  UserCommentEvent,
   ChangesRequestedEvent,
   MergeConflictEvent,
   MergeConflictClearedEvent,
@@ -161,6 +170,7 @@ export const PullRequestEventKind = Schema.Literals([
   "ChecksFailed",
   "ChecksPassed",
   "ReviewFeedback",
+  "UserComment",
   "ChangesRequested",
   "MergeConflict",
   "MergeConflictCleared",
@@ -195,6 +205,7 @@ export const eventKindWords: Record<EventKind, string> = {
   ChecksFailed: "failing checks",
   ChecksPassed: "passing checks",
   ReviewFeedback: "review feedback",
+  UserComment: "user comments",
   ChangesRequested: "changes requested",
   MergeConflict: "a merge conflict",
   MergeConflictCleared: "a merge conflict cleared",
@@ -216,6 +227,8 @@ export const finalEventKinds: ReadonlySet<EventKind> = new Set([
   "PullRequestClosed",
   ...agentReviewEventKinds,
 ])
+
+export const userEventKinds: ReadonlySet<EventKind> = new Set(["UserComment"])
 
 export class LoggedEvent extends Schema.Class<LoggedEvent>("LoggedEvent")({
   id: Schema.Int,

@@ -72,6 +72,7 @@ import { ThreadNames } from "./ThreadNames"
 import { Tours } from "./Tours"
 import { Transcripts } from "./Transcripts"
 import { ScheduleList } from "./ScheduleList"
+import { SubscribeToOpenedPullRequests } from "./SubscribeToOpenedPullRequests"
 import { Subscriptions } from "./Subscriptions"
 import { Updates } from "./Updates"
 
@@ -152,6 +153,7 @@ const services = (
     ClockSource,
     CompleteToDosOnMerge,
     CompleteIssuesOnMerge,
+    SubscribeToOpenedPullRequests,
     Updates,
   )
     .pipe(

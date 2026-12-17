@@ -94,21 +94,62 @@ const subscribedNode = (pr: FakePullRequest) => ({
   headRefOid: pr.head.sha,
   baseRefOid: pr.base.sha,
   reviewThreads: {
-    nodes: pr.reviewThreads.map((reviewThread) => ({
-      id: reviewThread.id,
-      isResolved: reviewThread.resolved,
-      path: reviewThread.path,
-      line: reviewThread.line ?? null,
-      comments: {
-        nodes: reviewThread.comments.map((comment) => ({
-          id: comment.id,
-          body: text(comment.bodyHtml),
-          author: author(comment.author),
-          authorAssociation: comment.authorAssociation ?? "NONE",
-          viewerDidAuthor: comment.author === VIEWER.login,
-        })),
-      },
+    nodes: [
+      ...pr.reviewThreads.map((reviewThread) => ({
+        id: reviewThread.id,
+        isResolved: reviewThread.resolved,
+        path: reviewThread.path,
+        line: reviewThread.line ?? null,
+        comments: {
+          nodes: reviewThread.comments.map((comment) => ({
+            id: comment.id,
+            body: text(comment.bodyHtml),
+            state: "SUBMITTED",
+            postedAt: comment.createdAt,
+            author: author(comment.author),
+            authorAssociation: comment.authorAssociation ?? "NONE",
+            viewerDidAuthor: comment.author === VIEWER.login,
+          })),
+        },
+      })),
+      ...(pr.pendingReview?.drafts ?? []).map(({ id, path, line, body }) => ({
+        id: `PRRT_${id}`,
+        isResolved: false,
+        path,
+        line,
+        comments: {
+          nodes: [
+            {
+              id,
+              body,
+              state: "PENDING",
+              postedAt: null,
+              author: author(VIEWER.login),
+              authorAssociation: "OWNER",
+              viewerDidAuthor: true,
+            },
+          ],
+        },
+      })),
+    ],
+  },
+  comments: {
+    nodes: pr.comments.map(({ id, bodyHtml, createdAt, author: login }) => ({
+      id,
+      body: text(bodyHtml),
+      postedAt: createdAt,
+      viewerDidAuthor: login === VIEWER.login,
     })),
+  },
+  reviews: {
+    nodes: pr.reviews
+      .filter(({ state }) => state !== "DISMISSED")
+      .map(({ id, bodyHtml, submittedAt, author: login }) => ({
+        id,
+        body: text(bodyHtml),
+        postedAt: submittedAt,
+        viewerDidAuthor: login === VIEWER.login,
+      })),
   },
 })
 
@@ -131,6 +172,7 @@ const candidatesPage = (
       url: pr.url,
       title: pr.title,
       author: author(pr.author),
+      createdAt: pr.createdAt,
       updatedAt: pr.updatedAt,
       baseRefOid: pr.base.sha,
       headRefOid: pr.head.sha,

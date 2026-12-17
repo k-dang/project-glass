@@ -36,6 +36,7 @@ import {
   SubscribedDetails,
 } from "./github/repositoryPullRequests"
 import { ServerConfig } from "./ServerConfig"
+import { withoutAgentComments } from "./userComments"
 import { WriteLock } from "./writeLock"
 
 const mirrorLock = WriteLock.keyed("PullRequestMirror.sync")
@@ -58,6 +59,9 @@ const MirroredPullRequest = Schema.Struct({
   title: Schema.String,
   author: Schema.String,
   isDraft: Schema.Boolean,
+  createdAt: Schema.DateTimeUtcFromString.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("1970-01-01T00:00:00.000Z")),
+  ),
   updatedAt: Schema.DateTimeUtcFromString,
   base: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
   head: Schema.String,
@@ -170,6 +174,7 @@ export class PullRequestMirror extends Context.Service<
       const { dataDirectory } = yield* ServerConfig
       const path = join(dataDirectory, "pull-requests.json")
       const detailed = yield* Ref.make<InDetail>(() => Effect.succeed([]))
+      const leaveOutAgentComments = yield* withoutAgentComments
 
       const loaded = yield* fs.readFileString(path).pipe(
         Effect.flatMap(decodeMirror),
@@ -463,9 +468,14 @@ export class PullRequestMirror extends Context.Service<
 
               const { mirror, failures } = yield* withLatestStatus(synced, shown(synced))
 
+              const happened = yield* leaveOutAgentComments(
+                eventsBetween(previous, mirror),
+                (pullRequest) => mirroredPullRequest(mirror, pullRequest)?.headBranch ?? null,
+              )
+
               return {
                 mirror,
-                recordedEvents: recorded(eventsBetween(previous, mirror)),
+                recordedEvents: recorded(happened),
                 failures: new Map([
                   ...failures,
                   ...results.flatMap(({ repository, failure }) =>

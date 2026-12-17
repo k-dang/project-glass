@@ -7,6 +7,7 @@ VARIABLES
     logged,
     wakes,
     ends,
+    comments,
     cursor,
     subscribed,
     count,
@@ -26,11 +27,11 @@ VARIABLES
     wokenSettled,
     keptSettled
 
-vars == <<logged, wakes, ends, cursor, subscribed, count, afterNewMessage, turn, queued, unsaved,
+vars == <<logged, wakes, ends, comments, cursor, subscribed, count, afterNewMessage, turn, queued, unsaved,
           tracked, messages, restarts, told, toldTwice, lost, cutIn, dropped, streak, wokenSettled,
           keptSettled>>
 
-log == <<logged, wakes, ends>>
+log == <<logged, wakes, ends, comments>>
 ghosts == <<told, toldTwice, lost, cutIn, dropped, streak, wokenSettled, keptSettled>>
 bounds == <<messages, restarts>>
 
@@ -40,6 +41,7 @@ Init ==
     /\ logged = [t \in Subscribers |-> 0]
     /\ wakes = [t \in Subscribers |-> {}]
     /\ ends = [t \in Subscribers |-> {}]
+    /\ comments = [t \in Subscribers |-> {}]
     /\ cursor = [t \in Subscribers |-> 0]
     /\ subscribed = [t \in Subscribers |-> TRUE]
     /\ count = [t \in Subscribers |-> 0]
@@ -63,9 +65,14 @@ Idle(t) == turn[t] = "idle" /\ ~queued[t]
 
 Running == {t \in Subscribers : turn[t] = "update"}
 
-Count(t) == IF afterNewMessage[t] THEN 0 ELSE count[t]
-
 Pending(t) == IF subscribed[t] THEN {e \in 1..logged[t] : e > cursor[t]} ELSE {}
+
+CommentWaits(t) == Pending(t) \cap comments[t] # {}
+
+Count(t) ==
+    IF afterNewMessage[t] \/ (CommentWaits(t) /\ ~Mutant("IgnoreComments")) THEN 0
+    ELSE IF Mutant("CommentsNeverCount") /\ comments[t] # {} THEN 0
+    ELSE count[t]
 
 \* A Settled Thread still hears only that its PR merged or closed.
 Owed(t, settled) == Pending(t) \cap (IF settled THEN ends[t] ELSE wakes[t])
@@ -99,8 +106,22 @@ RecordEvent(t) ==
        \/ /\ wakes' = [wakes EXCEPT ![t] = @ \cup {logged[t] + 1}]
           /\ \/ UNCHANGED ends
              \/ t \notin GlobalChat /\ ends' = [ends EXCEPT ![t] = @ \cup {logged[t] + 1}]
-    /\ UNCHANGED <<cursor, subscribed, count, afterNewMessage, turn, queued, unsaved, tracked,
-                   bounds, ghosts>>
+    /\ UNCHANGED <<comments, cursor, subscribed, count, afterNewMessage, turn, queued, unsaved,
+                   tracked, bounds, ghosts>>
+
+\* The user comments on the PR on GitHub, and a read of the mirror records it, whether or not the
+\* Subscription asked for comments.
+RecordUserComment(t) ==
+    /\ subscribed[t]
+    /\ logged[t] < MaxEvents
+    /\ messages < MaxMessages
+    /\ messages' = messages + 1
+    /\ logged' = [logged EXCEPT ![t] = @ + 1]
+    /\ \/ UNCHANGED wakes
+       \/ wakes' = [wakes EXCEPT ![t] = @ \cup {logged[t] + 1}]
+    /\ comments' = [comments EXCEPT ![t] = @ \cup {logged[t] + 1}]
+    /\ UNCHANGED <<ends, cursor, subscribed, count, afterNewMessage, turn, queued, unsaved,
+                   tracked, restarts, ghosts>>
 
 \* Moving the cursor past Events, or ending the Subscription, without telling them.
 PassOver(t, settled) ==
@@ -108,8 +129,10 @@ PassOver(t, settled) ==
     /\ subscribed' = SubscribedAfter(t, settled)
     /\ lost' = (lost \/ Owed(t, settled) # {})
     /\ keptSettled' = (keptSettled \/ (settled /\ subscribed'[t]))
-    /\ UNCHANGED <<log, count, afterNewMessage, turn, queued, unsaved, tracked, bounds, told,
-                   toldTwice, cutIn, dropped, streak, wokenSettled>>
+    /\ count' = IF Mutant("ForgetPassedOverComment") THEN count ELSE [count EXCEPT ![t] = Count(t)]
+    /\ streak' = IF CommentWaits(t) THEN [streak EXCEPT ![t] = 0] ELSE streak
+    /\ UNCHANGED <<log, afterNewMessage, turn, queued, unsaved, tracked, bounds, told,
+                   toldTwice, cutIn, dropped, wokenSettled>>
 
 DecideQuiet(t, settled) ==
     /\ Pending(t) # {}
@@ -153,7 +176,7 @@ StartUpdate(t, settled, review) ==
     /\ toldTwice' = (toldTwice \/ carried \cap told[t] # {})
     /\ lost' = (lost \/ (delivers /\ ~(Owed(t, settled) \subseteq carried)))
     /\ cutIn' = (cutIn \/ ~Idle(t))
-    /\ streak' = [streak EXCEPT ![t] = @ + more]
+    /\ streak' = [streak EXCEPT ![t] = (IF CommentWaits(t) /\ delivers THEN 0 ELSE @) + more]
     /\ wokenSettled' = (wokenSettled \/ (settled /\ ~(carried \subseteq ends[t])))
     /\ keptSettled' = (keptSettled \/ (settled /\ subscribed'[t]))
     /\ UNCHANGED <<log, queued, bounds, dropped>>
@@ -265,6 +288,7 @@ GlassRestarts ==
 Next ==
     \/ \E t \in Subscribers :
            \/ RecordEvent(t)
+           \/ RecordUserComment(t)
            \/ Decide(t)
            \/ YouSettle(t)
            \/ RecordCursorLate(t)
@@ -293,6 +317,8 @@ SettledHearsOnlyItsPullRequestEnd == ~wokenSettled
 SettledEndsAtNextEvent == ~keptSettled
 
 MessageLetsItTryAgain == \A t \in Subscribers : Idle(t) => Count(t) <= streak[t]
+
+CommentLetsItTryAgain == \A t \in Subscribers : CommentWaits(t) => Count(t) = 0
 
 GlobalChatUpdatesSurviveRestart == ~dropped
 ==============================================================================

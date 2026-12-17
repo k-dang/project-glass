@@ -1,5 +1,11 @@
-import { Check, type Checks, type FollowedRepository, PullRequestRef } from "@glass/contracts"
-import { DateTime, Schema } from "effect"
+import {
+  Check,
+  type Checks,
+  type FollowedRepository,
+  PullRequestRef,
+  UserCommentEvent,
+} from "@glass/contracts"
+import { Array as Arr, DateTime, Effect, Schema, Struct } from "effect"
 import { GitHubAuthor, login } from "./author"
 import {
   CHECK_CONTEXTS_FIELDS,
@@ -11,7 +17,7 @@ import {
 
 export const GitHubPullRequestState = Schema.Literals(["OPEN", "CLOSED", "MERGED"])
 
-const CANDIDATE_FIELDS = `id number url title author { login } updatedAt baseRefOid headRefOid headRefName isCrossRepository isDraft state viewerDidAuthor
+const CANDIDATE_FIELDS = `id number url title author { login } createdAt updatedAt baseRefOid headRefOid headRefName isCrossRepository isDraft state viewerDidAuthor
   repository { owner { login } name }
   pendingReviews: reviews(states: PENDING, first: 1) { nodes { comments { totalCount } } }
   viewerSubmittedReviews: reviews(author: $viewerLogin, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED], first: 1) { nodes { id } }
@@ -137,6 +143,7 @@ const GitHubCandidate = Schema.Struct({
   url: Schema.String,
   title: Schema.String,
   author: GitHubAuthor,
+  createdAt: Schema.DateTimeUtcFromString,
   updatedAt: Schema.DateTimeUtcFromString,
   baseRefOid: Schema.String,
   headRefOid: Schema.String,
@@ -166,6 +173,7 @@ export interface Candidate {
   readonly author: string
   readonly isDraft: boolean
   readonly isOpen: boolean
+  readonly createdAt: DateTime.Utc
   readonly updatedAt: DateTime.Utc
   readonly base: string
   readonly head: string
@@ -310,6 +318,8 @@ export const toAttention = (
 
 const MAX_THREAD_COMMENTS = 20
 
+const MAX_COMMENTS = 50
+
 export const SUBSCRIBED_PULL_REQUESTS_QUERY = `query SubscribedPullRequests($ids: [ID!]!) {
   nodes(ids: $ids) {
     ... on PullRequest {
@@ -321,8 +331,10 @@ export const SUBSCRIBED_PULL_REQUESTS_QUERY = `query SubscribedPullRequests($ids
       latestOpinionatedReviews(first: 100) { nodes { id state authorAssociation author { login } } }
       reviewThreads(first: 100) { nodes {
         id isResolved path line
-        comments(last: ${MAX_THREAD_COMMENTS}) { nodes { id body authorAssociation viewerDidAuthor author { login } } }
+        comments(last: ${MAX_THREAD_COMMENTS}) { nodes { id body state postedAt: publishedAt authorAssociation viewerDidAuthor author { login } } }
       } }
+      comments(last: ${MAX_COMMENTS}) { nodes { id body postedAt: createdAt viewerDidAuthor } }
+      reviews(last: ${MAX_COMMENTS}, states: [APPROVED, CHANGES_REQUESTED, COMMENTED]) { nodes { id body postedAt: submittedAt viewerDidAuthor } }
       ${CHECK_CONTEXTS_FIELDS}
     }
   }
@@ -331,6 +343,13 @@ export const SUBSCRIBED_PULL_REQUESTS_QUERY = `query SubscribedPullRequests($ids
 const gitHubAuthorFields = {
   author: GitHubAuthor,
   authorAssociation: Schema.String,
+}
+
+const writtenFields = {
+  id: Schema.String,
+  body: Schema.String,
+  postedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+  viewerDidAuthor: Schema.Boolean,
 }
 
 export const SubscribedPullRequestsData = Schema.Struct({
@@ -355,9 +374,8 @@ export const SubscribedPullRequestsData = Schema.Struct({
               comments: Schema.Struct({
                 nodes: Schema.Array(
                   Schema.Struct({
-                    id: Schema.String,
-                    body: Schema.String,
-                    viewerDidAuthor: Schema.Boolean,
+                    ...writtenFields,
+                    state: Schema.Literals(["PENDING", "SUBMITTED"]),
                     ...gitHubAuthorFields,
                   }),
                 ),
@@ -365,12 +383,18 @@ export const SubscribedPullRequestsData = Schema.Struct({
             }),
           ),
         }),
+        comments: Schema.Struct({ nodes: Schema.Array(Schema.Struct(writtenFields)) }),
+        reviews: Schema.Struct({ nodes: Schema.Array(Schema.Struct(writtenFields)) }),
       }),
     ),
   ),
 })
 
 const authorFields = { author: Schema.String, hasWriteAccess: Schema.Boolean }
+
+const ViewerComment = Schema.Struct(Struct.omit(UserCommentEvent.fields, ["_tag", "pullRequest"]))
+
+type ViewerComment = typeof ViewerComment.Type
 
 export const SubscribedDetails = Schema.Struct({
   head: Schema.String,
@@ -387,6 +411,9 @@ export const SubscribedDetails = Schema.Struct({
     }),
   ),
   changesRequested: Schema.Array(Schema.Struct({ reviewId: Schema.String, ...authorFields })),
+  viewerComments: Schema.Array(ViewerComment).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
 })
 
 export type SubscribedDetails = typeof SubscribedDetails.Type
@@ -409,6 +436,27 @@ const authorOf = ({
   author: login(author),
   hasWriteAccess: writeAccess.has(authorAssociation),
 })
+
+const viewerCommentsOf = ({
+  comments,
+  reviews,
+  reviewThreads,
+}: NonNullable<(typeof SubscribedPullRequestsData.Type)["nodes"][number]>) => {
+  const written = [
+    ...[...comments.nodes, ...reviews.nodes].map((comment) => ({ ...comment, reviewThread: null })),
+    ...reviewThreads.nodes.flatMap(({ id, path, line, comments: { nodes } }) =>
+      nodes.flatMap(({ state, ...comment }) =>
+        state === "SUBMITTED" ? [{ ...comment, reviewThread: { id, path, line } }] : [],
+      ),
+    ),
+  ].flatMap(({ id, body, postedAt, reviewThread, viewerDidAuthor }): ReadonlyArray<ViewerComment> =>
+    viewerDidAuthor && postedAt !== null && body.trim() !== ""
+      ? [{ id, body, postedAt, reviewThread }]
+      : [],
+  )
+
+  return Arr.sortWith(written, ({ postedAt }) => postedAt, DateTime.Order)
+}
 
 export const toSubscribedPullRequests = (
   data: typeof SubscribedPullRequestsData.Type,
@@ -439,6 +487,7 @@ export const toSubscribedPullRequests = (
                   changesRequested: node.latestOpinionatedReviews.nodes
                     .filter(({ state }) => state === "CHANGES_REQUESTED")
                     .map((review) => ({ reviewId: review.id, ...authorOf(review) })),
+                  viewerComments: viewerCommentsOf(node),
                 },
               },
             ] as const,
@@ -459,6 +508,7 @@ export const toCandidatesPage = (page: typeof CandidatesConnection.Type): Candid
     author: login(node.author),
     isDraft: node.isDraft,
     isOpen: node.state === "OPEN",
+    createdAt: node.createdAt,
     updatedAt: node.updatedAt,
     base: node.baseRefOid,
     head: node.headRefOid,

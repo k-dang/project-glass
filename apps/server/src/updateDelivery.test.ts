@@ -10,6 +10,7 @@ import {
   PullRequestSubject,
   ScheduleDueEvent,
   ScheduleSubject,
+  UserCommentEvent,
   type SubscriptionSubject,
   subjectKey,
   subjectSource,
@@ -158,6 +159,72 @@ it("gives up at the limit and holds its Events, until a message reaches the subs
   assert.deepStrictEqual(deliveredOf([gaveUp]), [])
   assert.strictEqual(afterMessage.updatesInARow, 0)
   assert.strictEqual(afterMessage.standing._tag, "Tells")
+})
+
+const commented = logged(
+  3,
+  onThePullRequest,
+  UserCommentEvent.make({
+    pullRequest,
+    id: "IC_1",
+    body: "Pin the linter",
+    postedAt: NOW,
+    reviewThread: null,
+  }),
+)
+
+it("counts again from a comment of the user's it passes over", () => {
+  const { standing } = pendingFor(
+    pullRequestState({ updatesInARow: GIVES_UP_AFTER }),
+    [commented],
+    "message-turn",
+    NOW,
+    false,
+  )
+
+  assert.deepStrictEqual(
+    standing,
+    PassesOver({
+      next: Continues({
+        progress: {
+          deliveredThrough: 3,
+          updatesInARow: 0,
+          afterMessage: "message-turn",
+          dueAfter: null,
+        },
+      }),
+    }),
+  )
+})
+
+it("tells what it held back once the user comments on the PR, counting from there", () => {
+  const passedEvent = logged(2, onThePullRequest, passed)
+
+  const { standing } = pendingFor(
+    pullRequestState({
+      updatesInARow: GIVES_UP_AFTER,
+      kinds: ["ChecksPassed", "UserComment"],
+    }),
+    [passedEvent, commented],
+    "message-turn",
+    NOW,
+    false,
+  )
+
+  assert.deepStrictEqual(
+    standing,
+    Tells({
+      events: [passedEvent.logged, commented.logged],
+      next: Continues({
+        progress: {
+          deliveredThrough: 3,
+          updatesInARow: 1,
+          afterMessage: "message-turn",
+          dueAfter: null,
+        },
+      }),
+    }),
+  )
 })
 
 it("never gives up on a Schedule", () => {

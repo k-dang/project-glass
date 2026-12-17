@@ -99,7 +99,13 @@ it.live("subscribes to a PR for the default kinds, and replaces them when asked 
       first.map(({ kinds, note }) => ({ kinds, note })),
       [
         {
-          kinds: ["ChecksFailed", "ReviewFeedback", "ChangesRequested", "MergeConflict"],
+          kinds: [
+            "ChecksFailed",
+            "ReviewFeedback",
+            "UserComment",
+            "ChangesRequested",
+            "MergeConflict",
+          ],
           note: "Keep it green",
         },
       ],

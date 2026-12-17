@@ -7,7 +7,7 @@ import {
   SubscriptionSubject,
   type Turn,
 } from "@glass/contracts"
-import { Effect, Predicate, Schema } from "effect"
+import { DateTime, Effect, Predicate, Schema } from "effect"
 import { GlobalChatCaller } from "../src/mcp/McpCredentials"
 import type { FakeCheck, FakePullRequest } from "./fakePullRequest"
 import { connectMcp, decodeStructured } from "./mcpClient"
@@ -85,6 +85,9 @@ export const running = (name: string): FakeCheck => ({
   name,
   status: "IN_PROGRESS",
 })
+
+export const minutesFromNow = (minutes: number) =>
+  DateTime.now.pipe(Effect.map((now) => DateTime.formatIso(DateTime.add(now, { minutes }))))
 
 export const fail = (pullRequest: FakePullRequest, ...checks: ReadonlyArray<FakeCheck>) => {
   pullRequest.checks = "FAILURE"
