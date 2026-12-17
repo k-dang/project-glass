@@ -31,6 +31,7 @@ import {
   repositoryKey,
   localPlace,
   threadLists,
+  listValues,
   harnessProblem,
   isSettledHarness,
   ThreadError,
@@ -100,6 +101,7 @@ export const failedRemovalsAtom = backendRuntime
 export const threadStandingsAtom = backendRuntime
   .atom(
     Stream.unwrap(Backend.useSync((backend) => backend.WatchThreadStandings())).pipe(
+      listValues,
       Stream.map(
         (standings): ReadonlyMap<string, ThreadStanding> =>
           new Map(standings.map(({ threadId, standing }) => [threadId, standing])),
@@ -109,7 +111,7 @@ export const threadStandingsAtom = backendRuntime
   .pipe(Atom.keepAlive)
 
 export const issuesAtom = backendRuntime
-  .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchIssues())))
+  .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchIssues())).pipe(listValues))
   .pipe(Atom.keepAlive)
 
 const noIssues: ReadonlyArray<Issue> = []
@@ -134,6 +136,7 @@ export const settleThreadAtom = backendRuntime.fn(
 export const threadPullRequestsAtom = backendRuntime
   .atom(
     Stream.unwrap(Backend.useSync((backend) => backend.WatchThreadPullRequests())).pipe(
+      listValues,
       Stream.map(
         (listed): ReadonlyMap<string, ThreadPullRequest> =>
           new Map(listed.map((pullRequest) => [pullRequest.threadId, pullRequest])),
