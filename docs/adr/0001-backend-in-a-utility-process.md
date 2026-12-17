@@ -6,6 +6,12 @@ behind typed contracts rather than in the renderer or the Electron main process.
 Electron `utilityProcess` serving RPC over WebSocket on `127.0.0.1`, guarded by a per-launch secret
 and an origin check: crash isolation from the windows without a full server lifecycle.
 
+On Windows, closing the window keeps the Electron app and its backend running behind a tray icon, as
+macOS does with no window open, so Leads, PRs and Schedules are still followed. Closing destroys the
+window rather than hiding it, which frees the renderer's memory. Unsent messages are saved as the user
+types, but a half-written answer to a Question is lost, as it is on quit. Quitting still stops the
+backend, and `pnpm dev` quits with its window.
+
 ## Considered options
 
 - **No backend** (renderer calls GitHub, main injects the token): least code, but agents need Node,

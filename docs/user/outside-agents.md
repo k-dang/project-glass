@@ -69,7 +69,7 @@ Glass keeps the snapshot as sent. Click an image to zoom, pan or move between im
 Select a response and optionally add a comment.
 Only Send returns it to the agent. A blocking call waits for the answer. A nonblocking call
 returns Pending with a `requestId`. The originating agent calls `get_input_result` with that ID
-to read the answer. Results expire one hour after completion. Closing Glass clears requests and
+to read the answer. Results expire one hour after completion. Quitting Glass clears requests and
 results. Reviews and nonblocking requests default to an hour, other requests to ten minutes.
 Set `timeoutSeconds` from 1 to 7200 to change the deadline.
 
