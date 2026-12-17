@@ -42,6 +42,7 @@ import { ScheduleList } from "./ScheduleList"
 import { Subscriptions } from "./Subscriptions"
 import { LocalSkills } from "./LocalSkills"
 import { SkillPacks } from "./SkillPacks"
+import { issueKey } from "./stalledIssues"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
 import { Tours } from "./Tours"
@@ -50,7 +51,7 @@ const sameQueue = Schema.toEquivalence(SavedQueue)
 
 const standingChanges = listChanges(ListedStanding, ({ threadId }) => threadId)
 
-const issueChanges = listChanges(Issue, ({ leadId, number }) => leadId + "/" + number)
+const issueChanges = listChanges(Issue, issueKey)
 
 const associationChanges = listChanges(ThreadPullRequest, ({ threadId }) => threadId)
 

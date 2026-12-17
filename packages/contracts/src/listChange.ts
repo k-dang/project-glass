@@ -1,6 +1,6 @@
 import { Array as Arr, Schema, Stream } from "effect"
 
-const Reuse = Schema.Struct({ from: Schema.Int, end: Schema.Int, at: Schema.Int })
+const Reuse = Schema.Struct({ from: Schema.Int, end: Schema.Int, after: Schema.Int })
 
 export const ListChange = <Row extends Schema.Top>(row: Row) =>
   Schema.Union([
@@ -43,10 +43,10 @@ export const listChanges = <S extends Schema.Top>(
           if (prefix === next.length && prefix === previous.length) return [previous, []]
 
           const changed: A[] = []
-          const reuse: Array<{ from: number; end: number; at: number }> = []
+          const reuse: Array<{ from: number; end: number; after: number }> = []
           let positions: Map<string | number, number> | undefined
 
-          if (prefix) reuse.push({ from: 0, end: prefix, at: 0 })
+          if (prefix) reuse.push({ from: 0, end: prefix, after: 0 })
 
           for (let at = prefix; at < next.length; at++) {
             const row = Arr.getUnsafe(next, at)
@@ -61,9 +61,11 @@ export const listChanges = <S extends Schema.Top>(
 
               if (!positions) {
                 positions = new Map()
+
                 for (let i = prefix; i < previous.length; i++)
                   positions.set(key(Arr.getUnsafe(previous, i)), i)
               }
+
               const index = positions.get(key(row))
 
               if (index === undefined || !same(Arr.getUnsafe(previous, index), row)) {
@@ -76,8 +78,8 @@ export const listChanges = <S extends Schema.Top>(
 
             const last = reuse.at(-1)
 
-            if (last && last.end === from && last.at + last.end - last.from === at) last.end++
-            else reuse.push({ from, end: from + 1, at })
+            if (last && last.end === from && last.after === changed.length) last.end++
+            else reuse.push({ from, end: from + 1, after: changed.length })
           }
 
           return [next, [reuse.length ? { changed, reuse } : next]]
@@ -95,8 +97,8 @@ export const listValues = <A, E, R>(changes: Stream.Stream<ListChange<A>, E, R>)
         const next: A[] = []
         let index = 0
 
-        for (const { from, end, at } of change.reuse) {
-          while (next.length < at) next.push(Arr.getUnsafe(change.changed, index++))
+        for (const { from, end, after } of change.reuse) {
+          while (index < after) next.push(Arr.getUnsafe(change.changed, index++))
 
           for (let i = from; i < end; i++) next.push(Arr.getUnsafe(previous, i))
         }
