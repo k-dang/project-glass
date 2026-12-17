@@ -67,31 +67,29 @@ const rootTreeId = (files: FakeCommit["files"]) => {
   return treeId(root).toString("hex")
 }
 
-// WARNING: sha must hash what fast-import writes from stream: author defaults to committer, and parent is the ref's previous commit in the stream, since fast-import can't resolve an unwritten `from <sha>`.
-const fakeCommit = (ref: string, files: FakeCommit["files"], parent?: string) => ({
-  stream: [
-    parent === undefined ? `reset ${ref}\n` : "",
-    `commit ${ref}\n`,
-    `committer ${IDENTITY}\n`,
-    fastImportData(MESSAGE),
-    "deleteall\n",
-    ...Object.entries(files).map(
-      ([path, contents]) => `M 100644 inline ${path}\n${fastImportData(contents)}`,
-    ),
-  ].join(""),
-  sha: objectId(
-    "commit",
-    Buffer.from(
-      [
-        `tree ${rootTreeId(files)}\n`,
-        parent === undefined ? "" : `parent ${parent}\n`,
-        `author ${IDENTITY}\n`,
-        `committer ${IDENTITY}\n`,
-        `\n${MESSAGE}`,
-      ].join(""),
-    ),
-  ).toString("hex"),
-})
+const importPair = (ref: string, base: FakeCommit, head: FakeCommit) => {
+  const stream = [`reset ${ref}\n`]
+  let parent = ""
+
+  const append = ({ files }: FakeCommit) => {
+    const authors = `author ${IDENTITY}\ncommitter ${IDENTITY}\n`
+    const body = `tree ${rootTreeId(files)}\n${parent}${authors}\n${MESSAGE}`
+    const sha = objectId("commit", Buffer.from(body)).toString("hex")
+
+    stream.push(`commit ${ref}\n`, authors, fastImportData(MESSAGE), "deleteall\n")
+
+    for (const [path, contents] of Object.entries(files))
+      stream.push(`M 100644 inline ${path}\n`, fastImportData(contents))
+
+    parent = `parent ${sha}\n`
+
+    return { files, sha }
+  }
+
+  const commits = { base: append(base), head: append(head) }
+
+  return { commits, stream: stream.join("") }
+}
 
 export interface TrafficMeter {
   readonly around: <A, E, R>(request: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
@@ -149,7 +147,6 @@ export const trafficMeter = (): TrafficMeter => {
 const packetLine = (line: string) =>
   `${(Buffer.byteLength(line) + 4).toString(16).padStart(4, "0")}${line}`
 
-// WARNING: Runs upload-pack itself rather than through git http-backend, which spawns two more processes a request; each spawn adds about a quarter second to a checkout on Windows.
 const uploadPack = (
   repository: string,
   request: HttpServerRequest.HttpServerRequest,
@@ -241,18 +238,11 @@ export const startFakeGitRemote = Effect.fnUntraced(function* (options: {
   const publish: PublishCommits = ({ owner, repo, number, base, head }) => {
     const repository = `${owner}/${repo}`.toLowerCase()
     const ref = `refs/pull/${number}/head`
-    const baseCommit = fakeCommit(ref, base.files)
-    const headCommit = fakeCommit(ref, head.files, baseCommit.sha)
+    const { stream, commits } = importPair(ref, base, head)
 
-    unimported.set(
-      repository,
-      (unimported.get(repository) ?? "") + baseCommit.stream + headCommit.stream,
-    )
+    unimported.set(repository, (unimported.get(repository) ?? "") + stream)
 
-    return {
-      base: { ...base, sha: baseCommit.sha },
-      head: { ...head, sha: headCommit.sha },
-    }
+    return commits
   }
 
   const serve = Effect.gen(function* () {

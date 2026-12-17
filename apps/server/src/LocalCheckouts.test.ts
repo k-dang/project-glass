@@ -2,7 +2,9 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { assert, it } from "@effect/vitest"
 import { FollowedRepository } from "@glass/contracts"
-import { Effect, FileSystem, Layer } from "effect"
+import { Deferred, Effect, Fiber, FileSystem, Layer } from "effect"
+import { addWorktree, pruneWorktrees } from "./checkoutGit"
+import { Git } from "./git"
 import { gitIn, seedClone } from "../test/gitRepositories"
 import { overlappingGit } from "../test/overlappingGit"
 import { LocalCheckouts } from "./LocalCheckouts"
@@ -37,4 +39,48 @@ it.effect("lists the remote branches while it finds the remote's default branch"
       ),
     ),
   ),
+)
+
+it.effect(
+  "locks a checkout from fetch through worktree creation while other clones remain free",
+  () =>
+    Effect.gen(function* () {
+      const fetched = yield* Deferred.make<void>()
+      const resume = yield* Deferred.make<void>()
+      const log: Array<string> = []
+
+      const git = Git.of({
+        run: (path, args) =>
+          Effect.gen(function* () {
+            log.push([path, ...args.slice(0, args[0] === "fetch" ? 1 : 2)].join(" "))
+
+            if (args[0] === "fetch") {
+              yield* Deferred.succeed(fetched, undefined)
+              yield* Deferred.await(resume)
+            }
+
+            return ""
+          }),
+        runUntrimmed: () => Effect.die("unused"),
+        isolated: () => Effect.die("unused"),
+      })
+
+      const add = yield* Effect.forkChild(
+        addWorktree(git, { path: "one", remote: "origin" }, "main", "work", "folder"),
+      )
+
+      yield* Deferred.await(fetched)
+      const prune = yield* Effect.forkChild(pruneWorktrees(git, "one"), { startImmediately: true })
+      yield* pruneWorktrees(git, "two")
+      yield* Deferred.succeed(resume, undefined)
+      yield* Fiber.join(add)
+      yield* Fiber.join(prune)
+
+      assert.deepStrictEqual(log, [
+        "one fetch",
+        "two worktree prune",
+        "one worktree add",
+        "one worktree prune",
+      ])
+    }),
 )

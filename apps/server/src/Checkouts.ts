@@ -3,12 +3,24 @@ import {
   type NoCredentials,
   type PullRequestRef,
   type Revision,
+  repositoryKey,
   StaleRevision,
 } from "@glass/contracts"
-import { Context, Data, Effect, FileSystem, Layer, Predicate, Redacted, type Scope } from "effect"
+import {
+  Context,
+  Data,
+  Effect,
+  Exit,
+  FileSystem,
+  Layer,
+  Predicate,
+  Redacted,
+  type Scope,
+} from "effect"
 import { randomUUID } from "node:crypto"
 import { dirname, join } from "node:path"
-import { Git } from "./git"
+import { Git, type GitFailed } from "./git"
+import { fetchIntoBareClone } from "./checkoutGit"
 import { gitBasicAuthorization } from "./gitEnv"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
@@ -78,6 +90,19 @@ const authenticatedEnv = (token: Redacted.Redacted) => ({
 
 const stored = storedOr(() => new CheckoutFailure({ reason: "storage" }))
 
+const asCheckoutResult = (run: Effect.Effect<string, GitFailed>) =>
+  run.pipe(
+    Effect.tapError(({ args, stderr }) =>
+      Effect.logWarning(`git ${args.join(" ")} failed`, stderr),
+    ),
+    Effect.mapError(
+      ({ code, stderr }) =>
+        new CheckoutFailure({
+          reason: code === null ? "fetch-failed" : failureReason(stderr),
+        }),
+    ),
+  )
+
 export class Checkouts extends Context.Service<
   Checkouts,
   {
@@ -89,7 +114,7 @@ export class Checkouts extends Context.Service<
       pr: PullRequestRef,
       revision: Revision,
       folder: string,
-    ) => Effect.Effect<void, CheckoutFailure | StaleRevision | NoCredentials>
+    ) => Effect.Effect<void, CheckoutFailure | StaleRevision | NoCredentials, Scope.Scope>
   }
 >()("@glass/server/Checkouts") {
   static readonly layer = Layer.effect(
@@ -102,17 +127,7 @@ export class Checkouts extends Context.Service<
       const gitService = yield* Git
 
       const git = (args: ReadonlyArray<string>, env: Record<string, string>) =>
-        gitService.isolated(args, env).pipe(
-          Effect.tapError(({ stderr }) =>
-            Effect.logWarning(`git ${args.join(" ")} failed`, stderr),
-          ),
-          Effect.mapError(
-            ({ code, stderr }) =>
-              new CheckoutFailure({
-                reason: code === null ? "fetch-failed" : failureReason(stderr),
-              }),
-          ),
-        )
+        asCheckoutResult(gitService.isolated(args, env))
 
       const removeStaleLockFiles = Effect.fnUntraced(function* (clone: string) {
         const top = yield* fs.readDirectory(clone)
@@ -158,9 +173,8 @@ export class Checkouts extends Context.Service<
         revision: Revision,
         files: string,
       ) {
-        const repository = `${pr.owner.toLowerCase()}/${pr.repo.toLowerCase()}`
+        const repository = repositoryKey(pr)
         const clone = join(config.dataDirectory, "repos", repository)
-        const ref = `refs/pull/${pr.number}/head`
         const gitDirectory = join(files, ".git")
 
         yield* Effect.gen(function* () {
@@ -168,36 +182,24 @@ export class Checkouts extends Context.Service<
           const env = authenticatedEnv(token)
 
           yield* ensureClone(repository, clone, env)
-          // WARNING: Fetch the base into a ref so git maintenance never prunes the base commit.
-          yield* git(
-            [
-              "--git-dir",
-              clone,
-              "fetch",
-              "--quiet",
-              "--no-tags",
-              "origin",
-              `+${ref}:${ref}`,
-              `+${revision.base}:refs/pull/${pr.number}/base`,
-            ],
-            env,
-          )
 
-          const head = yield* git(
-            ["--git-dir", clone, "rev-parse", "--verify", `${ref}^{commit}`],
-            env,
+          const head = yield* asCheckoutResult(
+            fetchIntoBareClone(gitService, clone, pr.number, revision.base, env),
           )
 
           if (head !== revision.head) return yield* new StaleRevision()
 
-          yield* fs.makeDirectory(files)
+          yield* Effect.acquireRelease(fs.makeDirectory(files), (_, exit) =>
+            Exit.isSuccess(exit)
+              ? Effect.void
+              : fs.remove(files, { recursive: true, force: true }).pipe(Effect.ignore),
+          )
           yield* git(["init", "--quiet", "--template=", files], env)
           yield* fs.writeFileString(
             join(gitDirectory, "objects", "info", "alternates"),
             `${join(clone, "objects")}\n`,
           )
 
-          // WARNING: Run in the clone, whose promisor remote fetches the blobs a blobless clone lacks.
           yield* git(
             ["--git-dir", clone, "--work-tree", files, "read-tree", "--reset", "-u", head],
             {
@@ -244,11 +246,7 @@ export class Checkouts extends Context.Service<
         folder: string,
       ) {
         yield* fs.makeDirectory(dirname(folder), { recursive: true })
-        yield* checkoutFromSharedClone(pr, revision, folder).pipe(
-          Effect.onError(() =>
-            fs.remove(folder, { recursive: true, force: true }).pipe(Effect.ignore),
-          ),
-        )
+        yield* checkoutFromSharedClone(pr, revision, folder)
       }, stored("prepare the checkout"))
 
       return Checkouts.of({ checkout, checkoutInto })

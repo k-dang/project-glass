@@ -65,8 +65,7 @@ export const reviewThreadHosting = (services: {
       ),
     )
 
-  // WARNING: Both harnesses find a session by its folder, so an Agent review's Thread whose checkout was dropped gets it back at the same path.
-  const checkedOut = ({ thread, folder }: PlacedThread) =>
+  const restoreCheckout = ({ thread, folder }: PlacedThread) =>
     checkoutLock.exclusive(
       thread.id,
       Effect.gen(function* () {
@@ -74,14 +73,16 @@ export const reviewThreadHosting = (services: {
 
         const { reviewed } = yield* review(thread.id)
 
-        yield* checkouts
-          .checkoutInto(reviewed.pullRequest, reviewed.revision, folder)
-          .pipe(Effect.mapError((error) => new ThreadError({ message: checkoutProblem(error)[1] })))
+        yield* checkouts.checkoutInto(reviewed.pullRequest, reviewed.revision, folder).pipe(
+          Effect.scoped,
+          Effect.mapError((error) => new ThreadError({ message: checkoutProblem(error)[1] })),
+        )
       }),
     )
 
   const hosting: ThreadHosting = {
-    prepareHost: (row) => checkedOut(row).pipe(Effect.andThen(localPlacement.prepareHost(row))),
+    prepareHost: (row) =>
+      restoreCheckout(row).pipe(Effect.andThen(localPlacement.prepareHost(row))),
     hostIfPrepared: () => Effect.succeedNone,
     connectedHost: localPlacement.connectedHost,
     baseRef: localPlacement.baseRef,

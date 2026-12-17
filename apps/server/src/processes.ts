@@ -25,44 +25,43 @@ const search = (command: string, host: typeof thisHost) => {
   return found === undefined ? undefined : absolute(found)
 }
 
-// WARNING: A search stats each PATH folder for each PATHEXT on the event loop, milliseconds a spawn on a long Windows PATH, so a found path is kept until it's gone.
-const found = new Map<string, string>()
+const executablePaths = new Map<string, string>()
 
-// WARNING: Windows looks for a bare command in the child's cwd before PATH, so a command always leaves here as a full path.
 const resolve = (command: string, host: typeof thisHost) => {
   if (host.platform !== "win32") return command
 
   const key = [command, host.env["PATH"], host.env["PATHEXT"]].join("\0")
-  const known = found.get(key)
+  const known = executablePaths.get(key)
 
   if (known !== undefined && isFile(known)) return known
 
   const path = search(command, host)
 
   if (path === undefined) {
-    found.delete(key)
+    executablePaths.delete(key)
 
     return absolute(dirname(globalThis.process.execPath), command)
   }
 
-  found.set(key, path)
+  executablePaths.set(key, path)
 
   return path
 }
 
-// WARNING: cmd.exe parses a .cmd's arguments twice, so metacharacters are escaped twice, as cross-spawn does.
 const metacharacters = /([()\][%!^"`<>&|;, *?])/g
 
 const quoteArgument = (argument: string) =>
   `"${argument.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1")}"`
 
-const escapeArgument = (argument: string) =>
-  quoteArgument(argument).replace(metacharacters, "^$1").replace(metacharacters, "^$1")
+const escapeCmd = (text: string) => text.replace(metacharacters, "^$1")
+
+const escapeShimArgument = (argument: string) => escapeCmd(escapeCmd(quoteArgument(argument)))
 
 export const argumentLength = (command: string, argument: string, host = thisHost) =>
   host.platform !== "win32"
     ? argument.length
-    : (isScript(resolve(command, host)) ? escapeArgument(argument) : quoteArgument(argument)).length
+    : (isScript(resolve(command, host)) ? escapeShimArgument(argument) : quoteArgument(argument))
+        .length
 
 export const nodeEntry = (script: string, args: ReadonlyArray<string> = []) => ({
   command: globalThis.process.execPath,
@@ -92,7 +91,7 @@ export const launchCommand = (
   if (args.some((argument) => /[\r\n]/.test(argument)))
     throw new Error(`cmd.exe ends ${resolved}'s command line at a line break in an argument`)
 
-  const line = [resolved.replace(metacharacters, "^$1"), ...args.map(escapeArgument)].join(" ")
+  const line = [escapeCmd(resolved), ...args.map(escapeShimArgument)].join(" ")
 
   return ChildProcess.make(line, [], { ...options, shell: true })
 }
