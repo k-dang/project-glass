@@ -13,6 +13,9 @@ import {
   TurnStopped,
 } from "@glass/contracts"
 import { DateTime, Effect } from "effect"
+import { TestClock } from "effect/testing"
+import { withWatchedClock } from "../test/deadlines"
+import { HOST_START_DEADLINE, HOST_DIDNT_ANSWER } from "./hostControl"
 import { threadServicesFixture } from "../test/threadServicesFixture"
 import { eventually } from "../test/eventually"
 import { overBudget } from "./agentHost/turnPhase"
@@ -172,6 +175,27 @@ it.live("stops a Turn whose harness is still starting, which never gets the mess
     yield* f.threads.send(thread.id, say("Next"))
     assert.equal((yield* f.started).input.message, "Next")
   }),
+)
+
+it.effect("a stalled harness start fails the Turn and lets the Thread be removed", () =>
+  withWatchedClock(HOST_START_DEADLINE, (deadlineSet) =>
+    Effect.gen(function* () {
+      const f = yield* threadServicesFixture
+      yield* f.holdStart
+      const thread = yield* f.create()
+      yield* deadlineSet
+      yield* TestClock.adjust(HOST_START_DEADLINE)
+
+      const done = yield* f.transcript(thread.id, settled(1))
+      assert.deepStrictEqual(
+        done.turns[0]?.ended?.ending,
+        TurnFailed.make({ reason: HOST_DIDNT_ANSWER }),
+      )
+
+      yield* f.threads.remove(thread.id)
+      assert.isEmpty(yield* f.sql`SELECT id FROM thread WHERE id = ${thread.id}`)
+    }),
+  ),
 )
 
 it.live("runs a Local Thread's first message before its branch is named", () =>

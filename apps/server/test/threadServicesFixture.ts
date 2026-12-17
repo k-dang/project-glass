@@ -176,6 +176,7 @@ export const threadServicesFixture = Effect.gen(function* () {
   const started = yield* Queue.unbounded<Started>()
   const answers: Array<{ readonly requestId: string; readonly answer: HostAnswer }> = []
   const stops: Array<string> = []
+  const discarded: Array<string> = []
   const taskStops: Array<{ readonly threadId: string; readonly taskId: string }> = []
   const steers: Array<{ readonly threadId: string; readonly message: string }> = []
   const changesAsked: Array<{ readonly folder: string; readonly baseRef: string }> = []
@@ -334,7 +335,12 @@ export const threadServicesFixture = Effect.gen(function* () {
         branches: () => Effect.succeed([]),
         files: () => Effect.succeed([]),
         place: (_repository, _baseBranch, branch) =>
-          Effect.succeed({ folder: join(home, branch), discard: Effect.void }),
+          Effect.succeed({
+            folder: join(home, branch),
+            discard: Effect.sync(() => {
+              discarded.push(branch)
+            }),
+          }),
         takenBranches: () => Effect.succeed([]),
         prepareHost: () => Effect.succeed(client),
         hostIfPrepared: () => Effect.succeedSome(client),
@@ -466,6 +472,7 @@ export const threadServicesFixture = Effect.gen(function* () {
     sql: Context.get(database, SqlClient.SqlClient),
     answers,
     stops,
+    discarded,
     taskStops,
     starts,
     steers,
@@ -509,6 +516,8 @@ export const threadServicesFixture = Effect.gen(function* () {
     holdAcceptance: Deferred.make<void>().pipe(
       Effect.map((gate) => {
         accepting = gate
+
+        return gate
       }),
     ),
     releaseStart: Effect.suspend(() =>

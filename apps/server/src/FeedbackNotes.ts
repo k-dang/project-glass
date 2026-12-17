@@ -54,7 +54,6 @@ export class FeedbackNotes extends Context.Service<
       owner: NotesOwner,
       notes: ReadonlyArray<FeedbackNote>,
     ) => Effect.Effect<void, ThreadError>
-    readonly removeAll: (owner: NotesOwner) => Effect.Effect<void, ThreadError>
   }
 >()("@glass/server/FeedbackNotes") {
   static readonly layer = Layer.effect(
@@ -121,12 +120,6 @@ export class FeedbackNotes extends Context.Service<
                 INSERT INTO feedback_note ${sql.insert(notes.map((note) => row(owner, note)))}
                 ON CONFLICT (owner, id) DO NOTHING
               `.pipe(Effect.asVoid, guarded("restore")),
-        ),
-        removeAll: Effect.fn("FeedbackNotes.removeAll")((owner) =>
-          sql`DELETE FROM feedback_note WHERE owner = ${owner}`.pipe(
-            Effect.asVoid,
-            guarded("remove"),
-          ),
         ),
       })
     }),

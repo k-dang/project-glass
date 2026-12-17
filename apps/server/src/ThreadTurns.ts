@@ -56,6 +56,7 @@ export interface ThreadHost {
 
 export interface ClaimedThread {
   readonly id: string
+  readonly withDelivery: (deliver: Effect.Effect<Delivery>) => Effect.Effect<Delivery, ThreadError>
   readonly ensureStarted: (client: ThreadHost) => Effect.Effect<void, HostCallError>
   readonly settings: TurnSettings
   readonly mandate: Effect.Effect<LeadMandate | null, ThreadError>
@@ -162,7 +163,6 @@ export class ThreadTurns extends Context.Service<
     ) => Effect.Effect<void, RequestNotWaiting | ThreadError>
     readonly unsent: (threadId: string) => Effect.Effect<SentMessage, ThreadError>
     readonly saveUnsent: (threadId: string, unsent: SentMessage) => Effect.Effect<void, ThreadError>
-    readonly removeUnsent: (threadId: string) => Effect.Effect<void, ThreadError>
   }
 >()("@glass/server/ThreadTurns") {
   static readonly layer = Layer.effect(
@@ -228,23 +228,6 @@ export class ThreadTurns extends Context.Service<
           ),
         }
       })
-
-      const prepare = (thread: ClaimedThread, sent: StartedMessage) =>
-        Effect.gen(function* () {
-          const client = yield* thread.prepareHost
-
-          const [, message] = yield* Effect.all(
-            [
-              thread.ensureStarted(client),
-              thread.mandate.pipe(
-                Effect.flatMap((mandate) => delivered(sent, sent.feedback, mandate)),
-              ),
-            ],
-            { concurrency: "unbounded" },
-          )
-
-          return { client, message } satisfies Prepared
-        })
 
       const failTurn = (threadId: string, turnId: string, reason: string) =>
         transcripts.advance(threadId, turnId, { type: "refused", reason }).pipe(
@@ -334,19 +317,36 @@ export class ThreadTurns extends Context.Service<
           )
         })
 
-      const deliver = (thread: ClaimedThread, turnId: string, sent: StartedMessage) =>
-        prepare(thread, sent).pipe(
-          Effect.flatMap((prepared) => dispatch(thread, turnId, prepared)),
-          Effect.catch((error) =>
-            Effect.yieldNow.pipe(
-              Effect.andThen(settleUndelivered(thread, turnId, error, refused(error), false)),
-            ),
-          ),
+      const deliver = (thread: ClaimedThread, turnId: string, sent: StartedMessage) => {
+        const failed = (error: HostCallError) =>
+          Effect.yieldNow.pipe(
+            Effect.andThen(settleUndelivered(thread, turnId, error, refused(error), false)),
+          )
+
+        const start = (client: ThreadHost) =>
+          Effect.all(
+            [
+              thread.ensureStarted(client),
+              thread.mandate.pipe(
+                Effect.flatMap((mandate) => delivered(sent, sent.feedback, mandate)),
+              ),
+            ],
+            { concurrency: "unbounded" },
+          ).pipe(
+            Effect.flatMap(([, message]) => dispatch(thread, turnId, { client, message })),
+            Effect.catch(failed),
+            thread.withDelivery,
+          )
+
+        return thread.prepareHost.pipe(
+          Effect.flatMap(start),
+          Effect.catch(failed),
           Effect.tap((delivery) =>
             annotateUnit({ thread_id: thread.id, turn_id: turnId, delivery }),
           ),
           Effect.withSpan("ThreadTurns.deliver", { root: true }),
         )
+      }
 
       const serve = Effect.fnUntraced(function* ({ claim, lost, restarted }: Served) {
         const deliverStarted = ({
@@ -594,11 +594,6 @@ export class ThreadTurns extends Context.Service<
         answer,
         unsent,
         saveUnsent,
-        removeUnsent: (threadId) =>
-          sql`DELETE FROM thread_unsent_message WHERE thread_id = ${threadId}`.pipe(
-            Effect.asVoid,
-            stored("remove an unsent message"),
-          ),
       })
 
       return turns
