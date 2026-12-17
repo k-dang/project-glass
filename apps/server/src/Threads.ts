@@ -288,6 +288,8 @@ export class Threads extends Context.Service<
     readonly watch: () => Stream.Stream<ReadonlyArray<Thread>, ThreadError>
     readonly watchWaiting: () => Stream.Stream<ReadonlyArray<WaitingThread>>
     readonly watchFinished: () => Stream.Stream<ReadonlyArray<FinishedThread>>
+    readonly watchThreadCleanup: () => Stream.Stream<ReadonlyArray<string>, ThreadError>
+    readonly confirmThreadCleanup: (threadId: string) => Effect.Effect<void, ThreadError>
     readonly watchFailedRemovals: () => Stream.Stream<ReadonlyArray<FailedRemoval>>
     readonly keptGoing: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
     readonly bringBack: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
@@ -1818,6 +1820,8 @@ export class Threads extends Context.Service<
             ),
           ),
         watchFinished: () => finishedFrom(placed),
+        watchThreadCleanup: removals.watchCleanup,
+        confirmThreadCleanup: removals.cleaned,
         watchFailedRemovals: removals.watchFailed,
         markTurnSeen: transcripts.markSeen,
         followBranch,

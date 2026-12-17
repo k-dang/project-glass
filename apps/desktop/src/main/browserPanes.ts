@@ -2,7 +2,6 @@ import type { PlaceTag } from "@glass/contracts"
 import {
   BROWSER_PARTITION,
   FORGET_SANDBOX_BROWSER_CHANNEL,
-  GLASS_ID,
   SANDBOX_STOPPED_CHANNEL,
   sandboxBrowserPartition,
   sandboxThreadOf,
@@ -10,9 +9,8 @@ import {
   VISUALIZATION_SCHEME,
 } from "@glass/contracts/desktop"
 import { app, ipcMain, type Session, session, type WebContents, webContents } from "electron"
-import { rm } from "node:fs/promises"
 import { isIP } from "node:net"
-import { join } from "node:path"
+import { sandboxPartitions } from "./sandboxPartitions"
 import { type OpenTunnel, publicAddressCheck, startSandboxProxy } from "./sandboxProxy"
 
 const ALLOWED_PERMISSIONS: ReadonlySet<string> = new Set([
@@ -99,12 +97,14 @@ const keepToPages = (contents: WebContents) => {
   contents.on("will-redirect", keepToPage)
 }
 
-// WARNING: Electron keeps a persist: partition in userData/Partitions/<name>, and can't delete one a live session holds.
-const deleteSignIns = (partition: string) =>
-  rm(join(app.getPath("userData"), "Partitions", partition.replace(/^persist:/, "")), {
-    recursive: true,
-    force: true,
-  })
+const panePreferences = (preload: string) => ({
+  preload,
+  contextIsolation: true,
+  nodeIntegration: false,
+  sandbox: true,
+  disablePopups: false,
+  transparent: false,
+})
 
 export const setUpBrowserPanes = (options: {
   readonly preload: string
@@ -150,10 +150,6 @@ export const setUpBrowserPanes = (options: {
   })
 
   setUp(local, "local")
-
-  deleteSignIns("persist:glass-browser-sandbox").catch((cause: unknown) =>
-    console.error("Couldn't delete the sign-ins Sandbox Threads used to share", cause),
-  )
 
   const openTunnel: OpenTunnel = async (threadId, port) => {
     const opened = await options.openTunnel(threadId, port)
@@ -201,30 +197,40 @@ export const setUpBrowserPanes = (options: {
     (_event, threadId: string) => sandboxes.get(threadId)?.stopped === true,
   )
 
-  ipcMain.handle(FORGET_SANDBOX_BROWSER_CHANNEL, async (_event, threadId: string) => {
-    if (!GLASS_ID.test(threadId)) throw new Error("No such Sandbox Thread")
-
-    const known = sandboxes.get(threadId)
-
-    if (known === undefined) return deleteSignIns(sandboxBrowserPartition(threadId))
-
-    sandboxes.delete(threadId)
-
-    const { browser } = known
-
+  const closeSandbox = async ({ browser, proxy }: SandboxBrowser) => {
     for (const page of webContents.getAllWebContents())
       if (!page.isDestroyed() && page.session === browser) page.close()
 
-    await known.proxy.then(
-      ({ port, close }) => {
-        proxyLogins.delete(port)
+    await Promise.all([
+      proxy.then(
+        ({ port, close }) => {
+          proxyLogins.delete(port)
 
-        return close()
-      },
-      () => undefined,
-    )
-    await Promise.all([browser.clearStorageData(), browser.clearCache(), browser.clearAuthCache()])
+          return close()
+        },
+        () => undefined,
+      ),
+      browser.clearData(),
+      browser.clearAuthCache(),
+    ])
+  }
+
+  const partitions = sandboxPartitions(app.getPath("sessionData"), (threadId) => {
+    const known = sandboxes.get(threadId)
+
+    if (known === undefined) return undefined
+
+    sandboxes.delete(threadId)
+
+    return closeSandbox(known)
   })
+
+  void partitions
+    .removeShared()
+    .catch((cause: unknown) => console.error("Couldn't delete old Sandbox browser sign-ins", cause))
+  ipcMain.handle(FORGET_SANDBOX_BROWSER_CHANNEL, (_event, threadId: string) =>
+    partitions.forget(threadId),
+  )
 
   app.on("web-contents-created", (_event, contents) => {
     const inSandbox = sandboxSessions.has(contents.session)
@@ -240,6 +246,7 @@ export const setUpBrowserPanes = (options: {
       if (
         contents.session !== session.defaultSession ||
         (partition !== BROWSER_PARTITION && sandboxThread === null) ||
+        (sandboxThread !== null && partitions.retired(sandboxThread)) ||
         params.src !== "about:blank"
       ) {
         event.preventDefault()
@@ -249,14 +256,7 @@ export const setUpBrowserPanes = (options: {
 
       if (sandboxThread !== null) setUpSandboxBrowser(sandboxThread)
 
-      // WARNING: Electron reads the allowpopups attribute into this before the event, and React can't set that attribute.
-      Object.assign(webPreferences, { disablePopups: false })
-      webPreferences.preload = options.preload
-      webPreferences.contextIsolation = true
-      webPreferences.nodeIntegration = false
-      webPreferences.sandbox = true
-      // WARNING: Electron leaves a page that sets no background transparent, so the page paints its own as a browser would.
-      webPreferences.transparent = false
+      Object.assign(webPreferences, panePreferences(options.preload))
     })
   })
 }

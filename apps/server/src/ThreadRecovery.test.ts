@@ -7,6 +7,7 @@ import {
   isWaiting,
   RPC_PATH,
   TextPart,
+  threadLists,
   TOKEN_PARAM,
   type Turn,
   TurnCutOff,
@@ -211,6 +212,27 @@ it.live("keeps a running Turn going while Glass is closed, and shows its reply o
           ending: TurnDone.make({}),
         },
       ],
+    )
+  }),
+)
+
+it.live("replays an unconfirmed removal after restart without clearing a surviving Thread", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const gone = yield* f.startSandbox()
+    const kept = yield* f.startSandbox()
+    yield* f.transcript(gone.id, settled(1))
+    yield* f.transcript(kept.id, settled(1))
+    yield* f.client.RemoveThread({ threadId: gone.id })
+
+    const next = yield* f.restart
+    assert.deepStrictEqual(yield* until(next.WatchThreadCleanup()), [gone.id])
+    yield* next.ConfirmThreadCleanup({ threadId: gone.id })
+    const again = yield* f.restart
+    assert.deepStrictEqual(yield* until(again.WatchThreadCleanup()), [])
+    assert.deepStrictEqual(
+      (yield* until(again.WatchThreads().pipe(threadLists))).map((t) => t.id),
+      [kept.id],
     )
   }),
 )

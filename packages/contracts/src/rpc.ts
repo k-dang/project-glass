@@ -419,6 +419,12 @@ export class GlassRpcs extends RpcGroup.make(
     error: ThreadError,
     stream: true,
   }),
+  Rpc.make("WatchThreadCleanup", {
+    success: Schema.Array(Schema.String),
+    stream: true,
+    error: ThreadError,
+  }),
+  Rpc.make("ConfirmThreadCleanup", { payload: { threadId: Schema.String }, error: ThreadError }),
   Rpc.make("WatchFailedRemovals", { success: Schema.Array(FailedRemoval), stream: true }),
   Rpc.make("WatchThreadStandings", { success: ListChange(ListedStanding), stream: true }),
   Rpc.make("WatchIssues", { success: ListChange(Issue), stream: true }),

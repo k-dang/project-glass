@@ -6,6 +6,7 @@ import {
   Effect,
   Exit,
   Option,
+  PubSub,
   Result,
   Schema,
   Scope,
@@ -90,6 +91,8 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
   const leadNotes = yield* LeadNotes
   const scope = yield* Scope.Scope
 
+  const removed = yield* PubSub.unbounded<ReadonlyArray<string>>()
+
   const held = yield* SubscriptionRef.make<ReadonlyMap<string, Held>>(
     new Map(services.saved.map((row) => [row.thread.id, { row, removal: Removal.Removing() }])),
   )
@@ -135,9 +138,11 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
         sql`DELETE FROM lead WHERE thread_id = ${threadId}`,
         sql`DELETE FROM thread_report WHERE thread_id = ${threadId}`,
         sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`,
+        sql`INSERT INTO thread_cleanup (thread_id) VALUES (${threadId})`,
         sql`DELETE FROM thread WHERE id = ${threadId}`,
       ]),
     )
+    yield* PubSub.publish(removed, [threadId])
     yield* leadNotes.removed
   })
 
@@ -205,7 +210,30 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
 
   return {
     begin,
+    watchCleanup: () =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const live = yield* PubSub.subscribe(removed)
 
+          const saved = yield* sql<{
+            threadId: string
+          }>`SELECT thread_id AS threadId FROM thread_cleanup`.pipe(stored("read removed Threads"))
+
+          return Stream.concat(
+            Stream.make(saved.map(({ threadId }) => threadId)),
+            Stream.fromSubscription(live),
+          )
+        }),
+      ),
+    cleaned: (threadId: string) =>
+      lock.step({
+        check: Effect.void,
+        save: () =>
+          sql`DELETE FROM thread_cleanup WHERE thread_id = ${threadId}`.pipe(
+            stored("finish cleaning up a removed Thread"),
+          ),
+        apply: () => Effect.void,
+      }),
     resume: Effect.forEach(services.saved, (row) => finish(row).pipe(Effect.forkIn(scope)), {
       concurrency: 1,
       discard: true,
