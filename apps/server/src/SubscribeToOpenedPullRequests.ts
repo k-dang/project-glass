@@ -1,6 +1,7 @@
 import { defaultSubscriptionKinds, PullRequestRef, PullRequestSubject } from "@glass/contracts"
 import { DateTime, Effect, Layer, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
+import { withUnit } from "./wideEvents"
 import { PullRequestMirror } from "./PullRequestMirror"
 import { Subscriptions } from "./Subscriptions"
 import { pullRequestsOpenedBy } from "./ThreadPullRequests"
@@ -53,7 +54,7 @@ export const SubscribeToOpenedPullRequests = Layer.effectDiscard(
       Stream.changesWith(sameOpened),
       Stream.runForEach((opened) =>
         Effect.forEach(opened, subscribeOnce, { concurrency: 1, discard: true }).pipe(
-          Effect.withSpan("SubscribeToOpenedPullRequests", { root: true }),
+          withUnit("SubscribeToOpenedPullRequests"),
         ),
       ),
       Effect.forkScoped,

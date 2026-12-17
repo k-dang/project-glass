@@ -13,6 +13,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { SqlClient } from "effect/sql"
+import { withUnit } from "./wideEvents"
 import { WriteLock } from "./writeLock"
 
 const jobsLock = WriteLock.keyed("PullRequestJobs.jobs")
@@ -350,12 +351,12 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
   const settle =
     <E>(
       job: PullRequestJob<O, P, F>,
-      span: string,
+      span: "Tour" | "AgentReview",
       failed: (error: Option.Option<E>, progress: P) => F,
     ) =>
     <A>(work: Effect.Effect<A, E>) =>
       work.pipe(
-        Effect.withSpan(span, { root: true, attributes: { pr: referenceKey(job.pr) } }),
+        withUnit(span, { pr: referenceKey(job.pr) }),
         Effect.asVoid,
         Effect.catchCause((cause) =>
           Cause.hasInterrupts(cause)

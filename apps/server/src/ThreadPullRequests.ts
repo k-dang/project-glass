@@ -24,7 +24,7 @@ import { Threads } from "./Threads"
 import { PullRequestLists } from "./PullRequestLists"
 import { type Mirror, mirrorOf, PullRequestMirror } from "./PullRequestMirror"
 import { Transcripts } from "./Transcripts"
-import { annotateUnit } from "./wideEvents"
+import { annotateUnit, withUnit } from "./wideEvents"
 
 export const issueThreadPullRequests = (
   listed: ReadonlyArray<Pick<Thread, "id" | "startedBy" | "issue">>,
@@ -158,7 +158,7 @@ export class ThreadPullRequests extends Context.Service<
         threads.followBranch(threadId).pipe(
           Effect.flatMap((head) => (Option.isSome(head) ? lists.refreshSoon : Effect.void)),
           Effect.catchCause((cause) => Effect.logWarning("Couldn't read a Thread's branch", cause)),
-          Effect.withSpan("ThreadPullRequests.afterTurn", { root: true }),
+          withUnit("ThreadPullRequests.afterTurn"),
         )
 
       yield* (yield* transcripts.subscribeEnded).pipe(
@@ -209,7 +209,7 @@ export class ThreadPullRequests extends Context.Service<
             Effect.catch((error) =>
               Effect.logWarning("Couldn't read the Threads' merged and closed PRs", error),
             ),
-            Effect.withSpan("ThreadPullRequests.lookUpEnded", { root: true }),
+            withUnit("ThreadPullRequests.lookUpEnded"),
           )
         }
 

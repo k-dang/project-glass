@@ -166,7 +166,7 @@ const TurnUnit = Schema.Struct({
   level: Schema.String,
   event: Schema.String,
   outcome: Schema.String,
-  error: Schema.optional(Schema.Struct({ tag: Schema.String, message: Schema.String })),
+  error: Schema.optional(Schema.Struct({ tag: Schema.String })),
   duration_ms: Schema.Number,
   thread_id: Schema.String,
   turn_id: Schema.String,
@@ -180,10 +180,11 @@ const decodeTurnUnit = Schema.decodeUnknownSync(Schema.fromJsonString(TurnUnit))
 
 it.effect("records a Turn as a unit of work when it ends", () =>
   Effect.gen(function* () {
+    const threadId = "f5268cfd-5732-4438-9625-0d61d524fc04"
     const lines: Array<typeof TurnUnit.Type> = []
     const transcripts = yield* Transcripts
-    yield* transcripts.startOrQueue("agent-1", { message: "Build it", images: [], context: null })
-    const turnId = (yield* transcripts.runningTurn("agent-1")) ?? ""
+    yield* transcripts.startOrQueue(threadId, { message: "Build it", images: [], context: null })
+    const turnId = (yield* transcripts.runningTurn(threadId)) ?? ""
 
     const toolCall = (index: number, status: "done" | "failed") =>
       PartSet.make({
@@ -200,11 +201,11 @@ it.effect("records a Turn as a unit of work when it ends", () =>
         }),
       })
 
-    yield* transcripts.save("agent-1", [toolCall(0, "done"), toolCall(1, "failed")])
+    yield* transcripts.save(threadId, [toolCall(0, "done"), toolCall(1, "failed")])
     yield* TestClock.adjust("3 seconds")
 
     yield* transcripts
-      .save("agent-1", [
+      .save(threadId, [
         TurnEnded.make({
           turnId,
           ended: { at: yield* DateTime.now, ending: TurnFailed.make({ reason: "pi exited" }) },
@@ -217,9 +218,9 @@ it.effect("records a Turn as a unit of work when it ends", () =>
         level: "WARN",
         event: "Turn",
         outcome: "failure",
-        error: { tag: "TurnFailure", message: "pi exited" },
+        error: { tag: "TurnFailure" },
         duration_ms: 3000,
-        thread_id: "agent-1",
+        thread_id: threadId,
         turn_id: turnId,
         ending: "Failed",
         harness: null,
