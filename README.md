@@ -72,6 +72,9 @@ outside agent questions, a working Thread, a failed Turn and a Global chat quest
 reviews the health check PR again after a push and asks you to merge the new Revision.
 The demo replies are scripted. Restart the command or reset the demo for fresh data.
 
+On Windows, closing the window of `pnpm start` or the installed app leaves Glass running in the tray,
+where **Quit Glass** stops it. `pnpm dev` quits when its window closes.
+
 The backend runs on its own: `GLASS_PORT=4000 GLASS_TOKEN=secret node apps/server/dist/bin.mjs`.
 
 To profile the backend, see the Performance section of the

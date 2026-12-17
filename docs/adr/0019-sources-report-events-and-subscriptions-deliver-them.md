@@ -42,6 +42,6 @@ public address for webhooks.
 - A Subscription that gave up keeps its Events, and the next message its subscriber gets lets
   them through.
 - Something that happens and is undone between two reads of the mirror is never an Event.
-- Glass reports nothing while it is closed, and the first read after it opens reports what changed.
+- Glass reports nothing after it quits, and the first read once it opens again reports what changed.
 - A new Source, such as a folder, adds Events and a subject; delivery stays as it is unless the
   subject needs otherwise, as a Schedule does (ADR 0021).

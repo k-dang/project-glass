@@ -40,6 +40,7 @@ Sandbox platforms stay swappable: a provider is a plugin, Glass ships knowledge 
 
 ### Work outlives the window
 
+On Windows, closing the window leaves Glass in the tray, still following PRs, Schedules and Leads.
 A Thread keeps running when Glass quits, and Glass picks up its journal on the next launch.
 A restart, a dropped connection, an upgrade, or a stalled host never loses a Turn, a Draft, or a Feedback note.
 Finished work leaves on its own: a Thread is Settled when its PR merges, and its To-do is marked done.

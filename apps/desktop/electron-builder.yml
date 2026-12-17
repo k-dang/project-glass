@@ -6,6 +6,7 @@ files:
   - dist/main/**
   - dist/preload/**
   - dist/browserPreload/**
+  - build/icon.png
   - "!**/*.map"
 extraResources:
   - from: ../server/dist

@@ -1,5 +1,15 @@
 import { VIEWER } from "../../server/test/fakePullRequest"
+import type { ElectronApplication } from "@playwright/test"
 import { expect, openPullRequest, test } from "./glass"
+
+const backendPid = (app: ElectronApplication) =>
+  app.evaluate(({ app: electron }) => {
+    const metric = electron.getAppMetrics().find(({ name }) => name === "Glass backend")
+
+    if (metric === undefined) throw new Error("The backend process isn't running")
+
+    return metric.pid
+  })
 
 test("restarts a crashed backend and works again", async ({ app, github, window }) => {
   const pr = github.seedPullRequest({
@@ -9,13 +19,7 @@ test("restarts a crashed backend and works again", async ({ app, github, window 
 
   await expect(window.getByRole("button", { name: new RegExp(`^@${VIEWER.login}`) })).toBeVisible()
 
-  const backend = await app.evaluate(({ app: electron }) => {
-    const metric = electron.getAppMetrics().find(({ name }) => name === "Glass backend")
-
-    if (metric === undefined) throw new Error("The backend process isn't running")
-
-    return metric.pid
-  })
+  const backend = await backendPid(app)
 
   process.kill(backend, "SIGKILL")
 
@@ -24,4 +28,23 @@ test("restarts a crashed backend and works again", async ({ app, github, window 
   await expect(reconnecting).toBeHidden()
 
   await openPullRequest(window, pr)
+})
+
+test("keeps its backend while its window is closed, and opens the window again", async ({
+  app,
+  window,
+}) => {
+  test.skip(process.platform !== "win32", "Glass runs in the tray only on Windows")
+
+  const viewer = { name: new RegExp(`^@${VIEWER.login}`) }
+  await expect(window.getByRole("button", viewer)).toBeVisible()
+  const backend = await backendPid(app)
+
+  await window.close()
+
+  const opened = app.waitForEvent("window")
+  await app.evaluate(({ app: electron }) => electron.emit("second-instance"))
+
+  await expect((await opened).getByRole("button", viewer)).toBeVisible()
+  expect(await backendPid(app)).toBe(backend)
 })
