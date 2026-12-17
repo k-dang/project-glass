@@ -279,20 +279,18 @@ export class GlassRpcs extends RpcGroup.make(
     success: PullRequestWorkspace,
     error: LoadPullRequestError,
   }),
-  // WARNING: Misses changes GitHub makes without touching the PR's updatedAt, such as a removed Review request.
-  Rpc.make("HasPullRequestChanged", {
+  Rpc.make("WatchPullRequestStatus", {
     payload: {
       pullRequestId: Schema.String,
-      revision: Revision,
-      updatedAt: Schema.DateTimeUtcFromString,
+      workspace: Schema.NullOr(
+        Schema.Struct({ revision: Revision, updatedAt: Schema.DateTimeUtcFromString }),
+      ),
     },
-    success: Schema.Boolean,
-    error: ConnectionError,
+    success: Schema.Struct({ status: Schema.NullOr(PullRequestStatus), changed: Schema.Boolean }),
+    stream: true,
   }),
-  Rpc.make("GetPullRequestStatus", {
+  Rpc.make("RefreshPullRequestStatus", {
     payload: { pullRequestId: Schema.String },
-    success: PullRequestStatus,
-    error: ConnectionError,
   }),
   Rpc.make("GetFileContents", {
     payload: {

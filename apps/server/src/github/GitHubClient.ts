@@ -299,14 +299,14 @@ export class GitHubClient extends Context.Service<
       revision: Revision | undefined,
     ) => Effect.Effect<ReviewInput, InputReadError>
     readonly currentRevision: (pullRequestId: string) => Effect.Effect<Revision, ConnectionError>
-    readonly hasChanged: (
-      pullRequestId: string,
-      revision: Revision,
-      updatedAt: DateTime.Utc,
-    ) => Effect.Effect<boolean, ConnectionError>
-    readonly pullRequestStatus: (
-      pullRequestId: string,
-    ) => Effect.Effect<PullRequestStatus, ConnectionError>
+    readonly pullRequestStatus: (pullRequestId: string) => Effect.Effect<
+      {
+        readonly status: PullRequestStatus
+        readonly revision: Revision
+        readonly updatedAt: DateTime.Utc
+      },
+      ConnectionError
+    >
     readonly repositoryPullRequests: (
       repository: FollowedRepository,
       viewerLogin: string,
@@ -678,19 +678,6 @@ export class GitHubClient extends Context.Service<
         return Equal.equals(revisionOf(yield* currentRevision(pullRequestId)), revision)
       })
 
-      const hasChanged = Effect.fn("GitHubClient.hasChanged")(function* (
-        pullRequestId: string,
-        revision: Revision,
-        updatedAt: DateTime.Utc,
-      ) {
-        const current = yield* currentRevision(pullRequestId)
-
-        return (
-          !Equal.equals(revisionOf(current), revision) ||
-          !DateTime.Equivalence(current.updatedAt, updatedAt)
-        )
-      })
-
       const pullRequestStatus = Effect.fn("GitHubClient.pullRequestStatus")(function* (
         pullRequestId: string,
       ) {
@@ -704,7 +691,11 @@ export class GitHubClient extends Context.Service<
 
         if (node == null) return yield* missingPullRequest("PullRequestStatus")
 
-        return new PullRequestStatus(toPullRequestStatus(node))
+        return {
+          status: new PullRequestStatus(toPullRequestStatus(node)),
+          revision: revisionOf(node),
+          updatedAt: node.updatedAt,
+        }
       })
 
       const setFileViewed = Effect.fn("GitHubClient.setFileViewed")(function* (
@@ -1435,7 +1426,6 @@ export class GitHubClient extends Context.Service<
         tourInput,
         reviewInput,
         currentRevision: (pullRequestId) => Effect.map(currentRevision(pullRequestId), revisionOf),
-        hasChanged,
         pullRequestStatus,
         repositoryPullRequests,
         pullRequestsUpdatedSince,

@@ -105,7 +105,7 @@ const latestOf = (update: LatestPullRequestListings): Latest =>
 
 const visible = () => document.visibilityState === "visible"
 
-const documentVisibleAtom = Atom.make((get) => {
+export const documentVisibleAtom = Atom.make((get) => {
   const changed = () => get.setSelf(visible())
 
   document.addEventListener("visibilitychange", changed)

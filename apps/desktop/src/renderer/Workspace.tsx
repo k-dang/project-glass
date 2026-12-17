@@ -91,13 +91,13 @@ export function Workspace(props: {
   reactions: Reactions
   viewedFiles: ViewedFilesStore
   reloading: boolean
-  changedOnGitHub: boolean
   onReload: () => void
   onBack: () => void
   onOpen: (pullRequest: PullRequestRef) => void
 }) {
   const { revision, files, lineReviewThreads, outdatedReviewThreads, timeline } = props.workspace
-  const pullRequest = useLiveStatus(props.workspace.pullRequest)
+  const live = useLiveStatus(props.workspace)
+  const pullRequest = live.pullRequest ?? props.workspace.pullRequest
 
   const tour = useTour(pullRequest.ref, revision)
   const agentReview = useAgentReview(pullRequest.ref, revision, closedAs(pullRequest))
@@ -384,7 +384,7 @@ export function Workspace(props: {
           pullRequest={pullRequest}
           revision={revision}
           reloading={props.reloading}
-          changedOnGitHub={props.changedOnGitHub}
+          changedOnGitHub={live.changed}
           busy={draftsLocked}
           onReload={props.onReload}
           onBack={props.onBack}

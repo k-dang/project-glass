@@ -32,7 +32,7 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; onClose: (
   const navigate = useNavigate()
   const problem = settledProblem(result)
   const loaded = Option.getOrNull(AsyncResult.value(result))
-  const pullRequest = useLiveStatus(loaded?.workspace.pullRequest ?? null)
+  const { pullRequest } = useLiveStatus(loaded?.workspace ?? null)
 
   return (
     <SidePanel

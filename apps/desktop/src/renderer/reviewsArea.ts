@@ -9,7 +9,6 @@ import { reviewedOutAtom } from "./queue"
 import { WorkspaceFeedback, type ReloadFeedback } from "./workspaceFeedback"
 import { savedDestinationsAtom, savedIn } from "./savedPlace"
 import { restoreReviewPosition } from "./reviewPosition"
-import { watched } from "./watched"
 
 interface OpenWorkspace {
   readonly workspace: PullRequestWorkspace
@@ -210,29 +209,6 @@ export const openWorkspaceAtom = backendRuntime
     }),
   )
   .pipe(Atom.keepAlive)
-
-export const changedOnGitHubAtom = watched(
-  backendRuntime.atom((get) => {
-    const open = get(openWorkspaceAtom)
-    const workspace = Option.getOrNull(AsyncResult.value(open))?.workspace
-
-    if (workspace === undefined || open.waiting) return Effect.succeed(null)
-
-    const previouslyChanged = get
-      .self<AsyncResult.AsyncResult<PullRequestWorkspace | null>>()
-      .pipe(Option.flatMap(AsyncResult.value), Option.getOrNull)
-
-    if (previouslyChanged === workspace) return Effect.succeed(workspace)
-
-    return Backend.use((backend) =>
-      backend.HasPullRequestChanged({
-        pullRequestId: workspace.pullRequest.id,
-        revision: workspace.revision,
-        updatedAt: workspace.updatedAt,
-      }),
-    ).pipe(Effect.map((changed) => (changed ? workspace : null)))
-  }),
-)
 
 const load = (request: OpenRequest, registry: AtomRegistry.AtomRegistry) =>
   Backend.use((backend) => backend.LoadPullRequest({ pullRequest: request.ref })).pipe(

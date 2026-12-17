@@ -57,6 +57,7 @@ import { AgentInputs } from "./AgentInputs"
 import { FollowedRepositories } from "./FollowedRepositories"
 import { PullRequestLists } from "./PullRequestLists"
 import { PullRequestMirror } from "./PullRequestMirror"
+import { PullRequestStatuses } from "./pullRequestStatus"
 import { PullRequestWorkspaces } from "./PullRequestWorkspaces"
 import { Queue } from "./Queue"
 import { SettingsStore } from "./SettingsStore"
@@ -185,6 +186,7 @@ const services = (
       Layer.provide(Git.layer),
     )
     .pipe(
+      Layer.provide(PullRequestStatuses.layer),
       Layer.provide(ThreadNames.layer),
       Layer.provide(agentRunners),
       Layer.provide(Layer.mergeAll(ActivityLog.layer, EventLog.layer, Storage.layer)),
