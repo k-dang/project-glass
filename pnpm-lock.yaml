@@ -454,6 +454,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
+      '@types/proper-lockfile':
+        specifier: 4.1.4
+        version: 4.1.4
       effect:
         specifier: 'catalog:'
         version: 4.0.5
@@ -466,6 +469,9 @@ importers:
       pele:
         specifier: 'catalog:'
         version: 1.13.0
+      proper-lockfile:
+        specifier: 4.1.2
+        version: 4.1.2
       tar:
         specifier: 7.5.22
         version: 7.5.22
@@ -2123,6 +2129,9 @@ packages:
 
   '@types/pngjs@6.0.5':
     resolution: {integrity: sha512-0k5eKfrA83JOZPppLtS2C7OUtyNAl2wKNxfyYl9Q5g9lPkgBl/9hNyAu6HuEH2J4XmIv2znEpkDd0SaZVxW6iQ==}
+
+  '@types/proper-lockfile@4.1.4':
+    resolution: {integrity: sha512-uo2ABllncSqg9F1D4nugVl9v93RmjxF6LJzQLMLDdPaXCUIDPeOJ21Gbqi43xNKzBi/WQ0Q0dICqufzQbMjipQ==}
 
   '@types/react-dom@19.3.0':
     resolution: {integrity: sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==}
@@ -7261,6 +7270,10 @@ snapshots:
   '@types/pngjs@6.0.5':
     dependencies:
       '@types/node': 26.6.4
+
+  '@types/proper-lockfile@4.1.4':
+    dependencies:
+      '@types/retry': 0.12.0
 
   '@types/react-dom@19.3.0(@types/react@19.3.0)':
     dependencies:

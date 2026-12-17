@@ -16,10 +16,14 @@ export const storedFile = Effect.fnUntraced(function* (
   const fs = yield* FileSystem.FileSystem
   const path = join(folder, `${createHash("sha256").update(contents).digest("hex")}-${name}`)
 
-  // WARNING: Windows refuses to rename over a file another process holds open, such as one an antivirus is scanning; a file already there has the same contents.
   yield* writeDataFile(fs, path, contents).pipe(
     Effect.catch((error) =>
-      fs.exists(path).pipe(Effect.flatMap((stored) => (stored ? Effect.void : Effect.fail(error)))),
+      fs.readFile(path).pipe(
+        Effect.mapError(() => error),
+        Effect.flatMap((stored) =>
+          Buffer.from(contents).equals(stored) ? Effect.void : Effect.fail(error),
+        ),
+      ),
     ),
   )
 

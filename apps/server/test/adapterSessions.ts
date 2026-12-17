@@ -33,7 +33,7 @@ import { HttpRouter, HttpServer } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 import { launchCommand } from "../src/processes"
 import { spawnSync } from "node:child_process"
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { join } from "node:path"
 import { assert, vi } from "vite-plus/test"
@@ -65,6 +65,7 @@ import { VIEWER } from "./fakePullRequest"
 import { isolatedHome, startBackend, stubHome } from "./harness"
 import { PI_MODEL, PI_PROVIDER, type PiSettings, writePiLogin, writePiSettings } from "./piLogin"
 import { realHome } from "./isolateHome"
+import { borrowLogin } from "./borrowLogin"
 import { claudeLoginEnvironment, pinnedClaude, pinnedClaudeProgram } from "./pinnedClaude"
 import { type WrittenSkills, writeSentSkills } from "../src/agentHost/sentSkills"
 import { ReplayedTranscript } from "./replayedThreads"
@@ -451,44 +452,25 @@ export const claudeSession = Effect.fnUntraced(function* (
 
 const PROVIDER_CREDENTIAL = /^(AWS|GOOGLE|GCLOUD|AZURE|ANTHROPIC)_|_(API_KEY|TOKEN)$/
 
-const PI_LOGIN_FILES = ["auth.json", "models.json", "models-store.json"]
-
 const CLOUD_LOGINS = {
   AWS_SHARED_CREDENTIALS_FILE: [".aws", "credentials"],
   AWS_CONFIG_FILE: [".aws", "config"],
   GOOGLE_APPLICATION_CREDENTIALS: [".config", "gcloud", "application_default_credentials.json"],
 }
 
-// WARNING: pi may replace an OAuth refresh token while it runs, voiding the real file's, so it gets a copy.
 const lendPiLogin = Effect.fnUntraced(function* (home: string, apiKey: string | undefined) {
   const real = process.env["PI_CODING_AGENT_DIR"] ?? join(realHome(), ".pi", "agent")
   const lent = join(home, ".pi", "agent")
 
-  for (const file of PI_LOGIN_FILES)
+  for (const file of ["models.json", "models-store.json"])
     if (existsSync(join(real, file))) copyFileSync(join(real, file), join(lent, file))
 
   for (const [name, path] of Object.entries(CLOUD_LOGINS))
     if (!process.env[name] && existsSync(join(realHome(), ...path)))
       vi.stubEnv(name, join(realHome(), ...path))
 
-  if (apiKey !== undefined) {
-    writePiLogin(home, PI_PROVIDER, apiKey)
-
-    return
-  }
-
-  yield* Effect.addFinalizer(() =>
-    Effect.sync(() => {
-      const before = join(real, "auth.json")
-      const after = join(lent, "auth.json")
-
-      if (
-        existsSync(after) &&
-        (!existsSync(before) || readFileSync(before, "utf8") !== readFileSync(after, "utf8"))
-      )
-        copyFileSync(after, before)
-    }),
-  )
+  if (apiKey !== undefined) writePiLogin(home, PI_PROVIDER, apiKey)
+  else if (existsSync(join(real, "auth.json"))) yield* borrowLogin(real, lent)
 })
 
 interface PiSessionOptions {
@@ -564,7 +546,6 @@ const CODEX_MODEL = "gpt-6-luna"
 const installedCodex = () =>
   spawnSync("codex", ["--version"], { encoding: "utf8", shell: true }).stdout.trim()
 
-// WARNING: Codex may replace its ChatGPT refresh token while it runs, voiding the real file's, so it gets a copy.
 const lendCodexLogin = Effect.fnUntraced(function* (codexHome: string) {
   const installed = installedCodex()
 
@@ -573,15 +554,7 @@ const lendCodexLogin = Effect.fnUntraced(function* (codexHome: string) {
       `Recordings pin ${CODEX_PROGRAM}, but codex --version says ${installed}. Install it, or move CODEX_PROGRAM to it.`,
     )
 
-  const real = join(process.env["CODEX_HOME"] ?? join(realHome(), ".codex"), "auth.json")
-  const lent = join(codexHome, "auth.json")
-  copyFileSync(real, lent)
-
-  yield* Effect.addFinalizer(() =>
-    Effect.sync(() => {
-      if (readFileSync(real, "utf8") !== readFileSync(lent, "utf8")) copyFileSync(lent, real)
-    }),
-  )
+  yield* borrowLogin(process.env["CODEX_HOME"] ?? join(realHome(), ".codex"), codexHome)
 })
 
 export const codexSession = Effect.fnUntraced(function* (
