@@ -29,8 +29,11 @@ const participantsAtom = Atom.make((get) => {
   return new Map(threads.map((thread) => [thread.id, thread]))
 })
 
+const showsNews = ({ cutOff, mergeReviews, subscriptions }: Update) =>
+  cutOff !== undefined || mergeReviews !== undefined || subscriptions.length > 0
+
 export function LeadUpdate(
-  props: Pick<Update, "subscriptions" | "mergeReviews"> & { compact?: boolean },
+  props: Pick<Update, "subscriptions" | "mergeReviews" | "cutOff"> & { compact?: boolean },
 ) {
   const participants = useAtomValue(participantsAtom)
 
@@ -44,6 +47,11 @@ export function LeadUpdate(
         </div>
       )}
       <ul aria-label="Update from Glass" className="flex flex-col gap-3 text-sm">
+        {props.cutOff && (
+          <li className="text-xs text-muted-foreground">
+            A Turn was cut off, so Glass woke the Lead to pick it up again
+          </li>
+        )}
         {props.mergeReviews?.map(({ number, pullRequest, closed }) => (
           <li key={`review-${number}`} className="text-xs text-muted-foreground">
             <Link
@@ -221,8 +229,7 @@ export function transcriptRows(
     }
 
     if (
-      context.mergeReviews ||
-      visible.length ||
+      showsNews(update.context) ||
       !background.length ||
       (!onlyAcknowledgesMerge && (!ended.ending.quiet || update.reply.length))
     ) {
@@ -260,9 +267,7 @@ export function LeadReply({ turn, lead }: { turn: CompletedUpdate; lead: LeadThr
           <TurnParts parts={reply} />
         </>
       )}
-      {(turn.context.mergeReviews || turn.context.subscriptions.length > 0) && (
-        <LeadUpdate {...turn.context} compact />
-      )}
+      {showsNews(turn.context) && <LeadUpdate {...turn.context} compact />}
       {(steps.length > 0 || turn.background.length > 0) && (
         <BackgroundUpdates turns={[turn]} duration={elapsed(turn.sentAt, turn.ended)} />
       )}

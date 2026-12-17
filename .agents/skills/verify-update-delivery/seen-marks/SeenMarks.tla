@@ -54,6 +54,16 @@ StartUpdate ==
     /\ cursor' = logged
     /\ UNCHANGED <<logged, waits, ended, otherTurns, restarts, seen>>
 
+\* Glass wakes a Lead whose Update was lost, with its Events and what came since. Any other
+\* subscriber never hears them again.
+WakeAfterLoss ==
+    /\ turn = "idle"
+    /\ lastEnding \in {"interrupted", "cutOff"}
+    /\ turn' = "update"
+    /\ carried' = lastTold \cup Pending
+    /\ cursor' = logged
+    /\ UNCHANGED <<logged, waits, ended, otherTurns, restarts, seen>>
+
 StartOtherTurn ==
     /\ turn = "idle"
     /\ otherTurns < MaxOtherTurns
@@ -61,8 +71,8 @@ StartOtherTurn ==
     /\ turn' = "other"
     /\ UNCHANGED <<logged, waits, cursor, carried, ended, restarts, seen>>
 
-\* An Update that never reached the agent ends Failed, or Interrupted when Glass quit before handing
-\* it over. Every other ending, Cut off by a restart among them, means the agent got it.
+\* An Update that never reached the agent ends Failed. One lost with Glass or its agent host ends
+\* Interrupted or Cut off, and Glass can't tell what the agent took in, so it counts as not heard.
 EndTurn(reached, missed) ==
     /\ turn # "idle"
     /\ turn' = "idle"
@@ -73,10 +83,11 @@ EndTurn(reached, missed) ==
 
 TurnEnds == \E reached \in BOOLEAN : EndTurn(reached, "failed") /\ UNCHANGED restarts
 
+\* A restart without the agent host, or the host going away while Glass is open.
 GlassRestarts ==
     /\ restarts < MaxRestarts
     /\ restarts' = restarts + 1
-    /\ \E reached \in BOOLEAN : EndTurn(reached, "interrupted")
+    /\ \E missed \in {"interrupted", "cutOff"} : EndTurn(FALSE, missed)
 
 \* After any Turn ends, Glass reads the subscriber's last ended Turn and, when it is an Update that
 \* reached the agent, marks the finished work it told seen.
@@ -84,6 +95,7 @@ MarkTold ==
     /\ \/ lastEnding = "reached"
        \/ Mutant("MarkFailedUpdate") /\ lastEnding = "failed"
        \/ Mutant("MarkInterruptedUpdate") /\ lastEnding = "interrupted"
+       \/ Mutant("MarkCutOffUpdate") /\ lastEnding = "cutOff"
        \/ Mutant("MarkRunningUpdate") /\ turn = "update"
     /\ LET told == IF Mutant("MarkRunningUpdate") /\ turn = "update" THEN carried ELSE lastTold
        IN seen' = seen \cup (IF Mutant("MarkWaiting") THEN told ELSE told \ waits)
@@ -92,6 +104,7 @@ MarkTold ==
 Next ==
     \/ RecordEvent
     \/ StartUpdate
+    \/ WakeAfterLoss
     \/ StartOtherTurn
     \/ TurnEnds
     \/ GlassRestarts

@@ -21,6 +21,7 @@ import { Context, Effect, Layer, Option, Predicate, Schema, Scope, Stream } from
 import { SqlClient } from "effect/sql"
 import type { DeliveredTurn } from "./agentHost/deliveredMessage"
 import type { TurnSettings } from "./agentHost/protocol"
+import { givenBack, type LostWork, wakes } from "./cutOffTurns"
 import { boundHostCall, HOST_CONTROL_DEADLINE } from "./hostControl"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
@@ -80,6 +81,12 @@ export type StartIdle = (
   record: (turnId: string) => Effect.Effect<void, ThreadError>,
 ) => Effect.Effect<void, ThreadError>
 
+export type IdleWork<E> = (
+  start: StartIdle,
+  threadId: string,
+  lost: LostWork | null,
+) => Effect.Effect<void, E>
+
 type StartedMessage = Pick<Turn, "message" | "images" | "context" | "feedback">
 
 interface Prepared {
@@ -136,7 +143,7 @@ export class ThreadTurns extends Context.Service<
     ) => Effect.Effect<SteerDelivery, RequestWaiting | ThreadError>
     readonly whenIdle: <E>(
       threadId: string,
-      effect: (start: StartIdle, threadId: string) => Effect.Effect<void, E>,
+      effect: IdleWork<E>,
     ) => Effect.Effect<void, E | ThreadError>
     readonly sendQueued: (
       threadId: string,
@@ -176,7 +183,9 @@ export class ThreadTurns extends Context.Service<
         if (Predicate.isTagged(sent.context, "AgentReview"))
           return { ...withContextOf(sent), mentionedImages: [], prompt: sent.message }
 
-        const ids = mentionedToDoIds(sent.message)
+        const ids = mentionedToDoIds(
+          [sent.message, ...givenBack(sent.context).map(({ text }) => text)].join("\n"),
+        )
 
         const listed =
           ids.length === 0
@@ -562,11 +571,18 @@ export class ThreadTurns extends Context.Service<
           withThread(
             threadId,
             Effect.gen(function* () {
-              if (!(yield* transcripts.idle(threadId))) return
+              if ((yield* transcripts.runningTurn(threadId)) !== null) return
+
+              const lost = yield* transcripts.lostWork(threadId)
+
+              const aheadOfQueued = wakes(lost)
+
+              if (!aheadOfQueued && !(yield* transcripts.idle(threadId))) return
 
               yield* effect(
-                (turn, record) => transcripts.startIfIdle(threadId, turn, record),
+                (turn, record) => transcripts.startIfIdle(threadId, turn, record, aheadOfQueued),
                 threadId,
+                lost,
               )
             }),
           ),

@@ -19,6 +19,7 @@ import {
 } from "@glass/contracts"
 import { DateTime, Effect, Layer, Match, Option, Predicate, Stream } from "effect"
 import { AgentReviews } from "./AgentReviews"
+import { glassWentAway } from "./cutOffTurns"
 import { EventLog, KEPT_FOR, type NewEvent } from "./EventLog"
 import { Reports } from "./Reports"
 import { StartedWork } from "./StartedWork"
@@ -103,9 +104,7 @@ export const endedOnce = (threadId: string, ended: TurnEnd, since: DateTime.Utc)
     : null
 
 export const toldIn = (last: EndedUpdate | null): ReadonlyArray<ToldEvent> =>
-  last === null ||
-  Predicate.isTagged(last.ended.ending, "Failed") ||
-  Predicate.isTagged(last.ended.ending, "Interrupted")
+  last === null || Predicate.isTagged(last.ended.ending, "Failed") || glassWentAway(last.ended)
     ? []
     : last.update.subscriptions.flatMap(({ events }) =>
         events.flatMap(({ event }) => (isTold(event) ? [event] : [])),

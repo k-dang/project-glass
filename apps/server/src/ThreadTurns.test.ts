@@ -132,6 +132,7 @@ const retriedUpdate = Update.make({
 const retriedTurn = {
   message: "",
   images: [],
+  feedback: [],
   context: retriedUpdate,
   redelivers: true,
 }

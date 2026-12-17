@@ -17,7 +17,7 @@ import { Socket } from "effect/socket"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
-import { threadsFixture, holding, lastText, settled } from "../test/threadsFixture"
+import { cutOffIn, threadsFixture, holding, lastText, settled } from "../test/threadsFixture"
 import { withSkippableWaits } from "../test/deadlines"
 import { hostExited, runningHost } from "../test/agentHostProcesses"
 import { LAUNCH_TOKEN } from "../test/harness"
@@ -369,4 +369,85 @@ it.live(
         database.close()
       }
     }),
+)
+
+it.live("wakes a Lead whose agent host dies with Glass open, with the message it was on", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const lead = yield* f.startLead()
+    yield* f.send(lead.id, "hold:never")
+    yield* f.transcript(lead.id, holding)
+    yield* f.send(lead.id, "Queued")
+
+    process.kill(runningHost(f.home), "SIGKILL")
+
+    const turns = yield* f.transcript(lead.id, settled(3))
+
+    assert.deepStrictEqual(
+      turns.map(({ ended }) => ended?.ending._tag),
+      ["CutOff", "Done", "Done"],
+    )
+    assert.deepStrictEqual(cutOffIn(turns[1]), {
+      inARow: 1,
+      messages: [{ text: "hold:never", sender: null }],
+    })
+    assert.deepStrictEqual(lastText(turns[2]), TextPart.make({ text: "Reply to: Queued" }))
+  }),
+)
+
+it.live("wakes a Lead once when Glass opens without the agent host that ran its Turn", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const lead = yield* f.startLead()
+    yield* f.send(lead.id, "hold:never")
+    yield* f.transcript(lead.id, holding)
+    const host = runningHost(f.home)
+
+    yield* f.quit
+    process.kill(host, "SIGKILL")
+    yield* hostExited(host)
+
+    const relaunched = yield* f.restart
+    yield* f.transcript(lead.id, settled(2), relaunched)
+    const again = yield* f.restart
+    yield* again.SendMessage({ threadId: lead.id, message: "Third", images: [], feedback: [] })
+    const turns = yield* f.transcript(lead.id, settled(3), again)
+
+    assert.deepStrictEqual(
+      turns.map((turn) => [turn.message, turn.ended?.ending._tag, cutOffIn(turn)?.inARow]),
+      [
+        ["hold:never", "CutOff", undefined],
+        ["", "Done", 1],
+        ["Third", "Done", undefined],
+      ],
+    )
+  }),
+)
+
+it.live("doesn't wake a Lead whose agent host kept its Turn going while Glass was closed", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const lead = yield* f.startLead()
+    yield* f.send(lead.id, "hold:first")
+    yield* f.transcript(lead.id, holding)
+
+    const relaunched = yield* f.restart
+    yield* f.release("first")
+    yield* f.transcript(lead.id, settled(1), relaunched)
+    yield* relaunched.SendMessage({
+      threadId: lead.id,
+      message: "Second",
+      images: [],
+      feedback: [],
+    })
+    const turns = yield* f.transcript(lead.id, settled(2), relaunched)
+
+    assert.deepStrictEqual(
+      turns.map(({ message, ended }) => [message, ended?.ending._tag]),
+      [
+        ["hold:first", "Done"],
+        ["Second", "Done"],
+      ],
+    )
+  }),
 )
