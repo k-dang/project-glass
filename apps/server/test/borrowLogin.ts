@@ -5,8 +5,10 @@ import { join } from "node:path"
 import { lockSync } from "proper-lockfile"
 import { decodeJson, isJsonObject } from "./replay"
 
+const PI_AUTH_LOCK_STALE_MS = 30_000
+
 const withLogin = <A>(path: string, use: (contents: Buffer) => A) => {
-  const unlock = lockSync(path)
+  const unlock = lockSync(path, { stale: PI_AUTH_LOCK_STALE_MS })
 
   try {
     return use(readFileSync(path))
