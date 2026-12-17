@@ -93,9 +93,6 @@ export const startBackend = Effect.fnUntraced(function* (
     Effect.provideService(Socket.WebSocketConstructor, webSocketConstructor),
   )
 
-  // WARNING: Effect drops a connecting WebSocket's error listener, which ws then throws uncaught, so connect before returning.
-  yield* client.ListSandboxProviders()
-
   return {
     baseUrl,
     client,

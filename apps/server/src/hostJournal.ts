@@ -1,5 +1,5 @@
 import type { ThreadError } from "@glass/contracts"
-import { Data, Effect, type Scope, Stream } from "effect"
+import { Data, Effect, Queue, type Scope, Stream } from "effect"
 import { HOST_PROTOCOL, type HostEvent } from "./agentHost/protocol"
 import type { GlassToolRelay, ToolCallOrigin } from "./mcp/GlassToolRelay"
 import type { HostClient } from "./Placement"
@@ -10,7 +10,7 @@ class IncompatibleHost extends Data.TaggedError("IncompatibleHost")<{
 
 export interface JournalPosition {
   readonly host: string
-  saved: number
+  readonly saved: number
 }
 
 export const greet = (client: HostClient) =>
@@ -27,13 +27,19 @@ export const greet = (client: HostClient) =>
     ),
   )
 
-const acknowledge = (client: HostClient, { host }: JournalPosition, through: number) =>
-  // WARNING: Awaiting Acknowledge deadlocks a fast stream: its answer queues behind journal entries the follower hasn't taken.
-  client.Acknowledge({ host, through }).pipe(Effect.ignore, Effect.forkScoped)
-
 export interface SavedThrough {
   readonly host: string
   readonly through: number
+}
+
+export const journalOn = (client: HostClient, position: JournalPosition) => {
+  const { host, saved: after } = position
+
+  return {
+    position,
+    stream: client.WatchJournal({ host, after }),
+    acknowledge: (through: number) => client.Acknowledge({ host, through }),
+  }
 }
 
 export const followJournal = (
@@ -42,19 +48,21 @@ export const followJournal = (
     events: ReadonlyArray<HostEvent>,
     journal: SavedThrough,
   ) => Effect.Effect<void, ThreadError>,
-  client: HostClient,
-  position: JournalPosition,
-  alreadySaved: (threadId: string) => number,
+  { position, stream, acknowledge }: ReturnType<typeof journalOn>,
+  savedByThread?: Effect.Effect<ReadonlyMap<string, number>>,
 ) =>
   Effect.gen(function* () {
-    yield* acknowledge(client, position, position.saved)
-    yield* Stream.suspend(() =>
-      client.WatchJournal({ host: position.host, after: position.saved }),
-    ).pipe(
+    const savedBefore = savedByThread === undefined ? undefined : yield* savedByThread
+    const pending = yield* Queue.sliding<number>(1)
+    yield* Queue.offer(pending, position.saved)
+
+    const send = Queue.take(pending).pipe(Effect.flatMap(acknowledge), Effect.forever)
+
+    const receive = stream.pipe(
       Stream.runForEachArray((entries) =>
         Effect.gen(function* () {
           const unsaved = entries.filter(
-            ({ threadId, sequence }) => sequence > alreadySaved(threadId),
+            ({ threadId, sequence }) => sequence > (savedBefore?.get(threadId) ?? position.saved),
           )
 
           for (const [threadId, saved] of Map.groupBy(unsaved, (entry) => entry.threadId)) {
@@ -72,11 +80,12 @@ export const followJournal = (
 
           if (last === undefined) return
 
-          position.saved = last.sequence
-          yield* acknowledge(client, position, last.sequence)
+          yield* Queue.offer(pending, last.sequence)
         }),
       ),
     )
+
+    yield* Effect.raceFirst(send, receive)
   })
 
 export const followHost = (
@@ -84,14 +93,14 @@ export const followHost = (
   position: JournalPosition,
   options: {
     readonly save: Parameters<typeof followJournal>[0]
-    readonly alreadySaved: (threadId: string) => number
+    readonly savedByThread?: Effect.Effect<ReadonlyMap<string, number>>
     readonly relay: GlassToolRelay["Service"]
     readonly origin: ToolCallOrigin
     readonly calls: Scope.Scope
   },
 ) =>
   Effect.gen(function* () {
-    const { save, alreadySaved, relay, origin, calls } = options
+    const { save, savedByThread, relay, origin, calls } = options
 
     yield* client.OfferGlassTools({ host: position.host, tools: yield* relay.tools })
 
@@ -107,8 +116,11 @@ export const followHost = (
       ),
     )
 
-    return Effect.all([followJournal(save, client, position, alreadySaved), toolCalls], {
-      concurrency: "unbounded",
-      discard: true,
-    })
+    return Effect.all(
+      [followJournal(save, journalOn(client, position), savedByThread), toolCalls],
+      {
+        concurrency: "unbounded",
+        discard: true,
+      },
+    )
   })
