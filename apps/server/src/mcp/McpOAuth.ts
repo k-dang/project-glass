@@ -48,7 +48,6 @@ const CODE_CHALLENGE = /^[A-Za-z0-9_-]{43}$/
 
 const CODE_VERIFIER = /^[A-Za-z0-9\-._~]{43,128}$/
 
-// WARNING: URL.hostname keeps IPv6 brackets, so "[::1]" is spelled with them.
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"])
 
 const ClientIdPayload = Schema.Struct({

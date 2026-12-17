@@ -1,5 +1,5 @@
-import { Context, Data, Deferred, Effect, Layer, Schema } from "effect"
-import { McpSchema, McpServer } from "effect/ai"
+import { Context, Data, Deferred, Effect, Layer, Predicate, Schema } from "effect"
+import { McpSchema, McpServer, type Tool, type Toolkit } from "effect/ai"
 import { SqlClient } from "effect/sql"
 import { failedToolCall, type RelayedToolCall } from "../agentHost/protocol"
 import { annotateUnit } from "../wideEvents"
@@ -21,7 +21,11 @@ const callerUnchecked = failedToolCall(
   "Glass couldn't check which Thread is calling, so it didn't run the tool. Try again.",
 )
 
-const initialize = {
+type Registration = Parameters<McpServer.McpServer["Service"]["addTool"]>[0]
+
+type ThreadTools = ReadonlyMap<string, Registration>
+
+const threadProfile = {
   protocolVersion: "2025-11-25" as const,
   capabilities: new McpSchema.ClientCapabilities({}),
   clientInfo: Schema.decodeSync(McpSchema.Implementation)({
@@ -30,31 +34,12 @@ const initialize = {
   }),
 }
 
-// WARNING: McpServer.callTool needs a client of a session, and a relayed call has none; Glass's tools must not reach back through getClient.
-const relayClient = McpSchema.McpServerClient.of({
+const threadRequest = McpSchema.McpRequestContext.of({
   clientId: -1,
-  protocolVersion: initialize.protocolVersion,
-  clientCapabilities: initialize.capabilities,
-  clientInfo: initialize.clientInfo,
-  initializePayload: initialize,
-  getClient: Effect.die("A Thread's Glass tool call can't reach back to its agent"),
+  protocolVersion: threadProfile.protocolVersion,
+  clientCapabilities: threadProfile.capabilities,
+  clientInfo: threadProfile.clientInfo,
 })
-
-const visibleTo = (
-  client: McpSchema.McpServerClient["Service"],
-  annotations: Context.Context<never>,
-) => {
-  const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen)
-
-  return (
-    enabledWhen === undefined ||
-    enabledWhen({
-      protocolVersion: client.protocolVersion,
-      capabilities: client.clientCapabilities,
-      clientInfo: client.clientInfo,
-    })
-  )
-}
 
 const decodeCallers = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -69,7 +54,7 @@ export class GlassToolRelay extends Context.Service<
   GlassToolRelay,
   {
     readonly tools: Effect.Effect<ReadonlyArray<McpSchema.Tool>>
-    readonly toolsRegistered: Effect.Effect<void>
+    readonly register: (tools: ThreadTools) => Effect.Effect<void>
     readonly answer: (
       origin: ToolCallOrigin,
       call: RelayedToolCall,
@@ -79,9 +64,8 @@ export class GlassToolRelay extends Context.Service<
   static readonly layer = Layer.effect(
     GlassToolRelay,
     Effect.gen(function* () {
-      const server = yield* McpServer.McpServer
       const sql = yield* SqlClient.SqlClient
-      const registered = yield* Deferred.make<void>()
+      const registered = yield* Deferred.make<ThreadTools>()
 
       const isLocalWork = (threadId: string) =>
         sql`
@@ -101,35 +85,33 @@ export class GlassToolRelay extends Context.Service<
         })
 
       const dispatch = (call: RelayedToolCall) =>
-        server
-          .callTool({
-            name: call.name,
-            arguments: call.arguments,
-          })
-          .pipe(
+        Effect.gen(function* () {
+          const registration = (yield* Deferred.await(registered)).get(call.name)
+
+          if (registration === undefined) return failedToolCall(`Tool '${call.name}' not found`)
+
+          const result = yield* registration.handle(call.arguments).pipe(
             Effect.provideService(
               McpCaller,
               ThreadCaller.make({ threadId: call.threadId, turnId: call.turnId }),
             ),
-            Effect.provideService(McpSchema.McpServerClient, relayClient),
-            Effect.catchTags({
-              InvalidParams: ({ message }) => Effect.succeed(failedToolCall(message)),
-              InternalError: ({ message }) => Effect.succeed(failedToolCall(message)),
-            }),
-            Effect.withSpan("GlassToolRelay.callTool"),
+            Effect.provideService(McpSchema.McpRequestContext, threadRequest),
+            Effect.updateContext((context: Context.Context<never>) =>
+              Context.omit(McpSchema.McpServerClient)(context),
+            ),
+            Effect.catch(({ message }) => Effect.succeed(failedToolCall(message))),
           )
+
+          return Predicate.isTagged(result, "InputRequired")
+            ? failedToolCall("Client input is not supported by this MCP protocol")
+            : result
+        }).pipe(Effect.withSpan("GlassToolRelay.callTool"))
 
       return GlassToolRelay.of({
         tools: Deferred.await(registered).pipe(
-          Effect.andThen(
-            Effect.sync(() =>
-              server.tools
-                .filter(({ annotations }) => visibleTo(relayClient, annotations))
-                .map(({ tool }) => tool),
-            ),
-          ),
+          Effect.map((tools) => Array.from(tools.values(), ({ tool }) => tool)),
         ),
-        toolsRegistered: Deferred.succeed(registered, undefined).pipe(Effect.asVoid),
+        register: (tools) => Deferred.succeed(registered, tools).pipe(Effect.asVoid),
         answer: (origin, call) =>
           Effect.gen(function* () {
             yield* annotateUnit({ tool: call.name, caller_id: call.threadId })
@@ -149,5 +131,35 @@ export class GlassToolRelay extends Context.Service<
           }).pipe(Effect.withSpan("GlassToolRelay.answer", { root: true })),
       })
     }),
-  ).pipe(Layer.provide(McpServer.McpServer.layer))
+  )
 }
+
+const registry: Layer.Layer<McpServer.McpServer> = McpServer.McpServer.layer
+
+export const registerGlassTools = <Tools extends Record<string, Tool.Any>>(
+  toolkit: Toolkit.Toolkit<Tools>,
+) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const server = yield* McpServer.McpServer
+      const relay = yield* GlassToolRelay
+      const threadTools = new Map<string, Registration>()
+
+      yield* McpServer.registerToolkit(toolkit).pipe(
+        Effect.provideService(McpServer.McpServer, {
+          ...server,
+          addTool: (registration) => {
+            const enabled = Context.getOrUndefined(registration.annotations, McpSchema.EnabledWhen)
+
+            if (enabled === undefined || enabled(threadProfile)) {
+              threadTools.set(registration.tool.name, registration)
+            }
+
+            return server.addTool(registration)
+          },
+        }),
+      )
+
+      yield* relay.register(threadTools)
+    }),
+  ).pipe(Layer.provide(registry))
