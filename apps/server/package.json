@@ -19,6 +19,7 @@
     "@octokit/graphql-schema": "15.26.1",
     "@types/node": "catalog:",
     "@types/proper-lockfile": "4.1.4",
+    "ajv": "8.20.0",
     "effect": "catalog:",
     "graphql": "16.14.2",
     "jiti": "2.7.0",

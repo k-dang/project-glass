@@ -10,8 +10,9 @@ CLAUDE_CODE_OAUTH_TOKEN where your login is in neither. pi sessions, which need 
 the bundled pi on the model you name, with whatever login your own pi has for it: its auth.json
 and models.json, environment variables, or an AWS or Google Cloud login. Pick a cheap model that
 reasons and reads images; recordings name it and its provider only by placeholder. Codex sessions
-run the codex on your PATH, which must be the version CODEX_PROGRAM in test/adapterSessions.ts names,
-on a small model with your own Codex login from CODEX_HOME or ~/.codex. Fields that
+run the codex on your PATH, which must be the version CODEX_PROGRAM in test/codexProtocol.ts names.
+Glass checks the exchanged messages against that CLI's generated JSON Schema before saving.
+These sessions run on a small model with your own Codex login from CODEX_HOME or ~/.codex. Fields that
 look personal (email, org, account, rate limits) are blanked and usage counters and costs are
 zeroed; check the files before committing them.`
 

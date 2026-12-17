@@ -348,10 +348,16 @@ const loadTape = (scenario: string, version: string) => {
   return tape
 }
 
+interface RecordingCheck {
+  readonly check: (side: "out" | "in", message: Json) => string | undefined
+  readonly finish: () => string | undefined
+}
+
 export const sessionTape = (
   scenario: string,
   version: string,
   places: Readonly<Record<string, string>>,
+  checkProcess?: () => RecordingCheck,
 ) => {
   const normalizeText = normalizer(places)
   const normalize = (value: Json) => mapStrings(value, normalizeText)
@@ -365,6 +371,7 @@ export const sessionTape = (
     : loadTape(scenario, version)
 
   const processes: Array<Process> = []
+  const checks: Array<RecordingCheck> = []
   const calls: Array<{ args: Json; info: Json }> = []
   const programs: Array<Program> = []
   const exits: Array<Promise<void>> = []
@@ -423,14 +430,27 @@ export const sessionTape = (
   }
 
   const recordProcess = (args: ReadonlyArray<string>, cwd: string | undefined) => {
+    const verification = checkProcess?.()
+
+    if (verification) checks.push(verification)
+
+    const parse = (side: "in" | "out", line: string) => {
+      const frame = parseLine(line)
+      const issue = verification?.check(side, frame)
+
+      if (issue) problem(issue)
+
+      return frame
+    }
+
     const frames: Array<Frame> = []
     processes.push({ args: args.map(normalizeText), cwd: normalizeText(cwd ?? ""), frames })
 
     return {
       frames,
-      out: lines((line) => frames.push({ out: normalize(parseLine(line)) })),
+      out: lines((line) => frames.push({ out: normalize(parse("out", line)) })),
       in: lines((line) => {
-        const frame = parseLine(line)
+        const frame = parse("in", line)
 
         if (!isMachineHook(frame)) frames.push({ in: redactSession(normalize(frame)) })
       }),
@@ -600,6 +620,14 @@ export const sessionTape = (
 
   const record = Effect.promise(async () => {
     await Promise.all(exits)
+
+    for (const verification of checks) {
+      const issue = verification.finish()
+
+      if (issue) problem(issue)
+    }
+
+    if (problems.length > 0) throw new Error(problems.join("\n"))
 
     for (const frames of claudeFrames) checkClaudeSkills(scenario, frames)
 
