@@ -15,6 +15,7 @@ import { join } from "node:path"
 import {
   codexSession,
   glassToolsBackend,
+  greetPack,
   lastTextOf,
   run,
   threadStart,
@@ -23,6 +24,7 @@ import {
   writeGreetSkill,
 } from "../../../test/adapterSessions"
 import type { SkillSource } from "../protocol"
+import { skillCommands } from "../../skillCommands"
 import { writeSentSkills } from "../sentSkills"
 import { settled } from "../../../test/threadsFixture"
 
@@ -78,12 +80,13 @@ it.live(
 
       const commands = yield* f.adapter.commands(f.folder, yield* writeGreetPack(f.folder))
 
+      const offered = skillCommands("codex", [greetPack])
+      assert.deepStrictEqual(offered, [
+        { name: "team:greet", description: "Greets the team by name." },
+      ])
       assert.includeDeepMembers(
         [...commands],
-        [
-          { name: "team:greet", description: "Greets the team by name." },
-          { name: "greet", description: "Greets the user by name." },
-        ],
+        [...offered, { name: "greet", description: "Greets the user by name." }],
       )
     }).pipe(Effect.scoped),
 )

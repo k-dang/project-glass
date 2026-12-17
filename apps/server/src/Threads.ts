@@ -122,6 +122,7 @@ import { NewId } from "./NewId"
 import { ReviewBrief, type SkillSource, ThreadHead } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
 import { SkillPacks } from "./SkillPacks"
+import { skillsToSend } from "./skillCommands"
 import { ToDos } from "./ToDos"
 import { Issues } from "./Issues"
 import { Transcripts, type WaitingRequest } from "./Transcripts"
@@ -731,7 +732,6 @@ export class Threads extends Context.Service<
       const withSandbox = (thread: Thread) =>
         sandboxes.status(thread.id).pipe(Effect.map((sandbox) => threadWith(thread, { sandbox })))
 
-      // WARNING: pi keeps the first skill of a name, so Local skills go first to win over a pack's.
       const sentSkills = <E>(
         harness: AgentHarness,
         local: boolean,
@@ -748,7 +748,7 @@ export class Threads extends Context.Service<
             packs.pipe(Effect.catch(failed)),
           ],
           { concurrency: "unbounded" },
-        ).pipe(Effect.map(([found, sent]) => [...found, ...sent]))
+        ).pipe(Effect.map(([found, sent]) => skillsToSend(harness, { local: found, packs: sent })))
 
       const skillsOf = (thread: Thread) =>
         sentSkills(
