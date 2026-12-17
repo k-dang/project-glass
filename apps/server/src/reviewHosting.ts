@@ -1,12 +1,13 @@
 import { PullRequestRef, Revision, ThreadError } from "@glass/contracts"
 import { Effect, type FileSystem, Option, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
+import { boundHostCall } from "./hostControl"
 import { ReviewBrief } from "./agentHost/protocol"
 import { checkoutProblem, type Checkouts } from "./Checkouts"
 import type { Stored } from "./storedOr"
 import { WriteLock } from "./writeLock"
 import type { LocalPlacement } from "./LocalPlacement"
-import type { PlacedThread, ThreadHosting } from "./Placement"
+import { asThreadError, type PlacedThread, type ThreadHosting } from "./Placement"
 
 const checkoutLock = WriteLock.keyed("reviewHosting.checkout")
 
@@ -39,7 +40,7 @@ export const stopOnHost = (hosting: ThreadHosting, row: PlacedThread) =>
         onSome: (host) =>
           host
             .StopThread({ threadId: row.thread.id })
-            .pipe(Effect.ignore({ log: "Warn", message: "Couldn't stop a Thread" })),
+            .pipe(boundHostCall, Effect.mapError(asThreadError)),
       }),
     ),
   )

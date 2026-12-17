@@ -133,4 +133,17 @@ const keyed = <Lock extends string>(name: Lock): WriteLock<Lock> => {
   }
 }
 
-export const WriteLock = { keyed }
+export interface SingleWriteLock<Lock extends string> {
+  readonly held: WriteLock<Lock>["held"]
+  readonly step: <Checked, Saved, Committed, E1, R1, E2, E3 = never, R3 = never>(
+    phases: WriteStepPhases<Checked, Saved, Committed, E1, R1, E2, E3, R3, Lock>,
+  ) => Effect.Effect<Committed, E1 | E2 | E3, R1 | R3>
+}
+
+const single = <Lock extends string>(name: Lock): SingleWriteLock<Lock> => {
+  const lock = keyed(name)
+
+  return { held: lock.held, step: (phases) => lock.step(name, phases) }
+}
+
+export const WriteLock = { keyed, single }

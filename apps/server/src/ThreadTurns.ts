@@ -56,7 +56,7 @@ export interface ThreadHost {
 
 export interface ClaimedThread {
   readonly id: string
-  readonly ensureStarted: (client: ThreadHost) => Effect.Effect<void, HostCallError>
+  readonly ensureStarted: (client: ThreadHost) => Effect.Effect<void, HostCallError, Scope.Scope>
   readonly settings: TurnSettings
   readonly mandate: Effect.Effect<LeadMandate | null, ThreadError>
   readonly prepareHost: Effect.Effect<ThreadHost, ThreadError>
@@ -162,7 +162,6 @@ export class ThreadTurns extends Context.Service<
     ) => Effect.Effect<void, RequestNotWaiting | ThreadError>
     readonly unsent: (threadId: string) => Effect.Effect<SentMessage, ThreadError>
     readonly saveUnsent: (threadId: string, unsent: SentMessage) => Effect.Effect<void, ThreadError>
-    readonly removeUnsent: (threadId: string) => Effect.Effect<void, ThreadError>
   }
 >()("@glass/server/ThreadTurns") {
   static readonly layer = Layer.effect(
@@ -345,6 +344,7 @@ export class ThreadTurns extends Context.Service<
           Effect.tap((delivery) =>
             annotateUnit({ thread_id: thread.id, turn_id: turnId, delivery }),
           ),
+          Effect.scoped,
           Effect.withSpan("ThreadTurns.deliver", { root: true }),
         )
 
@@ -594,11 +594,6 @@ export class ThreadTurns extends Context.Service<
         answer,
         unsent,
         saveUnsent,
-        removeUnsent: (threadId) =>
-          sql`DELETE FROM thread_unsent_message WHERE thread_id = ${threadId}`.pipe(
-            Effect.asVoid,
-            stored("remove an unsent message"),
-          ),
       })
 
       return turns
