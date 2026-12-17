@@ -358,6 +358,7 @@ export class Threads extends Context.Service<
       issue: number | null,
     ) => Effect.Effect<Thread, ThreadNotFound | InvalidLocalCheckout | ThreadError>
     readonly findLead: (threadId: string) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
+    readonly leadOf: (threadId: string) => Effect.Effect<Option.Option<string>>
     readonly changeLead: (
       threadId: string,
       lead: Lead,
@@ -1428,6 +1429,17 @@ export class Threads extends Context.Service<
         return row.thread
       })
 
+      const leadOf = Effect.fnUntraced(
+        function* (threadId: string) {
+          const { thread } = yield* find(threadId)
+
+          const lead = thread.lead === null ? yield* findLead(thread.startedBy ?? threadId) : thread
+
+          return lead.id
+        },
+        (found) => Effect.option(found),
+      )
+
       const changeLead = Effect.fn("Threads.changeLead")(function* (threadId: string, lead: Lead) {
         const saved = yield* threadRowsLock.step(threadRowsKey, {
           check: findLead(threadId).pipe(Effect.map((found) => threadWith(found, { lead }))),
@@ -1695,6 +1707,7 @@ export class Threads extends Context.Service<
         createLead,
         createFrom,
         findLead,
+        leadOf,
         changeLead,
         createForReview,
         reviewThreads: SubscriptionRef.get(rows).pipe(

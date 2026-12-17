@@ -44,6 +44,7 @@ import { PullRequestMaterial, pullRequestMaterial } from "../agentReviewPrompt"
 import type { FileMaterial } from "../tourPrompt"
 import { Issues } from "../Issues"
 import { Threads } from "../Threads"
+import type { DocError } from "../GlassDocs"
 import { GitHubClient } from "../github/GitHubClient"
 import { BackgroundGitHubRequest } from "../github/GitHubRequestPolicy"
 import { FollowedRepositories } from "../FollowedRepositories"
@@ -338,6 +339,7 @@ type ServiceFailure =
   | AgentReviewFailure
   | ThreadNotFound
   | ConnectionError
+  | DocError
   | InvalidLocalCheckout
   | NoteChanged
   | NoteRefused
@@ -387,6 +389,7 @@ export const explained = (error: ServiceFailure) =>
         QueueError: ({ message }) => message,
         SettingsError: ({ message }) => message,
         ToDoError: ({ message }) => message,
+        DocError: ({ message }) => message,
         NoteRefused: ({ message }) => message,
         ReportRefused: ({ message }) => message,
         NoteChanged: ({ name }) =>

@@ -12,6 +12,7 @@ import { HttpApiBuilder, HttpApiSecurity } from "effect/http-api"
 import { InputRevoked } from "../inboxWaits"
 import { OutsideAgents } from "../OutsideAgents"
 import { AskProgress } from "./AskProgress"
+import { DocToolHandlers, DocTools } from "./docTools"
 import { EventToolHandlers, EventTools } from "./eventTools"
 import { GlassToolHandlers, GlassTools } from "./glassTools"
 import { GlassToolRelay } from "./GlassToolRelay"
@@ -161,6 +162,8 @@ export const GlassMcpTools = Layer.effectDiscard(
   Layer.provide(VisualizationToolHandlers),
   Layer.provide(McpServer.toolkit(NoteTools)),
   Layer.provide(NoteToolHandlers),
+  Layer.provide(McpServer.toolkit(DocTools)),
+  Layer.provide(DocToolHandlers),
   Layer.provide(McpServer.toolkit(EventTools)),
   Layer.provide(EventToolHandlers),
   Layer.provide(McpServer.toolkit(InputTools)),

@@ -22,10 +22,6 @@ const decodeForAgent = Schema.decodeUnknownEffect(Schema.Array(NoteForAgent))
 
 const decodeNotes = Schema.decodeUnknownEffect(Schema.Array(Note))
 
-const decodeLeads = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ leadId: Schema.String })),
-)
-
 const decodeRoom = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -78,7 +74,6 @@ interface NoteWrite {
 export class LeadNotes extends Context.Service<
   LeadNotes,
   {
-    readonly leadOf: (threadId: string) => Effect.Effect<string, ThreadError>
     readonly list: (leadId: string) => Effect.Effect<ReadonlyArray<Note>, ThreadError>
     readonly watch: (leadId: string) => Stream.Stream<ReadonlyArray<Note>, ThreadError>
     readonly read: (
@@ -185,25 +180,6 @@ export class LeadNotes extends Context.Service<
         })
 
       return LeadNotes.of({
-        leadOf: (threadId) =>
-          sql`
-            SELECT l.thread_id AS leadId FROM thread t
-            JOIN lead l ON l.thread_id = t.id OR l.thread_id = t.started_by
-            WHERE t.id = ${threadId}
-          `.pipe(
-            Effect.flatMap(decodeLeads),
-            stored("read whose Notes a Thread shares"),
-            Effect.flatMap(([found]) =>
-              found === undefined
-                ? Effect.fail(
-                    new ThreadError({
-                      message:
-                        "Only a Lead and the Threads it started have Notes, and this Thread is neither.",
-                    }),
-                  )
-                : Effect.succeed(found.leadId),
-            ),
-          ),
         list: (leadId) => notes(leadId),
         watch: (leadId) =>
           SubscriptionRef.changes(writes).pipe(
