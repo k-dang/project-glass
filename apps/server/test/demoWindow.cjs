@@ -1,12 +1,10 @@
 const scenario = process.env.GLASS_DEMO_WINDOW
 
-const seeds = process.env.GLASS_DEMO_SEED === "1"
-
 const controls = process.env.GLASS_DEMO_CONTROLS
 
-delete process.env.GLASS_DEMO_WINDOW
+const seeds = scenario === "permission" && controls !== undefined
 
-delete process.env.GLASS_DEMO_SEED
+delete process.env.GLASS_DEMO_WINDOW
 
 delete process.env.GLASS_DEMO_CONTROLS
 

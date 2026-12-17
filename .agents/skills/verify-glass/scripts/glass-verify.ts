@@ -820,7 +820,6 @@ const glassEnv = (state: GlassLaunch) => {
   }
 
   env["GLASS_HOME"] = runPaths(state.id).home
-  delete env["GLASS_DATA_DIRECTORY"]
   delete env["GLASS_AGENT_HOST_BUNDLE"]
   delete env["VITE_DEV_SERVER_URL"]
   delete env["ELECTRON_RUN_AS_NODE"]

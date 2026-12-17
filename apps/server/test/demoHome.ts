@@ -91,19 +91,15 @@ export const configureDemoWindow = (
   env: NodeJS.ProcessEnv,
   {
     scenario,
-    seeds,
     controls,
   }: {
     readonly scenario: WorkspaceScenario | undefined
-    readonly seeds?: boolean
     readonly controls?: WorkspaceScenario | undefined
   },
 ) => {
   rmSync(join(dataOf(home), DASHBOARD_PAINTED), { force: true })
 
   if (scenario) env["GLASS_DEMO_WINDOW"] = scenario
-
-  if (seeds) env["GLASS_DEMO_SEED"] = "1"
 
   if (controls) env["GLASS_DEMO_CONTROLS"] = controls
   const preload = join(import.meta.dirname, "demoWindow.cjs").replaceAll("\\", "/")
@@ -112,7 +108,7 @@ export const configureDemoWindow = (
   return async () => {
     await waitForMarker(home, DASHBOARD_PAINTED)
 
-    if (seeds) console.log(await demoSeeded(home))
+    if (scenario === "permission" && controls) console.log(await demoSeeded(home))
   }
 }
 
