@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { TourFailure } from "@glass/contracts"
+import { DIAGNOSTIC_FORMAT, DiagnosticLine, TourFailure } from "@glass/contracts"
 import { Cause, Data, DateTime, Effect, Exit, Layer, Option, Schema, Tracer } from "effect"
 import { warn } from "./diagnosticLog"
 import {
@@ -11,32 +11,13 @@ import {
   withUnit,
 } from "./wideEvents"
 
-const Line = Schema.Struct({
-  level: Schema.String,
-  message: Schema.optional(Schema.String),
-  source: Schema.String,
-  launch_id: Schema.String,
-  trace_id: Schema.optional(Schema.String),
-  event: Schema.optional(Schema.String),
-  outcome: Schema.optional(Schema.String),
-  duration_ms: Schema.optional(Schema.Number),
-  pr: Schema.optional(Schema.String),
-  clone: Schema.optional(Schema.String),
-  agent_ms: Schema.optional(Schema.Number),
-  error: Schema.optional(
-    Schema.Struct({
-      tag: Schema.String,
-      reason: Schema.optional(Schema.String),
-      code: Schema.optional(Schema.String),
-    }),
-  ),
+const decodeLine = Schema.decodeUnknownSync(Schema.fromJsonString(DiagnosticLine), {
+  onExcessProperty: "error",
 })
-
-const decodeLine = Schema.decodeUnknownSync(Schema.fromJsonString(Line))
 
 const capture = () => {
   const raw: Array<string> = []
-  const lines: Array<typeof Line.Type> = []
+  const lines: Array<typeof DiagnosticLine.Type> = []
 
   const layer = wideEvents("backend", (line) => {
     raw.push(line)
@@ -245,7 +226,7 @@ it.effect("a defective finalizer still makes a failed job an error", () =>
 
 it.effect("makes units from the tracer it is given, so they export like any other span", () =>
   Effect.gen(function* () {
-    const lines: Array<typeof Line.Type> = []
+    const lines: Array<typeof DiagnosticLine.Type> = []
     const spans: Array<Tracer.NativeSpan> = []
 
     const recording = Tracer.make({
@@ -288,7 +269,7 @@ it.effect("makes units from the tracer it is given, so they export like any othe
 for (const source of ["backend", "agent-host"] as const)
   it.effect(`completes a ${source} span once and keeps host calls out of the unit log`, () =>
     Effect.gen(function* () {
-      const lines: Array<typeof Line.Type> = []
+      const lines: Array<typeof DiagnosticLine.Type> = []
       let completions = 0
 
       class RecordedSpan extends Tracer.NativeSpan {
@@ -339,7 +320,7 @@ it.effect("warns once a window when one request repeats fast for the same Thread
     }).pipe(Effect.provide(wideEvents("backend", (line) => void raw.push(line))))
 
     const storms = raw.flatMap((line) => {
-      const parsed = JSON.parse(line)
+      const parsed = decodeLine(line)
 
       return parsed.event === "RpcStorm" ? [parsed] : []
     })
@@ -349,6 +330,7 @@ it.effect("warns once a window when one request repeats fast for the same Thread
       [
         {
           source: "backend",
+          format: DIAGNOSTIC_FORMAT,
           level: "WARN",
           message: "A request is repeating fast",
           event: "RpcStorm",
