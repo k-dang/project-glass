@@ -194,6 +194,7 @@ it.effect(
                         author: "hubot",
                         isDraft: false,
                         isOpen: true,
+                        createdAt: at,
                         updatedAt: at,
                         base: "b0",
                         head: "h1",

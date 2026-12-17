@@ -55,6 +55,18 @@ const branchOf = ({ repository, branch }: Thread): Branch | undefined =>
 const openPullRequestOf = (mirror: Mirror, { repository, branch }: Branch) =>
   mirrorOf(mirror, repository)?.pullRequests.find((pr) => pr.headBranch === branch)
 
+export const pullRequestsOpenedBy = (threads: ReadonlyArray<Thread>, mirror: Mirror | undefined) =>
+  threads.flatMap((thread) => {
+    const branch = branchOf(thread)
+
+    const open =
+      mirror === undefined || branch === undefined ? undefined : openPullRequestOf(mirror, branch)
+
+    return open !== undefined && DateTime.isGreaterThanOrEqualTo(open.createdAt, thread.createdAt)
+      ? [{ threadId: thread.id, pullRequest: open.ref, openedAt: open.createdAt }]
+      : []
+  })
+
 interface Lookup extends Branch {
   readonly since: DateTime.Utc
 }

@@ -17,7 +17,7 @@ import {
 
 export const GitHubPullRequestState = Schema.Literals(["OPEN", "CLOSED", "MERGED"])
 
-const CANDIDATE_FIELDS = `id number url title author { login } updatedAt baseRefOid headRefOid headRefName isCrossRepository isDraft state viewerDidAuthor
+const CANDIDATE_FIELDS = `id number url title author { login } createdAt updatedAt baseRefOid headRefOid headRefName isCrossRepository isDraft state viewerDidAuthor
   repository { owner { login } name }
   pendingReviews: reviews(states: PENDING, first: 1) { nodes { comments { totalCount } } }
   viewerSubmittedReviews: reviews(author: $viewerLogin, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED], first: 1) { nodes { id } }
@@ -143,6 +143,7 @@ const GitHubCandidate = Schema.Struct({
   url: Schema.String,
   title: Schema.String,
   author: GitHubAuthor,
+  createdAt: Schema.DateTimeUtcFromString,
   updatedAt: Schema.DateTimeUtcFromString,
   baseRefOid: Schema.String,
   headRefOid: Schema.String,
@@ -172,6 +173,7 @@ export interface Candidate {
   readonly author: string
   readonly isDraft: boolean
   readonly isOpen: boolean
+  readonly createdAt: DateTime.Utc
   readonly updatedAt: DateTime.Utc
   readonly base: string
   readonly head: string
@@ -506,6 +508,7 @@ export const toCandidatesPage = (page: typeof CandidatesConnection.Type): Candid
     author: login(node.author),
     isDraft: node.isDraft,
     isOpen: node.state === "OPEN",
+    createdAt: node.createdAt,
     updatedAt: node.updatedAt,
     base: node.baseRefOid,
     head: node.headRefOid,

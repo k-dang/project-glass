@@ -172,6 +172,7 @@ const candidatesPage = (
       url: pr.url,
       title: pr.title,
       author: author(pr.author),
+      createdAt: pr.createdAt,
       updatedAt: pr.updatedAt,
       baseRefOid: pr.base.sha,
       headRefOid: pr.head.sha,

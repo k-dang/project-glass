@@ -39,7 +39,11 @@ as the user.
 
 A user's comment counts as the user having written to the subscriber, so it lets a Subscription that
 gave up try again. Delivery knows this from the kind of Event, as it knows which kinds end a
-Subscription. A Thread subscribes to each PR it opens, because its instructions say so.
+Subscription.
+
+Glass subscribes a Thread to each PR opened from its branch after the Thread began. Leaving that to
+the agent wasn't dependable, as Claude Code's Auto mode can refuse the tool call. Glass does it once
+per PR, so a Subscription the agent ended stays ended.
 
 ## Considered options
 

@@ -59,6 +59,9 @@ const MirroredPullRequest = Schema.Struct({
   title: Schema.String,
   author: Schema.String,
   isDraft: Schema.Boolean,
+  createdAt: Schema.DateTimeUtcFromString.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("1970-01-01T00:00:00.000Z")),
+  ),
   updatedAt: Schema.DateTimeUtcFromString,
   base: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
   head: Schema.String,

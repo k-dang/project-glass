@@ -762,6 +762,7 @@ describe("Watching", () => {
         title: "Greet the world",
         author: VIEWER.login,
         isDraft: false,
+        createdAt: now,
         updatedAt: now,
         base: "b0",
         head: "h1",
