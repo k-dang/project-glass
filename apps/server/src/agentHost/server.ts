@@ -6,7 +6,7 @@ import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { RPC_PATH } from "@glass/contracts"
 import { isToken } from "../access"
 import { AgentHostHandlers } from "./handlers"
-import { claimOpenedSession, glassMcpHttp, ownsSession } from "../mcp/mcpHttp"
+import { trackSession, glassMcpHttp, ownsSession } from "../mcp/mcpHttp"
 import { carryTo, refuseTunnel, tunnelPortOf } from "../tunnel"
 import { HEALTH_PATH, HOST_TOKEN_HEADER, SHUTDOWN_PATH, TUNNEL_PATH } from "./hostAddress"
 import { HostGlassTools, RelayedThread } from "./HostGlassTools"
@@ -58,7 +58,7 @@ const RelayAccess = HttpRouter.middleware(
           runningTurn,
         })
 
-        yield* claimOpenedSession(ownedSessions)
+        yield* trackSession(ownedSessions)
 
         return response
       })
@@ -105,6 +105,11 @@ const ToolsEndpoint = Layer.effectDiscard(
   }),
 )
 
+export const RelayRoutes = Layer.merge(
+  ToolsEndpoint,
+  glassMcpHttp().pipe(Layer.provide(RelayAccess.layer), Layer.orDie),
+)
+
 export const hostServer = (options: {
   readonly token: Redacted.Redacted
   readonly shutDown: Deferred.Deferred<void>
@@ -122,9 +127,8 @@ export const hostServer = (options: {
           ),
         ),
       ).pipe(Layer.provide(RequireToken(options.token).layer)),
-      glassMcpHttp().pipe(Layer.provide(RelayAccess.layer), Layer.orDie),
+      RelayRoutes,
       HttpRouter.add("GET", HEALTH_PATH, HttpServerResponse.text("ok")),
-      ToolsEndpoint,
     ),
     { disableLogger: true, disableListenLog: true },
   ).pipe(Layer.provide(AgentHostHandlers), Layer.provide(RpcSerialization.layerJson))

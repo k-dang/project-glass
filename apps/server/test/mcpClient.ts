@@ -111,6 +111,21 @@ export const connectMcp = Effect.fnUntraced(function* (
   return {
     send,
     request,
+    terminate: (credential: Redacted.Redacted = bearer) =>
+      Effect.promise(async () => {
+        const response = await fetch(`${baseUrl}${MCP_PATH}`, {
+          method: "DELETE",
+          headers: {
+            connection: "close",
+            authorization: `Bearer ${Redacted.value(credential)}`,
+            "mcp-session-id": sessionId,
+          },
+        })
+
+        await response.text()
+
+        return response.status
+      }),
     call: (name: string, args: Schema.JsonObject = {}) =>
       request("tools/call", { name, arguments: args }).response.pipe(Effect.map(toolResult)),
   }

@@ -18,13 +18,18 @@ export const ownsSession = (
   return session === undefined || ownedSessions.has(session)
 }
 
-// WARNING: Effect sets an opened session's id in its own pre-response handler, so read it after.
-export const claimOpenedSession = (ownedSessions: Set<string>) =>
-  HttpEffect.appendPreResponseHandler((_, final) =>
+export const trackSession = (ownedSessions: Set<string>) =>
+  HttpEffect.appendPreResponseHandler((request, final) =>
     Effect.sync(() => {
-      const opened = final.headers[SESSION_HEADER]
+      const session = request.headers[SESSION_HEADER]
 
-      if (opened !== undefined) ownedSessions.add(opened)
+      if (request.method === "DELETE" && session !== undefined && final.status === 204) {
+        ownedSessions.delete(session)
+      } else if (request.method === "POST" && session === undefined && final.status === 200) {
+        const opened = final.headers[SESSION_HEADER]
+
+        if (opened !== undefined) ownedSessions.add(opened)
+      }
 
       return final
     }),
@@ -37,6 +42,5 @@ export const glassMcpHttp = () =>
     path: MCP_PATH,
     protocols: [McpProtocol.v2025_11_25],
     allowedOrigins: [],
-    // WARNING: Effect never expires MCP sessions, so clients must be allowed to end their own.
     allowSessionTermination: true,
   })

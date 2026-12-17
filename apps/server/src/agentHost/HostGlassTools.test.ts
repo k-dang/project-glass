@@ -1,8 +1,16 @@
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import { assert, it } from "@effect/vitest"
 import { Context, Effect, Exit, Fiber, Layer, Scope, Stream } from "effect"
 import { McpSchema, McpServer } from "effect/ai"
+import { HttpRouter } from "effect/http"
+import { createServer } from "node:http"
+import { connectMcp, listedTools } from "../../test/mcpClient"
+import { RelayRoutes } from "./server"
 import { HostGlassTools, lostConnection, notConnected } from "./HostGlassTools"
 import { Journal } from "./Journal"
+
+const descriptor = (name: string) =>
+  new McpSchema.Tool({ name, inputSchema: { type: "object", properties: {} } })
 
 const answered = new McpSchema.CallToolResult({ content: [{ type: "text", text: "answered" }] })
 
@@ -81,4 +89,42 @@ it.effect("ignores an answer for an unknown call or for another host", () =>
 
     assert.deepStrictEqual(yield* Fiber.join(call), lostConnection)
   }),
+)
+
+it.live(
+  "withdraws tools from an existing agent session when Glass reconnects with a smaller offer",
+  () =>
+    Effect.gen(function* () {
+      const context = yield* Layer.build(
+        HttpRouter.serve(RelayRoutes, { disableLogger: true, disableListenLog: true }).pipe(
+          Layer.provideMerge(HostGlassTools.layer),
+          Layer.provideMerge(Journal.layer),
+          Layer.provide(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
+        ),
+      )
+
+      const tools = Context.get(context, HostGlassTools)
+      const { host } = Context.get(context, Journal)
+
+      const keep = descriptor("keep")
+      yield* tools.offer(host, [keep, descriptor("removed")])
+      const access = yield* tools.access("thread", Effect.succeed(null))
+      const mcp = yield* connectMcp(new URL(access.url).origin, access.bearer)
+
+      const names = () =>
+        mcp
+          .request("tools/list", {})
+          .response.pipe(Effect.map((response) => listedTools(response).map(({ name }) => name)))
+
+      assert.deepStrictEqual(yield* names(), ["keep", "removed"])
+      yield* tools.offer(host, [keep])
+      assert.deepStrictEqual(yield* names(), ["keep"])
+      const stale = yield* mcp.request("tools/call", { name: "removed", arguments: {} }).response
+      assert.isDefined(stale.messages.find((message) => message.error !== undefined))
+      yield* tools.offer(host, [])
+      assert.deepStrictEqual(yield* names(), [])
+      yield* tools.offer(host, [keep])
+      assert.deepStrictEqual(yield* names(), ["keep"])
+      assert.strictEqual(yield* mcp.terminate(), 204)
+    }),
 )
