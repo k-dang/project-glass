@@ -8,12 +8,22 @@ import {
 import { Effect, Exit, Option, Stream } from "effect"
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity"
 import { toast } from "@/components/ui/toast"
-import { Backend, type BackendError, backendRuntime, backendRuntimeOf } from "./backend"
-import { problemOf, problemText } from "./problems"
-import { watched } from "./watched"
+import {
+  Backend,
+  type BackendError,
+  backendRuntime,
+  backendRuntimeOf,
+  backendReachableAtom,
+} from "./backend"
+import { describeError, problemOf, problemText, streamProblem } from "./problems"
+import { documentVisibleAtom } from "./documentVisible"
 
 export const savedQueueAtom = backendRuntime
-  .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchQueue())))
+  .atom((get) =>
+    get(backendReachableAtom)
+      ? Stream.unwrap(Backend.useSync((backend) => backend.WatchQueue()))
+      : Stream.never,
+  )
   .pipe(Atom.keepAlive)
 
 export const reviewedOutAtom = Atom.make<{
@@ -31,14 +41,41 @@ export const queuePosition = (registry: AtomRegistry.AtomRegistry, ref: PullRequ
   return position === -1 ? null : { ref, position }
 }
 
-export const queueRefreshAtom = watched(
-  backendRuntime
-    .atom(Backend.use((backend) => backend.RefreshQueue()))
-    .pipe(Atom.setIdleTTL("5 minutes")),
+export const refreshQueueAtom = backendRuntime.fn(() =>
+  Backend.use((backend) => backend.RefreshQueue()),
 )
 
+const refreshProblemAtom = backendRuntime
+  .atom((get) => {
+    if (!get(documentVisibleAtom) || !get(backendReachableAtom)) return Stream.never
+
+    get.mount(refreshQueueAtom)
+
+    const focus = () => {
+      if (document.visibilityState === "visible" && !get.once(refreshQueueAtom).waiting) {
+        get.set(refreshQueueAtom, undefined)
+      }
+    }
+
+    window.addEventListener("focus", focus)
+    get.addFinalizer(() => window.removeEventListener("focus", focus))
+
+    return Stream.unwrap(Backend.useSync((backend) => backend.WatchQueueRefresh()))
+  })
+  .pipe(Atom.setIdleTTL(0))
+
+export const queueRefreshProblemAtom = Atom.make((get) => {
+  const result = get(refreshProblemAtom)
+
+  if (AsyncResult.isFailure(result)) return streamProblem(result.cause)
+
+  return AsyncResult.isSuccess(result) && result.value !== null
+    ? describeError(result.value)
+    : undefined
+}).pipe(Atom.setIdleTTL(0))
+
 export const watchedQueueAtom = Atom.make((get) => {
-  get(queueRefreshAtom)
+  get(queueRefreshProblemAtom)
 
   return get(savedQueueAtom)
 })

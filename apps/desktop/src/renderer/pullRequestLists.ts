@@ -12,6 +12,7 @@ import { Data, Effect, Match, Option, Record, Stream } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Backend, backendRuntime } from "./backend"
 import { describeError, type Problem } from "./problems"
+import { documentVisibleAtom } from "./documentVisible"
 import { savedQueueAtom } from "./queue"
 
 export type Health = Data.TaggedEnum<{
@@ -102,17 +103,6 @@ const latestOf = (update: LatestPullRequestListings): Latest =>
       }),
     ListFailed: ({ problem }) => Latest.Failed({ problem: describeError(problem) }),
   })
-
-const visible = () => document.visibilityState === "visible"
-
-export const documentVisibleAtom = Atom.make((get) => {
-  const changed = () => get.setSelf(visible())
-
-  document.addEventListener("visibilitychange", changed)
-  get.addFinalizer(() => document.removeEventListener("visibilitychange", changed))
-
-  return visible()
-})
 
 const lastSeenAtom = Atom.make(Option.none<Latest>()).pipe(Atom.keepAlive)
 
