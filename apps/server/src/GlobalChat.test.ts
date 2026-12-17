@@ -18,7 +18,6 @@ import {
 } from "@glass/contracts"
 import {
   Clock,
-  Context,
   DateTime,
   Deferred,
   Duration,
@@ -62,7 +61,7 @@ import {
   watchGlobal,
 } from "../test/threadsFixture"
 import { runningHost } from "../test/agentHostProcesses"
-import { signalingSqlClient } from "../test/signalingSqlClient"
+import { interruptedAt, signaled, type SqlWrite } from "../test/signalingSqlClient"
 import { until } from "../test/until"
 
 const onPullRequest = PullRequestContext.make({
@@ -397,34 +396,14 @@ const openGlobal = <E>(
     : layer.pipe(Layer.provideMerge(database))
 }
 
-const interruptedAt = <A, E>(effect: Effect.Effect<A, E>, reached: Deferred.Deferred<void>) =>
+const signaledGlobal = (statement: SqlWrite, reached: Deferred.Deferred<void>) =>
   Effect.gen(function* () {
-    const fiber = yield* Effect.forkChild(effect)
-
-    yield* Deferred.await(reached)
-    yield* Fiber.interrupt(fiber)
-
-    return yield* Fiber.await(fiber)
-  })
-
-const signaledGlobal = (statement: RegExp, reached: Deferred.Deferred<void>) =>
-  Effect.gen(function* () {
-    const innerContext = yield* Layer.build(SqliteClient.layer({ filename: ":memory:" }))
-    const inner = Layer.succeed(SqlClient.SqlClient, Context.get(innerContext, SqlClient.SqlClient))
-
-    yield* Layer.build(SqliteMigrator.layer({ loader: migrationLoader }).pipe(Layer.provide(inner)))
-
     const client = yield* stallableHost({
       startTurn: () => Effect.void,
       stopTurn: () => Effect.succeed(false),
     })
 
-    return openGlobal(
-      client,
-      yield* Scope.Scope,
-      false,
-      signalingSqlClient(statement, reached).pipe(Layer.provide(inner)),
-    )
+    return openGlobal(client, yield* Scope.Scope, false, yield* signaled(statement, reached))
   })
 
 it.effect(
@@ -640,7 +619,7 @@ it.effect("finishes Start fresh, mark-seen, and Stop when StopThread never answe
 it.effect("lands the model when interrupted after the update", () =>
   Effect.gen(function* () {
     const reached = yield* Deferred.make<void>()
-    const layer = yield* signaledGlobal(/^\s*UPDATE global_chat\b/, reached)
+    const layer = yield* signaledGlobal("UPDATE global_chat", reached)
     const choice = { model: "opus", effort: "high" }
 
     yield* Effect.gen(function* () {
@@ -671,7 +650,7 @@ it.effect("lands the model when interrupted after the update", () =>
 it.effect("lands the new Session when interrupted after the commit", () =>
   Effect.gen(function* () {
     const reached = yield* Deferred.make<void>()
-    const layer = yield* signaledGlobal(/^COMMIT\b/, reached)
+    const layer = yield* signaledGlobal("UPDATE global_chat_session", reached)
 
     yield* Effect.gen(function* () {
       const global = yield* GlobalChat

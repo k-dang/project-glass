@@ -1,36 +1,14 @@
-import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { assert, it } from "@effect/vitest"
 import { type Issue } from "@glass/contracts"
-import { Context, Deferred, Effect, Exit, Fiber, Layer, Queue, Stream } from "effect"
+import { Deferred, Effect, Exit, Layer, Queue, Stream } from "effect"
 import { SqlClient } from "effect/sql"
-import { signalingSqlClient } from "../test/signalingSqlClient"
+import { interruptedAt, signaled } from "../test/signalingSqlClient"
 import { Issues } from "./Issues"
-import { migrationLoader } from "./Migrations"
-
-const signaled = (statement: RegExp, reached: Deferred.Deferred<void>) =>
-  Effect.gen(function* () {
-    const innerContext = yield* Layer.build(SqliteClient.layer({ filename: ":memory:" }))
-    const inner = Layer.succeed(SqlClient.SqlClient, Context.get(innerContext, SqlClient.SqlClient))
-
-    yield* Layer.build(SqliteMigrator.layer({ loader: migrationLoader }).pipe(Layer.provide(inner)))
-
-    return signalingSqlClient(statement, reached).pipe(Layer.provide(inner))
-  })
-
-const interruptedAt = <A, E>(effect: Effect.Effect<A, E>, reached: Deferred.Deferred<void>) =>
-  Effect.gen(function* () {
-    const fiber = yield* Effect.forkChild(effect)
-
-    yield* Deferred.await(reached)
-    yield* Fiber.interrupt(fiber)
-
-    return yield* Fiber.await(fiber)
-  })
 
 it.effect("lands an Issue in the database and the mirror when interrupted after the insert", () =>
   Effect.gen(function* () {
     const reached = yield* Deferred.make<void>()
-    const database = yield* signaled(/^\s*INSERT INTO issue\b/, reached)
+    const database = yield* signaled("INSERT INTO issue", reached)
     const seen = yield* Queue.unbounded<ReadonlyArray<Issue>>()
 
     yield* Effect.gen(function* () {
