@@ -1,8 +1,8 @@
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
-import type { ActivityKind, ActivityStamp } from "@glass/contracts"
-import { DateTime, Effect, Schema } from "effect"
+import { ACTIVITY_CHART_DAYS, type ActivityDay } from "@glass/contracts"
+import { DateTime, Effect, Record } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { useId, useState } from "react"
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts"
@@ -10,31 +10,21 @@ import { Backend, backendRuntime } from "./backend"
 import { SectionLink } from "./Lists"
 import { ProblemAlert } from "./ProblemAlert"
 import { problemOf } from "./problems"
-import { daysAgo, daysBetween } from "./recency"
 
-const doneKinds = ["ReviewSubmitted", "ReplySent", "ThreadStarted", "ToDoDone"] as const satisfies [
-  ActivityKind,
-  ...Array<ActivityKind>,
-]
+type DoneKind = Exclude<keyof ActivityDay, "day">
 
-type DoneKind = (typeof doneKinds)[number]
-
-const isDone = Schema.is(Schema.Literals(doneKinds))
-
-const series: Record<DoneKind, { label: string; color: string }> = {
+const series: Record.ReadonlyRecord<DoneKind, { label: string; color: string }> = {
   ReviewSubmitted: { label: "Reviews", color: "var(--added)" },
   ReplySent: { label: "Replies", color: "var(--viewed)" },
   ThreadStarted: { label: "Threads started", color: "var(--modified)" },
   ToDoDone: { label: "To-dos done", color: "var(--muted-foreground)" },
 }
 
-const ranges = [7, 30, 90] as const
+const doneKinds = Record.keys(series)
+
+const ranges = [7, 30, ACTIVITY_CHART_DAYS] as const
 
 type Range = (typeof ranges)[number]
-
-const longestRange = Math.max(...ranges)
-
-type ActivityDay = Record<DoneKind, number> & { readonly day: number }
 
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" })
 
@@ -46,44 +36,11 @@ const fullDate = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
 })
 
-export const activityByDay = (
-  stamps: ReadonlyArray<ActivityStamp>,
-  days: number,
-  now: Date,
-): Array<ActivityDay> => {
-  const first = daysAgo(days - 1, now)
-
-  const rows = Array.from({ length: days }, (_, offset) => ({
-    day: daysAgo(days - 1 - offset, now).getTime(),
-    ReviewSubmitted: 0,
-    ReplySent: 0,
-    ThreadStarted: 0,
-    ToDoDone: 0,
-  }))
-
-  for (const { kind, occurredAt } of stamps) {
-    const row = rows[daysBetween(first, DateTime.toDate(occurredAt))]
-
-    if (row !== undefined && isDone(kind)) row[kind] += 1
-  }
-
-  return rows
-}
-
 const activityChartAtom = backendRuntime
   .atom(
-    Effect.gen(function* () {
-      const now = DateTime.toDate(yield* DateTime.now)
-
-      const stamps = yield* Backend.use((backend) =>
-        backend.ListActivityStamps({
-          since: DateTime.fromDateUnsafe(daysAgo(longestRange - 1, now)),
-          kinds: doneKinds,
-        }),
-      )
-
-      return { stamps, now }
-    }),
+    DateTime.now.pipe(
+      Effect.flatMap((now) => Backend.use((backend) => backend.ListActivityDays({ now }))),
+    ),
   )
   .pipe(Atom.setIdleTTL("5 minutes"), Atom.swr({ staleTime: 0 }))
 
@@ -121,9 +78,7 @@ export function ActivityChart() {
       </div>
       <div className="rounded-xl border bg-card p-4">
         {AsyncResult.builder(result)
-          .onSuccess(({ stamps, now }) => (
-            <DailyActivity rows={activityByDay(stamps, days, now)} days={days} />
-          ))
+          .onSuccess((rows) => <DailyActivity rows={rows.slice(-days)} days={days} />)
           .onFailure((cause) => (
             <ProblemAlert problem={problemOf(cause)} action={{ label: "Retry", run: retry }} />
           ))

@@ -216,8 +216,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
           ),
       ListActivity: ({ limit, beforeId }) =>
         github.viewer.pipe(Effect.flatMap(({ login }) => activityLog.list(login, limit, beforeId))),
-      ListActivityStamps: ({ since, kinds }) =>
-        github.viewer.pipe(Effect.flatMap(({ login }) => activityLog.stamps(login, since, kinds))),
+      ListActivityDays: ({ now }) =>
+        github.viewer.pipe(Effect.flatMap(({ login }) => activityLog.dailyCounts(login, now))),
       ListToDos: () => toDos.list(),
       WatchToDos: tracingValues(() => toDos.watch().pipe(toDoChanges)),
       AddToDo: ({ title, notes, images = [] }) => toDos.add(title, notes, images),
