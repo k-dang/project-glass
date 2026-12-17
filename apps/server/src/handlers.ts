@@ -7,7 +7,7 @@ import {
   ToDo,
   threadChanges,
 } from "@glass/contracts"
-import { Clock, Effect, Predicate, Stream } from "effect"
+import { Clock, Effect, Option, Predicate, Stream, Tracer } from "effect"
 import type { Rpc } from "effect/rpc"
 import { ActivityLog } from "./ActivityLog"
 import { AgentReviews } from "./AgentReviews"
@@ -45,6 +45,7 @@ import { issueKey } from "./stalledIssues"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
 import { Tours } from "./Tours"
+import { tracingDetails } from "./wideEvents"
 
 const standingChanges = listChanges(ListedStanding, ({ threadId }) => threadId)
 
@@ -58,7 +59,17 @@ export const tracingValues =
   <P, A, E, R>(watch: (payload: P) => Stream.Stream<A, E, R>) =>
   (payload: P, { rpc }: { readonly rpc: Rpc.Any }) =>
     Stream.unwrap(
-      Effect.map(Clock.monotonicTimeNanos, (subscribedAt) => {
+      Effect.gen(function* () {
+        if (!(yield* tracingDetails)) return watch(payload)
+        const parent = yield* Effect.serviceOption(Tracer.ParentSpan)
+
+        if (Option.isSome(parent) && !parent.value.sampled) return watch(payload)
+
+        const estimatedJsonBytes = Option.liftThrowable((value: A) =>
+          Buffer.byteLength(JSON.stringify(value)),
+        )
+
+        const subscribedAt = yield* Clock.monotonicTimeNanos
         let nth = 0
 
         return Stream.mapArrayEffect(watch(payload), (values) =>
@@ -66,14 +77,19 @@ export const tracingValues =
             const sinceSubscribeMs = Number((yield* Clock.monotonicTimeNanos) - subscribedAt) / 1e6
 
             for (const value of values)
-              yield* Effect.withSpan(Effect.void, "stream.value", {
-                attributes: {
-                  rpc: rpc._tag,
-                  nth: nth++,
-                  // WARNING: The RPC layer keeps its encoded payload to itself, so this measures a second, schema-free encoding.
-                  bytes: Buffer.byteLength(JSON.stringify(value)),
-                  since_subscribe_ms: Math.round(sinceSubscribeMs),
-                },
+              yield* Effect.useSpan("stream.value", (span) => {
+                if (span.sampled) {
+                  span.attribute("rpc", rpc._tag)
+                  span.attribute("nth", nth)
+                  span.attribute("since_subscribe_ms", Math.round(sinceSubscribeMs))
+                  const size = estimatedJsonBytes(value)
+
+                  if (Option.isSome(size)) span.attribute("estimated_json_bytes", size.value)
+                }
+
+                nth++
+
+                return Effect.void
               })
 
             return values
