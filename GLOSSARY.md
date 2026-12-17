@@ -295,8 +295,14 @@ _Avoid_: Stuck, idle, blocked
 The text files Glass keeps for a Lead, which the Lead and the Threads it started read and write
 through Glass's tools and the user can read and edit. Only the user and the Lead write the Mandate
 and the Rules. Glass gives each Thread the Lead starts the Rules in its first message. The other
-Notes hold plans, findings and reports.
+Notes hold what they need to keep knowing, such as plans and what they learned.
 _Avoid_: Drive, memory, shared workspace, files (the File pane shows a Thread's folder)
+
+**Doc**:
+A finished piece of writing from a Lead or a Thread it started, such as an investigation's findings,
+which Glass keeps as a markdown file on this device, outside any repository. Every Lead and the
+Threads it started can read it. It stays after they are gone, until the user deletes the file.
+_Avoid_: Findings, report (a Report is on a Thread's changes), Note
 
 **Agent harness**:
 Claude Code, pi or Codex, the harness that runs an agent and decides which models and Efforts it

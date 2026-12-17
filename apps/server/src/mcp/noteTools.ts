@@ -1,9 +1,10 @@
 import { MAX_NOTE_CHARS, Note } from "@glass/contracts"
-import { Context, Effect, Option, Predicate, Schema } from "effect"
+import { Context, Effect, Option, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { LeadNotes, MAX_NOTES, NoteForAgent } from "../LeadNotes"
+import { Threads } from "../Threads"
 import { acting, explained, GlassToolFailure, readOnly } from "./glassTools"
-import { McpCaller } from "./McpCredentials"
+import { callingUnderLead } from "./leadCaller"
 import { forThreads } from "./toolAudience"
 
 const NoteSummary = Schema.Struct({
@@ -63,18 +64,7 @@ export const NoteToolHandlers = NoteTools.toLayer(
   Effect.gen(function* () {
     const leadNotes = yield* LeadNotes
 
-    const calling = Effect.gen(function* () {
-      const caller = yield* McpCaller.current
-
-      if (!Predicate.isTagged(caller, "Thread"))
-        return yield* new GlassToolFailure({
-          message: "Only a Lead and the Threads it started have Notes.",
-        })
-
-      const leadId = yield* leadNotes.leadOf(caller.threadId).pipe(Effect.mapError(explained))
-
-      return { writer: caller, leadId }
-    })
+    const calling = callingUnderLead(yield* Threads)
 
     return NoteTools.of({
       list_notes: () =>

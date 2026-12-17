@@ -38,6 +38,7 @@ import { GlassSource } from "./GlassSource"
 import { Reports } from "./Reports"
 import { GitHubClient } from "./github/GitHubClient"
 import { GlassRpcHandlers } from "./handlers"
+import { GlassDocs } from "./GlassDocs"
 import { GlobalChat } from "./GlobalChat"
 import { LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
@@ -126,7 +127,7 @@ const ThreadsLive = followReattachedHost.pipe(
   Layer.provideMerge(Sandboxes.layer),
   Layer.provide(ThreadTurns.layer),
   Layer.provide(FeedbackNotes.layer),
-  Layer.provideMerge(LeadNotes.layer),
+  Layer.provideMerge(Layer.merge(LeadNotes.layer, GlassDocs.layer)),
   Layer.provide(LocalAgentHost.layer),
   Layer.provideMerge(Subscriptions.layer),
   Layer.provideMerge(Transcripts.layer),

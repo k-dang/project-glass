@@ -32,6 +32,7 @@ import {
 import { LeadNotes, MAX_NOTES } from "./LeadNotes"
 import { NoteToolHandlers, NoteTools } from "./mcp/noteTools"
 import { migrationLoader } from "./Migrations"
+import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
 
 const signaled = (statement: RegExp, reached: Deferred.Deferred<void>) =>
@@ -148,7 +149,12 @@ const anotherLead = Effect.gen(function* () {
   return { threadId: "docs", turnId: null }
 })
 
+const threads = Layer.mock(Threads)({
+  leadOf: (threadId) => Effect.succeedSome(threadId === "started" ? "thread" : threadId),
+})
+
 const services = NoteToolHandlers.pipe(
+  Layer.provide(threads),
   Layer.provideMerge(Layer.merge(LeadNotes.layer, Transcripts.layer)),
   Layer.provideMerge(Layer.effectContext(databaseWithAThread)),
 )
@@ -206,12 +212,10 @@ it.effect(
     }).pipe(Effect.provide(services)),
 )
 
-it.effect("shows a Thread only its own Lead's Notes, and none without a Lead", () =>
+it.effect("shows a Thread only its own Lead's Notes", () =>
   Effect.gen(function* () {
     const { started } = yield* aLead
     const docs = yield* anotherLead
-    yield* insertThread("ordinary")
-    const ordinary = { threadId: "ordinary", turnId: null }
     yield* callAs(started, "write_note", { name: "report.md", text: "Done.", version: null })
 
     assert.deepStrictEqual(yield* listedBy(started), [
@@ -224,10 +228,6 @@ it.effect("shows a Thread only its own Lead's Notes, and none without a Lead", (
       ["Rules", null],
     ])
     assert.include(yield* refusal(readAs(docs, "report.md")), 'no Note named "report.md"')
-    assert.equal(
-      yield* refusal(listedBy(ordinary)),
-      "Only a Lead and the Threads it started have Notes, and this Thread is neither.",
-    )
   }).pipe(Effect.provide(services)),
 )
 

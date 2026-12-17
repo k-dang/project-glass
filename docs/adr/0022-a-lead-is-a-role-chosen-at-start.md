@@ -80,6 +80,13 @@ into the lost Turn: only the message that started it comes back.
 A Lead's Notes are text files Glass stores and serves through its tools, not a folder on this
 device, because a Thread in a Sandbox can't see this device's disk.
 
+Finished writing, such as an investigation's findings, is a Doc instead: a markdown file in one folder
+under Glass's data folder, which Glass also serves through its tools. Notes go with their Lead, but a
+Doc is for the user to keep, open and delete like any other file, and a later Lead can read what an
+earlier one left. The files are the only record. The folder isn't split by Lead, because Leads can be
+renamed and can share a name, so saving under a taken name is refused unless the agent says it is
+replacing that Doc.
+
 ## Considered options
 
 - **Sending a Lead's lost Turn again, as for the Global chat**: the Global chat runs only pi, and Glass
