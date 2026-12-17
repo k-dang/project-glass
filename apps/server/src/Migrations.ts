@@ -51,6 +51,7 @@ import userInstructions from "./migrations/0050_user_instructions"
 import piPermissionMode from "./migrations/0051_pi_permission_mode"
 import subscriptionUserComments from "./migrations/0052_subscription_user_comments"
 import threadSubscribedThrough from "./migrations/0053_thread_subscribed_through"
+import threadCleanup from "./migrations/0054_thread_cleanup"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -105,6 +106,7 @@ const migrations = {
   "0051_pi_permission_mode": piPermissionMode,
   "0052_subscription_user_comments": subscriptionUserComments,
   "0053_thread_subscribed_through": threadSubscribedThrough,
+  "0054_thread_cleanup": threadCleanup,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

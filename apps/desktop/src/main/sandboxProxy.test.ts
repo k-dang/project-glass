@@ -240,3 +240,35 @@ describe("startSandboxProxy", () => {
     },
   )
 })
+
+it("discards a tunnel that finishes opening after the proxy closes", async () => {
+  const opening = Promise.withResolvers<void>()
+  const tunnel = Promise.withResolvers<Duplex>()
+
+  const via = await proxy(publicAddressCheck, async () => {
+    opening.resolve()
+
+    return tunnel.promise
+  })
+
+  const client = connect({ host: "127.0.0.1", port: via.port })
+  await once(client, "connect")
+  client.write(
+    `GET http://localhost:5173/ HTTP/1.1\r\nHost: localhost:5173\r\nProxy-Authorization: ${loginOf(via)}\r\n\r\n`,
+  )
+  await opening.promise
+  await via.close()
+
+  const late = new PassThrough()
+  const used = Promise.withResolvers<string>()
+  late.once("data", () => used.resolve("sent a request"))
+  late.once("close", () => used.resolve("closed"))
+  tunnel.resolve(late)
+
+  try {
+    expect(await used.promise).toBe("closed")
+  } finally {
+    late.destroy()
+    client.destroy()
+  }
+})

@@ -1,14 +1,44 @@
 // @vitest-environment happy-dom
 import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { expect, it } from "vite-plus/test"
+import { createRef } from "react"
+import { expect, it, vi } from "vite-plus/test"
 import { backendLayerAtom } from "./backend"
-import { BrowserPane } from "./BrowserPane"
+import { BrowserPane, type BrowserPaneHandle } from "./BrowserPane"
 import { SidePanelLayout } from "./SidePanel"
 import { testLayer } from "../../test/testBackend"
 import { RegistryProvider } from "../../test/registry"
 
-const browserPane = (threadId: string, sandbox: boolean, address: string | null) => {
+const navigate = (url: string) =>
+  void document
+    .querySelector("webview")!
+    .dispatchEvent(Object.assign(new Event("did-navigate"), { url }))
+
+const browserPane = (
+  threadId: string,
+  sandbox: boolean,
+  address: string | null,
+  ready: "early" | "later" | "now" = "now",
+) => {
+  const pane = createRef<BrowserPaneHandle>()
+  const loads: string[] = []
+
+  const attach = () => {
+    const page = document.querySelector("webview")!
+
+    Object.assign(page, {
+      loadURL: async (next: string) => {
+        loads.push(next)
+        navigate(next)
+      },
+      canGoBack: () => false,
+      canGoForward: () => false,
+      send: () => undefined,
+    })
+
+    page.dispatchEvent(new Event("dom-ready"))
+  }
+
   render(
     <RegistryProvider initialValues={[[backendLayerAtom, testLayer()]]}>
       <SidePanelLayout label="Pane layout">
@@ -18,7 +48,13 @@ const browserPane = (threadId: string, sandbox: boolean, address: string | null)
           address={address}
           lastEnded={null}
           onClose={() => undefined}
-          ref={null}
+          ref={
+            ready === "early"
+              ? (handle) => {
+                  if (handle !== null) attach()
+                }
+              : pane
+          }
         />
       </SidePanelLayout>
     </RegistryProvider>,
@@ -26,22 +62,14 @@ const browserPane = (threadId: string, sandbox: boolean, address: string | null)
 
   const page = document.querySelector("webview")!
 
-  const navigate = (next: string) => {
-    page.dispatchEvent(Object.assign(new Event("did-navigate"), { url: next }))
-  }
-
-  Object.assign(page, {
-    loadURL: async (next: string) => navigate(next),
-    canGoBack: () => false,
-    canGoForward: () => false,
-    send: () => undefined,
-  })
-
-  act(() => void page.dispatchEvent(new Event("dom-ready")))
+  if (ready === "now") act(attach)
 
   return {
     page,
-    navigates: (next: string) => act(() => navigate(next)),
+    pane,
+    loads,
+    attach,
+    navigates: (url: string) => act(() => navigate(url)),
     failsToLoad: (validatedURL: string) =>
       act(
         () =>
@@ -83,4 +111,35 @@ it("opens a Thread's Browser pane at the last address it showed", () => {
 
   expect(page.getAttribute("src")).toBe("about:blank")
   expect(addressBar().value).toBe("http://localhost:3000/docs")
+})
+
+it("loads the opening address when the guest is ready before effects run", () => {
+  const { loads } = browserPane("early", true, "http://localhost:3000/", "early")
+  expect(loads).toEqual(["http://localhost:3000/"])
+})
+
+it("opens an address submitted in the same turn as the guest becomes ready", () => {
+  const { loads, attach, pane } = browserPane("during", true, null, "later")
+  act(() => {
+    attach()
+    pane.current!.open("http://localhost:3001/")
+  })
+  expect(loads).toEqual(["http://localhost:3001/"])
+})
+
+it("ignores an old Sandbox status while the next page is opening", async ({ onTestFinished }) => {
+  const status = Promise.withResolvers<boolean>()
+  vi.stubGlobal("glass", { sandboxStopped: () => status.promise })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const { pane, page, failsToLoad } = browserPane("next", true, null)
+  failsToLoad("http://localhost:3000/")
+  Object.assign(page, { loadURL: async () => undefined })
+  act(() => pane.current!.open("http://localhost:3001/"))
+  await act(async () => {
+    status.resolve(true)
+    await status.promise
+  })
+  expect(screen.queryByText(/Sandbox is stopped/)).toBeNull()
 })

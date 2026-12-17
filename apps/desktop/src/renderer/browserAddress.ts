@@ -1,6 +1,8 @@
 import { FilePage, type PageLocation, WebPage } from "@glass/contracts"
 import { isLoopbackHost, THREAD_FILE_SCHEME } from "@glass/contracts/desktop"
 
+export const rememberedKey = (threadId: string) => `glass.browserPane.${threadId}`
+
 export const threadFileAddress = (threadId: string, path: string) =>
   `${THREAD_FILE_SCHEME}://${threadId}/${path.replaceAll("\\", "/").split("/").map(encodeURIComponent).join("/")}`
 
