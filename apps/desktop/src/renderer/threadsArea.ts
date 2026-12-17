@@ -183,6 +183,8 @@ export const threadChangesAtom = Atom.family(({ threadId }: ThreadChangesKey) =>
   backendRuntime.atom(Backend.use((backend) => backend.GetThreadChanges({ threadId }))),
 )
 
+export const pendingChanges = Atom.make(AsyncResult.initial(true))
+
 export const feedbackNotesAtom = Atom.family((threadId: string) =>
   backendRuntime.atom(Backend.use((backend) => backend.ListFeedbackNotes({ threadId }))),
 )
