@@ -7,14 +7,14 @@ import {
 } from "@glass/contracts"
 import { DialogTrigger } from "@ui-sdk/react/dialog"
 import { cn } from "cn"
-import { Match, Option, Predicate, Stream } from "effect"
+import { Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { ChevronRight, CircleCheck, CircleDashed, FileQuestion } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Age } from "./age"
-import { Backend, backendRuntime } from "./backend"
+import { Backend, backendRuntime, watchBackend } from "./backend"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
 import { imageSrc } from "./pastedImages"
 import { plural } from "./plural"
@@ -22,9 +22,7 @@ import { ShortSha } from "./shortSha"
 import { threadColumn } from "./threadColumn"
 
 const threadReportAtom = Atom.family((threadId: string) =>
-  backendRuntime.atom(
-    Stream.unwrap(Backend.useSync((backend) => backend.WatchThreadReport({ threadId }))),
-  ),
+  watchBackend((backend) => backend.WatchThreadReport({ threadId })),
 )
 
 const pictureAtom = Atom.family((id: string) =>

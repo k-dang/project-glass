@@ -1,18 +1,16 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { ListedSchedule, ScheduleSubscriber } from "@glass/contracts"
-import { Match, Stream } from "effect"
+import { Match } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Button } from "@/components/ui/button"
-import { Backend, backendRuntime } from "./backend"
+import { watchBackend } from "./backend"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem } from "./problems"
 import { scheduleText } from "./scheduleText"
 import { SettingsSection } from "./SettingsSection"
 import { endSubscriptionAtom } from "./threadsArea"
 
-const schedulesAtom = backendRuntime.atom(
-  Stream.unwrap(Backend.useSync((backend) => backend.WatchSchedules())),
-)
+const schedulesAtom = watchBackend((backend) => backend.WatchSchedules())
 
 const subscriberName = (subscriber: ScheduleSubscriber) =>
   Match.valueTags(subscriber, { Thread: ({ name }) => name, GlobalChat: () => "Global chat" })

@@ -14,17 +14,12 @@ import {
   backendRuntime,
   backendRuntimeOf,
   backendReachableAtom,
+  watchBackend,
 } from "./backend"
 import { describeError, problemOf, problemText, streamProblem } from "./problems"
 import { documentVisibleAtom } from "./documentVisible"
 
-export const savedQueueAtom = backendRuntime
-  .atom((get) =>
-    get(backendReachableAtom)
-      ? Stream.unwrap(Backend.useSync((backend) => backend.WatchQueue()))
-      : Stream.never,
-  )
-  .pipe(Atom.keepAlive)
+export const savedQueueAtom = watchBackend((backend) => backend.WatchQueue()).pipe(Atom.keepAlive)
 
 export const reviewedOutAtom = Atom.make<{
   readonly ref: PullRequestRef

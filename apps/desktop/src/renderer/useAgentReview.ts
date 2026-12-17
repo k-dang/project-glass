@@ -3,7 +3,7 @@ import type { AgentReview, AgentReviewState, PullRequestRef, Revision } from "@g
 import { Equal, Option, Predicate, Stream } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { useMemo } from "react"
-import { Backend, backendRuntime } from "./backend"
+import { Backend, backendRuntime, watchBackend } from "./backend"
 import { describeError, settledProblem, unexpectedProblem } from "./problems"
 
 type AgentReviewCommand = "start" | "cancel"
@@ -15,10 +15,10 @@ const keepReview = (previous: AgentReview | null, state: AgentReviewState) => {
 }
 
 export const agentReviewStates = Atom.family((pullRequest: PullRequestRef) =>
-  backendRuntime.atom(
-    Stream.unwrap(Backend.useSync((backend) => backend.WatchAgentReview({ pullRequest }))).pipe(
-      Stream.mapAccum((): AgentReview | null => null, keepReview),
-    ),
+  watchBackend((backend) =>
+    backend
+      .WatchAgentReview({ pullRequest })
+      .pipe(Stream.mapAccum((): AgentReview | null => null, keepReview)),
   ),
 )
 

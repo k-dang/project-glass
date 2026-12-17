@@ -1,7 +1,7 @@
 import { ToDo, listValues } from "@glass/contracts"
-import { Effect, Stream } from "effect"
+import { Effect } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { Backend, type BackendError, backendRuntime } from "./backend"
+import { Backend, type BackendError, backendRuntime, watchBackend } from "./backend"
 import { newestFirst } from "./toDoOrder"
 
 export interface ToDoChange {
@@ -10,9 +10,9 @@ export interface ToDoChange {
   readonly toggle?: { readonly id: number; readonly done: boolean }
 }
 
-export const savedToDosAtom = backendRuntime
-  .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchToDos())).pipe(listValues))
-  .pipe(Atom.keepAlive)
+export const savedToDosAtom = watchBackend((backend) => backend.WatchToDos().pipe(listValues)).pipe(
+  Atom.keepAlive,
+)
 
 export const pendingToggleAtom = Atom.make<ToDoChange["toggle"]>(undefined).pipe(Atom.keepAlive)
 
