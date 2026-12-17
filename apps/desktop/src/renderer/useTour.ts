@@ -1,17 +1,15 @@
 import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import type { PullRequestRef, Revision, Tour } from "@glass/contracts"
-import { Effect, Equal, Exit, Option, Stream } from "effect"
+import { Effect, Equal, Exit, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { useMemo } from "react"
-import { Backend, backendRuntime } from "./backend"
+import { Backend, backendRuntime, watchBackend } from "./backend"
 import { describeStreamError, problemOf, unexpectedProblem } from "./problems"
 
 type TourCommand = "write" | "cancel"
 
 export const tourStates = Atom.family((pullRequest: PullRequestRef) =>
-  backendRuntime.atom(
-    Stream.unwrap(Backend.useSync((backend) => backend.WatchTour({ pullRequest }))),
-  ),
+  watchBackend((backend) => backend.WatchTour({ pullRequest })),
 )
 
 const isOutdated = (tour: Tour, revision: Revision) => !Equal.equals(tour.revision, revision)

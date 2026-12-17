@@ -1,6 +1,6 @@
 import { Effect, Stream } from "effect"
 import { toast } from "@/components/ui/toast"
-import { Backend, backendReachableAtom, backendRuntime } from "./backend"
+import { Backend, watchBackend } from "./backend"
 import { rememberedKey } from "./browserAddress"
 
 const forget = (threadId: string) =>
@@ -25,10 +25,8 @@ const forget = (threadId: string) =>
     ),
   )
 
-export const threadCleanupAtom = backendRuntime.atom((get) => {
-  if (!get(backendReachableAtom)) return Stream.never
-
-  return Stream.unwrap(Backend.useSync((backend) => backend.WatchThreadCleanup())).pipe(
-    Stream.mapEffect((ids) => Effect.forEach(ids, forget, { discard: true })),
-  )
-})
+export const threadCleanupAtom = watchBackend((backend) =>
+  backend
+    .WatchThreadCleanup()
+    .pipe(Stream.mapEffect((ids) => Effect.forEach(ids, forget, { discard: true }))),
+)

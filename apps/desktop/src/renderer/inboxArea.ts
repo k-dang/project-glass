@@ -5,14 +5,12 @@ import {
   referenceKey,
   type TurnSeen,
 } from "@glass/contracts"
-import { type Cause, Option, Predicate, Schema, Stream } from "effect"
+import { type Cause, Option, Predicate, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { type BackendError, Backend, backendRuntime } from "./backend"
+import { type BackendError, Backend, backendRuntime, watchBackend } from "./backend"
 import { sentMergesAtom } from "./merges"
 
-const inboxAtom = backendRuntime
-  .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchInbox())))
-  .pipe(Atom.keepAlive)
+const inboxAtom = watchBackend((backend) => backend.WatchInbox()).pipe(Atom.keepAlive)
 
 const asksForOneOf = (merges: ReadonlySet<string>, item: InboxItem) =>
   Predicate.isTagged(item, "Issue") &&
