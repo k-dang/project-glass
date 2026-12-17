@@ -37,7 +37,7 @@ import { Transcript } from "./Transcript"
 import { BackgroundToolCalls } from "./toolCalls"
 import { sentFrom } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
-import { ChangesPane, ThreadLineCounts, useRereadChanges } from "./ThreadChanges"
+import { ChangesPane, ThreadLineCounts } from "./ThreadChanges"
 import { ThreadDetailsAction, ThreadDetailsIsland, ThreadFrame } from "./ThreadFrame"
 import { ThreadReportChip } from "./Report"
 import { ThreadName } from "./ThreadName"
@@ -61,6 +61,9 @@ import {
   QueueList,
 } from "@/components/ui/queue"
 import {
+  pendingChanges,
+  threadChangesAtom,
+  ThreadChangesKey,
   threadsAtom,
   changeModelAtom,
   changePermissionModeAtom,
@@ -182,7 +185,8 @@ const OpenThread = memo(function OpenThread(props: {
   const { thread, startedBy } = props
   const background = use(InBackground)
   const atoms = threadAtoms(thread.id)
-  const loaded = AsyncResult.value(useAtomValue(atoms.transcript))
+  const transcript = useAtomValue(atoms.transcript)
+  const loaded = AsyncResult.value(transcript)
   const { turns } = Option.getOrElse(loaded, () => emptyTranscript)
 
   useMountWatch("OpenThread", thread.id)
@@ -216,13 +220,19 @@ const OpenThread = memo(function OpenThread(props: {
   const openPullRequestPane = (pullRequest: PullRequestRef) =>
     setPane({ kind: "pullRequest", pullRequest })
 
-  const rereadChanges = useRereadChanges(thread.id, turns)
+  const registry = use(RegistryContext)
+
+  const changes = AsyncResult.isInitial(transcript)
+    ? pendingChanges
+    : threadChangesAtom(
+        new ThreadChangesKey({ threadId: thread.id, lastEnded: fileLinks.lastEnded ?? null }),
+      )
 
   const openOverview = () => setPane({ kind: "overview" })
   const openIssue = useOpenIssue(thread.id, openOverview)
 
   const openChanges = () => {
-    rereadChanges()
+    registry.refresh(changes)
     setPane({ kind: "changes", wide: false })
   }
 
@@ -245,7 +255,7 @@ const OpenThread = memo(function OpenThread(props: {
       label: "Changes",
       icon: FileDiff,
       key: "d",
-      detail: <ThreadLineCounts threadId={thread.id} turns={turns} />,
+      detail: <ThreadLineCounts changes={changes} />,
       open: openChanges,
     },
     { id: "browser", label: "Browser", icon: Globe, key: "b", open: showBrowser },
@@ -348,7 +358,7 @@ const OpenThread = memo(function OpenThread(props: {
             {pane?.kind === "changes" && (
               <ChangesPane
                 thread={thread}
-                turns={turns}
+                changes={changes}
                 wide={pane.wide}
                 onWideChange={(wide) =>
                   setPane((current) =>

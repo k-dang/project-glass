@@ -1,22 +1,23 @@
-import { RegistryContext, useAtomRefresh, useAtomValue } from "@effect/atom-react"
-import type { Thread, ThreadChanges as Changes, Turn } from "@glass/contracts"
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
+import type { Thread, ThreadChanges as Changes } from "@glass/contracts"
 import { Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { FileDiff } from "lucide-react"
-import { use, useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ChangesWithFeedback, LoadProblem, useNoteOpen } from "./ChangesWithFeedback"
 import { LineCounts, lineCountsOf } from "./LineCounts"
-import { lastEndedOf } from "./ThreadFiles"
-import { feedbackNotesAtom, threadChangesAtom, ThreadChangesKey } from "./threadsArea"
+import { feedbackNotesAtom, type threadChangesAtom } from "./threadsArea"
 import { SidePanel, threadPaneWidthAtom } from "./SidePanel"
 import { useShortcuts } from "./useShortcuts"
 import { lineNotesOf, useFeedbackNotes, useNoteEditorOpen } from "./useFeedbackNotes"
 
+type ChangesAtom = ReturnType<typeof threadChangesAtom>
+
 export function ChangesPane(props: {
   thread: Thread
-  turns: ReadonlyArray<Turn>
+  changes: ChangesAtom
   wide: boolean
   onWideChange: (wide: boolean) => void
   onClose: () => void
@@ -32,36 +33,21 @@ export function ChangesPane(props: {
     <SidePanel name="Changes" heading="Changes" width={threadPaneWidthAtom} onClose={props.onClose}>
       <ThreadChanges
         thread={props.thread}
-        turns={props.turns}
+        changes={props.changes}
         wide={{ on: wide, onChange: onWideChange }}
       />
     </SidePanel>
   )
 }
 
-const latestChangesAtom = (threadId: string, turns: ReadonlyArray<Turn>) =>
-  threadChangesAtom(new ThreadChangesKey({ threadId, lastEnded: lastEndedOf(turns) }))
-
-function useLatestChanges(threadId: string, turns: ReadonlyArray<Turn>) {
-  const atom = latestChangesAtom(threadId, turns)
-
-  return { result: useAtomValue(atom), refresh: useAtomRefresh(atom) }
-}
-
-export function useRereadChanges(threadId: string, turns: ReadonlyArray<Turn>) {
-  const registry = use(RegistryContext)
-  const atom = latestChangesAtom(threadId, turns)
-
-  return useCallback(() => registry.refresh(atom), [registry, atom])
-}
-
 function ThreadChanges(props: {
   thread: Thread
-  turns: ReadonlyArray<Turn>
+  changes: ChangesAtom
   wide: { on: boolean; onChange: (on: boolean) => void }
 }) {
   const { thread } = props
-  const { result: changes, refresh } = useLatestChanges(thread.id, props.turns)
+  const changes = useAtomValue(props.changes)
+  const refresh = useAtomRefresh(props.changes)
   const notes = useAtomValue(feedbackNotesAtom(thread.id))
   const latest = Option.getOrNull(AsyncResult.value(changes))
   const fresh = AsyncResult.isSuccess(changes) && !changes.waiting ? changes.value : null
@@ -125,10 +111,8 @@ function ReportNoteOpen(props: { threadId: string; onChange: (open: boolean) => 
   return null
 }
 
-export function ThreadLineCounts(props: { threadId: string; turns: ReadonlyArray<Turn> }) {
-  const latest = Option.getOrNull(
-    AsyncResult.value(useLatestChanges(props.threadId, props.turns).result),
-  )
+export function ThreadLineCounts(props: { changes: ChangesAtom }) {
+  const latest = Option.getOrNull(AsyncResult.value(useAtomValue(props.changes)))
 
   const [last, setLast] = useState<Changes | null>(null)
 
