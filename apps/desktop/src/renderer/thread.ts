@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react"
 import type {
   AgentCommand,
   ThreadMessageInput,
@@ -7,10 +8,12 @@ import type {
 } from "@glass/contracts"
 import type { Cause } from "effect"
 import type { Atom, AsyncResult } from "effect/reactivity"
-import { createContext, useContext } from "react"
+import { createContext, useContext, useEffect, useState } from "react"
+import { InBackground } from "./inBackground"
 import {
   ThreadRequest,
   threadCommandsAtom,
+  unlistedCommands,
   type FileSource,
   answerRequestAtom,
   cancelQueuedAtom,
@@ -25,6 +28,25 @@ import {
 } from "./threadsArea"
 import type { BackendError } from "./backend"
 import type { PersistedComposer } from "./composer"
+
+const COMMAND_PRELOAD_MS = 400
+
+export function useThreadCommands(commands: ThreadAtoms["commands"], message: string) {
+  const background = useContext(InBackground)
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    if (background || ready) return undefined
+
+    const timer = setTimeout(() => setReady(true), COMMAND_PRELOAD_MS)
+
+    return () => clearTimeout(timer)
+  }, [background, ready])
+
+  const requested = !background && message.trimStart().startsWith("/")
+
+  return useAtomValue(ready || requested ? commands : unlistedCommands)
+}
 
 export interface ThreadAtoms extends PersistedComposer {
   readonly transcript: Atom.Atom<
