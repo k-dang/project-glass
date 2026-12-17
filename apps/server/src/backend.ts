@@ -7,7 +7,7 @@ import { EventLoopStalls } from "./eventLoopStalls"
 import { takeGlassVariables } from "./glassVariables"
 import { ServerLive } from "./server"
 import { ServerConfig } from "./ServerConfig"
-import { runMain, wideEventsToStdoutAndOtlp } from "./wideEvents"
+import { runMain } from "./wideEvents"
 
 Layer.launch(
   ServerLive.pipe(
@@ -17,4 +17,4 @@ Layer.launch(
     Layer.provide(NodeSocket.layerWebSocketConstructor),
     Layer.provide(takeGlassVariables()),
   ),
-).pipe(runMain(wideEventsToStdoutAndOtlp("backend").pipe(Layer.provide(FetchHttpClient.layer))))
+).pipe(runMain("backend", FetchHttpClient.layer))
