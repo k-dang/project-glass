@@ -7,7 +7,7 @@ A Lead is a Thread the user keeps for one area of work. It files an Issue for ea
 - `lead-list` shows each Lead's standing and its Threads in the Threads list.
 - `lead-needs-you` answers requests from the card above the message box.
 - `lead-overview` and `lead-issues` show the Lead's work by standing and by Issue.
-- `lead-notes` reads Notes and edits their text.
+- `lead-notes` reads Notes, edits their text, and adds the suggested rule to the Rules.
 - `lead-new` starts a Lead, which introduces itself and waits for the first message.
 
 ## How to get to it (user POV)
@@ -22,7 +22,7 @@ Preconditions: `node $V launch --demo`, `node $V doctor`, then `node $V seeded`.
 1. **Needs you (`lead-list`, `lead-needs-you`).** Open Threads, `click --role link --name Greeter`, `wait --text "Needs you"`, snapshot and screenshot. `region "Lead requests"` holds `button "Needs you 1 of <n>"`, `button "Previous request"`, `button "Next request"`, and the request's own card. Step through it with `Next request`. Merging from the card is in [Merge](./merge.md), and answering a Thread's card in [Permission requests and Questions](./thread-requests.md).
 2. **Overview (`lead-overview`).** `complementary "Lead pane"` opens on `tab "Overview"`: `region "Needs you"`, `region "In progress"`, `region "Pull requests"`, and `region "Done"`, each Issue an `article` listing its Threads.
 3. **Issues (`lead-issues`).** `click --role tab --name Issues`, then `js-click --selector 'article button' --text "Map the greeter"`: the Issue opens to its text and `list "Threads of Issue 4"`. Screenshot.
-4. **Notes (`lead-notes`).** `click --role tab --name "Notes 4"`: the Mandate shows first. `click --role button --name Edit`, `type --role textbox --name "Text of Mandate" --text "The greeter repository and its docs."`, `click --role button --name Save`, and `wait` for the new text.
+4. **Notes (`lead-notes`).** `click --role tab --name "Notes 4"`: the Mandate shows first. `click --role button --name Edit`, `type --role textbox --name "Text of Mandate" --text "The greeter repository and its docs."`, `click --role button --name Save`, and `wait` for the new text. Open Rules with `js-click --selector 'ul[aria-label="Notes"] button' --text Rules`, then `js-click --selector 'section[aria-label="Rules"] button' --text "Fresh check before PRs"`: the editor opens with the suggested rule after the existing text. Save, and the suggestion is gone while the rule is in the Rules.
 5. **New Lead (`lead-new`).** `click --role button --name "New Lead"`: `dialog "New Lead"` asks for a name, where it works, and its agent. `type --role textbox --name "Lead name" --text "Probe"`, `click --role button --name "Start Lead"`, `wait --text "I'm your Lead for one area"`. Screenshot: the Lead introduces itself with things it can pick up.
 
 ## Gotchas
