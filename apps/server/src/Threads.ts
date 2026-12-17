@@ -53,6 +53,7 @@ import {
   type TranscriptUpdate,
   type TurnEnd,
   type SentMessage,
+  type SteerDelivery,
   StartedByLead,
 } from "@glass/contracts"
 import {
@@ -76,6 +77,7 @@ import {
 import { SqlClient, type SqlError } from "effect/sql"
 import { changesId } from "./Changes"
 import { boundHostCall } from "./hostControl"
+import type { CanceledFrom } from "./threadState"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
 import { Checkouts } from "./Checkouts"
@@ -169,6 +171,10 @@ const annotateThread = ({ id, harness, model, place }: Thread) =>
 
 const inSandbox = (place: ThreadPlace) => Predicate.isTagged(place, "sandbox")
 
+export interface StoppedByLead extends CanceledFrom {
+  readonly stopped: boolean
+}
+
 const refuseReach = (
   from: Thread,
   to: Pick<Thread, "place" | "permissionMode">,
@@ -179,6 +185,16 @@ const refuseReach = (
     : asksLessThan(to.permissionMode, from.permissionMode)
       ? Effect.fail(new ThreadError({ message: refusals.asksLess }))
       : Effect.void
+
+const messageFrom = ({ id, name }: Thread) => AgentMessage.make({ sender: name, threadId: id })
+
+const refuseMessage = (sender: Thread, target: Thread) =>
+  refuseReach(sender, target, {
+    leavesSandbox:
+      "A Thread in a Sandbox can only message Threads in a Sandbox. Ask the user to message one on this device.",
+    asksLess:
+      "That Thread asks the user less than you do, so you can't send it a message. Ask the user to.",
+  })
 
 const stored = storedOr(
   () => new ThreadError({ message: "Couldn't read or save your Threads. Try again." }),
@@ -361,6 +377,11 @@ export class Threads extends Context.Service<
       threadId: string,
       input: MessageInput,
     ) => Effect.Effect<void, ThreadNotFound | RequestWaiting | ThreadError>
+    readonly steerFrom: (
+      lead: Thread,
+      threadId: string,
+      input: SentMessage,
+    ) => Effect.Effect<SteerDelivery, ThreadNotFound | RequestWaiting | ThreadError>
     readonly cancelQueued: (
       threadId: string,
       queuedId: string,
@@ -387,6 +408,10 @@ export class Threads extends Context.Service<
       noteId: string,
     ) => Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadNotFound | ThreadError>
     readonly stop: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
+    readonly stopFrom: (
+      lead: Thread,
+      threadId: string,
+    ) => Effect.Effect<StoppedByLead, ThreadNotFound | ThreadError>
     readonly stopBackgroundTask: (
       threadId: string,
       taskId: string,
@@ -540,6 +565,18 @@ export class Threads extends Context.Service<
         if (found === undefined) return yield* new ThreadNotFound({ threadId })
 
         yield* annotateThread(found.thread)
+
+        return found
+      })
+
+      const findStartedBy = Effect.fnUntraced(function* (
+        lead: Thread,
+        threadId: string,
+        refusal: string,
+      ) {
+        const found = yield* find(threadId)
+
+        if (found.thread.startedBy !== lead.id) return yield* new ThreadError({ message: refusal })
 
         return found
       })
@@ -1121,18 +1158,15 @@ export class Threads extends Context.Service<
         threadId: string,
         { message, images }: SentMessage,
         feedback: ReadonlyArray<string> = [],
-        agent?: string,
+        context: typeof AgentMessage.Type | null = null,
       ) {
-        return yield* writeTo(threadId, findWritable(threadId), ({ thread }) =>
+        return yield* writeTo(threadId, findWritable(threadId), () =>
           turns.send(
             threadId,
             {
               message,
               images,
-              context:
-                agent !== undefined && thread.lead !== null
-                  ? AgentMessage.make({ sender: agent })
-                  : null,
+              context,
             },
             notes.take(threadNotes(threadId), feedback),
           ),
@@ -1144,7 +1178,15 @@ export class Threads extends Context.Service<
         threadId: string,
         input: SentMessage,
       ) {
-        if ("name" in source) return yield* send(threadId, input, [], source.name)
+        const target = (yield* find(threadId)).thread
+
+        if ("name" in source)
+          return yield* send(
+            threadId,
+            input,
+            [],
+            target.lead === null ? null : AgentMessage.make({ sender: source.name }),
+          )
 
         const senderId = source.threadId
 
@@ -1154,21 +1196,36 @@ export class Threads extends Context.Service<
           })
 
         const sender = (yield* find(senderId)).thread
-        const target = (yield* find(threadId)).thread
 
-        yield* refuseReach(sender, target, {
-          leavesSandbox:
-            "A Thread in a Sandbox can only message Threads in a Sandbox. Ask the user to message one on this device.",
-          asksLess:
-            "That Thread asks the user less than you do, so you can't send it a message. Ask the user to.",
-        })
+        yield* refuseMessage(sender, target)
 
-        return yield* send(threadId, input, [], sender.name)
+        const labelled =
+          target.lead !== null || (sender.lead !== null && target.startedBy === sender.id)
+
+        return yield* send(threadId, input, [], labelled ? messageFrom(sender) : null)
       })
 
       const steer = Effect.fn("Threads.steer")(function* (threadId: string, input: MessageInput) {
         yield* writeTo(threadId, findWritable(threadId), (row) =>
           turns.steer(threadOf(row), { ...input, context: null }),
+        )
+      })
+
+      const steerFrom = Effect.fn("Threads.steerFrom")(function* (
+        lead: Thread,
+        threadId: string,
+        { message, images }: SentMessage,
+      ) {
+        const { thread: target } = yield* findStartedBy(
+          lead,
+          threadId,
+          "You didn't start that Thread, so you can't steer it. Send the message without steer, or ask the user to steer it.",
+        )
+
+        yield* refuseMessage(lead, target)
+
+        return yield* writeTo(threadId, findWritable(threadId), (row) =>
+          turns.steer(threadOf(row), { message, images, context: messageFrom(lead) }),
         )
       })
 
@@ -1231,6 +1288,18 @@ export class Threads extends Context.Service<
 
       const stop = Effect.fn("Threads.stop")(function* (threadId: string) {
         yield* turns.stop(threadOf(yield* find(threadId)))
+      })
+
+      const stopFrom = Effect.fn("Threads.stopFrom")(function* (lead: Thread, threadId: string) {
+        const target = yield* findStartedBy(
+          lead,
+          threadId,
+          "You didn't start that Thread, so you can't stop it. Only the user, or the Lead that started it, can.",
+        )
+
+        const stopped = yield* turns.stopAndWait(threadOf(target))
+
+        return { stopped, ...(yield* transcripts.cancelQueuedFrom(threadId, lead.id)) }
       })
 
       const stopBackgroundTask = Effect.fn("Threads.stopBackgroundTask")(function* (
@@ -1392,13 +1461,11 @@ export class Threads extends Context.Service<
         requestId: string,
         answers: ReadonlyArray<QuestionReply>,
       ) {
-        const target = yield* find(threadId)
-
-        if (target.thread.startedBy !== lead.id)
-          return yield* new ThreadError({
-            message:
-              "You didn't start that Thread, so you can't answer its Question. Only the user, or the Lead that started it, can.",
-          })
+        const target = yield* findStartedBy(
+          lead,
+          threadId,
+          "You didn't start that Thread, so you can't answer its Question. Only the user, or the Lead that started it, can.",
+        )
 
         const part = ((yield* transcripts.waitingNow).get(threadId) ?? []).find(
           (waiting) => waiting.part.requestId === requestId,
@@ -1637,6 +1704,7 @@ export class Threads extends Context.Service<
         removeFeedbackNote: (threadId, noteId) =>
           find(threadId).pipe(Effect.andThen(notes.remove(threadNotes(threadId), noteId))),
         steer,
+        steerFrom,
         cancelQueued: (threadId, queuedId) =>
           find(threadId).pipe(
             Effect.andThen(
@@ -1648,6 +1716,7 @@ export class Threads extends Context.Service<
           ),
         sendQueued,
         stop,
+        stopFrom,
         stopBackgroundTask,
         reachSandbox: (threadId) => prepareHostOf(threadId).pipe(Effect.asVoid),
         unsent,

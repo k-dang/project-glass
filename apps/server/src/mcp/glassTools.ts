@@ -15,7 +15,6 @@ import {
   type NoteChanged,
   type NoteRefused,
   LocalCheckout,
-  MessageDelivery,
   MessageText,
   type PullRequestAccessDenied,
   type PullRequestNotFound,
@@ -25,6 +24,7 @@ import {
   SandboxProviderInfo,
   type SettingsError,
   type StaleRevision,
+  SteerDelivery,
   type ToDoError,
   PullRequestListings,
   PullRequestRef,
@@ -36,7 +36,7 @@ import {
   ThreadPlace,
   localPlace,
 } from "@glass/contracts"
-import { Context, DateTime, Effect, Match, Option, Schema, Stream } from "effect"
+import { Context, DateTime, Effect, Match, Option, Predicate, Schema, Stream } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { ActivityLog } from "../ActivityLog"
 import { AgentReviews } from "../AgentReviews"
@@ -49,6 +49,7 @@ import { BackgroundGitHubRequest } from "../github/GitHubRequestPolicy"
 import { FollowedRepositories } from "../FollowedRepositories"
 import { LocalCheckouts } from "../LocalCheckouts"
 
+import { forThreads } from "./toolAudience"
 import { callingThreadId, McpCaller, type McpCallerIdentity } from "./McpCredentials"
 
 import { Sandboxes } from "../Sandboxes"
@@ -248,21 +249,48 @@ const CreateThread = Tool.make("create_thread", {
 }).annotateMerge(acting)
 
 const SendThreadMessage = Tool.make("send_thread_message", {
-  description: `Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
+  description: `Sends a message to one of the user's Threads, as the user would from the Thread. An idle Thread starts a Turn with it; a busy Thread keeps it as a Queued message and starts on it after its running Turn, unless a Lead steers. This returns once Glass accepted the message, not when its agent answers. ${toldOfThreads} A Thread can't message itself, or one that asks the user less than it does, and one in a Sandbox can only message Threads in a Sandbox. If this call fails without saying why, or is cut off, read the Thread's transcript before sending again rather than sending it twice.`,
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({
       description: "The Thread's id, from list_threads.",
     }),
     message: MessageText,
+    steer: Schema.optional(
+      Schema.Boolean.annotate({
+        description:
+          "For a Lead, on a Thread it started: true puts the message into the running Turn, for the agent to take in before it finishes, instead of behind it. Leave it out otherwise.",
+      }),
+    ),
   }),
   success: Schema.Struct({
-    delivery: MessageDelivery.annotate({
+    delivery: SteerDelivery.annotate({
       description:
-        "started: the Thread started a Turn with it. queued: it waits behind the running Turn.",
+        "steered: it went into the running Turn. started: the Thread started a Turn with it. queued: it waits behind the running Turn.",
     }),
   }),
   failure: GlassToolFailure,
 }).annotateMerge(acting)
+
+const StopThread = Tool.make("stop_thread", {
+  description:
+    "For a Lead: stops the running Turn of a Thread you started, as the user would from the Thread. The Thread, its branch and the work so far stay, its background tasks keep running, and you can send it new work. This returns once the Turn ended; Glass sends you no Update for a stopped Turn. It also cancels the messages you sent the Thread that its agent hasn't taken in, so send again what still holds. Messages from the user or other agents stay queued and run after the next Turn. On an idle Thread there is no Turn to stop.",
+  parameters: Schema.Struct({
+    threadId: Schema.String.annotate({ description: "The id of the Thread to stop." }),
+  }),
+  success: Schema.Struct({
+    stopped: Schema.Boolean.annotate({
+      description:
+        "Whether a Turn was running when you called; false means the Thread was already idle.",
+    }),
+    canceled: Schema.Int.annotate({
+      description: "How many of your messages it canceled before the agent took them in.",
+    }),
+    stillQueued: Schema.Int.annotate({
+      description: "How many Queued messages from the user or other agents remain.",
+    }),
+  }),
+  failure: GlassToolFailure,
+}).annotateMerge(acting.pipe(Context.merge(forThreads)))
 
 const ReadAgentReview = Tool.make("read_agent_review", {
   description:
@@ -301,6 +329,7 @@ export const GlassTools = Toolkit.make(
   ListThreadOptions,
   CreateThread,
   SendThreadMessage,
+  StopThread,
 )
 
 type ServiceFailure =
@@ -366,6 +395,15 @@ export const explained = (error: ServiceFailure) =>
     ),
   })
 
+const cannotSteer = new GlassToolFailure({
+  message:
+    "Only a Lead steers the Threads it started, and you aren't one. Send the message without steer.",
+})
+
+const cannotStop = new GlassToolFailure({
+  message: "Only a Lead stops the Threads it started, and you aren't one. Ask the user to stop it.",
+})
+
 const textOf = (text: string) =>
   text.length > MAX_TEXT_CHARS ? `${text.slice(0, MAX_TEXT_CHARS)}… (cut short)` : text
 
@@ -377,7 +415,8 @@ const activityOf = (turn: Turn) =>
         Thinking: () => "(thought)",
         ToolCall: ({ name, inputSummary, status }) =>
           `Tool ${name} ${status}${inputSummary === "" ? "" : `: ${inputSummary}`}`,
-        Steer: ({ message }) => `User steered: ${textOf(message)}`,
+        Steer: ({ message, context }) =>
+          `${Predicate.isTagged(context, "AgentMessage") ? `Agent ${context.sender}` : "User"} steered: ${textOf(message)}`,
         PermissionRequest: ({ toolName, inputSummary, status }) =>
           `Permission request for ${toolName} (${inputSummary}): ${status}`,
         Question: ({ questions, status, answeredBy }) =>
@@ -598,24 +637,35 @@ export const GlassToolHandlers = GlassTools.toLayer(
 
           return { thread }
         }).pipe(Effect.mapError(explained)),
-      send_thread_message: ({ threadId, message }) =>
-        McpCaller.current.pipe(
-          Effect.flatMap((caller) =>
-            recordedFor(
-              threads.sendFrom(
-                Match.valueTags(caller, {
-                  Thread: (sender) => ({ threadId: sender.threadId }),
-                  GlobalChat: () => ({ name: "Global chat" }),
-                  OutsideAgent: ({ name }) => ({ name }),
-                }),
-                threadId,
-                { message, images: [] },
-              ),
-              (starter, since) => startedWork.linkThread(starter, threadId, since),
-            ),
+      send_thread_message: ({ threadId, message, steer }) =>
+        Effect.gen(function* () {
+          const caller = yield* McpCaller.current
+          const input = { message, images: [] }
+
+          const sending =
+            steer === true
+              ? threads.steerFrom(yield* callingLead(threads, cannotSteer), threadId, input)
+              : threads.sendFrom(
+                  Match.valueTags(caller, {
+                    Thread: (sender) => ({ threadId: sender.threadId }),
+                    GlobalChat: () => ({ name: "Global chat" }),
+                    OutsideAgent: ({ name }) => ({ name }),
+                  }),
+                  threadId,
+                  input,
+                )
+
+          const delivery = yield* recordedFor(sending, (starter, since) =>
+            startedWork.linkThread(starter, threadId, since),
+          ).pipe(Effect.mapError(explained))
+
+          return { delivery }
+        }),
+      stop_thread: ({ threadId }) =>
+        callingLead(threads, cannotStop).pipe(
+          Effect.flatMap((lead) =>
+            threads.stopFrom(lead, threadId).pipe(Effect.mapError(explained)),
           ),
-          Effect.map((delivery) => ({ delivery })),
-          Effect.mapError(explained),
         ),
     })
   }),

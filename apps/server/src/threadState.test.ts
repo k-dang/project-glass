@@ -25,7 +25,7 @@ const startsQueued = (id: string): ThreadStep => ({
   ],
 })
 
-it("advances the queue head only after Done and Failed", () => {
+it("advances the queue head only after Done and Failed, never for a Turn being stopped", () => {
   const endings: ReadonlyArray<readonly [TurnEnding, boolean]> = [
     [TurnDone.make({}), true],
     [TurnFailed.make({ reason: "boom" }), true],
@@ -34,12 +34,16 @@ it("advances the queue head only after Done and Failed", () => {
     [TurnInterrupted.make({}), false],
   ]
 
-  for (const [ending, advances] of endings)
+  for (const [ending, advances] of endings) {
+    const ended = { type: "turnEnded", ending, requeued: [] } as const
+
     assert.deepStrictEqual(
-      stepThread(idle, { type: "turnEnded", ending, requeued: [] }),
+      stepThread(idle, { ...ended, whileStopping: false }),
       advances ? startsQueued("a") : unchanged,
       ending._tag,
     )
+    assert.deepStrictEqual(stepThread(idle, { ...ended, whileStopping: true }), unchanged)
+  }
 })
 
 it("starts an idle-only Turn only after the running Turn and all Queued messages", () => {

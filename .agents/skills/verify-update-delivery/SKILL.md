@@ -39,7 +39,7 @@ Expect `Result: ok` from each: every rule holds and every mutant is caught. The 
 
 ## Coverage
 
-Synced with the code at commit `494b575f`. Before you trust a result, run `git diff 494b575f -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `47cb65ca`. Before you trust a result, run `git diff 47cb65ca -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
