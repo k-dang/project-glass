@@ -74,6 +74,7 @@ const PiEvent = Schema.Union([
     method: Schema.String,
     title: Schema.optional(Schema.String),
     message: Schema.optional(Schema.String),
+    placeholder: Schema.optional(Schema.String),
     options: Schema.optional(Schema.Array(Schema.String)),
     statusKey: Schema.optional(Schema.String),
     statusText: Schema.optional(Schema.String),
@@ -101,6 +102,11 @@ interface PiImage {
   readonly mimeType: string
 }
 
+export type DialogReply =
+  | { readonly cancelled: true }
+  | { readonly value: string }
+  | { readonly confirmed: boolean }
+
 type PiCommand =
   | { readonly type: "prompt"; readonly message: string; readonly images: ReadonlyArray<PiImage> }
   | { readonly type: "steer"; readonly message: string; readonly images: ReadonlyArray<PiImage> }
@@ -112,9 +118,7 @@ type PiCommand =
   | { readonly type: "get_commands" }
   | { readonly type: "set_model"; readonly provider: string; readonly modelId: string }
   | { readonly type: "set_thinking_level"; readonly level: string }
-  | { readonly type: "extension_ui_response"; readonly id: string; readonly cancelled: true }
-  | { readonly type: "extension_ui_response"; readonly id: string; readonly value: string }
-  | { readonly type: "extension_ui_response"; readonly id: string; readonly confirmed: boolean }
+  | ({ readonly type: "extension_ui_response"; readonly id: string } & DialogReply)
 
 export const PromptAccepted = Schema.Struct({ disposition: Schema.optional(Schema.String) })
 

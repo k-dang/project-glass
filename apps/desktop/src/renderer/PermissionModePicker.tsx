@@ -27,16 +27,14 @@ const descriptions: Record<PermissionMode, string> = {
 
 export function PermissionModePicker(props: {
   harness: AgentHarness
-  permissionMode: PermissionMode | null
+  permissionMode: PermissionMode
   onChange: (permissionMode: PermissionMode) => void
 }) {
   const modes = harnessDefinitions[props.harness].permissionModes
 
-  if (modes.length === 0) return null
-
   const { permissionMode } = props
-  const Icon = permissionMode === null ? null : icons[permissionMode]
-  const name = permissionMode === null ? undefined : permissionModeNames[permissionMode]
+  const Icon = icons[permissionMode]
+  const name = permissionModeNames[permissionMode]
 
   return (
     <Select
@@ -54,7 +52,7 @@ export function PermissionModePicker(props: {
         className={cn(chip, permissionMode === "bypassPermissions" && "text-destructive")}
       >
         <SelectValue>
-          {Icon !== null && <Icon aria-hidden />}
+          <Icon aria-hidden />
           <span className="sr-only">{name}</span>
         </SelectValue>
       </SelectTrigger>

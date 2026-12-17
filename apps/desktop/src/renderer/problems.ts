@@ -206,10 +206,6 @@ export const describeError = (error: BackendError): Problem =>
         title: "That agent is already disconnected",
         detail: "It is no longer in the list of connected outside agents.",
       }),
-      NoPermissionModes: () => ({
-        title: "No Permission modes",
-        detail: "This Thread's harness doesn't take a Permission mode.",
-      }),
       InvalidLocalCheckout: ({ message }) => ({
         title: "Glass can't use that folder",
         detail: message,

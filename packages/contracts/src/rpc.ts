@@ -29,7 +29,6 @@ import {
   ModelChoice,
   NewLead,
   NewThread,
-  NoPermissionModes,
   QueuedMessageStarted,
   FailedRemoval,
   RequestAnswer,
@@ -628,7 +627,7 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("ChangePermissionMode", {
     payload: { threadId: Schema.String, permissionMode: PermissionMode },
     success: Thread,
-    error: Schema.Union([ThreadNotFound, NoPermissionModes, ThreadError]),
+    error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
   Rpc.make("ChangeLead", {
     payload: { threadId: Schema.String, lead: Lead },

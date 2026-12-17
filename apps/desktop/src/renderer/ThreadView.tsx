@@ -576,7 +576,7 @@ function Composer(props: {
             effort={thread.effort}
             onChange={changeModel}
           />
-          {asksPermission(thread.place) && (
+          {asksPermission(thread.place) && thread.permissionMode !== null && (
             <PermissionModePicker
               harness={thread.harness}
               permissionMode={thread.permissionMode}

@@ -47,6 +47,12 @@ Permission mode the user chose. Otherwise a Lead starts Threads and Agent review
 every Thread follows, never work that asks the user less than it does, and nothing stops it from
 changing code itself.
 
+The one exception is pi. A Lead on auto starts and messages pi Threads on bypass, since pi has no
+auto and would otherwise ask the user about every command, so the Lead's work would stop until they
+answered. Those Threads ask nothing, and what they start can ask nothing either, so a user who wants
+to be asked puts the Lead on accept edits or default. Other Threads on auto still start pi on accept
+edits.
+
 The second is redirecting work in progress: a Lead can Steer a Thread it started or stop its Turn,
 so a change of plan doesn't wait for the wrong work to finish. A Steer follows the same permission
 rule as any message between Threads and shows in the Thread as the Lead's. Every message a Lead

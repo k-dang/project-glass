@@ -11,6 +11,7 @@ import {
   stoppedReason,
   type TurnState,
 } from "./piTurn"
+import { permissionRequest } from "./toolCalls"
 import type { StopEnding } from "./turnPhase"
 
 const now = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
@@ -153,10 +154,29 @@ it("streams text into one part and fails a tool call left running when pi exits"
   assert.deepStrictEqual(text.state?.turn.parts, [TextPart.make({ text: "Hello" })])
 })
 
-it("declines pi's extension dialogs, even between Turns", () => {
-  const { commands } = run([{ type: "extension_ui_request", id: "ask-1", method: "confirm" }], null)
+it("declines what pi asks between Turns", () => {
+  const { commands } = run(
+    [Input.Asked({ part: permissionRequest("ask-1", "bash", { command: "ls" }) })],
+    null,
+  )
 
   assert.deepStrictEqual(commands, [Command.DeclineDialog({ id: "ask-1" })])
+})
+
+it("expires a Permission request left waiting when pi exits", () => {
+  const { events } = run([
+    Input.Asked({ part: permissionRequest("ask-1", "bash", { command: "ls" }) }),
+    Input.Exited(),
+  ])
+
+  assert.deepStrictEqual(
+    events.flatMap((event) =>
+      Predicate.isTagged(event, "PartSet") && Predicate.isTagged(event.part, "PermissionRequest")
+        ? [event.part.status]
+        : [event._tag],
+    ),
+    ["waiting", "expired", "TurnEnded"],
+  )
 })
 
 it("goes on with the Steers pi went idle holding, sending each prompt again and showing what the user wrote", () => {

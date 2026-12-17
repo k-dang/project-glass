@@ -1,6 +1,6 @@
 # Permission requests and Questions
 
-A local Claude Code or Codex Thread has a Permission mode (Default, Accept edits, Auto, Bypass), chosen in New Thread and changeable from the composer. When the agent wants to run something its mode doesn't allow, an "Allow <tool>?" card shows the tool and its input, to Allow, or Deny with an optional reason. A Question card shows the agent's question with options and a box for the user's own words. While a card waits, the Threads list marks the Thread "Waiting on you" and the composer reads "Answer the Permission request above first". Stop ends the Turn "Stopped after …" and the card reads "No longer answerable: its Turn ended."
+A local Thread has a Permission mode (Default, Accept edits, Auto, Bypass; pi has no Auto), chosen in New Thread and changeable from the composer. When the agent wants to run something its mode doesn't allow, an "Allow <tool>?" card shows the tool and its input, to Allow, or Deny with an optional reason. A Question card shows the agent's question with options and a box for the user's own words. While a card waits, the Threads list marks the Thread "Waiting on you" and the composer reads "Answer the Permission request above first". Stop ends the Turn "Stopped after …" and the card reads "No longer answerable: its Turn ended."
 
 ## Sub-features
 
@@ -13,7 +13,7 @@ A local Claude Code or Codex Thread has a Permission mode (Default, Accept edits
 ## How to get to it (user POV)
 
 - Choose Threads in the left icon rail; New Thread opens with the composer.
-- New Thread starts on the harness of the newest Thread (on the demo backend, `Claude Code: Opus`), with Permission mode Auto; change either from its chip.
+- New Thread starts on the harness of the newest Thread (on the demo backend, `Claude Code: Opus`), with Permission mode Auto, or Bypass for pi; change either from its chip.
 - Send a message asking for a command in backticks, such as ``Please run `touch notes.txt` ``, or one containing "ask" for a Question.
 
 ## Driving it with glass-verify

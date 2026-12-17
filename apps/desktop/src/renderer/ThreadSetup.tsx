@@ -5,9 +5,9 @@ import {
   type ThreadPlace,
   asksPermission,
   type ChosenSkills,
-  defaultPermissionMode,
   type FollowedRepository,
   turnedOff,
+  startingPermissionMode,
   type HarnessStatuses,
   type LocalCheckout,
   type ModelChoice,
@@ -445,7 +445,11 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
         {asksPermission(where.place) && (
           <PermissionModePicker
             harness={choice.harness}
-            permissionMode={choice.permissionMode ?? defaultPermissionMode}
+            permissionMode={startingPermissionMode(
+              where.place,
+              choice.harness,
+              choice.permissionMode,
+            )}
             onChange={choosePermissionMode}
           />
         )}

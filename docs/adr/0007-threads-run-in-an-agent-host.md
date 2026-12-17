@@ -18,6 +18,15 @@ SDK is the stream-json control protocol, already written and kept in step with t
 its version and asks for Claude Code's own system prompt and the user, project, and local settings
 sources, since the SDK otherwise starts `claude` without them.
 
+pi has no Permission requests of its own. The host gives pi an extension that holds every tool call
+until the host answers, so the host applies the Permission mode, a change takes effect without
+restarting pi, and a call the host can't rule on is blocked. The extension's requests carry a token
+that only it and the host know, so the user's own extensions can't pass for it, and their dialogs
+stay Questions. A tool counts as read-only, or as Glass's own, by where pi says it came from, since
+an extension can register any name. Accept edits covers only files in the Thread's folder, as
+Codex's does. The extension guards what the agent asks for, not the user's own extensions, which run
+inside pi with the user's full access.
+
 ## Considered options
 
 - **Threads inside the backend, with a separate remote path**: no second process locally, but

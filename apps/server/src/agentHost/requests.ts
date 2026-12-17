@@ -5,6 +5,7 @@ import {
   isRequestPart,
   isWaiting,
   PartSet,
+  type PermissionRequestPart,
   type HostAnswer,
   type RequestPart,
   type Turn,
@@ -29,6 +30,9 @@ export const answeredEvent = (turn: Turn, requestId: string, answer: HostAnswer)
 
 export const expiredEvent = (turn: Turn, requestId: string) =>
   settledEvent(turn, requestId, expireRequest)
+
+export const denialReason = ({ reason }: typeof PermissionRequestPart.Type) =>
+  reason ?? "The user denied this tool call."
 
 export const settleWith = (part: RequestPart, answer: HostAnswer) =>
   Effect.suspend(() => {

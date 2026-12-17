@@ -62,7 +62,7 @@ import {
   notRunning,
   type ReviewBrief,
 } from "./protocol"
-import { settleWith } from "./requests"
+import { denialReason, settleWith } from "./requests"
 import type { WrittenSkills } from "./sentSkills"
 import { claudeToolInput, type ToolReply } from "./hostTool"
 import { suggestDraft, suggestDraftDescription, suggestDraftParameters } from "./suggestDraftTool"
@@ -372,7 +372,7 @@ const permissionResult = (settled: RequestPart, input: ToolInput): PermissionRes
   }
 
   return settled.status === "denied"
-    ? { behavior: "deny", message: settled.reason ?? "The user denied this tool call." }
+    ? { behavior: "deny", message: denialReason(settled) }
     : { behavior: "allow", updatedInput: input }
 }
 

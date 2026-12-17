@@ -786,6 +786,11 @@ it("restores each harness's choices and keeps local Permission mode separate fro
   await user.click(choice(await screen.findByRole("dialog"), "Agent harness", "pi"))
   await within(await findDraft()).findByRole("button", { name: "pi: gpt-test" })
   expect(within(newThreadDraft()).queryByRole("combobox", { name: "Effort" })).toBeNull()
+  expect(
+    within(within(newThreadDraft()).getByRole("combobox", { name: "Permission mode" })).getByText(
+      "Bypass",
+    ),
+  ).toBeTruthy()
   await user.click(choice(await screen.findByRole("dialog"), "Agent harness", "Claude Code"))
   await user.keyboard("{Escape}")
   await within(await findDraft()).findByRole("button", { name: "Claude Code: Sonnet 5.5" })

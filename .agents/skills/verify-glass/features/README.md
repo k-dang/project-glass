@@ -43,7 +43,7 @@ Each feature file has an H1 title, one paragraph of user-visible behavior, then 
 - [Tours](./tours.md): generating and reading a Tour with the pinned Claude CLI and scripted answers, without model charges.
 - [Full context and repository files](./full-context.md): expanding a diff's collapsed context up to the whole file, and the Repository tab for reading any file at the pinned head.
 - [Thread composer](./thread-composer.md): Queueing, Steering, and stopping a running Thread Turn from its composer, on the demo Thread.
-- [Permission requests and Questions](./thread-requests.md): a Claude Code Thread's Permission mode, answering its Permission requests and Questions from the transcript, and stopping while one waits, on the real pinned `claude` against a fake Anthropic API.
+- [Permission requests and Questions](./thread-requests.md): a local Thread's Permission mode, answering its Permission requests and Questions from the transcript, and stopping while one waits, on the real pinned `claude` against a fake Anthropic API.
 - [Existing Review threads](./review-threads.md): line Review threads in the diff with their resolved state and Resolve, comments and Reviews on Overview, and the outdated list.
 - [Drafts](./drafts.md): starting a Draft from a diff line's gutter, saving to the pending review on Enter with its Feedback state, delete, the Drafts list and count, and Flagged drafts after Reload.
 - [Replies](./replies.md): replying to a Review thread, published at once with its Feedback state, refused while the user has Drafts, Retry, and Reload keeping unsent text.

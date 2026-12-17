@@ -5,7 +5,9 @@ import {
   calledBy,
   callsIn,
   callsSettled,
+  createdBy,
   type Fixture,
+  forIssue,
   glassCall,
   holding,
   leadWithAThread,
@@ -169,4 +171,32 @@ describe("A Lead redirecting the Threads it started", () => {
       assert.deepStrictEqual(stopped, done({ stopped: true, canceled: 0, stillQueued: 0 }))
     }),
   )
+})
+
+describe("A Lead's pi Threads", () => {
+  for (const [leadMode, piMode] of [
+    ["auto", "bypassPermissions"],
+    ["acceptEdits", "acceptEdits"],
+  ] as const)
+    it.live(`run on ${piMode} when the Lead is on ${leadMode}, and take its messages`, () =>
+      Effect.gen(function* () {
+        const { f, fromLead } = yield* leadWithAThread({
+          harness: "claude-code",
+          permissionMode: leadMode,
+        })
+
+        const pi = createdBy(yield* fromLead(glassCall("create_thread", forIssue("Say hi", 1))))
+        const sent = yield* fromLead(messaging(pi.id, "Go on"))
+
+        assert.equal(pi.permissionMode, piMode)
+        assert.equal(sent.status, "done", sent.text)
+
+        yield* f.client.ChangePermissionMode({
+          threadId: pi.id,
+          permissionMode: "bypassPermissions",
+        })
+        const unasked = yield* fromLead(messaging(pi.id, "Go on"))
+        assert.equal(unasked.status, leadMode === "auto" ? "done" : "failed", unasked.text)
+      }),
+    )
 })

@@ -1,7 +1,7 @@
 import { Effect, Equal, Match, Option, Predicate, Record as Records, Schema, Stream } from "effect"
 import { FeedbackNote } from "./feedbackNote"
 import { FollowedRepository } from "./followedRepository"
-import { AgentHarness, defaultPermissionMode, harnessDefinitions, PermissionMode } from "./harness"
+import { AgentHarness, harnessDefinitions, PermissionMode } from "./harness"
 import { AskedQuestion, QuestionReply } from "./question"
 import { BinaryFile, ChangedFile, PullRequestRef } from "./pullRequest"
 import { Update } from "./update"
@@ -45,16 +45,6 @@ export const AgentModel = Schema.Struct({
 
 export type AgentModel = typeof AgentModel.Type
 
-export const startingPermissionMode = (
-  place: ThreadPlace,
-  harness: AgentHarness,
-  requested: PermissionMode | null,
-): PermissionMode | null => {
-  if (harnessDefinitions[harness].permissionModes.length === 0) return null
-
-  return asksPermission(place) ? (requested ?? defaultPermissionMode) : "bypassPermissions"
-}
-
 const reachOf: Record<PermissionMode, number> = {
   default: 0,
   acceptEdits: 1,
@@ -62,10 +52,22 @@ const reachOf: Record<PermissionMode, number> = {
   bypassPermissions: 3,
 }
 
-const permissionReach = (mode: PermissionMode | null) => (mode === null ? Infinity : reachOf[mode])
+export const asksLessThan = (mode: PermissionMode, than: PermissionMode) =>
+  reachOf[mode] > reachOf[than]
 
-export const asksLessThan = (mode: PermissionMode | null, than: PermissionMode | null) =>
-  permissionReach(mode) > permissionReach(than)
+export const startingPermissionMode = (
+  place: ThreadPlace,
+  harness: AgentHarness,
+  wanted: PermissionMode | null,
+): PermissionMode => {
+  if (!asksPermission(place)) return "bypassPermissions"
+
+  const { permissionModes, defaultPermissionMode } = harnessDefinitions[harness]
+
+  return wanted === null
+    ? defaultPermissionMode
+    : (permissionModes.findLast((mode) => !asksLessThan(mode, wanted)) ?? "default")
+}
 
 export const AgentCommand = Schema.Struct({
   name: Schema.String,
@@ -953,11 +955,6 @@ export type EndedGlobalChatSession = typeof EndedGlobalChatSession.Type
 export class GlobalChatSessionNotFound extends Schema.TaggedError<GlobalChatSessionNotFound>()(
   "GlobalChatSessionNotFound",
   { id: Schema.String },
-) {}
-
-export class NoPermissionModes extends Schema.TaggedError<NoPermissionModes>()(
-  "NoPermissionModes",
-  {},
 ) {}
 
 export class ThreadError extends Schema.TaggedError<ThreadError>()("ThreadError", {

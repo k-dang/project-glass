@@ -21,7 +21,6 @@ import {
   type Revision,
   RPC_PATH,
   localPlace,
-  startingPermissionMode,
   TOKEN_PARAM,
   threadLists,
 } from "@glass/contracts"
@@ -612,7 +611,7 @@ const connectDemo = Effect.fnUntraced(function* (
         harness,
         model: null,
         effort: null,
-        permissionMode: startingPermissionMode(localPlace, harness, "default"),
+        permissionMode: harness === "pi" ? null : "default",
         place: localPlace,
         message,
         images,

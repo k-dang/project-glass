@@ -399,15 +399,46 @@ describe("Glass's Thread tools called by a Thread", () => {
       yield* f.send(parent.id, glassCall("create_thread", onThisDevice("Investigate")))
       const [local, inSandbox, pi] = callsIn(yield* f.transcript(parent.id, callsSettled(3)))
 
-      const refused = {
-        status: "failed",
-        text: "That Thread would ask the user less than you do, so you can't create it. Create one on this device with Claude Code instead, or ask the user to.",
-      }
-
       assert.equal(createdIn(local).permissionMode, "default")
-      assert.deepStrictEqual([calledBy(inSandbox), calledBy(pi)], [refused, refused])
-      assert.equal((yield* f.threads).length, 2)
+      assert.deepStrictEqual(calledBy(inSandbox), {
+        status: "failed",
+        text: "A Thread in a Sandbox would ask the user less than you do, so you can't create one there. Create it on this device instead, or ask the user to.",
+      })
+      assert.equal(createdIn(pi).permissionMode, "default")
+      assert.equal((yield* f.threads).length, 3)
     }),
+  )
+
+  it.live(
+    "steps an auto Thread's mode down for the pi Thread it creates, then can message it",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* threadsFixture
+
+        const parent = yield* f.start(glassCall("create_thread", onThisDevice("Investigate")), {
+          harness: "claude-code",
+          model: null,
+          effort: null,
+          permissionMode: "auto",
+        })
+
+        const [created] = callsIn(yield* f.transcript(parent.id, callsSettled(1)))
+        const pi = createdIn(created)
+        assert.equal(pi.permissionMode, "acceptEdits")
+
+        const message = glassCall("send_thread_message", { threadId: pi.id, message: "Go on" })
+        yield* f.send(parent.id, message)
+        const [, sent] = callsIn(yield* f.transcript(parent.id, callsSettled(2)))
+        assert.equal(calledBy(sent).status, "done", calledBy(sent).text)
+
+        yield* f.client.ChangePermissionMode({
+          threadId: pi.id,
+          permissionMode: "bypassPermissions",
+        })
+        yield* f.send(parent.id, message)
+        const [, , refused] = callsIn(yield* f.transcript(parent.id, callsSettled(3)))
+        assert.include(calledBy(refused).text, "asks the user less than you do")
+      }),
   )
 
   it.live("refuses a message to itself", () =>
@@ -462,25 +493,25 @@ const decodeThreads = decodeCall(
 
 describe("An Agent review started by a Thread", () => {
   it.live(
-    "is refused to a Thread in a Sandbox or with a Permission mode, and starts for one on this device, keeping its own Thread unlisted",
+    "is refused to a Thread in a Sandbox or one that asks the user, and starts for one that never asks, keeping its own Thread unlisted",
     () =>
       Effect.gen(function* () {
         const f = yield* reviewingFromThreads
 
         const sandboxed = yield* f.startSandbox(f.startReview)
 
-        const withMode = yield* f.start(f.startReview, {
+        const asking = yield* f.start(f.startReview, {
           harness: "claude-code",
           model: null,
           effort: null,
-          permissionMode: "bypassPermissions",
+          permissionMode: "auto",
         })
 
         const [fromSandbox] = callsIn(yield* f.transcript(sandboxed.id, callsSettled(1)))
-        const [fromMode] = callsIn(yield* f.transcript(withMode.id, callsSettled(1)))
+        const [fromAsking] = callsIn(yield* f.transcript(asking.id, callsSettled(1)))
 
         assert.deepStrictEqual(
-          [calledBy(fromSandbox), calledBy(fromMode)],
+          [calledBy(fromSandbox), calledBy(fromAsking)],
           [
             {
               status: "failed",
@@ -505,7 +536,7 @@ describe("An Agent review started by a Thread", () => {
 
         assert.sameMembers(
           decodeThreads(calledBy(listed)).threads.map(({ thread: { id } }) => id),
-          [thread.id, withMode.id, sandboxed.id],
+          [thread.id, asking.id, sandboxed.id],
         )
       }),
   )
