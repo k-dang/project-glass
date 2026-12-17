@@ -237,9 +237,9 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
           localSkills: local,
         }),
       ListThreadCommands: ({ threadId }) => threads.commands(threadId),
-      ListNewThreadFiles: ({ place, repository, baseBranch }) =>
-        threads.newThreadFiles(place, repository, baseBranch),
-      ListThreadFiles: ({ threadId }) => threads.files(threadId),
+      SearchNewThreadFiles: ({ place, repository, baseBranch, query }) =>
+        threads.searchNewThreadFiles(place, repository, baseBranch, query),
+      SearchThreadFiles: ({ threadId, query }) => threads.searchFiles(threadId, query),
       FindThreadFiles: ({ threadId, paths }) => threads.existingFiles(threadId, paths),
       GetThreadFile: ({ threadId, path }) => threads.file(threadId, path),
       ListSandboxProviders: () => Effect.succeed(sandboxes.providers),

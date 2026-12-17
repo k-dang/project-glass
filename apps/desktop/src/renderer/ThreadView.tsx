@@ -607,7 +607,6 @@ export function ThreadComposer(props: {
   const waiting = turns.at(-1)?.parts.find(isWaiting)
   const [composed, setComposed] = usePersistedComposer(atoms)
   const commands = useAtomValue(atoms.commands)
-  const files = useAtomValue(atoms.files)
   const sent = useAtomValue(atoms.send)
   const send = useAtomSet(atoms.send, { mode: "promiseExit" })
   const steered = useAtomValue(atoms.steer)
@@ -652,7 +651,7 @@ export function ThreadComposer(props: {
         beam={props.beam ?? false}
         notice={waiting !== undefined && <WaitingNotice waiting={waiting} />}
         commands={commands}
-        files={files}
+        fileSource={atoms.fileSource}
         pickers={props.pickers}
         suggestions={props.suggestions ?? []}
       />

@@ -11,7 +11,7 @@ import { createContext, useContext } from "react"
 import {
   ThreadRequest,
   threadCommandsAtom,
-  threadFilesAtom,
+  type FileSource,
   answerRequestAtom,
   cancelQueuedAtom,
   saveUnsent,
@@ -38,7 +38,7 @@ export interface ThreadAtoms extends PersistedComposer {
   readonly sendQueued: Atom.AtomResultFn<string, void, BackendError>
   readonly answer: (requestId: string) => Atom.AtomResultFn<RequestAnswer, void, BackendError>
   readonly commands: Atom.Atom<ReadonlyArray<AgentCommand>>
-  readonly files: Atom.Atom<ReadonlyArray<string>>
+  readonly fileSource?: FileSource
 }
 
 export const threadAtoms = (threadId: string): ThreadAtoms => ({
@@ -54,7 +54,7 @@ export const threadAtoms = (threadId: string): ThreadAtoms => ({
   unsent: unsentMessageAtom(threadId),
   saveUnsent: (registry, composed) => saveUnsent(registry, threadId, composed),
   commands: threadCommandsAtom(threadId),
-  files: threadFilesAtom(threadId),
+  fileSource: { threadId },
 })
 
 export const ThreadAtomsContext = createContext<ThreadAtoms | null>(null)

@@ -80,3 +80,5 @@ export const mentionedToDoIds = (text: string): ReadonlyArray<number> => [
     mentionsIn(text).flatMap((mentioned) => (mentioned.kind === "toDo" ? [mentioned.id] : [])),
   ),
 ]
+
+export const MAX_COMPOSER_CHOICES = 6

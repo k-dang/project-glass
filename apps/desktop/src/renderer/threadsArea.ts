@@ -320,8 +320,6 @@ const COMPOSER_LISTING_IDLE_TTL = "5 minutes"
 
 export const noCommands: ReadonlyArray<AgentCommand> = []
 
-export const noFiles: ReadonlyArray<string> = []
-
 const listedOr = <A>(
   listing: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<A>, unknown>>,
   none: ReadonlyArray<A>,
@@ -385,39 +383,38 @@ export const threadCommandsAtom = Atom.family((threadId: string) =>
   ),
 )
 
-class NewThreadBranch extends Data.Class<{
-  readonly place: string
-  readonly repository: FollowedRepository
-  readonly baseBranch: string
-}> {}
+export type FileSource =
+  | { readonly threadId: string }
+  | {
+      readonly place: ThreadPlace
+      readonly repository: FollowedRepository
+      readonly baseBranch: string
+    }
 
-const newThreadFilesFamily = Atom.family((branch: NewThreadBranch) =>
-  listedOr(
-    backendRuntime.atom(
-      Backend.use((backend) =>
-        backend.ListNewThreadFiles({
-          place: placeOfKey(branch.place),
-          repository: branch.repository,
-          baseBranch: branch.baseBranch,
-        }),
+const noFiles: ReadonlyArray<string> = []
+
+export const unlistedFiles = Atom.make(noFiles)
+
+export const mentionFilesAtom = Atom.family(
+  ({ source, query }: { source: FileSource; query: string }) =>
+    backendRuntime
+      .atom((get): Effect.Effect<ReadonlyArray<string>, BackendError, Backend> => {
+        if ("threadId" in source) {
+          get(sandboxReachableAtom(source.threadId))
+
+          return Backend.use((backend) => backend.SearchThreadFiles({ ...source, query }))
+        }
+
+        return Backend.use((backend) => backend.SearchNewThreadFiles({ ...source, query }))
+      })
+      .pipe(
+        Atom.map((listed) =>
+          AsyncResult.isInitial(listed)
+            ? null
+            : Option.getOrElse(AsyncResult.value(listed), () => noFiles),
+        ),
+        Atom.setIdleTTL("5 seconds"),
       ),
-    ),
-    noFiles,
-  ),
-)
-
-export const newThreadFilesAtom = (
-  place: string,
-  repository: FollowedRepository,
-  baseBranch: string,
-) => newThreadFilesFamily(new NewThreadBranch({ place, repository, baseBranch }))
-
-export const threadFilesAtom = Atom.family((threadId: string) =>
-  relistedOnReachAtom(
-    threadId,
-    Backend.use((backend) => backend.ListThreadFiles({ threadId })),
-    noFiles,
-  ),
 )
 
 export const changeModelAtom = Atom.family((threadId: string) =>

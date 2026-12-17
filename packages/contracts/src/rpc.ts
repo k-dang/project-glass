@@ -555,17 +555,18 @@ export class GlassRpcs extends RpcGroup.make(
     success: Schema.Array(AgentCommand),
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
-  Rpc.make("ListNewThreadFiles", {
+  Rpc.make("SearchNewThreadFiles", {
     payload: {
       place: ThreadPlace,
       repository: FollowedRepository,
       baseBranch: Schema.String,
+      query: Schema.String,
     },
     success: Schema.Array(Schema.String),
     error: Schema.Union([InvalidLocalCheckout, ThreadError]),
   }),
-  Rpc.make("ListThreadFiles", {
-    payload: { threadId: Schema.String },
+  Rpc.make("SearchThreadFiles", {
+    payload: { threadId: Schema.String, query: Schema.String },
     success: Schema.Array(Schema.String),
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),

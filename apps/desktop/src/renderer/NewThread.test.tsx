@@ -212,6 +212,30 @@ const noneStarting = () =>
     ).toBeNull(),
   )
 
+it("searches the selected place's base branch for file mentions before starting a Thread", async () => {
+  const { user } = newThread([linkedCheckout(greeter), followed(greeter)], {
+    ...sandbox(),
+    SearchNewThreadFiles: (payload, options) =>
+      inSandbox(payload.place)
+        ? Effect.succeed(
+            payload.baseBranch === "main" && payload.query === "read" ? ["README-remote.md"] : [],
+          )
+        : passThrough(payload, options),
+  })
+
+  const draft = await findDraft()
+  await baseBranchShows("main")
+  const composer = within(draft).getByRole("textbox", { name: "Message" })
+  await user.type(composer, "@read")
+  await screen.findByRole("option", { name: "README.md" })
+  await user.keyboard("{Escape}{Backspace>5}")
+  await selecting(user)("Where the Thread runs", "Fake Sandboxes")
+  await baseBranchShows("main")
+  await user.type(within(newThreadDraft()).getByRole("textbox", { name: "Message" }), "@read")
+  await screen.findByRole("option", { name: "README-remote.md" })
+  expect(screen.queryByRole("option", { name: "README.md" })).toBeNull()
+})
+
 it("starts a Thread from its first message, on the repository's default branch", async () => {
   const creating: Creating = []
   const { user } = newThread([linkedCheckout(greeter)], creatingIn(creating))
