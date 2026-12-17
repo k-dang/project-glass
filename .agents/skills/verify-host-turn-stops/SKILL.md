@@ -34,11 +34,11 @@ None open. Mutants keep the fixed ones shown to fail: `StopRepliesWithSteers` ha
 
 ## Coverage
 
-Synced with the code at commit `47cb65ca`. Before you trust a result, run `git diff 47cb65ca -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `557deae7`. Before you trust a result, run `git diff 557deae7 -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
-| `AgentStartsTurn` | `begin` in `apps/server/src/agentHost/turnLoop.ts` and `advance` (`Begin`) in `apps/server/src/agentHost/turnPhase.ts`; `startTurn` in `apps/server/src/agentHost/HostThreads.ts` |
+| `AgentStartsTurn` | `begin` in `apps/server/src/agentHost/turnLoop.ts` and `advance` (`Begin`) in `apps/server/src/agentHost/turnPhase.ts`; `startTurn` in `apps/server/src/agentHost/HostThreads.ts`, which holds the session lock through admission |
 | `YouSteer`, `SteerFallsBack` | `steer` and `trySteer` in `apps/server/src/ThreadTurns.ts`, which send the message with `startOrQueue` only when it never left Glass or the host refused it, and fail with `steerReplyLost` when its reply is lost (`replyLost` in `apps/server/src/Placement.ts`) or late (`boundHostCall`); `steer` in `turnLoop.ts` (`Steer` only while `Running`) and in `apps/server/src/agentHost/claudeAdapter.ts` |
 | `AgentReadsSteer`, `AgentAnswersSteer` | Claude Code taking in a priority prompt; `takeIn` and `showSteers` in `apps/server/src/agentHost/claudeTurn.ts` |
 | `AgentWrites`, `OverBudgetStop` | `settle` (the `full` check) and `stopOverBudget` in `turnLoop.ts`; `append` in `apps/server/src/agentHost/Journal.ts` |
