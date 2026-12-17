@@ -100,7 +100,6 @@ export class Plugins extends Context.Service<
 
         if (paths.length === 0) return Plugins.of({ sandboxProviders: new Map() })
 
-        // WARNING: jiti/static imports jiti's TypeScript transform statically, so the backend bundle includes it.
         const { createJiti } = yield* Effect.promise(() => import("jiti/static"))
         const jiti = createJiti(import.meta.url, { moduleCache: false })
 

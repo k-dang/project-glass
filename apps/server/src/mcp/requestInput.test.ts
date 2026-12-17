@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { ASK_TIMEOUT_SECONDS } from "../AgentInputs"
 import { GlobalChatCaller } from "./McpCredentials"
 import {
   InputPending,
@@ -133,43 +134,48 @@ describe("request_input", () => {
     }),
   )
 
-  it.live("returns timed out and drops the question when nobody answers", () => {
-    const timeout = Duration.seconds(1)
+  it.live("keeps reporting progress until the Inbox deadline, then drops the question", () => {
+    return withGatedDeadline(Duration.seconds(15), (progress) =>
+      withGatedDeadline(Duration.seconds(ASK_TIMEOUT_SECONDS), ({ deadlineSet, passDeadline }) =>
+        Effect.gen(function* () {
+          const { client, mcp } = yield* start
 
-    return withGatedDeadline(timeout, ({ deadlineSet, passDeadline }) =>
-      Effect.gen(function* () {
-        const { client, mcp } = yield* start
+          const call = mcp.request("tools/call", {
+            name: "request_input",
+            arguments: {
+              type: "question",
+              blocking: true,
+              title: "Still there?",
+            },
+            _meta: { progressToken: "still-waiting" },
+          })
 
-        const call = mcp.request("tools/call", {
-          name: "request_input",
-          arguments: {
-            type: "question",
-            blocking: true,
-            title: "Still there?",
-            timeoutSeconds: Duration.toSeconds(timeout),
-          },
-        })
+          const inFlight = yield* Effect.forkChild(call.response)
 
-        const inFlight = yield* Effect.forkChild(call.response)
+          const [asked] = outside(yield* inboxWhen(client, (items) => outside(items).length === 1))
+          assert.isDefined(asked)
 
-        const [asked] = outside(yield* inboxWhen(client, (items) => outside(items).length === 1))
-        assert.isDefined(asked)
+          yield* deadlineSet
+          yield* progress.deadlineSet
+          yield* progress.passDeadline
+          yield* progress.deadlineSet
+          yield* passDeadline
+          const response = yield* Fiber.join(inFlight)
+          assert.lengthOf(
+            response.messages.filter(({ method }) => method === "notifications/progress"),
+            2,
+          )
 
-        yield* deadlineSet
-        yield* passDeadline
+          assert.deepStrictEqual(askResult(toolResult(response)), InputTimedOut.make({}))
+          yield* inboxWhen(client, (items) => outside(items).length === 0)
 
-        assert.deepStrictEqual(
-          askResult(toolResult(yield* Fiber.join(inFlight))),
-          InputTimedOut.make({}),
-        )
-        yield* inboxWhen(client, (items) => outside(items).length === 0)
+          const late = yield* client
+            .AnswerAgentInput({ id: asked.id, answer: InputText.make({ text: "too late" }) })
+            .pipe(Effect.flip)
 
-        const late = yield* client
-          .AnswerAgentInput({ id: asked.id, answer: InputText.make({ text: "too late" }) })
-          .pipe(Effect.flip)
-
-        assert.equal(late._tag, "AgentInputNotWaiting")
-      }),
+          assert.equal(late._tag, "AgentInputNotWaiting")
+        }),
+      ),
     )
   })
 
