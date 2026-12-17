@@ -16,7 +16,6 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
-  useCallback,
   useState,
 } from "react"
 import { Button } from "@/components/ui/button"
@@ -26,6 +25,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { Backend, backendRuntime, useBackendRuntime } from "./backend"
+import { useWhenVisible } from "./useWhenVisible"
 import { useStartThread } from "./threadsArea"
 import { createImageViewer, ImageViewer } from "./ImageViewer"
 import { imageFiles, imageSrc, maxToDoImageBytes, readToDoImages } from "./pastedImages"
@@ -636,29 +636,6 @@ function ToDoEditor(props: {
       </div>
     </form>
   )
-}
-
-function useWhenVisible() {
-  const [visible, setVisible] = useState(globalThis.IntersectionObserver === undefined)
-
-  const setElement = useCallback(
-    (element: HTMLElement | null) => {
-      if (element === null || visible || globalThis.IntersectionObserver === undefined) {
-        return undefined
-      }
-
-      const observer = new IntersectionObserver((entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) setVisible(true)
-      })
-
-      observer.observe(element)
-
-      return () => observer.disconnect()
-    },
-    [visible],
-  )
-
-  return { setElement, visible }
 }
 
 function SavedImages(props: { toDo: ToDo }) {

@@ -82,6 +82,7 @@ import {
 } from "../../test/testBackend"
 import { Gone } from "../../../server/test/desktopTests"
 import { BROWSER_PARTITION, PAGE_EVENT_CHANNEL } from "@glass/contracts/desktop"
+import { loadHighlighter } from "./lib/highlighter"
 import { threadFileAddress } from "./browserAddress"
 import { base, diff, seedGreeting } from "../../test/pullRequests"
 import { pullRequestRef, revision } from "../../test/workspace"
@@ -2267,6 +2268,35 @@ it("links the files a Turn named once it ends, and opens HTML in the Browser pan
 
   expect(page.getAttribute("partition")).toBe(BROWSER_PARTITION)
   await waitFor(() => expect(loaded).toEqual([threadFileAddress(thread.id, "docs/explainer.html")]))
+})
+
+it("keeps code readable before it scrolls into view and highlights it on arrival", async () => {
+  const reveal = new Map<Element, () => void>()
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly notify: (entries: Array<{ isIntersecting: boolean }>) => void) {}
+      observe(element: Element) {
+        reveal.set(element, () => this.notify([{ isIntersecting: true }]))
+      }
+      unobserve(element: Element) {
+        reveal.delete(element)
+      }
+      disconnect() {}
+    },
+  )
+
+  const highlighter = await loadHighlighter("ts")
+  const highlight = vi.spyOn(highlighter!, "highlight")
+  onTestFinished(() => highlight.mockRestore())
+  const code = "const answer = 42"
+  mount({ seed: replied("```ts\n" + code + "\n```") })
+  const block = (await screen.findByText(code)).closest("pre")!
+  expect(highlight).not.toHaveBeenCalled()
+
+  reveal.get(block)!()
+  await waitFor(() => expect(highlight).toHaveBeenCalled())
+  expect(block.textContent).toBe(code)
 })
 
 it("shows a Turn's Markdown images and links to Windows paths in the Thread's folder, rereading images when a Turn ends", async () => {
