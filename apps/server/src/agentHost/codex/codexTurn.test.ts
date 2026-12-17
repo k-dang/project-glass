@@ -211,9 +211,16 @@ it("settles an answered request in place", () => {
   assert.deepStrictEqual(state?.turn.parts, [{ ...asked, status: "allowed" }])
 })
 
-it("withdraws a request Codex asks while no Turn runs", () => {
+it("withdraws a request that arrives during a stop or between Turns", () => {
   const asked = permissionRequest("request-1", "shell", { command: "ls" })
 
+  const waiting = run([turnStarted]).state
+  const stopping = run([Input.Asked({ part: asked })], waiting, TurnStopped.make({}))
+  assert.deepStrictEqual(stopping, {
+    state: waiting,
+    events: [],
+    commands: [Command.Withdraw({ requestIds: ["request-1"] })],
+  })
   assert.deepStrictEqual(run([Input.Asked({ part: asked })], null), {
     state: null,
     events: [],

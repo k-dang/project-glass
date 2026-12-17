@@ -23,8 +23,6 @@ import {
   AgentStatusesChanged,
   QuestionPart,
   type QuestionReply,
-  type HostAnswer,
-  RequestNotWaiting,
   type RequestPart,
   SUGGEST_DRAFT_TOOL,
   withContextOf,
@@ -62,7 +60,7 @@ import {
   notRunning,
   type ReviewBrief,
 } from "./protocol"
-import { denialReason, settleWith } from "./requests"
+import { denialReason, waitingRequests } from "./requests"
 import type { WrittenSkills } from "./sentSkills"
 import { claudeToolInput, type ToolReply } from "./hostTool"
 import { suggestDraft, suggestDraftDescription, suggestDraftParameters } from "./suggestDraftTool"
@@ -376,12 +374,6 @@ const permissionResult = (settled: RequestPart, input: ToolInput): PermissionRes
     : { behavior: "allow", updatedInput: input }
 }
 
-interface Asked {
-  readonly part: RequestPart
-  readonly input: ToolInput
-  readonly answered: Deferred.Deferred<PermissionResult>
-}
-
 const agentCommands = (commands: ReadonlyArray<SlashCommand>) =>
   commands.map(({ name, description }): AgentCommand => ({ name, description }))
 
@@ -404,21 +396,23 @@ const startSession = Effect.fnUntraced(function* (
 ) {
   const prompts = yield* Queue.unbounded<SDKUserMessage>()
   const requests = yield* Queue.unbounded<Input>()
-  const waiting = new Map<string, Asked>()
+  const waiting = waitingRequests(requests)
   const runPromise = yield* FiberSet.makeRuntimePromise()
 
   const ask = (toolName: string, input: ToolInput, requestId: string) =>
     Effect.gen(function* () {
       const part = requestOf(requestId, toolName, input)
       const answered = yield* Deferred.make<PermissionResult>()
-      waiting.set(requestId, { part, input, answered })
-      yield* Queue.offer(requests, Input.Asked({ part }))
+      yield* waiting.ask(part, (settled) =>
+        Effect.asVoid(
+          settled === null
+            ? Queue.offer(requests, Input.Expired({ requestId }))
+            : Deferred.succeed(answered, permissionResult(settled, input)),
+        ),
+      )
 
       return yield* Deferred.await(answered)
-    }).pipe(
-      Effect.onInterrupt(() => Queue.offer(requests, Input.Expired({ requestId }))),
-      Effect.ensuring(Effect.sync(() => waiting.delete(requestId))),
-    )
+    }).pipe(Effect.onInterrupt(() => waiting.withdraw(requestId)))
 
   // WARNING: Claude Code refuses to resume a session it hasn't saved, and to start one it has.
   const saved = yield* Effect.tryPromise(() => sdk.getSessionInfo(thread, { dir: folder })).pipe(
@@ -553,18 +547,7 @@ const startSession = Effect.fnUntraced(function* (
           () => new HostThreadError({ message: "Claude Code couldn't stop that task. Try again." }),
         ),
       ),
-    answer: Effect.fnUntraced(function* (requestId: string, answer: HostAnswer) {
-      const asked = waiting.get(requestId)
-
-      if (asked === undefined) return yield* new RequestNotWaiting()
-
-      const settled = yield* settleWith(asked.part, answer)
-      waiting.delete(requestId)
-      yield* Queue.offer(requests, Input.Answered({ requestId, answer }))
-      yield* Deferred.succeed(asked.answered, permissionResult(settled, asked.input))
-
-      return undefined
-    }),
+    answer: waiting.answerWhile(turns.isRunning),
     commands: Effect.tryPromise(() => session.supportedCommands()).pipe(
       Effect.map(agentCommands),
       failure("Claude Code didn't list its commands. Try again."),

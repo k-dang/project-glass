@@ -1,18 +1,14 @@
 import type { PermissionMode } from "@glass/contracts"
-import { Data, Effect, FileSystem, Option, Predicate, Schema } from "effect"
+import { Data, Effect, FileSystem, Option, type PlatformError, Predicate, Schema } from "effect"
+import { randomUUID } from "node:crypto"
 import { dirname, resolve } from "node:path"
 import { isInside } from "./FolderFiles"
+import { piFilesFolder, storedFile } from "./piFiles"
 import { ToolInput } from "./toolCalls"
 
 const GATE_FLAG = "glass-permission-gate"
 
-// WARNING: pi keeps a flag's value across an extension reload, gives it to no other extension, and refuses to start when nothing registers it.
-export const piPermissionGateFlags = (token: string) => [`--${GATE_FLAG}`, token]
-
-// WARNING: pi loads extensions in the order of their flags, so this one, given first, takes the token out of process.argv before a user's extension can read it. pi blocks a tool call whose handler throws.
-// WARNING: pi tells every extension a dialog's title, so the token goes in the placeholder, which it doesn't.
-// WARNING: An extension can register any tool name, even a built-in's or one like Glass's, so the source comes only from where pi says the tool did.
-export const piPermissionGateExtension = (glassTools: string) => `
+const gateExtension = (glassTools: string) => `
 const flag = ${JSON.stringify(GATE_FLAG)}
 const glassTools = ${JSON.stringify(glassTools)}
 
@@ -29,7 +25,7 @@ export default function (pi) {
 
   pi.on("tool_call", async ({ toolName, input }, ctx) => {
     const token = pi.getFlag(flag)
-    if (typeof token !== "string") throw new Error("Glass can't check this tool call.")
+    if (typeof token !== "string" || token === "") throw new Error("Glass can't check this tool call.")
     const tool = pi.getAllTools().find(({ name }) => name === toolName)
     const call = { toolName, source: sourceOf(tool?.sourceInfo?.path), input }
     const answer = await ctx.ui.input("Glass permission", token + JSON.stringify(call), { signal: ctx.signal })
@@ -39,6 +35,13 @@ export default function (pi) {
   })
 }
 `
+
+export const piPermissionGate = Effect.fnUntraced(function* (glassTools: string) {
+  const token = randomUUID()
+  const path = yield* storedFile(piFilesFolder, "permission-gate.js", gateExtension(glassTools))
+
+  return { token, flags: [`--${GATE_FLAG}`, token, "--extension", path] }
+})
 
 const GatedCall = Schema.Struct({
   toolName: Schema.String,
@@ -54,14 +57,15 @@ export type Ruling = Data.TaggedEnum<{
 export const Ruling = Data.taggedEnum<Ruling>()
 
 export const gatedCallIn = (placeholder: string | undefined, token: string | null) =>
-  token !== null && placeholder?.startsWith(token) ? placeholder.slice(token.length) : null
+  token !== null && token.length > 0 && placeholder?.startsWith(token)
+    ? placeholder.slice(token.length)
+    : null
 
 const decodeGatedCall = Schema.decodeUnknownOption(Schema.fromJsonString(GatedCall))
 
 export const gateAnswer = (refusal: string | null) =>
   JSON.stringify(refusal === null ? { allowed: true } : { allowed: false, reason: refusal })
 
-// WARNING: A codemode script reaches this device only through other tools, and pi sends each of those calls through the gate.
 const neverAsks: ReadonlyMap<string, string> = new Map([
   ["read", "builtin:read"],
   ["grep", "builtin:grep"],
@@ -79,31 +83,35 @@ const editsFiles: ReadonlyMap<string, string> = new Map([
   ["write", "builtin:write"],
 ])
 
-// WARNING: pi writes through links, and through one whose target is missing it creates the file there.
-const staysIn = (
-  root: string,
-  path: string,
-): Effect.Effect<boolean, never, FileSystem.FileSystem> =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const real = yield* Effect.option(fs.realPath(path))
+const ifPresent = (inspect: Effect.Effect<string, PlatformError.PlatformError>) =>
+  inspect.pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)))
 
-    if (Option.isSome(real)) return real.value === root || isInside(root, real.value)
-
-    const isLink = Option.isSome(yield* Effect.option(fs.readLink(path)))
-
-    return !isLink && dirname(path) !== path && (yield* staysIn(root, dirname(path)))
-  })
-
-// WARNING: pi expands a leading ~, @ or file: and turns unusual spaces into plain ones, so such a path can leave the folder without looking like it.
 const isInFolder = (folder: string, path: Schema.Json | undefined) =>
-  Predicate.isString(path) && !/^(?:[~@]|file:)|[^\S ]/i.test(path)
-    ? FileSystem.FileSystem.pipe(
-        Effect.flatMap((fs) => fs.realPath(folder)),
-        Effect.flatMap((root) => staysIn(root, resolve(folder, path))),
-        Effect.orElseSucceed(() => false),
-      )
-    : Effect.succeed(false)
+  Effect.gen(function* () {
+    if (!Predicate.isString(path) || !path || /^(?:[~@]|file:)|[^\S ]/i.test(path)) return false
+
+    if (process.platform === "win32" && /^(?:[/\\]|[a-z]:(?![/\\]))/i.test(path)) return false
+
+    let target = resolve(folder, path)
+
+    if (!isInside(folder, target)) return false
+
+    const fs = yield* FileSystem.FileSystem
+    const root = yield* fs.realPath(folder)
+
+    while (true) {
+      const real = yield* ifPresent(fs.realPath(target))
+
+      if (real !== undefined) return real === root || isInside(root, real)
+
+      if ((yield* ifPresent(fs.readLink(target))) !== undefined) return false
+
+      const parent = dirname(target)
+
+      if (parent === target) return false
+      target = parent
+    }
+  }).pipe(Effect.orElseSucceed(() => false))
 
 export const rulingOn = Effect.fnUntraced(function* (
   gatedCall: string,
