@@ -38,7 +38,6 @@ export class PublishedComment extends Schema.TaggedClass<PublishedComment>()("Pu
   reactions: Schema.Array(ReactionGroup),
 }) {}
 
-// WARNING: GitHub anchors multiline comments on their last line.
 export class LineReviewThread extends Schema.Class<LineReviewThread>("LineReviewThread")({
   id: Schema.String,
   path: Schema.String,

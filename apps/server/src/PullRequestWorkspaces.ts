@@ -43,7 +43,6 @@ export class PullRequestWorkspaces extends Context.Service<
       const scope = yield* Scope.Scope
       const slots = yield* Semaphore.make(PREFETCH_SLOTS)
       const prefetches = new Map<string, Prefetch>()
-      // WARNING: GitHub doesn't move updatedAt for some of Glass's own writes, such as viewed files, so a workspace is served from here at most once.
       const opened = new Set<string>()
 
       const take = (key: string) => {

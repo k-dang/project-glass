@@ -122,11 +122,9 @@ export const mirrorOf = (mirror: Mirror, repository: FollowedRepository) =>
     (candidate) => repositoryKey(candidate.repository) === repositoryKey(repository),
   )
 
-// WARNING: GitHub matches owner and repository names ignoring case, and answers with its own spelling of them.
 export const isRepositoryOf =
-  ({ owner, repo }: Pick<PullRequestRef, "owner" | "repo">) =>
-  (repository: FollowedRepository) =>
-    repositoryKey(repository).toLowerCase() === `${owner}/${repo}`.toLowerCase()
+  (ref: Pick<PullRequestRef, "owner" | "repo">) => (repository: FollowedRepository) =>
+    repositoryKey(repository) === repositoryKey(ref)
 
 export const mirroredRepositoryOf = (mirror: Mirror, pullRequest: PullRequestRef) =>
   mirror.repositories.find(({ repository }) => isRepositoryOf(pullRequest)(repository))

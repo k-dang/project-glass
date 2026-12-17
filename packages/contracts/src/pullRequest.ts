@@ -3,6 +3,7 @@ import { ConnectionError } from "./connection"
 import { LineReviewThread, OutdatedReviewThread, ReactionGroup, TimelineItem } from "./comment"
 import { Draft } from "./draft"
 import { MergeAction, MergeUnderWay } from "./merge"
+import { repositoryKey } from "./followedRepository"
 import { Revision } from "./revision"
 
 const GRAPHQL_INT_MAX = 2 ** 31 - 1
@@ -13,9 +14,7 @@ export class PullRequestRef extends Schema.Class<PullRequestRef>("PullRequestRef
   number: Schema.Int.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(GRAPHQL_INT_MAX)),
 }) {}
 
-// WARNING: GitHub matches owner and repository names ignoring case.
-export const referenceKey = ({ owner, repo, number }: PullRequestRef) =>
-  `${owner.toLowerCase()}/${repo.toLowerCase()}#${number}`
+export const referenceKey = (ref: PullRequestRef) => `${repositoryKey(ref)}#${ref.number}`
 
 export const referenceText = ({ owner, repo, number }: PullRequestRef) =>
   `${owner}/${repo}#${number}`
@@ -50,6 +49,9 @@ export class Check extends Schema.Class<Check>("Check")({
 export const Mergeable = Schema.Literals(["mergeable", "behind", "conflicting", "checking"])
 
 export type Mergeable = typeof Mergeable.Type
+
+export const requestedReviewerNames = (reviewers: ReadonlyArray<Reviewer>) =>
+  reviewers.flatMap(({ state, name }) => (state === "requested" ? [name] : [])).toSorted()
 
 export class PullRequestStatus extends Schema.Class<PullRequestStatus>("PullRequestStatus")({
   state: PullRequestState,
@@ -132,7 +134,6 @@ export class PullRequestWorkspace extends Schema.Class<PullRequestWorkspace>(
   drafts: Schema.Array(Draft),
 }) {}
 
-// WARNING: GitHub returns the same not-found response for nonexistent and inaccessible private repositories.
 export class PullRequestNotFound extends Schema.TaggedError<PullRequestNotFound>()(
   "PullRequestNotFound",
   { ref: PullRequestRef },

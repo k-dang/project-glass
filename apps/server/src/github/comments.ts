@@ -137,14 +137,13 @@ const timelineTime = (item: PublishedComment | Review) =>
 export const textDiffPaths = (files: ReadonlyArray<ChangedFile>): ReadonlySet<string> =>
   new Set(files.flatMap((file) => (Predicate.isTagged(file.patch, "TextPatch") ? [file.path] : [])))
 
-export const isOnLine = (
-  reviewThread: typeof GitHubReviewThread.Type,
+export const reviewAnchor = (
+  { subjectType, isOutdated, line: endLine, diffSide, path }: typeof GitHubReviewThread.Type,
   shown: ReadonlySet<string>,
-): reviewThread is typeof GitHubReviewThread.Type & { readonly line: number } =>
-  reviewThread.subjectType === "LINE" &&
-  !reviewThread.isOutdated &&
-  reviewThread.line !== null &&
-  shown.has(reviewThread.path)
+) =>
+  subjectType === "LINE" && !isOutdated && endLine !== null && shown.has(path)
+    ? { side: fromGitHubSide(diffSide), line: endLine }
+    : null
 
 export const toReviewThreadsAndTimeline = (
   files: ReadonlyArray<ChangedFile>,
@@ -165,13 +164,14 @@ export const toReviewThreadsAndTimeline = (
     const { id, path, isResolved: resolved } = reviewThread
     const comments = Arr.map(published, toComment)
 
-    if (isOnLine(reviewThread, shown)) {
+    const anchor = reviewAnchor(reviewThread, shown)
+
+    if (anchor !== null) {
       onLines.push(
         new LineReviewThread({
           id,
           path,
-          side: fromGitHubSide(reviewThread.diffSide),
-          line: reviewThread.line,
+          ...anchor,
           resolved,
           comments,
         }),

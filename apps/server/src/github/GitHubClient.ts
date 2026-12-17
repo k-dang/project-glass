@@ -34,7 +34,6 @@ import {
   StaleRevision,
   TextFile,
   TokenRejected,
-  type TokenSource,
   Viewer,
 } from "@glass/contracts"
 import {
@@ -83,11 +82,7 @@ import {
 } from "./drafts"
 import { fromGitHubSide, toGitHubSide } from "./diffSide"
 import { GitHubAuth } from "./GitHubAuth"
-import {
-  BackgroundGitHubRequest,
-  GitHubErrorResponse,
-  GitHubRequestPolicy,
-} from "./GitHubRequestPolicy"
+import { GitHubErrorResponse, GitHubRequestPolicy } from "./GitHubRequestPolicy"
 import {
   type Attention,
   type PullRequestObservation,
@@ -216,14 +211,12 @@ const unavailable = (message: string) => (cause: { readonly message: string }) =
     Effect.andThen(Effect.fail(new GitHubUnavailable({ message }))),
   )
 
-const pendingReviewLock = WriteLock.keyed("GitHubClient.pendingReview")
+const unreadable = unavailable("GitHub sent a response Glass couldn't read. Try again in a moment.")
 
-const readsLock = WriteLock.keyed("GitHubClient.reads")
+const pendingReviewLock = WriteLock.keyed("GitHubClient.pendingReview")
 
 const withPendingReview = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   pendingReviewLock.exclusive("reviews", effect)
-
-const withReads = <A, E, R>(effect: Effect.Effect<A, E, R>) => readsLock.exclusive("reads", effect)
 
 const withGitHubDeadline = Effect.timeoutOrElse({
   duration: "30 seconds",
@@ -406,13 +399,7 @@ export class GitHubClient extends Context.Service<
     Effect.gen(function* () {
       const config = yield* ServerConfig
       const auth = yield* GitHubAuth
-
       const policy = yield* GitHubRequestPolicy
-
-      const reads = new Map<
-        string,
-        Effect.Effect<{ readonly body: unknown; readonly source: TokenSource }, ConnectionError>
-      >()
 
       const http = (yield* HttpClient.HttpClient).pipe(
         HttpClient.mapRequest(
@@ -430,32 +417,15 @@ export class GitHubClient extends Context.Service<
       const send = Effect.fnUntraced(function* <A extends Schema.Top>(
         request: HttpClientRequest.HttpClientRequest,
         schema: A,
-        {
-          readKey,
-          read = (response) => response.json,
-        }: {
-          readonly readKey?: string | undefined
-          readonly read?: (
-            response: HttpClientResponse.HttpClientResponse,
-          ) => Effect.Effect<unknown, { readonly message: string }>
-        } = {},
+        read: (
+          response: HttpClientResponse.HttpClientResponse,
+        ) => Effect.Effect<unknown, { readonly message: string }> = (response) => response.json,
       ) {
         const { token, source } = yield* auth.resolveToken
         const credential = createHash("sha256").update(Redacted.value(token)).digest("hex")
         const resource = request.url === "/graphql" ? "graphql" : "core"
-        const mutation = request.method !== "GET" && readKey === undefined
-        const background = yield* BackgroundGitHubRequest
 
-        const key = JSON.stringify([
-          credential,
-          source,
-          background,
-          request.url,
-          request.urlParams,
-          readKey,
-        ])
-
-        const perform = policy
+        const raw = yield* policy
           .run(
             credential,
             resource,
@@ -472,13 +442,7 @@ export class GitHubClient extends Context.Service<
 
               const body =
                 response.status === 200
-                  ? yield* read(response).pipe(
-                      Effect.catch(
-                        unavailable(
-                          "GitHub sent a response Glass couldn't read. Try again in a moment.",
-                        ),
-                      ),
-                    )
+                  ? yield* read(response).pipe(Effect.catch(unreadable))
                   : yield* response.json.pipe(Effect.orElseSucceed(() => null))
 
               yield* policy.observe(
@@ -495,11 +459,10 @@ export class GitHubClient extends Context.Service<
                 })
               }
 
-              return { body, source }
+              return body
             }),
           )
           .pipe(
-            withGitHubDeadline,
             Effect.catchTag("GitHubRequestPaused", ({ retryAt }) =>
               Effect.fail(
                 new GitHubUnavailable({
@@ -509,42 +472,9 @@ export class GitHubClient extends Context.Service<
             ),
           )
 
-        const answer = mutation
-          ? yield* Effect.sync(() => reads.clear()).pipe(
-              Effect.andThen(perform),
-              Effect.onExit(() => Effect.sync(() => reads.clear())),
-            )
-          : yield* Effect.gen(function* () {
-              const shared = yield* Effect.gen(function* () {
-                const pending = reads.get(key)
+        const body = yield* Schema.decodeUnknownEffect(schema)(raw).pipe(Effect.catch(unreadable))
 
-                if (pending !== undefined) return pending
-
-                const created = yield* Effect.cached(
-                  perform.pipe(
-                    Effect.onExit(() =>
-                      Effect.sync(() => {
-                        if (reads.get(key) === created) reads.delete(key)
-                      }),
-                    ),
-                  ),
-                )
-
-                reads.set(key, created)
-
-                return created
-              }).pipe(withReads)
-
-              return yield* shared
-            })
-
-        const body = yield* Schema.decodeUnknownEffect(schema)(answer.body).pipe(
-          Effect.catch(
-            unavailable("GitHub sent a response Glass couldn't read. Try again in a moment."),
-          ),
-        )
-
-        return { body, source: answer.source }
+        return { body, source }
       }, withGitHubDeadline)
 
       const graphql = Effect.fnUntraced(function* <Data, E>(operation: {
@@ -563,11 +493,6 @@ export class GitHubClient extends Context.Service<
             }),
           ),
           operation.response,
-          {
-            readKey: /^\s*mutation\b/.test(operation.query)
-              ? undefined
-              : JSON.stringify([operation.query, operation.variables]),
-          },
         )
 
         for (const error of body.errors ?? []) {
@@ -603,7 +528,6 @@ export class GitHubClient extends Context.Service<
         lastViewer === null ? viewer : Effect.succeed(lastViewer),
       )
 
-      // WARNING: GitHub's REST file list can't be pinned to a base/head pair, so the read retries until the Revision holds.
       const pullRequest = Effect.fn("GitHubClient.pullRequest")(function* (ref: PullRequestRef) {
         for (let attempt = 1; ; attempt++) {
           const workspace = yield* readPullRequest(ref)
@@ -698,13 +622,24 @@ export class GitHubClient extends Context.Service<
         }
       })
 
+      const requireRevision = Effect.fnUntraced(function* (
+        pullRequestId: string,
+        revision: Revision,
+      ) {
+        const current = yield* currentRevision(pullRequestId)
+
+        if (!Equal.equals(revisionOf(current), revision)) return yield* new StaleRevision()
+
+        return current
+      })
+
       const setFileViewed = Effect.fn("GitHubClient.setFileViewed")(function* (
         pullRequestId: string,
         revision: Revision,
         path: string,
         viewed: boolean,
       ) {
-        if (!(yield* isCurrent(pullRequestId, revision))) yield* new StaleRevision()
+        yield* requireRevision(pullRequestId, revision)
 
         yield* graphql({
           name: viewed ? "MarkFileAsViewed" : "UnmarkFileAsViewed",
@@ -990,7 +925,6 @@ export class GitHubClient extends Context.Service<
                   }),
                 ),
                 lookup.response,
-                { readKey: JSON.stringify([lookup.name, variables]) },
               )
 
               return yield* Result.match(aliasedAnswers(lookup, batch, body), {
@@ -1185,17 +1119,14 @@ export class GitHubClient extends Context.Service<
         const { body } = yield* send(
           HttpClientRequest.get(`/repos/${owner}/${repo}/tarball/${commit}`),
           Schema.instanceOf(ArrayBuffer),
-          { read: (response) => response.arrayBuffer },
+          (response) => response.arrayBuffer,
         )
 
         return new Uint8Array(body)
       })
 
-      // WARNING: GitHub places new Drafts on the current head; this mutation has no commit precondition.
       const createDraft = Effect.fn("GitHubClient.createDraft")(function* (draft: NewDraft) {
-        if (!(yield* isCurrent(draft.pullRequestId, draft.revision))) {
-          return yield* new StaleRevision()
-        }
+        yield* requireRevision(draft.pullRequestId, draft.revision)
 
         const { addPullRequestReviewThread } = yield* graphql({
           name: "AddPullRequestReviewThread",
@@ -1233,7 +1164,7 @@ export class GitHubClient extends Context.Service<
         })
       }, withPendingReview)
 
-      const requirePending = Effect.fnUntraced(function* (id: string) {
+      const draftState = Effect.fnUntraced(function* (id: string) {
         const { node } = yield* graphql({
           name: "DraftState",
           query: DRAFT_STATE_QUERY,
@@ -1242,14 +1173,14 @@ export class GitHubClient extends Context.Service<
           domainError: ({ type }) => (type === "NOT_FOUND" ? new DraftNotFound({ id }) : undefined),
         })
 
-        if (node?.state !== "PENDING") yield* new DraftNotFound({ id })
+        return node?.state
       })
 
       const updateDraft = Effect.fn("GitHubClient.updateDraft")(function* (
         id: string,
         body: string,
       ) {
-        yield* requirePending(id)
+        if ((yield* draftState(id)) !== "PENDING") yield* new DraftNotFound({ id })
         yield* graphql({
           name: "UpdatePullRequestReviewComment",
           query: UPDATE_DRAFT_MUTATION,
@@ -1268,12 +1199,19 @@ export class GitHubClient extends Context.Service<
           domainError: ({ type }) => (type === "NOT_FOUND" ? new CommentGone() : undefined),
         }).pipe(Effect.catchTag("CommentGone", () => Effect.void))
 
+      const deletePending = Effect.fnUntraced(function* (id: string) {
+        const state = yield* draftState(id).pipe(
+          Effect.catchTag("DraftNotFound", () => Effect.succeed(undefined)),
+        )
+
+        if (state === "PENDING") yield* deleteComment(id)
+
+        return state
+      })
+
       const deleteDraft = Effect.fn("GitHubClient.deleteDraft")(
-        function* (id: string) {
-          yield* requirePending(id)
-          yield* deleteComment(id)
-        },
-        Effect.catchTag("DraftNotFound", () => Effect.void),
+        deletePending,
+        Effect.asVoid,
         withPendingReview,
       )
 
@@ -1283,9 +1221,7 @@ export class GitHubClient extends Context.Service<
         decision: ReviewDecision,
         summary: string,
       ) {
-        const current = yield* currentRevision(pullRequestId)
-
-        if (!Equal.equals(revisionOf(current), revision)) yield* new StaleRevision()
+        const current = yield* requireRevision(pullRequestId, revision)
 
         const pendingReview = current.reviews.nodes[0]
         const event = reviewEvents[decision]
@@ -1317,7 +1253,7 @@ export class GitHubClient extends Context.Service<
         revision: Revision,
         action: MergeAction,
       ) {
-        if (!(yield* isCurrent(pullRequestId, revision))) yield* new StaleRevision()
+        yield* requireRevision(pullRequestId, revision)
 
         yield* graphql({
           ...mergeOperation(pullRequestId, revision.head, action),
@@ -1327,41 +1263,34 @@ export class GitHubClient extends Context.Service<
         })
       })
 
-      const replyToReviewThread = Effect.fn("GitHubClient.replyToReviewThread")(function* (
-        reviewThreadId: string,
-        body: string,
-      ) {
-        const { addPullRequestReviewThreadReply } = yield* Effect.acquireUseRelease(
-          graphql({
+      const replyToReviewThread = Effect.fn("GitHubClient.replyToReviewThread")(
+        function* (reviewThreadId: string, body: string) {
+          const { addPullRequestReviewThreadReply } = yield* graphql({
             name: "AddPullRequestReviewThreadReply",
             query: REPLY_MUTATION,
             variables: { pullRequestReviewThreadId: reviewThreadId, body },
             response: AddReplyResponse,
             domainError: ({ type }) =>
               type === "NOT_FOUND" ? new ReviewThreadNotFound({ id: reviewThreadId }) : undefined,
-          }),
-          Effect.succeed,
-          (result) => {
-            const comment = result.addPullRequestReviewThreadReply?.comment
-
-            return comment?.state === "PENDING" ? deleteComment(comment.id) : Effect.void
-          },
-        )
-
-        const comment = addPullRequestReviewThreadReply?.comment
-
-        if (comment == null) {
-          return yield* unavailable("GitHub didn't accept the Reply. Try again in a moment.")({
-            message: `GraphQL AddPullRequestReviewThreadReply added no comment to ${reviewThreadId}`,
           })
-        }
 
-        if (comment.state === "PENDING") {
-          return yield* new DraftsBlockReply()
-        }
+          const comment = addPullRequestReviewThreadReply?.comment
 
-        return toComment(comment)
-      }, withPendingReview)
+          if (comment == null) {
+            return yield* unavailable("GitHub didn't accept the Reply. Try again in a moment.")({
+              message: `GraphQL AddPullRequestReviewThreadReply added no comment to ${reviewThreadId}`,
+            })
+          }
+
+          if (comment.state === "PENDING" && (yield* deletePending(comment.id)) !== "SUBMITTED") {
+            return yield* new DraftsBlockReply()
+          }
+
+          return toComment(comment)
+        },
+        Effect.uninterruptible,
+        withPendingReview,
+      )
 
       const setReviewThreadResolved = Effect.fn("GitHubClient.setReviewThreadResolved")(function* (
         reviewThreadId: string,

@@ -126,26 +126,35 @@ describe("changed files", () => {
 })
 
 describe("pinning", () => {
-  it.live("rereads a PR that a push moves while its files load, so files match the Revision", () =>
+  it.live("discards the first page when a push changes the Revision between file pages", () =>
     Effect.gen(function* () {
       const { github, client } = yield* startSignedInBackend
 
+      const paths = Array.from({ length: 101 }, (_, index) => `old-${index}.md`)
+
       const pr = github.seedPullRequest({
         base,
-        head,
-        changedFiles: [{ path: "README.md", status: "modified", additions: 1, deletions: 1 }],
+        head: { sha: "h1", files: Object.fromEntries(paths.map((path) => [path, "old\n"])) },
+        changedFiles: paths.map((path) => ({
+          path,
+          status: "added",
+          additions: 1,
+          patch: "@@ -0,0 +1 @@\n+old",
+        })),
       })
 
       const pushed = { sha: "h2", files: { ...head.files, "src/greet.ts": "hi\n" } }
 
       github.beforeNext("/repos/", () =>
-        pr.push({
-          head: pushed,
-          changedFiles: [
-            { path: "README.md", status: "modified", additions: 1, deletions: 1 },
-            { path: "src/greet.ts", status: "added", additions: 1 },
-          ],
-        }),
+        github.beforeNext("/repos/", () =>
+          pr.push({
+            head: pushed,
+            changedFiles: [
+              { path: "README.md", status: "modified", additions: 1, deletions: 1 },
+              { path: "src/greet.ts", status: "added", additions: 1 },
+            ],
+          }),
+        ),
       )
 
       const workspace = yield* client.LoadPullRequest({ pullRequest: new PullRequestRef(pr) })

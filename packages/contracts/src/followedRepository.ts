@@ -6,7 +6,7 @@ export class FollowedRepository extends Schema.Class<FollowedRepository>("Follow
 }) {}
 
 export const repositoryKey = ({ owner, repo }: Pick<FollowedRepository, "owner" | "repo">) =>
-  `${owner}/${repo}`
+  `${owner.toLowerCase()}/${repo.toLowerCase()}`
 
 export class InvalidRepositoryInput extends Schema.TaggedError<InvalidRepositoryInput>()(
   "InvalidRepositoryInput",

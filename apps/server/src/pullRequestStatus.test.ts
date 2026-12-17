@@ -46,7 +46,12 @@ it.effect(
       yield* Effect.gen(function* () {
         const statuses = yield* PullRequestStatuses
         const pullRequestId = "pr"
-        const watch = statuses.watch({ pullRequestId, workspace: { revision, updatedAt } })
+
+        const watch = statuses.watch({
+          pullRequestId,
+          workspace: { revision, updatedAt, requestedReviewers: [] },
+        })
+
         const seen: boolean[] = []
 
         const watcher = yield* until(
@@ -73,7 +78,11 @@ it.effect(
         const current = yield* until(
           statuses.watch({
             pullRequestId,
-            workspace: { revision: new Revision({ base: "base", head: "next" }), updatedAt },
+            workspace: {
+              revision: new Revision({ base: "base", head: "next" }),
+              updatedAt,
+              requestedReviewers: [],
+            },
           }),
         )
 

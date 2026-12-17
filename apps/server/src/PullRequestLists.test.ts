@@ -579,8 +579,8 @@ describe("Keeping up with GitHub", () => {
       yield* client.FollowRepository({ input: "octo-org/glass" })
 
       const pr = github.seedPullRequest({
-        owner: "octo-org",
-        repo: "glass",
+        owner: "Octo-Org",
+        repo: "Glass",
         requestedReviewers: [VIEWER.login],
         checks: "SUCCESS",
         base,
