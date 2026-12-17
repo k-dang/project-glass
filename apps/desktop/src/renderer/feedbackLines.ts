@@ -1,13 +1,6 @@
 import type { DiffSide, LineNote } from "@glass/contracts"
 import type { DiffLineAnnotation, FileDiffMetadata, SelectedLineRange } from "@pierre/diffs"
-import {
-  annotationSides,
-  type FileAnnotations,
-  groupByPath,
-  hunkHolding,
-  shownRanges,
-  sideOf,
-} from "./changesView"
+import { annotationSides, groupByPath, hunkHolding, shownRanges, sideOf } from "./changesView"
 
 type FeedbackTarget = Pick<LineNote, "side" | "start" | "end" | "code">
 
@@ -93,7 +86,7 @@ export const feedbackAnnotations = (
     (note) => note.path,
   )
 
-  return (path: string): FileAnnotations<FeedbackAnnotation> => {
+  return (path: string) => {
     const annotations = (shown.get(path) ?? []).map(
       (note): DiffLineAnnotation<FeedbackAnnotation> => ({
         side: annotationSides[note.side],
@@ -112,7 +105,7 @@ export const feedbackAnnotations = (
       )
     }
 
-    return { annotations, drawn: annotations }
+    return annotations
   }
 }
 

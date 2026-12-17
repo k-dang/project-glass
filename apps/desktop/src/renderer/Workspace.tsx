@@ -9,6 +9,7 @@ import type {
 } from "@glass/contracts"
 import { repositoryKey } from "@glass/contracts"
 import { cn } from "cn"
+import { DateTime } from "effect"
 import {
   ChevronRight,
   FileDiff,
@@ -212,14 +213,18 @@ export function Workspace(props: {
     const chapter = reading?.chapters[index]
 
     if (chapter === undefined) return
-    flushSync(() =>
-      setView((previous) => ({
-        ...previous,
-        tab: "changes",
-        order: "tour",
-        file: chapter.paths[0] ?? previous.file,
-      })),
-    )
+
+    if (!tourInChanges) {
+      flushSync(() =>
+        setView((previous) => ({
+          ...previous,
+          tab: "changes",
+          order: "tour",
+          file: chapter.paths[0] ?? previous.file,
+        })),
+      )
+    }
+
     tourView.current?.showChapter(index, behavior)
   }
 
@@ -550,7 +555,7 @@ export function Workspace(props: {
                 />
                 {tourShown !== null ? (
                   <TourView
-                    key={revisionKey}
+                    key={`${revisionKey}:${DateTime.formatIso(tourShown.writtenAt)}`}
                     initialPath={currentPath}
                     ref={tourView}
                     reading={tourShown}

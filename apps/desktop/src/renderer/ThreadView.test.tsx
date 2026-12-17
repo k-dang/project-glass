@@ -2231,10 +2231,81 @@ it("links the files a Turn named once it ends, and opens HTML in the Browser pan
   await waitFor(() => expect(loaded).toEqual([threadFileAddress(thread.id, "docs/explainer.html")]))
 })
 
-it("shows a Turn's Markdown images and links to Windows paths in the Thread's folder, rereading images when a Turn ends", async () => {
-  const read: Array<string> = []
+const fileTurn = (text: string) => {
   const nextEnded = Deferred.makeUnsafe<void>()
   const nextTurn = { ...runningTurn, id: "turn-2" }
+
+  const watch = () =>
+    Stream.make(
+      TranscriptSnapshot.make({
+        turns: [
+          {
+            ...runningTurn,
+            parts: [TextPart.make({ text })],
+            ended: { at: sentAt, ending: TurnDone.make({}) },
+          },
+          nextTurn,
+        ],
+        queued: [],
+        status: null,
+      }),
+    ).pipe(
+      Stream.concat(
+        Stream.fromEffect(
+          Deferred.await(nextEnded).pipe(
+            Effect.as(
+              TurnEnded.make({
+                turnId: nextTurn.id,
+                ended: { at: DateTime.add(sentAt, { seconds: 3 }), ending: TurnDone.make({}) },
+              }),
+            ),
+          ),
+        ),
+      ),
+    )
+
+  return { watch, finish: () => Deferred.doneUnsafe(nextEnded, Exit.void) }
+}
+
+it("refreshes an open text file when a Turn ends and reads ordinary Markdown escapes", async () => {
+  const turn = fileTurn("See [source](src/hello\\(world\\).ts).")
+
+  const viewport = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("overflow-auto") ? new DOMRect(0, 0, 700, 500) : new DOMRect()
+    })
+
+  onTestFinished(() => viewport.mockRestore())
+  let contents = "export const original = 1"
+
+  const { user } = mount({
+    handlers: {
+      FindThreadFiles: ({ paths }) =>
+        Effect.succeed(paths.filter((path) => path === "src/hello(world).ts")),
+      GetThreadFile: () => Effect.succeed(TextFile.make({ text: contents })),
+      WatchTranscript: turn.watch,
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "source" }))
+  const pane = await screen.findByRole("complementary", { name: "File" })
+
+  const line = () =>
+    pane.querySelector("diffs-container")?.shadowRoot?.querySelector("[data-line]")?.textContent
+
+  await waitFor(() => expect(line()).toBe(contents))
+  contents = "export const updated = 2"
+  turn.finish()
+  await waitFor(() => expect(line()).toBe(contents))
+})
+
+it("shows a Turn's Markdown images and links to Windows paths in the Thread's folder, rereading images when a Turn ends", async () => {
+  const turn = fileTurn(
+    "![The picker](C:\\work\\.verify\\picker.png)\n\nSee [the log](C:\\work\\.verify\\run.log:12).",
+  )
+
+  const read: Array<string> = []
 
   const { user } = mount({
     handlers: {
@@ -2247,38 +2318,7 @@ it("shows a Turn's Markdown images and links to Windows paths in the Thread's fo
             ? ImageFile.make({ mediaType: "image/png", data: `shot${read.length}` })
             : TextFile.make({ text: "ran 3 tests" })
         }),
-      WatchTranscript: () =>
-        Stream.make(
-          TranscriptSnapshot.make({
-            turns: [
-              {
-                ...runningTurn,
-                parts: [
-                  TextPart.make({
-                    text: "![The picker](C:\\work\\.verify\\picker.png)\n\nSee [the log](C:\\work\\.verify\\run.log:12).",
-                  }),
-                ],
-                ended: { at: sentAt, ending: TurnDone.make({}) },
-              },
-              nextTurn,
-            ],
-            queued: [],
-            status: null,
-          }),
-        ).pipe(
-          Stream.concat(
-            Stream.fromEffect(
-              Deferred.await(nextEnded).pipe(
-                Effect.as(
-                  TurnEnded.make({
-                    turnId: nextTurn.id,
-                    ended: { at: DateTime.add(sentAt, { seconds: 3 }), ending: TurnDone.make({}) },
-                  }),
-                ),
-              ),
-            ),
-          ),
-        ),
+      WatchTranscript: turn.watch,
     },
   })
 
@@ -2288,7 +2328,7 @@ it("shows a Turn's Markdown images and links to Windows paths in the Thread's fo
   expect(image.getAttribute("src")).toBe("data:image/png;base64,shot1")
   expect(within(transcript).queryByText(/\[blocked\]/)).toBeNull()
 
-  Deferred.doneUnsafe(nextEnded, Exit.void)
+  turn.finish()
 
   await waitFor(() => expect(image.getAttribute("src")).toBe("data:image/png;base64,shot2"))
 
@@ -2333,40 +2373,12 @@ it("opens an image in the File pane at full size in the image viewer", async () 
 })
 
 it("reloads an HTML file in the Browser pane when the next Turn ends, as the agent may have changed it", async () => {
-  const nextEnded = Deferred.makeUnsafe<void>()
-  const nextTurn = { ...runningTurn, id: "turn-2" }
+  const turn = fileTurn("Wrote `docs/plan.html`.")
 
   const { user } = mount({
     handlers: {
       FindThreadFiles: ({ paths }) => Effect.succeed(paths),
-      WatchTranscript: () =>
-        Stream.make(
-          TranscriptSnapshot.make({
-            turns: [
-              {
-                ...runningTurn,
-                parts: [TextPart.make({ text: "Wrote `docs/plan.html`." })],
-                ended: { at: sentAt, ending: TurnDone.make({}) },
-              },
-              nextTurn,
-            ],
-            queued: [],
-            status: null,
-          }),
-        ).pipe(
-          Stream.concat(
-            Stream.fromEffect(
-              Deferred.await(nextEnded).pipe(
-                Effect.as(
-                  TurnEnded.make({
-                    turnId: nextTurn.id,
-                    ended: { at: DateTime.add(sentAt, { seconds: 3 }), ending: TurnDone.make({}) },
-                  }),
-                ),
-              ),
-            ),
-          ),
-        ),
+      WatchTranscript: turn.watch,
     },
   })
 
@@ -2377,7 +2389,7 @@ it("reloads an HTML file in the Browser pane when the next Turn ends, as the age
   navigate(threadFileAddress(thread.id, "docs/plan.html"))
   expect(reloads()).toBe(0)
 
-  Deferred.doneUnsafe(nextEnded, Exit.void)
+  turn.finish()
 
   await waitFor(() => expect(reloads()).toBe(1))
 })

@@ -49,7 +49,6 @@ const windowsPath = /^[a-z]:[\\/]/i
 
 const destination = /\]\(\s*(?:<([^>]*)>|(\S+?))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)$/
 
-// WARNING: Markdown reads `\.` in `C:\Users\me\.config` as an escaped dot, so take the destination as written.
 const writtenUrl = (node: Link | Image, source: string) => {
   const start = node.position?.start.offset
   const end = node.position?.end.offset
