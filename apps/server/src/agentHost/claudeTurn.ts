@@ -6,8 +6,6 @@ import {
   endTurnEvents,
   PartAppended,
   PartSet,
-  type HostAnswer,
-  type RequestPart,
   SteerPart,
   TextPart,
   ThinkingPart,
@@ -22,18 +20,18 @@ import {
 } from "@glass/contracts"
 import { Data, type DateTime, Option, Schema } from "effect"
 import { saysSignInFailed } from "../agentFailure"
-import { answeredEvent, expiredEvent } from "./requests"
+import { type RequestInputs, answeredEvent, expiredEvent } from "./requests"
 import type { Steer, Steering, StopEnding, TurnMachine } from "./turnPhase"
 import { runningToolCall, ToolInput, toolOutput } from "./toolCalls"
 
-export type Input = Data.TaggedEnum<{
-  Message: { readonly message: SDKMessage }
-  Asked: { readonly part: RequestPart }
-  Answered: { readonly requestId: string; readonly answer: HostAnswer }
-  Expired: { readonly requestId: string }
-  BackgroundWorkEnded: { readonly work: BackgroundWork; readonly toolCallId: string | null }
-  Exited: {}
-}>
+export type Input = Data.TaggedEnum<
+  RequestInputs & {
+    Message: { readonly message: SDKMessage }
+    Expired: { readonly requestId: string }
+    BackgroundWorkEnded: { readonly work: BackgroundWork; readonly toolCallId: string | null }
+    Exited: {}
+  }
+>
 
 export const Input = Data.taggedEnum<Input>()
 

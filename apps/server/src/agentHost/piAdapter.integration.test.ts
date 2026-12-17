@@ -708,6 +708,7 @@ it.live("still asks once pi reloads its extensions, and stops a Turn while a req
     assert.deepStrictEqual(turn?.ended?.ending, TurnStopped.make({}))
     assert.equal(turn?.parts.find(isRequestPart)?.status, "expired")
     assert.isFalse(existsSync(join(f.folder, "first.txt")))
+    assert.isFalse(existsSync(join(f.folder, "second.txt")))
 
     const late = yield* session.answer(request.requestId, AllowRequest.make({})).pipe(Effect.flip)
 

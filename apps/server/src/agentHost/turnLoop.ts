@@ -179,6 +179,7 @@ export const runTurns = Effect.fnUntraced(function* <
 
   return {
     closed: Deferred.await(closed),
+    isRunning: () => Phase.$is("Running")(phase),
     stopped: Effect.sync(() => Phase.$is("Exited")(phase)),
     steer: (steer: Steer) =>
       Effect.sync(() => {

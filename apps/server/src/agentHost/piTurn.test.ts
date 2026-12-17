@@ -154,13 +154,26 @@ it("streams text into one part and fails a tool call left running when pi exits"
   assert.deepStrictEqual(text.state?.turn.parts, [TextPart.make({ text: "Hello" })])
 })
 
-it("declines what pi asks between Turns", () => {
-  const { commands } = run(
-    [Input.Asked({ part: permissionRequest("ask-1", "bash", { command: "ls" }) })],
-    null,
-  )
+it("declines a dialog that arrives during a stop or between Turns", () => {
+  const asked = Input.Asked({ part: permissionRequest("ask-1", "bash", { command: "ls" }) })
 
-  assert.deepStrictEqual(commands, [Command.DeclineDialog({ id: "ask-1" })])
+  for (const result of [run([asked], null), run([asked], started, TurnStopped.make({}))]) {
+    assert.deepStrictEqual(result.commands, [Command.DeclineDialog({ id: "ask-1" })])
+    assert.deepStrictEqual(result.events, [])
+  }
+})
+
+it("withdraws unanswered dialogs when pi settles or refuses the Turn", () => {
+  const asked = Input.Asked({ part: permissionRequest("ask", "write", { path: "notes.txt" }) })
+
+  for (const end of [
+    Input.Idle({ idle: true, generation: 0 }),
+    Input.Refused({ turnId: "turn-1" }),
+  ]) {
+    const { state, commands } = run([asked, end])
+    assert.isNull(state)
+    assert.deepStrictEqual(commands, [Command.DeclineDialog({ id: "ask" })])
+  }
 })
 
 it("expires a Permission request left waiting when pi exits", () => {

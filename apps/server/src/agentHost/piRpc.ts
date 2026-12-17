@@ -145,7 +145,6 @@ export const SessionState = Schema.Struct({
 
 export const AvailableModels = Schema.Struct({ models: Schema.Array(PiModel) })
 
-// WARNING: pi names a skill skill:name, and an extension's command may have no description.
 export const AvailableCommands = Schema.Struct({
   commands: Schema.Array(
     Schema.Struct({ name: Schema.String, description: Schema.optional(Schema.String) }),
