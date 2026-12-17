@@ -20,7 +20,7 @@ import {
   Stream,
   SubscriptionRef,
 } from "effect"
-import { SqlClient, type SqlError } from "effect/sql"
+import { SqlClient, type Statement } from "effect/sql"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
 
@@ -33,9 +33,7 @@ const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredIssue))
 
 const encodeStanding = Schema.encodeSync(Schema.fromJsonString(IssueStanding))
 
-const issuesLock = WriteLock.keyed("Issues.write")
-
-const issuesKey = "issues"
+const issuesLock = WriteLock.single("Issues.write")
 
 const underIssues = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.andThen(issuesLock.held, effect)
@@ -94,9 +92,7 @@ export class Issues extends Context.Service<
     ) => Effect.Effect<number | null, ThreadError>
     readonly removeOf: (
       leadId: string,
-      remove: (
-        deleteRows: Effect.Effect<void, SqlError.SqlError>,
-      ) => Effect.Effect<void, ThreadError>,
+      remove: (deleteRows: Statement.Statement<unknown>) => Effect.Effect<void, ThreadError>,
     ) => Effect.Effect<void, ThreadError>
   }
 >()("@glass/server/Issues") {
@@ -194,7 +190,7 @@ export class Issues extends Context.Service<
       )
 
       const requestReview = (issue: Issue, merge: IssueReview) =>
-        issuesLock.step(issuesKey, {
+        issuesLock.step({
           check: Effect.gen(function* () {
             const current = yield* lookup(issue.leadId, issue.number)
 
@@ -219,7 +215,7 @@ export class Issues extends Context.Service<
         deliverReviews: (reviews, send) => {
           if (reviews.length === 0) return Effect.asVoid(send(Effect.void))
 
-          return issuesLock.step(issuesKey, {
+          return issuesLock.step({
             check: SubscriptionRef.get(issues).pipe(
               Effect.map((current) =>
                 reviews.flatMap(({ issue, review }) => {
@@ -255,7 +251,7 @@ export class Issues extends Context.Service<
         lookup,
         find,
         file: Effect.fn("Issues.file")(function* (leadId, { title, description }) {
-          return yield* issuesLock.step(issuesKey, {
+          return yield* issuesLock.step({
             check: Effect.gen(function* () {
               return new Issue({
                 leadId,
@@ -271,7 +267,7 @@ export class Issues extends Context.Service<
           })
         }),
         describe: Effect.fn("Issues.describe")(function* (leadId, number, { title, description }) {
-          return yield* issuesLock.step(issuesKey, {
+          return yield* issuesLock.step({
             check: Effect.gen(function* () {
               if (title === undefined && description === undefined)
                 return yield* new ThreadError({ message: "Pass a title or a description." })
@@ -292,7 +288,7 @@ export class Issues extends Context.Service<
           })
         }),
         stand: Effect.fn("Issues.stand")(function* (leadId, number, standing) {
-          return yield* issuesLock.step(issuesKey, {
+          return yield* issuesLock.step({
             check: Effect.gen(function* () {
               const found = yield* find(leadId, number)
 
@@ -310,7 +306,7 @@ export class Issues extends Context.Service<
           })
         }),
         completeMerged: Effect.fn("Issues.completeMerged")(function* (merged) {
-          yield* issuesLock.step(issuesKey, {
+          yield* issuesLock.step({
             check: Effect.gen(function* () {
               const keys = new Set(merged.map(referenceKey))
               const changedAt = yield* DateTime.now
@@ -365,12 +361,9 @@ export class Issues extends Context.Service<
           return (yield* find(starter.id, issue)).number
         }),
         removeOf: (leadId, remove) =>
-          issuesLock.step(issuesKey, {
+          issuesLock.step({
             check: Effect.void,
-            save: () =>
-              underIssues(
-                remove(sql`DELETE FROM issue WHERE lead_id = ${leadId}`.pipe(Effect.asVoid)),
-              ),
+            save: () => underIssues(remove(sql`DELETE FROM issue WHERE lead_id = ${leadId}`)),
             apply: () =>
               underIssues(
                 SubscriptionRef.updateSome(issues, (current) => {

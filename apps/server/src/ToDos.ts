@@ -109,7 +109,6 @@ export class ToDos extends Context.Service<
       threadId: string,
       toDoIds: ReadonlyArray<number>,
     ) => Effect.Effect<void, SqlError.SqlError>
-    readonly unlinkThread: (threadId: string) => Effect.Effect<void, SqlError.SqlError>
     readonly completeLinked: (
       completions: ReadonlyArray<LinkedCompletion>,
     ) => Effect.Effect<void, ToDoError>
@@ -391,9 +390,6 @@ export class ToDos extends Context.Service<
             SELECT ${threadId}, id, ${linkedAt} FROM to_do
             WHERE completed_at IS NULL AND ${sql.in("id", toDoIds)}
           `
-        }),
-        unlinkThread: Effect.fn("ToDos.unlinkThread")(function* (threadId) {
-          yield* sql`DELETE FROM thread_to_do WHERE thread_id = ${threadId}`
         }),
         completeLinked: Effect.fn("ToDos.completeLinked")(function* (completions) {
           const done = yield* record(

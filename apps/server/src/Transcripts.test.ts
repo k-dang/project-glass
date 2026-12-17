@@ -109,7 +109,7 @@ it.live("logs why a Thread's transcript couldn't be removed", () => {
     const sql = yield* SqlClient.SqlClient
     yield* sql`DROP TABLE visualization`
 
-    const failure = yield* Effect.flip(transcripts.remove("agent-1", Effect.void))
+    const failure = yield* Effect.flip(transcripts.remove("agent-1", []))
 
     assert.equal(failure.message, "Couldn't read or save the Thread's transcript. Try again.")
     assert.lengthOf(logged, 1)
@@ -515,7 +515,7 @@ it.effect("clears a removed transcript's mirrors when interrupted at commit", ()
     assert.isTrue((yield* transcripts.runningNow).has("agent-1"))
     assert.isTrue(yield* transcripts.isWaiting("agent-1"))
 
-    yield* interruptAtCommit(transcripts.remove("agent-1", Effect.void), reached)
+    yield* interruptAtCommit(transcripts.remove("agent-1", []), reached)
     assert.isEmpty(yield* sql`SELECT id FROM thread_turn WHERE thread_id = 'agent-1'`)
     assert.isFalse((yield* transcripts.runningNow).has("agent-1"))
     assert.isFalse(yield* transcripts.isWaiting("agent-1"))

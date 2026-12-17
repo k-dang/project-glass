@@ -97,7 +97,6 @@ const endedLookups = (
   return [...lookups.values()]
 }
 
-// WARNING: Deleted branches' names come back, so a PR opened before the Thread (even one its agent picked up) drops off once it ends.
 const endedSince = (since: DateTime.Utc, ended: EndedPullRequest | undefined) =>
   ended !== undefined && DateTime.isGreaterThanOrEqualTo(ended.createdAt, since) ? ended : undefined
 
