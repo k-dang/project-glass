@@ -64,28 +64,12 @@ const httpClient = new Set([
   "HttpClientResponse",
 ])
 
-const semaphoreFiles = new Set([
-  // WARNING: WriteLock is the only module that takes a Semaphore permit for a durable write.
-  "writeLock.ts",
-  // WARNING: GitHubRequestPolicy limits in-flight GitHub requests, not a durable write.
-  "github/GitHubRequestPolicy.ts",
-  // WARNING: PullRequestWorkspaces prefetches several reads at once, not a durable write.
-  "PullRequestWorkspaces.ts",
-  // WARNING: LocalSkills reads several files at once, not a durable write.
-  "LocalSkills.ts",
-])
-
 const semaphoreBindings = new Map<string, ReadonlySet<string>>([
-  // WARNING: backgroundSlots is a counting limiter; the job write goes through WriteLock.step.
+  ["github/GitHubRequestPolicy.ts", new Set(["slots"])],
+  ["PullRequestWorkspaces.ts", new Set(["slots"])],
+  ["LocalSkills.ts", new Set(["reads"])],
   ["pullRequestJobs.ts", new Set(["backgroundSlots"])],
-  // WARNING: connectLock is created per HostLink, not a named write.
   ["Sandboxes.ts", new Set(["connectLock"])],
-])
-
-const checkoutGitFiles = new Set([
-  "checkoutGit.ts",
-  // WARNING: Checkouts fetches into its own bare clones, which have no worktrees, under its repositoryLock.
-  "Checkouts.ts",
 ])
 
 const lockedGitCommands = new Set(["fetch", "worktree"])
@@ -248,7 +232,7 @@ export const architecture = defineRule({
       standalone:
         "The verify-glass helper loads the fakes that import this file under plain Node, which can't resolve the server's extensionless imports, so it imports nothing ({{target}}).",
       checkoutGit:
-        "Run git {{command}} against a checkout through withLockedCheckout in apps/server/src/checkoutGit.ts: git fails a worktree change that overlaps a fetch or another worktree change on the same checkout.",
+        "Run git {{command}} through apps/server/src/checkoutGit.ts: git fails a worktree change that overlaps a fetch or another worktree change on the same checkout.",
       semaphore:
         "A write to state that outlives the call goes through WriteLock.step. WriteLock.exclusive is for reads and external work and provides no Held. Do not import Semaphore from effect here ({{target}}).",
     },
@@ -259,7 +243,7 @@ export const architecture = defineRule({
     const serverFile = server ? filename.slice("apps/server/src/".length) : ""
 
     function reportSemaphoreImport(node: ImportNode) {
-      if (!server || semaphoreFiles.has(serverFile) || semaphoreBindings.has(serverFile)) return
+      if (!server || serverFile === "writeLock.ts" || semaphoreBindings.has(serverFile)) return
       const specifier = semaphoreImportNode(node)
 
       if (specifier)
@@ -270,13 +254,15 @@ export const architecture = defineRule({
         })
     }
 
+    const availableBindings = new Set(semaphoreBindings.get(serverFile))
+
     function reportSemaphoreCall(node: ESTree.CallExpression) {
-      if (!server || semaphoreFiles.has(serverFile)) return
+      if (!server || serverFile === "writeLock.ts") return
 
       if (!semaphoreCall(importedPath(context.sourceCode, node.callee))) return
       const name = boundSemaphoreName(node)
 
-      if (semaphoreBindings.get(serverFile)?.has(name ?? "")) return
+      if (name !== null && availableBindings.delete(name)) return
 
       context.report({
         node,
@@ -286,7 +272,7 @@ export const architecture = defineRule({
     }
 
     function reportCheckoutGit(node: ESTree.ArrayExpression) {
-      if (!server || checkoutGitFiles.has(serverFile)) return
+      if (!server || serverFile === "checkoutGit.ts") return
       const command = gitCommand(node)
 
       if (command !== null && lockedGitCommands.has(command))

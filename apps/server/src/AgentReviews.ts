@@ -406,9 +406,7 @@ export class AgentReviews extends Context.Service<
               Effect.catchTag("ThreadError", ({ message }) =>
                 Effect.fail(failure("runner", message, runner)),
               ),
-              Effect.onError(() =>
-                fs.remove(folder, { recursive: true, force: true }).pipe(Effect.ignore),
-              ),
+              Effect.scoped,
             )
 
             yield* restore(follow({ threadId, revision, runner, files: input.files })).pipe(
