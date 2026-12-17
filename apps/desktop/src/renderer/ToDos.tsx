@@ -2,7 +2,6 @@ import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-
 import {
   mentionedToDoIds,
   toDoMention,
-  ToDoError,
   type ToDo,
   type ToDoImage,
   type ToDoImageUpload,
@@ -10,7 +9,7 @@ import {
 import { DialogTrigger } from "@ui-sdk/react/dialog"
 import { cn } from "cn"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { Effect, Exit, Option, Stream } from "effect"
+import { Effect, Exit, Stream } from "effect"
 import { MessageSquarePlus, Pencil, Trash2, X } from "lucide-react"
 import {
   type ClipboardEvent,
@@ -76,24 +75,23 @@ const sendImagesAtom = Atom.family((id: number) =>
           Stream.runHead,
         )
 
-        const image = get.registry.get(unsentAtom(id))[0]
+        const queued = get.registry.get(unsentAtom(id))
 
-        if (image === undefined || get.registry.get(unsentHeldAtom(id))) return
+        if (queued.length === 0 || get.registry.get(unsentHeldAtom(id))) return
 
+        const images = uploadBatch(queued)
+        const hold = () => get.registry.set(unsentHeldAtom(id), true)
         get.set(changeAtom, {
           save: Backend.use((backend) =>
-            backend
-              .AttachToDoImages({ id, images: [uploadOf(image)] })
-              .pipe(
-                Effect.tapError(() =>
-                  Effect.sync(() => get.registry.set(unsentHeldAtom(id), true)),
-                ),
-              ),
-          ),
-          onSaved: () =>
-            get.registry.update(unsentAtom(id), (current) =>
-              current.filter((queued) => queued.key !== image.key),
+            backend.AttachToDoImages({ id, images }).pipe(
+              Effect.tapError(() => Effect.sync(hold)),
+              Effect.map(({ savedImages }) => {
+                get.registry.update(unsentAtom(id), (current) => current.slice(savedImages))
+
+                if (savedImages < images.length) hold()
+              }),
             ),
+          ),
         })
       }
     })
@@ -120,6 +118,22 @@ const uploadOf = ({
   thumbnailMediaType,
 })
 
+const maxUploadBytes = 96 * 1024 * 1024
+
+const uploadBatch = (images: ReadonlyArray<DraftImage>, textBytes = 0) => {
+  const batch: Array<ToDoImageUpload> = []
+  let bytes = textBytes
+
+  for (const image of images) {
+    bytes += image.data.length + image.thumbnail.length + 256
+
+    if (bytes > maxUploadBytes) break
+    batch.push(uploadOf(image))
+  }
+
+  return batch
+}
+
 function useToDoChanges() {
   const change = useAtomValue(changeAtom)
   const save = useAtomSet(changeAtom)
@@ -136,58 +150,37 @@ function useToDoChanges() {
   return {
     pending,
     problem: settledProblem(change),
-    add: (
-      draft: NewToDo,
-      knownIds: ReadonlyArray<number>,
-      onFinished: (remaining: ReadonlyArray<DraftImage>, savedId: number) => void,
-    ) => {
-      let remaining = draft.images
-      let savedId = draft.savedId
-
-      return run({
+    add: (draft: NewToDo, onFinished: (savedImages: number, savedId: number) => void) =>
+      run({
         save: Effect.gen(function* () {
           const backend = yield* Backend
-          const known = new Set(knownIds)
+          let id = draft.savedId
+          let sent = 0
 
-          let list =
-            draft.savedId === null
-              ? yield* backend.AddToDo({ title: draft.title, notes: draft.notes })
-              : yield* backend.ListToDos()
+          if (id === null) {
+            const { title, notes } = draft
+            const textBytes = new TextEncoder().encode(JSON.stringify({ title, notes })).length
+            const images = uploadBatch(draft.images, textBytes)
+            const added = yield* backend.AddToDo({ title, notes, images })
+            id = added.id
+            sent = added.savedImages
 
-          const id = draft.savedId ?? list.find((toDo) => !known.has(toDo.id))?.id
-
-          if (id === undefined) {
-            return yield* Effect.fail(
-              new ToDoError({ message: "Couldn't save your to-do. Try again." }),
-            )
+            if (sent < images.length) return onFinished(sent, id)
           }
 
-          const failed: Array<DraftImage> = []
+          while (sent < draft.images.length) {
+            const images = uploadBatch(draft.images.slice(sent))
+            const result = yield* Effect.exit(backend.AttachToDoImages({ id, images }))
 
-          for (const [index, image] of draft.images.entries()) {
-            const exit = yield* Effect.exit(
-              backend.AttachToDoImages({ id, images: [uploadOf(image)] }),
-            )
+            if (Exit.isFailure(result)) break
+            sent += result.value.savedImages
 
-            if (Exit.isFailure(exit)) {
-              failed.push(...draft.images.slice(index))
-
-              break
-            }
-
-            list = exit.value
+            if (result.value.savedImages < images.length) break
           }
 
-          remaining = failed
-          savedId = id
-
-          return list
+          return onFinished(sent, id)
         }),
-        onSaved: () => {
-          if (savedId !== null) onFinished(remaining, savedId)
-        },
-      })
-    },
+      }),
     edit: (id: number, title: string, notes: string, onSaved: () => void) =>
       run({ save: Backend.use((backend) => backend.EditToDo({ id, title, notes })), onSaved }),
     setDone: (toDo: ToDo, done: boolean) =>
@@ -303,16 +296,10 @@ function ImageStrip(props: { label: string; children: ReactNode }) {
 
 function AddToDo() {
   const [draft, setDraft] = useAtom(newToDoAtom)
-  const listed = useAtomValue(toDosAtom)
   const { pending, add } = useToDoChanges()
   const { title, notes, images, savedId } = draft
   const trimmed = title.trim()
   const [viewer] = useState(createImageViewer)
-
-  const knownIds = Option.match(AsyncResult.value(listed), {
-    onNone: () => [],
-    onSome: (toDos) => toDos.map((toDo) => toDo.id),
-  })
 
   const onPaste = (event: ClipboardEvent<HTMLFormElement>) =>
     takePastedImages(event, (pasted) =>
@@ -325,29 +312,21 @@ function AddToDo() {
     if (savedId === null && trimmed === "") return
 
     const submitted = draft
-    add(
-      { ...submitted, title: trimmed, notes: notes.trimEnd() },
-      knownIds,
-      (remaining, createdId) => {
-        const sent = new Set(
-          submitted.images
-            .filter((image) => !remaining.some((failed) => failed.key === image.key))
-            .map((image) => image.key),
-        )
+    add({ ...submitted, title: trimmed, notes: notes.trimEnd() }, (savedImages, createdId) => {
+      const sent = new Set(submitted.images.slice(0, savedImages).map((image) => image.key))
 
-        setDraft((current) => {
-          const imagesLeft = current.images.filter((image) => !sent.has(image.key))
+      setDraft((current) => {
+        const imagesLeft = current.images.filter((image) => !sent.has(image.key))
 
-          if (imagesLeft.length === 0) {
-            return current.title === submitted.title && current.notes === submitted.notes
-              ? emptyToDo
-              : { title: current.title, notes: current.notes, images: [], savedId: null }
-          }
+        if (imagesLeft.length === 0) {
+          return current.title === submitted.title && current.notes === submitted.notes
+            ? emptyToDo
+            : { title: current.title, notes: current.notes, images: [], savedId: null }
+        }
 
-          return { ...current, images: imagesLeft, savedId: createdId }
-        })
-      },
-    )
+        return { ...current, images: imagesLeft, savedId: createdId }
+      })
+    })
   }
 
   const attachments = (

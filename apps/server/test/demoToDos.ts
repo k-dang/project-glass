@@ -1,4 +1,4 @@
-import { GlassRpcs, RPC_PATH, TOKEN_PARAM, type ToDo } from "@glass/contracts"
+import { GlassRpcs, RPC_PATH, TOKEN_PARAM } from "@glass/contracts"
 import { Effect } from "effect"
 import { connectRpcClient } from "../src/rpcSocket"
 
@@ -50,9 +50,6 @@ const doneDemoToDosNewestFirst: ReadonlyArray<DemoToDo> = [
   { title: "Clean up old branches", notes: "" },
 ]
 
-const createdId = (list: ReadonlyArray<ToDo>, title: string) =>
-  list.find((toDo) => toDo.title === title)?.id
-
 export const seedDemoToDos = Effect.fnUntraced(function* (port: number, token: string) {
   const client = yield* connectRpcClient(
     GlassRpcs,
@@ -66,10 +63,8 @@ export const seedDemoToDos = Effect.fnUntraced(function* (port: number, token: s
   const finished: Array<number> = []
 
   for (const toDo of doneDemoToDosNewestFirst) {
-    const list = yield* client.AddToDo({ title: toDo.title, notes: toDo.notes })
-    const id = createdId(list, toDo.title)
-
-    if (id !== undefined) finished.push(id)
+    const { id } = yield* client.AddToDo({ title: toDo.title, notes: toDo.notes })
+    finished.push(id)
   }
 
   for (const id of finished.toReversed()) {
