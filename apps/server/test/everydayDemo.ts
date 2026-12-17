@@ -19,7 +19,7 @@ import { NewId } from "../src/NewId"
 import { serve } from "../src/server"
 import { ServerConfig } from "../src/ServerConfig"
 import { Transcripts } from "../src/Transcripts"
-import { runMain, wideEventsToStdoutAndOtlp } from "../src/wideEvents"
+import { runMain } from "../src/wideEvents"
 import { writeAgentCommands } from "./agentCommands"
 import {
   demoCheckout,
@@ -391,5 +391,5 @@ export const runEveryday = (launcher: ReturnType<typeof followLauncher>) =>
     Effect.provide(NodeSocket.layerWebSocketConstructor),
     Effect.provide(EventLoopStalls),
     Effect.scoped,
-    runMain(wideEventsToStdoutAndOtlp("backend").pipe(Layer.provide(FetchHttpClient.layer))),
+    runMain("backend", FetchHttpClient.layer),
   )

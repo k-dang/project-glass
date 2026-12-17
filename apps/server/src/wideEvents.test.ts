@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { Data, Effect, Layer, Option, Schema, Tracer } from "effect"
+import { Data, Effect, Exit, Layer, Option, Schema, Tracer } from "effect"
 import { annotateUnit, STORM_CALLS, STORM_WINDOW_MS, wideEvents } from "./wideEvents"
 
 class ReviewFailed extends Data.TaggedError("ReviewFailed")<{
@@ -139,6 +139,39 @@ it.effect("makes units from the tracer it is given, so they export like any othe
     )
   }),
 )
+
+for (const source of ["backend", "agent-host"] as const)
+  it.effect(`completes a ${source} span once and keeps host calls out of the unit log`, () =>
+    Effect.gen(function* () {
+      const lines: Array<typeof Line.Type> = []
+      let completions = 0
+
+      class RecordedSpan extends Tracer.NativeSpan {
+        override end(...args: Parameters<Tracer.Span["end"]>) {
+          completions++
+          super.end(...args)
+        }
+      }
+
+      const collector = Tracer.make({ span: (options) => new RecordedSpan(options) })
+      yield* Effect.useSpan("ReadChanges", { kind: "server" }, (span) =>
+        Effect.gen(function* () {
+          yield* Effect.logWarning("Checking a file")
+          span.end(span.status.startTime, Exit.void)
+
+          if (source === "backend") span.end(span.status.startTime, Exit.void)
+        }),
+      ).pipe(
+        Effect.provide(wideEvents(source, (line) => lines.push(decodeLine(line)))),
+        Effect.provideService(Tracer.Tracer, collector),
+      )
+      assert.strictEqual(completions, 1)
+      assert.deepStrictEqual(
+        lines.map((line) => line.event ?? line.message),
+        source === "backend" ? ["Checking a file", "ReadChanges"] : ["Checking a file"],
+      )
+    }),
+  )
 
 const listFeedbackNotes = (threadId: string) =>
   Effect.void.pipe(
