@@ -12,7 +12,7 @@ import {
 import {
   Context,
   Data,
-  Deferred,
+  Result,
   Duration,
   Effect,
   Exit,
@@ -32,6 +32,7 @@ import { Socket } from "effect/socket"
 import { SqlClient } from "effect/sql"
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
+import { once } from "node:events"
 import { closeSync, mkdirSync, openSync } from "node:fs"
 import { dirname } from "node:path"
 import {
@@ -82,13 +83,10 @@ const HEALTH_DEADLINE = "5 seconds"
 
 export const JOURNAL_RETRY_SPACING = Duration.seconds(1)
 
-class HostGone extends Data.TaggedError("HostGone") {}
-
 class ReattachTimedOut extends Data.TaggedError("ReattachTimedOut") {}
 
-const lostConnection = (
-  error: RpcClientError.RpcClientError | ThreadError | HostReplaced | HostGone,
-) => Predicate.isTagged(error, "RpcClientError")
+const lostConnection = (error: RpcClientError.RpcClientError | ThreadError | HostReplaced) =>
+  Predicate.isTagged(error, "RpcClientError")
 
 const unavailable = () =>
   new ThreadError({
@@ -204,8 +202,7 @@ export class LocalAgentHost extends Context.Service<
         return before
       }
 
-      // WARNING: Don't cache: in dev the bundle can be missing or rebuilt under a running backend, and the fingerprint must match the file the host spawns from.
-      const fingerprint = fs
+      const readBundleFingerprint = fs
         .readFile(config.agentHostBundle)
         .pipe(Effect.map((bundle) => createHash("sha256").update(bundle).digest("base64url")))
 
@@ -238,7 +235,7 @@ export class LocalAgentHost extends Context.Service<
             ),
         })
 
-      const attach = (recorded: RecordedHost) =>
+      const attach = (recorded: RecordedHost, source: "new" | "recorded") =>
         Effect.gen(function* () {
           const scope = yield* Scope.fork(backendScope)
 
@@ -258,6 +255,27 @@ export class LocalAgentHost extends Context.Service<
 
             yield* configure(client, "all")
 
+            const savedByThread = sql<{ readonly id: string; readonly saved: number }>`
+              SELECT id, journal_saved AS saved FROM thread WHERE journal_host = ${hostId}
+            `.pipe(
+              Effect.map((rows) => new Map(rows.map(({ id, saved }) => [id, saved]))),
+              Effect.orDie,
+            )
+
+            const attached: Attached = { client, scope }
+            const fromOldestKept = { host: hostId, saved: 0 }
+
+            const offer = followHost(client, fromOldestKept, {
+              save: transcripts.save,
+              savedByThread,
+              relay,
+              origin: ToolCallOrigin.ThisDevice(),
+              calls: backendScope,
+            })
+
+            const reconnect = offer.pipe(Effect.flatten)
+            const first = source === "new" ? yield* offer : reconnect
+
             yield* client.WatchHarnesses().pipe(
               Stream.runForEach((watched) => SubscriptionRef.set(statuses, watched)),
               Effect.retry({
@@ -268,53 +286,28 @@ export class LocalAgentHost extends Context.Service<
               Effect.forkIn(connectionScope),
             )
 
-            const savedRows = yield* sql<{ readonly id: string; readonly saved: number }>`
-              SELECT id, journal_saved AS saved FROM thread WHERE journal_host = ${hostId}
-            `.pipe(Effect.orDie)
+            const follow = Effect.gen(function* () {
+              let watching = first
 
-            const attached: Attached = { client, scope }
-            const fromOldestKept = { host: hostId, saved: 0 }
-            const alreadySaved = new Map(savedRows.map(({ id, saved }) => [id, saved]))
+              for (;;) {
+                const ended = yield* Effect.result(watching)
 
-            const offered = yield* Deferred.make<void>()
+                if (Result.isSuccess(ended)) return
 
-            const follow = followHost(client, fromOldestKept, {
-              save: transcripts.save,
-              alreadySaved: (threadId) => alreadySaved.get(threadId) ?? 0,
-              relay,
-              origin: ToolCallOrigin.ThisDevice(),
-              calls: backendScope,
-            }).pipe(
-              Effect.tap(() => Deferred.succeed(offered, undefined)),
-              Effect.flatten,
-              Effect.catchIf(lostConnection, (error) =>
-                gone(recorded.port).pipe(
-                  Effect.flatMap((isGone) => Effect.fail(isGone ? new HostGone() : error)),
-                ),
-              ),
-              Effect.tapCause((cause) => Effect.logWarning("Lost the agent host's journal", cause)),
-              Effect.retry({
-                while: lostConnection,
-                schedule: Schedule.spaced(JOURNAL_RETRY_SPACING),
-              }),
-              // WARNING: A fresh launch waits on the offer while holding the lock that stop takes.
-              Effect.ensuring(Deferred.succeed(offered, undefined)),
-              Effect.catch(() =>
-                Scope.close(connectionScope, Exit.void).pipe(
-                  Effect.andThen(shutDownHost(recorded)),
-                  Effect.andThen(stop(attached)),
-                ),
-              ),
-              Scope.provide(scope),
-              Effect.forkIn(scope),
-              Effect.asVoid,
-            )
+                yield* Effect.logWarning("Lost the agent host's journal", ended.failure)
 
-            return {
-              attached,
-              follow,
-              offered: Deferred.await(offered),
-            }
+                if (!lostConnection(ended.failure) || (yield* gone(recorded.port))) break
+
+                yield* Effect.sleep(JOURNAL_RETRY_SPACING)
+                watching = reconnect
+              }
+
+              yield* Scope.close(connectionScope, Exit.void)
+              yield* shutDownHost(recorded)
+              yield* stop(attached)
+            }).pipe(Effect.forkIn(scope), Effect.asVoid)
+
+            return { attached, follow }
           }).pipe(
             Scope.provide(scope),
             Effect.onError(() => Scope.close(scope, Exit.void)),
@@ -355,7 +348,7 @@ export class LocalAgentHost extends Context.Service<
           ),
         )
 
-        if (recorded.fingerprint !== (yield* fingerprint))
+        if (recorded.fingerprint !== (yield* readBundleFingerprint))
           return yield* Effect.logWarning(
             "The agent host an earlier launch left running is from another build",
           ).pipe(Effect.andThen(giveUp))
@@ -365,10 +358,11 @@ export class LocalAgentHost extends Context.Service<
             "The agent host an earlier launch left running doesn't answer",
           ).pipe(Effect.andThen(giveUp))
 
-        return yield* attach(recorded).pipe(
+        return yield* attach(recorded, "recorded").pipe(
           Effect.flatMap(({ attached, follow }) =>
             carriedOn(attached.client).pipe(
               Effect.map((carried) => Option.some({ attached, follow, carriedOn: carried })),
+              Effect.onError(() => Scope.close(attached.scope, Exit.void)),
             ),
           ),
           Effect.timeoutOrElse({
@@ -385,37 +379,40 @@ export class LocalAgentHost extends Context.Service<
 
       const launch = Effect.gen(function* () {
         const token = newHostToken()
-        const known = yield* fingerprint
+        const known = yield* readBundleFingerprint
 
         const started = Effect.acquireRelease(
-          Effect.sync(() => {
+          Effect.tryPromise(async () => {
             mkdirSync(dirname(config.logFile), { recursive: true })
             const log = openSync(config.logFile, "a")
 
-            // WARNING: Raw spawn: ChildProcessSpawner can't give a child a file as stdout/stderr, and inheriting would hand the host Electron's pipe, which closes at quit.
-            const entry = nodeEntry(config.agentHostBundle)
+            try {
+              const entry = nodeEntry(config.agentHostBundle)
 
-            const child = spawn(entry.command, entry.args, {
-              env: {
-                ...process.env,
-                ...entry.env,
-                GLASS_HOST_TOKEN: token,
-                GLASS_HOST_RECORD: recordPath,
-              },
-              detached: true,
-              windowsHide: true,
-              stdio: ["ignore", log, log, "pipe"],
-            })
+              const child = spawn(entry.command, entry.args, {
+                env: {
+                  ...process.env,
+                  ...entry.env,
+                  GLASS_HOST_TOKEN: token,
+                  GLASS_HOST_RECORD: recordPath,
+                },
+                detached: true,
+                windowsHide: true,
+                stdio: ["ignore", log, log, "pipe"],
+              })
 
-            closeSync(log)
-            child.unref()
+              await once(child, "spawn")
+              child.unref()
 
-            return child
+              return child
+            } finally {
+              closeSync(log)
+            }
           }),
           (child, exit) => (Exit.isSuccess(exit) ? Effect.void : Effect.sync(() => child.kill())),
         )
 
-        const startRecordedHost = Effect.uninterruptibleMask((restore) =>
+        return yield* Effect.uninterruptibleMask((restore) =>
           Effect.gen(function* () {
             const child = yield* started
             const port = yield* restore(Effect.tryPromise(() => hostPort(child)))
@@ -423,15 +420,15 @@ export class LocalAgentHost extends Context.Service<
 
             yield* record(made)
 
-            return made
+            const { attached, follow } = yield* restore(attach(made, "new")).pipe(
+              Effect.onError(() => forget),
+            )
+
+            yield* follow
+
+            return attached
           }),
         ).pipe(Effect.scoped)
-
-        const { attached, follow, offered } = yield* attach(yield* startRecordedHost)
-        yield* follow
-        yield* offered
-
-        return attached
       })
 
       const resume = yield* hostLock

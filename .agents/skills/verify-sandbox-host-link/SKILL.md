@@ -1,11 +1,11 @@
 ---
 name: verify-sandbox-host-link
-description: Model-check how Glass follows a Sandbox's agent host across dropped connections, new hosts, host replacement, and Glass restarts (HostLink position, the Turn's sent and delivered phase, placeLostTurn, Ready.replacingHost, journal_host). Use when a change touches follow, connect, followFrom, placeLostTurn, the connection release, whileOpen, dispatch's hand-over, replaceHost, or how Sandbox Threads resume in apps/server/src/Sandboxes.ts.
+description: Model-check how Glass follows a Sandbox's agent host across dropped connections, new hosts, host replacement, and Glass restarts (saved journal position, the Turn's sent and delivered phase, placeLostTurn, Ready.replacingHost, journal_host). Use when a change touches follow, connect, followFrom, placeLostTurn, the connection release, whileOpen, dispatch's hand-over, replaceHost, or how Sandbox Threads resume in apps/server/src/Sandboxes.ts.
 ---
 
 # Verify the Sandbox host link
 
-For each Sandbox Thread, `Sandboxes` keeps a `HostLink` whose `position` is the host whose journal it follows, saved on the Thread (`journal_host`) so it survives a relaunch. The persisted `Ready.replacingHost` flag says a host replacement is under way. The running Turn's phase is saved on the Turn: `dispatch` saves it as `delivered` before it calls `StartTurn`, so a Turn an agent host may have taken is known to be handed over even when the reply never arrives. Each time Glass follows a host, `placeLostTurn` asks it whether it still has a `delivered` Turn, and otherwise ends it as Cut off. A Turn still `sent` when Glass relaunches ends as Interrupted. [`model/SandboxHostLink.tla`](model/SandboxHostLink.tla) models one Sandbox Thread, its agent host, the connection, and Glass restarts.
+For each Sandbox Thread, `position` represents the host whose journal Glass follows. `followFrom` reads the saved position from the Thread (`journal_host` and `journal_saved`) on every connection and resets the sequence when the host changes. The persisted `Ready.replacingHost` flag says a host replacement is under way. The running Turn's phase is saved on the Turn: `dispatch` saves it as `delivered` before it calls `StartTurn`, so a Turn an agent host may have taken is known to be handed over even when the reply never arrives. Each time Glass follows a host, `placeLostTurn` asks it whether it still has a `delivered` Turn, and otherwise ends it as Cut off. A Turn still `sent` when Glass relaunches ends as Interrupted. [`model/SandboxHostLink.tla`](model/SandboxHostLink.tla) models one Sandbox Thread, its agent host, the connection, and Glass restarts.
 
 ## The rules
 
@@ -29,7 +29,7 @@ Expect `Result: ok`: every rule holds and every mutant is caught. [`tools/tla/RE
 
 ## Coverage
 
-Synced with the code at commit `494b575f`. Before you trust a result, run `git diff 494b575f -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `57204c94`. Before you trust a result, run `git diff 57204c94 -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code (`apps/server/src/Sandboxes.ts` unless named) |
 | --- | --- |
@@ -43,7 +43,7 @@ Synced with the code at commit `494b575f`. Before you trust a result, run `git d
 | `GlassFindsOtherProtocol`, `GlassStopsOldHost`, `GlassStartsNewHost` | `replacingIfIncompatible`, `afterReplacing`, `write` with `replacingHost` (`stepRecord` in `apps/server/src/sandboxRecord.ts`); `replaceHost` in `apps/server/src/sandboxCalls.ts` |
 | `GlassFollowsHost`, `Asked`, `Carried` | `connection` in `follow` (`greet`, `write` with `hostAnswered`, which clears `replacingHost`, `placeLostTurn` with `UnacknowledgedTurns` and `notOnHost`, which leaves a `sent` Turn alone, `followFrom`) |
 | `GlassCutsOffLostHost` | `change` publishing to `lost`; `serve` (the `lost` stream) in `ThreadTurns.ts`; `advanceThreads` with `notOnHost` in `Transcripts.ts` |
-| `GlassRestarts` | The `links` built from `savedSandboxes` (`journal_host`); `resume`; `restarted` in `apps/server/src/Threads.ts`; `serve` in `apps/server/src/ThreadTurns.ts` calling `advance` with `glassRestarted` on the Turns unfinished before `restarted` |
+| `GlassRestarts` | `resume` for `savedSandboxes` with `followFrom` restoring the journal position; `restarted` in `apps/server/src/Threads.ts`; `serve` in `apps/server/src/ThreadTurns.ts` calling `advance` with `glassRestarted` on the Turns unfinished before `restarted` |
 
 ## When a change touches this code
 
@@ -54,4 +54,4 @@ Synced with the code at commit `494b575f`. Before you trust a result, run `git d
 
 ## Scope
 
-Bounds: 3 Turns, 3 agent hosts, one Sandbox Thread, one `StartTurn` call at a time. Left out: the `Recovery` phases and their timing (see `apps/server/src/reconnecting.ts` and its tests), `Building` and `Gone` records, lease extension, Stop, a host refusing `StartTurn`, and Turns that redeliver (only the Global chat sets that, and it runs on this device). The model assumes a delivery call on a dropped connection fails rather than hangs. That holds because a closed socket fails pending calls with an `RpcClientError`, and `whileOpen` turns the interruption of a call Glass dropped itself into that same failure.
+Bounds: 3 Turns, 3 agent hosts, one Sandbox Thread, one `StartTurn` call at a time. Left out: the `Recovery` phases and their timing (see `apps/server/src/reconnecting.ts` and its tests), `Building` and `Gone` records, lease extension, sequence numbers, acknowledgement delivery, Stop, a host refusing `StartTurn`, and Turns that redeliver (only the Global chat sets that, and it runs on this device). The model assumes a delivery call on a dropped connection fails rather than hangs. That holds because a closed socket fails pending calls with an `RpcClientError`, and `whileOpen` turns the interruption of a call Glass dropped itself into that same failure.

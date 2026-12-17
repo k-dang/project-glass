@@ -1,7 +1,8 @@
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { assert, it } from "@effect/vitest"
 import { RPC_PATH } from "@glass/contracts"
-import { Effect, Predicate } from "effect"
+import { Effect, Predicate, Schema } from "effect"
+import { Rpc, RpcGroup } from "effect/rpc"
 import { spawn } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -48,6 +49,32 @@ it.live("takes its token only from a header, so it never sits in a URL", () =>
     assert.strictEqual(yield* status(RPC_PATH, { [HOST_TOKEN_HEADER]: "wrong" }), 401)
     assert.notStrictEqual(yield* status(RPC_PATH, { [HOST_TOKEN_HEADER]: TOKEN }), 401)
   }).pipe(Effect.scoped),
+)
+
+it.live("lets a Glass build with only the original handshake identify and stop a host", () =>
+  Effect.gen(function* () {
+    const port = yield* startPortedHost()
+    const address = `127.0.0.1:${port}`
+    const headers = { "x-glass-host-token": TOKEN }
+    const health = yield* Effect.promise(() => fetch(`http://${address}/healthz`))
+    assert.equal(health.status, 200)
+
+    const hello = Rpc.make("Hello", {
+      success: Schema.Struct({ host: Schema.String, protocol: Schema.Int }),
+    })
+
+    const client = yield* connectRpcClient(RpcGroup.make(hello), `ws://${address}/rpc`, headers)
+    const greeting = yield* client.Hello()
+    assert.isNotEmpty(greeting.host)
+    assert.isAbove(greeting.protocol, 0)
+
+    const stop = yield* Effect.promise(() =>
+      fetch(`http://${address}/shutdown`, { method: "POST", headers }),
+    )
+
+    assert.isTrue(stop.ok)
+    assert.equal(stop.headers.get("connection"), "close")
+  }).pipe(Effect.scoped, Effect.provide(NodeSocket.layerWebSocketConstructor)),
 )
 
 it.live("starts agents without the variables Glass gave it, or any it inherited", () =>

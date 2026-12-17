@@ -51,7 +51,7 @@ import { Threads } from "../src/Threads"
 import { ThreadTurns } from "../src/ThreadTurns"
 import { FeedbackNotes } from "../src/FeedbackNotes"
 import { LeadNotes } from "../src/LeadNotes"
-import { followJournal, greet } from "../src/hostJournal"
+import { followJournal, greet, journalOn } from "../src/hostJournal"
 import { migrationLoader } from "../src/Migrations"
 import { Plugins } from "../src/Plugins"
 import { Sandboxes } from "../src/Sandboxes"
@@ -428,9 +428,7 @@ export const threadServicesFixture = Effect.gen(function* () {
       const host = yield* greet(client)
       yield* followJournal(
         (threadId, events) => transcripts.save(threadId, events),
-        client,
-        { host, saved: 0 },
-        () => 0,
+        journalOn(client, { host, saved: 0 }),
       ).pipe(Effect.forkScoped)
 
       return {
