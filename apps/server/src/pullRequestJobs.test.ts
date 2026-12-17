@@ -279,7 +279,7 @@ const JobUnit = Schema.Struct({
   level: Schema.String,
   event: Schema.String,
   pr: Schema.String,
-  error: Schema.Struct({ tag: Schema.String, message: Schema.String }),
+  error: Schema.Struct({ tag: Schema.String }),
 })
 
 const decodeJobUnit = Schema.decodeUnknownSync(Schema.fromJsonString(JobUnit))
@@ -311,6 +311,5 @@ it.live("records an unexpected defect on the job's unit and settles to a safe fa
     assert.strictEqual(lines.length, 1)
     assert.include(unit, { level: "ERROR", event: "Tour", pr: "octo-org/hello-world#1" })
     assert.strictEqual(unit?.error.tag, "Defect")
-    assert.include(unit?.error.message, "Unexpected job failure")
   }).pipe(Effect.scoped, Effect.provide(database)),
 )

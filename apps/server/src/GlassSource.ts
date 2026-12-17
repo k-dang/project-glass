@@ -18,6 +18,7 @@ import {
   type TurnEnding,
 } from "@glass/contracts"
 import { DateTime, Effect, Layer, Match, Option, Predicate, Stream } from "effect"
+import { withUnit } from "./wideEvents"
 import { AgentReviews } from "./AgentReviews"
 import { glassWentAway } from "./cutOffTurns"
 import { EventLog, KEPT_FOR, type NewEvent } from "./EventLog"
@@ -342,7 +343,7 @@ export const GlassSource = Layer.effectDiscard(
       yield* eventLog.record("glass", [...fromThreads, ...fromReviews])
     }).pipe(
       Effect.catch((cause) => Effect.logWarning("Couldn't report on started work", cause)),
-      Effect.withSpan("GlassSource.report", { root: true }),
+      withUnit("GlassSource.report"),
     )
 
     const changes = subscriptions.changes.pipe(

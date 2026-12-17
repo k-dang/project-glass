@@ -21,7 +21,7 @@ export const burstCounter = (limit: number, windowMs: number) => {
   }
 }
 
-const pullRequestKey = Schema.String.check(
+export const DiagnosticPullRequest = Schema.String.check(
   Schema.makeFilter((key) => {
     const ref = parsePullRequestReference(key)
 
@@ -37,7 +37,7 @@ export const Remounting = Schema.TaggedStruct("Remounting", {
     "PullRequestPage",
     "ThreadViews",
   ]),
-  key: Schema.NullOr(Schema.Union([Schema.String.check(Schema.isUUID()), pullRequestKey])),
+  key: Schema.NullOr(Schema.Union([Schema.String.check(Schema.isUUID()), DiagnosticPullRequest])),
   mounts: Schema.Int,
   windowMs: Schema.Int,
 })

@@ -12,6 +12,8 @@ import { McpCaller } from "./McpCredentials"
 import { ReportToolHandlers, ReportTools } from "./reportTools"
 import { wideEvents } from "../wideEvents"
 
+const localId = "381aef83-f162-4a11-b882-7fe2b607fc57"
+
 const thread = (id: string, sandboxProvider: string | null, reviewBrief: string | null) => ({
   id,
   name: id,
@@ -62,7 +64,7 @@ const relay = Effect.gen(function* () {
   const sql = Context.get(context, SqlClient.SqlClient)
 
   yield* sql`INSERT INTO thread ${sql.insert([
-    thread("local", null, null),
+    thread(localId, null, null),
     thread("sandboxed", "fake", null),
     thread("review", null, "{}"),
   ])}`
@@ -84,7 +86,7 @@ it.effect("dispatches with the Thread identity and no inherited session client",
       initialize.params,
     )
 
-    const result = yield* answer(ToolCallOrigin.ThisDevice(), "local").pipe(
+    const result = yield* answer(ToolCallOrigin.ThisDevice(), localId).pipe(
       Effect.provide(
         Layer.mock(McpSchema.McpServerClient)({
           clientId: 1,
@@ -96,7 +98,7 @@ it.effect("dispatches with the Thread identity and no inherited session client",
       ),
     )
 
-    assert.strictEqual(result.structuredContent, "local")
+    assert.strictEqual(result.structuredContent, localId)
   }),
 )
 
@@ -105,7 +107,7 @@ it.effect("refuses a Sandbox's call stamped with another Thread", () =>
     const answer = yield* relay
 
     assert.deepStrictEqual(
-      yield* answer(ToolCallOrigin.Sandbox({ threadId: "sandboxed" }), "local"),
+      yield* answer(ToolCallOrigin.Sandbox({ threadId: "sandboxed" }), localId),
       refused,
     )
   }),
@@ -135,8 +137,9 @@ it.effect(
       const said = { name: "say", arguments: { message: "the user's private words" } }
 
       yield* Effect.all([
-        answer(ToolCallOrigin.ThisDevice(), "local", said),
-        answer(ToolCallOrigin.ThisDevice(), "sandboxed", said),
+        answer(ToolCallOrigin.ThisDevice(), localId, said),
+        answer(ToolCallOrigin.ThisDevice(), "private words", said),
+        answer(ToolCallOrigin.ThisDevice(), localId, { name: "private words", arguments: {} }),
       ]).pipe(Effect.provide(wideEvents("backend", (line) => lines.push(line))))
 
       assert.notInclude(lines.join(""), "private words")
@@ -147,13 +150,13 @@ it.effect(
           return { event, tool, caller_id, tool_failed }
         }),
         [
-          { event: "GlassToolRelay.answer", tool: "say", caller_id: "local", tool_failed: false },
-          {
+          { event: "GlassToolRelay.answer", tool: "say", caller_id: localId, tool_failed: false },
+          ...Array.from({ length: 2 }, () => ({
             event: "GlassToolRelay.answer",
-            tool: "say",
-            caller_id: "sandboxed",
+            tool: undefined,
+            caller_id: undefined,
             tool_failed: true,
-          },
+          })),
         ],
       )
     }),

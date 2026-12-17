@@ -36,7 +36,7 @@ import {
   Transcripts,
 } from "./Transcripts"
 import type { TurnEvent } from "./turnState"
-import { annotateUnit } from "./wideEvents"
+import { annotateUnit, withUnit } from "./wideEvents"
 
 const threadLock = WriteLock.keyed("ThreadTurns.thread")
 
@@ -345,7 +345,7 @@ export class ThreadTurns extends Context.Service<
             annotateUnit({ thread_id: thread.id, turn_id: turnId, delivery }),
           ),
           Effect.scoped,
-          Effect.withSpan("ThreadTurns.deliver", { root: true }),
+          withUnit("ThreadTurns.deliver"),
         )
 
       const serve = Effect.fnUntraced(function* ({ claim, lost, restarted }: Served) {

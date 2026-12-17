@@ -1,5 +1,6 @@
 import { isRepeating, ScheduleDueEvent } from "@glass/contracts"
 import { Clock, Data, DateTime, Duration, Effect, Layer, Option, Stream } from "effect"
+import { withUnit } from "./wideEvents"
 import { EventLog, type NewEvent } from "./EventLog"
 import { firstDueAfter, LATE_AFTER, latestDueBy, SKIPPED_AFTER } from "./scheduleTimes"
 import {
@@ -115,7 +116,7 @@ export const ClockSource = Layer.effectDiscard(
       const checkAgainAt = yield* DateTime.now.pipe(
         Effect.flatMap(report),
         Effect.uninterruptible,
-        Effect.withSpan("ClockSource.report", { root: true }),
+        withUnit("ClockSource.report"),
       )
 
       yield* Option.match(checkAgainAt, { onNone: () => Effect.never, onSome: waitUntil })

@@ -1,5 +1,6 @@
 import { type Issue, type IssueMerge, referenceKey } from "@glass/contracts"
 import { Array as Arr, Effect, Layer, Stream, Equal, Predicate } from "effect"
+import { withUnit } from "./wideEvents"
 import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { askedMerge, Issues } from "./Issues"
@@ -119,7 +120,7 @@ export const CompleteIssuesOnMerge = Layer.effectDiscard(
           Effect.catch((error) =>
             Effect.logWarning("Couldn't mark done an Issue whose asked merge happened", error),
           ),
-          Effect.withSpan("CompleteIssuesOnMerge", { root: true }),
+          withUnit("CompleteIssuesOnMerge"),
         ),
       ),
       Effect.forkScoped,
