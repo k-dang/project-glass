@@ -55,7 +55,6 @@ import {
   settleThreadAtom,
   failedRemovalsAtom,
   foldedLeadsAtom,
-  issuesAtom,
   threadPullRequestsAtom,
   threadsAtom,
   threadsPanelOpenAtom,
@@ -236,7 +235,6 @@ function NewThreadLink() {
 const rowSources: ReadonlyArray<Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>> = [
   threadStandingsAtom,
   failedRemovalsAtom,
-  issuesAtom,
   threadPullRequestsAtom,
   watchedInboxAtom,
 ]
@@ -661,14 +659,15 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
   const { lead, started } = props
   const arrival = useArrival<HTMLLIElement>(true)
   const [folded, setFolded] = useAtom(foldedLeadsAtom)
-  const standingOf = useAtomValue(standingsAtom)
   const open = !folded.has(lead.id)
   const summaryId = useId()
-  const marker = markerOf(standingOf(lead.id))
+  const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(lead.id)))
+  const askCount = useAtomValue(leadRequestsAtom(lead.id), ({ asks }) => asks.length)
+  const needing = askCount + Number(marker === waitingLook)
 
-  const { asks } = useAtomValue(leadRequestsAtom(lead.id))
-  const needing = asks.length + Number(isWaitingOnYou(standingOf(lead.id)))
-  const working = started.filter(({ id }) => isBusy(standingOf(id))).length
+  const working = useAtomValue(standingsAtom, (standingOf) =>
+    started.reduce((count, { id }) => count + Number(isBusy(standingOf(id))), 0),
+  )
 
   const counts = [needing > 0 && `${needing} waiting on you`, working > 0 && `${working} working`]
     .filter(Boolean)
@@ -747,7 +746,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
   )
 }
 
-function StartedRow(props: { thread: Thread }) {
+const StartedRow = memo(function StartedRow(props: { thread: Thread }) {
   const { thread } = props
   const pullRequest = useThreadPullRequest(thread.id)
   const active = useAtomValue(standingsAtom, (standingOf) => activeLookOf(standingOf(thread.id)))
@@ -804,7 +803,7 @@ function StartedRow(props: { thread: Thread }) {
       <SettleButton thread={thread} />
     </li>
   )
-}
+})
 
 function StartingRow(props: { starting: StartingThread }) {
   const { startId, input } = props.starting
