@@ -995,6 +995,51 @@ it("lists a Lead's Notes, the Mandate and the Rules first with who last changed 
   expect(await within(mandate).findByText("Only Settings.", { selector: "p" })).toBeTruthy()
 })
 
+it("suggests a fresh check for the Rules, adds it to the draft, and suggests it again once the user removes it", async () => {
+  const { user } = mount(
+    {
+      seed: Effect.all([
+        leadThreads,
+        seedNotes(
+          noteOf("Mandate", "The desktop app.", null),
+          noteOf("Rules", "Use the glossary's words.", lead.id),
+        ),
+      ]),
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const pane = await notesTab(user, 2)
+  const pill = { name: "Fresh check before PRs" }
+  expect(within(pane).queryByRole("button", pill)).toBeNull()
+
+  await user.click(within(pane).getByRole("button", { name: /^Rules/ }))
+  const rules = within(pane).getByRole("region", { name: "Rules" })
+  const draft = () => within(rules).getByRole("textbox", { name: "Text of Rules" })
+
+  await user.click(within(rules).getByRole("button", pill))
+  expect(draft()).toHaveProperty(
+    "value",
+    expect.stringMatching(
+      /^Use the glossary's words\.\n\nBefore you open a PR that changes behavior, /,
+    ),
+  )
+  expect(document.activeElement).toBe(draft())
+  await user.click(within(rules).getByRole("button", { name: "Cancel" }))
+  expect(within(rules).getByText("Use the glossary's words.")).toBeTruthy()
+
+  await user.click(within(rules).getByRole("button", pill))
+  await user.type(draft(), " Docs count as small.")
+  await user.click(within(rules).getByRole("button", { name: "Save" }))
+  expect(await within(rules).findByText(/Docs count as small\.$/)).toBeTruthy()
+  expect(within(rules).queryByRole("button", pill)).toBeNull()
+
+  await user.click(within(rules).getByRole("button", { name: "Edit" }))
+  await user.clear(draft())
+  await user.click(within(rules).getByRole("button", { name: "Save" }))
+  expect(await within(rules).findByRole("button", pill)).toBeTruthy()
+})
+
 it("keeps a refused save's reason on the Note it was for", async () => {
   const { user } = mount(
     {

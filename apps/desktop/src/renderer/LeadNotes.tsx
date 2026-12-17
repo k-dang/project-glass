@@ -2,8 +2,10 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { MANDATE_NOTE, type Note, RULES_NOTE, type Thread } from "@glass/contracts"
 import { DateTime, Exit, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
+import { Plus } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Suggestion, Suggestions } from "@/components/ui/suggestion"
 import { Textarea } from "@/components/ui/textarea"
 import { ago, useMinuteClock } from "./age"
 import { settledProblem } from "./problems"
@@ -23,12 +25,26 @@ const purposeOf = (name: string) => {
   return "The Lead and the Threads it started read and write it."
 }
 
+const freshCheckOpening = "Before you open a PR that changes behavior"
+
+const freshCheckRule = `${freshCheckOpening}, start a subagent to check it. Give it your task word for word and the base branch, but not your own summary or reasoning. Have it run the change and report where it misses the task. Fix what it finds. In the PR description, say what the check found, what you fixed, and what you rejected and why. Skip this for small mechanical changes.`
+
+const withFreshCheck = (rules: string) =>
+  [rules.trimEnd(), freshCheckRule].filter(Boolean).join("\n\n")
+
 const noteRow =
   "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-current:bg-accent"
 
 interface Editing {
   readonly base: number
   readonly draft: string
+  readonly atEnd: boolean
+}
+
+const focusEnd = (text: HTMLTextAreaElement | null) => {
+  text?.focus({ preventScroll: true })
+  text?.scrollIntoView({ block: "end" })
+  text?.setSelectionRange(text.value.length, text.value.length)
 }
 
 function ChangedUnderDraft(props: { note: Note; changedBy: string; onKeep: () => void }) {
@@ -60,6 +76,11 @@ function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
   const problem = settledProblem(saved)
   const mandate = note.name === MANDATE_NOTE
 
+  const edit = (draft: string, atEnd: boolean) => {
+    forgetSave(Atom.Reset)
+    setEditing({ base: note.version, draft, atEnd })
+  }
+
   const save = async ({ base, draft }: Editing) => {
     if (Exit.isSuccess(await write({ text: draft, version: base }))) setEditing(null)
   }
@@ -77,12 +98,24 @@ function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
         )
       ) : (
         <Textarea
+          ref={editing.atEnd ? focusEnd : undefined}
           aria-label={`Text of ${note.name}`}
-          className="min-h-40 text-sm"
+          className="min-h-40 scroll-mb-16 text-sm"
           value={editing.draft}
           readOnly={saved.waiting}
           onChange={(event) => setEditing({ ...editing, draft: event.target.value })}
         />
+      )}
+      {editing === null && note.name === RULES_NOTE && !note.text.includes(freshCheckOpening) && (
+        <Suggestions>
+          <Suggestion
+            disabled={saved.waiting}
+            onClick={() => edit(withFreshCheck(note.text), true)}
+          >
+            <Plus aria-hidden />
+            Fresh check before PRs
+          </Suggestion>
+        </Suggestions>
       )}
       {editing !== null && !saved.waiting && editing.base !== note.version && (
         <ChangedUnderDraft
@@ -100,10 +133,7 @@ function OpenNote(props: { lead: Thread; note: Note; changedBy: string }) {
             size="sm"
             variant="outline"
             disabled={saved.waiting}
-            onClick={() => {
-              forgetSave(Atom.Reset)
-              setEditing({ base: note.version, draft: note.text })
-            }}
+            onClick={() => edit(note.text, false)}
           >
             Edit
           </Button>
