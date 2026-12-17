@@ -164,6 +164,36 @@ it("a second lock with the same name is rejected", () => {
   assert.throws(() => WriteLock.keyed(name), `WriteLock "${name}" is already registered`)
 })
 
+it.effect(
+  "rejects a forked writer and a saved permission from an earlier step on the same key",
+  () =>
+    Effect.gen(function* () {
+      const lock = newLock()
+
+      const previous = yield* lock.step("thread", {
+        check: Effect.void,
+        save: () => lock.held,
+        apply: () => Effect.context<Held<string>>(),
+        after: (context) =>
+          Effect.gen(function* () {
+            assert.isTrue(Exit.hasDies(yield* Effect.exit(Effect.provide(lock.held, context))))
+          }),
+      })
+
+      yield* lock.step("thread", {
+        check: Effect.void,
+        save: () => lock.held,
+        apply: () =>
+          Effect.gen(function* () {
+            const child = yield* Effect.forkChild(lock.held)
+            assert.isTrue(Exit.hasDies(yield* Fiber.await(child)))
+            assert.isTrue(Exit.hasDies(yield* Effect.exit(Effect.provide(lock.held, previous))))
+            yield* lock.held
+          }),
+      })
+    }),
+)
+
 it.effect("a step on the key its own fiber holds dies instead of waiting on itself", () =>
   Effect.gen(function* () {
     const lock = newLock()

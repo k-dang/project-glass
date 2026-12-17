@@ -1,4 +1,3 @@
-import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { assert, it } from "@effect/vitest"
 import {
   MAX_NOTE_CHARS,
@@ -8,21 +7,10 @@ import {
   TurnEnded,
   TurnStarted,
 } from "@glass/contracts"
-import {
-  Context,
-  DateTime,
-  Deferred,
-  Effect,
-  Exit,
-  Fiber,
-  Layer,
-  Queue,
-  Schema,
-  Stream,
-} from "effect"
+import { DateTime, Deferred, Effect, Exit, Layer, Queue, Schema, Stream } from "effect"
 import type { Tool } from "effect/ai"
 import { SqlClient } from "effect/sql"
-import { signalingSqlClient } from "../test/signalingSqlClient"
+import { interruptedAt, signaled } from "../test/signalingSqlClient"
 import {
   callTool,
   databaseWithAThread,
@@ -31,34 +19,13 @@ import {
 } from "../test/subscriptionStore"
 import { LeadNotes, MAX_NOTES } from "./LeadNotes"
 import { NoteToolHandlers, NoteTools } from "./mcp/noteTools"
-import { migrationLoader } from "./Migrations"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
-
-const signaled = (statement: RegExp, reached: Deferred.Deferred<void>) =>
-  Effect.gen(function* () {
-    const innerContext = yield* Layer.build(SqliteClient.layer({ filename: ":memory:" }))
-    const inner = Layer.succeed(SqlClient.SqlClient, Context.get(innerContext, SqlClient.SqlClient))
-
-    yield* Layer.build(SqliteMigrator.layer({ loader: migrationLoader }).pipe(Layer.provide(inner)))
-
-    return signalingSqlClient(statement, reached).pipe(Layer.provide(inner))
-  })
-
-const interruptedAt = <A, E>(effect: Effect.Effect<A, E>, reached: Deferred.Deferred<void>) =>
-  Effect.gen(function* () {
-    const fiber = yield* Effect.forkChild(effect)
-
-    yield* Deferred.await(reached)
-    yield* Fiber.interrupt(fiber)
-
-    return yield* Fiber.await(fiber)
-  })
 
 it.effect("lands a Note and tells its watchers when interrupted after the insert", () =>
   Effect.gen(function* () {
     const reached = yield* Deferred.make<void>()
-    const database = yield* signaled(/^\s*INSERT INTO lead_note\b/, reached)
+    const database = yield* signaled("INSERT INTO lead_note", reached)
     const seen = yield* Queue.unbounded<ReadonlyArray<Note>>()
 
     yield* Effect.gen(function* () {

@@ -1,16 +1,57 @@
-import { Deferred, Effect, Layer } from "effect"
+import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
+import { Context, Deferred, Effect, Fiber, Layer } from "effect"
 import * as Reactivity from "effect/reactivity/Reactivity"
 import { SqlClient, type SqlConnection, Statement } from "effect/sql"
+import { migrationLoader } from "../src/Migrations"
 
-const afterMatching = (
+export type SqlWrite =
+  `${"INSERT INTO" | "INSERT OR IGNORE INTO" | "UPDATE" | "DELETE FROM"} ${string}`
+
+const watchWrites = (
   connection: SqlConnection.Connection,
-  statement: RegExp,
+  target: SqlWrite,
   reached: Deferred.Deferred<void>,
 ): SqlConnection.Connection => {
   const signal = Deferred.succeed(reached, undefined)
+  const transactions: Array<boolean> = []
+
+  const completed = (sql: string) => {
+    if (sql === "BEGIN IMMEDIATE" || sql.startsWith("SAVEPOINT ")) {
+      transactions.push(false)
+
+      return Effect.void
+    }
+
+    if (sql === "ROLLBACK") {
+      transactions.length = 0
+
+      return Effect.void
+    }
+
+    if (sql.startsWith("ROLLBACK TO SAVEPOINT ")) {
+      transactions[transactions.length - 1] = false
+
+      return Effect.void
+    }
+
+    const statement = sql.trimStart()
+
+    const wrote =
+      sql === "COMMIT" || sql.startsWith("RELEASE SAVEPOINT ")
+        ? transactions.pop()
+        : statement.startsWith(target) && !/\w/.test(statement.charAt(target.length))
+
+    if (!wrote) return Effect.void
+
+    if (transactions.length === 0) return signal
+
+    transactions[transactions.length - 1] = true
+
+    return Effect.void
+  }
 
   const around = <A, E, R>(sql: string, effect: Effect.Effect<A, E, R>) =>
-    statement.test(sql) ? Effect.tap(effect, () => signal) : effect
+    Effect.tap(effect, () => completed(sql))
 
   return {
     ...connection,
@@ -23,23 +64,37 @@ const afterMatching = (
   }
 }
 
-// WARNING: Match a whole table name with \b, as in /^UPDATE thread_turn\b/, which skips thread_turn_part; a bare substring does not. No g or y flag.
-// WARNING: Run the migrator on the inner client; only statements sent through this wrapper signal, so migrations that UPDATE thread_turn never fire it.
-// WARNING: A statement inside sql.withTransaction signals before COMMIT; an interrupt-between-writes test must wait for the commit after the signal.
-export const signalingSqlClient = (statement: RegExp, reached: Deferred.Deferred<void>) =>
-  Layer.effect(
-    SqlClient.SqlClient,
-    Effect.gen(function* () {
-      const inner = yield* SqlClient.SqlClient
+export const signaled = Effect.fnUntraced(function* (
+  target: SqlWrite,
+  reached: Deferred.Deferred<void>,
+) {
+  const migrated = yield* Layer.build(
+    SqliteMigrator.layer({ loader: migrationLoader }).pipe(
+      Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
+    ),
+  )
 
-      return yield* SqlClient.make({
-        acquirer: Effect.map(inner.reserve, (connection) =>
-          afterMatching(connection, statement, reached),
-        ),
-        spanAttributes: [],
-        compiler: Statement.makeCompilerSqlite(),
-        beginTransaction: "BEGIN IMMEDIATE",
-        releaseSavepoint: (name) => `RELEASE SAVEPOINT ${name}`,
-      })
+  const inner = Context.get(migrated, SqlClient.SqlClient)
+
+  return Layer.effect(
+    SqlClient.SqlClient,
+    SqlClient.make({
+      acquirer: Effect.map(inner.reserve, (connection) => watchWrites(connection, target, reached)),
+      spanAttributes: [],
+      compiler: Statement.makeCompilerSqlite(),
+      beginTransaction: "BEGIN IMMEDIATE",
+      releaseSavepoint: (name) => `RELEASE SAVEPOINT ${name}`,
     }).pipe(Effect.provide(Reactivity.layer)),
   )
+})
+
+export const interruptedAt = Effect.fnUntraced(function* <A, E>(
+  effect: Effect.Effect<A, E>,
+  reached: Deferred.Deferred<void>,
+) {
+  const fiber = yield* Effect.forkChild(effect)
+  yield* Deferred.await(reached)
+  yield* Fiber.interrupt(fiber)
+
+  return yield* Fiber.await(fiber)
+})

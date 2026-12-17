@@ -1108,7 +1108,6 @@ it.live("lists a failed Turn as finished, but not one the user stopped", () =>
 const settledAt = /UPDATE\s+thread\s+SET\s+settled_at\b/
 
 const settleGate = Effect.gen(function* () {
-  const reached = yield* Deferred.make<void>()
   const held = yield* Deferred.make<void>()
   const release = yield* Deferred.make<void>()
   const writes = yield* Ref.make(0)
@@ -1118,7 +1117,6 @@ const settleGate = Effect.gen(function* () {
   const f = yield* threadServicesFixture.pipe(
     Effect.provideService(SqlStepGate, {
       statement: settledAt,
-      reached,
       held,
       release,
       writes,
@@ -1130,18 +1128,17 @@ const settleGate = Effect.gen(function* () {
 
   const recorded = until(f.threads.settledByHand, (moments) => moments.has(thread.id))
 
-  return { f, thread, reached, held, release, writes, recorded }
+  return { f, thread, held, release, writes, recorded }
 })
 
 it.live(
   "interrupting Settle after its row commits still lists the Thread once its Turn has ended, and settling again works",
   () =>
     Effect.gen(function* () {
-      const { f, thread, reached, held, release, recorded } = yield* settleGate
+      const { f, thread, held, release, recorded } = yield* settleGate
       const settling = yield* Effect.forkChild(f.threads.settle(thread.id))
 
       yield* Deferred.await(held)
-      assert.isTrue(yield* Deferred.isDone(reached))
 
       const interrupting = yield* Fiber.interrupt(settling).pipe(
         Effect.forkChild({ startImmediately: true }),
@@ -1168,11 +1165,10 @@ it.live(
 
 it.live("a second Settle waits while the first still holds the Thread", () =>
   Effect.gen(function* () {
-    const { f, thread, reached, held, release, writes } = yield* settleGate
+    const { f, thread, held, release, writes } = yield* settleGate
     const first = yield* Effect.forkChild(f.threads.settle(thread.id))
 
     yield* Deferred.await(held)
-    assert.isTrue(yield* Deferred.isDone(reached))
 
     const second = yield* Effect.forkChild(f.threads.settle(thread.id), { startImmediately: true })
 
