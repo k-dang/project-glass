@@ -34,7 +34,7 @@ const contentsOf = (file: FakeFile) => Buffer.from(Predicate.isString(file) ? fi
 
 export const blobSha = (contents: string | Buffer) => gitBlobSha(Buffer.from(contents))
 
-const tarEntry = (path: string, contents: Buffer, mode: number) => {
+export const tarEntry = (path: string, contents: Buffer, mode: number) => {
   const data = { path, mode, size: contents.length, type: "File" as const, mtime: new Date(0) }
   const header = new Header(data)
   const pax = header.encode() ? [new Pax(data).encode()] : []

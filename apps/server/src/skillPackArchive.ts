@@ -20,17 +20,31 @@ const within = (folder: string, path: string) => {
   return path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : null
 }
 
-// WARNING: Every entry of a GitHub repository tarball sits under one <owner>-<repo>-<sha>/ folder.
 export const filesInArchive = (archive: Uint8Array, folder: string) =>
   Effect.callback<ReadonlyArray<ArchiveFile> | null, Error>((resume) => {
     const files: Array<ArchiveFile> = []
+    let root: string | undefined
     let found = folder === ""
 
     const parser = new Parser({
       strict: true,
       onReadEntry: (entry) => {
-        const inRepository = entry.path.slice(entry.path.indexOf("/") + 1).replace(/\/$/, "")
-        const path = within(folder, inRepository)
+        const raw = (entry.header.path ?? "").replace(/\/$/, "")
+        const parts = raw.split("/")
+        const prefix = parts[0]
+        root ??= prefix
+
+        if (
+          !prefix ||
+          prefix !== root ||
+          (parts.length === 1 && entry.type !== "Directory") ||
+          raw.includes("\\") ||
+          parts.some((part) => part === "" || part === "." || part === "..")
+        ) {
+          return parser.abort(new Error("Expected one repository folder in the archive."))
+        }
+
+        const path = within(folder, raw.slice(prefix.length + 1))
 
         if (path !== null) found = true
 

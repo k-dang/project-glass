@@ -2,45 +2,60 @@ import type { AgentCommand, AgentHarness, Skill } from "@glass/contracts"
 import type { SentSkill, SkillSource } from "./agentHost/protocol"
 import { isSkill, readSkill } from "./skillPackContents"
 
-const described = ({ name, files }: SentSkill) => {
+const skillOf = ({ name, files }: SentSkill) => {
   const file = files.find(({ path }) => path === "SKILL.md")
   const skill = file && readSkill(name, new TextDecoder().decode(file.contents))
 
-  return isSkill(skill) ? [{ folder: name, skill }] : []
+  return isSkill(skill) ? skill : undefined
 }
 
-const namedByPack =
-  (describe: (pack: string, description: string) => string) =>
-  (sources: ReadonlyArray<SkillSource>): ReadonlyArray<AgentCommand> =>
-    sources.flatMap(({ name, skills }) =>
-      skills.flatMap(described).map(({ folder, skill }) => ({
-        name: `${name}:${folder}`,
-        description: describe(name, skill.description),
-      })),
-    )
+type Sources = ReadonlyArray<SkillSource>
 
-// WARNING: must match how each harness names a sent skill; the claude-skill-pack, pi-skill-pack and codex-skill-pack recordings pin it.
-const commandsBy: Record<
+export const skillsToSend = (
+  harness: AgentHarness,
+  { local, packs }: { local: Sources; packs: Sources },
+): Sources => {
+  const sources = [...local, ...packs]
+
+  if (harness !== "pi") return sources
+
+  const names = new Set<string>()
+
+  return sources.flatMap(({ name, skills }) => {
+    const chosen = skills.filter((sent) => {
+      const skill = skillOf(sent)
+
+      if (!skill || names.has(skill.name)) return false
+
+      names.add(skill.name)
+
+      return true
+    })
+
+    return chosen.length === 0 ? [] : [{ name, skills: chosen }]
+  })
+}
+
+const commandBy: Record<
   AgentHarness,
-  (sources: ReadonlyArray<SkillSource>) => ReadonlyArray<AgentCommand>
+  (pack: string, folder: string, skill: Skill) => AgentCommand
 > = {
-  "claude-code": namedByPack((pack, description) => `(${pack}) ${description}`),
-  pi: (sources) => {
-    const kept = new Map<string, Skill>()
-
-    for (const { skill } of sources.flatMap(({ skills }) => skills.flatMap(described))) {
-      if (!kept.has(skill.name)) kept.set(skill.name, skill)
-    }
-
-    return [...kept.values()].map(({ name, description }) => ({
-      name: `skill:${name}`,
-      description,
-    }))
-  },
-  codex: namedByPack((_, description) => description),
+  "claude-code": (pack, folder, skill) => ({
+    name: `${pack}:${folder}`,
+    description: `(${pack}) ${skill.description}`,
+  }),
+  codex: (pack, folder, skill) => ({ name: `${pack}:${folder}`, description: skill.description }),
+  pi: (_pack, _folder, skill) => ({ name: `skill:${skill.name}`, description: skill.description }),
 }
 
 export const skillCommands = (
   harness: AgentHarness,
-  sources: ReadonlyArray<SkillSource>,
-): ReadonlyArray<AgentCommand> => commandsBy[harness](sources)
+  sources: Sources,
+): ReadonlyArray<AgentCommand> =>
+  sources.flatMap(({ name, skills }) =>
+    skills.flatMap((sent) => {
+      const skill = skillOf(sent)
+
+      return skill ? [commandBy[harness](name, sent.name, skill)] : []
+    }),
+  )
