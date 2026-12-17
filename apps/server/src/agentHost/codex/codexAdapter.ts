@@ -1,10 +1,4 @@
-import {
-  AgentModels,
-  type HostAnswer,
-  RequestNotWaiting,
-  type RequestPart,
-  withContextOf,
-} from "@glass/contracts"
+import { AgentModels, withContextOf } from "@glass/contracts"
 import {
   type Cause,
   Deferred,
@@ -31,7 +25,7 @@ import {
   notRunning,
   type TurnSettings,
 } from "../protocol"
-import { settleWith } from "../requests"
+import { waitingRequests } from "../requests"
 import { pathInside, type WrittenSkills } from "../sentSkills"
 import { GLASS_TOOLS_MCP_SERVER } from "../toolCalls"
 import { runTurns } from "../turnLoop"
@@ -145,58 +139,6 @@ const openThread = (server: CodexAppServer, opening: ThreadStartParams, saved: s
   )
 }
 
-const waitingRequests = (inbox: Queue.Enqueue<Input>) => {
-  const waiting = new Map<
-    string,
-    {
-      readonly part: RequestPart
-      readonly settle: (settled: RequestPart | null) => Effect.Effect<void>
-    }
-  >()
-
-  const withdraw = (requestId: string) =>
-    Effect.suspend(() => {
-      const asked = waiting.get(requestId)
-      waiting.delete(requestId)
-
-      return asked === undefined ? Effect.void : asked.settle(null)
-    })
-
-  return {
-    ask: <M extends keyof ServerRequestHandlers>(asked: Asked<M>) =>
-      Effect.gen(function* () {
-        const answered = yield* Deferred.make<ReturnType<Asked<M>["reply"]>>()
-
-        waiting.set(asked.part.requestId, {
-          part: asked.part,
-          settle: (settled) => Deferred.succeed(answered, asked.reply(settled)).pipe(Effect.asVoid),
-        })
-        yield* Queue.offer(inbox, Input.Asked({ part: asked.part }))
-
-        return yield* Deferred.await(answered)
-      }),
-    withdraw,
-    withdrawAll: Effect.suspend(() =>
-      Effect.forEach(Array.from(waiting.keys()), withdraw, {
-        concurrency: "unbounded",
-        discard: true,
-      }),
-    ),
-    answer: Effect.fnUntraced(function* (requestId: string, answer: HostAnswer) {
-      const asked = waiting.get(requestId)
-
-      if (asked === undefined) return yield* new RequestNotWaiting()
-
-      const settled = yield* settleWith(asked.part, answer)
-      waiting.delete(requestId)
-      yield* Queue.offer(inbox, Input.Answered({ requestId, answer }))
-      yield* asked.settle(settled)
-
-      return undefined
-    }),
-  }
-}
-
 const userInput = Effect.fnUntraced(function* (
   server: CodexAppServer,
   folder: string,
@@ -283,6 +225,17 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
       const scope = yield* Scope.Scope
       const inbox = yield* Queue.unbounded<Input, Cause.Done>()
       const requests = waitingRequests(inbox)
+
+      const ask = <M extends keyof ServerRequestHandlers>(asked: Asked<M>) =>
+        Effect.gen(function* () {
+          const answered = yield* Deferred.make<ReturnType<Asked<M>["reply"]>>()
+          yield* requests.ask(asked.part, (settled) =>
+            Deferred.succeed(answered, asked.reply(settled)).pipe(Effect.asVoid),
+          )
+
+          return yield* Deferred.await(answered)
+        })
+
       let codexThread: string | null = null
       let codexTurn: string | null = null
       let lastCompleted: string | null = null
@@ -306,13 +259,12 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
       const { server, codexHome } = yield* open(
         {
           "item/commandExecution/requestApproval": (params) =>
-            requests.ask(commandApproval(randomUUID(), params)),
+            ask(commandApproval(randomUUID(), params)),
           "item/fileChange/requestApproval": (params) =>
-            requests.ask(fileChangeApproval(randomUUID(), params)),
+            ask(fileChangeApproval(randomUUID(), params)),
           "item/permissions/requestApproval": (params) =>
-            requests.ask(permissionsApproval(randomUUID(), params)),
-          "item/tool/requestUserInput": (params) =>
-            requests.ask(userInputQuestion(randomUUID(), params)),
+            ask(permissionsApproval(randomUUID(), params)),
+          "item/tool/requestUserInput": (params) => ask(userInputQuestion(randomUUID(), params)),
         },
         deliver,
       )
@@ -490,7 +442,7 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
         stopTurn: turns.stop,
         stopBackgroundTask: () =>
           Effect.fail(new HostThreadError({ message: "Codex has no background tasks to stop." })),
-        answer: requests.answer,
+        answer: requests.answerWhile(turns.isRunning),
         commands: listCommands(server, folder),
       } satisfies HarnessSession
     })

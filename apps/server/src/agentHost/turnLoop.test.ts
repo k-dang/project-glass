@@ -1,8 +1,10 @@
 import { assert, it } from "@effect/vitest"
-import { type TurnEnd, TurnStopped } from "@glass/contracts"
-import { Deferred, Effect, Fiber, Predicate, Stream } from "effect"
+import { AllowRequest, type TurnEnd, TurnStopped } from "@glass/contracts"
+import { Deferred, Effect, Fiber, Predicate, Queue, Stream } from "effect"
 import { Input, machine } from "./piTurn"
 import type { HostEvent } from "./protocol"
+import { waitingRequests } from "./requests"
+import { permissionRequest } from "./toolCalls"
 import { runTurns } from "./turnLoop"
 import type { Steer } from "./turnPhase"
 
@@ -51,6 +53,49 @@ it.live(
 
       assert.deepStrictEqual((yield* Deferred.await(ended)).ending, TurnStopped.make({}))
     }).pipe(Effect.scoped),
+)
+
+it.effect("refuses an approval while pi is still clearing its queue for Stop", () =>
+  Effect.gen(function* () {
+    const clearing = yield* Deferred.make<void>()
+    const cleared = yield* Deferred.make<void>()
+    const inbox = yield* Queue.unbounded<Input>()
+    const dialogs = waitingRequests(inbox)
+    const replies: Array<string> = []
+
+    const turns = yield* runTurns({
+      harness: "pi",
+      machine,
+      events: Stream.fromQueue(inbox),
+      report: () => kept,
+      turnChanged: () => Effect.void,
+      cancel: () =>
+        Deferred.succeed(clearing, undefined).pipe(
+          Effect.andThen(Deferred.await(cleared)),
+          Effect.andThen(dialogs.withdrawAll),
+          Effect.andThen(noCancel),
+        ),
+    })
+
+    yield* turns.begin("turn-1", message)
+    yield* dialogs.ask(permissionRequest("ask", "write", { path: "notes.txt" }), (reply) =>
+      Effect.sync(() => {
+        replies.push(reply?.status ?? "cancelled")
+      }),
+    )
+    const stop = yield* Effect.forkChild(turns.stop("turn-1"))
+    yield* Deferred.await(clearing)
+
+    const result = yield* dialogs
+      .answerWhile(turns.isRunning)("ask", AllowRequest.make({}))
+      .pipe(Effect.match({ onSuccess: () => "answered", onFailure: (e) => e._tag }))
+
+    yield* Deferred.succeed(cleared, undefined)
+    yield* Fiber.join(stop)
+
+    assert.equal(result, "RequestNotWaiting")
+    assert.deepStrictEqual(replies, ["cancelled"])
+  }).pipe(Effect.scoped),
 )
 
 it.effect("ends a stopped Turn with the cancelled Steers it still held, stopping it once", () =>
