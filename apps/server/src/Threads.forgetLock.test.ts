@@ -66,7 +66,6 @@ it.live("a concurrent merge cannot restore an Issue while its Lead is being remo
         statement: /^DELETE FROM issue\b/,
         held,
         release,
-        reached: yield* Deferred.make<void>(),
         writes: yield* Ref.make(0),
       }),
     )
