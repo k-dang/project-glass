@@ -4,7 +4,7 @@ import { Option, Stream } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { useMemo } from "react"
 import { Backend, backendRuntime, backendReachableAtom } from "./backend"
-import { documentVisibleAtom } from "./pullRequestLists"
+import { documentVisibleAtom } from "./documentVisible"
 
 export const refreshStatusAtom = backendRuntime.fn(
   (pullRequestId: string) =>

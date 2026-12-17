@@ -15,19 +15,12 @@ import { Input } from "@/components/ui/input"
 import { TabsTrigger } from "@/components/ui/tabs"
 import { Count, Empty } from "./Lists"
 import { ProblemAlert } from "./ProblemAlert"
-import {
-  describeError,
-  type Problem,
-  problemOf,
-  problemText,
-  settledProblem,
-  streamProblem,
-} from "./problems"
+import { describeError, type Problem, problemOf, problemText, streamProblem } from "./problems"
 import { PullRequestRow, queueColumns, repositoryLabeller, subgridRow } from "./PullRequestRow"
 import {
   addToQueueAtom,
   describeAddition,
-  queueRefreshAtom,
+  queueRefreshProblemAtom,
   removeFromQueue,
   savedQueueAtom,
   watchedQueueAtom,
@@ -48,7 +41,7 @@ export function QueueTabTrigger() {
 export function QueueTab(props: { onOpen: (pullRequest: PullRequestRef) => void }) {
   const saved = useAtomValue(savedQueueAtom)
   const retry = useAtomRefresh(savedQueueAtom)
-  const notRefreshed = settledProblem(useAtomValue(queueRefreshAtom)) ?? undefined
+  const notRefreshed = useAtomValue(queueRefreshProblemAtom)
 
   return (
     <div className="flex flex-col gap-2 pt-4">
