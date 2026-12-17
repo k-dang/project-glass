@@ -24,7 +24,7 @@ test("approves a PR with a Draft written on a diff line", async ({ github, windo
   const finish = window.getByRole("dialog", { name: "Finish your Review" })
   await finish.getByRole("radio", { name: "Approve" }).check()
   await finish.getByRole("button", { name: "Submit Review" }).click()
-  await expect(window.getByText("Review submitted")).toBeVisible()
+  await expect(window.getByText("Review submitted", { exact: true })).toBeVisible()
 
   expect(pr.pendingReview).toBeUndefined()
   expect(pr.reviews.map(({ author, state }) => ({ author, state }))).toEqual([
