@@ -16,6 +16,10 @@ Because users attach this file to bug reports, fields hold IDs, counts, choices 
 message text, prompts, diffs or transcripts, and errors keep only their tag and message, since a
 tagged error's other fields can hold what the user typed.
 
+An uncaught renderer error can contain user text in its name, message, stack or rejection value.
+The renderer reports a fixed category and the browser's line and column when available. Its
+remount reports identify the view and carry only a Thread ID or PR reference as the key.
+
 ## Considered options
 
 - **Structured logging without units**: JSON lines with IDs annotated, but still one line per log

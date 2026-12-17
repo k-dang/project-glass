@@ -18,8 +18,9 @@ const logOf = (event: RendererEvent) =>
         Effect.annotateLogs({
           event: "RendererError",
           kind: error.kind,
-          error: { tag: error.name, message: error.message },
-          stack: error.stack,
+          error: { tag: error.name },
+          line: error.line,
+          column: error.column,
         }),
       ),
   })
