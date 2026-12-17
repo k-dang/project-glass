@@ -454,6 +454,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
       effect:
         specifier: 'catalog:'
         version: 4.0.5

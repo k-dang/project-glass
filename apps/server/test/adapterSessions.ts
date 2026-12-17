@@ -32,7 +32,6 @@ import { McpServer, Tool, Toolkit } from "effect/ai"
 import { HttpRouter, HttpServer } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 import { launchCommand } from "../src/processes"
-import { spawnSync } from "node:child_process"
 import {
   accessSync,
   copyFileSync,
@@ -65,6 +64,7 @@ import {
   type SkillSource,
   type TurnSettings,
 } from "../src/agentHost/protocol"
+import { checkCodexProtocol, CODEX_PROGRAM } from "./codexProtocol"
 import { bundledPi, bundledPiProgram } from "./demoThread"
 import { type FakeModelSettings, fakeModelProvider } from "./fakeModelProvider"
 import { startFakeGitHub } from "./fakeGitHub"
@@ -577,21 +577,9 @@ export const piSession = Effect.fnUntraced(function* (
   }
 })
 
-export const CODEX_PROGRAM = "codex-cli 0.177.3"
-
 const CODEX_MODEL = "gpt-6-luna"
 
-const installedCodex = () =>
-  spawnSync("codex", ["--version"], { encoding: "utf8", shell: true }).stdout.trim()
-
 const useCodexLogin = (codexHome: string) => {
-  const installed = installedCodex()
-
-  if (installed !== CODEX_PROGRAM)
-    throw new Error(
-      `Recordings pin ${CODEX_PROGRAM}, but codex --version says ${installed}. Install it, or move CODEX_PROGRAM to it.`,
-    )
-
   const real = process.env["CODEX_HOME"] ?? join(realHome(), ".codex")
   accessSync(join(real, "auth.json"))
 
@@ -617,14 +605,21 @@ export const codexSession = Effect.fnUntraced(function* (
     `model = "${CODEX_MODEL}"\nmodel_reasoning_effort = "low"\n`,
   )
 
+  const verify = recordingSessions ? checkCodexProtocol(codexHome) : undefined
+
   if (recordingSessions && signedIn) useCodexLogin(codexHome)
 
-  const tape = sessionTape(scenario, CODEX_PROGRAM, {
-    "<folder>": folder,
-    "<codex-home>": codexHome,
-    "<profile>": realHome(),
-    ...glassToolsPlaces(starter.tools),
-  })
+  const tape = sessionTape(
+    scenario,
+    CODEX_PROGRAM,
+    {
+      "<folder>": folder,
+      "<codex-home>": codexHome,
+      "<profile>": realHome(),
+      ...glassToolsPlaces(starter.tools),
+    },
+    verify,
+  )
 
   stubHome(home)
   vi.stubEnv("CODEX_HOME", codexHome)
