@@ -15,7 +15,6 @@ import { type AlreadyWaiting, inboxWaitsOf } from "./inboxWaits"
 
 export const ASK_TIMEOUT_SECONDS = 10 * 60
 
-// WARNING: Shorter than the minute a typical MCP client waits on a call; each notification resets that wait, so Glass's limit ends the call.
 export const ASK_PROGRESS_SECONDS = 15
 
 interface WaitingInput {
@@ -52,7 +51,7 @@ export class AgentInputs extends Context.Service<
       answer: AgentInputAnswer,
     ) => Effect.Effect<void, AgentInputNotWaiting>
     readonly watch: () => Stream.Stream<ReadonlyArray<AgentInput>>
-    readonly cancelAll: () => Effect.Effect<void>
+    readonly close: Effect.Effect<void>
   }
 >()("@glass/server/AgentInputs") {
   static readonly layer = Layer.effect(
@@ -119,7 +118,7 @@ export class AgentInputs extends Context.Service<
             yield* new AgentInputNotWaiting()
         }),
         watch: () => waits.watch().pipe(Stream.map((items) => items.map(({ request }) => request))),
-        cancelAll: waits.cancelAll,
+        close: waits.close,
       })
     }),
   )

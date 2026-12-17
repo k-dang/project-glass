@@ -96,7 +96,7 @@ export class CheckIns extends Context.Service<
       answer: CheckInAnswer,
     ) => Effect.Effect<void, CheckInNotWaiting | CheckInError>
     readonly watch: () => Stream.Stream<ReadonlyArray<CheckIn>>
-    readonly cancelAll: () => Effect.Effect<void>
+    readonly close: Effect.Effect<void>
   }
 >()("@glass/server/CheckIns") {
   static readonly layer = Layer.effect(
@@ -242,7 +242,7 @@ export class CheckIns extends Context.Service<
         answer,
         result: waits.result,
         watch: () => waits.watch().pipe(Stream.map((items) => items.map(({ checkIn }) => checkIn))),
-        cancelAll: waits.cancelAll,
+        close: waits.close,
       })
     }),
   )
