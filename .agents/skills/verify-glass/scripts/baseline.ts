@@ -34,9 +34,12 @@ const spans: Measurement = (spansFile) => {
   const fromMs = Date.now()
   return async () => {
     const { summary } = await readWindow(spansFile, fromByte, fromMs)
-    return {
-      streamLaterKB: summary.streams.reduce((sum, stream) => sum + stream.laterBytes, 0) / 1024,
+    let bytes = 0
+    for (const stream of summary.streams) {
+      if (stream.estimatedLaterJson === undefined) return {}
+      bytes += stream.estimatedLaterJson.totalBytes
     }
+    return { estimatedLaterJsonKiB: bytes / 1024 }
   }
 }
 

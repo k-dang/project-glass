@@ -84,13 +84,15 @@ export interface Stall {
   readonly sql: ReadonlyArray<{ readonly query: string; readonly durationMs: number }>
 }
 
-export interface StreamGroup {
+interface StreamStats {
+  subscriptions: number
+  slowestFirstMs: number | undefined
+  laterValues: number
+  estimatedLaterJson: { totalBytes: number; maxBytes: number } | undefined
+}
+
+export interface StreamGroup extends Readonly<StreamStats> {
   readonly rpc: string
-  readonly subscriptions: number
-  readonly slowestFirstMs: number | undefined
-  readonly laterValues: number
-  readonly laterBytes: number
-  readonly maxLaterBytes: number
 }
 
 export interface TraceSummary {
@@ -192,29 +194,18 @@ const stallsOf = (spans: ReadonlyArray<Span>, sqlSpans: ReadonlyArray<SqlSpan>) 
     .toSorted((a, b) => b.delayMs - a.delayMs)
 
 const streamGroups = (spans: ReadonlyArray<Span>) => {
-  const groups = new Map<
-    string,
-    {
-      subscriptions: number
-      slowestFirstMs: number | undefined
-      laterValues: number
-      laterBytes: number
-      maxLaterBytes: number
-    }
-  >()
+  const groups = new Map<string, StreamStats>()
 
   for (const span of spans) {
     if (span.name !== "stream.value") continue
     const rpc = stringAttribute(span, "rpc") ?? "unknown"
     const nth = numberAttribute(span, "nth")
-    const bytes = numberAttribute(span, "bytes") ?? 0
 
     const group = groups.get(rpc) ?? {
       subscriptions: 0,
       slowestFirstMs: undefined,
       laterValues: 0,
-      laterBytes: 0,
-      maxLaterBytes: 0,
+      estimatedLaterJson: { totalBytes: 0, maxBytes: 0 },
     }
 
     if (nth === 0) {
@@ -225,8 +216,13 @@ const streamGroups = (spans: ReadonlyArray<Span>) => {
       )
     } else {
       group.laterValues++
-      group.laterBytes += bytes
-      group.maxLaterBytes = Math.max(group.maxLaterBytes, bytes)
+      const bytes = numberAttribute(span, "estimated_json_bytes")
+
+      if (bytes === undefined) group.estimatedLaterJson = undefined
+      else if (group.estimatedLaterJson) {
+        group.estimatedLaterJson.totalBytes += bytes
+        group.estimatedLaterJson.maxBytes = Math.max(group.estimatedLaterJson.maxBytes, bytes)
+      }
     }
 
     groups.set(rpc, group)
@@ -235,7 +231,9 @@ const streamGroups = (spans: ReadonlyArray<Span>) => {
   return [...groups]
     .map(([rpc, group]) => ({ rpc, ...group }))
     .toSorted(
-      (a, b) => b.laterBytes - a.laterBytes || (b.slowestFirstMs ?? 0) - (a.slowestFirstMs ?? 0),
+      (a, b) =>
+        (b.estimatedLaterJson?.totalBytes ?? 0) - (a.estimatedLaterJson?.totalBytes ?? 0) ||
+        (b.slowestFirstMs ?? 0) - (a.slowestFirstMs ?? 0),
     )
 }
 
@@ -267,7 +265,8 @@ const oneLine = (query: string) => {
 
 const msText = (ms: number) => `${ms < 10 ? ms.toFixed(2) : ms.toFixed(1)}ms`
 
-const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`
+const kib = (bytes: number | undefined) =>
+  bytes === undefined ? "-" : `${(bytes / 1024).toFixed(1)} KiB`
 
 const SQL_ROWS = 10
 
@@ -352,13 +351,13 @@ const streamSection = (streams: ReadonlyArray<StreamGroup>) =>
         `Streams: ${streams.length} RPCs`,
         "",
         ...table(
-          ["subs", "slowest first", "later", "later bytes", "max bytes", "rpc"],
+          ["subs", "slowest first", "later", "est. later JSON", "est. max JSON", "rpc"],
           streams.map((stream) => [
             String(stream.subscriptions),
             stream.slowestFirstMs === undefined ? "-" : msText(stream.slowestFirstMs),
             String(stream.laterValues),
-            kb(stream.laterBytes),
-            kb(stream.maxLaterBytes),
+            kib(stream.estimatedLaterJson?.totalBytes),
+            kib(stream.estimatedLaterJson?.maxBytes),
             stream.rpc,
           ]),
           { textLast: true },
