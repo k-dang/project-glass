@@ -196,8 +196,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
                 : Effect.void,
             ),
           ),
-      ListActivity: ({ limit }) =>
-        github.viewer.pipe(Effect.flatMap(({ login }) => activityLog.list(login, limit))),
+      ListActivity: ({ limit, beforeId }) =>
+        github.viewer.pipe(Effect.flatMap(({ login }) => activityLog.list(login, limit, beforeId))),
       ListActivityStamps: ({ since, kinds }) =>
         github.viewer.pipe(Effect.flatMap(({ login }) => activityLog.stamps(login, since, kinds))),
       ListToDos: () => toDos.list(),

@@ -1,7 +1,9 @@
 import { TooltipHint } from "@/components/ui/tooltip"
 import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import {
+  ACTIVITY_PAGE_SIZE,
   type Activity,
+  type ActivityPage,
   type ActivityPullRequest,
   type LoggedActivity,
   repositoryKey,
@@ -32,19 +34,43 @@ import { ProblemAlert } from "./ProblemAlert"
 import { problemOf } from "./problems"
 import { dayOf } from "./recency"
 
-export const ACTIVITY_PAGE_SIZE = 100
-
 const CACHE_IDLE_TTL = "5 minutes"
 
-const limitAtom = Atom.make(ACTIVITY_PAGE_SIZE).pipe(Atom.setIdleTTL(CACHE_IDLE_TTL))
+const requestAtom = Atom.make<{ previous: ReadonlyArray<ActivityPage>; depth: number }>({
+  previous: [],
+  depth: 1,
+}).pipe(Atom.setIdleTTL(CACHE_IDLE_TTL))
 
 const activityAtom = backendRuntime
   .atom((get) => {
-    const limit = get(limitAtom)
+    const { previous, depth } = get(requestAtom)
 
-    return Backend.use((backend) => backend.ListActivity({ limit })).pipe(
-      Effect.map((page) => ({ page, limit })),
-    )
+    return Effect.gen(function* () {
+      const backend = yield* Backend
+      const pages = [...previous]
+      const limit = ACTIVITY_PAGE_SIZE
+
+      while (pages.length < depth) {
+        const last = pages.at(-1)
+        const beforeId = last?.nextBeforeId
+
+        if (beforeId === null) break
+
+        const page = yield* backend.ListActivity(
+          beforeId === undefined ? { limit } : { limit, beforeId },
+        )
+
+        if (last && last.viewer.toLowerCase() !== page.viewer.toLowerCase()) {
+          pages.length = 0
+          pages.push(yield* backend.ListActivity({ limit }))
+          break
+        }
+
+        pages.push(page)
+      }
+
+      return { pages, activities: pages.flatMap((page) => page.activities) }
+    })
   })
   .pipe(Atom.setIdleTTL(CACHE_IDLE_TTL))
 
@@ -125,9 +151,9 @@ const describe = (activity: Activity): Described =>
 export function ActivityLogPage() {
   const result = useAtomValue(activityAtom)
 
-  const refresh = useAtomRefresh(activityAtom)
+  const retry = useAtomRefresh(activityAtom)
 
-  const [limit, setLimit] = useAtom(limitAtom)
+  const [request, setRequest] = useAtom(requestAtom)
 
   return (
     <div className="page-content flex flex-col py-6">
@@ -139,7 +165,12 @@ export function ActivityLogPage() {
           size="icon-sm"
           aria-label="Refresh"
           className="ml-auto"
-          onClick={refresh}
+          onClick={() =>
+            setRequest({
+              previous: [],
+              depth: AsyncResult.isSuccess(result) ? result.value.pages.length : request.depth,
+            })
+          }
         >
           <RefreshCw className={cn(result.waiting && "animate-spin")} aria-hidden />
         </Button>
@@ -147,16 +178,16 @@ export function ActivityLogPage() {
       {AsyncResult.builder(result)
         .onSuccess((loaded) => (
           <LoadedLog
-            activities={loaded.page.activities}
-            hasMore={loaded.page.hasMore}
-            loading={result.waiting && limit > loaded.limit}
+            activities={loaded.activities}
+            hasMore={loaded.pages.at(-1)?.nextBeforeId !== null}
+            loading={result.waiting && request.previous.length > 0}
             refreshing={result.waiting}
-            onMore={() => setLimit(limit + ACTIVITY_PAGE_SIZE)}
+            onMore={() => setRequest({ previous: loaded.pages, depth: loaded.pages.length + 1 })}
           />
         ))
         .onFailure((cause) => (
           <div className="py-4">
-            <ProblemAlert problem={problemOf(cause)} action={{ label: "Retry", run: refresh }} />
+            <ProblemAlert problem={problemOf(cause)} action={{ label: "Retry", run: retry }} />
           </div>
         ))
         .orElse(() => (
@@ -175,7 +206,7 @@ function LoadedLog(props: {
   refreshing: boolean
   onMore: () => void
 }) {
-  if (props.activities.length === 0) {
+  if (props.activities.length === 0 && !props.hasMore) {
     return (
       <Empty title="No Activity yet">
         <p>

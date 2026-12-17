@@ -31,7 +31,11 @@ export class ActivityLog extends Context.Service<
     readonly touchedPullRequests: (
       login: string,
     ) => Effect.Effect<ReadonlyArray<PullRequestRef>, ActivityLogError>
-    readonly list: (login: string, limit: number) => Effect.Effect<ActivityPage, ActivityLogError>
+    readonly list: (
+      login: string,
+      limit: number,
+      beforeId?: number,
+    ) => Effect.Effect<ActivityPage, ActivityLogError>
     readonly stamps: (
       login: string,
       since: DateTime.Utc,
@@ -86,17 +90,20 @@ export class ActivityLog extends Context.Service<
       )
 
       const list = Effect.fn("ActivityLog.list")(
-        function* (viewer: string, limit: number) {
-          const rows = yield* sql`
+        function* (viewer: string, limit: number, beforeId?: number) {
+          const rows = yield* sql<{ readonly id: number }>`
             SELECT id, occurred_at AS occurredAt, payload AS activity
             FROM activity
             WHERE lower(login) = lower(${viewer})
+            ${beforeId === undefined ? sql`` : sql`AND id < ${beforeId}`}
             ORDER BY id DESC
             LIMIT ${limit + 1}
           `
 
+          const scanned = rows.slice(0, limit)
+
           const logged = yield* Effect.forEach(
-            rows.slice(0, limit),
+            scanned,
             (row) =>
               decodeLogged(row).pipe(
                 Effect.map((decoded) => Option.some(new LoggedActivity(decoded))),
@@ -111,7 +118,8 @@ export class ActivityLog extends Context.Service<
 
           return new ActivityPage({
             activities: logged.flatMap(Option.toArray),
-            hasMore: rows.length > limit,
+            viewer,
+            nextBeforeId: rows.length > limit ? (scanned.at(-1)?.id ?? null) : null,
           })
         },
         Effect.tapError((cause) => Effect.logWarning("Couldn't read the Activity log", cause)),

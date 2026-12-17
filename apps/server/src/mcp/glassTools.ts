@@ -1,6 +1,7 @@
 import {
   type ActivityLogError,
-  ActivityPage,
+  ACTIVITY_PAGE_SIZE,
+  LoggedActivity,
   Thread,
   AgentHarness,
   ThreadError,
@@ -67,8 +68,6 @@ export class GlassToolFailure extends Schema.TaggedError<GlassToolFailure>()("Gl
 const toldOfThreads =
   "When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress."
 
-const MAX_ACTIVITY = 100
-
 const MAX_TURNS = 20
 
 const MAX_TEXT_CHARS = 4_000
@@ -105,11 +104,13 @@ const ListRecentActivity = Tool.make("list_recent_activity", {
   description:
     "Lists the user's most recent Activity in Glass, newest first: PRs they opened, reviewed, and commented on, and other work they did.",
   parameters: Schema.Struct({
-    limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_ACTIVITY })).annotate({
-      description: `How many Activities to list, at most ${MAX_ACTIVITY}.`,
-    }),
+    limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: ACTIVITY_PAGE_SIZE })).annotate(
+      {
+        description: `How many Activities to list, at most ${ACTIVITY_PAGE_SIZE}.`,
+      },
+    ),
   }),
-  success: ActivityPage,
+  success: Schema.Struct({ activities: Schema.Array(LoggedActivity), hasMore: Schema.Boolean }),
   failure: GlassToolFailure,
 }).annotateMerge(readOnly)
 
@@ -530,6 +531,10 @@ export const GlassToolHandlers = GlassTools.toLayer(
       list_recent_activity: ({ limit }) =>
         github.knownViewer.pipe(
           Effect.flatMap(({ login }) => activityLog.list(login, limit)),
+          Effect.map(({ activities, nextBeforeId }) => ({
+            activities,
+            hasMore: nextBeforeId !== null,
+          })),
           Effect.mapError(explained),
         ),
       list_threads: () =>

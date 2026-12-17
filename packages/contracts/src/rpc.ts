@@ -1,6 +1,13 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
-import { Activity, ActivityKind, ActivityLogError, ActivityPage, ActivityStamp } from "./activity"
+import {
+  ACTIVITY_PAGE_SIZE,
+  Activity,
+  ActivityKind,
+  ActivityLogError,
+  ActivityPage,
+  ActivityStamp,
+} from "./activity"
 import { AgentReviewFailure, AgentReviewState, ReviewPrompt } from "./agentReview"
 import { AskAnswer, AskFailure, AskPlace, AskQuestion } from "./ask"
 import { RendererEvent } from "./diagnostics"
@@ -364,7 +371,10 @@ export class GlassRpcs extends RpcGroup.make(
   }),
   Rpc.make("RecordActivity", { payload: Activity }),
   Rpc.make("ListActivity", {
-    payload: { limit: Schema.Int.check(Schema.isGreaterThan(0)) },
+    payload: {
+      limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: ACTIVITY_PAGE_SIZE })),
+      beforeId: Schema.optionalKey(Schema.Int),
+    },
     success: ActivityPage,
     error: Schema.Union([ConnectionError, ActivityLogError]),
   }),
