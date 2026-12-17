@@ -33,9 +33,16 @@ import { HttpRouter, HttpServer } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 import { launchCommand } from "../src/processes"
 import { spawnSync } from "node:child_process"
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
+import {
+  accessSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { createServer } from "node:http"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { assert, vi } from "vite-plus/test"
 import type {
   HarnessAdapter,
@@ -65,7 +72,6 @@ import { VIEWER } from "./fakePullRequest"
 import { isolatedHome, startBackend, stubHome } from "./harness"
 import { PI_MODEL, PI_PROVIDER, type PiSettings, writePiLogin, writePiSettings } from "./piLogin"
 import { realHome } from "./isolateHome"
-import { borrowLogin } from "./borrowLogin"
 import { claudeLoginEnvironment, pinnedClaude, pinnedClaudeProgram } from "./pinnedClaude"
 import { type WrittenSkills, writeSentSkills } from "../src/agentHost/sentSkills"
 import { ReplayedTranscript } from "./replayedThreads"
@@ -458,20 +464,21 @@ const CLOUD_LOGINS = {
   GOOGLE_APPLICATION_CREDENTIALS: [".config", "gcloud", "application_default_credentials.json"],
 }
 
-const lendPiLogin = Effect.fnUntraced(function* (home: string, apiKey: string | undefined) {
+const usePiLogin = (home: string, apiKey: string | undefined) => {
   const real = process.env["PI_CODING_AGENT_DIR"] ?? join(realHome(), ".pi", "agent")
-  const lent = join(home, ".pi", "agent")
+  const agent = join(home, ".pi", "agent")
+  const login = resolve(real, "auth.json")
 
   for (const file of ["models.json", "models-store.json"])
-    if (existsSync(join(real, file))) copyFileSync(join(real, file), join(lent, file))
+    if (existsSync(join(real, file))) copyFileSync(join(real, file), join(agent, file))
 
   for (const [name, path] of Object.entries(CLOUD_LOGINS))
     if (!process.env[name] && existsSync(join(realHome(), ...path)))
       vi.stubEnv(name, join(realHome(), ...path))
 
   if (apiKey !== undefined) writePiLogin(home, PI_PROVIDER, apiKey)
-  else if (existsSync(join(real, "auth.json"))) yield* borrowLogin(real, lent)
-})
+  else if (existsSync(login)) symlinkSync(login, join(agent, "auth.json"))
+}
 
 interface PiSessionOptions {
   readonly piSettings?: PiSettings
@@ -499,7 +506,7 @@ export const piSession = Effect.fnUntraced(function* (
   } else {
     writePiSettings(home, PI_PROVIDER, PI_MODEL, piSettings)
 
-    if (recordingSessions) yield* lendPiLogin(home, apiKey)
+    if (recordingSessions) usePiLogin(home, apiKey)
   }
 
   stubHome(home)
@@ -546,7 +553,7 @@ const CODEX_MODEL = "gpt-6-luna"
 const installedCodex = () =>
   spawnSync("codex", ["--version"], { encoding: "utf8", shell: true }).stdout.trim()
 
-const lendCodexLogin = Effect.fnUntraced(function* (codexHome: string) {
+const useCodexLogin = (codexHome: string) => {
   const installed = installedCodex()
 
   if (installed !== CODEX_PROGRAM)
@@ -554,8 +561,12 @@ const lendCodexLogin = Effect.fnUntraced(function* (codexHome: string) {
       `Recordings pin ${CODEX_PROGRAM}, but codex --version says ${installed}. Install it, or move CODEX_PROGRAM to it.`,
     )
 
-  yield* borrowLogin(process.env["CODEX_HOME"] ?? join(realHome(), ".codex"), codexHome)
-})
+  const real = process.env["CODEX_HOME"] ?? join(realHome(), ".codex")
+  accessSync(join(real, "auth.json"))
+
+  for (const file of ["auth.json", "auth.lock"])
+    symlinkSync(resolve(real, file), join(codexHome, file))
+}
 
 export const codexSession = Effect.fnUntraced(function* (
   scenario: string,
@@ -575,7 +586,7 @@ export const codexSession = Effect.fnUntraced(function* (
     `model = "${CODEX_MODEL}"\nmodel_reasoning_effort = "low"\n`,
   )
 
-  if (recordingSessions && signedIn) yield* lendCodexLogin(codexHome)
+  if (recordingSessions && signedIn) useCodexLogin(codexHome)
 
   const tape = sessionTape(scenario, CODEX_PROGRAM, {
     "<folder>": folder,
