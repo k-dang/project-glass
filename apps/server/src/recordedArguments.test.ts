@@ -1,7 +1,7 @@
 import { Option, Predicate } from "effect"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { expect, it } from "vite-plus/test"
+import { assert, expect, it } from "vite-plus/test"
 import { decodeJson, isJsonArray, isJsonObject, type Json } from "../test/replay"
 import { argumentLimit } from "./agentRunners"
 
@@ -21,9 +21,15 @@ const argumentsIn = (value: Json): ReadonlyArray<string> =>
 it("stays under the argument length endpoint security tools kill processes for", () => {
   const recorded = readdirSync(recordings, { recursive: true, encoding: "utf8" })
     .filter((path) => path.endsWith(".json"))
-    .flatMap((path) =>
-      argumentsIn(Option.getOrThrow(decodeJson(readFileSync(join(recordings, path), "utf8")))),
-    )
+    .flatMap((path) => {
+      const recording = Option.getOrUndefined(
+        decodeJson(readFileSync(join(recordings, path), "utf8")),
+      )
+
+      assert.isDefined(recording, `Invalid JSON in ${path}`)
+
+      return argumentsIn(recording)
+    })
 
   expect(recorded.length).toBeGreaterThan(0)
   expect(Math.max(...recorded.map(({ length }) => length))).toBeLessThan(argumentLimit)

@@ -1,6 +1,6 @@
 import { ThreadError, type FollowedRepository } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option } from "effect"
-import { rm } from "node:fs/promises"
+import { removeFolder } from "./removeFolder"
 import { join } from "node:path"
 import { addWorktree, discardWorktree, gitFailure, pruneWorktrees } from "./checkoutGit"
 import { Git } from "./git"
@@ -87,10 +87,7 @@ export class LocalPlacement extends Context.Service<
         yield* host.unhost(placed.thread.id)
         const message = `Couldn't remove ${placed.thread.name}'s worktree. Try again.`
 
-        // WARNING: Windows keeps a folder busy for a moment after a process in it exits, so retry as git worktree remove does.
-        yield* Effect.tryPromise(() =>
-          rm(placed.folder, { recursive: true, force: true, maxRetries: 10 }),
-        ).pipe(
+        yield* Effect.tryPromise(() => removeFolder(placed.folder, 10)).pipe(
           Effect.tapError((cause) => Effect.logWarning(message, cause)),
           Effect.mapError(() => new ThreadError({ message })),
         )

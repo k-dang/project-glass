@@ -3,6 +3,7 @@ import { render } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Effect } from "effect"
 import type { ReactElement } from "react"
+import { afterAll, vi } from "vite-plus/test"
 import { Toaster } from "../src/renderer/components/ui/toast"
 import { App } from "../src/renderer/App"
 import { backendLayerAtom } from "../src/renderer/backend"
@@ -14,6 +15,8 @@ import {
   type TestBackend,
   testLayer,
 } from "./testBackend"
+
+afterAll(() => vi.dynamicImportSettled())
 
 export const renderWithBackend = (element: ReactElement, backend: TestBackend = {}) => {
   const registry = renderedRegistry([[backendLayerAtom, testLayer(backend)]])
