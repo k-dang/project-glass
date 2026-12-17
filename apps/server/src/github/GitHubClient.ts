@@ -432,9 +432,11 @@ export class GitHubClient extends Context.Service<
         schema: A,
         {
           readKey,
+          fresh = false,
           read = (response) => response.json,
         }: {
           readonly readKey?: string | undefined
+          readonly fresh?: boolean | undefined
           readonly read?: (
             response: HttpClientResponse.HttpClientResponse,
           ) => Effect.Effect<unknown, { readonly message: string }>
@@ -514,29 +516,31 @@ export class GitHubClient extends Context.Service<
               Effect.andThen(perform),
               Effect.onExit(() => Effect.sync(() => reads.clear())),
             )
-          : yield* Effect.gen(function* () {
-              const shared = yield* Effect.gen(function* () {
-                const pending = reads.get(key)
+          : fresh
+            ? yield* perform
+            : yield* Effect.gen(function* () {
+                const shared = yield* Effect.gen(function* () {
+                  const pending = reads.get(key)
 
-                if (pending !== undefined) return pending
+                  if (pending !== undefined) return pending
 
-                const created = yield* Effect.cached(
-                  perform.pipe(
-                    Effect.onExit(() =>
-                      Effect.sync(() => {
-                        if (reads.get(key) === created) reads.delete(key)
-                      }),
+                  const created = yield* Effect.cached(
+                    perform.pipe(
+                      Effect.onExit(() =>
+                        Effect.sync(() => {
+                          if (reads.get(key) === created) reads.delete(key)
+                        }),
+                      ),
                     ),
-                  ),
-                )
+                  )
 
-                reads.set(key, created)
+                  reads.set(key, created)
 
-                return created
-              }).pipe(withReads)
+                  return created
+                }).pipe(withReads)
 
-              return yield* shared
-            })
+                return yield* shared
+              })
 
         const body = yield* Schema.decodeUnknownEffect(schema)(answer.body).pipe(
           Effect.catch(
@@ -549,6 +553,7 @@ export class GitHubClient extends Context.Service<
 
       const graphql = Effect.fnUntraced(function* <Data, E>(operation: {
         readonly name: string
+        readonly fresh?: boolean
         readonly query: string
         readonly variables: Record<string, string | number | ReadonlyArray<string> | null>
         readonly response: Schema.Codec<GraphQLBody<Data>, unknown>
@@ -564,6 +569,7 @@ export class GitHubClient extends Context.Service<
           ),
           operation.response,
           {
+            fresh: operation.fresh,
             readKey: /^\s*mutation\b/.test(operation.query)
               ? undefined
               : JSON.stringify([operation.query, operation.variables]),
@@ -603,7 +609,6 @@ export class GitHubClient extends Context.Service<
         lastViewer === null ? viewer : Effect.succeed(lastViewer),
       )
 
-      // WARNING: GitHub's REST file list can't be pinned to a base/head pair, so the read retries until the Revision holds.
       const pullRequest = Effect.fn("GitHubClient.pullRequest")(function* (ref: PullRequestRef) {
         for (let attempt = 1; ; attempt++) {
           const workspace = yield* readPullRequest(ref)
@@ -698,13 +703,24 @@ export class GitHubClient extends Context.Service<
         }
       })
 
+      const requireRevision = Effect.fnUntraced(function* (
+        pullRequestId: string,
+        revision: Revision,
+      ) {
+        const current = yield* currentRevision(pullRequestId)
+
+        if (!Equal.equals(revisionOf(current), revision)) return yield* new StaleRevision()
+
+        return current
+      })
+
       const setFileViewed = Effect.fn("GitHubClient.setFileViewed")(function* (
         pullRequestId: string,
         revision: Revision,
         path: string,
         viewed: boolean,
       ) {
-        if (!(yield* isCurrent(pullRequestId, revision))) yield* new StaleRevision()
+        yield* requireRevision(pullRequestId, revision)
 
         yield* graphql({
           name: viewed ? "MarkFileAsViewed" : "UnmarkFileAsViewed",
@@ -718,6 +734,7 @@ export class GitHubClient extends Context.Service<
       const currentRevision = Effect.fnUntraced(function* (pullRequestId: string) {
         const { node } = yield* graphql({
           name: "PullRequestRevision",
+          fresh: true,
           query: PULL_REQUEST_REVISION_QUERY,
           variables: { id: pullRequestId },
           response: PullRequestRevisionResponse,
@@ -739,6 +756,7 @@ export class GitHubClient extends Context.Service<
           Effect.gen(function* () {
             const data = yield* graphql({
               name,
+              fresh: true,
               query,
               variables: { id: pullRequestId, after },
               response,
@@ -776,6 +794,7 @@ export class GitHubClient extends Context.Service<
               HttpClientRequest.setUrlParams({ per_page: GITHUB_MAX_FILES_PER_PAGE, page }),
             ),
             Schema.Array(GitHubChangedFile),
+            { fresh: true },
           )
 
           files.push(...body)
@@ -1191,11 +1210,8 @@ export class GitHubClient extends Context.Service<
         return new Uint8Array(body)
       })
 
-      // WARNING: GitHub places new Drafts on the current head; this mutation has no commit precondition.
       const createDraft = Effect.fn("GitHubClient.createDraft")(function* (draft: NewDraft) {
-        if (!(yield* isCurrent(draft.pullRequestId, draft.revision))) {
-          return yield* new StaleRevision()
-        }
+        yield* requireRevision(draft.pullRequestId, draft.revision)
 
         const { addPullRequestReviewThread } = yield* graphql({
           name: "AddPullRequestReviewThread",
@@ -1233,23 +1249,24 @@ export class GitHubClient extends Context.Service<
         })
       }, withPendingReview)
 
-      const requirePending = Effect.fnUntraced(function* (id: string) {
+      const draftState = Effect.fnUntraced(function* (id: string) {
         const { node } = yield* graphql({
           name: "DraftState",
+          fresh: true,
           query: DRAFT_STATE_QUERY,
           variables: { id },
           response: DraftStateResponse,
           domainError: ({ type }) => (type === "NOT_FOUND" ? new DraftNotFound({ id }) : undefined),
         })
 
-        if (node?.state !== "PENDING") yield* new DraftNotFound({ id })
+        return node?.state
       })
 
       const updateDraft = Effect.fn("GitHubClient.updateDraft")(function* (
         id: string,
         body: string,
       ) {
-        yield* requirePending(id)
+        if ((yield* draftState(id)) !== "PENDING") yield* new DraftNotFound({ id })
         yield* graphql({
           name: "UpdatePullRequestReviewComment",
           query: UPDATE_DRAFT_MUTATION,
@@ -1268,12 +1285,19 @@ export class GitHubClient extends Context.Service<
           domainError: ({ type }) => (type === "NOT_FOUND" ? new CommentGone() : undefined),
         }).pipe(Effect.catchTag("CommentGone", () => Effect.void))
 
+      const deletePending = Effect.fnUntraced(function* (id: string) {
+        const state = yield* draftState(id).pipe(
+          Effect.catchTag("DraftNotFound", () => Effect.succeed(undefined)),
+        )
+
+        if (state === "PENDING") yield* deleteComment(id)
+
+        return state
+      })
+
       const deleteDraft = Effect.fn("GitHubClient.deleteDraft")(
-        function* (id: string) {
-          yield* requirePending(id)
-          yield* deleteComment(id)
-        },
-        Effect.catchTag("DraftNotFound", () => Effect.void),
+        deletePending,
+        Effect.asVoid,
         withPendingReview,
       )
 
@@ -1283,9 +1307,7 @@ export class GitHubClient extends Context.Service<
         decision: ReviewDecision,
         summary: string,
       ) {
-        const current = yield* currentRevision(pullRequestId)
-
-        if (!Equal.equals(revisionOf(current), revision)) yield* new StaleRevision()
+        const current = yield* requireRevision(pullRequestId, revision)
 
         const pendingReview = current.reviews.nodes[0]
         const event = reviewEvents[decision]
@@ -1317,7 +1339,7 @@ export class GitHubClient extends Context.Service<
         revision: Revision,
         action: MergeAction,
       ) {
-        if (!(yield* isCurrent(pullRequestId, revision))) yield* new StaleRevision()
+        yield* requireRevision(pullRequestId, revision)
 
         yield* graphql({
           ...mergeOperation(pullRequestId, revision.head, action),
@@ -1327,41 +1349,34 @@ export class GitHubClient extends Context.Service<
         })
       })
 
-      const replyToReviewThread = Effect.fn("GitHubClient.replyToReviewThread")(function* (
-        reviewThreadId: string,
-        body: string,
-      ) {
-        const { addPullRequestReviewThreadReply } = yield* Effect.acquireUseRelease(
-          graphql({
+      const replyToReviewThread = Effect.fn("GitHubClient.replyToReviewThread")(
+        function* (reviewThreadId: string, body: string) {
+          const { addPullRequestReviewThreadReply } = yield* graphql({
             name: "AddPullRequestReviewThreadReply",
             query: REPLY_MUTATION,
             variables: { pullRequestReviewThreadId: reviewThreadId, body },
             response: AddReplyResponse,
             domainError: ({ type }) =>
               type === "NOT_FOUND" ? new ReviewThreadNotFound({ id: reviewThreadId }) : undefined,
-          }),
-          Effect.succeed,
-          (result) => {
-            const comment = result.addPullRequestReviewThreadReply?.comment
-
-            return comment?.state === "PENDING" ? deleteComment(comment.id) : Effect.void
-          },
-        )
-
-        const comment = addPullRequestReviewThreadReply?.comment
-
-        if (comment == null) {
-          return yield* unavailable("GitHub didn't accept the Reply. Try again in a moment.")({
-            message: `GraphQL AddPullRequestReviewThreadReply added no comment to ${reviewThreadId}`,
           })
-        }
 
-        if (comment.state === "PENDING") {
-          return yield* new DraftsBlockReply()
-        }
+          const comment = addPullRequestReviewThreadReply?.comment
 
-        return toComment(comment)
-      }, withPendingReview)
+          if (comment == null) {
+            return yield* unavailable("GitHub didn't accept the Reply. Try again in a moment.")({
+              message: `GraphQL AddPullRequestReviewThreadReply added no comment to ${reviewThreadId}`,
+            })
+          }
+
+          if (comment.state === "PENDING" && (yield* deletePending(comment.id)) !== "SUBMITTED") {
+            return yield* new DraftsBlockReply()
+          }
+
+          return toComment(comment)
+        },
+        Effect.uninterruptible,
+        withPendingReview,
+      )
 
       const setReviewThreadResolved = Effect.fn("GitHubClient.setReviewThreadResolved")(function* (
         reviewThreadId: string,

@@ -31,6 +31,8 @@ const startRelay = Effect.gen(function* () {
   const requests: Array<string> = []
   const arrivals = new Map<string, Deferred.Deferred<void>>()
   const holds = new Map<string, Deferred.Deferred<void>>()
+  const fileResponse = Deferred.makeUnsafe<void>()
+  let holdNextFiles: Deferred.Deferred<void> | undefined
   const failing = new Map<string, number>()
 
   const arrival = (kind: string) => {
@@ -72,12 +74,21 @@ const startRelay = Effect.gen(function* () {
 
     const { pathname, search } = new URL(request.url)
 
-    return fetch(`${github.url}${pathname}${search}`, {
+    const response = await fetch(`${github.url}${pathname}${search}`, {
       method: request.method,
       headers: request.headers,
       body: request.method === "GET" ? null : await request.text(),
       signal: request.signal,
     })
+
+    if (kind === FILES && holdNextFiles !== undefined) {
+      const waiting = holdNextFiles
+      holdNextFiles = undefined
+      Deferred.doneUnsafe(fileResponse, Effect.void)
+      await Effect.runPromise(Deferred.await(waiting))
+    }
+
+    return response
   }, fakeAuth(VIEWER.token))
 
   return {
@@ -87,6 +98,14 @@ const startRelay = Effect.gen(function* () {
     ref: new PullRequestRef({ owner: "acme", repo: "api", number: 42 }),
     revision: new Revision({ base: "b0", head: "h1" }),
     requests,
+    holdFilesResponse: () => {
+      holdNextFiles = Deferred.makeUnsafe<void>()
+
+      return {
+        ready: Deferred.await(fileResponse),
+        release: Deferred.succeed(holdNextFiles, undefined),
+      }
+    },
     arrived: (kind: string) => Deferred.await(arrival(kind)),
     failNext: (kind: string, status: number) => {
       failing.set(kind, status)
@@ -145,6 +164,33 @@ describe("Reading Tour and Agent review inputs", () => {
 
         assert.deepStrictEqual(input.revision, new Revision({ base: "b0", head: "h1" }))
       }),
+  )
+
+  it.live("a new Revision cannot inherit an in-flight files page from an earlier read", () =>
+    Effect.gen(function* () {
+      const { client, pr, ref, arrived, holdFilesResponse } = yield* startRelay
+      const { ready, release } = holdFilesResponse()
+      const earlier = yield* Effect.forkChild(client.pullRequest(ref))
+      yield* ready
+      pr.push({
+        head: { sha: "h2", files: { "new.ts": "new\n" } },
+        changedFiles: [{ path: "new.ts", status: "added", additions: 1 }],
+      })
+
+      const reading = yield* Effect.forkChild(
+        client.reviewInput(ref, new Revision({ base: "b0", head: "h2" })),
+      )
+
+      yield* arrived("TourInput")
+      yield* release
+
+      const review = yield* Fiber.join(reading)
+      assert.deepStrictEqual(
+        review.files.map(({ path }) => path),
+        ["new.ts"],
+      )
+      assert.deepStrictEqual((yield* Fiber.join(earlier)).files, review.files)
+    }),
   )
 
   it.live("a stale PR fails without waiting for the changed files", () =>

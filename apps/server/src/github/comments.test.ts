@@ -8,6 +8,7 @@ import {
   type ReviewState,
 } from "@glass/contracts"
 import { DateTime, Effect } from "effect"
+import { reviewAnchor } from "./comments"
 import { avatarUrl } from "../../test/fakeNodes"
 import type { FakeComment, FakeReview } from "../../test/fakePullRequest"
 import { startSignedInBackend } from "../../test/harness"
@@ -47,6 +48,23 @@ const review = (fake: FakeReview, state: ReviewState) =>
   })
 
 describe("Review threads and the timeline", () => {
+  it("anchors a multiline Review thread on the final line of its range", () => {
+    const range = {
+      id: "thread",
+      path: "greet.ts",
+      subjectType: "LINE",
+      diffSide: "RIGHT",
+      isResolved: false,
+      isOutdated: false,
+      startLine: 1,
+      line: 3,
+      originalLine: 3,
+      comments: { nodes: [] },
+    } as const
+
+    assert.deepStrictEqual(reviewAnchor(range, new Set(["greet.ts"])), { side: "new", line: 3 })
+  })
+
   it.live("places Review threads on their lines, each with its resolved state", () =>
     Effect.gen(function* () {
       const { github, client } = yield* startSignedInBackend

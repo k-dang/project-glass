@@ -390,7 +390,9 @@ export const SubscribedPullRequestsData = Schema.Struct({
   ),
 })
 
-const authorFields = { author: Schema.String, hasWriteAccess: Schema.Boolean }
+const authorFields = { author: Schema.String, countsForReviewEvents: Schema.Boolean }
+
+const savedAuthorKeys = { countsForReviewEvents: "hasWriteAccess" } as const
 
 const ViewerComment = Schema.Struct(Struct.omit(UserCommentEvent.fields, ["_tag", "pullRequest"]))
 
@@ -406,11 +408,17 @@ export const SubscribedDetails = Schema.Struct({
       path: Schema.String,
       line: Schema.NullOr(Schema.Int),
       comments: Schema.Array(
-        Schema.Struct({ id: Schema.String, body: Schema.String, ...authorFields }),
+        Schema.Struct({ id: Schema.String, body: Schema.String, ...authorFields }).pipe(
+          Schema.encodeKeys(savedAuthorKeys),
+        ),
       ),
     }),
   ),
-  changesRequested: Schema.Array(Schema.Struct({ reviewId: Schema.String, ...authorFields })),
+  changesRequested: Schema.Array(
+    Schema.Struct({ reviewId: Schema.String, ...authorFields }).pipe(
+      Schema.encodeKeys(savedAuthorKeys),
+    ),
+  ),
   viewerComments: Schema.Array(ViewerComment).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed([])),
   ),
@@ -423,8 +431,7 @@ export interface SubscribedPullRequest {
   readonly details: SubscribedDetails
 }
 
-// WARNING: GitHub's author association is the only sign of write access a PR's comments carry. A member or collaborator can have read access alone, and still counts here.
-const writeAccess = new Set(["OWNER", "MEMBER", "COLLABORATOR"])
+const reviewEventAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"])
 
 const authorOf = ({
   author,
@@ -434,7 +441,7 @@ const authorOf = ({
   readonly authorAssociation: string
 }) => ({
   author: login(author),
-  hasWriteAccess: writeAccess.has(authorAssociation),
+  countsForReviewEvents: reviewEventAssociations.has(authorAssociation),
 })
 
 const viewerCommentsOf = ({

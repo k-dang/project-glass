@@ -171,7 +171,7 @@ describe("LoadPullRequest", () => {
 
         const statuses = client.WatchPullRequestStatus({
           pullRequestId,
-          workspace: { revision, updatedAt },
+          workspace: { revision, updatedAt, requestedReviewers: [] },
         })
 
         const seen: boolean[] = []
@@ -200,6 +200,40 @@ describe("LoadPullRequest", () => {
           github.graphQLRequests.slice(before).map((request) => request.operationName),
           ["PullRequestStatus"],
         )
+      }),
+  )
+
+  it.live(
+    "detects a withdrawn review request even if the Revision and updatedAt stay the same",
+    () =>
+      Effect.gen(function* () {
+        const { github, client } = yield* startSignedInBackend
+        const pr = github.seedPullRequest({ base, head })
+        pr.requestedReviewers.add("octocat")
+
+        const { pullRequest, revision, updatedAt } = yield* client.LoadPullRequest({
+          pullRequest: new PullRequestRef(pr),
+        })
+
+        const pullRequestId = pullRequest.id
+        const workspace = { revision, updatedAt, requestedReviewers: ["octocat"] }
+        const changes = client.WatchPullRequestStatus({ pullRequestId, workspace })
+
+        const withdrawn = yield* until(
+          changes.pipe(
+            Stream.tap(({ status }) =>
+              status?.reviewers.length === 1
+                ? Effect.gen(function* () {
+                    pr.requestedReviewers.delete("octocat")
+                    yield* client.RefreshPullRequestStatus({ pullRequestId })
+                  })
+                : Effect.void,
+            ),
+          ),
+          ({ status }) => status?.reviewers.length === 0,
+        )
+
+        assert.isTrue(withdrawn.changed)
       }),
   )
 

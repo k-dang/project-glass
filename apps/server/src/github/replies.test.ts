@@ -103,6 +103,41 @@ describe("Replies", () => {
     }),
   )
 
+  it.live("recognizes a Reply published by another client before cleanup", () =>
+    Effect.gen(function* () {
+      const { github, client } = yield* startSignedInBackend
+
+      const pr = github.seedPullRequest({
+        base,
+        head,
+        changedFiles,
+        pendingReview: {
+          drafts: [{ path: "greet.ts", line: 3, side: "RIGHT", body: "Nit", diffHunk: patch }],
+        },
+      })
+
+      const reviewThread = pr.addReviewThread(greetReviewThread)
+      github.beforeNext("/graphql", () =>
+        github.beforeNext("/graphql", () => pr.submitPendingReview()),
+      )
+
+      const reply = yield* client.ReplyToReviewThread({
+        reviewThreadId: reviewThread.id,
+        body: "Keep this.",
+      })
+
+      assert.strictEqual(reply.bodyHtml, "<p>Keep this.</p>")
+      assert.notInclude(
+        github.graphQLRequests.map(({ operationName }) => operationName),
+        "DeletePullRequestReviewComment",
+      )
+      assert.include(
+        pr.reviewThreads.flatMap(({ comments }) => comments.map(({ bodyHtml }) => bodyHtml)),
+        "<p>Keep this.</p>",
+      )
+    }),
+  )
+
   it.live("sends no Reply while the user has Drafts, which GitHub would hold it with", () =>
     Effect.gen(function* () {
       const { github, client } = yield* startSignedInBackend
@@ -181,6 +216,7 @@ describe("Replies", () => {
 
         assert.deepStrictEqual(operations, [
           "AddPullRequestReviewThreadReply",
+          "DraftState",
           "DeletePullRequestReviewComment",
         ])
         assert.deepStrictEqual(
@@ -194,6 +230,7 @@ describe("Replies", () => {
         assert.strictEqual((yield* Fiber.join(creating)).body, "Why?")
         assert.deepStrictEqual(operations, [
           "AddPullRequestReviewThreadReply",
+          "DraftState",
           "DeletePullRequestReviewComment",
           "PullRequestRevision",
           "AddPullRequestReviewThread",
@@ -253,6 +290,7 @@ describe("Replies", () => {
 
       assert.deepStrictEqual(operations, [
         "AddPullRequestReviewThreadReply",
+        "DraftState",
         "DeletePullRequestReviewComment",
       ])
       assert.deepStrictEqual(
@@ -266,6 +304,7 @@ describe("Replies", () => {
 
       assert.deepStrictEqual(operations, [
         "AddPullRequestReviewThreadReply",
+        "DraftState",
         "DeletePullRequestReviewComment",
         "PullRequestRevision",
         "SubmitPullRequestReview",

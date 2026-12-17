@@ -55,10 +55,10 @@ const reviewFeedbackEvents = (
     ({ id, path, line, comments }): ReadonlyArray<WaitingReviewThread> => {
       const waiting = comments.at(-1)
 
-      if (waiting?.hasWriteAccess !== true || waitedBefore.has(waiting.id)) return []
+      if (waiting?.countsForReviewEvents !== true || waitedBefore.has(waiting.id)) return []
 
-      const written = comments.flatMap(({ hasWriteAccess, ...comment }) =>
-        hasWriteAccess ? [comment] : [],
+      const written = comments.flatMap(({ countsForReviewEvents, ...comment }) =>
+        countsForReviewEvents ? [comment] : [],
       )
 
       return Arr.isReadonlyArrayNonEmpty(written) ? [{ id, path, line, comments: written }] : []
@@ -79,8 +79,8 @@ const changesRequestedEvents = (
   )
 
   const reviewers = Arr.dedupe(
-    now.details.changesRequested.flatMap(({ reviewId, author, hasWriteAccess }) =>
-      hasWriteAccess && !requestedBefore.has(reviewId) ? [author] : [],
+    now.details.changesRequested.flatMap(({ reviewId, author, countsForReviewEvents }) =>
+      countsForReviewEvents && !requestedBefore.has(reviewId) ? [author] : [],
     ),
   )
 

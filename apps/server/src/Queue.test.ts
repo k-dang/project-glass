@@ -282,7 +282,14 @@ it.live(
   () =>
     Effect.gen(function* () {
       const { github, start } = yield* startSignedIn
-      const pr = github.seedPullRequest({ title: "Read ahead", base, head })
+
+      const pr = github.seedPullRequest({
+        title: "Read ahead",
+        base,
+        head: { ...head, files: { "index.ts": "hi" } },
+        changedFiles: [{ path: "index.ts", status: "added", additions: 1 }],
+      })
+
       const { client } = yield* start
       yield* client.AddToQueue({ references: [ref(pr)] })
       yield* eventually(Effect.sync(() => assert.include(operations(github), "PullRequest")))
@@ -292,8 +299,11 @@ it.live(
       assert.strictEqual(workspace.pullRequest.title, "Read ahead")
       assert.strictEqual(pullRequestReads(github), 1)
 
-      yield* client.LoadPullRequest({ pullRequest: ref(pr) })
+      pr.viewedPaths.add("index.ts")
+      const reopened = yield* client.LoadPullRequest({ pullRequest: ref(pr) })
 
+      assert.deepStrictEqual(reopened.viewedPaths, ["index.ts"])
+      assert.deepStrictEqual(reopened.updatedAt, workspace.updatedAt)
       assert.strictEqual(pullRequestReads(github), 2)
     }),
 )
