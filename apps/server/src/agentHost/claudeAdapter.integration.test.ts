@@ -80,7 +80,11 @@ it.live("lists a sent Skill pack's skills as `/pack:skill`", () =>
 
     const commands = yield* f.adapter.commands(f.folder, yield* writeGreetPack(f.folder))
 
-    assert.includeDeepMembers([...commands], [...skillCommands("claude-code", [greetPack])])
+    const offered = skillCommands("claude-code", [greetPack])
+    assert.deepStrictEqual(offered, [
+      { name: "team:greet", description: "(team) Greets the team by name." },
+    ])
+    assert.includeDeepMembers([...commands], [...offered])
   }).pipe(Effect.scoped),
 )
 

@@ -14,7 +14,8 @@ import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
-import { ExecutableFile } from "../test/fakeRepositories"
+import { filesInArchive } from "./skillPackArchive"
+import { ExecutableFile, tarEntry } from "../test/fakeRepositories"
 import { isolatedHome, restartableBackend, startSignedInBackend } from "../test/harness"
 import { skillFile } from "../test/skillFiles"
 
@@ -39,7 +40,36 @@ const storedFiles = (home: string) => {
   }
 }
 
+const archive = (...paths: Array<string>) =>
+  Buffer.concat([
+    ...paths.flatMap((path) => tarEntry(path, Buffer.from("file"), 0o644)),
+    Buffer.alloc(1024),
+  ])
+
 describe("Skill packs", () => {
+  it.effect("only strips a shared repository root from the Skill pack archive", () =>
+    Effect.gen(function* () {
+      const a = "acme-abc/skills/team/review/SKILL.md"
+      const b = "acme-abc/skills/team/review/notes/hints.txt"
+      const files = yield* filesInArchive(archive(a, b), "skills/team")
+
+      assert.deepStrictEqual(
+        files?.map((file) => file.path),
+        ["review/SKILL.md", "review/notes/hints.txt"],
+      )
+
+      for (const paths of [
+        [a, "other/notes.txt"],
+        ["SKILL.md"],
+        ["root/../review/SKILL.md"],
+        ["root/skills\\team/review/SKILL.md"],
+        ["/SKILL.md"],
+      ]) {
+        assert.isTrue(yield* Effect.isFailure(filesInArchive(archive(...paths), "")))
+      }
+    }),
+  )
+
   it.live(
     "previews a folder's skills, found recursively, with the ones it skips, and adds no pack without a named skill",
     () =>

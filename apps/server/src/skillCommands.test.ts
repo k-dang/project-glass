@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { skillFile } from "../test/skillFiles"
 import type { SkillSource } from "./agentHost/protocol"
-import { skillCommands } from "./skillCommands"
+import { skillCommands, skillsToSend } from "./skillCommands"
 
 const source = (
   name: string,
@@ -44,7 +44,8 @@ it("names a sent Skill pack's skills as Codex does, after its plugin and folder,
 })
 
 it("names a sent Skill pack's skills as pi does, by their own name, keeping the first of a name", () => {
-  assert.deepStrictEqual(skillCommands("pi", [local, team]), [
+  const sent = skillsToSend("pi", { packs: [team], local: [local] })
+  assert.deepStrictEqual(skillCommands("pi", sent), [
     { name: "skill:grilling", description: "Ask me." },
     { name: "skill:architect", description: "Shape a design." },
   ])
