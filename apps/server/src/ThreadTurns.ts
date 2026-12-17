@@ -12,6 +12,7 @@ import {
   type RequestNotWaiting,
   RequestWaiting,
   type SentMessage,
+  type SteerDelivery,
   ToDo,
   type TurnContext,
   withContextOf,
@@ -21,7 +22,7 @@ import { SqlClient } from "effect/sql"
 import type { DeliveredTurn } from "./agentHost/deliveredMessage"
 import type { TurnSettings } from "./agentHost/protocol"
 import { givenBack, type LostWork, wakes } from "./cutOffTurns"
-import { boundHostCall } from "./hostControl"
+import { boundHostCall, HOST_CONTROL_DEADLINE } from "./hostControl"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
 import { type HostCallError, type HostClient, hostFailure, replyLost } from "./Placement"
@@ -139,7 +140,7 @@ export class ThreadTurns extends Context.Service<
     readonly steer: (
       thread: ClaimedThread,
       message: MessageWithContext,
-    ) => Effect.Effect<void, RequestWaiting | ThreadError>
+    ) => Effect.Effect<SteerDelivery, RequestWaiting | ThreadError>
     readonly whenIdle: <E>(
       threadId: string,
       effect: IdleWork<E>,
@@ -149,6 +150,7 @@ export class ThreadTurns extends Context.Service<
       queuedId: string,
     ) => Effect.Effect<void, ThreadBusy | ThreadError>
     readonly stop: (thread: ClaimedThread) => Effect.Effect<void, ThreadError>
+    readonly stopAndWait: (thread: ClaimedThread) => Effect.Effect<boolean, ThreadError>
     readonly stopBackgroundTask: (
       thread: ClaimedThread,
       taskId: string,
@@ -430,21 +432,52 @@ export class ThreadTurns extends Context.Service<
       const stop = Effect.fn("ThreadTurns.stop")(function* (thread: ClaimedThread) {
         const threadId = thread.id
 
-        yield* withThread(
+        return yield* withThread(
           threadId,
           Effect.gen(function* () {
             const runningId = yield* transcripts.runningTurn(threadId)
 
-            if (runningId === null) return
+            if (runningId === null) return null
 
             const change = yield* transcripts.advance(threadId, runningId, { type: "stop" })
 
-            if (change?.after.phase !== "stopping") return
-
-            if (!(yield* stopHost(thread, runningId)))
+            if (change?.after.phase === "stopping" && !(yield* stopHost(thread, runningId)))
               yield* transcripts.advance(threadId, runningId, { type: "notOnHost" })
+
+            return runningId
           }),
         )
+      })
+
+      const turnEnds = (threadId: string, turnId: string) =>
+        transcripts.watch(threadId).pipe(
+          Stream.filter(
+            (update) =>
+              Predicate.isTagged(update, "Snapshot") || Predicate.isTagged(update, "TurnEnded"),
+          ),
+          Stream.mapEffect(() => transcripts.runningTurn(threadId)),
+          Stream.filter((running) => running !== turnId),
+          Stream.runHead,
+          Effect.timeoutOrElse({
+            duration: HOST_CONTROL_DEADLINE,
+            orElse: () =>
+              Effect.fail(
+                new ThreadError({
+                  message:
+                    "Glass asked the Thread to stop, but its Turn hasn't ended yet. Stop it again before you send it new work.",
+                }),
+              ),
+          }),
+        )
+
+      const stopAndWait = Effect.fn("ThreadTurns.stopAndWait")(function* (thread: ClaimedThread) {
+        const turnId = yield* stop(thread)
+
+        if (turnId === null) return false
+
+        yield* turnEnds(thread.id, turnId)
+
+        return true
       })
 
       const stopBackgroundTask = Effect.fn("ThreadTurns.stopBackgroundTask")(function* (
@@ -532,7 +565,7 @@ export class ThreadTurns extends Context.Service<
         steer: Effect.fn("ThreadTurns.steer")(function* (thread, sent) {
           yield* refuseWhileWaiting(thread.id)
 
-          if (!(yield* trySteer(thread, sent))) yield* startOrQueue(thread.id, sent)
+          return (yield* trySteer(thread, sent)) ? "steered" : yield* startOrQueue(thread.id, sent)
         }),
         whenIdle: (threadId, effect) =>
           withThread(
@@ -555,7 +588,8 @@ export class ThreadTurns extends Context.Service<
           ),
         sendQueued: (threadId, queuedId) =>
           withThread(threadId, transcripts.startQueued(threadId, queuedId)),
-        stop,
+        stop: (thread) => Effect.asVoid(stop(thread)),
+        stopAndWait,
         stopBackgroundTask,
         answer,
         unsent,

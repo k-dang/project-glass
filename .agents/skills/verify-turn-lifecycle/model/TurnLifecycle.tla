@@ -97,9 +97,10 @@ StartTurn(r) ==
     /\ delivering' = delivering \cup {t}
     /\ started' = t
 
-\* settle in Transcripts.ts: a Turn that ends Done or Failed starts the head Queued message.
+\* settle in Transcripts.ts: a Turn that ends Done or Failed starts the head Queued
+\* message, unless you were stopping it.
 Settle(after, pending) ==
-    IF /\ \E t \in Turns : phase[t] \notin Endings /\ after[t] \in {"Done", "Failed"}
+    IF /\ \E t \in Turns : phase[t] \notin Endings \cup {"stopping"} /\ after[t] \in {"Done", "Failed"}
        /\ \A u \in Turns : after[u] \notin Running
        /\ queued > 0
        /\ CanStart

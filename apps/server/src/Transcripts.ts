@@ -56,6 +56,7 @@ import { SqlClient, type Statement } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import { type StorageCause, storedOr } from "./storedOr"
 import {
+  type CanceledFrom,
   type ThreadEvent,
   type ThreadState,
   type ThreadWrite,
@@ -313,6 +314,7 @@ interface Written<A> {
   readonly decided: A
   readonly written: ReadonlyArray<SavedEvent>
   readonly handedBack?: ReadonlyArray<MessageWithContext>
+  readonly endedWhileStopping?: ReadonlyArray<string>
   readonly follow?: TurnFollowUp
 }
 
@@ -383,6 +385,10 @@ export class Transcripts extends Context.Service<
       queuedId: string,
       restore?: (feedback: ReadonlyArray<FeedbackNote>) => Effect.Effect<void, ThreadError>,
     ) => Effect.Effect<void, QueuedMessageStarted | ThreadError>
+    readonly cancelQueuedFrom: (
+      threadId: string,
+      sender: string,
+    ) => Effect.Effect<CanceledFrom, ThreadError>
     readonly startQueued: (
       threadId: string,
       queuedId: string,
@@ -848,6 +854,7 @@ export class Transcripts extends Context.Service<
           Effect.map((written) => ({
             saved: written !== null && written.events.length > 0 ? [reported] : [],
             handedBack: written?.handsBackSteers === true ? (reported.steersNotTakenIn ?? []) : [],
+            whileStopping: written?.change.before.phase === "stopping",
           })),
         )
 
@@ -1119,17 +1126,24 @@ export class Transcripts extends Context.Service<
                 `,
               )
 
-            const { decided, written, handedBack = [], follow } = yield* write
+            const {
+              decided,
+              written,
+              handedBack = [],
+              endedWhileStopping = [],
+              follow,
+            } = yield* write
 
             const ended = written.filter((event) => Predicate.isTagged(event, "TurnEnded"))
 
             const next = yield* Effect.forEach(
               ended,
-              ({ ended: { ending }, steersNotTakenIn = [] }) =>
+              ({ turnId, ended: { ending }, steersNotTakenIn = [] }) =>
                 step(threadId, {
                   type: "turnEnded",
                   ending,
                   requeued: queuedAgain(steersNotTakenIn),
+                  whileStopping: endedWhileStopping.includes(turnId),
                 }),
               { concurrency: 1 },
             )
@@ -1182,6 +1196,7 @@ export class Transcripts extends Context.Service<
           Effect.gen(function* () {
             const written: Array<SavedEvent> = []
             const handedBack: Array<MessageWithContext> = []
+            const endedWhileStopping: Array<string> = []
 
             for (const event of joinConsecutiveAppends(events)) {
               if (!Predicate.isTagged(event, "TurnEnded")) {
@@ -1192,9 +1207,11 @@ export class Transcripts extends Context.Service<
               const ended = yield* writeEnded(threadId, event)
               written.push(...ended.saved)
               handedBack.push(...ended.handedBack)
+
+              if (ended.whileStopping) endedWhileStopping.push(event.turnId)
             }
 
-            return { decided: undefined, written, handedBack }
+            return { decided: undefined, written, handedBack, endedWhileStopping }
           }),
           journal,
         ).pipe(
@@ -1520,6 +1537,22 @@ export class Transcripts extends Context.Service<
 
                 return started === undefined ? [] : yield* new QueuedMessageStarted()
               }),
+            ),
+          ),
+        cancelQueuedFrom: (threadId, sender) =>
+          stored("cancel Queued messages")(
+            changeWith(
+              threadId,
+              Effect.map(
+                step(threadId, { type: "cancelQueuedFrom", threadId: sender }),
+                ({ outcome, updates }) =>
+                  [
+                    outcome.type === "canceledFrom"
+                      ? { canceled: outcome.canceled, stillQueued: outcome.stillQueued }
+                      : { canceled: 0, stillQueued: 0 },
+                    updates,
+                  ] as const,
+              ),
             ),
           ),
         startQueued: (threadId, queuedId) =>

@@ -321,7 +321,7 @@ export class GlobalChat extends Context.Service<
         loadEarlier: (before) =>
           inSession((sessionId) => transcripts.loadEarlier(sessionId, before)),
         send: (input) => inSession((sessionId) => turns.send(sessionId, input)).pipe(Effect.asVoid),
-        steer: (input) => inThread((current) => turns.steer(current, input)),
+        steer: (input) => inThread((current) => turns.steer(current, input)).pipe(Effect.asVoid),
         cancelQueued: (queuedId) =>
           inSession((sessionId) => transcripts.cancelQueued(sessionId, queuedId)),
         sendQueued: (queuedId) => inSession((sessionId) => turns.sendQueued(sessionId, queuedId)),

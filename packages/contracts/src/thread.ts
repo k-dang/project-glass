@@ -320,7 +320,12 @@ export const CapturedContext = Schema.Union([PullRequestContext, ThreadContext])
 
 export type CapturedContext = typeof CapturedContext.Type
 
-export const AgentMessage = Schema.TaggedStruct("AgentMessage", { sender: Schema.String })
+export const AgentMessage = Schema.TaggedStruct("AgentMessage", {
+  sender: Schema.String,
+  threadId: Schema.optionalKey(
+    Schema.String.annotate({ description: "The Thread that sent it; absent for other agents." }),
+  ),
+})
 
 export const QueuedContext = Schema.Union([PullRequestContext, ThreadContext, AgentMessage])
 
@@ -847,6 +852,10 @@ export const isNothingUnsent = ({ message, images }: SentMessage) =>
 export const MessageDelivery = Schema.Literals(["started", "queued"])
 
 export type MessageDelivery = typeof MessageDelivery.Type
+
+export const SteerDelivery = Schema.Literals(["steered", ...MessageDelivery.literals])
+
+export type SteerDelivery = typeof SteerDelivery.Type
 
 export const ChosenSkills = Schema.Struct({
   skillPacks: Schema.Array(Schema.String),

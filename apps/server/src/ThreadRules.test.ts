@@ -141,6 +141,22 @@ it.live(
     }),
 )
 
+it.live("keeps Queued messages when a Turn finishes while it is being stopped", () =>
+  Effect.gen(function* () {
+    const f = yield* threadServicesFixture
+    const thread = yield* f.create()
+    const turn = yield* f.started
+    yield* f.threads.send(thread.id, say("Later"))
+
+    yield* f.threads.stop(thread.id)
+    yield* end(turn)
+
+    const finished = yield* f.transcript(thread.id, settled(1))
+    assert.equal(finished.turns[0]?.ended?.ending._tag, "Done")
+    assert.deepStrictEqual(queuedMessages(finished), ["Later"])
+  }),
+)
+
 it.live("stops a Turn whose harness is still starting, which never gets the message", () =>
   Effect.gen(function* () {
     const f = yield* threadServicesFixture
