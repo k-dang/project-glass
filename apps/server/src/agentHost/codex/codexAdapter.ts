@@ -26,7 +26,7 @@ import {
   type TurnSettings,
 } from "../protocol"
 import { waitingRequests } from "../requests"
-import { pathInside, type WrittenSkills } from "../sentSkills"
+import type { WrittenSkills } from "../sentSkills"
 import { GLASS_TOOLS_MCP_SERVER } from "../toolCalls"
 import { runTurns } from "../turnLoop"
 import {
@@ -55,8 +55,10 @@ import {
   skillInput,
   type TurnOverrides,
 } from "./codexSettings"
+import { codexSteers, refusedSteer } from "./codexSteers"
+import { openCodexThread } from "./codexThreads"
 import { Command, Input, machine } from "./codexTurn"
-import type { Model, Notification, RequestResult, ThreadStartParams, UserInput } from "./protocol"
+import type { Model, Notification, RequestResult, UserInput } from "./protocol"
 
 const notInstalled = "Codex isn't installed. Install it, or set its command in Settings."
 
@@ -112,33 +114,6 @@ const glassToolsConfig = (tools: GlassToolsAccess) => ({
   },
 })
 
-// WARNING: The codex-resume-lost and codex-resume-archived recordings pin Codex 0.177.3's refusal messages.
-const openThread = (server: CodexAppServer, opening: ThreadStartParams, saved: string | null) => {
-  const fresh = server.request("thread/start", opening)
-
-  if (saved === null) return fresh
-
-  const resume = server.request("thread/resume", {
-    ...opening,
-    threadId: saved,
-    excludeTurns: true,
-  })
-
-  return resume.pipe(
-    Effect.catchTag("CodexRequestFailed", (error) => {
-      if (error.message.startsWith(`session ${saved} is archived.`))
-        return server.request("thread/unarchive", { threadId: saved }).pipe(Effect.andThen(resume))
-
-      if (error.message.includes("no rollout found"))
-        return Effect.logWarning("Codex no longer has a Thread's thread", error).pipe(
-          Effect.andThen(fresh),
-        )
-
-      return Effect.fail(error)
-    }),
-  )
-}
-
 const userInput = Effect.fnUntraced(function* (
   server: CodexAppServer,
   folder: string,
@@ -166,16 +141,6 @@ const userInput = Effect.fnUntraced(function* (
     ...(invoked === null ? [] : [{ type: "skill" as const, ...invoked.skill }]),
   ]
 })
-
-// WARNING: Codex names a thread itself on thread/start, so Glass keeps which Codex thread each Thread is, beside Codex's own saved threads.
-const savedThreadFile = (codexHome: string, thread: string) => {
-  const folder = join(codexHome, "glass", "threads")
-  const file = pathInside(folder, thread)
-
-  return file === null
-    ? Effect.fail(new HostThreadError({ message: "Glass couldn't open this Thread on Codex." }))
-    : Effect.succeed({ folder, file })
-}
 
 export const codexAdapter = (command: string, startTimeout: Duration.Input = "30 seconds") =>
   Effect.gen(function* () {
@@ -207,16 +172,6 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
         Effect.catch(startFailure),
       )
 
-    const savedThread = (file: string) =>
-      fs.readFileString(file).pipe(
-        Effect.map((saved) => saved.trim()),
-        Effect.map((saved) => (saved === "" ? null : saved)),
-        Effect.catchTag("PlatformError", (error) =>
-          Predicate.isTagged(error.reason, "NotFound") ? Effect.succeed(null) : Effect.fail(error),
-        ),
-        failure("Glass couldn't look up this Thread's Codex thread. Try again."),
-      )
-
     const startSession = Effect.fnUntraced(function* (
       { folder, thread, skills, report, turnChanged }: SessionStart,
       tools: GlassToolsAccess,
@@ -236,25 +191,31 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
           return yield* Deferred.await(answered)
         })
 
+      const steering = yield* codexSteers
+
       let codexThread: string | null = null
-      let codexTurn: string | null = null
+      let live: { id: string; glassId?: string } | null = null
       let lastCompleted: string | null = null
       let starting: { stopAsked: boolean } | null = null
 
-      const deliver = (notification: Notification) =>
-        Effect.suspend(() => {
-          if (notification.params.threadId !== codexThread) return Effect.void
+      const deliver = Effect.fnUntraced(function* (notification: Notification) {
+        if (notification.params.threadId !== codexThread) return
 
-          if (notification.method === "turn/started") codexTurn = notification.params.turn.id
+        if (notification.method === "turn/started" && live?.id !== notification.params.turn.id)
+          live = { id: notification.params.turn.id }
 
-          if (notification.method === "turn/completed") {
-            lastCompleted = notification.params.turn.id
+        if (notification.method === "turn/completed") {
+          if (live !== null && notification.params.turn.id !== live.id) return
+          lastCompleted = notification.params.turn.id
 
-            if (lastCompleted === codexTurn) codexTurn = null
-          }
+          live = null
+        }
 
-          return Queue.offer(inbox, Input.Notified({ notification })).pipe(Effect.asVoid)
-        })
+        if (notification.method === "item/started" || notification.method === "item/completed")
+          yield* steering.observe(notification.params.item)
+
+        yield* Queue.offer(inbox, Input.Notified({ notification }))
+      })
 
       const { server, codexHome } = yield* open(
         {
@@ -272,16 +233,14 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
       yield* server.terminated.pipe(
         Effect.tapError((stopped) => Effect.logWarning("Codex stopped", stopped)),
         Effect.ignore,
+        Effect.andThen(steering.finish),
         Effect.andThen(Queue.end(inbox)),
         Effect.forkIn(scope),
       )
 
-      const kept = yield* savedThreadFile(codexHome, thread)
-
-      const [defaults, saved] = yield* Effect.all(
+      const [defaults] = yield* Effect.all(
         [
           listModels(server, folder).pipe(failure("Codex didn't list its models. Try again.")),
-          savedThread(kept.file),
           offerSkills(server, skills).pipe(
             failure("Codex couldn't load the Thread's skills. Try again."),
           ),
@@ -289,28 +248,13 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
         { concurrency: "unbounded" },
       )
 
-      const opened = yield* openThread(
-        server,
-        { cwd: folder, config: glassToolsConfig(tools), developerInstructions: instructions },
-        saved,
-      ).pipe(failure("Codex couldn't open this Thread. Try again."))
-
-      const threadId = opened.thread.id
-      codexThread = threadId
-      let keptThread = saved
-
-      const keepThread = Effect.suspend(() => {
-        if (keptThread === threadId) return Effect.void
-
-        keptThread = threadId
-
-        return fs
-          .makeDirectory(kept.folder, { recursive: true })
-          .pipe(
-            Effect.andThen(fs.writeFileString(kept.file, threadId)),
-            Effect.ignore({ log: "Warn", message: "Couldn't keep which Codex thread a Thread is" }),
-          )
+      const threadId = yield* openCodexThread(fs, server, codexHome, thread, {
+        cwd: folder,
+        config: glassToolsConfig(tools),
+        developerInstructions: instructions,
       })
+
+      codexThread = threadId
 
       let overrides: TurnOverrides = {}
 
@@ -337,22 +281,40 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
             Effect.asVoid,
           )
 
+      const events = Stream.fromQueue(inbox).pipe(
+        Stream.tap((input) =>
+          Input.$is("Notified")(input) && input.notification.method === "turn/completed"
+            ? steering.finish
+            : Effect.void,
+        ),
+      )
+
+      const activeTurn = (): string | null => {
+        const current = turns.current()
+
+        if (current === null || live === null) return null
+
+        return current.codexTurnId === live.id || current.turn.id === live.glassId ? live.id : null
+      }
+
       const turns = yield* runTurns({
         harness: "Codex",
         machine,
-        events: Stream.fromQueue(inbox),
+        events,
         report,
         turnChanged,
-        cancel: (held) =>
+        cancel: () =>
           requests.withdrawAll.pipe(
             Effect.andThen(() => {
-              if (codexTurn !== null) return interrupt(codexTurn)
+              const active = activeTurn()
+
+              if (active !== null) return interrupt(active)
 
               if (starting !== null) starting.stopAsked = true
 
               return Effect.void
             }),
-            Effect.as({ steers: held.map(({ id }) => id), others: [] }),
+            Effect.as({ steers: [], others: [] }),
           ),
         run: (codexCommand) =>
           Command.$match(codexCommand, {
@@ -402,42 +364,35 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
               Input.Refused({ turnId, reason: "Codex didn't accept the message. Send it again." }),
             ).pipe(Effect.asVoid)
 
-          yield* keepThread
-
           const begun = started.value.turn.id
 
           if (begun === lastCompleted) return undefined
 
-          codexTurn ??= begun
+          if (live === null || live.id === begun) live = { id: begun, glassId: turnId }
 
           if (start.stopAsked) yield* interrupt(begun)
 
           return undefined
         }),
-        // WARNING: A Steer joins the Turn only once Codex takes it, because a Turn that ends shows every Steer it still holds.
         steer: Effect.fnUntraced(function* (sent: DeliveredMessage) {
-          const steer = { ...sent, id: randomUUID() }
-          const expectedTurnId = codexTurn
-          const refused = new HostThreadError({ message: "Codex didn't take the message in." })
+          const expectedTurnId = activeTurn()
 
-          if (expectedTurnId === null) return yield* starting === null ? notRunning : refused
+          if (expectedTurnId === null) return yield* starting === null ? notRunning : refusedSteer
 
-          yield* userInput(server, folder, sent).pipe(
-            Effect.flatMap((input) =>
-              server.request("turn/steer", {
-                threadId,
-                expectedTurnId,
-                input,
-                clientUserMessageId: steer.id,
-              }),
-            ),
-            Effect.tapError((error) => Effect.logWarning("Codex refused a Steer", error)),
-            Effect.mapError(() => refused),
+          const input = yield* userInput(server, folder, sent).pipe(
+            Effect.mapError(() => refusedSteer),
           )
 
-          yield* turns.steer(steer)
+          const steer = { ...sent, id: randomUUID() }
 
-          return undefined
+          return yield* steering.send(
+            server,
+            { threadId, expectedTurnId, input, clientUserMessageId: steer.id },
+            Effect.suspend(() =>
+              activeTurn() === expectedTurnId ? turns.steer(steer) : Effect.succeed(false),
+            ),
+            turns.dropSteer(steer.id),
+          )
         }),
         stopTurn: turns.stop,
         stopBackgroundTask: () =>

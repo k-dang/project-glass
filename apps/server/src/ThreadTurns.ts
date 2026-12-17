@@ -422,7 +422,9 @@ export class ThreadTurns extends Context.Service<
             Effect.as(true),
             Effect.tapError((cause) => Effect.logWarning("Couldn't Steer a Turn", cause)),
             Effect.catch((error) =>
-              replyLost(error) || Predicate.isTagged(error, "ThreadError")
+              replyLost(error) ||
+              Predicate.isTagged(error, "ThreadError") ||
+              (Predicate.isTagged(error, "HostThreadError") && error.deliveryUncertain)
                 ? Effect.fail(steerReplyLost())
                 : Effect.succeed(false),
             ),
