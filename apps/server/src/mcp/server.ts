@@ -1,6 +1,6 @@
 import { InputToolHandlers, InputTools } from "./inputTools"
 import { Effect, Layer, Option, Predicate, Redacted, Schema, Stream } from "effect"
-import { McpSchema, McpServer } from "effect/ai"
+import { McpSchema, McpServer, Toolkit } from "effect/ai"
 import {
   HttpBody,
   HttpRouter,
@@ -15,7 +15,7 @@ import { AskProgress } from "./AskProgress"
 import { DocToolHandlers, DocTools } from "./docTools"
 import { EventToolHandlers, EventTools } from "./eventTools"
 import { GlassToolHandlers, GlassTools } from "./glassTools"
-import { GlassToolRelay } from "./GlassToolRelay"
+import { registerGlassTools } from "./GlassToolRelay"
 import { IssueToolHandlers, IssueTools } from "./issueTools"
 import { NoteToolHandlers, NoteTools } from "./noteTools"
 import { QuestionToolHandlers, QuestionTools } from "./questionTools"
@@ -23,7 +23,7 @@ import { ReportToolHandlers, ReportTools } from "./reportTools"
 import { SubscriptionToolHandlers, SubscriptionTools } from "./subscriptionTools"
 import { VisualizationToolHandlers, VisualizationTools } from "./visualizationTools"
 import { McpCaller, McpCredentials, OutsideAgentCaller } from "./McpCredentials"
-import { claimOpenedSession, glassMcpHttp, MCP_PATH, ownsSession, SESSION_HEADER } from "./mcpHttp"
+import { trackSession, glassMcpHttp, MCP_PATH, ownsSession, SESSION_HEADER } from "./mcpHttp"
 import { requestUrls } from "./McpOAuth"
 
 const progressTokenOf = (metadata: Schema.JsonObject | undefined) =>
@@ -130,7 +130,7 @@ const McpAccess = HttpRouter.middleware(
           Effect.as(revoked, challenge(urls.issuer, true)),
         )
 
-        yield* claimOpenedSession(ownedSessions)
+        yield* trackSession(ownedSessions)
 
         return endStreamOnRevoke(response, revoked)
       })
@@ -151,29 +151,32 @@ export const McpRoutes = Layer.merge(
   glassMcpHttp().pipe(Layer.provide(McpAccess.layer), Layer.orDie),
 )
 
-export const GlassMcpTools = Layer.effectDiscard(
-  Effect.gen(function* () {
-    yield* (yield* GlassToolRelay).toolsRegistered
-  }),
+export const GlassMcpTools = registerGlassTools(
+  Toolkit.merge(
+    ReportTools,
+    QuestionTools,
+    IssueTools,
+    GlassTools,
+    InputTools,
+    EventTools,
+    DocTools,
+    NoteTools,
+    VisualizationTools,
+    SubscriptionTools,
+  ),
 ).pipe(
-  Layer.provide(McpServer.toolkit(SubscriptionTools)),
-  Layer.provide(SubscriptionToolHandlers),
-  Layer.provide(McpServer.toolkit(VisualizationTools)),
-  Layer.provide(VisualizationToolHandlers),
-  Layer.provide(McpServer.toolkit(NoteTools)),
-  Layer.provide(NoteToolHandlers),
-  Layer.provide(McpServer.toolkit(DocTools)),
-  Layer.provide(DocToolHandlers),
-  Layer.provide(McpServer.toolkit(EventTools)),
-  Layer.provide(EventToolHandlers),
-  Layer.provide(McpServer.toolkit(InputTools)),
-  Layer.provide(InputToolHandlers),
-  Layer.provide(McpServer.toolkit(GlassTools)),
-  Layer.provide(GlassToolHandlers),
-  Layer.provide(McpServer.toolkit(IssueTools)),
-  Layer.provide(IssueToolHandlers),
-  Layer.provide(McpServer.toolkit(QuestionTools)),
-  Layer.provide(QuestionToolHandlers),
-  Layer.provide(McpServer.toolkit(ReportTools)),
-  Layer.provide(ReportToolHandlers),
+  Layer.provide(
+    Layer.mergeAll(
+      ReportToolHandlers,
+      QuestionToolHandlers,
+      IssueToolHandlers,
+      GlassToolHandlers,
+      InputToolHandlers,
+      EventToolHandlers,
+      DocToolHandlers,
+      NoteToolHandlers,
+      VisualizationToolHandlers,
+      SubscriptionToolHandlers,
+    ),
+  ),
 )

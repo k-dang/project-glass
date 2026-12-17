@@ -466,9 +466,11 @@ describe("MCP OAuth", () => {
     }),
   )
 
-  it.live("rejects a redirect that is not loopback", () =>
+  it.live("accepts bracketed IPv6 loopback and rejects remote redirects", () =>
     Effect.gen(function* () {
       const { baseUrl } = yield* start
+
+      yield* register(baseUrl, "Claude Code", "http://[::1]:9/callback")
 
       const http = yield* postJson(`${baseUrl}/oauth/mcp/register`, {
         client_name: "Claude Code",
