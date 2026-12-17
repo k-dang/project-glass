@@ -9,6 +9,8 @@ import { SqlClient } from "effect/sql"
 
 const CLOCK_DIFFERENCE = Duration.seconds(10)
 
+const GITHUB_TIME_PRECISION = Duration.seconds(1)
+
 const decodeFound = Schema.decodeUnknownEffect(
   Schema.Tuple([Schema.Struct({ found: Schema.BooleanFromBit })]),
 )
@@ -19,6 +21,7 @@ export const withoutAgentComments = Effect.map(SqlClient.SqlClient, (sql) => {
     headBranch: string | null,
   ) => {
     const posted = DateTime.formatIso(postedAt)
+    const startedBefore = DateTime.formatIso(DateTime.addDuration(postedAt, GITHUB_TIME_PRECISION))
     const endedBy = DateTime.formatIso(DateTime.subtractDuration(postedAt, CLOCK_DIFFERENCE))
 
     return sql`
@@ -38,7 +41,7 @@ export const withoutAgentComments = Effect.map(SqlClient.SqlClient, (sql) => {
         AND NOT EXISTS (
           SELECT 1 FROM thread_turn
           WHERE thread_id IN (SELECT id FROM agent)
-            AND sent_at <= ${posted}
+            AND sent_at < ${startedBefore}
             AND (ended IS NULL OR json_extract(ended, '$.at') >= ${endedBy})
         ) AS found
     `.pipe(
