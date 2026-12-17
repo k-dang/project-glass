@@ -433,11 +433,17 @@ const replayClaude = (tape: ReturnType<typeof sessionTape>) => {
   return claudeAdapter(pinnedClaude(), sdk)
 }
 
-export const claudeDiscovery = Effect.fnUntraced(function* (scenario: string) {
+const claudeWorkspace = Effect.gen(function* () {
   const home = yield* isolatedHome
   const folder = join(home, "work")
   mkdirSync(folder)
   stubHome(home)
+
+  return { home, folder }
+})
+
+export const claudeDiscovery = Effect.fnUntraced(function* (scenario: string) {
+  const { home, folder } = yield* claudeWorkspace
 
   if (recordingSessions) {
     const { url } = yield* startFakeAnthropic()
@@ -456,7 +462,7 @@ export const claudeSession = Effect.fnUntraced(function* (
   scenario: string,
   { start }: { readonly start?: Starter<HarnessAdapter> } = {},
 ) {
-  const folder = yield* isolatedHome
+  const { home, folder } = yield* claudeWorkspace
   const starter = start ?? (yield* emptyThreadStart)
 
   const tape = sessionTape(scenario, pinnedClaudeProgram(), {
@@ -465,7 +471,7 @@ export const claudeSession = Effect.fnUntraced(function* (
   })
 
   if (recordingSessions)
-    for (const [name, value] of Object.entries(claudeLoginEnvironment(folder)))
+    for (const [name, value] of Object.entries(claudeLoginEnvironment(home)))
       vi.stubEnv(name, value)
 
   const adapter = replayClaude(tape)
