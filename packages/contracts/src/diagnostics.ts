@@ -1,4 +1,6 @@
 import { Schema } from "effect"
+import { referenceText } from "./pullRequest"
+import { parsePullRequestReference } from "./pullRequestUrl"
 
 export const burstCounter = (limit: number, windowMs: number) => {
   const windows = new Map<string, { start: number; count: number }>()
@@ -19,19 +21,40 @@ export const burstCounter = (limit: number, windowMs: number) => {
   }
 }
 
-// WARNING: backend.log takes these, so fields hold only names, IDs and counts, plus an error's own name, message and stack.
+const pullRequestKey = Schema.String.check(
+  Schema.makeFilter((key) => {
+    const ref = parsePullRequestReference(key)
+
+    return ref !== null && referenceText(ref) === key
+  }),
+)
+
 export const Remounting = Schema.TaggedStruct("Remounting", {
-  component: Schema.String,
-  key: Schema.NullOr(Schema.String),
+  component: Schema.Literals([
+    "Composer",
+    "OpenThread",
+    "InboxThreadDetail",
+    "PullRequestPage",
+    "ThreadViews",
+  ]),
+  key: Schema.NullOr(Schema.Union([Schema.String.check(Schema.isUUID()), pullRequestKey])),
   mounts: Schema.Int,
   windowMs: Schema.Int,
 })
 
 export const RendererError = Schema.TaggedStruct("RendererError", {
   kind: Schema.Literals(["error", "unhandledrejection"]),
-  name: Schema.String,
-  message: Schema.String,
-  stack: Schema.NullOr(Schema.String),
+  name: Schema.Literals([
+    "TypeError",
+    "RangeError",
+    "SyntaxError",
+    "ReferenceError",
+    "DOMException",
+    "Error",
+    "NotAnError",
+  ]),
+  line: Schema.optional(Schema.Int),
+  column: Schema.optional(Schema.Int),
 })
 
 export const RendererEvent = Schema.Union([Remounting, RendererError])
