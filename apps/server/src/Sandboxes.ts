@@ -29,7 +29,6 @@ import {
   Schedule,
   Schema,
   Scope,
-  Semaphore,
   Stream,
   SubscriptionRef,
 } from "effect"
@@ -38,7 +37,7 @@ import { Socket } from "effect/socket"
 import { RpcClientError } from "effect/rpc"
 import { newHostToken } from "./agentHost/protocol"
 import { GitHubClient } from "./github/GitHubClient"
-import { followHost, greet, type JournalPosition } from "./hostJournal"
+import { followHost, greet } from "./hostJournal"
 import { harnessProbes } from "./harnessStatus"
 import { GlassToolRelay, ToolCallOrigin } from "./mcp/GlassToolRelay"
 import type { HostClient, LostThreadIds, PlacedThread, Placement, SubscribeLost } from "./Placement"
@@ -71,6 +70,8 @@ import { storedOr } from "./storedOr"
 import { Transcripts } from "./Transcripts"
 import { WriteLock } from "./writeLock"
 
+const connectLock = WriteLock.keyed("Sandboxes.connect")
+
 const recordLock = WriteLock.keyed("Sandboxes.record")
 
 const holdingRecord = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -86,8 +87,6 @@ const decodeStored = Schema.decodeUnknownEffect(
       id: Schema.String,
       provider: Schema.String,
       sandbox: RecordJson,
-      journalHost: Schema.NullOr(Schema.String),
-      journalSaved: Schema.Int,
     }),
   ),
 )
@@ -196,16 +195,6 @@ const clientOf = (known: KnownSandbox) => Option.map(connectedOf(known), ({ rpc 
 const statusOf = (found: KnownSandbox) =>
   new SandboxStatus({ expiresAt: expiresAtOf(found.record) ?? null, reach: reachOf(found) })
 
-interface HostLink {
-  position: JournalPosition | null
-  readonly connectLock: Semaphore.Semaphore
-}
-
-const newLink = (position: JournalPosition | null): HostLink => ({
-  position,
-  connectLock: Semaphore.makeUnsafe(1),
-})
-
 const EXTEND_RETRY_SPACING = "1 minute"
 
 const orderedReports = Effect.gen(function* () {
@@ -280,33 +269,13 @@ export class Sandboxes extends Context.Service<
       const lost = yield* PubSub.unbounded<LostThreadIds>()
 
       const savedSandboxes = yield* sql`
-        SELECT id, sandbox_provider AS provider, sandbox, journal_host AS journalHost,
-          journal_saved AS journalSaved
+        SELECT id, sandbox_provider AS provider, sandbox
         FROM thread WHERE sandbox IS NOT NULL
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
 
       const known = yield* SubscriptionRef.make<ReadonlyMap<string, KnownSandbox>>(
         new Map(savedSandboxes.map(({ id, sandbox }) => [id, withRecord(unknown, sandbox)])),
       )
-
-      const links = new Map<string, HostLink>()
-
-      for (const { id, journalHost, journalSaved } of savedSandboxes)
-        links.set(
-          id,
-          newLink(journalHost === null ? null : { host: journalHost, saved: journalSaved }),
-        )
-
-      const linkOf = (threadId: string) => {
-        const found = links.get(threadId)
-
-        if (found !== undefined) return found
-
-        const link = newLink(null)
-        links.set(threadId, link)
-
-        return link
-      }
 
       const knownOf = (threadId: string) =>
         SubscriptionRef.get(known).pipe(Effect.map((all) => all.get(threadId) ?? unknown))
@@ -382,19 +351,25 @@ export class Sandboxes extends Context.Service<
         )
 
       const followFrom = (threadId: string, host: string) =>
-        Effect.gen(function* () {
-          const link = linkOf(threadId)
-
-          if (link.position?.host === host) return link.position
-
-          yield* sql`
-            UPDATE thread SET journal_host = ${host}, journal_saved = 0
-            WHERE id = ${threadId}
-          `.pipe(stored("save a Sandbox"))
-          link.position = { host, saved: 0 }
-
-          return link.position
-        }).pipe(Effect.uninterruptible)
+        recordLock.step(threadId, {
+          check: Effect.void,
+          save: () =>
+            holdingRecord(
+              sql<{ readonly saved: number }>`
+                UPDATE thread
+                SET journal_saved = CASE WHEN journal_host = ${host} THEN journal_saved ELSE 0 END,
+                    journal_host = ${host}
+                WHERE id = ${threadId}
+                RETURNING journal_saved AS saved
+              `.pipe(
+                stored("save a Sandbox"),
+                Effect.flatMap(([position]) =>
+                  position === undefined ? unreachable() : Effect.succeed(position.saved),
+                ),
+              ),
+            ),
+          apply: (_, saved) => holdingRecord(Effect.succeed({ host, saved })),
+        })
 
       const placeLostTurn = (threadId: string, client: HostClient) =>
         Effect.gen(function* () {
@@ -560,7 +535,6 @@ export class Sandboxes extends Context.Service<
                 record.token,
               ).pipe(Effect.provideService(Socket.WebSocketConstructor, webSocketConstructor))
 
-              // WARNING: Effect's socket client reconnects in the background to whichever host answers, so journal calls name their host.
               const host = yield* greet(client)
               yield* refuseIfGone(threadId)
               yield* write(threadId, { type: "hostAnswered" })
@@ -577,7 +551,6 @@ export class Sandboxes extends Context.Service<
                         threadId,
                         journaled,
                       ),
-                alreadySaved: () => position.saved,
                 relay,
                 origin: ToolCallOrigin.Sandbox({ threadId }),
                 calls: scope,
@@ -693,10 +666,9 @@ export class Sandboxes extends Context.Service<
             Effect.asVoid,
           )
 
-        const connect = (threadId: string, placed: PlacedThread | null) => {
-          const link = linkOf(threadId)
-
-          return link.connectLock.withPermits(1)(
+        const connect = (threadId: string, placed: PlacedThread | null) =>
+          connectLock.exclusive(
+            threadId,
             Effect.uninterruptibleMask((restore) =>
               Effect.gen(function* () {
                 const found = yield* knownOf(threadId)
@@ -735,7 +707,6 @@ export class Sandboxes extends Context.Service<
               }),
             ),
           )
-        }
 
         const placement: Placement = {
           ...offered,
@@ -800,7 +771,6 @@ export class Sandboxes extends Context.Service<
                 yield* write(thread.id, { type: "deleted" })
               }
 
-              links.delete(thread.id)
               yield* SubscriptionRef.update(known, (all) => {
                 const left = new Map(all)
                 left.delete(thread.id)

@@ -12,6 +12,10 @@ goes through too, so an upgrade runs the same code as creation. The Agent harnes
 on the Sandbox's disk, so the Thread's agent remembers its work; only the Turn the old host was
 running, and what it hadn't yet delivered, are lost.
 
+Glass keeps the token header, health and shutdown routes, and `Hello` handshake stable so it can
+identify and stop an older host. Change `HOST_PROTOCOL` when an incompatible RPC change or a required
+host replacement justifies interrupting running Turns. Compatible changes keep the current version.
+
 ## Considered options
 
 - **The host replaces itself**: Glass would send the new bundle to the running host, with no
