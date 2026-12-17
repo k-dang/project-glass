@@ -212,9 +212,10 @@ Agent review's Revision. The user starts one, or the Global chat or another
 Thread's agent does for them. Any Thread can create and message other Threads through Glass's
 tools, but never one that asks the user less than it does, and never itself; one in a Sandbox can
 reach only Threads in a Sandbox. A Thread it creates gets its own Permission mode, or the broadest
-its Agent harness offers that asks no less. By the same rule, only a Thread on this device whose
-Permission mode is bypass can start an Agent review, which runs on this device and asks the user
-nothing. A Thread is not a Session, which is one stretch of the Global chat.
+its Agent harness offers that asks no less. The one exception is a Lead on auto, which starts and
+messages pi Threads on bypass. By the same rule, only a Thread on this device whose Permission mode
+is bypass can start an Agent review, which runs on this device and asks the user nothing. A Thread
+is not a Session, which is one stretch of the Global chat.
 _Avoid_: Conversation, chat, bot, box
 
 **Thread's PR**:

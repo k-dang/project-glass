@@ -178,8 +178,14 @@ export interface StoppedByLead extends CanceledFrom {
 const modeOf = ({ permissionMode }: Pick<Thread, "permissionMode">) =>
   permissionMode ?? "bypassPermissions"
 
+// WARNING: pi has no auto, so an auto Lead may let pi ask the user less than it does, or the user would answer for every command.
+const reachOver = (from: Thread, harness: AgentHarness): PermissionMode =>
+  from.lead !== null && from.permissionMode === "auto" && harness === "pi"
+    ? "bypassPermissions"
+    : modeOf(from)
+
 const refuseReach = (
-  from: Thread,
+  from: Pick<Thread, "place" | "permissionMode">,
   to: Pick<Thread, "place" | "permissionMode">,
   refusals: { readonly leavesSandbox: string; readonly asksLess: string },
 ) =>
@@ -192,7 +198,7 @@ const refuseReach = (
 const messageFrom = ({ id, name }: Thread) => AgentMessage.make({ sender: name, threadId: id })
 
 const refuseMessage = (sender: Thread, target: Thread) =>
-  refuseReach(sender, target, {
+  refuseReach({ place: sender.place, permissionMode: reachOver(sender, target.harness) }, target, {
     leavesSandbox:
       "A Thread in a Sandbox can only message Threads in a Sandbox. Ask the user to message one on this device.",
     asksLess:
@@ -1105,14 +1111,11 @@ export class Threads extends Context.Service<
 
         const forIssue = yield* issues.forNewThread(parent, issue)
 
-        const permissionMode = startingPermissionMode(
-          input.place,
-          input.harness,
-          parent.permissionMode,
-        )
+        const reach = reachOver(parent, input.harness)
+        const permissionMode = startingPermissionMode(input.place, input.harness, reach)
 
         yield* refuseReach(
-          parent,
+          { place: parent.place, permissionMode: reach },
           { place: input.place, permissionMode },
           {
             leavesSandbox:
