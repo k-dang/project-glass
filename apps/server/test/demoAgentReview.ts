@@ -1,4 +1,4 @@
-import type { AgentReviewAnswer } from "../src/agentHost/submitReviewTool"
+import type { AgentReviewAnswer } from "../src/agentHost/reviewTools"
 import { RATE_LIMIT_TITLE } from "./demoPullRequests"
 import { decodeMaterial } from "./fakeAgentRunners"
 

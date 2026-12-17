@@ -7,7 +7,7 @@ import {
   type Revision,
 } from "@glass/contracts"
 import { Predicate, Schema } from "effect"
-import { SUBMIT_REVIEW_TOOL } from "./agentHost/submitReviewTool"
+import { SUBMIT_REVIEW_TOOL } from "./agentHost/reviewTools"
 import type { ReviewInput } from "./github/GitHubClient"
 import { FileMaterial, fileMaterial } from "./tourPrompt"
 
