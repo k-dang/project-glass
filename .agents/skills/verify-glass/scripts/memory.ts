@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect"
+import { Option, Predicate, Schema } from "effect"
 import { spawnSync } from "node:child_process"
 import type { Cdp } from "./cdp.ts"
 import { table } from "./table.ts"
@@ -48,11 +48,18 @@ const ALWAYS_GROWING_COUNTERS = new Set([
 
 type ProcessRole = "main" | "renderer" | "gpu" | "backend" | "utility" | "child" | "other"
 
-interface ProcessRow {
+const KiB = 1024
+
+const MiB = 1024 * KiB
+
+interface ProcessMemory {
+  readonly rssBytes: number | null
+  readonly commitBytes: number | null
+}
+
+interface ProcessRow extends ProcessMemory {
   readonly pid: number
   readonly role: ProcessRole
-  readonly rss: number
-  readonly private: number
 }
 
 interface WorkerSample {
@@ -73,18 +80,22 @@ export interface MemorySample {
   }
   readonly workers: ReadonlyArray<WorkerSample>
   readonly processes: ReadonlyArray<ProcessRow>
-  readonly totals: Readonly<Record<ProcessRole, number>>
+  readonly totals: Readonly<Record<ProcessRole | "all", ProcessMemory>>
 }
 
-interface RawProcess {
+interface RawProcess extends ProcessMemory {
   readonly pid: number
   readonly ppid: number
-  readonly rss: number
-  readonly private: number
   readonly command: string
 }
 
 const isWindows = process.platform === "win32"
+
+const counterBytes = (value: Schema.Json | undefined, unit: number) => {
+  if (!Predicate.isNumber(value) || value < 0 || !Number.isSafeInteger(value * unit)) return null
+
+  return value * unit
+}
 
 const readWindowsProcesses = (): ReadonlyArray<RawProcess> => {
   const script =
@@ -97,41 +108,43 @@ const readWindowsProcesses = (): ReadonlyArray<RawProcess> => {
   })
 
   if (result.status !== 0 || !result.stdout) return []
-  const parsed = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))(result.stdout)
-  const entries = Array.isArray(parsed) ? parsed : [parsed]
+  const parsed = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))(result.stdout)
 
-  const CimProcess = Schema.Struct({
-    ProcessId: Schema.Number,
-    ParentProcessId: Schema.Number,
-    WorkingSetSize: Schema.NullOr(Schema.Number),
-    PageFileUsage: Schema.NullOr(Schema.Number),
-    CommandLine: Schema.NullOr(Schema.String),
-  })
+  if (Option.isNone(parsed)) return []
 
-  const decode = Schema.decodeUnknownSync(CimProcess)
+  const entries = Array.isArray(parsed.value) ? parsed.value : [parsed.value]
+
+  const decode = Schema.decodeUnknownOption(
+    Schema.Struct({
+      ProcessId: Schema.Int,
+      ParentProcessId: Schema.Int,
+      WorkingSetSize: Schema.optional(Schema.Json),
+      PageFileUsage: Schema.optional(Schema.Json),
+      CommandLine: Schema.optional(Schema.Json),
+    }),
+  )
 
   return entries.flatMap((entry) => {
-    try {
-      const process = decode(entry)
+    const decoded = decode(entry)
 
-      return [
-        {
-          pid: process.ProcessId,
-          ppid: process.ParentProcessId,
-          rss: process.WorkingSetSize ?? 0,
-          // WARNING: `PageFileUsage` is kilobytes where `WorkingSetSize` is bytes.
-          private: (process.PageFileUsage ?? 0) * 1024,
-          command: process.CommandLine ?? "",
-        },
-      ]
-    } catch {
-      return []
-    }
+    if (Option.isNone(decoded)) return []
+
+    const process = decoded.value
+
+    return [
+      {
+        pid: process.ProcessId,
+        ppid: process.ParentProcessId,
+        rssBytes: counterBytes(process.WorkingSetSize, 1),
+        commitBytes: counterBytes(process.PageFileUsage, KiB),
+        command: Predicate.isString(process.CommandLine) ? process.CommandLine : "",
+      },
+    ]
   })
 }
 
 const readPosixProcesses = (): ReadonlyArray<RawProcess> => {
-  const result = spawnSync("ps", ["-axo", "pid=,ppid=,rss=,command="], {
+  const result = spawnSync("ps", ["-axww", "-o", "pid=,ppid=,rss=,command="], {
     encoding: "utf8",
     maxBuffer: 32 * 1024 * 1024,
   })
@@ -139,7 +152,7 @@ const readPosixProcesses = (): ReadonlyArray<RawProcess> => {
   if (result.status !== 0) return []
 
   return result.stdout.split("\n").flatMap((line) => {
-    const [, pid, ppid, rss, command] = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(line) ?? []
+    const [, pid, ppid, rss, command] = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line) ?? []
 
     return command === undefined
       ? []
@@ -147,9 +160,8 @@ const readPosixProcesses = (): ReadonlyArray<RawProcess> => {
           {
             pid: Number(pid),
             ppid: Number(ppid),
-            rss: Number(rss) * 1024,
-            // WARNING: `ps` reports no commit charge; RSS is the only per-process figure it has.
-            private: Number(rss) * 1024,
+            rssBytes: counterBytes(Number(rss), KiB),
+            commitBytes: null,
             command,
           },
         ]
@@ -199,7 +211,7 @@ const processTree = (rootPid: number | undefined): ReadonlyArray<ProcessRow> => 
     const process = byPid.get(next.pid)
 
     if (process === undefined) continue
-    rows.push({ pid: next.pid, role: next.role, rss: process.rss, private: process.private })
+    rows.push({ ...next, rssBytes: process.rssBytes, commitBytes: process.commitBytes })
 
     for (const child of children.get(next.pid) ?? []) {
       queue.push({ pid: child.pid, role: roleOf(child, next.role) })
@@ -209,20 +221,50 @@ const processTree = (rootPid: number | undefined): ReadonlyArray<ProcessRow> => 
   return rows
 }
 
-const totalsOf = (processes: ReadonlyArray<ProcessRow>) => {
-  const totals: Record<ProcessRole, number> = {
-    main: 0,
-    renderer: 0,
-    gpu: 0,
-    backend: 0,
-    utility: 0,
-    child: 0,
-    other: 0,
+const totalMemory = (rows: ReadonlyArray<ProcessRow>): ProcessMemory => {
+  const sum = (counter: keyof ProcessMemory) => {
+    if (rows.length === 0) return null
+
+    let total = 0
+
+    for (const row of rows) {
+      const bytes = row[counter]
+
+      if (bytes === null) return null
+      total += bytes
+    }
+
+    return total
   }
 
-  for (const process of processes) totals[process.role] += process.rss
+  return { rssBytes: sum("rssBytes"), commitBytes: sum("commitBytes") }
+}
 
-  return totals
+const totalsOf = (processes: ReadonlyArray<ProcessRow>): MemorySample["totals"] => {
+  const forRole = (role: ProcessRole) => totalMemory(processes.filter((row) => row.role === role))
+
+  return {
+    main: forRole("main"),
+    renderer: forRole("renderer"),
+    gpu: forRole("gpu"),
+    backend: forRole("backend"),
+    utility: forRole("utility"),
+    child: forRole("child"),
+    other: forRole("other"),
+    all: totalMemory(processes),
+  }
+}
+
+export const rendererMemory = ({ totals }: MemorySample) => {
+  const { rssBytes, commitBytes } = totals.renderer
+
+  const metrics: Record<string, number> = {}
+
+  if (rssBytes !== null) metrics["rendererRssMiB"] = rssBytes / MiB
+
+  if (commitBytes !== null) metrics["rendererCommitMiB"] = commitBytes / MiB
+
+  return metrics
 }
 
 export interface Sampler {
@@ -327,7 +369,7 @@ export const startSampler = async (page: Cdp, rootPid: number | undefined): Prom
   }
 }
 
-const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
+const mib = (bytes: number | null) => (bytes === null ? "-" : `${(bytes / MiB).toFixed(1)} MiB`)
 
 export const formatSummary = (
   samples: ReadonlyArray<MemorySample>,
@@ -339,65 +381,72 @@ export const formatSummary = (
 
   if (first === undefined || last === undefined) return "no samples"
 
-  const series: Array<{ label: string; values: Array<number>; format: (value: number) => string }> =
-    [
-      {
-        label: "renderer heap used",
-        values: samples.map((s) => s.renderer.heap.usedSize),
-        format: mb,
-      },
-      {
-        label: "renderer heap total",
-        values: samples.map((s) => s.renderer.heap.totalSize),
-        format: mb,
-      },
-      {
-        label: "renderer backing storage",
-        values: samples.map((s) => s.renderer.heap.backingStorageSize),
-        format: mb,
-      },
-      { label: "DOM nodes", values: samples.map((s) => s.renderer.dom.nodes), format: String },
-      {
-        label: "event listeners",
-        values: samples.map((s) => s.renderer.dom.jsEventListeners),
-        format: String,
-      },
-      {
-        label: `worker heaps (${last.workers.length})`,
-        values: samples.map((s) =>
-          s.workers.reduce((sum, worker) => sum + worker.heap.usedSize, 0),
-        ),
-        format: mb,
-      },
-      { label: "main RSS", values: samples.map((s) => s.totals.main), format: mb },
-      { label: "renderer RSS", values: samples.map((s) => s.totals.renderer), format: mb },
-      { label: "backend RSS", values: samples.map((s) => s.totals.backend), format: mb },
-      { label: "GPU RSS", values: samples.map((s) => s.totals.gpu), format: mb },
-      { label: "agent children RSS", values: samples.map((s) => s.totals.child), format: mb },
-      {
-        label: "total RSS",
-        values: samples.map((s) => Object.values(s.totals).reduce((sum, value) => sum + value, 0)),
-        format: mb,
-      },
-      {
-        label: "total private",
-        values: samples.map((s) => s.processes.reduce((sum, process) => sum + process.private, 0)),
-        format: mb,
-      },
-    ]
+  const series: Array<{
+    label: string
+    values: Array<number | null>
+    format: (value: number) => string
+  }> = [
+    {
+      label: "renderer heap used",
+      values: samples.map((s) => s.renderer.heap.usedSize),
+      format: mib,
+    },
+    {
+      label: "renderer heap total",
+      values: samples.map((s) => s.renderer.heap.totalSize),
+      format: mib,
+    },
+    {
+      label: "renderer backing storage",
+      values: samples.map((s) => s.renderer.heap.backingStorageSize),
+      format: mib,
+    },
+    { label: "DOM nodes", values: samples.map((s) => s.renderer.dom.nodes), format: String },
+    {
+      label: "event listeners",
+      values: samples.map((s) => s.renderer.dom.jsEventListeners),
+      format: String,
+    },
+    {
+      label: `worker heaps (${last.workers.length})`,
+      values: samples.map((s) => s.workers.reduce((sum, worker) => sum + worker.heap.usedSize, 0)),
+      format: mib,
+    },
+    { label: "main RSS", values: samples.map((s) => s.totals.main.rssBytes), format: mib },
+    { label: "renderer RSS", values: samples.map((s) => s.totals.renderer.rssBytes), format: mib },
+    { label: "backend RSS", values: samples.map((s) => s.totals.backend.rssBytes), format: mib },
+    { label: "GPU RSS", values: samples.map((s) => s.totals.gpu.rssBytes), format: mib },
+    {
+      label: "agent children RSS",
+      values: samples.map((s) => s.totals.child.rssBytes),
+      format: mib,
+    },
+    { label: "total RSS", values: samples.map((s) => s.totals.all.rssBytes), format: mib },
+    {
+      label: "renderer commit",
+      values: samples.map((s) => s.totals.renderer.commitBytes),
+      format: mib,
+    },
+    { label: "total commit", values: samples.map((s) => s.totals.all.commitBytes), format: mib },
+  ]
 
-  const rows = series.map(({ label, values, format }) => {
-    const start = values[0] ?? 0
-    const end = values.at(-1) ?? 0
-    const peak = Math.max(...values)
-    const delta = end - start
+  const rows = series.flatMap(({ label, values, format }) => {
+    const known = values.filter((value) => value !== null)
+
+    if (known.length === 0) return []
+
+    const start = values[0] ?? null
+    const end = values.at(-1) ?? null
+    const delta = start === null || end === null ? null : end - start
 
     return [
-      label,
-      format(start),
-      format(end),
-      `${delta >= 0 ? "+" : ""}${format(delta)}`,
-      format(peak),
+      [
+        label,
+        start === null ? "-" : format(start),
+        end === null ? "-" : format(end),
+        delta === null ? "-" : `${delta >= 0 ? "+" : ""}${format(delta)}`,
+        format(Math.max(...known)),
+      ],
     ]
   })
 
@@ -434,22 +483,30 @@ export const formatAreas = (
 
   if (lastByLabel.size === 0) return "no areas sampled"
 
-  const rows = [...lastByLabel].map(([label, sample]) => {
-    const renderer = sample.processes.find((process) => process.role === "renderer")
+  const areas = [...lastByLabel]
 
-    return [
-      label,
-      mb(sample.renderer.heap.usedSize),
-      mb(sample.workers.reduce((sum, worker) => sum + worker.heap.usedSize, 0)),
-      String(sample.renderer.dom.nodes),
-      mb(renderer?.private ?? 0),
-      mb(sample.processes.reduce((sum, process) => sum + process.private, 0)),
-    ]
-  })
+  const showCommit = areas.some(
+    ([, sample]) =>
+      sample.totals.renderer.commitBytes !== null || sample.totals.all.commitBytes !== null,
+  )
+
+  const rows = areas.map(([label, { totals, renderer, workers }]) => [
+    label,
+    mib(renderer.heap.usedSize),
+    mib(workers.reduce((sum, worker) => sum + worker.heap.usedSize, 0)),
+    String(renderer.dom.nodes),
+    mib(totals.renderer.rssBytes),
+    mib(totals.all.rssBytes),
+    ...(showCommit ? [mib(totals.renderer.commitBytes), mib(totals.all.commitBytes)] : []),
+  ])
+
+  const header = ["area", "heap", "workers", "nodes", "renderer RSS", "total RSS"]
+
+  if (showCommit) header.push("renderer commit", "total commit")
 
   return [
     `areas: ${rows.length} over ${(elapsed / 1000).toFixed(1)}s → ${file}`,
     "",
-    ...table(["area", "heap", "workers", "nodes", "renderer", "total private"], rows),
+    ...table(header, rows),
   ].join("\n")
 }
