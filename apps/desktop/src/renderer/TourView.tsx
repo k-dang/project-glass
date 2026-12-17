@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Check, ChevronRight, ChevronUp } from "lucide-react"
 import { useAtomValue } from "@effect/atom-react"
-import { DateTime } from "effect"
 import {
   type ReactNode,
   type Ref,
@@ -238,14 +237,18 @@ export function TourView(props: TourViewProps) {
     }
   }, [initial, revealChapter])
 
+  const rememberFile = useCallback((index: number, path: string) => {
+    setSelected((before) =>
+      before.get(index) === path ? before : new Map(before).set(index, path),
+    )
+  }, [])
+
   const selectFile = useCallback(
     (index: number, path: string) => {
-      setSelected((before) =>
-        before.get(index) === path ? before : new Map(before).set(index, path),
-      )
+      rememberFile(index, path)
       onCurrentPathChange(path)
     },
-    [onCurrentPathChange],
+    [rememberFile, onCurrentPathChange],
   )
 
   const searchGroup: NonNullable<ChangedFilesViewProps["searchGroup"]> = {
@@ -303,14 +306,19 @@ export function TourView(props: TourViewProps) {
     [chapterOf, selectFile, onOpenChange],
   )
 
+  const fileInChapter = useCallback(
+    (index: number) => selected.get(index) ?? groups[index]?.files[0]?.file.path,
+    [groups, selected],
+  )
+
   const showChapter = useCallback(
     (index: number, behavior: ScrollBehavior) => {
       revealChapter(index, behavior)
-      const path = groups[index]?.files[0]?.file.path
+      const path = fileInChapter(index)
 
       if (path !== undefined) selectFile(index, path)
     },
-    [groups, revealChapter, selectFile],
+    [fileInChapter, revealChapter, selectFile],
   )
 
   const showTargetInChapter = useCallback(
@@ -368,14 +376,13 @@ export function TourView(props: TourViewProps) {
 
         if (!ready.current) return
 
-        const path = selected.get(index) ?? groups[index]?.files[0]?.file.path
+        const path = fileInChapter(index)
 
         if (path !== undefined) onCurrentPathChange(path)
       }}
     >
       {hasOverview(reading) && (
         <TourOverview
-          key={DateTime.formatIso(reading.writtenAt)}
           reading={reading}
           onShowInReview={onShowInReview}
           chapterCount={reading.chapters.length}
@@ -386,7 +393,7 @@ export function TourView(props: TourViewProps) {
       )}
       {groups.map(({ chapter, files }, index) => (
         <ChapterCard
-          key={`${DateTime.formatIso(reading.writtenAt)}:${index}`}
+          key={index}
           diff={diff}
           searchGroup={searchGroup}
           chapter={chapter}
@@ -395,8 +402,8 @@ export function TourView(props: TourViewProps) {
           collapsed={collapsed(index)}
           onOpen={() => setChapterOpen(index, true)}
           onCollapse={opened.has(index) ? () => setChapterOpen(index, false) : undefined}
-          initialPath={initial?.chapter === index ? initial.path : null}
-          path={selected.get(index) ?? files[0]?.file.path}
+          initialPath={selected.get(index) ?? null}
+          path={fileInChapter(index)}
           register={(element, view) => {
             if (element === null) sections.current.delete(index)
             else sections.current.set(index, { element, view })
@@ -404,7 +411,11 @@ export function TourView(props: TourViewProps) {
           onSelect={(path) => selectFile(index, path)}
           onShowTarget={showTarget}
           onCurrentPath={(path) => {
-            if (ready.current && currentChapter() === index) selectFile(index, path)
+            if (!ready.current) return
+
+            rememberFile(index, path)
+
+            if (currentChapter() === index) onCurrentPathChange(path)
           }}
         />
       ))}

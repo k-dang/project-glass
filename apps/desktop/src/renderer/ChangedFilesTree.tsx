@@ -152,7 +152,6 @@ export function ChangedFilesTree(props: {
     model.resetPaths({ preparedInput: preparePresortedFileTreeInput(paths) })
   }
 
-  // WARNING: Trees fires no onSelectionChange when the selected row is clicked again.
   const reopenSelectedFileOnClick = (event: MouseEvent<HTMLElement>) => {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return
 
