@@ -328,7 +328,7 @@ it.live("shows no changes or files for a Sandbox still being made, without waiti
     yield* f.transcript(thread.id, ({ status }) => status === creating)
 
     assert.isEmpty((yield* f.threads.changes(thread.id)).files)
-    assert.isEmpty(yield* f.threads.files(thread.id))
+    assert.isEmpty(yield* f.threads.searchFiles(thread.id, ""))
     assert.deepStrictEqual(yield* f.threads.keptBecause(thread.id), Option.none())
     assert.isEmpty(f.changesAsked)
 

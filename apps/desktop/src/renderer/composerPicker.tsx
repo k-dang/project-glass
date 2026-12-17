@@ -1,3 +1,4 @@
+import { MAX_COMPOSER_CHOICES } from "@glass/contracts"
 import { type Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
 import { type Editor } from "@tiptap/react"
@@ -7,6 +8,7 @@ import {
   type TriggerRule,
   TriggerMenu,
   TriggerMenuContent,
+  TriggerMenuEmpty,
   TriggerMenuItem,
   TriggerMenuList,
   type TriggerMenuController,
@@ -22,8 +24,6 @@ import {
   useSyncExternalStore,
 } from "react"
 import { CHIP } from "./composerDocument"
-
-export const MAX_CHOICES = 6
 
 const LONGEST_QUERY = 1000
 
@@ -42,6 +42,8 @@ export interface PickerSource {
   readonly trigger: TriggerRule
   readonly label: string
   readonly opensAt: (doc: ProseMirrorNode, start: number) => boolean
+  readonly pending?: (query: string) => string | undefined
+  readonly onQuery?: (query: string | null) => void
   readonly choices: (typed: string) => ReadonlyArray<Choice>
 }
 
@@ -49,7 +51,7 @@ const textOf = (doc: ProseMirrorNode, from: number, to: number) =>
   doc.textBetween(from, to, "\n", CHIP).padEnd(to - from, "\n")
 
 const listed = (source: PickerSource, query: string) =>
-  source.choices(query.toLowerCase()).slice(0, MAX_CHOICES)
+  source.choices(query.toLowerCase()).slice(0, MAX_COMPOSER_CHOICES)
 
 const sourceFor = (sources: ReadonlyArray<PickerSource>, trigger: string | null) =>
   sources.find((source) => source.trigger.char === trigger)
@@ -223,6 +225,17 @@ function MountedPicker(props: PickerProps) {
     }
   }, [editor, menu])
 
+  const showChoices = (source: PickerSource | undefined, query: string) => {
+    const start = menu.getMatch()?.start
+
+    if (start === undefined || source?.opensAt(editor.state.doc, start) !== true) return false
+
+    const typed = query.toLowerCase()
+    source.onQuery?.(typed)
+
+    return source.pending?.(typed) !== undefined || listed(source, query).length > 0
+  }
+
   const triggers = sources.map(({ trigger }): TriggerDefinition => ({
     ...trigger,
     maxLength: LONGEST_QUERY,
@@ -236,21 +249,16 @@ function MountedPicker(props: PickerProps) {
       triggers={triggers}
       onOpenChange={(open, details) => {
         const source = sourceFor(sources, details.trigger)
-        const start = menu.getMatch()?.start
 
-        if (
-          open &&
-          (start === undefined ||
-            source?.opensAt(editor.state.doc, start) !== true ||
-            listed(source, menu.getQuery()).length === 0)
-        )
-          details.cancel()
+        if (open) {
+          if (!showChoices(source, menu.getQuery())) details.cancel()
+        } else if (menu.getMatch() === null || details.reason !== "input-change") {
+          source?.onQuery?.(null)
+        }
       }}
       onQueryChange={(query, details) => {
-        const source = sourceFor(sources, details.trigger)
-
-        // WARNING: ui-sdk keeps the menu open while the choices it last saw unmount, so nothing matching closes it here.
-        if (source !== undefined && listed(source, query).length === 0) menu.close()
+        // WARNING: ui-sdk keeps the menu open while the choices it last saw unmount.
+        if (!showChoices(sourceFor(sources, details.trigger), query)) menu.close()
       }}
     >
       <TriggerMenuStatus className="sr-only" />
@@ -261,25 +269,31 @@ function MountedPicker(props: PickerProps) {
         anchor={props.anchor}
         className="z-50 w-(--anchor-width) rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
       >
-        {({ trigger }) => {
+        {({ trigger, query }) => {
           const source = sourceFor(sources, trigger)
+          const pending = source?.pending?.(query.toLowerCase())
 
           return (
-            <TriggerMenuList aria-label={source?.label} className="flex flex-col gap-0.5">
-              {({ query }) =>
-                source !== undefined &&
-                listed(source, query).map((choice) => (
-                  <TriggerMenuItem
-                    key={choice.key}
-                    value={choice.key}
-                    onSelect={(_value, details) => details.insert(choice.key)}
-                    className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm data-highlighted:bg-accent data-highlighted:text-accent-foreground"
-                  >
-                    {choice.content}
-                  </TriggerMenuItem>
-                ))
-              }
-            </TriggerMenuList>
+            <>
+              {pending !== undefined && (
+                <TriggerMenuEmpty className="px-2 py-1.5 text-sm text-muted-foreground">
+                  {pending}
+                </TriggerMenuEmpty>
+              )}
+              <TriggerMenuList aria-label={source?.label} className="flex flex-col gap-0.5">
+                {source !== undefined &&
+                  listed(source, query).map((choice) => (
+                    <TriggerMenuItem
+                      key={choice.key}
+                      value={choice.key}
+                      onSelect={(_value, details) => details.insert(choice.key)}
+                      className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                    >
+                      {choice.content}
+                    </TriggerMenuItem>
+                  ))}
+              </TriggerMenuList>
+            </>
           )
         }}
       </TriggerMenuContent>

@@ -75,6 +75,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
+import { cachedFileSearch } from "./fileSearch"
 import { changesId } from "./Changes"
 import { boundHostCall } from "./hostControl"
 import type { CanceledFrom } from "./threadState"
@@ -331,13 +332,15 @@ export class Threads extends Context.Service<
       place: ThreadPlace,
       repository: FollowedRepository,
     ) => Effect.Effect<ReadonlyArray<string>, InvalidLocalCheckout | ConnectionError | ThreadError>
-    readonly newThreadFiles: (
+    readonly searchNewThreadFiles: (
       place: ThreadPlace,
       repository: FollowedRepository,
       baseBranch: string,
+      query: string,
     ) => Effect.Effect<ReadonlyArray<string>, InvalidLocalCheckout | ThreadError>
-    readonly files: (
+    readonly searchFiles: (
       threadId: string,
+      query: string,
     ) => Effect.Effect<ReadonlyArray<string>, ThreadNotFound | ThreadError>
     readonly existingFiles: (
       threadId: string,
@@ -1380,9 +1383,21 @@ export class Threads extends Context.Service<
           ),
         ).pipe(Effect.withSpan("Threads.commands"))
 
-      const files = (threadId: string) =>
-        listedByHost(threadId, (host, row) => host.ListFiles({ folder: row.folder })).pipe(
-          Effect.withSpan("Threads.files"),
+      const searchBranch = yield* cachedFileSearch(
+        ({
+          place,
+          repository,
+          baseBranch,
+        }: {
+          place: ThreadPlace
+          repository: FollowedRepository
+          baseBranch: string
+        }) => placementFor(place).files(repository, baseBranch),
+      )
+
+      const searchFiles = (threadId: string, query: string) =>
+        listedByHost(threadId, (host, row) => host.SearchFiles({ folder: row.folder, query })).pipe(
+          Effect.withSpan("Threads.searchFiles"),
         )
 
       const existingFiles = (threadId: string, paths: ReadonlyArray<string>) =>
@@ -1697,9 +1712,9 @@ export class Threads extends Context.Service<
           placementFor(place).defaultBranch(repository),
         newThreadBranches: (place, repository) => placementFor(place).branches(repository),
         commands,
-        newThreadFiles: (place, repository, baseBranch) =>
-          placementFor(place).files(repository, baseBranch),
-        files,
+        searchNewThreadFiles: (place, repository, baseBranch, query) =>
+          searchBranch({ place, repository, baseBranch }, query),
+        searchFiles,
         existingFiles,
         file,
         placeOf,

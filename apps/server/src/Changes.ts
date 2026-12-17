@@ -23,6 +23,7 @@ import {
 } from "effect"
 import { createHash } from "node:crypto"
 import { join } from "node:path"
+import { cachedFileSearch } from "./fileSearch"
 import type { ThreadBranch } from "./agentHost/protocol"
 import { Git, renameBranch } from "./git"
 
@@ -163,7 +164,10 @@ export class Changes extends Context.Service<
       from: string,
       branch: string,
     ) => Effect.Effect<string | null, ChangesFailed>
-    readonly files: (folder: string) => Effect.Effect<ReadonlyArray<string>, ChangesFailed>
+    readonly searchFiles: (
+      folder: string,
+      query: string,
+    ) => Effect.Effect<ReadonlyArray<string>, ChangesFailed>
   }
 >()("@glass/server/Changes") {
   static readonly layer = Layer.effect(
@@ -290,7 +294,7 @@ export class Changes extends Context.Service<
             ),
             failed,
           ),
-        files: (folder) =>
+        searchFiles: yield* cachedFileSearch((folder: string) =>
           git
             .runUntrimmed(folder, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
             .pipe(
@@ -299,6 +303,7 @@ export class Changes extends Context.Service<
               ]),
               failed,
             ),
+        ),
       })
     }),
   )

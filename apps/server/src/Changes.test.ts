@@ -146,7 +146,7 @@ it.effect("lists a file in a merge conflict once", () =>
 
     const changes = yield* Changes
 
-    assert.deepStrictEqual(yield* changes.files(folder), ["new.md", "notes.md"])
+    assert.deepStrictEqual(yield* changes.searchFiles(folder, ""), ["new.md", "notes.md"])
   }).pipe(Effect.provide(ChangesLive)),
 )
 

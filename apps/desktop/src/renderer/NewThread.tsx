@@ -10,14 +10,7 @@ import { flushSync } from "react-dom"
 import { MessageGroup } from "@/components/ui/message"
 import { toast } from "@/components/ui/toast"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
-import {
-  createThread,
-  newThreadCommandsAtom,
-  newThreadFilesAtom,
-  noCommands,
-  noFiles,
-  placeKey,
-} from "./threadsArea"
+import { createThread, newThreadCommandsAtom, noCommands, placeKey } from "./threadsArea"
 import { threadColumn } from "./threadColumn"
 import { DitherGlow } from "./DitherGlow"
 import { ThreadFrame } from "./ThreadFrame"
@@ -29,8 +22,6 @@ import { type Setup, ThreadSetup } from "./ThreadSetup"
 import { startViewTransition } from "./viewTransition"
 
 const unlisted = Atom.make(noCommands)
-
-const unlistedFiles = Atom.make(noFiles)
 
 export function NewThread(props: { repository: string | undefined }) {
   const navigate = useNavigate()
@@ -104,12 +95,6 @@ function Draft(props: { setup: Setup }) {
           repository,
           props.setup.skills,
         ),
-  )
-
-  const files = useAtomValue(
-    repository === undefined || baseBranch === null
-      ? unlistedFiles
-      : newThreadFilesAtom(placeKey(where.place), repository, baseBranch),
   )
 
   const [start, setStart] = useState<Start>(drafting)
@@ -204,7 +189,11 @@ function Draft(props: { setup: Setup }) {
         recall={null}
         onStop={null}
         commands={commands}
-        files={files}
+        fileSource={
+          repository === undefined || baseBranch === null
+            ? undefined
+            : { place: where.place, repository, baseBranch }
+        }
         pickers={props.setup.pickers}
       >
         {starting === null && (

@@ -316,7 +316,7 @@ export const threadServicesFixture = Effect.gen(function* () {
 
         return checkedOut.get(folder) ?? folder
       }),
-    files: () => Effect.succeed([]),
+    searchFiles: () => Effect.succeed([]),
   })
 
   const hostServices = () =>

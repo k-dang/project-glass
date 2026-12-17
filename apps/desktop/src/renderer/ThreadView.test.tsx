@@ -1973,13 +1973,42 @@ it("mentions an open To-do picked after @, and shows the Mention as its title", 
   await waitFor(() => expect(sent).toEqual([`Look at ${toDoMention(flaky)} now`]))
 })
 
+it("searches only after @ and drops the previous file choices as typing continues", async () => {
+  const queries: Array<string> = []
+  const pending = Deferred.makeUnsafe<void>()
+
+  const { user } = mount({
+    handlers: {
+      SearchThreadFiles: ({ query }) => {
+        queries.push(query)
+
+        return query === "foob"
+          ? Deferred.await(pending).pipe(Effect.as(["foobar.ts"]))
+          : Effect.succeed(["foo.ts"])
+      },
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(composer, "Open ")
+  expect(queries).toEqual([])
+  await user.keyboard("@FOO")
+  await screen.findByRole("option", { name: "foo.ts" })
+  await user.keyboard("b")
+  await waitFor(() => expect(queries).toContain("foob"))
+  expect(screen.queryByText("foo.ts")).toBeNull()
+  Deferred.doneUnsafe(pending, Exit.void)
+  await screen.findByRole("option", { name: "foobar.ts" })
+})
+
 it("offers the Thread's files after its To-dos, those named after what's typed first", async () => {
   const sent: Array<string> = []
 
   const { user } = mount({
     setup: addToDos(flaky.title),
     handlers: {
-      ListThreadFiles: () => Effect.succeed(["fixtures/readme.md", "src/fix.ts", "docs/notes.md"]),
+      SearchThreadFiles: ({ query }) =>
+        Effect.succeed(query === "fix" ? ["src/fix.ts", "fixtures/readme.md"] : []),
       SendMessage: sending(sent),
     },
   })

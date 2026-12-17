@@ -10,7 +10,7 @@ import {
 } from "@glass/contracts"
 import { Data, type DateTime, Effect, Option, Stream } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { threadsAtom, noCommands, noFiles, TRANSCRIPT_IDLE_TTL, transcriptOf } from "./threadsArea"
+import { threadsAtom, noCommands, TRANSCRIPT_IDLE_TTL, transcriptOf } from "./threadsArea"
 import { Backend, backendRuntime, backendRuntimeOf } from "./backend"
 import type { ThreadAtoms } from "./thread"
 import { openWorkspaceAtom, sameRef } from "./reviewsArea"
@@ -136,5 +136,4 @@ export const globalChat: ThreadAtoms = {
       Backend.use((backend) => backend.SaveGlobalUnsentMessage(composed)),
     ),
   commands: Atom.make(noCommands),
-  files: Atom.make(noFiles),
 }

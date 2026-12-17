@@ -23,7 +23,7 @@ import { BorderBeam } from "@/components/border-beam/BorderBeam"
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group"
 import { Suggestion, Suggestions } from "@/components/ui/suggestion"
 import { threadColumn } from "./threadColumn"
-import { noCommands, noFiles } from "./threadsArea"
+import { noCommands, type FileSource } from "./threadsArea"
 import { CommandHighlight, useCommandSource } from "./Commands"
 import { pastedSlice, toContent, Mention, toMessage } from "./composerDocument"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
@@ -150,7 +150,7 @@ type MessageBoxProps = {
   onStop: (() => void) | null
   beam?: boolean
   commands?: ReadonlyArray<AgentCommand>
-  files?: ReadonlyArray<string>
+  fileSource?: FileSource | undefined
   pickers?: ReactNode
   suggestions?: ReadonlyArray<ComposerSuggestion>
   children?: ReactNode
@@ -180,7 +180,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const awaiting = sending === "held" || sending === "untouched"
   const blocked = props.blocked || sending !== null
 
-  const mentions = useMentionSource(!props.textOnly, props.files ?? noFiles)
+  const mentions = useMentionSource(!props.textOnly, props.fileSource)
   const commands = useCommandSource(editor, props.commands ?? noCommands)
   const [pickerAnchor, setPickerAnchor] = useState<HTMLDivElement | null>(null)
 
