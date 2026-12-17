@@ -2,6 +2,7 @@ import { Effect, Option, Predicate, Schema, Sink, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { readFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
+import { join } from "node:path"
 
 export type Json = Schema.Json
 
@@ -31,7 +32,12 @@ export const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schem
 export const parseLine = (line: string): Json => Option.getOrElse(decodeJson(line), () => line)
 
 const withMachinePlaces = (places: Readonly<Record<string, string>>) =>
-  Object.entries({ ...places, "<home>": homedir(), "<tmp>": tmpdir() })
+  Object.entries({
+    ...places,
+    "<repository>": join(import.meta.dirname, "../../.."),
+    "<home>": homedir(),
+    "<tmp>": tmpdir(),
+  })
 
 const piSessionsName = (path: string) => path.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")
 

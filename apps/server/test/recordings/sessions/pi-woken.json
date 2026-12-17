@@ -8,12 +8,16 @@
         "rpc",
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
+        "--glass-permission-gate",
+        "aa0112ed-9f44-4d59-ab1a-0d3318a3497e",
+        "--extension",
+        "<pi-files>/permission-gate.js",
         "--extension",
         "<pi-files>/subagent-status.js",
-        "--extension",
-        "<pi-files>/glass-tools.js",
         "--append-system-prompt",
-        "<pi-files>/instructions.md"
+        "<pi-files>/instructions.md",
+        "--extension",
+        "<pi-files>/glass-tools.js"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -33,7 +37,7 @@
               "model": {
                 "id": "gpt-test",
                 "name": "gpt-test",
-                "api": "openai-completions",
+                "api": "<pi-provider>-completions",
                 "provider": "glass-test",
                 "baseUrl": "<redacted>",
                 "reasoning": false,
@@ -52,7 +56,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-31-385Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-16T22-36-13-236Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -96,7 +100,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797295711627,
+              "timestamp": 1797460573409,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -215,7 +219,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797295711627,
+              "timestamp": 1797460573409,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -338,7 +342,7 @@
                   "text": "Start the background task"
                 }
               ],
-              "timestamp": 1797295711626
+              "timestamp": 1797460573407
             }
           }
         },
@@ -353,7 +357,7 @@
                   "text": "Start the background task"
                 }
               ],
-              "timestamp": 1797295711626
+              "timestamp": 1797460573407
             }
           }
         },
@@ -363,7 +367,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -381,7 +385,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797295711651
+              "timestamp": 1797460573431
             }
           }
         },
@@ -467,7 +471,7 @@
                   "text": "Here is the diagram."
                 }
               ],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -485,7 +489,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797295711651,
+              "timestamp": 1797460573431,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 9,
@@ -504,7 +508,7 @@
                   "text": "Here is the diagram."
                 }
               ],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -522,7 +526,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797295711651,
+              "timestamp": 1797460573431,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 9,
@@ -539,7 +543,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797295711627,
+                "timestamp": 1797460573409,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -657,7 +661,7 @@
                     "text": "Start the background task"
                   }
                 ],
-                "timestamp": 1797295711626
+                "timestamp": 1797460573407
               },
               {
                 "role": "assistant",
@@ -667,7 +671,7 @@
                     "text": "Here is the diagram."
                   }
                 ],
-                "api": "openai-completions",
+                "api": "<pi-provider>-completions",
                 "provider": "glass-test",
                 "model": "gpt-test",
                 "usage": {
@@ -685,7 +689,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1797295711651,
+                "timestamp": 1797460573431,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 9,
@@ -717,7 +721,7 @@
               "model": {
                 "id": "gpt-test",
                 "name": "gpt-test",
-                "api": "openai-completions",
+                "api": "<pi-provider>-completions",
                 "provider": "glass-test",
                 "baseUrl": "<redacted>",
                 "reasoning": false,
@@ -736,7 +740,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-31-385Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-16T22-36-13-236Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 3,
@@ -762,7 +766,7 @@
               "customType": "report",
               "content": "The background task finished.",
               "display": true,
-              "timestamp": 1797295711664
+              "timestamp": 1797460573443
             }
           }
         },
@@ -774,7 +778,7 @@
               "customType": "report",
               "content": "The background task finished.",
               "display": true,
-              "timestamp": 1797295711664
+              "timestamp": 1797460573443
             }
           }
         },
@@ -784,7 +788,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -802,7 +806,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797295711666
+              "timestamp": 1797460573445
             }
           }
         },
@@ -888,7 +892,7 @@
                   "text": "Here is the diagram."
                 }
               ],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -906,7 +910,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797295711666,
+              "timestamp": 1797460573445,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -925,7 +929,7 @@
                   "text": "Here is the diagram."
                 }
               ],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -943,7 +947,7 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797295711666,
+              "timestamp": 1797460573445,
               "responseId": "test-completion",
               "rawStopReason": "stop",
               "durationMs": 2,
@@ -961,7 +965,7 @@
                 "customType": "report",
                 "content": "The background task finished.",
                 "display": true,
-                "timestamp": 1797295711664
+                "timestamp": 1797460573443
               },
               {
                 "role": "assistant",
@@ -971,7 +975,7 @@
                     "text": "Here is the diagram."
                   }
                 ],
-                "api": "openai-completions",
+                "api": "<pi-provider>-completions",
                 "provider": "glass-test",
                 "model": "gpt-test",
                 "usage": {
@@ -989,7 +993,7 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1797295711666,
+                "timestamp": 1797460573445,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
                 "durationMs": 2,
@@ -1021,7 +1025,7 @@
               "model": {
                 "id": "gpt-test",
                 "name": "gpt-test",
-                "api": "openai-completions",
+                "api": "<pi-provider>-completions",
                 "provider": "glass-test",
                 "baseUrl": "<redacted>",
                 "reasoning": false,
@@ -1040,7 +1044,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-31-385Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-16T22-36-13-236Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

@@ -8,12 +8,16 @@
         "rpc",
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
+        "--glass-permission-gate",
+        "11c4f659-32a9-43fa-8465-9d1bfa453d52",
+        "--extension",
+        "<pi-files>/permission-gate.js",
         "--extension",
         "<pi-files>/subagent-status.js",
-        "--extension",
-        "<pi-files>/glass-tools.js",
         "--append-system-prompt",
-        "<pi-files>/instructions.md"
+        "<pi-files>/instructions.md",
+        "--extension",
+        "<pi-files>/glass-tools.js"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -81,7 +85,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-23-946Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-16T22-40-20-928Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -208,7 +212,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797295704118,
+              "timestamp": 1797460821164,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -327,7 +331,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797295704118,
+              "timestamp": 1797460821164,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -450,7 +454,7 @@
                   "text": "Think it through step by step first. Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: It says hi."
                 }
               ],
-              "timestamp": 1797295704116
+              "timestamp": 1797460821163
             }
           }
         },
@@ -465,7 +469,7 @@
                   "text": "Think it through step by step first. Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: It says hi."
                 }
               ],
-              "timestamp": 1797295704116
+              "timestamp": 1797460821163
             }
           }
         },
@@ -493,7 +497,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797295704143
+              "timestamp": 1797460821181
             }
           }
         },
@@ -622,7 +626,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "ason step"
+              "delta": "ason step by step before"
             }
           }
         },
@@ -648,7 +652,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " by step out"
+              "delta": " answ"
             }
           }
         },
@@ -674,7 +678,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " loud, which I won"
+              "delta": "ering, but"
             }
           }
         },
@@ -700,7 +704,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "'t sp"
+              "delta": " I'm not going to l"
             }
           }
         },
@@ -726,7 +730,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "ell out."
+              "delta": "ay out my re"
             }
           }
         },
@@ -752,7 +756,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " I"
+              "delta": "asoning that way. I'"
             }
           }
         },
@@ -778,7 +782,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "'ll just get"
+              "delta": "ll just run"
             }
           }
         },
@@ -804,7 +808,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": " on with it and run the ech"
+              "delta": " the command,"
             }
           }
         },
@@ -830,7 +834,7 @@
             "assistantMessageEvent": {
               "type": "thinking_delta",
               "contentIndex": 0,
-              "delta": "o command."
+              "delta": " echo hi."
             }
           }
         },
@@ -908,7 +912,7 @@
             "assistantMessageEvent": {
               "type": "thinking_end",
               "contentIndex": 0,
-              "content": "The user wants me to reason step by step out loud, which I won't spell out. I'll just get on with it and run the echo command.\n\n"
+              "content": "The user wants me to reason step by step before answering, but I'm not going to lay out my reasoning that way. I'll just run the command, echo hi.\n\n"
             }
           }
         },
@@ -934,7 +938,7 @@
             "assistantMessageEvent": {
               "type": "toolcall_start",
               "contentIndex": 1,
-              "id": "toolu_01FMjwPFg3RBYcysXzZwmn6U",
+              "id": "toolu_01MoeZV4kuEt2qNh9ZFFzDvW",
               "toolName": "bash"
             }
           }
@@ -961,7 +965,7 @@
             "assistantMessageEvent": {
               "type": "toolcall_delta",
               "contentIndex": 1,
-              "delta": "{\"command\": \"echo"
+              "delta": "{\"command\": \"echo h"
             }
           }
         },
@@ -987,7 +991,7 @@
             "assistantMessageEvent": {
               "type": "toolcall_delta",
               "contentIndex": 1,
-              "delta": " hi"
+              "delta": "i"
             }
           }
         },
@@ -1041,7 +1045,7 @@
               "contentIndex": 1,
               "toolCall": {
                 "type": "toolCall",
-                "id": "toolu_01FMjwPFg3RBYcysXzZwmn6U",
+                "id": "toolu_01MoeZV4kuEt2qNh9ZFFzDvW",
                 "name": "bash",
                 "arguments": {
                   "command": "echo hi"
@@ -1058,12 +1062,12 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "The user wants me to reason step by step out loud, which I won't spell out. I'll just get on with it and run the echo command.\n\n",
-                  "thinkingSignature": "CAQShAYKEAgUGAI4AUIIdGhpbmtpbmcSDF+jo5bci7dZFxu/URoMQPJyg2ur2xyrcTffIjAZpjON5u1EshPxyJSZWy0LiATGY17jTOK0CfbF5cjY1QlX2bUX+3UsSwzV5Hp8T6cqoQXgyN8DRFEUmAVfh9+nM+cMsfTSzy02B0pKMbLhyW8Z2N3CiN5gAMtIYjjcdj+/ML4u7LUDs4FjomW4fPmWV+7Nzhrgq6hg0Ml/wv5azXJVbfE88GodVHumXHzT7oBJCkrVeGZVHu5nF7mWrRvZMWgCtfR7HTuFe2iWyDA9LwoAEKpO/KNSS1Gmh4vfPnZICvd7RlwGggHgGogdppwNG5r9YdPdreu4hB9b/7I5qSXIVomJ3+aj5uFoZvZ1MtV/BL0Hrm+rfN7JRsm6X5Yn8NRR2dzFYTZVbgn//nwn0CnFeMHk79HPKytNRmUDNdhMLMOTshqwX5yLbUvRBD7jspRi9yxAFKKWCtk+jxcqKcgejjInI2AvlpJyvvIUSHjQsRhttdvAlnYTyQy4IprJz7IrWQC/ngtaZ4pSx1isoyrFOY+U4luJ0LjyiZfDP8C5nlz3sE5LAVHx1eu2IpIkTTqumjI7EvELyqBYY3dWn1YV2WGph71E34u5LQV4wyPWWPdIojotnly2TGGHJNd7DLl6yGSv02Etf9m9/oOpRKsgIAWSbqOm2f1L663oh76paKdHBVZ3Bb9PYwLe8tXi830FLP7cgB/2s6jkG90jBX0ghrUxxTdpMe/Y+FW/+DGMDbMJHJQTUgReAG0KhgMkgxxMn+II/IQcjiqWbYgobNZLAwK5hxgkC+qjtMYaPhnqmWcZwn8TstJi+8aKCVabMAj+EsX15ztpEGHCXEHdxDV/BVdiRDwQosziY5W8fJzYG4Gzy3VQ3WIM6sLCr3wjy3SIOpUfQWZvXo9cPWH+z6RwBxu3FAYjVA9p/VaURcIFkyDGwuqv7hNyG/eo7ZMl/Qlu3w6Nsic6CI4hTKy949LYfX3Yd2Dw8cLM6/cFftld8TePGAE="
+                  "thinking": "The user wants me to reason step by step before answering, but I'm not going to lay out my reasoning that way. I'll just run the command, echo hi.\n\n",
+                  "thinkingSignature": "CAQSoQYKEAgkGAI4AUIIdGhpbmtpbmcSDJ1y3rl99bBNnXEVyxoMleD3P/V0xf536Xe+IjA6hYgx9MPR7Gpgh63r1I2/y14B20xupeEoP7a9uI9d68XJOa1CJd98GeByAIgsLxkqvgV0SrLiZ2z24lIYrVF/UZokTjnI2H5sHaSNlCH2tALdScYpS1DCZ9MuHmDXdqTmjLJcB2BFpK/5zXMTsCnnTswymnYPnM3a0Kn2KQkWfUb7N6Uxod6Bdj0hYyuSI0GjW9i0c4lDeQN8wZHaqP1ihlXGLxH2Jx4N7R1Sjxx2fdRJKfMzuyBY9ivC0VoMc99MXNNT2cfVFoP7V4PNGJ93oQm/YkdpPRJlFy+9tDUKH/BJvqZpmoVFTRj9qaeT2+OUyQVr+0pNr8ScMJUG4ChuKUeG5fsSFGzZO+LTYBPc447/JiPwE6neYb5ZlA/qLlvJ0NYtnFOzLuWqCIScvm/6KY66swAHJ2ElsBgZU3sk6kUU7aqIYFHp8gRA/4YDNc0VJHxwEOaNWqgYPoOCwWQwln9DWnZc/BsNwz1YkRvnDEfbBFGWJTCKOuSDl4B0892SaHPHYyqy4oSTxRaaKInHfsv/ObwBfHrrdpo5wVnw1W7P0/dCE33Mqmt4OKw+Oy3nYtQW7PVRWDrUsaAIXR076MiI2qcbLm2r6QZKtem0qCVyNeXB/wFbs8vMF/19TU5gH3nLX14eRv+Y61JWRqq7GNJdLGJkHL054H5O7oq48OFC++Nc7FJW+oZahRczTFcWlsb+qkNYwH0JJDeDLBok3aZLn0GPdvoslrkUf7k3sNozVHHK5zG2f9p51teBaDNBQk4GguLpb0ffu3U+MQFMMgyw/6dK80sdibOsBFAK5P+/QlJ/IZmg04dL1zTYKGjlmy9Z3L06nF0zwi7IAylH2NuWPDkwwtt0O+izfDS5CJ5YbJB7soJcVy8jMKgaMxQhHilV8wHApWwkgyO2fFjaLMepuHoWnEyfDRjM2pG3BvE05zTbgKhnlPSJoEQs+4iQ/Z5LAXiN3Gi3e5OPjYO5uR4NSG2QdaJFE1DqyC8+ZrYYAQ=="
                 },
                 {
                   "type": "toolCall",
-                  "id": "toolu_01FMjwPFg3RBYcysXzZwmn6U",
+                  "id": "toolu_01MoeZV4kuEt2qNh9ZFFzDvW",
                   "name": "bash",
                   "arguments": {
                     "command": "echo hi"
@@ -1091,10 +1095,10 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1797295704143,
-              "responseId": "gen_01M9VJR23H4JMS01ANT0K1JE6V",
+              "timestamp": 1797460821181,
+              "responseId": "gen_01MA0G7192RXF5SJHBCPT8G56C",
               "rawStopReason": "tool_use",
-              "durationMs": 1304,
+              "durationMs": 1680,
               "thinkingLevel": "high"
             }
           }
@@ -1102,7 +1106,7 @@
         {
           "in": {
             "type": "tool_execution_start",
-            "toolCallId": "toolu_01FMjwPFg3RBYcysXzZwmn6U",
+            "toolCallId": "toolu_01MoeZV4kuEt2qNh9ZFFzDvW",
             "toolName": "bash",
             "args": {
               "command": "echo hi"
@@ -1111,8 +1115,24 @@
         },
         {
           "in": {
+            "type": "extension_ui_request",
+            "id": "2a30a2e3-3241-41a1-9b0a-7143d9de6d70",
+            "method": "input",
+            "title": "11c4f659-32a9-43fa-8465-9d1bfa453d52",
+            "placeholder": "{\"toolName\":\"bash\",\"source\":\"builtin:bash\",\"input\":{\"command\":\"echo hi\"}}"
+          }
+        },
+        {
+          "out": {
+            "type": "extension_ui_response",
+            "id": "2a30a2e3-3241-41a1-9b0a-7143d9de6d70",
+            "value": "{\"allowed\":true}"
+          }
+        },
+        {
+          "in": {
             "type": "tool_execution_update",
-            "toolCallId": "toolu_01FMjwPFg3RBYcysXzZwmn6U",
+            "toolCallId": "toolu_01MoeZV4kuEt2qNh9ZFFzDvW",
             "toolName": "bash",
             "args": {
               "command": "echo hi"
@@ -1125,7 +1145,7 @@
         {
           "in": {
             "type": "tool_execution_update",
-            "toolCallId": "toolu_01FMjwPFg3RBYcysXzZwmn6U",
+            "toolCallId": "toolu_01MoeZV4kuEt2qNh9ZFFzDvW",
             "toolName": "bash",
             "args": {
               "command": "echo hi"
@@ -1144,7 +1164,7 @@
         {
           "in": {
             "type": "tool_execution_end",
-            "toolCallId": "toolu_01FMjwPFg3RBYcysXzZwmn6U",
+            "toolCallId": "toolu_01MoeZV4kuEt2qNh9ZFFzDvW",
             "toolName": "bash",
             "result": {
               "content": [
@@ -1161,7 +1181,7 @@
               }
             },
             "isError": false,
-            "durationMs": 62
+            "durationMs": 61
           }
         },
         {
@@ -1169,7 +1189,7 @@
             "type": "message_start",
             "message": {
               "role": "toolResult",
-              "toolCallId": "toolu_01FMjwPFg3RBYcysXzZwmn6U",
+              "toolCallId": "toolu_01MoeZV4kuEt2qNh9ZFFzDvW",
               "toolName": "bash",
               "content": [
                 {
@@ -1178,8 +1198,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 62,
-              "timestamp": 1797295705511
+              "durationMs": 61,
+              "timestamp": 1797460822928
             }
           }
         },
@@ -1188,7 +1208,7 @@
             "type": "message_end",
             "message": {
               "role": "toolResult",
-              "toolCallId": "toolu_01FMjwPFg3RBYcysXzZwmn6U",
+              "toolCallId": "toolu_01MoeZV4kuEt2qNh9ZFFzDvW",
               "toolName": "bash",
               "content": [
                 {
@@ -1197,8 +1217,8 @@
                 }
               ],
               "isError": false,
-              "durationMs": 62,
-              "timestamp": 1797295705511
+              "durationMs": 61,
+              "timestamp": 1797460822928
             }
           }
         },
@@ -1210,12 +1230,12 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "The user wants me to reason step by step out loud, which I won't spell out. I'll just get on with it and run the echo command.\n\n",
-                  "thinkingSignature": "CAQShAYKEAgUGAI4AUIIdGhpbmtpbmcSDF+jo5bci7dZFxu/URoMQPJyg2ur2xyrcTffIjAZpjON5u1EshPxyJSZWy0LiATGY17jTOK0CfbF5cjY1QlX2bUX+3UsSwzV5Hp8T6cqoQXgyN8DRFEUmAVfh9+nM+cMsfTSzy02B0pKMbLhyW8Z2N3CiN5gAMtIYjjcdj+/ML4u7LUDs4FjomW4fPmWV+7Nzhrgq6hg0Ml/wv5azXJVbfE88GodVHumXHzT7oBJCkrVeGZVHu5nF7mWrRvZMWgCtfR7HTuFe2iWyDA9LwoAEKpO/KNSS1Gmh4vfPnZICvd7RlwGggHgGogdppwNG5r9YdPdreu4hB9b/7I5qSXIVomJ3+aj5uFoZvZ1MtV/BL0Hrm+rfN7JRsm6X5Yn8NRR2dzFYTZVbgn//nwn0CnFeMHk79HPKytNRmUDNdhMLMOTshqwX5yLbUvRBD7jspRi9yxAFKKWCtk+jxcqKcgejjInI2AvlpJyvvIUSHjQsRhttdvAlnYTyQy4IprJz7IrWQC/ngtaZ4pSx1isoyrFOY+U4luJ0LjyiZfDP8C5nlz3sE5LAVHx1eu2IpIkTTqumjI7EvELyqBYY3dWn1YV2WGph71E34u5LQV4wyPWWPdIojotnly2TGGHJNd7DLl6yGSv02Etf9m9/oOpRKsgIAWSbqOm2f1L663oh76paKdHBVZ3Bb9PYwLe8tXi830FLP7cgB/2s6jkG90jBX0ghrUxxTdpMe/Y+FW/+DGMDbMJHJQTUgReAG0KhgMkgxxMn+II/IQcjiqWbYgobNZLAwK5hxgkC+qjtMYaPhnqmWcZwn8TstJi+8aKCVabMAj+EsX15ztpEGHCXEHdxDV/BVdiRDwQosziY5W8fJzYG4Gzy3VQ3WIM6sLCr3wjy3SIOpUfQWZvXo9cPWH+z6RwBxu3FAYjVA9p/VaURcIFkyDGwuqv7hNyG/eo7ZMl/Qlu3w6Nsic6CI4hTKy949LYfX3Yd2Dw8cLM6/cFftld8TePGAE="
+                  "thinking": "The user wants me to reason step by step before answering, but I'm not going to lay out my reasoning that way. I'll just run the command, echo hi.\n\n",
+                  "thinkingSignature": "CAQSoQYKEAgkGAI4AUIIdGhpbmtpbmcSDJ1y3rl99bBNnXEVyxoMleD3P/V0xf536Xe+IjA6hYgx9MPR7Gpgh63r1I2/y14B20xupeEoP7a9uI9d68XJOa1CJd98GeByAIgsLxkqvgV0SrLiZ2z24lIYrVF/UZokTjnI2H5sHaSNlCH2tALdScYpS1DCZ9MuHmDXdqTmjLJcB2BFpK/5zXMTsCnnTswymnYPnM3a0Kn2KQkWfUb7N6Uxod6Bdj0hYyuSI0GjW9i0c4lDeQN8wZHaqP1ihlXGLxH2Jx4N7R1Sjxx2fdRJKfMzuyBY9ivC0VoMc99MXNNT2cfVFoP7V4PNGJ93oQm/YkdpPRJlFy+9tDUKH/BJvqZpmoVFTRj9qaeT2+OUyQVr+0pNr8ScMJUG4ChuKUeG5fsSFGzZO+LTYBPc447/JiPwE6neYb5ZlA/qLlvJ0NYtnFOzLuWqCIScvm/6KY66swAHJ2ElsBgZU3sk6kUU7aqIYFHp8gRA/4YDNc0VJHxwEOaNWqgYPoOCwWQwln9DWnZc/BsNwz1YkRvnDEfbBFGWJTCKOuSDl4B0892SaHPHYyqy4oSTxRaaKInHfsv/ObwBfHrrdpo5wVnw1W7P0/dCE33Mqmt4OKw+Oy3nYtQW7PVRWDrUsaAIXR076MiI2qcbLm2r6QZKtem0qCVyNeXB/wFbs8vMF/19TU5gH3nLX14eRv+Y61JWRqq7GNJdLGJkHL054H5O7oq48OFC++Nc7FJW+oZahRczTFcWlsb+qkNYwH0JJDeDLBok3aZLn0GPdvoslrkUf7k3sNozVHHK5zG2f9p51teBaDNBQk4GguLpb0ffu3U+MQFMMgyw/6dK80sdibOsBFAK5P+/QlJ/IZmg04dL1zTYKGjlmy9Z3L06nF0zwi7IAylH2NuWPDkwwtt0O+izfDS5CJ5YbJB7soJcVy8jMKgaMxQhHilV8wHApWwkgyO2fFjaLMepuHoWnEyfDRjM2pG3BvE05zTbgKhnlPSJoEQs+4iQ/Z5LAXiN3Gi3e5OPjYO5uR4NSG2QdaJFE1DqyC8+ZrYYAQ=="
                 },
                 {
                   "type": "toolCall",
-                  "id": "toolu_01FMjwPFg3RBYcysXzZwmn6U",
+                  "id": "toolu_01MoeZV4kuEt2qNh9ZFFzDvW",
                   "name": "bash",
                   "arguments": {
                     "command": "echo hi"
@@ -1243,16 +1263,16 @@
                 "reasoning": 0
               },
               "stopReason": "toolUse",
-              "timestamp": 1797295704143,
-              "responseId": "gen_01M9VJR23H4JMS01ANT0K1JE6V",
+              "timestamp": 1797460821181,
+              "responseId": "gen_01MA0G7192RXF5SJHBCPT8G56C",
               "rawStopReason": "tool_use",
-              "durationMs": 1304,
+              "durationMs": 1680,
               "thinkingLevel": "high"
             },
             "toolResults": [
               {
                 "role": "toolResult",
-                "toolCallId": "toolu_01FMjwPFg3RBYcysXzZwmn6U",
+                "toolCallId": "toolu_01MoeZV4kuEt2qNh9ZFFzDvW",
                 "toolName": "bash",
                 "content": [
                   {
@@ -1261,8 +1281,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 62,
-                "timestamp": 1797295705511
+                "durationMs": 61,
+                "timestamp": 1797460822928
               }
             ]
           }
@@ -1296,7 +1316,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797295705514
+              "timestamp": 1797460822931
             }
           }
         },
@@ -1368,7 +1388,8 @@
                 "total": 0,
                 "totalFromProvider": false
               },
-              "cacheWrite1h": 0
+              "cacheWrite1h": 0,
+              "reasoning": 0
             },
             "assistantMessageEvent": {
               "type": "text_end",
@@ -1409,10 +1430,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1797295705514,
-              "responseId": "gen_01M9VJR3D60DD9ZN7SEMPA043W",
+              "timestamp": 1797460822931,
+              "responseId": "gen_01MA0G72WNDG75442CKR7JG3F9",
               "rawStopReason": "end_turn",
-              "durationMs": 515,
+              "durationMs": 602,
               "thinkingLevel": "high"
             }
           }
@@ -1449,10 +1470,10 @@
                 "reasoning": 0
               },
               "stopReason": "stop",
-              "timestamp": 1797295705514,
-              "responseId": "gen_01M9VJR3D60DD9ZN7SEMPA043W",
+              "timestamp": 1797460822931,
+              "responseId": "gen_01MA0G72WNDG75442CKR7JG3F9",
               "rawStopReason": "end_turn",
-              "durationMs": 515,
+              "durationMs": 602,
               "thinkingLevel": "high"
             },
             "toolResults": []
@@ -1466,7 +1487,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797295704118,
+                "timestamp": 1797460821164,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -1584,19 +1605,19 @@
                     "text": "Think it through step by step first. Use the bash tool to run exactly `echo hi` and nothing else, then reply with exactly: It says hi."
                   }
                 ],
-                "timestamp": 1797295704116
+                "timestamp": 1797460821163
               },
               {
                 "role": "assistant",
                 "content": [
                   {
                     "type": "thinking",
-                    "thinking": "The user wants me to reason step by step out loud, which I won't spell out. I'll just get on with it and run the echo command.\n\n",
-                    "thinkingSignature": "CAQShAYKEAgUGAI4AUIIdGhpbmtpbmcSDF+jo5bci7dZFxu/URoMQPJyg2ur2xyrcTffIjAZpjON5u1EshPxyJSZWy0LiATGY17jTOK0CfbF5cjY1QlX2bUX+3UsSwzV5Hp8T6cqoQXgyN8DRFEUmAVfh9+nM+cMsfTSzy02B0pKMbLhyW8Z2N3CiN5gAMtIYjjcdj+/ML4u7LUDs4FjomW4fPmWV+7Nzhrgq6hg0Ml/wv5azXJVbfE88GodVHumXHzT7oBJCkrVeGZVHu5nF7mWrRvZMWgCtfR7HTuFe2iWyDA9LwoAEKpO/KNSS1Gmh4vfPnZICvd7RlwGggHgGogdppwNG5r9YdPdreu4hB9b/7I5qSXIVomJ3+aj5uFoZvZ1MtV/BL0Hrm+rfN7JRsm6X5Yn8NRR2dzFYTZVbgn//nwn0CnFeMHk79HPKytNRmUDNdhMLMOTshqwX5yLbUvRBD7jspRi9yxAFKKWCtk+jxcqKcgejjInI2AvlpJyvvIUSHjQsRhttdvAlnYTyQy4IprJz7IrWQC/ngtaZ4pSx1isoyrFOY+U4luJ0LjyiZfDP8C5nlz3sE5LAVHx1eu2IpIkTTqumjI7EvELyqBYY3dWn1YV2WGph71E34u5LQV4wyPWWPdIojotnly2TGGHJNd7DLl6yGSv02Etf9m9/oOpRKsgIAWSbqOm2f1L663oh76paKdHBVZ3Bb9PYwLe8tXi830FLP7cgB/2s6jkG90jBX0ghrUxxTdpMe/Y+FW/+DGMDbMJHJQTUgReAG0KhgMkgxxMn+II/IQcjiqWbYgobNZLAwK5hxgkC+qjtMYaPhnqmWcZwn8TstJi+8aKCVabMAj+EsX15ztpEGHCXEHdxDV/BVdiRDwQosziY5W8fJzYG4Gzy3VQ3WIM6sLCr3wjy3SIOpUfQWZvXo9cPWH+z6RwBxu3FAYjVA9p/VaURcIFkyDGwuqv7hNyG/eo7ZMl/Qlu3w6Nsic6CI4hTKy949LYfX3Yd2Dw8cLM6/cFftld8TePGAE="
+                    "thinking": "The user wants me to reason step by step before answering, but I'm not going to lay out my reasoning that way. I'll just run the command, echo hi.\n\n",
+                    "thinkingSignature": "CAQSoQYKEAgkGAI4AUIIdGhpbmtpbmcSDJ1y3rl99bBNnXEVyxoMleD3P/V0xf536Xe+IjA6hYgx9MPR7Gpgh63r1I2/y14B20xupeEoP7a9uI9d68XJOa1CJd98GeByAIgsLxkqvgV0SrLiZ2z24lIYrVF/UZokTjnI2H5sHaSNlCH2tALdScYpS1DCZ9MuHmDXdqTmjLJcB2BFpK/5zXMTsCnnTswymnYPnM3a0Kn2KQkWfUb7N6Uxod6Bdj0hYyuSI0GjW9i0c4lDeQN8wZHaqP1ihlXGLxH2Jx4N7R1Sjxx2fdRJKfMzuyBY9ivC0VoMc99MXNNT2cfVFoP7V4PNGJ93oQm/YkdpPRJlFy+9tDUKH/BJvqZpmoVFTRj9qaeT2+OUyQVr+0pNr8ScMJUG4ChuKUeG5fsSFGzZO+LTYBPc447/JiPwE6neYb5ZlA/qLlvJ0NYtnFOzLuWqCIScvm/6KY66swAHJ2ElsBgZU3sk6kUU7aqIYFHp8gRA/4YDNc0VJHxwEOaNWqgYPoOCwWQwln9DWnZc/BsNwz1YkRvnDEfbBFGWJTCKOuSDl4B0892SaHPHYyqy4oSTxRaaKInHfsv/ObwBfHrrdpo5wVnw1W7P0/dCE33Mqmt4OKw+Oy3nYtQW7PVRWDrUsaAIXR076MiI2qcbLm2r6QZKtem0qCVyNeXB/wFbs8vMF/19TU5gH3nLX14eRv+Y61JWRqq7GNJdLGJkHL054H5O7oq48OFC++Nc7FJW+oZahRczTFcWlsb+qkNYwH0JJDeDLBok3aZLn0GPdvoslrkUf7k3sNozVHHK5zG2f9p51teBaDNBQk4GguLpb0ffu3U+MQFMMgyw/6dK80sdibOsBFAK5P+/QlJ/IZmg04dL1zTYKGjlmy9Z3L06nF0zwi7IAylH2NuWPDkwwtt0O+izfDS5CJ5YbJB7soJcVy8jMKgaMxQhHilV8wHApWwkgyO2fFjaLMepuHoWnEyfDRjM2pG3BvE05zTbgKhnlPSJoEQs+4iQ/Z5LAXiN3Gi3e5OPjYO5uR4NSG2QdaJFE1DqyC8+ZrYYAQ=="
                   },
                   {
                     "type": "toolCall",
-                    "id": "toolu_01FMjwPFg3RBYcysXzZwmn6U",
+                    "id": "toolu_01MoeZV4kuEt2qNh9ZFFzDvW",
                     "name": "bash",
                     "arguments": {
                       "command": "echo hi"
@@ -1624,15 +1645,15 @@
                   "reasoning": 0
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797295704143,
-                "responseId": "gen_01M9VJR23H4JMS01ANT0K1JE6V",
+                "timestamp": 1797460821181,
+                "responseId": "gen_01MA0G7192RXF5SJHBCPT8G56C",
                 "rawStopReason": "tool_use",
-                "durationMs": 1304,
+                "durationMs": 1680,
                 "thinkingLevel": "high"
               },
               {
                 "role": "toolResult",
-                "toolCallId": "toolu_01FMjwPFg3RBYcysXzZwmn6U",
+                "toolCallId": "toolu_01MoeZV4kuEt2qNh9ZFFzDvW",
                 "toolName": "bash",
                 "content": [
                   {
@@ -1641,8 +1662,8 @@
                   }
                 ],
                 "isError": false,
-                "durationMs": 62,
-                "timestamp": 1797295705511
+                "durationMs": 61,
+                "timestamp": 1797460822928
               },
               {
                 "role": "assistant",
@@ -1673,10 +1694,10 @@
                   "reasoning": 0
                 },
                 "stopReason": "stop",
-                "timestamp": 1797295705514,
-                "responseId": "gen_01M9VJR3D60DD9ZN7SEMPA043W",
+                "timestamp": 1797460822931,
+                "responseId": "gen_01MA0G72WNDG75442CKR7JG3F9",
                 "rawStopReason": "end_turn",
-                "durationMs": 515,
+                "durationMs": 602,
                 "thinkingLevel": "high"
               }
             ],
@@ -1753,7 +1774,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-23-946Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-16T22-40-20-928Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

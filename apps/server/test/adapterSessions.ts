@@ -536,6 +536,13 @@ export const piSession = Effect.fnUntraced(function* (
     Effect.provide(NodeServices.layer),
   )
 
+  const defaults = { permissionMode: "bypassPermissions" } as const
+
+  const open: StartSession = (options) =>
+    starter
+      .open(adapter)(options)
+      .pipe(Effect.tap(({ configure }) => configure({ model: null, effort: null, ...defaults })))
+
   const extension = (name: string, source: string) =>
     Effect.sync(() => {
       const extensions = join(home, ".pi", "agent", "extensions")
@@ -544,7 +551,7 @@ export const piSession = Effect.fnUntraced(function* (
     })
 
   return {
-    ...(yield* drive(scenario, "pi", adapter, starter.open(adapter), tape, folder)),
+    ...(yield* drive(scenario, "pi", adapter, open, tape, folder, defaults)),
     home,
     extension,
   }

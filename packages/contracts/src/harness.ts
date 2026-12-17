@@ -14,12 +14,11 @@ export const PermissionMode = Schema.Literals([
 
 export type PermissionMode = typeof PermissionMode.Type
 
-export const defaultPermissionMode: PermissionMode = "auto"
-
 interface HarnessDefinition {
   readonly name: string
   readonly command: string
   readonly permissionModes: ReadonlyArray<PermissionMode>
+  readonly defaultPermissionMode: PermissionMode
 }
 
 export const harnessDefinitions: Record<AgentHarness, HarnessDefinition> = {
@@ -27,9 +26,20 @@ export const harnessDefinitions: Record<AgentHarness, HarnessDefinition> = {
     name: "Claude Code",
     command: "claude",
     permissionModes: PermissionMode.literals,
+    defaultPermissionMode: "auto",
   },
-  pi: { name: "pi", command: "pi", permissionModes: [] },
-  codex: { name: "Codex", command: "codex", permissionModes: PermissionMode.literals },
+  pi: {
+    name: "pi",
+    command: "pi",
+    permissionModes: ["default", "acceptEdits", "bypassPermissions"],
+    defaultPermissionMode: "bypassPermissions",
+  },
+  codex: {
+    name: "Codex",
+    command: "codex",
+    permissionModes: PermissionMode.literals,
+    defaultPermissionMode: "auto",
+  },
 }
 
 export const HarnessSetting = Schema.Struct({ enabled: Schema.Boolean, command: Schema.String })

@@ -26,7 +26,7 @@ const textOf = (bytes: Uint8Array) => {
   }
 }
 
-const isInside = (root: string, path: string) => {
+export const isInside = (root: string, path: string) => {
   const inside = relative(root, path)
 
   return inside !== "" && inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside)

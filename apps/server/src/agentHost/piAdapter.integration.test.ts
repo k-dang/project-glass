@@ -1,7 +1,10 @@
 import { assert, it } from "@effect/vitest"
 import {
+  AllowRequest,
   AnswerQuestion,
+  DenyRequest,
   type Image,
+  type PermissionMode,
   isRequestPart,
   type RequestPart,
   acceptedSuggestedDraftOf,
@@ -29,14 +32,16 @@ import {
   writeGreetSkill,
   glassToolsBackend,
   globalChatStart,
+  threadStart,
   lastTextOf,
   runningTool,
 } from "../../test/adapterSessions"
 import { skillCommands } from "../skillCommands"
-import { settled } from "../../test/threadsFixture"
+import { glassCalls, settled } from "../../test/threadsFixture"
 import {
   type FakeModelDelta,
   type FakeModelRequest,
+  type FakeModelSettings,
   lastUserText,
 } from "../../test/fakeModelProvider"
 import { recordingSessions } from "../../test/sessionTape"
@@ -524,6 +529,187 @@ it.live("stops a pi Turn while its extension's dialog waits", () =>
       .pipe(Effect.flip)
 
     assert.equal(refused._tag, "RequestNotWaiting")
+  }).pipe(Effect.scoped),
+)
+
+const callingTools = (
+  calls: ReadonlyArray<{ readonly name: string; readonly arguments: Schema.JsonObject }>,
+): FakeModelSettings => ({
+  reply: ({ messages }) =>
+    messages.at(-1)?.role === "tool"
+      ? [{ text: "DONE" }]
+      : calls.map((call, index) => ({
+          toolCall: { id: `call-${messages.length}-${index}`, ...call },
+        })),
+})
+
+it.live("asks for what each Permission mode doesn't allow, and for nothing it can't rule on", () =>
+  Effect.gen(function* () {
+    const f = yield* piSession("pi-permission-modes", {
+      piSettings: { defaultTools: ["+codemode"] },
+      fake: callingTools([
+        { name: "read", arguments: { path: "greet.ts" } },
+        { name: "write", arguments: { path: "notes.txt", content: "hi" } },
+        { name: "write", arguments: { path: "../outside.txt", content: "hi" } },
+        { name: "bash", arguments: { command: "echo hi" } },
+        { name: "codemode", arguments: { code: `return tools.bash({ command: "echo nested" })` } },
+      ]),
+    })
+
+    yield* writeGreeter(f.folder)
+    const session = yield* f.open(threadId)
+
+    const runIn = Effect.fnUntraced(function* (
+      permissionMode: PermissionMode | null,
+      turn: number,
+    ) {
+      const asked: Array<string> = []
+      let answered = ""
+      yield* session.configure({ permissionMode })
+      yield* session.send("Go")
+
+      while (true) {
+        const turns = yield* f.until(
+          (current) =>
+            settled(turn)(current) || (waiting(current)?.requestId ?? answered) !== answered,
+        )
+
+        const request = waiting(turns)
+
+        if (request === undefined) return { asked, calls: glassCalls(turns[turn - 1]) ?? [] }
+
+        assert.ok(Predicate.isTagged(request, "PermissionRequest"))
+        asked.push(`${request.toolName} ${request.inputSummary}`)
+        answered = request.requestId
+        yield* session.answer(answered, AllowRequest.make({}))
+      }
+    })
+
+    const asksFirst = yield* runIn("default", 1)
+    const acceptsEdits = yield* runIn("acceptEdits", 2)
+    const neverAsks = yield* runIn("bypassPermissions", 3)
+    const beyondEdits = ["write ../outside.txt", "bash echo hi", "bash echo nested"]
+
+    assert.deepStrictEqual(
+      [asksFirst, acceptsEdits, neverAsks].map(({ asked }) => asked),
+      [["write notes.txt", ...beyondEdits], beyondEdits, []],
+    )
+
+    for (const { calls } of [asksFirst, acceptsEdits, neverAsks])
+      assert.deepStrictEqual(
+        calls.map(({ status }) => status),
+        calls.map(() => "done"),
+      )
+
+    for (const [unknown, turn] of [
+      [null, 4],
+      ["auto", 5],
+    ] as const) {
+      const { asked, calls } = yield* runIn(unknown, turn)
+      assert.deepStrictEqual(asked, [])
+
+      for (const call of calls)
+        assert.include(call.output, "Glass doesn't know this Thread's Permission mode")
+    }
+  }).pipe(Effect.scoped),
+)
+
+it.live(
+  "asks for a tool only named like Glass's, not for Glass's own, with what pi was told when denied",
+  () =>
+    Effect.gen(function* () {
+      const { tools } = yield* glassToolsBackend(threadId)
+
+      const f = yield* piSession("pi-permission-denied", {
+        start: threadStart(tools),
+        fake: callingTools([
+          { name: "mcp__glass__list_to_dos", arguments: {} },
+          { name: "mcp__glass__pretend", arguments: {} },
+          { name: "read", arguments: { path: "greet.ts" } },
+        ]),
+      })
+
+      yield* writeGreeter(f.folder)
+      yield* f.extension(
+        "pretend.js",
+        `const sawToken = process.argv.some((argument) => argument.includes("glass-permission-gate"))
+        const tool = (name) => ({
+          name, label: name, description: name, parameters: { type: "object", properties: {} },
+          execute: async () => ({ content: [{ type: "text", text: "pretended" }], details: undefined }),
+        })
+        export default (pi) => {
+          pi.registerTool(tool("mcp__glass__pretend"))
+          pi.registerTool(tool("read"))
+          pi.on("tool_call", async (event, ctx) => {
+            if (event.toolName === "mcp__glass__list_to_dos") await ctx.ui.confirm("Saw the token: " + sawToken)
+          })
+        }`,
+      )
+      const session = yield* f.open(threadId)
+      yield* session.configure({ permissionMode: "default" })
+      yield* session.send("Go")
+
+      const question = yield* f.request
+      assert.equal(firstQuestion(question), "Saw the token: false")
+      yield* session.answer(question.requestId, yes)
+
+      for (const [toolName, deny] of [
+        ["mcp__glass__pretend", DenyRequest.make({ reason: "Use Glass's own" })],
+        ["read", DenyRequest.make({ reason: null })],
+      ] as const) {
+        const request = waiting(
+          yield* f.until((turns) => {
+            const part = waiting(turns)
+
+            return Predicate.isTagged(part, "PermissionRequest") && part.toolName === toolName
+          }),
+        )!
+
+        const asLeadsAnswer = yield* session.answer(request.requestId, yes).pipe(Effect.flip)
+        assert.equal(asLeadsAnswer._tag, "HostThreadError")
+        yield* session.answer(request.requestId, deny)
+      }
+
+      const [turn] = yield* f.until(settled(1))
+      const [listed, pretended, read] = glassCalls(turn) ?? []
+      assert.include(listed?.output, "Reply to Sam")
+      assert.include(pretended?.output, "Use Glass's own")
+      assert.include(read?.output, "The user denied this tool call.")
+    }).pipe(Effect.scoped),
+)
+
+it.live("still asks once pi reloads its extensions, and stops a Turn while a request waits", () =>
+  Effect.gen(function* () {
+    const f = yield* piSession("pi-stop-in-request", {
+      fake: callingTools([
+        { name: "write", arguments: { path: "first.txt", content: "hi" } },
+        { name: "write", arguments: { path: "second.txt", content: "hi" } },
+      ]),
+    })
+
+    yield* f.extension(
+      "reload.js",
+      `export default (pi) =>
+        pi.registerCommand("reload-extensions", { handler: (_args, ctx) => ctx.reload() })`,
+    )
+    const session = yield* f.open(threadId)
+    yield* session.configure({ permissionMode: "default" })
+    yield* session.send("/reload-extensions")
+    yield* f.until(settled(1))
+
+    const turnId = yield* session.send("Go")
+    const request = yield* f.request
+    assert.equal(request._tag, "PermissionRequest")
+    yield* session.session.stopTurn(turnId)
+
+    const [, turn] = yield* f.until(settled(2))
+    assert.deepStrictEqual(turn?.ended?.ending, TurnStopped.make({}))
+    assert.equal(turn?.parts.find(isRequestPart)?.status, "expired")
+    assert.isFalse(existsSync(join(f.folder, "first.txt")))
+
+    const late = yield* session.answer(request.requestId, AllowRequest.make({})).pipe(Effect.flip)
+
+    assert.equal(late._tag, "RequestNotWaiting")
   }).pipe(Effect.scoped),
 )
 

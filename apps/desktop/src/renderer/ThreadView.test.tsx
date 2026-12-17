@@ -1609,7 +1609,7 @@ it("answers a Question with an option for one and the user's own words for anoth
   )
 })
 
-it("changes a Claude Code Thread's Permission mode from the composer, and offers none for pi", async () => {
+it("changes a Thread's Permission mode from the composer, offering pi only the modes it has", async () => {
   const changes: Array<{ threadId: string; permissionMode: string }> = []
 
   const claudeThread = new Thread({
@@ -1633,9 +1633,11 @@ it("changes a Claude Code Thread's Permission mode from the composer, and offers
   )
 
   cleanup()
-  mount()
+  const { user: piUser } = mount()
   await screen.findByRole("button", { name: "pi: gpt-test" })
-  expect(screen.queryByRole("combobox", { name: "Permission mode" })).toBeNull()
+  await piUser.click(screen.getByRole("combobox", { name: "Permission mode" }))
+  await screen.findByRole("option", { name: "Bypass" })
+  expect(screen.queryByRole("option", { name: "Auto" })).toBeNull()
 })
 
 const runningTurn = {

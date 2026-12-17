@@ -8,12 +8,16 @@
         "rpc",
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
+        "--glass-permission-gate",
+        "50f3116e-a43e-4ff3-8d1b-4146229ce37a",
+        "--extension",
+        "<pi-files>/permission-gate.js",
         "--extension",
         "<pi-files>/subagent-status.js",
-        "--extension",
-        "<pi-files>/glass-tools.js",
         "--append-system-prompt",
-        "<pi-files>/instructions.md"
+        "<pi-files>/instructions.md",
+        "--extension",
+        "<pi-files>/glass-tools.js"
       ],
       "cwd": "<folder>",
       "frames": [
@@ -33,7 +37,7 @@
               "model": {
                 "id": "gpt-test",
                 "name": "gpt-test",
-                "api": "openai-completions",
+                "api": "<pi-provider>-completions",
                 "provider": "glass-test",
                 "baseUrl": "<redacted>",
                 "reasoning": false,
@@ -52,7 +56,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-47-59-797Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-16T22-36-03-673Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -96,7 +100,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797295679924,
+              "timestamp": 1797460563769,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -215,7 +219,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797295679924,
+              "timestamp": 1797460563769,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -338,7 +342,7 @@
                   "text": "Say hello"
                 }
               ],
-              "timestamp": 1797295679922
+              "timestamp": 1797460563768
             }
           }
         },
@@ -353,7 +357,7 @@
                   "text": "Say hello"
                 }
               ],
-              "timestamp": 1797295679922
+              "timestamp": 1797460563768
             }
           }
         },
@@ -363,7 +367,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -381,9 +385,9 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1797295679960,
+              "timestamp": 1797460563789,
               "errorMessage": "500: {\"message\":\"overloaded\"}",
-              "durationMs": 8,
+              "durationMs": 7,
               "thinkingLevel": "off"
             }
           }
@@ -394,7 +398,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -412,9 +416,9 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1797295679960,
+              "timestamp": 1797460563789,
               "errorMessage": "500: {\"message\":\"overloaded\"}",
-              "durationMs": 8,
+              "durationMs": 7,
               "thinkingLevel": "off"
             }
           }
@@ -425,7 +429,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -443,9 +447,9 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1797295679960,
+              "timestamp": 1797460563789,
               "errorMessage": "500: {\"message\":\"overloaded\"}",
-              "durationMs": 8,
+              "durationMs": 7,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -459,7 +463,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797295679924,
+                "timestamp": 1797460563769,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -577,12 +581,12 @@
                     "text": "Say hello"
                   }
                 ],
-                "timestamp": 1797295679922
+                "timestamp": 1797460563768
               },
               {
                 "role": "assistant",
                 "content": [],
-                "api": "openai-completions",
+                "api": "<pi-provider>-completions",
                 "provider": "glass-test",
                 "model": "gpt-test",
                 "usage": {
@@ -600,9 +604,9 @@
                   }
                 },
                 "stopReason": "error",
-                "timestamp": 1797295679960,
+                "timestamp": 1797460563789,
                 "errorMessage": "500: {\"message\":\"overloaded\"}",
-                "durationMs": 8,
+                "durationMs": 7,
                 "thinkingLevel": "off"
               }
             ],
@@ -623,10 +627,10 @@
             "type": "entry_appended",
             "entry": {
               "type": "context_edit",
-              "id": "09d4ceed",
-              "parentId": "8564a6cf",
-              "timestamp": "2026-12-15T00:47:59.970Z",
-              "targetId": "8564a6cf",
+              "id": "ebea74c7",
+              "parentId": "33b49536",
+              "timestamp": "2026-12-16T22:36:03.800Z",
+              "targetId": "33b49536",
               "replacement": null
             }
           }
@@ -647,7 +651,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -665,7 +669,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797295680023
+              "timestamp": 1797460563857
             }
           }
         },
@@ -751,7 +755,7 @@
                   "text": "Recovered."
                 }
               ],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -769,10 +773,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797295680023,
+              "timestamp": 1797460563857,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 5,
+              "durationMs": 4,
               "thinkingLevel": "off"
             }
           }
@@ -795,7 +799,7 @@
                   "text": "Recovered."
                 }
               ],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -813,10 +817,10 @@
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1797295680023,
+              "timestamp": 1797460563857,
               "responseId": "test-completion",
               "rawStopReason": "stop",
-              "durationMs": 5,
+              "durationMs": 4,
               "thinkingLevel": "off"
             },
             "toolResults": []
@@ -834,7 +838,7 @@
                     "text": "Recovered."
                   }
                 ],
-                "api": "openai-completions",
+                "api": "<pi-provider>-completions",
                 "provider": "glass-test",
                 "model": "gpt-test",
                 "usage": {
@@ -852,10 +856,10 @@
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1797295680023,
+                "timestamp": 1797460563857,
                 "responseId": "test-completion",
                 "rawStopReason": "stop",
-                "durationMs": 5,
+                "durationMs": 4,
                 "thinkingLevel": "off"
               }
             ],
@@ -884,7 +888,7 @@
               "model": {
                 "id": "gpt-test",
                 "name": "gpt-test",
-                "api": "openai-completions",
+                "api": "<pi-provider>-completions",
                 "provider": "glass-test",
                 "baseUrl": "<redacted>",
                 "reasoning": false,
@@ -903,7 +907,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-47-59-797Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-16T22-36-03-673Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 3,

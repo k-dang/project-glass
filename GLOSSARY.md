@@ -210,9 +210,10 @@ and a model and working in one place: a worktree on this device, a Sandbox, or a
 Agent review's Revision. The user starts one, or the Global chat or another
 Thread's agent does for them. Any Thread can create and message other Threads through Glass's
 tools, but never one that asks the user less than it does, and never itself; one in a Sandbox can
-reach only Threads in a Sandbox. By the same rule, only a Thread on this device with no Permission
-mode can start an Agent review, which runs on this device and asks the user nothing. A Thread is
-not a Session, which is one stretch of the Global chat.
+reach only Threads in a Sandbox. A Thread it creates gets its own Permission mode, or the broadest
+its Agent harness offers that asks no less. By the same rule, only a Thread on this device whose
+Permission mode is bypass can start an Agent review, which runs on this device and asks the user
+nothing. A Thread is not a Session, which is one stretch of the Global chat.
 _Avoid_: Conversation, chat, bot, box
 
 **Thread's PR**:
@@ -387,8 +388,8 @@ part of a page in a Browser pane, sent to the agent and never published.
 _Avoid_: Draft, review comment
 
 **Permission mode**:
-How much the agent in a local Claude Code or Codex Thread may do without asking: default,
-accept edits, auto, or bypass.
+How much the agent in a local Thread may do without asking: default, accept edits, auto, or
+bypass. pi has no auto.
 
 **Question**:
 An agent asking the user to choose between options or answer in their own words, waiting until

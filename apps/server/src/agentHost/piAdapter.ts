@@ -40,6 +40,7 @@ import {
   AvailableCommands,
   AvailableModels,
   ClearedQueue,
+  type DialogReply,
   type PiModel,
   type PiRpc,
   PromptAccepted,
@@ -50,9 +51,10 @@ import {
 import {
   beginTurn,
   Command,
-  dialogMethods,
+  type Dialog,
   dialogQuestion,
   Input,
+  isDialog,
   clearedSteers,
   machine,
   stoppedReason,
@@ -66,8 +68,16 @@ import {
   HostThreadError,
   notRunning,
   type ReviewBrief,
+  type TurnSettings,
 } from "./protocol"
-import { settleWith } from "./requests"
+import {
+  gateAnswer,
+  piPermissionGateExtension,
+  piPermissionGateFlags,
+  Ruling,
+  rulingOn,
+} from "./piPermissionGate"
+import { denialReason, settleWith } from "./requests"
 import { piFilesFolder, removeUnusedFiles, storedFile } from "./piFiles"
 import type { WrittenSkills } from "./sentSkills"
 import { piLoadsNothing, piTools } from "../agentTools"
@@ -76,6 +86,7 @@ import { PI_DIFF_LINES } from "./piReviewTools"
 import { PI_QUESTION_TOOL, piQuestionExtension } from "./piQuestionTool"
 import { SUBMIT_REVIEW_TOOL } from "./submitReviewTool"
 import { parsePiModelId, piModelId } from "../piModelId"
+import { permissionRequest } from "./toolCalls"
 import { runTurns } from "./turnLoop"
 import { redelivery, SessionEntries } from "./piRedelivery"
 import piReviewToolsSource from "virtual:pi-review-tools"
@@ -175,21 +186,32 @@ const lockedDownFlags = (
 const skillFlags = (skills: ReadonlyArray<WrittenSkills>) =>
   skills.flatMap((plugin) => plugin.skills.flatMap((skill) => ["--skill", skill]))
 
-const threadFlags = (
+const threadFlags = Effect.fnUntraced(function* (
   tools: GlassToolsAccess,
   skills: ReadonlyArray<WrittenSkills>,
   threadInstructions: string,
-) =>
-  writtenFiles([
+) {
+  const token = randomUUID()
+  const glassTools = yield* storedFile(piFilesFolder, "glass-tools.js", piGlassToolsExtension)
+
+  const flags = yield* writtenFiles([
+    extension("permission-gate.js", piPermissionGateExtension(glassTools)),
     extension("subagent-status.js", piSubagentStatusExtension),
-    extension("glass-tools.js", piGlassToolsExtension),
     instructions(threadInstructions),
-  ]).pipe(
-    Effect.map((flags) => ({
-      flags: [...skillFlags(skills), ...flags],
-      env: piGlassToolsEnvironment(tools),
-    })),
-  )
+  ])
+
+  return {
+    flags: [
+      ...skillFlags(skills),
+      ...piPermissionGateFlags(token),
+      ...flags,
+      "--extension",
+      glassTools,
+    ],
+    env: piGlassToolsEnvironment(tools),
+    gateToken: token,
+  }
+})
 
 const reviewFlags = Effect.fnUntraced(function* (review: ReviewBrief) {
   const diffLines = yield* storedFile(
@@ -206,6 +228,7 @@ const reviewFlags = Effect.fnUntraced(function* (review: ReviewBrief) {
   return {
     flags: ["--session-dir", join(getAgentDir(), "sessions", "glass-reviews"), ...flags],
     env: { [PI_DIFF_LINES]: diffLines },
+    gateToken: null,
   }
 })
 
@@ -217,15 +240,29 @@ const globalChatFlags = (tools: GlassToolsAccess) =>
       extension("glass-tools.js", piGlassToolsExtension),
       instructions(globalChatInstructions),
     ],
-  ).pipe(Effect.map((flags) => ({ flags, env: piGlassToolsEnvironment(tools) })))
+  ).pipe(Effect.map((flags) => ({ flags, env: piGlassToolsEnvironment(tools), gateToken: null })))
 
 interface PiSetup {
   readonly launch: Effect.Effect<
-    { readonly flags: ReadonlyArray<string>; readonly env: Record<string, string> },
+    {
+      readonly flags: ReadonlyArray<string>
+      readonly env: Record<string, string>
+      readonly gateToken: string | null
+    },
     PlatformError.PlatformError,
     FileSystem.FileSystem
   >
   readonly retriesUpdates: boolean
+}
+
+const dialogReply = (method: string, settled: RequestPart): DialogReply => {
+  if (Predicate.isTagged(settled, "PermissionRequest"))
+    return { value: gateAnswer(settled.status === "allowed" ? null : denialReason(settled)) }
+
+  const [reply] = settled.answers ?? []
+  const value = reply?.text ?? reply?.chosen[0] ?? ""
+
+  return method === "confirm" ? { confirmed: value === "Yes" } : { value }
 }
 
 const logProviderError = (event: PiEvent) =>
@@ -271,7 +308,7 @@ export const piAdapter = (command: string) =>
 
       const scope = yield* Scope.Scope
 
-      const { flags, env } = yield* setup.launch.pipe(
+      const { flags, env, gateToken } = yield* setup.launch.pipe(
         Effect.provideService(FileSystem.FileSystem, fs),
         Effect.tapError((error) => Effect.logWarning("Couldn't prepare pi's tools", error)),
         Effect.mapError(
@@ -287,20 +324,41 @@ export const piAdapter = (command: string) =>
           dialogs.delete(id) ? Queue.offer(inbox, Input.Expired({ requestId: id })) : Effect.void,
         )
 
-      const trackDialog = (event: PiEvent) => {
-        if (event.type !== "extension_ui_request" || !dialogMethods.has(event.method))
-          return Effect.void
+      const ask = (method: string, part: RequestPart) =>
+        Effect.suspend(() => {
+          dialogs.set(part.requestId, { method, part })
 
-        dialogs.set(event.id, { method: event.method, part: dialogQuestion(event) })
+          return Effect.asVoid(Queue.offer(inbox, Input.Asked({ part })))
+        })
 
-        return event.timeout === undefined
-          ? Effect.void
-          : expire(event.id).pipe(
-              Effect.delay(Duration.millis(event.timeout)),
-              Effect.forkIn(scope),
-              Effect.asVoid,
+      let applied: TurnSettings = { model: null, effort: null, permissionMode: null }
+
+      const rule = ({ id, method, placeholder }: Dialog): Effect.Effect<void> =>
+        rulingOn(placeholder, applied.permissionMode, folder).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.flatMap(
+            Ruling.$match({
+              Answer: ({ refusal }) =>
+                rpc.send({ type: "extension_ui_response", id, value: gateAnswer(refusal) }),
+              Ask: ({ toolName, input }) => ask(method, permissionRequest(id, toolName, input)),
+            }),
+          ),
+        )
+
+      const openDialog = (dialog: Dialog) =>
+        dialog.title === gateToken
+          ? rule(dialog)
+          : ask(dialog.method, dialogQuestion(dialog)).pipe(
+              Effect.andThen(
+                dialog.timeout === undefined
+                  ? Effect.void
+                  : expire(dialog.id).pipe(
+                      Effect.delay(Duration.millis(dialog.timeout)),
+                      Effect.forkIn(scope),
+                      Effect.asVoid,
+                    ),
+              ),
             )
-      }
 
       const statuses = new Map<string, string>()
 
@@ -329,12 +387,13 @@ export const piAdapter = (command: string) =>
       }
 
       const rpc = yield* startPi(folder, thread, flags, env, (event) =>
-        trackDialog(event).pipe(
-          Effect.andThen(trackStatus(event)),
-          Effect.andThen(logProviderError(event)),
-          Effect.andThen(Queue.offer(inbox, Input.Event({ event }))),
-          Effect.asVoid,
-        ),
+        isDialog(event)
+          ? openDialog(event)
+          : trackStatus(event).pipe(
+              Effect.andThen(logProviderError(event)),
+              Effect.andThen(Queue.offer(inbox, Input.Event({ event }))),
+              Effect.asVoid,
+            ),
       )
 
       yield* rpc.exited.pipe(
@@ -478,30 +537,37 @@ export const piAdapter = (command: string) =>
         yield* Queue.offer(inbox, Input.Accepted({ turnId, handled: disposition === "handled" }))
       })
 
+      const choose = Effect.fnUntraced(function* ({ model, effort }: TurnSettings) {
+        const target = model === null ? startingModel : parsePiModelId(model)
+
+        if (model !== null && target === undefined) return yield* refused("model")(model)
+
+        if (target != null)
+          yield* rpc
+            .request(
+              { type: "set_model", provider: target.provider, modelId: target.id },
+              Schema.Unknown,
+            )
+            .pipe(Effect.catch(refused("model")))
+
+        const level = effort ?? (target == null ? null : freshThinkingLevel(folder, target))
+
+        if (level !== null)
+          yield* rpc
+            .request({ type: "set_thinking_level", level }, Schema.Unknown)
+            .pipe(Effect.catch(refused("effort")))
+
+        return undefined
+      })
+
       return {
         closed: turns.closed,
         stopped: turns.stopped,
-        configure: Effect.fnUntraced(function* ({ model, effort }) {
-          const target = model === null ? startingModel : parsePiModelId(model)
+        configure: Effect.fnUntraced(function* (settings) {
+          if (settings.model !== applied.model || settings.effort !== applied.effort)
+            yield* choose(settings)
 
-          if (model !== null && target === undefined) return yield* refused("model")(model)
-
-          if (target != null)
-            yield* rpc
-              .request(
-                { type: "set_model", provider: target.provider, modelId: target.id },
-                Schema.Unknown,
-              )
-              .pipe(Effect.catch(refused("model")))
-
-          const level = effort ?? (target == null ? null : freshThinkingLevel(folder, target))
-
-          if (level !== null)
-            yield* rpc
-              .request({ type: "set_thinking_level", level }, Schema.Unknown)
-              .pipe(Effect.catch(refused("effort")))
-
-          return undefined
+          applied = settings
         }),
         startTurn: (turnId, sent) =>
           retriesDelivery(sent) ? startRedelivered(turnId, sent) : startMessage(turnId, sent),
@@ -511,16 +577,13 @@ export const piAdapter = (command: string) =>
           if (dialog === undefined) return yield* new RequestNotWaiting()
 
           const settled = yield* settleWith(dialog.part, answer)
-          const [reply] = Predicate.isTagged(settled, "Question") ? (settled.answers ?? []) : []
-          const value = reply?.text ?? reply?.chosen[0] ?? ""
-
           dialogs.delete(requestId)
           yield* Queue.offer(inbox, Input.Answered({ requestId, answer }))
-          yield* rpc.send(
-            dialog.method === "confirm"
-              ? { type: "extension_ui_response", id: requestId, confirmed: value === "Yes" }
-              : { type: "extension_ui_response", id: requestId, value },
-          )
+          yield* rpc.send({
+            type: "extension_ui_response",
+            id: requestId,
+            ...dialogReply(dialog.method, settled),
+          })
 
           return undefined
         }),

@@ -11,6 +11,7 @@ import {
   type ThreadFile,
   type AgentCommand,
   AgentModels,
+  harnessDefinitions,
   harnessProblem,
   isSettledHarness,
   type HarnessStatuses,
@@ -42,7 +43,6 @@ import {
   type PermissionMode,
   type QueuedMessageStarted,
   type RequestAnswer,
-  NoPermissionModes,
   RequestNotWaiting,
   type RequestWaiting,
   PullRequestRef,
@@ -175,6 +175,9 @@ export interface StoppedByLead extends CanceledFrom {
   readonly stopped: boolean
 }
 
+const modeOf = ({ permissionMode }: Pick<Thread, "permissionMode">) =>
+  permissionMode ?? "bypassPermissions"
+
 const refuseReach = (
   from: Thread,
   to: Pick<Thread, "place" | "permissionMode">,
@@ -182,7 +185,7 @@ const refuseReach = (
 ) =>
   inSandbox(from.place) && !inSandbox(to.place)
     ? Effect.fail(new ThreadError({ message: refusals.leavesSandbox }))
-    : asksLessThan(to.permissionMode, from.permissionMode)
+    : asksLessThan(modeOf(to), modeOf(from))
       ? Effect.fail(new ThreadError({ message: refusals.asksLess }))
       : Effect.void
 
@@ -431,7 +434,7 @@ export class Threads extends Context.Service<
     readonly changePermissionMode: (
       threadId: string,
       permissionMode: PermissionMode,
-    ) => Effect.Effect<Thread, ThreadNotFound | NoPermissionModes | ThreadError>
+    ) => Effect.Effect<Thread, ThreadNotFound | ThreadError>
     readonly answer: (
       threadId: string,
       requestId: string,
@@ -1000,7 +1003,7 @@ export class Threads extends Context.Service<
 
       const createWith = Effect.fnUntraced(function* (
         input: ThreadSetup,
-        permissionMode: PermissionMode | null,
+        permissionMode: PermissionMode,
         {
           first,
           lead,
@@ -1115,7 +1118,7 @@ export class Threads extends Context.Service<
             leavesSandbox:
               "A Thread in a Sandbox can only create Threads in a Sandbox. Ask the user to start one on this device.",
             asksLess:
-              "That Thread would ask the user less than you do, so you can't create it. Create one on this device with Claude Code instead, or ask the user to.",
+              "A Thread in a Sandbox would ask the user less than you do, so you can't create one there. Create it on this device instead, or ask the user to.",
           },
         )
 
@@ -1141,7 +1144,7 @@ export class Threads extends Context.Service<
 
         yield* refuseReach(
           starter,
-          { place: localPlace, permissionMode: null },
+          { place: localPlace, permissionMode: "bypassPermissions" },
           {
             leavesSandbox:
               "An Agent review runs on this device, so a Thread in a Sandbox can't start one. Ask the user to.",
@@ -1442,7 +1445,14 @@ export class Threads extends Context.Service<
         const { thread } = yield* find(threadId)
 
         if (thread.permissionMode === null || !asksPermission(thread.place))
-          return yield* new NoPermissionModes()
+          return yield* new ThreadError({
+            message: "This Thread never asks, so it has no Permission mode to change.",
+          })
+
+        const { name, permissionModes } = harnessDefinitions[thread.harness]
+
+        if (!permissionModes.includes(permissionMode))
+          return yield* new ThreadError({ message: `${name} doesn't offer that Permission mode.` })
 
         return yield* update(threadId, { permissionMode })
       })

@@ -6,6 +6,7 @@ import {
   PartSet,
   QuestionPart,
   type HostAnswer,
+  type RequestPart,
   SteerPart,
   TextPart,
   ThinkingPart,
@@ -27,6 +28,7 @@ import { runningToolCall, type ToolInput, toolOutput } from "./toolCalls"
 
 export type Input = Data.TaggedEnum<{
   Event: { readonly event: PiEvent }
+  Asked: { readonly part: RequestPart }
   Accepted: { readonly turnId: string; readonly handled: boolean }
   Refused: { readonly turnId: string }
   Idle: { readonly idle: boolean; readonly generation: number }
@@ -62,11 +64,14 @@ interface Step {
   readonly commands: ReadonlyArray<Command>
 }
 
-export const dialogMethods = new Set(["select", "confirm", "input", "editor"])
+const dialogMethods = new Set(["select", "confirm", "input", "editor"])
 
 const confirmOptions = ["Yes", "No"]
 
-type Dialog = Extract<PiEvent, { readonly type: "extension_ui_request" }>
+export type Dialog = Extract<PiEvent, { readonly type: "extension_ui_request" }>
+
+export const isDialog = (event: PiEvent): event is Dialog =>
+  event.type === "extension_ui_request" && dialogMethods.has(event.method)
 
 export const dialogQuestion = (dialog: Dialog) =>
   QuestionPart.make({
@@ -268,12 +273,11 @@ export const step = (
 
   Input.$match(input, {
     Event: ({ event }) => {
-      if (event.type === "extension_ui_request" && dialogMethods.has(event.method)) {
-        if (state === null) commands.push(Command.DeclineDialog({ id: event.id }))
-        else setPart(state, state.turn.parts.length, dialogQuestion(event))
-      }
-
       if (state !== null) onEvent(state, event)
+    },
+    Asked: ({ part }) => {
+      if (state === null) commands.push(Command.DeclineDialog({ id: part.requestId }))
+      else setPart(state, state.turn.parts.length, part)
     },
     Answered: ({ requestId, answer }) => {
       const settled = state === null ? undefined : answeredEvent(state.turn, requestId, answer)

@@ -42,7 +42,7 @@
               "model": {
                 "id": "gpt-test",
                 "name": "gpt-test",
-                "api": "openai-completions",
+                "api": "<pi-provider>-completions",
                 "provider": "glass-test",
                 "baseUrl": "<redacted>",
                 "reasoning": false,
@@ -61,7 +61,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-12-178Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-16T22-35-43-790Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -105,7 +105,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797295692313,
+              "timestamp": 1797460543872,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -131,7 +131,7 @@
                 },
                 {
                   "name": "mcp__glass__file_issue",
-                  "description": "For a Lead: files an Issue, a piece of work you take on, with a title and a description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                  "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -140,14 +140,14 @@
                         "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                         "minLength": 1,
                         "maxLength": 200,
-                        "description": "A short title in one line."
+                        "description": "What the work is, in a few plain words."
                       },
                       "description": {
                         "type": "string",
                         "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                         "minLength": 1,
                         "maxLength": 4000,
-                        "description": "What the work is and why, in plain words the user can read on its own."
+                        "description": "One plain sentence adding what the title doesn't say, such as why the work matters. Don't restate the title."
                       }
                     },
                     "required": ["title", "description"],
@@ -172,7 +172,8 @@
                             "type": "string",
                             "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                             "minLength": 1,
-                            "maxLength": 200
+                            "maxLength": 200,
+                            "description": "What the work is, in a few plain words."
                           },
                           {
                             "type": "null"
@@ -185,7 +186,8 @@
                             "type": "string",
                             "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                             "minLength": 1,
-                            "maxLength": 4000
+                            "maxLength": 4000,
+                            "description": "One plain sentence adding what the title doesn't say, such as why the work matters. Don't restate the title."
                           },
                           {
                             "type": "null"
@@ -488,7 +490,7 @@
                 },
                 {
                   "name": "mcp__glass__start_agent_review",
-                  "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one. A review runs on this device and asks the user nothing, so a Thread can start one only when it is on this device and has no Permission mode.",
+                  "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one. A review runs on this device and asks the user nothing, so a Thread can start one only when it is on this device and never asks either: its Permission mode is bypassPermissions.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -608,7 +610,7 @@
                 },
                 {
                   "name": "mcp__glass__create_thread",
-                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, and can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
+                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1218,7 +1220,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797295692313,
+              "timestamp": 1797460543872,
               "toolsAdded": [
                 {
                   "name": "ask_user",
@@ -1244,7 +1246,7 @@
                 },
                 {
                   "name": "mcp__glass__file_issue",
-                  "description": "For a Lead: files an Issue, a piece of work you take on, with a title and a description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                  "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1253,14 +1255,14 @@
                         "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                         "minLength": 1,
                         "maxLength": 200,
-                        "description": "A short title in one line."
+                        "description": "What the work is, in a few plain words."
                       },
                       "description": {
                         "type": "string",
                         "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                         "minLength": 1,
                         "maxLength": 4000,
-                        "description": "What the work is and why, in plain words the user can read on its own."
+                        "description": "One plain sentence adding what the title doesn't say, such as why the work matters. Don't restate the title."
                       }
                     },
                     "required": ["title", "description"],
@@ -1285,7 +1287,8 @@
                             "type": "string",
                             "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                             "minLength": 1,
-                            "maxLength": 200
+                            "maxLength": 200,
+                            "description": "What the work is, in a few plain words."
                           },
                           {
                             "type": "null"
@@ -1298,7 +1301,8 @@
                             "type": "string",
                             "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                             "minLength": 1,
-                            "maxLength": 4000
+                            "maxLength": 4000,
+                            "description": "One plain sentence adding what the title doesn't say, such as why the work matters. Don't restate the title."
                           },
                           {
                             "type": "null"
@@ -1601,7 +1605,7 @@
                 },
                 {
                   "name": "mcp__glass__start_agent_review",
-                  "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one. A review runs on this device and asks the user nothing, so a Thread can start one only when it is on this device and has no Permission mode.",
+                  "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one. A review runs on this device and asks the user nothing, so a Thread can start one only when it is on this device and never asks either: its Permission mode is bypassPermissions.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -1721,7 +1725,7 @@
                 },
                 {
                   "name": "mcp__glass__create_thread",
-                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, and can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
+                  "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
                   "parameters": {
                     "type": "object",
                     "properties": {
@@ -2335,7 +2339,7 @@
                   "text": "Wait for release."
                 }
               ],
-              "timestamp": 1797295692311
+              "timestamp": 1797460543871
             }
           }
         },
@@ -2350,7 +2354,7 @@
                   "text": "Wait for release."
                 }
               ],
-              "timestamp": 1797295692311
+              "timestamp": 1797460543871
             }
           }
         },
@@ -2360,7 +2364,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -2378,7 +2382,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797295692342
+              "timestamp": 1797460543903
             }
           }
         },
@@ -2473,7 +2477,7 @@
                   "arguments": {}
                 }
               ],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -2491,10 +2495,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797295692342,
+              "timestamp": 1797460543903,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 12,
+              "durationMs": 9,
               "thinkingLevel": "off"
             }
           }
@@ -2553,7 +2557,7 @@
               "details": {}
             },
             "isError": true,
-            "durationMs": 8
+            "durationMs": 6
           }
         },
         {
@@ -2571,8 +2575,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 8,
-              "timestamp": 1797295692365
+              "durationMs": 6,
+              "timestamp": 1797460543920
             }
           }
         },
@@ -2591,8 +2595,8 @@
               ],
               "details": {},
               "isError": true,
-              "durationMs": 8,
-              "timestamp": 1797295692365
+              "durationMs": 6,
+              "timestamp": 1797460543920
             }
           }
         },
@@ -2609,7 +2613,7 @@
                   "arguments": {}
                 }
               ],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -2627,10 +2631,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797295692342,
+              "timestamp": 1797460543903,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 12,
+              "durationMs": 9,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -2646,8 +2650,8 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 8,
-                "timestamp": 1797295692365
+                "durationMs": 6,
+                "timestamp": 1797460543920
               }
             ]
           }
@@ -2663,7 +2667,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -2682,7 +2686,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1797295692371,
+              "timestamp": 1797460543923,
               "durationMs": 0,
               "thinkingLevel": "off"
             }
@@ -2694,7 +2698,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -2713,7 +2717,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1797295692371,
+              "timestamp": 1797460543923,
               "durationMs": 0,
               "thinkingLevel": "off"
             }
@@ -2725,7 +2729,7 @@
             "message": {
               "role": "assistant",
               "content": [],
-              "api": "openai-completions",
+              "api": "<pi-provider>-completions",
               "provider": "glass-test",
               "model": "gpt-test",
               "usage": {
@@ -2744,7 +2748,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1797295692371,
+              "timestamp": 1797460543923,
               "durationMs": 0,
               "thinkingLevel": "off"
             },
@@ -2759,7 +2763,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797295692313,
+                "timestamp": 1797460543872,
                 "toolsAdded": [
                   {
                     "name": "ask_user",
@@ -2785,7 +2789,7 @@
                   },
                   {
                     "name": "mcp__glass__file_issue",
-                    "description": "For a Lead: files an Issue, a piece of work you take on, with a title and a description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
+                    "description": "For a Lead: files an Issue, a piece of work you take on, with a short title and a one-sentence description in plain words. Glass numbers it among your Issues and starts it in progress. File one for each piece of work, such as a request from the user or a problem you found within your Mandate, before you create Threads for it. The user reads your Issues beside your transcript and doesn't edit them. An Issue is Glass's own record, not a GitHub issue or a To-do.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -2794,14 +2798,14 @@
                           "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                           "minLength": 1,
                           "maxLength": 200,
-                          "description": "A short title in one line."
+                          "description": "What the work is, in a few plain words."
                         },
                         "description": {
                           "type": "string",
                           "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                           "minLength": 1,
                           "maxLength": 4000,
-                          "description": "What the work is and why, in plain words the user can read on its own."
+                          "description": "One plain sentence adding what the title doesn't say, such as why the work matters. Don't restate the title."
                         }
                       },
                       "required": ["title", "description"],
@@ -2826,7 +2830,8 @@
                               "type": "string",
                               "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                               "minLength": 1,
-                              "maxLength": 200
+                              "maxLength": 200,
+                              "description": "What the work is, in a few plain words."
                             },
                             {
                               "type": "null"
@@ -2839,7 +2844,8 @@
                               "type": "string",
                               "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
                               "minLength": 1,
-                              "maxLength": 4000
+                              "maxLength": 4000,
+                              "description": "One plain sentence adding what the title doesn't say, such as why the work matters. Don't restate the title."
                             },
                             {
                               "type": "null"
@@ -3142,7 +3148,7 @@
                   },
                   {
                     "name": "mcp__glass__start_agent_review",
-                    "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one. A review runs on this device and asks the user nothing, so a Thread can start one only when it is on this device and has no Permission mode.",
+                    "description": "Starts an Agent review of a PR at a Revision, as the user would from the PR. It appears beside the PR's diff once written. This returns once the review started, not when it is written, which takes minutes: read_agent_review shows its progress and result, or why it failed, such as the PR having changed since that Revision. Starting one replaces any review being written for the PR, so read_agent_review first and ask the user before replacing one. A review runs on this device and asks the user nothing, so a Thread can start one only when it is on this device and never asks either: its Permission mode is bypassPermissions.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3262,7 +3268,7 @@
                   },
                   {
                     "name": "mcp__glass__create_thread",
-                    "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, and can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
+                    "description": "Creates a Thread: a named piece of work with a coding agent, on a branch of its own, made from a base branch of a repository. It starts its first Turn with the message, and appears in the user's Threads. To have it look after its PR, such as keeping it green, say so in the message: its agent subscribes its own Thread. This returns once Glass created the Thread, not when it finishes its Turn. When you are the Global chat or a Thread, Glass sends you an update when it finishes, fails, or waits on the user (a Lead hears only of its Questions, not its Permission requests), so end your Turn rather than reading its transcript to wait; otherwise read_thread_transcript shows its progress. A Thread that creates one gives it its own Permission mode, or where that harness doesn't offer it, the nearest one that asks the user more. It can't create one that asks the user less than it does, such as one in a Sandbox, unless it never asks either. A Thread in a Sandbox can only create Threads in a Sandbox. Choose the place, harness, base branch, and model from list_thread_places and list_thread_options, never from guesses. If this call fails without saying why, or is cut off, call list_threads before trying again rather than creating a second Thread.",
                     "parameters": {
                       "type": "object",
                       "properties": {
@@ -3871,7 +3877,7 @@
                     "text": "Wait for release."
                   }
                 ],
-                "timestamp": 1797295692311
+                "timestamp": 1797460543871
               },
               {
                 "role": "assistant",
@@ -3883,7 +3889,7 @@
                     "arguments": {}
                   }
                 ],
-                "api": "openai-completions",
+                "api": "<pi-provider>-completions",
                 "provider": "glass-test",
                 "model": "gpt-test",
                 "usage": {
@@ -3901,10 +3907,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797295692342,
+                "timestamp": 1797460543903,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 12,
+                "durationMs": 9,
                 "thinkingLevel": "off"
               },
               {
@@ -3919,13 +3925,13 @@
                 ],
                 "details": {},
                 "isError": true,
-                "durationMs": 8,
-                "timestamp": 1797295692365
+                "durationMs": 6,
+                "timestamp": 1797460543920
               },
               {
                 "role": "assistant",
                 "content": [],
-                "api": "openai-completions",
+                "api": "<pi-provider>-completions",
                 "provider": "glass-test",
                 "model": "gpt-test",
                 "usage": {
@@ -3944,7 +3950,7 @@
                 },
                 "stopReason": "aborted",
                 "errorMessage": "This operation was aborted",
-                "timestamp": 1797295692371,
+                "timestamp": 1797460543923,
                 "durationMs": 0,
                 "thinkingLevel": "off"
               }
@@ -3982,7 +3988,7 @@
               "model": {
                 "id": "gpt-test",
                 "name": "gpt-test",
-                "api": "openai-completions",
+                "api": "<pi-provider>-completions",
                 "provider": "glass-test",
                 "baseUrl": "<redacted>",
                 "reasoning": false,
@@ -4001,7 +4007,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-15T00-48-12-178Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-16T22-35-43-790Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 5,

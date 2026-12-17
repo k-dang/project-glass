@@ -173,22 +173,29 @@ it.live("forwards Stop and waits for the host to expire its request before the n
   }),
 )
 
-it.live("passes default and changed Permission modes to the host, and refuses modes for pi", () =>
-  Effect.gen(function* () {
-    const f = yield* threadServicesFixture
-    const thread = yield* f.create()
-    const first = yield* f.started
-    assert.equal(first.settings.permissionMode, "auto")
-    yield* finish(f, first)
-    yield* f.threads.changePermissionMode(thread.id, "acceptEdits")
-    yield* f.threads.send(thread.id, { message: "Next", images: [] })
-    assert.equal((yield* f.started).settings.permissionMode, "acceptEdits")
+it.live(
+  "passes default and changed Permission modes to the host, and refuses pi one it lacks",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadServicesFixture
+      const thread = yield* f.create()
+      const first = yield* f.started
+      assert.equal(first.settings.permissionMode, "auto")
+      yield* finish(f, first)
+      yield* f.threads.changePermissionMode(thread.id, "acceptEdits")
+      yield* f.threads.send(thread.id, { message: "Next", images: [] })
+      assert.equal((yield* f.started).settings.permissionMode, "acceptEdits")
 
-    const pi = yield* f.create(null, "pi")
-    assert.isNull((yield* f.started).settings.permissionMode)
-    assert.equal(
-      (yield* f.threads.changePermissionMode(pi.id, "auto").pipe(Effect.flip))._tag,
-      "NoPermissionModes",
-    )
-  }),
+      const pi = yield* f.create(null, "pi")
+      const piFirst = yield* f.started
+      assert.equal(piFirst.settings.permissionMode, "bypassPermissions")
+      yield* finish(f, piFirst)
+
+      const refused = yield* f.threads.changePermissionMode(pi.id, "auto").pipe(Effect.flip)
+      assert.equal(refused.message, "pi doesn't offer that Permission mode.")
+
+      yield* f.threads.changePermissionMode(pi.id, "default")
+      yield* f.threads.send(pi.id, { message: "Next", images: [] })
+      assert.equal((yield* f.started).settings.permissionMode, "default")
+    }),
 )

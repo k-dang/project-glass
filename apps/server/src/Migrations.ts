@@ -48,6 +48,7 @@ import threadReports from "./migrations/0047_thread_reports"
 import threadSettledAt from "./migrations/0048_thread_settled_at"
 import unattachedPictures from "./migrations/0049_unattached_pictures"
 import userInstructions from "./migrations/0050_user_instructions"
+import piPermissionMode from "./migrations/0051_pi_permission_mode"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -99,6 +100,7 @@ const migrations = {
   "0048_thread_settled_at": threadSettledAt,
   "0049_unattached_pictures": unattachedPictures,
   "0050_user_instructions": userInstructions,
+  "0051_pi_permission_mode": piPermissionMode,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)
