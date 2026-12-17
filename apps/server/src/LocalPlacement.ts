@@ -106,9 +106,6 @@ export class LocalPlacement extends Context.Service<
         return `refs/remotes/${checkout.remote}/${thread.baseBranch}`
       })
 
-      const worktreeExists = ({ folder }: PlacedThread) =>
-        fs.exists(folder).pipe(Effect.orElseSucceed(() => false))
-
       const remove = Effect.fn("LocalPlacement.remove")(function* (placed: PlacedThread) {
         yield* host.unhost(placed.thread.id)
         const message = `Couldn't remove ${placed.thread.name}'s worktree. Try again.`
@@ -161,8 +158,13 @@ export class LocalPlacement extends Context.Service<
         takenBranches,
         prepareHost: ({ thread }) => host.clientFor(thread.id),
         connectedHost: () => host.running,
-        hostIfPrepared: (placed) =>
-          worktreeExists(placed).pipe(
+        hostIfPrepared: ({ folder }) =>
+          fs.exists(folder).pipe(
+            Effect.tapError(Effect.logWarning),
+            Effect.mapError(
+              () =>
+                new ThreadError({ message: "Couldn't check the Thread's worktree. Try again." }),
+            ),
             Effect.flatMap((exists) =>
               exists ? host.client.pipe(Effect.map(Option.some)) : Effect.succeedNone,
             ),
