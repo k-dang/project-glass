@@ -4,14 +4,35 @@ import { RPC_PATH } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { spawn } from "node:child_process"
-import { readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { HOST_TOKEN_HEADER } from "./agentHost/hostAddress"
+import { HOST_LOG_ARG, hostLog } from "./agentHost/hostLog"
 import { AgentHostRpcs, hostPort } from "./agentHost/protocol"
 import { isolatedHome } from "../test/harness"
 import { until } from "../test/until"
 import { bundledEntry } from "./processes"
 import { connectRpcClient } from "./rpcSocket"
+
+it.effect("follows a rotated log and recovers when the new file is temporarily unwritable", () =>
+  Effect.gen(function* () {
+    const folder = yield* isolatedHome
+    const path = join(folder, "backend.log")
+    const previous = join(folder, "backend.previous.log")
+    const write = hostLog([HOST_LOG_ARG, path])
+
+    assert.isDefined(write)
+    write("before")
+    renameSync(path, previous)
+    mkdirSync(path)
+    write("unwritable")
+    rmdirSync(path)
+    write("after")
+
+    assert.strictEqual(readFileSync(previous, "utf8"), "before\n")
+    assert.strictEqual(readFileSync(path, "utf8"), "after\n")
+  }).pipe(Effect.scoped),
+)
 
 const TOKEN = "host-token"
 

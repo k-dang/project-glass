@@ -2,7 +2,7 @@ import * as NodeSocket from "@effect/platform-node/NodeSocket"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { flushCompileCache } from "node:module"
-import { reportReady } from "./desktopMain"
+import { desktopLog, reportReady } from "./desktopMain"
 import { EventLoopStalls } from "./eventLoopStalls"
 import { takeGlassVariables } from "./glassVariables"
 import { ServerLive } from "./server"
@@ -17,4 +17,4 @@ Layer.launch(
     Layer.provide(NodeSocket.layerWebSocketConstructor),
     Layer.provide(takeGlassVariables()),
   ),
-).pipe(runMain("backend", FetchHttpClient.layer))
+).pipe(runMain("backend", FetchHttpClient.layer, desktopLog))

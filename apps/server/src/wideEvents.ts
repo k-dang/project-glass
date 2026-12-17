@@ -1,6 +1,7 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
 import {
   burstCounter,
+  DIAGNOSTIC_FORMAT,
   GlassRpcs,
   RPC_PATH,
   SANDBOX_TUNNEL_PATH,
@@ -265,7 +266,14 @@ const emitter = (source: Source, stdout: Sink, stderr?: Sink): Emit => {
   const storming = burstCounter(STORM_CALLS, STORM_WINDOW_MS)
 
   const write: Emit = (at, line, extra) => {
-    const text = Formatter.formatJson({ at, ...launch, ...extra, ...line })
+    const text = Formatter.formatJson({
+      at,
+      ...launch,
+      ...extra,
+      ...line,
+      format: DIAGNOSTIC_FORMAT,
+    })
+
     const sink = stderr !== undefined && isLoud(line) ? stderr : stdout
 
     sink(text)
@@ -311,8 +319,13 @@ export const wideEvents = (source: Source, stdout: Sink, stderr?: Sink) => {
   return source === "backend" ? Layer.merge(logger, unitTracer(emit)) : logger
 }
 
-const output = (source: Source, http: Layer.Layer<HttpClient.HttpClient>) => {
-  const local = wideEvents(source, toStdout, toStderr)
+const output = (
+  source: Source,
+  http: Layer.Layer<HttpClient.HttpClient>,
+  sink: Sink | undefined,
+) => {
+  const local =
+    sink === undefined ? wideEvents(source, toStdout, toStderr) : wideEvents(source, sink)
 
   const resource = {
     serviceName: `glass-${source}`,
@@ -328,11 +341,11 @@ const output = (source: Source, http: Layer.Layer<HttpClient.HttpClient>) => {
 }
 
 export const runMain =
-  (source: Source, http: Layer.Layer<HttpClient.HttpClient>) =>
+  (source: Source, http: Layer.Layer<HttpClient.HttpClient>, sink?: Sink) =>
   <A, E>(main: Effect.Effect<A, E>) =>
     main.pipe(
       Effect.tapCause(stopped),
-      Effect.provide(output(source, http)),
+      Effect.provide(output(source, http, sink)),
       untilDesktopStops,
       NodeRuntime.runMain({ disableErrorReporting: true }),
     )
