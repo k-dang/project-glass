@@ -38,8 +38,7 @@ import { MCP_PATH } from "../src/mcp/mcpHttp"
 import { filesIn } from "./filesIn"
 import { connectMcp, initialize, mcpPost } from "./mcpClient"
 import { settleWith } from "../src/agentHost/requests"
-import { placeSuggestedDraft } from "../src/agentHost/suggestDraftTool"
-import { SUBMIT_REVIEW_TOOL, submitReview } from "../src/agentHost/submitReviewTool"
+import { SUBMIT_REVIEW_TOOL, submitReview, suggestDraft } from "../src/agentHost/reviewTools"
 import { whenExists } from "./whenExists"
 
 interface Waiting {
@@ -189,7 +188,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
           const script = reviewScript(gates)
 
           for (const answer of script.submit ?? []) {
-            const { accepted, text } = submitReview(answer)
+            const { accepted, text } = submitReview.reply(answer)
 
             yield* part(
               turnId,
@@ -291,7 +290,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
               body: body!,
             }
 
-            const { accepted, text } = placeSuggestedDraft(review.diffLines, draft)
+            const { accepted, text } = suggestDraft(review.diffLines).reply(draft)
 
             yield* part(
               turnId,

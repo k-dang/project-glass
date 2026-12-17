@@ -27,7 +27,7 @@ const idleQuery = (overrides: Partial<ClaudeQuery> = {}): ClaudeQuery => ({
   ...overrides,
 })
 
-const tools = { url: "http://127.0.0.1:9/mcp", bearer: Redacted.make("bearer") }
+const tools = { url: "http://127.0.0.1:9/mcp", bearer: Redacted.make("thread-bearer-sentinel") }
 
 const startThread = (
   query: (options: Options | undefined) => ClaudeQuery,
@@ -82,12 +82,24 @@ it.live(
     Effect.gen(function* () {
       const started: Array<Options> = []
       const added: Array<Record<string, McpServerConfig>> = []
+      const modes: Array<string> = []
+      const order: Array<string> = []
 
       const query = (options: Options | undefined) => {
         if (options !== undefined) started.push(options)
 
         return idleQuery({
+          initializationResult: async () => {
+            await Promise.resolve()
+            order.push("initialized")
+
+            return { models: [], commands: [] }
+          },
+          setPermissionMode: async (mode) => {
+            modes.push(mode)
+          },
           setMcpServers: async (servers) => {
+            order.push("connected")
             added.push(servers)
 
             return { added: Object.keys(servers), removed: [], errors: {} }
@@ -95,99 +107,112 @@ it.live(
         })
       }
 
-      yield* startThread(query).pipe(Effect.scoped)
+      const session = yield* startThread(query)
+      yield* session.configure({ model: null, effort: null, permissionMode: "default" })
+      yield* session.configure({ model: null, effort: null, permissionMode: "bypassPermissions" })
+      assert.notInclude(JSON.stringify(started), Redacted.value(tools.bearer))
+      assert.deepStrictEqual(order, ["initialized", "connected"])
+      assert.deepStrictEqual(modes, ["default", "bypassPermissions"])
 
-      assert.deepStrictEqual(
-        started.map((options) => ({
-          mcpServers: options.mcpServers,
-          systemPrompt: options.systemPrompt,
-          disallowedTools: options.disallowedTools,
-        })),
-        [
-          {
-            mcpServers: undefined,
-            systemPrompt: { type: "preset", preset: "claude_code", append: threadInstructions },
-            disallowedTools: [
-              "CronCreate",
-              "CronDelete",
-              "CronList",
-              "ScheduleWakeup",
-              "RemoteTrigger",
-            ],
-          },
-        ],
-      )
+      assert.lengthOf(started, 1)
+      const [startup] = started
+      assert.isDefined(startup)
+      assert.isUndefined(startup.mcpServers)
+      assert.isUndefined(startup.permissionMode)
+      assert.isTrue(startup.allowDangerouslySkipPermissions)
+      assert.isUndefined(startup.allowedTools)
+      assert.deepStrictEqual(startup.systemPrompt, {
+        type: "preset",
+        preset: "claude_code",
+        append: threadInstructions,
+      })
+      assert.sameMembers(startup.disallowedTools ?? [], [
+        "CronCreate",
+        "CronDelete",
+        "CronList",
+        "ScheduleWakeup",
+        "RemoteTrigger",
+      ])
 
       assert.deepStrictEqual(added, [
         {
           glass_tools: {
             type: "http",
             url: tools.url,
-            headers: { authorization: "Bearer bearer" },
+            headers: { authorization: "Bearer thread-bearer-sentinel" },
           },
         },
       ])
-    }),
+    }).pipe(Effect.scoped),
 )
 
-it.live("approves without asking only the tools of Glass's own MCP servers", () =>
-  Effect.gen(function* () {
-    const given: Array<CanUseTool> = []
-    const asked: Array<string> = []
-    const approved: Array<string> = []
+for (const connected of [true, false])
+  it.live(`limits automatic approvals to a Thread's own tools (connected: ${connected})`, () =>
+    Effect.gen(function* () {
+      const given: Array<CanUseTool> = []
+      const asked: Array<string> = []
+      const approved: Array<string> = []
 
-    const session = yield* startThread(
-      (options) => {
-        if (options?.canUseTool !== undefined) given.push(options.canUseTool)
+      const session = yield* startThread(
+        (options) => {
+          if (options?.canUseTool !== undefined) given.push(options.canUseTool)
 
-        return idleQuery()
-      },
-      {
-        report: (event) =>
-          Effect.sync(() => {
-            if (
-              Predicate.isTagged(event, "PartSet") &&
-              Predicate.isTagged(event.part, "PermissionRequest")
-            )
-              asked.push(event.part.requestId)
-
-            return false
-          }),
-      },
-    )
-
-    yield* session.startTurn("turn-1", delivered("Use the tools"))
-
-    const [canUseTool] = given
-    assert.isDefined(canUseTool)
-
-    const call = (toolUseID: string, served: { mcpServer?: McpServerProvenance }) => {
-      void canUseTool(
-        "mcp__glass__x__run",
-        {},
-        { signal: new AbortController().signal, toolUseID, requestId: toolUseID, ...served },
-      ).then(
-        (result) => {
-          if (result?.behavior === "allow") approved.push(toolUseID)
+          return idleQuery({
+            setMcpServers: async () =>
+              connected
+                ? { added: ["glass_tools"], removed: [], errors: {} }
+                : { added: [], removed: [], errors: { glass_tools: "unavailable" } },
+          })
         },
-        () => {},
+        {
+          report: (event) =>
+            Effect.sync(() => {
+              if (
+                Predicate.isTagged(event, "PartSet") &&
+                Predicate.isTagged(event.part, "PermissionRequest")
+              )
+                asked.push(event.part.requestId)
+
+              return false
+            }),
+        },
       )
-    }
 
-    call("glass", { mcpServer: { name: "glass", source: "sdk" } })
-    call("glass-tools", { mcpServer: { name: "glass_tools", source: "dynamic" } })
-    call("look-alike", { mcpServer: { name: "glass__x", source: "project" } })
-    call("configured-glass-tools", { mcpServer: { name: "glass_tools", source: "project" } })
-    call("unknown-server", {})
+      yield* session.startTurn("turn-1", delivered("Use the tools"))
 
-    yield* eventually(
-      Effect.sync(() => {
-        assert.deepStrictEqual(approved, ["glass", "glass-tools"])
-        assert.deepStrictEqual(asked, ["look-alike", "configured-glass-tools", "unknown-server"])
-      }),
-    )
-  }).pipe(Effect.scoped),
-)
+      const [canUseTool] = given
+      assert.isDefined(canUseTool)
+
+      const call = (toolUseID: string, served: { mcpServer?: McpServerProvenance }) => {
+        void canUseTool(
+          "mcp__glass__x__run",
+          {},
+          { signal: new AbortController().signal, toolUseID, requestId: toolUseID, ...served },
+        ).then(
+          (result) => {
+            if (result?.behavior === "allow") approved.push(toolUseID)
+          },
+          () => {},
+        )
+      }
+
+      call("glass", { mcpServer: { name: "glass", source: "sdk" } })
+      call("glass-tools", { mcpServer: { name: "glass_tools", source: "dynamic" } })
+      call("look-alike", { mcpServer: { name: "glass__x", source: "project" } })
+      call("configured-glass-tools", { mcpServer: { name: "glass_tools", source: "project" } })
+      call("unknown-server", {})
+
+      yield* eventually(Effect.sync(() => assert.equal(approved.length + asked.length, 5)))
+      assert.deepStrictEqual(approved, connected ? ["glass-tools"] : [])
+      assert.sameMembers(asked, [
+        "glass",
+        ...(connected ? [] : ["glass-tools"]),
+        "look-alike",
+        "configured-glass-tools",
+        "unknown-server",
+      ])
+    }).pipe(Effect.scoped),
+  )
 
 it.live("interrupts a pending tool request before closing the Claude Code session", () =>
   Effect.gen(function* () {

@@ -1,14 +1,20 @@
-import { SUGGEST_DRAFT_TOOL } from "@glass/contracts"
 import { readFileSync } from "node:fs"
-import { type PiExtensionApi, registerHostTool } from "./piHostTool"
 import type { ReviewBrief } from "./protocol"
-import {
-  SUBMIT_REVIEW_TOOL,
-  submitReview,
-  submitReviewDescription,
-  submitReviewParameters,
-} from "./submitReviewTool"
-import { suggestDraft, suggestDraftDescription, suggestDraftParameters } from "./suggestDraftTool"
+import { reviewTools } from "./reviewTools"
+import type { ToolInput } from "./toolCalls"
+
+interface PiExtensionApi {
+  registerTool(tool: {
+    name: string
+    label: string
+    description: string
+    parameters: object
+    execute: (
+      toolCallId: string,
+      params: ToolInput,
+    ) => Promise<{ content: ReadonlyArray<{ type: "text"; text: string }>; details: undefined }>
+  }): void
+}
 
 export const PI_DIFF_LINES = "GLASS_DIFF_LINES"
 
@@ -17,25 +23,15 @@ export default function piReviewTools(pi: PiExtensionApi) {
     readFileSync(process.env[PI_DIFF_LINES] ?? "", "utf8"),
   )
 
-  registerHostTool(
-    pi,
-    {
-      name: SUBMIT_REVIEW_TOOL,
-      label: "Submit review",
-      description: submitReviewDescription,
-      parameters: submitReviewParameters,
-    },
-    submitReview,
-  )
+  for (const { reply, ...tool } of reviewTools(diffLines))
+    pi.registerTool({
+      ...tool,
+      execute: async (_toolCallId, params) => {
+        const { accepted, text } = reply(params)
 
-  registerHostTool(
-    pi,
-    {
-      name: SUGGEST_DRAFT_TOOL,
-      label: "Suggest draft",
-      description: suggestDraftDescription,
-      parameters: suggestDraftParameters,
-    },
-    suggestDraft(diffLines),
-  )
+        if (!accepted) throw new Error(text)
+
+        return { content: [{ type: "text", text }], details: undefined }
+      },
+    })
 }

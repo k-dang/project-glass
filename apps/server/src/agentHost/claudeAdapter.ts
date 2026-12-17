@@ -3,7 +3,6 @@ import {
   createSdkMcpServer,
   type EffortLevel as SdkEffortLevel,
   getSessionInfo,
-  type McpServerConfig,
   type McpServerProvenance,
   type Options,
   type ModelInfo,
@@ -24,7 +23,6 @@ import {
   QuestionPart,
   type QuestionReply,
   type RequestPart,
-  SUGGEST_DRAFT_TOOL,
   withContextOf,
 } from "@glass/contracts"
 import {
@@ -35,11 +33,13 @@ import {
   Option,
   Predicate,
   Queue,
+  Record,
   Redacted,
   Schema,
   type Scope,
   Stream,
 } from "effect"
+import * as z from "zod"
 import { randomUUID } from "node:crypto"
 import { homedir } from "node:os"
 import { sdkExecutable } from "../processes"
@@ -62,14 +62,8 @@ import {
 } from "./protocol"
 import { denialReason, waitingRequests } from "./requests"
 import type { WrittenSkills } from "./sentSkills"
-import { claudeToolInput, type ToolReply } from "./hostTool"
-import { suggestDraft, suggestDraftDescription, suggestDraftParameters } from "./suggestDraftTool"
-import {
-  SUBMIT_REVIEW_TOOL,
-  submitReview,
-  submitReviewDescription,
-  submitReviewParameters,
-} from "./submitReviewTool"
+import type { HostTool } from "./hostTool"
+import { reviewTools } from "./reviewTools"
 import { GLASS_MCP_SERVER, GLASS_TOOLS_MCP_SERVER, permissionRequest, ToolInput } from "./toolCalls"
 import { runTurns } from "./turnLoop"
 
@@ -115,44 +109,66 @@ const startFailure = (cause: unknown) =>
       : "Claude Code could not start. Check its installation.",
   })
 
-const suggestDraftInput = claudeToolInput(suggestDraftParameters)
+const claudeTool = ({ name, description, parameters, reply }: HostTool) =>
+  tool(
+    name,
+    description,
+    Record.map(parameters.properties, (property) => z.fromJSONSchema(property)),
+    async (input) => {
+      const { accepted, text } = reply(input)
 
-const submitReviewInput = claudeToolInput(submitReviewParameters)
+      return { content: [{ type: "text" as const, text }], isError: !accepted }
+    },
+  )
 
-const toolResult = ({ accepted, text }: ToolReply) =>
-  Promise.resolve({ content: [{ type: "text" as const, text }], isError: !accepted })
-
-interface Setup {
-  readonly options: Options
-  // WARNING: The SDK puts startup mcpServers on Claude Code's command line, so a Thread adds Glass's tools after start to keep the bearer off it.
-  readonly addedServers?: Record<string, McpServerConfig>
-  // WARNING: Approve these here, not in allowedTools: Claude Code skips canUseTool for allowedTools.
-  readonly approvedTools: ReadonlyArray<string>
+interface ClaudeLaunch {
+  readonly options: Pick<
+    Options,
+    | "systemPrompt"
+    | "disallowedTools"
+    | "tools"
+    | "settingSources"
+    | "strictMcpConfig"
+    | "mcpServers"
+    | "sessionId"
+    | "resume"
+    | "plugins"
+  >
+  readonly connect?: (session: ClaudeQuery) => Promise<Record<string, string>>
 }
 
-// WARNING: Claude Code's own schedulers fire outside Glass, where the user can't see or end them, so a Thread schedules with Glass's schedule tool alone.
-const claudeSchedulers = ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"]
+interface SessionPolicy extends ClaudeLaunch {
+  readonly approves: (toolName: string, server?: McpServerProvenance) => boolean
+}
 
-const threadSetup = (tools: GlassToolsAccess, instructions: string): Setup => ({
-  options: {
-    systemPrompt: {
-      type: "preset",
-      preset: "claude_code",
-      append: instructions,
-    },
-    disallowedTools: claudeSchedulers,
-  },
-  addedServers: {
-    [GLASS_TOOLS_MCP_SERVER]: {
-      type: "http",
-      url: tools.url,
-      headers: { authorization: `Bearer ${Redacted.value(tools.bearer)}` },
-    },
-  },
-  approvedTools: [],
-})
+const threadPolicy = (tools: GlassToolsAccess, instructions: string): SessionPolicy => {
+  let connected = false
 
-const reviewSetup = (brief: ReviewBrief): Setup => ({
+  return {
+    options: {
+      systemPrompt: { type: "preset", preset: "claude_code", append: instructions },
+      disallowedTools: ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"],
+    },
+    connect: async (session) => {
+      const { added, errors } = await session.setMcpServers({
+        [GLASS_TOOLS_MCP_SERVER]: {
+          type: "http",
+          url: tools.url,
+          headers: { authorization: `Bearer ${Redacted.value(tools.bearer)}` },
+        },
+      })
+
+      connected =
+        added.includes(GLASS_TOOLS_MCP_SERVER) && !Object.hasOwn(errors, GLASS_TOOLS_MCP_SERVER)
+
+      return errors
+    },
+    approves: (_, server) =>
+      connected && server?.source === "dynamic" && server.name === GLASS_TOOLS_MCP_SERVER,
+  }
+}
+
+const reviewPolicy = (brief: ReviewBrief): SessionPolicy => ({
   options: {
     systemPrompt: { type: "preset", preset: "claude_code", append: brief.instructions },
     tools: [...claudeTools.review],
@@ -161,26 +177,17 @@ const reviewSetup = (brief: ReviewBrief): Setup => ({
     mcpServers: {
       [GLASS_MCP_SERVER]: createSdkMcpServer({
         name: GLASS_MCP_SERVER,
-        tools: [
-          tool(SUBMIT_REVIEW_TOOL, submitReviewDescription, submitReviewInput, (input) =>
-            toolResult(submitReview(input)),
-          ),
-          tool(SUGGEST_DRAFT_TOOL, suggestDraftDescription, suggestDraftInput, (input) =>
-            toolResult(suggestDraft(brief.diffLines)(input)),
-          ),
-        ],
+        tools: reviewTools(brief.diffLines).map(claudeTool),
       }),
     },
   },
-  approvedTools: claudeTools.review,
+  approves: (name, server) =>
+    server === undefined
+      ? claudeTools.review.includes(name)
+      : server.source === "sdk" && server.name === GLASS_MCP_SERVER,
 })
 
-// WARNING: A folder's own config may name an MCP server anything, even one whose tool names start like Glass's, so trust only where Claude Code says a server came from.
-const isGlassServer = (server: McpServerProvenance | undefined) =>
-  (server?.source === "sdk" && server.name === GLASS_MCP_SERVER) ||
-  (server?.source === "dynamic" && server.name === GLASS_TOOLS_MCP_SERVER)
-
-const pluginOptions = (skills: ReadonlyArray<WrittenSkills>): Options =>
+const pluginOptions = (skills: ReadonlyArray<WrittenSkills>): Pick<Options, "plugins"> =>
   skills.length === 0
     ? {}
     : {
@@ -197,7 +204,7 @@ const startClaude = (
   folder: string,
   prompt: AsyncIterable<SDKUserMessage>,
   canUseTool: CanUseTool,
-  { options, addedServers }: Pick<Setup, "options" | "addedServers">,
+  { options, connect }: ClaudeLaunch,
 ): Effect.Effect<
   {
     readonly session: ClaudeQuery
@@ -216,12 +223,10 @@ const startClaude = (
           options: {
             pathToClaudeCodeExecutable: sdkExecutable(command),
             cwd: folder,
-            // WARNING: The Agent SDK's default system prompt is empty, unlike the terminal claude's.
             systemPrompt: { type: "preset", preset: "claude_code" },
             includePartialMessages: true,
             ...options,
             canUseTool,
-            // WARNING: Required so the user can switch to bypassPermissions between Turns.
             allowDangerouslySkipPermissions: true,
             stderr: (data) => {
               if (data.trim() !== "") runFork(Effect.logWarning("claude wrote to stderr", data))
@@ -235,8 +240,7 @@ const startClaude = (
     const { initialized, unconnected } = yield* Effect.tryPromise({
       try: async () => ({
         initialized: await session.initializationResult(),
-        unconnected:
-          addedServers === undefined ? {} : (await session.setMcpServers(addedServers)).errors,
+        unconnected: (await connect?.(session)) ?? {},
       }),
       catch: (error) => error,
     }).pipe(
@@ -378,7 +382,12 @@ const agentCommands = (commands: ReadonlyArray<SlashCommand>) =>
   commands.map(({ name, description }): AgentCommand => ({ name, description }))
 
 // WARNING: The handshake sends the model nothing but still starts the folder's MCP servers, plugins, and SessionStart hooks.
-const handshake = (sdk: ClaudeSdk, command: string, folder: string, options: Options = {}) =>
+const handshake = (
+  sdk: ClaudeSdk,
+  command: string,
+  folder: string,
+  options: ClaudeLaunch["options"] = {},
+) =>
   startClaude(
     sdk,
     command,
@@ -392,8 +401,9 @@ const startSession = Effect.fnUntraced(function* (
   sdk: ClaudeSdk,
   command: string,
   { folder, thread, skills, report, turnChanged, workingChanged }: SessionStart,
-  setup: Setup,
+  makePolicy: () => SessionPolicy,
 ) {
+  const policy = makePolicy()
   const prompts = yield* Queue.unbounded<SDKUserMessage>()
   const requests = yield* Queue.unbounded<Input>()
   const waiting = waitingRequests(requests)
@@ -426,7 +436,7 @@ const startSession = Effect.fnUntraced(function* (
   )
 
   const canUseTool: CanUseTool = (toolName, input, { toolUseID, signal, mcpServer }) =>
-    isGlassServer(mcpServer) || setup.approvedTools.includes(toolName)
+    policy.approves(toolName, mcpServer)
       ? Promise.resolve({ behavior: "allow", updatedInput: input })
       : runPromise(
           ask(
@@ -444,10 +454,10 @@ const startSession = Effect.fnUntraced(function* (
     Stream.toAsyncIterable(Stream.fromQueue(prompts)),
     canUseTool,
     {
-      ...setup,
+      ...policy,
       options: {
         ...(saved === undefined ? { sessionId: thread } : { resume: thread }),
-        ...setup.options,
+        ...policy.options,
         ...pluginOptions(skills),
       },
     },
@@ -588,7 +598,7 @@ export const claudeAdapter = (command: string, sdk: ClaudeSdk = liveSdk): Harnes
     ),
 
   start: (options) =>
-    startSession(sdk, command, options, threadSetup(options.tools, options.instructions)),
+    startSession(sdk, command, options, () => threadPolicy(options.tools, options.instructions)),
 
-  startReview: (options) => startSession(sdk, command, options, reviewSetup(options.review)),
+  startReview: (options) => startSession(sdk, command, options, () => reviewPolicy(options.review)),
 })

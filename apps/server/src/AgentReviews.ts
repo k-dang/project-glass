@@ -30,7 +30,7 @@ import {
 } from "effect"
 import { SqlClient } from "effect/sql"
 import { join } from "node:path"
-import { type AgentReviewAnswer, acceptedReviewOf } from "./agentHost/submitReviewTool"
+import { type AgentReviewAnswer, acceptedReviewOf } from "./agentHost/reviewTools"
 import { agentReviewInstructions, agentReviewPrompt, MAX_HOTSPOTS } from "./agentReviewPrompt"
 import { type CheckoutRunFailure, CheckoutRuns } from "./CheckoutRuns"
 import { GitHubClient } from "./github/GitHubClient"

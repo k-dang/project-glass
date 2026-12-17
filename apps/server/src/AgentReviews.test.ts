@@ -464,7 +464,7 @@ it.live("keeps the Suggested drafts the agent places on lines of the diff", () =
 
     yield* f.send(threadId, "suggest new:greet.ts:2 Could this keep the caller's `!`?")
     yield* f.transcript(threadId, ended(2))
-    yield* f.send(threadId, "suggest new:main.ts:1 Unrelated aside.")
+    yield* f.send(threadId, "suggest new:constructor:1 Unrelated aside.")
     yield* f.transcript(threadId, ended(3))
     yield* f.send(threadId, "suggest old:greet.ts:1 Why drop hello?")
 
