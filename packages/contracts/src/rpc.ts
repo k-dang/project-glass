@@ -295,7 +295,11 @@ export class GlassRpcs extends RpcGroup.make(
     payload: {
       pullRequestId: Schema.String,
       workspace: Schema.NullOr(
-        Schema.Struct({ revision: Revision, updatedAt: Schema.DateTimeUtcFromString }),
+        Schema.Struct({
+          revision: Revision,
+          updatedAt: Schema.DateTimeUtcFromString,
+          requestedReviewers: Schema.Array(Schema.String),
+        }),
       ),
     },
     success: Schema.Struct({ status: Schema.NullOr(PullRequestStatus), changed: Schema.Boolean }),

@@ -42,30 +42,31 @@ export class PullRequestWorkspaces extends Context.Service<
       const queue = yield* Queue
       const scope = yield* Scope.Scope
       const slots = yield* Semaphore.make(PREFETCH_SLOTS)
-      const prefetches = new Map<string, Prefetch>()
-      // WARNING: GitHub doesn't move updatedAt for some of Glass's own writes, such as viewed files, so a workspace is served from here at most once.
-      const opened = new Set<string>()
+      const prefetches = new Map<string, Prefetch | "opened">()
 
-      const take = (key: string) => {
+      const consume = (key: string) => {
         const taken = prefetches.get(key)
-        prefetches.delete(key)
+        prefetches.set(key, "opened")
 
-        return taken
+        return taken === "opened" ? undefined : taken
       }
 
       const drop = (key: string) =>
         Effect.suspend(() => {
-          const dropped = take(key)
+          const dropped = prefetches.get(key)
 
-          return dropped === undefined ? Effect.void : Fiber.interrupt(dropped.fiber)
+          if (dropped === "opened" || dropped === undefined) return Effect.void
+          prefetches.delete(key)
+
+          return Fiber.interrupt(dropped.fiber)
         })
 
       const prefetchOne = Effect.fnUntraced(function* ({ ref, updatedAt }: HeldPullRequest) {
         const key = referenceKey(ref)
 
-        if (opened.has(key)) return
-
         const current = prefetches.get(key)
+
+        if (current === "opened") return
         const settled = current?.fiber.pollUnsafe()
 
         if (
@@ -93,7 +94,7 @@ export class PullRequestWorkspaces extends Context.Service<
           Effect.forkIn(scope),
         )
 
-        if (opened.has(key)) yield* Fiber.interrupt(fiber)
+        if (prefetches.get(key) === "opened") yield* Fiber.interrupt(fiber)
         else prefetches.set(key, { updatedAt, fiber, reading })
       })
 
@@ -133,9 +134,7 @@ export class PullRequestWorkspaces extends Context.Service<
 
       const open = Effect.fn("PullRequestWorkspaces.open")(function* (ref: PullRequestRef) {
         const key = referenceKey(ref)
-        const taken = take(key)
-
-        opened.add(key)
+        const taken = consume(key)
 
         const ready = taken === undefined ? null : yield* usable(taken)
 

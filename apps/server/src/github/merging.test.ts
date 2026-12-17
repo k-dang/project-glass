@@ -134,6 +134,32 @@ describe("Merging", () => {
     }),
   )
 
+  it.live("reports a stale Revision when the head moves between preflight and merge", () =>
+    Effect.gen(function* () {
+      const { github, client } = yield* startSignedInBackend
+      const pr = github.seedPullRequest({ base, head })
+
+      const { pullRequest, revision } = yield* client.LoadPullRequest({
+        pullRequest: new PullRequestRef(pr),
+      })
+
+      github.beforeNext("/graphql", () =>
+        github.beforeNext("/graphql", () => pr.push({ head: { sha: "h2", files: head.files } })),
+      )
+
+      const error = yield* client
+        .MergePullRequest({
+          pullRequestId: pullRequest.id,
+          pullRequest: pullRequest.ref,
+          revision,
+          action: Merge.make({ method: "merge" }),
+        })
+        .pipe(Effect.flip)
+
+      assert.deepStrictEqual([error, pr.state], [new StaleRevision(), "OPEN"])
+    }),
+  )
+
   it.live("passes on GitHub's reason when it won't merge", () =>
     Effect.gen(function* () {
       const { github, client } = yield* startSignedInBackend

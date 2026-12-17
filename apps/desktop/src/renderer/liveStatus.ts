@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
-import { type PullRequestWorkspace, withStatus } from "@glass/contracts"
+import { type PullRequestWorkspace, withStatus, requestedReviewerNames } from "@glass/contracts"
 import { Option, Stream } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { useMemo } from "react"
@@ -38,7 +38,11 @@ const watch = (pullRequestId: string, workspace: PullRequestWorkspace | null) =>
             workspace:
               workspace === null
                 ? null
-                : { revision: workspace.revision, updatedAt: workspace.updatedAt },
+                : {
+                    revision: workspace.revision,
+                    updatedAt: workspace.updatedAt,
+                    requestedReviewers: requestedReviewerNames(workspace.pullRequest.reviewers),
+                  },
           }),
         ),
       )

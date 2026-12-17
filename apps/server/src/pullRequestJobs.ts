@@ -246,7 +246,6 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
     })
   }
 
-  // WARNING: The wait stays interruptible, or a replacement cannot stop work that is already waiting to commit.
   const changeJob = <E>(
     job: PullRequestJob<O, P, F>,
     happened: Effect.Effect<JobEvent<O, P, F>, E>,

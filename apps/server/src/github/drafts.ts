@@ -1,7 +1,7 @@
 import { type ChangedFile, Draft, FlaggedPlace, LinePlace } from "@glass/contracts"
 import { Schema } from "effect"
-import { fromGitHubSide, GitHubDiffSide } from "./diffSide"
-import { type GitHubReviewThread, isOnLine, textDiffPaths } from "./comments"
+import { GitHubDiffSide } from "./diffSide"
+import { type GitHubReviewThread, reviewAnchor, textDiffPaths } from "./comments"
 
 export const ADD_DRAFT_MUTATION = `mutation AddPullRequestReviewThread($pullRequestId: ID!, $path: String!, $line: Int!, $side: DiffSide!, $body: String!) {
   addPullRequestReviewThread(input: { pullRequestId: $pullRequestId, path: $path, line: $line, side: $side, body: $body }) {
@@ -9,7 +9,6 @@ export const ADD_DRAFT_MUTATION = `mutation AddPullRequestReviewThread($pullRequ
   }
 }`
 
-// WARNING: GitHub's update and delete mutations also act on published comments.
 export const DRAFT_STATE_QUERY = `query DraftState($id: ID!) {
   node(id: $id) { ... on PullRequestReviewComment { state } }
 }`
@@ -52,20 +51,21 @@ export const toDrafts = (
 
   for (const reviewThread of reviewThreads) {
     const { path } = reviewThread
-    const onLine = isOnLine(reviewThread, shown)
+    const anchor = reviewAnchor(reviewThread, shown)
 
     for (const { id, body, state, diffHunk } of reviewThread.comments.nodes) {
       if (state !== "PENDING") continue
 
-      const place = onLine
-        ? LinePlace.make({ side: fromGitHubSide(reviewThread.diffSide), line: reviewThread.line })
-        : FlaggedPlace.make({
-            originalLine:
-              reviewThread.subjectType === "FILE" || reviewThread.originalLine === null
-                ? "whole-file"
-                : reviewThread.originalLine,
-            diffHunk,
-          })
+      const place =
+        anchor !== null
+          ? LinePlace.make(anchor)
+          : FlaggedPlace.make({
+              originalLine:
+                reviewThread.subjectType === "FILE" || reviewThread.originalLine === null
+                  ? "whole-file"
+                  : reviewThread.originalLine,
+              diffHunk,
+            })
 
       drafts.push(new Draft({ id, path, place, body }))
     }

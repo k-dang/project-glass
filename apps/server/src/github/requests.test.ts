@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { GitHubUnavailable } from "@glass/contracts"
+import { GitHubUnavailable, Revision, StaleRevision } from "@glass/contracts"
 import { Deferred, Effect, Fiber, Redacted, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { clientWith } from "../../test/gitHubClient"
@@ -196,6 +196,58 @@ describe("Sharing GitHub reads", () => {
         assert.strictEqual((yield* github.viewer).login, "latest")
         assert.strictEqual(requests, 2)
       }),
+  )
+
+  it.live("a mutation checks the Revision again even if an older read is pending", () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>()
+      const old = Promise.withResolvers<Response>()
+      const revision = new Revision({ base: "base", head: "old" })
+
+      const response = (headRefOid: string) =>
+        Response.json({
+          data: {
+            node: {
+              baseRefOid: revision.base,
+              headRefOid,
+              updatedAt: "2026-01-01T00:00:00Z",
+              reviews: { nodes: [] },
+            },
+          },
+        })
+
+      const operations: Array<string> = []
+
+      const github = yield* clientWith(async (input, init) => {
+        const { operationName } = Schema.decodeUnknownSync(
+          Schema.Struct({ operationName: Schema.String }),
+        )(await new Request(input, init).json())
+
+        operations.push(operationName)
+
+        if (operations.length === 1) {
+          Deferred.doneUnsafe(started, Effect.void)
+
+          return old.promise
+        }
+
+        return response("new")
+      })
+
+      const reading = yield* Effect.forkChild(github.currentRevision("pr"))
+      yield* Deferred.await(started)
+
+      const writing = yield* Effect.forkChild(
+        github.setFileViewed("pr", revision, "README.md", true).pipe(Effect.flip),
+        { startImmediately: true },
+      )
+
+      old.resolve(response("old"))
+
+      assert.deepStrictEqual(yield* Fiber.join(reading), revision)
+      assert.deepStrictEqual(yield* Fiber.join(writing), new StaleRevision())
+      assert.deepStrictEqual(operations, ["PullRequestRevision", "PullRequestRevision"])
+    }),
   )
 
   it.live("a refresh after a write cannot join a read started before that write", () =>

@@ -1,4 +1,9 @@
-import { PullRequestStatus, type PullRequestRef, type Revision } from "@glass/contracts"
+import {
+  PullRequestStatus,
+  type PullRequestRef,
+  type Revision,
+  requestedReviewerNames,
+} from "@glass/contracts"
 import {
   Clock,
   Context,
@@ -21,7 +26,11 @@ type Read = GitHubClient["Service"]["pullRequestStatus"]
 
 type Snapshot = Effect.Success<ReturnType<Read>>
 
-type Baseline = { readonly revision: Revision; readonly updatedAt: DateTime.Utc }
+type Baseline = {
+  readonly revision: Revision
+  readonly updatedAt: DateTime.Utc
+  readonly requestedReviewers: ReadonlyArray<string>
+}
 
 const POLL_INTERVAL = 30_000
 
@@ -36,10 +45,12 @@ const statusLock = WriteLock.keyed("PullRequestStatus.publish")
 
 const sameStatus = Schema.toEquivalence(Schema.NullOr(PullRequestStatus))
 
-// WARNING: GitHub can remove a review request without changing updatedAt.
+const sameRequests = Schema.toEquivalence(Schema.Array(Schema.String))
+
 const differs = (current: Snapshot, workspace: Baseline) =>
   !Equal.equals(current.revision, workspace.revision) ||
-  !DateTime.Equivalence(current.updatedAt, workspace.updatedAt)
+  !DateTime.Equivalence(current.updatedAt, workspace.updatedAt) ||
+  !sameRequests(requestedReviewerNames(current.status.reviewers), workspace.requestedReviewers)
 
 const make = Effect.gen(function* () {
   const github = yield* GitHubClient
