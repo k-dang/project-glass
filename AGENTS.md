@@ -5,14 +5,13 @@ A desktop work hub for reviewing GitHub pull requests and working with coding ag
 - **Single user**: Kevin is Glass's only user, with one install and no releases. A migration only has to carry his one database forward; backward-compatibility shims and tests for already-run migrations protect nobody.
 - **Domain words** come from [`GLOSSARY.md`](GLOSSARY.md); use them in code, UI copy, and specs.
 - **Decisions** are recorded in [`docs/adr/`](docs/adr/). Check there before changing a design; when the decision itself changes, edit its ADR in place.
-- **Before you finish**, run `pnpm fix`, then fix what it still reports.
 
 ## Effect 4
 
 The repo uses Effect 4, whose APIs differ from the Effect 3 most examples show (`effect/rpc`, `effect/http`, `effect/process` subpaths; `Context.Service`). Read the installed source and its `AGENTS.md` and `ai-docs/` under `node_modules/.pnpm/effect@*/node_modules/effect/` as the truth.
 
 - Expected failures are tagged errors in the error channel; services stay transport-agnostic and RPC handlers stay thin (`apps/server/src/handlers.ts`).
-- A write to state that outlives the call goes through `WriteLock.step`. `WriteLock.exclusive` is for reads and external work and provides no `Held`. `glass/architecture` rejects a direct `Semaphore` import in the server.
+- A write to state that outlives the call goes through `WriteLock.step`. `WriteLock.exclusive` is for reads and external work and provides no `Held`.
 
 ## ui-sdk
 
@@ -25,7 +24,6 @@ Before using ui-sdk (`@ui-sdk/react`, `@ui-sdk/core` in `apps/desktop`), follow 
 
 - Run `pnpm dev:fake` with `--background`, which keeps its window invisible and unfocused so it never covers Kevin's windows.
 - The per-launch secret travels in the `token` query parameter, so request logging stays off (`disableLogger` in `apps/server/src/server.ts`) and HTTP spans redact it (`UrlParams.CurrentRedactedNames` there).
-- The backend and agent host take every `GLASS_` variable out of `process.env` at start (`takeGlassVariables`), so read them through `Config`, and pass a child the ones it needs explicitly.
 - When a leftover process holds a folder (`EBUSY`, `EPERM`), run `node .agents/skills/verify-glass/scripts/glass-verify.ts ps` to see what holds it. Tear down a Glass home with `removeGlassHome` from `apps/server/test/glassHome.ts`.
 
 ## Tests
