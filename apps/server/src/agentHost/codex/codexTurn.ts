@@ -195,14 +195,23 @@ export const step = (
   }
 
   const end = (ending: TurnEnding) => {
-    showSteers(state.steers)
+    const steersNotTakenIn = stopping === null ? [] : state.steers.map(withContextOf)
+
+    if (stopping === null) showSteers(state.steers)
 
     const waiting = state.turn.parts.flatMap((part) => (isWaiting(part) ? [part.requestId] : []))
 
     if (waiting.length > 0) commands.push(Command.Withdraw({ requestIds: waiting }))
 
-    for (const event of endTurnEvents(state.turn.id, state.turn.parts, { at: now, ending }))
-      emit(event)
+    for (const event of endTurnEvents(state.turn.id, state.turn.parts, { at: now, ending })) {
+      const reported =
+        Predicate.isTagged(event, "TurnEnded") && steersNotTakenIn.length > 0
+          ? { ...event, steersNotTakenIn }
+          : event
+
+      emit(reported)
+    }
+
     ended = true
   }
 

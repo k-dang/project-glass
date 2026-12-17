@@ -1106,34 +1106,39 @@ it.effect("queues a Steer the host refuses, as it does once the Turn is stopping
   }).pipe(Effect.provide(layer)),
 )
 
-it.effect("fails a Steer whose reply the connection lost instead of sending it again", () =>
-  Effect.gen(function* () {
-    const desk = yield* scripted({
-      "agent-a": {
-        running: true,
-        steer: () =>
-          Effect.fail(
-            new RpcClientError.RpcClientError({
-              reason: new Socket.SocketCloseError({ code: 1006, closeReason: "Dropped" }),
-            }),
-          ),
-      },
-    })
+for (const [source, error] of [
+  [
+    "connection",
+    new RpcClientError.RpcClientError({
+      reason: new Socket.SocketCloseError({ code: 1006, closeReason: "Dropped" }),
+    }),
+  ],
+  ["agent", new HostThreadError({ message: "No reply", deliveryUncertain: true })],
+] as const) {
+  it.effect(`fails a Steer whose reply the ${source} lost instead of sending it again`, () =>
+    Effect.gen(function* () {
+      const desk = yield* scripted({
+        "agent-a": {
+          running: true,
+          steer: () => Effect.fail(error),
+        },
+      })
 
-    const thread = desk.threads.get("agent-a")
-    assert.isDefined(thread)
+      const thread = desk.threads.get("agent-a")
+      assert.isDefined(thread)
 
-    yield* desk.turns.send("agent-a", sent("Build it"))
-    const error = yield* desk.turns.steer(thread, sent("nudge")).pipe(Effect.flip)
+      yield* desk.turns.send("agent-a", sent("Build it"))
+      const failure = yield* desk.turns.steer(thread, sent("nudge")).pipe(Effect.flip)
 
-    const { queued } = yield* desk.transcripts.read("agent-a")
-    assert.deepStrictEqual(queued, [])
-    assert.equal(
-      error.message,
-      "Glass lost touch with the agent while steering, so it may already have your message. If it isn't in the Turn or Queued once the Turn ends, send it again.",
-    )
-  }).pipe(Effect.provide(layer)),
-)
+      const { queued } = yield* desk.transcripts.read("agent-a")
+      assert.deepStrictEqual(queued, [])
+      assert.equal(
+        failure.message,
+        "Glass lost touch with the agent while steering, so it may already have your message. If it isn't in the Turn or Queued once the Turn ends, send it again.",
+      )
+    }).pipe(Effect.provide(layer)),
+  )
+}
 
 it.effect("queues a Steer that never left Glass", () =>
   Effect.gen(function* () {

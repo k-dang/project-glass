@@ -1,4 +1,3 @@
-// WARNING: pi's and Codex's RPC are LF-framed; readline also splits on U+2028 and U+2029, which JSON strings may hold (pi docs/rpc.md).
 export const lineFramer = () => {
   let pending: Array<string> = []
 
