@@ -123,38 +123,57 @@ describe("Activity log", () => {
     }),
   )
 
-  it.live("stamps the asked kinds of the current Connection's Activity since a moment", () =>
+  it.live("counts the viewer's Activity across 90 local days including the fall clock change", () =>
     Effect.gen(function* () {
       const home = yield* isolatedHome
       const { client } = yield* startSignedInBackend(home)
       const database = new DatabaseSync(join(home, ".project-glass", "glass.db"))
+      const now = new Date(2026, 10, 4, 15, 30)
+      const midnight = (day: number) => new Date(now.getFullYear(), now.getMonth(), day)
+      const first = midnight(4 - 89)
 
       try {
         const insert = database.prepare(
-          "INSERT INTO activity (kind, payload, occurred_at, login) VALUES (?, ?, ?, ?)",
+          "INSERT INTO activity (kind, payload, occurred_at, login) VALUES (?, '{}', ?, ?)",
         )
 
-        insert.run("ReplySent", "{}", "2026-10-31T23:59:59.999Z", VIEWER.login)
-        insert.run("ReplySent", "{}", "2026-11-01T00:00:00.000Z", VIEWER.login)
-        insert.run("FileViewed", "{}", "2026-11-02T00:00:00.000Z", VIEWER.login)
-        insert.run("ToDoDone", "{}", "2026-11-02T09:00:00.000Z", VIEWER.login)
-        insert.run("ToDoDone", "{}", "2026-11-03T09:00:00.000Z", "another-user")
+        const record = (kind: Activity["_tag"], at: Date, login: string = VIEWER.login) =>
+          insert.run(kind, at.toISOString(), login)
+
+        record("ReplySent", new Date(first.getTime() - 1))
+        record("ThreadStarted", first)
+        record("ReplySent", midnight(1))
+        record("ReplySent", new Date(midnight(2).getTime() - 1))
+        record("ReplySent", midnight(2))
+        record("ReviewSubmitted", midnight(2), VIEWER.login.toUpperCase())
+        record("FileViewed", midnight(3))
+        record("ToDoDone", midnight(3), "another-user")
+
+        for (let i = 0; i < 100; i++) record("ToDoDone", midnight(4))
+        record("ThreadStarted", midnight(5))
       } finally {
         database.close()
       }
 
-      const stamps = yield* client.ListActivityStamps({
-        since: DateTime.makeUnsafe("2026-11-01T00:00:00Z"),
-        kinds: ["ReplySent", "ToDoDone"],
+      const days = yield* client.ListActivityDays({
+        now: DateTime.fromDateUnsafe(now),
       })
 
       assert.deepStrictEqual(
-        stamps
-          .map(({ kind, occurredAt }) => [kind, DateTime.formatIso(occurredAt)] as const)
-          .toSorted(([, a], [, b]) => a.localeCompare(b)),
+        days.map(({ day }) => day),
+        Array.from({ length: 90 }, (_, index) => midnight(4 - 89 + index).getTime()),
+      )
+      assert.strictEqual(days[0]!.ThreadStarted, 1)
+      assert.strictEqual(days[0]!.ReplySent, 0)
+      assert.deepStrictEqual(
+        days
+          .slice(-4)
+          .map((row) => [row.ReviewSubmitted, row.ReplySent, row.ThreadStarted, row.ToDoDone]),
         [
-          ["ReplySent", "2026-11-01T00:00:00.000Z"],
-          ["ToDoDone", "2026-11-02T09:00:00.000Z"],
+          [0, 2, 0, 0],
+          [1, 1, 0, 0],
+          [0, 0, 0, 0],
+          [0, 0, 0, 100],
         ],
       )
     }),

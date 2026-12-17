@@ -3,10 +3,10 @@ import { Rpc, RpcGroup } from "effect/rpc"
 import {
   ACTIVITY_PAGE_SIZE,
   Activity,
-  ActivityKind,
+  ACTIVITY_CHART_DAYS,
+  ActivityDay,
   ActivityLogError,
   ActivityPage,
-  ActivityStamp,
 } from "./activity"
 import { AgentReviewFailure, AgentReviewState, ReviewPrompt } from "./agentReview"
 import { AskAnswer, AskFailure, AskPlace, AskQuestion } from "./ask"
@@ -383,9 +383,9 @@ export class GlassRpcs extends RpcGroup.make(
     success: ActivityPage,
     error: Schema.Union([ConnectionError, ActivityLogError]),
   }),
-  Rpc.make("ListActivityStamps", {
-    payload: { since: Schema.DateTimeUtcFromString, kinds: Schema.NonEmptyArray(ActivityKind) },
-    success: Schema.Array(ActivityStamp),
+  Rpc.make("ListActivityDays", {
+    payload: { now: Schema.DateTimeUtcFromString },
+    success: Schema.Array(ActivityDay).check(Schema.isMaxLength(ACTIVITY_CHART_DAYS)),
     error: Schema.Union([ConnectionError, ActivityLogError]),
   }),
   Rpc.make("ListToDos", { success: Schema.Array(ToDo), error: ToDoError }),

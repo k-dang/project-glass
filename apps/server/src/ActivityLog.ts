@@ -1,9 +1,9 @@
 import {
   Activity,
-  type ActivityKind,
+  ACTIVITY_CHART_DAYS,
+  ActivityDay,
   ActivityLogError,
   ActivityPage,
-  ActivityStamp,
   LoggedActivity,
   PullRequestRef,
 } from "@glass/contracts"
@@ -17,7 +17,7 @@ const decodeReferences = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ ref: Schema.fromJsonString(PullRequestRef) })),
 )
 
-const decodeStamps = Schema.decodeUnknownEffect(Schema.Array(ActivityStamp))
+const decodeDays = Schema.decodeUnknownEffect(Schema.Array(ActivityDay))
 
 const decodeLogged = Schema.decodeUnknownEffect(
   Schema.Struct({ ...LoggedActivity.fields, activity: Schema.fromJsonString(Activity) }),
@@ -36,11 +36,10 @@ export class ActivityLog extends Context.Service<
       limit: number,
       beforeId?: number,
     ) => Effect.Effect<ActivityPage, ActivityLogError>
-    readonly stamps: (
+    readonly dailyCounts: (
       login: string,
-      since: DateTime.Utc,
-      kinds: ReadonlyArray<ActivityKind>,
-    ) => Effect.Effect<ReadonlyArray<ActivityStamp>, ActivityLogError>
+      now: DateTime.Utc,
+    ) => Effect.Effect<ReadonlyArray<ActivityDay>, ActivityLogError>
   }
 >()("@glass/server/ActivityLog") {
   static readonly layer = Layer.effect(
@@ -128,19 +127,40 @@ export class ActivityLog extends Context.Service<
         ),
       )
 
-      const stamps = Effect.fn("ActivityLog.stamps")(
-        function* (viewer: string, since: DateTime.Utc, kinds: ReadonlyArray<ActivityKind>) {
+      const dailyCounts = Effect.fn("ActivityLog.dailyCounts")(
+        function* (viewer: string, now: DateTime.Utc) {
+          const today = DateTime.toDate(now)
+
+          const midnight = (offset: number) =>
+            new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset)
+
+          const days = Array.from({ length: ACTIVITY_CHART_DAYS }, (_, index) => {
+            const offset = index + 1 - ACTIVITY_CHART_DAYS
+            const start = midnight(offset)
+
+            return sql`(${start.getTime()}, ${start.toISOString()}, ${midnight(offset + 1).toISOString()})`
+          })
+
+          const count = (kind: Activity["_tag"]) => sql`(
+            SELECT count(*) FROM activity
+            WHERE lower(login) = lower(${viewer}) AND kind = ${kind}
+              AND occurred_at >= start AND occurred_at < end
+          )`
+
           const rows = yield* sql`
-            SELECT kind, occurred_at AS occurredAt
-            FROM activity
-            WHERE lower(login) = lower(${viewer})
-              AND occurred_at >= ${DateTime.formatIso(since)}
-              AND kind IN ${sql.in(kinds)}
+            WITH days(day, start, end) AS (VALUES ${sql.csv(days)})
+            SELECT day,
+              ${count("ReviewSubmitted")} AS ReviewSubmitted,
+              ${count("ReplySent")} AS ReplySent,
+              ${count("ThreadStarted")} AS ThreadStarted,
+              ${count("ToDoDone")} AS ToDoDone
+            FROM days
+            ORDER BY day
           `
 
-          return yield* decodeStamps(rows)
+          return yield* decodeDays(rows)
         },
-        Effect.tapError((cause) => Effect.logWarning("Couldn't read the Activity stamps", cause)),
+        Effect.tapError((cause) => Effect.logWarning("Couldn't read daily Activity counts", cause)),
         Effect.mapError(
           () => new ActivityLogError({ message: "Couldn't load your Activity. Try again." }),
         ),
@@ -151,7 +171,7 @@ export class ActivityLog extends Context.Service<
         changes: SubscriptionRef.changes(writes),
         touchedPullRequests,
         list,
-        stamps,
+        dailyCounts,
       })
     }),
   )
