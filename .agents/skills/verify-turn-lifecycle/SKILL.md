@@ -30,13 +30,13 @@ Expect `Result: ok`: every rule holds and every mutant is caught. The full check
 
 ## Coverage
 
-Synced with the code at commit `f829dd33`. Before you trust a result, run `git diff f829dd33 -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `557deae7`. Before you trust a result, run `git diff 557deae7 -- <files below>`. If a covered function changed, compare it with its actions first.
 
 | Model | Code |
 | --- | --- |
 | `Step`, `Redelivered`, `TakesParts` | `stepTurn` (its state and its `redeliver` effect) and `takesParts` in `apps/server/src/turnState.ts` |
 | `YouSend`, `YouSendQueued`, `GlobalChatStartsUpdate`, `StartTurn`, `Settle` | `stepThread` in `apps/server/src/threadState.ts`; `execute`, `insertTurn` and `settle` in `apps/server/src/Transcripts.ts`; `startIfIdle` with `redelivers` in `apps/server/src/Updates.ts`. The Update that wakes a Lead after a lost Turn starts like `YouSend`: it doesn't redeliver and can start ahead of a Queued message. The `verify-update-delivery` skill checks when |
-| `PrepareFails`, `HandOver`, `HostRefuses`, `GlassGetsReply`, `DeliveryTimesOut`, `Refuse` | `deliver`, `dispatch`, `settleUndelivered` in `apps/server/src/ThreadTurns.ts`; `advance` and `writeStep` in `Transcripts.ts`; `begin` in `apps/server/src/agentHost/turnLoop.ts` |
+| `PrepareFails`, `HandOver`, `HostRefuses`, `GlassGetsReply`, `DeliveryTimesOut`, `Refuse` | `deliver`, `dispatch`, `settleUndelivered` in `apps/server/src/ThreadTurns.ts` and `ensureStarted` in `Threads.ts` (the startup deadline also takes `PrepareFails`); `advance` and `writeStep` in `Transcripts.ts`; `begin` in `apps/server/src/agentHost/turnLoop.ts` |
 | `HostAccepts`, `HostRefuses` | `startTurn` in `apps/server/src/agentHost/HostThreads.ts`, which refuses a Turn whose harness is turned off (`adapter` in `apps/server/src/agentHost/HostHarnesses.ts`) |
 | `GlassSavesJournal` | `save` and `writeApplied` in `Transcripts.ts` |
 | `YouStop` | `stop` and `stopHost` in `ThreadTurns.ts`; `stop` in `turnLoop.ts` |
