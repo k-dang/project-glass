@@ -89,7 +89,7 @@ export interface RequestParams {
     readonly threadId: string
     readonly expectedTurnId: string
     readonly input: ReadonlyArray<UserInput>
-    readonly clientUserMessageId?: string
+    readonly clientUserMessageId: string
   }
   readonly "turn/interrupt": { readonly threadId: string; readonly turnId: string }
 }
@@ -106,7 +106,9 @@ export const Turn = Schema.Struct({
 
 export type Turn = typeof Turn.Type
 
-const ThreadOpened = Schema.Struct({ thread: Schema.Struct({ id: Schema.String }) })
+const ThreadOpened = Schema.Struct({
+  thread: Schema.Struct({ id: Schema.Trimmed.check(Schema.isNonEmpty()) }),
+})
 
 const Model = Schema.Struct({
   model: Schema.String,

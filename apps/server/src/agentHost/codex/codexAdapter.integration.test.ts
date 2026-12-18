@@ -214,13 +214,14 @@ it.live("starts a new Codex thread when Codex no longer has the one a Thread kep
     writeFileSync(join(kept, threadId), lost)
 
     const session = yield* f.open(threadId)
+    const now = readFileSync(join(kept, threadId), "utf8")
+    assert.isNotEmpty(now)
+    assert.notEqual(now, lost)
     yield* session.send("Reply with exactly: Ready.")
     const [turn] = yield* f.until(settled(1))
 
     assert.equal(lastTextOf(turn), "Ready.")
-    const now = readFileSync(join(kept, threadId), "utf8")
-    assert.isNotEmpty(now)
-    assert.notEqual(now, lost)
+    assert.equal(readFileSync(join(kept, threadId), "utf8"), now)
   }).pipe(Effect.scoped),
 )
 
