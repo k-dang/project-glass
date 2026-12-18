@@ -107,8 +107,6 @@ export const threadsFixtureWith = ({
       ? seedClone(repositories, repository.owner, repository.repo)
       : { checkout: join(repositories, repository.repo), origin: null, main: syntheticHead }
 
-    vi.stubEnv("GLASS_SCRIPTED_SYNTHETIC_GIT", git ? undefined : "1")
-
     if (!git) syntheticCheckout(clone.checkout, "main")
 
     const sandboxes = installFakeSandboxProvider(home, {

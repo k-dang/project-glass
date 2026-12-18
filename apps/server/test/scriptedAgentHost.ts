@@ -21,19 +21,28 @@ const harnesses = Config.String("GLASS_SCRIPTED_GATES").pipe(
   }),
 )
 
-const changes =
-  process.env["GLASS_SCRIPTED_SYNTHETIC_GIT"] === "1"
-    ? Layer.mock(Changes)({
-        readBranch: (folder) =>
-          Effect.sync(() => ({
-            branch: syntheticBranch(folder),
-            commit: syntheticHead,
-            changed: false,
-          })),
-        branch: (folder) => Effect.sync(() => syntheticBranch(folder)),
-        uncommitted: () => Effect.succeed(false),
-      })
-    : Changes.layer
+const changes = Layer.effect(
+  Changes,
+  Effect.map(Changes, (git) =>
+    Changes.of({
+      ...git,
+      readBranch: (folder, baseRef) => {
+        const branch = syntheticBranch(folder)
+
+        return branch === undefined
+          ? git.readBranch(folder, baseRef)
+          : Effect.succeed({ branch, commit: syntheticHead, changed: false })
+      },
+      branch: (folder) => {
+        const branch = syntheticBranch(folder)
+
+        return branch === undefined ? git.branch(folder) : Effect.succeed(branch)
+      },
+      uncommitted: (folder) =>
+        syntheticBranch(folder) === undefined ? git.uncommitted(folder) : Effect.succeed(false),
+    }),
+  ),
+).pipe(Layer.provide(Changes.layer))
 
 serveAgentHost(
   Effect.succeed(defaultHarnessSettings),
