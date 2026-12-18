@@ -18,6 +18,7 @@ import type { SingleWriteLock } from "./writeLock"
 import type { PlacedThread, ThreadHosting } from "./Placement"
 import { stopOnHost } from "./reviewHosting"
 import { Issues } from "./Issues"
+import { SwarmStore, withMember } from "./SwarmStore"
 import { Transcripts } from "./Transcripts"
 import { LeadNotes } from "./LeadNotes"
 import { threadNotes } from "./FeedbackNotes"
@@ -87,6 +88,7 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
 }) {
   const { sql, lock, rows, find, hostingOf, stored } = services
   const issues = yield* Issues
+  const swarms = yield* SwarmStore
   const transcripts = yield* Transcripts
   const leadNotes = yield* LeadNotes
   const scope = yield* Scope.Scope
@@ -122,6 +124,11 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
 
     if (!stopped) yield* stopOnHost(hosting, row)
     yield* hosting.remove(row)
+
+    if (row.thread.swarmId !== null)
+      yield* swarms.update(row.thread.swarmId, (swarm) =>
+        Effect.succeed(withMember(swarm, threadId, { state: "left", doing: null })),
+      )
     yield* issues.removeOf(threadId, (deleteIssues) =>
       transcripts.remove(threadId, [
         sql`DELETE FROM thread_unsent_message WHERE thread_id = ${threadId}`,

@@ -21,6 +21,7 @@ import type { Branch, EndedPullRequest } from "./github/branchPullRequests"
 import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { Threads } from "./Threads"
+import { SwarmStore } from "./SwarmStore"
 import { PullRequestLists } from "./PullRequestLists"
 import { type Mirror, mirrorOf, PullRequestMirror } from "./PullRequestMirror"
 import { Transcripts } from "./Transcripts"
@@ -58,6 +59,7 @@ const openPullRequestOf = (mirror: Mirror, { repository, branch }: Branch) =>
 
 export const pullRequestsOpenedBy = (threads: ReadonlyArray<Thread>, mirror: Mirror | undefined) =>
   threads.flatMap((thread) => {
+    if (thread.swarmId !== null) return []
     const branch = branchOf(thread)
 
     const open =
@@ -72,15 +74,20 @@ interface Lookup extends Branch {
   readonly since: DateTime.Utc
 }
 
+interface TrackedThread {
+  readonly thread: Thread
+  readonly since: DateTime.Utc
+}
+
 const endedLookups = (
-  threads: ReadonlyArray<Thread>,
+  threads: ReadonlyArray<TrackedThread>,
   mirror: Mirror | undefined,
 ): ReadonlyArray<Lookup> => {
   if (mirror === undefined) return []
 
   const lookups = new Map<string, Lookup>()
 
-  for (const thread of threads) {
+  for (const { thread, since } of threads) {
     const branch = branchOf(thread)
 
     if (
@@ -89,9 +96,8 @@ const endedLookups = (
       mirrorOf(mirror, branch.repository) !== undefined &&
       openPullRequestOf(mirror, branch) === undefined
     ) {
-      const since = lookups.get(branchKey(branch))?.since ?? thread.createdAt
-
-      lookups.set(branchKey(branch), { ...branch, since: DateTime.max(since, thread.createdAt) })
+      const previous = lookups.get(branchKey(branch))?.since ?? since
+      lookups.set(branchKey(branch), { ...branch, since: DateTime.max(since, previous) })
     }
   }
 
@@ -102,13 +108,13 @@ const endedSince = (since: DateTime.Utc, ended: EndedPullRequest | undefined) =>
   ended !== undefined && DateTime.isGreaterThanOrEqualTo(ended.createdAt, since) ? ended : undefined
 
 const pullRequestsOf = (
-  threads: ReadonlyArray<Thread>,
+  threads: ReadonlyArray<TrackedThread>,
   mirror: Mirror | undefined,
   ended: Ended,
 ): ReadonlyArray<ThreadPullRequest> =>
   mirror === undefined
     ? []
-    : threads.flatMap((thread) => {
+    : threads.flatMap(({ thread, since }) => {
         const branch = branchOf(thread)
 
         if (branch === undefined) return []
@@ -117,7 +123,7 @@ const pullRequestsOf = (
 
         const found =
           open === undefined
-            ? endedSince(thread.createdAt, ended.get(branchKey(branch)))
+            ? endedSince(since, ended.get(branchKey(branch)))
             : { ...open, state: PullRequestOpen.make({ checks: open.checks }) }
 
         return found === undefined
@@ -144,6 +150,7 @@ export class ThreadPullRequests extends Context.Service<
     ThreadPullRequests,
     Effect.gen(function* () {
       const threads = yield* Threads
+      const swarms = yield* SwarmStore
       const mirror = yield* PullRequestMirror
       const lists = yield* PullRequestLists
       const transcripts = yield* Transcripts
@@ -195,7 +202,17 @@ export class ThreadPullRequests extends Context.Service<
         current: ReadonlyArray<Thread>,
         mirrored: Mirror | undefined,
       ) {
-        const branches = endedLookups(current, mirrored)
+        const created = new Map((yield* swarms.list).map((s) => [s.id, s.createdAt]))
+
+        const tracked = current.map((thread) => ({
+          thread,
+          since:
+            thread.swarmId === null
+              ? thread.createdAt
+              : (created.get(thread.swarmId) ?? thread.createdAt),
+        }))
+
+        const branches = endedLookups(tracked, mirrored)
 
         const keys = branches
           .map((branch) => `${branchKey(branch)}@${DateTime.formatIso(branch.since)}`)
@@ -214,7 +231,7 @@ export class ThreadPullRequests extends Context.Service<
           )
         }
 
-        yield* SubscriptionRef.set(listed, pullRequestsOf(current, mirrored, yield* Ref.get(ended)))
+        yield* SubscriptionRef.set(listed, pullRequestsOf(tracked, mirrored, yield* Ref.get(ended)))
       })
 
       yield* Stream.zipLatest(threads.watch(), mirror.changes).pipe(
