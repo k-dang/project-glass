@@ -23,6 +23,8 @@ import { WriteLock } from "./writeLock"
 
 const lock = WriteLock.keyed("SwarmStore")
 
+export const swarmWork = WriteLock.keyed("Swarm.work")
+
 const stored = storedOr(() => new ThreadError({ message: "Couldn't save the Swarm. Try again." }))
 
 const record = Schema.fromJsonString(Swarm)

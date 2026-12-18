@@ -7,14 +7,13 @@ import { Git } from "./git"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { LocalPlacement, worktreeFolder } from "./LocalPlacement"
 import { ServerConfig } from "./ServerConfig"
-import { SwarmStore, memberOf, swarmBranch, withMember } from "./SwarmStore"
+import { SwarmDelivery } from "./SwarmDelivery"
+import { SwarmStore, memberOf, swarmBranch, swarmWork, withMember } from "./SwarmStore"
 import { Threads } from "./Threads"
-import { WriteLock } from "./writeLock"
-
-export const swarmWork = WriteLock.keyed("Swarm.work")
 
 const make = Effect.gen(function* () {
   const store = yield* SwarmStore
+  const delivery = yield* SwarmDelivery
   const threads = yield* Threads
   const placement = yield* LocalPlacement
   const checkouts = yield* LocalCheckouts
@@ -186,7 +185,11 @@ const make = Effect.gen(function* () {
     setOn: (id: string, on: boolean) =>
       swarmWork.exclusive(
         id,
-        store.update(id, (swarm) => Effect.succeed({ ...swarm, on })),
+        Effect.gen(function* () {
+          if (!on) yield* delivery.cancel(id)
+
+          return yield* store.update(id, (swarm) => Effect.succeed({ ...swarm, on }))
+        }),
       ),
     remove: (id: string, discardUncommitted: boolean) =>
       swarmWork.exclusive(id, remove(id, discardUncommitted)),

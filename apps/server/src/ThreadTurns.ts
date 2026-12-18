@@ -32,6 +32,7 @@ import { ToDos } from "./ToDos"
 import {
   encodeImages,
   type IdleTurn,
+  type OutgoingMessage,
   type StartedTurn,
   StoredMessage,
   Transcripts,
@@ -142,7 +143,7 @@ export class ThreadTurns extends Context.Service<
     ) => Effect.Effect<A, E | ThreadBusy | ThreadError>
     readonly send: (
       threadId: string,
-      message: MessageWithContext,
+      message: OutgoingMessage,
       feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
     ) => Effect.Effect<MessageDelivery, RequestWaiting | ThreadError>
     readonly steer: (
@@ -546,7 +547,7 @@ export class ThreadTurns extends Context.Service<
 
       const startOrQueue = (
         threadId: string,
-        sent: MessageWithContext,
+        sent: OutgoingMessage,
         feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
       ) => withThread(threadId, transcripts.startOrQueue(threadId, sent, feedback))
 
@@ -562,11 +563,7 @@ export class ThreadTurns extends Context.Service<
               return yield* effect
             }),
           ),
-        send: Effect.fn("ThreadTurns.send")(function* (threadId, sent, feedback) {
-          yield* refuseWhileWaiting(threadId)
-
-          return yield* startOrQueue(threadId, sent, feedback)
-        }),
+        send: startOrQueue,
         steer: Effect.fn("ThreadTurns.steer")(function* (thread, sent) {
           yield* refuseWhileWaiting(thread.id)
 

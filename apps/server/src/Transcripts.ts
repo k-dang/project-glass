@@ -15,6 +15,7 @@ import {
   QueuedMessagesChanged,
   QueuedMessage,
   QueuedMessageStarted,
+  RequestWaiting,
   type RequestPart,
   requestPartTags,
   SentMessage,
@@ -254,6 +255,8 @@ export type StartedTurn = typeof TurnStarted.Type & { readonly threadId: string 
 
 export type IdleTurn = Omit<StartingTurn, "id">
 
+export type OutgoingMessage = MessageWithContext & { readonly deliveryId?: string }
+
 const joinConsecutiveAppends = (events: ReadonlyArray<SavedEvent>) => {
   const joined: Array<SavedEvent> = []
 
@@ -385,9 +388,9 @@ export class Transcripts extends Context.Service<
     readonly lastEndedUpdate: (threadId: string) => Effect.Effect<EndedUpdate | null, ThreadError>
     readonly startOrQueue: (
       threadId: string,
-      input: MessageWithContext,
+      input: OutgoingMessage,
       feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
-    ) => Effect.Effect<MessageDelivery, ThreadError>
+    ) => Effect.Effect<MessageDelivery, RequestWaiting | ThreadError>
     readonly cancelQueued: (
       threadId: string,
       queuedId: string,
@@ -1532,12 +1535,20 @@ export class Transcripts extends Context.Service<
               }),
             ),
           ),
-        startOrQueue: (threadId, sent, feedback = Effect.succeed([])) =>
+        startOrQueue: (threadId, { deliveryId, ...sent }, feedback = Effect.succeed([])) =>
           stored("send a message")(
             changeWith(
               threadId,
               Effect.gen(function* () {
-                const message = { ...sent, feedback: yield* feedback, id: randomUUID() }
+                if ((yield* SubscriptionRef.get(waiting)).has(threadId))
+                  return yield* new RequestWaiting()
+
+                const message = {
+                  ...sent,
+                  feedback: yield* feedback,
+                  id: deliveryId ?? randomUUID(),
+                }
+
                 const { outcome, updates } = yield* step(threadId, { type: "send", message })
 
                 return [outcome.type === "started" ? "started" : "queued", updates] as const
