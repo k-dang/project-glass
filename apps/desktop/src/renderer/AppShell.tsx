@@ -169,8 +169,16 @@ export function AppShell() {
       <CommandMenu
         current={current}
         onOpen={(ref) => void navigate({ to: "/reviews/$owner/$repo/$number", params: ref })}
-        onOpenThread={(threadId) =>
-          void navigate({ to: "/threads/$threadId", params: { threadId } })
+        onOpenThread={(destination) =>
+          "swarmId" in destination
+            ? void navigate({
+                to: "/threads/swarm/$swarmId",
+                params: { swarmId: destination.swarmId },
+              })
+            : void navigate({
+                to: "/threads/$threadId",
+                params: { threadId: destination.threadId },
+              })
         }
         onStartThread={startThread}
         onViewQueue={viewQueue}

@@ -25,6 +25,7 @@ export const SwarmMember = Schema.Struct({
   ...SwarmPeer.fields,
   threadId: Schema.String,
   name: Schema.String,
+  since: Schema.DateTimeUtcFromString,
   invitedBy: Schema.NullOr(Schema.String),
   purpose: Schema.NullOr(Schema.String),
   state: Schema.Literals(["proposed", "invited", "joined", "left", "declined", "failed"]),

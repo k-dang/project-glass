@@ -96,6 +96,8 @@ export const TRANSCRIPT_IDLE_TTL = "5 minutes"
 
 const FRAME = "16 millis"
 
+export const visibleThread = (thread: Thread) => !thread.forReview && thread.swarmId === null
+
 export const threadsAtom = watchBackend((backend) => threadLists(backend.WatchThreads())).pipe(
   Atom.keepAlive,
 )

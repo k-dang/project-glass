@@ -34,19 +34,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { cn } from "cn"
-import {
-  createContext,
-  memo,
-  type RefObject,
-  use,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useId,
-  useRef,
-  useState,
-} from "react"
+import { memo, useContext, useEffect, useMemo, useId, useRef, useState } from "react"
 import { createPortal, flushSync } from "react-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Menu, MenuContent, MenuContextTrigger, MenuItem } from "@/components/ui/menu"
@@ -58,6 +46,7 @@ import {
   foldedLeadsAtom,
   threadPullRequestsAtom,
   threadsAtom,
+  visibleThread,
   threadsPanelOpenAtom,
   groupThreads,
   placeIcons,
@@ -74,7 +63,8 @@ import { ThreadPullRequestBadge, useThreadPullRequest } from "./ThreadPullReques
 import { Age } from "./age"
 import { SettledRemovalDialog, settledRemovalAtom } from "./SettledRemoval"
 import { ThreadName } from "./ThreadName"
-import { fadeIn } from "./fadeIn"
+import { GroupHeading, PreviousThreads, threadLink, useArrival } from "./ThreadNavGroup"
+import { SwarmRows } from "./SwarmRows"
 import { sidebarGroups, rowAttributes, useThreadWindow, type ThreadPosition } from "./threadSidebar"
 import { useShift } from "./useShift"
 import { streamProblem } from "./problems"
@@ -82,6 +72,7 @@ import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
 import { ShellPanelSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
+import { swarmsAtom } from "./swarmArea"
 import type { LeadThread } from "./Leads"
 import { leadRequestsAtom } from "./leadRequests"
 import { Mark } from "./leadMark"
@@ -120,9 +111,6 @@ const sandboxLine = ({ reach, expiresAt }: SandboxStatus) => {
     ? ["Can't reach its Sandbox", expiry].filter(Boolean).join(" · ")
     : expiry
 }
-
-const threadLink =
-  "flex flex-col gap-0.5 rounded-lg px-2 py-2 outline-none group-hover/row:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:focus-visible:ring-0"
 
 const panelId = "threads-panel"
 
@@ -236,6 +224,7 @@ function NewThreadLink() {
 
 const rowSources: ReadonlyArray<Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>> = [
   threadStandingsAtom,
+  swarmsAtom,
   failedRemovalsAtom,
   threadPullRequestsAtom,
   watchedInboxAtom,
@@ -278,27 +267,19 @@ function ThreadList() {
     .render()
 }
 
-const PreviousThreads = createContext<RefObject<ReadonlySet<string> | null>>({ current: null })
-
-function useArrival<E extends HTMLElement>(animates: boolean, id?: string) {
-  const previous = use(PreviousThreads)
-  const ref = useRef<E>(null)
-
-  useLayoutEffect(() => {
-    if (animates && previous.current && (!id || !previous.current.has(id)) && ref.current !== null)
-      fadeIn(ref.current, { translate: "0 -0.375rem" }, 200)
-  }, [animates, previous, id])
-
-  return ref
-}
-
 function ThreadNav(props: {
   list: ReadonlyArray<Thread>
   failed: ReadonlyArray<FailedRemoval>
   settledIds: ReadonlySet<string>
 }) {
   const { settledIds } = props
-  const shown = props.list.filter((thread) => !thread.forReview)
+  const shown = props.list.filter(visibleThread)
+
+  const hasSwarms = useAtomValue(
+    swarmsAtom,
+    (result) => Option.getOrElse(AsyncResult.value(result), () => []).length > 0,
+  )
+
   const listedIds = useMemo(() => new Set(props.list.map(({ id }) => id)), [props.list])
 
   const starting = useAtomValue(startingThreadsAtom).filter(
@@ -326,7 +307,8 @@ function ThreadNav(props: {
           </div>
           {leads.length > 0 && <LeadRows leads={leads} startedByLead={startedByLead} />}
         </section>
-        {shown.length === 0 && starting.length === 0 && (
+        <SwarmRows />
+        {shown.length === 0 && !hasSwarms && starting.length === 0 && (
           <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
         )}
         {groupThreads(ordinary, starting).map(
@@ -347,20 +329,6 @@ function ThreadNav(props: {
         {settled.length > 0 && <SettledSection threads={settled} leads={leadsById} />}
       </nav>
     </PreviousThreads>
-  )
-}
-
-function GroupHeading(props: { name: string }) {
-  const ref = useArrival<HTMLHeadingElement>(true)
-
-  return (
-    <h2
-      ref={ref}
-      data-shift-key={`group:${props.name}`}
-      className="px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-    >
-      {props.name}
-    </h2>
   )
 }
 

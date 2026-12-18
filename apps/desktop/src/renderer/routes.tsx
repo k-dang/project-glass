@@ -39,6 +39,8 @@ const Inbox = lazyRouteComponent(() => import("./Inbox"), "Inbox")
 
 const NewThread = lazyRouteComponent(() => import("./NewThread"), "NewThread")
 
+const SwarmPage = lazyRouteComponent(() => import("./SwarmView"), "SwarmPage")
+
 const PullRequestListPage = lazyRouteComponent(
   () => import("./PullRequestListPage"),
   "PullRequestListPage",
@@ -180,6 +182,13 @@ const newThreadRoute = createRoute({
   component: NewThreadPage,
 })
 
+const swarmRoute = createRoute({
+  getParentRoute: () => threadsRoute,
+  path: "swarm/$swarmId",
+  loader: preloadLazyPage(SwarmPage),
+  component: SwarmPage,
+})
+
 const threadRoute = createRoute({
   getParentRoute: () => threadsRoute,
   path: "$threadId",
@@ -200,7 +209,7 @@ const routeTree = rootRoute.addChildren([
   inboxRoute,
   checkInRoute,
   dashboardRoute,
-  threadsRoute.addChildren([noThreadRoute, newThreadRoute, threadRoute]),
+  threadsRoute.addChildren([noThreadRoute, newThreadRoute, swarmRoute, threadRoute]),
   settingsRoute,
 ])
 

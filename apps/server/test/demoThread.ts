@@ -216,11 +216,62 @@ const callsIn = (text: string) =>
     glassTool(name!, decodeToolArguments(json!)),
   )
 
+const swarmCalls = (text: string): ReadonlyArray<Tool> => {
+  const brief = text.split("\n<glass_swarm>\n").at(1)?.split("\n")[0]
+
+  if (!brief) return []
+
+  const purpose = "Verify that reconnecting twice never repeats a Turn."
+
+  if (text.startsWith("<glass_context>") && text.includes("\n" + purpose + "\n"))
+    return [
+      glassTool("swarm_join", {}),
+      glassTool("swarm_doing", { doing: "Testing repeated reconnects" }),
+      glassTool("swarm_post", {
+        audience: "peers",
+        text: "I will cover two reconnects during the same Turn.",
+      }),
+    ]
+
+  switch (text.split("\n")[0]) {
+    case "Fix lost Turns on reconnect": {
+      const { self, firstProposer } = decodeToolArguments(brief)
+
+      if (self !== firstProposer)
+        return [glassTool("swarm_doing", { doing: "Checking recovery after a disconnect" })]
+
+      return [
+        glassTool("swarm_revise_plan", {
+          planVersion: 0,
+          plan: "1. Reproduce the disconnect while a Turn is running.\n2. Resume from the last saved event.\n3. Check that every Turn appears exactly once.",
+        }),
+        glassTool("swarm_doing", { doing: "Tracing event replay" }),
+        glassTool("swarm_post", {
+          audience: "peers",
+          text: "I will trace the event cursor. Can someone cover repeat reconnects?",
+        }),
+        glassTool("swarm_post", {
+          audience: "public",
+          text: "I found a gap between saving a Turn and showing it after reconnect. I will check that path first.",
+        }),
+      ]
+    }
+
+    case "Ask another agent to verify":
+      return [glassTool("swarm_recruit", { harness: "pi", model: null, effort: null, purpose })]
+    case "Wrap up and leave":
+      return [glassTool("swarm_leave", {})]
+    default:
+      return []
+  }
+}
+
 export const glassToolReply = (
   input: FakeModelRequest,
 ): ReadonlyArray<FakeModelDelta> | undefined => {
   const asked = askedIndex(input)
-  const calls = callsIn(textOf(input.messages[asked]))
+  const text = textOf(input.messages[asked])
+  const calls = [...callsIn(text), ...swarmCalls(text)]
 
   if (calls.length === 0) return undefined
 
@@ -405,7 +456,7 @@ const unscriptedReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta>
   if (last?.role === "tool")
     return [
       {
-        text: "This is a **demo Thread**: the real pi CLI, answered by Glass's fake model provider.\n\nIt ran `ls -la` above, in its own worktree, and found:\n\n```text\nREADME.md\n```",
+        text: "This is a **demo Thread**: the real pi CLI, answered by Glass's fake model provider.\n\nIt ran `ls -la` above in the worktree and found:\n\n```text\nREADME.md\n```",
       },
     ]
 

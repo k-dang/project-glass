@@ -4,13 +4,12 @@ import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { FileDiff, Maximize2, RotateCw } from "lucide-react"
-import { useContext, useMemo, useRef } from "react"
+import { useContext } from "react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { defaultDisplay, DiffView, useOpenedFiles, type ViewHandle } from "./ChangedFilesView"
-import { layOut, noneCollapsedWhenSuggested, pullRequestCacheScope } from "./changesView"
-import { useRetainDiffCache } from "./diffCache"
+import { pullRequestCacheScope } from "./changesView"
+import { ReadOnlyDiff } from "./ChangedFilesView"
 import { PullRequestDescription } from "./PullRequestDescription"
 import { MergePullRequest } from "./MergePullRequest"
 import { ProblemAlert } from "./ProblemAlert"
@@ -170,20 +169,7 @@ function LoadedPullRequest(props: {
 
 function PaneChanges(props: { workspace: PullRequestWorkspace }) {
   const { pullRequest, revision } = props.workspace
-  const cacheScope = pullRequestCacheScope(pullRequest.ref, revision)
-
-  const { files } = useMemo(
-    () => layOut(props.workspace.files, cacheScope),
-    [props.workspace.files, cacheScope],
-  )
-
-  useRetainDiffCache(files)
   const fullFiles = useFullFiles(pullRequest.ref, revision)
-  const view = useRef<ViewHandle<undefined>>(null)
-  const { opened, setFilesOpen } = useOpenedFiles(() => view.current)
-
-  if (files.length === 0)
-    return <p className="px-5 py-4 text-sm text-muted-foreground">No files changed.</p>
 
   return (
     <>
@@ -192,17 +178,9 @@ function PaneChanges(props: { workspace: PullRequestWorkspace }) {
           <ProblemAlert problem={fullFiles.problem} />
         </div>
       )}
-      <DiffView
-        ref={view}
-        initialPath={null}
-        files={files}
-        display={defaultDisplay}
-        opened={opened}
-        all="expanded"
-        collapsedWhenSuggested={noneCollapsedWhenSuggested}
-        onOpenChange={(path, open) => setFilesOpen([path], open)}
-        summaries={null}
-        renderGutterUtility={null}
+      <ReadOnlyDiff
+        cacheScope={pullRequestCacheScope(pullRequest.ref, revision)}
+        changes={props.workspace.files}
         loadDiffFiles={fullFiles.loadDiffFiles}
       />
     </>

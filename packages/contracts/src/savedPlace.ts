@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { Swarm } from "./swarm"
 import { Thread } from "./thread"
 import { ReviewDestination } from "./reviewDestination"
 
@@ -9,7 +10,18 @@ export const ThreadDestination = Schema.Struct({
 
 export type ThreadDestination = typeof ThreadDestination.Type
 
-export const ResumableDestination = Schema.Union([ReviewDestination, ThreadDestination])
+export const SwarmDestination = Schema.Struct({
+  area: Schema.Literal("threads"),
+  swarmId: Swarm.fields.id,
+})
+
+export type SwarmDestination = typeof SwarmDestination.Type
+
+export const ResumableDestination = Schema.Union([
+  ReviewDestination,
+  ThreadDestination,
+  SwarmDestination,
+])
 
 export type ResumableDestination = typeof ResumableDestination.Type
 

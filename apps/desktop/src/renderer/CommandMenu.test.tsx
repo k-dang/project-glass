@@ -4,7 +4,9 @@ import {
   PullRequestRef,
   PullRequestSummary,
   QueuedPullRequest,
+  type SwarmDestination,
   Thread,
+  type ThreadDestination,
 } from "@glass/contracts"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -38,7 +40,7 @@ function mount(
 ) {
   const user = userEvent.setup()
   const onOpen = vi.fn<(ref: PullRequestRef) => void>()
-  const onOpenThread = vi.fn<(threadId: string) => void>()
+  const onOpenThread = vi.fn<(destination: ThreadDestination | SwarmDestination) => void>()
   const onStartThread = vi.fn<(message: string) => void>()
 
   const view = render(
@@ -297,7 +299,9 @@ it("caps mounted PR and Thread options for large jump lists and ranks best match
   })
 
   await user.keyboard("{Enter}")
-  await waitFor(() => expect(onOpenThread).toHaveBeenCalledWith("thread-499"))
+  await waitFor(() =>
+    expect(onOpenThread).toHaveBeenCalledWith({ area: "threads", threadId: "thread-499" }),
+  )
 })
 
 it("matches PRs and Threads by keyword and keeps keyboard navigation working across sections", async () => {
@@ -339,7 +343,9 @@ it("matches PRs and Threads by keyword and keeps keyboard navigation working acr
   })
 
   await user.keyboard("{ArrowDown}{Enter}")
-  await waitFor(() => expect(onOpenThread).toHaveBeenCalledWith("thread-kw"))
+  await waitFor(() =>
+    expect(onOpenThread).toHaveBeenCalledWith({ area: "threads", threadId: "thread-kw" }),
+  )
   expect(onOpen).not.toHaveBeenCalled()
 
   await user.keyboard("{Control>}k{/Control}")

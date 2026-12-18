@@ -27,6 +27,7 @@ import {
   ListPlus,
   Search,
   Sparkles,
+  Network,
   SquarePen,
 } from "lucide-react"
 import { type RefObject, useContext, useRef, useState } from "react"
@@ -34,7 +35,9 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Kbd } from "@/components/ui/kbd"
 import { type Action, actionGroups, mountedActions, shortcutKeys } from "./actions"
-import { threadsAtom } from "./threadsArea"
+import { swarmsAtom, swarmTitle } from "./swarmArea"
+import type { ThreadDestination, SwarmDestination } from "@glass/contracts"
+import { threadsAtom, visibleThread } from "./threadsArea"
 import { knownPullRequestsAtom } from "./pullRequestLists"
 import { addToQueue } from "./queue"
 import { refusedHeldEscape } from "./refusedHeldEscape"
@@ -125,7 +128,7 @@ export function OpenPullRequestButton() {
 interface Destinations {
   readonly current: PullRequestRef | undefined
   readonly onOpen: (pullRequest: PullRequestRef) => void
-  readonly onOpenThread: (threadId: string) => void
+  readonly onOpenThread: (destination: ThreadDestination | SwarmDestination) => void
   readonly onStartThread: (message: string) => void
   readonly onViewQueue: () => void
 }
@@ -373,6 +376,7 @@ function useJumps(onOpen: Destinations["onOpen"], onOpenThread: Destinations["on
   const pullRequests = useAtomValue(knownPullRequestsAtom)
 
   const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
+  const swarms = Option.getOrElse(AsyncResult.value(useAtomValue(swarmsAtom)), () => [])
 
   const pullRequestRows: Array<Row> = []
 
@@ -391,8 +395,22 @@ function useJumps(onOpen: Destinations["onOpen"], onOpenThread: Destinations["on
 
   const threadRows: Array<Row> = []
 
-  for (const { id, name, branch, repository, forReview } of threads) {
-    if (forReview) continue
+  for (const swarm of swarms) {
+    const repoKey = repositoryKey(swarm.repository)
+
+    threadRows.push({
+      id: `swarm:${swarm.id}`,
+      title: swarmTitle(swarm),
+      detail: `Swarm · ${repoKey}`,
+      icon: Network,
+      keywords: ["swarm", repoKey],
+      run: () => onOpenThread({ area: "threads", swarmId: swarm.id }),
+    })
+  }
+
+  for (const thread of threads) {
+    if (!visibleThread(thread)) continue
+    const { id, name, branch, repository } = thread
 
     const repoKey = repositoryKey(repository)
 
@@ -402,7 +420,7 @@ function useJumps(onOpen: Destinations["onOpen"], onOpenThread: Destinations["on
       detail: repoKey,
       icon: Sparkles,
       keywords: branch === null ? [repoKey] : [repoKey, branch],
-      run: () => onOpenThread(id),
+      run: () => onOpenThread({ area: "threads", threadId: id }),
     })
   }
 

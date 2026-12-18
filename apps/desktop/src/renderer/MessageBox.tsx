@@ -140,6 +140,7 @@ type MessageBoxProps = {
   placeholder: string
   textOnly?: boolean
   holdUntilAccepted?: boolean
+  sendLabel?: string
   allowEmpty?: boolean
   attachment?: ReactNode
   blocked: boolean
@@ -219,7 +220,8 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
     } finally {
       setSending(null)
 
-      if (accepted && box === "held") setComposed(() => nothingUnsent)
+      if (accepted && box === "held")
+        setComposed((current) => (current === composed ? nothingUnsent : current))
 
       if (!accepted && box === "cleared")
         setComposed((current) => (isNothingUnsent(current) ? sent : current))
@@ -438,13 +440,14 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
                   )}
                   <InputGroupButton
                     type="submit"
-                    size="icon-sm"
+                    size={props.sendLabel ? "sm" : "icon-sm"}
                     variant="default"
                     className="rounded-full"
                     disabled={blocked || (composed.message.trim() === "" && !props.allowEmpty)}
-                    aria-label="Send"
+                    aria-label={props.sendLabel ?? "Send"}
                     aria-busy={awaiting}
                   >
+                    {props.sendLabel}
                     {awaiting ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
                   </InputGroupButton>
                 </div>

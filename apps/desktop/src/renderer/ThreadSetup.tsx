@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type Thread,
   AgentHarness,
+  harnessDefinitions,
   type ThreadPlace,
   asksPermission,
   type ChosenSkills,
@@ -24,6 +25,7 @@ import { FolderGit2, FolderPlus, GitBranch } from "lucide-react"
 import { type ReactNode, useCallback, useState } from "react"
 import {
   threadsAtom,
+  visibleThread,
   agentModelsAtom,
   harnessStatusesAtom,
   linkCheckoutAtom,
@@ -39,11 +41,12 @@ import {
 import type { BackendError } from "./backend"
 import { ChipSelect, minorChip } from "./chips"
 import { repositoriesAtom } from "./FollowedRepositories"
-import { ModelPicker } from "./ModelPicker"
+import { ModelPicker, selectedModel } from "./ModelPicker"
 import { PermissionModePicker } from "./PermissionModePicker"
 import { ProblemAlert } from "./ProblemAlert"
-import { type Problem, problemOf, settledProblem } from "./problems"
+import { type Problem, problemOf, settledProblem, streamProblem } from "./problems"
 import { useSkillChoice } from "./skillChoice"
+import { pendingLaunchAtom } from "./swarmArea"
 import { LocalSkillsToggle, SharedSkillNames, SkillPackPicker } from "./SkillPackPicker"
 
 type HarnessChoice = {
@@ -66,17 +69,26 @@ interface PlaceOptions {
   readonly harnesses: readonly [AgentHarness, ...Array<AgentHarness>]
 }
 
-export interface Setup {
-  readonly where: PlaceOptions
+interface LocationSetup {
   readonly repository: FollowedRepository | undefined
   readonly baseBranch: string | null
+  readonly problem: Problem | null
+  readonly chips: ReactNode
+}
+
+export interface SwarmSetup extends LocationSetup {
+  readonly harnesses: ReadonlyArray<AgentHarness>
+  readonly choice: HarnessChoice
+  readonly statuses: HarnessStatuses | null
+}
+
+export interface Setup extends LocationSetup {
+  readonly where: PlaceOptions
   readonly harness: AgentHarness
   readonly skills: ChosenSkills
   readonly blocked: boolean
-  readonly problem: Problem | null
   readonly input: Omit<NewThread, "message" | "images"> | null
   readonly pickers: ReactNode
-  readonly chips: ReactNode
 }
 
 const localOptions: PlaceOptions = {
@@ -128,6 +140,7 @@ const unlistedBranches: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<string>,
   Atom.make(AsyncResult.initial())
 
 interface SetupProps {
+  readonly renderSwarm?: ((setup: SwarmSetup) => ReactNode) | undefined
   readonly repository: string | undefined
   readonly onRepositoryChange: (key: string) => void
   readonly children: (setup: Setup) => ReactNode
@@ -157,9 +170,7 @@ export function ThreadSetup(props: SetupProps & { resetKey?: number }) {
         checkouts={checkouts}
         providers={providers}
         followed={followed}
-        newest={Option.getOrElse(AsyncResult.value(threads), () => []).find(
-          (thread) => !thread.forReview,
-        )}
+        newest={Option.getOrElse(AsyncResult.value(threads), () => []).find(visibleThread)}
       />
     ))
     .render()
@@ -207,6 +218,7 @@ const everyHarnessOff = (
 })
 
 interface Choices extends SetupProps {
+  readonly statuses: HarnessStatuses | null
   readonly providers: ReadonlyArray<SandboxProviderInfo>
   readonly where: PlaceOptions
   readonly offered: ReadonlyArray<AgentHarness>
@@ -233,7 +245,10 @@ function ChoosePlace(
   const [harnesses, setHarnesses] = useState<Readonly<Record<string, AgentHarness>>>({})
   const [harnessChoices, setHarnessChoices] = useState<Readonly<Record<string, HarnessChoice>>>({})
   const [bases, setBases] = useState<Readonly<Record<string, string>>>({})
-  const place = chosenPlace ?? defaultPlace(newest, providers, props.checkouts.length > 0)
+
+  const place = props.renderSwarm
+    ? localPlace
+    : (chosenPlace ?? defaultPlace(newest, providers, props.checkouts.length > 0))
 
   const provider = Predicate.isTagged(place, "sandbox")
     ? providers.find(({ id }) => id === place.providerId)
@@ -243,16 +258,28 @@ function ChoosePlace(
 
   const placeContext = placeKey(where.place)
 
-  const statuses = Option.getOrNull(
-    AsyncResult.value(useAtomValue(harnessStatusesAtom(placeContext))),
-  )
+  const status = useAtomValue(harnessStatusesAtom(placeContext))
+  const statuses = AsyncResult.isSuccess(status) ? status.value : null
 
-  const offered = offeredHarnesses(where.harnesses, statuses)
+  if (
+    props.renderSwarm &&
+    (AsyncResult.isInitial(status) ||
+      (statuses &&
+        Object.values(statuses).some(Predicate.isTagged("Checking")) &&
+        !Object.values(statuses).some(Predicate.isTagged("Usable"))))
+  )
+    return <output className="p-6 text-sm text-muted-foreground">Checking local agents…</output>
+
+  const enabled = offeredHarnesses(where.harnesses, statuses)
   const picked = harnesses[placeContext]
   const usual = newest?.harness ?? "claude-code"
 
   const runs = (offeredHarness: AgentHarness) =>
     !Predicate.isTagged(statuses?.[offeredHarness], "Unusable")
+
+  const offered = props.renderSwarm
+    ? enabled.filter((h) => Predicate.isTagged(statuses?.[h], "Usable"))
+    : enabled
 
   const fallback =
     offered.includes(usual) && runs(usual)
@@ -271,11 +298,25 @@ function ChoosePlace(
     permissionMode: null,
   }
 
+  const unavailable = () => {
+    if (props.renderSwarm && AsyncResult.isFailure(status)) return streamProblem(status.cause)
+
+    if (offered.length > 0) return null
+
+    if (enabled.length === 0) return everyHarnessOff(where.harnesses, statuses)
+
+    return {
+      title: "No local agent is available",
+      detail: "Check your agent harnesses in Settings.",
+    }
+  }
+
   const choices: Omit<Choices, keyof SetupProps> = {
-    providers,
+    statuses,
+    providers: props.renderSwarm ? [] : providers,
     where,
     offered,
-    noHarness: offered.length === 0 ? everyHarnessOff(where.harnesses, statuses) : null,
+    noHarness: unavailable(),
     onPlaceChange: setChosenPlace,
     choice,
     setChoice: (chosen) => {
@@ -311,6 +352,7 @@ function ChoosePlace(
         ))}
       <Chosen
         key={props.resetKey}
+        renderSwarm={props.renderSwarm}
         repository={props.repository}
         onRepositoryChange={props.onRepositoryChange}
         {...choices}
@@ -323,8 +365,10 @@ function ChoosePlace(
 }
 
 function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
-  const { where, setChoice, newest } = props
+  const { where, newest } = props
   const folder = useChooseFolder(props.onRepositoryChange)
+  const pending = useAtomValue(pendingLaunchAtom)
+  const launch = props.renderSwarm ? pending : null
   const PlaceIcon = placeIcons[where.place._tag]
 
   const find = (key: string | undefined) =>
@@ -332,6 +376,7 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
 
   const repository =
     find(props.repository) ??
+    (launch && find(repositoryKey(launch.repository))) ??
     find(newest === undefined ? undefined : repositoryKey(newest.repository)) ??
     props.repositories[0]?.repository
 
@@ -345,7 +390,10 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
       : newThreadDefaultBranchAtom(placeKey(where.place), repository),
   )
 
-  const chosenBase = props.bases[branchContext]
+  const chosenBase =
+    props.bases[branchContext] ??
+    (launch && repositoryKey(launch.repository) === key ? launch.baseBranch : undefined)
+
   const readsBranchList = chosenBase !== undefined || browsed === branchContext
 
   const branches = useAtomValue(
@@ -354,107 +402,16 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
       : newThreadBranchesAtom(placeKey(where.place), repository),
   )
 
-  const skills = useSkillChoice(where.place, props.choice.harness)
   const defaultBranch = AsyncResult.value(defaults)
   const listed = Option.getOrNull(AsyncResult.value(branches))
 
   const baseBranch = pickBase(chosenBase, listed, Option.getOrNull(defaultBranch))
 
-  const offered = useAtomValue(agentModelsAtom(props.choice.harness, placeKey(where.place)))
-
-  const models = Option.getOrNull(AsyncResult.value(offered))
-
-  const model =
-    props.choice.model === null
-      ? models?.defaultModel
-      : models?.models.find(({ id }) => id === props.choice.model)
-
-  const choice: HarnessChoice =
-    models === null
-      ? props.choice
-      : {
-          ...props.choice,
-          model: model === undefined ? null : props.choice.model,
-          effort: model?.efforts.includes(props.choice.effort ?? "") ? props.choice.effort : null,
-        }
-
-  const awaitingModels = models === null && (choice.model !== null || choice.effort !== null)
-
-  const chooseModel = useCallback(
-    (picked: ModelChoice) =>
-      setChoice({ harness: choice.harness, permissionMode: choice.permissionMode, ...picked }),
-    [setChoice, choice.harness, choice.permissionMode],
-  )
-
-  const choosePermissionMode = useCallback(
-    (chosen: PermissionMode) =>
-      setChoice({
-        harness: choice.harness,
-        model: choice.model,
-        effort: choice.effort,
-        permissionMode: chosen,
-      }),
-    [setChoice, choice.harness, choice.model, choice.effort],
-  )
-
-  const chooseHarness = (harness: AgentHarness) =>
-    setChoice({ harness, model: null, effort: null, permissionMode: null })
-
-  const harnessChoice = { options: props.offered, onChange: chooseHarness }
-
-  const chosenSkills = { skillPacks: skills.chosen, localSkills: skills.sendsLocalSkills }
-
-  return props.children({
-    where,
-    skills: chosenSkills,
+  const location: LocationSetup = {
     repository,
     baseBranch,
-    harness: choice.harness,
-    blocked:
-      props.noHarness !== null ||
-      baseBranch === null ||
-      awaitingModels ||
-      !AsyncResult.isSuccess(skills.listed),
     problem:
-      props.noHarness ??
-      settledProblem(skills.listed) ??
-      settledProblem(skills.localNamesListed) ??
-      settledProblem(defaults) ??
-      settledProblem(branches) ??
-      folder.problem,
-    input:
-      props.noHarness !== null || repository === undefined || baseBranch === null || awaitingModels
-        ? null
-        : {
-            repository,
-            baseBranch,
-            place: where.place,
-            ...chosenSkills,
-            ...choice,
-          },
-    pickers: (
-      <>
-        <ModelPicker
-          harness={choice.harness}
-          placeKey={placeKey(where.place)}
-          model={choice.model}
-          effort={choice.effort}
-          onChange={chooseModel}
-          harnessChoice={harnessChoice}
-        />
-        {asksPermission(where.place) && (
-          <PermissionModePicker
-            harness={choice.harness}
-            permissionMode={startingPermissionMode(
-              where.place,
-              choice.harness,
-              choice.permissionMode,
-            )}
-            onChange={choosePermissionMode}
-          />
-        )}
-      </>
-    ),
+      props.noHarness ?? settledProblem(defaults) ?? settledProblem(branches) ?? folder.problem,
     chips: (
       <>
         {props.providers.length > 0 && (
@@ -511,6 +468,119 @@ function Chosen(props: Choices & { repositories: ReadonlyArray<Choosable> }) {
           disabled={Option.isNone(defaultBranch) || key === undefined}
           busy={defaults.waiting || branches.waiting}
         />
+      </>
+    ),
+  }
+
+  if (props.renderSwarm)
+    return props.renderSwarm({
+      ...location,
+      harnesses: props.offered,
+      choice: props.choice,
+      statuses: props.statuses,
+    })
+
+  return <SingleAgent choices={props} location={location} />
+}
+
+function SingleAgent({ choices: props, location }: { choices: Choices; location: LocationSetup }) {
+  const { where, setChoice } = props
+  const { repository, baseBranch } = location
+  const skills = useSkillChoice(where.place, props.choice.harness)
+  const offered = useAtomValue(agentModelsAtom(props.choice.harness, placeKey(where.place)))
+
+  const models = Option.getOrNull(AsyncResult.value(offered))
+
+  const model = models && selectedModel(models, props.choice.model)
+
+  const choice: HarnessChoice =
+    models === null
+      ? props.choice
+      : {
+          ...props.choice,
+          model: model === undefined ? null : props.choice.model,
+          effort: model?.efforts.includes(props.choice.effort ?? "") ? props.choice.effort : null,
+        }
+
+  const awaitingModels = models === null && (choice.model !== null || choice.effort !== null)
+
+  const chooseModel = useCallback(
+    (picked: ModelChoice) =>
+      setChoice({ harness: choice.harness, permissionMode: choice.permissionMode, ...picked }),
+    [setChoice, choice.harness, choice.permissionMode],
+  )
+
+  const choosePermissionMode = useCallback(
+    (chosen: PermissionMode) =>
+      setChoice({
+        harness: choice.harness,
+        model: choice.model,
+        effort: choice.effort,
+        permissionMode: chosen,
+      }),
+    [setChoice, choice.harness, choice.model, choice.effort],
+  )
+
+  const chooseHarness = (harness: AgentHarness) =>
+    setChoice({ harness, model: null, effort: null, permissionMode: null })
+
+  const harnessChoice = { options: props.offered, onChange: chooseHarness }
+
+  const chosenSkills = { skillPacks: skills.chosen, localSkills: skills.sendsLocalSkills }
+
+  return props.children({
+    where,
+    skills: chosenSkills,
+    repository,
+    baseBranch,
+    harness: choice.harness,
+    blocked:
+      props.noHarness !== null ||
+      baseBranch === null ||
+      awaitingModels ||
+      !AsyncResult.isSuccess(skills.listed),
+    problem:
+      props.noHarness ??
+      settledProblem(skills.listed) ??
+      settledProblem(skills.localNamesListed) ??
+      location.problem,
+    input:
+      props.noHarness !== null || repository === undefined || baseBranch === null || awaitingModels
+        ? null
+        : {
+            repository,
+            baseBranch,
+            place: where.place,
+            ...chosenSkills,
+            ...choice,
+          },
+    pickers: (
+      <>
+        <ModelPicker
+          harness={choice.harness}
+          placeKey={placeKey(where.place)}
+          model={choice.model}
+          effort={choice.effort}
+          onChange={chooseModel}
+          harnessChoice={harnessChoice}
+        />
+        {asksPermission(where.place) && (
+          <PermissionModePicker
+            modes={harnessDefinitions[choice.harness].permissionModes}
+            permissionMode={startingPermissionMode(
+              where.place,
+              choice.harness,
+              choice.permissionMode,
+            )}
+            onChange={choosePermissionMode}
+          />
+        )}
+      </>
+    ),
+
+    chips: (
+      <>
+        {location.chips}
         <SkillPackPicker names={skills.names} chosen={skills.chosen} onChange={skills.setChosen} />
         {skills.offersLocalSkills && (
           <LocalSkillsToggle
