@@ -1,10 +1,8 @@
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
-import { setTimeout as sleep } from "node:timers/promises"
 import { DEFAULT_SCALE, git, openBaseline, type Summary } from "./baseline.ts"
 import { benchCheck, benchResult, type SideName } from "./benchResult.ts"
 import { openDevBaseline } from "./devStartup.ts"
-import { checkoutProcesses } from "./processes.ts"
 
 const harness = join(import.meta.dirname, "..", "..", "..", "..")
 
@@ -18,9 +16,10 @@ const DEV_LAUNCHES = 3
 
 const LIMIT_MINUTES = 15
 
-const LEFTOVERS_LIMIT_MS = 90_000
+const HOST_EXIT_GRACE_MS = 90_000
 
 interface Run {
+  readonly prepare: () => Promise<void>
   readonly measure: (launch: number) => Promise<void>
   readonly close: () => Promise<void>
   readonly summary: () => Summary
@@ -36,10 +35,9 @@ const openBuilt = async (checkout: string): Promise<Run> => {
     traceSpans: false,
   })
 
-  await run.quit()
-
   return {
     ...run,
+    prepare: run.quit,
     measure: async () => {
       await run.measureLaunch()
       await run.quit()
@@ -47,23 +45,21 @@ const openBuilt = async (checkout: string): Promise<Run> => {
   }
 }
 
-// WARNING: An agent host can outlive its Glass by up to a minute before it stops itself (apps/server/src/agentHost/forgotten.ts).
-const leftoversGone = async (checkout: string) => {
-  const deadline = Date.now() + LEFTOVERS_LIMIT_MS
-
-  while (checkoutProcesses(checkout).length > 0 && Date.now() < deadline) await sleep(500)
-}
-
 const openDev = async (checkout: string): Promise<Run> => {
-  await leftoversGone(checkout)
-  const run = openDevBaseline({ checkout, id: RUN_ID, scale: undefined })
-
-  await run.cold(0, { reset: false }).catch(async (error: Error) => {
-    await run.close()
-    throw error
+  const run = await openDevBaseline({
+    checkout,
+    id: RUN_ID,
+    scale: undefined,
+    waitForExitMs: HOST_EXIT_GRACE_MS,
   })
 
-  return { ...run, measure: run.warm }
+  return { ...run, prepare: () => run.cold(0, { reset: false }), measure: run.warm }
+}
+
+const closeRuns = async (runs: Map<SideName, Run>) => {
+  const closed = await Promise.allSettled(Array.from(runs.values(), (run) => run.close()))
+
+  for (const result of closed) if (result.status === "rejected") throw result.reason
 }
 
 export const bench = async (options: {
@@ -109,7 +105,9 @@ export const bench = async (options: {
   ) => {
     try {
       await alternate(`${what} unmeasured first launch`, async (side, checkout) => {
-        runs.set(side, await open(checkout))
+        const run = await open(checkout)
+        runs.set(side, run)
+        await run.prepare()
       })
 
       for (let launch = 1; launch <= launches; launch++)
@@ -117,7 +115,7 @@ export const bench = async (options: {
           runs.get(side)?.measure(launch),
         )
     } finally {
-      for (const run of runs.values()) await run.close()
+      await closeRuns(runs)
     }
   }
 
@@ -195,7 +193,4 @@ export const bench = async (options: {
   console.log(`\n${check.output.summary}\nWritten to ${out}`)
 
   if (failure !== undefined) throw failure
-
-  // WARNING: A process that outlives its dev:fake launcher holds the launcher's output pipe open, which keeps Node running.
-  process.exit()
 }
