@@ -25,6 +25,7 @@ import { Visualizations } from "./Visualizations"
 import { Threads } from "./Threads"
 import { SwarmStore } from "./SwarmStore"
 import { SwarmConversation } from "./SwarmConversation"
+import { SwarmDelivery } from "./SwarmDelivery"
 import { SwarmLaunch } from "./SwarmLaunch"
 import { Issues } from "./Issues"
 import { ThreadTurns } from "./ThreadTurns"
@@ -134,7 +135,10 @@ const followReattachedHost = Layer.effectDiscard(
 
 const ThreadsLive = followReattachedHost.pipe(
   Layer.provideMerge(
-    SwarmLaunch.layer.pipe(Layer.provideMerge(Layer.merge(Threads.layer, GlobalChat.layer))),
+    SwarmLaunch.layer.pipe(
+      Layer.provideMerge(SwarmDelivery.layer),
+      Layer.provideMerge(Layer.merge(Threads.layer, GlobalChat.layer)),
+    ),
   ),
   Layer.provideMerge(Layer.merge(SwarmStore.layer, SwarmConversation.layer)),
   Layer.provide(LocalPlacement.layer),

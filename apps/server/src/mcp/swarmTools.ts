@@ -62,6 +62,13 @@ export const SwarmTools = Toolkit.make(
     success: SwarmMember,
     failure: GlassToolFailure,
   }).annotateMerge(peerAction),
+  Tool.make("swarm_send", {
+    description:
+      "Message one other joined peer by Thread ID. Starts a Turn if idle or queues behind current work. Check deliveries for a blocked request. This creates no Subscription.",
+    parameters: Schema.Struct({ recipient: Schema.String, text: MessageText }),
+    success: SwarmMessage,
+    failure: GlassToolFailure,
+  }).annotateMerge(peerAction),
   Tool.make("swarm_post", {
     description:
       "Post once to the shared conversation. Use public to answer the user or peers for coordination. Neither starts a Turn. Your private transcript stays private.",
@@ -98,7 +105,10 @@ export const SwarmToolHandlers = SwarmTools.toLayer(
       swarm_doing: ({ doing }) =>
         call((caller) => peers.doing(caller, doing)).pipe(Effect.as({ saved: true as const })),
       swarm_recruit: (input) => call((caller) => peers.recruit(caller, input)),
-      swarm_post: ({ audience, text }) => call((caller) => peers.post(caller, audience, text)),
+      swarm_post: ({ audience, text }) =>
+        call((caller) => peers.post(caller, audience, text)).pipe(Effect.map(({ id }) => ({ id }))),
+      swarm_send: ({ recipient, text }) =>
+        call((caller) => peers.post(caller, "peers", text, recipient)),
     })
   }),
 )

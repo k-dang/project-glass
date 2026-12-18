@@ -3,6 +3,8 @@ import {
   isPeerMessage,
   type Swarm,
   type SwarmMember,
+  type SwarmPost,
+  type SwarmReceipt,
   AgentReviewTurn,
   LeadAnswer,
   answerRequest,
@@ -397,6 +399,11 @@ export class Threads extends Context.Service<
       threadId: string,
       input: SentMessage,
       feedback?: ReadonlyArray<string>,
+    ) => Effect.Effect<MessageDelivery, ThreadNotFound | RequestWaiting | ThreadError>
+    readonly deliverSwarm: (
+      swarmId: string,
+      post: SwarmPost,
+      receipt: SwarmReceipt,
     ) => Effect.Effect<MessageDelivery, ThreadNotFound | RequestWaiting | ThreadError>
     readonly sendFrom: (
       sender: { readonly threadId: string } | { readonly name: string },
@@ -1353,6 +1360,31 @@ export class Threads extends Context.Service<
         )
       })
 
+      const deliverSwarm = (
+        swarmId: string,
+        { author, text }: SwarmPost,
+        { id, threadId }: SwarmReceipt,
+      ) =>
+        writeTo(
+          threadId,
+          Effect.gen(function* () {
+            const { thread } = yield* findWritable(threadId)
+
+            if (thread.swarmId !== swarmId)
+              return yield* new ThreadError({ message: "That Thread isn't in this Swarm." })
+
+            if (author === null) return null
+            const { thread: sender } = yield* find(author)
+
+            if (sender.swarmId !== swarmId || sender.id === threadId)
+              return yield* new ThreadError({ message: "Choose another peer in this Swarm." })
+            yield* refuseMessage(sender, thread)
+
+            return AgentMessage.make({ sender: sender.name, threadId: author, peer: true })
+          }),
+          (context) => turns.send(threadId, { message: text, images: [], context, deliveryId: id }),
+        )
+
       const sendFrom = Effect.fn("Threads.sendFrom")(function* (
         source: { readonly threadId: string } | { readonly name: string },
         threadId: string,
@@ -1664,6 +1696,16 @@ export class Threads extends Context.Service<
         if (!permissionModes.includes(permissionMode))
           return yield* new ThreadError({ message: `${name} doesn't offer that Permission mode.` })
 
+        if (
+          thread.swarmId !== null &&
+          asksLessThan(permissionMode, thread.permissionMode) &&
+          !(yield* transcripts.idle(threadId))
+        )
+          return yield* new ThreadError({
+            message:
+              "Wait for this peer's running and queued work to finish before increasing its permissions.",
+          })
+
         return yield* update(threadId, { permissionMode })
       })
 
@@ -1921,6 +1963,7 @@ export class Threads extends Context.Service<
         refuseReviewFrom,
         send,
         sendFrom,
+        deliverSwarm,
         answerFrom,
         changes,
         feedbackNotes: (threadId) =>
@@ -1968,7 +2011,8 @@ export class Threads extends Context.Service<
         refreshBranch,
         whenIdle: turns.whenIdle,
         changeModel: update,
-        changePermissionMode,
+        changePermissionMode: (threadId, mode) =>
+          threadWriteLock.exclusive(threadId, changePermissionMode(threadId, mode)),
         answer,
         keptBecause,
         remove,

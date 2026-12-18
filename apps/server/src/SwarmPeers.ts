@@ -9,8 +9,8 @@ import {
 import { Context, DateTime, Effect, Layer } from "effect"
 import { createHash } from "node:crypto"
 import { SwarmConversation } from "./SwarmConversation"
-import { swarmWork } from "./SwarmLaunch"
-import { SwarmStore, memberOf, newMember, withMember } from "./SwarmStore"
+import { SwarmDelivery } from "./SwarmDelivery"
+import { SwarmStore, memberOf, newMember, swarmWork, withMember } from "./SwarmStore"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
 import { offeredModel } from "./threadModels"
@@ -28,6 +28,7 @@ const make = Effect.gen(function* () {
   const threads = yield* Threads
   const transcripts = yield* Transcripts
   const conversation = yield* SwarmConversation
+  const delivery = yield* SwarmDelivery
 
   const asPeer = <A>(
     { threadId, turnId }: PeerCaller,
@@ -93,7 +94,12 @@ const make = Effect.gen(function* () {
       ),
     leave: (caller: PeerCaller) =>
       asPeer(caller, (swarm) =>
-        changeMember(swarm, caller.threadId, { state: "left", doing: null }).pipe(Effect.asVoid),
+        delivery
+          .cancel(swarm.id, caller.threadId)
+          .pipe(
+            Effect.andThen(changeMember(swarm, caller.threadId, { state: "left", doing: null })),
+            Effect.asVoid,
+          ),
       ),
     doing: (caller: PeerCaller, doing: string | null) =>
       asPeer(caller, (swarm) =>
@@ -129,23 +135,30 @@ const make = Effect.gen(function* () {
           return invitation
         }),
       ),
-    post: (caller: PeerCaller, audience: SwarmMessage["audience"], text: string) =>
+    post: (
+      caller: PeerCaller,
+      audience: SwarmMessage["audience"],
+      text: string,
+      recipient: string | null = null,
+    ) =>
       asPeer(caller, (swarm) =>
         Effect.gen(function* () {
           const id = createHash("sha256")
-            .update(JSON.stringify([caller.threadId, caller.turnId, audience, text]))
+            .update(JSON.stringify([caller.threadId, caller.turnId, audience, text, recipient]))
             .digest("hex")
 
-          yield* conversation.post(swarm.id, {
+          const post = {
             id,
             audience,
             text,
             author: caller.threadId,
-            recipient: null,
+            recipient,
             sentAt: yield* DateTime.now,
-          })
+          }
 
-          return { id }
+          return recipient === null
+            ? yield* conversation.post(swarm.id, post)
+            : yield* delivery.send(swarm, post)
         }),
       ),
   }
