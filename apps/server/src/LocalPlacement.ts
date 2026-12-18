@@ -10,6 +10,12 @@ import { asThreadError, type Placement, type PlacedThread, type SubscribeLost } 
 import { ServerConfig } from "./ServerConfig"
 import { warn } from "./diagnosticLog"
 
+export const worktreeFolder = (
+  dataDirectory: string,
+  repository: FollowedRepository,
+  branch: string,
+) => join(dataDirectory, "worktrees", repository.owner, repository.repo, branch)
+
 export class LocalPlacement extends Context.Service<
   LocalPlacement,
   Placement & {
@@ -33,13 +39,7 @@ export class LocalPlacement extends Context.Service<
       ) {
         const checkout = yield* checkouts.get(repository)
 
-        const folder = join(
-          config.dataDirectory,
-          "worktrees",
-          repository.owner,
-          repository.repo,
-          branch,
-        )
+        const folder = worktreeFolder(config.dataDirectory, repository, branch)
 
         yield* addWorktree(git, checkout, baseBranch, branch, folder)
 
@@ -83,6 +83,8 @@ export class LocalPlacement extends Context.Service<
 
       const remove = Effect.fn("LocalPlacement.remove")(function* (placed: PlacedThread) {
         yield* host.unhost(placed.thread.id)
+
+        if (placed.thread.swarmId !== null) return
         const message = `Couldn't remove ${placed.thread.name}'s worktree. Try again.`
 
         yield* Effect.tryPromise(() => removeFolder(placed.folder, 10)).pipe(

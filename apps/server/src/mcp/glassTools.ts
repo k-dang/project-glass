@@ -52,6 +52,7 @@ import { FollowedRepositories } from "../FollowedRepositories"
 import { LocalCheckouts } from "../LocalCheckouts"
 
 import { forThreads } from "./toolAudience"
+import { offeredModel } from "../threadModels"
 import { callingThreadId, McpCaller, type McpCallerIdentity } from "./McpCredentials"
 
 import { Sandboxes } from "../Sandboxes"
@@ -488,31 +489,6 @@ export const GlassToolHandlers = GlassTools.toLayer(
     const startedWork = yield* StartedWork
     const issues = yield* Issues
 
-    const offeredModel = Effect.fnUntraced(function* ({
-      harness,
-      place,
-      model,
-      effort,
-    }: Tool.Parameters<typeof CreateThread>) {
-      if (model === null && effort === null) return null
-
-      const { defaultModel, models } = yield* threads.models(harness, place)
-      const asDefault = model === null || model === defaultModel?.id
-      const chosen = asDefault ? defaultModel : models.find(({ id }) => id === model)
-
-      if (!asDefault && chosen === undefined)
-        yield* new ThreadError({
-          message: `That place has no model "${model}". list_thread_options lists the models a place offers.`,
-        })
-
-      if (effort !== null && !(chosen?.efforts.includes(effort) ?? false))
-        yield* new ThreadError({
-          message: `That model has no Effort "${effort}". list_thread_options lists each model's Efforts.`,
-        })
-
-      return asDefault ? null : model
-    })
-
     return GlassTools.of({
       list_pull_requests: () =>
         lists
@@ -629,7 +605,19 @@ export const GlassToolHandlers = GlassTools.toLayer(
         ).pipe(Effect.mapError(explained)),
       create_thread: ({ issue, ...input }) =>
         Effect.gen(function* () {
-          const model = yield* offeredModel(input)
+          const model =
+            input.model === null && input.effort === null
+              ? null
+              : yield* offeredModel(yield* threads.models(input.harness, input.place), input).pipe(
+                  Effect.mapError(
+                    ({ message }) =>
+                      new ThreadError({
+                        message:
+                          message +
+                          " Check list_thread_options for the available models and Efforts.",
+                      }),
+                  ),
+                )
 
           const created = { ...input, model, skillPacks: [], localSkills: false, images: [] }
           const parent = yield* callingThreadId

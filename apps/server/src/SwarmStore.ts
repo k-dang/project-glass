@@ -55,6 +55,17 @@ export const newMember = (
 export const memberOf = (swarm: Swarm, threadId: string) =>
   swarm.members.find((member) => member.threadId === threadId)
 
+export const withMember = (
+  swarm: Swarm,
+  threadId: string,
+  change: Partial<Pick<SwarmMember, "state" | "problem" | "doing">>,
+): Swarm => ({
+  ...swarm,
+  members: Arr.map(swarm.members, (member) =>
+    member.threadId === threadId ? { ...member, ...change } : member,
+  ),
+})
+
 type SwarmState = Pick<Swarm, "prepared" | "on" | "members" | "plan" | "planVersion">
 
 type Change = (swarm: Swarm) => Effect.Effect<SwarmState, ThreadError>
@@ -62,11 +73,13 @@ type Change = (swarm: Swarm) => Effect.Effect<SwarmState, ThreadError>
 export class SwarmStore extends Context.Service<
   SwarmStore,
   {
+    readonly list: Effect.Effect<ReadonlyArray<Swarm>>
     readonly watch: () => Stream.Stream<ReadonlyArray<Swarm>>
     readonly find: (id: string) => Effect.Effect<Swarm, ThreadError>
     readonly ofThread: (threadId: string) => Effect.Effect<Swarm | undefined>
     readonly reserve: (input: NewSwarm) => Effect.Effect<Swarm, ThreadError>
     readonly update: (id: string, change: Change) => Effect.Effect<Swarm, ThreadError>
+    readonly forget: (id: string) => Effect.Effect<void, ThreadError>
   }
 >()("@glass/server/SwarmStore") {
   static readonly layer = Layer.effect(
@@ -110,8 +123,16 @@ export class SwarmStore extends Context.Service<
         })
 
       return SwarmStore.of({
+        list: SubscriptionRef.get(all),
         watch: () => SubscriptionRef.changes(all),
         find,
+        forget: (id) =>
+          lock.step(id, {
+            check: find(id),
+            save: () => sql`DELETE FROM swarm WHERE id = ${id}`.pipe(stored("remove a Swarm")),
+            apply: () =>
+              SubscriptionRef.update(all, (current) => current.filter((s) => s.id !== id)),
+          }),
         ofThread: (threadId) =>
           SubscriptionRef.get(all).pipe(
             Effect.map((swarms) => swarms.find((swarm) => memberOf(swarm, threadId) !== undefined)),
