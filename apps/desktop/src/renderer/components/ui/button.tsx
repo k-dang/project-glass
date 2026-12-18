@@ -58,7 +58,6 @@ function Button({
     <ButtonPrimitive
       className={cn(variant === "bare" ? className : buttonVariants({ variant, size, className }))}
       focusableWhenDisabled={title !== undefined}
-      // WARNING: ui-sdk keeps a button pending on a returned Promise and swallows a throw into its state, so callers' Promises are dropped and throws reported.
       {...(onClick && {
         onClick: (event, details) => {
           try {

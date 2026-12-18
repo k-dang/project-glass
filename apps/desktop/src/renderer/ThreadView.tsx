@@ -132,7 +132,8 @@ export function ThreadViews(props: { threadId: string | null }) {
   const threads = useAtomValue(threadsAtom)
   const listed = Option.getOrElse(AsyncResult.value(threads), () => [])
   const listedShown = threadId !== null && listed.some(({ id }) => id === threadId)
-  const kept = useKeptThreads(listedShown ? threadId : null, listed)
+  const byRecency = useKeptThreads(listedShown ? threadId : null, listed)
+  const renderOrder = byRecency.toSorted()
   const registry = useContext(RegistryContext)
 
   useMountWatch("ThreadViews", null)
@@ -156,24 +157,21 @@ export function ThreadViews(props: { threadId: string | null }) {
           )}
         </ThreadFrame>
       )}
-      {kept
-        // WARNING: sorting by recency would move a kept Thread's DOM on a switch, losing its scroll position.
-        .toSorted()
-        .flatMap((id) => {
-          const thread = listed.find((listedThread) => listedThread.id === id)
-          const starter = listed.find((listedThread) => listedThread.id === thread?.startedBy)
+      {renderOrder.flatMap((id) => {
+        const thread = listed.find((listedThread) => listedThread.id === id)
+        const starter = listed.find((listedThread) => listedThread.id === thread?.startedBy)
 
-          return thread === undefined
-            ? []
-            : [
-                <KeptView key={id} shown={id === threadId}>
-                  <OpenThread
-                    thread={thread}
-                    startedBy={starter !== undefined && isLead(starter) ? starter : undefined}
-                  />
-                </KeptView>,
-              ]
-        })}
+        return thread === undefined
+          ? []
+          : [
+              <KeptView key={id} shown={id === threadId}>
+                <OpenThread
+                  thread={thread}
+                  startedBy={starter !== undefined && isLead(starter) ? starter : undefined}
+                />
+              </KeptView>,
+            ]
+      })}
     </ThreadDetailsIsland>
   )
 }

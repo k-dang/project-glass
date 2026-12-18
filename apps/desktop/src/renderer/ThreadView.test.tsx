@@ -1002,6 +1002,36 @@ it("keeps a Thread as the user left it when they come back to it from another Th
   expect(composer.textContent).toBe("Half a thought")
 })
 
+it("keeps panes stationary on a switch and evicts the least recently shown of nine Threads", async () => {
+  const more = Array.from(
+    { length: 7 },
+    (_, i) => new Thread({ ...threadFields, id: "extra-" + i, name: "Extra " + i }),
+  )
+
+  const { user } = mount({ seed: seedThreads([otherThread, ...more]) })
+
+  const open = async (name: string) => {
+    await user.click(await screen.findByRole("link", { name }))
+
+    return screen.findByRole("region", { name })
+  }
+
+  const first = await screen.findByRole("region", { name: thread.name })
+  const second = await open(otherThread.name)
+  const order = first.compareDocumentPosition(second)
+  expect(first.closest("[inert]")).not.toBeNull()
+  expect(await open(thread.name)).toBe(first)
+  expect(first.closest("[inert]")).toBeNull()
+  expect(second.closest("[inert]")).not.toBeNull()
+  expect(first.compareDocumentPosition(second)).toBe(order)
+
+  for (const extra of more.slice(0, -1)) await open(extra.name)
+  expect(second.isConnected).toBe(true)
+  await open(more.at(-1)!.name)
+  expect(first.isConnected).toBe(true)
+  expect(second.isConnected).toBe(false)
+})
+
 it("names the shown Thread in the title strip, never one kept in the background", async () => {
   const { user } = mount({ seed: seedThreads([otherThread]) })
   await screen.findByRole("heading", { name: thread.name })
