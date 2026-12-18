@@ -83,7 +83,7 @@ const commandChoice = ({ name, description }: AgentCommand): Choice => ({
 export function useCommandSource(
   editor: Editor,
   commands: ReadonlyArray<AgentCommand>,
-): PickerSource | null {
+): PickerSource {
   const descriptions = useMemo(
     () => new Map(commands.map(({ name, description }) => [name, description])),
     [commands],
@@ -93,15 +93,13 @@ export function useCommandSource(
     editor.view.dispatch(editor.state.tr.setMeta(key, descriptions).setMeta("addToHistory", false))
   }, [editor, descriptions])
 
-  return commands.length === 0
-    ? null
-    : {
-        trigger: { char: "/", pattern: /\S/u },
-        label: "Commands",
-        opensAt: (doc, start) => messageStart(doc)?.from === start,
-        choices: (typed) =>
-          commands.flatMap((command) =>
-            command.name.toLowerCase().includes(typed) ? [commandChoice(command)] : [],
-          ),
-      }
+  return {
+    trigger: { char: "/", pattern: /\S/u },
+    label: "Commands",
+    opensAt: (doc, start) => messageStart(doc)?.from === start,
+    choices: (typed) =>
+      commands.flatMap((command) =>
+        command.name.toLowerCase().includes(typed) ? [commandChoice(command)] : [],
+      ),
+  }
 }

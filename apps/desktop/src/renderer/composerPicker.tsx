@@ -1,6 +1,5 @@
 import { MAX_COMPOSER_CHOICES } from "@glass/contracts"
 import { type Node as ProseMirrorNode } from "@tiptap/pm/model"
-import { Plugin, PluginKey } from "@tiptap/pm/state"
 import { type Editor } from "@tiptap/react"
 import {
   type TextEditorAdapter,
@@ -13,14 +12,14 @@ import {
   TriggerMenuList,
   type TriggerMenuController,
   TriggerMenuStatus,
-  createTriggerMenuController,
+  type TriggerMatch,
 } from "@ui-sdk/react/trigger-menu"
 import {
   type ReactNode,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
+  useState,
   useSyncExternalStore,
 } from "react"
 import { CHIP } from "./composerDocument"
@@ -50,24 +49,11 @@ export interface PickerSource {
 const textOf = (doc: ProseMirrorNode, from: number, to: number) =>
   doc.textBetween(from, to, "\n", CHIP).padEnd(to - from, "\n")
 
-const listed = (source: PickerSource, query: string) =>
-  source.choices(query.toLowerCase()).slice(0, MAX_COMPOSER_CHOICES)
+const tiptapAdapter = (editor: Editor, menu: TriggerMenuController, clearMatch: () => void) => {
+  let listed: { match: TriggerMatch; choices: ReadonlyArray<Choice> } | null = null
 
-const sourceFor = (sources: ReadonlyArray<PickerSource>, trigger: string | null) =>
-  sources.find((source) => source.trigger.char === trigger)
-
-const tiptapAdapter = (editor: Editor, menu: TriggerMenuController) => {
-  let sources: ReadonlyArray<PickerSource> = []
-  const listeners = new Set<Parameters<TextEditorAdapter["subscribe"]>[0]>()
-
-  // WARNING: ui-sdk's agent bridge can only insert text, so inserting a listed choice's key chooses it.
-  const chosen = (value: string) => {
-    const match = menu.getMatch()
-    const source = match === null ? undefined : sourceFor(sources, match.trigger)
-
-    return match === null || source === undefined
-      ? undefined
-      : listed(source, match.query).find(({ key }) => key === value)
+  const clearPending = () => {
+    if (listed && !menu.isOpen()) clearMatch()
   }
 
   const adapter: TextEditorAdapter = {
@@ -100,13 +86,24 @@ const tiptapAdapter = (editor: Editor, menu: TriggerMenuController) => {
       if (typeof content !== "string") return
 
       const range = { from: start, to: end }
-      const choice = chosen(content)
+      const match = menu.getMatch()
+
+      const choice =
+        menu.isOpen() &&
+        match?.start === start &&
+        match.end === end &&
+        listed?.match.trigger === match.trigger &&
+        listed.match.query === match.query
+          ? listed.choices.find(({ key }) => key === content)
+          : undefined
 
       if (choice === undefined) editor.chain().focus().insertContentAt(range, content).run()
       else choice.insert(editor, range)
     },
     subscribe: (listener) => {
       const onTransaction = ({ transaction }: { transaction: Editor["state"]["tr"] }) => {
+        if (transaction.docChanged || transaction.selectionSet) clearPending()
+
         const user = transaction.getMeta("addToHistory") !== false
 
         transaction.steps.forEach((step, index) => {
@@ -131,13 +128,13 @@ const tiptapAdapter = (editor: Editor, menu: TriggerMenuController) => {
         })
 
       const { dom } = editor.view
-      listeners.add(listener)
+      editor.on("blur", clearPending)
       editor.on("transaction", onTransaction)
       dom.addEventListener("compositionstart", onComposition)
       dom.addEventListener("compositionend", onComposition)
 
       return () => {
-        listeners.delete(listener)
+        editor.off("blur", clearPending)
         editor.off("transaction", onTransaction)
         dom.removeEventListener("compositionstart", onComposition)
         dom.removeEventListener("compositionend", onComposition)
@@ -148,25 +145,14 @@ const tiptapAdapter = (editor: Editor, menu: TriggerMenuController) => {
 
   return {
     adapter,
-    setSources: (current: ReadonlyArray<PickerSource>) => {
-      const changed =
-        current.length !== sources.length ||
-        current.some((source, index) => source !== sources[index])
-
-      sources = current
-
-      if (!changed) return
-
-      const { head } = editor.state.selection
-
-      // WARNING: ui-sdk matches the trigger only on input, so an empty edit at the caret re-checks it once choices arrive.
-      for (const listener of listeners)
-        listener({ type: "input", range: { start: head, end: head }, inserted: "", user: true })
+    setChoices: (match: TriggerMatch | null, choices: ReadonlyArray<Choice>) => {
+      listed = match && { match, choices }
     },
   }
 }
 
 interface PickerProps {
+  readonly menu: TriggerMenuController
   readonly editor: Editor
   readonly sources: ReadonlyArray<PickerSource | null>
   readonly anchor: HTMLElement | null
@@ -194,52 +180,41 @@ export function ComposerPicker(props: PickerProps) {
 }
 
 function MountedPicker(props: PickerProps) {
-  const { editor } = props
+  const { editor, menu } = props
   const sources = props.sources.flatMap((source) => (source === null ? [] : [source]))
+  const [match, setMatch] = useState<TriggerMatch | null>(null)
 
-  const { menu, adapter, setSources } = useMemo(() => {
-    const controller = createTriggerMenuController()
+  const { adapter, setChoices } = useMemo(
+    () => tiptapAdapter(editor, menu, () => setMatch(null)),
+    [editor, menu, setMatch],
+  )
 
-    return { menu: controller, ...tiptapAdapter(editor, controller) }
-  }, [editor])
+  const source = sources.find(({ trigger }) => trigger.char === match?.trigger)
+  const typed = match?.query.toLowerCase() ?? ""
+  const choices = source?.choices(typed).slice(0, MAX_COMPOSER_CHOICES) ?? []
+  const pending = source?.pending?.(typed)
+  const onQuery = source?.onQuery
 
-  useLayoutEffect(() => setSources(sources))
+  useLayoutEffect(() => setChoices(match, choices))
 
-  useEffect(() => {
-    const key = new PluginKey("composerPickerEscape")
+  useLayoutEffect(() => {
+    onQuery?.(typed)
 
-    editor.registerPlugin(
-      new Plugin({
-        key,
-        props: {
-          handleDOMEvents: {
-            // WARNING: ProseMirror prevents Escape's default, and ui-sdk won't dismiss on a prevented Escape.
-            keydown: (_view, event) => event.key === "Escape" && menu.isOpen(),
-          },
-        },
-      }),
-    )
+    return () => onQuery?.(null)
+  }, [onQuery, typed])
 
-    return () => {
-      if (!editor.isDestroyed) editor.unregisterPlugin(key)
-    }
-  }, [editor, menu])
+  const updateMatch = () => {
+    const next = menu.getMatch()
+    const active = sources.find(({ trigger }) => trigger.char === next?.trigger)
 
-  const showChoices = (source: PickerSource | undefined, query: string) => {
-    const start = menu.getMatch()?.start
-
-    if (start === undefined || source?.opensAt(editor.state.doc, start) !== true) return false
-
-    const typed = query.toLowerCase()
-    source.onQuery?.(typed)
-
-    return source.pending?.(typed) !== undefined || listed(source, query).length > 0
+    setMatch(next && active?.opensAt(editor.state.doc, next.start) ? next : null)
   }
 
   const triggers = sources.map(({ trigger }): TriggerDefinition => ({
     ...trigger,
     maxLength: LONGEST_QUERY,
     filter: false,
+    insert: (item) => item.value,
   }))
 
   return (
@@ -247,19 +222,9 @@ function MountedPicker(props: PickerProps) {
       controller={menu}
       editor={adapter}
       triggers={triggers}
-      onOpenChange={(open, details) => {
-        const source = sourceFor(sources, details.trigger)
-
-        if (open) {
-          if (!showChoices(source, menu.getQuery())) details.cancel()
-        } else if (menu.getMatch() === null || details.reason !== "input-change") {
-          source?.onQuery?.(null)
-        }
-      }}
-      onQueryChange={(query, details) => {
-        // WARNING: ui-sdk keeps the menu open while the choices it last saw unmount.
-        if (!showChoices(sourceFor(sources, details.trigger), query)) menu.close()
-      }}
+      open={pending !== undefined || choices.length > 0}
+      onOpenChange={(open) => (open ? updateMatch() : setMatch(null))}
+      onQueryChange={updateMatch}
     >
       <TriggerMenuStatus className="sr-only" />
       <TriggerMenuContent
@@ -269,33 +234,22 @@ function MountedPicker(props: PickerProps) {
         anchor={props.anchor}
         className="z-50 w-(--anchor-width) rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
       >
-        {({ trigger, query }) => {
-          const source = sourceFor(sources, trigger)
-          const pending = source?.pending?.(query.toLowerCase())
-
-          return (
-            <>
-              {pending !== undefined && (
-                <TriggerMenuEmpty className="px-2 py-1.5 text-sm text-muted-foreground">
-                  {pending}
-                </TriggerMenuEmpty>
-              )}
-              <TriggerMenuList aria-label={source?.label} className="flex flex-col gap-0.5">
-                {source !== undefined &&
-                  listed(source, query).map((choice) => (
-                    <TriggerMenuItem
-                      key={choice.key}
-                      value={choice.key}
-                      onSelect={(_value, details) => details.insert(choice.key)}
-                      className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm data-highlighted:bg-accent data-highlighted:text-accent-foreground"
-                    >
-                      {choice.content}
-                    </TriggerMenuItem>
-                  ))}
-              </TriggerMenuList>
-            </>
-          )
-        }}
+        {pending !== undefined && (
+          <TriggerMenuEmpty className="px-2 py-1.5 text-sm text-muted-foreground">
+            {pending}
+          </TriggerMenuEmpty>
+        )}
+        <TriggerMenuList aria-label={source?.label} className="flex flex-col gap-0.5">
+          {choices.map((choice) => (
+            <TriggerMenuItem
+              key={choice.key}
+              value={choice.key}
+              className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+            >
+              {choice.content}
+            </TriggerMenuItem>
+          ))}
+        </TriggerMenuList>
       </TriggerMenuContent>
     </TriggerMenu>
   )

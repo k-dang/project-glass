@@ -412,6 +412,33 @@ it("offers the skills of the Skill packs picked as commands, before the Thread s
   expect(asked).toContainEqual(["team"])
 })
 
+it("keeps a partial command when switching harnesses and offers only the new harness's commands", async () => {
+  const { user } = newThread([linkedCheckout(greeter)], {
+    ListNewThreadCommands: ({ harness }) =>
+      Effect.succeed([{ name: harness === "pi" ? "review" : "revert", description: "" }]),
+  })
+
+  const draft = within(await findDraft())
+  const message = await draft.findByRole("textbox", { name: "Message" })
+  await user.type(message, "/re")
+  await screen.findByRole("option", { name: "/revert" })
+  await user.click(draft.getByRole("button", { name: "Claude Code: Opus 5.5" }))
+  await user.click(choice(await screen.findByRole("dialog"), "Agent harness", "pi"))
+  await user.keyboard("{Escape}")
+  await draft.findByRole("button", { name: "pi: gpt-test" })
+  expect(message.textContent).toBe("/re")
+  expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
+  await user.type(message, "v")
+  const commands = await screen.findByRole("listbox", { name: "Commands" })
+  expect(
+    within(commands)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["/review"])
+  await user.keyboard("{Enter}")
+  expect(message.textContent).toBe("/review ")
+})
+
 it("waits for the Skill packs to load before starting a Thread with the remembered ones", async () => {
   const creating: Creating = []
   const listing: Array<HeldCall<"ListSkillPacks">> = []
