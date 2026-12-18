@@ -257,7 +257,6 @@ const vercelSandboxes: Plugin = (glass) => {
       record({ ...address, port: request.hostPort })
       signal.throwIfAborted()
 
-      // WARNING: Glass may have run `remove` before the Sandbox existed, so this isn't given the signal, and a Sandbox that finishes after a cancel deletes itself.
       const sandbox = await Sandbox.create({
         token,
         teamId,
