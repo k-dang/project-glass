@@ -14,10 +14,13 @@ import {
   TurnStopped,
 } from "@glass/contracts"
 import { Effect, Predicate } from "effect"
+import { join } from "node:path"
 import {
+  claudeDiscovery,
   claudeSession,
   greetPack,
   writeGreetPack,
+  writeGreetSkill,
   assertReviewAnswers,
   reviewAnswers,
   reviewBrief,
@@ -76,7 +79,8 @@ it.live("answers Claude Code's Permission requests and Questions through Glass",
 
 it.live("lists a sent Skill pack's skills as `/pack:skill`", () =>
   Effect.gen(function* () {
-    const f = yield* claudeSession("claude-skill-pack")
+    const f = yield* claudeDiscovery("claude-skill-pack")
+    yield* writeGreetSkill(join(f.folder, ".claude", "skills"))
 
     const commands = yield* f.adapter.commands(f.folder, yield* writeGreetPack(f.folder))
 
@@ -85,6 +89,10 @@ it.live("lists a sent Skill pack's skills as `/pack:skill`", () =>
       { name: "team:greet", description: "(team) Greets the team by name." },
     ])
     assert.includeDeepMembers([...commands], [...offered])
+    assert.include(
+      commands.map(({ name }) => name),
+      "greet",
+    )
   }).pipe(Effect.scoped),
 )
 
@@ -126,15 +134,15 @@ it.live("sends a message's images to Claude Code", () =>
 
 it.live("lists Claude Code's models and efforts, naming its default after the model it runs", () =>
   Effect.gen(function* () {
-    const f = yield* claudeSession("claude-models")
+    const f = yield* claudeDiscovery("claude-models")
     const listed = yield* f.adapter.models
     const efforts = ["low", "medium", "high", "xhigh", "max"]
 
-    assert.deepStrictEqual(listed.defaultModel, { id: "default", name: "Sonnet", efforts })
+    assert.deepStrictEqual(listed.defaultModel, { id: "default", name: "Opus", efforts })
     assert.deepStrictEqual(listed.models, [
-      { id: "sonnet", name: "Sonnet", efforts },
-      { id: "fable", name: "Fable", efforts },
       { id: "opus", name: "Opus", efforts },
+      { id: "fable", name: "Fable", efforts },
+      { id: "sonnet", name: "Sonnet", efforts },
       { id: "haiku", name: "Haiku", efforts },
     ])
   }).pipe(Effect.scoped),

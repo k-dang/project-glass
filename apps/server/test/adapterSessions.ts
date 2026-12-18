@@ -72,7 +72,9 @@ import { VIEWER } from "./fakePullRequest"
 import { isolatedHome, startBackend, stubHome } from "./harness"
 import { PI_MODEL, PI_PROVIDER, type PiSettings, writePiLogin, writePiSettings } from "./piLogin"
 import { realHome } from "./isolateHome"
-import { claudeLoginEnvironment, pinnedClaude, pinnedClaudeProgram } from "./pinnedClaude"
+import { fakeAnthropicEnvironment, pinnedClaude, pinnedClaudeProgram } from "./pinnedClaude"
+import { claudeLoginEnvironment } from "./recordClaudeLogin"
+import { startFakeAnthropic } from "./fakeAnthropic"
 import { type WrittenSkills, writeSentSkills } from "../src/agentHost/sentSkills"
 import { ReplayedTranscript } from "./replayedThreads"
 import { recordingSessions, replayedTranscripts, sessionTape } from "./sessionTape"
@@ -426,6 +428,36 @@ export const glassToolsBackend = Effect.fnUntraced(function* (sessionId: string)
   }
 })
 
+const replayClaude = (tape: ReturnType<typeof sessionTape>) => {
+  const sdk: ClaudeSdk = {
+    query: (input) =>
+      query({ ...input, options: { ...input.options, spawnClaudeCodeProcess: tape.claude } }),
+    getSessionInfo: (id, options) =>
+      tape.sessionInfo(id, options?.dir, () => getSessionInfo(id, options)),
+  }
+
+  return claudeAdapter(pinnedClaude(), sdk)
+}
+
+export const claudeDiscovery = Effect.fnUntraced(function* (scenario: string) {
+  const home = yield* isolatedHome
+  const folder = join(home, "work")
+  mkdirSync(folder)
+  stubHome(home)
+
+  if (recordingSessions) {
+    const { url } = yield* startFakeAnthropic()
+
+    for (const [name, value] of Object.entries(fakeAnthropicEnvironment(home, url)))
+      vi.stubEnv(name, value)
+  }
+
+  const tape = sessionTape(scenario, pinnedClaudeProgram(), { "<folder>": folder })
+  yield* Effect.addFinalizer(() => tape.finish)
+
+  return { adapter: replayClaude(tape), folder }
+})
+
 export const claudeSession = Effect.fnUntraced(function* (
   scenario: string,
   { start }: { readonly start?: Starter<HarnessAdapter> } = {},
@@ -442,14 +474,7 @@ export const claudeSession = Effect.fnUntraced(function* (
     for (const [name, value] of Object.entries(claudeLoginEnvironment(folder)))
       vi.stubEnv(name, value)
 
-  const sdk: ClaudeSdk = {
-    query: (input) =>
-      query({ ...input, options: { ...input.options, spawnClaudeCodeProcess: tape.claude } }),
-    getSessionInfo: (id, options) =>
-      tape.sessionInfo(id, options?.dir, () => getSessionInfo(id, options)),
-  }
-
-  const adapter = claudeAdapter(pinnedClaude(), sdk)
+  const adapter = replayClaude(tape)
 
   return yield* drive(scenario, "claude-code", adapter, starter.open(adapter), tape, folder, {
     model: "haiku",
