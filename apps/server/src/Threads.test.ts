@@ -44,7 +44,6 @@ import {
 import { SqlStepGate, threadServicesFixture } from "../test/threadServicesFixture"
 import { AgentRunners } from "./agentRunners"
 import type { ThreadNameAnswer } from "./ThreadNames"
-import { eventually } from "../test/eventually"
 import { fakeAgentRunners } from "../test/fakeAgentRunners"
 import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
 import { gitIn } from "../test/gitRepositories"
@@ -634,28 +633,21 @@ it.live("leaves out a merged PR from before the Thread on a branch name it reuse
 
 const greetingName: ThreadNameAnswer = { title: "Fix the greeting", branch: "fix/greeting" }
 
-// Flaky: Timed out at 30s on Windows, then passed on the same seed.
-it.live.skipIf(process.platform === "win32")(
-  "names a Local Thread past a branch pushed since its checkout last fetched",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixtureWith({
-        git: true,
-        agentRunners: fakeAgentRunners(() => greetingName),
-      })
+it.live("names a Local Thread past a branch pushed since its checkout last fetched", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixtureWith({
+      git: true,
+      agentRunners: fakeAgentRunners(() => greetingName),
+    })
 
-      gitIn(f.clone.origin!, "branch", "fix/greeting", "main")
+    gitIn(f.clone.origin!, "branch", "fix/greeting", "main")
 
-      const thread = yield* f.start("hold:first")
-      yield* f.transcript(thread.id, holding)
-
-      yield* eventually(
-        Effect.sync(() =>
-          assert.equal(gitIn(f.worktree(thread.id), "branch", "--show-current"), "fix/greeting-2"),
-        ),
-      )
-      yield* f.release("first")
-    }),
+    const thread = yield* f.start()
+    yield* until(f.client.WatchThreads().pipe(threadLists), (threads) =>
+      threads.some(({ id, branch }) => id === thread.id && branch === "fix/greeting-2"),
+    )
+    assert.equal(gitIn(f.worktree(thread.id), "branch", "--show-current"), "fix/greeting-2")
+  }),
 )
 
 const heldNamer = (answer: Effect.Effect<ThreadNameAnswer>) =>
