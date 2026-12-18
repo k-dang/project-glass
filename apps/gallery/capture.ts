@@ -9,6 +9,7 @@ import { pinDesktop, pinServer, workspaceBuild } from "../../scripts/pinBuild.ts
 import { startDemoWorkspace } from "../server/test/demoWorkspace.ts"
 import { dashboardPainted, demoSeeded } from "../server/test/demoHome.ts"
 import { removeGlassHome } from "../server/test/glassHome.ts"
+import { serverTestDir } from "../server/test/galleryReplay.ts"
 import { galleryPage } from "./page.ts"
 import { scrubVaryingText, settledPage, varyingText } from "./inPage.ts"
 import { interactions } from "./interactions.ts"
@@ -273,32 +274,29 @@ let services: Awaited<ReturnType<typeof startDemoWorkspace>> | undefined
 try {
   await pinServer(root, home, "gallery")
   await pinDesktop(root, home)
-  const transcripts = join(home, "apps/server/test/transcripts")
+  const galleryTestDir = join(home, serverTestDir)
   const { ELECTRON_RUN_AS_NODE: _node, VITE_DEV_SERVER_URL: _devServer, ...inherited } = process.env
 
   const env = {
     ...inherited,
     GLASS_HOME: home,
-    GLASS_REPLAYED_TRANSCRIPTS: transcripts,
+    GLASS_GALLERY_TEST_DIR: galleryTestDir,
   }
 
   console.log("Replaying the recorded Claude Code, pi and Codex sessions...")
 
-  // WARNING: The Inbox orders replayed Turns by when they replayed and Vitest orders files by past durations, so replay each adapter alone in a fixed order.
-  for (const adapter of ["claudeAdapter", "piAdapter", "codexAdapter"]) {
-    const replay = spawnSync(
-      `pnpm --filter @glass/server exec vp test run ${adapter}.integration --sequence.shuffle=false`,
-      { env, encoding: "utf8", shell: true },
-    )
+  const replay = spawnSync(
+    "pnpm --filter @glass/server exec vp test run claudeAdapter.integration piAdapter.integration codexAdapter.integration",
+    { env, encoding: "utf8", shell: true },
+  )
 
-    if (replay.status !== 0) {
-      console.error(replay.stdout, replay.stderr)
-      throw new Error(`Replaying the ${adapter} sessions failed`)
-    }
+  if (replay.status !== 0) {
+    console.error(replay.stdout, replay.stderr)
+    throw new Error("Replaying the recorded sessions failed")
   }
 
   services = await startDemoWorkspace(home, "everyday", {
-    transcripts,
+    galleryTestDir,
     build: workspaceBuild(home),
   })
 

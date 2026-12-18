@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
+import { galleryReplay } from "./galleryReplay.ts"
 
 export default function buildBundles() {
-  // WARNING: Gallery replays adapters in process. Repacking on each replay would replace bundles used by other runs.
-  if (process.env["GLASS_REPLAYED_TRANSCRIPTS"] !== undefined) return
+  if (galleryReplay) return
 
   execFileSync("pnpm", ["exec", "vp", "pack"], {
     cwd: fileURLToPath(new URL("..", import.meta.url)),
