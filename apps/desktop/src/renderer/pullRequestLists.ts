@@ -10,7 +10,7 @@ import {
 } from "@glass/contracts"
 import { Data, Effect, Match, Option, Record, Stream } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { Backend, backendRuntime } from "./backend"
+import { Backend, backendReachableAtom, backendRuntime } from "./backend"
 import { describeError, type Problem } from "./problems"
 import { documentVisibleAtom } from "./documentVisible"
 import { savedQueueAtom } from "./queue"
@@ -109,7 +109,8 @@ const lastSeenAtom = Atom.make(Option.none<Latest>()).pipe(Atom.keepAlive)
 export const listingsAtom = backendRuntime.atom((get) => {
   const lastSeen = Stream.fromIterable(Option.toArray(get.once(lastSeenAtom)))
 
-  if (!get(documentVisibleAtom)) return Stream.concat(lastSeen, Stream.never)
+  if (!get(documentVisibleAtom) || !get(backendReachableAtom))
+    return Stream.concat(lastSeen, Stream.never)
 
   return Stream.concat(
     lastSeen,
