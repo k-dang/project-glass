@@ -5,9 +5,9 @@ description: Diagnose Glass performance problems, measure renderer or process me
 
 # Profile Glass
 
-Name the action, the observable end state and the metric you need. For functional proof or a UI reproduction, use [$verify-glass](../verify-glass/SKILL.md).
+Name the action, the observable end state and the metric you need.
 
-Both skills use the same CLI from the repo root. In PowerShell set `$V = ".agents/skills/verify-glass/scripts/glass-verify.ts"`. In Bash use `V=.agents/skills/verify-glass/scripts/glass-verify.ts`. Run `node $V help` for command syntax.
+Run the CLI from the repo root. In PowerShell set `$V = ".agents/skills/verify-glass/scripts/glass-verify.ts"`. In Bash use `V=.agents/skills/verify-glass/scripts/glass-verify.ts`. Run `node $V help` for command syntax.
 
 ## Choose a measurement
 

@@ -18,7 +18,7 @@ node $V launch --demo                           # pnpm dev:fake's workspace with
                                                 # Codex runs your installed codex on a fake Responses API
 node $V launch --demo --scenario empty          # ordinary server, fresh workspace, local providers
 node $V launch --demo --scenario permission     # one waiting Claude Code Permission request, after seeded
-node $V launch --demo --scale threads=500,turns=40,busy=3   # the everyday demo size; see $profile-glass
+node $V launch --demo --scale threads=500,turns=40,busy=3   # the everyday demo size
 node $V seeded                                  # wait for a demo's live Threads; prints "Demo ready in …"
 ```
 

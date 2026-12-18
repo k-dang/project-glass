@@ -5,7 +5,7 @@ description: Verify user-visible Glass behavior or reproduce a bug end to end in
 
 # Verify Glass
 
-Read the [feature index](features/README.md) and follow the matching recipe for setup, actions and expected evidence. For [standalone backend access](features/backend-access.md), follow that recipe directly. For timing, memory or benchmarks, use [$profile-glass](../profile-glass/SKILL.md).
+Read the [feature index](features/README.md) and follow the matching recipe for setup, actions and expected evidence. For [standalone backend access](features/backend-access.md), follow that recipe directly.
 
 ## Choose a run
 
