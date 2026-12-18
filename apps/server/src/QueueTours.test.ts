@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { PullRequestRef, type TourState } from "@glass/contracts"
 import { Clock, Effect } from "effect"
-import { emptyCheckouts } from "../test/emptyCheckouts"
+import { emptyCheckouts } from "../test/scriptedCheckouts"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestState, VIEWER } from "../test/fakePullRequest"
 import { gateDeadline } from "../test/deadlines"

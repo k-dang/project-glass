@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { type EngineHarness, PullRequestRef, Revision, type TourState } from "@glass/contracts"
 import { Array as Arr, Effect, Fiber, Schema, Stream } from "effect"
-import { emptyCheckouts } from "../test/emptyCheckouts"
+import { emptyCheckouts } from "../test/scriptedCheckouts"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
 import { isolatedHome, LAUNCH_TOKEN, restartableBackend } from "../test/harness"

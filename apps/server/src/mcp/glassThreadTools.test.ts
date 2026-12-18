@@ -30,7 +30,7 @@ import {
   settled,
   threadEventsTold,
 } from "../../test/threadsFixture"
-import { emptyCheckouts } from "../../test/emptyCheckouts"
+import { emptyCheckouts } from "../../test/scriptedCheckouts"
 import { type FakeGitHub, startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
 import { type Backend, isolatedHome, restartableBackend } from "../../test/harness"
