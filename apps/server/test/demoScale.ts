@@ -219,7 +219,8 @@ export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, 
   yield* sql.withTransaction(
     Effect.gen(function* () {
       for (let thread = 0; thread < scale.threads; thread++) {
-        const id = newId()
+        const name = `scale/${topics[thread % topics.length]}-${thread + 1}`
+        const id = newId(name)
         const { ending, seen } = endingOf(thread)
 
         const createdAt = DateTime.subtract(now, {
@@ -229,7 +230,7 @@ export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, 
 
         yield* sql`INSERT INTO thread ${sql.insert({
           id,
-          name: `scale/${topics[thread % topics.length]}-${thread + 1}`,
+          name,
           owner: DEMO_REPOSITORY.owner,
           repo: DEMO_REPOSITORY.repo,
           base_branch: "main",

@@ -1073,7 +1073,7 @@ export class Threads extends Context.Service<
         const { repository, baseBranch, harness, model, effort, place } = input
         const placement = yield* placementRunning(place, harness)
 
-        const id = newId()
+        const id = newId(about)
         const branch = placeholderBranch(id)
         const { folder, discard } = yield* placement.place(repository, baseBranch, branch)
 

@@ -10,6 +10,7 @@ import {
   Hotspot,
   LowAttentionFile,
   PullRequestRef,
+  referenceKey,
   Revision,
   type TurnEnding,
 } from "@glass/contracts"
@@ -371,7 +372,7 @@ export class AgentReviews extends Context.Service<
             const { runner, instructions } = yield* restore(reviewSettings)
             yield* jobs.progress(job, (progress) => ({ ...progress, runner }))
 
-            const threadId = newId()
+            const threadId = newId(referenceKey(pr))
             const folder = join(checkoutsFolder, threadId)
 
             const input = yield* restore(
