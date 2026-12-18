@@ -4,6 +4,7 @@ import { cn } from "cn"
 import { Exit, Match } from "effect"
 import { Atom } from "effect/reactivity"
 import { Send } from "lucide-react"
+import type { ReactNode } from "react"
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -83,10 +84,12 @@ export function SwarmHistory({
   swarm,
   messages,
   peers = false,
+  children,
 }: {
   swarm: Swarm
   messages: ReadonlyArray<SwarmMessage>
   peers?: boolean
+  children?: ReactNode
 }) {
   return (
     <MessageScrollerProvider autoScroll scrollEdgeThreshold={24} scrollMargin={16}>
@@ -97,6 +100,7 @@ export function SwarmHistory({
         <MessageScroller className="min-h-0 flex-1">
           <MessageScrollerViewport className="px-6 py-3">
             <MessageScrollerContent className={cn(threadColumn, "w-full wrap-anywhere")}>
+              {children}
               {!peers && (
                 <UserMessage message={swarm.objective} images={[]} label="Shared objective" />
               )}
