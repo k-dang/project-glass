@@ -10,7 +10,7 @@ import { startDemoWorkspace } from "../server/test/demoWorkspace.ts"
 import { dashboardPainted, demoSeeded } from "../server/test/demoHome.ts"
 import { removeGlassHome } from "../server/test/glassHome.ts"
 import { galleryPage } from "./page.ts"
-import { scrubVaryingText, settledPage, storageSizes, varyingText } from "./inPage.ts"
+import { scrubVaryingText, settledPage, varyingText } from "./inPage.ts"
 import { interactions } from "./interactions.ts"
 import type { GalleryData, Shot, Size, Video } from "./shot.ts"
 import { area, replayedStates, replays, states } from "./states.ts"
@@ -117,15 +117,13 @@ const settle = async (window: Page) => {
   try {
     await demoSeeded(home)
     await window.evaluate(dashboardPainted("everyday"))
+    await area(window, "Threads")
+    await window.evaluate(scrubVaryingText, varyingText.source)
+    await window.evaluate(settledPage)
   } catch (error) {
-    await window.screenshot({ path: join(out, "failures", "settle.png") })
+    await window.screenshot({ path: join(out, "failures", "settle.png") }).catch(() => undefined)
     throw error
   }
-
-  await area(window, "Threads")
-  // WARNING: Times, ports, Storage sizes and replays' temp folders differ every run.
-  await window.evaluate(scrubVaryingText, [varyingText.source, storageSizes.source] as const)
-  await window.evaluate(settledPage)
 }
 
 const writeTree = async (window: Page, path: string) => {

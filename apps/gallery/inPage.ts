@@ -2,26 +2,25 @@
 
 // WARNING: Playwright sends each function's source alone to the page, so neither may use anything outside itself.
 
-// WARNING: An Animation's finished promise can stay pending after it has finished, so each frame reads playState instead.
 export const settledPage = () =>
-  new Promise<void>((done) => {
+  new Promise<void>((resolve, reject) => {
     let quietFrames = 0
-    let waiting = true
+    let scheduled: number
 
     const observer = new MutationObserver(() => {
       quietFrames = 0
     })
 
-    const settled = () => {
-      waiting = false
+    const finish = (error?: Error) => {
       clearTimeout(timeout)
+      cancelAnimationFrame(scheduled)
       observer.disconnect()
-      done()
+
+      if (error) reject(error)
+      else resolve()
     }
 
     const frame = () => {
-      if (!waiting) return
-
       const animating = document
         .getAnimations()
         .some(
@@ -33,11 +32,11 @@ export const settledPage = () =>
 
       quietFrames = animating ? 0 : quietFrames + 1
 
-      if (quietFrames >= 10) settled()
-      else requestAnimationFrame(frame)
+      if (quietFrames >= 10) finish()
+      else scheduled = requestAnimationFrame(frame)
     }
 
-    const timeout = setTimeout(settled, 5000)
+    const timeout = setTimeout(() => finish(new Error("No 10 quiet frames within 5 seconds")), 5000)
 
     observer.observe(document.body, {
       subtree: true,
@@ -45,32 +44,30 @@ export const settledPage = () =>
       attributes: true,
       characterData: true,
     })
-    requestAnimationFrame(frame)
+    scheduled = requestAnimationFrame(frame)
   })
 
 export const varyingText = /(?<=glass-test-)[0-9A-Za-z]{6}\b|(?<=127\.0\.0\.1:)\d+/g
 
-export const storageSizes = /\d+(?:\.\d+)? ?(?:B|KB|MB|GB)\b|<?\b\d+%/g
-
-export const scrubVaryingText = ([varyingSource, storageSource]: readonly [string, string]) => {
+export const scrubVaryingText = (varyingSource: string) => {
   const varying = new RegExp(varyingSource, "g")
-  const storage = new RegExp(storageSource, "g")
+
+  const stableText = (node: Node) => {
+    const parent = node.parentElement
+
+    if (parent?.closest("time")) return "0s"
+
+    if (parent?.dataset.slot === "storage-size") return "0 B"
+
+    if (parent?.dataset.slot === "storage-share") return "0%"
+
+    return node.nodeValue?.replaceAll(varying, (id) => id.replaceAll(/[0-9A-Za-z]/g, "0"))
+  }
 
   const steady = (node: Node) => {
-    const parent = node.parentElement
-    const inStorage = parent?.closest("section")?.querySelector("h2")?.textContent === "Storage"
-    const text = node.nodeValue?.replaceAll(varying, (id) => id.replaceAll(/[0-9A-Za-z]/g, "0"))
+    const text = stableText(node)
 
-    const steadyText =
-      parent?.closest("time") !== null
-        ? "0s"
-        : inStorage
-          ? text?.replaceAll(storage, (size) =>
-              size.replace("<", "").replaceAll(/[0-9A-Za-z]/g, "0"),
-            )
-          : text
-
-    if (steadyText !== undefined && steadyText !== node.nodeValue) node.nodeValue = steadyText
+    if (text !== undefined && text !== node.nodeValue) node.nodeValue = text
   }
 
   const scrubWithin = (root: Node) => {
@@ -83,7 +80,6 @@ export const scrubVaryingText = ([varyingSource, storageSource]: readonly [strin
 
   scrubWithin(document.body)
 
-  // WARNING: Ticking times rerender over the scrubbed text, so the scrub keeps watching and redoes it before the next paint.
   new MutationObserver((records) => {
     for (const record of records)
       if (record.type === "characterData") steady(record.target)
