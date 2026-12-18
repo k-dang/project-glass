@@ -2,6 +2,8 @@ import { spawn } from "node:child_process"
 import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
+import { finished } from "node:stream/promises"
+import { setTimeout as sleep } from "node:timers/promises"
 import { removeFolder } from "../../../../apps/server/test/glassHome.ts"
 import { devBuildDist, devBuildManifest } from "../../../../scripts/devBuild.ts"
 import { type DevSample, round as tenths, saveBaseline, stamped, summarize } from "./baseline.ts"
@@ -65,16 +67,20 @@ const startLauncher = (
   const listeners = new Set<() => void>()
   let exitCode: number | null | undefined
 
+  const pipes = [child.stdout, child.stderr].filter((piped) => piped !== null)
+
   const exited = new Promise<void>((resolve) =>
     child.once("exit", (code) => {
       exitCode = code
+
+      for (const pipe of pipes) pipe.destroy()
 
       for (const listener of listeners) listener()
       resolve()
     }),
   )
 
-  for (const stream of [child.stdout, child.stderr].filter((piped) => piped !== null)) {
+  for (const stream of pipes) {
     createInterface({ input: stream }).on("line", (text) => {
       const at = performance.now()
       lines.push({ at, text })
@@ -284,18 +290,26 @@ const sampleLine = ({ round, transition, scenario, cache, readyMs, settledMs, ph
     .map(([name, value]) => `${name} ${Math.round(value)}`)
     .join(", ")
 
-export const openDevBaseline = (options: {
+export const openDevBaseline = async (options: {
   readonly checkout: string
   readonly id: string
   readonly scale: string | undefined
+  readonly waitForExitMs?: number
 }) => {
-  const { checkout, id, scale } = options
-  const running = checkoutProcesses(checkout)
+  const { checkout, id, scale, waitForExitMs = 0 } = options
+  const deadline = Date.now() + waitForExitMs
 
-  if (running.length > 0)
-    throw new Error(
-      `Stop this checkout's node and Electron processes first; dev:fake shares its builds and they would skew timings:\n${running.map(({ pid, command }) => `${pid}  ${command}`).join("\n")}`,
-    )
+  for (;;) {
+    const running = checkoutProcesses(checkout)
+
+    if (running.length === 0) break
+
+    if (Date.now() >= deadline)
+      throw new Error(
+        `Stop the Node and Electron processes sharing builds in ${checkout} (PIDs ${running.map(({ pid }) => pid).join(", ")}) before measuring dev:fake`,
+      )
+    await sleep(500)
+  }
 
   const runDir = join(checkout, ".verify", id)
   const tmp = join(runDir, "tmp")
@@ -366,10 +380,13 @@ export const openDevBaseline = (options: {
     switch: (round: number) => session(round, "switch", "permission"),
     return: (round: number) => session(round, "return", "everyday"),
     close: async () => {
-      log.end()
-      await removeFolder(tmp).catch((error: Error) =>
-        console.error(`Could not remove ${tmp}: ${String(error)}`),
-      )
+      try {
+        await finished(log.end())
+      } finally {
+        await removeFolder(tmp).catch((error: Error) =>
+          console.error(`Could not remove ${tmp}: ${String(error)}`),
+        )
+      }
     },
     summary: () => {
       const metrics: Record<string, Array<number>> = {}
@@ -398,7 +415,7 @@ export const devBaseline = async (options: {
 }) => {
   const { rounds, scale } = options
   const id = options.out ?? stamped("dev-baseline")
-  const run = openDevBaseline({ checkout: root, id, scale })
+  const run = await openDevBaseline({ checkout: root, id, scale })
 
   console.log(
     `Dev baseline ${id}: ${rounds} rounds of cold, reset, warm, switch and return; scale ${scale ?? "default"}; log in ${join(root, ".verify", id, "dev-baseline.log")}`,
