@@ -7,7 +7,6 @@ import { DEMO_MINUTES, type WorkspaceScenario } from "./demoHome.ts"
 const PASSED_THROUGH = [
   "PATH",
   "SystemRoot",
-  // WARNING: Without these pi falls back to WSL bash, which cannot use Windows git worktrees.
   "ProgramFiles",
   "ProgramFiles(x86)",
   "ComSpec",

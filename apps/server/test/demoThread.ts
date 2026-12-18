@@ -216,8 +216,9 @@ const callsIn = (text: string) =>
     glassTool(name!, decodeToolArguments(json!)),
   )
 
-// WARNING: Counts only the latest ask's calls and results, since a Thread whose agent restarts can resume with fewer earlier results than it asked for.
-const glassToolReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> | undefined => {
+export const glassToolReply = (
+  input: FakeModelRequest,
+): ReadonlyArray<FakeModelDelta> | undefined => {
   const asked = askedIndex(input)
   const calls = callsIn(textOf(input.messages[asked]))
 
@@ -1072,7 +1073,6 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
     [{ name: "Draft the local setup guide", message: draftRunningLocally, issue: 1 }],
   )
 
-  // WARNING: Save completed sessions and named worktrees. Only the follow-up Turns can be left running.
   yield* Effect.forEach(standalone, ([name, harness, message]) => thread(name, harness, message), {
     discard: true,
   })
@@ -1362,20 +1362,32 @@ export const mergeDemoPullRequests = Effect.fnUntraced(function* (
     { discard: true },
   )
 
-  const mergedBranches = new Set(pullRequests.map(({ title }) => demoBranch(title)))
+  const expected = pullRequests.map(({ title, pr }) => ({
+    branch: demoBranch(title),
+    key: referenceKey(new PullRequestRef(pr)),
+  }))
 
   yield* until(
-    Stream.zipLatest(client.WatchThreads().pipe(threadLists), watchSettledIds(client)),
-    ([threads, settled]) => {
-      const mergedThreads = threads.filter(
-        ({ branch }) => branch !== null && mergedBranches.has(branch),
+    Stream.zipLatestAll(
+      client.WatchThreads().pipe(threadLists),
+      client.WatchThreadPullRequests().pipe(listValues),
+      watchSettledIds(client),
+    ),
+    ([threads, links, settled]) => {
+      const branches = new Map(threads.map(({ id, branch }) => [id, branch]))
+      const settledIds = new Set(settled)
+
+      const mergedBranches = new Map(
+        links
+          .filter(
+            ({ state, threadId }) =>
+              Predicate.isTagged(state, "Merged") && settledIds.has(threadId),
+          )
+          .map(({ ref, threadId }) => [referenceKey(ref), branches.get(threadId)]),
       )
 
-      return (
-        mergedThreads.length === mergedBranches.size &&
-        mergedThreads.every((thread) => settled.includes(thread.id))
-      )
+      return expected.every(({ branch, key }) => mergedBranches.get(key) === branch)
     },
-    "every merged PR's Thread to be Settled",
+    "every merged PR to be linked to its Settled Thread",
   )
 })
