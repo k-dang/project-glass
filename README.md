@@ -77,8 +77,7 @@ where **Quit Glass** stops it. `pnpm dev` quits when its window closes.
 
 The backend runs on its own: `GLASS_PORT=4000 GLASS_TOKEN=secret node apps/server/dist/bin.mjs`.
 
-To profile the backend, see the Performance section of the
-[`verify-glass` skill](.agents/skills/verify-glass/SKILL.md#performance).
+To profile the backend, see the [backend tracing guide](.agents/skills/profile-glass/references/tracing.md).
 
 ## Storage
 
