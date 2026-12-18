@@ -107,7 +107,12 @@ it.live(
       const { host } = Context.get(context, Journal)
 
       const keep = descriptor("keep")
-      yield* tools.offer(host, [keep, descriptor("removed")])
+      yield* tools.offer(host, [
+        keep,
+        descriptor("removed"),
+        descriptor("swarm_read"),
+        descriptor("create_thread"),
+      ])
       const access = yield* tools.access("thread", Effect.succeed(null))
       const mcp = yield* connectMcp(new URL(access.url).origin, access.bearer)
 
@@ -116,7 +121,15 @@ it.live(
           .request("tools/list", {})
           .response.pipe(Effect.map((response) => listedTools(response).map(({ name }) => name)))
 
-      assert.deepStrictEqual(yield* names(), ["keep", "removed"])
+      assert.deepStrictEqual(yield* names(), ["keep", "removed", "create_thread"])
+      const peer = yield* tools.access("peer", Effect.succeed("turn"), true)
+      const other = yield* connectMcp(new URL(peer.url).origin, peer.bearer)
+      const response = yield* other.request("tools/list", {}).response
+      assert.deepStrictEqual(
+        listedTools(response).map(({ name }) => name),
+        ["keep", "removed", "swarm_read"],
+      )
+      yield* other.terminate()
       yield* tools.offer(host, [keep])
       assert.deepStrictEqual(yield* names(), ["keep"])
       const stale = yield* mcp.request("tools/call", { name: "removed", arguments: {} }).response

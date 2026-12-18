@@ -49,14 +49,11 @@ const RelayAccess = HttpRouter.middleware(
 
         if (Option.isNone(credential)) return HttpServerResponse.empty({ status: 401 })
 
-        const { threadId, runningTurn, ownedSessions } = credential.value
+        const { ownedSessions } = credential.value
 
         if (!ownsSession(request, ownedSessions)) return HttpServerResponse.empty({ status: 404 })
 
-        const response = yield* Effect.provideService(httpEffect, RelayedThread, {
-          threadId,
-          runningTurn,
-        })
+        const response = yield* Effect.provideService(httpEffect, RelayedThread, credential.value)
 
         yield* trackSession(ownedSessions)
 

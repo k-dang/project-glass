@@ -18,6 +18,7 @@ import { Reports } from "./Reports"
 import { Threads } from "./Threads"
 import { SwarmLaunch } from "./SwarmLaunch"
 import { SwarmStore } from "./SwarmStore"
+import { SwarmConversation } from "./SwarmConversation"
 import { Issues } from "./Issues"
 import { GitHubClient } from "./github/GitHubClient"
 import { GlobalChat } from "./GlobalChat"
@@ -119,6 +120,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const threads = yield* Threads
     const swarmLaunch = yield* SwarmLaunch
     const swarms = yield* SwarmStore
+    const conversation = yield* SwarmConversation
     const issues = yield* Issues
     const leadNotes = yield* LeadNotes
     const globalChat = yield* GlobalChat
@@ -283,6 +285,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ListSandboxProviders: () => Effect.succeed(sandboxes.providers),
       CreateThread: (input) => threads.create(input),
       WatchSwarms: tracingValues(() => swarms.watch()),
+      WatchSwarmMessages: tracingValues(({ id }) => conversation.watch(id)),
+      ReviewSwarmRecruit: ({ id, threadId, approve }) => swarmLaunch.review(id, threadId, approve),
       StartSwarm: (input) => swarmLaunch.start(input),
       RetrySwarm: ({ id }) => swarmLaunch.retry(id),
       SetSwarmOn: ({ id, on }) => swarmLaunch.setOn(id, on),

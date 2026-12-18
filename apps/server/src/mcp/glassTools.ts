@@ -519,7 +519,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
         }).pipe(
           Effect.map(([listed, waiting]) => ({
             threads: listed
-              .filter(({ forReview }) => !forReview)
+              .filter(({ forReview, swarmId }) => !forReview && swarmId === null)
               .map((thread) => ({
                 thread,
                 waiting: waiting.some((found) => found.thread.id === thread.id),

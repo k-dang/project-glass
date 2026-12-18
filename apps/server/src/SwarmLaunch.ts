@@ -1,4 +1,4 @@
-import { type NewSwarm, type Swarm, ThreadError } from "@glass/contracts"
+import { type NewSwarm, type Swarm, type SwarmMember, ThreadError } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer } from "effect"
 import { relative } from "node:path"
 import { gitFailure, listWorktrees, removeWorktree } from "./checkoutGit"
@@ -11,7 +11,7 @@ import { SwarmStore, memberOf, swarmBranch, withMember } from "./SwarmStore"
 import { Threads } from "./Threads"
 import { WriteLock } from "./writeLock"
 
-const swarmWork = WriteLock.keyed("Swarm.work")
+export const swarmWork = WriteLock.keyed("Swarm.work")
 
 const make = Effect.gen(function* () {
   const store = yield* SwarmStore
@@ -86,34 +86,61 @@ const make = Effect.gen(function* () {
     return worktree
   })
 
-  const launch = Effect.fn("SwarmLaunch.launch")(function* (swarm: Swarm) {
+  const launch = Effect.fn("SwarmLaunch.launch")(function* (swarm: Swarm, only?: string) {
     if (!swarm.on) return yield* new ThreadError({ message: "Turn the Swarm on first." })
-    const pending = swarm.members.filter((m) => m.state === "invited" || m.state === "failed")
+
+    const pending = swarm.members.filter(
+      (m) =>
+        (only === undefined || m.threadId === only) &&
+        (m.state === "invited" || m.state === "failed"),
+    )
 
     if (pending.length === 0) return swarm
     const worktree = yield* prepare(swarm)
-    yield* Effect.forEach(
-      pending,
-      (peer) =>
-        threads.admitPeer(swarm, peer, worktree).pipe(
-          Effect.match({
-            onFailure: ({ message }) => ({ state: "failed" as const, problem: message }),
-            onSuccess: () => ({ state: "joined" as const, problem: null }),
-          }),
-          Effect.flatMap((change) =>
-            store.update(swarm.id, (current) =>
-              Effect.succeed(
-                memberOf(current, peer.threadId)?.state === "left"
-                  ? current
-                  : withMember(current, peer.threadId, change),
-              ),
-            ),
+
+    const admit = Effect.fnUntraced(function* (peer: SwarmMember) {
+      const mark = (state: SwarmMember["state"], problem: string | null = null) =>
+        store.update(swarm.id, (current) =>
+          Effect.succeed(
+            memberOf(current, peer.threadId)?.state === "left"
+              ? current
+              : withMember(current, peer.threadId, { state, problem }),
           ),
-        ),
-      { concurrency: 4, discard: true },
-    )
+        )
+
+      if (peer.state === "failed") yield* mark("invited")
+
+      yield* threads.admitPeer(swarm, peer, worktree).pipe(
+        Effect.matchEffect({
+          onFailure: ({ message }) => mark("failed", message),
+          onSuccess: () => (peer.invitedBy === null ? mark("joined") : Effect.void),
+        }),
+      )
+    })
+
+    yield* Effect.forEach(pending, admit, { concurrency: 4, discard: true })
 
     return yield* store.find(swarm.id)
+  })
+
+  const review = Effect.fnUntraced(function* (id: string, threadId: string, approve: boolean) {
+    const updated = yield* store.update(id, (swarm) =>
+      Effect.gen(function* () {
+        const member = memberOf(swarm, threadId)
+
+        if (member?.state !== "proposed")
+          return yield* new ThreadError({ message: "That invitation has already been decided." })
+
+        if (!swarm.on && approve)
+          return yield* new ThreadError({
+            message: "Turn the Swarm on before approving a recruit.",
+          })
+
+        return withMember(swarm, threadId, { state: approve ? "invited" : "declined" })
+      }),
+    )
+
+    return approve ? yield* launch(updated, threadId) : updated
   })
 
   const remove = Effect.fnUntraced(function* (id: string, discardUncommitted: boolean) {
@@ -147,9 +174,15 @@ const make = Effect.gen(function* () {
   })
 
   return {
+    review: (id: string, threadId: string, approve: boolean) =>
+      swarmWork.exclusive(id, review(id, threadId, approve)),
     start: (input: NewSwarm) =>
-      swarmWork.exclusive(input.id, store.reserve(input).pipe(Effect.flatMap(launch))),
-    retry: (id: string) => swarmWork.exclusive(id, store.find(id).pipe(Effect.flatMap(launch))),
+      swarmWork.exclusive(
+        input.id,
+        store.reserve(input).pipe(Effect.flatMap((swarm) => launch(swarm))),
+      ),
+    retry: (id: string) =>
+      swarmWork.exclusive(id, store.find(id).pipe(Effect.flatMap((swarm) => launch(swarm)))),
     setOn: (id: string, on: boolean) =>
       swarmWork.exclusive(
         id,
