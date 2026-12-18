@@ -136,10 +136,11 @@ export const seedReplayedThreads = (directory: string, folder: string) =>
 
       lastActivity = DateTime.subtract(createdAt, { milliseconds: 1 })
 
-      const id = newId()
+      const name = `${REPLAYED_PREFIX}${harness}/${scenario}`
+      const id = newId(name)
       yield* sql`INSERT INTO thread ${sql.insert({
         id,
-        name: `${REPLAYED_PREFIX}${harness}/${scenario}`,
+        name,
         owner: DEMO_REPOSITORY.owner,
         repo: DEMO_REPOSITORY.repo,
         base_branch: "main",

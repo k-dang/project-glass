@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
-import { Cause, ConfigProvider, Duration, Effect, Latch, Layer, Redacted, Schema } from "effect"
+import { Cause, ConfigProvider, Duration, Effect, Layer, Redacted, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
@@ -9,7 +9,7 @@ import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DatabaseLive, databaseFile } from "../src/Database"
 import { EventLoopStalls } from "../src/eventLoopStalls"
-import { GlassRpcs, TOKEN_PARAM, InputPending } from "@glass/contracts"
+import { GlassRpcs, TOKEN_PARAM, InputPending, referenceKey } from "@glass/contracts"
 import { connectRpcClient } from "../src/rpcSocket"
 import { signIn } from "./outsideAgent"
 import { connectMcp, decodeStructured } from "./mcpClient"
@@ -23,6 +23,7 @@ import { runMain } from "../src/wideEvents"
 import { writeAgentCommands } from "./agentCommands"
 import {
   demoCheckout,
+  demoHistory,
   backdateDemoHistory,
   demoThreadNames,
   mergeDemoPullRequests,
@@ -201,21 +202,21 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   const { port } = config
   const token = Redacted.value(config.token)
 
-  const reviewStarted = yield* Latch.make()
+  const fixtures = demoHistory(showcase)
+  const subjects = [referenceKey(reviewed), ...fixtures.map(({ opening }) => opening)]
 
-  const serverId = () => {
-    const id = nextId()
-    reviewStarted.openUnsafe()
+  const reserved = new Map(subjects.map((subject) => [subject, nextId()]))
 
-    return id
+  const serverId = (subject: string) => {
+    const id = reserved.get(subject)
+    reserved.delete(subject)
+
+    return id ?? nextId()
   }
 
   const seedThreads = Effect.gen(function* () {
-    // WARNING: Gallery needs stable Thread ids. Let the review claim the first id before history starts, then overlap its checkout with all remaining Turns.
-    yield* reviewStarted.await
-
     const [creationTime, finishHistory] = yield* Effect.timed(
-      startDemoHistory(port, token, checkout, threadNames.named, showcase),
+      startDemoHistory(port, token, checkout, threadNames.named, fixtures),
     )
 
     const [[remainingTime, history], [leadTime]] = yield* Effect.all(
