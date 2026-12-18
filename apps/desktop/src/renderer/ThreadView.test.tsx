@@ -1087,7 +1087,7 @@ it("opens the typed commands picker once a Sandbox Thread's commands arrive", as
   })
 
   const composer = await screen.findByRole("textbox", { name: "Message" })
-  await user.type(composer, "/")
+  await user.type(composer, "/gr")
   expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
 
   made = true
@@ -1097,6 +1097,27 @@ it("opens the typed commands picker once a Sandbox Thread's commands arrive", as
   expect(within(commands).getByRole("option").textContent).toBe(
     "/local:grillingAsk hard questions.",
   )
+})
+
+it("doesn't reopen the commands picker when results arrive after the composer loses focus", async () => {
+  const discovered = Deferred.makeUnsafe<void>()
+
+  const { user } = mount({
+    handlers: {
+      ListThreadCommands: () =>
+        Deferred.await(discovered).pipe(
+          Effect.as([{ name: "review", description: "Reviews the diff." }]),
+        ),
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(composer, "/review")
+  await user.tab()
+  expect(document.activeElement).not.toBe(composer)
+  Deferred.doneUnsafe(discovered, Exit.void)
+  await within(composer).findByTitle("Reviews the diff.")
+  expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
 })
 
 it("lists a Sandbox Thread under Sandboxes, and shows the step its Sandbox is at while it's made", async () => {
@@ -2211,7 +2232,8 @@ it("lets an agent read the open commands picker and choose a command by insertin
   await screen.findByRole("listbox", { name: "Commands" })
   const agent = createAgent()
 
-  expect(agent.snapshot().find(({ label }) => label === "Commands")).toMatchObject({
+  const entry = agent.snapshot().find(({ label }) => label === "Commands")
+  expect(entry).toMatchObject({
     component: "trigger-menu",
     open: true,
   })
@@ -2225,8 +2247,14 @@ it("lets an agent read the open commands picker and choose a command by insertin
 
   expect(result.error).toBeUndefined()
   expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull()
+
+  const literal = await agent.act({
+    steps: [{ ref: entry!.ref, action: "insert", args: ["review"] }],
+  })
+
+  expect(literal.error).toBeUndefined()
   await user.type(composer, "{Enter}")
-  await waitFor(() => expect(sent).toEqual(["/review"]))
+  await waitFor(() => expect(sent).toEqual(["/review review"]))
 })
 
 it("closes the commands picker once nothing matches, so Enter sends what was typed", async () => {
