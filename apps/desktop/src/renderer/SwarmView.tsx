@@ -1,7 +1,6 @@
 import { RegistryContext, useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import { localPlace, repositoryKey, type Swarm, type Thread } from "@glass/contracts"
 import { useRouter, useParams } from "@tanstack/react-router"
-import { cn } from "cn"
 import { DateTime, Exit, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { FileDiff, Network, Power, RefreshCw, Trash2 } from "lucide-react"
@@ -26,7 +25,6 @@ import {
 } from "./swarmArea"
 import { SwarmHistory, SwarmReply } from "./SwarmMessages"
 import { SwarmRoster } from "./SwarmRoster"
-import { threadColumn } from "./threadColumn"
 import { ThreadFrame } from "./ThreadFrame"
 import { useThreadPullRequests } from "./ThreadPullRequest"
 import { threadChangesAtom, ThreadChangesKey, threadsAtom } from "./threadsArea"
@@ -214,8 +212,8 @@ function SwarmView({ swarm, threads }: { swarm: Swarm; threads: ReadonlyArray<Th
       <SidePanelLayout label="Swarm layout">
         <SidePanelMain>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="max-h-[45%] shrink-0 overflow-y-auto px-6 pt-4">
-              <div className={cn(threadColumn, "space-y-2")}>
+            <SwarmHistory swarm={swarm} messages={shared}>
+              <div className="space-y-2">
                 {problem && <ProblemAlert problem={problem} />}
                 {AsyncResult.isFailure(result) && (
                   <ProblemAlert
@@ -231,8 +229,7 @@ function SwarmView({ swarm, threads }: { swarm: Swarm; threads: ReadonlyArray<Th
                   showChat={(open) => setPane(open ? "chat" : null)}
                 />
               </div>
-            </div>
-            <SwarmHistory swarm={swarm} messages={shared} />
+            </SwarmHistory>
             <SwarmReply swarm={swarm} />
           </div>
         </SidePanelMain>

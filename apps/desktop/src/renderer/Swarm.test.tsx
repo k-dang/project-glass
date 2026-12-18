@@ -159,7 +159,7 @@ it("keeps member transcripts and peer chatter out of the group and never broaden
     "I have the tests",
   )
   await user.click(await button(/Shared plan/))
-  await screen.findByText(swarm.plan)
+  await shared.findByText(swarm.plan)
 
   const agent = createAgent()
   expect(agent.snapshot().find((entry) => entry.label === "Send to")).toMatchObject({

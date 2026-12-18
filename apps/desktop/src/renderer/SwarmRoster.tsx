@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ChevronRight, MessagesSquare, Network, RotateCw, ScrollText } from "lucide-react"
 import { useId } from "react"
+import { useHoldScrollPosition } from "@/components/message-scroller"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Toggle } from "@/components/ui/toggle"
@@ -127,6 +128,7 @@ export function SwarmRoster({
   showChat: (open: boolean) => void
   count: number
 }) {
+  const holdPosition = useHoldScrollPosition()
   const [retried, retry] = useAtom(retrySwarmAtom(swarm.id), { mode: "promiseExit" })
   const problem = settledProblem(retried, "Couldn't retry the launch")
 
@@ -143,7 +145,7 @@ export function SwarmRoster({
 
   return (
     <div className="rounded-xl border bg-card/60 p-1.5">
-      <Collapsible defaultOpen>
+      <Collapsible defaultOpen onOpenChange={holdPosition}>
         <div className="flex flex-wrap items-center gap-1">
           <CollapsibleTrigger className="group flex flex-1 items-center gap-2 rounded-md px-2 py-2 text-xs font-medium hover:bg-accent">
             <Network aria-hidden className="size-4" />
@@ -192,7 +194,7 @@ export function SwarmRoster({
         </CollapsibleContent>
       </Collapsible>
       {problem && <ProblemAlert problem={problem} />}
-      <Collapsible className="mt-1 border-t pt-1">
+      <Collapsible className="mt-1 border-t pt-1" onOpenChange={holdPosition}>
         <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium hover:bg-accent">
           <ScrollText aria-hidden className="size-4" />
           Shared plan
