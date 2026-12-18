@@ -30,7 +30,9 @@ Expect `Result: ok`: every rule holds and every mutant is caught. The full check
 
 ## Coverage
 
-Synced with the code at commit `557deae7`. Before you trust a result, run `git diff 557deae7 -- <files below>`. If a covered function changed, compare it with its actions first.
+Synced with the code at commit `0d92f003`. Before you trust a result, run `git diff 0d92f003 -- <files below>`. If a covered function changed, compare it with its actions first.
+
+The model follows a Turn through the host reply. The overlap test in `apps/server/src/Sandboxes.test.ts` covers removal waiting for all deliveries, including a stopped Turn whose startup outlasts the next Turn.
 
 | Model | Code |
 | --- | --- |

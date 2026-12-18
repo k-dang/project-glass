@@ -40,6 +40,7 @@ import { type JobState, pullRequestJobs, type PullRequestJob } from "./pullReque
 import { Deadlines, ServerConfig } from "./ServerConfig"
 import { engineSettingsOf, SettingsStore } from "./SettingsStore"
 import { Threads } from "./Threads"
+import { warn } from "./diagnosticLog"
 
 const BACKGROUND_SLOTS = 2
 
@@ -223,9 +224,7 @@ export class AgentReviews extends Context.Service<
       const removeThread = (threadId: string) =>
         threads.remove(threadId).pipe(
           Effect.catchTag("ThreadNotFound", () => Effect.void),
-          Effect.catch((cause) =>
-            Effect.logWarning("Couldn't remove an Agent review's Thread", cause),
-          ),
+          Effect.catch((cause) => warn("Couldn't remove an Agent review's Thread", cause)),
         )
 
       const checkoutsFolder = join(config.dataDirectory, "agent-review-checkouts")
@@ -264,12 +263,13 @@ export class AgentReviews extends Context.Service<
             Effect.forEach(
               paths,
               (path) =>
-                fs.remove(path, { recursive: true, force: true }).pipe(
-                  Effect.ignore({
-                    log: "Warn",
-                    message: "Couldn't remove an Agent review's checkout",
-                  }),
-                ),
+                fs
+                  .remove(path, { recursive: true, force: true })
+                  .pipe(
+                    Effect.catch((cause) =>
+                      warn("Couldn't remove an Agent review's checkout", cause),
+                    ),
+                  ),
               { concurrency: REMOVES_AT_ONCE, discard: true },
             ),
           ),
@@ -360,11 +360,7 @@ export class AgentReviews extends Context.Service<
 
           yield* threads
             .dropReviewCheckout(run.threadId)
-            .pipe(
-              Effect.catch((cause) =>
-                Effect.logWarning("Couldn't drop an Agent review's checkout", cause),
-              ),
-            )
+            .pipe(Effect.catch((cause) => warn("Couldn't drop an Agent review's checkout", cause)))
 
           return review
         })
@@ -436,9 +432,7 @@ export class AgentReviews extends Context.Service<
 
       yield* unkept.pipe(
         Effect.flatMap((found) => removeAll(found).pipe(Effect.forkIn(scope))),
-        Effect.catch((cause) =>
-          Effect.logWarning("Couldn't remove what no Agent review keeps", cause),
-        ),
+        Effect.catch((cause) => warn("Couldn't remove what no Agent review keeps", cause)),
       )
 
       return AgentReviews.of({

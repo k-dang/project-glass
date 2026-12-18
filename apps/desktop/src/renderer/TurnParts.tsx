@@ -35,6 +35,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace"
+import { useWhenVisible } from "./useWhenVisible"
 import { plural } from "./plural"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { PullRequestLink } from "./ThreadPullRequest"
@@ -216,7 +217,8 @@ export const useReplyStart = () => {
     parts.findLastIndex((part) => kindOf(part) !== null) + 1
 }
 
-export function TurnParts(props: { parts: ReadonlyArray<TurnPart> }) {
+export function TurnParts(props: { parts: ReadonlyArray<TurnPart>; streaming?: boolean }) {
+  const [streamingAtMount] = useState(props.streaming ?? false)
   const kindOf = usePartKind()
   const inBackground = useContext(BackgroundToolCalls)
 
@@ -224,7 +226,14 @@ export function TurnParts(props: { parts: ReadonlyArray<TurnPart> }) {
     const [first, ...rest] = run.kind === null ? [run.item] : run.items
 
     if (run.kind === null || rest.length === 0)
-      return <PartView key={first.index} part={first.part} nested={first.nested} />
+      return (
+        <PartView
+          key={first.index}
+          streaming={streamingAtMount}
+          part={first.part}
+          nested={first.nested}
+        />
+      )
 
     const group = partGroups[run.kind]
     const parts = run.items.map(({ part }) => part)
@@ -267,7 +276,8 @@ function PartGroup(props: {
 }
 
 function FencedCode(props: { code: string; language: string }) {
-  const lines = useHighlightedCode(props.code, props.language)
+  const { setElement, visible } = useWhenVisible()
+  const lines = useHighlightedCode(props.code, visible ? props.language : "")
 
   return (
     <CodeBlock className="rounded-xl border-0 bg-muted dark:bg-muted">
@@ -277,7 +287,7 @@ function FencedCode(props: { code: string; language: string }) {
           <CodeBlockCopyButton value={props.code} />
         </CodeBlockActions>
       </CodeBlockHeader>
-      <CodeBlockContent lineNumbers>
+      <CodeBlockContent ref={setElement} lineNumbers>
         {lines.map((line, index) => (
           <CodeBlockLine key={index}>{line}</CodeBlockLine>
         ))}
@@ -401,9 +411,10 @@ const markdownComponents: Components = {
 
 const remarkPlugins = [...Object.values(defaultRemarkPlugins), remarkLocalFiles, remarkGlassLinks]
 
-export function ThreadMarkdown(props: { text: string }) {
+export function ThreadMarkdown(props: { text: string; streaming?: boolean }) {
   return (
     <Streamdown
+      mode={props.streaming ? "streaming" : "static"}
       className="thread-markdown text-sm"
       components={markdownComponents}
       remarkPlugins={remarkPlugins}
@@ -414,6 +425,7 @@ export function ThreadMarkdown(props: { text: string }) {
 }
 
 const PartView = memo(function PartView(props: {
+  streaming?: boolean
   part: TurnPart
   nested: ReadonlyArray<NestedPart>
 }) {
@@ -422,7 +434,7 @@ const PartView = memo(function PartView(props: {
 
   return Match.value(props.part).pipe(
     Match.tagsExhaustive({
-      Text: ({ text }) => <ThreadMarkdown text={text} />,
+      Text: ({ text }) => <ThreadMarkdown text={text} streaming={props.streaming === true} />,
       Steer: ({ message, images, context }) => (
         <UserMessage
           label={["Steered", sentFrom(context)].filter(Predicate.isString).join(" · ")}

@@ -22,6 +22,7 @@ import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { isSettledBy, standingOf, type StandingFacts } from "./threadStanding"
 import { Transcripts } from "./Transcripts"
+import { warn } from "./diagnosticLog"
 
 const sameIds = Schema.toEquivalence(Schema.Array(Schema.String))
 
@@ -210,7 +211,7 @@ export class ThreadStandings extends Context.Service<
           const exit = yield* Effect.exit(threads.removeIf(id, settledById(id), force))
 
           if (Exit.isFailure(exit)) {
-            yield* Effect.logWarning("Couldn't remove a Settled Thread", id, exit.cause)
+            yield* warn("Couldn't remove a Settled Thread", exit.cause)
             failed.push(id)
           } else if (exit.value === "unwanted") skipped.push(id)
           else if (exit.value === "removed") removed.push(id)

@@ -59,11 +59,12 @@ import { codexSteers, refusedSteer } from "./codexSteers"
 import { openCodexThread } from "./codexThreads"
 import { Command, Input, machine } from "./codexTurn"
 import type { Model, Notification, RequestResult, UserInput } from "./protocol"
+import { warn } from "../../diagnosticLog"
 
 const notInstalled = "Codex isn't installed. Install it, or set its command in Settings."
 
 const startFailure = (error: CodexNotInstalled | CodexStopped | CodexRequestFailed) =>
-  Effect.logWarning("Codex could not start", error).pipe(
+  warn("Codex could not start", error).pipe(
     Effect.andThen(
       Effect.fail(
         new HostThreadError({
@@ -129,7 +130,7 @@ const userInput = Effect.fnUntraced(function* (
       ? null
       : yield* server.request("skills/list", { cwds: [folder] }).pipe(
           Effect.map((listed) => skillInput(sent.prompt, listed)),
-          Effect.tapError((error) => Effect.logWarning("Codex didn't list its skills", error)),
+          Effect.tapError((error) => warn("Codex didn't list its skills", error)),
           Effect.orElseSucceed(() => null),
         )
 
@@ -231,7 +232,7 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
       )
 
       yield* server.terminated.pipe(
-        Effect.tapError((stopped) => Effect.logWarning("Codex stopped", stopped)),
+        Effect.tapError((stopped) => warn("Codex stopped", stopped)),
         Effect.ignore,
         Effect.andThen(steering.finish),
         Effect.andThen(Queue.end(inbox)),
@@ -273,13 +274,11 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
       yield* configure({ model: null, effort: null, permissionMode: null })
 
       const interrupt = (turnId: string) =>
-        server
-          .request("turn/interrupt", { threadId, turnId })
-          .pipe(
-            Effect.ignore({ log: "Warn", message: "Codex didn't stop its Turn" }),
-            Effect.forkIn(scope),
-            Effect.asVoid,
-          )
+        server.request("turn/interrupt", { threadId, turnId }).pipe(
+          Effect.catch((cause) => warn("Codex didn't stop its Turn", cause)),
+          Effect.forkIn(scope),
+          Effect.asVoid,
+        )
 
       const events = Stream.fromQueue(inbox).pipe(
         Stream.tap((input) =>
@@ -352,7 +351,7 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
                 ...overrides,
               }),
             ),
-            Effect.tapError((error) => Effect.logWarning("Codex refused a message", error)),
+            Effect.tapError((error) => warn("Codex refused a message", error)),
             Effect.option,
           )
 

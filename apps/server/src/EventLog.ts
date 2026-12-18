@@ -18,6 +18,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { SqlClient } from "effect/sql"
+import { warn } from "./diagnosticLog"
 
 export const KEPT_FOR = Duration.days(30)
 
@@ -40,9 +41,7 @@ const readable = (rows: ReadonlyArray<unknown>) =>
           Option.some({ subject, logged: new LoggedEvent(logged) }),
         ),
         Effect.catch((cause) =>
-          Effect.logWarning("Skipped an unreadable Event", cause).pipe(
-            Effect.as(Option.none<SubjectEvent>()),
-          ),
+          warn("Skipped an unreadable Event", cause).pipe(Effect.as(Option.none<SubjectEvent>())),
         ),
       ),
     { concurrency: 1 },
@@ -50,7 +49,7 @@ const readable = (rows: ReadonlyArray<unknown>) =>
 
 const unavailable = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
-    Effect.tapError((cause) => Effect.logWarning("Couldn't read the Event log", cause)),
+    Effect.tapError((cause) => warn("Couldn't read the Event log", cause)),
     Effect.mapError(() => new EventLogError({ message: "Couldn't load the Events. Try again." })),
   )
 
@@ -125,16 +124,14 @@ export class EventLog extends Context.Service<
 
           return inserted.length > 0
         },
-        Effect.catch((cause) =>
-          Effect.logWarning("Couldn't record an Event", cause).pipe(Effect.as(false)),
-        ),
+        Effect.catch((cause) => warn("Couldn't record an Event", cause).pipe(Effect.as(false))),
       )
 
       const deleteOld = Effect.gen(function* () {
         const oldest = DateTime.subtractDuration(yield* DateTime.now, KEPT_FOR)
 
         yield* sql`DELETE FROM event WHERE occurred_at < ${DateTime.formatIso(oldest)}`
-      }).pipe(Effect.catch((cause) => Effect.logWarning("Couldn't delete old Events", cause)))
+      }).pipe(Effect.catch((cause) => warn("Couldn't delete old Events", cause)))
 
       yield* deleteOld
 

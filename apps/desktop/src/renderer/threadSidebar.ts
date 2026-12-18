@@ -1,0 +1,157 @@
+import { useAtomValue } from "@effect/atom-react"
+import { threadsPanelOpenAtom } from "./threadsArea"
+import { isLead } from "./Leads"
+import { useParams } from "@tanstack/react-router"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
+import type { Thread } from "@glass/contracts"
+
+export const sidebarGroups = (shown: ReadonlyArray<Thread>, settledIds: ReadonlySet<string>) => {
+  const leads = shown.filter(isLead)
+  const leadsById = new Map(leads.map((lead) => [lead.id, lead]))
+  const startedByLead = new Map(leads.map(({ id }) => [id, new Array<Thread>()]))
+  const ordinary: Array<Thread> = []
+  const settled: Array<Thread> = []
+
+  for (const thread of shown) {
+    if (isLead(thread)) continue
+
+    const started = thread.startedBy === null ? undefined : startedByLead.get(thread.startedBy)
+
+    if (settledIds.has(thread.id)) settled.push(thread)
+    else if (started !== undefined) started.push(thread)
+    else ordinary.push(thread)
+  }
+
+  return { leads, leadsById, startedByLead, ordinary, settled }
+}
+
+const gap = 2
+
+const stride = { ordinary: 72 + gap, started: 48 + gap, lead: 52 + gap }
+
+const overscan = 4
+
+export function useThreadWindow<T extends Thread>(
+  threads: ReadonlyArray<T>,
+  kind: keyof typeof stride,
+  expanded?: ReadonlyMap<string, ReadonlyArray<Thread>>,
+) {
+  const list = useRef<HTMLUListElement>(null)
+  const open = useParams({ strict: false }).threadId
+  const [focused, setFocused] = useState<string>()
+  const [range, setRange] = useState({ start: 0, end: overscan * 2 })
+
+  const positions = useMemo(() => {
+    const offsets = [0]
+    const indices = new Map<string, number>()
+    let top = 0
+
+    for (const [index, { id }] of threads.entries()) {
+      indices.set(id, index)
+
+      for (const child of expanded?.get(id) ?? []) indices.set(child.id, index)
+      top += stride[kind] + (expanded?.get(id)?.length ?? 0) * stride.started
+      offsets.push(top)
+    }
+
+    return { offsets, indices }
+  }, [threads, kind, expanded])
+
+  const current = open ? (positions.indices.get(open) ?? -1) : -1
+  const focus = focused ? (positions.indices.get(focused) ?? -1) : -1
+  const selected = threads[current]?.id === open ? open : undefined
+  const panelOpen = useAtomValue(threadsPanelOpenAtom)
+  const revealed = useRef<string | undefined>(undefined)
+
+  useLayoutEffect(() => {
+    if (!panelOpen || revealed.current === selected) return
+
+    revealed.current = selected
+
+    if (selected)
+      list.current?.querySelector('a[aria-current="page"]')?.scrollIntoView({ block: "nearest" })
+  }, [panelOpen, selected])
+
+  useLayoutEffect(() => {
+    const ul = list.current
+    const nav = ul?.closest("nav")
+    const viewport = nav?.parentElement
+
+    if (!ul || !nav || !viewport || threads.length <= overscan * 2) return undefined
+
+    const indexAt = (y: number) =>
+      kind === "lead"
+        ? positions.offsets.findLastIndex((offset) => offset <= y)
+        : Math.floor(y / stride[kind])
+
+    const update = () => {
+      const height = viewport.clientHeight
+
+      if (!height || ul.hidden) return
+
+      const scale = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1
+      const top = (viewport.getBoundingClientRect().top - ul.getBoundingClientRect().top) / scale
+      const bottom = top + height / scale
+      const start = Math.max(0, indexAt(top) - overscan)
+      const end = Math.min(threads.length, indexAt(bottom) + 1 + overscan)
+      setRange((old) => (old.start === start && old.end === end ? old : { start, end }))
+    }
+
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(nav)
+    observer.observe(viewport)
+    viewport.addEventListener("scroll", update)
+
+    return () => {
+      observer.disconnect()
+      viewport.removeEventListener("scroll", update)
+    }
+  }, [positions, kind, threads.length])
+
+  const indices = new Set([0, threads.length - 1, current])
+
+  if (focus >= 0) {
+    indices.add(focus - 1)
+    indices.add(focus)
+    indices.add(focus + 1)
+  }
+
+  const visibleRange = threads.length <= overscan * 2 ? { start: 0, end: threads.length } : range
+
+  for (let i = visibleRange.start; i < Math.min(visibleRange.end, threads.length); i++)
+    indices.add(i)
+
+  const rows = [...indices]
+    .filter((index) => index >= 0 && index < threads.length)
+    .toSorted((a, b) => a - b)
+    .flatMap((index, i, visible) => {
+      const thread = threads[index]
+
+      if (!thread) return []
+      const previous = (visible[i - 1] ?? -1) + 1
+      const skipped = (positions.offsets[index] ?? 0) - (positions.offsets[previous] ?? 0)
+
+      return [{ thread, index, size: threads.length, skipped, setFocused }]
+    })
+
+  return { list, rows }
+}
+
+export type ThreadPosition = {
+  index: number
+  size: number
+  skipped: number
+  setFocused: (id: string | undefined) => void
+}
+
+export const rowAttributes = (
+  { index, size, skipped, setFocused }: ThreadPosition,
+  id: string,
+) => ({
+  "aria-posinset": index + 1,
+  "aria-setsize": size,
+  style: skipped ? { marginTop: `${skipped / 16}rem` } : undefined,
+  onFocus: () => setFocused(id),
+  onBlur: () => setFocused(undefined),
+})

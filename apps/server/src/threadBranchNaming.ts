@@ -4,6 +4,7 @@ import { boundHostCall } from "./hostControl"
 import { ThreadNames } from "./ThreadNames"
 import { WriteLock } from "./writeLock"
 import { asThreadError, type HostClient } from "./Placement"
+import { warn } from "./diagnosticLog"
 
 const choosingLock = WriteLock.keyed("ThreadBranchNaming.choosing")
 
@@ -105,7 +106,7 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
           client.UseBranch({ folder, from: state.placeholder, branch: state.branch }),
         ).pipe(
           Effect.catchTag("HostThreadError", (cause) =>
-            Effect.logWarning("Couldn't rename a Thread's branch", cause).pipe(
+            warn("Couldn't rename a Thread's branch", cause).pipe(
               Effect.andThen(boundHostCall(client.CurrentBranch({ folder }))),
             ),
           ),
@@ -130,7 +131,7 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
           choose(threadId, branch).pipe(
             Effect.map((chosen) => NamingEvent.Suggested({ title, branch: chosen })),
             Effect.catch((cause) =>
-              Effect.logWarning("Couldn't choose a Thread's branch name", cause).pipe(
+              warn("Couldn't choose a Thread's branch name", cause).pipe(
                 Effect.as(NamingEvent.NotSuggested()),
               ),
             ),
@@ -150,7 +151,7 @@ export const threadBranchNaming = Effect.fnUntraced(function* (dependencies: {
 
       if (Option.isSome(host)) yield* rename(threadId, host.value)
     }).pipe(
-      Effect.catchCause((cause) => Effect.logWarning("Couldn't name a Thread", cause)),
+      Effect.catchCause((cause) => warn("Couldn't name a Thread", cause)),
       Effect.forkIn(scope),
       Effect.asVoid,
     )

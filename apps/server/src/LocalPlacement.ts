@@ -8,6 +8,7 @@ import { type CarriedOn, LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { asThreadError, type Placement, type PlacedThread, type SubscribeLost } from "./Placement"
 import { ServerConfig } from "./ServerConfig"
+import { warn } from "./diagnosticLog"
 
 export class LocalPlacement extends Context.Service<
   LocalPlacement,
@@ -80,15 +81,12 @@ export class LocalPlacement extends Context.Service<
         return `refs/remotes/${checkout.remote}/${thread.baseBranch}`
       })
 
-      const worktreeExists = ({ folder }: PlacedThread) =>
-        fs.exists(folder).pipe(Effect.orElseSucceed(() => false))
-
       const remove = Effect.fn("LocalPlacement.remove")(function* (placed: PlacedThread) {
         yield* host.unhost(placed.thread.id)
         const message = `Couldn't remove ${placed.thread.name}'s worktree. Try again.`
 
         yield* Effect.tryPromise(() => removeFolder(placed.folder, 10)).pipe(
-          Effect.tapError((cause) => Effect.logWarning(message, cause)),
+          Effect.tapError((cause) => warn("Couldn't remove the Thread's worktree", cause)),
           Effect.mapError(() => new ThreadError({ message })),
         )
 
@@ -128,8 +126,13 @@ export class LocalPlacement extends Context.Service<
         takenBranches,
         prepareHost: ({ thread }) => host.clientFor(thread.id),
         connectedHost: () => host.running,
-        hostIfPrepared: (placed) =>
-          worktreeExists(placed).pipe(
+        hostIfPrepared: ({ folder }) =>
+          fs.exists(folder).pipe(
+            Effect.tapError(Effect.logWarning),
+            Effect.mapError(
+              () =>
+                new ThreadError({ message: "Couldn't check the Thread's worktree. Try again." }),
+            ),
             Effect.flatMap((exists) =>
               exists ? host.client.pipe(Effect.map(Option.some)) : Effect.succeedNone,
             ),

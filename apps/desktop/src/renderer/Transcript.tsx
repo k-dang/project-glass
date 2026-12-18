@@ -312,7 +312,7 @@ function ChainedTurn(props: { turn: Turn; parts?: ReadonlyArray<TurnPart>; last:
       {Predicate.isTagged(turn.context, "BackgroundWorkEnded") && (
         <BackgroundWorkEndedLines work={turn.context.work} />
       )}
-      <TurnParts parts={props.parts ?? turn.parts} />
+      <TurnParts parts={props.parts ?? turn.parts} streaming={turn.ended === null} />
       {!props.last && turn.ended !== null && !Predicate.isTagged(turn.ended.ending, "Done") && (
         <Trace>
           <TurnEnding ending={endingOf(turn.sentAt, turn.ended, turn.parts, null, inBackground)} />

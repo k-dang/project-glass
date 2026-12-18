@@ -2,9 +2,10 @@ import { Context, Data, Deferred, Effect, Layer, Predicate, Schema } from "effec
 import { McpSchema, McpServer, type Tool, type Toolkit } from "effect/ai"
 import { SqlClient } from "effect/sql"
 import { failedToolCall, type RelayedToolCall } from "../agentHost/protocol"
-import { annotateUnit } from "../wideEvents"
+import { annotateUnit, withUnit } from "../wideEvents"
 import { ThreadCaller, McpCaller } from "./McpCredentials"
 import { RELAY_CLIENT_NAME } from "./toolAudience"
+import { warn } from "../diagnosticLog"
 
 export type ToolCallOrigin = Data.TaggedEnum<{
   Sandbox: { readonly threadId: string }
@@ -90,6 +91,8 @@ export class GlassToolRelay extends Context.Service<
 
           if (registration === undefined) return failedToolCall(`Tool '${call.name}' not found`)
 
+          yield* annotateUnit({ tool: registration.tool.name, caller_id: call.threadId })
+
           const result = yield* registration.handle(call.arguments).pipe(
             Effect.provideService(
               McpCaller,
@@ -114,21 +117,17 @@ export class GlassToolRelay extends Context.Service<
         register: (tools) => Deferred.succeed(registered, tools).pipe(Effect.asVoid),
         answer: (origin, call) =>
           Effect.gen(function* () {
-            yield* annotateUnit({ tool: call.name, caller_id: call.threadId })
-
             const result = yield* accepts(origin, call.threadId).pipe(
               Effect.flatMap((accepted) => (accepted ? dispatch(call) : Effect.succeed(refused))),
               Effect.catch((cause) =>
-                Effect.logWarning("Couldn't look up a tool's caller", cause).pipe(
-                  Effect.as(callerUnchecked),
-                ),
+                warn("Couldn't look up a tool's caller", cause).pipe(Effect.as(callerUnchecked)),
               ),
             )
 
             yield* annotateUnit({ tool_failed: result.isError === true })
 
             return result
-          }).pipe(Effect.withSpan("GlassToolRelay.answer", { root: true })),
+          }).pipe(withUnit("GlassToolRelay.answer")),
       })
     }),
   )

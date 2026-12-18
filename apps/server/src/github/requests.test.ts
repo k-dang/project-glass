@@ -11,47 +11,6 @@ const Operation = Schema.Struct({
 })
 
 describe("GitHub request deadlines", () => {
-  it.effect("a later reader cannot extend a shared request's deadline", () =>
-    Effect.gen(function* () {
-      const started = yield* Deferred.make<void>()
-      const aborted = yield* Deferred.make<void>()
-
-      const github = yield* clientWith(async (input, init) => {
-        const request = new Request(input, init)
-
-        return new Promise<Response>((_resolve, reject) => {
-          request.signal.addEventListener(
-            "abort",
-            () => {
-              Deferred.doneUnsafe(aborted, Effect.void)
-              reject(new Error("Aborted"))
-            },
-            { once: true },
-          )
-          Deferred.doneUnsafe(started, Effect.void)
-        })
-      })
-
-      const first = yield* github.viewer.pipe(
-        Effect.flip,
-        Effect.forkChild({ startImmediately: true }),
-      )
-
-      yield* Deferred.await(started)
-      yield* TestClock.adjust("29 seconds")
-
-      const second = yield* github.viewer.pipe(
-        Effect.flip,
-        Effect.forkChild({ startImmediately: true }),
-      )
-
-      yield* TestClock.adjust("2 seconds")
-      assert.instanceOf(yield* Fiber.join(first), GitHubUnavailable)
-      assert.instanceOf(yield* Fiber.join(second), GitHubUnavailable)
-      yield* Deferred.await(aborted)
-    }),
-  )
-
   for (const stall of ["credentials", "headers", "body"] as const) {
     it.effect(`times out stalled ${stall}, aborting the request and releasing the next write`, () =>
       Effect.gen(function* () {
@@ -157,45 +116,26 @@ describe("GitHub request deadlines", () => {
   }
 })
 
-describe("Sharing GitHub reads", () => {
-  it.live(
-    "shares pending reads without keeping a settled response, and one reader can leave independently",
-    () =>
-      Effect.gen(function* () {
-        const started = yield* Deferred.make<void>()
-        const answer = Promise.withResolvers<Response>()
-        let requests = 0
-        let aborted = false
+describe("GitHub requests", () => {
+  it.live("a second connection check can succeed even when the first one fails", () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>()
+      const first = Promise.withResolvers<Response>()
 
-        const github = yield* clientWith(async (input, init) => {
-          requests++
-          const request = new Request(input, init)
-          request.signal.addEventListener(
-            "abort",
-            () => {
-              aborted = true
-            },
-            { once: true },
-          )
+      const github = yield* clientWith(async () =>
+        Deferred.doneUnsafe(started, Effect.void)
+          ? first.promise
+          : Response.json({ login: "octocat" }),
+      )
 
-          if (requests > 1) return Response.json({ login: "latest" })
+      const checking = yield* Effect.forkChild(Effect.flip(github.viewer))
+      yield* Deferred.await(started)
+      const next = yield* github.viewer
+      first.resolve(new Response(null, { status: 500 }))
 
-          Deferred.doneUnsafe(started, Effect.void)
-
-          return answer.promise
-        })
-
-        const first = yield* github.viewer.pipe(Effect.forkChild({ startImmediately: true }))
-        yield* Deferred.await(started)
-        const second = yield* github.viewer.pipe(Effect.forkChild({ startImmediately: true }))
-        yield* Fiber.interrupt(first)
-        assert.isFalse(aborted)
-        answer.resolve(Response.json({ login: "shared" }))
-        assert.strictEqual((yield* Fiber.join(second)).login, "shared")
-        assert.strictEqual(requests, 1)
-        assert.strictEqual((yield* github.viewer).login, "latest")
-        assert.strictEqual(requests, 2)
-      }),
+      assert.instanceOf(yield* Fiber.join(checking), GitHubUnavailable)
+      assert.strictEqual(next.login, "octocat")
+    }),
   )
 
   it.live("a mutation checks the Revision again even if an older read is pending", () =>
@@ -237,58 +177,13 @@ describe("Sharing GitHub reads", () => {
       const reading = yield* Effect.forkChild(github.currentRevision("pr"))
       yield* Deferred.await(started)
 
-      const writing = yield* Effect.forkChild(
-        github.setFileViewed("pr", revision, "README.md", true).pipe(Effect.flip),
-        { startImmediately: true },
-      )
+      const error = yield* Effect.flip(github.setFileViewed("pr", revision, "README.md", true))
 
       old.resolve(response("old"))
 
       assert.deepStrictEqual(yield* Fiber.join(reading), revision)
-      assert.deepStrictEqual(yield* Fiber.join(writing), new StaleRevision())
+      assert.deepStrictEqual(error, new StaleRevision())
       assert.deepStrictEqual(operations, ["PullRequestRevision", "PullRequestRevision"])
-    }),
-  )
-
-  it.live("a refresh after a write cannot join a read started before that write", () =>
-    Effect.gen(function* () {
-      const started = yield* Deferred.make<void>()
-      const answer = Promise.withResolvers<Response>()
-      let reads = 0
-      const writes: Array<string> = []
-
-      const github = yield* clientWith(async (input, init) => {
-        const request = new Request(input, init)
-
-        if (request.method === "GET") {
-          reads++
-
-          if (reads > 1) return Response.json({ login: "fresh" })
-
-          Deferred.doneUnsafe(started, Effect.void)
-
-          return answer.promise
-        }
-
-        const operation = Schema.decodeUnknownSync(Operation)(await request.json())
-        writes.push(operation.operationName)
-
-        return Response.json({
-          data:
-            operation.operationName === "DraftState"
-              ? { node: { state: "PENDING" } }
-              : { updatePullRequestReviewComment: { clientMutationId: null } },
-        })
-      })
-
-      const old = yield* github.viewer.pipe(Effect.forkChild({ startImmediately: true }))
-      yield* Deferred.await(started)
-      yield* github.updateDraft("D1", "New feedback")
-      assert.strictEqual((yield* github.viewer).login, "fresh")
-      answer.resolve(Response.json({ login: "old" }))
-      assert.strictEqual((yield* Fiber.join(old)).login, "old")
-      assert.strictEqual(reads, 2)
-      assert.deepStrictEqual(writes, ["DraftState", "UpdatePullRequestReviewComment"])
     }),
   )
 

@@ -11,7 +11,8 @@ import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { PullRequestStatuses } from "./pullRequestStatus"
 import { Queue } from "./Queue"
-import { annotateUnit } from "./wideEvents"
+import { annotateUnit, withUnit } from "./wideEvents"
+import { warn } from "./diagnosticLog"
 
 const PREFETCH_SLOTS = 2
 
@@ -42,31 +43,29 @@ export class PullRequestWorkspaces extends Context.Service<
       const queue = yield* Queue
       const scope = yield* Scope.Scope
       const slots = yield* Semaphore.make(PREFETCH_SLOTS)
-      const prefetches = new Map<string, Prefetch | "opened">()
+      const prefetches = new Map<string, Prefetch>()
+      const opened = new Set<string>()
 
-      const consume = (key: string) => {
+      const take = (key: string) => {
         const taken = prefetches.get(key)
-        prefetches.set(key, "opened")
+        prefetches.delete(key)
 
-        return taken === "opened" ? undefined : taken
+        return taken
       }
 
       const drop = (key: string) =>
         Effect.suspend(() => {
-          const dropped = prefetches.get(key)
+          const dropped = take(key)
 
-          if (dropped === "opened" || dropped === undefined) return Effect.void
-          prefetches.delete(key)
-
-          return Fiber.interrupt(dropped.fiber)
+          return dropped === undefined ? Effect.void : Fiber.interrupt(dropped.fiber)
         })
 
       const prefetchOne = Effect.fnUntraced(function* ({ ref, updatedAt }: HeldPullRequest) {
         const key = referenceKey(ref)
 
-        const current = prefetches.get(key)
+        if (opened.has(key)) return
 
-        if (current === "opened") return
+        const current = prefetches.get(key)
         const settled = current?.fiber.pollUnsafe()
 
         if (
@@ -86,15 +85,12 @@ export class PullRequestWorkspaces extends Context.Service<
           Effect.andThen(github.pullRequest(ref)),
           slots.withPermits(1),
           Effect.provideService(BackgroundGitHubRequest, true),
-          Effect.tapError((error) => Effect.logWarning("Couldn't prefetch a PR", error)),
-          Effect.withSpan("PullRequestWorkspaces.prefetch", {
-            root: true,
-            attributes: { pr: key },
-          }),
+          Effect.tapError((error) => warn("Couldn't prefetch a PR", error)),
+          withUnit("PullRequestWorkspaces.prefetch", { pr: key }),
           Effect.forkIn(scope),
         )
 
-        if (prefetches.get(key) === "opened") yield* Fiber.interrupt(fiber)
+        if (opened.has(key)) yield* Fiber.interrupt(fiber)
         else prefetches.set(key, { updatedAt, fiber, reading })
       })
 
@@ -134,7 +130,9 @@ export class PullRequestWorkspaces extends Context.Service<
 
       const open = Effect.fn("PullRequestWorkspaces.open")(function* (ref: PullRequestRef) {
         const key = referenceKey(ref)
-        const taken = consume(key)
+        const taken = take(key)
+
+        opened.add(key)
 
         const ready = taken === undefined ? null : yield* usable(taken)
 

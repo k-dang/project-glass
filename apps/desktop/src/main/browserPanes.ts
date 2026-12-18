@@ -201,9 +201,10 @@ export const setUpBrowserPanes = (options: {
     for (const page of webContents.getAllWebContents())
       if (!page.isDestroyed() && page.session === browser) page.close()
 
-    await Promise.all([
+    const results = await Promise.allSettled([
       proxy.then(
-        ({ port, close }) => {
+        ({ port, password, close }) => {
+          if (proxyLogins.get(port)?.password !== password) return undefined
           proxyLogins.delete(port)
 
           return close()
@@ -213,17 +214,11 @@ export const setUpBrowserPanes = (options: {
       browser.clearData(),
       browser.clearAuthCache(),
     ])
+
+    for (const result of results) if (result.status === "rejected") throw result.reason
   }
 
-  const partitions = sandboxPartitions(app.getPath("sessionData"), (threadId) => {
-    const known = sandboxes.get(threadId)
-
-    if (known === undefined) return undefined
-
-    sandboxes.delete(threadId)
-
-    return closeSandbox(known)
-  })
+  const partitions = sandboxPartitions(app.getPath("sessionData"), sandboxes, closeSandbox)
 
   void partitions
     .removeShared()

@@ -1,12 +1,13 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { GlassRpcs, RPC_PATH, TOKEN_PARAM } from "@glass/contracts"
-import { Effect, type FileSystem, Layer } from "effect"
-import { HttpRouter, HttpServerResponse, UrlParams } from "effect/http"
+import { Context, Effect, type FileSystem, Layer } from "effect"
+import { HttpRouter, HttpServer, HttpServerResponse, UrlParams } from "effect/http"
 import type { ChildProcessSpawner } from "effect/process"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { createServer } from "node:http"
 import type { Socket } from "node:net"
+import { listening } from "./diagnosticLog"
 import { RendererAccess } from "./access"
 import { ActivityLog } from "./ActivityLog"
 import { EventLog } from "./EventLog"
@@ -209,10 +210,15 @@ const services = (
 
 const listener = HttpRouter.serve(Layer.mergeAll(RendererRoutes, McpRoutes, OAuthRoutes), {
   disableLogger: true,
+  disableListenLog: true,
 }).pipe(
   Layer.provideMerge(NodeServerLive),
-  Layer.tap(() =>
+  Layer.tap((context) =>
     Effect.gen(function* () {
+      const { address } = Context.get(context, HttpServer.HttpServer)
+
+      if ("port" in address) yield* listening(address.port)
+
       const inputs = yield* AgentInputs
       const checkIns = yield* CheckIns
 

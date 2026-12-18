@@ -1,8 +1,30 @@
-import { Data, Deferred, Duration, Effect } from "effect"
+import { DiagnosticLine } from "@glass/contracts"
+import { Data, Deferred, Duration, Effect, Option, Schema } from "effect"
 import { createWriteStream, mkdirSync, renameSync, statSync } from "node:fs"
 import { dirname } from "node:path"
 
 const LOG_ROTATE_BYTES = 5 * 1024 * 1024
+
+const decodeDiagnostic = Schema.decodeUnknownOption(Schema.fromJsonString(DiagnosticLine))
+
+export const captureBackendLog = (log: Buffer | null) => {
+  if (log === null) return null
+
+  const lines = log.toString().split("\n").slice(0, -1)
+  const recorded: Array<string> = []
+
+  for (const line of lines) {
+    const entry = decodeDiagnostic(line)
+
+    if (Option.isNone(entry)) continue
+
+    const { message, event } = entry.value
+
+    if (message !== undefined || event !== undefined) recorded.push(JSON.stringify(entry.value))
+  }
+
+  return recorded.length === 0 ? null : Buffer.from(`${recorded.join("\n")}\n`)
+}
 
 const RESTART_DELAYS = [Duration.millis(500), Duration.seconds(1), Duration.seconds(2)]
 

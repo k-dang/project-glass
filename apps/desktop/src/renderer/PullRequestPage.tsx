@@ -1,5 +1,5 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
-import type { PullRequestRef } from "@glass/contracts"
+import { type PullRequestRef, referenceText } from "@glass/contracts"
 import { getRouteApi } from "@tanstack/react-router"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -27,7 +27,7 @@ const route = getRouteApi("/reviews/$owner/$repo/$number")
 export function PullRequestPage() {
   const ref = route.useParams()
 
-  useMountWatch("PullRequestPage", `${ref.owner}/${ref.repo}#${ref.number}`)
+  useMountWatch("PullRequestPage", referenceText(ref))
   const navigate = route.useNavigate()
   const registry = useContext(RegistryContext)
   const result = useAtomValue(openWorkspaceAtom)

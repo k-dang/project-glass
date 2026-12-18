@@ -1,10 +1,12 @@
 import { defaultSubscriptionKinds, PullRequestRef, PullRequestSubject } from "@glass/contracts"
 import { DateTime, Effect, Layer, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
+import { withUnit } from "./wideEvents"
 import { PullRequestMirror } from "./PullRequestMirror"
 import { Subscriptions } from "./Subscriptions"
 import { pullRequestsOpenedBy } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
+import { warn } from "./diagnosticLog"
 
 const Opened = Schema.Struct({
   threadId: Schema.String,
@@ -42,9 +44,7 @@ export const SubscribeToOpenedPullRequests = Layer.effectDiscard(
           )
       }).pipe(
         sql.withTransaction,
-        Effect.catch((error) =>
-          Effect.logWarning("Couldn't subscribe a Thread to the PR it opened", error),
-        ),
+        Effect.catch((error) => warn("Couldn't subscribe a Thread to the PR it opened", error)),
       )
     }
 
@@ -53,7 +53,7 @@ export const SubscribeToOpenedPullRequests = Layer.effectDiscard(
       Stream.changesWith(sameOpened),
       Stream.runForEach((opened) =>
         Effect.forEach(opened, subscribeOnce, { concurrency: 1, discard: true }).pipe(
-          Effect.withSpan("SubscribeToOpenedPullRequests", { root: true }),
+          withUnit("SubscribeToOpenedPullRequests"),
         ),
       ),
       Effect.forkScoped,

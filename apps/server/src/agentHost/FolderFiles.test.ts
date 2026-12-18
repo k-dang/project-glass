@@ -4,6 +4,7 @@ import { BinaryFile, ImageFile, TextFile } from "@glass/contracts"
 import { Effect, FileSystem, Layer } from "effect"
 import { symlinkSync, writeFileSync } from "node:fs"
 import { basename, join } from "node:path"
+import { wideEvents } from "../wideEvents"
 import { FolderFiles } from "./FolderFiles"
 import { HostThreadError } from "./protocol"
 
@@ -35,6 +36,18 @@ it.effect("finds and reads a folder's files by kind, refusing paths that leave i
       yield* files.existing(folder, ["chart.png", "missing.md", "linked.txt", "artifact.html"]),
       ["chart.png", "artifact.html"],
     )
+
+    const lines: Array<string> = []
+
+    const failed = yield* read("private-note.md").pipe(
+      Effect.flip,
+      Effect.provide(wideEvents("agent-host", (line) => lines.push(line))),
+    )
+
+    assert.include(failed.message, "private-note.md")
+    assert.lengthOf(lines, 1)
+    assert.include(lines[0], "Couldn't read a file in the Thread's folder.")
+    assert.notInclude(lines[0], "private-note.md")
 
     for (const path of [
       "../" + basename(outside) + "/secret.txt",

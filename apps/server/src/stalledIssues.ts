@@ -11,6 +11,7 @@ import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
 import { endsWhenDue, isTelling } from "./updateDelivery"
 import { changed, pendingOf } from "./Updates"
+import { warn } from "./diagnosticLog"
 
 export const issueKey = ({ leadId, number }: Pick<Issue, "leadId" | "number">) =>
   `${leadId}:${number}`
@@ -196,9 +197,7 @@ export const stalledIssues = Effect.gen(function* () {
     Stream.mapEffect(() =>
       read.pipe(
         Effect.catch((cause) =>
-          Effect.logWarning("Couldn't tell which Issues are Stalled", cause).pipe(
-            Effect.as<Stalled>(new Map()),
-          ),
+          warn("Couldn't tell which Issues are Stalled", cause).pipe(Effect.as<Stalled>(new Map())),
         ),
       ),
     ),

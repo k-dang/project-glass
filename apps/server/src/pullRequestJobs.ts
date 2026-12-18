@@ -13,7 +13,9 @@ import {
   SubscriptionRef,
 } from "effect"
 import { SqlClient } from "effect/sql"
+import { withUnit } from "./wideEvents"
 import { WriteLock } from "./writeLock"
+import { warn } from "./diagnosticLog"
 
 const jobsLock = WriteLock.keyed("PullRequestJobs.jobs")
 
@@ -156,12 +158,12 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
 
   const storageFailed = <A, E>(effect: Effect.Effect<A, E>) =>
     effect.pipe(
-      Effect.tapError((cause) => Effect.logWarning(`Couldn't load or save a ${kind} job`, cause)),
+      Effect.tapError((cause) => warn(`Couldn't load or save a ${kind} job`, cause)),
       Effect.mapError(options.storageFailure),
     )
 
   const bestEffort = <E>(effect: Effect.Effect<void, E>) =>
-    effect.pipe(Effect.catch((cause) => Effect.logWarning(`Couldn't save a ${kind} job`, cause)))
+    effect.pipe(Effect.catch((cause) => warn(`Couldn't save a ${kind} job`, cause)))
 
   const readStored = (pr: PullRequestRef) =>
     sql`SELECT status, failure FROM pull_request_job WHERE ${where(pr)}`.pipe(
@@ -178,7 +180,7 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
             return Effect.succeed({ status: row.status })
           }),
           Effect.catchTag("SchemaError", (cause) =>
-            Effect.logWarning(`Couldn't read a saved ${kind} job, so it loads as idle`, cause).pipe(
+            warn(`Couldn't read a saved ${kind} job, so it loads as idle`, cause).pipe(
               Effect.as(null),
             ),
           ),
@@ -350,12 +352,12 @@ export const pullRequestJobs = Effect.fnUntraced(function* <O extends Written, P
   const settle =
     <E>(
       job: PullRequestJob<O, P, F>,
-      span: string,
+      span: "Tour" | "AgentReview",
       failed: (error: Option.Option<E>, progress: P) => F,
     ) =>
     <A>(work: Effect.Effect<A, E>) =>
       work.pipe(
-        Effect.withSpan(span, { root: true, attributes: { pr: referenceKey(job.pr) } }),
+        withUnit(span, { pr: referenceKey(job.pr) }),
         Effect.asVoid,
         Effect.catchCause((cause) =>
           Cause.hasInterrupts(cause)

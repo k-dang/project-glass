@@ -2,18 +2,20 @@ import { GLASS_ID, sandboxBrowserPartition } from "@glass/contracts/desktop"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
 
-export const sandboxPartitions = (
+export const sandboxPartitions = <T>(
   sessionData: string,
-  closeIfOpen: (id: string) => Promise<void> | undefined,
+  open: Map<string, T>,
+  close: (session: T) => Promise<void>,
 ) => {
   const directory = join(sessionData, "Partitions")
-  const retired = new Map<string, Promise<"deleted" | "deferred">>()
+  const retired = new Map<string, Promise<"deleted" | "deferred"> | undefined>()
 
   const remove = async (threadId: string) => {
-    const closing = closeIfOpen(threadId)
+    const session = open.get(threadId)
 
-    if (closing !== undefined) {
-      await closing
+    if (session !== undefined) {
+      await close(session)
+      open.delete(threadId)
 
       return "deferred" as const
     }
@@ -30,7 +32,13 @@ export const sandboxPartitions = (
 
     if (current !== undefined) return current
 
-    const pending = Promise.resolve().then(() => remove(threadId))
+    const pending = Promise.resolve()
+      .then(() => remove(threadId))
+      .catch((cause: unknown) => {
+        retired.set(threadId, undefined)
+        throw cause
+      })
+
     retired.set(threadId, pending)
 
     return pending

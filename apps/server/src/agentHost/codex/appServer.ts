@@ -24,6 +24,7 @@ import {
   type ServerRequestParams,
   type ServerRequestResults,
 } from "./protocol"
+import { warn } from "../../diagnosticLog"
 
 export class CodexNotInstalled extends Schema.TaggedError<CodexNotInstalled>()(
   "CodexNotInstalled",
@@ -129,7 +130,7 @@ export const startCodexAppServer = Effect.fnUntraced(function* (options: CodexAp
       }),
     )
     .pipe(
-      Effect.tapError((cause) => Effect.logWarning("Codex could not start", cause)),
+      Effect.tapError((cause) => warn("Codex could not start", cause)),
       Effect.mapError((error) =>
         Predicate.isTagged(error.reason, "NotFound")
           ? new CodexNotInstalled({ message: `${options.command} isn't installed` })
@@ -184,7 +185,7 @@ export const startCodexAppServer = Effect.fnUntraced(function* (options: CodexAp
     const decoded = decodeServerRequest({ method, params })
 
     if (Exit.isFailure(decoded))
-      return Effect.logWarning("Codex sent a request Glass can't read", method, decoded.cause).pipe(
+      return warn("Codex sent a request Glass can't read", decoded.cause).pipe(
         Effect.andThen(respond(id, Effect.fail({ code: -32602, message: "Invalid params" }))),
       )
 
@@ -198,7 +199,7 @@ export const startCodexAppServer = Effect.fnUntraced(function* (options: CodexAp
 
     return Exit.isSuccess(decoded)
       ? options.deliver(decoded.value)
-      : Effect.logWarning("Codex sent a notification Glass can't read", method, decoded.cause)
+      : warn("Codex sent a notification Glass can't read", decoded.cause)
   }
 
   const settle = (id: number | string, outcome: Exit.Exit<Schema.Json, CodexRequestFailed>) => {
@@ -216,7 +217,7 @@ export const startCodexAppServer = Effect.fnUntraced(function* (options: CodexAp
   const route = (line: string) =>
     Option.match(decodeIncoming(line), {
       onNone: () =>
-        line.trim() === "" ? Effect.void : Effect.logWarning("Codex wrote a line Glass can't read"),
+        line.trim() === "" ? Effect.void : warn("Codex wrote a line Glass can't read"),
       onSome: (record) => {
         if ("method" in record)
           return "id" in record
@@ -298,7 +299,7 @@ export const startCodexAppServer = Effect.fnUntraced(function* (options: CodexAp
       )
 
       return yield* Schema.decodeUnknownEffect(requestResults[method])(result).pipe(
-        Effect.tapError((error) => Effect.logWarning("Codex answered unexpectedly", method, error)),
+        Effect.tapError((error) => warn("Codex answered unexpectedly", error)),
         Effect.mapError(
           () =>
             new CodexRequestFailed({ method, message: `Codex answered ${method} unexpectedly` }),

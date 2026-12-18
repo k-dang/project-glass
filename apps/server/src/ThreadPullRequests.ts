@@ -24,7 +24,8 @@ import { Threads } from "./Threads"
 import { PullRequestLists } from "./PullRequestLists"
 import { type Mirror, mirrorOf, PullRequestMirror } from "./PullRequestMirror"
 import { Transcripts } from "./Transcripts"
-import { annotateUnit } from "./wideEvents"
+import { annotateUnit, withUnit } from "./wideEvents"
+import { warn } from "./diagnosticLog"
 
 export const issueThreadPullRequests = (
   listed: ReadonlyArray<Pick<Thread, "id" | "startedBy" | "issue">>,
@@ -157,8 +158,8 @@ export class ThreadPullRequests extends Context.Service<
       const afterTurn = (threadId: string) =>
         threads.followBranch(threadId).pipe(
           Effect.flatMap((head) => (Option.isSome(head) ? lists.refreshSoon : Effect.void)),
-          Effect.catchCause((cause) => Effect.logWarning("Couldn't read a Thread's branch", cause)),
-          Effect.withSpan("ThreadPullRequests.afterTurn", { root: true }),
+          Effect.catchCause((cause) => warn("Couldn't read a Thread's branch", cause)),
+          withUnit("ThreadPullRequests.afterTurn"),
         )
 
       yield* (yield* transcripts.subscribeEnded).pipe(
@@ -207,9 +208,9 @@ export class ThreadPullRequests extends Context.Service<
             Effect.andThen(Ref.set(asked, { mirrored, keys })),
             Effect.provideService(BackgroundGitHubRequest, true),
             Effect.catch((error) =>
-              Effect.logWarning("Couldn't read the Threads' merged and closed PRs", error),
+              warn("Couldn't read the Threads' merged and closed PRs", error),
             ),
-            Effect.withSpan("ThreadPullRequests.lookUpEnded", { root: true }),
+            withUnit("ThreadPullRequests.lookUpEnded"),
           )
         }
 
@@ -219,9 +220,7 @@ export class ThreadPullRequests extends Context.Service<
       yield* Stream.zipLatest(threads.watch(), mirror.changes).pipe(
         Stream.switchMap(([current, mirrored]) => Stream.fromEffect(publish(current, mirrored))),
         Stream.runDrain,
-        Effect.catchCause((cause) =>
-          Effect.logWarning("Stopped following the Threads' PRs", cause),
-        ),
+        Effect.catchCause((cause) => warn("Stopped following the Threads' PRs", cause)),
         Effect.forkScoped,
       )
 

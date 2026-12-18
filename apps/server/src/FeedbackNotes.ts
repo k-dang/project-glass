@@ -1,6 +1,7 @@
 import { ThreadError, FeedbackNote } from "@glass/contracts"
 import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+import { warn } from "./diagnosticLog"
 
 export type NotesOwner = `thread:${string}` | `folder:${string}`
 
@@ -27,7 +28,7 @@ const guarded =
   (doing: "read" | "save" | "remove" | "send" | "restore") =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
-      Effect.tapError((cause) => Effect.logWarning(`Couldn't ${doing} Feedback notes`, cause)),
+      Effect.tapError((cause) => warn(`Couldn't ${doing} Feedback notes`, cause)),
       Effect.mapError(
         () => new ThreadError({ message: `Couldn't ${doing} your Feedback notes. Try again.` }),
       ),

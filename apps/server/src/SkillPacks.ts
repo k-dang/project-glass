@@ -32,6 +32,7 @@ import {
   claimFolder,
 } from "./skillPackContents"
 import { storedOr } from "./storedOr"
+import { warn } from "./diagnosticLog"
 
 type PackFile = Omit<ArchiveFile, "contents">
 
@@ -226,9 +227,7 @@ export class SkillPacks extends Context.Service<
         const archive = yield* github.tarball(source, commit)
 
         const files = yield* filesInArchive(archive, source.path).pipe(
-          Effect.tapError((cause) =>
-            Effect.logWarning("Couldn't read a Skill pack's archive", cause),
-          ),
+          Effect.tapError((cause) => warn("Couldn't read a Skill pack's archive", cause)),
           Effect.mapError(
             () =>
               new SkillPackNotReadable({

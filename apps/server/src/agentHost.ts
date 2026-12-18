@@ -1,13 +1,14 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { type AgentHarness, defaultHarnessSettings, type HarnessSettings } from "@glass/contracts"
-import { Config, Effect, Layer } from "effect"
+import { Config, Effect } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { claudeAdapter } from "./agentHost/claudeAdapter"
 import { codexAdapter } from "./agentHost/codex/codexAdapter"
 import { piAdapter } from "./agentHost/piAdapter"
+import { hostLog } from "./agentHost/hostLog"
 import { serveAgentHost } from "./agentHost/serve"
 import { takeGlassVariables } from "./glassVariables"
-import { jsonLogsToStdoutAndOtlp, runMain } from "./wideEvents"
+import { runMain } from "./wideEvents"
 
 const commandFrom = (variable: string, harness: AgentHarness) =>
   Config.String(variable).pipe(
@@ -35,5 +36,5 @@ const harnesses = (settings: HarnessSettings) =>
 serveAgentHost(starting, harnesses).pipe(
   Effect.scoped,
   Effect.provide([NodeServices.layer, takeGlassVariables()]),
-  runMain(jsonLogsToStdoutAndOtlp("agent-host").pipe(Layer.provide(FetchHttpClient.layer))),
+  runMain("agent-host", FetchHttpClient.layer, hostLog(process.argv.slice(2))),
 )
