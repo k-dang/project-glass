@@ -47,7 +47,7 @@ export const settledPage = () =>
     scheduled = requestAnimationFrame(frame)
   })
 
-export const varyingText = /(?<=glass-test-)[0-9A-Za-z]{6}\b|(?<=127\.0\.0\.1:)\d+/g
+export const varyingText = /(?<=glass-(?:test|run|gallery)-)[0-9A-Za-z]{6}\b|(?<=127\.0\.0\.1:)\d+/g
 
 export const scrubVaryingText = (varyingSource: string) => {
   const varying = new RegExp(varyingSource, "g")
