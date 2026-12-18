@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
-import { type ThreadFile, MAX_FOUND_FILES, type Turn } from "@glass/contracts"
+import { emptyTranscript, type ThreadFile, MAX_FOUND_FILES, type Turn } from "@glass/contracts"
 import { Data, Effect, Match, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import type { Image, Link, Nodes, Root } from "mdast"
@@ -18,6 +18,7 @@ import { DialogTrigger } from "@ui-sdk/react/dialog"
 import { Button } from "@/components/ui/button"
 import { AgentReviewMarkdown } from "./AgentReviewMarkdown"
 import { Backend, backendRuntime } from "./backend"
+import type { TranscriptResult } from "./threadsArea"
 import { fileName } from "./fileName"
 import { ProblemAlert } from "./ProblemAlert"
 import { problemOf } from "./problems"
@@ -35,7 +36,7 @@ class FileKey extends Data.Class<{ readonly threadId: string; readonly path: str
 const pathOf = (code: string) => code.trim().replace(/^\.\//, "")
 
 const looksLikePath = (text: string) =>
-  text.length <= 260 && /[./]/.test(text) && !/\s|:\/\//.test(text) && !text.startsWith("-")
+  text.length <= 260 && /[./]/.test(text) && !/\s|:\/\/|\0/.test(text) && !text.startsWith("-")
 
 export const childrenOf = (node: Nodes): ReadonlyArray<Nodes> =>
   "children" in node ? node.children : []
@@ -78,7 +79,9 @@ const localPathOf = (url: string) => {
   const path = decoded(written) ?? written
   const hasScheme = /^[a-z][\w+.-]*:/i.test(path) && !windowsPath.test(path)
 
-  return path === "" || hasScheme || path.startsWith("//") ? null : pathOf(path)
+  return path === "" || hasScheme || path.startsWith("//") || path.includes("\0")
+    ? null
+    : pathOf(path)
 }
 
 const forEachLocalFile = (
@@ -147,16 +150,28 @@ const namedPaths = (turns: ReadonlyArray<Turn>) => {
   return [...named].slice(-MAX_FOUND_FILES).toSorted()
 }
 
-class NamedPathsKey extends Data.Class<{
-  readonly threadId: string
-  readonly paths: ReadonlyArray<string>
-}> {}
+const PATH_SEPARATOR = "\0"
 
-const foundFilesAtom = Atom.family(({ threadId, paths }: NamedPathsKey) =>
+export class NamedPathsKey extends Data.Class<{
+  readonly threadId: string
+  readonly pathsKey: string
+}> {
+  static fromPaths(threadId: string, paths: ReadonlyArray<string>) {
+    return new NamedPathsKey({ threadId, pathsKey: paths.join(PATH_SEPARATOR) })
+  }
+
+  get paths(): ReadonlyArray<string> {
+    return this.pathsKey === "" ? noFiles : this.pathsKey.split(PATH_SEPARATOR)
+  }
+}
+
+export const foundFilesAtom = Atom.family((key: NamedPathsKey) =>
   backendRuntime.atom(
-    paths.length === 0
+    key.pathsKey === ""
       ? Effect.succeed(noFiles)
-      : Backend.use((backend) => backend.FindThreadFiles({ threadId, paths })),
+      : Backend.use((backend) =>
+          backend.FindThreadFiles({ threadId: key.threadId, paths: key.paths }),
+        ),
   ),
 )
 
@@ -164,6 +179,38 @@ const noFiles: ReadonlyArray<string> = []
 
 export const lastEndedOf = (turns: ReadonlyArray<Turn>) =>
   turns.findLast((turn) => turn.ended !== null)?.id ?? null
+
+const sameEndedTurns = (a: ReadonlyArray<Turn>, b: ReadonlyArray<Turn>) =>
+  a.length === b.length && a.every((turn, index) => turn === b[index])
+
+export interface EndedTurnsState {
+  readonly initial: boolean
+  readonly loaded: boolean
+  readonly lastEnded: string | null
+  readonly endedTurns: ReadonlyArray<Turn>
+}
+
+const sameEndedTurnsState = (a: EndedTurnsState, b: EndedTurnsState) =>
+  a.initial === b.initial &&
+  a.loaded === b.loaded &&
+  a.lastEnded === b.lastEnded &&
+  sameEndedTurns(a.endedTurns, b.endedTurns)
+
+export const endedTurnsStateAtom = Atom.family(
+  (transcript: Atom.Atom<TranscriptResult>): Atom.Atom<EndedTurnsState> =>
+    Atom.map(transcript, (result): EndedTurnsState => {
+      const value = AsyncResult.value(result)
+      const turns = Option.getOrElse(value, () => emptyTranscript).turns
+      const endedTurns = turns.filter((turn) => turn.ended !== null)
+
+      return {
+        initial: AsyncResult.isInitial(result),
+        loaded: Option.isSome(value),
+        lastEnded: endedTurns.at(-1)?.id ?? null,
+        endedTurns,
+      }
+    }).pipe(Atom.withEquality(sameEndedTurnsState)),
+)
 
 function useRereadWhenTurnEnds(atom: Atom.Atom<unknown>, lastEnded: string | null | undefined) {
   const refresh = useAtomRefresh(atom)
@@ -180,22 +227,24 @@ function useRereadWhenTurnEnds(atom: Atom.Atom<unknown>, lastEnded: string | nul
 
 export function useFileLinks(
   threadId: string,
-  turns: ReadonlyArray<Turn>,
+  endedTurns: ReadonlyArray<Turn>,
   loaded: boolean,
   open: (path: string) => void,
 ): FileLinksValue {
-  const named = useMemo(() => namedPaths(turns), [turns])
-  const atom = foundFilesAtom(new NamedPathsKey({ threadId, paths: named }))
+  const named = useMemo(() => namedPaths(endedTurns), [endedTurns])
+  const atom = foundFilesAtom(NamedPathsKey.fromPaths(threadId, named))
   const result = AsyncResult.value(useAtomValue(atom))
   const [lastFoundFiles, setLastFoundFiles] = useState(noFiles)
 
   if (Option.isSome(result) && result.value !== lastFoundFiles) setLastFoundFiles(result.value)
 
-  const lastEnded = loaded ? lastEndedOf(turns) : undefined
+  const lastEnded = loaded ? lastEndedOf(endedTurns) : undefined
 
   useRereadWhenTurnEnds(atom, lastEnded)
 
-  return { threadId, files: new Set(lastFoundFiles), lastEnded, open }
+  const files = useMemo(() => new Set(lastFoundFiles), [lastFoundFiles])
+
+  return { threadId, files, lastEnded, open }
 }
 
 interface FileLinksValue {

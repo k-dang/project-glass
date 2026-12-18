@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { RegistryContext } from "@effect/atom-react"
 import { createAgent } from "@ui-sdk/react/agent"
 import {
   type BackgroundTask,
@@ -28,6 +29,7 @@ import {
   type SandboxReach,
   SandboxStatus,
   ImageFile,
+  SteerPart,
   TextFile,
   TextPart,
   ThinkingPart,
@@ -54,14 +56,16 @@ import {
   act,
   cleanup,
   fireEvent,
+  render,
   renderHook,
   screen,
   waitFor,
   within,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
-import { Atom } from "effect/reactivity"
+import { DateTime, Deferred, Effect, Equal, Exit, Hash, Stream } from "effect"
+import { Atom, AtomRegistry } from "effect/reactivity"
+import { Profiler } from "react"
 import { RegistryProvider } from "../../test/registry"
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
 import { findToast } from "../../test/toast"
@@ -97,6 +101,9 @@ import { loadHighlighter } from "./lib/highlighter"
 import { useThreadCommands } from "./thread"
 import { InBackground } from "./inBackground"
 import { threadFileAddress } from "./browserAddress"
+import { foundFilesAtom, NamedPathsKey } from "./ThreadFiles"
+import { BackgroundToolCalls } from "./toolCalls"
+import { PartView } from "./TurnParts"
 import { base, diff, seedGreeting } from "../../test/pullRequests"
 import { pullRequestRef, revision } from "../../test/workspace"
 
@@ -2655,4 +2662,281 @@ it("leaves a Feedback note on the part of a page in the Browser pane the page re
 
   await waitFor(() => expect(sent).toEqual([{ message: "", feedback: [note.id] }]))
   await waitFor(() => expect(toPage.at(-1)).toEqual({ notes: [], mode: { type: "reading" } }))
+})
+
+it("compares NamedPathsKey structurally and avoids redundant FindThreadFiles RPCs during streaming", async () => {
+  const firstKey = NamedPathsKey.fromPaths(thread.id, ["a.ts", "b.ts"])
+  const secondKey = NamedPathsKey.fromPaths(thread.id, ["a.ts", "b.ts"])
+  const differentKey = NamedPathsKey.fromPaths(thread.id, ["a.ts", "c.ts"])
+
+  expect(Equal.equals(firstKey, secondKey)).toBe(true)
+  expect(Hash.hash(firstKey)).toBe(Hash.hash(secondKey))
+  expect(foundFilesAtom(firstKey)).toBe(foundFilesAtom(secondKey))
+  expect(Equal.equals(firstKey, differentKey)).toBe(false)
+
+  const chunkOne = Deferred.makeUnsafe<void>()
+  const chunkTwo = Deferred.makeUnsafe<void>()
+  const finished = Deferred.makeUnsafe<void>()
+  const findCalls: Array<ReadonlyArray<string>> = []
+
+  const endedTurn: Turn = {
+    id: "turn-ended",
+    message: "Check files",
+    images: [],
+    context: null,
+    feedback: [],
+    sentAt,
+    ended: { at: sentAt, ending: TurnDone.make({}) },
+    parts: [TextPart.make({ text: "Looked at `src/app.ts`." })],
+  }
+
+  const liveTurn: Turn = {
+    ...runningTurn,
+    id: "turn-live",
+    parts: [TextPart.make({ text: "Streaming " })],
+  }
+
+  mount({
+    handlers: {
+      FindThreadFiles: ({ paths }) =>
+        Effect.sync(() => {
+          findCalls.push(paths)
+
+          return paths
+        }),
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            turns: [endedTurn, liveTurn],
+            queued: [],
+            status: null,
+          }),
+        ).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(chunkOne).pipe(
+                Effect.as(PartAppended.make({ turnId: liveTurn.id, index: 0, text: "alpha " })),
+              ),
+            ),
+          ),
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(chunkTwo).pipe(
+                Effect.as(
+                  PartAppended.make({
+                    turnId: liveTurn.id,
+                    index: 0,
+                    text: "beta `src/next.ts`",
+                  }),
+                ),
+              ),
+            ),
+          ),
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(finished).pipe(
+                Effect.as(
+                  TurnEnded.make({
+                    turnId: liveTurn.id,
+                    ended: { at: DateTime.add(sentAt, { seconds: 5 }), ending: TurnDone.make({}) },
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+    },
+  })
+
+  const transcript = await screen.findByRole("region", { name: "Transcript" })
+  await within(transcript).findByRole("button", { name: "src/app.ts" })
+  expect(findCalls).toEqual([["src/app.ts"]])
+
+  Deferred.doneUnsafe(chunkOne, Exit.void)
+  await within(transcript).findByText(/Streaming alpha/)
+
+  Deferred.doneUnsafe(chunkTwo, Exit.void)
+  await within(transcript).findByText(/beta/)
+  expect(findCalls).toEqual([["src/app.ts"]])
+
+  Deferred.doneUnsafe(finished, Exit.void)
+  await within(transcript).findByRole("button", { name: "src/next.ts" })
+  expect(findCalls).toEqual([["src/app.ts"], ["src/app.ts", "src/next.ts"]])
+})
+
+it("keeps non-tool and unaffected PartViews memoized when background tool calls change", () => {
+  const callsAtom = Atom.make<ReadonlySet<string>>(new Set<string>())
+
+  const renders = {
+    text: 0,
+    thinking: 0,
+    steer: 0,
+    bash1: 0,
+    bash2: 0,
+  }
+
+  const count = (id: keyof typeof renders) => () => {
+    renders[id] += 1
+  }
+
+  const textPart = TextPart.make({ text: "Hello from text" })
+  const thinkingPart = ThinkingPart.make({ text: "Deep thought" })
+
+  const steerPart = SteerPart.make({
+    message: "Stay on track",
+    images: [],
+    context: null,
+  })
+
+  const bash1 = ToolCallPart.make({
+    toolCallId: "bash-1",
+    name: "Bash",
+    inputSummary: "run one",
+    input: "echo 1",
+    output: "1",
+    status: "done",
+    parentToolCallId: null,
+  })
+
+  const bash2 = ToolCallPart.make({
+    toolCallId: "bash-2",
+    name: "Bash",
+    inputSummary: "run two",
+    input: "echo 2",
+    output: "2",
+    status: "done",
+    parentToolCallId: null,
+  })
+
+  const nested: ReadonlyArray<never> = []
+  const registry = AtomRegistry.make()
+  onTestFinished(() => registry.dispose())
+
+  render(
+    <RegistryContext value={registry}>
+      <BackgroundToolCalls value={callsAtom}>
+        <Profiler id="text" onRender={count("text")}>
+          <PartView part={textPart} nested={nested} />
+        </Profiler>
+        <Profiler id="thinking" onRender={count("thinking")}>
+          <PartView part={thinkingPart} nested={nested} />
+        </Profiler>
+        <Profiler id="steer" onRender={count("steer")}>
+          <PartView part={steerPart} nested={nested} />
+        </Profiler>
+        <Profiler id="bash1" onRender={count("bash1")}>
+          <PartView part={bash1} nested={nested} />
+        </Profiler>
+        <Profiler id="bash2" onRender={count("bash2")}>
+          <PartView part={bash2} nested={nested} />
+        </Profiler>
+      </BackgroundToolCalls>
+    </RegistryContext>,
+  )
+
+  expect(renders).toEqual({ text: 1, thinking: 1, steer: 1, bash1: 1, bash2: 1 })
+  expect(screen.queryByText(/in the background/)).toBeNull()
+
+  act(() => {
+    registry.set(callsAtom, new Set(["bash-1"]))
+  })
+
+  expect(screen.getByText(/· in the background/)).toBeTruthy()
+  expect(renders).toEqual({ text: 1, thinking: 1, steer: 1, bash1: 2, bash2: 1 })
+
+  act(() => {
+    registry.set(callsAtom, new Set(["bash-1", "bash-2"]))
+  })
+
+  expect(renders).toEqual({ text: 1, thinking: 1, steer: 1, bash1: 2, bash2: 2 })
+
+  act(() => {
+    registry.set(callsAtom, new Set())
+  })
+
+  expect(screen.queryByText(/· in the background/)).toBeNull()
+  expect(renders).toEqual({ text: 1, thinking: 1, steer: 1, bash1: 3, bash2: 3 })
+})
+
+it("pauses a kept background Thread's WatchTranscript stream and resumes seamlessly with the cached snapshot", async () => {
+  const resumed = Deferred.makeUnsafe<void>()
+  let opened = 0
+  let closed = 0
+
+  const { user } = mount({
+    seed: seedThreads([otherThread]),
+    handlers: {
+      WatchTranscript: ({ threadId }) => {
+        if (threadId !== thread.id)
+          return Stream.make(
+            TranscriptSnapshot.make({
+              turns: [],
+              queued: [],
+              status: null,
+            }),
+          ).pipe(Stream.concat(Stream.never))
+
+        const visit = ++opened
+
+        const updates =
+          visit === 1
+            ? Stream.make(
+                TranscriptSnapshot.make({
+                  turns: [
+                    {
+                      ...runningTurn,
+                      parts: [TextPart.make({ text: "First streaming chunk" })],
+                    },
+                  ],
+                  queued: [],
+                  status: null,
+                }),
+              )
+            : Stream.fromEffect(
+                Deferred.await(resumed).pipe(
+                  Effect.as(
+                    TranscriptSnapshot.make({
+                      turns: [
+                        {
+                          ...runningTurn,
+                          parts: [TextPart.make({ text: "First streaming chunk and caught up" })],
+                        },
+                      ],
+                      queued: [],
+                      status: null,
+                    }),
+                  ),
+                ),
+              )
+
+        return updates.pipe(
+          Stream.concat(Stream.never),
+          Stream.ensuring(
+            Effect.sync(() => {
+              closed++
+            }),
+          ),
+        )
+      },
+    },
+  })
+
+  await screen.findByText("First streaming chunk")
+  expect(opened).toBe(1)
+  expect(closed).toBe(0)
+
+  await user.click(await screen.findByRole("link", { name: otherThread.name }))
+  await screen.findByRole("heading", { name: otherThread.name })
+
+  await waitFor(() => expect(closed).toBe(1))
+
+  await user.click(screen.getByRole("link", { name: thread.name }))
+  await screen.findByRole("heading", { name: thread.name })
+
+  const activeTranscript = screen.getByRole("region", { name: "Transcript" })
+  expect(within(activeTranscript).getByText("First streaming chunk")).toBeTruthy()
+  await waitFor(() => expect(opened).toBe(2))
+
+  Deferred.doneUnsafe(resumed, Exit.void)
+  await within(activeTranscript).findByText("First streaming chunk and caught up")
 })

@@ -4,10 +4,8 @@ import type {
   ThreadMessageInput,
   MessageInput,
   RequestAnswer,
-  Transcript,
 } from "@glass/contracts"
-import type { Cause } from "effect"
-import type { Atom, AsyncResult } from "effect/reactivity"
+import type { Atom } from "effect/reactivity"
 import { createContext, useContext, useEffect, useState } from "react"
 import { InBackground } from "./inBackground"
 import {
@@ -15,7 +13,9 @@ import {
   threadCommandsAtom,
   unlistedCommands,
   type FileSource,
+  type TranscriptResult,
   answerRequestAtom,
+  cachedTranscriptAtom,
   cancelQueuedAtom,
   saveUnsent,
   sendMessageAtom,
@@ -49,9 +49,8 @@ export function useThreadCommands(commands: ThreadAtoms["commands"], message: st
 }
 
 export interface ThreadAtoms extends PersistedComposer {
-  readonly transcript: Atom.Atom<
-    AsyncResult.AsyncResult<Transcript, BackendError | Cause.NoSuchElementError>
-  >
+  readonly transcript: Atom.Atom<TranscriptResult>
+  readonly cachedTranscript: Atom.Atom<TranscriptResult>
   readonly loadEarlier: Atom.AtomResultFn<string, void, BackendError>
   readonly send: Atom.AtomResultFn<ThreadMessageInput, void, BackendError>
   readonly steer: Atom.AtomResultFn<MessageInput, void, BackendError>
@@ -66,6 +65,7 @@ export interface ThreadAtoms extends PersistedComposer {
 export const threadAtoms = (threadId: string): ThreadAtoms => ({
   composerKey: threadId,
   transcript: transcriptAtom(threadId),
+  cachedTranscript: cachedTranscriptAtom(threadId),
   loadEarlier: loadEarlierTurnsAtom(threadId),
   send: sendMessageAtom(threadId),
   steer: steerAtom(threadId),
@@ -87,4 +87,10 @@ export const useThreadAtoms = () => {
   if (atoms === null) throw new Error("A transcript needs a ThreadAtomsContext above it")
 
   return atoms
+}
+
+export const useActiveTranscriptAtom = (atoms: ThreadAtoms) => {
+  const background = useContext(InBackground)
+
+  return background ? atoms.cachedTranscript : atoms.transcript
 }

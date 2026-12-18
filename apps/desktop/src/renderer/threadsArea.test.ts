@@ -10,7 +10,7 @@ import {
   threadChanges,
   threadLists,
 } from "@glass/contracts"
-import { Effect, Option, Predicate, Stream } from "effect"
+import { Deferred, Effect, Exit, Option, Predicate, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { eventually } from "../../test/eventually"
 import { backendReachableAtom } from "./backend"
@@ -19,6 +19,7 @@ import { threadFields } from "../../test/thread"
 import { testRegistry } from "../../test/testBackend"
 import { toast } from "@/components/ui/toast"
 import {
+  cachedTranscriptAtom,
   removeSettledThreads,
   threadsAtom,
   threadStandingsAtom,
@@ -177,4 +178,75 @@ it("keeps the open Thread visible until its subscriptions reconnect with fresh d
 
   await eventually(() => expect(current()).toEqual(["Named", "Settled", "Fresh"]))
   expect(opened).toBe(6)
+})
+
+it("closes WatchTranscript on unmount while keeping a cached snapshot for instant revisit", async () => {
+  const id = "revisit-task"
+  const transcript = transcriptAtom(id)
+  const cached = cachedTranscriptAtom(id)
+  const freshSnapshot = Deferred.makeUnsafe<void>()
+  let opened = 0
+  let closed = 0
+
+  const registry = testRegistry({
+    handlers: {
+      WatchTranscript: () => {
+        const visit = ++opened
+
+        const updates =
+          visit === 1
+            ? Stream.make(
+                TranscriptSnapshot.make(emptyTranscript),
+                StatusChanged.make({ status: "First" }),
+              )
+            : Stream.fromEffect(
+                Deferred.await(freshSnapshot).pipe(
+                  Effect.as(TranscriptSnapshot.make({ ...emptyTranscript, status: "Fresh" })),
+                ),
+              )
+
+        return updates.pipe(
+          Stream.concat(Stream.never),
+          Stream.ensuring(
+            Effect.sync(() => {
+              closed++
+            }),
+          ),
+        )
+      },
+    },
+  })
+
+  const unmountFirst = registry.mount(transcript)
+
+  await eventually(() =>
+    expect(Option.getOrUndefined(AsyncResult.value(registry.get(transcript)))?.status).toBe(
+      "First",
+    ),
+  )
+  expect(opened).toBe(1)
+  expect(closed).toBe(0)
+
+  unmountFirst()
+
+  await eventually(() => expect(closed).toBe(1))
+  expect(Option.getOrUndefined(AsyncResult.value(registry.get(cached)))?.status).toBe("First")
+
+  const unmountSecond = registry.mount(transcript)
+  const immediate = registry.get(transcript)
+
+  expect(Option.getOrUndefined(AsyncResult.value(immediate))?.status).toBe("First")
+  expect(immediate.waiting).toBe(true)
+  await eventually(() => expect(opened).toBe(2))
+
+  Deferred.doneUnsafe(freshSnapshot, Exit.void)
+
+  await eventually(() =>
+    expect(Option.getOrUndefined(AsyncResult.value(registry.get(transcript)))?.status).toBe(
+      "Fresh",
+    ),
+  )
+
+  unmountSecond()
+  await eventually(() => expect(closed).toBe(2))
 })

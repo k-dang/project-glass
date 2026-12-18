@@ -160,9 +160,58 @@ export const transcriptOf = <E, R>(updates: Stream.Stream<TranscriptUpdate, E, R
     ),
   )
 
+export type TranscriptResult = AsyncResult.AsyncResult<
+  Transcript,
+  BackendError | Cause.NoSuchElementError
+>
+
+const mergeCachedTranscript = (
+  result: TranscriptResult,
+  previous: Option.Option<Transcript>,
+): TranscriptResult => {
+  if (AsyncResult.isSuccess(result) || Option.isNone(previous)) return result
+
+  if (AsyncResult.isInitial(result))
+    return AsyncResult.success(previous.value, { waiting: result.waiting })
+
+  return AsyncResult.failure(result.cause, {
+    previousSuccess: Option.some(AsyncResult.success(previous.value)),
+    waiting: result.waiting,
+  })
+}
+
+export const cachedTranscriptStream = (
+  cached: Atom.Writable<TranscriptResult, TranscriptResult>,
+  watch: (backend: Backend["Service"]) => Stream.Stream<TranscriptUpdate, BackendError, Backend>,
+): Atom.Atom<TranscriptResult> => {
+  const live = watchBackend((backend) => transcriptOf(watch(backend)))
+
+  return Atom.transform(live, (get) => {
+    get.mount(cached)
+
+    const apply = (result: TranscriptResult) => {
+      if (AsyncResult.isSuccess(result)) get.set(cached, result)
+
+      return mergeCachedTranscript(result, AsyncResult.value(get.once(cached)))
+    }
+
+    const initial = apply(get.once(live))
+
+    get.subscribe(live, (result) => {
+      get.setSelf(apply(result))
+    })
+
+    return initial
+  })
+}
+
+export const cachedTranscriptAtom = Atom.family((_threadId: string) =>
+  Atom.make<TranscriptResult>(AsyncResult.initial(true)).pipe(Atom.setIdleTTL(TRANSCRIPT_IDLE_TTL)),
+)
+
 export const transcriptAtom = Atom.family((threadId: string) =>
-  watchBackend((backend) => transcriptOf(backend.WatchTranscript({ threadId }))).pipe(
-    Atom.setIdleTTL(TRANSCRIPT_IDLE_TTL),
+  cachedTranscriptStream(cachedTranscriptAtom(threadId), (backend) =>
+    backend.WatchTranscript({ threadId }),
   ),
 )
 
