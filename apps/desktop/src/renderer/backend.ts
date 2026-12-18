@@ -23,7 +23,12 @@ const rpcUrl = Effect.promise(() => window.glass.backendEndpoint()).pipe(
 
 export type BackendError = GlassRpcError | RpcClientError.RpcClientError
 
-export const backendReachableAtom = Atom.make(true).pipe(Atom.keepAlive)
+export const backendConnectedAtom = Atom.make<boolean | undefined>(undefined).pipe(Atom.keepAlive)
+
+export const backendReachableAtom = Atom.map(
+  backendConnectedAtom,
+  (connected) => connected !== false,
+)
 
 const connectionHooks = Layer.effect(
   RpcClient.ConnectionHooks,
@@ -31,8 +36,8 @@ const connectionHooks = Layer.effect(
     const registry = yield* AtomRegistry.AtomRegistry
 
     return {
-      onConnect: Effect.sync(() => registry.set(backendReachableAtom, true)),
-      onDisconnect: Effect.sync(() => registry.set(backendReachableAtom, false)),
+      onConnect: Effect.sync(() => registry.set(backendConnectedAtom, true)),
+      onDisconnect: Effect.sync(() => registry.set(backendConnectedAtom, false)),
     }
   }),
 )

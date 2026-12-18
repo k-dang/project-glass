@@ -1,3 +1,4 @@
+import { dashboardPainted } from "../../server/test/demoHome"
 import { VIEWER } from "../../server/test/fakePullRequest"
 import type { ElectronApplication } from "@playwright/test"
 import { expect, openPullRequest, test } from "./glass"
@@ -28,7 +29,8 @@ test("restarts a crashed backend and works again", async ({ app, github, window 
 
   const reconnecting = window.getByText("Reconnecting to Glass's backend…")
   await expect(reconnecting).toBeVisible()
-  await expect(reconnecting).toBeHidden()
+  await window.evaluate(dashboardPainted(undefined))
+  expect(await reconnecting.isVisible()).toBe(false)
 
   await openPullRequest(window, pr)
 })

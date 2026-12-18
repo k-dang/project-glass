@@ -46,7 +46,7 @@ import {
 } from "./demoPullRequests"
 import { startDemoServices } from "./demoServices"
 import { fakeAgentRunners } from "./fakeAgentRunners"
-import { type followLauncher, DEMO_FAILED, DEMO_READY, writeMarker } from "./demoHome"
+import { type followLauncher, markDemoFailed, markDemoSeeded } from "./demoHome"
 import { type FakeScale, fakeScale, seedScaledThreads } from "./demoScale"
 import {
   demoSnapshotKey,
@@ -331,50 +331,60 @@ const everydayDemo = Effect.fnUntraced(function* ({
     yield* Effect.timed(startFakes(dataDirectory))
 
   scriptDocsChoices(showcase)
-  const marker = (name: string) => join(dataDirectory, name)
 
   const prepared = Math.round(performance.now())
   announce(environment, { summary: `${summary}, services ${ms(servicesTime)}`, prepared })
-  const message = yield* Effect.promise(() => incoming)
-  const started = performance.now()
-  const { url, token } = endpoint(message)
-  const port = Number(new URL(url).port)
-  const questions = seedOutsideQuestions(url + "?" + TOKEN_PARAM + "=" + token)
 
-  const live = seedDemoThreads(port, token, threadNames.named, scale.busy, showcase, holdGlobalChat)
+  const seed = Effect.gen(function* () {
+    const message = yield* Effect.promise(() => incoming)
+    const started = performance.now()
+    const { url, token } = endpoint(message)
+    const port = Number(new URL(url).port)
+    const questions = seedOutsideQuestions(url + "?" + TOKEN_PARAM + "=" + token)
 
-  // WARNING: Glass links a merged PR only when it was opened after its Thread, so these follow the demo Threads.
-  const ready = settledPullRequests.map((pr) => ({
-    title: pr.title,
-    pr: seedReadyPullRequest(github, pr),
-  }))
+    const live = seedDemoThreads(
+      port,
+      token,
+      threadNames.named,
+      scale.busy,
+      showcase,
+      holdGlobalChat,
+    )
 
-  const merging = mergeDemoPullRequests(port, token, ready)
+    // WARNING: Glass links a merged PR only when it was opened after its Thread, so these follow the demo Threads.
+    const ready = settledPullRequests.map((pr) => ({
+      title: pr.title,
+      pr: seedReadyPullRequest(github, pr),
+    }))
 
-  const elapsed = () => Math.round(performance.now() - started)
-  const finished = Effect.sync(elapsed)
-  // WARNING: Launchers wait for the demo-ready file, written once the demo Threads are seeded and these merged PRs' Threads are Settled, or the demo-failed file.
-  yield* Effect.all(
-    {
-      questions: questions.pipe(Effect.andThen(finished)),
-      live: live.pipe(Effect.map((first) => ({ first, inbox: elapsed() }))),
-      merging: merging.pipe(Effect.andThen(finished)),
-    },
-    { concurrency: "unbounded" },
-  ).pipe(
+    const merging = mergeDemoPullRequests(port, token, ready)
+
+    const elapsed = () => Math.round(performance.now() - started)
+    const finished = Effect.sync(elapsed)
+
+    const times = yield* Effect.all(
+      {
+        questions: questions.pipe(Effect.andThen(finished)),
+        live: live.pipe(Effect.map((first) => ({ first, inbox: elapsed() }))),
+        settled: merging.pipe(Effect.andThen(finished)),
+      },
+      { concurrency: "unbounded" },
+    )
+
+    const claude =
+      times.live.first === undefined
+        ? ""
+        : `first Claude request ${Math.round(times.live.first - started)} ms, `
+
+    return `Demo ready in ${elapsed()} ms from backend connection (outside questions ${times.questions} ms, ${claude}live Inbox ${times.live.inbox} ms, PR merges ${times.settled} ms)`
+  })
+
+  yield* seed.pipe(
     Effect.scoped,
-    Effect.map((times) => {
-      const claude =
-        times.live.first === undefined
-          ? ""
-          : `first Claude request ${Math.round(times.live.first - started)} ms, `
-
-      const report = `Demo ready in ${elapsed()} ms from backend connection (outside questions ${times.questions} ms, ${claude}live Inbox ${times.live.inbox} ms, PR merges ${times.merging} ms)`
-      writeMarker(marker(DEMO_READY), report)
-    }),
+    Effect.map((report) => markDemoSeeded(dataDirectory, report)),
     Effect.catchCause((cause) =>
       Effect.logError("Couldn't seed the demo", cause).pipe(
-        Effect.andThen(Effect.sync(() => writeMarker(marker(DEMO_FAILED), Cause.pretty(cause)))),
+        Effect.andThen(Effect.sync(() => markDemoFailed(dataDirectory, Cause.pretty(cause)))),
       ),
     ),
   )
