@@ -67,12 +67,24 @@ export const textOf = (message: FakeModelRequest["messages"][number] | undefined
 export const firstUserText = ({ messages }: FakeModelRequest) =>
   textOf(messages.find(({ role }) => role === "user"))
 
-// WARNING: pi's openai-completions provider sends a tool result's images as a user message that opens with these words.
-const TOOL_IMAGES = "Attached image(s) from tool result:"
+const toolImages = (messages: FakeModelRequest["messages"], index: number) => {
+  const content = messages[index]?.content
+
+  if (messages[index - 1]?.role !== "tool" || !content || Predicate.isString(content)) return false
+
+  const [header, ...images] = content
+
+  return (
+    header?.type === "text" &&
+    header.text === "Attached image(s) from tool result:" &&
+    images.length > 0 &&
+    images.every((part) => part.type === "image_url" && part.image_url !== undefined)
+  )
+}
 
 export const askedIndex = ({ messages }: FakeModelRequest) =>
   messages.findLastIndex(
-    (message) => message.role === "user" && !textOf(message).startsWith(TOOL_IMAGES),
+    (message, index) => message.role === "user" && !toolImages(messages, index),
   )
 
 export const lastUserText = (input: FakeModelRequest) => textOf(input.messages[askedIndex(input)])

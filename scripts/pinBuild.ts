@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, realpathSync, statSync, symlinkSync } from "nod
 import { copyFile } from "node:fs/promises"
 import { dirname, join, relative } from "node:path"
 import { isDeepStrictEqual } from "node:util"
+import { demoImages } from "../apps/server/test/demoImages.ts"
 
 export const demoDir = "apps/server/dist-demo"
 
@@ -91,9 +92,7 @@ export const pinServer = async (
     symlinkSync(realpathSync(join(root, path)), join(state, path), "junction")
   }
 
-  const images = ["demoHeadingBefore.png", "demoHeadingAfter.png", "demoSketch.png"].map((file) =>
-    join("apps/server/test", file),
-  )
+  const images = Object.values(demoImages).map((file) => join("apps/server/test", file))
 
   const folders = [server, demoDir]
 

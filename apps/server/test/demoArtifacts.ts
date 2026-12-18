@@ -1,9 +1,6 @@
-import { readFileSync } from "node:fs"
 import { MAX_FILE_BYTES } from "../src/agentHost/FolderFiles"
+import { readDemoImage } from "./demoImages"
 import { bash, lines, scriptedThread, write } from "./demoScript"
-
-// WARNING: Climbs to test/ so it resolves both from this source and from the bundled demo helper.
-const sketch = new URL("../test/demoSketch.png", import.meta.url)
 
 const page = [
   "<!doctype html><html><body>",
@@ -61,7 +58,7 @@ const messageFlow = [
 
 export const artifactsThread = scriptedThread({
   name: "Write up the rate limit plan",
-  images: () => [{ mediaType: "image/png", data: readFileSync(sketch).toString("base64") }],
+  images: () => [{ mediaType: "image/png", data: readDemoImage("sketch").toString("base64") }],
   turns: [
     [
       "Here's a sketch of the poller's requests per Connection. Write the rate-limit plan up as a page, notes and a chart, and diagram the message flow.",
