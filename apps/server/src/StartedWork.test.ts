@@ -1,23 +1,24 @@
 import { assert, it } from "@effect/vitest"
-import { localPlace } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import {
-  threadsFixture,
-  calledBy,
-  decodeCall,
+  callsIn,
+  callsSettled,
+  createdIn,
+  glassCall,
   globalTurns,
-  lastSettled,
-  threadEventsTold,
-  repository,
   sendGlobal,
   settled,
+  thisDevice,
+  threadsFixture,
 } from "../test/threadsFixture"
+import { connectMcp, decodeStructured } from "../test/mcpClient"
+import { until } from "../test/until"
+import { GlobalChatCaller } from "./mcp/McpCredentials"
 import { StartedItem } from "./StartedWork"
 
-const decodeListed = decodeCall(Schema.Struct({ items: Schema.Array(StartedItem) }))
+const decodeListed = decodeStructured(Schema.Struct({ items: Schema.Array(StartedItem) }))
 
-// Flaky: Expected string decoding listed work after restart, then passed alone on the same seed.
-it.live.skip(
+it.live(
   "lists the Threads the Global chat created or messaged, with the message that asked, after a restart",
   () =>
     Effect.gen(function* () {
@@ -27,43 +28,28 @@ it.live.skip(
       yield* f.transcript(fromUi.id, settled(1))
       yield* f.transcript(messaged.id, settled(1))
 
-      const create = `call:create_thread ${JSON.stringify({
-        repository: { owner: repository.owner, repo: repository.repo },
-        baseBranch: "main",
-        place: localPlace,
-        harness: "pi",
-        model: null,
-        effort: null,
-        message: "Investigate",
-      })}`
-
-      const message = `call:send_thread_message ${JSON.stringify({ threadId: messaged.id, message: "Again" })}`
+      const create = glassCall("create_thread", thisDevice("Investigate"))
+      const message = glassCall("send_thread_message", { threadId: messaged.id, message: "Again" })
 
       yield* sendGlobal(f.client, create)
+      const created = createdIn(callsIn(yield* globalTurns(f.client, callsSettled(1)))[0])
       yield* sendGlobal(f.client, message)
-      yield* globalTurns(f.client, settled(2))
-
-      const created = (yield* f.threads).find(({ id }) => id !== fromUi.id && id !== messaged.id)
-
-      assert.isDefined(created)
+      yield* globalTurns(f.client, callsSettled(2))
       yield* f.transcript(created.id, settled(1))
       yield* f.transcript(messaged.id, settled(2))
 
-      yield* globalTurns(
-        f.client,
-        (turns) =>
-          turns.every(({ ended }) => ended !== null) &&
-          [created.id, messaged.id].every((id) =>
-            threadEventsTold(turns).some(([threadId]) => threadId === id),
-          ),
-      )
+      const { baseUrl, globalChat, mcpCredentials } = yield* f.restartBackend
 
-      const restarted = yield* f.restart
-      yield* sendGlobal(restarted, "call:list_started_work")
-      const turns = yield* globalTurns(restarted, lastSettled("call:list_started_work"))
+      const caller = GlobalChatCaller.make({
+        globalChatId: globalChat.id,
+        sessionId: yield* until(globalChat.sessions),
+      })
+
+      const { call } = yield* connectMcp(baseUrl, yield* mcpCredentials.issue(caller))
+      const listed = yield* call("list_started_work")
 
       assert.deepStrictEqual(
-        decodeListed(calledBy(turns.at(-1))).items.map((item) => [
+        decodeListed(listed).items.map((item) => [
           Predicate.isTagged(item, "Thread") && item.thread.id,
           item.state,
           item.askedWith,
