@@ -113,7 +113,6 @@ export const startFakeCodexModel = (
 
     if (response.destroyed) return
 
-    // WARNING: In Auto mode Codex asks the model to approve each command the sandbox doesn't cover, and takes any other answer as a refusal.
     const reviewing = request.headers["x-openai-subagent"] === "guardian"
     const reply: Answer = reviewing ? { text: '{"outcome":"allow"}' } : replyTo(decoded.success)
 
@@ -127,8 +126,7 @@ export const startFakeCodexModel = (
   return listenLocally(createServer((request, response) => void answer(request, response)))
 }
 
-// WARNING: With plugins or apps on, Codex calls github.com and chatgpt.com as it opens a thread.
-const config = (url: string) => `model = "gpt-6-luna"
+const offlineConfig = (url: string) => `model = "gpt-6-luna"
 model_provider = "glass-test"
 
 [model_providers.glass-test]
@@ -143,7 +141,7 @@ apps = false
 
 export const fakeCodexEnvironment = (home: string, url: string) => {
   mkdirSync(home, { recursive: true })
-  writeFileSync(join(home, "config.toml"), config(url))
+  writeFileSync(join(home, "config.toml"), offlineConfig(url))
 
   return { CODEX_HOME: home }
 }

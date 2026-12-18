@@ -68,8 +68,7 @@ const shell = async (box: Box, script: string) => {
     throw new Error(`A command in the Box exited ${done.exitCode}: ${done.stderr.trim()}`)
 }
 
-// WARNING: Writing files through Upstash's API rewrites any git index in the Box as root, which locks git out, so files go in through a command's stdin.
-const pipeInto = async (box: Box, script: string, input: Buffer) => {
+const writeAsWorktreeOwner = async (box: Box, script: string, input: Buffer) => {
   let stderr = ""
 
   const session = await box.exec.session({
@@ -162,7 +161,6 @@ const upstashBoxes: Plugin = (glass) => {
         throw error
       })
 
-      // WARNING: Glass may have run `remove` before the Box existed, so a Box that finishes after a cancel deletes itself.
       if (signal.aborted) {
         await box.delete().catch((error) => {
           if (!(error instanceof BoxError && error.statusCode === 404)) throw error
@@ -191,8 +189,12 @@ const upstashBoxes: Plugin = (glass) => {
 
       await withBox(state, async (box) => {
         await shell(box, `mkdir -p ${HOST} && ${END_HOST}`)
-        await pipeInto(box, `umask 077 && cat > ${HOST}/host.env`, Buffer.from(environment))
-        await pipeInto(
+        await writeAsWorktreeOwner(
+          box,
+          `umask 077 && cat > ${HOST}/host.env`,
+          Buffer.from(environment),
+        )
+        await writeAsWorktreeOwner(
           box,
           `gunzip -c > ${HOST}/agent-host.mjs.new && mv ${HOST}/agent-host.mjs.new ${HOST}/agent-host.mjs`,
           bundle,
