@@ -19,6 +19,7 @@ import type { PlacedThread, ThreadHosting } from "./Placement"
 import { stopOnHost } from "./reviewHosting"
 import { Issues } from "./Issues"
 import { SwarmStore, withMember } from "./SwarmStore"
+import { SwarmConversation } from "./SwarmConversation"
 import { Transcripts } from "./Transcripts"
 import { LeadNotes } from "./LeadNotes"
 import { threadNotes } from "./FeedbackNotes"
@@ -89,6 +90,7 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
   const { sql, lock, rows, find, hostingOf, stored } = services
   const issues = yield* Issues
   const swarms = yield* SwarmStore
+  const conversation = yield* SwarmConversation
   const transcripts = yield* Transcripts
   const leadNotes = yield* LeadNotes
   const scope = yield* Scope.Scope
@@ -149,6 +151,8 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
         sql`DELETE FROM thread WHERE id = ${threadId}`,
       ]),
     )
+
+    if (row.thread.swarmId !== null) yield* conversation.notify(row.thread.swarmId)
     yield* PubSub.publish(removed, [threadId])
     yield* leadNotes.removed
   })

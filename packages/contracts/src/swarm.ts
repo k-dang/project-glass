@@ -50,13 +50,29 @@ export const Swarm = Schema.Struct({
 
 export type Swarm = typeof Swarm.Type
 
-export const SwarmMessage = Schema.Struct({
+export const SwarmPost = Schema.Struct({
   id: Schema.String,
   author: Schema.NullOr(Schema.String),
   audience: Schema.Literals(["public", "peers"]),
   recipient: Schema.NullOr(Schema.String),
   text: MessageText,
   sentAt: Schema.DateTimeUtcFromString,
+})
+
+export type SwarmPost = typeof SwarmPost.Type
+
+export const SwarmReceipt = Schema.Struct({
+  id: Schema.String,
+  threadId: Schema.String,
+  state: Schema.Literals(["pending", "queued", "started", "undelivered"]),
+  problem: Schema.NullOr(Schema.String),
+})
+
+export type SwarmReceipt = typeof SwarmReceipt.Type
+
+export const SwarmMessage = Schema.Struct({
+  ...SwarmPost.fields,
+  deliveries: Schema.Array(SwarmReceipt),
 })
 
 export type SwarmMessage = typeof SwarmMessage.Type

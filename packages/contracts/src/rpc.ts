@@ -616,6 +616,16 @@ export class GlassRpcs extends RpcGroup.make(
     error: ThreadError,
     stream: true,
   }),
+  Rpc.make("SendSwarmMessage", {
+    payload: {
+      id: Schema.String,
+      messageId: Schema.String.check(Schema.isUUID(), Schema.isLowercased()),
+      recipient: SwarmMessage.fields.recipient,
+      text: SwarmMessage.fields.text,
+    },
+    success: SwarmMessage,
+    error: ThreadError,
+  }),
   Rpc.make("ReviewSwarmRecruit", {
     payload: { id: Schema.String, threadId: Schema.String, approve: Schema.Boolean },
     success: Swarm,
