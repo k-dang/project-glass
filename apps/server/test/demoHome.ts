@@ -2,7 +2,7 @@ import type { ChildProcess, Serializable } from "node:child_process"
 import { existsSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-const stop = () => process.exit(0)
+const stopWithLauncher = () => process.exit(0)
 
 const announce = (
   environment: Record<string, string>,
@@ -10,12 +10,11 @@ const announce = (
 ) => process.send!({ environment, preparation })
 
 export const followLauncher = () => {
-  process.once("disconnect", stop)
+  process.once("disconnect", stopWithLauncher)
 
   const incoming = new Promise<unknown>((resolve) => {
     process.on("message", (message) => {
-      // WARNING: Only verification outlives the launcher, once it has saved the helper PID.
-      if (message === "registered") process.off("disconnect", stop)
+      if (message === "registered") process.off("disconnect", stopWithLauncher)
       else resolve(message)
     })
   })

@@ -157,8 +157,9 @@ process.on("SIGINT", () => void shutdown(0))
 
 process.on("SIGTERM", () => void shutdown(0))
 
-// WARNING: verify-glass's dev-baseline runs this launcher over IPC, and disconnects to stop it.
-if (process.send && fake) process.once("disconnect", () => void shutdown(0))
+const launchedOverIpc = process.send && fake
+
+if (launchedOverIpc) process.once("disconnect", () => void shutdown(0))
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -483,12 +484,11 @@ const scheduleRestart = () => {
       scheduleRestart()
     })
 
-    // WARNING: taskkill /T also stops the agent host and cuts off every live Turn on Windows.
     previous.kill()
   }, 300)
 }
 
-if (process.send && fake)
+if (launchedOverIpc)
   process.on("message", (message) => {
     if (message === "reset") electron?.send("reset")
   })

@@ -1413,7 +1413,6 @@ const main = async () => {
         const { endpoint } = await backendState(page)
         const port = Number(new URL(endpoint?.url ?? fail("the backend is not up")).port)
         const pid = listenerPid(port) ?? fail(`nothing is listening on backend port ${port}`)
-        // WARNING: Killing the tree would take the agent host down with the backend.
         process.kill(pid, "SIGKILL")
 
         return console.log(`Killed backend pid ${pid} (port ${port})`)

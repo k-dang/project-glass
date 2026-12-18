@@ -16,10 +16,9 @@ const takePick = () => {
 
 if (pickFile)
   install(({ app, dialog }) => {
-    // WARNING: An in-app relaunch also emits quit, before the replacement opens its debugging port.
     const relaunch = app.relaunch.bind(app)
 
-    const recordQuit = () => {
+    const recordFinalQuit = () => {
       try {
         writeFileSync(`${pickFile}.quit`, String(process.pid))
       } catch (error) {
@@ -27,9 +26,9 @@ if (pickFile)
       }
     }
 
-    app.once("quit", recordQuit)
+    app.once("quit", recordFinalQuit)
     app.relaunch = (...args) => {
-      app.removeListener("quit", recordQuit)
+      app.removeListener("quit", recordFinalQuit)
       process.env.VERIFY_GLASS_FOLDER_PICK = pickFile
 
       return relaunch(...args)
