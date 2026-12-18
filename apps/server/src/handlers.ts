@@ -16,6 +16,8 @@ import { Asks } from "./Asks"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Reports } from "./Reports"
 import { Threads } from "./Threads"
+import { SwarmLaunch } from "./SwarmLaunch"
+import { SwarmStore } from "./SwarmStore"
 import { Issues } from "./Issues"
 import { GitHubClient } from "./github/GitHubClient"
 import { GlobalChat } from "./GlobalChat"
@@ -115,6 +117,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const settings = yield* SettingsStore
     const savedPlaces = yield* SavedPlaces
     const threads = yield* Threads
+    const swarmLaunch = yield* SwarmLaunch
+    const swarms = yield* SwarmStore
     const issues = yield* Issues
     const leadNotes = yield* LeadNotes
     const globalChat = yield* GlobalChat
@@ -278,6 +282,11 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       GetThreadFile: ({ threadId, path }) => threads.file(threadId, path),
       ListSandboxProviders: () => Effect.succeed(sandboxes.providers),
       CreateThread: (input) => threads.create(input),
+      WatchSwarms: tracingValues(() => swarms.watch()),
+      StartSwarm: (input) => swarmLaunch.start(input),
+      RetrySwarm: ({ id }) => swarmLaunch.retry(id),
+      SetSwarmOn: ({ id, on }) => swarmLaunch.setOn(id, on),
+      RemoveSwarm: ({ id, discardUncommitted }) => swarmLaunch.remove(id, discardUncommitted),
       WatchThreadCleanup: tracingValues(() => threads.watchThreadCleanup()),
       ConfirmThreadCleanup: ({ threadId }) => threads.confirmThreadCleanup(threadId),
       WatchFailedRemovals: tracingValues(() => threads.watchFailedRemovals()),

@@ -23,6 +23,8 @@ import { ThreadFileRoutes } from "./threadFilesHttp"
 import { VisualizationRoutes } from "./visualizationsHttp"
 import { Visualizations } from "./Visualizations"
 import { Threads } from "./Threads"
+import { SwarmStore } from "./SwarmStore"
+import { SwarmLaunch } from "./SwarmLaunch"
 import { Issues } from "./Issues"
 import { ThreadTurns } from "./ThreadTurns"
 import { FeedbackNotes } from "./FeedbackNotes"
@@ -130,7 +132,10 @@ const followReattachedHost = Layer.effectDiscard(
 )
 
 const ThreadsLive = followReattachedHost.pipe(
-  Layer.provideMerge(Layer.merge(Threads.layer, GlobalChat.layer)),
+  Layer.provideMerge(
+    SwarmLaunch.layer.pipe(Layer.provideMerge(Layer.merge(Threads.layer, GlobalChat.layer))),
+  ),
+  Layer.provideMerge(SwarmStore.layer),
   Layer.provide(LocalPlacement.layer),
   Layer.provideMerge(Sandboxes.layer),
   Layer.provide(ThreadTurns.layer),

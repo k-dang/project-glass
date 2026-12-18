@@ -45,6 +45,15 @@ export const addWorktree = (
     }),
   )
 
+export const listWorktrees = (git: Git["Service"], path: string) =>
+  checkoutLock.exclusive(path, git.run(path, ["worktree", "list", "--porcelain", "-z"]))
+
+export const removeWorktree = (git: Git["Service"], path: string, folder: string, force: boolean) =>
+  checkoutLock.exclusive(
+    path,
+    git.run(path, ["worktree", "remove", ...(force ? ["--force"] : []), folder]),
+  )
+
 export const discardWorktree = (
   git: Git["Service"],
   path: string,

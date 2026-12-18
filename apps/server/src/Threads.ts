@@ -1,5 +1,7 @@
 import {
   AgentMessage,
+  type Swarm,
+  type SwarmMember,
   AgentReviewTurn,
   LeadAnswer,
   answerRequest,
@@ -83,6 +85,8 @@ import { boundHostCall, HOST_START_DEADLINE } from "./hostControl"
 import type { CanceledFrom } from "./threadState"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
+import { swarmBranch } from "./SwarmStore"
+import { offeredModel } from "./threadModels"
 import { Checkouts } from "./Checkouts"
 import { ActivityLog } from "./ActivityLog"
 import { firstFreeBranch, placeholderBranch } from "./ThreadNames"
@@ -288,6 +292,11 @@ export class Threads extends Context.Service<
   Threads,
   {
     readonly watch: () => Stream.Stream<ReadonlyArray<Thread>, ThreadError>
+    readonly admitPeer: (
+      swarm: Swarm,
+      member: SwarmMember,
+      worktree: { readonly folder: string; readonly branch: string | null },
+    ) => Effect.Effect<void, ThreadError>
     readonly watchWaiting: () => Stream.Stream<ReadonlyArray<WaitingThread>>
     readonly watchFinished: () => Stream.Stream<ReadonlyArray<FinishedThread>>
     readonly watchThreadCleanup: () => Stream.Stream<ReadonlyArray<string>, ThreadError>
@@ -504,7 +513,7 @@ export class Threads extends Context.Service<
           t.base_branch AS baseBranch, t.branch, t.harness, t.model, t.effort,
           t.permission_mode AS permissionMode, t.local_skills AS localSkills, t.folder,
           t.created_at AS createdAt, t.review_brief IS NOT NULL AS forReview,
-          t.started_by AS startedBy, t.issue, t.branch_naming AS branchNaming,
+          t.started_by AS startedBy, t.swarm_id AS swarmId, t.issue, t.branch_naming AS branchNaming,
           l.mark AS leadMark, t.removing, t.head, t.changed
         FROM thread t LEFT JOIN lead l ON l.thread_id = t.id
         ORDER BY t.created_at DESC
@@ -846,14 +855,22 @@ export class Threads extends Context.Service<
           )
         })
 
-      const saveHead = (threadId: string, head: ThreadHead) =>
+      const saveHead = (threadId: string, branch: string | null, head: ThreadHead) =>
         threadRowsLock.step({
           check: find(threadId),
-          save: () =>
-            sql`UPDATE thread SET ${sql.update({ head: head.commit, changed: head.changed ? 1 : 0 })} WHERE id = ${threadId}`.pipe(
+          save: ({ thread: { swarmId } }) =>
+            sql`UPDATE thread SET ${sql.update({ branch, head: head.commit, changed: head.changed ? 1 : 0 })}
+                WHERE ${swarmId === null ? sql`id = ${threadId}` : sql`swarm_id = ${swarmId}`}`.pipe(
               stored("save the head of a Thread's branch"),
             ),
-          apply: (found) => replaceRow({ ...found, head }),
+          apply: ({ thread: { swarmId } }) =>
+            SubscriptionRef.update(rows, (current) =>
+              current.map((item) =>
+                item.thread.id === threadId || (swarmId !== null && item.thread.swarmId === swarmId)
+                  ? { ...item, thread: threadWith(item.thread, { branch }), head }
+                  : item,
+              ),
+            ),
         })
 
       const readBranch = Effect.fnUntraced(function* (
@@ -875,16 +892,13 @@ export class Threads extends Context.Service<
         const baseRef = yield* hosting.baseRef(row)
 
         return yield* branchLock.exclusive(
-          threadId,
+          row.thread.swarmId === null ? threadId : swarmBranch(row.thread.swarmId),
           Effect.gen(function* () {
             const { branch, ...head } = yield* boundHostCall(
               host.value.ReadBranch({ folder: row.folder, baseRef }),
             ).pipe(Effect.mapError(asThreadError))
 
-            if (branch !== (yield* find(threadId)).thread.branch)
-              yield* saveBranch(threadId, { branch })
-
-            yield* saveHead(threadId, head)
+            yield* saveHead(threadId, branch, head)
 
             return Option.some(head)
           }),
@@ -956,6 +970,7 @@ export class Threads extends Context.Service<
             created_at: DateTime.formatIso(thread.createdAt),
             kept_going_at: DateTime.formatIso(thread.createdAt),
             started_by: thread.startedBy,
+            swarm_id: thread.swarmId,
             issue: thread.issue,
             branch_naming: encodeBranchNaming(purposed.naming),
             ...purposed.columns,
@@ -1132,6 +1147,46 @@ export class Threads extends Context.Service<
             issue: null,
             about: input.message,
           },
+        )
+      })
+
+      const admitPeer = Effect.fn("Threads.admitPeer")(function* (
+        swarm: Swarm,
+        member: SwarmMember,
+        { folder, branch }: { readonly folder: string; readonly branch: string | null },
+      ) {
+        const { threadId, harness, model, effort, name } = member
+
+        if ((yield* rowFor(threadId)) !== undefined) return
+
+        yield* offeredModel(yield* usableModels(localPlacement, harness), member)
+
+        const thread = new Thread({
+          id: threadId,
+          name,
+          harness,
+          model,
+          effort,
+          place: localPlace,
+          swarmId: swarm.id,
+          repository: swarm.repository,
+          baseBranch: swarm.baseBranch,
+          branch,
+          permissionMode: startingPermissionMode(localPlace, harness, swarm.permissionMode),
+          skillPacks: [],
+          localSkills: false,
+          createdAt: yield* DateTime.now,
+          sandbox: null,
+        })
+
+        yield* insert(
+          { thread, folder, forReview: false },
+          Purpose.Work({
+            packs: [],
+            first: { message: swarm.objective, images: [], context: null },
+            lead: null,
+            naming: Named.make({}),
+          }),
         )
       })
 
@@ -1653,6 +1708,8 @@ export class Threads extends Context.Service<
           Effect.gen(function* () {
             if (!(yield* stillWanted)) return "unwanted" as const
 
+            if ((yield* find(threadId)).thread.swarmId !== null) return "unwanted" as const
+
             if (!discardUncommitted) {
               const reason = yield* keptBecause(threadId, true)
 
@@ -1756,6 +1813,7 @@ export class Threads extends Context.Service<
         file,
         placeOf,
         create,
+        admitPeer,
         createLead,
         createFrom,
         findLead,
