@@ -1,11 +1,12 @@
 # Glass
 
-TBD
+A desktop work hub for reviewing GitHub pull requests and working with coding agents.
 
 ## Layout
 
 | Path                 | What it is                                                                     |
 | -------------------- | ------------------------------------------------------------------------------ |
+| `apps/cli`           | The `glass` command for working with the running app as its owner.             |
 | `apps/desktop`       | Electron app: main, preload, and React renderer, built separately.             |
 | `apps/server`        | Effect backend: RPC over WebSocket on `127.0.0.1`, behind a per-launch secret. |
 | `packages/contracts` | Effect Schema RPC definitions and errors shared by every app.                  |
@@ -78,6 +79,51 @@ where **Quit Glass** stops it. `pnpm dev` quits when its window closes.
 The backend runs on its own: `GLASS_PORT=4000 GLASS_TOKEN=secret node apps/server/dist/bin.mjs`.
 
 To profile the backend, see the [backend tracing guide](.agents/skills/profile-glass/references/tracing.md).
+
+## Command line
+
+Run `pnpm start` to build and open Glass. In a second terminal, try `pnpm glass status`
+or `pnpm glass --help` from this repository. On Windows the CLI also works while Glass is
+in the tray. Quitting Glass stops the backend. For an isolated instance, set `GLASS_HOME`
+to the same directory in both terminals.
+
+To use `glass` in any checkout, run `npm install --global --install-links ./apps/cli` after
+the build. This copies the bundled command into npm's global prefix. Repeat after rebuilding
+to update it.
+
+```powershell
+glass inbox
+glass prs
+glass pr show 42                         # infer the repository from this checkout
+glass pr review "owner/repo#42"          # start a private Agent review
+glass queue
+glass todos
+glass activity --limit 10 --json
+
+glass thread list
+$threadId = glass thread start "Explain the failing test" --harness codex
+glass thread wait $threadId --json
+glass thread show $threadId
+glass thread send $threadId "Run it again" --wait
+```
+
+- Use `--repo owner/repo` (`-R`) outside a checkout, or to override the inferred GitHub
+  remote. PR commands also take a GitHub URL or `owner/repo#number`.
+- `thread start` prints the new Thread ID. It uses the Local checkout linked in Glass,
+  the repository's default branch and Claude Code. Use `--base` or `--harness` to override
+  those defaults. Pass `-` as the message to read stdin for `start` or `send`.
+- `--wait` on either command waits until work finishes or needs your input. Ctrl+C ends
+  the wait. `thread stop` stops the current Turn and leaves queued messages in place.
+- Use `--json` for one JSON result on stdout. Exit code 1 means the command failed and
+  2 means a usage error. A successful wait reports the Turn outcome in `turn.ended.ending`
+  or signals a pending request with `waiting`.
+
+The CLI acts **as you**. Any process that can read `~/.project-glass/cli.json` while
+Glass is running can use the same owner RPCs. Keep this file private. Give outside agents
+their own MCP credentials.
+
+Run `pnpm --filter @glass/server test src/cli.test.ts` for the CLI integration tests.
+They use temporary Glass homes, a local GitHub fixture and a scripted agent host.
 
 ## Storage
 

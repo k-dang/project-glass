@@ -1,0 +1,23 @@
+{
+  "name": "@glass/cli",
+  "version": "0.0.0",
+  "private": true,
+  "bin": {
+    "glass": "./dist/glass.mjs"
+  },
+  "files": [
+    "dist/glass.mjs"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "vp pack"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@glass/contracts": "workspace:*",
+    "@types/node": "catalog:",
+    "effect": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

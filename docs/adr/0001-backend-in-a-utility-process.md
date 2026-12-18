@@ -12,14 +12,19 @@ window rather than hiding it, which frees the renderer's memory. Unsent messages
 types, but a half-written answer to a Question is lost, as it is on quit. Quitting still stops the
 backend, and `pnpm dev` quits with its window.
 
+The `glass` command is a second owner client. It connects to the running backend over the same
+typed RPCs as the renderer. Commands use the current Glass session, including its GitHub login,
+linked checkouts and live Threads. Starting a second backend would give the same saved work two
+owners. The CLI therefore asks the user to open Glass when it cannot connect.
+
 ## Considered options
 
 - **No backend** (renderer calls GitHub, main injects the token): least code, but agents need Node,
   and script injected into the renderer could act with the full token.
 - **Logic in the main process**: no isolation, and a custom IPC transport for Effect RPC.
 - **Independent server or daemon now**: deferred. Because the backend never imports `electron`
-  and takes its config from the environment, promoting it is a hosting change. Do it when another
-  client appears. Agents outlive the app and run off-machine in the agent host instead (ADR 0007,
+  and takes its config from the environment, promoting it is a hosting change. The CLI only needs access while
+  Glass is running. Agents outlive the app and run off-machine in the agent host instead (ADR 0007,
   ADR 0016).
 
 ## Consequences
@@ -34,3 +39,13 @@ reach. The backend sends diagnostics and its readiness signal over that channel.
 the port, so a process that takes it while the backend is down never sees a secret. `main` stops the backend by
 asking over the same channel, because a signal on Windows ends the process before its shutdown runs,
 and kills it only when it hasn't exited 10 seconds later.
+
+On launch the backend atomically publishes its PID, loopback port, instance ID and a separate
+random bearer credential in `.project-glass/cli.json` under the Glass home. It removes its own
+record on shutdown. A crash can leave one behind. The CLI checks the PID before connecting and
+verifies the instance ID over the authenticated socket before sending a command. Losing the socket
+fails the command because replaying a write could run it twice.
+
+The bearer works only on `/rpc` without a browser Origin. Anyone who can read the file has the
+owner's authority for that launch, including local processes running as the user. The renderer
+keeps its own secret and origin check. Outside agents keep their separate MCP access.

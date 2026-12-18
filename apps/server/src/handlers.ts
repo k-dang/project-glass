@@ -10,6 +10,7 @@ import {
 import { Clock, Effect, Option, Predicate, Stream, Tracer } from "effect"
 import type { Rpc } from "effect/rpc"
 import { ActivityLog } from "./ActivityLog"
+import { CliAccess } from "./access"
 import { AgentReviews } from "./AgentReviews"
 import { Asks } from "./Asks"
 import { ThreadPullRequests } from "./ThreadPullRequests"
@@ -133,8 +134,10 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const outsideAgents = yield* OutsideAgents
     const oauth = yield* McpOAuth
     const mcpCredentials = yield* McpCredentials
+    const backend = yield* CliAccess
 
     return GlassRpcs.of({
+      GetBackendId: () => Effect.succeed(backend.id),
       GetSavedPlaces: () => savedPlaces.list(),
       SavePlace: ({ destination }) => savedPlaces.save(destination),
       WriteTour: ({ pullRequest, revision }) => tours.write(pullRequest, revision),

@@ -120,6 +120,17 @@ import { TourFailure, TourState } from "./tour"
 
 export const RPC_PATH = "/rpc"
 
+export const CLI_FILE = "cli.json"
+
+export const CliEndpoint = Schema.fromJsonString(
+  Schema.Struct({
+    port: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 })),
+    pid: Schema.Int.check(Schema.isGreaterThan(0)),
+    id: Schema.String.check(Schema.isUUID()),
+    token: Schema.String.check(Schema.isPattern(/^[\w-]{43}$/)),
+  }),
+)
+
 export const THREAD_FILES_PATH = "/thread-files"
 
 export const SANDBOX_TUNNEL_PATH = "/sandbox-tunnel"
@@ -149,6 +160,7 @@ const skillPackList = { success: Schema.Array(SkillPack), error: SkillPackError 
 const SkillPackReadError = Schema.Union([SkillPackNotReadable, SkillPackError, ConnectionError])
 
 export class GlassRpcs extends RpcGroup.make(
+  Rpc.make("GetBackendId", { success: Schema.String }),
   Rpc.make("GetSavedPlaces", { success: Schema.Array(SavedPlace), error: SavedPlaceError }),
   Rpc.make("SavePlace", {
     payload: { destination: ResumableDestination },
