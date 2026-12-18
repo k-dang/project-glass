@@ -28,7 +28,7 @@ import {
   type FakePullRequest,
   type TourAnswer,
 } from "../../server/test/desktopTests"
-import { emptyCheckouts } from "../../server/test/emptyCheckouts"
+import { emptyCheckouts } from "../../server/test/scriptedCheckouts"
 import { until } from "../../server/test/until"
 import { renderedRegistry } from "./registry"
 import { threadFields, turnEvents } from "./thread"
