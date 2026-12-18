@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { PassThrough } from "node:stream"
 import { lineFramer } from "../src/agentHost/lineFramer"
+import { galleryReplay, sessionRecordings } from "./galleryReplay"
 import {
   denormalizer,
   isJsonArray,
@@ -47,16 +48,12 @@ const Tape = Schema.Struct({
 
 type Tape = typeof Tape.Type
 
-export const replayedTranscripts = process.env["GLASS_REPLAYED_TRANSCRIPTS"]
+const recordings = galleryReplay?.recordings ?? sessionRecordings(import.meta.dirname)
 
-// WARNING: Gallery must replay the same private recordings that its snapshot key hashes.
-const testDir =
-  replayedTranscripts === undefined ? import.meta.dirname : dirname(replayedTranscripts)
-
-const tapeFile = (scenario: string) => join(testDir, "recordings/sessions", `${scenario}.json`)
+const tapeFile = (scenario: string) => join(recordings, `${scenario}.json`)
 
 export const recordingSessions =
-  replayedTranscripts === undefined && process.env["GLASS_RECORD_SESSIONS"] === "1"
+  galleryReplay === undefined && process.env["GLASS_RECORD_SESSIONS"] === "1"
 
 const uuids = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 

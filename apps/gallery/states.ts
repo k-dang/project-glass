@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test"
-import { REPLAYED_PREFIX } from "../server/test/replayedNames.ts"
+import { REPLAYED_PREFIX } from "../server/test/galleryReplay.ts"
 
 export interface State {
   readonly area: string

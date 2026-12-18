@@ -2,6 +2,8 @@ import {
   AgentHarness,
   applyTranscriptUpdate,
   emptyTranscript,
+  endTurnEvents,
+  TurnCutOff,
   type Turn,
   type TurnPart,
 } from "@glass/contracts"
@@ -13,7 +15,7 @@ import { HostEvent } from "../src/agentHost/protocol"
 import { NewId } from "../src/NewId"
 import { Transcripts } from "../src/Transcripts"
 import { DEMO_REPOSITORY } from "./demoPullRequests"
-import { REPLAYED_PREFIX } from "./replayedNames"
+import { REPLAYED_PREFIX } from "./galleryReplay"
 
 export const ReplayedTranscript = Schema.fromJsonString(
   Schema.Struct({ harness: AgentHarness, events: Schema.Array(HostEvent) }),
@@ -21,13 +23,27 @@ export const ReplayedTranscript = Schema.fromJsonString(
 
 const decodeTranscript = Schema.decodeUnknownSync(ReplayedTranscript)
 
-const withTurnIds = (scenario: string, events: ReadonlyArray<HostEvent>) =>
-  events.map((event) =>
-    Predicate.isTagged(event, "AgentStatusesChanged") ||
-    Predicate.isTagged(event, "ToolCallStatusSet")
-      ? event
-      : { ...event, turnId: `${scenario}:${event.turnId}` },
-  )
+const replayEvents = ({ scenario, events, lastAt }: Replayed, lastActivity: DateTime.Utc) => {
+  const by = DateTime.distance(lastAt ?? lastActivity, lastActivity)
+
+  return events.map((event): HostEvent => {
+    if (!("turnId" in event)) return event
+
+    const turnId = `${scenario}:${event.turnId}`
+
+    if (Predicate.isTagged(event, "TurnStarted"))
+      return { ...event, turnId, sentAt: DateTime.addDuration(event.sentAt, by) }
+
+    if (Predicate.isTagged(event, "TurnEnded"))
+      return {
+        ...event,
+        turnId,
+        ended: { ...event.ended, at: DateTime.addDuration(event.ended.at, by) },
+      }
+
+    return { ...event, turnId }
+  })
+}
 
 const partStates = (part: TurnPart): ReadonlyArray<string> =>
   Match.valueTags(part, {
@@ -48,25 +64,39 @@ const turnStates = (turn: Turn): ReadonlyArray<string> => [
   ...turn.parts.flatMap(partStates),
 ]
 
-const uiStates = (events: ReadonlyArray<HostEvent>) => {
+const replayFrom = (file: string) => {
+  const { harness, events } = decodeTranscript(readFileSync(file, "utf8"))
+
   const { turns, agentStatuses, backgroundTasks } = events.reduce(
     applyTranscriptUpdate,
     emptyTranscript,
   )
 
-  return new Set([
+  const states = new Set([
     ...turns.flatMap(turnStates),
     ...(agentStatuses.length > 0 ? ["agent statuses"] : []),
     ...(backgroundTasks.length > 0 ? ["background tasks"] : []),
   ])
+
+  const last = turns.at(-1)
+  const lastAt = last?.ended?.at ?? last?.sentAt
+
+  const cutOff = turns.flatMap((turn) =>
+    turn.ended === null
+      ? endTurnEvents(turn.id, turn.parts, { at: turn.sentAt, ending: TurnCutOff.make({}) })
+      : [],
+  )
+
+  return {
+    scenario: basename(file, ".json"),
+    harness,
+    states,
+    lastAt,
+    events: [...events, ...cutOff],
+  }
 }
 
-interface Replayed {
-  readonly scenario: string
-  readonly harness: AgentHarness
-  readonly events: ReadonlyArray<HostEvent>
-  readonly states: ReadonlySet<string>
-}
+type Replayed = ReturnType<typeof replayFrom>
 
 const distinct = (replays: ReadonlyArray<Replayed>) => {
   const shown = new Set<string>()
@@ -91,17 +121,21 @@ export const seedReplayedThreads = (directory: string, folder: string) =>
     const sql = yield* SqlClient.SqlClient
     const transcripts = yield* Transcripts
     const newId = yield* NewId
-    const createdAt = DateTime.formatIso(yield* DateTime.now)
+    let lastActivity = yield* DateTime.now
 
     const replays = readdirSync(directory)
       .filter((name) => name.endsWith(".json"))
-      .map((file) => {
-        const { harness, events } = decodeTranscript(readFileSync(join(directory, file), "utf8"))
+      .map((file) => replayFrom(join(directory, file)))
 
-        return { scenario: basename(file, ".json"), harness, events, states: uiStates(events) }
-      })
+    for (const replay of distinct(replays)) {
+      const { scenario, harness } = replay
+      const events = replayEvents(replay, lastActivity)
 
-    for (const { scenario, harness, events } of distinct(replays)) {
+      const createdAt =
+        events.find((event) => Predicate.isTagged(event, "TurnStarted"))?.sentAt ?? lastActivity
+
+      lastActivity = DateTime.subtract(createdAt, { milliseconds: 1 })
+
       const id = newId()
       yield* sql`INSERT INTO thread ${sql.insert({
         id,
@@ -112,8 +146,8 @@ export const seedReplayedThreads = (directory: string, folder: string) =>
         branch: "main",
         harness,
         folder,
-        created_at: createdAt,
+        created_at: DateTime.formatIso(createdAt),
       })}`
-      yield* transcripts.save(id, withTurnIds(scenario, events))
+      yield* transcripts.save(id, events)
     }
   })

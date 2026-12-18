@@ -58,6 +58,7 @@ import { FAKE_PI_MODEL } from "./fakeModelProvider"
 import { installFakeSandboxProvider } from "./fakeSandboxProvider"
 import { freePort } from "./ports"
 import { seedReplayedThreads } from "./replayedThreads"
+import { galleryReplay } from "./galleryReplay"
 
 const seedDemoSettings = (dataDirectory: string) => {
   const settings = join(dataDirectory, "settings.json")
@@ -92,7 +93,6 @@ const databaseOf = (provider: ReturnType<typeof providerOf>) =>
     Layer.provide(provider),
   )
 
-// WARNING: The key covers every built server bundle, so any backend edit seeds the demo again: a narrower key would miss changes to migrations, seeding, the agent host or the fakes that the snapshot holds. Replays key on their recordings, since each replay stamps its own times.
 const demoSnapshot = (scale: FakeScale, agentHost: string) => {
   const builds = new Set([import.meta.dirname, dirname(agentHost)])
 
@@ -102,15 +102,11 @@ const demoSnapshot = (scale: FakeScale, agentHost: string) => {
       .map((name) => join(dir, name)),
   )
 
-  return demoSnapshotKey(
-    [
-      ...modules.toSorted((a, b) => basename(a).localeCompare(basename(b))),
-      ...(process.env["GLASS_REPLAYED_TRANSCRIPTS"] === undefined
-        ? []
-        : [fileURLToPath(new URL("../test/recordings/", import.meta.url))]),
-    ],
-    scale,
-  )
+  const inputs = modules.toSorted((a, b) => basename(a).localeCompare(basename(b)))
+
+  if (galleryReplay) inputs.push(galleryReplay.recordings)
+
+  return demoSnapshotKey(inputs, scale)
 }
 
 const startFakes = Effect.fnUntraced(function* (dataDirectory: string) {
@@ -192,10 +188,9 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
   const database = databaseOf(configured)
   const nextId = countedIds()
-  const replayed = process.env["GLASS_REPLAYED_TRANSCRIPTS"]
 
   yield* Effect.gen(function* () {
-    if (replayed !== undefined) yield* seedReplayedThreads(replayed, checkout)
+    if (galleryReplay) yield* seedReplayedThreads(galleryReplay.transcripts, checkout)
 
     yield* seedScaledThreads(scale, checkout)
   }).pipe(

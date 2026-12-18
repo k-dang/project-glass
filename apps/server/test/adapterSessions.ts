@@ -77,7 +77,8 @@ import { claudeLoginEnvironment } from "./recordClaudeLogin"
 import { startFakeAnthropic } from "./fakeAnthropic"
 import { type WrittenSkills, writeSentSkills } from "../src/agentHost/sentSkills"
 import { ReplayedTranscript } from "./replayedThreads"
-import { recordingSessions, replayedTranscripts, sessionTape } from "./sessionTape"
+import { galleryReplay } from "./galleryReplay"
+import { recordingSessions, sessionTape } from "./sessionTape"
 import { until } from "./until.ts"
 
 export const run = (tool: string, command: string, reply: string) =>
@@ -139,7 +140,7 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
   let working = false
   const reported: Array<HostEvent> = []
 
-  const output = replayedTranscripts
+  const output = galleryReplay?.transcripts
 
   if (output !== undefined)
     yield* Effect.addFinalizer(() =>
