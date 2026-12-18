@@ -184,7 +184,7 @@ const capture = async (app: ElectronApplication, services: ChildProcess) => {
       await window.evaluate(settledPage)
       await writeTree(window, join(out, "shots", `${id}.aria.yml`))
 
-      const size = window.viewportSize() ?? viewport
+      const size = await window.evaluate(() => ({ width: innerWidth, height: innerHeight }))
 
       const clip =
         state.focus === undefined
@@ -203,7 +203,6 @@ const capture = async (app: ElectronApplication, services: ChildProcess) => {
           path: `${whole}.png`,
           scale: "css",
           animations: "disabled",
-          mask: [window.locator("time")],
           style: shadersHidden,
         })
 
