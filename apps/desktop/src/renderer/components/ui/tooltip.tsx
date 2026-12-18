@@ -38,7 +38,6 @@ function TooltipHint({
     >
       <TooltipTrigger
         render={children}
-        // WARNING: ui-sdk 0.1.0-beta.2 keeps a hint open when the pointer leaves the page onto a window drag region; React reports that relatedTarget as window, so read the native one.
         onPointerLeave={(event) => {
           if (event.nativeEvent.relatedTarget === null) setOpen(false)
         }}
@@ -55,7 +54,6 @@ function Tooltip({ delay = 300, ...props }: TooltipProps) {
 function TooltipContent({ className, children, arrow = true, ...props }: ContentProps) {
   return (
     <TooltipContentPrimitive
-      // WARNING: ui-sdk 0.1.0-beta.2 leaves a tooltip shown when a press closes it as it opens at once, so a closed one that isn't animating out hides.
       className={cn(
         "data-closed:not-data-ending-style:hidden z-50 inline-flex w-fit max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs text-background has-data-[slot=kbd]:pr-1.5 popup-motion **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm",
         className,

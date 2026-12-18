@@ -540,7 +540,6 @@ export const states: ReadonlyArray<State> = [
     reach: async (window) => {
       await copyPullRequestLink(window)
 
-      // WARNING: The toast dismisses itself after a few seconds; hovering it holds it open.
       await toast(window).hover()
     },
     after: async (window) => {

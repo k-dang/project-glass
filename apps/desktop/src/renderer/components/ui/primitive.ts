@@ -6,7 +6,6 @@ export const skipNull =
     if (value !== null) onValueChange?.(value)
   }
 
-// WARNING: ui-sdk submits the form on Enter from a checkbox or radio, but Glass's forms (Finish your Review, Inbox answers) submit only from their buttons.
 export const ignoreEnter =
   <E extends React.KeyboardEvent>(onKeyDown: ((event: E) => void) | undefined) =>
   (event: E) => {
