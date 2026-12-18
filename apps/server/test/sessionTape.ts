@@ -154,28 +154,75 @@ const isMachineModel = (model: Json) =>
   !model["provider"].startsWith("glass-") &&
   (model["provider"] !== "<pi-provider>" || model["id"] !== "<pi-model>")
 
-// WARNING: Codex reads ~/.agents/skills from the Windows profile itself, past a stubbed home, so the recorder's own skills are left out.
-const isMachineSkill = (skill: Json) =>
-  isJsonObject(skill) && Predicate.isString(skill["path"]) && !skill["path"].startsWith("<")
+const isSessionSkill = (skill: Json) => {
+  if (Predicate.isString(skill)) return true
+
+  if (!isJsonObject(skill)) return false
+
+  const path = skill["path"]
+
+  return (
+    Predicate.isString(path) &&
+    (path.startsWith("<folder>/") ||
+      path.startsWith("<folder>.skills-") ||
+      path.startsWith("<codex-home>/"))
+  )
+}
 
 const machineEntries = (field: string, value: Json) => {
   if (!isJsonArray(value)) return value
 
   if (field === "models") return value.filter((model) => !isMachineModel(model))
 
-  if (field === "skills") return value.filter((skill) => !isMachineSkill(skill))
+  if (field === "skills") return value.filter(isSessionSkill)
 
   return value
 }
 
-const blankPersonal = (value: Json, field = ""): Json =>
+export const redactSession = (value: Json, field = ""): Json =>
   personal.test(field) || machine.test(field)
     ? value === null
       ? null
       : "<redacted>"
     : usage.test(field)
       ? zeroNumbers(value)
-      : mapJson(machineEntries(field, value), blankPersonal)
+      : mapJson(machineEntries(field, value), redactSession)
+
+const isCommandList = Schema.is(
+  Schema.Struct({
+    response: Schema.Struct({ response: Schema.Struct({ commands: Schema.Array(Schema.Json) }) }),
+  }),
+)
+
+export const checkClaudeSkills = (scenario: string, frames: ReadonlyArray<Frame>) => {
+  const seeded = scenario === "claude-skill-pack" ? ["greet", "team:greet"] : []
+  const known = new Set<Json>()
+
+  for (const frame of frames) {
+    if (!("in" in frame) || !isJsonObject(frame.in)) continue
+
+    if (isCommandList(frame.in)) {
+      for (const command of frame.in.response.response.commands) {
+        if (!isJsonObject(command) || !Predicate.isString(command["name"]))
+          throw new Error("Unrecognized Claude command in recording")
+
+        if (command["builtin"] !== true && !seeded.includes(command["name"]))
+          throw new Error("Refusing to record a Claude command outside the fixture")
+
+        known.add(command["name"])
+      }
+    }
+
+    if (frame.in["type"] === "system" && frame.in["subtype"] === "init") {
+      for (const field of ["skills", "slash_commands", "terminal_slash_commands"]) {
+        const names = frame.in[field]
+
+        if (names !== undefined && (!isJsonArray(names) || names.some((name) => !known.has(name))))
+          throw new Error("Refusing to record an unknown Claude skill")
+      }
+    }
+  }
+}
 
 const isMachineHook = (frame: Json) =>
   isJsonObject(frame) &&
@@ -321,6 +368,7 @@ export const sessionTape = (
   const calls: Array<{ args: Json; info: Json }> = []
   const programs: Array<Program> = []
   const exits: Array<Promise<void>> = []
+  const claudeFrames: Array<ReadonlyArray<Frame>> = []
   let nextProcess = 0
   let nextCall = 0
 
@@ -379,11 +427,12 @@ export const sessionTape = (
     processes.push({ args: args.map(normalizeText), cwd: normalizeText(cwd ?? ""), frames })
 
     return {
+      frames,
       out: lines((line) => frames.push({ out: normalize(parseLine(line)) })),
       in: lines((line) => {
         const frame = parseLine(line)
 
-        if (!isMachineHook(frame)) frames.push({ in: blankPersonal(normalize(frame)) })
+        if (!isMachineHook(frame)) frames.push({ in: redactSession(normalize(frame)) })
       }),
       exit: (code: number | null) => frames.push({ exit: code }),
     }
@@ -400,6 +449,7 @@ export const sessionTape = (
       })
 
       const tape = recordProcess(options.args, options.cwd)
+      claudeFrames.push(tape.frames)
       const stdin = new PassThrough()
       const stdout = new PassThrough()
       const sentText = utf8()
@@ -523,7 +573,7 @@ export const sessionTape = (
       return live().then((info) => {
         calls.push({
           args,
-          info: blankPersonal(normalize(parseLine(JSON.stringify(info ?? null)))),
+          info: redactSession(normalize(parseLine(JSON.stringify(info ?? null)))),
         })
 
         return info
@@ -550,6 +600,9 @@ export const sessionTape = (
 
   const record = Effect.promise(async () => {
     await Promise.all(exits)
+
+    for (const frames of claudeFrames) checkClaudeSkills(scenario, frames)
+
     const file = tapeFile(scenario)
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, `${JSON.stringify({ ...recorded, processes, calls }, null, 2)}\n`)
