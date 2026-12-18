@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import { mapStrings, normalizer } from "./replay"
+import { codexConversation } from "./codexProtocol"
 import { checkClaudeSkills, redactSession } from "./sessionTape"
 
 it("keeps only the session's skills when Codex discovers the Windows profile", () => {
@@ -54,4 +55,44 @@ it("refuses to save Claude commands or skill names discovered outside the test w
     claudeReply("team:greet", false),
     claudeReply("debug", true),
   ])
+})
+
+const accepted = () => true
+
+const futureCodex = () =>
+  codexConversation(
+    accepted,
+    new Map([
+      ["turn/steer", { side: "out" as const, message: accepted, response: accepted }],
+      ["item/started", { side: "in" as const, message: accepted }],
+    ]),
+  )
+
+const item = (type: string) => ({
+  method: "item/started",
+  params: { threadId: "t", item: { id: "i", type } },
+})
+
+it("rejects messages the CLI accepts but Glass would silently discard", () => {
+  const { check } = futureCodex()
+
+  assert.isUndefined(check("in", item("newTool")))
+  assert.include(check("in", item("agentMessage")) ?? "", "Glass cannot read")
+  assert.isUndefined(check("out", { method: "turn/steer", id: 1 }))
+  assert.include(check("in", { id: 1, result: { renamedId: "turn" } }) ?? "", "Glass cannot read")
+})
+
+it("pairs Codex replies by direction and refuses to save an incomplete exchange", () => {
+  const { check, finish } = futureCodex()
+  const sent = { method: "turn/steer", id: 1 }
+  const result = { id: 1, result: { turnId: "u" } }
+  assert.isUndefined(check("out", sent))
+  assert.isDefined(check("out", sent))
+  assert.isDefined(finish())
+  assert.isUndefined(check("in", { method: "another/request", id: 1 }))
+  assert.isUndefined(check("out", { id: 1, error: { code: -32601, message: "Unsupported" } }))
+  assert.isDefined(check("in", { ...result, error: { code: 123, message: "Conflict" } }))
+  assert.isUndefined(check("in", result))
+  assert.isDefined(check("in", result))
+  assert.isUndefined(finish())
 })
