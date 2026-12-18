@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { type EngineHarness, PullRequestRef, Revision, type TourState } from "@glass/contracts"
 import { Array as Arr, Effect, Fiber, Schema, Stream } from "effect"
+import { emptyCheckouts } from "../test/emptyCheckouts"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
 import { isolatedHome, LAUNCH_TOKEN, restartableBackend } from "../test/harness"
@@ -21,9 +22,12 @@ const answer = {
   unplacedFiles: [],
 }
 
-const fixture = Effect.fnUntraced(function* (settings: ScriptedSettings = { reply: { answer } }) {
-  const runners = yield* scriptedAgentRunners(settings)
-  const github = yield* startFakeGitHub({ git: true })
+const fixture = Effect.fnUntraced(function* ({
+  git = false,
+  ...settings
+}: Partial<ScriptedSettings> & { readonly git?: boolean } = {}) {
+  const runners = yield* scriptedAgentRunners({ reply: { answer }, ...settings })
+  const github = yield* startFakeGitHub({ git })
   const home = yield* isolatedHome
 
   const pr = github.seedPullRequest({
@@ -56,7 +60,13 @@ const fixture = Effect.fnUntraced(function* (settings: ScriptedSettings = { repl
     GLASS_GIT_REMOTE: github.gitUrl,
   }
 
-  const { client, restart } = yield* restartableBackend(env, home, runners.layer)
+  const { client, restart } = yield* restartableBackend(
+    env,
+    home,
+    runners.layer,
+    undefined,
+    git ? undefined : emptyCheckouts,
+  )
 
   const state = (predicate: (state: TourState) => boolean) =>
     until(client.WatchTour({ pullRequest: ref }), predicate)
@@ -87,7 +97,7 @@ const completed = (state: TourState) => state.job.status !== "writing"
 
 it.live("writes a saved Tour from the requested Revision's PR material and checkout", () =>
   Effect.gen(function* () {
-    const f = yield* fixture()
+    const f = yield* fixture({ git: true })
     assert.deepStrictEqual(yield* f.state(() => true), { tour: null, job: { status: "idle" } })
 
     yield* f.write
@@ -254,7 +264,7 @@ it.live(
       const lines: Array<string> = []
 
       const revision = yield* Effect.gen(function* () {
-        const f = yield* fixture({ reply: { answer: { ...answer, chapters: [] } } })
+        const f = yield* fixture({ git: true, reply: { answer: { ...answer, chapters: [] } } })
         yield* f.write
         const state = yield* f.state(completed)
         assert.equal(state.job.status === "failed" && state.job.reason.reason, "unusable-output")
@@ -295,7 +305,7 @@ it.live("retries a runner that wasn't installed once it is", () =>
 
 it.live("rejects a Revision that changes during the GitHub file read", () =>
   Effect.gen(function* () {
-    const f = yield* fixture()
+    const f = yield* fixture({ git: true })
     f.github.beforeNext(`/repos/${f.pr.owner}/${f.pr.repo}/pulls/`, () =>
       f.pr.push({
         head: { sha: "h2", files: { "greet.ts": "new" } },
@@ -310,8 +320,7 @@ it.live("rejects a Revision that changes during the GitHub file read", () =>
   }),
 )
 
-// Flaky: Timed out at 30s in the full suite, then passed on the same seed.
-it.live.skip(
+it.live(
   "keeps jobs after subscribers leave and replaces a running job without publishing its result",
   () =>
     Effect.gen(function* () {

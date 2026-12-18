@@ -34,6 +34,7 @@ import { mkdir, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import {
   threadsFixture,
+  threadsWithGit,
   threadsFixtureWith,
   holding,
   repository,
@@ -58,7 +59,7 @@ const settledIds = (
 
 it.live("links a clone as the Local checkout of the GitHub repository it names, and keeps it", () =>
   Effect.gen(function* () {
-    const f = yield* threadsFixture
+    const f = yield* threadsWithGit
     const elsewhere = yield* isolatedHome
     const unpublished = join(elsewhere, "unpublished")
     gitIn(elsewhere, "init", "--quiet", unpublished)
@@ -136,7 +137,7 @@ it.live(
   "starts a Thread in a worktree, on a new branch it names from its base, and lists the newest Thread first",
   () =>
     Effect.gen(function* () {
-      const f = yield* threadsFixture
+      const f = yield* threadsWithGit
       const thread = yield* f.start()
       const other = yield* f.start()
       const worktree = f.worktree(thread.id)
@@ -173,7 +174,7 @@ it.live(
   "removes Settled Threads' worktrees and transcripts, keeping uncommitted work until forced, other Threads, and branches",
   () =>
     Effect.gen(function* () {
-      const f = yield* threadsFixture
+      const f = yield* threadsWithGit
       const clean = yield* f.start()
       const thread = yield* f.start()
       const going = yield* f.start("hold:never")
@@ -223,7 +224,7 @@ it.live(
 
 it.live("removes a Thread whose worktree an earlier removal left half deleted", () =>
   Effect.gen(function* () {
-    const f = yield* threadsFixture
+    const f = yield* threadsWithGit
     const thread = yield* f.start()
     const worktree = f.worktree(thread.id)
     yield* f.transcript(thread.id, settled(1))
@@ -240,7 +241,7 @@ it.live(
   "diffs a Thread's files against its base, uncommitted work included, leaving git alone",
   () =>
     Effect.gen(function* () {
-      const f = yield* threadsFixture
+      const f = yield* threadsWithGit
       const thread = yield* f.start("Make changes")
       const worktree = f.worktree(thread.id)
       yield* f.transcript(thread.id, settled(1))
@@ -305,7 +306,7 @@ it.live(
   "keeps a Thread's Feedback notes with the code they were left on until the Thread is removed",
   () =>
     Effect.gen(function* () {
-      const f = yield* threadsFixture
+      const f = yield* threadsWithGit
       const thread = yield* f.start("Make changes")
       const worktree = f.worktree(thread.id)
       yield* f.transcript(thread.id, settled(1))
@@ -491,7 +492,7 @@ it.live("refuses to cancel a Queued message whose Turn started, leaving its feed
 
 it.live("finds a Thread's PR from the branch its agent left checked out, not a fork's", () =>
   Effect.gen(function* () {
-    const f = yield* threadsFixture
+    const f = yield* threadsWithGit
     yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
 
     const fromBranch = {
@@ -538,13 +539,12 @@ it.live("shows a Thread's PR as merged before GitHub's search catches up on the 
 
     const thread = yield* f.start("hold:first")
     yield* f.transcript(thread.id, holding)
-    gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", "feature/greeting")
 
     const pr = f.github.seedPullRequest({
       owner: "glass-demo",
       repo: "greeter",
       author: VIEWER.login,
-      headBranch: "feature/greeting",
+      headBranch: thread.branch!,
       base: { sha: "b0", files: {} },
       head: { sha: "h1", files: {} },
     })
@@ -571,7 +571,7 @@ it.live("shows a Thread's PR as merged before GitHub's search catches up on the 
 
 it.live("leaves out a merged PR from before the Thread on a branch name it reused", () =>
   Effect.gen(function* () {
-    const f = yield* threadsFixture
+    const f = yield* threadsWithGit
     yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
 
     const merged = {
@@ -640,10 +640,11 @@ it.live.skipIf(process.platform === "win32")(
   () =>
     Effect.gen(function* () {
       const f = yield* threadsFixtureWith({
+        git: true,
         agentRunners: fakeAgentRunners(() => greetingName),
       })
 
-      gitIn(f.clone.origin, "branch", "fix/greeting", "main")
+      gitIn(f.clone.origin!, "branch", "fix/greeting", "main")
 
       const thread = yield* f.start("hold:first")
       yield* f.transcript(thread.id, holding)
@@ -674,6 +675,7 @@ it.live("keeps the branch a Local Thread's agent switched to before its name arr
     const named = yield* Deferred.make<void>()
 
     const f = yield* threadsFixtureWith({
+      git: true,
       agentRunners: heldNamer(Deferred.await(named).pipe(Effect.as(greetingName))),
     })
 
@@ -710,7 +712,10 @@ it.live("names a Local Thread's branch after a restart cut its naming short", ()
       Effect.andThen(Effect.never),
     )
 
-    const f = yield* threadsFixtureWith({ agentRunners: heldNamer(Effect.suspend(() => answer)) })
+    const f = yield* threadsFixtureWith({
+      git: true,
+      agentRunners: heldNamer(Effect.suspend(() => answer)),
+    })
 
     const thread = yield* f.start()
     yield* Deferred.await(asked)
@@ -738,13 +743,12 @@ it.live("marks the To-dos a Thread started from done once its PR merges", () =>
 ${toDoMention({ id: 1, title: "Fix spacing" })}`)
 
     yield* f.transcript(thread.id, holding)
-    gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", "feature/spacing")
 
     const pr = f.github.seedPullRequest({
       owner: "glass-demo",
       repo: "greeter",
       number: 7,
-      headBranch: "feature/spacing",
+      headBranch: thread.branch!,
       base: { sha: "b0", files: {} },
       head: { sha: "h1", files: {} },
     })
@@ -780,13 +784,12 @@ it.live("settles a Thread right after its PR is merged from Glass", () =>
 
     const thread = yield* f.start("hold:first")
     yield* f.transcript(thread.id, holding)
-    gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", "feature/merge-here")
 
     const pr = f.github.seedPullRequest({
       owner: "glass-demo",
       repo: "greeter",
       number: 7,
-      headBranch: "feature/merge-here",
+      headBranch: thread.branch!,
       base: { sha: "b0", files: {} },
       head: { sha: "h1", files: {} },
     })
@@ -900,7 +903,11 @@ it.live(
 
 it.live("names a Lead's branch but keeps the Lead's own name", () =>
   Effect.gen(function* () {
-    const f = yield* threadsFixtureWith({ agentRunners: fakeAgentRunners(() => greetingName) })
+    const f = yield* threadsFixtureWith({
+      git: true,
+      agentRunners: fakeAgentRunners(() => greetingName),
+    })
+
     const lead = yield* f.startLead("Fix the greeting.")
 
     const named = yield* until(
@@ -925,25 +932,20 @@ it.live("never settles a Lead, though its PR merged", () =>
     const thread = yield* f.start("hold:thread")
     yield* f.send(lead.id, "hold:lead")
 
-    const prs = yield* Effect.forEach(
-      [
-        { threadId: lead.id, gate: "lead", number: 7 },
-        { threadId: thread.id, gate: "thread", number: 8 },
-      ],
-      ({ threadId, gate, number }) =>
-        Effect.gen(function* () {
-          yield* f.transcript(threadId, holding)
-          gitIn(f.worktree(threadId), "switch", "--quiet", "-c", `feature/${gate}`)
+    const prs = yield* Effect.forEach([lead, thread], ({ id, branch }, index) =>
+      Effect.gen(function* () {
+        const number = 7 + index
+        yield* f.transcript(id, holding)
 
-          return f.github.seedPullRequest({
-            owner: "glass-demo",
-            repo: "greeter",
-            number,
-            headBranch: `feature/${gate}`,
-            base: { sha: "b0", files: {} },
-            head: { sha: `h${number}`, files: {} },
-          })
-        }),
+        return f.github.seedPullRequest({
+          owner: "glass-demo",
+          repo: "greeter",
+          number,
+          headBranch: branch!,
+          base: { sha: "b0", files: {} },
+          head: { sha: `h${number}`, files: {} },
+        })
+      }),
     )
 
     yield* f.release("lead")
@@ -979,17 +981,14 @@ it.live(
       yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
 
       const onPullRequest = Effect.fnUntraced(function* (gate: string, number: number) {
-        const headBranch = `feature/${gate}`
-
         const thread = yield* f.start(`hold:${gate}`)
         yield* f.transcript(thread.id, holding)
-        gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", headBranch)
 
         const pr = f.github.seedPullRequest({
           owner: "glass-demo",
           repo: "greeter",
           number,
-          headBranch,
+          headBranch: thread.branch!,
           base: { sha: "b0", files: {} },
           head: { sha: `h${number}`, files: {} },
         })

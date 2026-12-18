@@ -1,7 +1,6 @@
 import { listValues, type Thread } from "@glass/contracts"
 import { Effect } from "effect"
 import type { FakePullRequestSeed } from "./fakePullRequest"
-import { gitIn } from "./gitRepositories"
 import {
   type callsFrom,
   createdBy,
@@ -33,12 +32,10 @@ export const openPullRequest = Effect.fnUntraced(function* (
   seed: Partial<FakePullRequestSeed>,
 ) {
   const gate = gateOf(number)
-  const headBranch = `feature/own-${number}`
   yield* f.transcript(thread.id, holding)
-  gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", headBranch)
 
   const pullRequest = f.github.seedPullRequest({
-    ...greeterPullRequest(number, headBranch),
+    ...greeterPullRequest(number, thread.branch!),
     ...seed,
   })
 

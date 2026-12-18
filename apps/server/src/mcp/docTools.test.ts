@@ -1,6 +1,10 @@
 import { assert, it } from "@effect/vitest"
 import { SandboxPlace } from "@glass/contracts"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { callTool } from "../../test/subscriptionStore"
+import { GlassDocs } from "../GlassDocs"
+import { Threads } from "../Threads"
+import { DocToolHandlers, DocTools } from "./docTools"
 import {
   calledBy,
   callsFrom,
@@ -45,9 +49,17 @@ it.live("a Doc from a Sandbox Thread reaches another Lead once its own retires",
 
     assert.equal(read.text, "The cache.")
     assert.match(read.path, /docs[\\/]slow-start\.md$/)
-
-    const ordinary = yield* f.start(glassCall("list_glass_docs", {}))
-    const [refused] = yield* f.transcript(ordinary.id, settled(1))
-    assert.include(calledBy(refused).text, "Only a Lead and the Threads it started")
   }),
+)
+
+it.effect("refuses to list Docs for a Thread without a Lead", () =>
+  Effect.gen(function* () {
+    const caller = { threadId: "ordinary", turnId: null }
+    const refusal = yield* Effect.flip(callTool(DocTools, caller, "list_glass_docs", {}))
+    assert.include(refusal.message, "Only a Lead and the Threads it started")
+  }).pipe(
+    Effect.provide(DocToolHandlers),
+    Effect.provide(Layer.mock(Threads)({ leadOf: () => Effect.succeedNone })),
+    Effect.provide(Layer.mock(GlassDocs)({ list: Effect.succeed([]) })),
+  ),
 )

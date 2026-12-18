@@ -8,7 +8,8 @@ export const emptyCheckouts = Layer.effect(
 
     return Checkouts.of({
       checkout: () => fs.makeTempDirectoryScoped({ prefix: "glass-checkout-" }).pipe(Effect.orDie),
-      checkoutInto: () => Effect.die("unused"),
+      checkoutInto: (_, __, folder) =>
+        fs.makeDirectory(folder, { recursive: true }).pipe(Effect.orDie),
     })
   }),
 )

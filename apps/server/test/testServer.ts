@@ -19,4 +19,5 @@ export const testServer = (
   ),
   mcpTools: Parameters<typeof serve>[1] = GlassMcpTools,
   checkouts: Parameters<typeof serve>[2] = Checkouts.layer,
-) => serve(agentRunners, mcpTools, checkouts)
+  git?: Parameters<typeof serve>[3],
+) => serve(agentRunners, mcpTools, checkouts, git)

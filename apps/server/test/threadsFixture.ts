@@ -23,11 +23,14 @@ import {
   type Turn,
   threadLists,
 } from "@glass/contracts"
-import { Clock, Effect, Predicate, Schema, Stream } from "effect"
+import { Clock, Effect, Layer, Predicate, Schema, Stream } from "effect"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { Git } from "../src/git"
+import { syntheticCheckout, syntheticHead } from "./syntheticCheckout"
 import { placeholderBranch } from "../src/ThreadNames"
+import { emptyCheckouts } from "./emptyCheckouts"
 import { startFakeGitHub } from "./fakeGitHub"
 import { VIEWER } from "./fakePullRequest"
 import { installFakeSandboxProvider } from "./fakeSandboxProvider"
@@ -47,6 +50,33 @@ type LeadAgent = Pick<NewThread, "harness" | "permissionMode">
 
 const piAgent: LeadAgent = { harness: "pi", permissionMode: null }
 
+const syntheticGit = Layer.mock(Git)({
+  run: (cwd, args) =>
+    Effect.sync(() => {
+      const [command, action] = args
+
+      if (command === "rev-parse" && action === "--show-toplevel") return cwd
+
+      if (command === "config" && action === "--get-regexp")
+        return `remote.origin.url https://github.com/${repository.owner}/${repository.repo}.git`
+
+      if (command === "fetch" || (command === "worktree" && action === "prune")) return ""
+
+      if (command === "worktree" && action === "add") {
+        const branch = args.at(-3)
+        const folder = args.at(-2)
+
+        if (branch && folder) {
+          syntheticCheckout(folder, branch)
+
+          return ""
+        }
+      }
+
+      throw new Error(`Use threadsWithGit for git ${args.join(" ")}`)
+    }),
+})
+
 export const threadsFixtureWith = ({
   agentHostBundle = scriptedHost,
   agentRunners,
@@ -59,14 +89,20 @@ export const threadsFixtureWith = ({
   readonly clock?: Clock.Clock
 } = {}) =>
   Effect.gen(function* () {
-    const github = yield* startFakeGitHub({ git })
+    const github = yield* startFakeGitHub()
     const home = yield* isolatedHome
     const repositories = yield* isolatedHome
     const gates = join(home, "gates")
     mkdirSync(gates)
     vi.stubEnv("GLASS_SCRIPTED_GATES", gates)
 
-    const clone = seedClone(repositories, repository.owner, repository.repo)
+    const clone = git
+      ? seedClone(repositories, repository.owner, repository.repo)
+      : { checkout: join(repositories, repository.repo), origin: null, main: syntheticHead }
+
+    vi.stubEnv("GLASS_SCRIPTED_SYNTHETIC_GIT", git ? undefined : "1")
+
+    if (!git) syntheticCheckout(clone.checkout, "main")
 
     const sandboxes = installFakeSandboxProvider(home, {
       root: join(repositories, "sandboxes"),
@@ -80,7 +116,6 @@ export const threadsFixtureWith = ({
     const env = {
       GH_TOKEN: VIEWER.token,
       GLASS_GITHUB_API_URL: github.url,
-      GLASS_GIT_REMOTE: github.gitUrl,
       GLASS_AGENT_HOST_BUNDLE: agentHostBundle,
     }
 
@@ -88,6 +123,9 @@ export const threadsFixtureWith = ({
       env,
       home,
       agentRunners,
+      undefined,
+      emptyCheckouts,
+      git ? undefined : syntheticGit,
     ).pipe(clock === undefined ? (started) => started : Effect.provideService(Clock.Clock, clock))
 
     const transcripts = (threadId: string, backend: typeof client) =>
@@ -269,6 +307,8 @@ export const threadsFixtureWith = ({
   })
 
 export const threadsFixture = threadsFixtureWith()
+
+export const threadsWithGit = threadsFixtureWith({ git: true })
 
 export const settled = (count: number) => (turns: ReadonlyArray<Turn>) =>
   turns.length === count && turns.every((turn) => turn.ended !== null)

@@ -152,6 +152,7 @@ const services = (
   agentRunners: AgentRunnersLayer,
   mcpTools: McpToolsLayer,
   checkouts: CheckoutsLayer,
+  git: typeof Git.layer,
 ) =>
   Layer.mergeAll(
     GlassRpcHandlers,
@@ -189,7 +190,7 @@ const services = (
       Layer.provideMerge(
         CheckIns.layer.pipe(Layer.provide(Changes.layer), Layer.provide(FeedbackNotes.layer)),
       ),
-      Layer.provide(Git.layer),
+      Layer.provide(git),
     )
     .pipe(
       Layer.provide(PullRequestStatuses.layer),
@@ -236,9 +237,10 @@ export const serve = (
   agentRunners: AgentRunnersLayer,
   mcpTools: McpToolsLayer,
   checkouts: CheckoutsLayer,
+  git: typeof Git.layer = Git.layer,
 ) =>
   listener.pipe(
-    Layer.provideMerge(services(agentRunners, mcpTools, checkouts)),
+    Layer.provideMerge(services(agentRunners, mcpTools, checkouts, git)),
     Layer.provide(CliAccess.layer),
     Layer.provide(RpcSerialization.layerJson),
     Layer.provide(NodeServices.layer),

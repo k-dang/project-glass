@@ -3,6 +3,7 @@ import { type AskPlace, PullRequestRef, Revision } from "@glass/contracts"
 import { Clock, Effect, Fiber } from "effect"
 import { existsSync } from "node:fs"
 import { eventually } from "../test/eventually"
+import { emptyCheckouts } from "../test/emptyCheckouts"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
 import { gateDeadline } from "../test/deadlines"
@@ -12,13 +13,16 @@ import { Deadlines } from "./ServerConfig"
 
 const deadline = 60_000
 
-const fixture = Effect.fnUntraced(function* (
-  settings: ScriptedSettings = {
+const fixture = Effect.fnUntraced(function* ({
+  git = false,
+  ...settings
+}: Partial<ScriptedSettings> & { readonly git?: boolean } = {}) {
+  const runners = yield* scriptedAgentRunners({
     reply: { answer: { answer: "`main.ts` calls `greet` without a name.\n" } },
-  },
-) {
-  const runners = yield* scriptedAgentRunners(settings)
-  const github = yield* startFakeGitHub({ git: true })
+    ...settings,
+  })
+
+  const github = yield* startFakeGitHub({ git })
   const { gated, deadlineSet, passDeadline } = yield* gateDeadline(deadline)
 
   const pr = github.seedPullRequest({
@@ -45,6 +49,8 @@ const fixture = Effect.fnUntraced(function* (
     },
     undefined,
     runners.layer,
+    undefined,
+    git ? undefined : emptyCheckouts,
   ).pipe(
     Effect.provideService(Clock.Clock, gated),
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, askMs: deadline })),
@@ -64,7 +70,7 @@ const helloName: AskPlace = { path: "greet.ts", side: "new", line: 2 }
 // Flaky: Git clone failed with empty stderr, then passed on the same seed.
 it.live.skip("answers from a read-only checkout, starting from the asked line on either side", () =>
   Effect.gen(function* () {
-    const f = yield* fixture()
+    const f = yield* fixture({ git: true })
 
     const result = yield* f.ask(helloName)
     yield* f.ask({ path: "greet.ts", side: "old", line: 1 }, "Why did this go?")

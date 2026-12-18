@@ -21,11 +21,12 @@ import { isolatedGitEnv } from "../src/gitEnv.ts"
 import type { AgentModels, Plugin } from "@glass/plugin"
 import { hostPort } from "../src/agentHost/protocol.ts"
 import { portOf } from "./ports.ts"
+import { syntheticCheckout } from "./syntheticCheckout.ts"
 import { whenExists } from "./whenExists.ts"
 
 const FakeSandboxSettings = Schema.Struct({
   root: Schema.String,
-  cloneFrom: Schema.String,
+  cloneFrom: Schema.NullOr(Schema.String),
   piCommand: Schema.String,
   claudeCommand: Schema.String,
   home: Schema.optional(Schema.String),
@@ -280,16 +281,21 @@ export const fakeSandboxProvider =
 
         progress("Cloning the repository")
         const clone = join(folder, request.folder)
-        const env = isolatedGitEnv()
-        execFileSync("git", ["clone", "--quiet", settings.cloneFrom, clone], {
-          env,
-          windowsHide: true,
-        })
-        execFileSync(
-          "git",
-          ["checkout", "--quiet", "-b", request.branch, `origin/${request.baseBranch}`],
-          { cwd: clone, env, windowsHide: true },
-        )
+
+        if (settings.cloneFrom === null) syntheticCheckout(clone, request.branch)
+        else {
+          const env = isolatedGitEnv()
+          execFileSync("git", ["clone", "--quiet", settings.cloneFrom, clone], {
+            env,
+            windowsHide: true,
+          })
+          execFileSync(
+            "git",
+            ["checkout", "--quiet", "-b", request.branch, `origin/${request.baseBranch}`],
+            { cwd: clone, env, windowsHide: true },
+          )
+        }
+
         record({ folder, ingressPort: await ingress(folder) })
       },
       startHost: async (state, { bundle: source, environment }) => {
