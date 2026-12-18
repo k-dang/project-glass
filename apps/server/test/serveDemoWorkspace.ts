@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { connectRpcClient } from "../src/rpcSocket"
 import { writeAgentCommands } from "./agentCommands"
-import { followLauncher, DEMO_FAILED, DEMO_READY, writeMarker } from "./demoHome"
+import { followLauncher, markDemoFailed, markDemoSeeded } from "./demoHome"
 import { startDemoServices } from "./demoServices"
 import { demoCheckout, startDemoProviders } from "./demoThread"
 import { FAKE_PI_MODEL } from "./fakeModelProvider"
@@ -55,10 +55,7 @@ const permission = Effect.gen(function* () {
     Effect.timeout("60 seconds"),
   )
 
-  writeMarker(
-    join(data, DEMO_READY),
-    `Permission request ready in ${Math.round(performance.now() - started)} ms from backend connection`,
-  )
+  return `Permission request ready in ${Math.round(performance.now() - started)} ms from backend connection`
 }).pipe(Effect.provide(NodeSocket.layerWebSocketConstructor), Effect.scoped)
 
 const start = Effect.gen(function* () {
@@ -81,12 +78,10 @@ const start = Effect.gen(function* () {
 
   if (process.argv[3] === "permission") {
     yield* permission.pipe(
+      Effect.map((report) => markDemoSeeded(data, report)),
       Effect.catchCause(() =>
         Effect.sync(() =>
-          writeMarker(
-            join(data, DEMO_FAILED),
-            "Claude Code did not reach a waiting Permission request.",
-          ),
+          markDemoFailed(data, "Claude Code did not reach a waiting Permission request."),
         ),
       ),
     )

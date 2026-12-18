@@ -209,7 +209,7 @@ const vp = (dir: string, args: Array<string>, env?: NodeJS.ProcessEnv) =>
     },
   )
 
-const deferred: Array<() => void> = []
+const afterFirstPaint: Array<() => void> = []
 
 const prepareBuild = async (
   build: ReturnType<typeof devBuild>,
@@ -218,7 +218,7 @@ const prepareBuild = async (
 ) => {
   const current = build.prepare()
 
-  if (fake && current) deferred.push(startWatch)
+  if (fake && current) afterFirstPaint.push(startWatch)
   else startWatch()
 
   if (current) return
@@ -347,9 +347,8 @@ const launchElectron = () => {
         if (shuttingDown) return
         console.log(`[dev] Demo window visible at ${Math.round(performance.now())} ms`)
 
-        // WARNING: Even warm pack watchers rebuild on startup. Give the demo window the CPU first.
-        if (deferred.length) {
-          for (const startWatch of deferred.splice(0)) startWatch()
+        if (afterFirstPaint.length) {
+          for (const startWatch of afterFirstPaint.splice(0)) startWatch()
 
           if (server.fresh() && shell.fresh()) announceReady()
         }
@@ -452,11 +451,16 @@ const resetDemo = async () => {
   }
 }
 
+const restartableElectron = () => (showing || liveSetup || shuttingDown ? undefined : electron)
+
 const scheduleRestart = () => {
-  // WARNING: Restarting before the demo window shows would strand the wait for it, and restarting during live setup would cut it off.
-  if (showing || liveSetup || shuttingDown || !electron) return
+  const previous = restartableElectron()
+
+  if (!previous) return
   clearTimeout(restartTimer)
   restartTimer = setTimeout(() => {
+    if (previous !== restartableElectron()) return
+
     const backend = server.read()
     const desktopBuild = shell.read()
 
@@ -470,9 +474,6 @@ const scheduleRestart = () => {
     }
 
     console.log("[dev] Rebuilt; restarting Electron")
-    const previous = electron
-
-    if (!previous) return
     electron = undefined
     previous.once("exit", () => {
       if (shuttingDown) return
