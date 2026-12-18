@@ -33,8 +33,6 @@ import { SqlClient } from "effect/sql"
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { once } from "node:events"
-import { closeSync, mkdirSync, openSync } from "node:fs"
-import { dirname } from "node:path"
 import {
   HEALTH_PATH,
   HOST_TOKEN_HEADER,
@@ -50,6 +48,7 @@ import {
   type HostReplaced,
   newHostToken,
 } from "./agentHost/protocol"
+import { HOST_LOG_ARG } from "./agentHost/hostLog"
 import { writeDataFile } from "./dataFiles"
 import { followHost, greet } from "./hostJournal"
 import {
@@ -381,31 +380,24 @@ export class LocalAgentHost extends Context.Service<
 
         const started = Effect.acquireRelease(
           Effect.tryPromise(async () => {
-            mkdirSync(dirname(config.logFile), { recursive: true })
-            const log = openSync(config.logFile, "a")
+            const entry = nodeEntry(config.agentHostBundle, [HOST_LOG_ARG, config.logFile])
 
-            try {
-              const entry = nodeEntry(config.agentHostBundle)
+            const child = spawn(entry.command, entry.args, {
+              env: {
+                ...process.env,
+                ...entry.env,
+                GLASS_HOST_TOKEN: token,
+                GLASS_HOST_RECORD: recordPath,
+              },
+              detached: true,
+              windowsHide: true,
+              stdio: ["ignore", "ignore", "ignore", "pipe"],
+            })
 
-              const child = spawn(entry.command, entry.args, {
-                env: {
-                  ...process.env,
-                  ...entry.env,
-                  GLASS_HOST_TOKEN: token,
-                  GLASS_HOST_RECORD: recordPath,
-                },
-                detached: true,
-                windowsHide: true,
-                stdio: ["ignore", log, log, "pipe"],
-              })
+            await once(child, "spawn")
+            child.unref()
 
-              await once(child, "spawn")
-              child.unref()
-
-              return child
-            } finally {
-              closeSync(log)
-            }
+            return child
           }),
           (child, exit) => (Exit.isSuccess(exit) ? Effect.void : Effect.sync(() => child.kill())),
         )

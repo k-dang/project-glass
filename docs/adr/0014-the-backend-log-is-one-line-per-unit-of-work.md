@@ -37,6 +37,16 @@ An uncaught renderer error can contain user text in its name, message, stack or 
 The renderer reports a fixed category and the browser's line and column when available. Its
 remount reports identify the view and carry only a Thread ID or PR reference as the key.
 
+The desktop accepts diagnostics over the backend's private Electron message channel. An agent
+host can outlive the desktop. It reopens the log path for each warning so it follows rotation
+across launches. If that write fails, the agent continues. A standalone process still writes
+diagnostics to its standard streams.
+
+A Dogfood report copies complete `glass/1` records through the diagnostic schema. That keeps
+older entries, ordinary process output and unknown fields out of the attachment. The format
+identifies records from these writers. It cannot authenticate a file someone edited locally.
+The screenshot, settings, note and selected work in the report are private by design.
+
 ## Considered options
 
 - **Structured logging without units**: JSON lines with IDs annotated, but still one line per log

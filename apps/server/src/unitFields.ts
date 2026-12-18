@@ -1,50 +1,8 @@
-import { AgentHarness, DiagnosticPullRequest, EventKind } from "@glass/contracts"
+import { diagnosticUnitFields } from "@glass/contracts"
 import { Predicate, Schema, Struct } from "effect"
 import { createHash } from "node:crypto"
-import type { Delivery } from "./ThreadTurns"
 
-const id = Schema.String.check(Schema.isUUID())
-
-const list = (item: Schema.Schema<string>) => {
-  const valid = Schema.is(item)
-
-  return Schema.String.check(Schema.makeFilter((value) => value.split(",").every(valid)))
-}
-
-const efforts = new Set(["none", "off", "minimal", "low", "medium", "high", "xhigh", "max"])
-
-const fields = {
-  pr: DiagnosticPullRequest,
-  head: Schema.String.check(Schema.isPattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i)),
-  thread_id: id,
-  turn_id: id,
-  tool: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]*$/)),
-  caller_id: id,
-  tool_failed: Schema.Boolean,
-  harness: Schema.NullOr(AgentHarness),
-  model: Schema.NullOr(Schema.String),
-  effort: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => efforts.has(value)))),
-  sandbox_provider: Schema.NullOr(Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/))),
-  clone: Schema.Literals(["new", "existing"]),
-  prefetched: Schema.Boolean,
-  checkout_ms: Schema.Number,
-  agent_ms: Schema.Number,
-  ending: Schema.Literals(["Done", "Failed", "Stopped", "CutOff", "Interrupted"]),
-  delivery: Schema.Literals([
-    "dispatched",
-    "superseded",
-    "failed",
-    "pending",
-  ] as const satisfies ReadonlyArray<Delivery>),
-  tool_calls: Schema.Number,
-  failed_tool_calls: Schema.Number,
-  ended_lookups: Schema.Number,
-  to_dos_done: Schema.Number,
-  subscriber: id,
-  subjects: list(Schema.Union([id, DiagnosticPullRequest])),
-  subscription_ids: list(id),
-  kinds: list(EventKind),
-}
+const fields = { ...diagnosticUnitFields, model: Schema.NullOr(Schema.String) }
 
 export type UnitFields = {
   readonly [K in keyof typeof fields]?: (typeof fields)[K]["Type"] | undefined

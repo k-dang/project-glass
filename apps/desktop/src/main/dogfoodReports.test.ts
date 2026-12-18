@@ -1,4 +1,10 @@
-import { CapturedContext, PullRequestContext, PullRequestRef, Revision } from "@glass/contracts"
+import {
+  DIAGNOSTIC_FORMAT,
+  CapturedContext,
+  PullRequestContext,
+  PullRequestRef,
+  Revision,
+} from "@glass/contracts"
 import { Schema } from "effect"
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -25,8 +31,35 @@ const context = Schema.encodeSync(CapturedContext)(
 
 const noSubject = { route: "/threads/new", context: null, tour: null, agentReview: null }
 
+const tour = {
+  at: "2026-11-09T14:00:00.000Z",
+  source: "backend",
+  launch_id: "1833851a-e162-478d-abcf-bc5a5110bfe8",
+  platform: "win32-x64",
+  level: "WARN",
+  event: "Tour",
+  duration_ms: 101,
+  outcome: "failure",
+}
+
+const recorded = { ...tour, format: DIAGNOSTIC_FORMAT, error: { tag: "GitFailed", code: 1 } }
+
+const current = JSON.stringify(recorded)
+
 const record = async () => {
-  await writeFile(join(home, "backend.log"), '{"unit":"tour"}\n')
+  const log = [
+    JSON.stringify({ ...tour, details: ["private history"] }),
+    "process output",
+    JSON.stringify({
+      ...recorded,
+      details: ["private details"],
+      error: { ...recorded.error, message: "private" },
+    }),
+    JSON.stringify({ format: DIAGNOSTIC_FORMAT, message: "private output" }),
+    current,
+  ].join("\n")
+
+  await writeFile(join(home, "backend.log"), log)
 
   const writer = dogfoodReportWriter(join(home, "reports"))
 
@@ -41,9 +74,9 @@ const record = async () => {
   return { writer, id }
 }
 
-it("keeps the logs as they were when captured, and names the report after its note", async () => {
+it("captures only complete Glass diagnostics at record time and names the report after its note", async () => {
   const { writer, id } = await record()
-  await writeFile(join(home, "backend.log"), '{"unit":"later"}\n')
+  await writeFile(join(home, "backend.log"), `${current}\n${current}\n`)
 
   const folder = await writer.finish({
     id,
@@ -71,7 +104,8 @@ it("keeps the logs as they were when captured, and names the report after its no
     "screenshot.png",
     "subject.json",
   ])
-  expect(await readFile(join(folder, "backend.log"), "utf8")).toBe('{"unit":"tour"}\n')
+  const lines = (await readFile(join(folder, "backend.log"), "utf8")).trimEnd().split("\n")
+  expect(lines.map((line) => JSON.parse(line))).toEqual([recorded])
   expect(JSON.parse(await readFile(join(folder, "subject.json"), "utf8"))).toEqual({
     recordedAt: new Date(2026, 10, 9, 14, 32, 5).toISOString(),
     glassCommit: "86aa4de-dirty",

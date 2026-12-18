@@ -5,6 +5,7 @@ import { FetchHttpClient } from "effect/http"
 import { claudeAdapter } from "./agentHost/claudeAdapter"
 import { codexAdapter } from "./agentHost/codex/codexAdapter"
 import { piAdapter } from "./agentHost/piAdapter"
+import { hostLog } from "./agentHost/hostLog"
 import { serveAgentHost } from "./agentHost/serve"
 import { takeGlassVariables } from "./glassVariables"
 import { runMain } from "./wideEvents"
@@ -35,5 +36,5 @@ const harnesses = (settings: HarnessSettings) =>
 serveAgentHost(starting, harnesses).pipe(
   Effect.scoped,
   Effect.provide([NodeServices.layer, takeGlassVariables()]),
-  runMain("agent-host", FetchHttpClient.layer),
+  runMain("agent-host", FetchHttpClient.layer, hostLog(process.argv.slice(2))),
 )
