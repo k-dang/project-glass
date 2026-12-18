@@ -392,7 +392,7 @@ export const rendererBackend = ({ agentRunners, checkouts, seed }: RendererBacke
         )
 
       const served = yield* Layer.build(
-        testServer(agentRunners, undefined, checkouts).pipe(Layer.provide(configured)),
+        testServer({ agentRunners, checkouts }).pipe(Layer.provide(configured)),
       )
 
       return served.pipe(

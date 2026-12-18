@@ -56,7 +56,7 @@ const startMcpBackend = Effect.gen(function* () {
     ),
   )
 
-  const backend = yield* startBackend({}, undefined, undefined, tools)
+  const backend = yield* startBackend({}, undefined, { mcpTools: tools })
 
   return { ...backend, started, released, interrupted }
 })

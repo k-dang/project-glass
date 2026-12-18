@@ -136,13 +136,9 @@ const fixture = Effect.fnUntraced(function* ({
     GLASS_AGENT_HOST_BUNDLE: scriptedHost,
   }
 
-  const server = yield* restartableBackend(
-    env,
-    home,
-    undefined,
-    undefined,
-    git ? undefined : emptyCheckouts,
-  ).pipe(
+  const server = yield* restartableBackend(env, home, {
+    checkouts: git ? undefined : emptyCheckouts,
+  }).pipe(
     Effect.provideService(Clock.Clock, gated),
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, agentReviewMs: deadline })),
   )

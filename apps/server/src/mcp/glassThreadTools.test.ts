@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { GlassTools, offeredModel } from "./glassTools"
 import { GlobalChatCaller } from "./McpCredentials"
 import {
   Thread,
@@ -63,35 +62,31 @@ const onThisDevice = (message: string) => ({
   message,
 })
 
-const decodeCreate = Schema.decodeUnknownSync(GlassTools.tools.create_thread.parametersSchema)
-
-it("ignores a request to make a Lead through create_thread", () => {
-  const input = decodeCreate({
-    ...onThisDevice("Look after the greeting"),
-    lead: { name: "Greeter" },
-  })
-
-  assert.notProperty(input, "lead")
-})
-
-it.effect("takes the default model's listed id as the harness's default", () =>
-  Effect.gen(function* () {
-    const input = decodeCreate({
-      ...onThisDevice("Investigate"),
-      harness: "claude-code",
-      model: "default",
-    })
-
-    const defaultModel = { id: "default", name: "Opus", efforts: [] }
-    const models = () => Effect.succeed({ defaultModel, models: [] })
-
-    assert.isNull(yield* offeredModel({ models }, input))
-  }),
-)
+const decodeCreated = decodeStructured(Schema.Struct({ thread: Thread }))
 
 const decodeStarted = decodeStructured(Schema.Struct({ items: Schema.Array(StartedItem) }))
 
 describe("Glass's Thread tools over MCP", () => {
+  it.live(
+    "uses the harness default for its listed model id and ignores a request to make a Lead",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* startGlass()
+
+        const result = yield* f.call("create_thread", {
+          ...onThisDevice("Investigate"),
+          place: SandboxPlace.make({ providerId: "fake" }),
+          harness: "claude-code",
+          model: "default",
+          lead: { name: "Greeter" },
+        })
+
+        const { thread } = decodeCreated(result)
+        assert.isNull(thread.model)
+        assert.isNull(thread.lead)
+      }),
+  )
+
   it.live(
     "lists where a Thread can work and the choices each place offers, refusing a Thread outside them",
     () =>
@@ -278,9 +273,7 @@ const startReviewing = Effect.fnUntraced(function* ({
       GLASS_AGENT_HOST_BUNDLE: scriptedHost,
     },
     home,
-    undefined,
-    undefined,
-    git ? undefined : emptyCheckouts,
+    { checkouts: git ? undefined : emptyCheckouts },
   )
 
   const { call } = yield* connectMcp(backend.baseUrl, yield* backend.mcpCredentials.issue(caller))

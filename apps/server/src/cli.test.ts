@@ -10,7 +10,7 @@ import { vi } from "vite-plus/test"
 import { glass } from "../../cli/src/glass"
 import { gitIn } from "../test/gitRepositories"
 import { isolatedHome, LAUNCH_TOKEN, RENDERER_ORIGIN, restartableBackend } from "../test/harness"
-import { holding, repository, threadsFixture } from "../test/threadsFixture"
+import { holding, repository, threadsWithGit } from "../test/threadsFixture"
 
 const run = Command.runWith(glass, { version: "test" })
 
@@ -63,7 +63,7 @@ it.live("accepts the owner's CLI only on RPC without an Origin, for one backend 
 
 it.live("resolves a PR number from a GitHub remote and respects an explicit repository", () =>
   Effect.gen(function* () {
-    const { github, home, clone, client } = yield* threadsFixture
+    const { github, home, clone, client } = yield* threadsWithGit
     vi.stubEnv("GLASS_HOME", home)
     vi.stubEnv("GIT_DIR", join(clone.checkout, ".git"))
     gitIn(clone.checkout, "remote", "set-url", "origin", "https://othergithub.com/other/fork.git")
@@ -110,7 +110,7 @@ const result = Schema.decodeSync(
 
 it.live("follows queued work through the next Turn and stops work as the user", () =>
   Effect.gen(function* () {
-    const f = yield* threadsFixture
+    const f = yield* threadsWithGit
     vi.stubEnv("GLASS_HOME", f.home)
     yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
 

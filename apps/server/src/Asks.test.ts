@@ -48,9 +48,7 @@ const fixture = Effect.fnUntraced(function* ({
       GLASS_GIT_REMOTE: github.gitUrl,
     },
     undefined,
-    runners.layer,
-    undefined,
-    git ? undefined : emptyCheckouts,
+    { agentRunners: runners.layer, checkouts: git ? undefined : emptyCheckouts },
   ).pipe(
     Effect.provideService(Clock.Clock, gated),
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, askMs: deadline })),

@@ -28,7 +28,6 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { Git } from "../src/git"
-import { syntheticCheckout, syntheticHead } from "./syntheticCheckout"
 import { placeholderBranch } from "../src/ThreadNames"
 import { emptyCheckouts } from "./emptyCheckouts"
 import { startFakeGitHub } from "./fakeGitHub"
@@ -37,6 +36,8 @@ import { installFakeSandboxProvider } from "./fakeSandboxProvider"
 import { seedClone } from "./gitRepositories"
 import { isolatedHome, restartableBackend } from "./harness"
 import { scriptedReviews } from "./scriptedReviews"
+import { syntheticCheckout, syntheticHead } from "./syntheticCheckout"
+import type { TestServerOptions } from "./testServer"
 import { until } from "./until.ts"
 import { assert, vi } from "vite-plus/test"
 
@@ -63,10 +64,16 @@ const syntheticGit = Layer.mock(Git)({
       if (command === "fetch" || (command === "worktree" && action === "prune")) return ""
 
       if (command === "worktree" && action === "add") {
-        const branch = args.at(-3)
-        const folder = args.at(-2)
+        const [, , tracking, create, branch, folder, ref] = args
 
-        if (branch && folder) {
+        if (
+          args.length === 7 &&
+          tracking === "--no-track" &&
+          create === "-b" &&
+          branch &&
+          folder &&
+          ref
+        ) {
           syntheticCheckout(folder, branch)
 
           return ""
@@ -84,7 +91,7 @@ export const threadsFixtureWith = ({
   clock,
 }: {
   readonly agentHostBundle?: string
-  readonly agentRunners?: Parameters<typeof restartableBackend>[2]
+  readonly agentRunners?: TestServerOptions["agentRunners"]
   readonly git?: boolean
   readonly clock?: Clock.Clock
 } = {}) =>
@@ -122,10 +129,7 @@ export const threadsFixtureWith = ({
     const { client, baseUrl, mcpCredentials, quit, restart } = yield* restartableBackend(
       env,
       home,
-      agentRunners,
-      undefined,
-      emptyCheckouts,
-      git ? undefined : syntheticGit,
+      { agentRunners, checkouts: emptyCheckouts, git: git ? undefined : syntheticGit },
     ).pipe(clock === undefined ? (started) => started : Effect.provideService(Clock.Clock, clock))
 
     const transcripts = (threadId: string, backend: typeof client) =>

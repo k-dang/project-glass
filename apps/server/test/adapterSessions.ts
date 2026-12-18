@@ -407,8 +407,7 @@ export const glassToolsBackend = Effect.fnUntraced(function* (sessionId: string)
   const { client, mcpCredentials } = yield* startBackend(
     { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url },
     undefined,
-    undefined,
-    backendTools,
+    { mcpTools: backendTools },
   )
 
   for (const [name, value] of homes) vi.stubEnv(name, value)

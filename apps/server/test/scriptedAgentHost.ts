@@ -4,10 +4,10 @@ import { defaultHarnessSettings } from "@glass/contracts"
 import { Config, Effect, Layer } from "effect"
 import { writeFileSync } from "node:fs"
 import { Changes } from "../src/Changes"
-import { syntheticBranch, syntheticHead } from "./syntheticCheckout"
 import { serveAgentHost } from "../src/agentHost/serve"
 import { hostPidPath } from "./agentHostProcesses"
 import { scriptedAdapter } from "./scriptedAdapter"
+import { syntheticBranch, syntheticHead } from "./syntheticCheckout"
 
 const hostRecord = process.env["GLASS_HOST_RECORD"]
 

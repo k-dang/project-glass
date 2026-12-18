@@ -60,13 +60,10 @@ const fixture = Effect.fnUntraced(function* ({
     GLASS_GIT_REMOTE: github.gitUrl,
   }
 
-  const { client, restart } = yield* restartableBackend(
-    env,
-    home,
-    runners.layer,
-    undefined,
-    git ? undefined : emptyCheckouts,
-  )
+  const { client, restart } = yield* restartableBackend(env, home, {
+    agentRunners: runners.layer,
+    checkouts: git ? undefined : emptyCheckouts,
+  })
 
   const state = (predicate: (state: TourState) => boolean) =>
     until(client.WatchTour({ pullRequest: ref }), predicate)
