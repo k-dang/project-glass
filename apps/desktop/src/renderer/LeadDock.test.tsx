@@ -10,6 +10,7 @@ import {
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect } from "effect"
 import { expect, it } from "vite-plus/test"
+import { findToast } from "../../test/toast"
 import type { FakePullRequestSeed } from "../../../server/test/desktopTests"
 import { base } from "../../test/pullRequests"
 import {
@@ -120,11 +121,11 @@ it("puts the next request in a merged one's place on press, and says it merged o
 
   const needsYou = within(screen.getByRole("region", { name: "Needs you" }))
   expect(needsYou.queryByText("Greet in Dutch")).toBeNull()
-  expect(screen.queryByText("Merged #2")).toBeNull()
+  expect(screen.queryByRole("listitem", { name: "Merged #2" })).toBeNull()
 
   const merge = await next(merges)
   merge.proceed()
-  expect(await screen.findByText("Merged #2")).toBeTruthy()
+  expect(await findToast("Merged #2")).toBeTruthy()
   expect(dock.getByRole("button", { name: /Greet in Welsh/ })).toBeTruthy()
 })
 
@@ -139,7 +140,7 @@ it("merges only the pressed request on a double-click", async () => {
   const merge = await next(merges)
   expect(merge.payload.pullRequest.number).toBe(1)
   merge.proceed()
-  await screen.findByText("Merged #1")
+  await findToast("Merged #1")
   expect(merges).toHaveLength(0)
 })
 
@@ -155,8 +156,8 @@ it.each([
     await dock.findByRole("button", { name: /Greet in Welsh/ })
     ;(await next(merges)).answer(answer)
 
-    expect(await screen.findByText(title)).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Reload" }) !== null).toBe(reloads)
+    const error = await findToast(title)
+    expect(within(error).queryByRole("button", { name: "Reload" }) !== null).toBe(reloads)
     expect(dock.getByRole("button", { name: /Greet in French/ })).toBeTruthy()
     await mergeIn(dock)
   },
@@ -177,7 +178,7 @@ it("moves to the request after the merged one when an earlier one has already le
   await user.click(await mergeIn(dock))
   expect(dock.getByRole("button", { name: /Greet in Welsh/ })).toBeTruthy()
   ;(await next(merges)).proceed()
-  await screen.findByText("Merged #2")
+  await findToast("Merged #2")
   expect(dock.getByRole("button", { name: /Greet in Welsh/ })).toBeTruthy()
 })
 
@@ -190,7 +191,7 @@ it("selects a request whose merge failed while its Lead was closed", async () =>
   await user.click(screen.getByRole("link", { name: "Dashboard" }))
   await waitFor(() => expect(screen.queryByRole("region", { name: "Lead requests" })).toBeNull())
   merge.answer(Effect.fail(new StaleRevision()))
-  await screen.findByText("The pull request has new commits (#2)")
+  await findToast("The pull request has new commits (#2)")
 
   window.history.back()
   await dockOf(/Greet in Dutch/)

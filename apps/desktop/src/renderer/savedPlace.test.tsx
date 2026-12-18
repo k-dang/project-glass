@@ -10,6 +10,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { Effect, Option, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { afterEach, expect, it, vi } from "vite-plus/test"
+import { findToast } from "../../test/toast"
 import { rememberPlace, savedDestinationsAtom } from "./savedPlace"
 import { thread } from "../../test/thread"
 import { base, diff } from "../../test/pullRequests"
@@ -339,8 +340,8 @@ it("reports a failed position save and retries without interrupting the review",
   ;(await next(saves)).answer(
     Effect.fail(new SavedPlaceError({ message: "Couldn't save your place. Try again." })),
   )
-  await screen.findByText("Couldn't save your place")
-  await user.click(screen.getByRole("button", { name: "Retry" }))
+  const error = await findToast("Couldn't save your place")
+  await user.click(within(error).getByRole("button", { name: "Retry" }))
   ;(await next(saves)).proceed()
   expect(screen.getByRole("tab", { name: "Changes" }).getAttribute("aria-selected")).toBe("true")
 })

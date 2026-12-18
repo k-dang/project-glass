@@ -2,6 +2,7 @@
 import { BinaryFile, type Tour } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, it } from "vite-plus/test"
+import { findToast } from "../../test/toast"
 import {
   chapter,
   changes,
@@ -197,23 +198,23 @@ it("announces a Tour that finishes writing, but not one already saved, cancelled
   const f = mount()
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
   const sidebar = await screen.findByRole("region", { name: "Saved Tour" })
-  expect(screen.queryByText("Tour ready")).toBeNull()
+  expect(screen.queryByRole("listitem", { name: "Tour ready" })).toBeNull()
 
   await f.user.click(within(sidebar).getByRole("button", { name: "Rewrite" }))
   await screen.findByText("Checking agent…")
   await f.user.click(screen.getByRole("button", { name: "Cancel" }))
   await within(sidebar).findByRole("button", { name: "Rewrite" })
-  expect(screen.queryByText("Tour ready")).toBeNull()
+  expect(screen.queryByRole("listitem", { name: "Tour ready" })).toBeNull()
 
   await f.user.click(within(sidebar).getByRole("button", { name: "Rewrite" }))
   await f.runners.refuse("failed", "The runner quit.")
   await screen.findByText("The runner quit.")
-  expect(screen.queryByText("Tour ready")).toBeNull()
+  expect(screen.queryByRole("listitem", { name: "Tour ready" })).toBeNull()
 
   await f.user.click(screen.getByRole("button", { name: "Try again" }))
   await f.runners.ready()
   await f.runners.answer({ intent: tour.intent, chapters: tour.chapters, unplacedFiles: [] })
-  const toast = (await screen.findByText("Tour ready")).closest<HTMLElement>("[data-slot=toast]")!
+  const toast = await findToast("Tour ready")
   expect(toast.textContent).toContain("2 Chapters")
 
   await f.user.click(within(toast).getByRole("button", { name: "Start reading" }))

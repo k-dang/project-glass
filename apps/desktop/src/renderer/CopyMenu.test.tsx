@@ -3,6 +3,7 @@ import { PullRequest } from "@glass/contracts"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, it, vi } from "vite-plus/test"
+import { findToast } from "../../test/toast"
 import { Toaster } from "@/components/ui/toast"
 import { pullRequestFields } from "../../test/workspace"
 import { CopyMenu } from "./CopyMenu"
@@ -60,7 +61,7 @@ it("copies each exact value with C then its key, with success feedback and focus
     await waitFor(() => expect(document.activeElement).toBe(menu))
     await user.keyboard(key)
     expect(write).toHaveBeenLastCalledWith(value)
-    await screen.findByText(message)
+    await findToast(message)
     expect(screen.queryByRole("dialog", { name: "Copy" })).toBeNull()
     await waitFor(() => expect(document.activeElement).toBe(opener))
   }
@@ -118,9 +119,9 @@ it("keeps failures open for retry and ignores repeats and composition", async ()
   fireEvent.keyDown(menu, { key: "g", isComposing: true })
   expect(write).not.toHaveBeenCalled()
   await user.keyboard("g")
-  await screen.findByText("Couldn't copy to the clipboard")
+  await findToast("Couldn't copy to the clipboard")
   expect(screen.getByRole("dialog", { name: "Copy" })).toBe(menu)
   await user.keyboard("g")
-  await screen.findByText("PR link copied")
+  await findToast("PR link copied")
   expect(write).toHaveBeenCalledTimes(2)
 })
