@@ -1,6 +1,8 @@
 import {
   type CheckIn,
   InboxThread,
+  InboxRecruit,
+  type Swarm,
   InboxIssue,
   type Issue,
   IssueStalled,
@@ -34,6 +36,7 @@ import {
   Struct,
 } from "effect"
 import { CheckIns } from "./CheckIns"
+import { memberOf, SwarmStore } from "./SwarmStore"
 import { Issues } from "./Issues"
 import { Threads, type FinishedThread, type WaitingThread } from "./Threads"
 import { GlobalChat } from "./GlobalChat"
@@ -76,6 +79,27 @@ const waitingItem = ({ thread, requests }: WaitingThread) => {
 
 const globalItem = (requests: ReadonlyArray<WaitingRequest>) =>
   Arr.isReadonlyArrayNonEmpty(requests) ? [InboxGlobalChat.make(waitingOn(requests))] : []
+
+const recruits = (swarm: Swarm) =>
+  swarm.on
+    ? swarm.members.flatMap((member) => {
+        if (member.state !== "proposed" || member.invitedBy === null) return []
+
+        const inviter = memberOf(swarm, member.invitedBy)
+
+        return inviter
+          ? [
+              InboxRecruit.make({
+                swarmId: swarm.id,
+                objective: swarm.objective,
+                inviter: inviter.name,
+                member,
+                since: member.since,
+              }),
+            ]
+          : []
+      })
+    : []
 
 const finishedItem = ({ thread, ended }: FinishedThread) =>
   InboxThread.make({
@@ -191,6 +215,7 @@ interface Waiting {
   readonly checkIns: ReadonlyArray<CheckIn>
   readonly outsideAgentRequests: ReadonlyArray<OutsideAgentRequest>
   readonly global: ReadonlyArray<WaitingRequest>
+  readonly proposals: ReadonlyArray<InboxRecruit>
 }
 
 const inboxOf = (waiting: Waiting): InboxItems => {
@@ -205,6 +230,7 @@ const inboxOf = (waiting: Waiting): InboxItems => {
       ...waiting.checkIns,
       ...waiting.outsideAgentRequests,
       ...globalItem(waiting.global),
+      ...waiting.proposals,
     ],
     order,
   )
@@ -220,6 +246,7 @@ export class Inbox extends Context.Service<
     Inbox,
     Effect.gen(function* () {
       const threads = yield* Threads
+      const swarms = yield* SwarmStore
       const issues = yield* Issues
       const inputs = yield* AgentInputs
       const checkIns = yield* CheckIns
@@ -251,6 +278,10 @@ export class Inbox extends Context.Service<
             checkIns.watch(),
             oauth.watchRequests(),
             globalChat.waiting,
+            swarms.watch().pipe(
+              Stream.map((groups) => groups.flatMap(recruits)),
+              Stream.changesWith(Schema.toEquivalence(Schema.Array(InboxRecruit))),
+            ),
           ).pipe(
             Stream.map(
               ([
@@ -267,6 +298,7 @@ export class Inbox extends Context.Service<
                 checkingIn,
                 connecting,
                 global,
+                proposals,
               ]) =>
                 inboxOf({
                   listed,
@@ -282,6 +314,7 @@ export class Inbox extends Context.Service<
                   checkIns: checkingIn,
                   outsideAgentRequests: connecting,
                   global,
+                  proposals,
                 }),
             ),
             Stream.changesWith(Schema.toEquivalence(InboxItems)),

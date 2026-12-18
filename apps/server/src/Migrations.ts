@@ -55,6 +55,7 @@ import threadCleanup from "./migrations/0054_thread_cleanup"
 import swarms from "./migrations/0055_swarms"
 import swarmThreads from "./migrations/0056_swarm_threads"
 import swarmDelivery from "./migrations/0057_swarm_delivery"
+import swarmMemberSince from "./migrations/0058_swarm_member_since"
 
 const migrations = {
   "0001_baseline": baseline,
@@ -113,6 +114,7 @@ const migrations = {
   "0055_swarms": swarms,
   "0056_swarm_threads": swarmThreads,
   "0057_swarm_delivery": swarmDelivery,
+  "0058_swarm_member_since": swarmMemberSince,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

@@ -40,9 +40,11 @@ export const swarmBranch = (id: string) => `swarm/${id}`
 export const newMember = (
   { harness, model, effort }: SwarmPeer,
   number: number,
+  since: DateTime.Utc,
   invitation?: { readonly invitedBy: string; readonly purpose: string },
 ): SwarmMember => ({
   threadId: randomUUID(),
+  since,
   name: `${harnessDefinitions[harness].name} ${number}`,
   harness,
   model,
@@ -167,15 +169,16 @@ export class SwarmStore extends Context.Service<
               }
 
               const { peers, ...request } = input
+              const createdAt = yield* DateTime.now
 
               return {
                 ...request,
-                createdAt: yield* DateTime.now,
+                createdAt,
                 prepared: false,
                 on: true,
                 plan: "",
                 planVersion: 0,
-                members: Arr.map(peers, (peer, index) => newMember(peer, index + 1)),
+                members: Arr.map(peers, (peer, index) => newMember(peer, index + 1, createdAt)),
               }
             }),
           ),

@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { TextFile, listValues, threadLists } from "@glass/contracts"
+import { SwarmMember, TextFile, listValues, threadLists } from "@glass/contracts"
 import { DateTime, Effect } from "effect"
 import { existsSync } from "node:fs"
 import { writeFile } from "node:fs/promises"
@@ -7,7 +7,7 @@ import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { gitIn } from "../test/gitRepositories"
 import { peer, swarmFixture } from "../test/swarmFixture"
-import { settled } from "../test/threadsFixture"
+import { callsFrom, decodeCall, glassCall, settled } from "../test/threadsFixture"
 import { until } from "../test/until"
 
 it.live(
@@ -77,6 +77,38 @@ it.live(
       assert.isEmpty(yield* until(restarted.WatchSwarms()))
       assert.isEmpty(yield* until(restarted.WatchThreads().pipe(threadLists)))
     }),
+)
+
+it.live("keeps an approved recruitment retryable if the shared worktree is unavailable", () =>
+  Effect.gen(function* () {
+    const f = yield* swarmFixture
+    const { members, id } = yield* f.client.StartSwarm({ ...f.input, peers: [peer] })
+    const first = members[0].threadId
+    yield* f.transcript(first, settled(1))
+    const propose = callsFrom(f, first)
+
+    const { threadId } = decodeCall(SwarmMember)(
+      yield* propose(glassCall("swarm_recruit", { ...peer, purpose: "Check repeated reconnects" })),
+    )
+
+    const elsewhere = join(f.home, "moved")
+    gitIn(f.clone.checkout, "worktree", "move", f.folder, elsewhere)
+
+    const error = yield* f.client
+      .ReviewSwarmRecruit({ id, threadId, approve: true })
+      .pipe(Effect.flip)
+
+    assert.include(error.message, "missing")
+    const [blocked] = yield* until(f.client.WatchSwarms())
+    assert.equal(blocked?.members[1]?.state, "failed")
+    assert.equal(blocked?.members[1]?.problem, error.message)
+    gitIn(f.clone.checkout, "worktree", "move", elsewhere, f.folder)
+    const retried = yield* f.client.RetrySwarm({ id })
+    assert.equal(retried.members[1]?.state, "invited")
+    assert.equal(retried.members[1]?.threadId, threadId)
+    yield* f.transcript(threadId, settled(1))
+    assert.lengthOf(yield* f.threads, 2)
+  }),
 )
 
 it.live(

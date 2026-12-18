@@ -95,7 +95,16 @@ const make = Effect.gen(function* () {
     )
 
     if (pending.length === 0) return swarm
-    const worktree = yield* prepare(swarm)
+
+    const worktree = yield* prepare(swarm).pipe(
+      Effect.tapError(({ message }) =>
+        only === undefined
+          ? Effect.void
+          : store.update(swarm.id, (current) =>
+              Effect.succeed(withMember(current, only, { state: "failed", problem: message })),
+            ),
+      ),
+    )
 
     const admit = Effect.fnUntraced(function* (peer: SwarmMember) {
       const mark = (state: SwarmMember["state"], problem: string | null = null) =>

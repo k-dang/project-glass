@@ -38,6 +38,20 @@ export const updateComposed = async (
   )
 }
 
+export function useLeft() {
+  const left = useRef(false)
+
+  useEffect(() => {
+    left.current = false
+
+    return () => {
+      left.current = true
+    }
+  }, [])
+
+  return left
+}
+
 export function usePersistedComposer(composer: PersistedComposer) {
   const registry = useContext(RegistryContext)
   const [written, setWritten] = useAtom(writtenAtom(composer.composerKey))

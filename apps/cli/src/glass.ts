@@ -31,6 +31,8 @@ const inboxLine = (item: InboxItem) =>
     AgentInput: ({ askedBy, title }) => `${askedBy}  ${title}`,
     CheckIn: ({ askedBy, folder }) => `Check-in from ${askedBy}  ${folder}`,
     OutsideAgentRequest: ({ name }) => `Outside agent request  ${name}`,
+    SwarmRecruit: ({ inviter, member, objective }) =>
+      `${objective.split("\n", 1)[0]}  ${inviter} wants to start ${member.name} (${member.model ?? "default model"})  ${member.purpose ?? ""}`,
     GlobalChat: () => "Global chat is waiting for an answer",
   })
 

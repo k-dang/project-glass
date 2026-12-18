@@ -36,7 +36,7 @@ const fromKey = (key: string) => (key === DEFAULT_KEY ? null : key)
 
 const effortName = (level: string) => level.charAt(0).toUpperCase() + level.slice(1)
 
-const find = (listed: AgentModels, id: string | null) =>
+export const selectedModel = (listed: AgentModels, id: string | null) =>
   id === null ? listed.defaultModel : listed.models.find((m) => m.id === id)
 
 export function ModelPicker<H extends AgentHarness>(props: {
@@ -90,7 +90,7 @@ export function ModelPicker<H extends AgentHarness>(props: {
       ),
     }))
     .onSuccess((models) => {
-      const current = find(models, model)
+      const current = selectedModel(models, model)
 
       return {
         summary: current?.name ?? model ?? "Default model",
@@ -178,7 +178,7 @@ function Models({
 }) {
   const { defaultModel, models } = props.models
   const { model, effort } = props
-  const current = find(props.models, model)
+  const current = selectedModel(props.models, model)
   const currentKey = toKey(model)
 
   const rows: Array<ModelRow> = []
@@ -199,7 +199,10 @@ function Models({
   const choose = (chosen: string) => {
     if (chosen !== currentKey) {
       const next = fromKey(chosen)
-      const kept = effort !== null && (find(props.models, next)?.efforts ?? []).includes(effort)
+
+      const kept =
+        effort !== null && (selectedModel(props.models, next)?.efforts ?? []).includes(effort)
+
       props.onChange({ model: next, effort: kept ? effort : null })
     }
 

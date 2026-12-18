@@ -7,7 +7,7 @@ import {
   InputRequest,
   inputRequestsOf,
   CheckInResult,
-  InboxItem,
+  AgentInboxItem,
   InputCancelled,
 } from "@glass/contracts"
 import { Duration, Effect, Match, Option, Predicate, Schema, Stream } from "effect"
@@ -29,7 +29,7 @@ const ListInbox = Tool.make("list_inbox", {
   success: Schema.Struct({
     items: Schema.Array(
       Schema.Struct({
-        item: InboxItem,
+        item: AgentInboxItem,
         requests: Schema.Array(InputRequest),
       }),
     ),
@@ -183,6 +183,7 @@ export const InputToolHandlers = InputTools.toLayer(
         first(inbox.watch()).pipe(
           Effect.map((items) => ({
             items: items
+              .filter((item) => !Predicate.isTagged(item, "SwarmRecruit"))
               .filter((item) => !Predicate.isTagged(item, "Thread") || item.thread.swarmId === null)
               .map((item) => ({
                 item,

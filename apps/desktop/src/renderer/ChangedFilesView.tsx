@@ -1,4 +1,4 @@
-import type { LineReviewThread } from "@glass/contracts"
+import type { ChangedFile, LineReviewThread } from "@glass/contracts"
 import type {
   CodeViewItem,
   CodeViewLineSelection,
@@ -28,6 +28,8 @@ import { LineAsk } from "./Asks"
 import { LineDraft } from "./Drafts"
 import {
   type CollapseChoices,
+  layOut,
+  noneCollapsedWhenSuggested,
   inHunk,
   type LineNote,
   type LineNotes,
@@ -124,6 +126,34 @@ export interface DiffViewProps<M> {
   onSelectedLinesChange?: (selection: CodeViewLineSelection | null) => void
   renderFileActions?: (path: string) => ReactNode
   ref: RefObject<ViewHandle<M> | null>
+}
+
+export function ReadOnlyDiff(props: {
+  changes: ReadonlyArray<ChangedFile>
+  loadDiffFiles?: FileDiffContentsLoader
+}) {
+  const { files } = useMemo(() => layOut(props.changes), [props.changes])
+  const view = useRef<ViewHandle<undefined>>(null)
+  const { opened, setFilesOpen } = useOpenedFiles(() => view.current)
+
+  if (files.length === 0)
+    return <p className="px-5 py-4 text-sm text-muted-foreground">No files changed.</p>
+
+  return (
+    <DiffView
+      ref={view}
+      initialPath={null}
+      files={files}
+      display={defaultDisplay}
+      opened={opened}
+      all="expanded"
+      collapsedWhenSuggested={noneCollapsedWhenSuggested}
+      onOpenChange={(path, open) => setFilesOpen([path], open)}
+      summaries={null}
+      renderGutterUtility={null}
+      {...(props.loadDiffFiles && { loadDiffFiles: props.loadDiffFiles })}
+    />
+  )
 }
 
 export function DiffView<M>(props: DiffViewProps<M>) {

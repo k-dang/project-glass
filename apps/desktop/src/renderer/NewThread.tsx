@@ -3,9 +3,11 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import { type MessageInput, repositoryKey } from "@glass/contracts"
 import { useNavigate, useRouter } from "@tanstack/react-router"
 import { Data, Exit } from "effect"
-import { LoaderCircle } from "lucide-react"
-import { useContext, useEffect, useRef, useState } from "react"
+import { LoaderCircle, Network } from "lucide-react"
+import { useContext, useEffect, useState } from "react"
 import { flushSync } from "react-dom"
+import { Toggle } from "@/components/ui/toggle"
+import { SwarmDraft } from "./SwarmDraft"
 import { MessageGroup } from "@/components/ui/message"
 import { toast } from "@/components/ui/toast"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
@@ -15,7 +17,7 @@ import { DitherGlow } from "./DitherGlow"
 import { ThreadFrame } from "./ThreadFrame"
 import { UserMessage } from "./UserMessage"
 import { MessageBox } from "./MessageBox"
-import { newThreadComposer, usePersistedComposer } from "./composer"
+import { newThreadComposer, useLeft, usePersistedComposer } from "./composer"
 import { type Problem, problemOf } from "./problems"
 import { type Setup, ThreadSetup } from "./ThreadSetup"
 import { startViewTransition } from "./viewTransition"
@@ -23,16 +25,30 @@ import { startViewTransition } from "./viewTransition"
 export function NewThread(props: { repository: string | undefined }) {
   const navigate = useNavigate()
   const visit = useRevisits()
+  const [swarm, setSwarm] = useState(false)
+
+  const mode = (
+    <Toggle
+      size="sm"
+      pressed={swarm}
+      onPressedChange={setSwarm}
+      className="text-muted-foreground aria-pressed:text-foreground"
+    >
+      <Network aria-hidden />
+      Swarm
+    </Toggle>
+  )
 
   return (
     <ThreadSetup
+      renderSwarm={swarm ? (setup) => <SwarmDraft setup={setup} mode={mode} /> : undefined}
       repository={props.repository}
       onRepositoryChange={(repository) =>
         void navigate({ to: "/threads/new", search: { repository } })
       }
       resetKey={visit}
     >
-      {(setup) => <Draft setup={setup} />}
+      {(setup) => <Draft setup={setup} mode={mode} />}
     </ThreadSetup>
   )
 }
@@ -62,21 +78,7 @@ const Start = Data.taggedEnum<Start>()
 
 const drafting = Start.Draft()
 
-function useLeft() {
-  const left = useRef(false)
-
-  useEffect(() => {
-    left.current = false
-
-    return () => {
-      left.current = true
-    }
-  }, [])
-
-  return left
-}
-
-function Draft(props: { setup: Setup }) {
+function Draft(props: { setup: Setup; mode: React.ReactNode }) {
   const { where, repository, baseBranch, input } = props.setup
   const navigate = useNavigate()
   const [composed, setComposed] = usePersistedComposer(newThreadComposer)
@@ -195,6 +197,7 @@ function Draft(props: { setup: Setup }) {
       >
         {starting === null && (
           <div className="flex min-w-0 flex-wrap items-center gap-1 [view-transition-name:new-thread-options] [&>button]:min-w-0">
+            {props.mode}
             {props.setup.chips}
           </div>
         )}

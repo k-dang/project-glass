@@ -16,6 +16,7 @@ export function ConfirmationDialog(props: {
   description: string
   confirmLabel: string
   confirmDisabled?: boolean
+  pending?: boolean
   confirmVariant?: "default" | "destructive"
   onConfirm: () => void
   onCancel: () => void
@@ -25,7 +26,7 @@ export function ConfirmationDialog(props: {
     <AlertDialog
       open={props.open}
       onOpenChange={(open) => {
-        if (!open) props.onCancel()
+        if (!open && !props.pending) props.onCancel()
       }}
     >
       <AlertDialogContent>
@@ -35,10 +36,10 @@ export function ConfirmationDialog(props: {
         </AlertDialogHeader>
         {props.children}
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={props.pending ?? false}>Cancel</AlertDialogCancel>
           <Button
             variant={props.confirmVariant ?? "destructive"}
-            disabled={props.confirmDisabled ?? false}
+            disabled={props.pending || props.confirmDisabled || false}
             onClick={props.onConfirm}
           >
             {props.confirmLabel}
