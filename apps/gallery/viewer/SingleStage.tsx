@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { Shot } from "../shot.ts"
 import { alt, schemesShown, src, type Framing, type Scheme, type SchemeChoice } from "./model.ts"
 
-// WARNING: A new <img> paints blank until its PNG decodes, so the next shot decodes off-screen while the old one stays.
 const decoded = new Map<string, Promise<HTMLImageElement>>()
 
 const decode = (url: string) => {
@@ -13,12 +12,12 @@ const decode = (url: string) => {
   const img = new Image()
   img.src = url
 
-  const ready = img.decode().then(
-    () => img,
-    () => img,
-  )
-
+  const ready = img.decode().then(() => img)
   decoded.set(url, ready)
+
+  void ready.catch(() => {
+    if (decoded.get(url) === ready) decoded.delete(url)
+  })
 
   return ready
 }
@@ -38,18 +37,34 @@ interface SingleStageProps {
 }
 
 export const SingleStage = ({ shot, previous, next, scheme, framing }: SingleStageProps) => {
+  const requested = useMemo(
+    () => ({ shot, schemes: schemesShown(scheme), framing }),
+    [shot, scheme, framing],
+  )
+
   const [displayed, setDisplayed] = useState<Displayed | null>(null)
+  const [failed, setFailed] = useState<Displayed | null>(null)
+  const showRetry = failed === requested
 
   useEffect(() => {
-    const schemes = schemesShown(scheme)
+    if (showRetry) return undefined
+
+    const { schemes } = requested
     let live = true
 
-    void Promise.all(schemes.map((shown) => decode(src(shot, shown, framing)))).then(() => {
-      if (live) setDisplayed({ shot, schemes, framing })
-    })
+    void Promise.all(
+      schemes.map((shown) => decode(src(requested.shot, shown, requested.framing))),
+    ).then(
+      () => {
+        if (live) setDisplayed(requested)
+      },
+      () => {
+        if (live) setFailed(requested)
+      },
+    )
 
-    const kept = [shot, next, previous].flatMap((near) =>
-      near === undefined ? [] : schemes.map((shown) => src(near, shown, framing)),
+    const kept = [requested.shot, next, previous].flatMap((near) =>
+      near === undefined ? [] : schemes.map((shown) => src(near, shown, requested.framing)),
     )
 
     for (const url of decoded.keys()) if (!kept.includes(url)) decoded.delete(url)
@@ -59,21 +74,29 @@ export const SingleStage = ({ shot, previous, next, scheme, framing }: SingleSta
     return () => {
       live = false
     }
-  }, [shot, previous, next, scheme, framing])
+  }, [requested, previous, next, showRetry])
 
-  if (displayed === null) return <div className="stage" />
-
-  const pair = displayed.schemes.length > 1
-  const urls = displayed.schemes.map((shown) => src(displayed.shot, shown, displayed.framing))
+  const pair = displayed?.schemes.length === 2
+  const urls = displayed?.schemes.map((shown) => src(displayed.shot, shown, displayed.framing))
 
   return (
-    <div className={pair ? "stage both" : "stage"} key={urls.join()}>
-      {displayed.schemes.map((shown, index) => (
-        <figure key={shown}>
-          <img src={urls[index]} alt={alt(displayed.shot, shown)} />
-          {pair && <figcaption>{shown === "light" ? "Light" : "Dark"}</figcaption>}
-        </figure>
-      ))}
-    </div>
+    <>
+      {showRetry && (
+        <div className="load-error" role="alert">
+          Couldn’t load {shot.name}.{displayed && " Showing the previous image."}
+          <button type="button" onClick={() => setFailed(null)}>
+            Retry
+          </button>
+        </div>
+      )}
+      <div className={pair ? "stage both" : "stage"} key={urls?.join()}>
+        {displayed?.schemes.map((shown, index) => (
+          <figure key={shown}>
+            <img src={urls?.[index]} alt={alt(displayed.shot, shown)} />
+            {pair && <figcaption>{shown === "light" ? "Light" : "Dark"}</figcaption>}
+          </figure>
+        ))}
+      </div>
+    </>
   )
 }
