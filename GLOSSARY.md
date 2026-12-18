@@ -220,6 +220,16 @@ is bypass can start an Agent review, which runs on this device and asks the user
 is not a Session, which is one stretch of the Global chat.
 _Avoid_: Conversation, chat, bot, box
 
+**Swarm**:
+A group of fresh Threads working as peers on one request, in one local worktree.
+They share a plan and a conversation with the user. The first member proposes a plan.
+Each member can reply, revise the plan, invite another agent or leave independently.
+Turning the Swarm off keeps its history. A Swarm has no Lead.
+
+**Peer conversation**:
+The messages members of a Swarm send each other, separate from their replies to the user.
+The user can read them. Addressing a peer requests its attention. A broadcast does not.
+
 **Thread's PR**:
 The PR whose head is the branch the Thread's folder has checked out.
 _Avoid_: Linked PR, agent PR
