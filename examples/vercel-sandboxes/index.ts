@@ -34,10 +34,11 @@ const DEFAULT_AGENT_MODEL = MODELS.find(({ id }) => id === `vercel-ai-gateway/${
 if (DEFAULT_AGENT_MODEL === undefined)
   throw new Error(`pi-ai doesn't list ${DEFAULT_MODEL}; pick a default model it has`)
 
-// WARNING: The bracket keeps pkill from matching the shell that runs it.
-const END_HOST = `pkill -f '[n]ode ${HOST}/agent-host.mjs'; flock -w 30 ${HOST}/host.lock true`
+const HOST_COMMAND = `node ${HOST}/agent-host.mjs`
 
-const START_HOST = `cd ${WORK} && set -a && . ${HOST}/host.env && set +a && exec flock -n ${HOST}/host.lock node ${HOST}/agent-host.mjs >> ${HOST}/host.log 2>&1`
+const END_HOST = `pkill -fx '${HOST_COMMAND.replaceAll(".", "[.]")}'; flock -w 30 ${HOST}/host.lock true`
+
+const START_HOST = `cd ${WORK} && set -a && . ${HOST}/host.env && set +a && exec flock -n ${HOST}/host.lock ${HOST_COMMAND} >> ${HOST}/host.log 2>&1`
 
 interface SandboxAddress {
   readonly name: string
