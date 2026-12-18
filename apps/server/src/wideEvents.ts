@@ -1,5 +1,12 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
-import { burstCounter } from "@glass/contracts"
+import {
+  burstCounter,
+  GlassRpcs,
+  RPC_PATH,
+  SANDBOX_TUNNEL_PATH,
+  THREAD_FILES_PATH,
+  VISUALIZATIONS_PATH,
+} from "@glass/contracts"
 import {
   Cause,
   Clock,
@@ -13,82 +20,45 @@ import {
   Option,
   Predicate,
   References,
+  Schema,
   Tracer,
 } from "effect"
 import type { HttpClient } from "effect/http"
 import { OtlpLogger, OtlpSerialization, OtlpTracer } from "effect/observability"
 import { randomUUID } from "node:crypto"
-import type { Delivery } from "./ThreadTurns"
+import { MCP_PATH, mcpProtocol } from "./mcp/mcpHttp"
+import {
+  type LiteralText,
+  projectUnit,
+  type RecordedFields,
+  traceId,
+  type UnitFields,
+} from "./unitFields"
 import { untilDesktopStops } from "./desktopMain"
-
-// WARNING: Fields hold only IDs, counts, choices and durations, never message text, prompts, diffs, transcripts or credentials: users attach backend.log to bug reports.
-interface UnitFields {
-  readonly pr?: string
-  readonly head?: string
-  readonly thread_id?: string
-  readonly turn_id?: string | undefined
-  readonly tool?: string
-  readonly caller_id?: string
-  readonly tool_failed?: boolean
-  readonly harness?: string | null
-  readonly model?: string | null
-  readonly effort?: string | null
-  readonly sandbox_provider?: string | null
-  readonly clone?: "new" | "existing"
-  readonly prefetched?: boolean
-  readonly checkout_ms?: number
-  readonly agent_ms?: number
-  readonly ending?: string
-  readonly delivery?: Delivery
-  readonly tool_calls?: number
-  readonly failed_tool_calls?: number
-  readonly ended_lookups?: number
-  readonly to_dos_done?: number
-  readonly subscriber?: string
-  readonly subjects?: string
-  readonly subscription_ids?: string
-  readonly kinds?: string
-}
+import { type DiagnosticError, diagnosticError } from "./diagnosticError"
 
 type DurationField = "checkout_ms" | "agent_ms"
 
 interface Ending {
   readonly level: "INFO" | "WARN" | "ERROR"
   readonly outcome: "success" | "failure" | "interrupted"
-  readonly error: { readonly tag: string; readonly message: string } | undefined
+  readonly error: DiagnosticError | undefined
 }
 
 const endingOf = (exit: Exit.Exit<unknown, unknown>): Ending => {
   if (Exit.isSuccess(exit)) return { level: "INFO", outcome: "success", error: undefined }
 
-  const error = Cause.findErrorOption(exit.cause)
+  const error = diagnosticError(exit.cause)
 
-  if (Option.isSome(error)) {
-    const value = error.value
-
-    return {
-      level: "WARN",
-      outcome: "failure",
-      error: {
-        tag: Predicate.hasProperty(value, "_tag") ? String(value._tag) : "Unknown",
-        message: Predicate.hasProperty(value, "message") ? String(value.message) : String(value),
-      },
-    }
-  }
-
-  return Cause.hasDies(exit.cause)
-    ? {
-        level: "ERROR",
-        outcome: "failure",
-        error: { tag: "Defect", message: Cause.pretty(exit.cause) },
-      }
-    : { level: "INFO", outcome: "interrupted", error: undefined }
+  return error === undefined
+    ? { level: "INFO", outcome: "interrupted", error }
+    : { level: error.tag === "Defect" ? "ERROR" : "WARN", outcome: "failure", error }
 }
 
 interface UnitLine extends Ending {
   readonly event: string
   readonly duration_ms: number
-  readonly trace_id: string
+  readonly trace_id: string | undefined
 }
 
 interface LogLine {
@@ -105,7 +75,90 @@ type Emit = (
   extra: Iterable<readonly [string, unknown]>,
 ) => void
 
-const units = new WeakSet<Tracer.Span>()
+const units = new WeakMap<Tracer.Span, RecordedFields>()
+
+const addFields = (span: Tracer.Span, fields: UnitFields) => {
+  const safe = projectUnit(fields)
+  const unit = units.get(span)
+
+  if (unit !== undefined) Object.assign(unit, safe)
+
+  for (const [key, value] of Object.entries(safe)) span.attribute(key, value)
+}
+
+const Job = Context.Reference<UnitFields | undefined>("@glass/server/DiagnosticJob", {
+  defaultValue: () => undefined,
+})
+
+export const withUnit = <const Name extends string>(
+  name: Name & LiteralText<NoInfer<Name>>,
+  fields: UnitFields = {},
+) => Effect.withSpan(name, { root: true, annotations: Context.make(Job, fields) })
+
+const routes = new Set<string>([
+  "/health",
+  RPC_PATH,
+  `${THREAD_FILES_PATH}/*`,
+  `${SANDBOX_TUNNEL_PATH}/:threadId/:port`,
+  `${VISUALIZATIONS_PATH}/:id`,
+  MCP_PATH,
+  "/.well-known/oauth-protected-resource/mcp",
+  "/.well-known/oauth-authorization-server",
+  "/oauth/mcp/register",
+  "/oauth/mcp/authorize",
+  "/oauth/mcp/decision",
+  "/oauth/mcp/token",
+])
+
+const mcpMethods = new Set(
+  Array.from(
+    mcpProtocol.clientRpcs.requests.keys(),
+    (method) => `@effect/mcp/${mcpProtocol.protocolVersion}/${method}`,
+  ),
+)
+
+const isMethod = Schema.is(
+  Schema.Literals(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
+)
+
+const unitDetails = (span: Tracer.Span) => {
+  const attributes = span.attributes
+  const fields = units.get(span)
+
+  if (Context.get(span.annotations, Job) !== undefined) return { event: span.name, fields }
+
+  const method = attributes.get("http.request.method")
+
+  if (isMethod(method)) {
+    const route = attributes.get("http.route")
+    const status = attributes.get("http.response.status_code")
+
+    return {
+      event: method,
+      fields: {
+        ...fields,
+        "http.request.method": method,
+        "http.route": Predicate.isString(route) && routes.has(route) ? route : undefined,
+        "http.response.status_code": Predicate.isNumber(status) ? status : undefined,
+      },
+    }
+  }
+
+  if (GlassRpcs.requests.has(span.name))
+    return { event: span.name, fields: { ...fields, "rpc.method": span.name } }
+
+  const rpc = attributes.get("rpc.method")
+
+  if (Predicate.isString(rpc) && mcpMethods.has(rpc))
+    return { event: `McpServer.${rpc}`, fields: { ...fields, "rpc.method": rpc } }
+
+  const delay = attributes.get("delay_ms")
+
+  if (span.name === "backend.stall" && Predicate.isNumber(delay))
+    return { event: span.name, fields: { delay_ms: delay } }
+
+  return { event: "Unknown", fields }
+}
 
 const asUnit = (span: Tracer.Span, emit: Emit) => {
   const end = span.end.bind(span)
@@ -113,20 +166,25 @@ const asUnit = (span: Tracer.Span, emit: Emit) => {
   span.end = (endTime, exit) => {
     if (Predicate.isTagged(span.status, "Ended")) return
     end(endTime, exit)
+    const { event, fields } = unitDetails(span)
 
     emit(
       new Date(Number(endTime / 1_000_000n)).toISOString(),
       {
         ...endingOf(exit),
-        event: span.name,
+        event,
         duration_ms: Math.round(Number(endTime - span.status.startTime) / 1_000_000),
-        trace_id: span.traceId,
+        trace_id: traceId(span.traceId),
       },
-      span.attributes,
+      Object.entries(fields ?? {}),
     )
   }
 
-  units.add(span)
+  units.set(span, {})
+
+  const job = Context.get(span.annotations, Job)
+
+  if (job !== undefined) addFields(span, job)
 
   return span
 }
@@ -179,7 +237,7 @@ const lineLogger = (emit: Emit) =>
         message: text,
         details: details.length === 0 ? undefined : details,
         cause,
-        trace_id: options.fiber.cache.span?.traceId,
+        trace_id: traceId(options.fiber.cache.span?.traceId),
       },
       Object.entries(annotations),
     )
@@ -290,7 +348,7 @@ export const annotateUnit = (fields: UnitFields) =>
     Effect.sync(() => {
       const unit = unitOf(fiber.cache.span)
 
-      for (const [key, value] of Object.entries(fields)) unit?.attribute(key, value)
+      if (unit !== undefined) addFields(unit, fields)
     }),
   )
 
@@ -312,7 +370,7 @@ export const recordDuration =
 const nanos = (at: DateTime.DateTime) => BigInt(DateTime.toEpochMillis(at)) * 1_000_000n
 
 export const recordUnit = (
-  name: string,
+  name: "Turn" | "Update",
   unit: {
     readonly startedAt: DateTime.DateTime
     readonly endedAt: DateTime.DateTime
@@ -325,7 +383,7 @@ export const recordUnit = (
       const span = fiber.getRef(Tracer.Tracer).span({
         name,
         parent: Option.none(),
-        annotations: Context.empty(),
+        annotations: Context.make(Job, unit.fields),
         links: [],
         startTime: nanos(unit.startedAt),
         kind: "internal",
@@ -333,7 +391,6 @@ export const recordUnit = (
         sampled: true,
       })
 
-      for (const [key, value] of Object.entries(unit.fields)) span.attribute(key, value)
       span.end(nanos(unit.endedAt), unit.exit)
     }),
   )

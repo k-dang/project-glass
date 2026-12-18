@@ -32,6 +32,6 @@ Preconditions:
 
 ## Gotchas
 
-- Request logging is disabled on purpose because the secret is a query parameter, but each request is still a unit of work: `backend.log` gets one JSON line per request whose `url.full` shows the token as `token=REDACTED`. `grep -c verify-secret` on the log must print 0; the secret appearing there is a regression.
+- Each request writes a JSON unit with its method, matched route template and status. Check that `backend.log` has no `url.full`, `url.query`, user agent or request header values. Send a second query parameter and a user agent with a private marker and confirm both that marker and `verify-secret` occur zero times. OTLP spans have their own token redaction.
 - `access-rpc` from a script needs an Effect RPC client; `apps/server/test/harness.ts` shows the shape. The desktop recipe in [GitHub connection](./github-connection.md) exercises it through the real renderer.
 - Kill the PID you started, never `node` by name.

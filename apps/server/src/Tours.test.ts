@@ -1,11 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import {
-  type EngineHarness,
-  PullRequestRef,
-  Revision,
-  TOKEN_PARAM,
-  type TourState,
-} from "@glass/contracts"
+import { type EngineHarness, PullRequestRef, Revision, type TourState } from "@glass/contracts"
 import { Array as Arr, Effect, Fiber, Schema, Stream } from "effect"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
@@ -37,7 +31,7 @@ const fixture = Effect.fnUntraced(function* (settings: ScriptedSettings = { repl
     body: "Use the person's name.",
     base: { sha: "b0", files: { "greet.ts": "hello" } },
     head: {
-      sha: "h1",
+      sha: "a".repeat(40),
       files: { "greet.ts": "hello name", "README.md": "greeting", "logo.png": "\0binary" },
     },
     changedFiles: [
@@ -242,7 +236,7 @@ it.live("reports a runner failure", () =>
 const TourUnit = Schema.Struct({
   event: Schema.Literal("Tour"),
   outcome: Schema.String,
-  error: Schema.Struct({ tag: Schema.String, message: Schema.String }),
+  error: Schema.Struct({ tag: Schema.String, reason: Schema.String }),
   pr: Schema.String,
   head: Schema.String,
   harness: Schema.String,
@@ -279,8 +273,9 @@ it.live(
         clone: "new",
         harness: "claude-code",
       })
-      assert.strictEqual(tour.error.tag, "TourFailure")
-      assert.isTrue(lines.some((line) => line.includes(`${TOKEN_PARAM}=REDACTED`)))
+      assert.deepStrictEqual(tour.error, { tag: "TourFailure", reason: "unusable-output" })
+      assert.isTrue(lines.some((line) => line.includes('"http.route":"/rpc"')))
+      assert.isFalse(lines.some((line) => line.includes('"url.full"')))
       assert.isFalse(lines.some((line) => line.includes(LAUNCH_TOKEN)))
     }),
 )

@@ -1,4 +1,5 @@
 import { Effect, Layer, Predicate, Schema, Stream } from "effect"
+import { withUnit } from "./wideEvents"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { LinkedCompletion, ToDos } from "./ToDos"
 
@@ -22,7 +23,7 @@ export const CompleteToDosOnMerge = Layer.effectDiscard(
           Effect.catch((error) =>
             Effect.logWarning("Couldn't mark a merged Thread's To-dos done", error),
           ),
-          Effect.withSpan("CompleteToDosOnMerge", { root: true }),
+          withUnit("CompleteToDosOnMerge"),
         ),
       ),
       Effect.forkScoped,
