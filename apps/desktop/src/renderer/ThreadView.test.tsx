@@ -50,9 +50,19 @@ import {
   type FeedbackNote,
   threadChanges,
 } from "@glass/contracts"
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
+import { Atom } from "effect/reactivity"
+import { RegistryProvider } from "../../test/registry"
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
 import {
   turnEvents,
@@ -83,6 +93,8 @@ import {
 import { Gone } from "../../../server/test/desktopTests"
 import { BROWSER_PARTITION, PAGE_EVENT_CHANNEL } from "@glass/contracts/desktop"
 import { loadHighlighter } from "./lib/highlighter"
+import { useThreadCommands } from "./thread"
+import { InBackground } from "./inBackground"
 import { threadFileAddress } from "./browserAddress"
 import { base, diff, seedGreeting } from "../../test/pullRequests"
 import { pullRequestRef, revision } from "../../test/workspace"
@@ -1013,6 +1025,47 @@ it("opens the pane picker by shortcut in the shown Thread, never one kept in the
   await user.click(screen.getByRole("link", { name: thread.name }))
   await screen.findByRole("heading", { name: thread.name })
   expect(screen.queryByRole("complementary", { name: "Pane picker" })).toBeNull()
+})
+
+it("skips command discovery while passing through a Thread and preloads on return", () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  const list = vi.fn<() => []>(() => [])
+  const commands = Atom.make(list)
+  let background = false
+
+  const { rerender } = renderHook((message: string) => useThreadCommands(commands, message), {
+    initialProps: "",
+    wrapper: ({ children }) => (
+      <RegistryProvider>
+        <InBackground value={background}>{children}</InBackground>
+      </RegistryProvider>
+    ),
+  })
+
+  background = true
+  rerender("/saved")
+  act(() => void vi.runOnlyPendingTimers())
+  expect(list).not.toHaveBeenCalled()
+
+  background = false
+  rerender("")
+  act(() => void vi.runOnlyPendingTimers())
+  expect(list).toHaveBeenCalledTimes(1)
+})
+
+it("starts discovery immediately only for a leading command", () => {
+  const list = vi.fn<() => []>(() => [])
+  const commands = Atom.make(list)
+
+  const { rerender } = renderHook((message: string) => useThreadCommands(commands, message), {
+    initialProps: "Run /gr",
+    wrapper: RegistryProvider,
+  })
+
+  expect(list).not.toHaveBeenCalled()
+  rerender("  \n/gr")
+  expect(list).toHaveBeenCalledTimes(1)
 })
 
 it("opens the typed commands picker once a Sandbox Thread's commands arrive", async () => {

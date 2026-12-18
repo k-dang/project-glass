@@ -71,7 +71,7 @@ import {
   reachSandboxAtom,
 } from "./threadsArea"
 import { usePersistedComposer } from "./composer"
-import { threadAtoms, ThreadAtomsContext, useThreadAtoms } from "./thread"
+import { threadAtoms, ThreadAtomsContext, useThreadCommands, useThreadAtoms } from "./thread"
 import { MessageText, readableText } from "./Mentions"
 import { createImageViewer, ImageViewer } from "./ImageViewer"
 import { Attachment, type ComposerSuggestion, MessageBox } from "./MessageBox"
@@ -616,7 +616,7 @@ export function ThreadComposer(props: {
   const running = turns.at(-1)?.ended === null
   const waiting = turns.at(-1)?.parts.find(isWaiting)
   const [composed, setComposed] = usePersistedComposer(atoms)
-  const commands = useAtomValue(atoms.commands)
+  const commands = useThreadCommands(atoms.commands, composed.message)
   const sent = useAtomValue(atoms.send)
   const send = useAtomSet(atoms.send, { mode: "promiseExit" })
   const steered = useAtomValue(atoms.steer)

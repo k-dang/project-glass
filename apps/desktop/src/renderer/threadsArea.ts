@@ -319,6 +319,8 @@ const COMPOSER_LISTING_IDLE_TTL = "5 minutes"
 
 export const noCommands: ReadonlyArray<AgentCommand> = []
 
+export const unlistedCommands = Atom.make(noCommands)
+
 const listedOr = <A>(
   listing: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<A>, unknown>>,
   none: ReadonlyArray<A>,
