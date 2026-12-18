@@ -27,6 +27,12 @@ A failure records its recognized category and, when available, a known reason su
 `unusable-output`. Unknown error tags and defects get fixed categories. Error messages and stacks
 can contain prompts, diffs, credentials and transcripts.
 
+Ordinary log entries carry a fixed description and fields defined at their call boundary. A
+storage error can report a known system code. A process can report an exit code or which expected
+flags were missing. Neither the process output nor an arbitrary Effect message or annotation goes
+into the file. Unclassified calls retain the level and trace ID so they are visible for diagnosis.
+Keep user-facing details in the application error.
+
 An uncaught renderer error can contain user text in its name, message, stack or rejection value.
 The renderer reports a fixed category and the browser's line and column when available. Its
 remount reports identify the view and carry only a Thread ID or PR reference as the key.

@@ -6,6 +6,7 @@ import { PullRequestMirror } from "./PullRequestMirror"
 import { Subscriptions } from "./Subscriptions"
 import { pullRequestsOpenedBy } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
+import { warn } from "./diagnosticLog"
 
 const Opened = Schema.Struct({
   threadId: Schema.String,
@@ -43,9 +44,7 @@ export const SubscribeToOpenedPullRequests = Layer.effectDiscard(
           )
       }).pipe(
         sql.withTransaction,
-        Effect.catch((error) =>
-          Effect.logWarning("Couldn't subscribe a Thread to the PR it opened", error),
-        ),
+        Effect.catch((error) => warn("Couldn't subscribe a Thread to the PR it opened", error)),
       )
     }
 

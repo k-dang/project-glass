@@ -32,7 +32,7 @@ import { PullRequestLists } from "./PullRequestLists"
 import { PullRequestStatuses } from "./pullRequestStatus"
 import { PullRequestWorkspaces } from "./PullRequestWorkspaces"
 import { Queue } from "./Queue"
-import { reportRendererEvents } from "./rendererEvents"
+import { reportRendererEvents, warn } from "./diagnosticLog"
 import { engineSettingsOf, SettingsStore, withEngineSettings } from "./SettingsStore"
 import { Sandboxes } from "./Sandboxes"
 import { SavedPlaces } from "./SavedPlaces"
@@ -206,7 +206,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
                   .completeMerged([pullRequest])
                   .pipe(
                     Effect.catch((error) =>
-                      Effect.logWarning("Couldn't mark done an Issue whose PR merged", error),
+                      warn("Couldn't mark done an Issue whose PR merged", error),
                     ),
                   )
               : Effect.void,

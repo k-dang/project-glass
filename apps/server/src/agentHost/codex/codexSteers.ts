@@ -3,6 +3,7 @@ import { HOST_CONTROL_DEADLINE } from "../../hostControl"
 import { HostThreadError, notRunning } from "../protocol"
 import type { CodexAppServer } from "./appServer"
 import type { RequestParams, ThreadItem } from "./protocol"
+import { warn } from "../../diagnosticLog"
 
 export const refusedSteer = new HostThreadError({ message: "Codex didn't take the message in." })
 
@@ -45,7 +46,7 @@ export const codexSteers = Effect.gen(function* () {
       pending.set(id, { taken, discard })
 
       const confirmed = yield* server.request("turn/steer", params).pipe(
-        Effect.tapError((error) => Effect.logWarning("Codex couldn't confirm a Steer", error)),
+        Effect.tapError((error) => warn("Codex couldn't confirm a Steer", error)),
         Effect.mapError((error) =>
           Predicate.isTagged(error, "CodexRequestFailed") && error.code !== undefined
             ? refusedSteer

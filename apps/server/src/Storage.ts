@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { databaseFile } from "./Database"
 import { bundledEntry } from "./processes"
 import { ServerConfig } from "./ServerConfig"
+import { warn } from "./diagnosticLog"
 
 const FREE_SPACE = "Free space"
 
@@ -126,7 +127,7 @@ export class Storage extends Context.Service<
         )
       }).pipe(
         Effect.withSpan("Storage.breakdown"),
-        Effect.tapError((cause) => Effect.logWarning("Couldn't measure the database", cause)),
+        Effect.tapError((cause) => warn("Couldn't measure the database", cause)),
         Effect.mapError(() => new StorageError()),
       )
 

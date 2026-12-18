@@ -12,6 +12,7 @@ import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { PullRequestStatuses } from "./pullRequestStatus"
 import { Queue } from "./Queue"
 import { annotateUnit, withUnit } from "./wideEvents"
+import { warn } from "./diagnosticLog"
 
 const PREFETCH_SLOTS = 2
 
@@ -84,7 +85,7 @@ export class PullRequestWorkspaces extends Context.Service<
           Effect.andThen(github.pullRequest(ref)),
           slots.withPermits(1),
           Effect.provideService(BackgroundGitHubRequest, true),
-          Effect.tapError((error) => Effect.logWarning("Couldn't prefetch a PR", error)),
+          Effect.tapError((error) => warn("Couldn't prefetch a PR", error)),
           withUnit("PullRequestWorkspaces.prefetch", { pr: key }),
           Effect.forkIn(scope),
         )

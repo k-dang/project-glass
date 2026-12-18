@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
-import { Context, Effect, Fiber, FileSystem, Layer, Logger, PlatformError, Schema } from "effect"
+import { Context, Effect, Fiber, FileSystem, Layer, PlatformError } from "effect"
 import { TestClock } from "effect/testing"
 import { existsSync } from "node:fs"
 import { mkdir, symlink, writeFile } from "node:fs/promises"
@@ -8,6 +8,7 @@ import { dirname, join } from "node:path"
 import { isolatedHome } from "../test/harness"
 import { eventually } from "../test/eventually"
 import { Plugins } from "./Plugins"
+import { wideEvents } from "./wideEvents"
 
 const providerPlugin = (id: string, harnesses: ReadonlyArray<string> = ["pi"]) => `
 export default (glass) => {
@@ -134,14 +135,10 @@ export default () => {
         })),
       ).pipe(Layer.provideMerge(NodeServices.layer))
 
-      const logged: Array<ReadonlyArray<unknown>> = []
-
-      const logger = Logger.make(({ message }) => {
-        logged.push(Schema.decodeUnknownSync(Schema.Array(Schema.Unknown))(message).slice(0, 2))
-      })
+      const logged: Array<string> = []
 
       const loading = yield* loadPlugins(plugins, services).pipe(
-        Effect.provide(Logger.layer([logger])),
+        Effect.provide(wideEvents("backend", (line) => logged.push(line))),
         Effect.forkChild({ startImmediately: true }),
       )
 
@@ -151,17 +148,21 @@ export default () => {
       const providers = yield* Fiber.join(loading)
 
       assert.deepStrictEqual(providers, ["fine"])
-      assert.deepStrictEqual(logged, [
-        ["Couldn't load a Plugin", join(plugins, "a-throws.js")],
-        ["Couldn't load a Plugin", join(plugins, "b-no-factory.js")],
-        ["Skipped a Sandbox provider already registered", "fine"],
+      const lines = logged.map((line) => JSON.parse(line))
+      assert.deepStrictEqual(
+        lines.map((line) => line.message),
         [
+          "Couldn't load a Plugin",
+          "Couldn't load a Plugin",
+          "Skipped a Sandbox provider already registered",
           "Skipped a Sandbox provider whose id isn't lowercase letters, digits, and dashes",
-          "sandbox:Fine",
+          "Couldn't load a Plugin",
+          "Couldn't load a Plugin",
         ],
-        ["Couldn't load a Plugin", join(plugins, "f-hangs.js")],
-        ["Couldn't load a Plugin", join(plugins, "g-unreadable")],
-      ])
+      )
+      assert.strictEqual(lines.at(-1).error.tag, "PlatformError")
+      assert.notInclude(logged.join(""), "sandbox:Fine")
+      assert.notInclude(logged.join(""), "a-throws.js")
     }),
   )
 })

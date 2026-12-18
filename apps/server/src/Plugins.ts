@@ -5,6 +5,7 @@ import type { Jiti } from "jiti/static"
 import { extname, join } from "node:path"
 import { ServerConfig } from "./ServerConfig"
 import { missingLogin, noCapacity, SandboxGone } from "./sandboxFailures"
+import { warn } from "./diagnosticLog"
 
 const pluginFile = new Set([".ts", ".js", ".mts", ".mjs", ".cts", ".cjs"])
 
@@ -105,37 +106,29 @@ export class Plugins extends Context.Service<
 
         const loaded = yield* Effect.forEach(
           paths,
-          (plugin) =>
-            loadPlugin(fs, plugin, jiti).pipe(
-              Effect.result,
-              Effect.map((result) => ({ path: plugin.path, result })),
-            ),
+          (plugin) => loadPlugin(fs, plugin, jiti).pipe(Effect.result),
           { concurrency: "unbounded" },
         )
 
         const sandboxProviders = new Map<string, SandboxProvider>()
 
-        for (const { path, result } of loaded) {
+        for (const result of loaded) {
           if (Result.isFailure(result)) {
-            yield* Effect.logWarning("Couldn't load a Plugin", path, result.failure)
+            yield* warn("Couldn't load a Plugin", result.failure)
             continue
           }
 
           for (const [id, provider] of result.success) {
             if (!validProviderId.test(id)) {
-              yield* Effect.logWarning(
+              yield* warn(
                 "Skipped a Sandbox provider whose id isn't lowercase letters, digits, and dashes",
-                id,
-                path,
               )
             } else if (!listsHarnesses(provider)) {
-              yield* Effect.logWarning(
+              yield* warn(
                 "Skipped a Sandbox provider that doesn't list the Agent harnesses it runs",
-                id,
-                path,
               )
             } else if (sandboxProviders.has(id)) {
-              yield* Effect.logWarning("Skipped a Sandbox provider already registered", id, path)
+              yield* warn("Skipped a Sandbox provider already registered")
             } else {
               sandboxProviders.set(id, provider)
             }

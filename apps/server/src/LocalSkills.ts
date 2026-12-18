@@ -25,6 +25,7 @@ import {
   skillFilePath,
   claimFolder,
 } from "./skillPackContents"
+import { warn } from "./diagnosticLog"
 
 interface SkillFolders {
   readonly folders: ReadonlyArray<string>
@@ -76,9 +77,7 @@ const orSkipped = <A>(
           ? Effect.succeedNone
           : Effect.fail(error),
       PermissionDenied: (reason) =>
-        Effect.logWarning("Skipped a Local skills file Glass can't read", reason).pipe(
-          Effect.as(Option.none()),
-        ),
+        warn("Skipped a Local skills file Glass can't read", reason).pipe(Effect.as(Option.none())),
     }),
   )
 
@@ -99,9 +98,7 @@ const firstOfEach = (skills: ReadonlyArray<FoundSkill>) => {
 const reading = <A>(effect: Effect.Effect<A, PlatformError.PlatformError>) =>
   effect.pipe(
     Effect.catchTag("PlatformError", (cause) =>
-      Effect.logWarning("Couldn't read the Local skills", cause).pipe(
-        Effect.andThen(Effect.fail(couldNotRead)),
-      ),
+      warn("Couldn't read the Local skills", cause).pipe(Effect.andThen(Effect.fail(couldNotRead))),
     ),
   )
 

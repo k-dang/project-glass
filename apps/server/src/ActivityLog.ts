@@ -10,6 +10,7 @@ import {
 import { Context, DateTime, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SqlClient } from "effect/sql"
 import { GitHubClient } from "./github/GitHubClient"
+import { warn } from "./diagnosticLog"
 
 const encodeActivity = Schema.encodeEffect(Schema.fromJsonString(Activity))
 
@@ -62,7 +63,7 @@ export class ActivityLog extends Context.Service<
             login,
           })}`
         },
-        Effect.catch((cause) => Effect.logWarning("Couldn't record an Activity", cause)),
+        Effect.catch((cause) => warn("Couldn't record an Activity", cause)),
         Effect.ensuring(SubscriptionRef.update(writes, (count) => count + 1)),
       )
 
@@ -79,7 +80,7 @@ export class ActivityLog extends Context.Service<
 
           return references.map(({ ref }) => ref)
         },
-        Effect.tapError((cause) => Effect.logWarning("Couldn't read the touched PRs", cause)),
+        Effect.tapError((cause) => warn("Couldn't read the touched PRs", cause)),
         Effect.mapError(
           () =>
             new ActivityLogError({
@@ -107,9 +108,7 @@ export class ActivityLog extends Context.Service<
               decodeLogged(row).pipe(
                 Effect.map((decoded) => Option.some(new LoggedActivity(decoded))),
                 Effect.catch((cause) =>
-                  Effect.logWarning("Skipped an unreadable Activity", cause).pipe(
-                    Effect.as(Option.none()),
-                  ),
+                  warn("Skipped an unreadable Activity", cause).pipe(Effect.as(Option.none())),
                 ),
               ),
             { concurrency: 1 },
@@ -121,7 +120,7 @@ export class ActivityLog extends Context.Service<
             nextBeforeId: rows.length > limit ? (scanned.at(-1)?.id ?? null) : null,
           })
         },
-        Effect.tapError((cause) => Effect.logWarning("Couldn't read the Activity log", cause)),
+        Effect.tapError((cause) => warn("Couldn't read the Activity log", cause)),
         Effect.mapError(
           () => new ActivityLogError({ message: "Couldn't load your Activity log. Try again." }),
         ),
@@ -160,7 +159,7 @@ export class ActivityLog extends Context.Service<
 
           return yield* decodeDays(rows)
         },
-        Effect.tapError((cause) => Effect.logWarning("Couldn't read daily Activity counts", cause)),
+        Effect.tapError((cause) => warn("Couldn't read daily Activity counts", cause)),
         Effect.mapError(
           () => new ActivityLogError({ message: "Couldn't load your Activity. Try again." }),
         ),

@@ -69,6 +69,7 @@ import { skillCommands } from "./skillCommands"
 import { storedOr } from "./storedOr"
 import { Transcripts } from "./Transcripts"
 import { WriteLock } from "./writeLock"
+import { warn } from "./diagnosticLog"
 
 const connectLock = WriteLock.keyed("Sandboxes.connect")
 
@@ -105,7 +106,7 @@ const providerHarnesses = Effect.fnUntraced(function* (provider: SandboxProvider
       Effect.flatMap((models) =>
         decodeModels(models).pipe(
           Effect.tapError((cause) =>
-            Effect.logWarning(`${provider.name} listed models Glass can't read`, cause),
+            warn("A Sandbox provider listed models Glass can't read", cause),
           ),
           Effect.mapError(
             () =>
@@ -230,12 +231,8 @@ const notInstalled = (providerId: string): Placement => {
     hostIfPrepared: () => Effect.succeedNone,
     connectedHost: () => Effect.succeedNone,
     baseRef: () => failure,
-    remove: ({ thread }) =>
-      Effect.logWarning(
-        "Removed a Thread whose Sandbox provider isn't installed, leaving its Sandbox",
-        thread.id,
-        providerId,
-      ),
+    remove: () =>
+      warn("Removed a Thread whose Sandbox provider isn't installed, leaving its Sandbox"),
   }
 }
 
@@ -335,7 +332,7 @@ export class Sandboxes extends Context.Service<
                 ? change(threadId, (before) => withRecord(before, next)).pipe(
                     Effect.andThen(
                       Predicate.isTagged(next, "Gone")
-                        ? Effect.logWarning(`A Thread's Sandbox was ${next.reason}`, threadId)
+                        ? warn(`A Thread's Sandbox was ${next.reason}`)
                         : Effect.void,
                     ),
                     Effect.as(true),
@@ -384,10 +381,7 @@ export class Sandboxes extends Context.Service<
           const placed = yield* transcripts.advance(threadId, turnId, { type: "notOnHost" })
 
           if (placed !== null && placed.before !== placed.after)
-            yield* Effect.logWarning(
-              "A Thread's Sandbox agent host doesn't have its Turn",
-              threadId,
-            )
+            yield* warn("A Thread's Sandbox agent host doesn't have its Turn")
         })
 
       const refuseIfGone = (threadId: string) =>
@@ -455,9 +449,7 @@ export class Sandboxes extends Context.Service<
               }).pipe(Effect.ensuring(reports.caughtUp))
 
               if (recorded === undefined)
-                return yield* Effect.logWarning(
-                  `${provider.name} made a Sandbox without recording it`,
-                ).pipe(
+                return yield* warn("A provider made a Sandbox without recording it").pipe(
                   Effect.andThen(
                     Effect.fail(
                       new ThreadError({ message: "Couldn't create the Sandbox. Try again." }),
@@ -546,11 +538,7 @@ export class Sandboxes extends Context.Service<
                 save: (journaled, events, journal) =>
                   journaled === threadId
                     ? transcripts.save(threadId, events, journal)
-                    : Effect.logWarning(
-                        "Dropped a Sandbox's journal entries for another Thread",
-                        threadId,
-                        journaled,
-                      ),
+                    : warn("Dropped a Sandbox's journal entries for another Thread"),
                 relay,
                 origin: ToolCallOrigin.Sandbox({ threadId }),
                 calls: scope,
@@ -607,12 +595,8 @@ export class Sandboxes extends Context.Service<
             )
 
             const replacingIfIncompatible = connection.pipe(
-              Effect.catchTag("IncompatibleHost", ({ protocol }) =>
-                Effect.logWarning(
-                  "Replacing a Sandbox's agent host, which speaks another protocol",
-                  threadId,
-                  protocol,
-                ).pipe(
+              Effect.catchTag("IncompatibleHost", () =>
+                warn("Replacing a Sandbox's agent host, which speaks another protocol").pipe(
                   Effect.andThen(write(threadId, { type: "replacingHost" })),
                   Effect.andThen(afterReplacing),
                 ),
@@ -635,7 +619,7 @@ export class Sandboxes extends Context.Service<
               const next = missedConnection(following.recovery)
 
               if (next.phase === "unreachable" && following.recovery.phase !== "unreachable") {
-                yield* Effect.logWarning("Lost a Sandbox's agent host", ended.failure)
+                yield* warn("Lost a Sandbox's agent host", ended.failure)
                 yield* Deferred.fail(opened, unreachable())
               }
 
@@ -717,14 +701,10 @@ export class Sandboxes extends Context.Service<
           files: (repository, baseBranch) =>
             github.repositoryFiles(repository, baseBranch).pipe(
               Effect.tap(({ truncated }) =>
-                truncated
-                  ? Effect.logWarning("GitHub listed only some of a branch's files", baseBranch)
-                  : Effect.void,
+                truncated ? warn("GitHub listed only some of a branch's files") : Effect.void,
               ),
               Effect.map(({ paths }) => paths),
-              Effect.tapError((cause) =>
-                Effect.logWarning("Couldn't list a branch's files", cause),
-              ),
+              Effect.tapError((cause) => warn("Couldn't list a branch's files", cause)),
               Effect.mapError(
                 () => new ThreadError({ message: `Couldn't list the files on ${baseBranch}.` }),
               ),
@@ -732,9 +712,7 @@ export class Sandboxes extends Context.Service<
           place: (repository) => Effect.succeed({ folder: repository.repo, discard: Effect.void }),
           takenBranches: (repository, prefix) =>
             github.repositoryBranches(repository, prefix).pipe(
-              Effect.tapError((cause) =>
-                Effect.logWarning("Couldn't list a repository's branches", cause),
-              ),
+              Effect.tapError((cause) => warn("Couldn't list a repository's branches", cause)),
               Effect.mapError(
                 () => new ThreadError({ message: `Couldn't check whether ${prefix} is taken.` }),
               ),

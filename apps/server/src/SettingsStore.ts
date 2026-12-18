@@ -24,6 +24,7 @@ import { writeDataFile } from "./dataFiles"
 import { piModelId } from "./piModelId"
 import { ServerConfig } from "./ServerConfig"
 import { WriteLock } from "./writeLock"
+import { warn } from "./diagnosticLog"
 
 const settingsLock = WriteLock.keyed("SettingsStore.settings")
 
@@ -152,7 +153,7 @@ export class SettingsStore extends Context.Service<
         fs.readFileString(path).pipe(
           Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("{}")),
           Effect.flatMap(decode),
-          Effect.tapError((cause) => Effect.logWarning("Couldn't read the settings file", cause)),
+          Effect.tapError((cause) => warn("Couldn't read the settings file", cause)),
           Effect.mapError(
             () =>
               new SettingsError({
@@ -168,7 +169,7 @@ export class SettingsStore extends Context.Service<
           const contents = JSON.stringify(yield* encodeSettings(settings), null, 2)
           yield* writeDataFile(fs, path, `${contents}\n`)
         },
-        Effect.tapError((cause) => Effect.logWarning("Couldn't save the settings file", cause)),
+        Effect.tapError((cause) => warn("Couldn't save the settings file", cause)),
         Effect.mapError(
           () =>
             new SettingsError({
@@ -179,7 +180,7 @@ export class SettingsStore extends Context.Service<
 
       yield* loadWith(decodeCarriedOver).pipe(
         Effect.flatMap(write),
-        Effect.catch((error) => Effect.logWarning("Couldn't fill in the settings file", error)),
+        Effect.catch((error) => warn("Couldn't fill in the settings file", error)),
       )
 
       return SettingsStore.of({

@@ -5,6 +5,7 @@ import { failedToolCall, type RelayedToolCall } from "../agentHost/protocol"
 import { annotateUnit, withUnit } from "../wideEvents"
 import { ThreadCaller, McpCaller } from "./McpCredentials"
 import { RELAY_CLIENT_NAME } from "./toolAudience"
+import { warn } from "../diagnosticLog"
 
 export type ToolCallOrigin = Data.TaggedEnum<{
   Sandbox: { readonly threadId: string }
@@ -119,9 +120,7 @@ export class GlassToolRelay extends Context.Service<
             const result = yield* accepts(origin, call.threadId).pipe(
               Effect.flatMap((accepted) => (accepted ? dispatch(call) : Effect.succeed(refused))),
               Effect.catch((cause) =>
-                Effect.logWarning("Couldn't look up a tool's caller", cause).pipe(
-                  Effect.as(callerUnchecked),
-                ),
+                warn("Couldn't look up a tool's caller", cause).pipe(Effect.as(callerUnchecked)),
               ),
             )
 

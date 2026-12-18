@@ -38,6 +38,7 @@ import {
 import { ServerConfig } from "./ServerConfig"
 import { withoutAgentComments } from "./userComments"
 import { WriteLock } from "./writeLock"
+import { warn } from "./diagnosticLog"
 
 const mirrorLock = WriteLock.keyed("PullRequestMirror.sync")
 
@@ -178,7 +179,7 @@ export class PullRequestMirror extends Context.Service<
         Effect.flatMap(decodeMirror),
         Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)),
         Effect.catch((cause) =>
-          Effect.logWarning("Couldn't read the saved PR lists", cause).pipe(Effect.as(undefined)),
+          warn("Couldn't read the saved PR lists", cause).pipe(Effect.as(undefined)),
         ),
       )
 
@@ -187,7 +188,7 @@ export class PullRequestMirror extends Context.Service<
       const writeMirrorFile = (mirror: Mirror) =>
         encodeMirror(mirror).pipe(
           Effect.flatMap((json) => writeDataFile(fs, path, json)),
-          Effect.catch((error) => Effect.logWarning("Couldn't save the PR lists", error)),
+          Effect.catch((error) => warn("Couldn't save the PR lists", error)),
         )
 
       const allPages = Effect.fnUntraced(function* (
@@ -309,7 +310,7 @@ export class PullRequestMirror extends Context.Service<
           .pullRequestAttention(pullRequests.flatMap((pr) => (pr.viewerIsAuthor ? [pr.id] : [])))
           .pipe(
             Effect.catch((error) =>
-              Effect.logWarning("Couldn't read what the user's PRs wait on", error).pipe(
+              warn("Couldn't read what the user's PRs wait on", error).pipe(
                 Effect.as(new Map<string, Attention>()),
               ),
             ),
@@ -320,7 +321,7 @@ export class PullRequestMirror extends Context.Service<
           .subscribedPullRequests(pullRequests.map((pr) => pr.id))
           .pipe(
             Effect.catch((error) =>
-              Effect.logWarning("Couldn't read the PRs with a Subscription", error).pipe(
+              warn("Couldn't read the PRs with a Subscription", error).pipe(
                 Effect.as(new Map<string, SubscribedPullRequest>()),
               ),
             ),
@@ -337,9 +338,7 @@ export class PullRequestMirror extends Context.Service<
         const latestObservations = github
           .pullRequestObservations([...others, ...subscribed].map((pr) => pr.id))
           .pipe(
-            Effect.tapError((error) =>
-              Effect.logWarning("Couldn't read PR states and checks", error),
-            ),
+            Effect.tapError((error) => warn("Couldn't read PR states and checks", error)),
             Effect.match({
               onSuccess: (observations) => ({ observations, problem: null }),
               onFailure: (error) => ({

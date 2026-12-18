@@ -16,6 +16,7 @@ import { type JobState, pullRequestJobs, type PullRequestJob } from "./pullReque
 import { Deadlines } from "./ServerConfig"
 import { TourAnswer, tourInstructions, tourPrompt } from "./tourPrompt"
 import { repairChapterVisuals, repairTourVisuals } from "./tourVisuals"
+import { warn } from "./diagnosticLog"
 
 const BACKGROUND_SLOTS = 2
 
@@ -175,7 +176,7 @@ export class Tours extends Context.Service<
             repaired.beforeAfter === null &&
             repaired.diagram === null
           )
-            yield* Effect.logWarning(
+            yield* warn(
               "Dropped a Tour's Before / after: it changed nothing or a changed line isn't in the diff",
             )
 

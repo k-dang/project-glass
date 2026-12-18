@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { TourFailure } from "@glass/contracts"
-import { Data, DateTime, Effect, Exit, Layer, Option, Schema, Tracer } from "effect"
+import { Cause, Data, DateTime, Effect, Exit, Layer, Option, Schema, Tracer } from "effect"
+import { warn } from "./diagnosticLog"
 import {
   annotateUnit,
   recordUnit,
@@ -13,7 +14,6 @@ import {
 const Line = Schema.Struct({
   level: Schema.String,
   message: Schema.optional(Schema.String),
-  details: Schema.optional(Schema.Array(Schema.String)),
   source: Schema.String,
   launch_id: Schema.String,
   trace_id: Schema.optional(Schema.String),
@@ -24,7 +24,11 @@ const Line = Schema.Struct({
   clone: Schema.optional(Schema.String),
   agent_ms: Schema.optional(Schema.Number),
   error: Schema.optional(
-    Schema.Struct({ tag: Schema.String, reason: Schema.optional(Schema.String) }),
+    Schema.Struct({
+      tag: Schema.String,
+      reason: Schema.optional(Schema.String),
+      code: Schema.optional(Schema.String),
+    }),
   ),
 })
 
@@ -48,9 +52,10 @@ it.effect("writes one line for a unit of work, and its logs as they happen", () 
 
     const readBrief = Effect.fn("AgentReviews.readBrief")(function* () {
       yield* annotateUnit({ pr: "octo-org/hello-world#1", clone: "existing" })
-      yield* Effect.logWarning("Couldn't read a review brief", "ENOENT").pipe(
-        Effect.annotateLogs({ level: "DEBUG" }),
-      )
+      yield* warn(
+        "Couldn't read a review brief",
+        Object.assign(new Error("secret file"), { code: "ENOENT" }),
+      ).pipe(Effect.annotateLogs({ level: "DEBUG" }))
 
       return yield* new TourFailure({ message: "secret prompt", reason: "runner", runner: null })
     })
@@ -65,7 +70,7 @@ it.effect("writes one line for a unit of work, and its logs as they happen", () 
 
     assert.strictEqual(lines.length, 2)
     assert.include(warning, { level: "WARN", message: "Couldn't read a review brief" })
-    assert.deepStrictEqual(warning?.details, ["ENOENT"])
+    assert.deepStrictEqual(warning?.error, { tag: "SystemError", code: "ENOENT" })
     assert.strictEqual(warning?.trace_id, unit?.trace_id)
     assert.include(unit, {
       level: "WARN",
@@ -142,12 +147,41 @@ it.effect(
     }),
 )
 
+it.effect("does not format arbitrary logger payloads, annotations or failure details", () =>
+  Effect.gen(function* () {
+    const raw: Array<string> = []
+    const layer = wideEvents("backend", (line) => raw.push(line))
+    const secret = "secret prompt"
+    const failure = new TourFailure({ message: secret, reason: "runner", runner: null })
+
+    yield* Effect.all([
+      Effect.logWarning(secret, { nested: { text: secret } }),
+      Effect.logError("Provider failed", new Error(secret, { cause: failure })),
+      Effect.logError("Provider failed", Cause.fail(failure)),
+    ]).pipe(
+      Effect.annotateLogs({
+        source: secret,
+        error: { message: secret },
+        headers: { authorization: secret },
+      }),
+      Effect.provide(layer),
+    )
+
+    assert.lengthOf(raw, 3)
+    assert.notInclude(raw.join("\n"), "secret")
+    assert.deepStrictEqual(
+      raw.map((line) => JSON.parse(line).source),
+      ["backend", "backend", "backend"],
+    )
+  }),
+)
+
 it.effect("rejects caller-supplied trace text in both a request and its warning", () =>
   Effect.gen(function* () {
     const { raw, lines, layer } = capture()
     const parent = Tracer.externalSpan({ traceId: "secret prompt", spanId: "8765432109876543" })
 
-    yield* Effect.logWarning("Reading changes").pipe(
+    yield* warn("Reading changes").pipe(
       Effect.withSpan("LoadPullRequest", { kind: "server", parent }),
       Effect.provide(layer),
     )
@@ -267,7 +301,7 @@ for (const source of ["backend", "agent-host"] as const)
       const collector = Tracer.make({ span: (options) => new RecordedSpan(options) })
       yield* Effect.useSpan("LoadPullRequest", { kind: "server" }, (span) =>
         Effect.gen(function* () {
-          yield* Effect.logWarning("Checking a file")
+          yield* warn("Checking a file")
           span.end(span.status.startTime, Exit.void)
 
           if (source === "backend") span.end(span.status.startTime, Exit.void)

@@ -69,6 +69,7 @@ import { ServerConfig } from "./ServerConfig"
 import { SettingsStore } from "./SettingsStore"
 import { Transcripts } from "./Transcripts"
 import { WriteLock } from "./writeLock"
+import { warn } from "./diagnosticLog"
 
 const hostLock = WriteLock.keyed("LocalAgentHost.host")
 
@@ -90,8 +91,7 @@ const lostConnection = (error: RpcClientError.RpcClientError | ThreadError | Hos
 
 const unavailable = () =>
   new ThreadError({
-    message:
-      "Glass couldn't start the process that runs Threads. Try again; Glass's backend log has the details.",
+    message: "Glass couldn't start the process that runs Threads. Restart Glass and try again.",
   })
 
 const sameHarnesses = Schema.toEquivalence(HarnessSettings)
@@ -227,7 +227,7 @@ export class LocalAgentHost extends Context.Service<
 
                 if (host === before) return
 
-                yield* Effect.logWarning("The agent host stopped")
+                yield* warn("The agent host stopped")
                 yield* PubSub.publish(stopped, hostedOn(before))
                 yield* hostless(lostHost)
                 yield* Scope.close(attached.scope, Exit.void)
@@ -294,7 +294,7 @@ export class LocalAgentHost extends Context.Service<
 
                 if (Result.isSuccess(ended)) return
 
-                yield* Effect.logWarning("Lost the agent host's journal", ended.failure)
+                yield* warn("Lost the agent host's journal", ended.failure)
 
                 if (!lostConnection(ended.failure) || (yield* gone(recorded.port))) break
 
@@ -349,14 +349,14 @@ export class LocalAgentHost extends Context.Service<
         )
 
         if (recorded.fingerprint !== (yield* readBundleFingerprint))
-          return yield* Effect.logWarning(
+          return yield* warn(
             "The agent host an earlier launch left running is from another build",
           ).pipe(Effect.andThen(giveUp))
 
         if (yield* gone(recorded.port))
-          return yield* Effect.logWarning(
-            "The agent host an earlier launch left running doesn't answer",
-          ).pipe(Effect.andThen(giveUp))
+          return yield* warn("The agent host an earlier launch left running doesn't answer").pipe(
+            Effect.andThen(giveUp),
+          )
 
         return yield* attach(recorded, "recorded").pipe(
           Effect.flatMap(({ attached, follow }) =>
@@ -370,9 +370,7 @@ export class LocalAgentHost extends Context.Service<
             orElse: () => Effect.fail(new ReattachTimedOut()),
           }),
           Effect.catchCause((cause) =>
-            Effect.logWarning("Couldn't reattach to the agent host", cause).pipe(
-              Effect.andThen(giveUp),
-            ),
+            warn("Couldn't reattach to the agent host", cause).pipe(Effect.andThen(giveUp)),
           ),
         )
       })
@@ -447,7 +445,7 @@ export class LocalAgentHost extends Context.Service<
             ),
         })
         .pipe(
-          Effect.tapCause((cause) => Effect.logWarning("Couldn't resume the agent host", cause)),
+          Effect.tapCause((cause) => warn("Couldn't resume the agent host", cause)),
           Effect.orElseSucceed(() => notResumed),
           Effect.cached,
         )
@@ -476,7 +474,7 @@ export class LocalAgentHost extends Context.Service<
                 ),
             }),
           ),
-          Effect.tapCause((cause) => Effect.logWarning("Couldn't start the agent host", cause)),
+          Effect.tapCause((cause) => warn("Couldn't start the agent host", cause)),
           Effect.mapError(unavailable),
         )
 
@@ -503,9 +501,7 @@ export class LocalAgentHost extends Context.Service<
             Effect.andThen(
               withRunning((client) =>
                 configure(client, "changed").pipe(
-                  Effect.tapError((cause) =>
-                    Effect.logWarning("Couldn't configure the harnesses", cause),
-                  ),
+                  Effect.tapError((cause) => warn("Couldn't configure the harnesses", cause)),
                   Effect.ignore,
                 ),
               ),
@@ -542,9 +538,7 @@ export class LocalAgentHost extends Context.Service<
             Effect.andThen(
               withRunning((client) =>
                 client.RecheckHarness({ harness }).pipe(
-                  Effect.tapError((cause) =>
-                    Effect.logWarning("Couldn't recheck the harness", cause),
-                  ),
+                  Effect.tapError((cause) => warn("Couldn't recheck the harness", cause)),
                   Effect.ignore,
                 ),
               ),

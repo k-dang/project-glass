@@ -8,7 +8,6 @@ import {
   VISUALIZATIONS_PATH,
 } from "@glass/contracts"
 import {
-  Cause,
   Clock,
   Context,
   DateTime,
@@ -26,6 +25,7 @@ import {
 import type { HttpClient } from "effect/http"
 import { OtlpLogger, OtlpSerialization, OtlpTracer } from "effect/observability"
 import { randomUUID } from "node:crypto"
+import { diagnosticOf, stopped } from "./diagnosticLog"
 import { MCP_PATH, mcpProtocol } from "./mcp/mcpHttp"
 import {
   type LiteralText,
@@ -63,16 +63,19 @@ interface UnitLine extends Ending {
 
 interface LogLine {
   readonly level: string
-  readonly message: unknown
-  readonly details: ReadonlyArray<unknown> | undefined
-  readonly cause: string | undefined
+  readonly message: string
   readonly trace_id: string | undefined
 }
 
 type Emit = (
   at: string,
   line: UnitLine | LogLine,
-  extra: Iterable<readonly [string, unknown]>,
+  extra: Readonly<
+    Record<
+      string,
+      string | number | boolean | null | undefined | DiagnosticError | ReadonlyArray<string>
+    >
+  >,
 ) => void
 
 const units = new WeakMap<Tracer.Span, RecordedFields>()
@@ -176,7 +179,7 @@ const asUnit = (span: Tracer.Span, emit: Emit) => {
         duration_ms: Math.round(Number(endTime - span.status.startTime) / 1_000_000),
         trace_id: traceId(span.traceId),
       },
-      Object.entries(fields ?? {}),
+      fields ?? {},
     )
   }
 
@@ -227,19 +230,16 @@ const unitTracer = (emit: Emit) =>
 
 const lineLogger = (emit: Emit) =>
   Logger.make((options) => {
-    const { message, level, timestamp, cause, annotations } = Logger.formatStructured.log(options)
-    const [text, ...details] = Array.isArray(message) ? message : [message]
+    const { message, fields } = diagnosticOf(options)
 
     emit(
-      timestamp,
+      options.date.toISOString(),
       {
-        level,
-        message: text,
-        details: details.length === 0 ? undefined : details,
-        cause,
+        level: options.logLevel.toUpperCase(),
+        message,
         trace_id: traceId(options.fiber.cache.span?.traceId),
       },
-      Object.entries(annotations),
+      fields,
     )
   })
 
@@ -265,15 +265,14 @@ const emitter = (source: Source, stdout: Sink, stderr?: Sink): Emit => {
   const storming = burstCounter(STORM_CALLS, STORM_WINDOW_MS)
 
   const write: Emit = (at, line, extra) => {
-    const text = Formatter.formatJson({ at, ...launch, ...Object.fromEntries(extra), ...line })
+    const text = Formatter.formatJson({ at, ...launch, ...extra, ...line })
     const sink = stderr !== undefined && isLoud(line) ? stderr : stdout
 
     sink(text)
   }
 
-  return (at, line, extra) => {
-    const fields = Object.fromEntries(extra)
-    write(at, line, Object.entries(fields))
+  return (at, line, fields) => {
+    write(at, line, fields)
 
     const method = fields["rpc.method"]
 
@@ -286,17 +285,15 @@ const emitter = (source: Source, stdout: Sink, stderr?: Sink): Emit => {
           {
             level: "WARN",
             message: "A request is repeating fast",
-            details: undefined,
-            cause: undefined,
             trace_id: undefined,
           },
-          [
-            ["event", "RpcStorm"],
-            ["rpc.method", method],
-            ["thread_id", threadId],
-            ["calls", STORM_CALLS],
-            ["window_ms", STORM_WINDOW_MS],
-          ],
+          {
+            event: "RpcStorm",
+            "rpc.method": method,
+            thread_id: threadId,
+            calls: STORM_CALLS,
+            window_ms: STORM_WINDOW_MS,
+          },
         )
     }
   }
@@ -313,9 +310,6 @@ export const wideEvents = (source: Source, stdout: Sink, stderr?: Sink) => {
 
   return source === "backend" ? Layer.merge(logger, unitTracer(emit)) : logger
 }
-
-const stopped = (cause: Cause.Cause<unknown>) =>
-  Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError("Stopped", cause)
 
 const output = (source: Source, http: Layer.Layer<HttpClient.HttpClient>) => {
   const local = wideEvents(source, toStdout, toStderr)
