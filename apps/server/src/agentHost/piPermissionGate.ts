@@ -23,12 +23,21 @@ export default function (pi) {
 
   pi.registerFlag(flag, { type: "string" })
 
-  pi.on("tool_call", async ({ toolName, input }, ctx) => {
+  const gateToken = () => {
     const token = pi.getFlag(flag)
     if (typeof token !== "string" || token === "") throw new Error("Glass can't check this tool call.")
+    return token
+  }
+
+  pi.on("session_start", (_event, ctx) => {
+    const { defaultThinkingLevel, modelThinkingLevels } = pi.getSettings()
+    ctx.ui.setStatus(gateToken(), JSON.stringify({ defaultThinkingLevel, modelThinkingLevels }))
+  })
+
+  pi.on("tool_call", async ({ toolName, input }, ctx) => {
     const tool = pi.getAllTools().find(({ name }) => name === toolName)
     const call = { toolName, source: sourceOf(tool?.sourceInfo?.path), input }
-    const answer = await ctx.ui.input("Glass permission", token + JSON.stringify(call), { signal: ctx.signal })
+    const answer = await ctx.ui.input("Glass permission", gateToken() + JSON.stringify(call), { signal: ctx.signal })
     if (answer === undefined) return { block: true, reason: "Nobody answered this Permission request." }
     const { allowed, reason } = JSON.parse(answer)
     if (allowed !== true) return { block: true, reason }
