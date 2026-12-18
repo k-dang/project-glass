@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { vi } from "vite-plus/test"
+import { emptyCheckouts } from "../test/emptyCheckouts"
 import { eventually } from "../test/eventually"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
@@ -66,11 +67,16 @@ const toolCalls = (turn: Turn | undefined) =>
 
 const holding = (turns: ReadonlyArray<Turn>) => texts(turns[0]).includes("Holding.")
 
-const fixture = Effect.fnUntraced(function* (
-  script: ReviewScript = { submit: [answer] },
-  harness: EngineHarness = "pi",
-) {
-  const github = yield* startFakeGitHub({ git: true })
+const fixture = Effect.fnUntraced(function* ({
+  script = { submit: [answer] },
+  harness = "pi",
+  git = false,
+}: {
+  readonly script?: ReviewScript
+  readonly harness?: EngineHarness
+  readonly git?: boolean
+} = {}) {
+  const github = yield* startFakeGitHub({ git })
   const home = yield* isolatedHome
   const { gated, deadlineSet, passDeadline } = yield* gateDeadline(deadline)
   const gates = join(home, "gates")
@@ -130,7 +136,9 @@ const fixture = Effect.fnUntraced(function* (
     GLASS_AGENT_HOST_BUNDLE: scriptedHost,
   }
 
-  const server = yield* restartableBackend(env, home).pipe(
+  const server = yield* restartableBackend(env, home, {
+    checkouts: git ? undefined : emptyCheckouts,
+  }).pipe(
     Effect.provideService(Clock.Clock, gated),
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, agentReviewMs: deadline })),
   )
@@ -213,7 +221,7 @@ it.live(
   "runs an Agent review in a hidden Thread whose first Turn carries the review prompt, leaving To-dos the PR links to out of it",
   () =>
     Effect.gen(function* () {
-      const f = yield* fixture()
+      const f = yield* fixture({ git: true })
       yield* f.client.AddToDo({ title: "Private", notes: "Only mine to read." })
       const mention = toDoMention({ id: 1, title: "Private" })
       f.pr.addReviewThread({
@@ -291,10 +299,12 @@ it.live(
       }
 
       const f = yield* fixture({
-        submit: [
-          { ...answer, hotspots: [{ ...hotspot("Unknown kind"), kind: "style" }] },
-          accepted,
-        ],
+        script: {
+          submit: [
+            { ...answer, hotspots: [{ ...hotspot("Unknown kind"), kind: "style" }] },
+            accepted,
+          ],
+        },
       })
 
       yield* f.start
@@ -322,7 +332,10 @@ it.live(
 
 it.live("fails a review whose Turn ends without an accepted answer, removing its Thread", () =>
   Effect.gen(function* () {
-    const f = yield* fixture({ submit: [{ markdown: " \n", hotspots: [], lowAttention: [] }] })
+    const f = yield* fixture({
+      script: { submit: [{ markdown: " \n", hotspots: [], lowAttention: [] }] },
+    })
+
     yield* f.start
 
     const unanswered = yield* f.failed
@@ -438,7 +451,7 @@ it.live.skipIf(process.platform === "win32")(
   "checks the Revision out again for the first Follow-up, continuing the same Thread",
   () =>
     Effect.gen(function* () {
-      const f = yield* fixture()
+      const f = yield* fixture({ git: true })
       const prompt = "Look only at how names are handled."
       yield* f.client.SetReviewPrompt({ prompt })
       yield* f.start
@@ -485,42 +498,39 @@ it.live("keeps the Suggested drafts the agent places on lines of the diff", () =
   }),
 )
 
-// Flaky: Timed out at 30s in the full suite, then passed on the same seed.
-it.live.skip(
-  "removes the previous Thread and its checkout when the Agent review is written again",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* fixture()
-      yield* f.start
-      const previous = (yield* f.state(reviewed)).review!.threadId
-      yield* f.send(previous, "Why?")
-      yield* f.transcript(previous, ended(2))
-      assert.isTrue(existsSync(f.checkout(previous)))
+it.live("removes the previous Thread and its checkout when the Agent review is written again", () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    yield* f.start
+    const previous = (yield* f.state(reviewed)).review!.threadId
+    yield* f.send(previous, "Why?")
+    yield* f.transcript(previous, ended(2))
+    assert.isTrue(existsSync(f.checkout(previous)))
 
-      yield* f.start
+    yield* f.start
 
-      const rewritten = yield* f.state(
-        (state) => reviewed(state) && state.review?.threadId !== previous,
-      )
+    const rewritten = yield* f.state(
+      (state) => reviewed(state) && state.review?.threadId !== previous,
+    )
 
-      const replacement = rewritten.review!.threadId
+    const replacement = rewritten.review!.threadId
 
-      yield* eventually(Effect.sync(() => assert.isFalse(existsSync(f.checkout(previous)))))
+    yield* eventually(Effect.sync(() => assert.isFalse(existsSync(f.checkout(previous)))))
 
-      const gone = yield* until(f.client.WatchTranscript({ threadId: previous })).pipe(Effect.flip)
+    const gone = yield* until(f.client.WatchTranscript({ threadId: previous })).pipe(Effect.flip)
 
-      assert.strictEqual(gone._tag, "ThreadNotFound")
-      assert.deepStrictEqual(
-        (yield* f.reviewThreads).map(({ id }) => id),
-        [replacement],
-      )
-      assert.strictEqual((yield* f.restart).review?.threadId, replacement)
-    }),
+    assert.strictEqual(gone._tag, "ThreadNotFound")
+    assert.deepStrictEqual(
+      (yield* f.reviewThreads).map(({ id }) => id),
+      [replacement],
+    )
+    assert.strictEqual((yield* f.restart).review?.threadId, replacement)
+  }),
 )
 
 it.live("fails as a stale Revision when the PR has moved on, starting no Thread", () =>
   Effect.gen(function* () {
-    const f = yield* fixture()
+    const f = yield* fixture({ git: true })
     f.pr.push({ head: { sha: "h2", files: { "greet.ts": "hey\n" } } })
     yield* f.start
 
@@ -546,7 +556,7 @@ it.live("stops the Turn and fails as timed out when the agent passes its limit",
 
 it.live("reviews on the engine chosen for Agent reviews", () =>
   Effect.gen(function* () {
-    const f = yield* fixture(undefined, "claude-code")
+    const f = yield* fixture({ harness: "claude-code" })
     yield* f.start
     yield* f.state(reviewed)
 

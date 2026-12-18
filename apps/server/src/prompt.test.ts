@@ -24,6 +24,7 @@ import {
   type SubscriptionSubject,
   subjectSource,
   Revision,
+  StartedByLead,
   ThreadFinishedEvent,
   ThreadSubject,
   ToDo,
@@ -32,6 +33,14 @@ import {
 } from "@glass/contracts"
 import { DateTime } from "effect"
 import { prompt } from "./prompt"
+
+it("gives a Thread its Lead's Rules and tells it how to find shared Notes", () => {
+  const context = StartedByLead.make({ lead: "Greeter", rules: "Never push to main." })
+  const first = prompt("Rename the greeting", [], { context })
+
+  assert.include(first, "Never push to main.")
+  assert.include(first, "list_notes")
+})
 
 const shipDocs = { id: 7, title: "Ship docs", done: false }
 

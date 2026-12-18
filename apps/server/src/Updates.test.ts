@@ -22,8 +22,8 @@ import {
   subscribedThread,
   told,
 } from "../test/pullRequestUpdates"
-import { holding, lastSettled, settled } from "../test/threadsFixture"
-import { greeterPullRequest, pullRequestFor } from "../test/threadWithPullRequest"
+import { holding, lastSettled, settled, threadsFixture } from "../test/threadsFixture"
+import { greeterPullRequest } from "../test/threadWithPullRequest"
 
 const greeter = (number: number) =>
   new PullRequestRef({ owner: "glass-demo", repo: "greeter", number })
@@ -77,27 +77,32 @@ it.live(
 
 it.live("sends Updates to Threads on both Agent harnesses, and in a Sandbox", () =>
   Effect.gen(function* () {
-    const f = yield* subscribedThread()
+    const f = yield* threadsFixture
+    yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+    const lint = f.github.seedPullRequest(greeterPullRequest(7, "feature/lint"))
+    const tests = f.github.seedPullRequest(greeterPullRequest(8, "feature/tests"))
+    const dependency = f.github.seedPullRequest(greeterPullRequest(9, "feature/dependency"))
 
-    const claude = yield* pullRequestFor(f, 8, {
+    const pi = yield* f.start(subscribe("Keep it green", lint))
+
+    const claude = yield* f.start(subscribe("Keep it green", tests), {
       harness: "claude-code",
       model: null,
       effort: null,
     })
 
-    yield* f.send(claude.thread.id, subscribe("Keep it green", claude.pullRequest))
-    yield* f.transcript(claude.thread.id, settled(2))
-    const dependency = f.github.seedPullRequest(greeterPullRequest(9, "feature/dependency"))
     const sandboxed = yield* f.startSandbox(subscribe("Rebase onto it", dependency))
-    yield* f.transcript(sandboxed.id, settled(1))
+
+    for (const thread of [pi, claude, sandboxed]) yield* f.transcript(thread.id, settled(1))
+
     yield* f.client.ListPullRequests()
 
-    fail(f.pullRequest, failed("lint"))
-    fail(claude.pullRequest, failed("test"))
+    fail(lint, failed("lint"))
+    fail(tests, failed("test"))
     dependency.mergeable = "CONFLICTING"
     yield* f.client.ListPullRequests()
-    const [, , onPi] = yield* f.transcript(f.thread.id, settled(3))
-    const [, , onClaude] = yield* f.transcript(claude.thread.id, settled(3))
+    const [, onPi] = yield* f.transcript(pi.id, settled(2))
+    const [, onClaude] = yield* f.transcript(claude.id, settled(2))
     const [, inSandbox] = yield* f.transcript(sandboxed.id, settled(2))
 
     assert.deepStrictEqual(failedRuns(onPi), ["https://ci.test/lint/1"])

@@ -8,7 +8,6 @@ import {
   listValues,
 } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
-import { gitIn } from "../../test/gitRepositories"
 import { issuePullRequestFor } from "../../test/threadWithPullRequest"
 import {
   calledBy,
@@ -169,13 +168,12 @@ describe("A Lead's Issues", () => {
       )
 
       yield* f.transcript(thread.id, holding)
-      gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", "feature/french")
 
       const pullRequest = f.github.seedPullRequest({
         owner: "glass-demo",
         repo: "greeter",
         number: 7,
-        headBranch: "feature/french",
+        headBranch: thread.branch!,
         base: { sha: "b0", files: {} },
         head: { sha: "h7", files: {} },
       })

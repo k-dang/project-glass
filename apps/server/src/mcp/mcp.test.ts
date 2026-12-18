@@ -12,7 +12,6 @@ import {
   Scope,
 } from "effect"
 import { McpServer, Tool, Toolkit } from "effect/ai"
-import { AgentRunners } from "../agentRunners"
 import { LAUNCH_TOKEN, RENDERER_ORIGIN, startBackend } from "../../test/harness"
 import { connectMcp, initialize, listedTools, mcpPost, toolResult } from "../../test/mcpClient"
 import { McpCaller, GlobalChatCaller } from "./McpCredentials"
@@ -57,7 +56,7 @@ const startMcpBackend = Effect.gen(function* () {
     ),
   )
 
-  const backend = yield* startBackend({}, undefined, AgentRunners.layer, tools)
+  const backend = yield* startBackend({}, undefined, { mcpTools: tools })
 
   return { ...backend, started, released, interrupted }
 })

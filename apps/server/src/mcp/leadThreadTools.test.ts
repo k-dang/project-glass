@@ -178,28 +178,25 @@ describe("A Lead's pi Threads", () => {
     ["auto", "bypassPermissions"],
     ["acceptEdits", "acceptEdits"],
   ] as const)
-    // Flaky: The acceptEdits case timed out at 30s on Windows, then passed on the same seed.
-    it.live.skipIf(process.platform === "win32" && leadMode === "acceptEdits")(
-      `run on ${piMode} when the Lead is on ${leadMode}, and take its messages`,
-      () =>
-        Effect.gen(function* () {
-          const { f, fromLead } = yield* leadWithAThread({
-            harness: "claude-code",
-            permissionMode: leadMode,
-          })
+    it.live(`run on ${piMode} when the Lead is on ${leadMode}, and take its messages`, () =>
+      Effect.gen(function* () {
+        const { f, fromLead } = yield* leadWithAThread({
+          harness: "claude-code",
+          permissionMode: leadMode,
+        })
 
-          const pi = createdBy(yield* fromLead(glassCall("create_thread", forIssue("Say hi", 1))))
-          const sent = yield* fromLead(messaging(pi.id, "Go on"))
+        const pi = createdBy(yield* fromLead(glassCall("create_thread", forIssue("Say hi", 1))))
+        const sent = yield* fromLead(messaging(pi.id, "Go on"))
 
-          assert.equal(pi.permissionMode, piMode)
-          assert.equal(sent.status, "done", sent.text)
+        assert.equal(pi.permissionMode, piMode)
+        assert.equal(sent.status, "done", sent.text)
 
-          yield* f.client.ChangePermissionMode({
-            threadId: pi.id,
-            permissionMode: "bypassPermissions",
-          })
-          const unasked = yield* fromLead(messaging(pi.id, "Go on"))
-          assert.equal(unasked.status, leadMode === "auto" ? "done" : "failed", unasked.text)
-        }),
+        yield* f.client.ChangePermissionMode({
+          threadId: pi.id,
+          permissionMode: "bypassPermissions",
+        })
+        const unasked = yield* fromLead(messaging(pi.id, "Go on"))
+        assert.equal(unasked.status, leadMode === "auto" ? "done" : "failed", unasked.text)
+      }),
     )
 })

@@ -28,7 +28,7 @@ import {
   reportWhen,
   settled,
   startedWorkTold,
-  threadsFixture,
+  threadsWithGit,
   writingReport,
 } from "../test/threadsFixture"
 import { issuePullRequestFor } from "../test/threadWithPullRequest"
@@ -99,7 +99,7 @@ describe("A Thread's Report", () => {
     "shows on the Thread, is replaced by the next, and is outdated once the branch moves on",
     () =>
       Effect.gen(function* () {
-        const f = yield* threadsFixture
+        const f = yield* threadsWithGit
         const thread = yield* f.start("Say hello")
         yield* f.transcript(thread.id, settled(1))
         const head = commitIn(f.worktree(thread.id), "greeting.txt")
@@ -143,7 +143,7 @@ describe("A Thread's Report", () => {
     "says a Thread with changes has none, and shows nothing for a Thread whose branch has only empty commits",
     () =>
       Effect.gen(function* () {
-        const f = yield* threadsFixture
+        const f = yield* threadsWithGit
         const thread = yield* f.start("Say hello")
         yield* f.transcript(thread.id, settled(1))
         const draft = join(f.worktree(thread.id), "draft.txt")
@@ -168,7 +168,7 @@ describe("A Thread's Report", () => {
     "attaches PNG files from the Thread's folder as pictures, refuses other files, and keeps only the last Report's",
     () =>
       Effect.gen(function* () {
-        const f = yield* threadsFixture
+        const f = yield* threadsWithGit
         const thread = yield* f.start("Say hello")
         yield* f.transcript(thread.id, settled(1))
         const folder = f.worktree(thread.id)
@@ -221,7 +221,7 @@ describe("A Thread's Report", () => {
 
   it.live("reads a Thread's branch again when its Report is watched after Glass restarts", () =>
     Effect.gen(function* () {
-      const f = yield* threadsFixture
+      const f = yield* threadsWithGit
       const thread = yield* f.start("Say hello")
       yield* f.transcript(thread.id, settled(1))
       const restarted = yield* f.restart
@@ -241,7 +241,7 @@ describe("A Thread's Report", () => {
     "is written by a Thread in a Sandbox, stamped at its branch's head there, with a picture from its folder",
     () =>
       Effect.gen(function* () {
-        const f = yield* threadsFixture
+        const f = yield* threadsWithGit
         const thread = yield* f.startSandbox("Say hello")
         yield* f.transcript(thread.id, settled(1))
         const checkout = f.sandboxes.checkout(thread.id)
@@ -267,7 +267,7 @@ describe("A Thread's Report", () => {
     "reaches the Lead in the Update for a Thread it started, or the Update says there is none",
     () =>
       Effect.gen(function* () {
-        const f = yield* threadsFixture
+        const f = yield* threadsWithGit
         const lead = yield* f.startLead("The greeting.")
         const fromLead = callsFrom(f, lead.id)
         yield* fromLead(filing("Greet in French"))
@@ -320,7 +320,7 @@ describe("A Thread's Report", () => {
     "shows beside a merge ask the Report written last by a Thread of the Issue whose PR it is",
     () =>
       Effect.gen(function* () {
-        const f = yield* threadsFixture
+        const f = yield* threadsWithGit
         yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
         const lead = yield* f.startLead("The greeting.")
         const fromLead = callsFrom(f, lead.id)

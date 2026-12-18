@@ -16,15 +16,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, vi } from "vite-plus/test"
 import { connectRpcClient } from "../src/rpcSocket"
-import { AgentRunners } from "../src/agentRunners"
-import { Checkouts } from "../src/Checkouts"
 import { McpCredentials } from "../src/mcp/McpCredentials"
 import { OutsideAgents } from "../src/OutsideAgents"
-import { GlassMcpTools } from "../src/mcp/server"
-import { serve } from "../src/server"
 import { startFakeGitHub } from "./fakeGitHub"
 import { removeGlassHome } from "./glassHome"
-import { testConfig, testServer } from "./testServer"
+import { testConfig, testServer, type TestServerOptions } from "./testServer"
 import { VIEWER } from "./fakePullRequest"
 import { until } from "./until.ts"
 
@@ -48,9 +44,7 @@ afterEach(() => vi.unstubAllEnvs())
 export const startBackend = Effect.fnUntraced(function* (
   env: Record<string, string>,
   homeDirectory?: string,
-  agentRunners: Parameters<typeof serve>[0] = AgentRunners.layer,
-  mcpTools: Parameters<typeof serve>[1] = GlassMcpTools,
-  checkouts: Parameters<typeof serve>[2] = Checkouts.layer,
+  overrides?: TestServerOptions,
 ) {
   const webSocketConstructor = yield* Effect.serviceOption(Socket.WebSocketConstructor).pipe(
     Effect.flatMap(
@@ -71,7 +65,7 @@ export const startBackend = Effect.fnUntraced(function* (
       : { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: (yield* startFakeGitHub()).url }
 
   const services = yield* Layer.build(
-    testServer(agentRunners, mcpTools, checkouts).pipe(
+    testServer(overrides).pipe(
       Layer.provide(
         testConfig({
           GLASS_TOKEN: LAUNCH_TOKEN,
@@ -107,9 +101,7 @@ export type Backend = Effect.Success<ReturnType<typeof startBackend>>
 export const restartableBackend = Effect.fnUntraced(function* (
   env: Record<string, string>,
   home: string,
-  agentRunners?: Parameters<typeof serve>[0],
-  mcpTools?: Parameters<typeof serve>[1],
-  checkouts?: Parameters<typeof serve>[2],
+  overrides?: TestServerOptions,
 ) {
   const services = yield* Effect.context()
   let running: Scope.Closeable | null = null
@@ -130,7 +122,7 @@ export const restartableBackend = Effect.fnUntraced(function* (
     const scope = yield* Scope.make()
     running = scope
 
-    return yield* startBackend(env, home, agentRunners, mcpTools, checkouts).pipe(
+    return yield* startBackend(env, home, overrides).pipe(
       Scope.provide(scope),
       Effect.provideContext(services),
     )

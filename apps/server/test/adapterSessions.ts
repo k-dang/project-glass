@@ -53,7 +53,6 @@ import type {
 import { claudeAdapter, type ClaudeSdk } from "../src/agentHost/claudeAdapter"
 import { codexAdapter } from "../src/agentHost/codex/codexAdapter"
 import { piAdapter } from "../src/agentHost/piAdapter"
-import { AgentRunners } from "../src/agentRunners"
 import { glassMcpHttp, MCP_PATH } from "../src/mcp/mcpHttp"
 import { GlassMcpTools } from "../src/mcp/server"
 import {
@@ -408,8 +407,7 @@ export const glassToolsBackend = Effect.fnUntraced(function* (sessionId: string)
   const { client, mcpCredentials } = yield* startBackend(
     { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url },
     undefined,
-    AgentRunners.layer,
-    backendTools,
+    { mcpTools: backendTools },
   )
 
   for (const [name, value] of homes) vi.stubEnv(name, value)
