@@ -12,6 +12,7 @@ import {
   Logger,
   Option,
   Predicate,
+  References,
   Tracer,
 } from "effect"
 import { OtlpLogger, OtlpSerialization, OtlpTracer } from "effect/observability"
@@ -141,18 +142,28 @@ const unitOf = (span: Tracer.AnySpan | undefined) => {
   return undefined
 }
 
+const localOnly = new WeakSet<Tracer.Tracer>([Tracer.nativeTracer])
+
+export const tracingDetails = Effect.gen(function* () {
+  return (yield* References.TracerEnabled) && !localOnly.has(yield* Effect.tracer)
+})
+
 const unitTracer = (emit: Emit) =>
   Layer.effect(Tracer.Tracer)(
-    Effect.map(Effect.tracer, (inner) =>
-      Tracer.make({
+    Effect.map(Effect.tracer, (inner) => {
+      const tracer = Tracer.make({
         span: (options) => {
           const span = inner.span(options)
 
           return options.kind === "server" || options.root ? asUnit(span, emit) : span
         },
         context: inner.context,
-      }),
-    ),
+      })
+
+      if (localOnly.has(inner)) localOnly.add(tracer)
+
+      return tracer
+    }),
   )
 
 const lineLogger = (emit: Emit) =>

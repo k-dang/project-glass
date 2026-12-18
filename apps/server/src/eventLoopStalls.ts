@@ -1,4 +1,5 @@
 import { Clock, Context, Effect, Exit, Layer, Option, Tracer } from "effect"
+import { tracingDetails } from "./wideEvents"
 
 export const TICK_MS = 20
 
@@ -16,8 +17,17 @@ const stallNanos = BigInt(STALL_MS) * nanosPerMilli
 
 const suspendNanos = BigInt(SUSPEND_MS) * nanosPerMilli
 
+const loggedStallNanos = BigInt(LOGGED_STALL_MS) * nanosPerMilli
+
+const stallDestination = (delay: bigint) => {
+  if (delay < stallNanos || delay >= suspendNanos) return undefined
+
+  return delay >= loggedStallNanos ? "log-and-trace" : "trace"
+}
+
 const watchStalls = Effect.gen(function* () {
   const tracer = yield* Tracer.Tracer
+  const tracing = yield* tracingDetails
   let last = yield* Clock.monotonicTimeNanos
 
   while (true) {
@@ -27,8 +37,9 @@ const watchStalls = Effect.gen(function* () {
     const delay = now - last - tickNanos
     last = now
 
-    // WARNING: On Windows, process.hrtime keeps counting while the machine sleeps, so a delay this long is a suspend, not a stall.
-    if (delay < stallNanos || delay >= suspendNanos) continue
+    const destination = stallDestination(delay)
+
+    if (destination === undefined || (destination === "trace" && !tracing)) continue
 
     const endTime = yield* Clock.currentTimeNanos
     const delayMs = Number(delay / nanosPerMilli)
@@ -40,9 +51,8 @@ const watchStalls = Effect.gen(function* () {
       links: [],
       startTime: endTime - delay,
       kind: "internal",
-      // WARNING: wideEvents' unitTracer writes every root span to backend.log, so only a stall long enough to freeze Glass visibly gets one; shorter stalls go out over OTLP alone.
-      root: delayMs >= LOGGED_STALL_MS,
-      sampled: true,
+      root: destination === "log-and-trace",
+      sampled: tracing,
     })
 
     span.attribute("delay_ms", delayMs)
