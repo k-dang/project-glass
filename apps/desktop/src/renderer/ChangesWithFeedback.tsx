@@ -18,6 +18,7 @@ import {
   type ViewHandle,
 } from "./ChangedFilesView"
 import { type CollapseChoices, layOut } from "./changesView"
+import { useRetainDiffCache } from "./diffCache"
 import { ChangesToolbar } from "./ChangesToolbar"
 import { type FeedbackAnnotation, isOlder } from "./feedbackLines"
 import { FilePanelTabsList, FilePanelTabTrigger } from "./FilePanelTabs"
@@ -46,7 +47,8 @@ export function ChangesWithFeedback(props: {
   const { changes, store, sidebar } = props
   const read = changes === "loading" || changes === "unavailable" ? null : changes
   const changesId = read?.id ?? null
-  const layout = useMemo(() => layOut(read?.files ?? []), [read])
+  const layout = useMemo(() => layOut(read?.files ?? [], changesId ?? undefined), [read, changesId])
+  useRetainDiffCache(layout.files)
 
   const [filePanelOpen, setFilePanelOpen] = useState(true)
   const filePanelId = useId()

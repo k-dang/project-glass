@@ -5,7 +5,9 @@ import {
   FlaggedPlace,
   LineReviewThread,
   LinePlace,
+  PullRequestRef,
   PublishedComment,
+  Revision,
   TextPatch,
 } from "@glass/contracts"
 import { DateTime } from "effect"
@@ -16,12 +18,13 @@ import {
   layOut,
   type LineNotes,
   lineNoteAnnotations,
+  pullRequestCacheScope,
   toItems,
   toNoteSections,
 } from "./changesView"
 import type { DraftView } from "./draftSync"
 import type { LineNotePlace } from "./lineNotePlace"
-import { changedFile, hunks } from "../../test/workspace"
+import { changedFile, hunks, pullRequestRef, revision } from "../../test/workspace"
 
 const comment = (id: string) =>
   new PublishedComment({
@@ -79,19 +82,43 @@ const rename = (patch: string | null) =>
   })
 
 describe("layOut", () => {
-  it("retains highlight keys through redraws and isolates files and newly loaded content", () => {
-    const { files } = layOut([changedFile("a.ts"), changedFile("b.ts")])
+  it("produces deterministic highlight keys that isolate files, edits, and scopes", () => {
+    const scope = pullRequestCacheScope(pullRequestRef, revision)
+    const { files } = layOut([changedFile("a.ts"), changedFile("b.ts")], scope)
     const keys = files.map(({ fileDiff }) => fileDiff.cacheKey)
 
     expect(keys).toEqual([expect.stringMatching(/\S/), expect.stringMatching(/\S/)])
     expect(new Set(keys).size).toBe(2)
     expect(toItems(files, notesOf(), choose())[0]!.fileDiff.cacheKey).toBe(keys[0])
 
-    const reloaded = layOut([
-      changedFile("a.ts", TextPatch.make({ hunks: hunks.replace("+B", "+C") })),
-    ])
+    const revisited = layOut([changedFile("a.ts"), changedFile("b.ts")], scope)
+
+    expect(revisited.files.map(({ fileDiff }) => fileDiff.cacheKey)).toEqual(keys)
+
+    const reloaded = layOut(
+      [changedFile("a.ts", TextPatch.make({ hunks: hunks.replace("+B", "+C") }))],
+      scope,
+    )
 
     expect(reloaded.files[0]!.fileDiff.cacheKey).not.toBe(keys[0])
+
+    const nextRevision = pullRequestCacheScope(
+      pullRequestRef,
+      new Revision({ base: revision.base, head: "h2" }),
+    )
+
+    expect(layOut([changedFile("a.ts")], nextRevision).files[0]!.fileDiff.cacheKey).not.toBe(
+      keys[0],
+    )
+
+    const otherPullRequest = pullRequestCacheScope(
+      new PullRequestRef({ owner: pullRequestRef.owner, repo: pullRequestRef.repo, number: 43 }),
+      revision,
+    )
+
+    expect(layOut([changedFile("a.ts")], otherPullRequest).files[0]!.fileDiff.cacheKey).not.toBe(
+      keys[0],
+    )
   })
 
   it("distinguishes a pure rename from a renamed file with GitHub hunks", () => {
