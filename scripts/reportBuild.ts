@@ -20,14 +20,12 @@ export const reportBuild = (
       buildStart() {
         started = Date.now()
 
-        // WARNING: A config reload replaces the plugin but --no-clean keeps the previous build's markers.
         for (const file of readdirSync(devBuild)) {
           if (file.startsWith(`${job}-`) && file.endsWith(".ready"))
             rmSync(join(devBuild, file), { force: true })
         }
       },
-      writeBundle(_, bundle) {
-        // WARNING: --no-clean leaves obsolete chunks beside the current build. Publish only this job's files.
+      writeBundle(_, currentBundle) {
         const inputs = Array.from(this.getModuleIds()).filter(
           (id) => !id.includes("node_modules") && isAbsolute(id),
         )
@@ -39,7 +37,7 @@ export const reportBuild = (
             config,
             started,
             inputs: inputs.map((id) => normalize(id)),
-            outputs: Object.keys(bundle).map((name) => prefix + name),
+            outputs: Object.keys(currentBundle).map((name) => prefix + name),
           }),
         )
         renameSync(marker, marker + ".ready")
