@@ -248,7 +248,11 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
     yield* backdateDemoHistory(seeded.history)
 
-    const working = yield* sql`SELECT 1 FROM thread_turn WHERE ended IS NULL LIMIT 1`
+    const working = yield* sql`
+      SELECT 1 FROM thread_turn WHERE ended IS NULL
+      UNION ALL SELECT 1 FROM thread_queued_message
+      LIMIT 1
+    `
 
     return working.length === 0
   }).pipe(Effect.provide(database))
@@ -257,7 +261,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
     ? yield* Effect.timed(saveDemoSnapshot(snapshot, dataDirectory)).pipe(
         Effect.map(([time]) => `snapshot saved in ${ms(time)}`),
       )
-    : "snapshot skipped because a Turn was still working"
+    : "snapshot skipped because a Turn was running or queued"
 
   return `cold seed, Git checkout ${ms(gitTime)}, Agent review ${ms(reviewTime)} overlapping history creation ${ms(seeded.creationTime)}, then history completion ${ms(seeded.remainingTime)} alongside Leads ${ms(seeded.leadTime)}, ${outcome}`
 })
@@ -351,7 +355,6 @@ const everydayDemo = Effect.fnUntraced(function* ({
       holdGlobalChat,
     )
 
-    // WARNING: Glass links a merged PR only when it was opened after its Thread, so these follow the demo Threads.
     const ready = settledPullRequests.map((pr) => ({
       title: pr.title,
       pr: seedReadyPullRequest(github, pr),

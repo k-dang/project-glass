@@ -171,7 +171,6 @@ const transcriptOf = (turns: number, startedAt: DateTime.Utc, lastEnding: TurnEn
     ]
   }).flat()
 
-// WARNING: Saving every Thread through Transcripts.save took about 9s for 500 Threads of 40 Turns, too close to the desktop's 20s start deadline, so one Thread per ending is saved and the rest copy its rows. Saving each ended Turn also records a wide event; the native tracer keeps the seeded ones out of the backend log.
 export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, folder: string) {
   const sql = yield* SqlClient.SqlClient
   const transcripts = yield* Transcripts

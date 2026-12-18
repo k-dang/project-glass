@@ -256,7 +256,6 @@ const copySnapshot = Effect.fnUntraced(function* (
   )
 })
 
-// WARNING: Git worktrees and CLI sessions name their folders by absolute path, so a restored home rewrites them before git or pi reads them.
 export const restoreDemoSnapshot = Effect.fnUntraced(function* (
   key: string,
   dataDirectory: string,
