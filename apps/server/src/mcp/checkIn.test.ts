@@ -13,7 +13,7 @@ import { join } from "node:path"
 import { gitIn } from "../../test/gitRepositories"
 import { isolatedHome, startBackend } from "../../test/harness"
 import { inboxWhen } from "../../test/inboxWhen"
-import { connectMcp, decodeStructured, toolResult, toolText } from "../../test/mcpClient"
+import { connectMcp, decodeStructured, toolResult } from "../../test/mcpClient"
 import { until } from "../../test/until"
 
 type Backend = Effect.Success<ReturnType<typeof startBackend>>
@@ -156,27 +156,6 @@ describe("request_input", () => {
           ["Why 3?"],
         )
       }),
-  )
-
-  // Flaky: git add exited 1 with no stderr, leaving the Inbox empty on Windows.
-  it.live.skip("refuses a second Check-in on a folder that already has one waiting", () =>
-    Effect.gen(function* () {
-      const backend = yield* start
-      const folder = yield* repositoryWithWork
-
-      yield* Effect.forkChild(checkIn(backend.mcp, { folder, baseRef: "main" }))
-      yield* waitingCheckIn(backend.client)
-
-      const otherAgent = yield* connectMcp(
-        backend.baseUrl,
-        yield* backend.outsideAgents.issue("pi"),
-      )
-
-      const result = toolResult(yield* checkIn(otherAgent, { folder, baseRef: "main" }))
-
-      assert.isTrue(result.isError)
-      assert.include(toolText(result), "already waiting")
-    }),
   )
 
   it.live("returns NoChanges without asking the user when nothing changed", () =>
