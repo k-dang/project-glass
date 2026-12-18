@@ -15,6 +15,7 @@ import {
   References,
   Tracer,
 } from "effect"
+import type { HttpClient } from "effect/http"
 import { OtlpLogger, OtlpSerialization, OtlpTracer } from "effect/observability"
 import { randomUUID } from "node:crypto"
 import type { Delivery } from "./ThreadTurns"
@@ -106,11 +107,11 @@ type Emit = (
 
 const units = new WeakSet<Tracer.Span>()
 
-// WARNING: Effect's spans have no end hook, so this patches end on the inner tracer's span.
 const asUnit = (span: Tracer.Span, emit: Emit) => {
   const end = span.end.bind(span)
 
   span.end = (endTime, exit) => {
+    if (Predicate.isTagged(span.status, "Ended")) return
     end(endTime, exit)
 
     emit(
@@ -250,48 +251,36 @@ const toStderr: Sink = (line) => process.stderr.write(`${line}\n`)
 export const wideEvents = (source: Source, stdout: Sink, stderr?: Sink) => {
   const emit = emitter(source, stdout, stderr)
 
-  return Layer.mergeAll(
-    // WARNING: Logger.layer replaces the logger set, dropping Effect's text logger, which would add non-JSON lines to backend.log.
-    Logger.layer([lineLogger(emit)]),
-    unitTracer(emit),
-  )
+  const logger = Logger.layer([lineLogger(emit)])
+
+  return source === "backend" ? Layer.merge(logger, unitTracer(emit)) : logger
 }
 
-const alsoToOtlp = (source: Source, stdout: Layer.Layer<never>) => {
+const stopped = (cause: Cause.Cause<unknown>) =>
+  Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError("Stopped", cause)
+
+const output = (source: Source, http: Layer.Layer<HttpClient.HttpClient>) => {
+  const local = wideEvents(source, toStdout, toStderr)
+
   const resource = {
     serviceName: `glass-${source}`,
     attributes: { "service.instance.id": launchId },
   }
 
   return OtlpLogger.layerFromConfig({ resource, mergeWithExisting: true }).pipe(
-    Layer.provideMerge(stdout),
-    Layer.provide(OtlpTracer.layerFromConfig({ resource })),
-    Layer.provide(OtlpSerialization.layerJson),
+    Layer.provideMerge(local),
+    Layer.provideMerge(OtlpTracer.layerFromConfig({ resource })),
+    Layer.provide([OtlpSerialization.layerJson, http]),
+    Layer.tapCause((cause) => stopped(cause).pipe(Effect.provide(local))),
   )
 }
 
-export const wideEventsToStdoutAndOtlp = (source: Source) =>
-  alsoToOtlp(source, wideEvents(source, toStdout, toStderr))
-
-export const jsonLogsToStdoutAndOtlp = (source: Source) =>
-  alsoToOtlp(
-    source,
-    Layer.mergeAll(
-      Logger.layer([lineLogger(emitter(source, toStdout, toStderr))]),
-      // WARNING: Layer.provide keeps the OTLP tracer from the output, so this layer hands it on.
-      Layer.effect(Tracer.Tracer)(Effect.tracer),
-    ),
-  )
-
-// WARNING: NodeRuntime.runMain's own failure report would use Effect's text logger, so output provides the logger for the main effect.
 export const runMain =
-  (output: Layer.Layer<never>) =>
+  (source: Source, http: Layer.Layer<HttpClient.HttpClient>) =>
   <A, E>(main: Effect.Effect<A, E>) =>
     main.pipe(
-      Effect.tapCause((cause) =>
-        Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError("Stopped", cause),
-      ),
-      Effect.provide(output),
+      Effect.tapCause(stopped),
+      Effect.provide(output(source, http)),
       untilDesktopStops,
       NodeRuntime.runMain({ disableErrorReporting: true }),
     )
