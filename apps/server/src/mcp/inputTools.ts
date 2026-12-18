@@ -182,10 +182,12 @@ export const InputToolHandlers = InputTools.toLayer(
       list_inbox: () =>
         first(inbox.watch()).pipe(
           Effect.map((items) => ({
-            items: items.map((item) => ({
-              item,
-              requests: inputRequestsOf(item),
-            })),
+            items: items
+              .filter((item) => !Predicate.isTagged(item, "Thread") || item.thread.swarmId === null)
+              .map((item) => ({
+                item,
+                requests: inputRequestsOf(item),
+              })),
           })),
         ),
       request_input: (args) =>

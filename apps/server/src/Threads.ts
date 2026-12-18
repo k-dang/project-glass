@@ -1,5 +1,6 @@
 import {
   AgentMessage,
+  isPeerMessage,
   type Swarm,
   type SwarmMember,
   AgentReviewTurn,
@@ -85,7 +86,8 @@ import { boundHostCall, HOST_START_DEADLINE } from "./hostControl"
 import type { CanceledFrom } from "./threadState"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
-import { swarmBranch } from "./SwarmStore"
+import { SwarmStore, memberOf, swarmBranch } from "./SwarmStore"
+import { SwarmConversation } from "./SwarmConversation"
 import { offeredModel } from "./threadModels"
 import { Checkouts } from "./Checkouts"
 import { ActivityLog } from "./ActivityLog"
@@ -232,7 +234,9 @@ type Purpose = Data.TaggedEnum<{
 
 type ThreadSetup = Omit<NewThread, "permissionMode" | "message" | "images">
 
-type FirstMessage = MessageInput & { readonly context: typeof StartedByLead.Type | null }
+type FirstMessage = MessageInput & {
+  readonly context: typeof StartedByLead.Type | typeof AgentMessage.Type | null
+}
 
 const Purpose = Data.taggedEnum<Purpose>()
 
@@ -493,6 +497,8 @@ export class Threads extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       const transcripts = yield* Transcripts
+      const swarms = yield* SwarmStore
+      const conversation = yield* SwarmConversation
       const localPlacement = yield* LocalPlacement
       const sandboxes = yield* Sandboxes
       const activityLog = yield* ActivityLog
@@ -779,9 +785,24 @@ export class Threads extends Context.Service<
             ),
         )
 
+      const turnBrief = ({ id, name, swarmId, lead }: Thread): ClaimedThread["brief"] => {
+        if (swarmId !== null)
+          return swarms.find(swarmId).pipe(
+            Effect.flatMap((swarm) => conversation.brief(swarm, id)),
+            Effect.map((swarm) => ({ swarm })),
+          )
+
+        if (lead !== null)
+          return leadNotes
+            .text(id, MANDATE_NOTE)
+            .pipe(Effect.map((mandate) => ({ mandate: { name, mandate } })))
+
+        return Effect.succeed({})
+      }
+
       const threadOf = (row: PlacedThread): ClaimedThread => {
         const hosting = hostingOf(row)
-        const { id, name, harness, model, effort, permissionMode, lead } = row.thread
+        const { id, harness, model, effort, permissionMode, lead, swarmId } = row.thread
 
         return {
           id,
@@ -804,15 +825,13 @@ export class Threads extends Context.Service<
                   review: brief,
                   skills,
                   lead: lead !== null,
+                  swarm: swarmId !== null,
                 }),
                 HOST_START_DEADLINE,
               )
             }),
           settings: { model, effort, permissionMode },
-          mandate:
-            lead === null
-              ? Effect.succeed(null)
-              : leadNotes.text(id, MANDATE_NOTE).pipe(Effect.map((mandate) => ({ name, mandate }))),
+          brief: turnBrief(row.thread),
           prepareHost: prepareHostOf(id).pipe(Effect.catchTag("ThreadNotFound", threadRemoved)),
           connectedHost: hosting.connectedHost(row),
         }
@@ -934,7 +953,9 @@ export class Threads extends Context.Service<
                   ),
             columns: { review_brief: null, reviewed_revision: null },
             linked:
-              first === null ? Effect.void : toDos.linkThread(id, mentionedToDoIds(first.message)),
+              first === null || isPeerMessage(first.context)
+                ? Effect.void
+                : toDos.linkThread(id, mentionedToDoIds(first.message)),
             firstTurn: first,
           }),
           Review: ({ brief, reviewed, first }) => ({
@@ -948,7 +969,24 @@ export class Threads extends Context.Service<
         })
 
         const save = Effect.gen(function* () {
+          let permissionMode = placed.thread.permissionMode
+          const source = purposed.firstTurn?.context
+
+          if (isPeerMessage(source)) {
+            const inviter =
+              source.threadId === undefined ? undefined : (yield* rowFor(source.threadId))?.thread
+
+            if (inviter?.swarmId !== placed.thread.swarmId)
+              return yield* new ThreadError({
+                message: "The inviting Thread no longer belongs to this Swarm.",
+              })
+
+            if (asksLessThan(modeOf(placed.thread), modeOf(inviter)))
+              permissionMode = startingPermissionMode(place, placed.thread.harness, modeOf(inviter))
+          }
+
           const thread = threadWith(placed.thread, {
+            permissionMode,
             skillPacks: yield* skillPacks.pinForThread(id, purposed.packs),
           })
 
@@ -1157,9 +1195,22 @@ export class Threads extends Context.Service<
       ) {
         const { threadId, harness, model, effort, name } = member
 
-        if ((yield* rowFor(threadId)) !== undefined) return
+        const admitted = yield* sql`SELECT id FROM thread WHERE id = ${threadId}`.pipe(
+          stored("check a Swarm member's admission"),
+        )
+
+        if (admitted.length > 0) return
 
         yield* offeredModel(yield* usableModels(localPlacement, harness), member)
+
+        if (memberOf(yield* swarms.find(swarm.id), threadId)?.state !== "invited") return
+
+        const inviter = member.invitedBy === null ? undefined : memberOf(swarm, member.invitedBy)
+
+        if (member.invitedBy !== null && !inviter)
+          yield* new ThreadError({
+            message: "The inviting Thread no longer belongs to this Swarm.",
+          })
 
         const thread = new Thread({
           id: threadId,
@@ -1183,7 +1234,18 @@ export class Threads extends Context.Service<
           { thread, folder, forReview: false },
           Purpose.Work({
             packs: [],
-            first: { message: swarm.objective, images: [], context: null },
+            first: {
+              message: member.purpose ?? swarm.objective,
+              images: [],
+              context:
+                inviter === undefined
+                  ? null
+                  : AgentMessage.make({
+                      threadId: inviter.threadId,
+                      sender: inviter.name,
+                      peer: true,
+                    }),
+            },
             lead: null,
             naming: Named.make({}),
           }),
@@ -1210,6 +1272,11 @@ export class Threads extends Context.Service<
         issue: number | null,
       ) {
         const parent = (yield* find(parentId)).thread
+
+        if (parent.swarmId !== null)
+          return yield* new ThreadError({
+            message: "Use swarm_recruit to propose a fresh peer to the user.",
+          })
 
         const forIssue = yield* issues.forNewThread(parent, issue)
 
@@ -1246,6 +1313,11 @@ export class Threads extends Context.Service<
 
       const refuseReviewFrom = Effect.fn("Threads.refuseReviewFrom")(function* (threadId: string) {
         const starter = (yield* find(threadId)).thread
+
+        if (starter.swarmId !== null)
+          yield* new ThreadError({
+            message: "Ask the user to start an Agent review outside this Swarm.",
+          })
 
         yield* refuseReach(
           starter,
@@ -1288,6 +1360,11 @@ export class Threads extends Context.Service<
       ) {
         const target = (yield* find(threadId)).thread
 
+        if (target.swarmId !== null)
+          return yield* new ThreadError({
+            message: "A Swarm member receives messages through its Swarm.",
+          })
+
         if ("name" in source)
           return yield* send(
             threadId,
@@ -1304,6 +1381,11 @@ export class Threads extends Context.Service<
           })
 
         const sender = (yield* find(senderId)).thread
+
+        if (sender.swarmId !== null)
+          return yield* new ThreadError({
+            message: "Use swarm_post to coordinate with the other peers.",
+          })
 
         yield* refuseMessage(sender, target)
 
@@ -1788,7 +1870,15 @@ export class Threads extends Context.Service<
         transcript: (threadId) =>
           Stream.unwrap(find(threadId).pipe(Effect.as(transcripts.watch(threadId)))),
         readTranscript: (threadId, latest) =>
-          find(threadId).pipe(Effect.andThen(transcripts.read(threadId, latest))),
+          find(threadId).pipe(
+            Effect.flatMap(({ thread }) =>
+              thread.swarmId === null
+                ? transcripts.read(threadId, latest)
+                : Effect.fail(
+                    new ThreadError({ message: "A Swarm member's transcript is private." }),
+                  ),
+            ),
+          ),
         loadEarlierTurns: (threadId, before) =>
           find(threadId).pipe(Effect.andThen(transcripts.loadEarlier(threadId, before))),
         harnesses: (place) => placementFor(place).harnesses,

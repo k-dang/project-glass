@@ -4,6 +4,7 @@ import {
   ThreadError,
   type FeedbackNote,
   isNothingUnsent,
+  isPeerMessage,
   mentionedToDoIds,
   type MessageDelivery,
   type MessageWithContext,
@@ -55,12 +56,17 @@ export interface ThreadHost {
   readonly StopBackgroundTask: HostCall<"StopBackgroundTask">
 }
 
+interface TurnBrief {
+  readonly mandate?: LeadMandate
+  readonly swarm?: string
+}
+
 export interface ClaimedThread {
   readonly id: string
   readonly withDelivery: (deliver: Effect.Effect<Delivery>) => Effect.Effect<Delivery, ThreadError>
   readonly ensureStarted: (client: ThreadHost) => Effect.Effect<void, HostCallError>
   readonly settings: TurnSettings
-  readonly mandate: Effect.Effect<LeadMandate | null, ThreadError>
+  readonly brief: Effect.Effect<TurnBrief, ThreadError>
   readonly prepareHost: Effect.Effect<ThreadHost, ThreadError>
   readonly connectedHost: Effect.Effect<Option.Option<ThreadHost>>
 }
@@ -179,14 +185,16 @@ export class ThreadTurns extends Context.Service<
       const delivered = Effect.fnUntraced(function* <Context extends TurnContext>(
         sent: SentMessage & { readonly context: Context | null },
         feedback: ReadonlyArray<FeedbackNote>,
-        mandate: LeadMandate | null,
+        brief: TurnBrief = {},
       ) {
         if (Predicate.isTagged(sent.context, "AgentReview"))
           return { ...withContextOf(sent), mentionedImages: [], prompt: sent.message }
 
-        const ids = mentionedToDoIds(
-          [sent.message, ...givenBack(sent.context).map(({ text }) => text)].join("\n"),
-        )
+        const ids = isPeerMessage(sent.context)
+          ? []
+          : mentionedToDoIds(
+              [sent.message, ...givenBack(sent.context).map(({ text }) => text)].join("\n"),
+            )
 
         const listed =
           ids.length === 0
@@ -221,7 +229,7 @@ export class ThreadTurns extends Context.Service<
           prompt: prompt(
             sent.message,
             mentioned.map(({ toDo }) => toDo),
-            { context: sent.context, feedback, mandate },
+            { context: sent.context, feedback, ...brief },
           ),
         }
       })
@@ -324,9 +332,7 @@ export class ThreadTurns extends Context.Service<
           Effect.all(
             [
               thread.ensureStarted(client),
-              thread.mandate.pipe(
-                Effect.flatMap((mandate) => delivered(sent, sent.feedback, mandate)),
-              ),
+              thread.brief.pipe(Effect.flatMap((brief) => delivered(sent, sent.feedback, brief))),
             ],
             { concurrency: "unbounded" },
           ).pipe(
@@ -413,7 +419,7 @@ export class ThreadTurns extends Context.Service<
 
           if (Option.isNone(running)) return false
 
-          const message = yield* delivered(sent, [], null)
+          const message = yield* delivered(sent, [])
 
           return yield* boundHostCall(running.value.Steer({ threadId, ...message })).pipe(
             Effect.as(true),

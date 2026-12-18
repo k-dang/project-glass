@@ -21,6 +21,8 @@ import { NoteToolHandlers, NoteTools } from "./noteTools"
 import { QuestionToolHandlers, QuestionTools } from "./questionTools"
 import { ReportToolHandlers, ReportTools } from "./reportTools"
 import { SubscriptionToolHandlers, SubscriptionTools } from "./subscriptionTools"
+import { SwarmToolHandlers, SwarmTools } from "./swarmTools"
+import { SwarmPeers } from "../SwarmPeers"
 import { VisualizationToolHandlers, VisualizationTools } from "./visualizationTools"
 import { McpCaller, McpCredentials, OutsideAgentCaller } from "./McpCredentials"
 import { trackSession, glassMcpHttp, MCP_PATH, ownsSession, SESSION_HEADER } from "./mcpHttp"
@@ -163,6 +165,7 @@ export const GlassMcpTools = registerGlassTools(
     NoteTools,
     VisualizationTools,
     SubscriptionTools,
+    SwarmTools,
   ),
 ).pipe(
   Layer.provide(
@@ -177,6 +180,7 @@ export const GlassMcpTools = registerGlassTools(
       NoteToolHandlers,
       VisualizationToolHandlers,
       SubscriptionToolHandlers,
+      SwarmToolHandlers.pipe(Layer.provide(SwarmPeers.layer)),
     ),
   ),
 )

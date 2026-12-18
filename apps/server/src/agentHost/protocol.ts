@@ -143,6 +143,7 @@ export const ThreadStart = Schema.Struct({
   review: Schema.NullOr(ReviewBrief),
   skills: Schema.Array(SkillSource),
   lead: Schema.Boolean,
+  swarm: Schema.optionalKey(Schema.Boolean),
 })
 
 export type ThreadStart = typeof ThreadStart.Type

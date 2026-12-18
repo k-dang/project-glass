@@ -29,6 +29,7 @@ import {
   TurnContext,
   QueuedContext,
   MessageContext,
+  isPeerMessage,
   EarlierTurns,
   type MessageWithContext,
   TurnPart,
@@ -433,7 +434,8 @@ export class Transcripts extends Context.Service<
         (
           t.unprompted = 0 AND (
             t.context IS NULL
-            OR json_extract(t.context, '$._tag') IN ${sql.in(messageContextTags)}
+            OR (json_extract(t.context, '$._tag') IN ${sql.in(messageContextTags)}
+                AND json_extract(t.context, '$.peer') IS NULL)
           )
         )
         OR EXISTS (
@@ -1433,7 +1435,7 @@ export class Transcripts extends Context.Service<
                     ([turn]) =>
                       turn !== undefined &&
                       (turn.context === null ||
-                        isMessageContext(turn.context) ||
+                        (isMessageContext(turn.context) && !isPeerMessage(turn.context)) ||
                         givenBack(turn.context).length > 0),
                   ),
                 ),
