@@ -1,0 +1,62 @@
+import { Schema } from "effect"
+import { AgentHarness, PermissionMode } from "./harness"
+import { FollowedRepository } from "./followedRepository"
+import { MessageText, ModelChoice } from "./thread"
+
+export const SwarmPeer = Schema.Struct({
+  harness: AgentHarness,
+  ...ModelChoice.fields,
+})
+
+export type SwarmPeer = typeof SwarmPeer.Type
+
+export const NewSwarm = Schema.Struct({
+  id: Schema.String.check(Schema.isUUID(), Schema.isLowercased()),
+  repository: FollowedRepository,
+  baseBranch: MessageText,
+  objective: MessageText,
+  permissionMode: PermissionMode,
+  peers: Schema.NonEmptyArray(SwarmPeer),
+})
+
+export type NewSwarm = typeof NewSwarm.Type
+
+export const SwarmMember = Schema.Struct({
+  ...SwarmPeer.fields,
+  threadId: Schema.String,
+  name: Schema.String,
+  invitedBy: Schema.NullOr(Schema.String),
+  purpose: Schema.NullOr(Schema.String),
+  state: Schema.Literals(["proposed", "invited", "joined", "left", "declined", "failed"]),
+  problem: Schema.NullOr(Schema.String),
+  doing: Schema.NullOr(Schema.String),
+})
+
+export type SwarmMember = typeof SwarmMember.Type
+
+export const Swarm = Schema.Struct({
+  id: NewSwarm.fields.id,
+  repository: FollowedRepository,
+  baseBranch: Schema.String,
+  objective: Schema.String,
+  permissionMode: PermissionMode,
+  createdAt: Schema.DateTimeUtcFromString,
+  prepared: Schema.Boolean,
+  on: Schema.Boolean,
+  plan: Schema.String,
+  planVersion: Schema.Int,
+  members: Schema.NonEmptyArray(SwarmMember),
+})
+
+export type Swarm = typeof Swarm.Type
+
+export const SwarmMessage = Schema.Struct({
+  id: Schema.String,
+  author: Schema.NullOr(Schema.String),
+  audience: Schema.Literals(["public", "peers"]),
+  recipient: Schema.NullOr(Schema.String),
+  text: MessageText,
+  sentAt: Schema.DateTimeUtcFromString,
+})
+
+export type SwarmMessage = typeof SwarmMessage.Type

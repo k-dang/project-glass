@@ -82,6 +82,8 @@ export * from "./storage"
 
 export * from "./subscription"
 
+export * from "./swarm"
+
 export * from "./toDo"
 
 export * from "./mention"
