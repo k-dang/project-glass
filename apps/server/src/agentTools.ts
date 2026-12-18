@@ -16,13 +16,22 @@ export const piTools: ToolList = {
   review: [...piReadTools, "bash"],
 }
 
-export const piLoadsNothing = [
+export const isolatedPiResources = [
   "--no-extensions",
   "--no-mcp",
   "--no-skills",
   "--no-prompt-templates",
   "--no-themes",
   "--no-context-files",
-  // WARNING: --no-approve makes pi ignore the folder's own settings and resources, which pi gates behind project trust.
   "--no-approve",
+]
+
+export const claudeTaskFlags: Record<AgentTools, ReadonlyArray<string>> = {
+  none: ["--setting-sources", "", "--tools", ""],
+  "read-only": ["--restricted", "--tools", claudeTools["read-only"].join(",")],
+}
+
+export const piTaskFlags = (tools: AgentTools) => [
+  ...isolatedPiResources,
+  ...(tools === "none" ? ["--no-tools"] : ["--tools", piTools[tools].join(",")]),
 ]

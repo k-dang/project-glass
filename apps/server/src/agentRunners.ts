@@ -22,8 +22,8 @@ import { ChildProcessSpawner } from "effect/process"
 import { join } from "node:path"
 import { type AgentFailure, agentFailure, runnerFailureReason } from "./agentFailure"
 import { argumentLength, launchCommand } from "./processes"
-import { type AgentTools, claudeTools, piLoadsNothing, piTools } from "./agentTools"
-import { parsePiModelId, piModelId } from "./piModelId"
+import { type AgentTools, claudeTaskFlags, isolatedPiResources, piTaskFlags } from "./agentTools"
+import { parsePiModelId } from "./piModelId"
 import { SettingsStore } from "./SettingsStore"
 
 export interface AgentTask<A> {
@@ -34,6 +34,12 @@ export interface AgentTask<A> {
   readonly tools: AgentTools
   readonly checkout: string
 }
+
+interface FileTask<A> extends Omit<AgentTask<A>, "instructions"> {
+  readonly instructionsFile: string
+}
+
+type Invoke = <A>(task: FileTask<A>) => Effect.Effect<A, AgentFailure>
 
 interface AgentRunner {
   readonly run: <A>(task: AgentTask<A>) => Effect.Effect<A, AgentFailure>
@@ -49,10 +55,9 @@ const answerSchema = (answer: Schema.Decoder<unknown>): JsonSchema.JsonSchema =>
   return { ...document.schema, $defs: document.definitions }
 }
 
-// WARNING: Some endpoint security tools kill processes with an argument this long, as the process receives it, so longer schemas go in the prompt.
 export const argumentLimit = 1000
 
-const schemaText = (task: AgentTask<unknown>) => JSON.stringify(answerSchema(task.answer))
+const schemaText = (task: FileTask<unknown>) => JSON.stringify(answerSchema(task.answer))
 
 const withSchema = (prompt: string, schema: string) => `${prompt}\n\nOutput JSON Schema:\n${schema}`
 
@@ -62,18 +67,30 @@ const ClaudeEnvelope = Schema.Struct({
   structured_output: Schema.optional(Schema.Unknown),
 })
 
-const claudeAnswer = <A>(command: string, task: AgentTask<A>) => {
+const claudeInvocation = <A>(command: string, engine: EngineSettings, task: FileTask<A>) => {
   const schema = schemaText(task)
+
+  const args = [
+    "-p",
+    ...claudeTaskFlags[task.tools],
+    ...claudeFlags,
+    ...optionalFlag("--model", engine.model),
+    ...optionalFlag("--effort", engine.effort),
+    "--output-format",
+    "json",
+    "--append-system-prompt-file",
+    task.instructionsFile,
+  ]
 
   return argumentLength(command, schema) < argumentLimit
     ? {
-        flags: ["--json-schema", schema],
+        args: [...args, "--json-schema", schema],
         prompt: task.prompt,
         pick: (envelope: typeof ClaudeEnvelope.Type) => envelope.structured_output,
         decode: task.answer,
       }
     : {
-        flags: [],
+        args,
         prompt: withSchema(task.prompt, schema),
         pick: (envelope: typeof ClaudeEnvelope.Type) => envelope.result,
         decode: Schema.fromJsonString(task.answer),
@@ -114,34 +131,27 @@ const claudeRequiredFlags = [
   "--json-schema",
 ]
 
-// WARNING: Each flag set keeps the user's settings files, and their hooks, away from the PR's files.
-const claudeToolFlags: Record<AgentTools, ReadonlyArray<string>> = {
-  none: ["--setting-sources", "", "--tools", ""],
-  "read-only": ["--restricted", "--tools", claudeTools["read-only"].join(",")],
+const missingClaudeFlags = (help: string) => {
+  const options = new Set(
+    Array.from(help.matchAll(/^ *(?:-\w, )?(--[\w-]+)(?= {2,}| <| \[|$)/gm), ([, flag]) => flag),
+  )
+
+  return claudeRequiredFlags.filter((flag) => !options.has(flag))
 }
 
-const piToolFlags: Record<AgentTools, ReadonlyArray<string>> = {
-  none: ["--no-tools"],
-  "read-only": ["--tools", piTools["read-only"].join(",")],
+const listsModel = (listing: string, model: PiModel) => {
+  const [header = "", ...rows] = listing.split("\n")
+  const id = header.indexOf("model")
+  const context = header.indexOf("context")
+
+  if (!header.startsWith("provider ") || id < 0 || context <= id) return false
+
+  return rows.some(
+    (row) =>
+      row.slice(0, id).trimEnd() === model.provider &&
+      row.slice(id, context).trimEnd() === model.id,
+  )
 }
-
-const piCliFlags = (tools: AgentTools) => [
-  "--offline",
-  "--no-session",
-  ...piLoadsNothing,
-  ...piToolFlags[tools],
-]
-
-// WARNING: pi --list-models matches its search fuzzily and prints a table of provider and model columns.
-const listedModelIds = (listing: string) =>
-  listing
-    .split("\n")
-    .slice(1)
-    .map((row) => {
-      const [provider = "", id = ""] = row.trim().split(/\s+/, 2)
-
-      return piModelId({ provider, id })
-    })
 
 type PiModel = NonNullable<ReturnType<typeof parsePiModelId>>
 
@@ -184,16 +194,8 @@ const runnerStrategies = Effect.gen(function* () {
 
     const [stdout, stderr, code] = yield* Effect.all(
       [
-        process.stdout.pipe(
-          Stream.decodeText(),
-          Stream.runCollect,
-          Effect.map((parts) => parts.join("")),
-        ),
-        process.stderr.pipe(
-          Stream.decodeText(),
-          Stream.runCollect,
-          Effect.map((parts) => parts.join("")),
-        ),
+        process.stdout.pipe(Stream.decodeText(), Stream.mkString),
+        process.stderr.pipe(Stream.decodeText(), Stream.mkString),
         process.exitCode,
       ],
       { concurrency: "unbounded" },
@@ -204,49 +206,16 @@ const runnerStrategies = Effect.gen(function* () {
 
   const decodeClaude = Schema.decodeUnknownEffect(Schema.fromJsonString(ClaudeEnvelope))
 
-  // WARNING: Both harnesses read the instructions from a file path, which keeps them out of argv, where endpoint security tools may kill long commands.
-  const instructionsWriter =
-    (directory: string, engine: EngineSettings, name: string) => (source: string) => {
-      const instructions = join(directory, "instructions.md")
-
-      return fs.writeFileString(instructions, source).pipe(
-        Effect.tapError((cause) =>
-          Effect.logWarning(`Couldn't write ${name}'s instructions`, cause),
-        ),
-        Effect.mapError(() =>
-          agentFailure("storage", `Couldn't prepare ${name}'s instructions. Try again.`, engine),
-        ),
-        Effect.as(instructions),
-      )
-    }
-
-  const runClaudeCode = (
-    writeInstructions: (source: string) => Effect.Effect<string, AgentFailure>,
-    engine: EngineSettings,
-    claudeCommand: string,
-  ): AgentRunner["run"] =>
-    Effect.fn("runClaudeCode")(function* <A>(task: AgentTask<A>) {
+  const runClaudeCode = (engine: EngineSettings, command: string): Invoke =>
+    Effect.fn("runClaudeCode")(function* <A>(task: FileTask<A>) {
       const unusable = unusableFailure(claudeCodeName, task.subject, engine)
-      const channel = claudeAnswer(claudeCommand, task)
-
-      const instructions = yield* writeInstructions(task.instructions)
+      const invocation = claudeInvocation(command, engine, task)
 
       const result = yield* execute(
-        claudeCommand,
-        [
-          "-p",
-          ...claudeToolFlags[task.tools],
-          ...claudeFlags,
-          ...optionalFlag("--model", engine.model),
-          ...optionalFlag("--effort", engine.effort),
-          "--output-format",
-          "json",
-          "--append-system-prompt-file",
-          instructions,
-          ...channel.flags,
-        ],
+        command,
+        invocation.args,
         task.checkout,
-        channel.prompt,
+        invocation.prompt,
       ).pipe(
         Effect.mapError(() =>
           agentFailure("failed", "Claude Code could not start. Check your installation.", engine),
@@ -262,11 +231,11 @@ const runnerStrategies = Effect.gen(function* () {
           engine,
         )
 
-      const answer = envelope === null ? undefined : channel.pick(envelope)
+      const answer = envelope === null ? undefined : invocation.pick(envelope)
 
       if (answer === undefined) return yield* unusable("its output had no answer", result.stdout)
 
-      return yield* Schema.decodeUnknownEffect(channel.decode)(answer).pipe(
+      return yield* Schema.decodeUnknownEffect(invocation.decode)(answer).pipe(
         Effect.catch((error) =>
           unusable("the answer didn't match the schema", error.message, answer),
         ),
@@ -301,19 +270,24 @@ const runnerStrategies = Effect.gen(function* () {
 
     if (!ready.loggedIn || status.success.code !== 0) return yield* loginFailure
 
-    if (
-      Result.isFailure(help) ||
-      help.success.code !== 0 ||
-      claudeRequiredFlags.some((flag) => !help.success.stdout.includes(flag))
-    )
+    if (Result.isFailure(help)) return yield* startFailure(claudeCodeName)(help.failure)
+
+    const missing = missingClaudeFlags(help.success.stdout)
+
+    if (help.success.code !== 0 || missing.length > 0) {
+      yield* Effect.logWarning("Claude Code restrictions check failed", {
+        exitCode: help.success.code,
+        helpLength: help.success.stdout.length,
+        missing,
+      })
+
       return yield* agentFailure(
         "not-ready",
         "Claude Code's required execution restrictions could not be verified. Update Claude Code and try again.",
       )
+    }
 
-    return {
-      run: runClaudeCode(instructionsWriter(cwd, engine, claudeCodeName), engine, claudeCommand),
-    } satisfies AgentRunner
+    return runClaudeCode(engine, claudeCommand)
   })
 
   const decodePiCliEnd = Schema.decodeUnknownOption(
@@ -337,13 +311,8 @@ const runnerStrategies = Effect.gen(function* () {
     }),
   )
 
-  const runPiCli = (
-    writeInstructions: (source: string) => Effect.Effect<string, AgentFailure>,
-    engine: EngineSettings,
-    model: PiModel | null,
-    piCommand: string,
-  ): AgentRunner["run"] =>
-    Effect.fn("runPiCli")(function* <A>(task: AgentTask<A>) {
+  const runPiCli = (engine: EngineSettings, model: PiModel | null, piCommand: string): Invoke =>
+    Effect.fn("runPiCli")(function* <A>(task: FileTask<A>) {
       const failed = (reason: AgentFailure["reason"]) =>
         agentFailure(
           reason,
@@ -351,19 +320,19 @@ const runnerStrategies = Effect.gen(function* () {
           engine,
         )
 
-      const instructions = yield* writeInstructions(task.instructions)
-
       const result = yield* execute(
         piCommand,
         [
           "-p",
           "--mode",
           "json",
-          ...piCliFlags(task.tools),
+          "--offline",
+          "--no-session",
+          ...piTaskFlags(task.tools),
           ...piModelFlags(model),
           ...optionalFlag("--thinking", engine.effort),
           "--append-system-prompt",
-          instructions,
+          task.instructionsFile,
         ],
         task.checkout,
         withSchema(task.prompt, schemaText(task)),
@@ -421,11 +390,14 @@ const runnerStrategies = Effect.gen(function* () {
 
     if (model === undefined) return yield* noSuchModel
 
-    const search = model === null ? [] : [model.id]
+    const search =
+      model === null || /^[-@]/.test(model.provider) ? [] : [`${model.provider} ${model.id}`]
 
-    const listed = yield* execute(piCommand, ["--offline", "--list-models", ...search], cwd).pipe(
-      Effect.mapError(startFailure(piName)),
-    )
+    const listed = yield* execute(
+      piCommand,
+      ["--offline", ...isolatedPiResources, "--list-models", ...search],
+      cwd,
+    ).pipe(Effect.mapError(startFailure(piName)))
 
     if (listed.code !== 0)
       return yield* agentFailure(
@@ -433,20 +405,14 @@ const runnerStrategies = Effect.gen(function* () {
         "pi could not list its models. Check its installation.",
       )
 
-    if (model !== null && !listedModelIds(listed.stdout).includes(piModelId(model)))
-      return yield* noSuchModel
+    if (model !== null && !listsModel(listed.stdout, model)) return yield* noSuchModel
 
-    return {
-      run: runPiCli(instructionsWriter(cwd, engine, piName), engine, model, piCommand),
-    } satisfies AgentRunner
+    return runPiCli(engine, model, piCommand)
   })
 
   const runners: Record<
     EngineHarness,
-    (
-      engine: EngineSettings,
-      command: string,
-    ) => Effect.Effect<AgentRunner, AgentFailure, Scope.Scope>
+    (engine: EngineSettings, command: string) => Effect.Effect<Invoke, AgentFailure, Scope.Scope>
   > = {
     "claude-code": claudeRunner,
     pi: piCliRunner,
@@ -464,12 +430,29 @@ const runnerStrategies = Effect.gen(function* () {
       ),
     )
 
+  const withInstructions = (engine: EngineSettings, invoke: Invoke): AgentRunner => ({
+    run: Effect.fnUntraced(function* <A>({ instructions, ...task }: AgentTask<A>) {
+      yield* turnedOn(engine.harness)
+      const name = harnessDefinitions[engine.harness].name
+      const instructionsFile = join(yield* workingDirectory, "instructions.md")
+      yield* fs.writeFileString(instructionsFile, instructions).pipe(
+        Effect.tapError((cause) =>
+          Effect.logWarning(`Couldn't write ${name}'s instructions`, cause),
+        ),
+        Effect.mapError(() =>
+          agentFailure("storage", `Couldn't prepare ${name}'s instructions. Try again.`, engine),
+        ),
+      )
+
+      return yield* invoke({ ...task, instructionsFile })
+    }, Effect.scoped),
+  })
+
   return Effect.fn("selectAgentRunner")((engine: EngineSettings) =>
     turnedOn(engine.harness).pipe(
       Effect.flatMap(({ command }) => runners[engine.harness](engine, command)),
-      Effect.map((runner): AgentRunner => ({
-        run: (task) => Effect.andThen(turnedOn(engine.harness), runner.run(task)),
-      })),
+      Effect.scoped,
+      Effect.map((invoke) => withInstructions(engine, invoke)),
       Effect.timeoutOrElse({
         duration: "30 seconds",
         orElse: () =>
@@ -487,9 +470,7 @@ const runnerStrategies = Effect.gen(function* () {
 export class AgentRunners extends Context.Service<
   AgentRunners,
   {
-    readonly select: (
-      settings: EngineSettings,
-    ) => Effect.Effect<AgentRunner, AgentFailure, Scope.Scope>
+    readonly select: (settings: EngineSettings) => Effect.Effect<AgentRunner, AgentFailure>
   }
 >()("@glass/server/AgentRunners") {
   static readonly layer = Layer.effect(
