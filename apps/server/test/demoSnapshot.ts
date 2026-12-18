@@ -17,6 +17,7 @@ import { copyFile, readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, join, matchesGlob, relative } from "node:path"
 import { hostRecordPath } from "../src/agentHost/hostAddress.ts"
+import { demoImagePath, demoImages } from "./demoImages"
 import type { FakeScale } from "./demoScale.ts"
 import { bundledPiProgram } from "./demoThread"
 import { pinnedClaudeProgram } from "./pinnedClaude"
@@ -29,10 +30,17 @@ const ABOUT = "snapshot.json"
 
 const KEPT_UNUSED_FOR = 7 * 24 * 60 * 60 * 1000
 
-const NOT_KEPT = new Set(["backend.log", "mcp-oauth.key"])
+const keepForSnapshot = (dataDirectory: string) => {
+  const hostRecord = hostRecordPath(dataDirectory)
+  const processKeys = join(dataDirectory, "demo", "claude", ".claude", "sessions")
 
-// WARNING: The agent host exits once the seeding backend leaves, and deletes each session's sent skills folder beside its worktree while this copies, so those folders stay out.
-const SENT_SKILLS = /.\.skills-[\da-f-]+$/
+  return (source: string, name: string) =>
+    source !== hostRecord &&
+    source !== processKeys &&
+    name !== "backend.log" &&
+    name !== "mcp-oauth.key" &&
+    !/.\.skills-[\da-f-]+$/.test(name)
+}
 
 const About = Schema.Struct({ dataDirectory: Schema.String, takenAt: Schema.Number })
 
@@ -59,7 +67,7 @@ export const demoSnapshotKey = (inputs: ReadonlyArray<string>, scale: FakeScale)
     .update(pinnedClaudeProgram())
     .update(bundledPiProgram())
 
-  for (const input of inputs)
+  for (const input of [...inputs, ...Object.values(demoImages).map(demoImagePath)])
     for (const { name, file } of filesUnder(input))
       hash.update(`\0${name}\0`).update(readFileSync(file))
 
@@ -70,19 +78,12 @@ export const hasDemoSnapshot = (key: string) => existsSync(join(SNAPSHOTS, key, 
 
 export const saveDemoSnapshot = Effect.fnUntraced(function* (key: string, dataDirectory: string) {
   const partial = join(SNAPSHOTS, `${key}.${randomUUID()}.partial`)
-  const record = basename(hostRecordPath(dataDirectory))
-
-  // WARNING: Claude removes its process keys on exit. Resumable transcripts live under projects.
-  const processKeys = join(dataDirectory, "demo", "claude", ".claude", "sessions")
 
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => rmSync(partial, { recursive: true, force: true })),
   )
 
-  yield* copySnapshot(dataDirectory, join(partial, DATA), {
-    keep: (source, name) =>
-      source !== processKeys && !NOT_KEPT.has(name) && name !== record && !SENT_SKILLS.test(name),
-  })
+  yield* copySnapshot(dataDirectory, join(partial, DATA), { keep: keepForSnapshot(dataDirectory) })
 
   const about: About = { dataDirectory, takenAt: Date.now() }
   writeFileSync(join(partial, ABOUT), JSON.stringify(about))
@@ -132,10 +133,18 @@ const relocated = ({ from, to, by }: Moved, text: string) => {
     text,
   )
 
-  return moved.replace(ISO_TIME, (time) => new Date(Date.parse(time) + by).toISOString())
+  return moved.replace(ISO_TIME, (time) => {
+    const parsed = new Date(time)
+    const shifted = new Date(parsed.getTime() + by)
+
+    if (!Number.isFinite(shifted.getTime())) return time
+
+    const normalized = parsed.toISOString().slice(0, 19) !== time.slice(0, 19)
+
+    return normalized ? time : shifted.toISOString()
+  })
 }
 
-// WARNING: Every text cell gets the same rewrite as the files, Turn content included, so times and paths a transcript quotes move with the demo it describes.
 const relocateDatabase = Effect.fnUntraced(function* (moved: Moved) {
   const sql = yield* SqlClient.SqlClient
 
