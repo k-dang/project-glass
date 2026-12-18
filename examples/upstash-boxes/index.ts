@@ -31,11 +31,12 @@ const MODELS: ReadonlyArray<AgentModel> = [
   { id: "haiku", name: "Haiku", efforts: EFFORTS },
 ]
 
-// WARNING: The bracket keeps pkill from matching the shell that runs it.
-const END_HOST = `pkill -f '[n]ode ${HOST}/agent-host.mjs'; flock -w 30 ${HOST}/host.lock true`
+const HOST_COMMAND = `node ${HOST}/agent-host.mjs`
+
+const END_HOST = `pkill -fx '${HOST_COMMAND.replaceAll(".", "[.]")}'; flock -w 30 ${HOST}/host.lock true`
 
 // WARNING: Also the Box's init command, so the host comes back each time a request resumes a paused Box.
-const START_HOST = `cd ${WORK} && set -a && . ${HOST}/host.env && set +a && setsid nohup flock -n ${HOST}/host.lock node ${HOST}/agent-host.mjs >> ${HOST}/host.log 2>&1 < /dev/null &`
+const START_HOST = `cd ${WORK} && set -a && . ${HOST}/host.env && set +a && setsid nohup flock -n ${HOST}/host.lock ${HOST_COMMAND} >> ${HOST}/host.log 2>&1 < /dev/null &`
 
 const decode = (state: SandboxState) => {
   if (typeof state === "object" && state !== null && "name" in state && "port" in state) {
@@ -84,17 +85,17 @@ const pipeInto = async (box: Box, script: string, input: Buffer) => {
 }
 
 const upstashBoxes: Plugin = (glass) => {
-  const key = async (name: string, login: string) => {
+  const key = async (name: "CLAUDE_CODE_OAUTH_TOKEN" | "UPSTASH_BOX_API_KEY", login: string) => {
     const keys = parseEnv(await readFile(KEYS, "utf8").catch(() => ""))
-    // WARNING: `claude setup-token` wraps its token across lines in a narrow terminal, so a pasted one can hold spaces.
-    const value = keys[name]?.replaceAll(/\s/g, "")
+    const raw = keys[name]
+    const value = name === "CLAUDE_CODE_OAUTH_TOKEN" ? raw?.replaceAll(/\s/g, "") : raw
 
-    if (value) return value
+    if (value && !/\s/.test(value)) return value
 
     throw glass.missingLogin(`${login}, as ${name}=<value> on one line of ${KEYS}`, EDIT_KEYS)
   }
 
-  const boxKey = () => key("UPSTASH_BOX_API_KEY", "an Upstash Box API key")
+  const boxKey = () => key("UPSTASH_BOX_API_KEY", "an Upstash Box API key without whitespace")
 
   const githubToken = async (signal: AbortSignal) => {
     try {
