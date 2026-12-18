@@ -3,6 +3,7 @@ import {
   Context,
   Deferred,
   Effect,
+  Fiber,
   Layer,
   Option,
   Queue,
@@ -25,6 +26,7 @@ import {
 
 interface RelayingThread {
   readonly threadId: string
+  readonly swarm: boolean
   readonly runningTurn: Effect.Effect<string | null>
 }
 
@@ -76,6 +78,7 @@ export class HostGlassTools extends Context.Service<
     readonly access: (
       threadId: string,
       runningTurn: Effect.Effect<string | null>,
+      swarm?: boolean,
     ) => Effect.Effect<GlassToolsAccess, never, Scope.Scope>
     readonly authenticate: (bearer: Redacted.Redacted) => Option.Option<RelayCredential>
     readonly call: (
@@ -147,7 +150,18 @@ export class HostGlassTools extends Context.Service<
       const register = (tool: McpSchema.Tool) =>
         server.addTool({
           tool,
-          annotations: Context.make(McpSchema.EnabledWhen, () => visible.has(tool.name)),
+          annotations: Context.make(McpSchema.EnabledWhen, () => {
+            if (!visible.has(tool.name)) return false
+            const fiber = Fiber.getCurrent()
+            const peer = fiber && Context.getOrUndefined(fiber.context, RelayedThread)?.swarm
+
+            if (tool.name.startsWith("swarm_")) return peer === true
+
+            return (
+              !peer ||
+              !["create_thread", "send_thread_message", "start_agent_review"].includes(tool.name)
+            )
+          }),
           handle: relayed(tool.name),
         })
 
@@ -185,7 +199,7 @@ export class HostGlassTools extends Context.Service<
               }),
           })
         },
-        access: (threadId, runningTurn) =>
+        access: (threadId, runningTurn, swarm = false) =>
           Effect.acquireRelease(
             Effect.sync(() => {
               const bearer = newHostToken()
@@ -193,6 +207,7 @@ export class HostGlassTools extends Context.Service<
               credentials.set(digest(bearer), {
                 threadId,
                 runningTurn,
+                swarm,
                 ownedSessions: new Set(),
               })
 

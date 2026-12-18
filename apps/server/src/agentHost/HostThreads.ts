@@ -6,6 +6,7 @@ import {
 } from "@glass/contracts"
 import { leadInstructions, leadNotesInstructions } from "./leadInstructions"
 import { PICTURES, threadInstructions } from "./threadInstructions"
+import { swarmInstructions } from "./swarmInstructions"
 import { join } from "node:path"
 import {
   Context,
@@ -283,6 +284,7 @@ export class HostThreads extends Context.Service<
         review,
         skills,
         lead,
+        swarm,
       }: ThreadStart) {
         const adapter = yield* harnesses.adapter(harness)
 
@@ -298,16 +300,18 @@ export class HostThreads extends Context.Service<
             if (review !== null) return yield* adapter.startReview({ ...options, review })
 
             yield* keepPicturesOutOfGit(folder)
-            const tools = yield* glassTools.access(threadId, runningTurn(threadId))
+            const tools = yield* glassTools.access(threadId, runningTurn(threadId), swarm)
 
             return yield* adapter.start({
               ...options,
               tools,
-              instructions: lead
-                ? `${threadInstructions}
+              instructions: swarm
+                ? swarmInstructions
+                : lead
+                  ? `${threadInstructions}
 ${leadInstructions}
 ${leadNotesInstructions}`
-                : threadInstructions,
+                  : threadInstructions,
             })
           }),
         ).pipe(Effect.tapError(() => harnesses.recheck(harness)))

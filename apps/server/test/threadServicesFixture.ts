@@ -54,6 +54,7 @@ import { LeadNotes } from "../src/LeadNotes"
 import { followJournal, greet, journalOn } from "../src/hostJournal"
 import { migrationLoader } from "../src/Migrations"
 import { SwarmStore } from "../src/SwarmStore"
+import { SwarmConversation } from "../src/SwarmConversation"
 import { Plugins } from "../src/Plugins"
 import { Sandboxes } from "../src/Sandboxes"
 import { GlassToolRelay } from "../src/mcp/GlassToolRelay"
@@ -354,7 +355,7 @@ export const threadServicesFixture = Effect.gen(function* () {
 
       const services = yield* Layer.build(
         Threads.layer.pipe(
-          Layer.provide(SwarmStore.layer),
+          Layer.provide(Layer.merge(SwarmStore.layer, SwarmConversation.layer)),
           Layer.provideMerge(
             Sandboxes.layer.pipe(
               Layer.provide(Layer.mock(GlassToolRelay)({ tools: Effect.succeed([]) })),

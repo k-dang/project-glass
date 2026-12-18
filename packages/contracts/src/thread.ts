@@ -325,6 +325,7 @@ export type CapturedContext = typeof CapturedContext.Type
 
 export const AgentMessage = Schema.TaggedStruct("AgentMessage", {
   sender: Schema.String,
+  peer: Schema.optionalKey(Schema.Literal(true)),
   threadId: Schema.optionalKey(
     Schema.String.annotate({ description: "The Thread that sent it; absent for other agents." }),
   ),
@@ -388,6 +389,11 @@ export const TurnContext = Schema.Union([
 ])
 
 export type TurnContext = typeof TurnContext.Type
+
+export const isPeerMessage = (
+  context: TurnContext | null | undefined,
+): context is typeof AgentMessage.Type & { readonly peer: true } =>
+  context?._tag === "AgentMessage" && context.peer === true
 
 export const TurnMessage = Schema.Struct({
   ...SentMessage.fields,

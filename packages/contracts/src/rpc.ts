@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { NewSwarm, Swarm } from "./swarm"
+import { NewSwarm, Swarm, SwarmMessage } from "./swarm"
 import { Rpc, RpcGroup } from "effect/rpc"
 import {
   ACTIVITY_PAGE_SIZE,
@@ -610,6 +610,17 @@ export class GlassRpcs extends RpcGroup.make(
   }),
   Rpc.make("ListSandboxProviders", { success: Schema.Array(SandboxProviderInfo) }),
   Rpc.make("WatchSwarms", { success: Schema.Array(Swarm), stream: true }),
+  Rpc.make("WatchSwarmMessages", {
+    payload: { id: Schema.String },
+    success: Schema.Array(SwarmMessage),
+    error: ThreadError,
+    stream: true,
+  }),
+  Rpc.make("ReviewSwarmRecruit", {
+    payload: { id: Schema.String, threadId: Schema.String, approve: Schema.Boolean },
+    success: Swarm,
+    error: ThreadError,
+  }),
   Rpc.make("StartSwarm", { payload: NewSwarm, success: Swarm, error: ThreadError }),
   Rpc.make("RetrySwarm", { payload: { id: Schema.String }, success: Swarm, error: ThreadError }),
   Rpc.make("SetSwarmOn", {
