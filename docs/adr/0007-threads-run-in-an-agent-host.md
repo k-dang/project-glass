@@ -10,6 +10,9 @@ host as a child process for local Threads; in a Sandbox, its provider starts the
 connection, asks the host for the events after the last one it saved. Local and Sandbox Threads
 differ only in where the host runs.
 
+Threads in a Swarm share a working directory. Each keeps its own identity on the host
+and resumes at its own journal position (ADR 0024).
+
 The backend stays in its `utilityProcess` (ADR 0001): Threads run off-machine, and outlive the app
 (ADR 0016), through the host rather than by promoting the backend to a daemon.
 

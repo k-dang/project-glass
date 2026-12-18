@@ -6,6 +6,8 @@ belong in the user's repository, where they can push them and keep working. Agen
 opposite and use Glass's cached clones and its token (ADR 0005), as do Threads that only read a
 Revision, such as an Agent review's Follow-ups (ADR 0010).
 
+Local Threads in a Swarm share a worktree and branch owned by that Swarm (ADR 0024).
+
 ## Considered options
 
 - **Worktrees of Glass's cached clones (ADR 0005)**: nothing to link, but the Thread's branch
