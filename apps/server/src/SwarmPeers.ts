@@ -123,7 +123,7 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           yield* offeredModel(yield* threads.models(proposal.harness, localPlace), proposal)
 
-          const invitation = newMember(proposal, swarm.members.length + 1, {
+          const invitation = newMember(proposal, swarm.members.length + 1, yield* DateTime.now, {
             invitedBy: caller.threadId,
             purpose: proposal.purpose,
           })

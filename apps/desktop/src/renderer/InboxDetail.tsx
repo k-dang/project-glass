@@ -6,6 +6,7 @@ import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type CheckIn,
   type InboxIssue,
+  type InboxRecruit,
   type InboxMergeAsk,
   type InboxThread,
   type InboxGlobalChat,
@@ -45,6 +46,7 @@ import { InboxMerge } from "./InboxMerge"
 import { MergeAskReport, ThreadReportCard } from "./Report"
 import {
   contextOf,
+  titleOf,
   type InboxAction,
   inboxItemKey,
   ItemIcon,
@@ -54,6 +56,7 @@ import {
 } from "./inboxItem"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem, settledProblem } from "./problems"
+import { PeerModel, RecruitActions } from "./SwarmRecruit"
 import { RequestCard } from "./RequestCard"
 import { checksLabels, StatusIcon } from "./status"
 
@@ -75,6 +78,7 @@ export function InboxDetail(props: DetailProps<InboxItem> & WithActions) {
     AgentInput: (item) => <AgentInputDetail item={item} now={now} />,
     CheckIn: (item) => <CheckInDetail item={item} now={now} />,
     OutsideAgentRequest: (item) => <OutsideAgentRequestDetail item={item} now={now} />,
+    SwarmRecruit: (item) => <RecruitDetail item={item} now={now} />,
     GlobalChat: (item) => <GlobalChatDetail item={item} now={now} />,
   })
 }
@@ -310,6 +314,37 @@ const answerOutsideAgentRequestAtom = Atom.family((id: string) =>
   ),
 )
 
+function OpenSwarm({ swarmId }: { swarmId: string }) {
+  return (
+    <Link
+      to="/threads/swarm/$swarmId"
+      params={{ swarmId }}
+      className={buttonVariants({ variant: "outline" })}
+    >
+      Open swarm
+    </Link>
+  )
+}
+
+function RecruitDetail({ item, now }: DetailProps<InboxRecruit>) {
+  const { swarmId, member } = item
+
+  return (
+    <DetailShell buttons={<RecruitActions swarmId={swarmId} member={member} enabled />}>
+      <DetailHeader item={item} now={now} />
+      <div className="space-y-2 text-sm">
+        <p className="font-medium">{titleOf(item)}</p>
+        <PeerModel member={member} />
+        <p className="whitespace-pre-wrap wrap-anywhere">{member.purpose}</p>
+        <p className="text-muted-foreground">
+          This starts a fresh agent on the shared worktree and can incur charges.
+        </p>
+      </div>
+      <OpenSwarm swarmId={swarmId} />
+    </DetailShell>
+  )
+}
+
 function OutsideAgentRequestDetail(props: DetailProps<OutsideAgentRequest>) {
   const { item } = props
   const answering = answerOutsideAgentRequestAtom(item.id)
@@ -402,6 +437,7 @@ function ThreadDetail(props: DetailProps<InboxThread> & WithActions) {
               >
                 Open the Thread
               </Link>
+              {thread.swarmId !== null && <OpenSwarm swarmId={thread.swarmId} />}
               {done === undefined ? null : (
                 <Button variant="outline" onClick={done.run}>
                   Done

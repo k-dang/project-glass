@@ -64,6 +64,7 @@ function useWhenTurnEnds(lastEnded: string | null, run: () => void) {
 
 export const BrowserPane = memo(function BrowserPane(props: {
   threadId: string
+  readOnly?: boolean
   sandbox: boolean
   address: string | null
   lastEnded: string | null
@@ -207,7 +208,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
 
   const web = webAddress(address)
   const file = showsFile ? fileName(page.path) : null
-  const pickable = view !== null && page !== null && canPick(state)
+  const pickable = !props.readOnly && view !== null && page !== null && canPick(state)
   const editing = noteEditorOf(notes) !== null
 
   return (
@@ -297,16 +298,18 @@ export const BrowserPane = memo(function BrowserPane(props: {
               onBlur={() => setDraft(null)}
             />
           </form>
-          <Toggle
-            variant="outline"
-            size="sm"
-            pressed={notes.tag === "picking"}
-            disabled={!pickable || editing}
-            onPressedChange={(on) => dispatch({ type: "pickToggled", on })}
-          >
-            <MousePointerClick data-icon="inline-start" aria-hidden />
-            Pick element
-          </Toggle>
+          {!props.readOnly && (
+            <Toggle
+              variant="outline"
+              size="sm"
+              pressed={notes.tag === "picking"}
+              disabled={!pickable || editing}
+              onPressedChange={(on) => dispatch({ type: "pickToggled", on })}
+            >
+              <MousePointerClick data-icon="inline-start" aria-hidden />
+              Pick element
+            </Toggle>
+          )}
         </div>
         {pickable && (
           <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">
@@ -322,7 +325,7 @@ export const BrowserPane = memo(function BrowserPane(props: {
             src="about:blank"
             className="absolute inset-0 size-full"
           />
-          {view !== null && page !== null && (
+          {!props.readOnly && view !== null && page !== null && (
             <PageNotes
               view={view}
               threadId={threadId}

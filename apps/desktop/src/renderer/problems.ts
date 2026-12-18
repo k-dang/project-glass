@@ -241,5 +241,13 @@ export const streamProblem = (
     onNone: () => unexpectedProblem,
   })
 
-export const settledProblem = (result: AsyncResult.AsyncResult<unknown, BackendError>) =>
-  AsyncResult.isFailure(result) && !result.waiting ? problemOf(result.cause) : null
+export const settledProblem = (
+  result: AsyncResult.AsyncResult<unknown, BackendError>,
+  title?: string,
+) => {
+  if (!AsyncResult.isFailure(result) || result.waiting) return null
+
+  const problem = problemOf(result.cause)
+
+  return title === undefined ? problem : { ...problem, title }
+}

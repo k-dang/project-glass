@@ -21,6 +21,7 @@ import {
   PlugZap,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { firstLine } from "./firstLine"
 import { fileName } from "./fileName"
 import { AgentHarnessIcon } from "./AgentHarnessIcon"
 import { Mark } from "./leadMark"
@@ -39,6 +40,7 @@ export const inboxItemKey = (item: InboxItem): string =>
     AgentInput: ({ id }) => `ask:${id}`,
     CheckIn: ({ id }) => `check-in:${id}`,
     OutsideAgentRequest: ({ id }) => `outside-agent:${id}`,
+    SwarmRecruit: ({ member }) => `swarm-recruit:${member.threadId}`,
     GlobalChat: () => "global",
   })
 
@@ -95,6 +97,7 @@ const reasonsOf = (item: InboxItem): ReadonlyArray<Reason> =>
       AgentInput: ({ type }) => [{ label: labels[type], tone: "text-modified" }],
       CheckIn: () => [{ label: "Check-in", tone: "text-modified" }],
       OutsideAgentRequest: () => [{ label: "Outside agent", tone: "text-modified" }],
+      SwarmRecruit: () => [{ label: "New swarm agent", tone: "text-modified" }],
       GlobalChat: ({ requests }) => requests.map(requestReason),
     }),
     (a, b) => a.label === b.label,
@@ -133,6 +136,9 @@ export function ItemIcon(props: { item: InboxItem; className: string }) {
     },
     CheckIn: () => <FileDiff className={props.className} aria-hidden />,
     OutsideAgentRequest: () => <PlugZap className={props.className} aria-hidden />,
+    SwarmRecruit: ({ member }) => (
+      <AgentHarnessIcon harness={member.harness} className={props.className} />
+    ),
     GlobalChat: () => <MessagesSquare className={props.className} aria-hidden />,
   })
 }
@@ -150,6 +156,7 @@ export const requestsOf = (item: InboxItem): ReadonlyArray<RequestPart> =>
     AgentInput: () => [],
     CheckIn: () => [],
     OutsideAgentRequest: () => [],
+    SwarmRecruit: () => [],
     GlobalChat: ({ requests }) => requests,
   })
 
@@ -176,6 +183,7 @@ export const titleOf = (item: InboxItem) =>
     AgentInput: ({ title }) => title,
     CheckIn: ({ folder, summary }) => summaryParts(summary)?.title ?? fileName(folder),
     OutsideAgentRequest: ({ name }) => `${name} wants to connect`,
+    SwarmRecruit: ({ inviter, member }) => `${inviter} wants to start ${member.name}`,
     GlobalChat: () => "Global chat",
   })
 
@@ -187,6 +195,7 @@ export const contextOf = (item: InboxItem) =>
     AgentInput: ({ askedBy }) => `Asked by ${askedBy}`,
     CheckIn: ({ askedBy, folder }) => `${folder} · Asked by ${askedBy}`,
     OutsideAgentRequest: ({ redirectHost }) => `Sends the approval to ${redirectHost}`,
+    SwarmRecruit: ({ objective }) => firstLine(objective),
     GlobalChat: () => "Glass",
   })
 
@@ -208,6 +217,9 @@ export const previewOf = (item: InboxItem) => {
         item.choices.join(" · ") ||
         "Reply requested")
     )
+
+  if (Predicate.isTagged(item, "SwarmRecruit"))
+    return item.member.purpose ?? "Approve or decline the new agent"
 
   if (Predicate.isTagged(item, "OutsideAgentRequest")) return "Approve or deny connection"
 

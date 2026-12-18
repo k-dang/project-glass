@@ -1,8 +1,15 @@
-import { RegistryContext, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
+import {
+  RegistryContext,
+  useAtom,
+  useAtomRefresh,
+  useAtomSet,
+  useAtomValue,
+} from "@effect/atom-react"
 import {
   type Thread,
   emptyTranscript,
   asksPermission,
+  harnessDefinitions,
   goneExplanation,
   isGone,
   isNothingUnsent,
@@ -16,11 +23,14 @@ import {
   sentOf,
   type Turn,
 } from "@glass/contracts"
+import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Exit, Option, Predicate } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
+  ArrowLeft,
   ArrowUp,
+  Square,
   FileDiff,
   GitPullRequest,
   Globe,
@@ -30,7 +40,7 @@ import {
   X,
 } from "lucide-react"
 import { memo, type ReactNode, use, useContext, useEffect, useRef, useState } from "react"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
 import { Transcript } from "./Transcript"
@@ -131,7 +141,8 @@ export function ThreadViews(props: { threadId: string | null }) {
   const { threadId } = props
   const threads = useAtomValue(threadsAtom)
   const listed = Option.getOrElse(AsyncResult.value(threads), () => [])
-  const listedShown = threadId !== null && listed.some(({ id }) => id === threadId)
+  const shown = listed.find(({ id }) => id === threadId)
+  const listedShown = shown !== undefined
   const byRecency = useKeptThreads(listedShown ? threadId : null, listed)
   const renderOrder = byRecency.toSorted()
   const registry = useContext(RegistryContext)
@@ -139,8 +150,14 @@ export function ThreadViews(props: { threadId: string | null }) {
   useMountWatch("ThreadViews", null)
 
   useEffect(() => {
-    if (listedShown) rememberPlace(registry, { area: "threads", threadId })
-  }, [registry, listedShown, threadId])
+    if (shown)
+      rememberPlace(
+        registry,
+        shown.swarmId === null
+          ? { area: "threads", threadId: shown.id }
+          : { area: "threads", swarmId: shown.swarmId },
+      )
+  }, [registry, shown])
 
   return (
     <ThreadDetailsIsland>
@@ -270,23 +287,27 @@ const OpenThread = memo(function OpenThread(props: {
         ]),
   ]
 
-  useActions([
-    {
-      id: "thread-pane",
-      title: pane === null ? "Open a pane" : "Close the pane",
-      group: "Thread",
-      icon: pane === null ? PanelRightOpen : PanelRightClose,
-      shortcut: { key: "d", mod: true, allowInEditable: true },
-      run: () => setPane((current) => (current === null ? { kind: "picker" } : null)),
-    },
-    ...paneChoices.map(({ id, label, icon, open }): Action => ({
-      id: `thread-pane-${id}`,
-      title: `Open ${label}`,
-      group: "Thread",
-      icon,
-      run: open,
-    })),
-  ])
+  useActions(
+    thread.swarmId === null
+      ? [
+          {
+            id: "thread-pane",
+            title: pane === null ? "Open a pane" : "Close the pane",
+            group: "Thread",
+            icon: pane === null ? PanelRightOpen : PanelRightClose,
+            shortcut: { key: "d", mod: true, allowInEditable: true },
+            run: () => setPane((current) => (current === null ? { kind: "picker" } : null)),
+          },
+          ...paneChoices.map(({ id, label, icon, open }): Action => ({
+            id: `thread-pane-${id}`,
+            title: `Open ${label}`,
+            group: "Thread",
+            icon,
+            run: open,
+          })),
+        ]
+      : [],
+  )
 
   const chatHidden = pane?.kind === "changes" && pane.wide
 
@@ -302,7 +323,7 @@ const OpenThread = memo(function OpenThread(props: {
   return (
     <ThreadAtomsContext value={atoms}>
       <PullRequestPanes value={openPullRequestPane}>
-        {pullRequest !== undefined && (
+        {thread.swarmId === null && pullRequest !== undefined && (
           <PreloadPullRequest key={referenceKey(pullRequest.ref)} pullRequest={pullRequest.ref} />
         )}
         <ThreadFrame
@@ -312,6 +333,16 @@ const OpenThread = memo(function OpenThread(props: {
               <LeadTitle thread={thread} />
             ) : (
               <>
+                {thread.swarmId !== null && (
+                  <Link
+                    className={buttonVariants({ variant: "ghost", size: "sm" })}
+                    to="/threads/swarm/$swarmId"
+                    params={{ swarmId: thread.swarmId }}
+                  >
+                    <ArrowLeft aria-hidden />
+                    Back to swarm
+                  </Link>
+                )}
                 <h1 className="truncate font-medium">
                   <ThreadName name={thread.name} />
                 </h1>
@@ -320,23 +351,27 @@ const OpenThread = memo(function OpenThread(props: {
             )
           }
           pinnable={pane === null}
-          details={{
-            place: thread.place,
-            repository: repositoryKey(thread.repository),
-            branch: thread.branch ?? undefined,
-            baseBranch: thread.baseBranch,
-            pullRequest,
-            subscriptions: <ThreadSubscriptions threadId={thread.id} />,
-            skillPacks: thread.skillPacks,
-            localSkills: thread.localSkills,
-            actions: paneChoices.map(({ id, label, icon: Icon, detail, open }) => (
-              <ThreadDetailsAction key={id} onNavigate={open}>
-                <Icon aria-hidden className="text-muted-foreground" />
-                <span className="truncate">{label}</span>
-                {detail}
-              </ThreadDetailsAction>
-            )),
-          }}
+          details={
+            thread.swarmId !== null
+              ? null
+              : {
+                  place: thread.place,
+                  repository: repositoryKey(thread.repository),
+                  branch: thread.branch ?? undefined,
+                  baseBranch: thread.baseBranch,
+                  pullRequest,
+                  subscriptions: <ThreadSubscriptions threadId={thread.id} />,
+                  skillPacks: thread.skillPacks,
+                  localSkills: thread.localSkills,
+                  actions: paneChoices.map(({ id, label, icon: Icon, detail, open }) => (
+                    <ThreadDetailsAction key={id} onNavigate={open}>
+                      <Icon aria-hidden className="text-muted-foreground" />
+                      <span className="truncate">{label}</span>
+                      {detail}
+                    </ThreadDetailsAction>
+                  )),
+                }
+          }
         >
           <TranscriptProblem />
           <SidePanelLayout label="Pane layout" mainHidden={chatHidden}>
@@ -376,6 +411,7 @@ const OpenThread = memo(function OpenThread(props: {
             )}
             {pane?.kind === "browser" && (
               <BrowserPane
+                readOnly={thread.swarmId !== null}
                 threadId={thread.id}
                 sandbox={Predicate.isTagged(thread.place, "sandbox")}
                 lastEnded={lastEndedOf(turns)}
@@ -453,17 +489,58 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
       <AgentStatuses threadId={thread.id} statuses={agentStatuses} tasks={backgroundTasks} />
       {props.place === "thread" && lead !== null && <LeadDock key={thread.id} leadId={thread.id} />}
       {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
-      {readOnly !== null ? (
+      {readOnly !== null && (
         <output
           className={cn(threadColumn, "block w-full px-6 py-4 text-sm text-muted-foreground")}
         >
           {readOnly}
         </output>
-      ) : props.place === "inbox" ? (
-        !waitingInInbox && <ReplyBox />
-      ) : (
-        <Composer thread={thread} turns={turns} queued={queued} />
       )}
+      {readOnly === null &&
+        (thread.swarmId !== null ? (
+          <PeerControls queued={queued} running={turns.at(-1)?.ended === null} />
+        ) : props.place === "inbox" ? (
+          !waitingInInbox && <ReplyBox />
+        ) : (
+          <Composer thread={thread} turns={turns} queued={queued} />
+        ))}
+    </div>
+  )
+}
+
+function PeerControls({
+  queued,
+  running,
+}: {
+  queued: ReadonlyArray<QueuedMessage>
+  running: boolean
+}) {
+  const atoms = useThreadAtoms()
+  const [stopping, stop] = useAtom(atoms.stop, { mode: "promiseExit" })
+  const canceled = useAtomValue(atoms.cancelQueued)
+  const started = useAtomValue(atoms.sendQueued)
+  const problem = settledProblem(stopping) ?? settledProblem(canceled) ?? settledProblem(started)
+
+  return (
+    <div className="px-6 pb-4">
+      {problem && <ProblemAlert problem={problem} />}
+      {queued.length > 0 && <QueuedMessages queued={queued} running={running} />}
+      <div
+        className={cn(threadColumn, "flex items-center gap-2 pt-2 text-xs text-muted-foreground")}
+      >
+        <span className="mr-auto">Private transcript</span>
+        {running && (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={stopping.waiting}
+            onClick={() => void stop()}
+          >
+            <Square aria-hidden className="fill-current" />
+            Stop
+          </Button>
+        )}
+      </div>
     </div>
   )
 }
@@ -586,7 +663,7 @@ function Composer(props: {
           />
           {asksPermission(thread.place) && thread.permissionMode !== null && (
             <PermissionModePicker
-              harness={thread.harness}
+              modes={harnessDefinitions[thread.harness].permissionModes}
               permissionMode={thread.permissionMode}
               onChange={changePermissionMode}
             />

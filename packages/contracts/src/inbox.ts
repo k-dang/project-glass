@@ -1,4 +1,5 @@
 import { Match, Predicate, Schema } from "effect"
+import { SwarmMember } from "./swarm"
 import { CheckIn } from "./checkIn"
 import { IssueDescription, IssueNeedsYou, IssueTitle, IssueReview } from "./issue"
 import { OutsideAgentRequest } from "./outsideAgent"
@@ -159,7 +160,17 @@ export const InputResult = Schema.Union([InputAnswered, InputTimedOut, InputCanc
 
 export type InputResult = typeof InputResult.Type
 
-export const InboxItem = Schema.Union([
+export const InboxRecruit = Schema.TaggedStruct("SwarmRecruit", {
+  swarmId: Schema.String,
+  objective: Schema.String,
+  inviter: Schema.String,
+  member: SwarmMember,
+  since: Schema.DateTimeUtcFromString,
+})
+
+export type InboxRecruit = typeof InboxRecruit.Type
+
+export const AgentInboxItem = Schema.Union([
   InboxThread,
   InboxIssue,
   AgentInput,
@@ -167,6 +178,8 @@ export const InboxItem = Schema.Union([
   OutsideAgentRequest,
   InboxGlobalChat,
 ])
+
+export const InboxItem = Schema.Union([...AgentInboxItem.members, InboxRecruit])
 
 export type InboxItem = typeof InboxItem.Type
 
@@ -201,6 +214,7 @@ export const inputRequestsOf = (item: InboxItem): ReadonlyArray<InputRequest> =>
     },
     AgentInput: ({ type, blocking }) => [{ type, blocking }],
     CheckIn: ({ blocking }): InputRequest[] => [{ type: "review", blocking }],
+    SwarmRecruit: (): InputRequest[] => [{ type: "approval", blocking: false }],
     OutsideAgentRequest: (): InputRequest[] => [{ type: "approval", blocking: false }],
   })
 

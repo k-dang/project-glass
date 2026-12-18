@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { SwarmMember, type Turn } from "@glass/contracts"
+import { type InboxItem, SwarmMember, type Turn } from "@glass/contracts"
 import { Effect, Predicate } from "effect"
 import { peer, swarmFixture } from "../../test/swarmFixture"
 import { callsFrom, decodeCall, glassCall, settled } from "../../test/threadsFixture"
@@ -91,9 +91,24 @@ it.live(
       assert.equal(helper.invitedBy, first)
       assert.equal(helper.state, "proposed")
       assert.lengthOf(yield* f.threads, 1)
+
+      const forHelper = (item: InboxItem) =>
+        Predicate.isTagged(item, "SwarmRecruit") && item.member.threadId === helper.threadId
+
+      const pending = yield* until(f.client.WatchInbox(), (items) => items.some(forHelper))
+      const approval = pending.find(forHelper)
+      assert.isTrue(Predicate.isTagged(approval, "SwarmRecruit"))
+
+      if (Predicate.isTagged(approval, "SwarmRecruit"))
+        assert.equal(approval.inviter, members[0].name)
+
+      const listed = yield* a(glassCall("list_inbox", {}))
+      assert.equal(listed.status, "done")
+      assert.notInclude(listed.text, helper.threadId)
       const approved = { id, threadId: helper.threadId, approve: true }
       const after = yield* f.client.ReviewSwarmRecruit(approved)
       assert.equal(after.members[1]?.state, "invited")
+      assert.isFalse((yield* until(f.client.WatchInbox())).some(forHelper))
       assert.isTrue(yield* Effect.isFailure(f.client.ReviewSwarmRecruit(approved)))
       const [turn] = yield* f.transcript(helper.threadId, settled(1))
       assert.equal(turn?.context?._tag, "AgentMessage")
