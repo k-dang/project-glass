@@ -13,6 +13,7 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { BackendFailure } from "@glass/contracts/desktop"
+import { electronArgs } from "../../../scripts/electronLaunch"
 import type { TourAnswer } from "../../server/src/tourPrompt"
 import { writeAgentCommands } from "../../server/test/agentCommands"
 import { bundledPi } from "../../server/test/demoThread"
@@ -113,12 +114,7 @@ const launch = (glass: Pick<Glass, "github" | "claude" | "pi" | "home">) => {
 
   return _electron.launch({
     executablePath: electronPath,
-    args: [
-      "-r",
-      join(import.meta.dirname, "background.cjs"),
-      desktopDir,
-      `--user-data-dir=${join(home, "user-data")}`,
-    ],
+    args: electronArgs(desktopDir, { userData: join(home, "user-data") }),
     env: {
       ...Object.fromEntries(inherited),
       HOME: home,

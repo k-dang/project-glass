@@ -86,6 +86,8 @@ export const dashboardPainted = (
   check()
 })`
 
+export const demoWindowPreload = join(import.meta.dirname, "demoWindow.cjs")
+
 export const configureDemoWindow = (
   home: string,
   env: NodeJS.ProcessEnv,
@@ -99,11 +101,9 @@ export const configureDemoWindow = (
 ) => {
   rmSync(join(dataOf(home), DASHBOARD_PAINTED), { force: true })
 
-  if (scenario) env["GLASS_DEMO_WINDOW"] = scenario
+  env["GLASS_DEMO_WINDOW"] = scenario ?? "reconnect"
 
   if (controls) env["GLASS_DEMO_CONTROLS"] = controls
-  const preload = join(import.meta.dirname, "demoWindow.cjs").replaceAll("\\", "/")
-  env["NODE_OPTIONS"] = `${env["NODE_OPTIONS"] ?? ""} --require "${preload}"`.trim()
 
   return async () => {
     await waitForMarker(home, DASHBOARD_PAINTED)
