@@ -23,6 +23,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Deferred, Effect, Exit, Predicate, Stream, SubscriptionRef } from "effect"
 import { join } from "node:path"
 import { expect, it } from "vite-plus/test"
+import { findToast } from "../../test/toast"
 import { gitIn, skillFile, writeFile } from "../../../server/test/desktopTests"
 import { placeKey } from "./threadsArea"
 import { turnEvents, thread, threadFields } from "../../test/thread"
@@ -648,9 +649,7 @@ it("gives a message back to New Thread when its Thread fails to start after you 
 
   call.answer(Effect.fail(new ThreadError({ message: "No worktree." })))
 
-  const failure = (await screen.findByText("Couldn't start the Thread")).closest<HTMLElement>(
-    "[data-slot=toast]",
-  )!
+  const failure = await findToast("Couldn't start the Thread")
 
   expect(failure.textContent).toContain("No worktree.")
   await waitFor(() =>

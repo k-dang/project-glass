@@ -5,6 +5,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Effect } from "effect"
 import { expect, it, vi } from "vite-plus/test"
+import { findToast } from "../../test/toast"
 import { Toaster } from "@/components/ui/toast"
 import type { FakePullRequestSeed } from "../../../server/test/desktopTests"
 import { MergePullRequest } from "./MergePullRequest"
@@ -74,7 +75,7 @@ it("merges in one click, then hides Merge and reloads the PR", async () => {
 
   await user.click(screen.getByRole("button", { name: "Merge" }))
 
-  await screen.findByText("Merged #42")
+  await findToast("Merged #42")
   expect(pullRequest.mergedWith).toBe("SQUASH")
   expect(screen.queryByRole("button", { name: "Merge" })).toBeNull()
   expect(onReload).toHaveBeenCalledOnce()
@@ -103,7 +104,8 @@ it("shows GitHub's reason when it won't merge, leaving Merge in place", async ()
 
   await user.click(screen.getByRole("button", { name: "Merge" }))
 
-  expect(await screen.findByText("Merge method is not allowed for this repository")).toBeDefined()
+  const error = await findToast("GitHub didn't merge the pull request (#42)")
+  expect(error.textContent).toContain("Merge method is not allowed for this repository")
   expect(screen.getByRole("button", { name: "Merge" })).toBeDefined()
   expect(onReload).not.toHaveBeenCalled()
   expect(pullRequest.state).toBe("OPEN")

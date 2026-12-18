@@ -64,6 +64,7 @@ import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
 import { Atom } from "effect/reactivity"
 import { RegistryProvider } from "../../test/registry"
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test"
+import { findToast } from "../../test/toast"
 import {
   turnEvents,
   otherThread,
@@ -234,7 +235,8 @@ it("shows a failed Turn's reason", async () => {
     ),
   })
 
-  const failed = await screen.findByRole("alert")
+  const transcript = await screen.findByRole("region", { name: "Transcript" })
+  const failed = await within(transcript).findByRole("alert")
   expect(failed.textContent).toBe(`Failed after 3s: ${reason}`)
 })
 
@@ -490,7 +492,7 @@ it("removes only the selected Settled Threads from the context menu", async () =
   removal.answer(
     Effect.succeed(new ThreadsRemoved({ removed: removal.payload.threadIds, kept: [] })),
   )
-  await screen.findByText("Removed 3 Settled Threads")
+  await findToast("Removed 3 Settled Threads")
 })
 
 it("keeps the removal pending across navigation and only discards selected work", async () => {
@@ -534,7 +536,7 @@ it("keeps the removal pending across navigation and only discards selected work"
   const forced = await next(removals)
   expect(forced.payload).toEqual({ threadIds: [otherThread.id], force: true })
   forced.proceed()
-  await screen.findByText("Removed 1 Settled Thread")
+  await findToast("Removed 1 Settled Thread")
 })
 
 it("shows Settled Threads being removed until they're gone", async () => {
@@ -562,7 +564,7 @@ it("shows Settled Threads being removed until they're gone", async () => {
 
   removal.answer(Effect.succeed(new ThreadsRemoved({ removed: [thread.id], kept: [] })))
 
-  await screen.findByText("Removed 1 Settled Thread")
+  await findToast("Removed 1 Settled Thread")
 })
 
 it("shows the statuses the Thread's extensions set while no Turn runs, until they clear", async () => {
@@ -746,7 +748,7 @@ it("reloads the pane's PR after a stale merge while Reviews still has the PR ope
   const pullRequest = await call(() => fakePullRequest())
   pullRequest.push(diff("h2", ["greet.ts", "farewell.ts"]))
   await user.click(within(pane).getByRole("button", { name: "Merge" }))
-  await screen.findByText("The pull request has new commits (#42)")
+  await findToast("The pull request has new commits (#42)")
   await user.click(within(pane).getByRole("button", { name: "Reload" }))
   await user.click(within(pane).getByRole("tab", { name: "Code" }))
   await within(pane).findByRole("button", { name: "Hide farewell.ts" })

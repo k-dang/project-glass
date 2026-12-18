@@ -31,6 +31,7 @@ import { Cause, DateTime, Deferred, Effect, Exit, Predicate, Stream, Subscriptio
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vite-plus/test"
+import { findToast } from "../../test/toast"
 import {
   seedClone,
   askToConnect,
@@ -304,8 +305,9 @@ it("shows a failed Inbox as a failure, not as empty", async () => {
 
   await user.click(screen.getByRole("link", { name: "Inbox" }))
 
-  expect(await screen.findByRole("alert")).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy()
+  const inbox = within(await screen.findByRole("main", { name: "Inbox" }))
+  expect((await inbox.findByRole("alert")).textContent).toContain("Something went wrong in Glass")
+  expect(inbox.getByRole("button", { name: "Retry" })).toBeTruthy()
   expect(screen.queryByText("Nothing needs you right now.")).toBeNull()
   expect(screen.queryByRole("heading", { name: "Inbox 0" })).toBeNull()
 })
@@ -740,9 +742,9 @@ it("merges the PR a Lead asks to merge from its Issue's row, at the Revision the
 
   const held = await next(merges)
   expect(held.payload.revision).toEqual(askedRevision)
-  expect(screen.queryByText("Merged #8357")).toBeNull()
+  expect(screen.queryByRole("listitem", { name: "Merged #8357" })).toBeNull()
   held.proceed()
-  expect(await screen.findByText("Merged #8357")).toBeTruthy()
+  expect(await findToast("Merged #8357")).toBeTruthy()
 })
 
 it("brings a refused merge back to the Inbox, selected", async () => {
@@ -768,7 +770,7 @@ it("brings a refused merge back to the Inbox, selected", async () => {
   const merge = await next(merges)
   merge.answer(Effect.fail(new StaleRevision()))
   await screen.findByRole("option", { name: /Keep Schedules/, selected: true })
-  expect(screen.getByText("The pull request has new commits (#8357)")).toBeTruthy()
+  expect(await findToast("The pull request has new commits (#8357)")).toBeTruthy()
 })
 
 const reportOf = async (head: string, report: Report | null) => {

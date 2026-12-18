@@ -4,6 +4,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Effect } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
+import { findToast } from "../../test/toast"
 import { maxToDoImageBytes } from "./pastedImages"
 import { type Client, type HeldCall, hold, next, type TestBackend } from "../../test/testBackend"
 import { mountApp } from "../../test/app"
@@ -37,15 +38,16 @@ it("confirms completion and reopening only after saving succeeds", async () => {
     within(completing).getByRole("checkbox", { name: title }).getAttribute("aria-checked"),
   ).toBe("true")
   expect(within(completing).getByText(title).classList.contains("line-through")).toBe(true)
-  expect(screen.queryByText("To-do completed")).toBeNull()
+  expect(screen.queryByRole("listitem", { name: "To-do completed" })).toBeNull()
   failed.answer(failure)
-  await screen.findByRole("alert")
-  expect(screen.queryByText("To-do completed")).toBeNull()
+  const page = await screen.findByRole("main", { name: "To-dos" })
+  expect((await within(page).findByRole("alert")).textContent).toContain("Couldn't save your to-do")
+  expect(screen.queryByRole("listitem", { name: "To-do completed" })).toBeNull()
   expect(screen.getByRole("checkbox", { name: title }).getAttribute("aria-checked")).toBe("false")
 
   await user.click(screen.getByRole("checkbox", { name: title }))
   ;(await next(changes)).proceed()
-  await screen.findByText("To-do completed")
+  await findToast("To-do completed")
   await user.click(screen.getByText("Done (1)"))
   const done = screen.getByRole("list", { name: "Done to-dos" })
   expect(within(done).getByRole("checkbox", { name: title }).getAttribute("aria-checked")).toBe(
@@ -55,9 +57,9 @@ it("confirms completion and reopening only after saving succeeds", async () => {
   await user.click(within(done).getByRole("checkbox", { name: title }))
   const reopen = await next(changes)
   expect(reopen.payload).toEqual({ id: 1, done: false })
-  expect(screen.queryByText("To-do reopened")).toBeNull()
+  expect(screen.queryByRole("listitem", { name: "To-do reopened" })).toBeNull()
   reopen.proceed()
-  await screen.findByText("To-do reopened")
+  await findToast("To-do reopened")
   const open = screen.getByRole("list", { name: "Open to-dos" })
   expect(within(open).getByText(title)).toBeTruthy()
 })
@@ -301,7 +303,7 @@ it("tells you when a pasted image is too big to send and keeps the smaller ones"
   await user.click(form.getByRole("textbox", { name: "New to-do" }))
   await user.paste(clipboard)
 
-  expect(await screen.findByText("huge.png is too big to attach")).toBeTruthy()
+  expect(await findToast("huge.png is too big to attach")).toBeTruthy()
   expect(form.getByRole("button", { name: "Open image 1" })).toBeTruthy()
   expect(form.queryByRole("button", { name: "Open image 2" })).toBeNull()
 })

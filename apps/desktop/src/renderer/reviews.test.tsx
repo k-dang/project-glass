@@ -176,6 +176,9 @@ const backend = ({
 
 const mount = (options: TestBackend & Seed = {}) => mountApp(backend(options))
 
+const reviewAlert = async () =>
+  within(await screen.findByRole("main", { name: "Reviews" })).findByRole("alert")
+
 const onGitHub = (change: (pullRequest: FakePullRequest) => void) =>
   Effect.map(fakePullRequest(greet.ref), change)
 
@@ -271,7 +274,7 @@ it("distinguishes no followed repositories, no PRs needing review, and a failed 
   await screen.findByRole("button", { name: "Unfollow octo-org/quiet" })
   await user.click(screen.getByRole("link", { name: "Reviews" }))
 
-  expect((await screen.findByRole("alert")).textContent).toContain("Try again in a moment.")
+  expect((await reviewAlert()).textContent).toContain("Try again in a moment.")
   expect(screen.queryByText("No PRs need your review")).toBeNull()
 
   await user.click(screen.getByRole("button", { name: "Retry" }))
@@ -508,9 +511,7 @@ it("opens nothing without GitHub credentials, showing the problem once until Try
     },
   })
 
-  await waitFor(() =>
-    expect(screen.getByRole("alert").textContent).toContain("No GitHub credentials found"),
-  )
+  expect((await reviewAlert()).textContent).toContain("No GitHub credentials found")
   screen.getByRole("button", { name: "Copy gh auth login" })
   expect(opens).toEqual([])
 
@@ -820,7 +821,7 @@ it.each(["success", "failure"])(
 
     await user.click(screen.getByRole("button", { name: "Reload" }))
     ;(await next(opens)).answer(Effect.fail(new GitHubUnavailable({ message: "Offline." })))
-    await screen.findByRole("alert")
+    expect((await reviewAlert()).textContent).toContain("Couldn't reach GitHub")
     await waitFor(() =>
       expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(false),
     )
@@ -1017,7 +1018,7 @@ it("reopens a PR without discarded feedback, and keeps it open when a Reload can
   await screen.findByText("head001")
   await user.click(screen.getByRole("button", { name: "Reload" }))
   ;(await next(opens)).answer(Effect.fail(new GitHubUnavailable({ message: "Offline." })))
-  expect((await screen.findByRole("alert")).textContent).toContain("Couldn't reach GitHub")
+  expect((await reviewAlert()).textContent).toContain("Couldn't reach GitHub")
   expect(screen.getByText("head001")).toBeTruthy()
   await waitFor(() => expect(deleteDraft().hasAttribute("data-disabled")).toBe(false))
   expect((await openReview(user)).value).toBe("")
@@ -1123,7 +1124,7 @@ it("asks before Back to PRs discards unsaved feedback, and stays on the PR when 
   await user.click(await screen.findByRole("button", { name: "Discard feedback" }))
   await user.click(await rowFor("Wave at the world"))
   ;(await next(opens)).answer(Effect.fail(new PullRequestNotFound({ ref: wave.ref })))
-  expect((await screen.findByRole("alert")).textContent).toContain("Pull request not found")
+  expect((await reviewAlert()).textContent).toContain("Pull request not found")
   await user.click(screen.getByRole("button", { name: "Back to PRs" }))
   await screen.findByRole("tabpanel", { name: "Needs review" })
 })
