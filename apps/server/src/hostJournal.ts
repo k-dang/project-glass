@@ -1,8 +1,49 @@
 import type { ThreadError } from "@glass/contracts"
-import { Data, Effect, Queue, type Scope, Stream } from "effect"
-import { HOST_PROTOCOL, type HostEvent } from "./agentHost/protocol"
+import {
+  Data,
+  Duration,
+  Effect,
+  Predicate,
+  Queue,
+  Schedule,
+  type Scope,
+  Sink,
+  Stream,
+} from "effect"
+import { HOST_PROTOCOL, type HostEvent, type JournalEntry } from "./agentHost/protocol"
 import type { GlassToolRelay, ToolCallOrigin } from "./mcp/GlassToolRelay"
 import type { HostClient } from "./Placement"
+
+export const JOURNAL_APPEND_WINDOW = Duration.millis(50)
+
+const MAX_APPEND_BATCH = 256
+
+interface JournalBatch {
+  readonly entries: Array<JournalEntry>
+  readonly flush: boolean
+}
+
+const isAppend = ({ event }: JournalEntry) => Predicate.isTagged(event, "PartAppended")
+
+const batchJournalEntries = <E, R>(stream: Stream.Stream<JournalEntry, E, R>) =>
+  stream.pipe(
+    Stream.aggregateWithin(
+      Sink.foldArray(
+        (): JournalBatch => ({ entries: [], flush: false }),
+        ({ entries, flush }) => !flush && entries.length < MAX_APPEND_BATCH,
+        (batch, chunk) => {
+          batch.entries.push(...chunk)
+
+          return Effect.succeed(
+            chunk.every(isAppend) ? batch : { entries: batch.entries, flush: true },
+          )
+        },
+      ),
+      Schedule.spaced(JOURNAL_APPEND_WINDOW),
+    ),
+    Stream.map(({ entries }) => entries),
+    Stream.filter((entries) => entries.length > 0),
+  )
 
 class IncompatibleHost extends Data.TaggedError("IncompatibleHost")<{
   readonly protocol: number | null
@@ -58,8 +99,8 @@ export const followJournal = (
 
     const send = Queue.take(pending).pipe(Effect.flatMap(acknowledge), Effect.forever)
 
-    const receive = stream.pipe(
-      Stream.runForEachArray((entries) =>
+    const receive = batchJournalEntries(stream).pipe(
+      Stream.runForEach((entries) =>
         Effect.gen(function* () {
           const unsaved = entries.filter(
             ({ threadId, sequence }) => sequence > (savedBefore?.get(threadId) ?? position.saved),
