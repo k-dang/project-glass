@@ -6,6 +6,7 @@ import { finished } from "node:stream/promises"
 import { setTimeout as sleep } from "node:timers/promises"
 import { removeFolder } from "../../../../apps/server/test/glassHome.ts"
 import { devBuildDist, devBuildManifest } from "../../../../scripts/devBuild.ts"
+import { hideAutomatedWindows } from "../../../../scripts/electronLaunch.ts"
 import { type DevSample, round as tenths, saveBaseline, stamped, summarize } from "./baseline.ts"
 import { checkoutProcesses, killTree } from "./processes.ts"
 
@@ -50,8 +51,7 @@ const startLauncher = (
     [
       join(checkout, "scripts", "dev.ts"),
       "--fake",
-      // WARNING: --background never shows the window on Linux, and Chromium draws hidden windows at 1 fps. CI has no one to cover.
-      ...(process.env["CI"] ? [] : ["--background"]),
+      ...(hideAutomatedWindows ? ["--background"] : []),
       "--scenario",
       scenario,
     ],

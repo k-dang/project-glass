@@ -58,7 +58,8 @@ jobs:
           harness="$BASE"
           git diff --quiet "$(git -C "$BASE" rev-parse HEAD)" "$HEAD_SHA" -- \
             .github/workflows/bench.yml .agents/skills/verify-glass/scripts \
-            scripts/{devBuild,pinBuild}.ts \
+            scripts/{devBuild,electronLaunch,pinBuild}.ts scripts/electronPreload.cjs \
+            apps/desktop/e2e/background.cjs \
             apps/server/test/{demoControls,demoHome,demoWorkspace,glassHome}.ts \
             apps/server/test/demoWindow.cjs || harness="$GITHUB_WORKSPACE"
           # -ac: the demo starts Electron without XAUTHORITY, so the display can't ask for it.

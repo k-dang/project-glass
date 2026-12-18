@@ -15,6 +15,7 @@ import desktop from "../apps/desktop/package.json" with { type: "json" }
 import {
   DEMO_SCENARIOS,
   configureDemoWindow,
+  demoWindowPreload,
   demoSeeded,
   forgetDemoFailure,
   sendEndpoint,
@@ -22,6 +23,7 @@ import {
 } from "../apps/server/test/demoHome.ts"
 
 import { devBuild } from "./devBuild.ts"
+import { electronArgs } from "./electronLaunch.ts"
 
 const root = join(import.meta.dirname, "..")
 
@@ -361,16 +363,15 @@ const launchElectron = () => {
     )
   }
 
-  const electronArgs = [
-    ...(values.background ? ["-r", join(desktopDir, "e2e", "background.cjs")] : []),
-    shell.dist,
-  ]
+  const args = electronArgs(shell.dist, {
+    background: values.background === true,
+    userData: fakeHome && join(fakeHome, "user-data"),
+    preloads: fakeHome ? [demoWindowPreload] : [],
+  })
 
   if (fake) console.log(`[dev] Starting Electron at ${Math.round(performance.now())} ms`)
 
-  if (fakeHome) electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
-
-  const child = start(electronPath, electronArgs, {
+  const child = start(electronPath, args, {
     env,
     stdio: workspace ? ["inherit", "inherit", "inherit", "ipc"] : "inherit",
   })

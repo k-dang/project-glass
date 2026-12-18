@@ -5,6 +5,7 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { electronArgs } from "../../scripts/electronLaunch.ts"
 import { pinDesktop, pinServer, workspaceBuild } from "../../scripts/pinBuild.ts"
 import { startDemoWorkspace } from "../server/test/demoWorkspace.ts"
 import { dashboardPainted, demoSeeded } from "../server/test/demoHome.ts"
@@ -311,12 +312,7 @@ try {
 
   const app = await _electron.launch({
     executablePath: createRequire(join(desktopDir, "package.json"))("electron"),
-    args: [
-      "-r",
-      join(desktopDir, "e2e", "background.cjs"),
-      join(home, "apps/desktop"),
-      `--user-data-dir=${join(home, "user-data")}`,
-    ],
+    args: electronArgs(join(home, "apps/desktop"), { userData: join(home, "user-data") }),
     env: services.env,
   })
 
