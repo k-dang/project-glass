@@ -51,14 +51,22 @@ export function SwarmDraft({ setup, mode }: { setup: SwarmSetup; mode: ReactNode
   const left = useLeft()
   const [roster, setRoster] = useAtom(rosterAtom)
 
+  const [submitted, setSubmitted] = useState<{
+    composed: typeof composed
+    agents: Row[]
+    permissionMode: PermissionMode
+  } | null>(null)
+
+  const busy = submitted !== null || starting.waiting
+
   const [initial] = useState(() => {
     const first = agent(setup.choice.harness, setup.choice)
 
     return [first, agent(nextHarness(setup, [first]))]
   })
 
-  const agents = roster?.agents ?? initial
-  const permissionMode = roster?.permissionMode ?? "default"
+  const agents = submitted?.agents ?? roster?.agents ?? initial
+  const permissionMode = submitted?.permissionMode ?? roster?.permissionMode ?? "default"
 
   const modes = PermissionMode.literals.filter((candidate) => supports(agents, candidate))
 
@@ -84,10 +92,13 @@ export function SwarmDraft({ setup, mode }: { setup: SwarmSetup; mode: ReactNode
       peers,
     }
 
+    setSubmitted({ composed, agents, permissionMode })
     setRoster({ agents, permissionMode })
     const result = await start({ id: request.forInput(input), ...input })
 
     if (Exit.isFailure(result)) {
+      setSubmitted(null)
+
       if (left.current)
         toast({
           type: "error",
@@ -124,7 +135,18 @@ export function SwarmDraft({ setup, mode }: { setup: SwarmSetup; mode: ReactNode
   return (
     <ThreadFrame
       label="New swarm"
-      heading={<h1 className="truncate font-medium">New swarm</h1>}
+      heading={
+        <h1 className="truncate font-medium">
+          {busy ? (
+            <output className="flex items-center gap-2">
+              <LoaderCircle aria-hidden className="size-4 animate-spin" />
+              Starting the swarm…
+            </output>
+          ) : (
+            "New swarm"
+          )}
+        </h1>
+      }
       details={null}
     >
       <DitherGlow className="absolute inset-0 -z-10" />
@@ -138,21 +160,16 @@ export function SwarmDraft({ setup, mode }: { setup: SwarmSetup; mode: ReactNode
                 : "Choose a local GitHub repository to share with the swarm."}
             </p>
           </div>
-          {starting.waiting ? (
-            <output className="flex items-center justify-center gap-2 p-6 text-sm">
-              <LoaderCircle aria-hidden className="size-4 animate-spin" />
-              Starting the swarm in one local worktree…
-            </output>
-          ) : (
+          <div inert={busy}>
             <MessageBox
-              composed={composed}
+              composed={submitted?.composed ?? composed}
               setComposed={setComposed}
               label="Shared objective"
               placeholder="Describe the work for everyone…"
               textOnly
               beam
               sendLabel="Start swarm"
-              blocked={!setup.repository || !setup.baseBranch || hasImages || unavailable}
+              blocked={busy || !setup.repository || !setup.baseBranch || hasImages || unavailable}
               notice={
                 unavailable && !setup.problem ? (
                   <p className="text-sm text-modified">
@@ -238,7 +255,7 @@ export function SwarmDraft({ setup, mode }: { setup: SwarmSetup; mode: ReactNode
                 </div>
               </fieldset>
             </MessageBox>
-          )}
+          </div>
         </div>
       </div>
     </ThreadFrame>

@@ -47,13 +47,12 @@ function Member({
   const info = (
     <>
       <AgentHarnessIcon harness={member.harness} className="size-4 shrink-0" />
-      <span id={description} className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span className="shrink-0 font-medium">{member.name}</span>
-          <PeerModel member={member} />
-        </span>
+      <span id={description} className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="shrink-0 font-medium">{member.name}</span>
+        <PeerModel member={member} />
         {member.doing && (
-          <span className="block truncate text-xs text-muted-foreground" title={member.doing}>
+          <span className="truncate text-xs text-muted-foreground" title={member.doing}>
+            <span aria-hidden>· </span>
             {member.doing}
           </span>
         )}
@@ -174,7 +173,9 @@ export function SwarmRoster({
           >
             <MessagesSquare aria-hidden />
             Peer conversation{" "}
-            {count > 0 && <span className="text-muted-foreground tabular-nums">{count}</span>}
+            <span className="min-w-[2ch] text-right text-muted-foreground tabular-nums">
+              {count}
+            </span>
           </Toggle>
         </div>
         <CollapsibleContent>

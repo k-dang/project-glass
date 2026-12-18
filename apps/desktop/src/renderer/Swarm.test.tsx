@@ -110,6 +110,10 @@ it("launches fresh peers of the same kind and retries the same request without r
   await waitFor(() => expect(start).toHaveProperty("disabled", false))
   await user.click(start)
   const call = await next(requests)
+  await screen.findByText(/Starting the swarm/)
+  expect(start.isConnected).toBe(true)
+  expect(start).toHaveProperty("disabled", true)
+  expect(screen.getByText(swarm.objective).textContent).toBe(swarm.objective)
 
   const peer = { harness: "pi", model: null, effort: null }
 
