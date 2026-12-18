@@ -5,6 +5,7 @@ import {
   InvalidLocalCheckout,
   LocalCheckout,
   repositoryKey,
+  githubRemoteOf,
 } from "@glass/contracts"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
@@ -25,14 +26,6 @@ const decodeCheckouts = Schema.decodeUnknownEffect(
     }),
   ),
 )
-
-const parseGitHubRemote = (url: string) => {
-  const [, owner, repo] = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/i.exec(url.trim()) ?? []
-
-  return owner === undefined || repo === undefined
-    ? null
-    : { owner: owner.toLowerCase(), repo: repo.toLowerCase() }
-}
 
 const stored = storedOr(
   () => new ThreadError({ message: "Couldn't read or save your Local checkouts. Try again." }),
@@ -85,25 +78,19 @@ export class LocalCheckouts extends Context.Service<
           .run(top, ["config", "--get-regexp", "^remote\\..*\\.url$"])
           .pipe(Effect.orElseSucceed(() => ""))
 
-        const onGitHub = remotes.split("\n").flatMap((line) => {
-          const [, remote, url = ""] = /^remote\.(.+)\.url\s+(.+)$/.exec(line) ?? []
-          const repository = parseGitHubRemote(url)
-
-          return remote === undefined || repository === null ? [] : [{ remote, ...repository }]
-        })
-
-        const found = onGitHub.find(({ remote }) => remote === "origin") ?? onGitHub[0]
+        const found = githubRemoteOf(remotes)
 
         if (found === undefined) return yield* notAClone
 
-        const { remote, owner, repo } = found
+        const { remote, repository } = found
+        const { owner, repo } = repository
 
         yield* sql`
           INSERT INTO local_checkout ${sql.insert({ owner, repo, path: top, remote })}
           ON CONFLICT (owner, repo) DO UPDATE SET path = excluded.path, remote = excluded.remote
         `.pipe(stored("save a Local checkout"))
 
-        return new LocalCheckout({ repository: new FollowedRepository({ owner, repo }), path: top })
+        return new LocalCheckout({ repository, path: top })
       })
 
       const branches = Effect.fn("LocalCheckouts.branches")(function* (

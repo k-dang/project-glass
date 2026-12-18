@@ -8,7 +8,7 @@ import { RpcSerialization, RpcServer } from "effect/rpc"
 import { createServer } from "node:http"
 import type { Socket } from "node:net"
 import { listening } from "./diagnosticLog"
-import { RendererAccess } from "./access"
+import { CliAccess, OwnerAccess, publishCliEndpoint } from "./access"
 import { ActivityLog } from "./ActivityLog"
 import { EventLog } from "./EventLog"
 import { AgentReviews } from "./AgentReviews"
@@ -77,13 +77,13 @@ import { SubscribeToOpenedPullRequests } from "./SubscribeToOpenedPullRequests"
 import { Subscriptions } from "./Subscriptions"
 import { Updates } from "./Updates"
 
-const RendererRoutes = Layer.mergeAll(
+const OwnerRoutes = Layer.mergeAll(
   RpcServer.layerHttp({ group: GlassRpcs, path: RPC_PATH, protocol: "websocket" }),
   HttpRouter.add("GET", "/health", HttpServerResponse.empty()),
   ThreadFileRoutes,
   SandboxTunnelRoutes,
   VisualizationRoutes,
-).pipe(Layer.provide(RendererAccess.layer))
+).pipe(Layer.provide(OwnerAccess.layer))
 
 export const createDrainingServer = () => {
   const server = createServer()
@@ -208,7 +208,7 @@ const services = (
       Layer.provideMerge(AgentInputs.layer),
     )
 
-const listener = HttpRouter.serve(Layer.mergeAll(RendererRoutes, McpRoutes, OAuthRoutes), {
+const listener = HttpRouter.serve(Layer.mergeAll(OwnerRoutes, McpRoutes, OAuthRoutes), {
   disableLogger: true,
   disableListenLog: true,
 }).pipe(
@@ -217,7 +217,10 @@ const listener = HttpRouter.serve(Layer.mergeAll(RendererRoutes, McpRoutes, OAut
     Effect.gen(function* () {
       const { address } = Context.get(context, HttpServer.HttpServer)
 
-      if ("port" in address) yield* listening(address.port)
+      if ("port" in address) {
+        yield* publishCliEndpoint(address.port)
+        yield* listening(address.port)
+      }
 
       const inputs = yield* AgentInputs
       const checkIns = yield* CheckIns
@@ -236,6 +239,7 @@ export const serve = (
 ) =>
   listener.pipe(
     Layer.provideMerge(services(agentRunners, mcpTools, checkouts)),
+    Layer.provide(CliAccess.layer),
     Layer.provide(RpcSerialization.layerJson),
     Layer.provide(NodeServices.layer),
     Layer.provide(Layer.succeed(UrlParams.CurrentRedactedNames)([TOKEN_PARAM])),
