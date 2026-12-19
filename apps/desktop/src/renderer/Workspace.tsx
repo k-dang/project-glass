@@ -34,7 +34,14 @@ import { lineCountsOf } from "./LineCounts"
 import { AgentReviewPanel, AgentReviewSidePanel } from "./AgentReviewPanel"
 import { SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { BackToPullRequests } from "./BackToPullRequests"
-import { annotationSides, type CollapseChoices, layOut, type ShowNote } from "./changesView"
+import {
+  annotationSides,
+  type CollapseChoices,
+  layOut,
+  pullRequestCacheScope,
+  type ShowNote,
+} from "./changesView"
+import { useRetainDiffCache } from "./diffCache"
 import { ChangedFilesTree } from "./ChangedFilesTree"
 import {
   ChangedFilesView,
@@ -149,7 +156,9 @@ export function Workspace(props: {
     return () => width.removeEventListener("change", followWidth)
   }, [])
 
-  const layout = useMemo(() => layOut(files), [files])
+  const cacheScope = pullRequestCacheScope(pullRequest.ref, revision)
+  const layout = useMemo(() => layOut(files, cacheScope), [files, cacheScope])
+  useRetainDiffCache(layout.files)
   const { saved } = tour
 
   const reading = useMemo(
