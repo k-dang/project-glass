@@ -484,6 +484,8 @@ export class Transcripts extends Context.Service<
           FROM thread_turn_part p JOIN thread_turn t ON t.id = p.turn_id
           WHERE ${sql.and([
             ...(threadId === undefined ? [] : [sql`t.thread_id = ${threadId}`]),
+            "t.ended IS NULL",
+            "p.turn_id IN (SELECT id FROM thread_turn WHERE ended IS NULL)",
             sql`json_extract(p.part, '$._tag') IN ${sql.in(requestPartTags)}`,
             "json_extract(p.part, '$.status') = 'waiting'",
           ])}
