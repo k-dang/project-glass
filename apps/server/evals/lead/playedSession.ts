@@ -27,12 +27,12 @@ import { MCP_PATH } from "../../src/mcp/mcpHttp"
 import { eventually } from "../../test/eventually"
 import { connectMcp, toolText } from "../../test/mcpClient"
 import { createThread } from "./glassSteps.ts"
-import { type GlassCall, LEAD, type Play, type Step } from "./model.ts"
+import type { GlassCall, Play, Step } from "./model.ts"
 import { git } from "./git.ts"
 
 export const offeredModels = new AgentModels({
   defaultModel: {
-    id: LEAD,
+    id: "claude-opus-5-5",
     name: "Opus 5.5",
     efforts: ["low", "medium", "high", "xhigh", "max"],
   },

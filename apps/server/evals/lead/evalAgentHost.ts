@@ -122,6 +122,7 @@ const evalAdapter = (folder: string, claudeCommand: string): HarnessAdapter => {
         const session = yield* claude
           .start({
             ...options,
+            instructions: options.instructions.replace(leadInstructions, () => play.instructions),
           })
           .pipe(Scope.provide(scope))
 

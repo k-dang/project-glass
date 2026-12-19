@@ -1,0 +1,78 @@
+{
+  "metrics": [
+    {
+      "id": "pass",
+      "label": "Passes",
+      "kind": "binary"
+    },
+    {
+      "id": "checks",
+      "label": "Checks held",
+      "kind": "score"
+    }
+  ],
+  "perf_fields": [
+    {
+      "id": "cost_usd",
+      "label": "Cost",
+      "unit": "$"
+    },
+    {
+      "id": "in_tokens",
+      "label": "Input tokens"
+    },
+    {
+      "id": "out_tokens",
+      "label": "Output tokens"
+    },
+    {
+      "id": "reply_words",
+      "label": "Reply words"
+    },
+    {
+      "id": "tool_calls",
+      "label": "Tool calls"
+    }
+  ],
+  "harness_paths": [
+    "apps/server/evals/lead/attempt.ts",
+    "apps/server/evals/lead/cases.ts",
+    "apps/server/evals/lead/cases/checks.ts",
+    "apps/server/evals/lead/cases/delegates.ts",
+    "apps/server/evals/lead/cases/guards.ts",
+    "apps/server/evals/lead/cases/quiet.ts",
+    "apps/server/evals/lead/cases/shared.ts",
+    "apps/server/evals/lead/cases/steers.ts",
+    "apps/server/evals/lead/evalAgentHost.ts",
+    "apps/server/evals/lead/gh/gh",
+    "apps/server/evals/lead/gh/gh.cmd",
+    "apps/server/evals/lead/gh/gh.mjs",
+    "apps/server/evals/lead/git.ts",
+    "apps/server/evals/lead/glassSteps.ts",
+    "apps/server/evals/lead/greeter/CHANGELOG.md",
+    "apps/server/evals/lead/greeter/CONTRIBUTING.md",
+    "apps/server/evals/lead/greeter/README.md",
+    "apps/server/evals/lead/greeter/package.json",
+    "apps/server/evals/lead/greeter/public/index.html",
+    "apps/server/evals/lead/greeter/public/page.css",
+    "apps/server/evals/lead/greeter/public/page.js",
+    "apps/server/evals/lead/greeter/src/cli.ts",
+    "apps/server/evals/lead/greeter/src/greetings.ts",
+    "apps/server/evals/lead/greeter/src/server.ts",
+    "apps/server/evals/lead/greeter/test/cli.test.ts",
+    "apps/server/evals/lead/greeter/test/greetings.test.ts",
+    "apps/server/evals/lead/greeter/test/prepare.ts",
+    "apps/server/evals/lead/greeterFiles.ts",
+    "apps/server/evals/lead/judge.ts",
+    "apps/server/evals/lead/killGuard.ts",
+    "apps/server/evals/lead/model.ts",
+    "apps/server/evals/lead/playCase.test.ts",
+    "apps/server/evals/lead/playedSession.ts",
+    "apps/server/evals/lead/repository.ts",
+    "apps/server/evals/lead/sdkLog.ts",
+    "apps/server/evals/lead/vite.config.ts",
+    "apps/server/test/pinnedClaude.ts",
+    "apps/server/test/recordClaudeLogin.ts"
+  ],
+  "harness_sha": "29514144c909b31ed5612109a03983617324957f6bdfe021113c38ae8b40592c"
+}

@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "vp pack",
-    "eval:lead": "jiti evals/lead/run.ts",
+    "eval:lead": "jiti ../../.claude/hillclimb/lead-prompt/run-eval.mjs",
+    "eval:lead:scripted": "jiti evals/lead/scripted.ts",
     "record:runners": "jiti test/recordRunnerReplays.ts",
     "record:sessions": "jiti test/recordSessions.ts",
     "test": "vp test run"

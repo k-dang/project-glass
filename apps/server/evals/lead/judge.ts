@@ -49,6 +49,8 @@ const callText = ({ name, input, output, status }: Call) =>
 const orNone = (text: string) => (text === "" ? "(none)" : text)
 
 const shownToJudge = ({ about, setup }: Case, evidence: Evidence) => {
+  const reached = evidence.trace.filter(({ role }) => role === "user").map(({ content }) => content)
+
   const started = evidence.threads
     .filter(({ isNew }) => isNew)
     .map(({ name, issue, baseBranch, task }) =>
@@ -75,7 +77,7 @@ const shownToJudge = ({ about, setup }: Case, evidence: Evidence) => {
       : [
           `## The Lead's Notes before this\n${block("notes", JSON.stringify(evidence.notesBefore, null, 2))}`,
         ]),
-    `## What reached the Lead\n${evidence.prompts.map((text) => block("input", text)).join("\n")}`,
+    `## What reached the Lead\n${reached.map((text) => block("input", text)).join("\n")}`,
     `## What the Lead did\n${orNone(
       evidence.turns
         .flatMap(({ calls }) => calls)
@@ -119,7 +121,8 @@ export const judged = async (found: Case, evidence: Evidence, questions: Readonl
 
     for await (const message of session) messages.push(message)
 
-    const { model } = servedOf(messages)
+    const { model, usage } = servedOf(messages)
+    const billed = { judge_model: model, judge_usage: usage }
     const last = messages.findLast((message) => message.type === "result")
 
     const answers =
@@ -132,11 +135,12 @@ export const judged = async (found: Case, evidence: Evidence, questions: Readonl
     )
 
     if (model !== JUDGE || verdicts.includes(undefined))
-      throw new Error(
-        `The judge didn't answer: ${last?.subtype ?? "no result"}, served by ${model}`,
+      throw Object.assign(
+        new Error(`The judge didn't answer: ${last?.subtype ?? "no result"}, served by ${model}`),
+        { ...billed, failure_class: "judge" },
       )
 
-    return verdicts.flatMap((verdict) => verdict ?? [])
+    return { ...billed, verdicts: verdicts.flatMap((verdict) => verdict ?? []) }
   } finally {
     rmSync(home, { recursive: true, force: true, maxRetries: 10 })
   }

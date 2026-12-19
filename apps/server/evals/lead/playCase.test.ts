@@ -13,7 +13,7 @@ import {
   type Turn,
 } from "@glass/contracts"
 import { Effect, Layer, Predicate, Schema, Stream } from "effect"
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -27,12 +27,11 @@ import { pinnedClaude } from "../../test/pinnedClaude"
 import { claudeLoginEnvironment } from "../../test/recordClaudeLogin"
 import { until } from "../../test/until"
 import { cases } from "./cases.ts"
-import { LEAD } from "./model.ts"
 import type { CheckState, Evidence, LeadTurn, Play, Step, ThreadSeen, Worker } from "./model.ts"
 import { git } from "./git.ts"
 import { repository, writeNote } from "./glassSteps.ts"
 import { copyGh, pullRequestAt, seedRepository } from "./repository.ts"
-import { readLines, servedOf } from "./sdkLog.ts"
+import { readLines, servedOf, traceOf } from "./sdkLog.ts"
 
 const given = (name: string) => {
   const value = process.env[name]
@@ -44,7 +43,7 @@ const given = (name: string) => {
 
 const id = given("LEAD_EVAL_CASE")
 
-const live = process.env["LEAD_EVAL_SCRIPTED"] !== "1"
+const model = process.env["LEAD_EVAL_MODEL"]
 
 const folderFor = (prefix: string, remove: (folder: string) => Promise<void>) =>
   Effect.acquireRelease(
@@ -256,7 +255,9 @@ it.live(`plays ${id}`, () =>
       ),
       revisions: revisions(),
       summary: setup.summary ?? null,
-      live: live ? "claude" : found.correct,
+      instructions:
+        model === undefined ? "" : readFileSync(given("LEAD_EVAL_INSTRUCTIONS"), "utf8").trim(),
+      live: model === undefined ? found.correct : "claude",
     }
 
     writeFileSync(join(stage, "play.json"), JSON.stringify(play))
@@ -266,7 +267,7 @@ it.live(`plays ${id}`, () =>
     const path = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH"
     vi.stubEnv(path, `${commands}${delimiter}${process.env[path] ?? ""}`)
 
-    if (live)
+    if (model !== undefined)
       for (const [name, value] of Object.entries(claudeLoginEnvironment(home)))
         vi.stubEnv(name, value)
 
@@ -297,7 +298,7 @@ it.live(`plays ${id}`, () =>
       repository: new FollowedRepository(repository),
       baseBranch: "main",
       harness: "claude-code",
-      model: LEAD,
+      model: model ?? null,
       effort: "high",
       permissionMode: "bypassPermissions",
       place: localPlace,
@@ -412,7 +413,8 @@ it.live(`plays ${id}`, () =>
     const messages = readLines(join(stage, "sdk.jsonl"))
     const served = servedOf(messages)
 
-    if (live && served.model !== LEAD) throw new Error(`The Lead ran on ${served.model}`)
+    if (model !== undefined && served.model !== model)
+      throw new Error(`The Lead ran on ${served.model}`)
 
     const evidence: Evidence = {
       turns: graded.map(leadTurn),
@@ -429,7 +431,7 @@ it.live(`plays ${id}`, () =>
         changedIn(folder, seeded.main),
       ),
       revisions: revisions(),
-      prompts: readLines(join(stage, "prompts.jsonl")),
+      trace: traceOf(play.instructions, readLines(join(stage, "prompts.jsonl")), messages),
       ...served,
     }
 

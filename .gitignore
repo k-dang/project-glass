@@ -9,7 +9,9 @@ release/
 .gallery*/
 test-results/
 playwright-report/
-apps/server/evals/lead/results/
+.claude/hillclimb/*/*
+!.claude/hillclimb/*/_state.json
+!.claude/hillclimb/*/run-eval.mjs
 .env
 
 *.tsbuildinfo
