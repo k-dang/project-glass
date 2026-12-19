@@ -71,6 +71,7 @@
     "evals/lead/repository.ts",
     "evals/lead/sdkLog.ts",
     "evals/lead/vite.config.ts",
+    "evals/lead/withoutClaude.ts",
     "apps/server/test/pinnedClaude.ts",
     "apps/server/test/recordClaudeLogin.ts"
   ],

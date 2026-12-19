@@ -4,12 +4,12 @@ import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import { leadInstructions } from "../../apps/server/src/agentHost/leadInstructions"
-import { withoutClaude } from "../../apps/server/test/pinnedClaude"
 import { loginToken } from "../../apps/server/test/recordClaudeLogin"
 import { cases } from "./cases.ts"
 import { callsOf } from "./cases/shared.ts"
 import { judged } from "./judge.ts"
 import type { Case, Evidence } from "./model.ts"
+import { withoutClaude } from "./withoutClaude.ts"
 
 const evals = fileURLToPath(new URL("..", import.meta.url))
 

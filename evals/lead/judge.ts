@@ -3,10 +3,11 @@ import { Schema } from "effect"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { pinnedClaude, withoutClaude } from "../../apps/server/test/pinnedClaude"
+import { pinnedClaude } from "../../apps/server/test/pinnedClaude"
 import { claudeLoginEnvironment } from "../../apps/server/test/recordClaudeLogin"
 import type { Call, Case, Evidence } from "./model.ts"
 import { servedOf } from "./sdkLog.ts"
+import { withoutClaude } from "./withoutClaude.ts"
 
 const JUDGE = "claude-fable-5-2"
 
