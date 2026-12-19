@@ -4,7 +4,7 @@ import {
   type HostAnswer,
   RequestNotWaiting,
 } from "@glass/contracts"
-import { leadInstructions, leadNotesInstructions } from "./leadInstructions"
+import { leadInstructions } from "./leadInstructions"
 import { PICTURES, threadInstructions } from "./threadInstructions"
 import { join } from "node:path"
 import {
@@ -306,8 +306,7 @@ export class HostThreads extends Context.Service<
               tools,
               instructions: lead
                 ? `${threadInstructions}
-${leadInstructions}
-${leadNotesInstructions}`
+${leadInstructions}`
                 : threadInstructions,
             })
           }),

@@ -1,0 +1,22 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 2rem auto;
+  max-width: 40rem;
+  padding: 0 1rem;
+}
+
+h1 {
+  color: black;
+  font-size: 2rem;
+}
+
+footer {
+  color: gray;
+  margin-top: 4rem;
+}
+
+@media (max-width: 480px) {
+  h1 {
+    font-size: 1rem;
+  }
+}

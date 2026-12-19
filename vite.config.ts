@@ -21,6 +21,7 @@ const ignorePatterns = [
   ".windsurf/**",
   "tools/oxlint/anti-slop/**",
   "tools/oxlint/landmines/**",
+  "apps/server/evals/lead/greeter/**",
 ]
 
 export default defineConfig({
@@ -143,7 +144,7 @@ export default defineConfig({
         rules: { "anti-slop/no-runtime-typeof": "off", "anti-slop/no-instanceof": "off" },
       },
       {
-        files: ["**/*.test.*", "**/test/**", "**/e2e/**"],
+        files: ["**/*.test.*", "**/test/**", "**/e2e/**", "**/evals/**"],
         rules: {
           "typescript/no-non-null-assertion": "off",
           "anti-slop-effect/throw-in-effect-gen": "off",
