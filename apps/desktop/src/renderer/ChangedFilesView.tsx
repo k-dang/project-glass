@@ -44,6 +44,7 @@ import { type DraftStore, useLineDraftPlaces } from "./useDrafts"
 import type { ReplyStore } from "./useReplies"
 import type { Reactions, Resolutions } from "./workspaceFeedback"
 import { type ViewedFilesStore, useViewedFiles } from "./useViewedFiles"
+import { emptyNearbyHighlights, primeNearbyHighlights } from "./nearbyHighlights"
 
 export interface Display {
   readonly diffStyle: "unified" | "split"
@@ -133,6 +134,7 @@ export function DiffView<M>(props: DiffViewProps<M>) {
   const parsed = new Map(files.map((entry) => [entry.file.path, entry]))
   const [initialPath] = useState(props.initialPath)
   const ready = useRef(false)
+  const nearbyHighlights = useRef(emptyNearbyHighlights())
 
   useLayoutEffect(() => {
     if (initialPath !== null) {
@@ -173,27 +175,16 @@ export function DiffView<M>(props: DiffViewProps<M>) {
     hunkSeparators: "line-info-basic",
     enableGutterUtility: props.renderGutterUtility !== null || onGutterUtilityClick !== undefined,
     enableLineSelection: true,
-    onPostRender: (_node, _instance, _phase, context) => {
-      const viewer = ref.current?.getInstance()
+    onPostRender: (_node, _instance, phase, context) => {
+      if (context.type !== "diff") return
 
-      if (context.type !== "diff" || context.item.collapsed || viewer === undefined) return
-
-      const bottom =
-        context.top + context.height + (viewer.getContainerElement()?.clientHeight ?? 0)
-
-      for (let index = context.index + 1; index < files.length; index++) {
-        const next = files[index]
-
-        if (next === undefined) break
-
-        const top = viewer.getTopForItem(next.file.path)
-
-        if (top === undefined || top >= bottom) break
-
-        if (next.placeholder === null && viewer.getItem(next.file.path)?.collapsed !== true) {
-          void context.instance.primeHighlightCache(next.fileDiff)
-        }
-      }
+      primeNearbyHighlights(
+        phase,
+        context,
+        files,
+        ref.current?.getInstance(),
+        nearbyHighlights.current,
+      )
     },
   }
 

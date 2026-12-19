@@ -11,7 +11,7 @@ import { Effect, Option, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { afterEach, expect, it, vi } from "vite-plus/test"
 import { findToast } from "../../test/toast"
-import { rememberPlace, savedDestinationsAtom } from "./savedPlace"
+import { flushPlaces, rememberPlace, savedDestinationsAtom } from "./savedPlace"
 import { thread } from "../../test/thread"
 import { base, diff } from "../../test/pullRequests"
 import {
@@ -344,6 +344,44 @@ it("reports a failed position save and retries without interrupting the review",
   await user.click(within(error).getByRole("button", { name: "Retry" }))
   ;(await next(saves)).proceed()
   expect(screen.getByRole("tab", { name: "Changes" }).getAttribute("aria-selected")).toBe("true")
+})
+
+it("updates the Saved place immediately and writes only the latest destination after scrolling settles", async () => {
+  const writes: Array<{ destination: ResumableDestination }> = []
+  const registry = testRegistry({ handlers: { SavePlace: recording(writes) } })
+  registry.mount(savedDestinationsAtom)
+  const saved = () => Option.getOrNull(AsyncResult.value(registry.get(savedDestinationsAtom)))
+
+  await waitFor(() => expect(saved()).toEqual([]))
+
+  const overview: ResumableDestination = { ...destination, position: { tab: "overview" } }
+
+  const last: ResumableDestination = {
+    ...destination,
+    position: { tab: "files", file: "README.md" },
+  }
+
+  rememberPlace(registry, destination)
+  rememberPlace(registry, overview)
+  rememberPlace(registry, last)
+  expect(saved()).toEqual([last])
+  expect(writes).toEqual([])
+
+  await waitFor(() => expect(writes.map(({ destination: value }) => value)).toEqual([last]))
+})
+
+it("flushes a pending Saved place without waiting for the debounce", async () => {
+  const writes: Array<{ destination: ResumableDestination }> = []
+  const registry = testRegistry({ handlers: { SavePlace: recording(writes) } })
+  registry.mount(savedDestinationsAtom)
+
+  await waitFor(() =>
+    expect(Option.getOrNull(AsyncResult.value(registry.get(savedDestinationsAtom)))).toEqual([]),
+  )
+  rememberPlace(registry, destination)
+  expect(writes).toEqual([])
+  flushPlaces(registry)
+  await waitFor(() => expect(writes.map(({ destination: value }) => value)).toEqual([destination]))
 })
 
 it("serializes saves and skips intermediate positions while an earlier save is in flight", async () => {

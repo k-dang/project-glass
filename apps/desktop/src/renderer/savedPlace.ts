@@ -47,6 +47,37 @@ export const savedDestinationsAtom = Atom.make((get) => {
   ])
 })
 
+const placeSaveDelayMs = 400
+
+const pendingSaves = new WeakMap<
+  AtomRegistry.AtomRegistry,
+  Map<Area, ReturnType<typeof setTimeout>>
+>()
+
+const pendingRegistries = new Set<AtomRegistry.AtomRegistry>()
+
+let unloadBound = false
+
+const pendingFor = (registry: AtomRegistry.AtomRegistry) => {
+  const existing = pendingSaves.get(registry)
+
+  if (existing !== undefined) return existing
+
+  const created = new Map<Area, ReturnType<typeof setTimeout>>()
+  pendingSaves.set(registry, created)
+
+  return created
+}
+
+const bindUnload = () => {
+  if (unloadBound || typeof window === "undefined") return
+
+  unloadBound = true
+  window.addEventListener("pagehide", () => {
+    for (const registry of pendingRegistries) flushPlaces(registry)
+  })
+}
+
 const savePlace = (registry: AtomRegistry.AtomRegistry, destination: ResumableDestination) =>
   void backendRuntimeOf(registry).runPromiseExit(
     registry.get(saveLockAtom).withPermit(
@@ -80,6 +111,52 @@ function retrySave(registry: AtomRegistry.AtomRegistry, area: Area): void {
   if (destination !== undefined) savePlace(registry, destination)
 }
 
+const saveCurrent = (registry: AtomRegistry.AtomRegistry, area: Area) => {
+  const destination = currentIn(registry, area)
+
+  if (destination !== undefined) savePlace(registry, destination)
+}
+
+const scheduleSave = (registry: AtomRegistry.AtomRegistry, area: Area) => {
+  bindUnload()
+
+  const pending = pendingFor(registry)
+  const existing = pending.get(area)
+
+  if (existing !== undefined) clearTimeout(existing)
+
+  pendingRegistries.add(registry)
+  pending.set(
+    area,
+    setTimeout(() => {
+      pending.delete(area)
+
+      if (pending.size === 0) pendingRegistries.delete(registry)
+
+      saveCurrent(registry, area)
+    }, placeSaveDelayMs),
+  )
+}
+
+export const flushPlaces = (registry: AtomRegistry.AtomRegistry) => {
+  const pending = pendingSaves.get(registry)
+
+  if (pending === undefined) return
+
+  const areas = [...pending.keys()]
+
+  for (const area of areas) {
+    const scheduled = pending.get(area)
+
+    if (scheduled !== undefined) clearTimeout(scheduled)
+  }
+
+  pending.clear()
+  pendingRegistries.delete(registry)
+
+  for (const area of areas) saveCurrent(registry, area)
+}
+
 export const rememberPlace = (
   registry: AtomRegistry.AtomRegistry,
   destination: ResumableDestination,
@@ -93,5 +170,5 @@ export const rememberPlace = (
     destination,
     ...current.filter(({ area }) => area !== destination.area),
   ])
-  savePlace(registry, destination)
+  scheduleSave(registry, destination.area)
 }

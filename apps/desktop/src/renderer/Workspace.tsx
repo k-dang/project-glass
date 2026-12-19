@@ -82,7 +82,7 @@ import { hasOverview, readTour } from "./tourReading"
 import { useTour } from "./useTour"
 import { useAgentReview } from "./useAgentReview"
 import { positionOf } from "./reviewPosition"
-import { rememberPlace } from "./savedPlace"
+import { flushPlaces, rememberPlace } from "./savedPlace"
 import { TourSidebar, useTourReadyToast } from "./TourSidebar"
 
 const wideWorkspaceQuery = "(min-width: 1024px)"
@@ -126,6 +126,8 @@ export function Workspace(props: {
       position: positionOf(workspaceView),
     })
   }, [registry, props.workspace.viewer.login, pullRequest.ref, revision, workspaceView])
+
+  useEffect(() => () => flushPlaces(registry), [registry])
 
   const [filePanelOpen, setFilePanelOpen] = useState(
     () => window.matchMedia(wideWorkspaceQuery).matches,
