@@ -38,6 +38,7 @@ import {
 } from "./idleRelease"
 import { WriteLock } from "../writeLock"
 import { Journal } from "./Journal"
+import { cachedFreshCommands } from "./commandListings"
 import { writeSentSkills } from "./sentSkills"
 import {
   type GlobalChatStart,
@@ -118,6 +119,8 @@ export class HostThreads extends Context.Service<
 
       const written = (folder: string, skills: ReadonlyArray<SkillSource>) =>
         writeSentSkills(folder, skills).pipe(Effect.provideService(FileSystem.FileSystem, fs))
+
+      const freshCommands = yield* cachedFreshCommands(written)
 
       const keepPicturesOutOfGit = (folder: string) =>
         fs.makeDirectory(join(folder, PICTURES), { recursive: true }).pipe(
@@ -357,12 +360,11 @@ ${leadNotesInstructions}`
 
             if (Option.isSome(fromSession)) return fromSession.value
 
-            const [adapter, paths] = yield* Effect.all(
-              [harnesses.adapter(harness), written(folder, skills)],
-              { concurrency: "unbounded" },
-            )
+            const adapter = yield* harnesses.adapter(harness)
 
-            return yield* adapter.commands(folder, paths)
+            return yield* freshCommands(adapter, { harness, folder, skills }).pipe(
+              Effect.provideService(FileSystem.FileSystem, fs),
+            )
           }).pipe(Effect.scoped),
         start,
         startGlobalChat,
