@@ -10,7 +10,14 @@ import {
 } from "@glass/contracts"
 import { Data, type DateTime, Effect, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { threadsAtom, noCommands, TRANSCRIPT_IDLE_TTL, transcriptOf } from "./threadsArea"
+import {
+  threadsAtom,
+  noCommands,
+  TRANSCRIPT_IDLE_TTL,
+  type TranscriptResult,
+  cachedTranscriptStream,
+  transcriptOf,
+} from "./threadsArea"
 import { Backend, backendRuntime, backendRuntimeOf, watchBackend } from "./backend"
 import type { ThreadAtoms } from "./thread"
 import { openWorkspaceAtom, sameRef } from "./reviewsArea"
@@ -98,11 +105,16 @@ const sending = ({ message, images }: MessageInput, get: Atom.FnContext) => ({
   context: get(capturedContextAtom),
 })
 
+const globalCachedTranscriptAtom = Atom.make<TranscriptResult>(AsyncResult.initial(true)).pipe(
+  Atom.setIdleTTL(TRANSCRIPT_IDLE_TTL),
+)
+
 export const globalChat: ThreadAtoms = {
   composerKey: "global-chat",
-  transcript: watchBackend((backend) => transcriptOf(backend.WatchGlobalTranscript())).pipe(
-    Atom.setIdleTTL(TRANSCRIPT_IDLE_TTL),
+  transcript: cachedTranscriptStream(globalCachedTranscriptAtom, (backend) =>
+    backend.WatchGlobalTranscript(),
   ),
+  cachedTranscript: globalCachedTranscriptAtom,
   loadEarlier: backendRuntime.fn((before: string) =>
     Backend.use((backend) => backend.LoadEarlierGlobalTurns({ before })),
   ),

@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react"
 import {
   parsePullRequestReference,
   shownVisualizationOf,
@@ -46,7 +47,15 @@ import { MermaidDiagram } from "./MermaidDiagram"
 import { GlassLink, glassLinkOf, remarkGlassLinks } from "./glassLinks"
 import { FileImage, FileLink, localFilePath, remarkLocalFiles } from "./ThreadFiles"
 import { Visualization } from "./Visualization"
-import { BackgroundToolCalls, callStatus, ToolCallView, toolCallsOf } from "./toolCalls"
+import {
+  BackgroundToolCalls,
+  callStatus,
+  emptyBackgroundToolCallsAtom,
+  hasDoneToolCall,
+  ToolCallView,
+  toolCallsOf,
+  useToolCallInBackground,
+} from "./toolCalls"
 
 const builtInView = (call: typeof ToolCallPart.Type) => {
   const visualization = shownVisualizationOf(call)
@@ -220,7 +229,6 @@ export const useReplyStart = () => {
 export function TurnParts(props: { parts: ReadonlyArray<TurnPart>; streaming?: boolean }) {
   const [streamingAtMount] = useState(props.streaming ?? false)
   const kindOf = usePartKind()
-  const inBackground = useContext(BackgroundToolCalls)
 
   return groupParts(nestParts(props.parts), kindOf).map((run) => {
     const [first, ...rest] = run.kind === null ? [run.item] : run.items
@@ -235,34 +243,28 @@ export function TurnParts(props: { parts: ReadonlyArray<TurnPart>; streaming?: b
         />
       )
 
-    const group = partGroups[run.kind]
-    const parts = run.items.map(({ part }) => part)
-
-    return (
-      <PartGroup
-        key={first.index}
-        icon={group.icon}
-        title={group.title(parts, inBackground)}
-        running={toolCallsOf(parts).some((call) => group.running(call, inBackground))}
-        items={run.items}
-      />
-    )
+    return <PartGroup key={first.index} kind={run.kind} items={run.items} />
   })
 }
 
-function PartGroup(props: {
-  icon: ReactNode
-  title: string
-  running: boolean
-  items: ReadonlyArray<NestedPart>
-}) {
+function PartGroup(props: { kind: GroupKind; items: ReadonlyArray<NestedPart> }) {
+  const group = partGroups[props.kind]
+  const parts = props.items.map(({ part }) => part)
+  const calls = use(BackgroundToolCalls)
+  const source = hasDoneToolCall(parts) ? calls : emptyBackgroundToolCallsAtom
+  const title = useAtomValue(source, (inBackground) => group.title(parts, inBackground))
+
+  const running = useAtomValue(source, (inBackground) =>
+    toolCallsOf(parts).some((call) => group.running(call, inBackground)),
+  )
+
   return (
     <Trace>
       <TraceCollapsible>
         <TraceCollapsibleTrigger>
-          <TraceLine status={props.running ? "running" : undefined}>
-            <TraceIcon>{props.icon}</TraceIcon>
-            <TraceTitle>{props.title}</TraceTitle>
+          <TraceLine status={running ? "running" : undefined}>
+            <TraceIcon>{group.icon}</TraceIcon>
+            <TraceTitle>{title}</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent className="flex flex-col gap-2">
@@ -424,14 +426,74 @@ export function ThreadMarkdown(props: { text: string; streaming?: boolean }) {
   )
 }
 
-const PartView = memo(function PartView(props: {
+function ToolCallPartView(props: {
+  call: typeof ToolCallPart.Type
+  nested: ReadonlyArray<NestedPart>
+}) {
+  const { call } = props
+  const toolCallView = useToolCallView()
+  const inBackground = useToolCallInBackground(call)
+  const shown = toolCallView(call)
+
+  if (shown !== null) return shown
+
+  const shownStatus = inBackground ? "background" : call.status
+  const status = toolStatus[shownStatus]
+
+  return (
+    <Trace>
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={status.line}>
+            <TraceIcon>
+              <Wrench />
+            </TraceIcon>
+            <TraceTitle className="flex items-center gap-1">
+              <span className="sr-only">{status.label}: </span>
+              <span className="shrink-0 font-medium text-foreground">{call.name}</span>{" "}
+              <span className="truncate font-mono text-xs">{call.inputSummary}</span>
+              {shownStatus === "background" && (
+                <span aria-hidden className="shrink-0 text-xs">
+                  · in the background
+                </span>
+              )}
+            </TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent className="flex flex-col gap-2">
+          <CodeBlock size="sm">
+            <CodeBlockContent wrap className="max-h-64">
+              {call.input}
+            </CodeBlockContent>
+          </CodeBlock>
+          {props.nested.length > 0 && (
+            <div className="flex flex-col gap-1 border-l pl-3">
+              {props.nested.map(({ part, index, nested }) => (
+                <PartView key={index} part={part} nested={nested} />
+              ))}
+            </div>
+          )}
+          {call.output !== null && (
+            <CodeBlock size="sm">
+              <CodeBlockContent
+                wrap
+                className={cn("max-h-80", call.status === "failed" && "text-destructive")}
+              >
+                {call.output}
+              </CodeBlockContent>
+            </CodeBlock>
+          )}
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  )
+}
+
+export const PartView = memo(function PartView(props: {
   streaming?: boolean
   part: TurnPart
   nested: ReadonlyArray<NestedPart>
 }) {
-  const toolCallView = useToolCallView()
-  const inBackground = useContext(BackgroundToolCalls)
-
   return Match.value(props.part).pipe(
     Match.tagsExhaustive({
       Text: ({ text }) => <ThreadMarkdown text={text} streaming={props.streaming === true} />,
@@ -459,62 +521,7 @@ const PartView = memo(function PartView(props: {
           </TraceCollapsible>
         </Trace>
       ),
-      ToolCall: (call) => {
-        const shown = toolCallView(call)
-
-        if (shown !== null) return shown
-
-        const shownStatus = callStatus(call, inBackground)
-        const status = toolStatus[shownStatus]
-
-        return (
-          <Trace>
-            <TraceCollapsible>
-              <TraceCollapsibleTrigger>
-                <TraceLine status={status.line}>
-                  <TraceIcon>
-                    <Wrench />
-                  </TraceIcon>
-                  <TraceTitle className="flex items-center gap-1">
-                    <span className="sr-only">{status.label}: </span>
-                    <span className="shrink-0 font-medium text-foreground">{call.name}</span>{" "}
-                    <span className="truncate font-mono text-xs">{call.inputSummary}</span>
-                    {shownStatus === "background" && (
-                      <span aria-hidden className="shrink-0 text-xs">
-                        · in the background
-                      </span>
-                    )}
-                  </TraceTitle>
-                </TraceLine>
-              </TraceCollapsibleTrigger>
-              <TraceCollapsibleContent className="flex flex-col gap-2">
-                <CodeBlock size="sm">
-                  <CodeBlockContent wrap className="max-h-64">
-                    {call.input}
-                  </CodeBlockContent>
-                </CodeBlock>
-                {props.nested.length > 0 && (
-                  <div className="flex flex-col gap-1 border-l pl-3">
-                    {props.nested.map(({ part, index, nested }) => (
-                      <PartView key={index} part={part} nested={nested} />
-                    ))}
-                  </div>
-                )}
-                {call.output !== null && (
-                  <CodeBlock size="sm">
-                    <CodeBlockContent
-                      wrap
-                      className={cn("max-h-80", call.status === "failed" && "text-destructive")}
-                    >
-                      {call.output}
-                    </CodeBlockContent>
-                  </CodeBlock>
-                )}
-              </TraceCollapsibleContent>
-            </TraceCollapsible>
-          </Trace>
-        )
-      },
+      ToolCall: (call) => <ToolCallPartView call={call} nested={props.nested} />,
       PermissionRequest: (request) => <RequestCard part={request} />,
       Question: (question) => <RequestCard part={question} />,
     }),

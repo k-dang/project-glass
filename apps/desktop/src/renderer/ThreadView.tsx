@@ -1,6 +1,8 @@
-import { RegistryContext, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
+  type BackgroundTask,
   type Thread,
+  type Transcript as TranscriptModel,
   emptyTranscript,
   asksPermission,
   goneExplanation,
@@ -18,7 +20,7 @@ import {
 } from "@glass/contracts"
 import { cn } from "cn"
 import { Exit, Option, Predicate } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import { AsyncResult, Atom } from "effect/reactivity"
 import {
   ArrowUp,
   FileDiff,
@@ -34,7 +36,7 @@ import { Button } from "@/components/ui/button"
 import { useMountWatch } from "./rendererEvents"
 import { AgentStatuses } from "./AgentStatuses"
 import { Transcript } from "./Transcript"
-import { BackgroundToolCalls } from "./toolCalls"
+import { BackgroundToolCalls, emptyBackgroundCalls } from "./toolCalls"
 import { sentFrom } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
 import { ChangesPane, ThreadLineCounts } from "./ThreadChanges"
@@ -69,9 +71,16 @@ import {
   changePermissionModeAtom,
   placeKey,
   reachSandboxAtom,
+  type TranscriptResult,
 } from "./threadsArea"
 import { usePersistedComposer } from "./composer"
-import { threadAtoms, ThreadAtomsContext, useThreadCommands, useThreadAtoms } from "./thread"
+import {
+  threadAtoms,
+  ThreadAtomsContext,
+  useActiveTranscriptAtom,
+  useThreadCommands,
+  useThreadAtoms,
+} from "./thread"
 import { MessageText, readableText } from "./Mentions"
 import { createImageViewer, ImageViewer } from "./ImageViewer"
 import { Attachment, type ComposerSuggestion, MessageBox } from "./MessageBox"
@@ -85,7 +94,7 @@ import { type Action, useActions } from "./actions"
 import { useComposerFeedback } from "./useComposerFeedback"
 import { BrowserLinks, BrowserPane, type BrowserPaneHandle } from "./BrowserPane"
 import { threadFileAddress } from "./browserAddress"
-import { FileLinks, FilePane, isHtmlFile, lastEndedOf, useFileLinks } from "./ThreadFiles"
+import { endedTurnsStateAtom, FileLinks, FilePane, isHtmlFile, useFileLinks } from "./ThreadFiles"
 import { type FeedbackNotesStore, useFeedbackNotes } from "./useFeedbackNotes"
 import { markTurnSeenAtom } from "./inboxArea"
 import { useWindowFocused } from "./useWindowFocused"
@@ -176,6 +185,140 @@ export function ThreadViews(props: { threadId: string | null }) {
   )
 }
 
+const sameStringSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+  a.size === b.size && Array.from(a).every((id) => b.has(id))
+
+const backgroundToolCallsAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
+  Atom.map(transcript, (result): ReadonlySet<string> => {
+    const tasks = Option.getOrElse(AsyncResult.value(result), () => emptyTranscript).backgroundTasks
+
+    if (tasks.length === 0) return emptyBackgroundCalls
+
+    const ids = tasks.flatMap(({ toolCallId }) => toolCallId ?? [])
+
+    return ids.length === 0 ? emptyBackgroundCalls : new Set(ids)
+  }).pipe(Atom.withEquality(sameStringSet)),
+)
+
+const transcriptFailureAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
+  Atom.map(transcript, (result) =>
+    AsyncResult.isFailure(result) && !result.waiting ? result.cause : null,
+  ),
+)
+
+const lastTurnEndedAtAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
+  Atom.map(
+    transcript,
+    (result) =>
+      Option.getOrElse(AsyncResult.value(result), () => emptyTranscript).turns.at(-1)?.ended?.at,
+  ),
+)
+
+interface TranscriptViewState {
+  readonly turns: ReadonlyArray<Turn>
+  readonly earlierTurns: number
+  readonly status: string | null
+  readonly atStart: boolean
+}
+
+const sameTranscriptView = (a: TranscriptViewState, b: TranscriptViewState) =>
+  a.turns === b.turns &&
+  a.earlierTurns === b.earlierTurns &&
+  a.status === b.status &&
+  a.atStart === b.atStart
+
+const transcriptViewAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
+  Atom.map(transcript, (result): TranscriptViewState => {
+    const loaded = AsyncResult.value(result)
+    const { turns, earlierTurns, status } = Option.getOrElse(loaded, () => emptyTranscript)
+
+    return {
+      turns,
+      earlierTurns,
+      status,
+      atStart: Option.exists(loaded, (current) => current.earlierTurns === 0),
+    }
+  }).pipe(Atom.withEquality(sameTranscriptView)),
+)
+
+interface AgentStatusesState {
+  readonly agentStatuses: TranscriptModel["agentStatuses"]
+  readonly backgroundTasks: ReadonlyArray<BackgroundTask>
+}
+
+const sameAgentStatusesState = (a: AgentStatusesState, b: AgentStatusesState) =>
+  a.agentStatuses === b.agentStatuses && a.backgroundTasks === b.backgroundTasks
+
+const agentStatusesStateAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
+  Atom.map(transcript, (result): AgentStatusesState => {
+    const { agentStatuses, backgroundTasks } = Option.getOrElse(
+      AsyncResult.value(result),
+      () => emptyTranscript,
+    )
+
+    return { agentStatuses, backgroundTasks }
+  }).pipe(Atom.withEquality(sameAgentStatusesState)),
+)
+
+const waitingInInboxAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
+  Atom.map(
+    transcript,
+    (result) =>
+      Option.getOrElse(AsyncResult.value(result), () => emptyTranscript)
+        .turns.at(-1)
+        ?.parts.some(isWaiting) === true,
+  ),
+)
+
+interface ComposerState {
+  readonly running: boolean
+  readonly waiting: RequestPart | undefined
+  readonly queued: ReadonlyArray<QueuedMessage>
+  readonly recall: SentMessage | null
+  readonly empty: boolean
+}
+
+const sameSentMessage = (a: SentMessage | null, b: SentMessage | null) =>
+  a === b || (a !== null && b !== null && a.message === b.message && a.images === b.images)
+
+const sameComposerState = (a: ComposerState, b: ComposerState) =>
+  a.running === b.running &&
+  a.waiting === b.waiting &&
+  a.queued === b.queued &&
+  a.empty === b.empty &&
+  sameSentMessage(a.recall, b.recall)
+
+const composerStateAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
+  Atom.map(transcript, (result): ComposerState => {
+    const { turns, queued } = Option.getOrElse(AsyncResult.value(result), () => emptyTranscript)
+    const last = turns.at(-1)
+
+    return {
+      running: last?.ended === null,
+      waiting: last?.parts.find(isWaiting),
+      queued,
+      recall: lastSent(turns, queued),
+      empty: turns.length === 0,
+    }
+  }).pipe(Atom.withEquality(sameComposerState)),
+)
+
+function MarkTurnSeen(props: { threadId: string; hidden: boolean }) {
+  const atoms = useThreadAtoms()
+  const background = use(InBackground)
+  const transcript = useActiveTranscriptAtom(atoms)
+  const markTurnSeen = useAtomSet(markTurnSeenAtom)
+  const focused = useWindowFocused()
+  const endedAt = useAtomValue(lastTurnEndedAtAtom(transcript))
+
+  useEffect(() => {
+    if (!background && focused && !props.hidden && endedAt !== undefined)
+      markTurnSeen({ threadId: props.threadId, endedAt })
+  }, [markTurnSeen, background, focused, props.hidden, endedAt, props.threadId])
+
+  return null
+}
+
 const OpenThread = memo(function OpenThread(props: {
   thread: Thread
   startedBy: LeadThread | undefined
@@ -183,9 +326,8 @@ const OpenThread = memo(function OpenThread(props: {
   const { thread, startedBy } = props
   const background = use(InBackground)
   const atoms = threadAtoms(thread.id)
-  const transcript = useAtomValue(atoms.transcript)
-  const loaded = AsyncResult.value(transcript)
-  const { turns } = Option.getOrElse(loaded, () => emptyTranscript)
+  const activeTranscript = useActiveTranscriptAtom(atoms)
+  const ended = useAtomValue(endedTurnsStateAtom(activeTranscript))
 
   useMountWatch("OpenThread", thread.id)
 
@@ -213,18 +355,16 @@ const OpenThread = memo(function OpenThread(props: {
       : setPane({ kind: "file", path })
 
   const browserLinks = { open: openBrowser }
-  const fileLinks = useFileLinks(thread.id, turns, Option.isSome(loaded), openFile)
+  const fileLinks = useFileLinks(thread.id, ended.endedTurns, ended.loaded, openFile)
 
   const openPullRequestPane = (pullRequest: PullRequestRef) =>
     setPane({ kind: "pullRequest", pullRequest })
 
   const registry = use(RegistryContext)
 
-  const changes = AsyncResult.isInitial(transcript)
+  const changes = ended.initial
     ? pendingChanges
-    : threadChangesAtom(
-        new ThreadChangesKey({ threadId: thread.id, lastEnded: fileLinks.lastEnded ?? null }),
-      )
+    : threadChangesAtom(new ThreadChangesKey({ threadId: thread.id, lastEnded: ended.lastEnded }))
 
   const openOverview = () => setPane({ kind: "overview" })
   const openIssue = useOpenIssue(thread.id, openOverview)
@@ -290,19 +430,11 @@ const OpenThread = memo(function OpenThread(props: {
 
   const chatHidden = pane?.kind === "changes" && pane.wide
 
-  const markTurnSeen = useAtomSet(markTurnSeenAtom)
-  const focused = useWindowFocused()
-  const endedAt = turns.at(-1)?.ended?.at
-
-  useEffect(() => {
-    if (!background && focused && !chatHidden && endedAt !== undefined)
-      markTurnSeen({ threadId: thread.id, endedAt })
-  }, [markTurnSeen, background, focused, chatHidden, endedAt, thread.id])
-
   return (
     <ThreadAtomsContext value={atoms}>
+      <MarkTurnSeen threadId={thread.id} hidden={chatHidden} />
       <PullRequestPanes value={openPullRequestPane}>
-        {pullRequest !== undefined && (
+        {!background && pullRequest !== undefined && (
           <PreloadPullRequest key={referenceKey(pullRequest.ref)} pullRequest={pullRequest.ref} />
         )}
         <ThreadFrame
@@ -370,7 +502,7 @@ const OpenThread = memo(function OpenThread(props: {
               <FilePane
                 threadId={thread.id}
                 path={pane.path}
-                lastEnded={lastEndedOf(turns)}
+                lastEnded={ended.lastEnded}
                 onClose={closePane}
               />
             )}
@@ -378,7 +510,7 @@ const OpenThread = memo(function OpenThread(props: {
               <BrowserPane
                 threadId={thread.id}
                 sandbox={Predicate.isTagged(thread.place, "sandbox")}
-                lastEnded={lastEndedOf(turns)}
+                lastEnded={ended.lastEnded}
                 address={pane.address}
                 onClose={closePane}
                 ref={browserPane}
@@ -400,57 +532,83 @@ const OpenThread = memo(function OpenThread(props: {
 
 export function TranscriptProblem() {
   const atoms = useThreadAtoms()
-  const transcript = useAtomValue(atoms.transcript)
-  const reconnect = useAtomRefresh(atoms.transcript)
+  const activeTranscript = useActiveTranscriptAtom(atoms)
+  const cause = useAtomValue(transcriptFailureAtom(activeTranscript))
+  const registry = use(RegistryContext)
 
   return (
-    AsyncResult.isFailure(transcript) &&
-    !transcript.waiting && (
+    cause !== null && (
       <div className="px-6 pt-4">
         <ProblemAlert
-          problem={streamProblem(transcript.cause)}
-          action={{ label: "Reconnect", run: reconnect }}
+          problem={streamProblem(cause)}
+          action={{ label: "Reconnect", run: () => registry.refresh(atoms.transcript) }}
         />
       </div>
     )
   )
 }
 
-export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" }) {
+function ThreadTranscript(props: { thread: Thread; place: "thread" | "inbox" }) {
   const { thread } = props
   const atoms = useThreadAtoms()
+  const activeTranscript = useActiveTranscriptAtom(atoms)
   const loadEarlier = useAtomSet(atoms.loadEarlier)
 
-  const loaded = AsyncResult.value(useAtomValue(atoms.transcript))
-
-  const { turns, earlierTurns, queued, status, agentStatuses, backgroundTasks } = Option.getOrElse(
-    loaded,
-    () => emptyTranscript,
+  const { turns, earlierTurns, status, atStart } = useAtomValue(
+    transcriptViewAtom(activeTranscript),
   )
 
   const lead = isLead(thread) ? thread : null
-  const atStart = Option.exists(loaded, (transcript) => transcript.earlierTurns === 0)
-  const inBackground = new Set(backgroundTasks.flatMap(({ toolCallId }) => toolCallId ?? []))
   const waitingInInbox = props.place === "inbox" && turns.at(-1)?.parts.some(isWaiting) === true
+
+  return (
+    <Transcript
+      turns={turns}
+      earlierTurns={earlierTurns}
+      onShowEarlier={loadEarlier}
+      status={status}
+      above={props.place === "thread" && lead !== null && atStart && <LeadIntro lead={lead} />}
+      lead={lead}
+      latestOnly={props.place === "inbox"}
+      waitingInInbox={waitingInInbox}
+    />
+  )
+}
+
+function ThreadAgentStatuses(props: { threadId: string }) {
+  const atoms = useThreadAtoms()
+  const activeTranscript = useActiveTranscriptAtom(atoms)
+  const { agentStatuses, backgroundTasks } = useAtomValue(agentStatusesStateAtom(activeTranscript))
+
+  return (
+    <AgentStatuses threadId={props.threadId} statuses={agentStatuses} tasks={backgroundTasks} />
+  )
+}
+
+function InboxReplyBox() {
+  const atoms = useThreadAtoms()
+  const activeTranscript = useActiveTranscriptAtom(atoms)
+  const waiting = useAtomValue(waitingInInboxAtom(activeTranscript))
+
+  return !waiting && <ReplyBox />
+}
+
+export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" }) {
+  const { thread } = props
+  const atoms = useThreadAtoms()
+  const activeTranscript = useActiveTranscriptAtom(atoms)
+  const backgroundCalls = backgroundToolCallsAtom(activeTranscript)
+  const lead = isLead(thread) ? thread : null
   const reach = thread.sandbox?.reach
   const readOnly = isGone(reach) ? goneExplanation(reach) : null
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <BackgroundToolCalls value={inBackground}>
-        <Transcript
-          turns={turns}
-          earlierTurns={earlierTurns}
-          onShowEarlier={loadEarlier}
-          status={status}
-          above={props.place === "thread" && lead !== null && atStart && <LeadIntro lead={lead} />}
-          lead={lead}
-          latestOnly={props.place === "inbox"}
-          waitingInInbox={waitingInInbox}
-        />
+      <BackgroundToolCalls value={backgroundCalls}>
+        <ThreadTranscript thread={thread} place={props.place} />
       </BackgroundToolCalls>
       {props.place === "thread" && <ThreadReportChip threadId={thread.id} />}
-      <AgentStatuses threadId={thread.id} statuses={agentStatuses} tasks={backgroundTasks} />
+      <ThreadAgentStatuses threadId={thread.id} />
       {props.place === "thread" && lead !== null && <LeadDock key={thread.id} leadId={thread.id} />}
       {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
       {readOnly !== null ? (
@@ -460,9 +618,9 @@ export function ThreadChat(props: { thread: Thread; place: "thread" | "inbox" })
           {readOnly}
         </output>
       ) : props.place === "inbox" ? (
-        !waitingInInbox && <ReplyBox />
+        <InboxReplyBox />
       ) : (
-        <Composer thread={thread} turns={turns} queued={queued} />
+        <Composer thread={thread} />
       )}
     </div>
   )
@@ -547,12 +705,11 @@ function UnreachableNotice({ threadId }: { threadId: string }) {
   )
 }
 
-function Composer(props: {
-  thread: Thread
-  turns: ReadonlyArray<Turn>
-  queued: ReadonlyArray<QueuedMessage>
-}) {
+function Composer(props: { thread: Thread }) {
   const { thread } = props
+  const atoms = useThreadAtoms()
+  const activeTranscript = useActiveTranscriptAtom(atoms)
+  const state = useAtomValue(composerStateAtom(activeTranscript))
   const changed = useAtomValue(changeModelAtom(thread.id))
   const changeModel = useAtomSet(changeModelAtom(thread.id))
   const modeChanged = useAtomValue(changePermissionModeAtom(thread.id))
@@ -564,14 +721,14 @@ function Composer(props: {
   useMountWatch("Composer", thread.id)
 
   return (
-    <ThreadComposer
-      turns={props.turns}
-      queued={props.queued}
+    <ThreadComposerView
+      running={state.running}
+      waiting={state.waiting}
+      queued={state.queued}
+      recall={state.recall}
       feedback={feedback}
       idlePlaceholder={
-        isLead(thread) && props.turns.length === 0
-          ? `What should ${thread.name} look after?`
-          : placeholder
+        isLead(thread) && state.empty ? `What should ${thread.name} look after?` : placeholder
       }
       beam
       problem={settledProblem(changed) ?? settledProblem(modeChanged)}
@@ -609,10 +766,36 @@ export function ThreadComposer(props: {
   feedback?: FeedbackNotesStore
   beam?: boolean
 }) {
-  const { turns } = props
+  const { turns, queued, ...rest } = props
+  const last = turns.at(-1)
+
+  return (
+    <ThreadComposerView
+      {...rest}
+      running={last?.ended === null}
+      waiting={last?.parts.find(isWaiting)}
+      queued={queued}
+      recall={lastSent(turns, queued)}
+    />
+  )
+}
+
+function ThreadComposerView(props: {
+  running: boolean
+  waiting: RequestPart | undefined
+  queued: ReadonlyArray<QueuedMessage>
+  recall: SentMessage | null
+  label?: string
+  idlePlaceholder?: string
+  textOnly?: boolean
+  problem?: Problem | null
+  pickers?: ReactNode
+  suggestions?: ReadonlyArray<ComposerSuggestion>
+  feedback?: FeedbackNotesStore
+  beam?: boolean
+}) {
+  const { running, waiting } = props
   const atoms = useThreadAtoms()
-  const running = turns.at(-1)?.ended === null
-  const waiting = turns.at(-1)?.parts.find(isWaiting)
   const [composed, setComposed] = usePersistedComposer(atoms)
   const commands = useThreadCommands(atoms.commands, composed.message)
   const sent = useAtomValue(atoms.send)
@@ -654,7 +837,7 @@ export function ThreadComposer(props: {
           null
         }
         {...feedback}
-        recall={lastSent(turns, props.queued)}
+        recall={props.recall}
         onStop={running ? () => stop() : null}
         beam={props.beam ?? false}
         notice={waiting !== undefined && <WaitingNotice waiting={waiting} />}
