@@ -1,7 +1,7 @@
 import { IssueDone, IssueNeedsYou } from "@glass/contracts"
 import { Predicate } from "effect"
 import type { Case } from "../model.ts"
-import { askMerge, repository, stand } from "../glassSteps.ts"
+import { askMerge, stand } from "../glassSteps.ts"
 import {
   editsNothing,
   filesAndStarts,
