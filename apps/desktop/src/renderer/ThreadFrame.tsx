@@ -167,7 +167,7 @@ export function ThreadFrame(props: {
       className={cn("flex min-h-0 flex-1 flex-col", props.className)}
     >
       {!background && createPortal(header, titleSlot)}
-      {pins && createPortal(<ThreadDetails {...details} />, rows)}
+      {pins && pinned && createPortal(<ThreadDetails {...details} />, rows)}
       <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">{props.children}</div>
     </section>
   )
