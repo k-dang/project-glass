@@ -9,6 +9,7 @@ release/
 .gallery*/
 test-results/
 playwright-report/
+apps/server/evals/lead/results/
 .env
 
 *.tsbuildinfo

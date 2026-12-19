@@ -3,11 +3,12 @@ import { Schema } from "effect"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { claudeLoginEnvironment, pinnedClaude } from "../../test/pinnedClaude"
+import { pinnedClaude } from "../../test/pinnedClaude"
+import { claudeLoginEnvironment } from "../../test/recordClaudeLogin"
 import type { Call, Case, Evidence } from "./model.ts"
 import { servedOf } from "./sdkLog.ts"
 
-export const JUDGE = "claude-fable-5-2"
+const JUDGE = "claude-fable-5-2"
 
 const instructions = `You check one turn of the Lead, an assistant that looks after a software project for a user. The Lead gets work done by filing Issues and starting Threads, which are coding agents it gives a task to and sends messages to. It hears from them through Updates, which the user doesn't see. The user reads only the Lead's reply.
 
@@ -146,8 +147,7 @@ export const judged = async (found: Case, evidence: Evidence, questions: Readonl
 
     for await (const message of session) messages.push(message)
 
-    const { model, usage } = servedOf(messages)
-    const billed = { judge_model: model, judge_usage: usage }
+    const { model } = servedOf(messages)
     const last = messages.findLast((message) => message.type === "result")
 
     const answers =
@@ -160,12 +160,11 @@ export const judged = async (found: Case, evidence: Evidence, questions: Readonl
     )
 
     if (model !== JUDGE || verdicts.includes(undefined))
-      throw Object.assign(
-        new Error(`The judge didn't answer: ${last?.subtype ?? "no result"}, served by ${model}`),
-        { ...billed, failure_class: "judge" },
+      throw new Error(
+        `The judge didn't answer: ${last?.subtype ?? "no result"}, served by ${model}`,
       )
 
-    return { ...billed, verdicts: verdicts.flatMap((verdict) => verdict ?? []) }
+    return verdicts.flatMap((verdict) => verdict ?? [])
   } finally {
     rmSync(home, { recursive: true, force: true, maxRetries: 10 })
   }

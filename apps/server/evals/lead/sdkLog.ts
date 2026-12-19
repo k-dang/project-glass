@@ -59,7 +59,6 @@ export const traceOf = (
 
 export const servedOf = (messages: ReadonlyArray<SDKMessage>) => {
   const last = messages.findLast((message) => message.type === "result")
-  const used = Object.values(last?.modelUsage ?? {})
 
   const models = messages.flatMap((message) =>
     message.type === "assistant" && message.parent_tool_use_id === null
@@ -67,19 +66,8 @@ export const servedOf = (messages: ReadonlyArray<SDKMessage>) => {
       : [],
   )
 
-  const total = (
-    key: "inputTokens" | "outputTokens" | "cacheReadInputTokens" | "cacheCreationInputTokens",
-  ) => used.reduce((sum, usage) => sum + usage[key], 0)
-
   return {
     model: [...new Set(models)].join(", "),
-    stopReason: last?.stop_reason ?? "",
-    usage: {
-      input_tokens: total("inputTokens"),
-      output_tokens: total("outputTokens"),
-      cache_read_input_tokens: total("cacheReadInputTokens"),
-      cache_creation_input_tokens: total("cacheCreationInputTokens"),
-    },
     costUsd: last?.total_cost_usd ?? 0,
   }
 }

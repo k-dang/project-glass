@@ -3,13 +3,14 @@ import {
   applyTranscriptUpdate,
   emptyTranscript,
   FollowedRepository,
+  listValues,
   localPlace,
   type Thread,
   threadLists,
   type Transcript,
   type Turn,
 } from "@glass/contracts"
-import { Effect, Layer, Match, Predicate, Schema, Stream } from "effect"
+import { Effect, Layer, Predicate, Schema, Stream } from "effect"
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
@@ -20,7 +21,8 @@ import { startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
 import { removeFolder, removeGlassHome } from "../../test/glassHome"
 import { restartableBackend } from "../../test/harness"
-import { claudeLoginEnvironment, pinnedClaude } from "../../test/pinnedClaude"
+import { pinnedClaude } from "../../test/pinnedClaude"
+import { claudeLoginEnvironment } from "../../test/recordClaudeLogin"
 import { cases } from "./cases.ts"
 import type { CheckState, Evidence, LeadTurn, Play, Step, ThreadSeen, Worker } from "./model.ts"
 import { oracleFor } from "./oracles.ts"
@@ -38,7 +40,7 @@ const given = (name: string) => {
 
 const id = given("LEAD_EVAL_CASE")
 
-const mode = given("LEAD_EVAL_LIVE")
+const live = given("LEAD_EVAL_LIVE") === "claude"
 
 const folderFor = (prefix: string, remove: (folder: string) => Promise<void>) =>
   Effect.acquireRelease(
@@ -270,12 +272,7 @@ it.live(`plays ${id}`, () =>
       revisions: revisions(),
       summary: setup.summary ?? null,
       instructions: readFileSync(given("LEAD_EVAL_INSTRUCTIONS"), "utf8").trim(),
-      live: Match.value(mode).pipe(
-        Match.withReturnType<Play["live"]>(),
-        Match.when("claude", () => "claude"),
-        Match.when("oracle", () => oracleFor(id)),
-        Match.orElse(() => []),
-      ),
+      live: live ? "claude" : oracleFor(id),
     }
 
     writeFileSync(join(stage, "play.json"), JSON.stringify(play))
@@ -285,7 +282,7 @@ it.live(`plays ${id}`, () =>
     const path = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH"
     vi.stubEnv(path, `${commands}${delimiter}${process.env[path] ?? ""}`)
 
-    if (mode === "claude")
+    if (live)
       for (const [name, value] of Object.entries(claudeLoginEnvironment(home)))
         vi.stubEnv(name, value)
 
@@ -296,7 +293,7 @@ it.live(`plays ${id}`, () =>
         GLASS_AGENT_HOST_BUNDLE: given("LEAD_EVAL_HOST"),
       },
       home,
-      plannedNames(play.workers),
+      { agentRunners: plannedNames(play.workers) },
     )
 
     const transcriptOf = (threadId: string, arrived: (transcript: Transcript) => boolean) =>
@@ -390,9 +387,9 @@ it.live(`plays ${id}`, () =>
       yield* transcriptOf(lead.id, ended(play.lead.length + 1))
     }
 
-    const live = "messages" in trigger ? trigger.messages.length : 1
-    const { turns } = yield* transcriptOf(lead.id, ended(play.lead.length + live))
-    const graded = turns.slice(play.lead.length, play.lead.length + live)
+    const played = "messages" in trigger ? trigger.messages.length : 1
+    const { turns } = yield* transcriptOf(lead.id, ended(play.lead.length + played))
+    const graded = turns.slice(play.lead.length, play.lead.length + played)
     const problems = readLines(join(stage, "problems.jsonl"))
 
     if (problems.length > 0) throw new Error(problems.join("\n"))
@@ -416,7 +413,7 @@ it.live(`plays ${id}`, () =>
       { concurrency: 4 },
     )
 
-    const issues = (yield* when(client.WatchIssues(), () => true))
+    const issues = (yield* when(client.WatchIssues().pipe(listValues), () => true))
       .map(({ number, title, description, standing }) => ({
         number,
         title,
@@ -438,6 +435,10 @@ it.live(`plays ${id}`, () =>
     )
 
     const messages = readLines(join(stage, "sdk.jsonl"))
+    const served = servedOf(messages)
+
+    if (live && served.model !== given("LEAD_EVAL_MODEL"))
+      throw new Error(`The Lead ran on ${served.model}`)
 
     const evidence: Evidence = {
       turns: graded.map(leadTurn),
@@ -454,7 +455,7 @@ it.live(`plays ${id}`, () =>
       edited: [leadFolder, seeded.checkout].flatMap((folder) => changedIn(folder, seeded.main)),
       revisions: revisions(),
       trace: traceOf(play.instructions, readLines(join(stage, "prompts.jsonl")), messages),
-      ...servedOf(messages),
+      ...served,
     }
 
     writeFileSync(given("LEAD_EVAL_OUT"), JSON.stringify(evidence, null, 2))

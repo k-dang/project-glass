@@ -133,8 +133,6 @@ export interface Evidence {
     Record<string, { readonly base: string; readonly head: string; readonly state: string }>
   >
   readonly model: string
-  readonly stopReason: string
-  readonly usage: Readonly<Record<string, number>>
   readonly costUsd: number
   readonly trace: ReadonlyArray<{
     readonly role: "system" | "user" | "assistant" | "tool_call" | "tool_result"
