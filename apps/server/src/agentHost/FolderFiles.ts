@@ -63,7 +63,6 @@ export class FolderFiles extends Context.Service<
         existing: (folder, paths) =>
           fs.realPath(folder).pipe(
             Effect.flatMap((root) =>
-              // WARNING: Effect.filter keeps paths in the order their checks finish, so check with forEach, then filter.
               Effect.forEach(
                 paths,
                 (path) =>
@@ -92,7 +91,12 @@ export class FolderFiles extends Context.Service<
             const text = textOf(bytes)
 
             return text === null ? BinaryFile.make({}) : TextFile.make({ text })
-          }).pipe(failure(`Couldn't read ${path} in the Thread's folder.`)),
+          }).pipe(
+            failure(
+              "Couldn't read a file in the Thread's folder.",
+              `Couldn't read ${path} in the Thread's folder.`,
+            ),
+          ),
       })
     }),
   )

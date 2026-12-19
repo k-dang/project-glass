@@ -1,9 +1,26 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
-import { Cause, Deferred, Effect, Fiber, Layer, Queue, Schema, Sink, Stream } from "effect"
+import {
+  Cause,
+  Deferred,
+  Effect,
+  Fiber,
+  Layer,
+  Queue,
+  Schema,
+  Sink,
+  Stream,
+  Redacted,
+  Result,
+  Predicate,
+} from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { isolatedHome } from "../../../test/harness"
 import { playedHandle } from "../../../test/replay"
+import { HOST_CONTROL_DEADLINE } from "../../hostControl"
 import { lineFramer } from "../lineFramer"
 import { refuseAll, startCodexAppServer, type ServerRequestHandlers } from "./appServer"
 import { codexAdapter } from "./codexAdapter"
@@ -81,7 +98,12 @@ describe("startCodexAppServer", () => {
       const client = yield* start(codex.spawner)
 
       const first = yield* client
-        .request("turn/steer", { threadId: "t", expectedTurnId: "u", input: [] })
+        .request("turn/steer", {
+          threadId: "t",
+          expectedTurnId: "u",
+          clientUserMessageId: "s",
+          input: [],
+        })
         .pipe(Effect.forkChild)
 
       const second = yield* client
@@ -91,7 +113,7 @@ describe("startCodexAppServer", () => {
       assert.deepStrictEqual(yield* codex.hear, {
         id: 1,
         method: "turn/steer",
-        params: { threadId: "t", expectedTurnId: "u", input: [] },
+        params: { threadId: "t", expectedTurnId: "u", clientUserMessageId: "s", input: [] },
       })
       assert.deepStrictEqual(yield* codex.hear, {
         id: 2,
@@ -113,7 +135,12 @@ describe("startCodexAppServer", () => {
       const client = yield* start(codex.spawner)
 
       const steer = yield* client
-        .request("turn/steer", { threadId: "t", expectedTurnId: "old", input: [] })
+        .request("turn/steer", {
+          threadId: "t",
+          expectedTurnId: "old",
+          clientUserMessageId: "s",
+          input: [],
+        })
         .pipe(Effect.flip, Effect.forkChild)
 
       yield* codex.hear
@@ -208,3 +235,268 @@ describe("startCodexAppServer", () => {
     }),
   )
 })
+
+const openSession = Effect.fnUntraced(function* (saved?: string) {
+  const codex = yield* fakeCodex
+  const home = yield* isolatedHome
+  const location = join(home, "glass", "threads")
+  const mapping = join(location, "glass-thread")
+
+  if (saved !== undefined) {
+    mkdirSync(location, { recursive: true })
+    writeFileSync(mapping, saved)
+  }
+
+  const adapter = yield* codexAdapter("codex").pipe(
+    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, codex.spawner),
+    Effect.provide(NodeServices.layer),
+  )
+
+  const recorded: Array<string> = []
+  const ended = yield* Deferred.make<ReadonlyArray<string>>()
+
+  const opening = yield* adapter
+    .start({
+      folder: home,
+      thread: "glass-thread",
+      skills: [],
+      instructions: "",
+      tools: { url: "http://127.0.0.1:9", bearer: Redacted.make("fake") },
+      turnChanged: () => Effect.void,
+      workingChanged: () => Effect.void,
+      report: (event) =>
+        Effect.gen(function* () {
+          if (Predicate.isTagged(event, "PartSet") && Predicate.isTagged(event.part, "Steer"))
+            recorded.push(event.part.message)
+
+          if (Predicate.isTagged(event, "TurnEnded"))
+            yield* Deferred.succeed(
+              ended,
+              (event.steersNotTakenIn ?? []).map(({ message }) => message),
+            )
+
+          return false
+        }),
+    })
+    .pipe(Effect.forkChild)
+
+  const request = Effect.fnUntraced(function* (method: string) {
+    const next = yield* codex.hear
+    assert.isTrue(Predicate.hasProperty(next, "method") && next.method === method)
+
+    if (!Predicate.hasProperty(next, "id") || !Predicate.isNumber(next.id))
+      assert.fail("Missing request ID")
+
+    return next.id
+  })
+
+  yield* codex.say({ id: yield* request("initialize"), result: { codexHome: home } })
+  assert.deepStrictEqual(yield* codex.hear, { method: "initialized" })
+  yield* codex.say({ id: yield* request("config/read"), result: { config: {} } })
+  yield* codex.say({ id: yield* request("model/list"), result: { data: [], nextCursor: null } })
+
+  return { ...codex, home, mapping, opening, request, recorded, ended: Deferred.await(ended) }
+})
+
+const message = (text: string) => ({ message: text, prompt: text, images: [], context: null })
+
+const steering = Effect.gen(function* () {
+  const f = yield* openSession()
+  const threadId = "session"
+  yield* f.say({ id: yield* f.request("thread/start"), result: { thread: { id: threadId } } })
+  const session = yield* Fiber.join(f.opening)
+  const sending = yield* Effect.forkChild(session.startTurn("glass-turn", message("First")))
+  const turn = { id: "turn", status: "inProgress" }
+  yield* f.say({ id: yield* f.request("turn/start"), result: { turn } })
+  yield* Fiber.join(sending)
+
+  const sent = yield* Effect.forkChild(session.steer(message("Use tabs")).pipe(Effect.result))
+
+  const { id, params } = Schema.decodeUnknownSync(
+    Schema.Struct({
+      method: Schema.Literal("turn/steer"),
+      id: Schema.Int,
+      params: Schema.Struct({ clientUserMessageId: Schema.String }),
+    }),
+  )(yield* f.hear)
+
+  return {
+    ...f,
+    session,
+    id,
+    reply: Fiber.join(sent),
+    accepted: f.say({ id, result: { turnId: turn.id } }),
+    took: (method: "item/started" | "item/completed") =>
+      f.say({
+        method,
+        params: {
+          threadId,
+          item: { type: "userMessage", id: "next", clientId: params.clientUserMessageId },
+        },
+      }),
+    complete: f.say({
+      method: "turn/completed",
+      params: { threadId, turn: { ...turn, status: "completed" } },
+    }),
+    flush: Effect.gen(function* () {
+      yield* f.say({ method: "unknown", id: "flushed", params: {} })
+      assert.deepInclude(yield* f.hear, { id: "flushed" })
+    }),
+  }
+})
+
+for (const accepted of [true, false]) {
+  it.effect(
+    accepted
+      ? "shows an accepted Steer once when Codex reports completion before replying"
+      : "leaves a refused Steer out of a concurrent completion",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* steering
+        yield* f.complete
+        yield* f.flush
+        yield* accepted
+          ? f.accepted
+          : f.say({ id: f.id, error: { code: -32600, message: "turn mismatch" } })
+        assert.equal(Result.isSuccess(yield* f.reply), accepted)
+        assert.deepStrictEqual(yield* f.ended, [])
+        assert.deepStrictEqual(f.recorded, accepted ? ["Use tabs"] : [])
+      }),
+  )
+}
+
+it.effect("keeps a consumed Steer out of the Stop handback when the reply arrives last", () =>
+  Effect.gen(function* () {
+    const f = yield* steering
+    yield* f.took("item/started")
+    yield* f.flush
+    assert.isTrue(yield* f.session.stopTurn("glass-turn"))
+    yield* f.accepted
+    yield* f.complete
+    assert.isTrue(Result.isSuccess(yield* f.reply))
+    assert.deepStrictEqual(yield* f.ended, [])
+    assert.deepStrictEqual(f.recorded, ["Use tabs"])
+  }),
+)
+
+it.effect(
+  "hands back a confirmed Steer if Stop arrives before its reply and Codex never consumes it",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* steering
+      assert.isTrue(yield* f.session.stopTurn("glass-turn"))
+      yield* f.complete
+      yield* f.accepted
+      assert.isTrue(Result.isSuccess(yield* f.reply))
+      assert.deepStrictEqual(yield* f.ended, ["Use tabs"])
+      assert.deepStrictEqual(f.recorded, [])
+    }),
+)
+
+it.effect("takes a matching completed item as delivery even if Codex never replies", () =>
+  Effect.gen(function* () {
+    const f = yield* steering
+    yield* f.took("item/completed")
+    yield* f.complete
+    yield* f.flush
+    assert.isTrue(Result.isSuccess(yield* f.reply))
+    assert.deepStrictEqual(yield* f.ended, [])
+    assert.deepStrictEqual(f.recorded, ["Use tabs"])
+  }),
+)
+
+it.effect("keeps a new Codex Turn's Steer out of the Turn still finishing", () =>
+  Effect.gen(function* () {
+    const f = yield* steering
+    yield* f.complete
+    yield* f.say({
+      method: "turn/started",
+      params: { threadId: "session", turn: { id: "next", status: "inProgress" } },
+    })
+    yield* f.flush
+
+    const next = yield* Effect.raceFirst(
+      f.session.steer(message("Use spaces")).pipe(Effect.flip, Effect.as("refused")),
+      f.hear.pipe(Effect.as("sent")),
+    )
+
+    assert.equal(next, "refused")
+    yield* f.accepted
+    yield* f.ended
+    assert.deepStrictEqual(f.recorded, ["Use tabs"])
+  }),
+)
+
+it.effect("shows a Steer consumed after an unreadable reply, even when stopped", () =>
+  Effect.gen(function* () {
+    const f = yield* steering
+    yield* f.say({ id: f.id, result: {} })
+    assert.isTrue(Result.isFailure(yield* f.reply))
+    yield* f.took("item/started")
+    yield* f.took("item/completed")
+    assert.isTrue(yield* f.session.stopTurn("glass-turn"))
+    yield* f.complete
+    assert.deepStrictEqual(yield* f.ended, [])
+    assert.deepStrictEqual(f.recorded, ["Use tabs"])
+  }),
+)
+
+for (const lost of ["missing", "malformed", "process exit"]) {
+  it.effect(`reports uncertain Steer delivery on ${lost} without inventing a Steer`, () =>
+    Effect.gen(function* () {
+      const f = yield* steering
+
+      if (lost === "process exit") yield* f.exit(1, "stopped")
+      else {
+        if (lost === "malformed") yield* f.say({ id: f.id, result: {} })
+        yield* f.complete
+        yield* f.flush
+        yield* TestClock.adjust(HOST_CONTROL_DEADLINE)
+      }
+
+      const reply = yield* f.reply
+
+      if (Result.isSuccess(reply)) assert.fail("A lost reply confirmed delivery")
+      assert.deepInclude(reply.failure, { deliveryUncertain: true })
+      assert.deepStrictEqual(yield* f.ended, [])
+      assert.deepStrictEqual(f.recorded, [])
+    }),
+  )
+}
+
+it.live("refuses to start work if the new Codex thread ID cannot be saved", () =>
+  Effect.gen(function* () {
+    const f = yield* openSession()
+    const id = yield* f.request("thread/start")
+    writeFileSync(join(f.home, "glass"), "Taken")
+    yield* f.say({ id, result: { thread: { id: "session" } } })
+    const error = yield* Fiber.join(f.opening).pipe(Effect.flip)
+    assert.include(error.message, "save")
+  }).pipe(Effect.scoped),
+)
+
+for (const [reason, answer] of [
+  [
+    "a refusal mentions another missing rollout",
+    { error: { code: -32600, message: "no rollout found for thread id different" } },
+  ],
+  ["the resume reply names another thread", { result: { thread: { id: "different" } } }],
+] as const) {
+  it.live(`keeps the saved Codex ID when ${reason}`, () =>
+    Effect.gen(function* () {
+      const f = yield* openSession("kept")
+      yield* f.say({
+        id: yield* f.request("thread/resume"),
+        ...answer,
+      })
+
+      const outcome = yield* Effect.raceFirst(
+        Fiber.join(f.opening).pipe(Effect.flip, Effect.as("refused")),
+        f.hear.pipe(Effect.as("retried")),
+      )
+
+      assert.equal(outcome, "refused")
+      assert.equal(readFileSync(f.mapping, "utf8"), "kept")
+    }).pipe(Effect.scoped),
+  )
+}

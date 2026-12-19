@@ -49,10 +49,11 @@ const text = (value: string) => [
   }),
 ]
 
-const result = (failed: boolean) =>
+const result = (failed: boolean, consumed?: ReadonlyArray<string>) =>
   sdk({
     type: "result",
     subtype: "success",
+    user_message_uuids: consumed,
     is_error: failed,
     api_error_status: failed ? 500 : null,
     result: failed ? "overloaded" : "done",
@@ -83,7 +84,7 @@ it("goes on into the run a late Steer starts, showing the Steer where that run t
   const { state, ending } = run([
     runStart(["prompt-1"]),
     ...text("Built."),
-    result(false),
+    result(false, ["prompt-1"]),
     runStart(["steer-1"]),
     result(false),
   ])
@@ -91,7 +92,7 @@ it("goes on into the run a late Steer starts, showing the Steer where that run t
   assert.isNull(state)
   assert.deepStrictEqual(ending, TurnDone.make({}))
 
-  const first = run([runStart(["prompt-1"]), ...text("Built."), result(false)])
+  const first = run([runStart(["prompt-1"]), ...text("Built."), result(false, ["prompt-1"])])
   assert.deepStrictEqual(first.state?.turn.parts, [TextPart.make({ text: "Built." })])
 
   const taken = run([runStart(["steer-1"])], first.state)
@@ -104,7 +105,7 @@ it("goes on into the run a late Steer starts, showing the Steer where that run t
 it("keeps a failed run's ending when a late Steer's run then succeeds", () => {
   const { ending } = run([
     runStart(["prompt-1"]),
-    result(true),
+    result(true, ["prompt-1"]),
     runStart(["steer-1"]),
     result(false),
   ])
@@ -124,6 +125,30 @@ it("ends with the run when Claude Code doesn't stamp its replies, showing the St
     ended.events.flatMap((event) => (Predicate.isTagged(event, "PartSet") ? [event.part] : [])),
     SteerPart.make({ message: steer.message, images: [], context: null }),
   )
+})
+
+it("shows a pending Steer once when the result cannot identify every consumed message", () => {
+  const first = sdk({
+    type: "stream_event",
+    parent_tool_use_id: null,
+    event: { type: "message_start" },
+    user_message_uuid: "prompt-1",
+  })
+
+  for (const last of [
+    sdk({ ...result(false), user_message_uuid: "prompt-1" }),
+    result(
+      false,
+      Array.from({ length: 64 }, (_, i) => "prompt-" + i),
+    ),
+  ]) {
+    const ended = step(run([first]).state, Input.Message({ message: last }), now, null)
+    assert.isNull(ended.state)
+    assert.deepStrictEqual(
+      ended.events.flatMap((event) => (Predicate.isTagged(event, "PartSet") ? [event.part] : [])),
+      [SteerPart.make({ message: steer.message, images: [], context: null })],
+    )
+  }
 })
 
 it("ends a Turn the user stopped as stopped, however Claude Code finishes it", () => {

@@ -18,7 +18,8 @@ import {
   Revision,
   TextFile,
 } from "@glass/contracts"
-import { DateTime, Effect } from "effect"
+import { until } from "../../test/until"
+import { DateTime, Effect, Stream } from "effect"
 import { startFakeGitHub } from "../../test/fakeGitHub"
 import { avatarUrl } from "../../test/fakeNodes"
 import { VIEWER } from "../../test/fakePullRequest"
@@ -154,26 +155,86 @@ describe("LoadPullRequest", () => {
     }),
   )
 
-  it.live("tells whether the PR changed since it was opened", () =>
-    Effect.gen(function* () {
-      const { github, client } = yield* startSignedInBackend
-      const pr = github.seedPullRequest({ base, head })
+  it.live(
+    "shares a fresh workspace with Inbox and checks status and freshness in one refresh",
+    () =>
+      Effect.gen(function* () {
+        const { github, client } = yield* startSignedInBackend
+        const pr = github.seedPullRequest({ base, head })
 
-      const { pullRequest, revision, updatedAt } = yield* client.LoadPullRequest({
-        pullRequest: new PullRequestRef(pr),
-      })
+        const { pullRequest, revision, updatedAt } = yield* client.LoadPullRequest({
+          pullRequest: new PullRequestRef(pr),
+        })
 
-      const changed = client.HasPullRequestChanged({
-        pullRequestId: pullRequest.id,
-        revision,
-        updatedAt,
-      })
+        const pullRequestId = pullRequest.id
+        const before = github.graphQLRequests.length
 
-      assert.isFalse(yield* changed)
+        const statuses = client.WatchPullRequestStatus({
+          pullRequestId,
+          workspace: { revision, updatedAt, requestedReviewers: [] },
+        })
 
-      pr.addComment({ author: "monalisa", bodyHtml: "<p>What about retries?</p>" })
-      assert.isTrue(yield* changed)
-    }),
+        const seen: boolean[] = []
+        yield* until(
+          statuses.pipe(
+            Stream.tap(({ changed }) =>
+              Effect.gen(function* () {
+                seen.push(changed)
+
+                if (changed) return
+
+                const inbox = yield* until(
+                  client.WatchPullRequestStatus({ pullRequestId, workspace: null }),
+                )
+
+                assert.isFalse(inbox.changed)
+                pr.addComment({ author: "monalisa", bodyHtml: "<p>What about retries?</p>" })
+                yield* client.RefreshPullRequestStatus({ pullRequestId })
+              }),
+            ),
+          ),
+          (value) => value.changed,
+        )
+        assert.deepStrictEqual(seen, [false, true])
+        assert.deepStrictEqual(
+          github.graphQLRequests.slice(before).map((request) => request.operationName),
+          ["PullRequestStatus"],
+        )
+      }),
+  )
+
+  it.live(
+    "detects a withdrawn review request even if the Revision and updatedAt stay the same",
+    () =>
+      Effect.gen(function* () {
+        const { github, client } = yield* startSignedInBackend
+        const pr = github.seedPullRequest({ base, head })
+        pr.requestedReviewers.add("octocat")
+
+        const { pullRequest, revision, updatedAt } = yield* client.LoadPullRequest({
+          pullRequest: new PullRequestRef(pr),
+        })
+
+        const pullRequestId = pullRequest.id
+        const workspace = { revision, updatedAt, requestedReviewers: ["octocat"] }
+        const changes = client.WatchPullRequestStatus({ pullRequestId, workspace })
+
+        const withdrawn = yield* until(
+          changes.pipe(
+            Stream.tap(({ status }) =>
+              status?.reviewers.length === 1
+                ? Effect.gen(function* () {
+                    pr.requestedReviewers.delete("octocat")
+                    yield* client.RefreshPullRequestStatus({ pullRequestId })
+                  })
+                : Effect.void,
+            ),
+          ),
+          ({ status }) => status?.reviewers.length === 0,
+        )
+
+        assert.isTrue(withdrawn.changed)
+      }),
   )
 
   it.live("shows where each reviewer stands, awaiting anyone asked again", () =>
@@ -256,13 +317,12 @@ describe("LoadPullRequest", () => {
         head,
       })
 
-      const { pullRequest } = yield* client.LoadPullRequest({ pullRequest: new PullRequestRef(pr) })
-
       pr.checkContexts = [{ kind: "CheckRun", name: "test" }]
       pr.mergeStateStatus = "CLEAN"
 
       assert.deepStrictEqual(
-        yield* client.GetPullRequestStatus({ pullRequestId: pullRequest.id }),
+        (yield* until(client.WatchPullRequestStatus({ pullRequestId: pr.id, workspace: null })))
+          .status,
         new PullRequestStatus({
           state: "open",
           approval: null,

@@ -20,6 +20,7 @@ import {
   callsFrom,
   type Fixture,
   threadsFixture,
+  threadsWithGit,
   glassCalls,
   globalTurns,
   holding,
@@ -59,8 +60,10 @@ const commitIn = (folder: string, file: string) => {
   gitIn(folder, "commit", "--quiet", "-m", `Add ${file}`)
 }
 
-const startedThreadWithPullRequest = Effect.gen(function* () {
-  const f = yield* threadsFixture
+const startedThreadWithPullRequest = Effect.fnUntraced(function* (
+  fixture: typeof threadsFixture = threadsFixture,
+) {
+  const f = yield* fixture
   yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
   yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
   yield* sendGlobal(f.client, createThread("hold:open-7"))
@@ -251,7 +254,7 @@ it.live(
   "passes over a started Thread's finish that only an Update woke and that left its report as it was",
   () =>
     Effect.gen(function* () {
-      const f = yield* startedThreadWithPullRequest
+      const f = yield* startedThreadWithPullRequest()
       const { finishes, recorded } = yield* recordedFinishes(f)
 
       yield* recorded(1)
@@ -276,7 +279,7 @@ it.live(
   "tells a started Thread's finish that only an Update woke once its branch moved past its report",
   () =>
     Effect.gen(function* () {
-      const f = yield* startedThreadWithPullRequest
+      const f = yield* startedThreadWithPullRequest(threadsWithGit)
       const { finishes, recorded } = yield* recordedFinishes(f)
 
       yield* recorded(1)
@@ -304,7 +307,7 @@ it.live(
   "passes over a started Thread's finish while its background work runs, until it writes a new report",
   () =>
     Effect.gen(function* () {
-      const f = yield* startedThreadWithPullRequest
+      const f = yield* startedThreadWithPullRequest()
       const { finishes, recorded } = yield* recordedFinishes(f)
 
       yield* recorded(1)
@@ -334,7 +337,7 @@ it.live.each([
   ["closes", "CLOSED", "ThreadPullRequestClosed"],
 ] as const)("tells the Global chat when the PR of a Thread it started %s", ([, state, kind]) =>
   Effect.gen(function* () {
-    const f = yield* startedThreadWithPullRequest
+    const f = yield* startedThreadWithPullRequest()
 
     f.pullRequest.edit({ state })
     yield* f.client.ListPullRequests()

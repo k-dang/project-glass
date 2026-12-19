@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { PullRequestRef, type TourState } from "@glass/contracts"
 import { Clock, Effect } from "effect"
-import { emptyCheckouts } from "../test/emptyCheckouts"
+import { emptyCheckouts } from "../test/scriptedCheckouts"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestState, VIEWER } from "../test/fakePullRequest"
 import { gateDeadline } from "../test/deadlines"
@@ -60,13 +60,10 @@ const fixture = Effect.fnUntraced(function* ({ queueTours = true } = {}) {
 
   const env = { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url }
 
-  const { client, restart } = yield* restartableBackend(
-    env,
-    home,
-    runners.layer,
-    undefined,
-    emptyCheckouts,
-  ).pipe(
+  const { client, restart } = yield* restartableBackend(env, home, {
+    agentRunners: runners.layer,
+    checkouts: emptyCheckouts,
+  }).pipe(
     Effect.provideService(Clock.Clock, gated),
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, tourMs: deadline })),
   )

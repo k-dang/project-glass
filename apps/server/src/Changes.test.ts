@@ -76,7 +76,7 @@ it.effect(
 )
 
 it.effect(
-  "reads a renamed file and a binary file changed at the same size and time as its commit, and nothing on a clean branch",
+  "keeps renames aligned with the next patch and sees same-size edits at the index timestamp",
   () =>
     Effect.gen(function* () {
       const folder = yield* temporaryFolder
@@ -91,6 +91,7 @@ it.effect(
       gitIn(folder, "init", "--quiet", "--initial-branch=main")
       gitIn(folder, "config", "core.trustctime", "false")
       writeFileSync(join(folder, "old.md"), "same\n")
+      writeFileSync(join(folder, "plan.md"), "first\n")
       writeLogo([0, 1])
       gitIn(folder, "add", ".")
       gitIn(folder, "commit", "--quiet", "-m", "Start")
@@ -102,6 +103,7 @@ it.effect(
 
       gitIn(folder, "mv", "old.md", "new.md")
       writeLogo([0, 2])
+      writeFileSync(join(folder, "plan.md"), "next\n")
       utimesSync(join(folder, ".git", "index"), committedAt, committedAt)
 
       assert.deepStrictEqual(yield* changes.since(folder, "main"), [
@@ -120,6 +122,14 @@ it.effect(
           additions: 0,
           deletions: 0,
           patch: NoTextChanges.make({}),
+        }),
+        new ChangedFile({
+          path: "plan.md",
+          previousPath: null,
+          changeType: "modified",
+          additions: 1,
+          deletions: 1,
+          patch: TextPatch.make({ hunks: "@@ -1 +1 @@\n-first\n+next" }),
         }),
       ])
     }).pipe(Effect.provide(ChangesLive)),
@@ -146,7 +156,7 @@ it.effect("lists a file in a merge conflict once", () =>
 
     const changes = yield* Changes
 
-    assert.deepStrictEqual(yield* changes.files(folder), ["new.md", "notes.md"])
+    assert.deepStrictEqual(yield* changes.searchFiles(folder, ""), ["new.md", "notes.md"])
   }).pipe(Effect.provide(ChangesLive)),
 )
 
@@ -161,6 +171,18 @@ it.effect("moves a folder's work onto a new branch once, and drops the old branc
     assert.equal(yield* changes.branch(folder), "fix/notes")
     assert.equal(gitIn(folder, "branch", "--list", "work"), "")
     assert.equal(gitIn(folder, "status", "--porcelain"), "MM notes.md\n?? new.md")
+  }).pipe(Effect.provide(ChangesLive)),
+)
+
+it.effect("keeps the new branch when Git cannot delete the placeholder ref", () =>
+  Effect.gen(function* () {
+    const folder = yield* branchWithWork
+    const changes = yield* Changes
+    writeFileSync(join(folder, ".git", "refs", "heads", "work.lock"), "")
+
+    assert.equal(yield* changes.useBranch(folder, "work", "fix/notes"), "fix/notes")
+    assert.equal(yield* changes.branch(folder), "fix/notes")
+    assert.equal(gitIn(folder, "rev-parse", "work"), gitIn(folder, "rev-parse", "HEAD"))
   }).pipe(Effect.provide(ChangesLive)),
 )
 

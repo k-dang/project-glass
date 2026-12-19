@@ -5,7 +5,6 @@ import type { Styled } from "@/components/ui/styled"
 function Switch({ className, onKeyDown, ...props }: Styled<typeof SwitchPrimitive>) {
   return (
     <SwitchPrimitive
-      // WARNING: ui-sdk leaves Enter to the form, but Glass's switches sit outside forms and toggle on it.
       onKeyDown={(event) => {
         onKeyDown?.(event)
 

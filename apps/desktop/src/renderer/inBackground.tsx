@@ -7,7 +7,6 @@ export function KeptView(props: { shown: boolean; children: ReactNode }) {
   const background = !props.shown
 
   return (
-    // WARNING: background views stack over the shown one; inert is what lets clicks through to it.
     <div
       inert={background}
       aria-hidden={background}

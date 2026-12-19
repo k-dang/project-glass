@@ -7,7 +7,6 @@ import { DEMO_MINUTES, type WorkspaceScenario } from "./demoHome.ts"
 const PASSED_THROUGH = [
   "PATH",
   "SystemRoot",
-  // WARNING: Without these pi falls back to WSL bash, which cannot use Windows git worktrees.
   "ProgramFiles",
   "ProgramFiles(x86)",
   "ComSpec",
@@ -51,7 +50,7 @@ export const startDemoWorkspace = async (
     logFile?: string
     build?: { demo: string; server: string }
     scale?: string | undefined
-    transcripts?: string
+    galleryTestDir?: string
     persist?: boolean
   } = {},
 ) => {
@@ -79,7 +78,7 @@ export const startDemoWorkspace = async (
         ...env,
         GLASS_AGENT_HOST_BUNDLE: join(server, "agentHost.mjs"),
         GLASS_FAKE_SCALE: options.scale,
-        GLASS_REPLAYED_TRANSCRIPTS: options.transcripts,
+        GLASS_GALLERY_TEST_DIR: options.galleryTestDir,
         GLASS_DEMO_TEMP_ROOT: tmpdir(),
       },
       detached: options.persist ?? false,

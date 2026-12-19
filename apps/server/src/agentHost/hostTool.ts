@@ -1,32 +1,11 @@
 import { flow, Record, Result, Schema } from "effect"
-import * as z from "zod"
 
-export interface ToolReply {
+interface ToolReply {
   readonly accepted: boolean
   readonly text: string
 }
 
-// WARNING: Generated JSON Schema drops some checks, so harnesses only screen arguments with it and the tool decodes them with Glass's schema.
-export const toolParameters = (
-  fields: Record.ReadonlyRecord<string, readonly [field: Schema.Top, description: string]>,
-) => {
-  const properties = Record.map(fields, ([field, description]) => ({
-    ...Schema.toJsonSchemaDocument(field).schema,
-    description,
-  }))
-
-  return {
-    type: "object",
-    properties,
-    required: Object.keys(properties),
-    additionalProperties: false,
-  } as const
-}
-
-export const claudeToolInput = (parameters: ReturnType<typeof toolParameters>) =>
-  Record.map(parameters.properties, (property) => z.fromJSONSchema(property))
-
-export const replyTo = <A>(schema: Schema.ConstraintDecoder<A>, reply: (value: A) => ToolReply) =>
+const replyTo = <A>(schema: Schema.ConstraintDecoder<A>, reply: (value: A) => ToolReply) =>
   flow(
     Schema.decodeUnknownResult(schema, { errors: "all" }),
     Result.match({
@@ -34,3 +13,37 @@ export const replyTo = <A>(schema: Schema.ConstraintDecoder<A>, reply: (value: A
       onSuccess: reply,
     }),
   )
+
+export const hostTool = <A, Key extends string>({
+  input,
+  descriptions,
+  reply,
+  ...tool
+}: {
+  readonly name: string
+  readonly label: string
+  readonly description: string
+  readonly input: Schema.ConstraintDecoder<A> & {
+    readonly fields: Record.ReadonlyRecord<Key, Schema.Top>
+  }
+  readonly descriptions: NoInfer<Record.ReadonlyRecord<Key, string>>
+  readonly reply: (value: A) => ToolReply
+}) => {
+  const properties = Record.map(descriptions, (description, key) => ({
+    ...Schema.toJsonSchemaDocument(input.fields[key]).schema,
+    description,
+  }))
+
+  return {
+    ...tool,
+    parameters: {
+      type: "object",
+      properties,
+      required: Object.keys(properties),
+      additionalProperties: false,
+    } as const,
+    reply: replyTo(input, reply),
+  }
+}
+
+export type HostTool = ReturnType<typeof hostTool>

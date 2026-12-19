@@ -9,6 +9,7 @@ import type {
 } from "@glass/contracts"
 import { repositoryKey } from "@glass/contracts"
 import { cn } from "cn"
+import { DateTime } from "effect"
 import {
   ChevronRight,
   FileDiff,
@@ -33,7 +34,14 @@ import { lineCountsOf } from "./LineCounts"
 import { AgentReviewPanel, AgentReviewSidePanel } from "./AgentReviewPanel"
 import { SidePanelLayout, SidePanelMain } from "./SidePanel"
 import { BackToPullRequests } from "./BackToPullRequests"
-import { annotationSides, type CollapseChoices, layOut, type ShowNote } from "./changesView"
+import {
+  annotationSides,
+  type CollapseChoices,
+  layOut,
+  pullRequestCacheScope,
+  type ShowNote,
+} from "./changesView"
+import { useRetainDiffCache } from "./diffCache"
 import { ChangedFilesTree } from "./ChangedFilesTree"
 import {
   ChangedFilesView,
@@ -91,13 +99,13 @@ export function Workspace(props: {
   reactions: Reactions
   viewedFiles: ViewedFilesStore
   reloading: boolean
-  changedOnGitHub: boolean
   onReload: () => void
   onBack: () => void
   onOpen: (pullRequest: PullRequestRef) => void
 }) {
   const { revision, files, lineReviewThreads, outdatedReviewThreads, timeline } = props.workspace
-  const pullRequest = useLiveStatus(props.workspace.pullRequest)
+  const live = useLiveStatus(props.workspace)
+  const pullRequest = live.pullRequest ?? props.workspace.pullRequest
 
   const tour = useTour(pullRequest.ref, revision)
   const agentReview = useAgentReview(pullRequest.ref, revision, closedAs(pullRequest))
@@ -148,7 +156,9 @@ export function Workspace(props: {
     return () => width.removeEventListener("change", followWidth)
   }, [])
 
-  const layout = useMemo(() => layOut(files), [files])
+  const cacheScope = pullRequestCacheScope(pullRequest.ref, revision)
+  const layout = useMemo(() => layOut(files, cacheScope), [files, cacheScope])
+  useRetainDiffCache(layout.files)
   const { saved } = tour
 
   const reading = useMemo(
@@ -212,14 +222,18 @@ export function Workspace(props: {
     const chapter = reading?.chapters[index]
 
     if (chapter === undefined) return
-    flushSync(() =>
-      setView((previous) => ({
-        ...previous,
-        tab: "changes",
-        order: "tour",
-        file: chapter.paths[0] ?? previous.file,
-      })),
-    )
+
+    if (!tourInChanges) {
+      flushSync(() =>
+        setView((previous) => ({
+          ...previous,
+          tab: "changes",
+          order: "tour",
+          file: chapter.paths[0] ?? previous.file,
+        })),
+      )
+    }
+
     tourView.current?.showChapter(index, behavior)
   }
 
@@ -384,7 +398,7 @@ export function Workspace(props: {
           pullRequest={pullRequest}
           revision={revision}
           reloading={props.reloading}
-          changedOnGitHub={props.changedOnGitHub}
+          changedOnGitHub={live.changed}
           busy={draftsLocked}
           onReload={props.onReload}
           onBack={props.onBack}
@@ -550,7 +564,7 @@ export function Workspace(props: {
                 />
                 {tourShown !== null ? (
                   <TourView
-                    key={revisionKey}
+                    key={`${revisionKey}:${DateTime.formatIso(tourShown.writtenAt)}`}
                     initialPath={currentPath}
                     ref={tourView}
                     reading={tourShown}

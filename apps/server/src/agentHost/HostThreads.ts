@@ -49,6 +49,7 @@ import {
   type SkillSource,
   type TurnSettings,
 } from "./protocol"
+import { warn } from "../diagnosticLog"
 
 const threadLock = WriteLock.keyed("HostThreads.thread")
 
@@ -122,7 +123,7 @@ export class HostThreads extends Context.Service<
         fs.makeDirectory(join(folder, PICTURES), { recursive: true }).pipe(
           Effect.andThen(fs.writeFileString(join(folder, PICTURES, ".gitignore"), "*\n")),
           Effect.catchTag("PlatformError", (cause) =>
-            Effect.logWarning("Couldn't make a Thread's picture folder", cause).pipe(
+            warn("Couldn't make a Thread's picture folder", cause).pipe(
               Effect.andThen(
                 Effect.fail(
                   new HostThreadError({
@@ -162,7 +163,6 @@ export class HostThreads extends Context.Service<
           return Scope.close(thread.scope, Exit.void)
         })
 
-      // WARNING: Glass starts a Thread before each of its Turns, and that touch keeps the harness from being released in between.
       const idleRelease = Effect.fnUntraced(function* (threadId: string, scope: Scope.Closeable) {
         const timer = yield* FiberHandle.make<void>().pipe(Scope.provide(scope))
         let state = startingIdleRelease
@@ -172,7 +172,6 @@ export class HostThreads extends Context.Service<
             Match.discriminatorsExhaustive("type")({
               none: () => Effect.void,
               disarm: () => FiberHandle.clear(timer),
-              // WARNING: Retiring closes the scope that owns the timer, so the release runs in the host's scope.
               arm: ({ token }) =>
                 FiberHandle.run(
                   timer,
@@ -366,17 +365,21 @@ ${leadInstructions}`
           }).pipe(Effect.scoped),
         start,
         startGlobalChat,
-        startTurn: Effect.fnUntraced(function* (threadId, turnId, message, settings) {
-          const thread = yield* find(threadId)
-          yield* harnesses.adapter(thread.harness)
+        startTurn: Effect.fnUntraced(
+          function* (threadId, turnId, message, settings) {
+            const thread = yield* find(threadId)
+            yield* thread.touch
+            yield* harnesses.adapter(thread.harness)
 
-          if (!sameSettings(thread.applied, settings)) {
-            yield* thread.session.configure(settings)
-            thread.applied = settings
-          }
+            if (!sameSettings(thread.applied, settings)) {
+              yield* thread.session.configure(settings)
+              thread.applied = settings
+            }
 
-          return yield* thread.session.startTurn(turnId, message).pipe(Effect.uninterruptible)
-        }),
+            return yield* thread.session.startTurn(turnId, message).pipe(Effect.uninterruptible)
+          },
+          (effect, threadId) => withThread(threadId, effect),
+        ),
         steer: (threadId, message) =>
           find(threadId).pipe(Effect.flatMap(({ session }) => session.steer(message))),
         stopTurn: (threadId, turnId) =>

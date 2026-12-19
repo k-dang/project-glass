@@ -2,7 +2,7 @@ import type { ChildProcess, Serializable } from "node:child_process"
 import { existsSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-const stop = () => process.exit(0)
+const stopWithLauncher = () => process.exit(0)
 
 const announce = (
   environment: Record<string, string>,
@@ -10,12 +10,11 @@ const announce = (
 ) => process.send!({ environment, preparation })
 
 export const followLauncher = () => {
-  process.once("disconnect", stop)
+  process.once("disconnect", stopWithLauncher)
 
   const incoming = new Promise<unknown>((resolve) => {
     process.on("message", (message) => {
-      // WARNING: Only verification outlives the launcher, once it has saved the helper PID.
-      if (message === "registered") process.off("disconnect", stop)
+      if (message === "registered") process.off("disconnect", stopWithLauncher)
       else resolve(message)
     })
   })
@@ -23,11 +22,11 @@ export const followLauncher = () => {
   return { announce, incoming }
 }
 
-export const DEMO_READY = "demo-ready"
+const DEMO_READY = "demo-ready"
 
 const DASHBOARD_PAINTED = "dashboard-painted"
 
-export const DEMO_FAILED = "demo-failed"
+const DEMO_FAILED = "demo-failed"
 
 export const DEMO_MINUTES = 5
 
@@ -59,68 +58,79 @@ export const demoSeeded = async (home: string, signal?: AbortSignal) => {
   return readFileSync(join(dataOf(home), DEMO_READY), "utf8")
 }
 
-// WARNING: WatchToDos is local. Its first result proves the renderer has reconnected even with GitHub offline or all To-dos deleted.
 export const dashboardPainted = (
   scenario: WorkspaceScenario | undefined,
 ) => `new Promise((resolve, reject) => {
+  const ready = () => {
+    const dashboard = document.querySelector('[data-slot="dashboard"][data-backend-connected="true"]')
+    if (!dashboard) return false
+    if (${scenario !== "everyday"}) return true
+    return dashboard.querySelector('ol[aria-label="Queue"]')?.textContent.includes("Agent review ready")
+      && dashboard.querySelector('ul[aria-label="Open to-dos"] > li') !== null
+  }
+  let frame
   const check = () => {
-    const todos = document.querySelector('section:has(a[href$="/to-dos"])')
-    if (!todos || todos.querySelector('output[aria-busy], [role="alert"]')) return
-    if (${scenario === "everyday"}) {
-      const queue = document.querySelector('ol[aria-label="Queue"]')
-      if (!queue?.textContent.includes("Agent review ready")) return
-      if (!todos.querySelector('ul[aria-label="Open to-dos"] > li')) return
+    if (!ready()) {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      frame = undefined
+      return
     }
-    observer.disconnect()
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      clearTimeout(deadline)
-      resolve()
-    }))
+    if (frame !== undefined) return
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        observer.disconnect()
+        clearTimeout(deadline)
+        resolve()
+      })
+    })
   }
   const observer = new MutationObserver(check)
   const deadline = setTimeout(() => {
     observer.disconnect()
-    reject(new Error("The demo Dashboard did not show the expected content"))
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    reject(new Error("The demo Dashboard did not connect and paint"))
   }, ${scenario ? DEMO_MINUTES * 60_000 : 60_000})
-  observer.observe(document, { subtree: true, childList: true, characterData: true })
+  observer.observe(document, { subtree: true, childList: true, characterData: true, attributeFilter: ["data-backend-connected"] })
   check()
 })`
+
+export const demoWindowPreload = join(import.meta.dirname, "demoWindow.cjs")
 
 export const configureDemoWindow = (
   home: string,
   env: NodeJS.ProcessEnv,
   {
     scenario,
-    seeds,
     controls,
   }: {
     readonly scenario: WorkspaceScenario | undefined
-    readonly seeds?: boolean
     readonly controls?: WorkspaceScenario | undefined
   },
 ) => {
   rmSync(join(dataOf(home), DASHBOARD_PAINTED), { force: true })
 
-  if (scenario) env["GLASS_DEMO_WINDOW"] = scenario
-
-  if (seeds) env["GLASS_DEMO_SEED"] = "1"
+  env["GLASS_DEMO_WINDOW"] = scenario ?? "reconnect"
 
   if (controls) env["GLASS_DEMO_CONTROLS"] = controls
-  const preload = join(import.meta.dirname, "demoWindow.cjs").replaceAll("\\", "/")
-  env["NODE_OPTIONS"] = `${env["NODE_OPTIONS"] ?? ""} --require "${preload}"`.trim()
 
   return async () => {
     await waitForMarker(home, DASHBOARD_PAINTED)
 
-    if (seeds) console.log(await demoSeeded(home))
+    if (scenario === "permission" && controls) console.log(await demoSeeded(home))
   }
 }
 
 // WARNING: waitForMarker reads a marker as soon as it exists, so it must appear whole.
-export const writeMarker = (path: string, report: string) => {
+const writeMarker = (path: string, report: string) => {
   writeFileSync(path + ".tmp", report)
   renameSync(path + ".tmp", path)
 }
+
+export const markDemoSeeded = (data: string, report: string) =>
+  writeMarker(join(data, DEMO_READY), report)
+
+export const markDemoFailed = (data: string, reason: string) =>
+  writeMarker(join(data, DEMO_FAILED), reason)
 
 export const forgetDemoFailure = (home: string) =>
   rmSync(join(dataOf(home), DEMO_FAILED), { force: true })

@@ -13,17 +13,40 @@ import {
   Revision,
   type SettingsError,
 } from "@glass/contracts"
-import { Context, DateTime, Effect, Layer, Schema, Stream, SubscriptionRef } from "effect"
+import {
+  Cache,
+  Clock,
+  Context,
+  DateTime,
+  Effect,
+  Exit,
+  Layer,
+  RcMap,
+  Result,
+  Schema,
+  Stream,
+  SubscriptionRef,
+} from "effect"
 import { SqlClient } from "effect/sql"
 import { AgentReviews } from "./AgentReviews"
+import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { GitHubClient } from "./github/GitHubClient"
 import type { LookedUpPullRequest } from "./github/queuedPullRequests"
 import { queueWorkOf, SettingsStore, withQueueWork } from "./SettingsStore"
 import { storedOr } from "./storedOr"
 import { Tours } from "./Tours"
 import { WriteLock } from "./writeLock"
+import { warn } from "./diagnosticLog"
 
 const queueLock = WriteLock.keyed("Queue.write")
+
+const refreshLock = WriteLock.keyed("Queue.refresh")
+
+const sameRow = Schema.toEquivalence(QueuedPullRequest)
+
+const pollInterval = 30_000
+
+type RefreshProblem = QueueError | ConnectionError | null
 
 const queueKey = "queue"
 
@@ -66,7 +89,7 @@ type Saved = Pick<LookedUpPullRequest, "id" | "summary" | "state"> & {
 type Candidate = Pick<QueuedPullRequest, "pullRequest" | "state" | "revision" | "problem">
 
 interface QueueWork {
-  readonly subject: string
+  readonly subject: "Tour" | "Agent review"
   readonly start: (pr: PullRequestRef, revision: Revision) => Effect.Effect<void, unknown>
   readonly cancel: (pr: PullRequestRef) => Effect.Effect<void>
   readonly cancelBackground: () => Effect.Effect<void>
@@ -77,6 +100,7 @@ export class Queue extends Context.Service<
   {
     readonly saved: () => Effect.Effect<ReadonlyArray<QueuedPullRequest>, QueueError>
     readonly watch: () => Stream.Stream<ReadonlyArray<QueuedPullRequest>, QueueError>
+    readonly watchRefresh: () => Stream.Stream<RefreshProblem>
     readonly refresh: () => Effect.Effect<void, QueueError | ConnectionError>
     readonly add: (
       references: ReadonlyArray<PullRequestRef>,
@@ -105,9 +129,7 @@ export class Queue extends Context.Service<
       const now = DateTime.now.pipe(Effect.map(DateTime.formatIso))
       const writes = yield* SubscriptionRef.make(0)
 
-      const announce = Effect.ensuring(SubscriptionRef.update(writes, (count) => count + 1))
-
-      const read = Effect.gen(function* () {
+      const load = Effect.gen(function* () {
         const rows = yield* sql`
           SELECT
             node_id AS id,
@@ -131,6 +153,15 @@ export class Queue extends Context.Service<
             }),
         )
       }).pipe(loaded("load the Queue"))
+
+      const snapshots = yield* Cache.makeWith(() => load, {
+        capacity: 1,
+        timeToLive: (exit) => (Exit.isSuccess(exit) ? Infinity : 0),
+      })
+
+      const read = Cache.get(snapshots, queueKey)
+      const announce = SubscriptionRef.update(writes, (count) => count + 1)
+      const changed = Cache.invalidate(snapshots, queueKey).pipe(Effect.andThen(announce))
 
       const work: Record<EngineFeature, QueueWork> = {
         tours: {
@@ -166,18 +197,13 @@ export class Queue extends Context.Service<
                   .start(pullRequest.ref, revision)
                   .pipe(
                     Effect.catch((cause) =>
-                      Effect.logWarning(
-                        `Couldn't start a ${work[feature].subject} for a queued PR`,
-                        cause,
-                      ),
+                      warn(`Couldn't start a ${work[feature].subject} for a queued PR`, cause),
                     ),
                   ),
               { concurrency: 1, discard: true },
             )
           }
-        }).pipe(
-          Effect.catch((cause) => Effect.logWarning("Couldn't start work for the Queue", cause)),
-        )
+        }).pipe(Effect.catch((cause) => warn("Couldn't start work for the Queue", cause)))
 
       const cancelWork = (ref: PullRequestRef) =>
         Effect.forEach(EngineFeature.literals, (feature) => work[feature].cancel(ref), {
@@ -190,7 +216,7 @@ export class Queue extends Context.Service<
         { id, summary, state, revision }: Saved,
         marks: { readonly openedAt: string | null; readonly missing: boolean },
       ) {
-        yield* sql`
+        return yield* sql`
           INSERT INTO queued_pull_request ${sql.insert({
             reference_key: referenceKey(summary.ref),
             node_id: id,
@@ -202,7 +228,7 @@ export class Queue extends Context.Service<
             base: revision?.base ?? null,
             head: revision?.head ?? null,
           })}
-          ON CONFLICT DO NOTHING
+          ON CONFLICT DO NOTHING RETURNING reference_key
         `
       })
 
@@ -218,34 +244,20 @@ export class Queue extends Context.Service<
           : DateTime.max(current, DateTime.add(DateTime.makeUnsafe(row.last), { milliseconds: 1 }))
       })
 
-      const update = Effect.fnUntraced(function* (
-        queued: QueuedPullRequest,
-        pullRequest: LookedUpPullRequest | null,
-      ) {
-        if (pullRequest === null) {
-          return yield* sql`
-            UPDATE queued_pull_request SET missing = 1 WHERE reference_key = ${keyOf(queued)}
-          `
-        }
-
-        const { id, summary, state, revision } = pullRequest
-
-        return yield* sql`
+      const update = Effect.fnUntraced(function* (key: string, next: QueuedPullRequest) {
+        yield* sql`
           UPDATE queued_pull_request
           SET ${sql.update({
-            node_id: id,
-            summary: yield* encodeSummary(summary),
-            state,
-            missing: 0,
-            base: revision.base,
-            head: revision.head,
+            node_id: next.id,
+            summary: yield* encodeSummary(next.pullRequest),
+            state: next.state,
+            missing: next.problem === null ? 0 : 1,
+            base: next.revision?.base ?? null,
+            head: next.revision?.head ?? null,
           })}
-          WHERE reference_key = ${keyOf(queued)}
+          WHERE reference_key = ${key}
         `
       })
-
-      const told = <A>(value: A) =>
-        SubscriptionRef.update(writes, (count) => count + 1).pipe(Effect.as(value))
 
       const add = Effect.fn("Queue.add")((references: ReadonlyArray<PullRequestRef>) =>
         queueLock.step(queueKey, {
@@ -276,79 +288,155 @@ export class Queue extends Context.Service<
           }),
           save: (planned) =>
             holdingQueue(
-              sql
-                .withTransaction(
-                  Effect.gen(function* () {
-                    const queuedAt = yield* nextQueuedAt
-
-                    yield* Effect.forEach(
-                      planned.added,
-                      (pullRequest, index) =>
-                        insert(DateTime.add(queuedAt, { milliseconds: index }), pullRequest, {
-                          openedAt: null,
-                          missing: false,
-                        }),
-                      { concurrency: 1, discard: true },
-                    )
-                  }),
-                )
-                .pipe(saved("save the Queue"), Effect.as(planned)),
-            ),
-          apply: (planned) =>
-            holdingQueue(
-              startWork(
-                planned.added.map(({ summary, state, revision }) => ({
-                  pullRequest: summary,
-                  state,
-                  revision,
-                  problem: null,
-                })),
-              ).pipe(
-                Effect.andThen(
-                  told(
-                    new QueueAddition({
-                      added: planned.added.map(({ summary }) => summary.ref),
-                      alreadyQueued: planned.alreadyQueued,
-                      notFound: planned.notFound,
-                    }),
-                  ),
-                ),
-              ),
-            ),
-        }),
-      )
-
-      const refresh = Effect.fn("Queue.refresh")(() =>
-        queueLock.step(queueKey, {
-          check: Effect.gen(function* () {
-            const before = yield* read
-
-            if (before.length === 0) return { before, found: [] }
-
-            return {
-              before,
-              found: yield* github.queuedPullRequests(
-                before.map((queued) => queued.pullRequest.ref),
-              ),
-            }
-          }),
-          save: ({ before, found }) =>
-            holdingQueue(
-              before.length === 0
-                ? Effect.succeed({ before, found })
+              planned.added.length === 0
+                ? Effect.void
                 : sql
                     .withTransaction(
-                      Effect.forEach(
-                        before,
-                        (queued, index) => update(queued, found[index] ?? null),
-                        { concurrency: 1, discard: true },
-                      ),
+                      Effect.gen(function* () {
+                        const queuedAt = yield* nextQueuedAt
+
+                        yield* Effect.forEach(
+                          planned.added,
+                          (pullRequest, index) =>
+                            insert(DateTime.add(queuedAt, { milliseconds: index }), pullRequest, {
+                              openedAt: null,
+                              missing: false,
+                            }),
+                          { concurrency: 1, discard: true },
+                        )
+                      }),
                     )
-                    .pipe(saved("save the Queue"), Effect.as({ before, found })),
+                    .pipe(saved("save the Queue")),
             ),
-          apply: () => holdingQueue(told(undefined).pipe(Effect.asVoid)),
+          apply: ({ added, alreadyQueued, notFound }) =>
+            holdingQueue(
+              Effect.gen(function* () {
+                if (added.length > 0) {
+                  yield* startWork(
+                    added.map(({ summary, state, revision }) => ({
+                      pullRequest: summary,
+                      state,
+                      revision,
+                      problem: null,
+                    })),
+                  )
+                  yield* changed
+                }
+
+                return new QueueAddition({
+                  added: added.map(({ summary }) => summary.ref),
+                  alreadyQueued,
+                  notFound,
+                })
+              }),
+            ),
         }),
       )
+
+      const sync = queueLock.step(queueKey, {
+        check: Effect.gen(function* () {
+          const before = yield* read
+
+          const found =
+            before.length === 0
+              ? []
+              : yield* github.queuedPullRequests(before.map((queued) => queued.pullRequest.ref))
+
+          const updates: Array<ReturnType<typeof update>> = []
+
+          const rows = before.map((queued, index) => {
+            const pr = found[index] ?? null
+
+            const next = new QueuedPullRequest({
+              queuedAt: queued.queuedAt,
+              openedSinceQueued: queued.openedSinceQueued,
+              id: pr?.id ?? queued.id,
+              pullRequest: pr?.summary ?? queued.pullRequest,
+              state: pr?.state ?? queued.state,
+              revision: pr?.revision ?? queued.revision,
+              problem: pr === null ? missingProblem : null,
+            })
+
+            if (sameRow(queued, next)) return queued
+            updates.push(update(keyOf(queued), next))
+
+            return next
+          })
+
+          return { rows, updates }
+        }),
+        save: ({ updates }) =>
+          holdingQueue(
+            updates.length === 0
+              ? Effect.void
+              : sql
+                  .withTransaction(Effect.all(updates, { concurrency: 1, discard: true }))
+                  .pipe(saved("save the Queue")),
+          ),
+        apply: ({ rows, updates }) =>
+          holdingQueue(
+            updates.length === 0
+              ? Effect.void
+              : Cache.set(snapshots, queueKey, rows).pipe(Effect.andThen(announce)),
+          ),
+      })
+
+      const latest = yield* SubscriptionRef.make<{ due: number; problem: RefreshProblem }>({
+        due: 0,
+        problem: null,
+      })
+
+      const flight = yield* RcMap.make({
+        lookup: () =>
+          refreshLock
+            .step(queueKey, {
+              check: Effect.gen(function* () {
+                const result = yield* sync.pipe(
+                  Effect.provideService(BackgroundGitHubRequest, true),
+                  Effect.result,
+                )
+
+                return { result, due: (yield* Clock.currentTimeMillis) + pollInterval }
+              }),
+              save: () => Effect.void,
+              apply: ({ result, due }) =>
+                SubscriptionRef.set(latest, {
+                  due,
+                  problem: Result.isFailure(result) ? result.failure : null,
+                }).pipe(Effect.as(result)),
+            })
+            .pipe(Effect.flatMap(Effect.fromResult)),
+      })
+
+      const refresh = Effect.fn("Queue.refresh")(() => Effect.scoped(RcMap.get(flight, queueKey)))
+
+      const poll = Effect.gen(function* () {
+        if ((yield* SubscriptionRef.get(latest)).problem !== null) yield* Effect.ignore(refresh())
+
+        yield* Effect.forever(
+          Effect.gen(function* () {
+            const { due } = yield* SubscriptionRef.get(latest)
+            const remaining = due - (yield* Clock.currentTimeMillis)
+
+            if (remaining > 0) yield* Effect.sleep(remaining)
+            else yield* Effect.ignore(refresh())
+          }),
+        )
+      })
+
+      const active = yield* RcMap.make({ lookup: () => Effect.forkScoped(poll) })
+
+      const watchRefresh = () =>
+        Stream.unwrap(
+          RcMap.get(active, queueKey).pipe(
+            Effect.as(
+              SubscriptionRef.changes(latest).pipe(
+                Stream.map(({ problem }) => problem),
+                Stream.changes,
+              ),
+            ),
+          ),
+        )
 
       const remove = Effect.fn("Queue.remove")((reference: PullRequestRef) =>
         queueLock.step<
@@ -366,17 +454,22 @@ export class Queue extends Context.Service<
           ),
           save: (removed) =>
             holdingQueue(
-              sql`DELETE FROM queued_pull_request WHERE reference_key = ${referenceKey(reference)}`.pipe(
-                saved("save the Queue"),
-                Effect.as(removed),
-              ),
+              removed === null
+                ? Effect.succeed(null)
+                : sql`DELETE FROM queued_pull_request WHERE reference_key = ${referenceKey(reference)}`.pipe(
+                    saved("save the Queue"),
+                    Effect.as(removed),
+                  ),
             ),
           apply: (removed) =>
             holdingQueue(
               Effect.gen(function* () {
-                if (removed !== null) yield* cancelWork(removed.pullRequest.ref)
+                if (removed !== null) {
+                  yield* cancelWork(removed.pullRequest.ref)
+                  yield* changed
+                }
 
-                return yield* told(removed)
+                return removed
               }),
             ),
         }),
@@ -400,21 +493,26 @@ export class Queue extends Context.Service<
                 { openedAt, missing: queued.problem !== null },
               ).pipe(saved("save the Queue")),
             ),
-          apply: () => holdingQueue(startWork([queued]).pipe(Effect.andThen(told(undefined)))),
+          apply: (_, rows) =>
+            holdingQueue(
+              rows.length === 0 ? Effect.void : startWork([queued]).pipe(Effect.andThen(changed)),
+            ),
         }),
       )
 
-      const opened = Effect.fn("Queue.opened")(
-        function* (reference: PullRequestRef) {
-          const openedAt = yield* now
-
-          yield* sql`
+      const opened = Effect.fn("Queue.opened")((reference: PullRequestRef) =>
+        queueLock
+          .step(queueKey, {
+            check: now,
+            save: (openedAt) =>
+              holdingQueue(sql`
             UPDATE queued_pull_request SET opened_at = ${openedAt}
             WHERE reference_key = ${referenceKey(reference)} AND opened_at IS NULL
-          `
-        },
-        Effect.catch((cause) => Effect.logWarning("Couldn't mark a queued PR opened", cause)),
-        announce,
+            RETURNING reference_key
+          `),
+            apply: (_, rows) => holdingQueue(rows.length === 0 ? Effect.void : changed),
+          })
+          .pipe(Effect.catch((cause) => warn("Couldn't mark a queued PR opened", cause))),
       )
 
       const reviewed = Effect.fn("Queue.reviewed")((pullRequestId: string) =>
@@ -426,9 +524,7 @@ export class Queue extends Context.Service<
                 DELETE FROM queued_pull_request WHERE node_id = ${pullRequestId} RETURNING summary
               `.pipe(
                 Effect.catch((cause) =>
-                  Effect.logWarning("Couldn't take a reviewed PR out of the Queue", cause).pipe(
-                    Effect.as([]),
-                  ),
+                  warn("Couldn't take a reviewed PR out of the Queue", cause).pipe(Effect.as([])),
                 ),
               ),
             ),
@@ -441,9 +537,9 @@ export class Queue extends Context.Service<
                 { concurrency: 1, discard: true },
               ).pipe(
                 Effect.catch((cause) =>
-                  Effect.logWarning("Couldn't take a reviewed PR out of the Queue", cause),
+                  warn("Couldn't take a reviewed PR out of the Queue", cause),
                 ),
-                Effect.andThen(told(undefined)),
+                Effect.andThen(rows.length === 0 ? Effect.void : changed),
                 Effect.asVoid,
               ),
             ),
@@ -461,7 +557,12 @@ export class Queue extends Context.Service<
 
       return Queue.of({
         saved: () => read,
-        watch: () => SubscriptionRef.changes(writes).pipe(Stream.mapEffect(() => read)),
+        watch: () =>
+          SubscriptionRef.changes(writes).pipe(
+            Stream.mapEffect(() => read),
+            Stream.changes,
+          ),
+        watchRefresh,
         refresh,
         add,
         remove,

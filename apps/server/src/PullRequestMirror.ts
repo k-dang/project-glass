@@ -36,7 +36,9 @@ import {
   SubscribedDetails,
 } from "./github/repositoryPullRequests"
 import { ServerConfig } from "./ServerConfig"
+import { withoutAgentComments } from "./userComments"
 import { WriteLock } from "./writeLock"
+import { warn } from "./diagnosticLog"
 
 const mirrorLock = WriteLock.keyed("PullRequestMirror.sync")
 
@@ -58,6 +60,9 @@ const MirroredPullRequest = Schema.Struct({
   title: Schema.String,
   author: Schema.String,
   isDraft: Schema.Boolean,
+  createdAt: Schema.DateTimeUtcFromString.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("1970-01-01T00:00:00.000Z")),
+  ),
   updatedAt: Schema.DateTimeUtcFromString,
   base: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
   head: Schema.String,
@@ -118,11 +123,9 @@ export const mirrorOf = (mirror: Mirror, repository: FollowedRepository) =>
     (candidate) => repositoryKey(candidate.repository) === repositoryKey(repository),
   )
 
-// WARNING: GitHub matches owner and repository names ignoring case, and answers with its own spelling of them.
 export const isRepositoryOf =
-  ({ owner, repo }: Pick<PullRequestRef, "owner" | "repo">) =>
-  (repository: FollowedRepository) =>
-    repositoryKey(repository).toLowerCase() === `${owner}/${repo}`.toLowerCase()
+  (ref: Pick<PullRequestRef, "owner" | "repo">) => (repository: FollowedRepository) =>
+    repositoryKey(repository) === repositoryKey(ref)
 
 export const mirroredRepositoryOf = (mirror: Mirror, pullRequest: PullRequestRef) =>
   mirror.repositories.find(({ repository }) => isRepositoryOf(pullRequest)(repository))
@@ -170,12 +173,13 @@ export class PullRequestMirror extends Context.Service<
       const { dataDirectory } = yield* ServerConfig
       const path = join(dataDirectory, "pull-requests.json")
       const detailed = yield* Ref.make<InDetail>(() => Effect.succeed([]))
+      const leaveOutAgentComments = yield* withoutAgentComments
 
       const loaded = yield* fs.readFileString(path).pipe(
         Effect.flatMap(decodeMirror),
         Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)),
         Effect.catch((cause) =>
-          Effect.logWarning("Couldn't read the saved PR lists", cause).pipe(Effect.as(undefined)),
+          warn("Couldn't read the saved PR lists", cause).pipe(Effect.as(undefined)),
         ),
       )
 
@@ -184,7 +188,7 @@ export class PullRequestMirror extends Context.Service<
       const writeMirrorFile = (mirror: Mirror) =>
         encodeMirror(mirror).pipe(
           Effect.flatMap((json) => writeDataFile(fs, path, json)),
-          Effect.catch((error) => Effect.logWarning("Couldn't save the PR lists", error)),
+          Effect.catch((error) => warn("Couldn't save the PR lists", error)),
         )
 
       const allPages = Effect.fnUntraced(function* (
@@ -306,7 +310,7 @@ export class PullRequestMirror extends Context.Service<
           .pullRequestAttention(pullRequests.flatMap((pr) => (pr.viewerIsAuthor ? [pr.id] : [])))
           .pipe(
             Effect.catch((error) =>
-              Effect.logWarning("Couldn't read what the user's PRs wait on", error).pipe(
+              warn("Couldn't read what the user's PRs wait on", error).pipe(
                 Effect.as(new Map<string, Attention>()),
               ),
             ),
@@ -317,7 +321,7 @@ export class PullRequestMirror extends Context.Service<
           .subscribedPullRequests(pullRequests.map((pr) => pr.id))
           .pipe(
             Effect.catch((error) =>
-              Effect.logWarning("Couldn't read the PRs with a Subscription", error).pipe(
+              warn("Couldn't read the PRs with a Subscription", error).pipe(
                 Effect.as(new Map<string, SubscribedPullRequest>()),
               ),
             ),
@@ -334,9 +338,7 @@ export class PullRequestMirror extends Context.Service<
         const latestObservations = github
           .pullRequestObservations([...others, ...subscribed].map((pr) => pr.id))
           .pipe(
-            Effect.tapError((error) =>
-              Effect.logWarning("Couldn't read PR states and checks", error),
-            ),
+            Effect.tapError((error) => warn("Couldn't read PR states and checks", error)),
             Effect.match({
               onSuccess: (observations) => ({ observations, problem: null }),
               onFailure: (error) => ({
@@ -463,9 +465,14 @@ export class PullRequestMirror extends Context.Service<
 
               const { mirror, failures } = yield* withLatestStatus(synced, shown(synced))
 
+              const happened = yield* leaveOutAgentComments(
+                eventsBetween(previous, mirror),
+                (pullRequest) => mirroredPullRequest(mirror, pullRequest)?.headBranch ?? null,
+              )
+
               return {
                 mirror,
-                recordedEvents: recorded(eventsBetween(previous, mirror)),
+                recordedEvents: recorded(happened),
                 failures: new Map([
                   ...failures,
                   ...results.flatMap(({ repository, failure }) =>

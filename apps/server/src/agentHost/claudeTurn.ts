@@ -6,8 +6,6 @@ import {
   endTurnEvents,
   PartAppended,
   PartSet,
-  type HostAnswer,
-  type RequestPart,
   SteerPart,
   TextPart,
   ThinkingPart,
@@ -22,29 +20,27 @@ import {
 } from "@glass/contracts"
 import { Data, type DateTime, Option, Schema } from "effect"
 import { saysSignInFailed } from "../agentFailure"
-import { answeredEvent, expiredEvent } from "./requests"
+import { type RequestInputs, answeredEvent, expiredEvent } from "./requests"
 import type { Steer, Steering, StopEnding, TurnMachine } from "./turnPhase"
 import { runningToolCall, ToolInput, toolOutput } from "./toolCalls"
 
-export type Input = Data.TaggedEnum<{
-  Message: { readonly message: SDKMessage }
-  Asked: { readonly part: RequestPart }
-  Answered: { readonly requestId: string; readonly answer: HostAnswer }
-  Expired: { readonly requestId: string }
-  BackgroundWorkEnded: { readonly work: BackgroundWork; readonly toolCallId: string | null }
-  Exited: {}
-}>
+export type Input = Data.TaggedEnum<
+  RequestInputs & {
+    Message: { readonly message: SDKMessage }
+    Expired: { readonly requestId: string }
+    BackgroundWorkEnded: { readonly work: BackgroundWork; readonly toolCallId: string | null }
+    Exited: {}
+  }
+>
 
 export const Input = Data.taggedEnum<Input>()
 
-// WARNING: Only Claude Code versions whose replies carry the uuids of the messages they answer show when a Steer is taken in; the run's first reply tells.
-type Stamping = "unknown" | "stamped" | "unstamped"
+const CLAUDE_RESULT_ID_LIMIT = 64
 
 export interface TurnState extends Steering {
   readonly turn: Turn
   readonly partByBlock: ReadonlyMap<number, number>
   readonly toolCalls: ReadonlyMap<string, number>
-  readonly stamping: Stamping
   readonly earlierRunFailure: TurnEnding | null
 }
 
@@ -61,11 +57,9 @@ export const beginTurn = (turnId: string, sent: TurnMessage, at: DateTime.Utc): 
   partByBlock: new Map(),
   toolCalls: new Map(),
   steers: [],
-  stamping: "unknown",
   earlierRunFailure: null,
 })
 
-// WARNING: Claude Code reports a failed API call as a success marked is_error.
 export const isFailure = (message: SDKMessage): message is SDKResultMessage =>
   message.type === "result" && (message.subtype !== "success" || message.is_error)
 
@@ -218,10 +212,8 @@ export const step = (
   }
 
   const takeIn = (message: SDKMessage) => {
+    if (state.steers.length === 0) return
     const stamped = answered(message)
-
-    if (state.stamping === "unknown" && isMainThreadReply(message))
-      state = { ...state, stamping: stamped.length > 0 ? "stamped" : "unstamped" }
 
     if (stamped.length === 0) return
 
@@ -244,10 +236,16 @@ export const step = (
     const ending = endingOf(result)
     const earlierRunFailure = state.earlierRunFailure ?? (isFailure(result) ? ending : null)
 
-    const lateSteerStartsNextRun = state.steers.length > 0 && state.stamping !== "unstamped"
+    const consumed = result.user_message_uuids
+
+    const lateSteerStartsNextRun =
+      state.steers.length > 0 &&
+      consumed !== undefined &&
+      consumed.length > 0 &&
+      consumed.length < CLAUDE_RESULT_ID_LIMIT
 
     if (lateSteerStartsNextRun) {
-      state = { ...state, stamping: "unknown", earlierRunFailure }
+      state = { ...state, earlierRunFailure }
 
       return undefined
     }

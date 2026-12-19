@@ -2,6 +2,8 @@ import { mkdirSync, readdirSync, realpathSync, statSync, symlinkSync } from "nod
 import { copyFile } from "node:fs/promises"
 import { dirname, join, relative } from "node:path"
 import { isDeepStrictEqual } from "node:util"
+import { demoImages } from "../apps/server/test/demoImages.ts"
+import { serverTestDir, sessionRecordings } from "../apps/server/test/galleryReplay.ts"
 
 export const demoDir = "apps/server/dist-demo"
 
@@ -80,7 +82,6 @@ export const pinServer = async (
 
   if (mode === "ordinary") return pin(root, state, [server], [], serverFiles)
 
-  // WARNING: pnpm's package links are relative to the original node_modules directory.
   for (const name of [
     "@octokit/graphql-schema",
     "@anthropic-ai/claude-agent-sdk",
@@ -88,16 +89,15 @@ export const pinServer = async (
   ]) {
     const path = join("apps/server/node_modules", name)
     mkdirSync(dirname(join(state, path)), { recursive: true })
-    symlinkSync(realpathSync(join(root, path)), join(state, path), "junction")
+    const packageDirectory = realpathSync(join(root, path))
+    symlinkSync(packageDirectory, join(state, path), "junction")
   }
 
-  const images = ["demoHeadingBefore.png", "demoHeadingAfter.png", "demoSketch.png"].map((file) =>
-    join("apps/server/test", file),
-  )
+  const images = Object.values(demoImages).map((file) => join(serverTestDir, file))
 
   const folders = [server, demoDir]
 
-  if (mode === "gallery") folders.push("apps/server/test/recordings")
+  if (mode === "gallery") folders.push(sessionRecordings(serverTestDir))
   await pin(root, state, folders, images, [...serverFiles, ...demoFiles])
 }
 

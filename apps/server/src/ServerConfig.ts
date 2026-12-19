@@ -24,7 +24,7 @@ export class ServerConfig extends Context.Service<
   {
     readonly port: number
     readonly token: Redacted.Redacted
-    readonly allowedOrigins: ReadonlySet<string>
+    readonly rendererOrigin: string | undefined
     readonly githubApiUrl: string
     readonly agentHostBundle: string
     readonly gitRemote: string
@@ -43,8 +43,8 @@ export class ServerConfig extends Context.Service<
         Config.withDefault("https://github.com"),
       )
 
-      const allowedOrigins = yield* Config.String("GLASS_ALLOWED_ORIGINS").pipe(
-        Config.withDefault(""),
+      const rendererOrigin = yield* Config.String("GLASS_RENDERER_ORIGIN").pipe(
+        Config.withDefault(undefined),
       )
 
       const githubApiUrl = yield* Config.String("GLASS_GITHUB_API_URL").pipe(
@@ -54,9 +54,7 @@ export class ServerConfig extends Context.Service<
       const homeDirectory =
         (yield* Config.String("GLASS_HOME").pipe(Config.withDefault(""))) || homedir()
 
-      const dataDirectory = yield* Config.String("GLASS_DATA_DIRECTORY").pipe(
-        Config.withDefault(join(homeDirectory, ".project-glass")),
-      )
+      const dataDirectory = join(homeDirectory, ".project-glass")
 
       const agentHostBundle = yield* Config.String("GLASS_AGENT_HOST_BUNDLE").pipe(
         Config.withDefault(bundledEntry("agentHost", import.meta.url)),
@@ -65,12 +63,7 @@ export class ServerConfig extends Context.Service<
       return ServerConfig.of({
         port,
         token,
-        allowedOrigins: new Set(
-          allowedOrigins
-            .split(",")
-            .map((origin) => origin.trim())
-            .filter((origin) => origin.length > 0),
-        ),
+        rendererOrigin,
         githubApiUrl,
         agentHostBundle,
         gitRemote,
@@ -81,3 +74,7 @@ export class ServerConfig extends Context.Service<
     }),
   )
 }
+
+export const globalChatSessionDirectory = ServerConfig.pipe(
+  Effect.map(({ dataDirectory }) => join(dataDirectory, "global-conversation")),
+)

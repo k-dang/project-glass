@@ -18,7 +18,6 @@ import {
 } from "@glass/contracts"
 import {
   Clock,
-  Context,
   DateTime,
   Deferred,
   Duration,
@@ -34,6 +33,8 @@ import {
   Scope,
   Stream,
 } from "effect"
+import { existsSync } from "node:fs"
+import { join, resolve } from "node:path"
 import { RpcTest } from "effect/rpc"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -62,7 +63,7 @@ import {
   watchGlobal,
 } from "../test/threadsFixture"
 import { runningHost } from "../test/agentHostProcesses"
-import { signalingSqlClient } from "../test/signalingSqlClient"
+import { interruptedAt, signaled, type SqlWrite } from "../test/signalingSqlClient"
 import { until } from "../test/until"
 
 const onPullRequest = PullRequestContext.make({
@@ -196,6 +197,22 @@ const shownSession = (turn: Turn | undefined) => {
   return Predicate.isTagged(shown, "Text") ? shown.text : undefined
 }
 
+it.live("reopens the same Global chat session from its stored working directory", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    yield* sendGlobal(f.client, "show the session")
+    const [before] = yield* globalTurns(f.client, settled(1))
+    const session = shownSession(before)
+    assert.isDefined(session)
+    assert.isTrue(existsSync(join(f.home, ".project-glass", "global-conversation")))
+
+    const reopened = yield* f.restart
+    yield* sendGlobal(reopened, "show the session")
+    const [, after] = yield* globalTurns(reopened, settled(2))
+    assert.equal(shownSession(after), session)
+  }),
+)
+
 it.live(
   "starts fresh in a new pi session, carrying over the model and Unsent message and keeping the old transcript readable",
   () =>
@@ -307,7 +324,12 @@ const stallableHost = (calls: {
             RecheckHarness: () => Effect.die("This test does not call RecheckHarness"),
             ListCommands: () => Effect.die("This test does not call ListCommands"),
             StartThread: () => Effect.succeed("started" as const),
-            StartGlobalChat: () => Effect.succeed("started" as const),
+            StartGlobalChat: ({ folder }) =>
+              Effect.sync(() => {
+                assert.equal(resolve(folder), resolve("glass-home", "global-conversation"))
+
+                return "started" as const
+              }),
             StartTurn: () => calls.startTurn(),
             AnswerRequest: () => Effect.die("This test does not call AnswerRequest"),
             Steer: () => Effect.die("This test does not call Steer"),
@@ -320,7 +342,7 @@ const stallableHost = (calls: {
             CurrentBranch: () => Effect.die("This test does not call CurrentBranch"),
             ReadBranch: () => Effect.die("This test does not call ReadBranch"),
             UseBranch: () => Effect.die("This test does not call UseBranch"),
-            ListFiles: () => Effect.die("This test does not call ListFiles"),
+            SearchFiles: () => Effect.die("This test does not call SearchFiles"),
             ExistingFiles: () => Effect.die("This test does not call ExistingFiles"),
             ReadFile: () => Effect.die("This test does not call ReadFile"),
             WatchJournal: () => Stream.die("This test does not call WatchJournal"),
@@ -374,7 +396,7 @@ const openGlobal = <E>(
       Layer.succeed(ServerConfig, {
         port: 0,
         token: Redacted.make("test-launch-token"),
-        allowedOrigins: new Set<string>(),
+        rendererOrigin: undefined,
         githubApiUrl: "http://127.0.0.1",
         agentHostBundle: "agentHost.mjs",
         gitRemote: "https://github.com",
@@ -397,34 +419,14 @@ const openGlobal = <E>(
     : layer.pipe(Layer.provideMerge(database))
 }
 
-const interruptedAt = <A, E>(effect: Effect.Effect<A, E>, reached: Deferred.Deferred<void>) =>
+const signaledGlobal = (statement: SqlWrite, reached: Deferred.Deferred<void>) =>
   Effect.gen(function* () {
-    const fiber = yield* Effect.forkChild(effect)
-
-    yield* Deferred.await(reached)
-    yield* Fiber.interrupt(fiber)
-
-    return yield* Fiber.await(fiber)
-  })
-
-const signaledGlobal = (statement: RegExp, reached: Deferred.Deferred<void>) =>
-  Effect.gen(function* () {
-    const innerContext = yield* Layer.build(SqliteClient.layer({ filename: ":memory:" }))
-    const inner = Layer.succeed(SqlClient.SqlClient, Context.get(innerContext, SqlClient.SqlClient))
-
-    yield* Layer.build(SqliteMigrator.layer({ loader: migrationLoader }).pipe(Layer.provide(inner)))
-
     const client = yield* stallableHost({
       startTurn: () => Effect.void,
       stopTurn: () => Effect.succeed(false),
     })
 
-    return openGlobal(
-      client,
-      yield* Scope.Scope,
-      false,
-      signalingSqlClient(statement, reached).pipe(Layer.provide(inner)),
-    )
+    return openGlobal(client, yield* Scope.Scope, false, yield* signaled(statement, reached))
   })
 
 it.effect(
@@ -640,7 +642,7 @@ it.effect("finishes Start fresh, mark-seen, and Stop when StopThread never answe
 it.effect("lands the model when interrupted after the update", () =>
   Effect.gen(function* () {
     const reached = yield* Deferred.make<void>()
-    const layer = yield* signaledGlobal(/^\s*UPDATE global_chat\b/, reached)
+    const layer = yield* signaledGlobal("UPDATE global_chat", reached)
     const choice = { model: "opus", effort: "high" }
 
     yield* Effect.gen(function* () {
@@ -671,7 +673,7 @@ it.effect("lands the model when interrupted after the update", () =>
 it.effect("lands the new Session when interrupted after the commit", () =>
   Effect.gen(function* () {
     const reached = yield* Deferred.make<void>()
-    const layer = yield* signaledGlobal(/^COMMIT\b/, reached)
+    const layer = yield* signaledGlobal("UPDATE global_chat_session", reached)
 
     yield* Effect.gen(function* () {
       const global = yield* GlobalChat

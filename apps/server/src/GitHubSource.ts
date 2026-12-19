@@ -22,6 +22,7 @@ import {
   PullRequestMirror,
 } from "./PullRequestMirror"
 import { Subscriptions } from "./Subscriptions"
+import { warn } from "./diagnosticLog"
 
 const refuse = (message: string) => Effect.fail(new ThreadError({ message }))
 
@@ -97,9 +98,7 @@ export class GitHubSource extends Context.Service<
       yield* Stream.zipLatest(mirror.changes, subscriptions.changes).pipe(
         Stream.runForEach(([mirrored]) =>
           recordEnded(mirrored).pipe(
-            Effect.catch((cause) =>
-              Effect.logWarning("Couldn't record which subscribed PRs ended", cause),
-            ),
+            Effect.catch((cause) => warn("Couldn't record which subscribed PRs ended", cause)),
           ),
         ),
         Effect.forkScoped,
@@ -108,7 +107,7 @@ export class GitHubSource extends Context.Service<
       yield* mirror.readInDetail(() =>
         subscribed.pipe(
           Effect.catch((cause) =>
-            Effect.logWarning("Couldn't read which PRs have a Subscription", cause).pipe(
+            warn("Couldn't read which PRs have a Subscription", cause).pipe(
               Effect.as<ReadonlyArray<PullRequestRef>>([]),
             ),
           ),

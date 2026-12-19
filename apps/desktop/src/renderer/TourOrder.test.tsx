@@ -2,6 +2,7 @@
 import { BinaryFile, type Tour } from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, it } from "vite-plus/test"
+import { findToast } from "../../test/toast"
 import {
   chapter,
   changes,
@@ -141,7 +142,10 @@ it("saves Chapter and file progress", async () => {
   await f.user.click(within(changes()).getByRole("checkbox", { name: "Viewed: api.ts" }))
   expect(chapter("Expose the greeting").textContent).toContain("1/2 viewed")
   expect(within(sidebar).getAllByLabelText("1 of 2 files viewed")).toHaveLength(2)
-  await eventually(async () => expect((await f.pullRequest()).viewedPaths).toContain("api.ts"))
+  await waitFor(() =>
+    expect(within(changes()).queryAllByRole("checkbox", { busy: true })).toHaveLength(0),
+  )
+  expect((await f.pullRequest()).viewedPaths).toContain("api.ts")
 })
 
 it("collapses a saved viewed Chapter to one row until reopened", async () => {
@@ -194,29 +198,53 @@ it("announces a Tour that finishes writing, but not one already saved, cancelled
   const f = mount()
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
   const sidebar = await screen.findByRole("region", { name: "Saved Tour" })
-  expect(screen.queryByText("Tour ready")).toBeNull()
+  expect(screen.queryByRole("listitem", { name: "Tour ready" })).toBeNull()
 
   await f.user.click(within(sidebar).getByRole("button", { name: "Rewrite" }))
   await screen.findByText("Checking agent…")
   await f.user.click(screen.getByRole("button", { name: "Cancel" }))
   await within(sidebar).findByRole("button", { name: "Rewrite" })
-  expect(screen.queryByText("Tour ready")).toBeNull()
+  expect(screen.queryByRole("listitem", { name: "Tour ready" })).toBeNull()
 
   await f.user.click(within(sidebar).getByRole("button", { name: "Rewrite" }))
   await f.runners.refuse("failed", "The runner quit.")
   await screen.findByText("The runner quit.")
-  expect(screen.queryByText("Tour ready")).toBeNull()
+  expect(screen.queryByRole("listitem", { name: "Tour ready" })).toBeNull()
 
   await f.user.click(screen.getByRole("button", { name: "Try again" }))
   await f.runners.ready()
   await f.runners.answer({ intent: tour.intent, chapters: tour.chapters, unplacedFiles: [] })
-  const toast = (await screen.findByText("Tour ready")).closest<HTMLElement>("[data-slot=toast]")!
+  const toast = await findToast("Tour ready")
   expect(toast.textContent).toContain("2 Chapters")
 
   await f.user.click(within(toast).getByRole("button", { name: "Start reading" }))
   expect(screen.getByRole("tab", { name: "Changes" }).getAttribute("aria-selected")).toBe("true")
   expect(screen.getByRole("button", { name: "Tour" }).getAttribute("aria-pressed")).toBe("true")
   await waitFor(() => expect(fileOrder()).toEqual(all))
+})
+
+const filesIn = (name: string) =>
+  within(screen.getByRole("navigation", { name: `Files in ${name}` }))
+
+const selected = (name: string) => filesIn(name).getByRole("button", { current: "location" })
+
+it("keeps the selected file with its new Chapter when a rewrite finishes during reading", async () => {
+  const f = mount()
+  await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
+  await f.user.click(await screen.findByRole("button", { name: "Rewrite" }))
+  await f.runners.ready()
+  await openTourOrder(f.user)
+  await f.user.click(filesIn("Greet by name").getByRole("button", { name: /greet.test.ts/ }))
+  expect(selected("Greet by name").textContent).toContain("greet.test.ts")
+
+  await f.runners.answer({
+    intent: tour.intent,
+    chapters: tour.chapters.toReversed(),
+    unplacedFiles: [],
+  })
+  await waitFor(() => expect(fileOrder()[0]).toBe("api.ts"))
+  expect(selected("Expose the greeting").textContent).toContain("api.ts")
+  expect(selected("Greet by name").textContent).toContain("greet.test.ts")
 })
 
 it("reopens a viewed Chapter when the Tour overview's Before / after points into it", async () => {

@@ -42,6 +42,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useId,
   useRef,
   useState,
@@ -55,7 +56,6 @@ import {
   settleThreadAtom,
   failedRemovalsAtom,
   foldedLeadsAtom,
-  issuesAtom,
   threadPullRequestsAtom,
   threadsAtom,
   threadsPanelOpenAtom,
@@ -75,13 +75,14 @@ import { Age } from "./age"
 import { SettledRemovalDialog, settledRemovalAtom } from "./SettledRemoval"
 import { ThreadName } from "./ThreadName"
 import { fadeIn } from "./fadeIn"
+import { sidebarGroups, rowAttributes, useThreadWindow, type ThreadPosition } from "./threadSidebar"
 import { useShift } from "./useShift"
 import { streamProblem } from "./problems"
 import { ProblemAlert } from "./ProblemAlert"
 import { useActions } from "./actions"
 import { ShellPanelSlot, useShellSlotHost } from "./shellSlots"
 import { ThreadViews } from "./ThreadView"
-import { isLead, type LeadThread } from "./Leads"
+import type { LeadThread } from "./Leads"
 import { leadRequestsAtom } from "./leadRequests"
 import { Mark } from "./leadMark"
 import {
@@ -236,7 +237,6 @@ function NewThreadLink() {
 const rowSources: ReadonlyArray<Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>> = [
   threadStandingsAtom,
   failedRemovalsAtom,
-  issuesAtom,
   threadPullRequestsAtom,
   watchedInboxAtom,
 ]
@@ -278,38 +278,18 @@ function ThreadList() {
     .render()
 }
 
-const ListMounted = createContext<RefObject<boolean>>({ current: false })
+const PreviousThreads = createContext<RefObject<ReadonlySet<string> | null>>({ current: null })
 
-function useArrival<E extends HTMLElement>(animates: boolean) {
-  const mounted = use(ListMounted)
+function useArrival<E extends HTMLElement>(animates: boolean, id?: string) {
+  const previous = use(PreviousThreads)
   const ref = useRef<E>(null)
 
   useLayoutEffect(() => {
-    if (animates && mounted.current && ref.current !== null)
+    if (animates && previous.current && (!id || !previous.current.has(id)) && ref.current !== null)
       fadeIn(ref.current, { translate: "0 -0.375rem" }, 200)
-  }, [animates, mounted])
+  }, [animates, previous, id])
 
   return ref
-}
-
-const sidebarGroups = (shown: ReadonlyArray<Thread>, settledIds: ReadonlySet<string>) => {
-  const leads = shown.filter(isLead)
-  const leadsById = new Map(leads.map((lead) => [lead.id, lead]))
-  const startedByLead = new Map(leads.map(({ id }) => [id, new Array<Thread>()]))
-  const ordinary: Array<Thread> = []
-  const settled: Array<Thread> = []
-
-  for (const thread of shown) {
-    if (isLead(thread)) continue
-
-    const started = thread.startedBy === null ? undefined : startedByLead.get(thread.startedBy)
-
-    if (settledIds.has(thread.id)) settled.push(thread)
-    else if (started !== undefined) started.push(thread)
-    else ordinary.push(thread)
-  }
-
-  return { leads, leadsById, startedByLead, ordinary, settled }
 }
 
 function ThreadNav(props: {
@@ -319,28 +299,24 @@ function ThreadNav(props: {
 }) {
   const { settledIds } = props
   const shown = props.list.filter((thread) => !thread.forReview)
-  const listedIds = new Set(props.list.map(({ id }) => id))
+  const listedIds = useMemo(() => new Set(props.list.map(({ id }) => id)), [props.list])
 
   const starting = useAtomValue(startingThreadsAtom).filter(
     ({ threadId }) => threadId === null || !listedIds.has(threadId),
   )
 
-  const mounted = useRef(false)
+  const previous = useRef<ReadonlySet<string> | null>(null)
   const nav = useRef<HTMLElement>(null)
   useShift(nav)
 
   useEffect(() => {
-    mounted.current = true
-
-    return () => {
-      mounted.current = false
-    }
-  }, [])
+    previous.current = new Set([...listedIds].filter((id) => !settledIds.has(id)))
+  }, [listedIds, settledIds])
 
   const { leads, leadsById, startedByLead, ordinary, settled } = sidebarGroups(shown, settledIds)
 
   return (
-    <ListMounted value={mounted}>
+    <PreviousThreads value={previous}>
       <nav ref={nav} aria-label="Threads list" className="flex min-h-full flex-col gap-4">
         <FailedRemovals failed={props.failed} />
         <section aria-label="Leads" className="flex flex-col gap-1">
@@ -348,13 +324,7 @@ function ThreadNav(props: {
             <GroupHeading name="Leads" />
             <NewLeadButton />
           </div>
-          {leads.length > 0 && (
-            <ul className="flex flex-col gap-0.5">
-              {leads.map((lead) => (
-                <LeadRow key={lead.id} lead={lead} started={startedByLead.get(lead.id) ?? []} />
-              ))}
-            </ul>
-          )}
+          {leads.length > 0 && <LeadRows leads={leads} startedByLead={startedByLead} />}
         </section>
         {shown.length === 0 && starting.length === 0 && (
           <p className="px-2 text-sm text-muted-foreground">No Threads yet.</p>
@@ -376,7 +346,7 @@ function ThreadNav(props: {
         )}
         {settled.length > 0 && <SettledSection threads={settled} leads={leadsById} />}
       </nav>
-    </ListMounted>
+    </PreviousThreads>
   )
 }
 
@@ -405,10 +375,13 @@ function ThreadRows(props: {
   selection?: SettledSelection
   leads: ReadonlyMap<string, LeadThread>
 }) {
+  const { list, rows } = useThreadWindow(props.threads, "ordinary")
+
   return (
-    <ul className="flex flex-col gap-0.5">
-      {props.threads.map((thread) => (
+    <ul ref={list} className="flex flex-col gap-0.5">
+      {rows.map(({ thread, ...position }) => (
         <ThreadRow
+          {...position}
           key={thread.id}
           thread={thread}
           selection={props.selection}
@@ -657,18 +630,53 @@ function BringBackButton(props: { thread: Thread }) {
   )
 }
 
-function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
+function LeadRows(props: {
+  leads: ReadonlyArray<LeadThread>
+  startedByLead: ReadonlyMap<string, ReadonlyArray<Thread>>
+}) {
+  const { leads, startedByLead } = props
+  const folded = useAtomValue(foldedLeadsAtom)
+
+  const expanded = useMemo(
+    () => new Map([...startedByLead].filter(([id]) => !folded.has(id))),
+    [startedByLead, folded],
+  )
+
+  const leadWindow = useThreadWindow(leads, "lead", expanded)
+
+  return (
+    <ul ref={leadWindow.list} className="flex flex-col gap-0.5">
+      {leadWindow.rows.map(({ thread: lead, ...position }) => (
+        <LeadRow
+          {...position}
+          key={lead.id}
+          lead={lead}
+          started={startedByLead.get(lead.id) ?? []}
+        />
+      ))}
+    </ul>
+  )
+}
+
+function LeadRow(
+  props: ThreadPosition & {
+    lead: LeadThread
+    started: ReadonlyArray<Thread>
+  },
+) {
   const { lead, started } = props
-  const arrival = useArrival<HTMLLIElement>(true)
+  const arrival = useArrival<HTMLLIElement>(true, lead.id)
+  const children = useThreadWindow(started, "started")
   const [folded, setFolded] = useAtom(foldedLeadsAtom)
-  const standingOf = useAtomValue(standingsAtom)
   const open = !folded.has(lead.id)
   const summaryId = useId()
-  const marker = markerOf(standingOf(lead.id))
+  const marker = useAtomValue(standingsAtom, (standingOf) => markerOf(standingOf(lead.id)))
+  const askCount = useAtomValue(leadRequestsAtom(lead.id), ({ asks }) => asks.length)
+  const needing = askCount + Number(marker === waitingLook)
 
-  const { asks } = useAtomValue(leadRequestsAtom(lead.id))
-  const needing = asks.length + Number(isWaitingOnYou(standingOf(lead.id)))
-  const working = started.filter(({ id }) => isBusy(standingOf(id))).length
+  const working = useAtomValue(standingsAtom, (standingOf) =>
+    started.reduce((count, { id }) => count + Number(isBusy(standingOf(id))), 0),
+  )
 
   const counts = [needing > 0 && `${needing} waiting on you`, working > 0 && `${working} working`]
     .filter(Boolean)
@@ -692,7 +700,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
     <Collapsible
       open={open}
       onOpenChange={fold}
-      render={<li ref={arrival} />}
+      render={<li ref={arrival} {...rowAttributes(props, lead.id)} />}
       data-shift-key={lead.id}
     >
       <div className="relative flex items-center gap-2.5 rounded-lg p-2 hover:bg-accent has-[[aria-current=page]]:bg-accent">
@@ -734,12 +742,12 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
       {started.length > 0 && (
         <CollapsibleContent
           keepMounted
-          render={<ul />}
+          render={<ul ref={children.list} />}
           aria-label={`Threads of ${lead.name}`}
           className="flex flex-col gap-0.5 pt-0.5"
         >
-          {started.map((thread) => (
-            <StartedRow key={thread.id} thread={thread} />
+          {children.rows.map(({ thread, ...position }) => (
+            <StartedRow {...position} key={thread.id} thread={thread} />
           ))}
         </CollapsibleContent>
       )}
@@ -747,7 +755,7 @@ function LeadRow(props: { lead: LeadThread; started: ReadonlyArray<Thread> }) {
   )
 }
 
-function StartedRow(props: { thread: Thread }) {
+const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Thread }) {
   const { thread } = props
   const pullRequest = useThreadPullRequest(thread.id)
   const active = useAtomValue(standingsAtom, (standingOf) => activeLookOf(standingOf(thread.id)))
@@ -757,7 +765,7 @@ function StartedRow(props: { thread: Thread }) {
   const PlaceIcon = placeIcons[thread.place._tag]
 
   return (
-    <li className="group/row relative">
+    <li {...rowAttributes(props, thread.id)} className="group/row relative">
       <Link
         to="/threads/$threadId"
         params={{ threadId: thread.id }}
@@ -804,7 +812,7 @@ function StartedRow(props: { thread: Thread }) {
       <SettleButton thread={thread} />
     </li>
   )
-}
+})
 
 function StartingRow(props: { starting: StartingThread }) {
   const { startId, input } = props.starting
@@ -839,11 +847,13 @@ function StartingRow(props: { starting: StartingThread }) {
   )
 }
 
-const ThreadRow = memo(function ThreadRow(props: {
-  thread: Thread
-  selection: SettledSelection | undefined
-  startedBy: LeadThread | undefined
-}) {
+const ThreadRow = memo(function ThreadRow(
+  props: ThreadPosition & {
+    thread: Thread
+    selection: SettledSelection | undefined
+    startedBy: LeadThread | undefined
+  },
+) {
   const { thread, startedBy, selection } = props
   const selected = selection?.ids.has(thread.id)
 
@@ -852,7 +862,7 @@ const ThreadRow = memo(function ThreadRow(props: {
   )
 
   const [arrives] = useState(selection === undefined && !replacesStarting)
-  const arrival = useArrival<HTMLLIElement>(arrives)
+  const arrival = useArrival<HTMLLIElement>(arrives, thread.id)
   const repositoryId = useId()
   const leadId = useId()
   const markerId = useId()
@@ -976,7 +986,12 @@ const ThreadRow = memo(function ThreadRow(props: {
   )
 
   return (
-    <li ref={arrival} data-shift-key={thread.id} className="group/row relative">
+    <li
+      {...rowAttributes(props, thread.id)}
+      ref={arrival}
+      data-shift-key={thread.id}
+      className="group/row relative"
+    >
       {selection ? <MenuContextTrigger payload={thread.id} render={link} /> : link}
       {selection ? <BringBackButton thread={thread} /> : <SettleButton thread={thread} />}
     </li>

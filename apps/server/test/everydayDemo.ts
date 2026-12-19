@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as NodeSocket from "@effect/platform-node/NodeSocket"
-import { Cause, ConfigProvider, Duration, Effect, Latch, Layer, Redacted, Schema } from "effect"
+import { Cause, ConfigProvider, Duration, Effect, Layer, Redacted, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
@@ -9,7 +9,7 @@ import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DatabaseLive, databaseFile } from "../src/Database"
 import { EventLoopStalls } from "../src/eventLoopStalls"
-import { GlassRpcs, TOKEN_PARAM, InputPending } from "@glass/contracts"
+import { GlassRpcs, TOKEN_PARAM, InputPending, referenceKey } from "@glass/contracts"
 import { connectRpcClient } from "../src/rpcSocket"
 import { signIn } from "./outsideAgent"
 import { connectMcp, decodeStructured } from "./mcpClient"
@@ -19,10 +19,11 @@ import { NewId } from "../src/NewId"
 import { serve } from "../src/server"
 import { ServerConfig } from "../src/ServerConfig"
 import { Transcripts } from "../src/Transcripts"
-import { runMain, wideEventsToStdoutAndOtlp } from "../src/wideEvents"
+import { runMain } from "../src/wideEvents"
 import { writeAgentCommands } from "./agentCommands"
 import {
   demoCheckout,
+  demoHistory,
   backdateDemoHistory,
   demoThreadNames,
   mergeDemoPullRequests,
@@ -45,7 +46,7 @@ import {
 } from "./demoPullRequests"
 import { startDemoServices } from "./demoServices"
 import { fakeAgentRunners } from "./fakeAgentRunners"
-import { type followLauncher, DEMO_FAILED, DEMO_READY, writeMarker } from "./demoHome"
+import { type followLauncher, markDemoFailed, markDemoSeeded } from "./demoHome"
 import { type FakeScale, fakeScale, seedScaledThreads } from "./demoScale"
 import {
   demoSnapshotKey,
@@ -58,6 +59,7 @@ import { FAKE_PI_MODEL } from "./fakeModelProvider"
 import { installFakeSandboxProvider } from "./fakeSandboxProvider"
 import { freePort } from "./ports"
 import { seedReplayedThreads } from "./replayedThreads"
+import { galleryReplay } from "./galleryReplay"
 
 const seedDemoSettings = (dataDirectory: string) => {
   const settings = join(dataDirectory, "settings.json")
@@ -92,7 +94,6 @@ const databaseOf = (provider: ReturnType<typeof providerOf>) =>
     Layer.provide(provider),
   )
 
-// WARNING: The key covers every built server bundle, so any backend edit seeds the demo again: a narrower key would miss changes to migrations, seeding, the agent host or the fakes that the snapshot holds. Replays key on their recordings, since each replay stamps its own times.
 const demoSnapshot = (scale: FakeScale, agentHost: string) => {
   const builds = new Set([import.meta.dirname, dirname(agentHost)])
 
@@ -102,15 +103,11 @@ const demoSnapshot = (scale: FakeScale, agentHost: string) => {
       .map((name) => join(dir, name)),
   )
 
-  return demoSnapshotKey(
-    [
-      ...modules.toSorted((a, b) => basename(a).localeCompare(basename(b))),
-      ...(process.env["GLASS_REPLAYED_TRANSCRIPTS"] === undefined
-        ? []
-        : [fileURLToPath(new URL("../test/recordings/", import.meta.url))]),
-    ],
-    scale,
-  )
+  const inputs = modules.toSorted((a, b) => basename(a).localeCompare(basename(b)))
+
+  if (galleryReplay) inputs.push(galleryReplay.recordings)
+
+  return demoSnapshotKey(inputs, scale)
 }
 
 const startFakes = Effect.fnUntraced(function* (dataDirectory: string) {
@@ -192,10 +189,9 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
   const database = databaseOf(configured)
   const nextId = countedIds()
-  const replayed = process.env["GLASS_REPLAYED_TRANSCRIPTS"]
 
   yield* Effect.gen(function* () {
-    if (replayed !== undefined) yield* seedReplayedThreads(replayed, checkout)
+    if (galleryReplay) yield* seedReplayedThreads(galleryReplay.transcripts, checkout)
 
     yield* seedScaledThreads(scale, checkout)
   }).pipe(
@@ -206,21 +202,21 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   const { port } = config
   const token = Redacted.value(config.token)
 
-  const reviewStarted = yield* Latch.make()
+  const fixtures = demoHistory(showcase)
+  const subjects = [referenceKey(reviewed), ...fixtures.map(({ opening }) => opening)]
 
-  const serverId = () => {
-    const id = nextId()
-    reviewStarted.openUnsafe()
+  const reserved = new Map(subjects.map((subject) => [subject, nextId()]))
 
-    return id
+  const serverId = (subject: string) => {
+    const id = reserved.get(subject)
+    reserved.delete(subject)
+
+    return id ?? nextId()
   }
 
   const seedThreads = Effect.gen(function* () {
-    // WARNING: Gallery needs stable Thread ids. Let the review claim the first id before history starts, then overlap its checkout with all remaining Turns.
-    yield* reviewStarted.await
-
     const [creationTime, finishHistory] = yield* Effect.timed(
-      startDemoHistory(port, token, checkout, threadNames.named, showcase),
+      startDemoHistory(port, token, checkout, threadNames.named, fixtures),
     )
 
     const [[remainingTime, history], [leadTime]] = yield* Effect.all(
@@ -252,7 +248,11 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
     yield* backdateDemoHistory(seeded.history)
 
-    const working = yield* sql`SELECT 1 FROM thread_turn WHERE ended IS NULL LIMIT 1`
+    const working = yield* sql`
+      SELECT 1 FROM thread_turn WHERE ended IS NULL
+      UNION ALL SELECT 1 FROM thread_queued_message
+      LIMIT 1
+    `
 
     return working.length === 0
   }).pipe(Effect.provide(database))
@@ -261,7 +261,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
     ? yield* Effect.timed(saveDemoSnapshot(snapshot, dataDirectory)).pipe(
         Effect.map(([time]) => `snapshot saved in ${ms(time)}`),
       )
-    : "snapshot skipped because a Turn was still working"
+    : "snapshot skipped because a Turn was running or queued"
 
   return `cold seed, Git checkout ${ms(gitTime)}, Agent review ${ms(reviewTime)} overlapping history creation ${ms(seeded.creationTime)}, then history completion ${ms(seeded.remainingTime)} alongside Leads ${ms(seeded.leadTime)}, ${outcome}`
 })
@@ -335,50 +335,59 @@ const everydayDemo = Effect.fnUntraced(function* ({
     yield* Effect.timed(startFakes(dataDirectory))
 
   scriptDocsChoices(showcase)
-  const marker = (name: string) => join(dataDirectory, name)
 
   const prepared = Math.round(performance.now())
   announce(environment, { summary: `${summary}, services ${ms(servicesTime)}`, prepared })
-  const message = yield* Effect.promise(() => incoming)
-  const started = performance.now()
-  const { url, token } = endpoint(message)
-  const port = Number(new URL(url).port)
-  const questions = seedOutsideQuestions(url + "?" + TOKEN_PARAM + "=" + token)
 
-  const live = seedDemoThreads(port, token, threadNames.named, scale.busy, showcase, holdGlobalChat)
+  const seed = Effect.gen(function* () {
+    const message = yield* Effect.promise(() => incoming)
+    const started = performance.now()
+    const { url, token } = endpoint(message)
+    const port = Number(new URL(url).port)
+    const questions = seedOutsideQuestions(url + "?" + TOKEN_PARAM + "=" + token)
 
-  // WARNING: Glass links a merged PR only when it was opened after its Thread, so these follow the demo Threads.
-  const ready = settledPullRequests.map((pr) => ({
-    title: pr.title,
-    pr: seedReadyPullRequest(github, pr),
-  }))
+    const live = seedDemoThreads(
+      port,
+      token,
+      threadNames.named,
+      scale.busy,
+      showcase,
+      holdGlobalChat,
+    )
 
-  const merging = mergeDemoPullRequests(port, token, ready)
+    const ready = settledPullRequests.map((pr) => ({
+      title: pr.title,
+      pr: seedReadyPullRequest(github, pr),
+    }))
 
-  const elapsed = () => Math.round(performance.now() - started)
-  const finished = Effect.sync(elapsed)
-  // WARNING: Launchers wait for the demo-ready file, written once the demo Threads are seeded and these merged PRs' Threads are Settled, or the demo-failed file.
-  yield* Effect.all(
-    {
-      questions: questions.pipe(Effect.andThen(finished)),
-      live: live.pipe(Effect.map((first) => ({ first, inbox: elapsed() }))),
-      merging: merging.pipe(Effect.andThen(finished)),
-    },
-    { concurrency: "unbounded" },
-  ).pipe(
+    const merging = mergeDemoPullRequests(port, token, ready)
+
+    const elapsed = () => Math.round(performance.now() - started)
+    const finished = Effect.sync(elapsed)
+
+    const times = yield* Effect.all(
+      {
+        questions: questions.pipe(Effect.andThen(finished)),
+        live: live.pipe(Effect.map((first) => ({ first, inbox: elapsed() }))),
+        settled: merging.pipe(Effect.andThen(finished)),
+      },
+      { concurrency: "unbounded" },
+    )
+
+    const claude =
+      times.live.first === undefined
+        ? ""
+        : `first Claude request ${Math.round(times.live.first - started)} ms, `
+
+    return `Demo ready in ${elapsed()} ms from backend connection (outside questions ${times.questions} ms, ${claude}live Inbox ${times.live.inbox} ms, PR merges ${times.settled} ms)`
+  })
+
+  yield* seed.pipe(
     Effect.scoped,
-    Effect.map((times) => {
-      const claude =
-        times.live.first === undefined
-          ? ""
-          : `first Claude request ${Math.round(times.live.first - started)} ms, `
-
-      const report = `Demo ready in ${elapsed()} ms from backend connection (outside questions ${times.questions} ms, ${claude}live Inbox ${times.live.inbox} ms, PR merges ${times.merging} ms)`
-      writeMarker(marker(DEMO_READY), report)
-    }),
+    Effect.map((report) => markDemoSeeded(dataDirectory, report)),
     Effect.catchCause((cause) =>
       Effect.logError("Couldn't seed the demo", cause).pipe(
-        Effect.andThen(Effect.sync(() => writeMarker(marker(DEMO_FAILED), Cause.pretty(cause)))),
+        Effect.andThen(Effect.sync(() => markDemoFailed(dataDirectory, Cause.pretty(cause)))),
       ),
     ),
   )
@@ -391,5 +400,5 @@ export const runEveryday = (launcher: ReturnType<typeof followLauncher>) =>
     Effect.provide(NodeSocket.layerWebSocketConstructor),
     Effect.provide(EventLoopStalls),
     Effect.scoped,
-    runMain(wideEventsToStdoutAndOtlp("backend").pipe(Layer.provide(FetchHttpClient.layer))),
+    runMain("backend", FetchHttpClient.layer),
   )

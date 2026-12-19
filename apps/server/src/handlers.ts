@@ -1,7 +1,16 @@
-import { GlassRpcs, Queue as SavedQueue, threadChanges } from "@glass/contracts"
-import { Clock, Effect, Predicate, Schema, Stream } from "effect"
+import {
+  GlassRpcs,
+  listChanges,
+  ListedStanding,
+  ThreadPullRequest,
+  Issue,
+  ToDo,
+  threadChanges,
+} from "@glass/contracts"
+import { Clock, Effect, Option, Predicate, Stream, Tracer } from "effect"
 import type { Rpc } from "effect/rpc"
 import { ActivityLog } from "./ActivityLog"
+import { CliAccess } from "./access"
 import { AgentReviews } from "./AgentReviews"
 import { Asks } from "./Asks"
 import { ThreadPullRequests } from "./ThreadPullRequests"
@@ -21,9 +30,10 @@ import { CheckIns } from "./CheckIns"
 import { McpCredentials } from "./mcp/McpCredentials"
 import { McpOAuth } from "./mcp/McpOAuth"
 import { PullRequestLists } from "./PullRequestLists"
+import { PullRequestStatuses } from "./pullRequestStatus"
 import { PullRequestWorkspaces } from "./PullRequestWorkspaces"
 import { Queue } from "./Queue"
-import { reportRendererEvents } from "./rendererEvents"
+import { reportRendererEvents, warn } from "./diagnosticLog"
 import { engineSettingsOf, SettingsStore, withEngineSettings } from "./SettingsStore"
 import { Sandboxes } from "./Sandboxes"
 import { SavedPlaces } from "./SavedPlaces"
@@ -32,17 +42,35 @@ import { ScheduleList } from "./ScheduleList"
 import { Subscriptions } from "./Subscriptions"
 import { LocalSkills } from "./LocalSkills"
 import { SkillPacks } from "./SkillPacks"
+import { issueKey } from "./stalledIssues"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
 import { Tours } from "./Tours"
+import { tracingDetails } from "./wideEvents"
 
-const sameQueue = Schema.toEquivalence(SavedQueue)
+const standingChanges = listChanges(ListedStanding, ({ threadId }) => threadId)
+
+const issueChanges = listChanges(Issue, issueKey)
+
+const associationChanges = listChanges(ThreadPullRequest, ({ threadId }) => threadId)
+
+const toDoChanges = listChanges(ToDo, ({ id }) => id)
 
 export const tracingValues =
   <P, A, E, R>(watch: (payload: P) => Stream.Stream<A, E, R>) =>
   (payload: P, { rpc }: { readonly rpc: Rpc.Any }) =>
     Stream.unwrap(
-      Effect.map(Clock.monotonicTimeNanos, (subscribedAt) => {
+      Effect.gen(function* () {
+        if (!(yield* tracingDetails)) return watch(payload)
+        const parent = yield* Effect.serviceOption(Tracer.ParentSpan)
+
+        if (Option.isSome(parent) && !parent.value.sampled) return watch(payload)
+
+        const estimatedJsonBytes = Option.liftThrowable((value: A) =>
+          Buffer.byteLength(JSON.stringify(value)),
+        )
+
+        const subscribedAt = yield* Clock.monotonicTimeNanos
         let nth = 0
 
         return Stream.mapArrayEffect(watch(payload), (values) =>
@@ -50,14 +78,19 @@ export const tracingValues =
             const sinceSubscribeMs = Number((yield* Clock.monotonicTimeNanos) - subscribedAt) / 1e6
 
             for (const value of values)
-              yield* Effect.withSpan(Effect.void, "stream.value", {
-                attributes: {
-                  rpc: rpc._tag,
-                  nth: nth++,
-                  // WARNING: The RPC layer keeps its encoded payload to itself, so this measures a second, schema-free encoding.
-                  bytes: Buffer.byteLength(JSON.stringify(value)),
-                  since_subscribe_ms: Math.round(sinceSubscribeMs),
-                },
+              yield* Effect.useSpan("stream.value", (span) => {
+                if (span.sampled) {
+                  span.attribute("rpc", rpc._tag)
+                  span.attribute("nth", nth)
+                  span.attribute("since_subscribe_ms", Math.round(sinceSubscribeMs))
+                  const size = estimatedJsonBytes(value)
+
+                  if (Option.isSome(size)) span.attribute("estimated_json_bytes", size.value)
+                }
+
+                nth++
+
+                return Effect.void
               })
 
             return values
@@ -69,6 +102,7 @@ export const tracingValues =
 export const GlassRpcHandlers = GlassRpcs.toLayer(
   Effect.gen(function* () {
     const github = yield* GitHubClient
+    const status = yield* PullRequestStatuses
     const activityLog = yield* ActivityLog
     const repositories = yield* FollowedRepositories
     const lists = yield* PullRequestLists
@@ -100,8 +134,10 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const outsideAgents = yield* OutsideAgents
     const oauth = yield* McpOAuth
     const mcpCredentials = yield* McpCredentials
+    const backend = yield* CliAccess
 
     return GlassRpcs.of({
+      GetBackendId: () => Effect.succeed(backend.id),
       GetSavedPlaces: () => savedPlaces.list(),
       SavePlace: ({ destination }) => savedPlaces.save(destination),
       WriteTour: ({ pullRequest, revision }) => tours.write(pullRequest, revision),
@@ -139,22 +175,16 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ListPullRequests: () =>
         lists.list().pipe(Effect.provideService(BackgroundGitHubRequest, true)),
       WatchPullRequests: tracingValues(() => lists.watch()),
-      WatchQueue: tracingValues(() => queue.watch().pipe(Stream.changesWith(sameQueue))),
-      RefreshQueue: () =>
-        queue.refresh().pipe(Effect.provideService(BackgroundGitHubRequest, true)),
+      WatchQueue: tracingValues(() => queue.watch()),
+      WatchQueueRefresh: tracingValues(() => queue.watchRefresh()),
+      RefreshQueue: () => queue.refresh(),
       AddToQueue: ({ references }) => queue.add(references),
       RemoveFromQueue: ({ reference }) => queue.remove(reference),
       RestoreToQueue: ({ queued }) => queue.restore(queued),
       GetConnection: () => github.viewer,
       LoadPullRequest: ({ pullRequest: ref }) => workspaces.open(ref),
-      HasPullRequestChanged: ({ pullRequestId, revision, updatedAt }) =>
-        github
-          .hasChanged(pullRequestId, revision, updatedAt)
-          .pipe(Effect.provideService(BackgroundGitHubRequest, true)),
-      GetPullRequestStatus: ({ pullRequestId }) =>
-        github
-          .pullRequestStatus(pullRequestId)
-          .pipe(Effect.provideService(BackgroundGitHubRequest, true)),
+      WatchPullRequestStatus: tracingValues(status.watch),
+      RefreshPullRequestStatus: ({ pullRequestId }) => status.refresh(pullRequestId),
       GetFileContents: ({ pullRequest, revision, side, path }) =>
         github.fileContents(pullRequest, revision, side, path),
       ListRepositoryFiles: ({ pullRequest, revision }) =>
@@ -171,22 +201,21 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ReplyToReviewThread: ({ reviewThreadId, body }) =>
         github.replyToReviewThread(reviewThreadId, body),
       MergePullRequest: ({ pullRequestId, pullRequest, revision, action }) =>
-        github
-          .mergePullRequest(pullRequestId, revision, action)
-          .pipe(
-            Effect.andThen(
-              Predicate.isTagged(action, "Merge")
-                ? issues
-                    .completeMerged([pullRequest])
-                    .pipe(
-                      Effect.catch((error) =>
-                        Effect.logWarning("Couldn't mark done an Issue whose PR merged", error),
-                      ),
-                    )
-                : Effect.void,
-            ),
-            Effect.ensuring(lists.refreshSoon),
+        github.mergePullRequest(pullRequestId, revision, action).pipe(
+          Effect.tap(() => status.merged(pullRequestId)),
+          Effect.andThen(
+            Predicate.isTagged(action, "Merge")
+              ? issues
+                  .completeMerged([pullRequest])
+                  .pipe(
+                    Effect.catch((error) =>
+                      warn("Couldn't mark done an Issue whose PR merged", error),
+                    ),
+                  )
+              : Effect.void,
           ),
+          Effect.ensuring(lists.refreshSoon),
+        ),
       SetReviewThreadResolved: ({ reviewThreadId, resolved }) =>
         github.setReviewThreadResolved(reviewThreadId, resolved),
       SetReaction: ({ subjectId, reaction, reacted }) =>
@@ -201,12 +230,12 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
                 : Effect.void,
             ),
           ),
-      ListActivity: ({ limit }) =>
-        github.viewer.pipe(Effect.flatMap(({ login }) => activityLog.list(login, limit))),
-      ListActivityStamps: ({ since, kinds }) =>
-        github.viewer.pipe(Effect.flatMap(({ login }) => activityLog.stamps(login, since, kinds))),
+      ListActivity: ({ limit, beforeId }) =>
+        github.viewer.pipe(Effect.flatMap(({ login }) => activityLog.list(login, limit, beforeId))),
+      ListActivityDays: ({ now }) =>
+        github.viewer.pipe(Effect.flatMap(({ login }) => activityLog.dailyCounts(login, now))),
       ListToDos: () => toDos.list(),
-      WatchToDos: tracingValues(() => toDos.watch()),
+      WatchToDos: tracingValues(() => toDos.watch().pipe(toDoChanges)),
       AddToDo: ({ title, notes, images = [] }) => toDos.add(title, notes, images),
       EditToDo: ({ id, title, notes }) => toDos.edit(id, title, notes),
       SetToDoDone: ({ id, done }) => toDos.setDone(id, done),
@@ -242,20 +271,24 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
           localSkills: local,
         }),
       ListThreadCommands: ({ threadId }) => threads.commands(threadId),
-      ListNewThreadFiles: ({ place, repository, baseBranch }) =>
-        threads.newThreadFiles(place, repository, baseBranch),
-      ListThreadFiles: ({ threadId }) => threads.files(threadId),
+      SearchNewThreadFiles: ({ place, repository, baseBranch, query }) =>
+        threads.searchNewThreadFiles(place, repository, baseBranch, query),
+      SearchThreadFiles: ({ threadId, query }) => threads.searchFiles(threadId, query),
       FindThreadFiles: ({ threadId, paths }) => threads.existingFiles(threadId, paths),
       GetThreadFile: ({ threadId, path }) => threads.file(threadId, path),
       ListSandboxProviders: () => Effect.succeed(sandboxes.providers),
       CreateThread: (input) => threads.create(input),
+      WatchThreadCleanup: tracingValues(() => threads.watchThreadCleanup()),
+      ConfirmThreadCleanup: ({ threadId }) => threads.confirmThreadCleanup(threadId),
       WatchFailedRemovals: tracingValues(() => threads.watchFailedRemovals()),
       CreateLead: (input) => threads.createLead(input),
-      WatchIssues: tracingValues(() => issues.watch()),
-      WatchThreadPullRequests: tracingValues(() => threadPullRequests.watch()),
+      WatchIssues: tracingValues(() => issues.watch().pipe(issueChanges)),
+      WatchThreadPullRequests: tracingValues(() =>
+        threadPullRequests.watch().pipe(associationChanges),
+      ),
       WatchThreadReport: tracingValues(({ threadId }) => reports.watchThread(threadId)),
       ReadReportPicture: ({ id }) => reports.picture(id),
-      WatchThreadStandings: tracingValues(() => standings.watch()),
+      WatchThreadStandings: tracingValues(() => standings.watch().pipe(standingChanges)),
       WatchSubscriptions: tracingValues(({ subscriber }) => subscriptions.watch(subscriber)),
       EndSubscription: ({ subscriber, subscriptionId }) =>
         subscriptions.end(subscriber, subscriptionId).pipe(Effect.asVoid),

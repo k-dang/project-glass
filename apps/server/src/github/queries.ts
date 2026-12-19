@@ -68,6 +68,7 @@ export const PULL_REQUEST_REVISION_QUERY = `query PullRequestRevision($id: ID!) 
 export const PULL_REQUEST_STATUS_QUERY = `query PullRequestStatus($id: ID!) {
   node(id: $id) {
     ... on PullRequest {
+      baseRefOid headRefOid updatedAt
       ${PULL_REQUEST_STATUS_FIELDS}
     }
   }
@@ -171,7 +172,14 @@ export const PullRequestRevisionResponse = GraphQLResponse(
 
 export const PullRequestStatusResponse = GraphQLResponse(
   Schema.Struct({
-    node: Schema.NullOr(Schema.Struct(PullRequestStatusFields)),
+    node: Schema.NullOr(
+      Schema.Struct({
+        ...PullRequestStatusFields,
+        baseRefOid: Schema.String,
+        headRefOid: Schema.String,
+        updatedAt: Schema.DateTimeUtcFromString,
+      }),
+    ),
   }),
 )
 

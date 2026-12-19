@@ -18,11 +18,13 @@ import {
   idle,
   Phase,
   runningTurnOf,
+  turnStateOf,
   type Steer,
   type Steering,
   type Stop,
   type TurnMachine,
 } from "./turnPhase"
+import { warn } from "../diagnosticLog"
 
 export interface Cancelled {
   readonly steers: ReadonlyArray<string>
@@ -35,7 +37,7 @@ export const runTurns = Effect.fnUntraced(function* <
   Command,
   E,
 >(options: {
-  readonly harness: string
+  readonly harness: "pi" | "Claude Code" | "Codex"
   readonly machine: TurnMachine<State, Input, Command>
   readonly events: Stream.Stream<Input, E>
   readonly report: (event: HostEvent) => Effect.Effect<boolean>
@@ -160,7 +162,7 @@ export const runTurns = Effect.fnUntraced(function* <
 
   yield* options.events.pipe(
     Stream.runForEach(offer),
-    Effect.catchCause((cause) => Effect.logWarning(`${options.harness} stopped`, cause)),
+    Effect.catchCause((cause) => warn(`${options.harness} stopped`, cause)),
     Effect.andThen(
       Queue.offer(
         steps,
@@ -179,6 +181,8 @@ export const runTurns = Effect.fnUntraced(function* <
 
   return {
     closed: Deferred.await(closed),
+    isRunning: () => Phase.$is("Running")(phase),
+    current: () => turnStateOf(phase),
     stopped: Effect.sync(() => Phase.$is("Exited")(phase)),
     steer: (steer: Steer) =>
       Effect.sync(() => {

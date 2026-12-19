@@ -16,6 +16,7 @@ import { connect } from "node:net"
 import { basename, delimiter, join, resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { parseArgs } from "node:util"
+import { electronArgs } from "../../../../scripts/electronLaunch.ts"
 import { pinDesktop, pinServer, workspaceBuild } from "../../../../scripts/pinBuild.ts"
 import { type Builds, buildApps, checkBuilds, currentBuilds } from "./builds.ts"
 import { Cdp, cdpJson } from "./cdp.ts"
@@ -34,6 +35,7 @@ import { writeAgentCommands } from "../../../../apps/server/test/agentCommands.t
 import {
   DEMO_SCENARIOS,
   configureDemoWindow,
+  demoWindowPreload,
   demoSeeded,
   seedingState,
   sendEndpoint,
@@ -757,18 +759,10 @@ const launch = async (options: {
 
     env["VERIFY_GLASS_FOLDER_PICK"] = paths.folderPick
 
-    const preloads = [
-      join(import.meta.dirname, "folder-pick.cjs"),
-      ...(options.failBackendStart ? [join(import.meta.dirname, "fail-backend-start.cjs")] : []),
-    ]
-
-    env["NODE_OPTIONS"] = [
-      env["NODE_OPTIONS"] ?? "",
-      // WARNING: NODE_OPTIONS consumes backslash escapes inside quoted paths.
-      ...preloads.map((preload) => `--require "${preload.replaceAll("\\", "/")}"`),
-    ]
-      .join(" ")
-      .trim()
+    if (options.failBackendStart) {
+      const fault = join(import.meta.dirname, "fail-backend-start.cjs").replaceAll("\\", "/")
+      env["NODE_OPTIONS"] = `${env["NODE_OPTIONS"] ?? ""} --require ${JSON.stringify(fault)}`.trim()
+    }
 
     const inherited: NodeJS.ProcessEnv = workspace ? {} : process.env
 
@@ -820,13 +814,9 @@ const glassEnv = (state: GlassLaunch) => {
   }
 
   env["GLASS_HOME"] = runPaths(state.id).home
-  delete env["GLASS_DATA_DIRECTORY"]
   delete env["GLASS_AGENT_HOST_BUNDLE"]
   delete env["VITE_DEV_SERVER_URL"]
   delete env["ELECTRON_RUN_AS_NODE"]
-
-  // WARNING: Outside CI, background.cjs never shows a window on Linux, and Chromium draws hidden windows at 1 fps.
-  if (process.env["CI"]) env["CI"] = process.env["CI"]
 
   return env
 }
@@ -835,18 +825,18 @@ const spawnGlass = (id: string, env: NodeJS.ProcessEnv, args: Array<string> = []
   const paths = runPaths(id)
   const electron: string = createRequire(join(desktopDir, "package.json"))("electron")
 
-  return startDetached(
-    electron,
-    [
-      "-r",
-      join(desktopDir, "e2e", "background.cjs"),
-      join(paths.state, "apps/desktop"),
-      `--user-data-dir=${paths.userData}`,
-      ...args,
-    ],
-    env,
-    paths.electronLog,
-  )
+  const preloads = []
+
+  if (env["VERIFY_GLASS_FOLDER_PICK"]) preloads.push(join(import.meta.dirname, "folder-pick.cjs"))
+
+  if (env["GLASS_DEMO_WINDOW"]) preloads.push(demoWindowPreload)
+
+  const baseArgs = electronArgs(join(paths.state, "apps/desktop"), {
+    userData: paths.userData,
+    preloads,
+  })
+
+  return startDetached(electron, [...baseArgs, ...args], env, paths.electronLog)
 }
 
 const startGlass = async (
@@ -1423,7 +1413,6 @@ const main = async () => {
         const { endpoint } = await backendState(page)
         const port = Number(new URL(endpoint?.url ?? fail("the backend is not up")).port)
         const pid = listenerPid(port) ?? fail(`nothing is listening on backend port ${port}`)
-        // WARNING: Killing the tree would take the agent host down with the backend.
         process.kill(pid, "SIGKILL")
 
         return console.log(`Killed backend pid ${pid} (port ${port})`)

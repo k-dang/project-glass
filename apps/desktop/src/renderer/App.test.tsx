@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 import {
+  ACTIVITY_PAGE_SIZE,
+  ActivityPage,
+  LoggedActivity,
   ActivityPullRequest,
   AgentModels,
   AgentReviewFinishedEvent,
@@ -18,7 +21,6 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Effect } from "effect"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
 import { RECENT_TURNS } from "../../../server/test/desktopTests"
-import { ACTIVITY_PAGE_SIZE } from "./ActivityLogPage"
 import { openReview } from "../../test/finishReview"
 import { turnEvents } from "../../test/thread"
 import { usableHarnesses } from "../../test/threadApp"
@@ -241,7 +243,7 @@ const recorded = new ActivityPullRequest({
 })
 
 it("lists Activity by day, pages older Activity, and keeps the log on return", async () => {
-  const limits: Array<{ limit: number }> = []
+  const requests: Array<{ limit: number; beforeId?: number }> = []
 
   const reply = ReplySent.make({ pullRequest: recorded, reviewThreadId: "PRRT_1", body: "Done." })
 
@@ -255,7 +257,7 @@ it("lists Activity by day, pages older Activity, and keeps the log on return", a
         seedActivity(new Date(), reply),
       ),
     ),
-    handlers: { ListActivity: recording(limits) },
+    handlers: { ListActivity: recording(requests) },
   })
 
   await user.click(await screen.findByRole("link", { name: "Activity" }))
@@ -268,22 +270,64 @@ it("lists Activity by day, pages older Activity, and keeps the log on return", a
 
   await user.click(screen.getByRole("button", { name: "Load more" }))
   await screen.findByText("Opened")
-  expect(limits).toEqual([{ limit: ACTIVITY_PAGE_SIZE }, { limit: 2 * ACTIVITY_PAGE_SIZE }])
+  expect(requests).toEqual([
+    { limit: ACTIVITY_PAGE_SIZE },
+    { limit: ACTIVITY_PAGE_SIZE, beforeId: 2 },
+  ])
   expect(screen.queryByRole("button", { name: "Load more" })).toBeNull()
 
   await user.click(screen.getByRole("link", { name: "Reviews" }))
   await user.click(await screen.findByRole("link", { name: "Activity" }))
   await screen.findByText("Opened")
-  expect(limits).toHaveLength(2)
+  expect(requests).toHaveLength(2)
 
   await user.click(screen.getByRole("button", { name: "Refresh" }))
   await waitFor(() =>
-    expect(limits).toEqual([
+    expect(requests).toEqual([
       { limit: ACTIVITY_PAGE_SIZE },
-      { limit: 2 * ACTIVITY_PAGE_SIZE },
-      { limit: 2 * ACTIVITY_PAGE_SIZE },
+      { limit: ACTIVITY_PAGE_SIZE, beforeId: 2 },
+      { limit: ACTIVITY_PAGE_SIZE },
+      { limit: ACTIVITY_PAGE_SIZE, beforeId: 2 },
     ]),
   )
+})
+
+it("starts from the newest page when the Activity viewer changes", async () => {
+  const requests: Array<number | undefined> = []
+  let viewer = "alice"
+
+  const { user } = mount({
+    handlers: {
+      ListActivity: ({ beforeId }) => {
+        requests.push(beforeId)
+
+        const activity = ReplySent.make({
+          pullRequest: recorded,
+          reviewThreadId: "PRRT_1",
+          body: viewer,
+        })
+
+        return Effect.succeed(
+          new ActivityPage({
+            viewer,
+            activities: [new LoggedActivity({ id: 5, occurredAt: DateTime.nowUnsafe(), activity })],
+            nextBeforeId: 5,
+          }),
+        )
+      },
+    },
+  })
+
+  await user.click(await screen.findByRole("link", { name: "Activity" }))
+  await screen.findByText("alice")
+  viewer = "bob"
+  await user.click(screen.getByRole("button", { name: "Load more" }))
+  await screen.findByText("bob")
+  expect(screen.queryByText("alice")).toBeNull()
+  viewer = "Bob"
+  await user.click(screen.getByRole("button", { name: "Refresh" }))
+  await screen.findByText("Bob")
+  expect(requests).toEqual([undefined, 5, undefined, undefined])
 })
 
 const noModels = () => usableHarnesses(() => new AgentModels({ defaultModel: null, models: [] }))

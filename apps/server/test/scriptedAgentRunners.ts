@@ -5,10 +5,9 @@ import { type AgentTask, AgentRunners } from "../src/agentRunners"
 import { counter } from "./counter"
 import { filesIn } from "./filesIn"
 
-export type ScriptedReply =
-  | { readonly answer: unknown }
-  | { readonly fail: AgentFailure["reason"] }
-  | "hold"
+type Reply = { readonly answer: unknown } | { readonly fail: AgentFailure["reason"] }
+
+export type ScriptedReply = Reply | "hold"
 
 export interface ScriptedSettings {
   readonly reply: ScriptedReply
@@ -23,29 +22,28 @@ interface ScriptedRun {
 
 export const scriptedAgentRunners = Effect.fnUntraced(function* (initial: ScriptedSettings) {
   let settings = initial
-  let held = yield* Deferred.make<void>()
+  let held = yield* Deferred.make<Reply>()
   const selections: Array<AgentHarness> = []
   const runs: Array<ScriptedRun> = []
   const selecting = counter()
   const started = counter()
   const interrupted = counter()
 
-  const answer = <A>(task: AgentTask<A>): Effect.Effect<A, AgentFailure> => {
-    const { reply } = settings
+  const start = (run: ScriptedRun, reply: Effect.Effect<Reply>) => {
+    runs.push(run)
+    started.add()
 
-    return reply === "hold"
-      ? Deferred.await(held).pipe(Effect.flatMap(() => answer(task)))
-      : "fail" in reply
-        ? Effect.fail(agentFailure(reply.fail, `The scripted runner failed: ${reply.fail}.`))
-        : Schema.decodeUnknownEffect(task.answer)(reply.answer).pipe(
-            Effect.mapError(() =>
-              agentFailure(
-                "unusable-output",
-                `The scripted runner's ${task.subject} won't decode.`,
-              ),
-            ),
-          )
+    return reply
   }
+
+  const answer = <A>(task: AgentTask<A>, reply: Reply): Effect.Effect<A, AgentFailure> =>
+    "fail" in reply
+      ? Effect.fail(agentFailure(reply.fail, `The scripted runner failed: ${reply.fail}.`))
+      : Schema.decodeUnknownEffect(task.answer)(reply.answer).pipe(
+          Effect.mapError(() =>
+            agentFailure("unusable-output", `The scripted runner's ${task.subject} won't decode.`),
+          ),
+        )
 
   const layer = Layer.succeed(
     AgentRunners,
@@ -63,18 +61,17 @@ export const scriptedAgentRunners = Effect.fnUntraced(function* (initial: Script
 
           return {
             run: <A>(task: AgentTask<A>) =>
-              Effect.suspend(() => {
-                // WARNING: a test waiting on started can resume as soon as started.add() runs, so fix the reply and hold first.
-                const answering = answer(task)
-                runs.push({
-                  harness: engineSettings.harness,
-                  task,
-                  files: filesIn(task.checkout),
-                })
-                started.add()
-
-                return answering
-              }).pipe(
+              Effect.suspend(() =>
+                start(
+                  {
+                    harness: engineSettings.harness,
+                    task,
+                    files: filesIn(task.checkout),
+                  },
+                  settings.reply === "hold" ? Deferred.await(held) : Effect.succeed(settings.reply),
+                ),
+              ).pipe(
+                Effect.flatMap((reply) => answer(task, reply)),
                 Effect.mapError((failure) =>
                   agentFailure(failure.reason, failure.message, engineSettings),
                 ),
@@ -96,12 +93,12 @@ export const scriptedAgentRunners = Effect.fnUntraced(function* (initial: Script
       Effect.sync(() => {
         settings = next
       }),
-    release: (reply: ScriptedReply) =>
+    release: (reply: Reply) =>
       Effect.gen(function* () {
         settings = { ...settings, reply }
         const releasing = held
-        held = yield* Deferred.make<void>()
-        yield* Deferred.succeed(releasing, undefined)
+        held = yield* Deferred.make<Reply>()
+        yield* Deferred.succeed(releasing, reply)
       }),
   }
 })

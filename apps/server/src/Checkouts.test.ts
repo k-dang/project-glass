@@ -1,6 +1,12 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
-import { type NoCredentials, PullRequestRef, Revision, StaleRevision } from "@glass/contracts"
+import {
+  type NoCredentials,
+  PullRequestRef,
+  repositoryKey,
+  Revision,
+  StaleRevision,
+} from "@glass/contracts"
 import {
   ConfigProvider,
   Context,
@@ -20,11 +26,13 @@ import { vi } from "vite-plus/test"
 import { eventually } from "../test/eventually"
 import { filesIn } from "../test/filesIn"
 import { gitIn } from "../test/gitRepositories"
+import { trafficMeter } from "../test/fakeGitRemote"
 import { type FakeGitHub, startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestSeed, VIEWER } from "../test/fakePullRequest"
 import { isolatedHome, LAUNCH_TOKEN } from "../test/harness"
 import { CheckoutFailure, Checkouts, repositoryLock } from "./Checkouts"
-import { Git } from "./git"
+import { Git, GitFailed } from "./git"
+import { gitBasicAuthorization } from "./gitEnv"
 import { GitHubAuth } from "./github/GitHubAuth"
 import { Deadlines, ServerConfig } from "./ServerConfig"
 
@@ -37,10 +45,12 @@ const fixture = Effect.fnUntraced(function* ({
   token = VIEWER.token,
   resolveToken = Effect.succeed({ token: Redacted.make(token), source: "GH_TOKEN" }),
   home: sharedHome,
+  git = Git.layer,
 }: {
   readonly token?: string
   readonly resolveToken?: GitHubAuth["Service"]["resolveToken"]
   readonly home?: string
+  readonly git?: typeof Git.layer
 } = {}) {
   const github = yield* startFakeGitHub({ git: true })
   const home = sharedHome ?? (yield* isolatedHome)
@@ -52,7 +62,7 @@ const fixture = Effect.fnUntraced(function* ({
       Layer.provide(
         Layer.succeed(GitHubAuth, GitHubAuth.of({ resolveToken, forgetToken: Effect.void })),
       ),
-      Layer.provide(Git.layer),
+      Layer.provideMerge(git),
       Layer.provide(ServerConfig.layer),
       Layer.provide(NodeServices.layer),
       Layer.provide(
@@ -76,7 +86,7 @@ const fixture = Effect.fnUntraced(function* ({
   const failure = (pr: FakePullRequest, requested = revision(pr)) =>
     Effect.flip(Effect.scoped(checkout(pr, requested)))
 
-  return { github, home, checkout, failure }
+  return { github, home, checkout, failure, checkouts, git: Context.get(services, Git) }
 })
 
 const seed = (github: FakeGitHub, overrides: Partial<FakePullRequestSeed> = {}) =>
@@ -125,6 +135,68 @@ it.live(
     }),
 )
 
+it.live("a failed checkout never removes a destination it did not create", () =>
+  Effect.gen(function* () {
+    const { github, home, checkouts } = yield* fixture()
+    const pr = seed(github)
+    const folder = join(home, "held")
+    const keep = join(folder, "notes.txt")
+    yield* Effect.promise(() => mkdir(folder))
+    yield* Effect.promise(() => writeFile(keep, "keep me"))
+
+    const error = yield* Effect.flip(
+      Effect.scoped(checkouts.checkoutInto(reference(pr), revision(pr), folder)),
+    )
+
+    assertFailure(error, "storage")
+    assert.strictEqual(readFileSync(keep, "utf8"), "keep me")
+  }),
+)
+
+it.live("discards a new checkout when its caller fails before accepting it", () =>
+  Effect.gen(function* () {
+    const { github, home, checkouts } = yield* fixture()
+    const pr = seed(github)
+    const folder = join(home, "review")
+
+    const preparing = checkouts
+      .checkoutInto(reference(pr), revision(pr), folder)
+      .pipe(Effect.andThen(Effect.fail("review failed")), Effect.scoped)
+
+    assert.strictEqual(yield* Effect.flip(preparing), "review failed")
+    assert.isFalse(existsSync(folder))
+  }),
+)
+
+it.live("retains the base and fills a blobless clone for an offline diff", () =>
+  Effect.gen(function* () {
+    const { github, home, checkout, git } = yield* fixture()
+    const pr = seed(github)
+    const clone = cloneOf(home, pr)
+    const auth = `http.extraHeader=Authorization: ${gitBasicAuthorization(VIEWER.token)}`
+    const remote = `${github.gitUrl}/${pr.owner}/${pr.repo}.git`
+    const ref = `refs/pull/${pr.number}`
+
+    yield* git.isolated(
+      ["-c", auth, "clone", "--bare", "--quiet", "--filter=blob:none", remote, clone],
+      {},
+    )
+    yield* git.isolated(["-C", clone, "-c", auth, "fetch", "--quiet", "origin", `${ref}/head`], {})
+    assert.match(
+      gitIn(clone, "rev-list", "--objects", "--missing=print", "FETCH_HEAD"),
+      /^\?[0-9a-f]+$/m,
+    )
+
+    const directory = yield* checkout(pr)
+    github.unavailableRepositories.add(`${pr.owner}/${pr.repo}`)
+
+    assert.strictEqual(gitIn(clone, "rev-parse", `${ref}/base`), pr.base.sha)
+    assert.strictEqual(gitIn(directory, "rev-parse", "HEAD^"), pr.base.sha)
+    assert.strictEqual(gitIn(directory, "rev-parse", "HEAD"), pr.head.sha)
+    assert.include(gitIn(directory, "diff", `${pr.base.sha}...HEAD`), "+hello name")
+  }).pipe(Effect.scoped),
+)
+
 it.live("clones a repository once and only fetches for later checkouts", () =>
   Effect.gen(function* () {
     const { github, home, checkout } = yield* fixture()
@@ -144,30 +216,34 @@ it.live("clones a repository once and only fetches for later checkouts", () =>
 
 it.live("checks out one repository at a time and different repositories at once", () =>
   Effect.gen(function* () {
-    const { github, checkout } = yield* fixture()
+    const clones = trafficMeter()
+    const release = yield* Deferred.make<never, GitFailed>()
 
-    const together = (prs: ReadonlyArray<FakePullRequest>) =>
-      Effect.forEach(prs, (pr) => checkout(pr), {
-        concurrency: "unbounded",
-      }).pipe(Effect.scoped)
+    const { github, failure } = yield* fixture({
+      git: Layer.mock(Git)({ isolated: () => clones.around(Deferred.await(release)) }),
+    })
 
-    github.gitTraffic.hold()
-    const sameRepository = [seed(github), seed(github, { head: { sha: "h2", files: {} } })]
-    const repository = `${sameRepository[0]!.owner}/${sameRepository[0]!.repo}`.toLowerCase()
-    const checkingOut = yield* Effect.forkChild(together(sameRepository))
+    const first = seed(github, { number: 1 })
+    const second = seed(github, { number: 2 })
+    const other = seed(github, { repo: "other" })
+
+    const checkingOut = yield* Effect.forEach([first, second, other], (pr) => failure(pr), {
+      concurrency: "unbounded",
+    }).pipe(Effect.forkChild)
+
     yield* eventually(
       Effect.gen(function* () {
-        assert.strictEqual(github.gitTraffic.inFlight, 1)
-        assert.strictEqual(yield* repositoryLock.waiting(repository), 1)
+        assert.strictEqual(clones.inFlight, 2)
+        assert.strictEqual(yield* repositoryLock.waiting(repositoryKey(first)), 1)
       }),
     )
-    github.gitTraffic.release()
-    yield* Fiber.join(checkingOut)
-    assert.strictEqual(github.gitTraffic.mostAtOnce, 1)
 
-    github.gitTraffic.gather(2)
-    yield* together([seed(github, { repo: "first" }), seed(github, { repo: "second" })])
-    assert.strictEqual(github.gitTraffic.mostAtOnce, 2)
+    yield* Deferred.fail(
+      release,
+      new GitFailed({ args: ["clone"], code: 128, stderr: "Could not resolve host" }),
+    )
+
+    for (const error of yield* Fiber.join(checkingOut)) assertFailure(error, "unreachable")
   }),
 )
 

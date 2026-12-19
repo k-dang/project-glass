@@ -7,6 +7,7 @@ import {
   repositoryKey,
   referenceText,
 } from "@glass/contracts"
+import { fuzzyScore } from "@ui-sdk/core/text-match"
 import {
   Command,
   CommandGroup,
@@ -47,11 +48,61 @@ const recentAtom = Atom.make<ReadonlyArray<string>>([]).pipe(Atom.keepAlive)
 
 const RECENT_LIMIT = 5
 
+export const JUMP_LIMIT = 20
+
+const KEYWORD_SCORE_WEIGHT = 0.95
+
 type Row = Omit<Action, "group">
 
 interface Section {
   readonly label: string
   readonly entries: ReadonlyArray<{ readonly value: string; readonly row: Row }>
+  readonly total: number
+}
+
+interface RankedJumps<T> {
+  readonly rows: ReadonlyArray<T>
+  readonly total: number
+}
+
+const emptyJumps: RankedJumps<Row> = { rows: [], total: 0 }
+
+const jumpScore = (row: Pick<Row, "title" | "keywords">, query: string): number => {
+  let best = fuzzyScore(row.title, query)
+
+  for (const keyword of row.keywords ?? [])
+    best = Math.max(best, fuzzyScore(keyword, query) * KEYWORD_SCORE_WEIGHT)
+
+  return best
+}
+
+export const rankJumps = <T extends Pick<Row, "title" | "keywords">>(
+  rows: ReadonlyArray<T>,
+  query: string,
+  limit = JUMP_LIMIT,
+): RankedJumps<T> => {
+  if (query.trim() === "") return { rows: [], total: 0 }
+
+  const scored: Array<{ readonly row: T; readonly score: number }> = []
+
+  for (const row of rows) {
+    const score = jumpScore(row, query)
+
+    if (score > 0) scored.push({ row, score })
+  }
+
+  scored.sort((a, b) => b.score - a.score)
+
+  const capped: Array<T> = []
+  const count = Math.min(limit, scored.length)
+
+  for (let index = 0; index < count; index++) {
+    const match = scored[index]
+
+    if (match !== undefined) capped.push(match.row)
+  }
+
+  return { rows: capped, total: scored.length }
 }
 
 export function OpenPullRequestButton() {
@@ -206,7 +257,7 @@ function MenuBody({
   const registry = useContext(RegistryContext)
   const [query, setQuery] = useState("")
   const [recent, setRecent] = useAtom(recentAtom)
-  const jumps = useJumps(props)
+  const jumps = useJumps(props.onOpen, props.onOpenThread)
 
   const pasted = pastedRows(
     query,
@@ -218,6 +269,9 @@ function MenuBody({
   const pastedList = [pasted.open, pasted.queue].filter((row) => row !== null)
   const trimmed = query.trim()
   const searching = trimmed !== ""
+  const showJumps = searching && pastedList.length === 0
+  const matchedPullRequests = showJumps ? rankJumps(jumps.pullRequests, trimmed) : emptyJumps
+  const matchedThreads = showJumps ? rankJumps(jumps.threads, trimmed) : emptyJumps
   const mounted = mountedActions()
 
   const byId = new Map(
@@ -250,8 +304,8 @@ function MenuBody({
               mounted.filter((action) => action.group === group),
             ),
           ),
-          section("PRs", searching ? jumps.pullRequests : []),
-          section("Threads", searching ? jumps.threads : []),
+          section("PRs", matchedPullRequests.rows, "", matchedPullRequests.total),
+          section("Threads", matchedThreads.rows, "", matchedThreads.total),
           section("Start a Thread", searching ? [startRow] : []),
         ]
   ).filter(({ entries }) => entries.length > 0)
@@ -304,46 +358,72 @@ function MenuBody({
   )
 }
 
-const section = (label: string, rows: ReadonlyArray<Row>, prefix = ""): Section => ({
+const section = (
+  label: string,
+  rows: ReadonlyArray<Row>,
+  prefix = "",
+  total = rows.length,
+): Section => ({
   label,
   entries: rows.map((row) => ({ value: prefix + row.id, row })),
+  total,
 })
 
-function useJumps({ onOpen, onOpenThread }: Destinations) {
+function useJumps(onOpen: Destinations["onOpen"], onOpenThread: Destinations["onOpenThread"]) {
   const pullRequests = useAtomValue(knownPullRequestsAtom)
 
   const threads = Option.getOrElse(AsyncResult.value(useAtomValue(threadsAtom)), () => [])
 
-  return {
-    pullRequests: pullRequests.map(({ ref, title }): Row => ({
+  const pullRequestRows: Array<Row> = []
+
+  for (const { ref, title } of pullRequests) {
+    const refText = referenceText(ref)
+
+    pullRequestRows.push({
       id: `pr:${referenceKey(ref)}`,
       title,
-      detail: referenceText(ref),
+      detail: refText,
       icon: GitPullRequest,
-      keywords: [referenceText(ref)],
+      keywords: [refText],
       run: () => onOpen(ref),
-    })),
-    threads: threads
-      .filter(({ forReview }) => !forReview)
-      .map(({ id, name, branch, repository }): Row => ({
-        id: `thread:${id}`,
-        title: name,
-        detail: repositoryKey(repository),
-        icon: Sparkles,
-        keywords: [repositoryKey(repository), ...(branch === null ? [] : [branch])],
-        run: () => onOpenThread(id),
-      })),
+    })
   }
+
+  const threadRows: Array<Row> = []
+
+  for (const { id, name, branch, repository, forReview } of threads) {
+    if (forReview) continue
+
+    const repoKey = repositoryKey(repository)
+
+    threadRows.push({
+      id: `thread:${id}`,
+      title: name,
+      detail: repoKey,
+      icon: Sparkles,
+      keywords: branch === null ? [repoKey] : [repoKey, branch],
+      run: () => onOpenThread(id),
+    })
+  }
+
+  return { pullRequests: pullRequestRows, threads: threadRows }
 }
 
 function MenuSection(props: { section: Section }) {
-  const { label, entries } = props.section
+  const { label, entries, total } = props.section
 
   return (
     <CommandGroup className="not-first:mt-1.5">
-      <CommandGroupLabel className="px-2.5 pt-1.5 pb-1 text-2xs font-medium text-muted-foreground">
-        {label}
-      </CommandGroupLabel>
+      <div className="flex items-center justify-between px-2.5 pt-1.5 pb-1">
+        <CommandGroupLabel className="text-2xs font-medium text-muted-foreground">
+          {label}
+        </CommandGroupLabel>
+        {total > entries.length && (
+          <span className="text-2xs text-muted-foreground">
+            Top {entries.length} of {total}
+          </span>
+        )}
+      </div>
       {entries.map(({ value, row }) => (
         <CommandItem
           key={value}

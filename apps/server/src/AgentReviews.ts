@@ -10,6 +10,7 @@ import {
   Hotspot,
   LowAttentionFile,
   PullRequestRef,
+  referenceKey,
   Revision,
   type TurnEnding,
 } from "@glass/contracts"
@@ -30,7 +31,7 @@ import {
 } from "effect"
 import { SqlClient } from "effect/sql"
 import { join } from "node:path"
-import { type AgentReviewAnswer, acceptedReviewOf } from "./agentHost/submitReviewTool"
+import { type AgentReviewAnswer, acceptedReviewOf } from "./agentHost/reviewTools"
 import { agentReviewInstructions, agentReviewPrompt, MAX_HOTSPOTS } from "./agentReviewPrompt"
 import { type CheckoutRunFailure, CheckoutRuns } from "./CheckoutRuns"
 import { GitHubClient } from "./github/GitHubClient"
@@ -40,6 +41,7 @@ import { type JobState, pullRequestJobs, type PullRequestJob } from "./pullReque
 import { Deadlines, ServerConfig } from "./ServerConfig"
 import { engineSettingsOf, SettingsStore } from "./SettingsStore"
 import { Threads } from "./Threads"
+import { warn } from "./diagnosticLog"
 
 const BACKGROUND_SLOTS = 2
 
@@ -223,9 +225,7 @@ export class AgentReviews extends Context.Service<
       const removeThread = (threadId: string) =>
         threads.remove(threadId).pipe(
           Effect.catchTag("ThreadNotFound", () => Effect.void),
-          Effect.catch((cause) =>
-            Effect.logWarning("Couldn't remove an Agent review's Thread", cause),
-          ),
+          Effect.catch((cause) => warn("Couldn't remove an Agent review's Thread", cause)),
         )
 
       const checkoutsFolder = join(config.dataDirectory, "agent-review-checkouts")
@@ -264,12 +264,13 @@ export class AgentReviews extends Context.Service<
             Effect.forEach(
               paths,
               (path) =>
-                fs.remove(path, { recursive: true, force: true }).pipe(
-                  Effect.ignore({
-                    log: "Warn",
-                    message: "Couldn't remove an Agent review's checkout",
-                  }),
-                ),
+                fs
+                  .remove(path, { recursive: true, force: true })
+                  .pipe(
+                    Effect.catch((cause) =>
+                      warn("Couldn't remove an Agent review's checkout", cause),
+                    ),
+                  ),
               { concurrency: REMOVES_AT_ONCE, discard: true },
             ),
           ),
@@ -360,11 +361,7 @@ export class AgentReviews extends Context.Service<
 
           yield* threads
             .dropReviewCheckout(run.threadId)
-            .pipe(
-              Effect.catch((cause) =>
-                Effect.logWarning("Couldn't drop an Agent review's checkout", cause),
-              ),
-            )
+            .pipe(Effect.catch((cause) => warn("Couldn't drop an Agent review's checkout", cause)))
 
           return review
         })
@@ -375,7 +372,7 @@ export class AgentReviews extends Context.Service<
             const { runner, instructions } = yield* restore(reviewSettings)
             yield* jobs.progress(job, (progress) => ({ ...progress, runner }))
 
-            const threadId = newId()
+            const threadId = newId(referenceKey(pr))
             const folder = join(checkoutsFolder, threadId)
 
             const input = yield* restore(
@@ -406,9 +403,7 @@ export class AgentReviews extends Context.Service<
               Effect.catchTag("ThreadError", ({ message }) =>
                 Effect.fail(failure("runner", message, runner)),
               ),
-              Effect.onError(() =>
-                fs.remove(folder, { recursive: true, force: true }).pipe(Effect.ignore),
-              ),
+              Effect.scoped,
             )
 
             yield* restore(follow({ threadId, revision, runner, files: input.files })).pipe(
@@ -438,9 +433,7 @@ export class AgentReviews extends Context.Service<
 
       yield* unkept.pipe(
         Effect.flatMap((found) => removeAll(found).pipe(Effect.forkIn(scope))),
-        Effect.catch((cause) =>
-          Effect.logWarning("Couldn't remove what no Agent review keeps", cause),
-        ),
+        Effect.catch((cause) => warn("Couldn't remove what no Agent review keeps", cause)),
       )
 
       return AgentReviews.of({

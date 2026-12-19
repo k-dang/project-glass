@@ -1,10 +1,30 @@
-import { Thread, ThreadsListed, ThreadsRemoved, threadChanges, threadLists } from "@glass/contracts"
-import { Effect, Predicate, Stream } from "effect"
+import {
+  emptyTranscript,
+  StatusChanged,
+  TranscriptSnapshot,
+  StandingSettled,
+  StandingWorking,
+  Thread,
+  ThreadsListed,
+  ThreadsRemoved,
+  threadChanges,
+  threadLists,
+} from "@glass/contracts"
+import { Deferred, Effect, Exit, Option, Predicate, Stream } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { eventually } from "../../test/eventually"
+import { backendReachableAtom } from "./backend"
 import { expect, it, vi } from "vite-plus/test"
 import { threadFields } from "../../test/thread"
 import { testRegistry } from "../../test/testBackend"
 import { toast } from "@/components/ui/toast"
-import { removeSettledThreads } from "./threadsArea"
+import {
+  cachedTranscriptAtom,
+  removeSettledThreads,
+  threadsAtom,
+  threadStandingsAtom,
+  transcriptAtom,
+} from "./threadsArea"
 
 vi.mock("@/components/ui/toast", () => ({ toast: vi.fn<typeof toast>() }))
 
@@ -86,4 +106,147 @@ it("reports failures alongside removed and skipped Settled Threads", async () =>
     type: "error",
     title: "Settled Threads: 1 removed, 1 skipped, 1 failed",
   })
+})
+
+it("keeps the open Thread visible until its subscriptions reconnect with fresh data", async () => {
+  const id = "task"
+  const transcript = transcriptAtom(id)
+  let returned = false
+  let opened = 0
+  let closed = 0
+
+  const live = <A>(updates: Stream.Stream<A>) => {
+    opened++
+
+    return updates.pipe(
+      Stream.concat(Stream.never),
+      Stream.ensuring(
+        Effect.sync(() => {
+          closed++
+        }),
+      ),
+    )
+  }
+
+  const registry = testRegistry({
+    handlers: {
+      WatchThreads: () =>
+        live(
+          Stream.make(
+            ThreadsListed.make({ threads: [threadOf(id, returned ? "Named" : "Starting")] }),
+          ),
+        ),
+      WatchThreadStandings: () =>
+        live(
+          Stream.make([
+            {
+              threadId: id,
+              standing: returned
+                ? StandingSettled.make({ ended: null, unseen: false })
+                : StandingWorking.make({}),
+            },
+          ]),
+        ),
+      WatchTranscript: () =>
+        live(
+          Stream.make(
+            TranscriptSnapshot.make(emptyTranscript),
+            StatusChanged.make({ status: returned ? "Fresh" : "First" }),
+          ),
+        ),
+    },
+  })
+
+  registry.mount(threadsAtom)
+  registry.mount(threadStandingsAtom)
+  registry.mount(transcript)
+
+  const current = () => [
+    Option.getOrUndefined(AsyncResult.value(registry.get(threadsAtom)))?.[0]?.name,
+    Option.getOrUndefined(AsyncResult.value(registry.get(threadStandingsAtom)))?.get(id)?._tag,
+    Option.getOrUndefined(AsyncResult.value(registry.get(transcript)))?.status,
+  ]
+
+  const original = ["Starting", "Working", "First"]
+  await eventually(() => expect(current()).toEqual(original))
+
+  registry.set(backendReachableAtom, false)
+  await eventually(() => expect(closed).toBe(3))
+  expect(current()).toEqual(original)
+  returned = true
+  registry.set(backendReachableAtom, true)
+
+  await eventually(() => expect(current()).toEqual(["Named", "Settled", "Fresh"]))
+  expect(opened).toBe(6)
+})
+
+it("closes WatchTranscript on unmount while keeping a cached snapshot for instant revisit", async () => {
+  const id = "revisit-task"
+  const transcript = transcriptAtom(id)
+  const cached = cachedTranscriptAtom(id)
+  const freshSnapshot = Deferred.makeUnsafe<void>()
+  let opened = 0
+  let closed = 0
+
+  const registry = testRegistry({
+    handlers: {
+      WatchTranscript: () => {
+        const visit = ++opened
+
+        const updates =
+          visit === 1
+            ? Stream.make(
+                TranscriptSnapshot.make(emptyTranscript),
+                StatusChanged.make({ status: "First" }),
+              )
+            : Stream.fromEffect(
+                Deferred.await(freshSnapshot).pipe(
+                  Effect.as(TranscriptSnapshot.make({ ...emptyTranscript, status: "Fresh" })),
+                ),
+              )
+
+        return updates.pipe(
+          Stream.concat(Stream.never),
+          Stream.ensuring(
+            Effect.sync(() => {
+              closed++
+            }),
+          ),
+        )
+      },
+    },
+  })
+
+  const unmountFirst = registry.mount(transcript)
+
+  await eventually(() =>
+    expect(Option.getOrUndefined(AsyncResult.value(registry.get(transcript)))?.status).toBe(
+      "First",
+    ),
+  )
+  expect(opened).toBe(1)
+  expect(closed).toBe(0)
+
+  unmountFirst()
+
+  await eventually(() => expect(closed).toBe(1))
+  expect(Option.getOrUndefined(AsyncResult.value(registry.get(cached)))?.status).toBe("First")
+
+  const unmountSecond = registry.mount(transcript)
+  const immediate = registry.get(transcript)
+
+  expect(Option.getOrUndefined(AsyncResult.value(immediate))?.status).toBe("First")
+  expect(immediate.waiting).toBe(true)
+  await eventually(() => expect(opened).toBe(2))
+
+  Deferred.doneUnsafe(freshSnapshot, Exit.void)
+
+  await eventually(() =>
+    expect(Option.getOrUndefined(AsyncResult.value(registry.get(transcript)))?.status).toBe(
+      "Fresh",
+    ),
+  )
+
+  unmountSecond()
+  await eventually(() => expect(closed).toBe(2))
 })

@@ -1,7 +1,5 @@
 import { Schema, SchemaGetter } from "effect"
 
-// WARNING: Mirrors `codex app-server generate-json-schema --out <dir>` from codex-cli 0.177.3; regenerate there and compare before changing a shape.
-
 export type ApprovalPolicy = "untrusted" | "on-request" | "never"
 
 export type ApprovalsReviewer = "user" | "auto_review"
@@ -89,7 +87,7 @@ export interface RequestParams {
     readonly threadId: string
     readonly expectedTurnId: string
     readonly input: ReadonlyArray<UserInput>
-    readonly clientUserMessageId?: string
+    readonly clientUserMessageId: string
   }
   readonly "turn/interrupt": { readonly threadId: string; readonly turnId: string }
 }
@@ -106,7 +104,9 @@ export const Turn = Schema.Struct({
 
 export type Turn = typeof Turn.Type
 
-const ThreadOpened = Schema.Struct({ thread: Schema.Struct({ id: Schema.String }) })
+const ThreadOpened = Schema.Struct({
+  thread: Schema.Struct({ id: Schema.Trimmed.check(Schema.isNonEmpty()) }),
+})
 
 const Model = Schema.Struct({
   model: Schema.String,
@@ -156,21 +156,7 @@ export const requestResults = {
 
 export type RequestResult<M extends RequestMethod> = (typeof requestResults)[M]["Type"]
 
-const OtherItem = Schema.Struct({ type: Schema.String, id: Schema.String }).pipe(
-  Schema.decodeTo(
-    Schema.Struct({ type: Schema.Literal("other"), kind: Schema.String, id: Schema.String }),
-    {
-      decode: SchemaGetter.transform(({ type, id }) => ({
-        type: "other" as const,
-        kind: type,
-        id,
-      })),
-      encode: SchemaGetter.transform(({ kind, id }) => ({ type: kind, id })),
-    },
-  ),
-)
-
-export const ThreadItem = Schema.Union([
+const KnownItem = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("userMessage"),
     id: Schema.String,
@@ -208,8 +194,28 @@ export const ThreadItem = Schema.Union([
     error: Schema.NullOr(Schema.Struct({ message: Schema.String })),
   }),
   Schema.Struct({ type: Schema.Literal("webSearch"), id: Schema.String, query: Schema.String }),
-  OtherItem,
 ])
+
+const knownKinds = new Set<string>(KnownItem.members.map((member) => member.fields.type.literal))
+
+const OtherItem = Schema.Struct({
+  type: Schema.String.check(Schema.makeFilter((kind) => !knownKinds.has(kind))),
+  id: Schema.String,
+}).pipe(
+  Schema.decodeTo(
+    Schema.Struct({ type: Schema.Literal("other"), kind: Schema.String, id: Schema.String }),
+    {
+      decode: SchemaGetter.transform(({ type, id }) => ({
+        type: "other" as const,
+        kind: type,
+        id,
+      })),
+      encode: SchemaGetter.transform(({ kind, id }) => ({ type: kind, id })),
+    },
+  ),
+)
+
+export const ThreadItem = Schema.Union([KnownItem, OtherItem])
 
 export type ThreadItem = typeof ThreadItem.Type
 

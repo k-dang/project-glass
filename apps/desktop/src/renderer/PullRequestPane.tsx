@@ -4,12 +4,13 @@ import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { FileDiff, Maximize2, RotateCw } from "lucide-react"
-import { useContext, useRef } from "react"
+import { useContext, useMemo, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { defaultDisplay, DiffView, useOpenedFiles, type ViewHandle } from "./ChangedFilesView"
-import { layOut, noneCollapsedWhenSuggested } from "./changesView"
+import { layOut, noneCollapsedWhenSuggested, pullRequestCacheScope } from "./changesView"
+import { useRetainDiffCache } from "./diffCache"
 import { PullRequestDescription } from "./PullRequestDescription"
 import { MergePullRequest } from "./MergePullRequest"
 import { ProblemAlert } from "./ProblemAlert"
@@ -32,7 +33,7 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; onClose: (
   const navigate = useNavigate()
   const problem = settledProblem(result)
   const loaded = Option.getOrNull(AsyncResult.value(result))
-  const pullRequest = useLiveStatus(loaded?.workspace.pullRequest ?? null)
+  const { pullRequest } = useLiveStatus(loaded?.workspace ?? null)
 
   return (
     <SidePanel
@@ -169,7 +170,14 @@ function LoadedPullRequest(props: {
 
 function PaneChanges(props: { workspace: PullRequestWorkspace }) {
   const { pullRequest, revision } = props.workspace
-  const { files } = layOut(props.workspace.files)
+  const cacheScope = pullRequestCacheScope(pullRequest.ref, revision)
+
+  const { files } = useMemo(
+    () => layOut(props.workspace.files, cacheScope),
+    [props.workspace.files, cacheScope],
+  )
+
+  useRetainDiffCache(files)
   const fullFiles = useFullFiles(pullRequest.ref, revision)
   const view = useRef<ViewHandle<undefined>>(null)
   const { opened, setFilesOpen } = useOpenedFiles(() => view.current)

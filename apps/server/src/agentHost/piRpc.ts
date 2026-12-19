@@ -4,6 +4,7 @@ import { launchCommand } from "../processes"
 import { HostThreadError } from "./protocol"
 import { ToolInput } from "./toolCalls"
 import { lineFramer } from "./lineFramer"
+import { warn } from "../diagnosticLog"
 
 const PI_STALE_LOCK_WAIT = Duration.seconds(30)
 
@@ -145,7 +146,6 @@ export const SessionState = Schema.Struct({
 
 export const AvailableModels = Schema.Struct({ models: Schema.Array(PiModel) })
 
-// WARNING: pi names a skill skill:name, and an extension's command may have no description.
 export const AvailableCommands = Schema.Struct({
   commands: Schema.Array(
     Schema.Struct({ name: Schema.String, description: Schema.optional(Schema.String) }),
@@ -183,7 +183,7 @@ export const startPiRpc = Effect.fnUntraced(function* (
       ),
     )
     .pipe(
-      Effect.tapError((cause) => Effect.logWarning("pi could not start", cause)),
+      Effect.tapError((cause) => warn("pi could not start", cause)),
       Effect.mapError((error) =>
         Predicate.isTagged(error.reason, "NotFound")
           ? new HostThreadError({
@@ -230,9 +230,7 @@ export const startPiRpc = Effect.fnUntraced(function* (
 
   yield* child.stderr.pipe(
     Stream.decodeText(),
-    Stream.runForEach((chunk) =>
-      chunk.trim() === "" ? Effect.void : Effect.logWarning("pi wrote to stderr", chunk),
-    ),
+    Stream.runForEach((chunk) => (chunk.trim() === "" ? Effect.void : warn("pi wrote to stderr"))),
     Effect.ignore,
     Effect.forkIn(scope),
   )

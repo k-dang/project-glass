@@ -13,6 +13,7 @@ import {
 } from "effect"
 import { McpSchema, McpServer } from "effect/ai"
 import { digest, MCP_PATH } from "../mcp/mcpHttp"
+import { WriteLock } from "../writeLock"
 import { Journal } from "./Journal"
 import {
   failedToolCall,
@@ -60,6 +61,8 @@ export const lostConnection = failedToolCall(
   "Glass lost its connection during this call, so it may or may not have happened. Check list_threads or list_started_work before trying again.",
 )
 
+const offers = WriteLock.single("HostGlassTools.offer")
+
 const encodeTools = Schema.encodeSync(Schema.fromJsonString(Schema.Array(McpSchema.Tool)))
 
 export class HostGlassTools extends Context.Service<
@@ -99,6 +102,7 @@ export class HostGlassTools extends Context.Service<
       const pending = new Map<string, Pending>()
       let watcher: Watcher | null = null
       let offered = encodeTools([])
+      let visible = new Set<string>()
 
       const failPending = (matches: (waiting: Pending) => boolean) =>
         Effect.forEach(
@@ -140,6 +144,13 @@ export class HostGlassTools extends Context.Service<
           ),
         )
 
+      const register = (tool: McpSchema.Tool) =>
+        server.addTool({
+          tool,
+          annotations: Context.make(McpSchema.EnabledWhen, () => visible.has(tool.name)),
+          handle: relayed(tool.name),
+        })
+
       const release = (ended: Watcher) =>
         Effect.suspend(() => {
           if (watcher === ended) watcher = null
@@ -152,27 +163,28 @@ export class HostGlassTools extends Context.Service<
 
       return HostGlassTools.of({
         listening: (listened) => Deferred.succeed(port, listened).pipe(Effect.asVoid),
-        offer: (offeredTo, tools) =>
-          Effect.suspend(() => {
-            if (offeredTo !== host) return Effect.fail(new HostReplaced())
+        offer: (offeredTo, tools) => {
+          if (offeredTo !== host) return Effect.fail(new HostReplaced())
 
-            const encoded = encodeTools(tools)
+          const encoded = encodeTools(tools)
 
-            if (encoded === offered) return Effect.void
+          return offers.step({
+            check: Effect.sync(() => encoded !== offered),
+            save: (changed) =>
+              changed
+                ? Effect.forEach(tools, register, { concurrency: 1, discard: true })
+                : Effect.void,
+            apply: (changed) =>
+              Effect.suspend(() => {
+                if (!changed) return Effect.void
 
-            return Effect.forEach(
-              tools,
-              (tool) =>
-                server.addTool({ tool, annotations: Context.empty(), handle: relayed(tool.name) }),
-              { concurrency: 1, discard: true },
-            ).pipe(
-              Effect.andThen(
-                Effect.sync(() => {
-                  offered = encoded
-                }),
-              ),
-            )
-          }),
+                visible = new Set(tools.map(({ name }) => name))
+                offered = encoded
+
+                return server.notifications["notifications/tools/list_changed"]({})
+              }),
+          })
+        },
         access: (threadId, runningTurn) =>
           Effect.acquireRelease(
             Effect.sync(() => {

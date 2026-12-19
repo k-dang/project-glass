@@ -57,6 +57,7 @@ const reportReady = (address: HttpServer.HttpServer["Service"]["address"]) =>
 export const serveAgentHost = <E, R>(
   starting: Effect.Effect<HarnessSettings, E, R>,
   harnesses: (settings: HarnessSettings) => Effect.Effect<Harnesses, never, R>,
+  changes: typeof Changes.layer = Changes.layer,
 ) =>
   Effect.gen(function* () {
     const token = yield* Config.Redacted("GLASS_HOST_TOKEN")
@@ -92,7 +93,7 @@ export const serveAgentHost = <E, R>(
         ),
         Layer.provideMerge(HostGlassTools.layer),
         Layer.provideMerge(Journal.layer),
-        Layer.provide(Changes.layer),
+        Layer.provide(changes),
         Layer.provide(FolderFiles.layer),
         Layer.provide(Git.layer),
       ),

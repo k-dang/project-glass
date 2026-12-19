@@ -1,4 +1,11 @@
-import type { ChangedFile, DiffSide, LineReviewThread } from "@glass/contracts"
+import {
+  type ChangedFile,
+  type DiffSide,
+  type LineReviewThread,
+  type PullRequestRef,
+  referenceText,
+  type Revision,
+} from "@glass/contracts"
 import {
   type AnnotationSide,
   type CodeViewDiffItem,
@@ -22,8 +29,31 @@ export interface ParsedFile {
   readonly placeholder: string | null
 }
 
-// WARNING: Diffs reads file names and change type from a git file header, which GitHub's hunks omit.
-const toFileDiff = (file: ChangedFile, hunks: string | null): FileDiffMetadata | undefined => {
+export const pullRequestCacheScope = (pullRequest: PullRequestRef, revision: Revision) =>
+  `${referenceText(pullRequest)}@${revision.base}...${revision.head}`
+
+const cacheKeyOf = (scope: string | undefined, path: string, diffText: string) => {
+  let primary = 0x811c9dc5
+  let secondary = 0x050c5d1f
+
+  for (let index = 0; index < diffText.length; index++) {
+    const code = diffText.charCodeAt(index)
+    primary = Math.imul(primary ^ code, 0x01000193)
+    secondary = Math.imul(secondary ^ (code + index), 0x01000193)
+  }
+
+  const hash = `${(primary >>> 0).toString(36)}-${(secondary >>> 0).toString(36)}-${diffText.length.toString(36)}`
+
+  return scope === undefined
+    ? `diff:${JSON.stringify([path, hash])}`
+    : `diff:${JSON.stringify([scope, path, hash])}`
+}
+
+const toFileDiff = (
+  file: ChangedFile,
+  hunks: string | null,
+  scope?: string,
+): FileDiffMetadata | undefined => {
   const oldPath = file.previousPath ?? file.path
   const header = [`diff --git a/${oldPath} b/${file.path}`]
 
@@ -31,7 +61,6 @@ const toFileDiff = (file: ChangedFile, hunks: string | null): FileDiffMetadata |
 
   if (file.changeType === "deleted") header.push("deleted file mode 100644")
 
-  // WARNING: In Git-diff mode, Diffs recognizes a rename only by its similarity header (100% means unchanged).
   if (file.changeType === "renamed") {
     const similarity = hunks === null ? 100 : 50
     header.push(
@@ -49,9 +78,11 @@ const toFileDiff = (file: ChangedFile, hunks: string | null): FileDiffMetadata |
     )
   }
 
-  return processFile(`${header.join("\n")}\n`, {
+  const diffText = `${header.join("\n")}\n`
+
+  return processFile(diffText, {
     isGitDiff: true,
-    cacheKey: crypto.randomUUID(),
+    cacheKey: cacheKeyOf(scope, file.path, diffText),
   })
 }
 
@@ -65,13 +96,13 @@ const patchContent = Match.type<ChangedFile["patch"]>().pipe(
   }),
 )
 
-const parse = (file: ChangedFile): ReadonlyArray<ParsedFile> => {
+const parse = (file: ChangedFile, scope?: string): ReadonlyArray<ParsedFile> => {
   const { hunks, placeholder } = patchContent(file.patch)
-  const fileDiff = toFileDiff(file, hunks)
+  const fileDiff = toFileDiff(file, hunks, scope)
 
   if (fileDiff !== undefined) return [{ file, fileDiff, placeholder }]
 
-  const bare = toFileDiff(file, null)
+  const bare = toFileDiff(file, null, scope)
 
   return bare === undefined
     ? []
@@ -84,8 +115,8 @@ export interface ChangesLayout {
   readonly diffOf: (path: string) => FileDiffMetadata | null
 }
 
-export const layOut = (changed: ReadonlyArray<ChangedFile>): ChangesLayout => {
-  const parsed = changed.flatMap(parse)
+export const layOut = (changed: ReadonlyArray<ChangedFile>, scope?: string): ChangesLayout => {
+  const parsed = changed.flatMap((file) => parse(file, scope))
   const tree = prepareFileTreeInput(parsed.map((entry) => entry.file.path))
   const byPath = new Map(parsed.map((entry) => [entry.file.path, entry]))
   const files = tree.paths.flatMap((path) => byPath.get(path) ?? [])
@@ -173,11 +204,6 @@ const notesOn = (notes: LineNotes) => {
   })
 }
 
-export interface FileAnnotations<M> {
-  readonly annotations: Array<DiffLineAnnotation<M>>
-  readonly drawn: unknown
-}
-
 const annotationsOf = (notes: LineNotes): Array<DiffLineAnnotation<LineNote>> => [
   ...notes.reviewThreads.map((reviewThread): DiffLineAnnotation<LineNote> => ({
     side: annotationSides[reviewThread.side],
@@ -199,25 +225,10 @@ const annotationsOf = (notes: LineNotes): Array<DiffLineAnnotation<LineNote>> =>
 export const lineNoteAnnotations = (notes: LineNotes) => {
   const notesFor = notesOn(notes)
 
-  return (path: string): FileAnnotations<LineNote> => {
-    const fileNotes = notesFor(path)
-
-    return {
-      annotations: annotationsOf(fileNotes),
-      drawn: [
-        fileNotes.reviewThreads.map(({ id, resolved, comments }) => [
-          id,
-          resolved,
-          comments.map((comment) => [comment.id, comment.bodyHtml]),
-        ]),
-        fileNotes.drafts.map((draft) => draft.key),
-        fileNotes.asks.map((ask) => ask.key),
-      ],
-    }
-  }
+  return (path: string) => annotationsOf(notesFor(path))
 }
 
-const hash = (text: string) => {
+export const itemVersion = (text: string) => {
   let value = 0x811c9dc5
 
   for (let index = 0; index < text.length; index++) {
@@ -227,16 +238,15 @@ const hash = (text: string) => {
   return value >>> 0
 }
 
-// WARNING: Diffs accepts controlled item-data updates only when the item's version changes.
 export const toItems = <M>(
   files: ReadonlyArray<ParsedFile>,
-  annotationsFor: (path: string) => FileAnnotations<M>,
+  annotationsFor: (path: string) => Array<DiffLineAnnotation<M>>,
   choices: CollapseChoices,
   leads: ReadonlyMap<string, number> = new Map(),
 ) =>
   files.map((entry): CodeViewDiffItem<M> => {
     const { path } = entry.file
-    const { annotations, drawn } = annotationsFor(path)
+    const annotations = annotationsFor(path)
     const collapsed = isCollapsed(entry, choices)
     const lead = leads.get(path)
 
@@ -246,7 +256,7 @@ export const toItems = <M>(
       fileDiff: entry.fileDiff,
       annotations,
       collapsed,
-      version: hash(JSON.stringify([collapsed, lead, drawn])),
+      version: itemVersion(JSON.stringify([entry.fileDiff.cacheKey, collapsed, lead, annotations])),
     }
 
     if (lead !== undefined) item.lead = lead

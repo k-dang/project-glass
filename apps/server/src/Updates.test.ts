@@ -8,19 +8,22 @@ import {
 import { Effect, Predicate } from "effect"
 import { rmSync } from "node:fs"
 import { join } from "node:path"
+import { VIEWER } from "../test/fakePullRequest"
 import {
+  eventsTool,
   fail,
   failed,
   failedRuns,
   kindsTold,
+  minutesFromNow,
   pass,
   rerun,
   subscribe,
   subscribedThread,
   told,
 } from "../test/pullRequestUpdates"
-import { holding, lastSettled, settled } from "../test/threadsFixture"
-import { greeterPullRequest, pullRequestFor } from "../test/threadWithPullRequest"
+import { holding, lastSettled, settled, threadsFixture } from "../test/threadsFixture"
+import { greeterPullRequest } from "../test/threadWithPullRequest"
 
 const greeter = (number: number) =>
   new PullRequestRef({ owner: "glass-demo", repo: "greeter", number })
@@ -74,27 +77,32 @@ it.live(
 
 it.live("sends Updates to Threads on both Agent harnesses, and in a Sandbox", () =>
   Effect.gen(function* () {
-    const f = yield* subscribedThread()
+    const f = yield* threadsFixture
+    yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+    const lint = f.github.seedPullRequest(greeterPullRequest(7, "feature/lint"))
+    const tests = f.github.seedPullRequest(greeterPullRequest(8, "feature/tests"))
+    const dependency = f.github.seedPullRequest(greeterPullRequest(9, "feature/dependency"))
 
-    const claude = yield* pullRequestFor(f, 8, {
+    const pi = yield* f.start(subscribe("Keep it green", lint))
+
+    const claude = yield* f.start(subscribe("Keep it green", tests), {
       harness: "claude-code",
       model: null,
       effort: null,
     })
 
-    yield* f.send(claude.thread.id, subscribe("Keep it green", claude.pullRequest))
-    yield* f.transcript(claude.thread.id, settled(2))
-    const dependency = f.github.seedPullRequest(greeterPullRequest(9, "feature/dependency"))
     const sandboxed = yield* f.startSandbox(subscribe("Rebase onto it", dependency))
-    yield* f.transcript(sandboxed.id, settled(1))
+
+    for (const thread of [pi, claude, sandboxed]) yield* f.transcript(thread.id, settled(1))
+
     yield* f.client.ListPullRequests()
 
-    fail(f.pullRequest, failed("lint"))
-    fail(claude.pullRequest, failed("test"))
+    fail(lint, failed("lint"))
+    fail(tests, failed("test"))
     dependency.mergeable = "CONFLICTING"
     yield* f.client.ListPullRequests()
-    const [, , onPi] = yield* f.transcript(f.thread.id, settled(3))
-    const [, , onClaude] = yield* f.transcript(claude.thread.id, settled(3))
+    const [, onPi] = yield* f.transcript(pi.id, settled(2))
+    const [, onClaude] = yield* f.transcript(claude.id, settled(2))
     const [, inSandbox] = yield* f.transcript(sandboxed.id, settled(2))
 
     assert.deepStrictEqual(failedRuns(onPi), ["https://ci.test/lint/1"])
@@ -168,4 +176,82 @@ it.live("lets the Thread try again once the user steers an Update", () =>
 
     assert.deepStrictEqual(failedRuns(turns[5]), ["https://ci.test/lint/4"])
   }),
+)
+
+it.live(
+  "sends an idle Thread what the user comments on its PR, past three in a row, and nothing its own agent posts",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* subscribedThread("Keep it green\nduring-update:hold:replying")
+      const gate = join(f.home, "gates", "replying")
+      const user = { author: VIEWER.login, authorAssociation: "OWNER" } as const
+
+      f.pullRequest.addComment({
+        ...user,
+        bodyHtml: "From before the Subscription",
+        createdAt: "2026-01-01T00:00:00Z",
+      })
+
+      const thread = { path: "src/greet.ts", line: 12 }
+
+      const write = [
+        (createdAt: string) =>
+          f.pullRequest.addReviewThread({
+            ...thread,
+            comments: [{ ...user, bodyHtml: "Rename this", createdAt }],
+          }),
+        (createdAt: string) =>
+          f.pullRequest.addComment({ ...user, bodyHtml: "Add a test", createdAt }),
+        (submittedAt: string) =>
+          f.pullRequest.addReview({
+            ...user,
+            state: "COMMENTED",
+            bodyHtml: "Nearly there",
+            submittedAt,
+          }),
+        (createdAt: string) =>
+          f.pullRequest.addComment({ ...user, bodyHtml: "Now rebase", createdAt }),
+      ]
+
+      for (const [index, comment] of write.entries()) {
+        comment(yield* minutesFromNow(index + 1))
+        yield* f.client.ListPullRequests()
+        yield* f.transcript(
+          f.thread.id,
+          (turns) => turns.length === 3 + index && holding(turns.slice(-1)),
+        )
+
+        f.pullRequest.addComment({ ...user, bodyHtml: `Done, round ${index}` })
+
+        if (index % 2 === 0) yield* f.client.ListPullRequests()
+
+        yield* f.release("replying")
+        yield* f.transcript(f.thread.id, settled(3 + index))
+        rmSync(gate)
+        yield* f.client.ListPullRequests()
+      }
+
+      const { events } = yield* eventsTool(f)
+      const turns = yield* f.transcript(f.thread.id, settled(6))
+
+      const comments = turns
+        .slice(2)
+        .map((turn) =>
+          told(turn)?.flatMap(({ events: carried }) =>
+            carried.map((event) =>
+              Predicate.isTagged(event, "UserComment")
+                ? [event.body, event.reviewThread?.path ?? null]
+                : event._tag,
+            ),
+          ),
+        )
+
+      assert.deepStrictEqual(comments, [
+        [["Rename this", "src/greet.ts"]],
+        [["Add a test", null]],
+        [["Nearly there", null]],
+        [["Now rebase", null]],
+      ])
+      assert.lengthOf(yield* events(), 4)
+    }),
 )

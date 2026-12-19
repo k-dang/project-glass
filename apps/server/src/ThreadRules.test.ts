@@ -13,6 +13,9 @@ import {
   TurnStopped,
 } from "@glass/contracts"
 import { DateTime, Effect } from "effect"
+import { TestClock } from "effect/testing"
+import { withWatchedClock } from "../test/deadlines"
+import { HOST_START_DEADLINE, HOST_DIDNT_ANSWER } from "./hostControl"
 import { threadServicesFixture } from "../test/threadServicesFixture"
 import { eventually } from "../test/eventually"
 import { overBudget } from "./agentHost/turnPhase"
@@ -174,6 +177,27 @@ it.live("stops a Turn whose harness is still starting, which never gets the mess
   }),
 )
 
+it.effect("a stalled harness start fails the Turn and lets the Thread be removed", () =>
+  withWatchedClock(HOST_START_DEADLINE, (deadlineSet) =>
+    Effect.gen(function* () {
+      const f = yield* threadServicesFixture
+      yield* f.holdStart
+      const thread = yield* f.create()
+      yield* deadlineSet
+      yield* TestClock.adjust(HOST_START_DEADLINE)
+
+      const done = yield* f.transcript(thread.id, settled(1))
+      assert.deepStrictEqual(
+        done.turns[0]?.ended?.ending,
+        TurnFailed.make({ reason: HOST_DIDNT_ANSWER }),
+      )
+
+      yield* f.threads.remove(thread.id)
+      assert.isEmpty(yield* f.sql`SELECT id FROM thread WHERE id = ${thread.id}`)
+    }),
+  ),
+)
+
 it.live("runs a Local Thread's first message before its branch is named", () =>
   Effect.gen(function* () {
     const f = yield* threadServicesFixture
@@ -249,14 +273,14 @@ it.live("gives the agent each mentioned To-do's images apart from the user's own
     const own = { mediaType: "image/png", data: "b3du" } as const
     const screenshot = { mediaType: "image/png", data: "c2hvdA==" } as const
 
-    const [toDo] = yield* f.toDos.add("Fix spacing", "Looks off", [
+    const { id } = yield* f.toDos.add("Fix spacing", "Looks off", [
       { ...screenshot, thumbnail: "dGh1bWI=", thumbnailMediaType: "image/png" },
     ])
 
     const thread = yield* f.create()
     yield* end(yield* f.started)
     yield* f.threads.send(thread.id, {
-      message: `Do ${toDoMention(toDo!)}`,
+      message: `Do ${toDoMention({ id, title: "Fix spacing" })}`,
       images: [own],
     })
     const turn = yield* f.started

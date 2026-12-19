@@ -1,13 +1,20 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
-import { Activity, ActivityKind, ActivityLogError, ActivityPage, ActivityStamp } from "./activity"
+import {
+  ACTIVITY_PAGE_SIZE,
+  Activity,
+  ACTIVITY_CHART_DAYS,
+  ActivityDay,
+  ActivityLogError,
+  ActivityPage,
+} from "./activity"
 import { AgentReviewFailure, AgentReviewState, ReviewPrompt } from "./agentReview"
 import { AskAnswer, AskFailure, AskPlace, AskQuestion } from "./ask"
 import { RendererEvent } from "./diagnostics"
 import { AgentHarness, HarnessSettings, PermissionMode } from "./harness"
 import {
   Thread,
-  ThreadStandingList,
+  ListedStanding,
   ThreadsChange,
   ThreadBusy,
   ThreadChanges,
@@ -68,6 +75,7 @@ import {
   TurnSeen,
 } from "./inbox"
 import { Issue } from "./issue"
+import { ListChange } from "./listChange"
 import {
   OutsideAgent,
   OutsideAgentDecision,
@@ -112,6 +120,17 @@ import { TourFailure, TourState } from "./tour"
 
 export const RPC_PATH = "/rpc"
 
+export const CLI_FILE = "cli.json"
+
+export const CliEndpoint = Schema.fromJsonString(
+  Schema.Struct({
+    port: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 })),
+    pid: Schema.Int.check(Schema.isGreaterThan(0)),
+    id: Schema.String.check(Schema.isUUID()),
+    token: Schema.String.check(Schema.isPattern(/^[\w-]{43}$/)),
+  }),
+)
+
 export const THREAD_FILES_PATH = "/thread-files"
 
 export const SANDBOX_TUNNEL_PATH = "/sandbox-tunnel"
@@ -131,13 +150,17 @@ export const NewDraft = Schema.Struct({
 
 export type NewDraft = typeof NewDraft.Type
 
-const toDoList = { success: Schema.Array(ToDo), error: ToDoError }
+const toDoSave = {
+  success: Schema.Struct({ id: Schema.Int, savedImages: Schema.Int }),
+  error: ToDoError,
+}
 
 const skillPackList = { success: Schema.Array(SkillPack), error: SkillPackError }
 
 const SkillPackReadError = Schema.Union([SkillPackNotReadable, SkillPackError, ConnectionError])
 
 export class GlassRpcs extends RpcGroup.make(
+  Rpc.make("GetBackendId", { success: Schema.String }),
   Rpc.make("GetSavedPlaces", { success: Schema.Array(SavedPlace), error: SavedPlaceError }),
   Rpc.make("SavePlace", {
     payload: { destination: ResumableDestination },
@@ -252,6 +275,10 @@ export class GlassRpcs extends RpcGroup.make(
   }),
   Rpc.make("WatchPullRequests", { success: LatestPullRequestListings, stream: true }),
   Rpc.make("WatchQueue", { success: Queue, error: QueueError, stream: true }),
+  Rpc.make("WatchQueueRefresh", {
+    success: Schema.NullOr(Schema.Union([QueueError, ConnectionError])),
+    stream: true,
+  }),
   Rpc.make("RefreshQueue", { error: Schema.Union([QueueError, ConnectionError]) }),
   Rpc.make("AddToQueue", {
     payload: { references: Schema.Array(PullRequestRef) },
@@ -276,20 +303,22 @@ export class GlassRpcs extends RpcGroup.make(
     success: PullRequestWorkspace,
     error: LoadPullRequestError,
   }),
-  // WARNING: Misses changes GitHub makes without touching the PR's updatedAt, such as a removed Review request.
-  Rpc.make("HasPullRequestChanged", {
+  Rpc.make("WatchPullRequestStatus", {
     payload: {
       pullRequestId: Schema.String,
-      revision: Revision,
-      updatedAt: Schema.DateTimeUtcFromString,
+      workspace: Schema.NullOr(
+        Schema.Struct({
+          revision: Revision,
+          updatedAt: Schema.DateTimeUtcFromString,
+          requestedReviewers: Schema.Array(Schema.String),
+        }),
+      ),
     },
-    success: Schema.Boolean,
-    error: ConnectionError,
+    success: Schema.Struct({ status: Schema.NullOr(PullRequestStatus), changed: Schema.Boolean }),
+    stream: true,
   }),
-  Rpc.make("GetPullRequestStatus", {
+  Rpc.make("RefreshPullRequestStatus", {
     payload: { pullRequestId: Schema.String },
-    success: PullRequestStatus,
-    error: ConnectionError,
   }),
   Rpc.make("GetFileContents", {
     payload: {
@@ -363,32 +392,35 @@ export class GlassRpcs extends RpcGroup.make(
   }),
   Rpc.make("RecordActivity", { payload: Activity }),
   Rpc.make("ListActivity", {
-    payload: { limit: Schema.Int.check(Schema.isGreaterThan(0)) },
+    payload: {
+      limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: ACTIVITY_PAGE_SIZE })),
+      beforeId: Schema.optionalKey(Schema.Int),
+    },
     success: ActivityPage,
     error: Schema.Union([ConnectionError, ActivityLogError]),
   }),
-  Rpc.make("ListActivityStamps", {
-    payload: { since: Schema.DateTimeUtcFromString, kinds: Schema.NonEmptyArray(ActivityKind) },
-    success: Schema.Array(ActivityStamp),
+  Rpc.make("ListActivityDays", {
+    payload: { now: Schema.DateTimeUtcFromString },
+    success: Schema.Array(ActivityDay).check(Schema.isMaxLength(ACTIVITY_CHART_DAYS)),
     error: Schema.Union([ConnectionError, ActivityLogError]),
   }),
-  Rpc.make("ListToDos", toDoList),
-  Rpc.make("WatchToDos", { success: Schema.Array(ToDo), error: ToDoError, stream: true }),
+  Rpc.make("ListToDos", { success: Schema.Array(ToDo), error: ToDoError }),
+  Rpc.make("WatchToDos", { success: ListChange(ToDo), error: ToDoError, stream: true }),
   Rpc.make("AddToDo", {
     payload: { title: ToDoTitle, notes: Schema.String, images: ToDoImageUploads },
-    ...toDoList,
+    ...toDoSave,
   }),
   Rpc.make("EditToDo", {
     payload: { id: Schema.Int, title: ToDoTitle, notes: Schema.String },
-    ...toDoList,
+    error: ToDoError,
   }),
-  Rpc.make("SetToDoDone", { payload: { id: Schema.Int, done: Schema.Boolean }, ...toDoList }),
-  Rpc.make("DeleteToDo", { payload: { id: Schema.Int }, ...toDoList }),
+  Rpc.make("SetToDoDone", { payload: { id: Schema.Int, done: Schema.Boolean }, error: ToDoError }),
+  Rpc.make("DeleteToDo", { payload: { id: Schema.Int }, error: ToDoError }),
   Rpc.make("AttachToDoImages", {
     payload: { id: Schema.Int, images: ToDoImageUploads },
-    ...toDoList,
+    ...toDoSave,
   }),
-  Rpc.make("RemoveToDoImage", { payload: { id: Schema.Int }, ...toDoList }),
+  Rpc.make("RemoveToDoImage", { payload: { id: Schema.Int }, error: ToDoError }),
   Rpc.make("ReadToDoImage", {
     payload: { id: Schema.Int, size: ToDoImageSize },
     success: Image,
@@ -399,9 +431,15 @@ export class GlassRpcs extends RpcGroup.make(
     error: ThreadError,
     stream: true,
   }),
+  Rpc.make("WatchThreadCleanup", {
+    success: Schema.Array(Schema.String),
+    stream: true,
+    error: ThreadError,
+  }),
+  Rpc.make("ConfirmThreadCleanup", { payload: { threadId: Schema.String }, error: ThreadError }),
   Rpc.make("WatchFailedRemovals", { success: Schema.Array(FailedRemoval), stream: true }),
-  Rpc.make("WatchThreadStandings", { success: ThreadStandingList, stream: true }),
-  Rpc.make("WatchIssues", { success: Schema.Array(Issue), stream: true }),
+  Rpc.make("WatchThreadStandings", { success: ListChange(ListedStanding), stream: true }),
+  Rpc.make("WatchIssues", { success: ListChange(Issue), stream: true }),
   Rpc.make("BringBackThread", {
     payload: { threadId: Schema.String },
     error: Schema.Union([ThreadNotFound, ThreadError]),
@@ -421,7 +459,7 @@ export class GlassRpcs extends RpcGroup.make(
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
   Rpc.make("WatchThreadPullRequests", {
-    success: Schema.Array(ThreadPullRequest),
+    success: ListChange(ThreadPullRequest),
     error: ThreadError,
     stream: true,
   }),
@@ -544,17 +582,18 @@ export class GlassRpcs extends RpcGroup.make(
     success: Schema.Array(AgentCommand),
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),
-  Rpc.make("ListNewThreadFiles", {
+  Rpc.make("SearchNewThreadFiles", {
     payload: {
       place: ThreadPlace,
       repository: FollowedRepository,
       baseBranch: Schema.String,
+      query: Schema.String,
     },
     success: Schema.Array(Schema.String),
     error: Schema.Union([InvalidLocalCheckout, ThreadError]),
   }),
-  Rpc.make("ListThreadFiles", {
-    payload: { threadId: Schema.String },
+  Rpc.make("SearchThreadFiles", {
+    payload: { threadId: Schema.String, query: Schema.String },
     success: Schema.Array(Schema.String),
     error: Schema.Union([ThreadNotFound, ThreadError]),
   }),

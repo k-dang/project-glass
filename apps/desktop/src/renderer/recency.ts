@@ -9,9 +9,6 @@ const dayNumber = (date: Date) =>
 
 export const daysBetween = (from: Date, to: Date) => dayNumber(to) - dayNumber(from)
 
-export const daysAgo = (days: number, now: Date) =>
-  new Date(now.getFullYear(), now.getMonth(), now.getDate() - days)
-
 export const recencyOf = (date: Date, now: Date): Recency => {
   const days = daysBetween(date, now)
 

@@ -1,12 +1,14 @@
-const scenario = process.env.GLASS_DEMO_WINDOW
+const install = require("../../../scripts/electronPreload.cjs")
 
-const seeds = process.env.GLASS_DEMO_SEED === "1"
+const phase = process.env.GLASS_DEMO_WINDOW
+
+const scenario = phase === "reconnect" ? undefined : phase
 
 const controls = process.env.GLASS_DEMO_CONTROLS
 
-delete process.env.GLASS_DEMO_WINDOW
+const seeds = scenario === "permission" && controls !== undefined
 
-delete process.env.GLASS_DEMO_SEED
+delete process.env.GLASS_DEMO_WINDOW
 
 delete process.env.GLASS_DEMO_CONTROLS
 
@@ -19,15 +21,8 @@ const RENDERER_STATE = `({
   text: document.body?.innerText.slice(0, 4000) ?? null,
 })`
 
-if (process.type === "browser") {
-  process.env.NODE_OPTIONS = process.env.NODE_OPTIONS.replace(
-    `--require "${__filename.replaceAll("\\", "/")}"`,
-    "",
-  ).trim()
-
-  // WARNING: Electron is unavailable until after NODE_OPTIONS preloads run.
-  process.nextTick(() => {
-    const { app, dialog, Menu } = require("electron")
+if (phase)
+  install(({ app, dialog, Menu }) => {
     const home = process.env.GLASS_HOME
     app.once("browser-window-created", (_, window) => {
       const created = performance.now()
@@ -97,11 +92,11 @@ if (process.type === "browser") {
       const readEndpoint = () =>
         window.webContents.executeJavaScript("window.glass.backendEndpoint()")
 
+      const show = window.show
+
       if (controls) {
-        // WARNING: Chromium draws hidden windows at 1 fps, so the wait for a painted Dashboard would take seconds. The window shows transparent until then, unthrottled because Windows stops drawing a window another window covers; background launches stay transparent through apps/desktop/e2e/background.cjs. Linux skips the transparency, because Chromium draws transparent windows there at 1 fps too.
-        if (process.platform !== "linux") window.setOpacity(0)
         window.webContents.setBackgroundThrottling(false)
-        window.show = window.showInactive.bind(window)
+        window.show = () => {}
 
         const reset = () => process.send("reset", () => app.quit())
 
@@ -195,7 +190,8 @@ if (process.type === "browser") {
           if (failure) return fail(`${failure.message}. See ${failure.logFile}`)
 
           if (controls) {
-            window.setOpacity(1)
+            window.show = show
+            window.showInactive()
             window.webContents.setBackgroundThrottling(true)
           }
 
@@ -215,4 +211,3 @@ if (process.type === "browser") {
       })
     })
   })
-}

@@ -51,6 +51,8 @@ const agentHost = (outDir: string, entry: Record<string, string>) => ({
   plugins: [piExtensionSources, ...reportBuild(devBuild, "host")],
 })
 
+const stableBackendChunks = { chunkFileNames: "[name].mjs" }
+
 const bundles = () => {
   if (process.env["GLASS_PACK_TEST"] === "1")
     return [
@@ -63,8 +65,7 @@ const bundles = () => {
     {
       ...node,
       entry: { bin: "src/bin.ts", ...worker },
-      // WARNING: Node keys its compile cache by file path, so hashed chunk names would leave a stale entry per rebuild.
-      outputOptions: { chunkFileNames: "[name].mjs" },
+      outputOptions: stableBackendChunks,
       plugins: reportBuild(devBuild, "backend"),
       outDir: "dist",
     },
@@ -79,7 +80,6 @@ const bundles = () => {
             },
             outDir: "dist-demo",
             plugins: reportBuild(devBuild, "demo"),
-            // WARNING: @octokit/graphql-schema reads ../schema.json relative to its own module, which breaks once bundled.
             deps: { ...node.deps, neverBundle: ["@octokit/graphql-schema"] },
           },
         ]
@@ -96,6 +96,7 @@ export default defineConfig({
     ...workerCap,
     sequence: { shuffle: true },
     silent: "passed-only",
+    setupFiles: process.platform === "win32" ? ["test/gitDiagnostics.ts"] : [],
     globalSetup: ["test/buildBundles.ts", "test/isolateHome.ts"],
   },
 })

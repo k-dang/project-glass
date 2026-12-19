@@ -15,6 +15,7 @@ import { join } from "node:path"
 import {
   codexSession,
   glassToolsBackend,
+  greetPack,
   lastTextOf,
   run,
   threadStart,
@@ -23,8 +24,10 @@ import {
   writeGreetSkill,
 } from "../../../test/adapterSessions"
 import type { SkillSource } from "../protocol"
+import { skillCommands } from "../../skillCommands"
 import { writeSentSkills } from "../sentSkills"
 import { settled } from "../../../test/threadsFixture"
+import { permissionOverrides } from "./codexSettings"
 
 const threadId = "5b2f9c1e-7d4a-4e8b-9a6c-3f1d0e2b4c6a"
 
@@ -78,12 +81,13 @@ it.live(
 
       const commands = yield* f.adapter.commands(f.folder, yield* writeGreetPack(f.folder))
 
+      const offered = skillCommands("codex", [greetPack])
+      assert.deepStrictEqual(offered, [
+        { name: "team:greet", description: "Greets the team by name." },
+      ])
       assert.includeDeepMembers(
         [...commands],
-        [
-          { name: "team:greet", description: "Greets the team by name." },
-          { name: "greet", description: "Greets the user by name." },
-        ],
+        [...offered, { name: "greet", description: "Greets the user by name." }],
       )
     }).pipe(Effect.scoped),
 )
@@ -211,19 +215,25 @@ it.live("starts a new Codex thread when Codex no longer has the one a Thread kep
     writeFileSync(join(kept, threadId), lost)
 
     const session = yield* f.open(threadId)
+    const now = readFileSync(join(kept, threadId), "utf8")
+    assert.isNotEmpty(now)
+    assert.notEqual(now, lost)
     yield* session.send("Reply with exactly: Ready.")
     const [turn] = yield* f.until(settled(1))
 
     assert.equal(lastTextOf(turn), "Ready.")
-    const now = readFileSync(join(kept, threadId), "utf8")
-    assert.isNotEmpty(now)
-    assert.notEqual(now, lost)
+    assert.equal(readFileSync(join(kept, threadId), "utf8"), now)
   }).pipe(Effect.scoped),
 )
 
 it.live("asks before an edit in the default Permission mode, and makes it once allowed", () =>
   Effect.gen(function* () {
     const f = yield* codexSession("codex-approvals")
+    assert.deepStrictEqual(permissionOverrides("default"), {
+      approvalPolicy: "untrusted",
+      approvalsReviewer: "user",
+      sandboxPolicy: { type: "workspaceWrite" },
+    })
     const session = yield* f.open(threadId)
     yield* session.configure({ permissionMode: "default" })
 

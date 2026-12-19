@@ -24,7 +24,8 @@ import { Threads } from "./Threads"
 import { PullRequestLists } from "./PullRequestLists"
 import { type Mirror, mirrorOf, PullRequestMirror } from "./PullRequestMirror"
 import { Transcripts } from "./Transcripts"
-import { annotateUnit } from "./wideEvents"
+import { annotateUnit, withUnit } from "./wideEvents"
+import { warn } from "./diagnosticLog"
 
 export const issueThreadPullRequests = (
   listed: ReadonlyArray<Pick<Thread, "id" | "startedBy" | "issue">>,
@@ -54,6 +55,18 @@ const branchOf = ({ repository, branch }: Thread): Branch | undefined =>
 
 const openPullRequestOf = (mirror: Mirror, { repository, branch }: Branch) =>
   mirrorOf(mirror, repository)?.pullRequests.find((pr) => pr.headBranch === branch)
+
+export const pullRequestsOpenedBy = (threads: ReadonlyArray<Thread>, mirror: Mirror | undefined) =>
+  threads.flatMap((thread) => {
+    const branch = branchOf(thread)
+
+    const open =
+      mirror === undefined || branch === undefined ? undefined : openPullRequestOf(mirror, branch)
+
+    return open !== undefined && DateTime.isGreaterThanOrEqualTo(open.createdAt, thread.createdAt)
+      ? [{ threadId: thread.id, pullRequest: open.ref, openedAt: open.createdAt }]
+      : []
+  })
 
 interface Lookup extends Branch {
   readonly since: DateTime.Utc
@@ -85,7 +98,6 @@ const endedLookups = (
   return [...lookups.values()]
 }
 
-// WARNING: Deleted branches' names come back, so a PR opened before the Thread (even one its agent picked up) drops off once it ends.
 const endedSince = (since: DateTime.Utc, ended: EndedPullRequest | undefined) =>
   ended !== undefined && DateTime.isGreaterThanOrEqualTo(ended.createdAt, since) ? ended : undefined
 
@@ -146,8 +158,8 @@ export class ThreadPullRequests extends Context.Service<
       const afterTurn = (threadId: string) =>
         threads.followBranch(threadId).pipe(
           Effect.flatMap((head) => (Option.isSome(head) ? lists.refreshSoon : Effect.void)),
-          Effect.catchCause((cause) => Effect.logWarning("Couldn't read a Thread's branch", cause)),
-          Effect.withSpan("ThreadPullRequests.afterTurn", { root: true }),
+          Effect.catchCause((cause) => warn("Couldn't read a Thread's branch", cause)),
+          withUnit("ThreadPullRequests.afterTurn"),
         )
 
       yield* (yield* transcripts.subscribeEnded).pipe(
@@ -196,9 +208,9 @@ export class ThreadPullRequests extends Context.Service<
             Effect.andThen(Ref.set(asked, { mirrored, keys })),
             Effect.provideService(BackgroundGitHubRequest, true),
             Effect.catch((error) =>
-              Effect.logWarning("Couldn't read the Threads' merged and closed PRs", error),
+              warn("Couldn't read the Threads' merged and closed PRs", error),
             ),
-            Effect.withSpan("ThreadPullRequests.lookUpEnded", { root: true }),
+            withUnit("ThreadPullRequests.lookUpEnded"),
           )
         }
 
@@ -208,9 +220,7 @@ export class ThreadPullRequests extends Context.Service<
       yield* Stream.zipLatest(threads.watch(), mirror.changes).pipe(
         Stream.switchMap(([current, mirrored]) => Stream.fromEffect(publish(current, mirrored))),
         Stream.runDrain,
-        Effect.catchCause((cause) =>
-          Effect.logWarning("Stopped following the Threads' PRs", cause),
-        ),
+        Effect.catchCause((cause) => warn("Stopped following the Threads' PRs", cause)),
         Effect.forkScoped,
       )
 

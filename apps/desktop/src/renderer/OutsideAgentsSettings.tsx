@@ -1,9 +1,9 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { OutsideAgent } from "@glass/contracts"
-import { DateTime, Stream } from "effect"
+import { DateTime } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Button } from "@/components/ui/button"
-import { Backend, backendRuntime } from "./backend"
+import { Backend, backendRuntime, watchBackend } from "./backend"
 import { ProblemAlert } from "./ProblemAlert"
 import { problemOf, settledProblem, streamProblem } from "./problems"
 import { SettingsSection } from "./SettingsSection"
@@ -12,9 +12,7 @@ const endpointAtom = backendRuntime
   .atom(Backend.use((backend) => backend.GetMcpEndpoint()))
   .pipe(Atom.keepAlive)
 
-const agentsAtom = backendRuntime.atom(
-  Stream.unwrap(Backend.useSync((backend) => backend.WatchOutsideAgents())),
-)
+const agentsAtom = watchBackend((backend) => backend.WatchOutsideAgents())
 
 const revokeAtom = backendRuntime.fn((id: string) =>
   Backend.use((backend) => backend.RevokeOutsideAgent({ id })),

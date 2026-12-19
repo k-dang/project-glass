@@ -23,6 +23,7 @@ import {
 } from "effect"
 import { createHash } from "node:crypto"
 import { join } from "node:path"
+import { cachedFileSearch } from "./fileSearch"
 import type { ThreadBranch } from "./agentHost/protocol"
 import { Git, renameBranch } from "./git"
 
@@ -80,10 +81,14 @@ const readSummary = (output: string): Result.Result<ReadonlyArray<Summary>, stri
 
       files.push({ status, previousPath: renamed ? first : null, path })
     } else {
-      const [added = "", deleted = "", path] = field.split("\t")
+      const [added = "", deleted = "", ...name] = field.split("\t")
+      const file = files[counts.length]
+      const path = name.join("\t")
+      const previousPath = path === "" ? fields[next++] : null
+      const currentPath = path === "" ? fields[next++] : path
 
-      // WARNING: git's -z numstat leaves a rename's path empty and names both paths in the next two fields.
-      if (path === "") next += 2
+      if (file === undefined || file.previousPath !== previousPath || file.path !== currentPath)
+        return Result.fail("git's raw and numstat summaries name different files")
 
       counts.push({
         additions: added === "-" ? null : Number(added),
@@ -99,12 +104,12 @@ const readSummary = (output: string): Result.Result<ReadonlyArray<Summary>, stri
 }
 
 const splitDiff = (output: string) => {
-  // WARNING: git's -z ends the raw and numstat records with an empty field before the patch text.
-  const end = output.indexOf("\0\0")
+  const patchSeparator = "\0\0"
+  const end = output.indexOf(patchSeparator)
 
   return end === -1
     ? { summary: output, patch: "" }
-    : { summary: output.slice(0, end + 1), patch: output.slice(end + 2) }
+    : { summary: output.slice(0, end), patch: output.slice(end + patchSeparator.length) }
 }
 
 const changeType = (status: string): ChangeType => {
@@ -163,7 +168,10 @@ export class Changes extends Context.Service<
       from: string,
       branch: string,
     ) => Effect.Effect<string | null, ChangesFailed>
-    readonly files: (folder: string) => Effect.Effect<ReadonlyArray<string>, ChangesFailed>
+    readonly searchFiles: (
+      folder: string,
+      query: string,
+    ) => Effect.Effect<ReadonlyArray<string>, ChangesFailed>
   }
 >()("@glass/server/Changes") {
   static readonly layer = Layer.effect(
@@ -187,6 +195,15 @@ export class Changes extends Context.Service<
         },
       )
 
+      const copyIndex = Effect.fnUntraced(function* (index: string, destination: string) {
+        if (!(yield* fs.exists(index))) return
+
+        const { mtime } = yield* fs.stat(index)
+        yield* fs.copyFile(index, destination)
+
+        if (Option.isSome(mtime)) yield* fs.utimes(destination, mtime.value, mtime.value)
+      })
+
       const diffWorkingTree = Effect.fnUntraced(function* (folder: string, baseRef: string) {
         const [index, scratch] = yield* Effect.all(
           [Cache.get(indexPaths, folder), fs.makeTempDirectoryScoped()],
@@ -195,15 +212,7 @@ export class Changes extends Context.Service<
 
         const scratchIndex = { GIT_INDEX_FILE: join(scratch, "index") }
 
-        if (yield* fs.exists(index)) {
-          // WARNING: git trusts an entry's cached stat unless the file changed after the index was written, so the copy keeps the index's own mtime or a same-size edit made right after a commit goes unseen.
-          const { mtime } = yield* fs.stat(index)
-          yield* fs.copyFile(index, scratchIndex.GIT_INDEX_FILE)
-
-          if (Option.isSome(mtime))
-            yield* fs.utimes(scratchIndex.GIT_INDEX_FILE, mtime.value, mtime.value)
-        }
-
+        yield* copyIndex(index, scratchIndex.GIT_INDEX_FILE)
         yield* git.run(folder, ["add", "--all"], scratchIndex)
 
         return yield* git.runUntrimmed(
@@ -290,7 +299,7 @@ export class Changes extends Context.Service<
             ),
             failed,
           ),
-        files: (folder) =>
+        searchFiles: yield* cachedFileSearch((folder: string) =>
           git
             .runUntrimmed(folder, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
             .pipe(
@@ -299,6 +308,7 @@ export class Changes extends Context.Service<
               ]),
               failed,
             ),
+        ),
       })
     }),
   )

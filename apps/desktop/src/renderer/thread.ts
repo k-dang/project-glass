@@ -1,18 +1,21 @@
+import { useAtomValue } from "@effect/atom-react"
 import type {
   AgentCommand,
   ThreadMessageInput,
   MessageInput,
   RequestAnswer,
-  Transcript,
 } from "@glass/contracts"
-import type { Cause } from "effect"
-import type { Atom, AsyncResult } from "effect/reactivity"
-import { createContext, useContext } from "react"
+import type { Atom } from "effect/reactivity"
+import { createContext, useContext, useEffect, useState } from "react"
+import { InBackground } from "./inBackground"
 import {
   ThreadRequest,
   threadCommandsAtom,
-  threadFilesAtom,
+  unlistedCommands,
+  type FileSource,
+  type TranscriptResult,
   answerRequestAtom,
+  cachedTranscriptAtom,
   cancelQueuedAtom,
   saveUnsent,
   sendMessageAtom,
@@ -26,10 +29,28 @@ import {
 import type { BackendError } from "./backend"
 import type { PersistedComposer } from "./composer"
 
+const COMMAND_PRELOAD_MS = 400
+
+export function useThreadCommands(commands: ThreadAtoms["commands"], message: string) {
+  const background = useContext(InBackground)
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    if (background || ready) return undefined
+
+    const timer = setTimeout(() => setReady(true), COMMAND_PRELOAD_MS)
+
+    return () => clearTimeout(timer)
+  }, [background, ready])
+
+  const requested = !background && message.trimStart().startsWith("/")
+
+  return useAtomValue(ready || requested ? commands : unlistedCommands)
+}
+
 export interface ThreadAtoms extends PersistedComposer {
-  readonly transcript: Atom.Atom<
-    AsyncResult.AsyncResult<Transcript, BackendError | Cause.NoSuchElementError>
-  >
+  readonly transcript: Atom.Atom<TranscriptResult>
+  readonly cachedTranscript: Atom.Atom<TranscriptResult>
   readonly loadEarlier: Atom.AtomResultFn<string, void, BackendError>
   readonly send: Atom.AtomResultFn<ThreadMessageInput, void, BackendError>
   readonly steer: Atom.AtomResultFn<MessageInput, void, BackendError>
@@ -38,12 +59,13 @@ export interface ThreadAtoms extends PersistedComposer {
   readonly sendQueued: Atom.AtomResultFn<string, void, BackendError>
   readonly answer: (requestId: string) => Atom.AtomResultFn<RequestAnswer, void, BackendError>
   readonly commands: Atom.Atom<ReadonlyArray<AgentCommand>>
-  readonly files: Atom.Atom<ReadonlyArray<string>>
+  readonly fileSource?: FileSource
 }
 
 export const threadAtoms = (threadId: string): ThreadAtoms => ({
   composerKey: threadId,
   transcript: transcriptAtom(threadId),
+  cachedTranscript: cachedTranscriptAtom(threadId),
   loadEarlier: loadEarlierTurnsAtom(threadId),
   send: sendMessageAtom(threadId),
   steer: steerAtom(threadId),
@@ -54,7 +76,7 @@ export const threadAtoms = (threadId: string): ThreadAtoms => ({
   unsent: unsentMessageAtom(threadId),
   saveUnsent: (registry, composed) => saveUnsent(registry, threadId, composed),
   commands: threadCommandsAtom(threadId),
-  files: threadFilesAtom(threadId),
+  fileSource: { threadId },
 })
 
 export const ThreadAtomsContext = createContext<ThreadAtoms | null>(null)
@@ -65,4 +87,10 @@ export const useThreadAtoms = () => {
   if (atoms === null) throw new Error("A transcript needs a ThreadAtomsContext above it")
 
   return atoms
+}
+
+export const useActiveTranscriptAtom = (atoms: ThreadAtoms) => {
+  const background = useContext(InBackground)
+
+  return background ? atoms.cachedTranscript : atoms.transcript
 }

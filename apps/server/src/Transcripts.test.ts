@@ -19,24 +19,28 @@ import {
   TurnStarted,
 } from "@glass/contracts"
 import {
+  Cause,
   Context,
   DateTime,
   Deferred,
+  Duration,
   Effect,
   Exit,
   Fiber,
   Layer,
-  Logger,
   Predicate,
   Queue,
   Schema,
   Stream,
 } from "effect"
+import { RpcClientError } from "effect/rpc"
+import { Socket } from "effect/socket"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-import { inspect } from "node:util"
-import { signalingSqlClient } from "../test/signalingSqlClient"
+import { interruptedAt, signaled, type SqlWrite } from "../test/signalingSqlClient"
 import { until } from "../test/until"
+import type { JournalEntry } from "./agentHost/protocol"
+import { followJournal, JOURNAL_APPEND_WINDOW } from "./hostJournal"
 import { migrationLoader } from "./Migrations"
 import { RECENT_TURNS, Transcripts, type StartedTurn } from "./Transcripts"
 import { wideEvents } from "./wideEvents"
@@ -103,21 +107,21 @@ it.live("writes nothing through a Turn another Thread owns", () =>
 
 it.live("logs why a Thread's transcript couldn't be removed", () => {
   const logged: Array<string> = []
-  const logger = Logger.make(({ message }) => logged.push(inspect(message, { depth: null })))
 
   return Effect.gen(function* () {
     const transcripts = yield* Transcripts
     const sql = yield* SqlClient.SqlClient
     yield* sql`DROP TABLE visualization`
 
-    const failure = yield* Effect.flip(transcripts.remove("agent-1", Effect.void))
+    const failure = yield* Effect.flip(transcripts.remove("agent-1", []))
 
     assert.equal(failure.message, "Couldn't read or save the Thread's transcript. Try again.")
     assert.lengthOf(logged, 1)
-    assert.include(logged[0], "no such table: visualization")
+    assert.strictEqual(JSON.parse(logged[0]!).error.tag, "SqlError")
+    assert.notInclude(logged[0], "no such table: visualization")
   }).pipe(
     Effect.provide(Layer.provideMerge(transcriptsLayer, database)),
-    Effect.provide(Logger.layer([logger])),
+    Effect.provide(wideEvents("backend", (line) => logged.push(line))),
   )
 })
 
@@ -167,7 +171,7 @@ const TurnUnit = Schema.Struct({
   level: Schema.String,
   event: Schema.String,
   outcome: Schema.String,
-  error: Schema.optional(Schema.Struct({ tag: Schema.String, message: Schema.String })),
+  error: Schema.optional(Schema.Struct({ tag: Schema.String })),
   duration_ms: Schema.Number,
   thread_id: Schema.String,
   turn_id: Schema.String,
@@ -181,10 +185,11 @@ const decodeTurnUnit = Schema.decodeUnknownSync(Schema.fromJsonString(TurnUnit))
 
 it.effect("records a Turn as a unit of work when it ends", () =>
   Effect.gen(function* () {
+    const threadId = "f5268cfd-5732-4438-9625-0d61d524fc04"
     const lines: Array<typeof TurnUnit.Type> = []
     const transcripts = yield* Transcripts
-    yield* transcripts.startOrQueue("agent-1", { message: "Build it", images: [], context: null })
-    const turnId = (yield* transcripts.runningTurn("agent-1")) ?? ""
+    yield* transcripts.startOrQueue(threadId, { message: "Build it", images: [], context: null })
+    const turnId = (yield* transcripts.runningTurn(threadId)) ?? ""
 
     const toolCall = (index: number, status: "done" | "failed") =>
       PartSet.make({
@@ -201,11 +206,11 @@ it.effect("records a Turn as a unit of work when it ends", () =>
         }),
       })
 
-    yield* transcripts.save("agent-1", [toolCall(0, "done"), toolCall(1, "failed")])
+    yield* transcripts.save(threadId, [toolCall(0, "done"), toolCall(1, "failed")])
     yield* TestClock.adjust("3 seconds")
 
     yield* transcripts
-      .save("agent-1", [
+      .save(threadId, [
         TurnEnded.make({
           turnId,
           ended: { at: yield* DateTime.now, ending: TurnFailed.make({ reason: "pi exited" }) },
@@ -218,9 +223,9 @@ it.effect("records a Turn as a unit of work when it ends", () =>
         level: "WARN",
         event: "Turn",
         outcome: "failure",
-        error: { tag: "TurnFailure", message: "pi exited" },
+        error: { tag: "TurnFailure" },
         duration_ms: 3000,
-        thread_id: "agent-1",
+        thread_id: threadId,
         turn_id: turnId,
         ending: "Failed",
         harness: null,
@@ -427,50 +432,14 @@ const interruptAtCommit = <A, E>(effect: Effect.Effect<A, E>, reached: Deferred.
   Effect.gen(function* () {
     assert.isFalse(yield* Deferred.isDone(reached))
 
-    const fiber = yield* Effect.forkChild(effect)
-
-    yield* Deferred.await(reached)
-    yield* Fiber.interrupt(fiber)
-    assert.isTrue(Exit.hasInterrupts(yield* Fiber.await(fiber)))
+    assert.isTrue(Exit.hasInterrupts(yield* interruptedAt(effect, reached)))
   })
 
 it.effect(
   "keeps an ended Turn after an interrupt once its commit has signaled, and stops listing that Thread as working",
   () =>
     Effect.gen(function* () {
-      const reached = yield* Deferred.make<void>()
-
-      const inner = yield* Layer.build(
-        SqliteMigrator.layer({ loader: migrationLoader }).pipe(
-          Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
-        ),
-      )
-
-      const innerSql = Context.get(inner, SqlClient.SqlClient)
-
-      yield* innerSql`INSERT INTO thread ${innerSql.insert({
-        id: "agent-1",
-        name: "agent-1",
-        owner: "glass-demo",
-        repo: "greeter",
-        base_branch: "main",
-        harness: "pi",
-        folder: "agent-1",
-        created_at: "2026-11-20T00:00:00.000Z",
-      })}`
-      yield* innerSql`
-        INSERT INTO thread_turn (id, thread_id, message, sent_at, phase)
-        VALUES ('turn-1', 'agent-1', 'Build it', '2026-11-20T00:00:00.000Z', 'delivered')
-      `
-
-      // WARNING: Match COMMIT. An UPDATE inside the transaction signals before COMMIT, and an interrupt there rolls the write back.
-      const signaled = signalingSqlClient(/^COMMIT$/, reached).pipe(
-        Layer.provide(Layer.succeed(SqlClient.SqlClient, innerSql)),
-      )
-
-      const { transcripts, sql } = yield* Effect.gen(function* () {
-        return { transcripts: yield* Transcripts, sql: yield* SqlClient.SqlClient }
-      }).pipe(Effect.provide(Transcripts.layer.pipe(Layer.provideMerge(signaled))))
+      const { transcripts, sql, reached } = yield* interruptedTurnFixture("UPDATE thread_turn")
 
       assert.isTrue((yield* until(transcripts.running)).has("agent-1"))
       assert.isFalse((yield* until(transcripts.unseen)).has("agent-1"))
@@ -510,18 +479,12 @@ const waitingQuestion = Schema.encodeSync(Schema.fromJsonString(TurnPart))(
   }),
 )
 
-const interruptedTurnFixture = Effect.gen(function* () {
+const interruptedTurnFixture = Effect.fnUntraced(function* (target: SqlWrite) {
   const reached = yield* Deferred.make<void>()
+  const watched = yield* signaled(target, reached)
+  const sql = Context.get(yield* Layer.build(watched), SqlClient.SqlClient)
 
-  const inner = yield* Layer.build(
-    SqliteMigrator.layer({ loader: migrationLoader }).pipe(
-      Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
-    ),
-  )
-
-  const innerSql = Context.get(inner, SqlClient.SqlClient)
-
-  yield* innerSql`INSERT INTO thread ${innerSql.insert({
+  yield* sql`INSERT INTO thread ${sql.insert({
     id: "agent-1",
     name: "agent-1",
     owner: "glass-demo",
@@ -531,37 +494,34 @@ const interruptedTurnFixture = Effect.gen(function* () {
     folder: "agent-1",
     created_at: "2026-11-20T00:00:00.000Z",
   })}`
-  yield* innerSql`
+  yield* sql`
     INSERT INTO thread_turn (id, thread_id, message, sent_at, phase, redelivers)
     VALUES ('turn-1', 'agent-1', 'Tell it', '2026-11-20T00:00:00.000Z', 'delivered', 1)
   `
-  yield* innerSql`
+  yield* sql`
     INSERT INTO thread_turn_part (turn_id, position, part)
     VALUES ('turn-1', 0, ${waitingQuestion})
   `
 
-  // WARNING: Match COMMIT. An UPDATE inside the transaction signals before COMMIT, and an interrupt there rolls the write back.
-  const signaled = signalingSqlClient(/^COMMIT$/, reached).pipe(
-    Layer.provide(Layer.succeed(SqlClient.SqlClient, innerSql)),
+  const services = yield* Layer.build(
+    Transcripts.layer.pipe(Layer.provide(Layer.succeed(SqlClient.SqlClient, sql))),
   )
-
-  const services = yield* Layer.build(Transcripts.layer.pipe(Layer.provideMerge(signaled)))
 
   return {
     transcripts: Context.get(services, Transcripts),
-    sql: Context.get(services, SqlClient.SqlClient),
+    sql,
     reached,
   }
 })
 
 it.effect("clears a removed transcript's mirrors when interrupted at commit", () =>
   Effect.gen(function* () {
-    const { transcripts, sql, reached } = yield* interruptedTurnFixture
+    const { transcripts, sql, reached } = yield* interruptedTurnFixture("DELETE FROM thread_turn")
 
     assert.isTrue((yield* transcripts.runningNow).has("agent-1"))
     assert.isTrue(yield* transcripts.isWaiting("agent-1"))
 
-    yield* interruptAtCommit(transcripts.remove("agent-1", Effect.void), reached)
+    yield* interruptAtCommit(transcripts.remove("agent-1", []), reached)
     assert.isEmpty(yield* sql`SELECT id FROM thread_turn WHERE thread_id = 'agent-1'`)
     assert.isFalse((yield* transcripts.runningNow).has("agent-1"))
     assert.isFalse(yield* transcripts.isWaiting("agent-1"))
@@ -572,7 +532,7 @@ it.effect(
   "hands a redelivered Turn back when interrupted after its commit, so the lost attempt stops showing as working",
   () =>
     Effect.gen(function* () {
-      const { transcripts, sql, reached } = yield* interruptedTurnFixture
+      const { transcripts, sql, reached } = yield* interruptedTurnFixture("UPDATE thread_turn")
       const handed = yield* Queue.unbounded<StartedTurn>()
 
       yield* transcripts.subscribeStarted.pipe(
@@ -609,4 +569,250 @@ it.effect(
       assert.equal(again.turnId, "turn-1")
       assert.equal(again.threadId, "agent-1")
     }),
+)
+
+it.effect(
+  "merges consecutive PartAppended deltas into one SQLite part update without querying thread_turn",
+  () =>
+    Effect.gen(function* () {
+      const statements: Array<string> = []
+
+      const sqlite = yield* Layer.build(
+        SqliteMigrator.layer({ loader: migrationLoader }).pipe(
+          Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
+        ),
+      )
+
+      const inner = Context.get(sqlite, SqlClient.SqlClient)
+
+      const counting = Object.assign((strings: TemplateStringsArray, ...args: Array<unknown>) => {
+        const query = inner(strings, ...args)
+        const [text] = query.compile()
+        statements.push(text)
+
+        return query
+      }, inner)
+
+      const services = yield* Layer.build(
+        Transcripts.layer.pipe(Layer.provide(Layer.succeed(SqlClient.SqlClient, counting))),
+      )
+
+      const transcripts = Context.get(services, Transcripts)
+
+      yield* inner`INSERT INTO thread ${inner.insert({
+        id: "agent-1",
+        name: "agent-1",
+        owner: "glass-demo",
+        repo: "greeter",
+        base_branch: "main",
+        harness: "pi",
+        folder: "agent-1",
+        created_at: "2026-11-20T00:00:00.000Z",
+      })}`
+      yield* transcripts.startOrQueue("agent-1", {
+        message: "Stream it",
+        images: [],
+        context: null,
+      })
+      const turnId = (yield* transcripts.runningTurn("agent-1")) ?? ""
+      yield* transcripts.save("agent-1", [
+        PartSet.make({ turnId, index: 0, part: TextPart.make({ text: "" }) }),
+      ])
+
+      const pull = yield* Stream.toPull(transcripts.watch("agent-1"))
+      yield* pull
+      statements.length = 0
+
+      yield* transcripts.save(
+        "agent-1",
+        [
+          PartAppended.make({ turnId, index: 0, text: "Hel" }),
+          PartAppended.make({ turnId, index: 0, text: "lo" }),
+          PartAppended.make({ turnId, index: 0, text: ", world!" }),
+        ],
+        { host: "host-1", through: 42 },
+      )
+
+      const saveStatements = [...statements]
+      const live = yield* pull
+      assert.deepStrictEqual(live, [PartAppended.make({ turnId, index: 0, text: "Hello, world!" })])
+      assert.equal(textOf(yield* transcripts.read("agent-1"), turnId), "Hello, world!")
+
+      const [threadRow] = yield* inner<{
+        readonly journalHost: string | null
+        readonly journalSaved: number
+      }>`SELECT journal_host AS journalHost, journal_saved AS journalSaved FROM thread WHERE id = 'agent-1'`
+
+      assert.deepStrictEqual(threadRow, { journalHost: "host-1", journalSaved: 42 })
+
+      assert.lengthOf(
+        saveStatements.filter((text) => text.includes("UPDATE thread_turn_part")),
+        1,
+      )
+      assert.lengthOf(
+        saveStatements.filter((text) => text.includes("UPDATE thread SET journal_host")),
+        1,
+      )
+      assert.lengthOf(
+        saveStatements.filter((text) => text.trimStart().startsWith("SELECT")),
+        0,
+      )
+    }).pipe(Effect.scoped),
+)
+
+it.effect("ignores PartAppended deltas for a Turn that already failed", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+    const at = yield* DateTime.now
+
+    yield* transcripts.startOrQueue("agent-1", { message: "Fail", images: [], context: null })
+    const turnId = (yield* transcripts.runningTurn("agent-1")) ?? ""
+    yield* transcripts.save("agent-1", [
+      PartSet.make({ turnId, index: 0, part: TextPart.make({ text: "Before" }) }),
+      TurnEnded.make({
+        turnId,
+        ended: { at, ending: TurnFailed.make({ reason: "stopped" }) },
+      }),
+    ])
+
+    const pull = yield* Stream.toPull(transcripts.watch("agent-1"))
+    yield* pull
+
+    yield* transcripts.save("agent-1", [
+      PartAppended.make({ turnId, index: 0, text: " after failure" }),
+    ])
+
+    assert.equal(textOf(yield* transcripts.read("agent-1"), turnId), "Before")
+  }).pipe(Effect.scoped, Effect.provide(transcriptsLayer)),
+)
+
+it.effect("preserves journal_saved and replays buffered PartAppended deltas after a drop", () =>
+  Effect.gen(function* () {
+    const sqlite = yield* Layer.build(
+      SqliteMigrator.layer({ loader: migrationLoader }).pipe(
+        Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
+      ),
+    )
+
+    const sql = Context.get(sqlite, SqlClient.SqlClient)
+
+    const services = yield* Layer.build(
+      Transcripts.layer.pipe(Layer.provide(Layer.succeed(SqlClient.SqlClient, sql))),
+    )
+
+    const transcripts = Context.get(services, Transcripts)
+    const at = yield* DateTime.now
+
+    yield* sql`INSERT INTO thread ${sql.insert({
+      id: "agent-1",
+      name: "agent-1",
+      owner: "glass-demo",
+      repo: "greeter",
+      base_branch: "main",
+      harness: "pi",
+      folder: "agent-1",
+      created_at: "2026-11-20T00:00:00.000Z",
+    })}`
+    yield* transcripts.startOrQueue("agent-1", {
+      message: "Stream it",
+      images: [],
+      context: null,
+    })
+    const turnId = (yield* transcripts.runningTurn("agent-1")) ?? ""
+    yield* transcripts.save("agent-1", [
+      PartSet.make({ turnId, index: 0, part: TextPart.make({ text: "" }) }),
+    ])
+
+    const savedByThread = sql<{ readonly id: string; readonly saved: number }>`
+      SELECT id, journal_saved AS saved FROM thread WHERE journal_host = 'host-1'
+    `.pipe(
+      Effect.map((rows) => new Map(rows.map(({ id, saved }) => [id, saved]))),
+      Effect.orDie,
+    )
+
+    const incoming = yield* Queue.unbounded<
+      JournalEntry,
+      RpcClientError.RpcClientError | Cause.Done
+    >()
+
+    const acks = yield* Queue.unbounded<number>()
+
+    const first = yield* followJournal(
+      transcripts.save,
+      {
+        position: { host: "host-1", saved: 0 },
+        stream: Stream.fromQueue(incoming),
+        acknowledge: (through) => Queue.offer(acks, through).pipe(Effect.asVoid),
+      },
+      savedByThread,
+    ).pipe(Effect.forkChild)
+
+    assert.equal(yield* Queue.take(acks), 0)
+
+    const delta = (sequence: number, text: string): JournalEntry => ({
+      threadId: "agent-1",
+      sequence,
+      event: PartAppended.make({ turnId, index: 0, text }),
+    })
+
+    yield* Queue.offer(incoming, delta(1, "Hel"))
+    yield* Queue.offer(incoming, delta(2, "lo"))
+    yield* TestClock.adjust(JOURNAL_APPEND_WINDOW)
+
+    assert.equal(yield* Queue.take(acks), 2)
+    assert.equal(textOf(yield* transcripts.read("agent-1"), turnId), "Hello")
+    assert.equal((yield* savedByThread).get("agent-1"), 2)
+
+    yield* Queue.offer(incoming, delta(3, ", "))
+    yield* Queue.offer(incoming, delta(4, "world"))
+    yield* TestClock.adjust(Duration.millis(10))
+
+    const disconnected = new RpcClientError.RpcClientError({
+      reason: new Socket.SocketCloseError({ code: 1001, closeReason: "Lost host" }),
+    })
+
+    yield* Queue.fail(incoming, disconnected)
+    assert.equal(yield* Fiber.join(first).pipe(Effect.flip), disconnected)
+
+    assert.equal((yield* savedByThread).get("agent-1"), 2)
+    assert.equal(textOf(yield* transcripts.read("agent-1"), turnId), "Hello")
+
+    const replayed: ReadonlyArray<JournalEntry> = [
+      delta(1, "Hel"),
+      delta(2, "lo"),
+      delta(3, ", "),
+      delta(4, "world"),
+      {
+        threadId: "agent-1",
+        sequence: 5,
+        event: TurnEnded.make({ turnId, ended: { at, ending: TurnDone.make({}) } }),
+      },
+    ]
+
+    const replayAcks = yield* Queue.unbounded<number>()
+    const reconnected = yield* Queue.unbounded<JournalEntry, Cause.Done>()
+
+    const second = yield* followJournal(
+      transcripts.save,
+      {
+        position: { host: "host-1", saved: 0 },
+        stream: Stream.fromQueue(reconnected),
+        acknowledge: (through) => Queue.offer(replayAcks, through).pipe(Effect.asVoid),
+      },
+      savedByThread,
+    ).pipe(Effect.forkChild)
+
+    assert.equal(yield* Queue.take(replayAcks), 0)
+
+    for (const item of replayed) yield* Queue.offer(reconnected, item)
+
+    assert.equal(yield* Queue.take(replayAcks), 5)
+    assert.equal((yield* savedByThread).get("agent-1"), 5)
+
+    const transcript = yield* transcripts.read("agent-1")
+    assert.equal(textOf(transcript, turnId), "Hello, world")
+    assert.deepStrictEqual(transcript.turns[0]?.ended?.ending, TurnDone.make({}))
+
+    yield* Fiber.interrupt(second)
+  }).pipe(Effect.scoped),
 )

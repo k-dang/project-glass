@@ -73,7 +73,9 @@ export interface FakeReview {
   readonly submittedAt: string
 }
 
-export type FakeCommentSeed = Omit<FakeComment, "id" | "createdAt">
+export type FakeCommentSeed = Omit<FakeComment, "id" | "createdAt"> & {
+  readonly createdAt?: string
+}
 
 export interface FakeChangedFile {
   readonly path: string
@@ -433,12 +435,13 @@ export class FakePullRequest {
     readonly authorAssociation?: FakeAuthorAssociation
     readonly state: FakeReviewState
     readonly bodyHtml?: string
+    readonly submittedAt?: string
   }): FakeReview {
     const added: FakeReview = {
       bodyHtml: "",
+      submittedAt: this.now(),
       ...review,
       id: this.nextId("PRR"),
-      submittedAt: this.now(),
     }
 
     this.reviews.push(added)
@@ -559,7 +562,7 @@ export class FakePullRequest {
   }
 
   private publish(prefix: string, comment: FakeCommentSeed): FakeComment {
-    return { ...comment, id: this.nextId(prefix), createdAt: this.now() }
+    return { createdAt: this.now(), ...comment, id: this.nextId(prefix) }
   }
 }
 

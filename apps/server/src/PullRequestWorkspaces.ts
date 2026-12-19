@@ -9,8 +9,10 @@ import {
 import { Context, DateTime, Effect, Exit, Fiber, Layer, Scope, Semaphore, Stream } from "effect"
 import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
+import { PullRequestStatuses } from "./pullRequestStatus"
 import { Queue } from "./Queue"
-import { annotateUnit } from "./wideEvents"
+import { annotateUnit, withUnit } from "./wideEvents"
+import { warn } from "./diagnosticLog"
 
 const PREFETCH_SLOTS = 2
 
@@ -37,11 +39,11 @@ export class PullRequestWorkspaces extends Context.Service<
     PullRequestWorkspaces,
     Effect.gen(function* () {
       const github = yield* GitHubClient
+      const statuses = yield* PullRequestStatuses
       const queue = yield* Queue
       const scope = yield* Scope.Scope
       const slots = yield* Semaphore.make(PREFETCH_SLOTS)
       const prefetches = new Map<string, Prefetch>()
-      // WARNING: GitHub doesn't move updatedAt for some of Glass's own writes, such as viewed files, so a workspace is served from here at most once.
       const opened = new Set<string>()
 
       const take = (key: string) => {
@@ -83,11 +85,8 @@ export class PullRequestWorkspaces extends Context.Service<
           Effect.andThen(github.pullRequest(ref)),
           slots.withPermits(1),
           Effect.provideService(BackgroundGitHubRequest, true),
-          Effect.tapError((error) => Effect.logWarning("Couldn't prefetch a PR", error)),
-          Effect.withSpan("PullRequestWorkspaces.prefetch", {
-            root: true,
-            attributes: { pr: key },
-          }),
+          Effect.tapError((error) => warn("Couldn't prefetch a PR", error)),
+          withUnit("PullRequestWorkspaces.prefetch", { pr: key }),
           Effect.forkIn(scope),
         )
 
@@ -139,7 +138,7 @@ export class PullRequestWorkspaces extends Context.Service<
 
         yield* annotateUnit({ prefetched: ready !== null })
 
-        return ready ?? (yield* github.pullRequest(ref))
+        return ready ?? (yield* statuses.load(ref))
       })
 
       return PullRequestWorkspaces.of({ open })

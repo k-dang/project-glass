@@ -5,6 +5,7 @@ import {
   isSchedule,
   type LoggedEvent,
   type SubscriptionSubject,
+  userEventKinds,
 } from "@glass/contracts"
 import { Array as Arr, Data, type DateTime, Predicate, Struct } from "effect"
 import type { SubjectEvent } from "./EventLog"
@@ -95,7 +96,8 @@ const standingOf = (
   if (!Arr.isReadonlyArrayNonEmpty(asked))
     return PassesOver({
       next: nextWith({
-        ...Struct.pick(state, ["updatesInARow", "afterMessage", "dueAfter"]),
+        ...Struct.pick(state, ["afterMessage", "dueAfter"]),
+        updatesInARow,
         deliveredThrough,
       }),
     })
@@ -129,7 +131,11 @@ export const pendingFor = (
       : [],
   )
 
-  const updatesInARow = state.afterMessage === lastMessageTurn ? state.updatesInARow : 0
+  const userWrote =
+    state.afterMessage !== lastMessageTurn ||
+    mine.some(({ event }) => userEventKinds.has(event._tag))
+
+  const updatesInARow = userWrote ? 0 : state.updatesInARow
 
   return {
     state,

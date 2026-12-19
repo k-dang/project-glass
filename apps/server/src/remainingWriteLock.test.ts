@@ -1,4 +1,3 @@
-import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { assert, it } from "@effect/vitest"
 import {
@@ -12,12 +11,10 @@ import {
 } from "@glass/contracts"
 import { join } from "node:path"
 import {
-  Context,
   DateTime,
   Deferred,
   Effect,
   Exit,
-  Fiber,
   FileSystem,
   Layer,
   Queue as EffectQueue,
@@ -28,39 +25,18 @@ import { SqlClient } from "effect/sql"
 import { AgentReviews } from "./AgentReviews"
 import { EventLog } from "./EventLog"
 import { GitHubClient } from "./github/GitHubClient"
-import { migrationLoader } from "./Migrations"
 import { PullRequestMirror } from "./PullRequestMirror"
 import { Queue } from "./Queue"
 import { ServerConfig } from "./ServerConfig"
 import { Tours } from "./Tours"
 import { fixedSettings } from "../test/fixedSettings"
-import { signalingSqlClient } from "../test/signalingSqlClient"
-
-const signaled = (statement: RegExp, reached: Deferred.Deferred<void>) =>
-  Effect.gen(function* () {
-    const innerContext = yield* Layer.build(SqliteClient.layer({ filename: ":memory:" }))
-    const inner = Layer.succeed(SqlClient.SqlClient, Context.get(innerContext, SqlClient.SqlClient))
-
-    yield* Layer.build(SqliteMigrator.layer({ loader: migrationLoader }).pipe(Layer.provide(inner)))
-
-    return signalingSqlClient(statement, reached).pipe(Layer.provide(inner))
-  })
-
-const interruptedAt = <A, E>(effect: Effect.Effect<A, E>, reached: Deferred.Deferred<void>) =>
-  Effect.gen(function* () {
-    const fiber = yield* Effect.forkChild(effect)
-
-    yield* Deferred.await(reached)
-    yield* Fiber.interrupt(fiber)
-
-    return yield* Fiber.await(fiber)
-  })
+import { interruptedAt, signaled } from "../test/signalingSqlClient"
 
 const serverConfig = (home: string) =>
   Layer.succeed(ServerConfig, {
     port: 0,
     token: Redacted.make("test-launch-token"),
-    allowedOrigins: new Set<string>(),
+    rendererOrigin: undefined,
     githubApiUrl: "http://127.0.0.1",
     agentHostBundle: "agentHost.mjs",
     gitRemote: "https://github.com",
@@ -74,7 +50,7 @@ const updatedAt = Effect.fromOption(DateTime.make("2026-03-01T10:00:00.000Z"))
 it.effect("keeps a queued PR in the Queue when interrupted after its commit", () =>
   Effect.gen(function* () {
     const reached = yield* Deferred.make<void>()
-    const database = yield* signaled(/^COMMIT$/, reached)
+    const database = yield* signaled("INSERT INTO queued_pull_request", reached)
     const at = yield* updatedAt
     const ref = new PullRequestRef({ owner: "octo", repo: "glass", number: 1 })
 
@@ -142,7 +118,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const reached = yield* Deferred.make<void>()
-      const database = yield* signaled(/INSERT OR IGNORE INTO event\b/, reached)
+      const database = yield* signaled("INSERT OR IGNORE INTO event", reached)
       const fs = yield* FileSystem.FileSystem
       const home = yield* fs.makeTempDirectoryScoped({ prefix: "glass-write-lock-" })
       const at = yield* updatedAt
@@ -194,6 +170,7 @@ it.effect(
                         author: "hubot",
                         isDraft: false,
                         isOpen: true,
+                        createdAt: at,
                         updatedAt: at,
                         base: "b0",
                         head: "h1",
@@ -234,6 +211,7 @@ it.effect(
                             mergeConflict: false,
                             reviewThreads: [],
                             changesRequested: [],
+                            viewerComments: [],
                           },
                         },
                       ],

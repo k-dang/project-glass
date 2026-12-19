@@ -8,7 +8,7 @@ import { type ReactNode, useId } from "react"
 import { ActivityChart } from "./ActivityChart"
 import { ThreadContinueCard } from "./ThreadContinueCard"
 import { ContinueCardLoading } from "./ContinueCard"
-import type { BackendError } from "./backend"
+import { type BackendError, backendConnectedAtom } from "./backend"
 import { Count, SectionLink } from "./Lists"
 import { ProblemAlert } from "./ProblemAlert"
 import { problemOf, streamProblem } from "./problems"
@@ -26,7 +26,11 @@ const continueGrid = "grid gap-4 @3xl:grid-cols-2"
 
 export function Dashboard() {
   return (
-    <div className="page-content @container flex flex-col gap-8 py-6">
+    <div
+      data-slot="dashboard"
+      data-backend-connected={useAtomValue(backendConnectedAtom)}
+      className="page-content @container flex flex-col gap-8 py-6"
+    >
       <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
       <Continue />
       <ActivityChart />

@@ -3,21 +3,13 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import { type MessageInput, repositoryKey } from "@glass/contracts"
 import { useNavigate, useRouter } from "@tanstack/react-router"
 import { Data, Exit } from "effect"
-import { Atom } from "effect/reactivity"
 import { LoaderCircle } from "lucide-react"
 import { useContext, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { MessageGroup } from "@/components/ui/message"
 import { toast } from "@/components/ui/toast"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
-import {
-  createThread,
-  newThreadCommandsAtom,
-  newThreadFilesAtom,
-  noCommands,
-  noFiles,
-  placeKey,
-} from "./threadsArea"
+import { createThread, newThreadCommandsAtom, unlistedCommands, placeKey } from "./threadsArea"
 import { threadColumn } from "./threadColumn"
 import { DitherGlow } from "./DitherGlow"
 import { ThreadFrame } from "./ThreadFrame"
@@ -27,10 +19,6 @@ import { newThreadComposer, usePersistedComposer } from "./composer"
 import { type Problem, problemOf } from "./problems"
 import { type Setup, ThreadSetup } from "./ThreadSetup"
 import { startViewTransition } from "./viewTransition"
-
-const unlisted = Atom.make(noCommands)
-
-const unlistedFiles = Atom.make(noFiles)
 
 export function NewThread(props: { repository: string | undefined }) {
   const navigate = useNavigate()
@@ -97,19 +85,13 @@ function Draft(props: { setup: Setup }) {
 
   const commands = useAtomValue(
     repository === undefined
-      ? unlisted
+      ? unlistedCommands
       : newThreadCommandsAtom(
           props.setup.harness,
           placeKey(where.place),
           repository,
           props.setup.skills,
         ),
-  )
-
-  const files = useAtomValue(
-    repository === undefined || baseBranch === null
-      ? unlistedFiles
-      : newThreadFilesAtom(placeKey(where.place), repository, baseBranch),
   )
 
   const [start, setStart] = useState<Start>(drafting)
@@ -204,7 +186,11 @@ function Draft(props: { setup: Setup }) {
         recall={null}
         onStop={null}
         commands={commands}
-        files={files}
+        fileSource={
+          repository === undefined || baseBranch === null
+            ? undefined
+            : { place: where.place, repository, baseBranch }
+        }
         pickers={props.setup.pickers}
       >
         {starting === null && (

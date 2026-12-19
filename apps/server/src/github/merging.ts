@@ -174,5 +174,4 @@ export const mergeOperation = (pullRequestId: string, head: string, action: Merg
   )
 }
 
-// WARNING: GitHub reports a moved head only in its message text, as "Head branch was modified".
 export const HEAD_MOVED = /head branch was modified/i

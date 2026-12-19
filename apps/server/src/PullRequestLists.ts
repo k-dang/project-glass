@@ -17,6 +17,7 @@ import {
   type SettingsError,
 } from "@glass/contracts"
 import { Clock, Context, Duration, Effect, Layer, Predicate, Stream, SubscriptionRef } from "effect"
+import { withUnit } from "./wideEvents"
 import { ActivityLog } from "./ActivityLog"
 import { FollowedRepositories } from "./FollowedRepositories"
 import { GitHubClient } from "./github/GitHubClient"
@@ -29,6 +30,7 @@ import {
   summaryOf,
 } from "./PullRequestMirror"
 import { WriteLock } from "./writeLock"
+import { warn } from "./diagnosticLog"
 
 const listsLock = WriteLock.keyed("PullRequestLists.list")
 
@@ -257,8 +259,8 @@ export class PullRequestLists extends Context.Service<
 
       const refresh = list().pipe(
         Effect.provideService(BackgroundGitHubRequest, true),
-        Effect.withSpan("PullRequestLists.refresh", { root: true }),
-        Effect.catch((error) => Effect.logWarning("Couldn't refresh the PR lists", error)),
+        withUnit("PullRequestLists.refresh"),
+        Effect.catch((error) => warn("Couldn't refresh the PR lists", error)),
       )
 
       const dueAt = ({ watchers, syncedAt }: Pace) =>

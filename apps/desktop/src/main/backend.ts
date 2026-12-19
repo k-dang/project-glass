@@ -1,4 +1,6 @@
 import {
+  BackendDiagnostic,
+  DIAGNOSTIC_FORMAT,
   RPC_PATH,
   SANDBOX_TUNNEL_PATH,
   THREAD_FILES_PATH,
@@ -13,7 +15,7 @@ import {
   GLASS_ID,
   STOP_BACKEND,
 } from "@glass/contracts/desktop"
-import { Cause, Duration, Effect, Fiber, Option, Predicate } from "effect"
+import { Cause, Duration, Effect, Fiber, Option, Schema } from "effect"
 import { app, utilityProcess } from "electron"
 import { randomBytes, randomUUID } from "node:crypto"
 import { BackendError, keepRunning, openBackendLog } from "./backendIo"
@@ -87,10 +89,7 @@ export const launchBackend = Effect.fn("launchBackend")(function* (options: {
 }) {
   const port = yield* Effect.tryPromise({
     try: () => lastBoundPortOrFree(options.dataDirectory),
-    catch: (cause) =>
-      new BackendError({
-        message: Predicate.isError(cause) ? cause.message : "No free port",
-      }),
+    catch: () => new BackendError({ message: "Couldn't prepare the backend port" }),
   })
 
   const token = randomBytes(32).toString("base64url")
@@ -100,8 +99,7 @@ export const launchBackend = Effect.fn("launchBackend")(function* (options: {
       options.fork({
         GLASS_PORT: String(port),
         GLASS_TOKEN: token,
-        GLASS_ALLOWED_ORIGINS: options.rendererOrigin,
-        GLASS_DATA_DIRECTORY: options.dataDirectory,
+        GLASS_RENDERER_ORIGIN: options.rendererOrigin,
       }),
     ),
     (started) =>
@@ -133,24 +131,24 @@ export const launchBackend = Effect.fn("launchBackend")(function* (options: {
   return yield* exited.pipe(Effect.ensuring(Effect.sync(options.onDown)))
 }, Effect.scoped)
 
+const isDiagnostic = Schema.is(BackendDiagnostic)
+
 const forkUtilityProcess = (
   entry: string,
   env: Readonly<Record<string, string>>,
-  output: { readonly stdout: (chunk: Buffer) => void; readonly stderr: (chunk: Buffer) => void },
+  write: (line: string) => void,
 ): BackendProcess => {
   const child = utilityProcess.fork(entry, [], {
     serviceName: "Glass backend",
-    stdio: "pipe",
+    stdio: "ignore",
     env: { ...process.env, ...env },
   })
-
-  child.stdout?.on("data", output.stdout)
-  child.stderr?.on("data", output.stderr)
 
   return {
     ready: new Promise((resolve) =>
       child.on("message", (message) => {
         if (message === BACKEND_READY) resolve()
+        else if (isDiagnostic(message)) write(message.diagnostic)
       }),
     ),
     exited: new Promise((resolve) => child.once("exit", resolve)),
@@ -175,13 +173,8 @@ const superviseBackend = Effect.fn("superviseBackend")(function* ({
 }) {
   const log = yield* openBackendLog(logFile)
 
-  const writeOutput = (chunk: Buffer) => {
-    log.stream.write(chunk)
-  }
-
-  const relayStderr = (chunk: Buffer) => {
-    writeOutput(chunk)
-    process.stderr.write(chunk)
+  const write = (line: string) => {
+    log.stream.write(`${line}\n`)
   }
 
   const launch = {
@@ -192,10 +185,14 @@ const superviseBackend = Effect.fn("superviseBackend")(function* ({
 
   const note: Note = (level, message) =>
     Effect.sync(() =>
-      writeOutput(
-        Buffer.from(
-          `${JSON.stringify({ at: new Date().toISOString(), ...launch, level, message })}\n`,
-        ),
+      write(
+        JSON.stringify({
+          at: new Date().toISOString(),
+          ...launch,
+          level,
+          message,
+          format: DIAGNOSTIC_FORMAT,
+        }),
       ),
     )
 
@@ -203,7 +200,7 @@ const superviseBackend = Effect.fn("superviseBackend")(function* ({
     Effect.andThen(
       launchBackend({
         ...options,
-        fork: (env) => forkUtilityProcess(entry, env, { stdout: writeOutput, stderr: relayStderr }),
+        fork: (env) => forkUtilityProcess(entry, env, write),
         note,
       }),
     ),

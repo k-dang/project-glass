@@ -154,6 +154,54 @@ it.live(
     }),
 )
 
+it.live(
+  "sends pi the Local skill from the composer when a pack declares the same name in a different folder",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+
+      const commit = f.github.pushRepository(acmeSkills, "main", {
+        "skills/team/audit/SKILL.md": skillFile("review", "Pack review."),
+        "skills/team/plan/SKILL.md": skillFile("plan", "Make a plan."),
+      })
+
+      const { source } = yield* f.client.PreviewSkillPack({ url: teamUrl })
+      yield* f.client.AddSkillPack({ source, commit, name: "team" })
+      writeFile(
+        join(f.home, ".agents", "skills", "mine", "SKILL.md"),
+        skillFile("review", "Local review."),
+      )
+
+      writeFile(
+        join(f.home, ".agents", "skills", "padded", "SKILL.md"),
+        skillFile('" plan "', "Shadow plan."),
+      )
+
+      const options = { ...pi, localSkills: true }
+      assert.deepStrictEqual(
+        yield* f.client.ListNewThreadCommands({
+          ...options,
+          place: SandboxPlace.make({ providerId: "fake" }),
+          repository,
+        }),
+        [
+          { name: "skill:review", description: "Local review." },
+          { name: "skill:plan", description: "Make a plan." },
+        ],
+      )
+
+      const thread = yield* f.startSandbox("show the skills", options)
+      const [turn] = yield* f.transcript(thread.id, settled(1))
+
+      assert.deepStrictEqual(
+        turn?.parts.find((part) => Predicate.isTagged(part, "Text")),
+        TextPart.make({
+          text: "local/.claude-plugin/plugin.json,local/skills/mine/SKILL.md,team/.claude-plugin/plugin.json,team/skills/plan/SKILL.md",
+        }),
+      )
+    }),
+)
+
 it.live("names a Sandbox Thread's skills for its composer, before its Sandbox exists", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture

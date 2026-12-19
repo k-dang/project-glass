@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react"
 import { type BackgroundWork, type Turn, type TurnEnd, type TurnPart } from "@glass/contracts"
 import { cn } from "cn"
 import { Array as Arr, DateTime, Equivalence, Match, Predicate } from "effect"
@@ -31,7 +32,13 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace"
-import { BackgroundToolCalls, callStatus, toolCallsOf } from "./toolCalls"
+import {
+  BackgroundToolCalls,
+  callStatus,
+  emptyBackgroundToolCallsAtom,
+  toolCallsOf,
+  useAnyToolCallInBackground,
+} from "./toolCalls"
 import { TurnParts, useReplyStart } from "./TurnParts"
 import { sentFrom, UserMessage } from "./UserMessage"
 import { threadColumn } from "./threadColumn"
@@ -65,7 +72,11 @@ export function Transcript(props: {
   const many = chains.length > 1 || props.earlierTurns > 0
   const collapsed = !revealed && many
   const background = use(InBackground)
-  const backgroundCalls = use(BackgroundToolCalls)
+  const backgroundCallsAtom = use(BackgroundToolCalls)
+
+  const backgroundCalls = useAtomValue(
+    props.lead ? backgroundCallsAtom : emptyBackgroundToolCallsAtom,
+  )
 
   const shown = collapsed ? chains.slice(-1) : chains
   const rows = transcriptRows(shown, props.lead, backgroundCalls)
@@ -153,8 +164,9 @@ export function Transcript(props: {
           </MessageScrollerViewport>
           <MessageScrollerButton />
           {revealed && (rows.length > 1 || props.earlierTurns > 0) && !background && (
-            <TurnRail
-              turns={railTurnsOf(rows, props.status, backgroundCalls)}
+            <TranscriptRail
+              rows={rows}
+              status={props.status}
               earlierTurns={props.earlierTurns}
               onShowEarlier={showEarlier}
             />
@@ -278,6 +290,7 @@ const railTurnsOf = (
         label: "reply" in row ? row.lead.name : "Background updates",
         reply: replyOf(turn.reply),
         ending: elapsed(turn.sentAt, turn.ended),
+        endingKey: `${DateTime.toEpochMillis(turn.sentAt)}:${DateTime.toEpochMillis(turn.ended.at)}`,
       }
     }
 
@@ -285,37 +298,60 @@ const railTurnsOf = (
     const first = Arr.headNonEmpty(chain)
     const parts = chain.flatMap((turn) => turn.parts)
 
-    const ending = endingOf(
-      first.sentAt,
-      Arr.lastNonEmpty(chain).ended,
-      parts,
-      index === rows.length - 1 ? status : null,
-      backgroundCalls,
+    const ended = Arr.lastNonEmpty(chain).ended
+
+    const stillRunningInBackground = toolCallsOf(parts).some(
+      (call) => callStatus(call, backgroundCalls) === "background",
     )
+
+    const rowStatus = index === rows.length - 1 ? status : null
+    const ending = endingOf(first.sentAt, ended, rowStatus, stillRunningInBackground)
 
     return {
       id: first.id,
       label: turnLabel(first),
       reply: replyOf(parts),
       ending: ending.title,
+      endingKey:
+        ended === null
+          ? `working:${rowStatus ?? ""}`
+          : `${ending.look}:${DateTime.toEpochMillis(ended.at)}`,
     }
   })
+
+function TranscriptRail(props: {
+  rows: ReturnType<typeof transcriptRows>
+  status: string | null
+  earlierTurns: number
+  onShowEarlier: () => void
+}) {
+  const backgroundCalls = useAtomValue(use(BackgroundToolCalls))
+
+  return (
+    <TurnRail
+      turns={railTurnsOf(props.rows, props.status, backgroundCalls)}
+      earlierTurns={props.earlierTurns}
+      onShowEarlier={props.onShowEarlier}
+    />
+  )
+}
+
+const emptyParts: ReadonlyArray<TurnPart> = []
 
 const sameTurns = Arr.makeEquivalence(Equivalence.strictEqual<Turn>())
 
 function ChainedTurn(props: { turn: Turn; parts?: ReadonlyArray<TurnPart>; last: boolean }) {
   const { turn } = props
-  const inBackground = use(BackgroundToolCalls)
 
   return (
     <>
       {Predicate.isTagged(turn.context, "BackgroundWorkEnded") && (
         <BackgroundWorkEndedLines work={turn.context.work} />
       )}
-      <TurnParts parts={props.parts ?? turn.parts} />
+      <TurnParts parts={props.parts ?? turn.parts} streaming={turn.ended === null} />
       {!props.last && turn.ended !== null && !Predicate.isTagged(turn.ended.ending, "Done") && (
         <Trace>
-          <TurnEnding ending={endingOf(turn.sentAt, turn.ended, turn.parts, null, inBackground)} />
+          <TurnEnding ending={endingOf(turn.sentAt, turn.ended, null, false)} />
         </Trace>
       )}
     </>
@@ -334,7 +370,12 @@ const TurnChain = memo(
     const first = Arr.headNonEmpty(turns)
     const last = Arr.lastNonEmpty(turns)
     const parts = turns.flatMap((turn) => turn.parts)
-    const ending = endingOf(first.sentAt, last.ended, parts, props.status, use(BackgroundToolCalls))
+
+    const stillRunningInBackground = useAnyToolCallInBackground(
+      last.ended !== null && Predicate.isTagged(last.ended.ending, "Done") ? parts : emptyParts,
+    )
+
+    const ending = endingOf(first.sentAt, last.ended, props.status, stillRunningInBackground)
     const replyStart = useReplyStart()
 
     const worked =
@@ -421,18 +462,14 @@ type Ending = {
 const endingOf = (
   sentAt: DateTime.Utc,
   ended: TurnEnd | null,
-  parts: ReadonlyArray<TurnPart>,
   status: string | null,
-  inBackground: ReadonlySet<string>,
+  stillRunningInBackground: boolean,
 ): Ending => {
   if (ended === null) return { look: "Working", title: `${status ?? "Working"}…` }
 
   const duration = elapsed(sentAt, ended)
 
-  if (
-    Predicate.isTagged(ended.ending, "Done") &&
-    toolCallsOf(parts).some((call) => callStatus(call, inBackground) === "background")
-  )
+  if (Predicate.isTagged(ended.ending, "Done") && stillRunningInBackground)
     return {
       look: "StillRunning",
       title: <>Replied in {duration}, still running in the background…</>,

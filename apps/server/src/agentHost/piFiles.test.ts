@@ -1,7 +1,7 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { assert, it } from "@effect/vitest"
-import { Effect } from "effect"
-import { existsSync, readdirSync, readFileSync, utimesSync } from "node:fs"
+import { Effect, FileSystem } from "effect"
+import { existsSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { isolatedHome } from "../../test/harness"
 import { removeUnusedFiles, storedFile } from "./piFiles"
@@ -25,6 +25,27 @@ it.live("stores each contents once, at a path every host shares", () =>
       readdirSync(folder),
       [paths[0]!, other].map((path) => path.slice(folder.length + 1)),
     )
+  }).pipe(Effect.provide(NodeFileSystem.layer)),
+)
+
+it.live("reuses a file after a failed rename only when its bytes match", () =>
+  Effect.gen(function* () {
+    const folder = join(yield* isolatedHome, "pi")
+    const store = storedFile(folder, "tools.js", "export default 1")
+    const path = yield* store
+    const fs = yield* FileSystem.FileSystem
+    const failed = yield* Effect.flip(fs.rename(join(folder, "missing"), path))
+
+    const locked = store.pipe(
+      Effect.provideService(FileSystem.FileSystem, {
+        ...fs,
+        rename: () => Effect.fail(failed),
+      }),
+    )
+
+    assert.strictEqual(yield* locked, path)
+    writeFileSync(path, "export default 2")
+    assert.strictEqual(yield* Effect.flip(locked), failed)
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 )
 

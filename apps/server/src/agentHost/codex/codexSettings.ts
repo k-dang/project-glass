@@ -49,7 +49,6 @@ export const modelOverrides = (
   return { model: chosen, effort: sentEffort }
 }
 
-// WARNING: Codex asks before every edit under untrusted, but a model told its sandbox is read-only refuses to try one, so default keeps the workspace writable.
 const permissionModes: Record<PermissionMode, TurnOverrides> = {
   default: {
     approvalPolicy: "untrusted",

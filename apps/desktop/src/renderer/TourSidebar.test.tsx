@@ -52,10 +52,10 @@ it("explains a runner failure and retries from the same sidebar", async () => {
   })
 
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
-  expect(await screen.findByRole("alert")).toBeDefined()
-  expect(
-    screen.getByText("Claude Code's login could not be verified. Run claude auth login."),
-  ).toBeDefined()
+  const tour = within(await screen.findByRole("tabpanel", { name: "Tour" }))
+  expect((await tour.findByRole("alert")).textContent).toContain(
+    "Claude Code's login could not be verified. Run claude auth login.",
+  )
   await f.user.click(screen.getByRole("button", { name: "Try again" }))
   expect(await screen.findByText("Checking agent…")).toBeDefined()
   expect(f.write).toHaveBeenCalledTimes(1)
@@ -82,12 +82,13 @@ const replacesFailedCommand = async (first: "write" | "cancel") => {
 
   await f.user.click(await screen.findByRole("tab", { name: "Tour" }))
   await f.user.click(await screen.findByRole("button", { name: labels[first] }))
-  expect(await screen.findByText("First command failed")).toBeDefined()
+  const tour = within(await screen.findByRole("tabpanel", { name: "Tour" }))
+  expect((await tour.findByRole("alert")).textContent).toContain("First command failed")
 
   await f.user.click(screen.getByRole("button", { name: labels[second] }))
   await waitFor(() => {
     expect(f[second]).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole("alert")).toBeNull()
+    expect(tour.queryByRole("alert")).toBeNull()
 
     for (const name of Object.values(labels))
       expect(screen.getByRole("button", { name }).hasAttribute("disabled")).toBe(true)
@@ -97,14 +98,13 @@ const replacesFailedCommand = async (first: "write" | "cancel") => {
   await act(async () => {
     await Effect.runPromise(Deferred.fail(response, commandFailure("Second command failed")))
   })
-  expect(await screen.findByText("Second command failed")).toBeDefined()
-  expect(screen.getAllByRole("alert")).toHaveLength(1)
+  expect((await tour.findByRole("alert")).textContent).toContain("Second command failed")
   expect(screen.queryByText("First command failed")).toBeNull()
 
   await f.user.click(screen.getByRole("button", { name: "Try again" }))
   await waitFor(() => expect(f[second]).toHaveBeenCalledTimes(2))
   expect(f[first]).toHaveBeenCalledTimes(1)
-  expect(screen.queryByRole("alert")).toBeNull()
+  expect(tour.queryByRole("alert")).toBeNull()
 }
 
 // oxlint-disable-next-line vitest/expect-expect -- replacesFailedCommand asserts.

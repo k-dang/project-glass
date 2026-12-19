@@ -26,7 +26,10 @@ import { resolve } from "node:path"
 import { Readable } from "node:stream"
 import { text } from "node:stream/consumers"
 import { Rpc, RpcGroup } from "effect/rpc"
+import { Hello } from "./hostAddress"
 import { DeliveredMessage, DeliveredTurn } from "./deliveredMessage"
+import { warn } from "../diagnosticLog"
+import type { LiteralText } from "../unitFields"
 
 export const SteersNotTakenIn = Schema.Array(MessageWithContext)
 
@@ -56,13 +59,7 @@ export const JournalEntry = Schema.Struct({
 
 export type JournalEntry = typeof JournalEntry.Type
 
-// WARNING: Raise HOST_PROTOCOL when an AgentHostRpcs change breaks talking to a previous host, or a previous host must not keep running; Sandboxes keep hosts running across upgrades. Replacing those hosts cuts off their Turns, which is fine.
-export const HOST_PROTOCOL = 19
-
-// WARNING: Glass asks hosts of every version for Hello, so its shape must never change.
-export const Hello = Rpc.make("Hello", {
-  success: Schema.Struct({ host: Schema.String, protocol: Schema.Int }),
-})
+export const HOST_PROTOCOL = 20
 
 export class HostReplaced extends Schema.TaggedError<HostReplaced>()("HostReplaced", {}) {}
 
@@ -173,6 +170,7 @@ export const failedToolCall = (reason: string) =>
 
 export class HostThreadError extends Schema.TaggedError<HostThreadError>()("HostThreadError", {
   message: Schema.String,
+  deliveryUncertain: Schema.optional(Schema.Literal(true)),
 }) {}
 
 export const ThreadHead = Schema.Struct({ commit: Schema.String, changed: Schema.Boolean })
@@ -248,8 +246,8 @@ export class AgentHostRpcs extends RpcGroup.make(
     success: Schema.Array(ChangedFile),
     error: HostThreadError,
   }),
-  Rpc.make("ListFiles", {
-    payload: { folder: HostFolder },
+  Rpc.make("SearchFiles", {
+    payload: { folder: HostFolder, query: Schema.String },
     success: Schema.Array(Schema.String),
     error: HostThreadError,
   }),
@@ -318,9 +316,12 @@ export const notRunning = new HostThreadError({
 })
 
 export const failure =
-  (message: string) =>
+  <const Text extends string>(
+    operation: Text & LiteralText<NoInfer<Text>>,
+    message: string = operation,
+  ) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
-      Effect.tapError((cause) => Effect.logWarning(message, cause)),
+      Effect.tapError((cause) => warn<Text>(operation, cause)),
       Effect.mapError(() => new HostThreadError({ message })),
     )

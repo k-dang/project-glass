@@ -12,6 +12,7 @@ export interface JsonRpcMessage {
 
 const JsonRpcResponse = Schema.fromJsonString(
   Schema.Struct({
+    method: Schema.optional(Schema.String),
     result: Schema.optional(Schema.Unknown),
     error: Schema.optional(Schema.Unknown),
   }),
@@ -36,7 +37,6 @@ export const mcpPost = (
   } = {},
 ) =>
   Effect.promise(async (): Promise<McpResponse> => {
-    // WARNING: The backend shares this process, so a test blocking it for over 6s, as with gitIn, lets the server drop a kept-alive socket just as fetch reuses it (ECONNRESET).
     const headers = new Headers({
       connection: "close",
       "content-type": "application/json",
@@ -111,6 +111,21 @@ export const connectMcp = Effect.fnUntraced(function* (
   return {
     send,
     request,
+    terminate: (credential: Redacted.Redacted = bearer) =>
+      Effect.promise(async () => {
+        const response = await fetch(`${baseUrl}${MCP_PATH}`, {
+          method: "DELETE",
+          headers: {
+            connection: "close",
+            authorization: `Bearer ${Redacted.value(credential)}`,
+            "mcp-session-id": sessionId,
+          },
+        })
+
+        await response.text()
+
+        return response.status
+      }),
     call: (name: string, args: Schema.JsonObject = {}) =>
       request("tools/call", { name, arguments: args }).response.pipe(Effect.map(toolResult)),
   }
@@ -121,7 +136,7 @@ const decodeTools = Schema.decodeUnknownSync(McpSchema.ListToolsResult)
 const decodeToolResult = Schema.decodeUnknownSync(McpSchema.CallToolResult)
 
 const resultOrThrow = (response: McpResponse) => {
-  const message = response.messages[0]
+  const message = response.messages.find((item) => item.method === undefined)
 
   if (message?.result === undefined) {
     throw new Error(`MCP ${response.status} without a result: ${JSON.stringify(message?.error)}`)

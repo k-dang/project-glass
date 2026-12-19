@@ -5,8 +5,6 @@ import {
   isWaiting,
   PartAppended,
   PartSet,
-  type HostAnswer,
-  type RequestPart,
   SteerPart,
   TextPart,
   ThinkingPart,
@@ -21,18 +19,18 @@ import {
 } from "@glass/contracts"
 import { Data, type DateTime, Option, Predicate, Schema } from "effect"
 import { saysSignInFailed } from "../../agentFailure"
-import { answeredEvent } from "../requests"
+import { type RequestInputs, answeredEvent } from "../requests"
 import { runningToolCall, ToolInput, toolOutput } from "../toolCalls"
 import type { Steer, Steering, StopEnding, TurnMachine } from "../turnPhase"
 import type { Notification, ThreadItem } from "./protocol"
 
-export type Input = Data.TaggedEnum<{
-  Notified: { readonly notification: Notification }
-  Refused: { readonly turnId: string; readonly reason: string }
-  Asked: { readonly part: RequestPart }
-  Answered: { readonly requestId: string; readonly answer: HostAnswer }
-  Exited: {}
-}>
+export type Input = Data.TaggedEnum<
+  RequestInputs & {
+    Notified: { readonly notification: Notification }
+    Refused: { readonly turnId: string; readonly reason: string }
+    Exited: {}
+  }
+>
 
 export const Input = Data.taggedEnum<Input>()
 
@@ -197,14 +195,23 @@ export const step = (
   }
 
   const end = (ending: TurnEnding) => {
-    showSteers(state.steers)
+    const steersNotTakenIn = stopping === null ? [] : state.steers.map(withContextOf)
+
+    if (stopping === null) showSteers(state.steers)
 
     const waiting = state.turn.parts.flatMap((part) => (isWaiting(part) ? [part.requestId] : []))
 
     if (waiting.length > 0) commands.push(Command.Withdraw({ requestIds: waiting }))
 
-    for (const event of endTurnEvents(state.turn.id, state.turn.parts, { at: now, ending }))
-      emit(event)
+    for (const event of endTurnEvents(state.turn.id, state.turn.parts, { at: now, ending })) {
+      const reported =
+        Predicate.isTagged(event, "TurnEnded") && steersNotTakenIn.length > 0
+          ? { ...event, steersNotTakenIn }
+          : event
+
+      emit(reported)
+    }
+
     ended = true
   }
 
@@ -325,7 +332,8 @@ export const step = (
       if (turnId === state.turn.id) end(stopping ?? TurnFailed.make({ reason }))
     },
     Asked: ({ part }) => {
-      addPart(part)
+      if (stopping !== null) commands.push(Command.Withdraw({ requestIds: [part.requestId] }))
+      else addPart(part)
     },
     Answered: ({ requestId, answer }) => {
       const settled = answeredEvent(state.turn, requestId, answer)

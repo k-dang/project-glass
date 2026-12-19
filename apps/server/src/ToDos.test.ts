@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { ToDo, ToDoError, ToDoImage, type ToDoImageUpload } from "@glass/contracts"
+import { ToDo, ToDoImage, type ToDoImageUpload } from "@glass/contracts"
 import { ConfigProvider, Context, DateTime, Effect, type FileSystem, Layer, Stream } from "effect"
 import { existsSync } from "node:fs"
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises"
@@ -26,15 +26,17 @@ it.live("keeps open to-dos in the order added, above done ones, across restarts"
     yield* client.AddToDo({ title: "Follow up on #42", notes: "" })
     assert.deepStrictEqual(
       yield* client.AddToDo({ title: "Rebase the branch", notes: "Onto main" }),
-      [
-        toDo(1, "Write the release notes"),
-        toDo(2, "Follow up on #42"),
-        toDo(3, "Rebase the branch", false, "Onto main"),
-      ],
+      { id: 3, savedImages: 0 },
     )
+    assert.deepStrictEqual(yield* client.ListToDos(), [
+      toDo(1, "Write the release notes"),
+      toDo(2, "Follow up on #42"),
+      toDo(3, "Rebase the branch", false, "Onto main"),
+    ])
     yield* client.AddToDo({ title: "Ship the flag", notes: "Mention the flag" })
 
-    assert.deepStrictEqual(yield* client.SetToDoDone({ id: 1, done: true }), [
+    yield* client.SetToDoDone({ id: 1, done: true })
+    assert.deepStrictEqual(yield* client.ListToDos(), [
       toDo(2, "Follow up on #42"),
       toDo(3, "Rebase the branch", false, "Onto main"),
       toDo(4, "Ship the flag", false, "Mention the flag"),
@@ -50,7 +52,8 @@ it.live("keeps open to-dos in the order added, above done ones, across restarts"
       toDo(4, "Ship the flag", false, "Mention the flag"),
       toDo(1, "Write the release notes", true),
     ])
-    assert.deepStrictEqual(yield* restarted.SetToDoDone({ id: 1, done: false }), [
+    yield* restarted.SetToDoDone({ id: 1, done: false })
+    assert.deepStrictEqual(yield* restarted.ListToDos(), [
       toDo(1, "Write the release notes"),
       toDo(2, "Follow up on #43", false, "After CI\npasses"),
       toDo(4, "Ship the flag", false, "Mention the flag"),
@@ -107,7 +110,8 @@ it.live("keeps pasted images with a to-do until they are removed or the to-do is
       images: [first, second],
     })
 
-    assert.deepStrictEqual(added, [
+    assert.deepStrictEqual(added, { id: 1, savedImages: 2 })
+    assert.deepStrictEqual(yield* client.ListToDos(), [
       new ToDo({
         id: 1,
         title: "Screenshot the dialog",
@@ -129,18 +133,19 @@ it.live("keeps pasted images with a to-do until they are removed or the to-do is
     })
 
     const plain = yield* client.AddToDo({ title: "No picture", notes: "" })
-    assert.deepStrictEqual(plain[1], toDo(2, "No picture"))
+    assert.deepStrictEqual(plain, { id: 2, savedImages: 0 })
 
     const attached = yield* client.AttachToDoImages({ id: 1, images: [third] })
     assert.deepStrictEqual(
-      attached[0]?.images.map(({ id }) => id),
+      (yield* client.ListToDos())[0]?.images.map(({ id }) => id),
       [1, 2, 3],
     )
 
+    assert.deepStrictEqual(attached, { id: 1, savedImages: 1 })
     const removedFile = (yield* imageRows(home)).find((row) => row.id === 2)?.file_name
-    const removed = yield* client.RemoveToDoImage({ id: 2 })
+    yield* client.RemoveToDoImage({ id: 2 })
     assert.deepStrictEqual(
-      removed[0]?.images.map(({ id }) => id),
+      (yield* client.ListToDos())[0]?.images.map(({ id }) => id),
       [1, 3],
     )
     assert.equal(removedFile === undefined, false)
@@ -172,7 +177,32 @@ it.live("keeps pasted images with a to-do until they are removed or the to-do is
   }),
 )
 
-it.live("leaves no image files when saving a to-do with images fails", () =>
+it.live("retries only the unsaved suffix on the inserted to-do", () =>
+  Effect.gen(function* () {
+    const home = yield* isolatedHome
+    const { client } = yield* restartableBackend({}, home)
+    const fields = { title: "Same title", notes: "" }
+    yield* client.AddToDo(fields)
+
+    const added = yield* client.AddToDo({
+      ...fields,
+      images: [shot("AQID"), shot("@@@"), shot("BAUG")],
+    })
+
+    assert.deepStrictEqual(added, { id: 2, savedImages: 1 })
+    assert.deepStrictEqual(
+      yield* client.AttachToDoImages({ id: added.id, images: [shot("AwIB"), shot("BAUG")] }),
+      { id: 2, savedImages: 2 },
+    )
+    assert.deepStrictEqual(
+      (yield* client.ListToDos()).map((item) => item.images.length),
+      [0, 3],
+    )
+    assert.equal((yield* filesIn(home)).length, 6)
+  }),
+)
+
+it.live("keeps the to-do when its image directory is blocked", () =>
   Effect.gen(function* () {
     const home = yield* isolatedHome
     const directory = join(home, ".project-glass")
@@ -183,17 +213,14 @@ it.live("leaves no image files when saving a to-do with images fails", () =>
     const { client } = yield* restartableBackend({}, home)
     yield* client.AddToDo({ title: "Keep me", notes: "" })
 
-    const failed = yield* client
-      .AddToDo({ title: "Screenshot the dialog", notes: "", images: [shot("@@@")] })
-      .pipe(Effect.flip)
+    const blocked = yield* client.AddToDo({
+      title: "Another shot",
+      notes: "",
+      images: [shot("AQIDBA==")],
+    })
 
-    const blocked = yield* client
-      .AddToDo({ title: "Another shot", notes: "", images: [shot("AQIDBA==")] })
-      .pipe(Effect.flip)
-
-    assert.instanceOf(failed, ToDoError)
-    assert.instanceOf(blocked, ToDoError)
-    assert.deepStrictEqual(yield* client.ListToDos(), [toDo(1, "Keep me")])
+    assert.deepStrictEqual(blocked, { id: 2, savedImages: 0 })
+    assert.deepStrictEqual(yield* client.ListToDos(), [toDo(1, "Keep me"), toDo(2, "Another shot")])
     assert.isTrue((yield* Effect.promise(() => stat(join(directory, "to-do-images")))).isFile())
     assert.deepStrictEqual(yield* imageRows(home), [])
   }),
@@ -222,19 +249,19 @@ it.live("still deletes a to-do when an image file cannot be removed", () =>
       await writeFile(join(blocked, "kept"), "")
     })
 
-    const removed = yield* client.DeleteToDo({ id: 1 })
+    yield* client.DeleteToDo({ id: 1 })
 
-    assert.deepStrictEqual(removed, [])
+    assert.deepStrictEqual(yield* client.ListToDos(), [])
     assert.deepStrictEqual(yield* imageRows(home), [])
     assert.equal((yield* filesIn(home)).includes(fileName), true)
 
-    const again = yield* client.AddToDo({
+    yield* client.AddToDo({
       title: "Next",
       notes: "",
       images: [{ ...shot("AQID"), data: "BQYH" }],
     })
 
-    const created = again[0]?.images[0]
+    const created = (yield* client.ListToDos())[0]?.images[0]
 
     if (created === undefined) throw new Error("missing image")
 
@@ -261,7 +288,7 @@ const toDosIn = Effect.fnUntraced(function* (
             changes: Stream.empty,
             touchedPullRequests: () => unused,
             list: () => unused,
-            stamps: () => unused,
+            dailyCounts: () => unused,
           }),
         ),
       ),

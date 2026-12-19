@@ -1,16 +1,17 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import type { EngineHarness, EngineSettings } from "@glass/contracts"
-import { Effect, Schema } from "effect"
+import { Effect, Schema, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
-import { delimiter, dirname, join, resolve } from "node:path"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import { AgentRunners } from "../src/agentRunners"
 import { piModelId } from "../src/piModelId"
-import { launchCommand, sdkExecutable } from "../src/processes"
+import { launchCommand } from "../src/processes"
+import { recordingExecutable } from "./recordingExecutable"
 import {
   Recording,
   type RunnerScenario,
@@ -50,28 +51,32 @@ const piModel = values["pi-model"]
 
 const [provider = ""] = piModel.split("/")
 
-const repository = fileURLToPath(new URL("../../..", import.meta.url)).toLowerCase()
-
-// WARNING: pnpm exec puts the repo's own bins, the bundled pi among them, ahead of the user's programs.
-for (const name of Object.keys(process.env).filter((key) => key.toUpperCase() === "PATH"))
-  process.env[name] = process.env[name]
-    ?.split(delimiter)
-    .filter((entry) => !resolve(entry).toLowerCase().startsWith(repository))
-    .join(delimiter)
-
 const commands = {
   "claude-code": process.env["GLASS_CLAUDE_COMMAND"] ?? "claude",
   pi: process.env["GLASS_PI_COMMAND"] ?? "pi",
 }
 
-const version = (command: string) =>
+const version = (command: string, cwd: string) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-      const output = yield* spawner.string(launchCommand(sdkExecutable(command), ["--version"]))
 
-      return output.trim().split("\n")[0]!
-    }).pipe(Effect.provide(NodeServices.layer)),
+      const handle = yield* spawner.spawn(
+        launchCommand(command, ["--version"], { cwd, stdin: "ignore", stderr: "ignore" }),
+      )
+
+      const [output, code] = yield* Effect.all(
+        [handle.stdout.pipe(Stream.decodeText(), Stream.mkString), handle.exitCode],
+        { concurrency: "unbounded" },
+      )
+
+      const program = output.trim().split("\n")[0]?.trim()
+
+      if (code !== 0 || !program)
+        throw new Error(`Couldn't read ${command} --version (exit ${code}).`)
+
+      return program
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
 const applyEnv = (env: Readonly<Record<string, string | undefined>>) => {
@@ -88,7 +93,7 @@ const withEnv = <A>(env: Readonly<Record<string, string | undefined>>, run: () =
   return run().finally(() => applyEnv(saved))
 }
 
-const record = async (scenario: RunnerScenario) => {
+const record = async (scenario: RunnerScenario, checkout: string) => {
   const models: Record<EngineHarness, string> = {
     "claude-code": values["claude-model"],
     pi:
@@ -101,40 +106,34 @@ const record = async (scenario: RunnerScenario) => {
     effort: null,
   }
 
-  const checkout = mkdtempSync(join(tmpdir(), "glass-recording-"))
+  const command = recordingExecutable(commands[scenario.harness])
+  const program = await version(command, checkout)
   seedCheckout(checkout)
   const recorder = recordingSpawner({ "<checkout>": checkout, "<home>": homedir() })
 
-  const outcome = await withEnv(scenario.recordEnv ?? {}, () =>
-    Effect.runPromise(
-      Effect.gen(function* () {
-        const runner = yield* (yield* AgentRunners).select(engine)
+  const outcome = await Effect.runPromise(
+    Effect.gen(function* () {
+      const runner = yield* (yield* AgentRunners).select(engine)
 
-        return yield* runner.run(scenarioTask(scenario, checkout))
-      }).pipe(
-        Effect.scoped,
-        Effect.match({
-          onSuccess: (answer) => ({ answer }),
-          onFailure: (failure) => ({ failure: failure.reason }),
-        }),
-        Effect.provide(
-          runnersLayer(
-            {
-              "claude-code": sdkExecutable(commands["claude-code"]),
-              pi: sdkExecutable(commands.pi),
-            },
-            recorder.layer,
-          ),
-        ),
-      ),
+      return yield* runner.run(scenarioTask(scenario, checkout))
+    }).pipe(
+      Effect.scoped,
+      Effect.match({
+        onSuccess: (answer) => ({ answer }),
+        onFailure: (failure) => ({ failure: failure.reason }),
+      }),
+      Effect.provide(runnersLayer({ [scenario.harness]: command }, recorder.layer)),
     ),
   )
 
-  rmSync(checkout, { recursive: true, force: true })
+  if ((await version(command, checkout)) !== program)
+    throw new Error(
+      `${command} changed versions while recording ${scenario.name}. Record it again.`,
+    )
 
   const recording = Schema.encodeSync(Recording)({
     scenario: scenario.name,
-    program: await version(commands[scenario.harness]),
+    program,
     engine,
     outcome,
     spawns: recorder.spawns,
@@ -146,8 +145,17 @@ const record = async (scenario: RunnerScenario) => {
   console.log(`${scenario.name}: ${JSON.stringify(outcome)}`)
 }
 
-for (const scenario of runnerScenarios)
-  if (values.only === undefined || values.only === scenario.name) await record(scenario)
+for (const scenario of runnerScenarios) {
+  if (values.only !== undefined && values.only !== scenario.name) continue
+
+  const checkout = mkdtempSync(join(tmpdir(), "glass-recording-"))
+
+  try {
+    await withEnv(scenario.recordEnv ?? {}, () => record(scenario, checkout))
+  } finally {
+    rmSync(checkout, { recursive: true, force: true })
+  }
+}
 
 process.exit(
   spawnSync(process.execPath, [pnpmPath, "exec", "vp", "fmt", "test/recordings/runners"], {

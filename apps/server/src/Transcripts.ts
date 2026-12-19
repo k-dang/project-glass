@@ -76,6 +76,7 @@ import {
   type TurnState,
 } from "./turnState"
 import { recordUnit } from "./wideEvents"
+import { warn } from "./diagnosticLog"
 
 const threadLock = WriteLock.keyed("Transcripts.thread")
 
@@ -282,13 +283,13 @@ const sameEnd = Schema.toEquivalence(TurnEnd)
 const startsOrEndsTurn = (update: TranscriptUpdate) =>
   Predicate.isTagged(update, "TurnStarted") || Predicate.isTagged(update, "TurnEnded")
 
-class TurnFailure extends Data.TaggedError("TurnFailure")<{ readonly message: string }> {}
+class TurnFailure extends Data.TaggedError("TurnFailure") {}
 
 const turnExit = (ending: TurnEnding): Exit.Exit<void, TurnFailure> =>
   Predicate.isTagged(ending, "Done")
     ? Exit.void
     : Predicate.isTagged(ending, "Failed")
-      ? Exit.fail(new TurnFailure({ message: ending.reason }))
+      ? Exit.fail(new TurnFailure())
       : Exit.interrupt()
 
 const stored = storedOr(
@@ -352,6 +353,12 @@ export class Transcripts extends Context.Service<
     readonly idle: (threadId: string) => Effect.Effect<boolean, ThreadError>
     readonly leadsToWake: Effect.Effect<ReadonlyArray<string>, ThreadError>
     readonly lostWork: (threadId: string) => Effect.Effect<LostWork | null, ThreadError>
+    readonly createThread: <A, E>(
+      threadId: string,
+      first: IdleTurn | null,
+      insert: Effect.Effect<A, E>,
+      publish: (saved: A) => Effect.Effect<void>,
+    ) => Effect.Effect<A, E | ThreadError>
     readonly startIfIdle: (
       threadId: string,
       turn: IdleTurn,
@@ -413,7 +420,7 @@ export class Transcripts extends Context.Service<
     readonly setStatus: (threadId: string, status: string | null) => Effect.Effect<void>
     readonly remove: (
       threadId: string,
-      effect: Effect.Effect<void, ThreadError>,
+      deletes: ReadonlyArray<Statement.Statement<unknown>>,
     ) => Effect.Effect<void, ThreadError>
   }
 >()("@glass/server/Transcripts") {
@@ -492,7 +499,7 @@ export class Transcripts extends Context.Service<
 
       const seeded = yield* waitingParts().pipe(
         Effect.catch((cause) =>
-          Effect.logWarning("Couldn't read the waiting requests", cause).pipe(Effect.as([])),
+          warn("Couldn't read the waiting requests", cause).pipe(Effect.as([])),
         ),
       )
 
@@ -560,7 +567,7 @@ export class Transcripts extends Context.Service<
         new Map(
           (yield* unseenEnds().pipe(
             Effect.catch((cause) =>
-              Effect.logWarning("Couldn't read the unseen Turns", cause).pipe(Effect.as([])),
+              warn("Couldn't read the unseen Turns", cause).pipe(Effect.as([])),
             ),
           )).map(({ threadId, ended }) => [threadId, ended] as const),
         ),
@@ -585,7 +592,7 @@ export class Transcripts extends Context.Service<
         new Map(
           (yield* lastEnds([]).pipe(
             Effect.catch((cause) =>
-              Effect.logWarning("Couldn't read how Turns ended", cause).pipe(Effect.as([])),
+              warn("Couldn't read how Turns ended", cause).pipe(Effect.as([])),
             ),
           )).map(({ threadId, ended }) => [threadId, ended] as const),
         ),
@@ -609,7 +616,7 @@ export class Transcripts extends Context.Service<
           (yield* sql`SELECT DISTINCT thread_id AS id FROM thread_turn WHERE ended IS NULL`.pipe(
             Effect.flatMap(decodeTurnIds),
             Effect.catch((cause) =>
-              Effect.logWarning("Couldn't read the running Turns", cause).pipe(Effect.as([])),
+              warn("Couldn't read the running Turns", cause).pipe(Effect.as([])),
             ),
           )).map(({ id }) => id),
         ),
@@ -809,18 +816,21 @@ export class Transcripts extends Context.Service<
                 setPart(turnId, index, part).pipe(Effect.as([event])),
               ),
             PartAppended: ({ turnId, index, text }) =>
-              whenTakesParts(
-                threadId,
-                turnId,
-                writing(
-                  sql`
-                    UPDATE thread_turn_part
-                    SET part = json_set(part, '$.text', json_extract(part, '$.text') || ${text})
-                    WHERE turn_id = ${turnId} AND position = ${index}
-                    RETURNING turn_id
-                  `,
-                ).pipe(Effect.map((rows) => (rows.length > 0 ? [event] : []))),
-              ),
+              writing(
+                sql`
+                  UPDATE thread_turn_part
+                  SET part = json_set(part, '$.text', json_extract(part, '$.text') || ${text})
+                  WHERE turn_id = ${turnId}
+                    AND position = ${index}
+                    AND EXISTS (
+                      SELECT 1 FROM thread_turn
+                      WHERE id = ${turnId}
+                        AND thread_id = ${threadId}
+                        AND (ended IS NULL OR json_extract(ended, '$.ending._tag') != 'Failed')
+                    )
+                  RETURNING turn_id
+                `,
+              ).pipe(Effect.map((rows) => (rows.length > 0 ? [event] : []))),
             ToolCallStatusSet: ({ toolCallId, status }) =>
               Effect.gen(function* () {
                 const owners = (yield* states(
@@ -1004,12 +1014,13 @@ export class Transcripts extends Context.Service<
           E,
           R
         >,
+        beforePublish?: (decided: A) => Effect.Effect<void>,
       ) =>
         threadLock.step(threadId, {
           check: Effect.asVoid(Effect.context<Exclude<R, TranscriptsLock>>()),
           save: () =>
             underLock(
-              sql.withTransaction(effect).pipe(
+              effect.pipe(
                 Effect.flatMap(([decided, decidedUpdates, reported = [], follow]) => {
                   const updates: ReadonlyArray<TranscriptUpdate> = [...reported, ...decidedUpdates]
 
@@ -1021,6 +1032,7 @@ export class Transcripts extends Context.Service<
                     follow,
                   }))
                 }),
+                sql.withTransaction,
               ),
             ),
           apply: (_checked, { decided, updates, reported, mirrors, follow }) =>
@@ -1033,6 +1045,8 @@ export class Transcripts extends Context.Service<
                 yield* setRunning(threadId, mirrors.running)
               }
 
+              if (beforePublish) yield* beforePublish(decided)
+
               yield* PubSub.publishAll(
                 published,
                 updates.map((update, index) => ({
@@ -1044,9 +1058,7 @@ export class Transcripts extends Context.Service<
 
               if (follow?.cleared) {
                 yield* refreshWaiting(threadId).pipe(
-                  Effect.catch((cause) =>
-                    Effect.logWarning("Couldn't refresh waiting requests", cause),
-                  ),
+                  Effect.catch((cause) => warn("Couldn't refresh waiting requests", cause)),
                 )
                 yield* publishCleared(threadId)
               }
@@ -1172,7 +1184,7 @@ export class Transcripts extends Context.Service<
               concurrency: 1,
               discard: true,
             }).pipe(
-              Effect.catch((cause) => Effect.logWarning("Couldn't describe an ended Turn", cause)),
+              Effect.catch((cause) => warn("Couldn't describe an ended Turn", cause)),
               Effect.as(decided),
             ),
           ),
@@ -1309,7 +1321,7 @@ export class Transcripts extends Context.Service<
       publishCleared = (threadId) =>
         snapshot(threadId).pipe(
           Effect.flatMap((update) => PubSub.publish(published, { threadId, update })),
-          Effect.catch((cause) => Effect.logWarning("Couldn't publish a cleared Turn", cause)),
+          Effect.catch((cause) => warn("Couldn't publish a cleared Turn", cause)),
         )
 
       const advanceThreads = Effect.fn("Transcripts.advanceThreads")(function* (
@@ -1484,6 +1496,24 @@ export class Transcripts extends Context.Service<
               ),
             ),
           ),
+        createThread: (threadId, first, insert, publish) =>
+          changeWith(
+            threadId,
+            Effect.gen(function* () {
+              const saved = yield* insert
+
+              if (first === null) return [saved, []] as const
+
+              const { updates } = yield* step(threadId, {
+                type: "startIfIdle",
+                message: { ...first, id: randomUUID() },
+                aheadOfQueued: false,
+              })
+
+              return [saved, updates] as const
+            }),
+            publish,
+          ).pipe(stored("create a Thread")),
         startIfIdle: (threadId, turn, record, aheadOfQueued = false) =>
           stored("start a Turn")(
             changeWith(
@@ -1645,7 +1675,7 @@ export class Transcripts extends Context.Service<
           )
         },
         setStatus,
-        remove: Effect.fn("Transcripts.remove")(function* (threadId, effect) {
+        remove: Effect.fn("Transcripts.remove")(function* (threadId, deletes) {
           yield* threadLock.step(threadId, {
             check: Effect.void,
             save: () =>
@@ -1657,7 +1687,7 @@ export class Transcripts extends Context.Service<
                 yield* sql`DELETE FROM thread_turn WHERE thread_id = ${threadId}`
                 yield* sql`DELETE FROM thread_queued_message WHERE thread_id = ${threadId}`
                 yield* sql`DELETE FROM visualization WHERE thread_id = ${threadId}`
-                yield* effect
+                yield* Effect.all(deletes, { concurrency: 1, discard: true })
               }).pipe(sql.withTransaction),
             apply: () =>
               Effect.gen(function* () {

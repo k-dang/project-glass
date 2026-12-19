@@ -20,6 +20,7 @@ import {
 import userEvent from "@testing-library/user-event"
 import { DateTime, Effect, Predicate, Stream, SubscriptionRef } from "effect"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
+import { findToast } from "../../test/toast"
 import { openReview } from "../../test/finishReview"
 import { ago, base, diff, known, type Known } from "../../test/pullRequests"
 import {
@@ -361,7 +362,7 @@ it.each(["Queue", "Review"])("keeps the next PR when the %s arrives first", asyn
     submission.answer(Effect.void)
   } else {
     submission.answer(Effect.void)
-    await screen.findByText("Review submitted")
+    await findToast("Review submitted")
     await remove()
   }
 
@@ -452,17 +453,17 @@ it("queues PRs pasted into the Command menu in any area: Mod Enter for one, Ente
   await user.keyboard("{Control>}l{/Control}")
   await user.paste(wave.url)
   await user.keyboard("{Control>}{Enter}{/Control}")
-  await screen.findByText("Queued mona/elsewhere#7")
+  await findToast("Queued mona/elsewhere#7")
   expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy()
 
   await user.keyboard("{Control>}l{/Control}")
   await user.paste(`${greet.url} ${fibers.url}`)
   await screen.findByText(/Queue 2 PRs/)
   await user.keyboard("{Enter}")
-  await screen.findByText("Queued effect-ts/effect#9")
-  await screen.findByText("1 already queued")
+  const added = within(await findToast("Queued effect-ts/effect#9"))
+  expect(added.getByText("1 already queued")).toBeTruthy()
 
-  await user.click(screen.getAllByRole("button", { name: "View Queue" })[0]!)
+  await user.click(added.getByRole("button", { name: "View Queue" }))
   const panel = await screen.findByRole("tabpanel", { name: /^Queue/ })
   await waitFor(() => expect(rows(panel)).toHaveLength(3))
 })

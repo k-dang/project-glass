@@ -4,8 +4,8 @@ import {
   Data,
   Effect,
   Exit,
-  Fiber,
   Option,
+  PubSub,
   Result,
   Schema,
   Scope,
@@ -14,9 +14,15 @@ import {
 } from "effect"
 import type { SqlClient } from "effect/sql"
 import type { Stored } from "./storedOr"
-import type { WriteLock } from "./writeLock"
+import type { SingleWriteLock } from "./writeLock"
 import type { PlacedThread, ThreadHosting } from "./Placement"
 import { stopOnHost } from "./reviewHosting"
+import { Issues } from "./Issues"
+import { Transcripts } from "./Transcripts"
+import { LeadNotes } from "./LeadNotes"
+import { threadNotes } from "./FeedbackNotes"
+import { unusedPinDeletes } from "./SkillPacks"
+import { warn } from "./diagnosticLog"
 
 export type Removal = Data.TaggedEnum<{
   Removing: {}
@@ -71,17 +77,21 @@ interface Held {
 
 export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThread>(services: {
   readonly sql: SqlClient.SqlClient
-  readonly lock: WriteLock<"ThreadRows">
-  readonly rowsKey: string
+  readonly lock: SingleWriteLock<"ThreadRows">
   readonly rows: SubscriptionRef.SubscriptionRef<ReadonlyArray<Row>>
   readonly saved: ReadonlyArray<PlacedThread>
+  readonly cancelPreparation: (threadId: string) => Effect.Effect<void>
   readonly find: (threadId: string) => Effect.Effect<PlacedThread, ThreadNotFound>
   readonly hostingOf: (row: PlacedThread) => ThreadHosting
-  readonly forget: (threadId: string) => Effect.Effect<void, ThreadError>
   readonly stored: Stored<ThreadError>
 }) {
-  const { sql, lock, rowsKey, rows, find, hostingOf, forget, stored } = services
+  const { sql, lock, rows, find, hostingOf, stored } = services
+  const issues = yield* Issues
+  const transcripts = yield* Transcripts
+  const leadNotes = yield* LeadNotes
   const scope = yield* Scope.Scope
+
+  const removed = yield* PubSub.unbounded<ReadonlyArray<string>>()
 
   const held = yield* SubscriptionRef.make<ReadonlyMap<string, Held>>(
     new Map(services.saved.map((row) => [row.thread.id, { row, removal: Removal.Removing() }])),
@@ -108,19 +118,37 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
     const threadId = row.thread.id
     const hosting = hostingOf(row)
 
+    yield* services.cancelPreparation(threadId)
+
     if (!stopped) yield* stopOnHost(hosting, row)
     yield* hosting.remove(row)
-    yield* forget(threadId)
-
-    // WARNING: The host can start a Turn delivered before the first stop, so stop it again once its Turns are gone.
-    yield* stopOnHost(hosting, row)
-
-    yield* sql`DELETE FROM thread WHERE id = ${threadId}`.pipe(stored("delete a removed Thread"))
+    yield* issues.removeOf(threadId, (deleteIssues) =>
+      transcripts.remove(threadId, [
+        sql`DELETE FROM thread_unsent_message WHERE thread_id = ${threadId}`,
+        sql`DELETE FROM feedback_note WHERE owner = ${threadNotes(threadId)}`,
+        sql`DELETE FROM thread_skill_pack WHERE thread_id = ${threadId}`,
+        ...unusedPinDeletes(sql),
+        sql`DELETE FROM started_thread WHERE thread_id = ${threadId} OR started_by = ${threadId}`,
+        sql`DELETE FROM started_agent_review WHERE started_by = ${threadId}`,
+        sql`DELETE FROM subscription
+            WHERE subscriber = ${threadId} OR (source = 'glass' AND subject_key = ${threadId})`,
+        sql`DELETE FROM thread_to_do WHERE thread_id = ${threadId}`,
+        deleteIssues,
+        sql`DELETE FROM lead_note WHERE lead_id = ${threadId}`,
+        sql`DELETE FROM lead WHERE thread_id = ${threadId}`,
+        sql`DELETE FROM thread_report WHERE thread_id = ${threadId}`,
+        sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`,
+        sql`INSERT INTO thread_cleanup (thread_id) VALUES (${threadId})`,
+        sql`DELETE FROM thread WHERE id = ${threadId}`,
+      ]),
+    )
+    yield* PubSub.publish(removed, [threadId])
+    yield* leadNotes.removed
   })
 
   const finish = (row: PlacedThread, stopped = false) =>
     tearDown(row, stopped).pipe(
-      Effect.tapCause((cause) => Effect.logWarning("Couldn't remove a Thread", cause)),
+      Effect.tapCause((cause) => warn("Couldn't remove a Thread", cause)),
       Effect.onExit((exit) =>
         settle(
           row,
@@ -133,7 +161,7 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
     )
 
   const begin = (threadId: string, stopped: boolean) =>
-    lock.step(rowsKey, {
+    lock.step({
       check: Effect.gen(function* () {
         const active = yield* find(threadId).pipe(Effect.option)
         const all = yield* SubscriptionRef.get(held)
@@ -169,8 +197,34 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
 
   return {
     begin,
-    remove: (threadId: string) => begin(threadId, false).pipe(Effect.flatMap(Fiber.join)),
-    resume: Effect.forEach(services.saved, (row) => finish(row), { concurrency: 1, discard: true }),
+    watchCleanup: () =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const live = yield* PubSub.subscribe(removed)
+
+          const saved = yield* sql<{
+            threadId: string
+          }>`SELECT thread_id AS threadId FROM thread_cleanup`.pipe(stored("read removed Threads"))
+
+          return Stream.concat(
+            Stream.make(saved.map(({ threadId }) => threadId)),
+            Stream.fromSubscription(live),
+          )
+        }),
+      ),
+    cleaned: (threadId: string) =>
+      lock.step({
+        check: Effect.void,
+        save: () =>
+          sql`DELETE FROM thread_cleanup WHERE thread_id = ${threadId}`.pipe(
+            stored("finish cleaning up a removed Thread"),
+          ),
+        apply: () => Effect.void,
+      }),
+    resume: Effect.forEach(services.saved, (row) => finish(row), {
+      concurrency: 1,
+      discard: true,
+    }),
     watchFailed: () =>
       SubscriptionRef.changes(held).pipe(
         Stream.map((all) =>

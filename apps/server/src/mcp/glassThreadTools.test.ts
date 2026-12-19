@@ -9,6 +9,7 @@ import {
   SandboxPlace,
   type Turn,
   threadLists,
+  listValues,
 } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
 import { mkdirSync } from "node:fs"
@@ -22,13 +23,14 @@ import {
   decodeCall,
   glassCall,
   threadsFixture,
-  threadsFixtureWith,
+  threadsWithGit,
   holding,
   repository,
   scriptedHost,
   settled,
   threadEventsTold,
 } from "../../test/threadsFixture"
+import { emptyCheckouts } from "../../test/scriptedCheckouts"
 import { type FakeGitHub, startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
 import { type Backend, isolatedHome, restartableBackend } from "../../test/harness"
@@ -42,8 +44,8 @@ const caller = GlobalChatCaller.make({
   sessionId: "global-session",
 })
 
-const startGlass = Effect.gen(function* () {
-  const f = yield* threadsFixture
+const startGlass = Effect.fnUntraced(function* (fixture: typeof threadsFixture = threadsFixture) {
+  const f = yield* fixture
 
   const { call } = yield* connectMcp(f.baseUrl, yield* f.mcpCredentials.issue(caller))
 
@@ -66,10 +68,30 @@ const decodeStarted = decodeStructured(Schema.Struct({ items: Schema.Array(Start
 
 describe("Glass's Thread tools over MCP", () => {
   it.live(
+    "uses the harness default for its listed model id and ignores a request to make a Lead",
+    () =>
+      Effect.gen(function* () {
+        const f = yield* startGlass()
+
+        const result = yield* f.call("create_thread", {
+          ...onThisDevice("Investigate"),
+          place: SandboxPlace.make({ providerId: "fake" }),
+          harness: "claude-code",
+          model: "default",
+          lead: { name: "Greeter" },
+        })
+
+        const { thread } = decodeCreated(result)
+        assert.isNull(thread.model)
+        assert.isNull(thread.lead)
+      }),
+  )
+
+  it.live(
     "lists where a Thread can work and the choices each place offers, refusing a Thread outside them",
     () =>
       Effect.gen(function* () {
-        const f = yield* startGlass
+        const f = yield* startGlass(threadsWithGit)
 
         const unlinked = yield* f.call("create_thread", onThisDevice("Investigate"))
 
@@ -132,34 +154,10 @@ describe("Glass's Thread tools over MCP", () => {
   )
 
   it.live(
-    "takes the default model's listed id as the harness's default, and makes no Lead though asked to",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* startGlass
-        yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
-
-        const defaulted = yield* f.call("create_thread", {
-          ...onThisDevice("Investigate"),
-          place: SandboxPlace.make({ providerId: "fake" }),
-          harness: "claude-code",
-          model: "default",
-        })
-
-        const asLead = yield* f.call("create_thread", {
-          ...onThisDevice("Look after the greeting"),
-          lead: { name: "Greeter" },
-        })
-
-        assert.isNull(decodeCreated(defaulted).thread.model)
-        assert.isNull(decodeCreated(asLead).thread.lead)
-      }),
-  )
-
-  it.live(
     "queues a message for a busy Thread and starts a Turn for an idle one, saying which",
     () =>
       Effect.gen(function* () {
-        const f = yield* startGlass
+        const f = yield* startGlass()
         const thread = yield* f.start("hold:first")
         yield* f.transcript(thread.id, holding)
 
@@ -190,7 +188,7 @@ describe("Glass's Thread tools over MCP", () => {
     "lists a Thread it messaged as finished once stopped, though a message stays queued",
     () =>
       Effect.gen(function* () {
-        const f = yield* startGlass
+        const f = yield* startGlass()
         const thread = yield* f.start("hold:first")
         yield* f.transcript(thread.id, holding)
         yield* f.call("send_thread_message", {
@@ -212,7 +210,7 @@ describe("Glass's Thread tools over MCP", () => {
 
   it.live("refuses a message while the Thread waits for the user's answer", () =>
     Effect.gen(function* () {
-      const f = yield* startGlass
+      const f = yield* startGlass()
       const thread = yield* f.start("Please ask permission")
       yield* f.transcript(thread.id, (turns) => turns.some(({ parts }) => parts.some(isWaiting)))
 
@@ -256,8 +254,10 @@ const seedGreeting = (github: FakeGitHub, client: Client) => {
 
 const answer = { markdown, hotspots: [], lowAttention: [] }
 
-const startReviewing = Effect.gen(function* () {
-  const github = yield* startFakeGitHub({ git: true })
+const startReviewing = Effect.fnUntraced(function* ({
+  git = false,
+}: { readonly git?: boolean } = {}) {
+  const github = yield* startFakeGitHub({ git })
   const home = yield* isolatedHome
   const gates = join(home, "gates")
   mkdirSync(gates)
@@ -273,6 +273,7 @@ const startReviewing = Effect.gen(function* () {
       GLASS_AGENT_HOST_BUNDLE: scriptedHost,
     },
     home,
+    { checkouts: git ? undefined : emptyCheckouts },
   )
 
   const { call } = yield* connectMcp(backend.baseUrl, yield* backend.mcpCredentials.issue(caller))
@@ -287,7 +288,7 @@ describe("Glass's Agent review tools over MCP", () => {
     "starts an Agent review and reads it once written, listing it as finished, then as cancelled once a re-review is cancelled",
     () =>
       Effect.gen(function* () {
-        const f = yield* startReviewing
+        const f = yield* startReviewing()
 
         const start = f.call("start_agent_review", {
           pullRequest: f.pullRequest,
@@ -331,7 +332,7 @@ describe("Glass's Agent review tools over MCP", () => {
 
   it.live("reads why an Agent review of a stale Revision failed", () =>
     Effect.gen(function* () {
-      const f = yield* startReviewing
+      const f = yield* startReviewing({ git: true })
       const { revision } = f
       f.pr.push({ head: { sha: "h2", files: { "greet.ts": "hello again\n" } } })
 
@@ -348,7 +349,7 @@ describe("Glass's Agent review tools over MCP", () => {
 })
 
 const reviewingFromThreads = Effect.gen(function* () {
-  const f = yield* threadsFixtureWith({ git: true })
+  const f = yield* threadsFixture
   yield* f.reviews.script({ submit: [answer] })
   const { pullRequest, revision, review } = seedGreeting(f.github, f.client)
   const startReview = glassCall("start_agent_review", { pullRequest, revision })
@@ -620,7 +621,7 @@ describe("A Lead", () => {
       const subscriptions = until(f.client.WatchSubscriptions({ subscriber: lead.id }))
 
       const issues = (arrived: (issues: ReadonlyArray<unknown>) => boolean) =>
-        until(f.client.WatchIssues(), arrived)
+        until(f.client.WatchIssues().pipe(listValues), arrived)
 
       assert.lengthOf(yield* subscriptions, 1)
       yield* issues((filed) => filed.length === 1)

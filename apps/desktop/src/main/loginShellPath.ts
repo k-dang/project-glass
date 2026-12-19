@@ -5,16 +5,18 @@ const MARKER = "__GLASS_PATH__"
 
 const TIMEOUT_MS = 5_000
 
-const readPath = (shell: string) =>
+const readInteractiveLoginPath = (shell: string, env: NodeJS.ProcessEnv) =>
   Effect.promise(
     () =>
       new Promise<string | undefined>((resolve) => {
         const child = execFile(
           shell,
-          // WARNING: zsh reads .zshrc, where installers usually add to PATH, only in interactive shells.
           ["-ilc", `printf '${MARKER}%s${MARKER}' "$PATH"`],
-          { encoding: "utf8", timeout: TIMEOUT_MS },
-          (_error, stdout) => resolve(stdout.split(MARKER)[1] || undefined),
+          { env, encoding: "utf8", timeout: TIMEOUT_MS },
+          (error, stdout) => {
+            const [, path, after] = stdout.split(MARKER)
+            resolve(error === null && after !== undefined && path ? path : undefined)
+          },
         )
 
         child.stdin?.end()
@@ -24,7 +26,6 @@ const readPath = (shell: string) =>
 const mergePaths = (...paths: ReadonlyArray<string | undefined>) =>
   [...new Set(paths.flatMap((path) => (path ?? "").split(":")).filter(Boolean))].join(":")
 
-// WARNING: Apps opened from Finder or the Dock inherit launchd's bare PATH, which misses where claude, pi and git usually live.
 export const prependLoginShellPath = (
   env: NodeJS.ProcessEnv,
   shells: ReadonlyArray<string | undefined>,
@@ -33,7 +34,7 @@ export const prependLoginShellPath = (
     for (const shell of new Set(shells)) {
       if (!shell) continue
 
-      const path = yield* readPath(shell)
+      const path = yield* readInteractiveLoginPath(shell, env)
 
       if (path) {
         env["PATH"] = mergePaths(path, env["PATH"])

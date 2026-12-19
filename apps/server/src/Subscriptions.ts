@@ -4,6 +4,7 @@ import {
   EventSource,
   isSchedule,
   ScheduleSubject,
+  type PullRequestSubject,
   type StartedWorkSubject,
   Subscription,
   SubscriptionSubject,
@@ -124,7 +125,7 @@ export class Subscriptions extends Context.Service<
     ) => Effect.Effect<Subscription, ThreadError | E>
     readonly follow: (
       subscriber: string,
-      subject: StartedWorkSubject,
+      subject: StartedWorkSubject | typeof PullRequestSubject.Type,
       kinds: ReadonlyArray<EventKind>,
       note: string,
       since: DateTime.Utc,
@@ -216,7 +217,7 @@ export class Subscriptions extends Context.Service<
 
       const follow = Effect.fn("Subscriptions.follow")(function* (
         subscriber: string,
-        subject: StartedWorkSubject,
+        subject: StartedWorkSubject | typeof PullRequestSubject.Type,
         kinds: ReadonlyArray<EventKind>,
         note: string,
         since: DateTime.Utc,

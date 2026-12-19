@@ -51,6 +51,7 @@ const mirrorWithOpenPullRequest = (headBranch: string): Mirror => ({
           title: "Greet in French",
           author: "kevin",
           isDraft: false,
+          createdAt: at,
           updatedAt: at,
           base: "b0",
           head: "h7",

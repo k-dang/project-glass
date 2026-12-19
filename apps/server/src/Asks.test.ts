@@ -3,6 +3,7 @@ import { type AskPlace, PullRequestRef, Revision } from "@glass/contracts"
 import { Clock, Effect, Fiber } from "effect"
 import { existsSync } from "node:fs"
 import { eventually } from "../test/eventually"
+import { scriptedCheckouts } from "../test/scriptedCheckouts"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
 import { gateDeadline } from "../test/deadlines"
@@ -12,13 +13,13 @@ import { Deadlines } from "./ServerConfig"
 
 const deadline = 60_000
 
-const fixture = Effect.fnUntraced(function* (
-  settings: ScriptedSettings = {
+const fixture = Effect.fnUntraced(function* (settings: Partial<ScriptedSettings> = {}) {
+  const runners = yield* scriptedAgentRunners({
     reply: { answer: { answer: "`main.ts` calls `greet` without a name.\n" } },
-  },
-) {
-  const runners = yield* scriptedAgentRunners(settings)
-  const github = yield* startFakeGitHub({ git: true })
+    ...settings,
+  })
+
+  const github = yield* startFakeGitHub()
   const { gated, deadlineSet, passDeadline } = yield* gateDeadline(deadline)
 
   const pr = github.seedPullRequest({
@@ -41,10 +42,9 @@ const fixture = Effect.fnUntraced(function* (
     {
       GH_TOKEN: VIEWER.token,
       GLASS_GITHUB_API_URL: github.url,
-      GLASS_GIT_REMOTE: github.gitUrl,
     },
     undefined,
-    runners.layer,
+    { agentRunners: runners.layer, checkouts: scriptedCheckouts(pr) },
   ).pipe(
     Effect.provideService(Clock.Clock, gated),
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, askMs: deadline })),
@@ -71,14 +71,18 @@ it.live("answers from a read-only checkout, starting from the asked line on eith
     assert.strictEqual(result.answer, "`main.ts` calls `greet` without a name.")
     assert.deepStrictEqual(result.runner, { harness: "pi", model: null, effort: null })
 
-    const [run] = f.runners.runs
-    assert.deepStrictEqual(run?.files, ["greet.ts", "main.ts"])
-    assert.include(run?.task.prompt, "Use the person's name.")
-    assert.include(run?.task.prompt, "+hello name")
-    assert.include(run?.task.prompt, '"text":"hello name"')
-    assert.include(run?.task.prompt, "Who calls this?")
-    assert.isFalse(existsSync(run!.task.checkout))
-    assert.include(f.runners.runs[1]?.task.prompt, '"side":"base","number":1,"text":"hello"')
+    const [head, base] = f.runners.runs
+
+    for (const { files, task } of f.runners.runs) {
+      assert.deepStrictEqual(files, ["greet.ts", "main.ts"])
+      assert.isFalse(existsSync(task.checkout))
+    }
+
+    assert.include(head?.task.prompt, "Use the person's name.")
+    assert.include(head?.task.prompt, "+hello name")
+    assert.include(head?.task.prompt, '"text":"hello name"')
+    assert.include(head?.task.prompt, "Who calls this?")
+    assert.include(base?.task.prompt, '"side":"base","number":1,"text":"hello"')
   }),
 )
 

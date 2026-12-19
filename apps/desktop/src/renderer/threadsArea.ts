@@ -31,6 +31,7 @@ import {
   repositoryKey,
   localPlace,
   threadLists,
+  listValues,
   harnessProblem,
   isSettledHarness,
   ThreadError,
@@ -41,7 +42,13 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { Cloud, Laptop, type LucideIcon } from "lucide-react"
 import { useContext } from "react"
 import { toast } from "@/components/ui/toast"
-import { Backend, type BackendError, backendRuntime, backendRuntimeOf } from "./backend"
+import {
+  Backend,
+  type BackendError,
+  backendRuntime,
+  backendRuntimeOf,
+  watchBackend,
+} from "./backend"
 import { problemOf } from "./problems"
 import { newThreadComposer, updateComposed } from "./composer"
 
@@ -89,28 +96,27 @@ export const TRANSCRIPT_IDLE_TTL = "5 minutes"
 
 const FRAME = "16 millis"
 
-export const threadsAtom = backendRuntime
-  .atom(threadLists(Stream.unwrap(Backend.useSync((backend) => backend.WatchThreads()))))
-  .pipe(Atom.keepAlive)
+export const threadsAtom = watchBackend((backend) => threadLists(backend.WatchThreads())).pipe(
+  Atom.keepAlive,
+)
 
-export const failedRemovalsAtom = backendRuntime
-  .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchFailedRemovals())))
-  .pipe(Atom.keepAlive)
+export const failedRemovalsAtom = watchBackend((backend) => backend.WatchFailedRemovals()).pipe(
+  Atom.keepAlive,
+)
 
-export const threadStandingsAtom = backendRuntime
-  .atom(
-    Stream.unwrap(Backend.useSync((backend) => backend.WatchThreadStandings())).pipe(
-      Stream.map(
-        (standings): ReadonlyMap<string, ThreadStanding> =>
-          new Map(standings.map(({ threadId, standing }) => [threadId, standing])),
-      ),
+export const threadStandingsAtom = watchBackend((backend) =>
+  backend.WatchThreadStandings().pipe(
+    listValues,
+    Stream.map(
+      (standings): ReadonlyMap<string, ThreadStanding> =>
+        new Map(standings.map(({ threadId, standing }) => [threadId, standing])),
     ),
-  )
-  .pipe(Atom.keepAlive)
+  ),
+).pipe(Atom.keepAlive)
 
-export const issuesAtom = backendRuntime
-  .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchIssues())))
-  .pipe(Atom.keepAlive)
+export const issuesAtom = watchBackend((backend) => backend.WatchIssues().pipe(listValues)).pipe(
+  Atom.keepAlive,
+)
 
 const noIssues: ReadonlyArray<Issue> = []
 
@@ -131,16 +137,15 @@ export const settleThreadAtom = backendRuntime.fn(
   { concurrent: true },
 )
 
-export const threadPullRequestsAtom = backendRuntime
-  .atom(
-    Stream.unwrap(Backend.useSync((backend) => backend.WatchThreadPullRequests())).pipe(
-      Stream.map(
-        (listed): ReadonlyMap<string, ThreadPullRequest> =>
-          new Map(listed.map((pullRequest) => [pullRequest.threadId, pullRequest])),
-      ),
+export const threadPullRequestsAtom = watchBackend((backend) =>
+  backend.WatchThreadPullRequests().pipe(
+    listValues,
+    Stream.map(
+      (listed): ReadonlyMap<string, ThreadPullRequest> =>
+        new Map(listed.map((pullRequest) => [pullRequest.threadId, pullRequest])),
     ),
-  )
-  .pipe(Atom.keepAlive)
+  ),
+).pipe(Atom.keepAlive)
 
 export const transcriptOf = <E, R>(updates: Stream.Stream<TranscriptUpdate, E, R>) =>
   updates.pipe(
@@ -155,14 +160,59 @@ export const transcriptOf = <E, R>(updates: Stream.Stream<TranscriptUpdate, E, R
     ),
   )
 
+export type TranscriptResult = AsyncResult.AsyncResult<
+  Transcript,
+  BackendError | Cause.NoSuchElementError
+>
+
+const mergeCachedTranscript = (
+  result: TranscriptResult,
+  previous: Option.Option<Transcript>,
+): TranscriptResult => {
+  if (AsyncResult.isSuccess(result) || Option.isNone(previous)) return result
+
+  if (AsyncResult.isInitial(result))
+    return AsyncResult.success(previous.value, { waiting: result.waiting })
+
+  return AsyncResult.failure(result.cause, {
+    previousSuccess: Option.some(AsyncResult.success(previous.value)),
+    waiting: result.waiting,
+  })
+}
+
+export const cachedTranscriptStream = (
+  cached: Atom.Writable<TranscriptResult, TranscriptResult>,
+  watch: (backend: Backend["Service"]) => Stream.Stream<TranscriptUpdate, BackendError, Backend>,
+): Atom.Atom<TranscriptResult> => {
+  const live = watchBackend((backend) => transcriptOf(watch(backend)))
+
+  return Atom.transform(live, (get) => {
+    get.mount(cached)
+
+    const apply = (result: TranscriptResult) => {
+      if (AsyncResult.isSuccess(result)) get.set(cached, result)
+
+      return mergeCachedTranscript(result, AsyncResult.value(get.once(cached)))
+    }
+
+    const initial = apply(get.once(live))
+
+    get.subscribe(live, (result) => {
+      get.setSelf(apply(result))
+    })
+
+    return initial
+  })
+}
+
+export const cachedTranscriptAtom = Atom.family((_threadId: string) =>
+  Atom.make<TranscriptResult>(AsyncResult.initial(true)).pipe(Atom.setIdleTTL(TRANSCRIPT_IDLE_TTL)),
+)
+
 export const transcriptAtom = Atom.family((threadId: string) =>
-  backendRuntime
-    .atom(
-      transcriptOf(
-        Stream.unwrap(Backend.useSync((backend) => backend.WatchTranscript({ threadId }))),
-      ),
-    )
-    .pipe(Atom.setIdleTTL(TRANSCRIPT_IDLE_TTL)),
+  cachedTranscriptStream(cachedTranscriptAtom(threadId), (backend) =>
+    backend.WatchTranscript({ threadId }),
+  ),
 )
 
 export const loadEarlierTurnsAtom = Atom.family((threadId: string) =>
@@ -179,6 +229,8 @@ export class ThreadChangesKey extends Data.Class<{
 export const threadChangesAtom = Atom.family(({ threadId }: ThreadChangesKey) =>
   backendRuntime.atom(Backend.use((backend) => backend.GetThreadChanges({ threadId }))),
 )
+
+export const pendingChanges = Atom.make(AsyncResult.initial(true))
 
 export const feedbackNotesAtom = Atom.family((threadId: string) =>
   backendRuntime.atom(Backend.use((backend) => backend.ListFeedbackNotes({ threadId }))),
@@ -256,13 +308,9 @@ class HarnessPlace extends Data.Class<{
 }> {}
 
 export const harnessStatusesAtom = Atom.family((key: string) =>
-  backendRuntime
-    .atom(
-      Stream.unwrap(
-        Backend.useSync((backend) => backend.WatchHarnesses({ place: placeOfKey(key) })),
-      ),
-    )
-    .pipe(Atom.keepAlive),
+  watchBackend((backend) => backend.WatchHarnesses({ place: placeOfKey(key) })).pipe(
+    Atom.keepAlive,
+  ),
 )
 
 export const refreshHarnessesAtom = backendRuntime.fn(
@@ -320,7 +368,7 @@ const COMPOSER_LISTING_IDLE_TTL = "5 minutes"
 
 export const noCommands: ReadonlyArray<AgentCommand> = []
 
-export const noFiles: ReadonlyArray<string> = []
+export const unlistedCommands = Atom.make(noCommands)
 
 const listedOr = <A>(
   listing: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<A>, unknown>>,
@@ -385,39 +433,38 @@ export const threadCommandsAtom = Atom.family((threadId: string) =>
   ),
 )
 
-class NewThreadBranch extends Data.Class<{
-  readonly place: string
-  readonly repository: FollowedRepository
-  readonly baseBranch: string
-}> {}
+export type FileSource =
+  | { readonly threadId: string }
+  | {
+      readonly place: ThreadPlace
+      readonly repository: FollowedRepository
+      readonly baseBranch: string
+    }
 
-const newThreadFilesFamily = Atom.family((branch: NewThreadBranch) =>
-  listedOr(
-    backendRuntime.atom(
-      Backend.use((backend) =>
-        backend.ListNewThreadFiles({
-          place: placeOfKey(branch.place),
-          repository: branch.repository,
-          baseBranch: branch.baseBranch,
-        }),
+const noFiles: ReadonlyArray<string> = []
+
+export const unlistedFiles = Atom.make(noFiles)
+
+export const mentionFilesAtom = Atom.family(
+  ({ source, query }: { source: FileSource; query: string }) =>
+    backendRuntime
+      .atom((get): Effect.Effect<ReadonlyArray<string>, BackendError, Backend> => {
+        if ("threadId" in source) {
+          get(sandboxReachableAtom(source.threadId))
+
+          return Backend.use((backend) => backend.SearchThreadFiles({ ...source, query }))
+        }
+
+        return Backend.use((backend) => backend.SearchNewThreadFiles({ ...source, query }))
+      })
+      .pipe(
+        Atom.map((listed) =>
+          AsyncResult.isInitial(listed)
+            ? null
+            : Option.getOrElse(AsyncResult.value(listed), () => noFiles),
+        ),
+        Atom.setIdleTTL("5 seconds"),
       ),
-    ),
-    noFiles,
-  ),
-)
-
-export const newThreadFilesAtom = (
-  place: string,
-  repository: FollowedRepository,
-  baseBranch: string,
-) => newThreadFilesFamily(new NewThreadBranch({ place, repository, baseBranch }))
-
-export const threadFilesAtom = Atom.family((threadId: string) =>
-  relistedOnReachAtom(
-    threadId,
-    Backend.use((backend) => backend.ListThreadFiles({ threadId })),
-    noFiles,
-  ),
 )
 
 export const changeModelAtom = Atom.family((threadId: string) =>
@@ -440,9 +487,7 @@ export const changeLeadAtom = Atom.family((threadId: string) =>
 )
 
 export const leadNotesAtom = Atom.family((leadId: string) =>
-  backendRuntime.atom(
-    Stream.unwrap(Backend.useSync((backend) => backend.WatchNotes({ threadId: leadId }))),
-  ),
+  watchBackend((backend) => backend.WatchNotes({ threadId: leadId })),
 )
 
 export class LeadNote extends Data.Class<{
@@ -634,9 +679,6 @@ export const removeThread = async (registry: AtomRegistry.AtomRegistry, thread: 
       description: problemOf(exit.cause).detail,
     })
 
-  if (Exit.isSuccess(exit) && Predicate.isTagged(thread.place, "sandbox"))
-    void window.glass.forgetSandboxBrowser(thread.id).catch(() => undefined)
-
   return Exit.isSuccess(exit)
 }
 
@@ -704,9 +746,7 @@ export const groupThreads = (
   })
 
 export const subscriptionsAtom = Atom.family((subscriber: string) =>
-  backendRuntime.atom(
-    Stream.unwrap(Backend.useSync((backend) => backend.WatchSubscriptions({ subscriber }))),
-  ),
+  watchBackend((backend) => backend.WatchSubscriptions({ subscriber })),
 )
 
 export const endSubscriptionAtom = Atom.family((subscriber: string) =>

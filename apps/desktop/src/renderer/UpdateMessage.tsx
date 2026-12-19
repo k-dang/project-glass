@@ -15,6 +15,7 @@ export const eventText = (event: Event) =>
         "Review thread waits for a reply",
         "Review threads wait for a reply",
       ),
+    UserComment: () => "you commented",
     ChangesRequested: ({ reviewers }) => `${reviewers.join(", ")} requested changes`,
     MergeConflict: () => "a merge conflict",
     MergeConflictCleared: () => "merge conflict cleared",

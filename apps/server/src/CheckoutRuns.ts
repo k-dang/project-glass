@@ -7,7 +7,16 @@ import {
   type Revision,
   type StaleRevision,
 } from "@glass/contracts"
-import { Context, Data, type Duration, Effect, Layer, Predicate, type Schema } from "effect"
+import {
+  Context,
+  Data,
+  type Duration,
+  Effect,
+  Layer,
+  Predicate,
+  type Schema,
+  type Scope,
+} from "effect"
 import type { AgentFailure } from "./agentFailure"
 import type { AgentTools } from "./agentTools"
 import { AgentRunners } from "./agentRunners"
@@ -15,6 +24,7 @@ import { type CheckoutFailure, Checkouts, checkoutProblem } from "./Checkouts"
 import { engineSettingsOf, SettingsStore } from "./SettingsStore"
 import type { InputReadError } from "./github/GitHubClient"
 import { annotateUnit, recordDuration } from "./wideEvents"
+import { warn } from "./diagnosticLog"
 
 export class CheckoutRunFailure extends Data.TaggedError("CheckoutRunFailure")<{
   readonly reason: CheckoutRunReason
@@ -50,7 +60,7 @@ interface CheckoutTask<A> {
 interface CheckoutRun<I, A> {
   readonly pr: PullRequestRef
   readonly revision: Revision
-  readonly subject: string
+  readonly subject: "Tour" | "Agent review" | "answer"
   readonly timeout: Duration.Input
   readonly read: (pr: PullRequestRef, revision: Revision) => Effect.Effect<I, InputReadError>
   readonly task: (input: I) => Effect.Effect<CheckoutTask<A>, CheckoutRunFailure>
@@ -65,7 +75,7 @@ interface CheckoutAnswer<I, A> {
 interface CheckoutCopy<I> {
   readonly pr: PullRequestRef
   readonly revision: Revision
-  readonly subject: string
+  readonly subject: "Tour" | "Agent review" | "answer"
   readonly folder: string
   readonly read: CheckoutRun<I, unknown>["read"]
 }
@@ -87,9 +97,7 @@ const readMaterial = <I>(
   engine: EngineSettings | null,
 ) =>
   read(pr, revision).pipe(
-    Effect.tapError((cause) =>
-      Effect.logWarning(`Couldn't read the Revision for the ${subject}`, cause),
-    ),
+    Effect.tapError((cause) => warn(`Couldn't read the Revision for the ${subject}`, cause)),
     Effect.mapError((error) =>
       Predicate.isTagged(error, "StaleRevision")
         ? checkoutRunFailure(...checkoutProblem(error), engine)
@@ -112,7 +120,7 @@ export class CheckoutRuns extends Context.Service<
   CheckoutRuns,
   {
     readonly select: (feature: EngineFeature) => Effect.Effect<CheckoutRunner, CheckoutRunFailure>
-    readonly copy: <I>(copy: CheckoutCopy<I>) => Effect.Effect<I, CheckoutRunFailure>
+    readonly copy: <I>(copy: CheckoutCopy<I>) => Effect.Effect<I, CheckoutRunFailure, Scope.Scope>
   }
 >()("@glass/server/CheckoutRuns") {
   static readonly layer = Layer.effect(

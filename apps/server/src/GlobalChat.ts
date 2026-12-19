@@ -19,6 +19,7 @@ import {
   DateTime,
   Effect,
   FileSystem,
+  identity,
   Layer,
   Option,
   Schema,
@@ -27,16 +28,16 @@ import {
 } from "effect"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
-import { join } from "node:path"
 import { LocalAgentHost } from "./LocalAgentHost"
 import { GlobalChatCaller, McpCredentials } from "./mcp/McpCredentials"
 import { storedOr } from "./storedOr"
 import { type ClaimedThread, type ThreadHost, ThreadTurns, type IdleWork } from "./ThreadTurns"
 import { boundHostCall } from "./hostControl"
-import { ServerConfig } from "./ServerConfig"
+import { globalChatSessionDirectory } from "./ServerConfig"
 import { Transcripts, type WaitingRequest } from "./Transcripts"
 import { annotateUnit } from "./wideEvents"
 import { WriteLock } from "./writeLock"
+import { warn } from "./diagnosticLog"
 
 const StoredGlobalChat = Schema.Struct({
   id: Schema.String,
@@ -114,14 +115,12 @@ export class GlobalChat extends Context.Service<
     GlobalChat,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
-      const config = yield* ServerConfig
       const fs = yield* FileSystem.FileSystem
       const transcripts = yield* Transcripts
       const turns = yield* ThreadTurns
       const host = yield* LocalAgentHost
       const credentials = yield* McpCredentials
-      // WARNING: pi keys its session files by working directory; renaming this folder loses the live session.
-      const folder = join(config.dataDirectory, "global-conversation")
+      const folder = yield* globalChatSessionDirectory
 
       const [saved] = yield* sql`
         SELECT id, model, effort FROM global_chat LIMIT 1
@@ -180,9 +179,7 @@ export class GlobalChat extends Context.Service<
 
             if (Option.isSome(running))
               yield* boundHostCall(running.value.StopThread({ threadId: sessionId })).pipe(
-                Effect.catch((cause) =>
-                  Effect.logWarning("Couldn't stop pi for the ended Global chat", cause),
-                ),
+                Effect.catch((cause) => warn("Couldn't stop pi for the ended Global chat", cause)),
               )
 
             yield* credentials.revoke(callerOf(sessionId))
@@ -193,6 +190,7 @@ export class GlobalChat extends Context.Service<
         SubscriptionRef.get(model).pipe(
           Effect.map((choice): ClaimedThread => ({
             id: sessionId,
+            withDelivery: identity,
             ensureStarted: start(sessionId),
             settings: { ...choice, permissionMode: null },
             mandate: Effect.succeed(null),

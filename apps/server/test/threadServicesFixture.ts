@@ -51,7 +51,7 @@ import { Threads } from "../src/Threads"
 import { ThreadTurns } from "../src/ThreadTurns"
 import { FeedbackNotes } from "../src/FeedbackNotes"
 import { LeadNotes } from "../src/LeadNotes"
-import { followJournal, greet } from "../src/hostJournal"
+import { followJournal, greet, journalOn } from "../src/hostJournal"
 import { migrationLoader } from "../src/Migrations"
 import { Plugins } from "../src/Plugins"
 import { Sandboxes } from "../src/Sandboxes"
@@ -70,14 +70,12 @@ import { Transcripts } from "../src/Transcripts"
 import { isolatedHome } from "./harness"
 import { inProcessSandboxes } from "./inProcessSandboxes"
 import { reportingTurns } from "./reportingTurns"
-import { signalingSqlClient } from "./signalingSqlClient"
 import { until } from "./until.ts"
 
 export class SqlStepGate extends Context.Service<
   SqlStepGate,
   {
     readonly statement: RegExp
-    readonly reached: Deferred.Deferred<void>
     readonly held: Deferred.Deferred<void>
     readonly release: Deferred.Deferred<void>
     readonly writes: Ref.Ref<number>
@@ -104,19 +102,11 @@ const gateTransactions = (inner: SqlClient.SqlClient, entering: Effect.Effect<vo
     },
   )
 
-const holdSqlClient = ({
-  statement,
-  held,
-  release,
-  writes,
-}: {
-  readonly statement: RegExp
-  readonly held: Deferred.Deferred<void>
-  readonly release: Deferred.Deferred<void>
-  readonly writes: Ref.Ref<number>
-}) => {
-  // WARNING: Park after the statement effect returns, once its connection reservation is released.
-  const afterStatement = Effect.gen(function* () {
+const holdSqlClient = (
+  inner: SqlClient.SqlClient,
+  { statement, held, release, writes }: typeof SqlStepGate.Service,
+) => {
+  const holdAfterQuery = Effect.gen(function* () {
     const count = yield* Ref.updateAndGet(writes, (n) => n + 1)
 
     yield* Deferred.succeed(held, undefined)
@@ -124,17 +114,12 @@ const holdSqlClient = ({
     if (count === 1) yield* Deferred.await(release)
   })
 
-  return Layer.effect(
-    SqlClient.SqlClient,
-    Effect.map(SqlClient.SqlClient, (inner) =>
-      Object.assign((strings: TemplateStringsArray, ...args: Array<unknown>) => {
-        const query = inner(strings, ...args)
-        const [text] = query.compile()
+  return Object.assign((strings: TemplateStringsArray, ...args: Array<unknown>) => {
+    const query = inner(strings, ...args)
+    const [text] = query.compile()
 
-        return statement.test(text) ? Effect.tap(query, afterStatement) : query
-      }, inner),
-    ),
-  )
+    return statement.test(text) ? Effect.tap(query, holdAfterQuery) : query
+  }, inner)
 }
 
 interface Started {
@@ -158,29 +143,16 @@ export const threadServicesFixture = Effect.gen(function* () {
   const transactionGate = yield* Effect.serviceOption(SqlTransactionGate)
   const removeProbe = yield* Effect.serviceOption(TranscriptRemoveProbe)
 
-  const stepped = Option.isNone(stepGate)
-    ? sqlite
-    : Context.add(
-        SqlClient.SqlClient,
-        yield* Layer.build(
-          holdSqlClient(stepGate.value).pipe(
-            Layer.provide(
-              signalingSqlClient(stepGate.value.statement, stepGate.value.reached).pipe(
-                Layer.provide(
-                  Layer.succeed(SqlClient.SqlClient, Context.get(sqlite, SqlClient.SqlClient)),
-                ),
-              ),
-            ),
-          ),
-        ).pipe(Effect.map((context) => Context.get(context, SqlClient.SqlClient))),
-      )(sqlite)
+  const inner = Context.get(sqlite, SqlClient.SqlClient)
+  const stepped = Option.isNone(stepGate) ? inner : holdSqlClient(inner, stepGate.value)
 
-  const database = Option.isNone(transactionGate)
-    ? stepped
-    : Context.add(
-        SqlClient.SqlClient,
-        gateTransactions(Context.get(stepped, SqlClient.SqlClient), transactionGate.value.entering),
-      )(stepped)
+  const database = Context.add(
+    sqlite,
+    SqlClient.SqlClient,
+    Option.isNone(transactionGate)
+      ? stepped
+      : gateTransactions(stepped, transactionGate.value.entering),
+  )
 
   const transcriptsLayer = Option.match(removeProbe, {
     onNone: () => Transcripts.layer,
@@ -204,6 +176,7 @@ export const threadServicesFixture = Effect.gen(function* () {
   const started = yield* Queue.unbounded<Started>()
   const answers: Array<{ readonly requestId: string; readonly answer: HostAnswer }> = []
   const stops: Array<string> = []
+  const discarded: Array<string> = []
   const taskStops: Array<{ readonly threadId: string; readonly taskId: string }> = []
   const steers: Array<{ readonly threadId: string; readonly message: string }> = []
   const changesAsked: Array<{ readonly folder: string; readonly baseRef: string }> = []
@@ -316,7 +289,7 @@ export const threadServicesFixture = Effect.gen(function* () {
 
         return checkedOut.get(folder) ?? folder
       }),
-    files: () => Effect.succeed([]),
+    searchFiles: () => Effect.succeed([]),
   })
 
   const hostServices = () =>
@@ -362,7 +335,12 @@ export const threadServicesFixture = Effect.gen(function* () {
         branches: () => Effect.succeed([]),
         files: () => Effect.succeed([]),
         place: (_repository, _baseBranch, branch) =>
-          Effect.succeed({ folder: join(home, branch), discard: Effect.void }),
+          Effect.succeed({
+            folder: join(home, branch),
+            discard: Effect.sync(() => {
+              discarded.push(branch)
+            }),
+          }),
         takenBranches: () => Effect.succeed([]),
         prepareHost: () => Effect.succeed(client),
         hostIfPrepared: () => Effect.succeedSome(client),
@@ -450,9 +428,7 @@ export const threadServicesFixture = Effect.gen(function* () {
       const host = yield* greet(client)
       yield* followJournal(
         (threadId, events) => transcripts.save(threadId, events),
-        client,
-        { host, saved: 0 },
-        () => 0,
+        journalOn(client, { host, saved: 0 }),
       ).pipe(Effect.forkScoped)
 
       return {
@@ -494,6 +470,7 @@ export const threadServicesFixture = Effect.gen(function* () {
     sql: Context.get(database, SqlClient.SqlClient),
     answers,
     stops,
+    discarded,
     taskStops,
     starts,
     steers,
@@ -537,6 +514,8 @@ export const threadServicesFixture = Effect.gen(function* () {
     holdAcceptance: Deferred.make<void>().pipe(
       Effect.map((gate) => {
         accepting = gate
+
+        return gate
       }),
     ),
     releaseStart: Effect.suspend(() =>

@@ -64,6 +64,7 @@ import {
   Deferred,
   Effect,
   Fiber,
+  FiberSet,
   FileSystem,
   Layer,
   Option,
@@ -73,10 +74,12 @@ import {
   Stream,
   Struct,
   SubscriptionRef,
+  RcMap,
 } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
+import { cachedFileSearch } from "./fileSearch"
 import { changesId } from "./Changes"
-import { boundHostCall } from "./hostControl"
+import { boundHostCall, HOST_START_DEADLINE } from "./hostControl"
 import type { CanceledFrom } from "./threadState"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
@@ -119,6 +122,7 @@ import { NewId } from "./NewId"
 import { ReviewBrief, type SkillSource, ThreadHead } from "./agentHost/protocol"
 import { LocalSkills } from "./LocalSkills"
 import { SkillPacks } from "./SkillPacks"
+import { skillsToSend } from "./skillCommands"
 import { ToDos } from "./ToDos"
 import { Issues } from "./Issues"
 import { Transcripts, type WaitingRequest } from "./Transcripts"
@@ -129,21 +133,21 @@ import {
   stopOnHost,
 } from "./reviewHosting"
 import { annotateUnit } from "./wideEvents"
+import { warn } from "./diagnosticLog"
 
 const branchLock = WriteLock.keyed("Threads.branch")
 
 const threadWriteLock = WriteLock.keyed("ThreadWrite")
 
-const threadRowsLock = WriteLock.keyed("ThreadRows")
+const threadRowsLock = WriteLock.single("ThreadRows")
 
 const NEW_THREAD_UNSENT = "new-thread"
-
-// WARNING: One shared key, so insert and begin cannot rewrite the row list together.
-const threadRowsKey = "rows"
 
 const STOPS_AT_ONCE = 4
 
 const NAMES_AT_ONCE = 4
+
+const threadRemoved = () => Effect.fail(new ThreadError({ message: "This Thread was removed." }))
 
 const changesOf = (files: ReadonlyArray<ChangedFile>) =>
   new ThreadChanges({
@@ -178,7 +182,6 @@ export interface StoppedByLead extends CanceledFrom {
 const modeOf = ({ permissionMode }: Pick<Thread, "permissionMode">) =>
   permissionMode ?? "bypassPermissions"
 
-// WARNING: pi has no auto, so an auto Lead may let pi ask the user less than it does, or the user would answer for every command.
 const reachOver = (from: Thread, harness: AgentHarness): PermissionMode =>
   from.lead !== null && from.permissionMode === "auto" && harness === "pi"
     ? "bypassPermissions"
@@ -287,6 +290,8 @@ export class Threads extends Context.Service<
     readonly watch: () => Stream.Stream<ReadonlyArray<Thread>, ThreadError>
     readonly watchWaiting: () => Stream.Stream<ReadonlyArray<WaitingThread>>
     readonly watchFinished: () => Stream.Stream<ReadonlyArray<FinishedThread>>
+    readonly watchThreadCleanup: () => Stream.Stream<ReadonlyArray<string>, ThreadError>
+    readonly confirmThreadCleanup: (threadId: string) => Effect.Effect<void, ThreadError>
     readonly watchFailedRemovals: () => Stream.Stream<ReadonlyArray<FailedRemoval>>
     readonly keptGoing: Stream.Stream<ReadonlyMap<string, DateTime.Utc>>
     readonly bringBack: (threadId: string) => Effect.Effect<void, ThreadNotFound | ThreadError>
@@ -331,13 +336,15 @@ export class Threads extends Context.Service<
       place: ThreadPlace,
       repository: FollowedRepository,
     ) => Effect.Effect<ReadonlyArray<string>, InvalidLocalCheckout | ConnectionError | ThreadError>
-    readonly newThreadFiles: (
+    readonly searchNewThreadFiles: (
       place: ThreadPlace,
       repository: FollowedRepository,
       baseBranch: string,
+      query: string,
     ) => Effect.Effect<ReadonlyArray<string>, InvalidLocalCheckout | ThreadError>
-    readonly files: (
+    readonly searchFiles: (
       threadId: string,
+      query: string,
     ) => Effect.Effect<ReadonlyArray<string>, ThreadNotFound | ThreadError>
     readonly existingFiles: (
       threadId: string,
@@ -617,7 +624,7 @@ export class Threads extends Context.Service<
         row.forReview ? review.hosting : placementFor(row.thread.place)
 
       const saveBranch = (threadId: string, change: BranchChange, naming?: BranchNaming) =>
-        threadRowsLock.step(threadRowsKey, {
+        threadRowsLock.step({
           check: Effect.gen(function* () {
             const found = yield* find(threadId)
 
@@ -682,24 +689,50 @@ export class Threads extends Context.Service<
               ? branchNaming.rename(threadId, { client, folder })
               : Effect.void,
           ),
-          Effect.catch((cause) =>
-            Effect.logWarning("Left a Thread's branch to rename on its next Turn", cause),
-          ),
+          Effect.catch((cause) => warn("Left a Thread's branch to rename on its next Turn", cause)),
         )
 
-      const prepareHostOf = (threadId: string) =>
-        find(threadId).pipe(
-          Effect.flatMap((row) =>
-            hostingOf(row)
-              .prepareHost(row)
-              .pipe(Effect.tap((client) => renameOnPreparedHost(threadId, client))),
+      const deliveries = yield* RcMap.make({
+        lookup: (_id: string) =>
+          Effect.all(
+            { preparing: FiberSet.make(), delivering: FiberSet.make() },
+            { concurrency: 1 },
           ),
+      })
+
+      const runHostWork = <A, E>(
+        threadId: string,
+        phase: "preparing" | "delivering",
+        work: (row: PlacedThread) => Effect.Effect<A, E>,
+      ) =>
+        Effect.gen(function* () {
+          const jobs = yield* RcMap.get(deliveries, threadId)
+
+          const job = yield* threadWriteLock.exclusive(
+            threadId,
+            find(threadId).pipe(
+              Effect.flatMap((row) =>
+                Effect.acquireRelease(
+                  FiberSet.run(jobs[phase], work(row), { startImmediately: false }),
+                  Fiber.interrupt,
+                ),
+              ),
+            ),
+          )
+
+          return yield* Fiber.join(job)
+        }).pipe(Effect.scoped)
+
+      const prepareHostOf = (threadId: string) =>
+        runHostWork(threadId, "preparing", (row) =>
+          hostingOf(row)
+            .prepareHost(row)
+            .pipe(Effect.tap((client) => renameOnPreparedHost(threadId, client))),
         )
 
       const withSandbox = (thread: Thread) =>
         sandboxes.status(thread.id).pipe(Effect.map((sandbox) => threadWith(thread, { sandbox })))
 
-      // WARNING: pi keeps the first skill of a name, so Local skills go first to win over a pack's.
       const sentSkills = <E>(
         harness: AgentHarness,
         local: boolean,
@@ -716,7 +749,7 @@ export class Threads extends Context.Service<
             packs.pipe(Effect.catch(failed)),
           ],
           { concurrency: "unbounded" },
-        ).pipe(Effect.map(([found, sent]) => [...found, ...sent]))
+        ).pipe(Effect.map(([found, sent]) => skillsToSend(harness, { local: found, packs: sent })))
 
       const skillsOf = (thread: Thread) =>
         sentSkills(
@@ -732,10 +765,9 @@ export class Threads extends Context.Service<
           sendsLocalSkills(place, chosen.localSkills),
           skillPacks.currentSkills(chosen.skillPacks),
           (cause) =>
-            Effect.logWarning(
-              "Couldn't read the skills a new Thread's commands would include",
-              cause,
-            ).pipe(Effect.as([])),
+            warn("Couldn't read the skills a new Thread's commands would include", cause).pipe(
+              Effect.as([]),
+            ),
         )
 
       const threadOf = (row: PlacedThread): ClaimedThread => {
@@ -744,12 +776,18 @@ export class Threads extends Context.Service<
 
         return {
           id,
+          withDelivery: (deliver) =>
+            runHostWork(id, "delivering", () => deliver).pipe(
+              Effect.catchTag("ThreadNotFound", threadRemoved),
+            ),
           ensureStarted: (client) =>
-            Effect.all(
-              [row.forReview ? review.brief(id) : Effect.succeed(null), skillsOf(row.thread)],
-              { concurrency: "unbounded" },
-            ).pipe(
-              Effect.flatMap(([brief, skills]) =>
+            Effect.gen(function* () {
+              const [brief, skills] = yield* Effect.all(
+                [row.forReview ? review.brief(id) : Effect.succeed(null), skillsOf(row.thread)],
+                { concurrency: "unbounded" },
+              )
+
+              yield* boundHostCall(
                 client.StartThread({
                   threadId: id,
                   harness,
@@ -758,19 +796,15 @@ export class Threads extends Context.Service<
                   skills,
                   lead: lead !== null,
                 }),
-              ),
-              Effect.asVoid,
-            ),
+                HOST_START_DEADLINE,
+              )
+            }),
           settings: { model, effort, permissionMode },
           mandate:
             lead === null
               ? Effect.succeed(null)
               : leadNotes.text(id, MANDATE_NOTE).pipe(Effect.map((mandate) => ({ name, mandate }))),
-          prepareHost: prepareHostOf(id).pipe(
-            Effect.catchTag("ThreadNotFound", () =>
-              Effect.fail(new ThreadError({ message: "This Thread was removed." })),
-            ),
-          ),
+          prepareHost: prepareHostOf(id).pipe(Effect.catchTag("ThreadNotFound", threadRemoved)),
           connectedHost: hosting.connectedHost(row),
         }
       }
@@ -813,7 +847,7 @@ export class Threads extends Context.Service<
         })
 
       const saveHead = (threadId: string, head: ThreadHead) =>
-        threadRowsLock.step(threadRowsKey, {
+        threadRowsLock.step({
           check: find(threadId),
           save: () =>
             sql`UPDATE thread SET ${sql.update({ head: head.commit, changed: head.changed ? 1 : 0 })} WHERE id = ${threadId}`.pipe(
@@ -867,105 +901,116 @@ export class Threads extends Context.Service<
         ),
       )
 
-      const insert = (placed: PlacedThread, purpose: Purpose) => {
+      const insert = Effect.fnUntraced(function* (
+        placed: PlacedThread,
+        purpose: Purpose,
+        discard: Effect.Effect<void> = Effect.void,
+      ) {
         const { id, place, repository } = placed.thread
 
-        const forget = SubscriptionRef.update(rows, (current) =>
-          current.filter((kept) => kept.thread.id !== id),
+        const purposed = Purpose.$match(purpose, {
+          Work: ({ packs, first, lead, naming }) => ({
+            packs,
+            naming,
+            startLead:
+              lead === null
+                ? Effect.void
+                : sql`INSERT INTO lead ${sql.insert({ thread_id: id, mark: lead.mark })}`.pipe(
+                    Effect.andThen(leadNotes.start(id, placed.thread.createdAt)),
+                  ),
+            columns: { review_brief: null, reviewed_revision: null },
+            linked:
+              first === null ? Effect.void : toDos.linkThread(id, mentionedToDoIds(first.message)),
+            firstTurn: first,
+          }),
+          Review: ({ brief, reviewed, first }) => ({
+            packs: [],
+            naming: Named.make({}),
+            startLead: Effect.void,
+            columns: reviewColumns(brief, reviewed),
+            linked: Effect.void,
+            firstTurn: { ...first, context: AgentReviewTurn.make({}) },
+          }),
+        })
+
+        const save = Effect.gen(function* () {
+          const thread = threadWith(placed.thread, {
+            skillPacks: yield* skillPacks.pinForThread(id, purposed.packs),
+          })
+
+          yield* annotateThread(thread)
+          yield* sql`INSERT INTO thread ${sql.insert({
+            id,
+            name: thread.name,
+            sandbox_provider: sandboxProviderOf(place),
+            owner: repository.owner,
+            repo: repository.repo,
+            base_branch: thread.baseBranch,
+            branch: thread.branch,
+            harness: thread.harness,
+            model: thread.model,
+            effort: thread.effort,
+            permission_mode: thread.permissionMode,
+            local_skills: thread.localSkills ? 1 : 0,
+            folder: placed.folder,
+            created_at: DateTime.formatIso(thread.createdAt),
+            kept_going_at: DateTime.formatIso(thread.createdAt),
+            started_by: thread.startedBy,
+            issue: thread.issue,
+            branch_naming: encodeBranchNaming(purposed.naming),
+            ...purposed.columns,
+          })}`
+
+          yield* purposed.startLead
+
+          yield* purposed.linked
+
+          return thread
+        }).pipe(
+          Effect.catchTags({
+            SkillPackNotFound: ({ name }) =>
+              Effect.fail(
+                new ThreadError({
+                  message: `The Skill pack ${name} was removed. Choose the Thread's Skill packs again.`,
+                }),
+              ),
+            SkillPackError: ({ message }) => Effect.fail(new ThreadError({ message })),
+          }),
+          stored("save a Thread"),
         )
 
-        return threadRowsLock
-          .exclusive(
-            threadRowsKey,
-            Effect.gen(function* () {
-              const purposed = Purpose.$match(purpose, {
-                Work: ({ packs, first, lead, naming }) => ({
-                  packs,
-                  naming,
-                  startLead:
-                    lead === null
-                      ? Effect.void
-                      : sql`INSERT INTO lead ${sql.insert({ thread_id: id, mark: lead.mark })}`.pipe(
-                          Effect.andThen(leadNotes.start(id, placed.thread.createdAt)),
-                        ),
-                  columns: { review_brief: null, reviewed_revision: null },
-                  linked:
-                    first === null
-                      ? Effect.void
-                      : toDos.linkThread(id, mentionedToDoIds(first.message)),
-                  firstTurn: first,
-                }),
-                Review: ({ brief, reviewed, first }) => ({
-                  packs: [],
-                  naming: Named.make({}),
-                  startLead: Effect.void,
-                  columns: reviewColumns(brief, reviewed),
-                  linked: Effect.void,
-                  firstTurn: { ...first, context: AgentReviewTurn.make({}) },
-                }),
-              })
+        let committed = false
 
-              const thread = threadWith(placed.thread, {
-                skillPacks: yield* skillPacks.pinForThread(id, purposed.packs),
-              })
+        const publish = (thread: Thread) =>
+          Effect.gen(function* () {
+            committed = true
+            yield* SubscriptionRef.update(rows, (current) => [
+              { ...placed, thread, branchNaming: purposed.naming, head: null },
+              ...current,
+            ])
+            yield* setKeptGoing(id, thread.createdAt)
+          })
 
-              yield* annotateThread(thread)
-              yield* sql`INSERT INTO thread ${sql.insert({
-                id,
-                name: thread.name,
-                sandbox_provider: sandboxProviderOf(place),
-                owner: repository.owner,
-                repo: repository.repo,
-                base_branch: thread.baseBranch,
-                branch: thread.branch,
-                harness: thread.harness,
-                model: thread.model,
-                effort: thread.effort,
-                permission_mode: thread.permissionMode,
-                local_skills: thread.localSkills ? 1 : 0,
-                folder: placed.folder,
-                created_at: DateTime.formatIso(thread.createdAt),
-                kept_going_at: DateTime.formatIso(thread.createdAt),
-                started_by: thread.startedBy,
-                issue: thread.issue,
-                branch_naming: encodeBranchNaming(purposed.naming),
-                ...purposed.columns,
-              })}`
-
-              yield* purposed.startLead
-
-              yield* purposed.linked
-
-              yield* SubscriptionRef.update(rows, (current) => [
-                { ...placed, thread, branchNaming: purposed.naming, head: null },
-                ...current,
-              ])
-              yield* setKeptGoing(id, thread.createdAt)
-
-              if (purposed.firstTurn !== null)
-                yield* transcripts.startIfIdle(
+        const operation = threadRowsLock.step({
+          check: Effect.void,
+          save: () =>
+            threadRowsLock.held.pipe(
+              Effect.andThen(
+                transcripts.createThread(
                   id,
-                  { ...purposed.firstTurn, feedback: [], redelivers: false },
-                  () => Effect.void,
-                )
-
-              return thread
-            }).pipe(sql.withTransaction),
-          )
-          .pipe(
-            Effect.catchTags({
-              SkillPackNotFound: ({ name }) =>
-                Effect.fail(
-                  new ThreadError({
-                    message: `The Skill pack ${name} was removed. Choose the Thread's Skill packs again.`,
-                  }),
+                  purposed.firstTurn === null
+                    ? null
+                    : { ...purposed.firstTurn, feedback: [], redelivers: false },
+                  save,
+                  publish,
                 ),
-              SkillPackError: ({ message }) => Effect.fail(new ThreadError({ message })),
-            }),
-            stored("save a Thread"),
-            Effect.onError(() => forget),
-          )
-      }
+              ),
+            ),
+          apply: (_, thread) => Effect.succeed(thread),
+        })
+
+        return yield* operation.pipe(Effect.onError(() => (committed ? Effect.void : discard)))
+      })
 
       const createForReview = Effect.fn("Threads.createForReview")(function* (
         input: NewReviewThread,
@@ -1028,7 +1073,7 @@ export class Threads extends Context.Service<
         const { repository, baseBranch, harness, model, effort, place } = input
         const placement = yield* placementRunning(place, harness)
 
-        const id = newId()
+        const id = newId(about)
         const branch = placeholderBranch(id)
         const { folder, discard } = yield* placement.place(repository, baseBranch, branch)
 
@@ -1057,7 +1102,8 @@ export class Threads extends Context.Service<
         const created = yield* insert(
           { thread, folder, forReview: false },
           Purpose.Work({ packs: input.skillPacks, first, lead, naming }),
-        ).pipe(Effect.onError(() => discard))
+          discard,
+        )
 
         yield* branchNaming.name(thread.id)
 
@@ -1277,7 +1323,7 @@ export class Threads extends Context.Service<
                     .stopBackgroundTask(thread, taskId)
                     .pipe(
                       Effect.catch((cause) =>
-                        Effect.logWarning("Couldn't stop a background task while settling", cause),
+                        warn("Couldn't stop a background task while settling", cause),
                       ),
                     ),
                 { concurrency: STOPS_AT_ONCE, discard: true },
@@ -1380,9 +1426,21 @@ export class Threads extends Context.Service<
           ),
         ).pipe(Effect.withSpan("Threads.commands"))
 
-      const files = (threadId: string) =>
-        listedByHost(threadId, (host, row) => host.ListFiles({ folder: row.folder })).pipe(
-          Effect.withSpan("Threads.files"),
+      const searchBranch = yield* cachedFileSearch(
+        ({
+          place,
+          repository,
+          baseBranch,
+        }: {
+          place: ThreadPlace
+          repository: FollowedRepository
+          baseBranch: string
+        }) => placementFor(place).files(repository, baseBranch),
+      )
+
+      const searchFiles = (threadId: string, query: string) =>
+        listedByHost(threadId, (host, row) => host.SearchFiles({ folder: row.folder, query })).pipe(
+          Effect.withSpan("Threads.searchFiles"),
         )
 
       const existingFiles = (threadId: string, paths: ReadonlyArray<string>) =>
@@ -1406,7 +1464,7 @@ export class Threads extends Context.Service<
         threadId: string,
         change: Partial<Pick<Thread, "model" | "effort" | "permissionMode">>,
       ) {
-        const saved = yield* threadRowsLock.step(threadRowsKey, {
+        const saved = yield* threadRowsLock.step({
           check: find(threadId).pipe(Effect.map((found) => threadWith(found.thread, change))),
           save: (next) =>
             sql`
@@ -1441,7 +1499,7 @@ export class Threads extends Context.Service<
       )
 
       const changeLead = Effect.fn("Threads.changeLead")(function* (threadId: string, lead: Lead) {
-        const saved = yield* threadRowsLock.step(threadRowsKey, {
+        const saved = yield* threadRowsLock.step({
           check: findLead(threadId).pipe(Effect.map((found) => threadWith(found, { lead }))),
           save: (next) =>
             sql`
@@ -1515,71 +1573,74 @@ export class Threads extends Context.Service<
         return yield* turns.answer(threadOf(target), requestId, given)
       })
 
-      const keptBecause = Effect.fn("Threads.keptBecause")(function* (threadId: string) {
+      const keptBecause = Effect.fn("Threads.keptBecause")(function* (
+        threadId: string,
+        beforeRemoval = false,
+      ) {
         const row = yield* find(threadId)
 
         if ((yield* sandboxes.status(threadId))?.reach === "unreachable")
           return Option.some("unchecked" as const)
 
-        return yield* hostingOf(row)
-          .hostIfPrepared(row)
-          .pipe(
-            Effect.flatMap(
-              Option.match({
-                onNone: () => Effect.succeed(false),
-                onSome: (host) => host.HasUncommittedChanges({ folder: row.folder }),
-              }),
+        return yield* Effect.gen(function* () {
+          const hosting = hostingOf(row)
+          const prepared = yield* hosting.hostIfPrepared(row)
+
+          if (Option.isNone(prepared)) {
+            if (beforeRemoval) yield* stopOnHost(hosting, row)
+
+            return false
+          }
+
+          const host = prepared.value
+
+          if (beforeRemoval) yield* host.StopThread({ threadId })
+
+          return yield* host.HasUncommittedChanges({ folder: row.folder })
+        }).pipe(
+          Effect.timeout("10 seconds"),
+          Effect.map((some) => (some ? Option.some("uncommittedChanges" as const) : Option.none())),
+          Effect.catchCause((cause) =>
+            warn("Couldn't check a Thread for uncommitted work", cause).pipe(
+              Effect.as(Option.some("unchecked" as const)),
             ),
-            Effect.timeout("10 seconds"),
-            Effect.map((some) =>
-              some ? Option.some("uncommittedChanges" as const) : Option.none(),
-            ),
-            Effect.catchCause((cause) =>
-              Effect.logWarning("Couldn't check a Thread for uncommitted work", cause).pipe(
-                Effect.as(Option.some("unchecked" as const)),
-              ),
-            ),
-          )
+          ),
+        )
       })
 
       const removals = yield* threadRemovals({
         sql,
         lock: threadRowsLock,
-        rowsKey: threadRowsKey,
         rows,
         saved: removing,
+        cancelPreparation: (id) =>
+          RcMap.getOption(deliveries, id).pipe(
+            Effect.flatMap(
+              Option.match({
+                onNone: () => Effect.void,
+                onSome: ({ preparing }) => FiberSet.clear(preparing),
+              }),
+            ),
+            Effect.scoped,
+          ),
         find,
         hostingOf,
-        // WARNING: Take both write locks before SQLite. Holding its one connection while waiting for either lock can deadlock a save.
-        forget: (threadId) =>
-          issues.removeOf(threadId, (deleteRows) =>
-            transcripts.remove(
-              threadId,
-              Effect.gen(function* () {
-                yield* turns.removeUnsent(threadId)
-                yield* notes.removeAll(threadNotes(threadId))
-                yield* skillPacks
-                  .releaseThread(threadId)
-                  .pipe(Effect.mapError(({ message }) => new ThreadError({ message })))
-                yield* sql`DELETE FROM started_thread WHERE thread_id = ${threadId} OR started_by = ${threadId}`
-                yield* sql`DELETE FROM started_agent_review WHERE started_by = ${threadId}`
-                yield* sql`DELETE FROM subscription
-                    WHERE subscriber = ${threadId} OR (source = 'glass' AND subject_key = ${threadId})
-                `
-                yield* toDos.unlinkThread(threadId)
-                yield* deleteRows
-                yield* leadNotes.forget(threadId)
-                yield* sql`DELETE FROM lead WHERE thread_id = ${threadId}`
-                yield* sql`DELETE FROM thread_report WHERE thread_id = ${threadId}`
-                yield* sql`DELETE FROM thread_picture WHERE thread_id = ${threadId}`
-              }).pipe(stored("remove what a Thread kept")),
-            ),
-          ),
         stored,
       })
 
+      const beginRemoval = <A, E>(threadId: string, effect: Effect.Effect<A, E>) =>
+        threadWriteLock.exclusive(
+          threadId,
+          RcMap.get(deliveries, threadId).pipe(
+            Effect.flatMap(({ delivering }) => boundHostCall(FiberSet.awaitEmpty(delivering))),
+            Effect.andThen(effect),
+            Effect.scoped,
+          ),
+        )
+
       const remove = Effect.fn("Threads.remove")(function* (threadId: string) {
-        yield* removals.remove(threadId)
+        const job = yield* beginRemoval(threadId, removals.begin(threadId, false))
+        yield* Fiber.join(job)
       })
 
       const removeIf = Effect.fn("Threads.removeIf")(function* (
@@ -1587,22 +1648,13 @@ export class Threads extends Context.Service<
         stillWanted: Effect.Effect<boolean>,
         discardUncommitted: boolean,
       ) {
-        const begun = yield* threadWriteLock.exclusive(
+        const begun = yield* beginRemoval(
           threadId,
           Effect.gen(function* () {
             if (!(yield* stillWanted)) return "unwanted" as const
 
             if (!discardUncommitted) {
-              const row = yield* find(threadId)
-
-              // WARNING: Stop the agent first, so nothing it runs writes to the worktree after the check.
-              const stopped = yield* stopOnHost(hostingOf(row), row).pipe(
-                Effect.timeoutOption("10 seconds"),
-              )
-
-              if (Option.isNone(stopped)) return "unchecked" as const
-
-              const reason = yield* keptBecause(threadId)
+              const reason = yield* keptBecause(threadId, true)
 
               if (Option.isSome(reason)) return reason.value
             }
@@ -1697,9 +1749,9 @@ export class Threads extends Context.Service<
           placementFor(place).defaultBranch(repository),
         newThreadBranches: (place, repository) => placementFor(place).branches(repository),
         commands,
-        newThreadFiles: (place, repository, baseBranch) =>
-          placementFor(place).files(repository, baseBranch),
-        files,
+        searchNewThreadFiles: (place, repository, baseBranch, query) =>
+          searchBranch({ place, repository, baseBranch }, query),
+        searchFiles,
         existingFiles,
         file,
         placeOf,
@@ -1760,6 +1812,8 @@ export class Threads extends Context.Service<
             ),
           ),
         watchFinished: () => finishedFrom(placed),
+        watchThreadCleanup: removals.watchCleanup,
+        confirmThreadCleanup: removals.cleaned,
         watchFailedRemovals: removals.watchFailed,
         markTurnSeen: transcripts.markSeen,
         followBranch,

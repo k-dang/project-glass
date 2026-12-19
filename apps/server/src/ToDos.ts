@@ -17,7 +17,6 @@ import {
   Effect,
   FileSystem,
   Layer,
-  Option,
   Result,
   Schema,
   Stream,
@@ -30,6 +29,7 @@ import { join } from "node:path"
 import { ActivityLog } from "./ActivityLog"
 import { ServerConfig } from "./ServerConfig"
 import { storedOr } from "./storedOr"
+import { WriteLock } from "./writeLock"
 import { annotateUnit } from "./wideEvents"
 
 const REMOVES_AT_ONCE = 4
@@ -54,8 +54,6 @@ const decodeNames = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ file_name: Schema.String })),
 )
 
-const decodeInserted = Schema.decodeUnknownEffect(Schema.Struct({ id: Schema.Int }))
-
 const decodeImageRow = Schema.decodeUnknownEffect(
   Schema.Struct({
     file_name: Schema.String,
@@ -76,12 +74,7 @@ const openFailed = () => new ToDoError({ message: "Couldn't open that image. Try
 
 const opened = storedOr(openFailed)
 
-interface StoredImage {
-  readonly mediaType: ImageMediaType
-  readonly bytes: Uint8Array
-  readonly thumbnail: Uint8Array
-  readonly thumbnailMediaType: ImageMediaType
-}
+const writes = WriteLock.keyed("ToDos")
 
 const decodeBytes = (encoded: string) => {
   const decoded = Base64.decode(encoded)
@@ -89,21 +82,7 @@ const decodeBytes = (encoded: string) => {
   return Result.isFailure(decoded) ? Effect.fail(saveFailed()) : Effect.succeed(decoded.success)
 }
 
-const decodeUploads = (images: ReadonlyArray<ToDoImageUpload>) =>
-  Effect.forEach(
-    images,
-    (image) =>
-      Effect.all(
-        {
-          mediaType: Effect.succeed(image.mediaType),
-          bytes: decodeBytes(image.data),
-          thumbnail: decodeBytes(image.thumbnail),
-          thumbnailMediaType: Effect.succeed(image.thumbnailMediaType),
-        },
-        { concurrency: 1 },
-      ),
-    { concurrency: 1 },
-  )
+type Save = Effect.Effect<{ id: number; savedImages: number }, ToDoError>
 
 type ToDoList = Effect.Effect<ReadonlyArray<ToDo>, ToDoError>
 
@@ -119,18 +98,17 @@ export class ToDos extends Context.Service<
   {
     readonly list: () => ToDoList
     readonly watch: () => Stream.Stream<ReadonlyArray<ToDo>, ToDoError>
-    readonly add: (title: string, notes: string, images: ReadonlyArray<ToDoImageUpload>) => ToDoList
-    readonly edit: (id: number, title: string, notes: string) => ToDoList
-    readonly setDone: (id: number, done: boolean) => ToDoList
-    readonly remove: (id: number) => ToDoList
-    readonly attach: (id: number, images: ReadonlyArray<ToDoImageUpload>) => ToDoList
-    readonly removeImage: (id: number) => ToDoList
+    readonly add: (title: string, notes: string, images: ReadonlyArray<ToDoImageUpload>) => Save
+    readonly edit: (id: number, title: string, notes: string) => Effect.Effect<void, ToDoError>
+    readonly setDone: (id: number, done: boolean) => Effect.Effect<void, ToDoError>
+    readonly remove: (id: number) => Effect.Effect<void, ToDoError>
+    readonly attach: (id: number, images: ReadonlyArray<ToDoImageUpload>) => Save
+    readonly removeImage: (id: number) => Effect.Effect<void, ToDoError>
     readonly readImage: (id: number, size: ToDoImageSize) => Effect.Effect<Image, ToDoError>
     readonly linkThread: (
       threadId: string,
       toDoIds: ReadonlyArray<number>,
     ) => Effect.Effect<void, SqlError.SqlError>
-    readonly unlinkThread: (threadId: string) => Effect.Effect<void, SqlError.SqlError>
     readonly completeLinked: (
       completions: ReadonlyArray<LinkedCompletion>,
     ) => Effect.Effect<void, ToDoError>
@@ -178,14 +156,18 @@ export class ToDos extends Context.Service<
 
       const list = read.pipe(loaded("load the to-dos"))
 
-      const published = yield* SubscriptionRef.make(Option.none<ReadonlyArray<ToDo>>())
+      const changes = yield* SubscriptionRef.make(0)
+      const publish = SubscriptionRef.update(changes, (version) => version + 1)
 
-      const publish = list.pipe(
-        Effect.tap((toDos) => SubscriptionRef.set(published, Option.some(toDos))),
-      )
+      const commit = <A, E>(save: Effect.Effect<A, E>) =>
+        writes.step("list", {
+          check: Effect.void,
+          save: () => save,
+          apply: (_, result) => publish.pipe(Effect.as(result)),
+        })
 
-      const change = <E, R>(statement: Effect.Effect<unknown, E, R>) =>
-        statement.pipe(saved("save a to-do"), Effect.andThen(publish))
+      const change = <E>(statement: Effect.Effect<unknown, E>) =>
+        commit(statement.pipe(saved("save a to-do"), Effect.asVoid))
 
       const record = <E, R>(
         statement: Effect.Effect<ReadonlyArray<unknown>, E, R>,
@@ -200,11 +182,6 @@ export class ToDos extends Context.Service<
             }),
           ),
         )
-
-      const changeAndRecord = <E, R>(
-        statement: Effect.Effect<ReadonlyArray<unknown>, E, R>,
-        activity: (toDo: ActivityToDo) => Activity,
-      ) => record(statement, activity).pipe(Effect.andThen(publish))
 
       const deletePaths = (paths: ReadonlyArray<string>) =>
         Effect.forEach(paths, (path) => fs.remove(path, { force: true }).pipe(Effect.ignore), {
@@ -222,67 +199,44 @@ export class ToDos extends Context.Service<
           written.push(path)
         }).pipe(Effect.uninterruptible)
 
-      interface PreparedImage {
-        readonly fileName: string
-        readonly mediaType: ImageMediaType
-        readonly thumbnailMediaType: ImageMediaType
-      }
-
-      const prepareImages = (images: ReadonlyArray<StoredImage>) => {
+      const storeImage = Effect.fnUntraced(function* (id: number, image: ToDoImageUpload) {
+        const bytes = yield* decodeBytes(image.data)
+        const thumbnail = yield* decodeBytes(image.thumbnail)
+        const fileName = randomUUID()
         const written: Array<string> = []
-        const named = images.map((image) => ({ image, fileName: randomUUID() }))
+        const createdAt = yield* now
 
-        return Effect.all(
-          named.flatMap(({ image, fileName }) => [
-            writeBytes(imagePath(fileName), image.bytes, written),
-            writeBytes(thumbnailPath(fileName), image.thumbnail, written),
-          ]),
-          { concurrency: 4, discard: true },
-        ).pipe(
+        yield* Effect.gen(function* () {
+          yield* writeBytes(imagePath(fileName), bytes, written)
+          yield* writeBytes(thumbnailPath(fileName), thumbnail, written)
+          yield* sql`
+            INSERT INTO to_do_image ${sql.insert({
+              to_do_id: id,
+              file_name: fileName,
+              media_type: image.mediaType,
+              thumbnail_type: image.thumbnailMediaType,
+              created_at: createdAt,
+            })}
+          `
+        }).pipe(
           Effect.onError(() => deletePaths(written)),
-          Effect.as(
-            named.map(({ image, fileName }): PreparedImage => ({
-              fileName,
-              mediaType: image.mediaType,
-              thumbnailMediaType: image.thumbnailMediaType,
-            })),
-          ),
+          saved("save a to-do image"),
         )
-      }
+      })
 
-      const withImages = <A, E, R>(
-        images: ReadonlyArray<StoredImage>,
-        use: (prepared: ReadonlyArray<PreparedImage>) => Effect.Effect<A, E, R>,
-      ) =>
-        Effect.uninterruptibleMask((restore) =>
-          restore(prepareImages(images)).pipe(
-            Effect.flatMap((prepared) =>
-              restore(use(prepared)).pipe(
-                Effect.onError(() => forgetImages(prepared.map(({ fileName }) => fileName))),
-              ),
-            ),
-          ),
-        )
+      const saveImages = Effect.fnUntraced(function* (
+        id: number,
+        images: ReadonlyArray<ToDoImageUpload>,
+      ) {
+        let savedImages = 0
 
-      const insertImages = (toDoId: number, images: ReadonlyArray<PreparedImage>) =>
-        Effect.gen(function* () {
-          const createdAt = yield* now
+        for (const image of images) {
+          if (Result.isFailure(yield* Effect.result(storeImage(id, image)))) break
+          savedImages++
+        }
 
-          yield* Effect.forEach(
-            images,
-            (image) =>
-              sql`
-              INSERT INTO to_do_image ${sql.insert({
-                to_do_id: toDoId,
-                file_name: image.fileName,
-                media_type: image.mediaType,
-                thumbnail_type: image.thumbnailMediaType,
-                created_at: createdAt,
-              })}
-            `,
-            { concurrency: 1 },
-          )
-        })
+        return { id, savedImages }
+      })
 
       const forgetImages = (names: ReadonlyArray<string>) =>
         deletePaths(names.flatMap((name) => [imagePath(name), thumbnailPath(name)]))
@@ -306,33 +260,21 @@ export class ToDos extends Context.Service<
 
       return ToDos.of({
         list: Effect.fn("ToDos.list")(() => list),
-        watch: () =>
-          SubscriptionRef.changes(published).pipe(
-            Stream.mapEffect(Option.match({ onNone: () => list, onSome: Effect.succeed })),
-          ),
+        watch: () => SubscriptionRef.changes(changes).pipe(Stream.mapEffect(() => list)),
         add: Effect.fn("ToDos.add")(function* (title, notes, images) {
-          const stored = yield* decodeUploads(images)
+          return yield* commit(
+            Effect.gen(function* () {
+              const createdAt = yield* now
 
-          return yield* changeAndRecord(
-            withImages(stored, (prepared) =>
-              sql.withTransaction(
-                Effect.gen(function* () {
-                  const createdAt = yield* now
+              const [created] = yield* record(
+                sql`INSERT INTO to_do ${sql.insert({ title, notes, created_at: createdAt })} RETURNING id, title`,
+                (toDo) => ToDoAdded.make({ toDo }),
+              )
 
-                  const created = yield* sql`
-                    INSERT INTO to_do ${sql.insert({ title, notes, created_at: createdAt })}
-                    RETURNING id, title
-                  `
+              if (created === undefined) return yield* saveFailed()
 
-                  const inserted = yield* decodeInserted(created[0])
-
-                  yield* insertImages(inserted.id, prepared)
-
-                  return created
-                }),
-              ),
-            ),
-            (toDo) => ToDoAdded.make({ toDo }),
+              return yield* saveImages(created.id, images)
+            }),
           )
         }),
         edit: Effect.fn("ToDos.edit")((id, title, notes) =>
@@ -344,21 +286,23 @@ export class ToDos extends Context.Service<
 
           const completedAt = yield* now
 
-          return yield* changeAndRecord(
-            sql.withTransaction(
-              Effect.gen(function* () {
-                const finished = yield* sql`
+          return yield* commit(
+            record(
+              sql.withTransaction(
+                Effect.gen(function* () {
+                  const finished = yield* sql`
                   UPDATE to_do SET completed_at = ${completedAt}
                   WHERE id = ${id} AND completed_at IS NULL
                   RETURNING id, title
                 `
 
-                yield* sql`DELETE FROM thread_to_do WHERE to_do_id = ${id}`
+                  yield* sql`DELETE FROM thread_to_do WHERE to_do_id = ${id}`
 
-                return finished
-              }),
-            ),
-            (toDo) => ToDoDone.make({ toDo }),
+                  return finished
+                }),
+              ),
+              (toDo) => ToDoDone.make({ toDo }),
+            ).pipe(Effect.asVoid),
           )
         }),
         remove: Effect.fn("ToDos.remove")((id) =>
@@ -383,22 +327,16 @@ export class ToDos extends Context.Service<
           ),
         ),
         attach: Effect.fn("ToDos.attach")(function* (id, images) {
-          const stored = yield* decodeUploads(images)
+          return yield* commit(
+            Effect.gen(function* () {
+              const found = yield* sql`SELECT id FROM to_do WHERE id = ${id}`.pipe(
+                saved("find a to-do"),
+              )
 
-          if (stored.length === 0) return yield* list
+              if (found.length === 0) return yield* saveFailed()
 
-          return yield* change(
-            withImages(stored, (prepared) =>
-              sql.withTransaction(
-                Effect.gen(function* () {
-                  const found = yield* sql`SELECT id FROM to_do WHERE id = ${id}`
-
-                  if (found.length === 0) return yield* Effect.fail(saveFailed())
-
-                  return yield* insertImages(id, prepared)
-                }),
-              ),
-            ),
+              return yield* saveImages(id, images)
+            }),
           )
         }),
         removeImage: Effect.fn("ToDos.removeImage")((id) =>
@@ -452,9 +390,6 @@ export class ToDos extends Context.Service<
             SELECT ${threadId}, id, ${linkedAt} FROM to_do
             WHERE completed_at IS NULL AND ${sql.in("id", toDoIds)}
           `
-        }),
-        unlinkThread: Effect.fn("ToDos.unlinkThread")(function* (threadId) {
-          yield* sql`DELETE FROM thread_to_do WHERE thread_id = ${threadId}`
         }),
         completeLinked: Effect.fn("ToDos.completeLinked")(function* (completions) {
           const done = yield* record(

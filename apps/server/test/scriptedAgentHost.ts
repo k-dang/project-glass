@@ -1,11 +1,13 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { defaultHarnessSettings } from "@glass/contracts"
-import { Config, Effect } from "effect"
+import { Config, Effect, Layer } from "effect"
 import { writeFileSync } from "node:fs"
+import { Changes } from "../src/Changes"
 import { serveAgentHost } from "../src/agentHost/serve"
 import { hostPidPath } from "./agentHostProcesses"
 import { scriptedAdapter } from "./scriptedAdapter"
+import { syntheticBranch, syntheticHead } from "./syntheticCheckout"
 
 const hostRecord = process.env["GLASS_HOST_RECORD"]
 
@@ -19,8 +21,31 @@ const harnesses = Config.String("GLASS_SCRIPTED_GATES").pipe(
   }),
 )
 
-serveAgentHost(Effect.succeed(defaultHarnessSettings), () => harnesses.pipe(Effect.orDie)).pipe(
-  Effect.scoped,
-  Effect.provide(NodeServices.layer),
-  NodeRuntime.runMain,
-)
+const changes = Layer.effect(
+  Changes,
+  Effect.map(Changes, (git) =>
+    Changes.of({
+      ...git,
+      readBranch: (folder, baseRef) => {
+        const branch = syntheticBranch(folder)
+
+        return branch === undefined
+          ? git.readBranch(folder, baseRef)
+          : Effect.succeed({ branch, commit: syntheticHead, changed: false })
+      },
+      branch: (folder) => {
+        const branch = syntheticBranch(folder)
+
+        return branch === undefined ? git.branch(folder) : Effect.succeed(branch)
+      },
+      uncommitted: (folder) =>
+        syntheticBranch(folder) === undefined ? git.uncommitted(folder) : Effect.succeed(false),
+    }),
+  ),
+).pipe(Layer.provide(Changes.layer))
+
+serveAgentHost(
+  Effect.succeed(defaultHarnessSettings),
+  () => harnesses.pipe(Effect.orDie),
+  changes,
+).pipe(Effect.scoped, Effect.provide(NodeServices.layer), NodeRuntime.runMain)

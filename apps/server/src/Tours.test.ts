@@ -1,12 +1,7 @@
 import { assert, it } from "@effect/vitest"
-import {
-  type EngineHarness,
-  PullRequestRef,
-  Revision,
-  TOKEN_PARAM,
-  type TourState,
-} from "@glass/contracts"
-import { Array as Arr, Effect, Fiber, Option, Schema, Stream } from "effect"
+import { type EngineHarness, PullRequestRef, Revision, type TourState } from "@glass/contracts"
+import { Array as Arr, Effect, Fiber, Schema, Stream } from "effect"
+import { emptyCheckouts } from "../test/scriptedCheckouts"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { VIEWER } from "../test/fakePullRequest"
 import { isolatedHome, LAUNCH_TOKEN, restartableBackend } from "../test/harness"
@@ -27,9 +22,12 @@ const answer = {
   unplacedFiles: [],
 }
 
-const fixture = Effect.fnUntraced(function* (settings: ScriptedSettings = { reply: { answer } }) {
-  const runners = yield* scriptedAgentRunners(settings)
-  const github = yield* startFakeGitHub({ git: true })
+const fixture = Effect.fnUntraced(function* ({
+  git = false,
+  ...settings
+}: Partial<ScriptedSettings> & { readonly git?: boolean } = {}) {
+  const runners = yield* scriptedAgentRunners({ reply: { answer }, ...settings })
+  const github = yield* startFakeGitHub({ git })
   const home = yield* isolatedHome
 
   const pr = github.seedPullRequest({
@@ -37,7 +35,7 @@ const fixture = Effect.fnUntraced(function* (settings: ScriptedSettings = { repl
     body: "Use the person's name.",
     base: { sha: "b0", files: { "greet.ts": "hello" } },
     head: {
-      sha: "h1",
+      sha: "a".repeat(40),
       files: { "greet.ts": "hello name", "README.md": "greeting", "logo.png": "\0binary" },
     },
     changedFiles: [
@@ -62,7 +60,10 @@ const fixture = Effect.fnUntraced(function* (settings: ScriptedSettings = { repl
     GLASS_GIT_REMOTE: github.gitUrl,
   }
 
-  const { client, restart } = yield* restartableBackend(env, home, runners.layer)
+  const { client, restart } = yield* restartableBackend(env, home, {
+    agentRunners: runners.layer,
+    checkouts: git ? undefined : emptyCheckouts,
+  })
 
   const state = (predicate: (state: TourState) => boolean) =>
     until(client.WatchTour({ pullRequest: ref }), predicate)
@@ -93,7 +94,7 @@ const completed = (state: TourState) => state.job.status !== "writing"
 
 it.live("writes a saved Tour from the requested Revision's PR material and checkout", () =>
   Effect.gen(function* () {
-    const f = yield* fixture()
+    const f = yield* fixture({ git: true })
     assert.deepStrictEqual(yield* f.state(() => true), { tour: null, job: { status: "idle" } })
 
     yield* f.write
@@ -242,7 +243,7 @@ it.live("reports a runner failure", () =>
 const TourUnit = Schema.Struct({
   event: Schema.Literal("Tour"),
   outcome: Schema.String,
-  error: Schema.Struct({ tag: Schema.String, message: Schema.String }),
+  error: Schema.Struct({ tag: Schema.String, reason: Schema.String }),
   pr: Schema.String,
   head: Schema.String,
   harness: Schema.String,
@@ -260,7 +261,7 @@ it.live(
       const lines: Array<string> = []
 
       const revision = yield* Effect.gen(function* () {
-        const f = yield* fixture({ reply: { answer: { ...answer, chapters: [] } } })
+        const f = yield* fixture({ git: true, reply: { answer: { ...answer, chapters: [] } } })
         yield* f.write
         const state = yield* f.state(completed)
         assert.equal(state.job.status === "failed" && state.job.reason.reason, "unusable-output")
@@ -269,7 +270,9 @@ it.live(
         return f.revision
       }).pipe(Effect.scoped, Effect.provide(wideEvents("backend", (line) => lines.push(line))))
 
-      const tour = Option.getOrThrow(Arr.findFirst(lines, (line) => decodeTourUnit(line)))
+      const tours = Arr.getSomes(lines.map((line) => decodeTourUnit(line)))
+      assert.lengthOf(tours, 1)
+      const tour = tours[0]!
 
       assert.include(tour, {
         outcome: "failure",
@@ -277,8 +280,9 @@ it.live(
         clone: "new",
         harness: "claude-code",
       })
-      assert.strictEqual(tour.error.tag, "TourFailure")
-      assert.isTrue(lines.some((line) => line.includes(`${TOKEN_PARAM}=REDACTED`)))
+      assert.deepStrictEqual(tour.error, { tag: "TourFailure", reason: "unusable-output" })
+      assert.isTrue(lines.some((line) => line.includes('"http.route":"/rpc"')))
+      assert.isFalse(lines.some((line) => line.includes('"url.full"')))
       assert.isFalse(lines.some((line) => line.includes(LAUNCH_TOKEN)))
     }),
 )
@@ -298,7 +302,7 @@ it.live("retries a runner that wasn't installed once it is", () =>
 
 it.live("rejects a Revision that changes during the GitHub file read", () =>
   Effect.gen(function* () {
-    const f = yield* fixture()
+    const f = yield* fixture({ git: true })
     f.github.beforeNext(`/repos/${f.pr.owner}/${f.pr.repo}/pulls/`, () =>
       f.pr.push({
         head: { sha: "h2", files: { "greet.ts": "new" } },

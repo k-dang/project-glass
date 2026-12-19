@@ -32,10 +32,16 @@ import { McpServer, Tool, Toolkit } from "effect/ai"
 import { HttpRouter, HttpServer } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 import { launchCommand } from "../src/processes"
-import { spawnSync } from "node:child_process"
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import {
+  accessSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { createServer } from "node:http"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { assert, vi } from "vite-plus/test"
 import type {
   HarnessAdapter,
@@ -47,7 +53,6 @@ import type {
 import { claudeAdapter, type ClaudeSdk } from "../src/agentHost/claudeAdapter"
 import { codexAdapter } from "../src/agentHost/codex/codexAdapter"
 import { piAdapter } from "../src/agentHost/piAdapter"
-import { AgentRunners } from "../src/agentRunners"
 import { glassMcpHttp, MCP_PATH } from "../src/mcp/mcpHttp"
 import { GlassMcpTools } from "../src/mcp/server"
 import {
@@ -58,6 +63,7 @@ import {
   type SkillSource,
   type TurnSettings,
 } from "../src/agentHost/protocol"
+import { checkCodexProtocol, CODEX_PROGRAM } from "./codexProtocol"
 import { bundledPi, bundledPiProgram } from "./demoThread"
 import { type FakeModelSettings, fakeModelProvider } from "./fakeModelProvider"
 import { startFakeGitHub } from "./fakeGitHub"
@@ -65,10 +71,13 @@ import { VIEWER } from "./fakePullRequest"
 import { isolatedHome, startBackend, stubHome } from "./harness"
 import { PI_MODEL, PI_PROVIDER, type PiSettings, writePiLogin, writePiSettings } from "./piLogin"
 import { realHome } from "./isolateHome"
-import { claudeLoginEnvironment, pinnedClaude, pinnedClaudeProgram } from "./pinnedClaude"
+import { fakeAnthropicEnvironment, pinnedClaude, pinnedClaudeProgram } from "./pinnedClaude"
+import { claudeLoginEnvironment } from "./recordClaudeLogin"
+import { startFakeAnthropic } from "./fakeAnthropic"
 import { type WrittenSkills, writeSentSkills } from "../src/agentHost/sentSkills"
 import { ReplayedTranscript } from "./replayedThreads"
-import { recordingSessions, replayedTranscripts, sessionTape } from "./sessionTape"
+import { galleryReplay } from "./galleryReplay"
+import { recordingSessions, sessionTape } from "./sessionTape"
 import { until } from "./until.ts"
 
 export const run = (tool: string, command: string, reply: string) =>
@@ -130,7 +139,7 @@ const drive = Effect.fnUntraced(function* <Adapter extends HarnessAdapter>(
   let working = false
   const reported: Array<HostEvent> = []
 
-  const output = replayedTranscripts
+  const output = galleryReplay?.transcripts
 
   if (output !== undefined)
     yield* Effect.addFinalizer(() =>
@@ -398,8 +407,7 @@ export const glassToolsBackend = Effect.fnUntraced(function* (sessionId: string)
   const { client, mcpCredentials } = yield* startBackend(
     { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: github.url },
     undefined,
-    AgentRunners.layer,
-    backendTools,
+    { mcpTools: backendTools },
   )
 
   for (const [name, value] of homes) vi.stubEnv(name, value)
@@ -419,11 +427,47 @@ export const glassToolsBackend = Effect.fnUntraced(function* (sessionId: string)
   }
 })
 
+const replayClaude = (tape: ReturnType<typeof sessionTape>) => {
+  const sdk: ClaudeSdk = {
+    query: (input) =>
+      query({ ...input, options: { ...input.options, spawnClaudeCodeProcess: tape.claude } }),
+    getSessionInfo: (id, options) =>
+      tape.sessionInfo(id, options?.dir, () => getSessionInfo(id, options)),
+  }
+
+  return claudeAdapter(pinnedClaude(), sdk)
+}
+
+const claudeWorkspace = Effect.gen(function* () {
+  const home = yield* isolatedHome
+  const folder = join(home, "work")
+  mkdirSync(folder)
+  stubHome(home)
+
+  return { home, folder }
+})
+
+export const claudeDiscovery = Effect.fnUntraced(function* (scenario: string) {
+  const { home, folder } = yield* claudeWorkspace
+
+  if (recordingSessions) {
+    const { url } = yield* startFakeAnthropic()
+
+    for (const [name, value] of Object.entries(fakeAnthropicEnvironment(home, url)))
+      vi.stubEnv(name, value)
+  }
+
+  const tape = sessionTape(scenario, pinnedClaudeProgram(), { "<folder>": folder })
+  yield* Effect.addFinalizer(() => tape.finish)
+
+  return { adapter: replayClaude(tape), folder }
+})
+
 export const claudeSession = Effect.fnUntraced(function* (
   scenario: string,
   { start }: { readonly start?: Starter<HarnessAdapter> } = {},
 ) {
-  const folder = yield* isolatedHome
+  const { home, folder } = yield* claudeWorkspace
   const starter = start ?? (yield* emptyThreadStart)
 
   const tape = sessionTape(scenario, pinnedClaudeProgram(), {
@@ -432,17 +476,10 @@ export const claudeSession = Effect.fnUntraced(function* (
   })
 
   if (recordingSessions)
-    for (const [name, value] of Object.entries(claudeLoginEnvironment(folder)))
+    for (const [name, value] of Object.entries(claudeLoginEnvironment(home)))
       vi.stubEnv(name, value)
 
-  const sdk: ClaudeSdk = {
-    query: (input) =>
-      query({ ...input, options: { ...input.options, spawnClaudeCodeProcess: tape.claude } }),
-    getSessionInfo: (id, options) =>
-      tape.sessionInfo(id, options?.dir, () => getSessionInfo(id, options)),
-  }
-
-  const adapter = claudeAdapter(pinnedClaude(), sdk)
+  const adapter = replayClaude(tape)
 
   return yield* drive(scenario, "claude-code", adapter, starter.open(adapter), tape, folder, {
     model: "haiku",
@@ -451,45 +488,27 @@ export const claudeSession = Effect.fnUntraced(function* (
 
 const PROVIDER_CREDENTIAL = /^(AWS|GOOGLE|GCLOUD|AZURE|ANTHROPIC)_|_(API_KEY|TOKEN)$/
 
-const PI_LOGIN_FILES = ["auth.json", "models.json", "models-store.json"]
-
 const CLOUD_LOGINS = {
   AWS_SHARED_CREDENTIALS_FILE: [".aws", "credentials"],
   AWS_CONFIG_FILE: [".aws", "config"],
   GOOGLE_APPLICATION_CREDENTIALS: [".config", "gcloud", "application_default_credentials.json"],
 }
 
-// WARNING: pi may replace an OAuth refresh token while it runs, voiding the real file's, so it gets a copy.
-const lendPiLogin = Effect.fnUntraced(function* (home: string, apiKey: string | undefined) {
+const usePiLogin = (home: string, apiKey: string | undefined) => {
   const real = process.env["PI_CODING_AGENT_DIR"] ?? join(realHome(), ".pi", "agent")
-  const lent = join(home, ".pi", "agent")
+  const agent = join(home, ".pi", "agent")
+  const login = resolve(real, "auth.json")
 
-  for (const file of PI_LOGIN_FILES)
-    if (existsSync(join(real, file))) copyFileSync(join(real, file), join(lent, file))
+  for (const file of ["models.json", "models-store.json"])
+    if (existsSync(join(real, file))) copyFileSync(join(real, file), join(agent, file))
 
   for (const [name, path] of Object.entries(CLOUD_LOGINS))
     if (!process.env[name] && existsSync(join(realHome(), ...path)))
       vi.stubEnv(name, join(realHome(), ...path))
 
-  if (apiKey !== undefined) {
-    writePiLogin(home, PI_PROVIDER, apiKey)
-
-    return
-  }
-
-  yield* Effect.addFinalizer(() =>
-    Effect.sync(() => {
-      const before = join(real, "auth.json")
-      const after = join(lent, "auth.json")
-
-      if (
-        existsSync(after) &&
-        (!existsSync(before) || readFileSync(before, "utf8") !== readFileSync(after, "utf8"))
-      )
-        copyFileSync(after, before)
-    }),
-  )
-})
+  if (apiKey !== undefined) writePiLogin(home, PI_PROVIDER, apiKey)
+  else if (existsSync(login)) symlinkSync(login, join(agent, "auth.json"))
+}
 
 interface PiSessionOptions {
   readonly piSettings?: PiSettings
@@ -517,7 +536,7 @@ export const piSession = Effect.fnUntraced(function* (
   } else {
     writePiSettings(home, PI_PROVIDER, PI_MODEL, piSettings)
 
-    if (recordingSessions) yield* lendPiLogin(home, apiKey)
+    if (recordingSessions) usePiLogin(home, apiKey)
   }
 
   stubHome(home)
@@ -557,32 +576,15 @@ export const piSession = Effect.fnUntraced(function* (
   }
 })
 
-export const CODEX_PROGRAM = "codex-cli 0.177.3"
-
 const CODEX_MODEL = "gpt-6-luna"
 
-const installedCodex = () =>
-  spawnSync("codex", ["--version"], { encoding: "utf8", shell: true }).stdout.trim()
+const useCodexLogin = (codexHome: string) => {
+  const real = process.env["CODEX_HOME"] ?? join(realHome(), ".codex")
+  accessSync(join(real, "auth.json"))
 
-// WARNING: Codex may replace its ChatGPT refresh token while it runs, voiding the real file's, so it gets a copy.
-const lendCodexLogin = Effect.fnUntraced(function* (codexHome: string) {
-  const installed = installedCodex()
-
-  if (installed !== CODEX_PROGRAM)
-    throw new Error(
-      `Recordings pin ${CODEX_PROGRAM}, but codex --version says ${installed}. Install it, or move CODEX_PROGRAM to it.`,
-    )
-
-  const real = join(process.env["CODEX_HOME"] ?? join(realHome(), ".codex"), "auth.json")
-  const lent = join(codexHome, "auth.json")
-  copyFileSync(real, lent)
-
-  yield* Effect.addFinalizer(() =>
-    Effect.sync(() => {
-      if (readFileSync(real, "utf8") !== readFileSync(lent, "utf8")) copyFileSync(lent, real)
-    }),
-  )
-})
+  for (const file of ["auth.json", "auth.lock"])
+    symlinkSync(resolve(real, file), join(codexHome, file))
+}
 
 export const codexSession = Effect.fnUntraced(function* (
   scenario: string,
@@ -602,14 +604,21 @@ export const codexSession = Effect.fnUntraced(function* (
     `model = "${CODEX_MODEL}"\nmodel_reasoning_effort = "low"\n`,
   )
 
-  if (recordingSessions && signedIn) yield* lendCodexLogin(codexHome)
+  const verify = recordingSessions ? checkCodexProtocol(codexHome) : undefined
 
-  const tape = sessionTape(scenario, CODEX_PROGRAM, {
-    "<folder>": folder,
-    "<codex-home>": codexHome,
-    "<profile>": realHome(),
-    ...glassToolsPlaces(starter.tools),
-  })
+  if (recordingSessions && signedIn) useCodexLogin(codexHome)
+
+  const tape = sessionTape(
+    scenario,
+    CODEX_PROGRAM,
+    {
+      "<folder>": folder,
+      "<codex-home>": codexHome,
+      "<profile>": realHome(),
+      ...glassToolsPlaces(starter.tools),
+    },
+    verify,
+  )
 
   stubHome(home)
   vi.stubEnv("CODEX_HOME", codexHome)

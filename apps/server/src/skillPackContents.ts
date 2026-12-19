@@ -103,7 +103,7 @@ const SkillText = Schema.Trim.pipe(Schema.decodeTo(Schema.NonEmptyString))
 
 const decodeDescription = Schema.decodeUnknownOption(Schema.Struct({ description: SkillText }))
 
-const decodeName = Schema.decodeUnknownOption(Schema.Struct({ name: SkillText }))
+const decodeName = Schema.decodeUnknownOption(Schema.Struct({ name: Schema.String }))
 
 const parseYaml = (text: string) => Result.try(() => parse(text))
 
@@ -121,12 +121,14 @@ export const readSkill = (directory: string, text: string): Skill | SkippedSkill
 
   if (Result.isFailure(fields)) return skipped("SKILL.md's frontmatter isn't valid YAML.")
 
-  const name = decodeName(fields.success)
+  const name = Option.getOrUndefined(decodeName(fields.success))?.name
 
-  if (Option.isNone(name)) return skipped("SKILL.md has no name.")
+  if (!name?.trim()) return skipped("SKILL.md has no name.")
+
+  if (name !== name.trim()) return skipped("The skill name starts or ends with whitespace.")
 
   return Option.match(decodeDescription(fields.success), {
     onNone: () => skipped("SKILL.md has no description."),
-    onSome: ({ description }) => new Skill({ name: name.value.name, description }),
+    onSome: ({ description }) => new Skill({ name, description }),
   })
 }

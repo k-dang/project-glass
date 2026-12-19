@@ -1,6 +1,6 @@
 import { Effect } from "effect"
-import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
+import { readDemoImage } from "./demoImages"
 import { listenLocally } from "./ports.ts"
 
 const page = (greeting: string) =>
@@ -16,10 +16,9 @@ const page = (greeting: string) =>
   ].join("")
 
 export const startDemoSite = Effect.suspend(() => {
-  // WARNING: Climbs to test/ so it resolves both from this source and from the bundled demo helper.
   const screenshots = {
-    main: readFileSync(new URL("../test/demoHeadingBefore.png", import.meta.url)),
-    fixed: readFileSync(new URL("../test/demoHeadingAfter.png", import.meta.url)),
+    main: readDemoImage("before"),
+    fixed: readDemoImage("after"),
   }
 
   return listenLocally(

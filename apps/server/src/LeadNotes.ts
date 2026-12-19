@@ -86,7 +86,7 @@ export class LeadNotes extends Context.Service<
       note: NoteWrite,
     ) => Effect.Effect<Note, NoteRefused | NoteChanged | ThreadError>
     readonly start: (leadId: string, at: DateTime.Utc) => Effect.Effect<void, SqlError.SqlError>
-    readonly forget: (leadId: string) => Effect.Effect<void, SqlError.SqlError>
+    readonly removed: Effect.Effect<void>
   }
 >()("@glass/server/LeadNotes") {
   static readonly layer = Layer.effect(
@@ -210,8 +210,7 @@ export class LeadNotes extends Context.Service<
               ),
             { concurrency: 1, discard: true },
           ).pipe(Effect.andThen(wrote)),
-        forget: (leadId) =>
-          sql`DELETE FROM lead_note WHERE lead_id = ${leadId}`.pipe(Effect.andThen(wrote)),
+        removed: wrote,
       })
     }),
   )

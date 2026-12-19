@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "no
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { Cdp, cdpJson } from "./cdp.ts"
-import { startSampler } from "./memory.ts"
+import { rendererMemory, startSampler } from "./memory.ts"
 import { listenerPid } from "./processes.ts"
 import { percent, shown, table } from "./table.ts"
 import { readWindow, spansSize } from "./trace.ts"
@@ -34,13 +34,16 @@ const spans: Measurement = (spansFile) => {
   const fromMs = Date.now()
   return async () => {
     const { summary } = await readWindow(spansFile, fromByte, fromMs)
-    return {
-      streamLaterKB: summary.streams.reduce((sum, stream) => sum + stream.laterBytes, 0) / 1024,
+    let bytes = 0
+    for (const stream of summary.streams) {
+      if (stream.estimatedLaterJson === undefined) return {}
+      bytes += stream.estimatedLaterJson.totalBytes
     }
+    return { estimatedLaterJsonKiB: bytes / 1024 }
   }
 }
 
-const MB = 1024 * 1024
+const MiB = 1024 * 1024
 
 const memory: Measurement = () => async ({ page, cdpPort }) => {
   await page.send("HeapProfiler.collectGarbage", Schema.Struct({}))
@@ -48,12 +51,9 @@ const memory: Measurement = () => async ({ page, cdpPort }) => {
   try {
     const sample = await sampler.sample(1)
     return {
-      heapMB: sample.renderer.heap.usedSize / MB,
+      heapMiB: sample.renderer.heap.usedSize / MiB,
       domNodes: sample.renderer.dom.nodes,
-      rendererPrivateMB:
-        sample.processes
-          .filter((process) => process.role === "renderer")
-          .reduce((sum, process) => sum + process.private, 0) / MB,
+      ...rendererMemory(sample),
     }
   } finally {
     sampler.close()

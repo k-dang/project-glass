@@ -1,21 +1,14 @@
 import { ThreadError, type FollowedRepository } from "@glass/contracts"
 import { Context, Effect, FileSystem, Layer, Option } from "effect"
-import { rm } from "node:fs/promises"
+import { removeFolder } from "./removeFolder"
 import { join } from "node:path"
-import { withLockedCheckout } from "./checkoutGit"
-import { Git, type GitFailed } from "./git"
+import { addWorktree, discardWorktree, gitFailure, pruneWorktrees } from "./checkoutGit"
+import { Git } from "./git"
 import { type CarriedOn, LocalAgentHost } from "./LocalAgentHost"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { asThreadError, type Placement, type PlacedThread, type SubscribeLost } from "./Placement"
 import { ServerConfig } from "./ServerConfig"
-
-const gitFailure =
-  (message: string) =>
-  <A, R>(effect: Effect.Effect<A, GitFailed, R>) =>
-    effect.pipe(
-      Effect.tapError((cause) => Effect.logWarning(message, cause)),
-      Effect.mapError(() => new ThreadError({ message })),
-    )
+import { warn } from "./diagnosticLog"
 
 export class LocalPlacement extends Context.Service<
   LocalPlacement,
@@ -48,27 +41,9 @@ export class LocalPlacement extends Context.Service<
           branch,
         )
 
-        yield* withLockedCheckout(git, checkout.path, (locked) =>
-          locked
-            .fetch(checkout.remote, baseBranch)
-            .pipe(
-              gitFailure(
-                `Couldn't fetch ${baseBranch} from ${checkout.remote}. Check the branch and your connection, then try again.`,
-              ),
-              Effect.andThen(
-                locked
-                  .addWorktree(branch, folder, `${checkout.remote}/${baseBranch}`)
-                  .pipe(gitFailure(`Couldn't make a worktree for ${branch}. Try again.`)),
-              ),
-            ),
-        )
+        yield* addWorktree(git, checkout, baseBranch, branch, folder)
 
-        const discard = withLockedCheckout(git, checkout.path, (locked) =>
-          locked.removeWorktree(folder),
-        ).pipe(
-          Effect.andThen(git.run(checkout.path, ["update-ref", "-d", `refs/heads/${branch}`])),
-          Effect.ignore,
-        )
+        const discard = discardWorktree(git, checkout.path, folder, branch).pipe(Effect.ignore)
 
         return { folder, discard }
       })
@@ -106,29 +81,19 @@ export class LocalPlacement extends Context.Service<
         return `refs/remotes/${checkout.remote}/${thread.baseBranch}`
       })
 
-      const worktreeExists = ({ folder }: PlacedThread) =>
-        fs.exists(folder).pipe(Effect.orElseSucceed(() => false))
-
       const remove = Effect.fn("LocalPlacement.remove")(function* (placed: PlacedThread) {
         yield* host.unhost(placed.thread.id)
         const message = `Couldn't remove ${placed.thread.name}'s worktree. Try again.`
 
-        // WARNING: Windows keeps a folder busy for a moment after a process in it exits, so retry as git worktree remove does.
-        yield* Effect.tryPromise(() =>
-          rm(placed.folder, { recursive: true, force: true, maxRetries: 10 }),
-        ).pipe(
-          Effect.tapError((cause) => Effect.logWarning(message, cause)),
+        yield* Effect.tryPromise(() => removeFolder(placed.folder, 10)).pipe(
+          Effect.tapError((cause) => warn("Couldn't remove the Thread's worktree", cause)),
           Effect.mapError(() => new ThreadError({ message })),
         )
 
         const checkout = yield* checkouts.get(placed.thread.repository).pipe(Effect.option)
 
         if (Option.isSome(checkout))
-          yield* withLockedCheckout(
-            git,
-            checkout.value.path,
-            (locked) => locked.pruneWorktrees,
-          ).pipe(gitFailure(message))
+          yield* pruneWorktrees(git, checkout.value.path).pipe(gitFailure(message))
       })
 
       return LocalPlacement.of({
@@ -161,8 +126,13 @@ export class LocalPlacement extends Context.Service<
         takenBranches,
         prepareHost: ({ thread }) => host.clientFor(thread.id),
         connectedHost: () => host.running,
-        hostIfPrepared: (placed) =>
-          worktreeExists(placed).pipe(
+        hostIfPrepared: ({ folder }) =>
+          fs.exists(folder).pipe(
+            Effect.tapError(Effect.logWarning),
+            Effect.mapError(
+              () =>
+                new ThreadError({ message: "Couldn't check the Thread's worktree. Try again." }),
+            ),
             Effect.flatMap((exists) =>
               exists ? host.client.pipe(Effect.map(Option.some)) : Effect.succeedNone,
             ),

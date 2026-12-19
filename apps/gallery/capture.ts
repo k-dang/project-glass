@@ -5,12 +5,14 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { electronArgs } from "../../scripts/electronLaunch.ts"
 import { pinDesktop, pinServer, workspaceBuild } from "../../scripts/pinBuild.ts"
 import { startDemoWorkspace } from "../server/test/demoWorkspace.ts"
 import { dashboardPainted, demoSeeded } from "../server/test/demoHome.ts"
 import { removeGlassHome } from "../server/test/glassHome.ts"
+import { serverTestDir } from "../server/test/galleryReplay.ts"
 import { galleryPage } from "./page.ts"
-import { scrubVaryingText, settledPage, storageSizes, varyingText } from "./inPage.ts"
+import { scrubVaryingText, settledPage, varyingText } from "./inPage.ts"
 import { interactions } from "./interactions.ts"
 import type { GalleryData, Shot, Size, Video } from "./shot.ts"
 import { area, replayedStates, replays, states } from "./states.ts"
@@ -117,15 +119,13 @@ const settle = async (window: Page) => {
   try {
     await demoSeeded(home)
     await window.evaluate(dashboardPainted("everyday"))
+    await area(window, "Threads")
+    await window.evaluate(scrubVaryingText, varyingText.source)
+    await window.evaluate(settledPage)
   } catch (error) {
-    await window.screenshot({ path: join(out, "failures", "settle.png") })
+    await window.screenshot({ path: join(out, "failures", "settle.png") }).catch(() => undefined)
     throw error
   }
-
-  await area(window, "Threads")
-  // WARNING: Times, ports, Storage sizes and replays' temp folders differ every run.
-  await window.evaluate(scrubVaryingText, [varyingText.source, storageSizes.source] as const)
-  await window.evaluate(settledPage)
 }
 
 const writeTree = async (window: Page, path: string) => {
@@ -184,7 +184,7 @@ const capture = async (app: ElectronApplication, services: ChildProcess) => {
       await window.evaluate(settledPage)
       await writeTree(window, join(out, "shots", `${id}.aria.yml`))
 
-      const size = window.viewportSize() ?? viewport
+      const size = await window.evaluate(() => ({ width: innerWidth, height: innerHeight }))
 
       const clip =
         state.focus === undefined
@@ -203,7 +203,6 @@ const capture = async (app: ElectronApplication, services: ChildProcess) => {
           path: `${whole}.png`,
           scale: "css",
           animations: "disabled",
-          mask: [window.locator("time")],
           style: shadersHidden,
         })
 
@@ -275,32 +274,29 @@ let services: Awaited<ReturnType<typeof startDemoWorkspace>> | undefined
 try {
   await pinServer(root, home, "gallery")
   await pinDesktop(root, home)
-  const transcripts = join(home, "apps/server/test/transcripts")
+  const galleryTestDir = join(home, serverTestDir)
   const { ELECTRON_RUN_AS_NODE: _node, VITE_DEV_SERVER_URL: _devServer, ...inherited } = process.env
 
   const env = {
     ...inherited,
     GLASS_HOME: home,
-    GLASS_REPLAYED_TRANSCRIPTS: transcripts,
+    GLASS_GALLERY_TEST_DIR: galleryTestDir,
   }
 
   console.log("Replaying the recorded Claude Code, pi and Codex sessions...")
 
-  // WARNING: The Inbox orders replayed Turns by when they replayed and Vitest orders files by past durations, so replay each adapter alone in a fixed order.
-  for (const adapter of ["claudeAdapter", "piAdapter", "codexAdapter"]) {
-    const replay = spawnSync(
-      `pnpm --filter @glass/server exec vp test run ${adapter}.integration --sequence.shuffle=false`,
-      { env, encoding: "utf8", shell: true },
-    )
+  const replay = spawnSync(
+    "pnpm --filter @glass/server exec vp test run claudeAdapter.integration piAdapter.integration codexAdapter.integration",
+    { env, encoding: "utf8", shell: true },
+  )
 
-    if (replay.status !== 0) {
-      console.error(replay.stdout, replay.stderr)
-      throw new Error(`Replaying the ${adapter} sessions failed`)
-    }
+  if (replay.status !== 0) {
+    console.error(replay.stdout, replay.stderr)
+    throw new Error("Replaying the recorded sessions failed")
   }
 
   services = await startDemoWorkspace(home, "everyday", {
-    transcripts,
+    galleryTestDir,
     build: workspaceBuild(home),
   })
 
@@ -313,12 +309,7 @@ try {
 
   const app = await _electron.launch({
     executablePath: createRequire(join(desktopDir, "package.json"))("electron"),
-    args: [
-      "-r",
-      join(desktopDir, "e2e", "background.cjs"),
-      join(home, "apps/desktop"),
-      `--user-data-dir=${join(home, "user-data")}`,
-    ],
+    args: electronArgs(join(home, "apps/desktop"), { userData: join(home, "user-data") }),
     env: services.env,
   })
 

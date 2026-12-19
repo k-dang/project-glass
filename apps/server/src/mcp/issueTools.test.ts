@@ -5,9 +5,9 @@ import {
   IssueInProgress,
   IssueNeedsYou,
   type ThreadPullRequest,
+  listValues,
 } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
-import { gitIn } from "../../test/gitRepositories"
 import { issuePullRequestFor } from "../../test/threadWithPullRequest"
 import {
   calledBy,
@@ -33,7 +33,7 @@ import { until } from "../../test/until"
 const decodeIssue = decodeCall(Schema.Struct({ issue: Issue }))
 
 const issuesWhere = (f: Fixture, arrived: (issues: ReadonlyArray<Issue>) => boolean) =>
-  until(f.client.WatchIssues(), arrived)
+  until(f.client.WatchIssues().pipe(listValues), arrived)
 
 const settledIds = (f: Fixture, arrived: (ids: ReadonlyArray<string>) => boolean) =>
   until(watchSettledIds(f.client), arrived)
@@ -168,25 +168,29 @@ describe("A Lead's Issues", () => {
       )
 
       yield* f.transcript(thread.id, holding)
-      gitIn(f.worktree(thread.id), "switch", "--quiet", "-c", "feature/french")
 
       const pullRequest = f.github.seedPullRequest({
         owner: "glass-demo",
         repo: "greeter",
         number: 7,
-        headBranch: "feature/french",
+        headBranch: thread.branch!,
         base: { sha: "b0", files: {} },
         head: { sha: "h7", files: {} },
       })
 
       yield* f.release("child")
       yield* f.transcript(thread.id, settled(1))
-      yield* until(f.client.WatchThreadPullRequests(), (listed) => listed.length === 1)
+      yield* until(
+        f.client.WatchThreadPullRequests().pipe(listValues),
+        (listed) => listed.length === 1,
+      )
 
       pullRequest.edit({ state: "MERGED" })
       yield* f.client.ListPullRequests()
-      yield* until(f.client.WatchThreadPullRequests(), (listed: ReadonlyArray<ThreadPullRequest>) =>
-        listed.every(({ state }) => Predicate.isTagged(state, "Merged")),
+      yield* until(
+        f.client.WatchThreadPullRequests().pipe(listValues),
+        (listed: ReadonlyArray<ThreadPullRequest>) =>
+          listed.every(({ state }) => Predicate.isTagged(state, "Merged")),
       )
 
       yield* settledIds(f, (ids) => ids.includes(thread.id))

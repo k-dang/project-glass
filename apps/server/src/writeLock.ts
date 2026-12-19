@@ -1,6 +1,5 @@
 import { Context, Effect, Semaphore } from "effect"
 
-// WARNING: Held also reaches fibers forked from save or apply, so a forked write can outlive the lock; the type does not stop it.
 export interface Held<Lock extends string> {
   readonly lock: Lock
 }
@@ -31,7 +30,7 @@ export interface WriteLock<Lock extends string> {
     key: string,
     effect: Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E, R>
-  readonly held: Context.Service<Held<Lock>, Held<Lock>>
+  readonly held: Effect.Effect<void, never, Held<Lock>>
   readonly activeKeys: Effect.Effect<ReadonlyArray<string>>
   readonly waiting: (key: string) => Effect.Effect<number>
 }
@@ -47,7 +46,18 @@ const keyed = <Lock extends string>(name: Lock): WriteLock<Lock> => {
   if (names.has(name)) throw new Error(`WriteLock "${name}" is already registered`)
   names.add(name)
 
-  const held = Context.Service<Held<Lock>>(`glass/Held/${name}`)
+  const grant = Context.Service<Held<Lock>, { readonly fiberId: number; active: boolean }>(
+    `glass/Held/${name}`,
+  )
+
+  const held = Effect.flatMap(grant, (permission) =>
+    Effect.withFiber((fiber) =>
+      permission.active && permission.fiberId === fiber.id
+        ? Effect.void
+        : Effect.die(new Error(`WriteLock "${name}" is not held by this writer`)),
+    ),
+  )
+
   const entries = new Map<string, Entry>()
   const holders = new Map<string, number>()
 
@@ -98,11 +108,17 @@ const keyed = <Lock extends string>(name: Lock): WriteLock<Lock> => {
         key,
         Effect.gen(function* () {
           const checked = yield* check
+          const permission = { fiberId: yield* Effect.fiberId, active: true }
 
           const committed = yield* Effect.uninterruptible(
             save(checked).pipe(
               Effect.flatMap((saved) => apply(checked, saved)),
-              Effect.provideService(held, { lock: name }),
+              Effect.provideService(grant, permission),
+              Effect.ensuring(
+                Effect.sync(() => {
+                  permission.active = false
+                }),
+              ),
             ),
           )
 
@@ -117,4 +133,17 @@ const keyed = <Lock extends string>(name: Lock): WriteLock<Lock> => {
   }
 }
 
-export const WriteLock = { keyed }
+export interface SingleWriteLock<Lock extends string> {
+  readonly held: WriteLock<Lock>["held"]
+  readonly step: <Checked, Saved, Committed, E1, R1, E2, E3 = never, R3 = never>(
+    phases: WriteStepPhases<Checked, Saved, Committed, E1, R1, E2, E3, R3, Lock>,
+  ) => Effect.Effect<Committed, E1 | E2 | E3, R1 | R3>
+}
+
+const single = <Lock extends string>(name: Lock): SingleWriteLock<Lock> => {
+  const lock = keyed(name)
+
+  return { held: lock.held, step: (phases) => lock.step(name, phases) }
+}
+
+export const WriteLock = { keyed, single }

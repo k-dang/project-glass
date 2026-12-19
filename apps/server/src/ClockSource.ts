@@ -1,5 +1,6 @@
 import { isRepeating, ScheduleDueEvent } from "@glass/contracts"
 import { Clock, Data, DateTime, Duration, Effect, Layer, Option, Stream } from "effect"
+import { withUnit } from "./wideEvents"
 import { EventLog, type NewEvent } from "./EventLog"
 import { firstDueAfter, LATE_AFTER, latestDueBy, SKIPPED_AFTER } from "./scheduleTimes"
 import {
@@ -9,6 +10,7 @@ import {
   Subscriptions,
 } from "./Subscriptions"
 import { cursorsOf } from "./updateDelivery"
+import { warn } from "./diagnosticLog"
 
 const LONGEST_WAIT = Duration.minutes(1)
 
@@ -104,7 +106,7 @@ export const ClockSource = Layer.effectDiscard(
         )
       },
       Effect.catch((cause) =>
-        Effect.logWarning("Couldn't report the Schedules that came due", cause).pipe(
+        warn("Couldn't report the Schedules that came due", cause).pipe(
           Effect.andThen(DateTime.now),
           Effect.map((now) => Option.some(DateTime.addDuration(now, LONGEST_WAIT))),
         ),
@@ -115,7 +117,7 @@ export const ClockSource = Layer.effectDiscard(
       const checkAgainAt = yield* DateTime.now.pipe(
         Effect.flatMap(report),
         Effect.uninterruptible,
-        Effect.withSpan("ClockSource.report", { root: true }),
+        withUnit("ClockSource.report"),
       )
 
       yield* Option.match(checkAgainAt, { onNone: () => Effect.never, onSome: waitUntil })

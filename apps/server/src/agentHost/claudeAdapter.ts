@@ -3,7 +3,6 @@ import {
   createSdkMcpServer,
   type EffortLevel as SdkEffortLevel,
   getSessionInfo,
-  type McpServerConfig,
   type McpServerProvenance,
   type Options,
   type ModelInfo,
@@ -23,10 +22,7 @@ import {
   AgentStatusesChanged,
   QuestionPart,
   type QuestionReply,
-  type HostAnswer,
-  RequestNotWaiting,
   type RequestPart,
-  SUGGEST_DRAFT_TOOL,
   withContextOf,
 } from "@glass/contracts"
 import {
@@ -37,11 +33,13 @@ import {
   Option,
   Predicate,
   Queue,
+  Record,
   Redacted,
   Schema,
   type Scope,
   Stream,
 } from "effect"
+import * as z from "zod"
 import { randomUUID } from "node:crypto"
 import { homedir } from "node:os"
 import { sdkExecutable } from "../processes"
@@ -62,18 +60,13 @@ import {
   notRunning,
   type ReviewBrief,
 } from "./protocol"
-import { denialReason, settleWith } from "./requests"
+import { denialReason, waitingRequests } from "./requests"
 import type { WrittenSkills } from "./sentSkills"
-import { claudeToolInput, type ToolReply } from "./hostTool"
-import { suggestDraft, suggestDraftDescription, suggestDraftParameters } from "./suggestDraftTool"
-import {
-  SUBMIT_REVIEW_TOOL,
-  submitReview,
-  submitReviewDescription,
-  submitReviewParameters,
-} from "./submitReviewTool"
+import type { HostTool } from "./hostTool"
+import { reviewTools } from "./reviewTools"
 import { GLASS_MCP_SERVER, GLASS_TOOLS_MCP_SERVER, permissionRequest, ToolInput } from "./toolCalls"
 import { runTurns } from "./turnLoop"
+import { warn } from "../diagnosticLog"
 
 const QUESTION_TOOL = "AskUserQuestion"
 
@@ -117,44 +110,70 @@ const startFailure = (cause: unknown) =>
       : "Claude Code could not start. Check its installation.",
   })
 
-const suggestDraftInput = claudeToolInput(suggestDraftParameters)
+const claudeTool = ({ name, description, parameters, reply }: HostTool) =>
+  tool(
+    name,
+    description,
+    Record.map(parameters.properties, (property) => z.fromJSONSchema(property)),
+    async (input) => {
+      const { accepted, text } = reply(input)
 
-const submitReviewInput = claudeToolInput(submitReviewParameters)
+      return { content: [{ type: "text" as const, text }], isError: !accepted }
+    },
+  )
 
-const toolResult = ({ accepted, text }: ToolReply) =>
-  Promise.resolve({ content: [{ type: "text" as const, text }], isError: !accepted })
-
-interface Setup {
-  readonly options: Options
-  // WARNING: The SDK puts startup mcpServers on Claude Code's command line, so a Thread adds Glass's tools after start to keep the bearer off it.
-  readonly addedServers?: Record<string, McpServerConfig>
-  // WARNING: Approve these here, not in allowedTools: Claude Code skips canUseTool for allowedTools.
-  readonly approvedTools: ReadonlyArray<string>
+interface ClaudeLaunch {
+  readonly options: Pick<
+    Options,
+    | "systemPrompt"
+    | "disallowedTools"
+    | "tools"
+    | "settingSources"
+    | "strictMcpConfig"
+    | "mcpServers"
+    | "sessionId"
+    | "resume"
+    | "plugins"
+    | "settings"
+    | "persistSession"
+    | "allowDangerouslySkipPermissions"
+    | "includePartialMessages"
+  >
+  readonly connect?: (session: ClaudeQuery) => Promise<Record<string, string>>
 }
 
-// WARNING: Claude Code's own schedulers fire outside Glass, where the user can't see or end them, so a Thread schedules with Glass's schedule tool alone.
-const claudeSchedulers = ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"]
+interface SessionPolicy extends ClaudeLaunch {
+  readonly approves: (toolName: string, server?: McpServerProvenance) => boolean
+}
 
-const threadSetup = (tools: GlassToolsAccess, instructions: string): Setup => ({
-  options: {
-    systemPrompt: {
-      type: "preset",
-      preset: "claude_code",
-      append: instructions,
-    },
-    disallowedTools: claudeSchedulers,
-  },
-  addedServers: {
-    [GLASS_TOOLS_MCP_SERVER]: {
-      type: "http",
-      url: tools.url,
-      headers: { authorization: `Bearer ${Redacted.value(tools.bearer)}` },
-    },
-  },
-  approvedTools: [],
-})
+const threadPolicy = (tools: GlassToolsAccess, instructions: string): SessionPolicy => {
+  let connected = false
 
-const reviewSetup = (brief: ReviewBrief): Setup => ({
+  return {
+    options: {
+      systemPrompt: { type: "preset", preset: "claude_code", append: instructions },
+      disallowedTools: ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"],
+    },
+    connect: async (session) => {
+      const { added, errors } = await session.setMcpServers({
+        [GLASS_TOOLS_MCP_SERVER]: {
+          type: "http",
+          url: tools.url,
+          headers: { authorization: `Bearer ${Redacted.value(tools.bearer)}` },
+        },
+      })
+
+      connected =
+        added.includes(GLASS_TOOLS_MCP_SERVER) && !Object.hasOwn(errors, GLASS_TOOLS_MCP_SERVER)
+
+      return errors
+    },
+    approves: (_, server) =>
+      connected && server?.source === "dynamic" && server.name === GLASS_TOOLS_MCP_SERVER,
+  }
+}
+
+const reviewPolicy = (brief: ReviewBrief): SessionPolicy => ({
   options: {
     systemPrompt: { type: "preset", preset: "claude_code", append: brief.instructions },
     tools: [...claudeTools.review],
@@ -163,26 +182,17 @@ const reviewSetup = (brief: ReviewBrief): Setup => ({
     mcpServers: {
       [GLASS_MCP_SERVER]: createSdkMcpServer({
         name: GLASS_MCP_SERVER,
-        tools: [
-          tool(SUBMIT_REVIEW_TOOL, submitReviewDescription, submitReviewInput, (input) =>
-            toolResult(submitReview(input)),
-          ),
-          tool(SUGGEST_DRAFT_TOOL, suggestDraftDescription, suggestDraftInput, (input) =>
-            toolResult(suggestDraft(brief.diffLines)(input)),
-          ),
-        ],
+        tools: reviewTools(brief.diffLines).map(claudeTool),
       }),
     },
   },
-  approvedTools: claudeTools.review,
+  approves: (name, server) =>
+    server === undefined
+      ? claudeTools.review.includes(name)
+      : server.source === "sdk" && server.name === GLASS_MCP_SERVER,
 })
 
-// WARNING: A folder's own config may name an MCP server anything, even one whose tool names start like Glass's, so trust only where Claude Code says a server came from.
-const isGlassServer = (server: McpServerProvenance | undefined) =>
-  (server?.source === "sdk" && server.name === GLASS_MCP_SERVER) ||
-  (server?.source === "dynamic" && server.name === GLASS_TOOLS_MCP_SERVER)
-
-const pluginOptions = (skills: ReadonlyArray<WrittenSkills>): Options =>
+const pluginOptions = (skills: ReadonlyArray<WrittenSkills>): Pick<Options, "plugins"> =>
   skills.length === 0
     ? {}
     : {
@@ -199,7 +209,7 @@ const startClaude = (
   folder: string,
   prompt: AsyncIterable<SDKUserMessage>,
   canUseTool: CanUseTool,
-  { options, addedServers }: Pick<Setup, "options" | "addedServers">,
+  { options, connect }: ClaudeLaunch,
 ): Effect.Effect<
   {
     readonly session: ClaudeQuery
@@ -218,15 +228,11 @@ const startClaude = (
           options: {
             pathToClaudeCodeExecutable: sdkExecutable(command),
             cwd: folder,
-            // WARNING: The Agent SDK's default system prompt is empty, unlike the terminal claude's.
             systemPrompt: { type: "preset", preset: "claude_code" },
-            includePartialMessages: true,
             ...options,
             canUseTool,
-            // WARNING: Required so the user can switch to bypassPermissions between Turns.
-            allowDangerouslySkipPermissions: true,
             stderr: (data) => {
-              if (data.trim() !== "") runFork(Effect.logWarning("claude wrote to stderr", data))
+              if (data.trim() !== "") runFork(warn("claude wrote to stderr"))
             },
           },
         }),
@@ -237,8 +243,7 @@ const startClaude = (
     const { initialized, unconnected } = yield* Effect.tryPromise({
       try: async () => ({
         initialized: await session.initializationResult(),
-        unconnected:
-          addedServers === undefined ? {} : (await session.setMcpServers(addedServers)).errors,
+        unconnected: (await connect?.(session)) ?? {},
       }),
       catch: (error) => error,
     }).pipe(
@@ -246,12 +251,12 @@ const startClaude = (
         duration: START_TIMEOUT,
         orElse: () => Effect.fail("claude didn't finish starting"),
       }),
-      Effect.tapError((cause) => Effect.logWarning("Claude Code could not start", cause)),
+      Effect.tapError((cause) => warn("Claude Code could not start", cause)),
       Effect.mapError(startFailure),
     )
 
     if (Object.keys(unconnected).length > 0)
-      yield* Effect.logWarning("Claude Code couldn't connect to MCP servers", unconnected)
+      yield* warn("Claude Code couldn't connect to MCP servers")
 
     return { session, initialized }
   })
@@ -298,7 +303,7 @@ const interruptAll = (session: ClaudeQuery) =>
 
     return receipt?.cancelled ?? []
   }).pipe(
-    Effect.tapError((cause) => Effect.logWarning("Claude Code refused to stop", cause)),
+    Effect.tapError((cause) => warn("Claude Code refused to stop", cause)),
     Effect.orElseSucceed((): ReadonlyArray<string> => []),
   )
 
@@ -306,7 +311,7 @@ const sameActivity = Schema.toEquivalence(AgentStatusesChanged)
 
 const control = (what: "model" | "effort" | "Permission mode", call: () => Promise<void>) =>
   Effect.tryPromise(call).pipe(
-    Effect.tapError((cause) => Effect.logWarning(`Claude Code refused a ${what}`, cause)),
+    Effect.tapError((cause) => warn(`Claude Code refused a ${what}`, cause)),
     Effect.mapError(() => couldNotSwitch("Claude Code", what)),
   )
 
@@ -376,53 +381,56 @@ const permissionResult = (settled: RequestPart, input: ToolInput): PermissionRes
     : { behavior: "allow", updatedInput: input }
 }
 
-interface Asked {
-  readonly part: RequestPart
-  readonly input: ToolInput
-  readonly answered: Deferred.Deferred<PermissionResult>
-}
-
 const agentCommands = (commands: ReadonlyArray<SlashCommand>) =>
   commands.map(({ name, description }): AgentCommand => ({ name, description }))
 
-// WARNING: The handshake sends the model nothing but still starts the folder's MCP servers, plugins, and SessionStart hooks.
-const handshake = (sdk: ClaudeSdk, command: string, folder: string, options: Options = {}) =>
+const startClaudeForDiscovery = (
+  sdk: ClaudeSdk,
+  command: string,
+  folder: string,
+  options: Pick<Options, "plugins" | "settingSources" | "strictMcpConfig">,
+) =>
   startClaude(
     sdk,
     command,
     folder,
     Stream.toAsyncIterable(Stream.never),
     () => Promise.resolve({ behavior: "deny", message: "Glass is only asking what it offers." }),
-    { options },
-  ).pipe(Effect.map(({ initialized }) => initialized))
+    { options: { ...options, persistSession: false, settings: { disableAllHooks: true } } },
+  ).pipe(
+    Effect.map(({ initialized }) => initialized),
+    Effect.scoped,
+  )
 
 const startSession = Effect.fnUntraced(function* (
   sdk: ClaudeSdk,
   command: string,
   { folder, thread, skills, report, turnChanged, workingChanged }: SessionStart,
-  setup: Setup,
+  makePolicy: () => SessionPolicy,
 ) {
+  const policy = makePolicy()
   const prompts = yield* Queue.unbounded<SDKUserMessage>()
   const requests = yield* Queue.unbounded<Input>()
-  const waiting = new Map<string, Asked>()
+  const waiting = waitingRequests(requests)
   const runPromise = yield* FiberSet.makeRuntimePromise()
 
   const ask = (toolName: string, input: ToolInput, requestId: string) =>
     Effect.gen(function* () {
       const part = requestOf(requestId, toolName, input)
       const answered = yield* Deferred.make<PermissionResult>()
-      waiting.set(requestId, { part, input, answered })
-      yield* Queue.offer(requests, Input.Asked({ part }))
+      yield* waiting.ask(part, (settled) =>
+        Effect.asVoid(
+          settled === null
+            ? Queue.offer(requests, Input.Expired({ requestId }))
+            : Deferred.succeed(answered, permissionResult(settled, input)),
+        ),
+      )
 
       return yield* Deferred.await(answered)
-    }).pipe(
-      Effect.onInterrupt(() => Queue.offer(requests, Input.Expired({ requestId }))),
-      Effect.ensuring(Effect.sync(() => waiting.delete(requestId))),
-    )
+    }).pipe(Effect.onInterrupt(() => waiting.withdraw(requestId)))
 
-  // WARNING: Claude Code refuses to resume a session it hasn't saved, and to start one it has.
   const saved = yield* Effect.tryPromise(() => sdk.getSessionInfo(thread, { dir: folder })).pipe(
-    Effect.tapError((cause) => Effect.logWarning("Couldn't look up a Claude Code session", cause)),
+    Effect.tapError((cause) => warn("Couldn't look up a Claude Code session", cause)),
     Effect.mapError(
       () =>
         new HostThreadError({
@@ -432,7 +440,7 @@ const startSession = Effect.fnUntraced(function* (
   )
 
   const canUseTool: CanUseTool = (toolName, input, { toolUseID, signal, mcpServer }) =>
-    isGlassServer(mcpServer) || setup.approvedTools.includes(toolName)
+    policy.approves(toolName, mcpServer)
       ? Promise.resolve({ behavior: "allow", updatedInput: input })
       : runPromise(
           ask(
@@ -450,10 +458,12 @@ const startSession = Effect.fnUntraced(function* (
     Stream.toAsyncIterable(Stream.fromQueue(prompts)),
     canUseTool,
     {
-      ...setup,
+      ...policy,
       options: {
         ...(saved === undefined ? { sessionId: thread } : { resume: thread }),
-        ...setup.options,
+        ...policy.options,
+        includePartialMessages: true,
+        allowDangerouslySkipPermissions: true,
         ...pluginOptions(skills),
       },
     },
@@ -491,9 +501,7 @@ const startSession = Effect.fnUntraced(function* (
     machine,
     events: Stream.fromAsyncIterable(session, (cause) => cause).pipe(
       Stream.tap((message) =>
-        isFailure(message)
-          ? Effect.logWarning("Claude Code ended a Turn with an error", message)
-          : Effect.void,
+        isFailure(message) ? warn("Claude Code ended a Turn with an error") : Effect.void,
       ),
       Stream.mapEffect(follow),
       Stream.flattenIterable,
@@ -505,7 +513,6 @@ const startSession = Effect.fnUntraced(function* (
     cancel: () => Effect.map(interruptAll(session), (steers) => ({ steers, others: [] })),
   })
 
-  // WARNING: Closing stdin leaves Claude Code waiting on unanswered tool requests until the SDK kills it.
   yield* Effect.addFinalizer(() =>
     waiting.size === 0
       ? Effect.void
@@ -538,7 +545,6 @@ const startSession = Effect.fnUntraced(function* (
 
       if (!(yield* turns.steer({ ...sent, id: uuid }))) return yield* notRunning
 
-      // WARNING: Claude Code folds a priority next message into the running Turn between tool rounds.
       return yield* Queue.offer(prompts, { ...userMessage(sent), uuid, priority: "next" }).pipe(
         Effect.asVoid,
       )
@@ -546,25 +552,12 @@ const startSession = Effect.fnUntraced(function* (
     stopTurn: turns.stop,
     stopBackgroundTask: (taskId) =>
       Effect.tryPromise(() => session.stopTask(taskId)).pipe(
-        Effect.tapError((cause) =>
-          Effect.logWarning("Claude Code refused to stop a background task", cause),
-        ),
+        Effect.tapError((cause) => warn("Claude Code refused to stop a background task", cause)),
         Effect.mapError(
           () => new HostThreadError({ message: "Claude Code couldn't stop that task. Try again." }),
         ),
       ),
-    answer: Effect.fnUntraced(function* (requestId: string, answer: HostAnswer) {
-      const asked = waiting.get(requestId)
-
-      if (asked === undefined) return yield* new RequestNotWaiting()
-
-      const settled = yield* settleWith(asked.part, answer)
-      waiting.delete(requestId)
-      yield* Queue.offer(requests, Input.Answered({ requestId, answer }))
-      yield* Deferred.succeed(asked.answered, permissionResult(settled, asked.input))
-
-      return undefined
-    }),
+    answer: waiting.answerWhile(turns.isRunning),
     commands: Effect.tryPromise(() => session.supportedCommands()).pipe(
       Effect.map(agentCommands),
       failure("Claude Code didn't list its commands. Try again."),
@@ -574,9 +567,11 @@ const startSession = Effect.fnUntraced(function* (
 
 export const claudeAdapter = (command: string, sdk: ClaudeSdk = liveSdk): HarnessAdapter => ({
   models: Effect.gen(function* () {
-    const initialized = yield* handshake(sdk, command, homedir())
+    const { models } = yield* startClaudeForDiscovery(sdk, command, homedir(), {
+      settingSources: ["user"],
+      strictMcpConfig: true,
+    })
 
-    const { models } = initialized
     const defaultModelEntry = models.find((model) => model.value === "default")
     const others = models.filter((model) => model !== defaultModelEntry)
 
@@ -596,16 +591,15 @@ export const claudeAdapter = (command: string, sdk: ClaudeSdk = liveSdk): Harnes
             },
       models: others.map(toModel),
     })
-  }).pipe(Effect.scoped),
+  }),
 
   commands: (folder, skills) =>
-    handshake(sdk, command, folder, pluginOptions(skills)).pipe(
+    startClaudeForDiscovery(sdk, command, folder, pluginOptions(skills)).pipe(
       Effect.map(({ commands }) => agentCommands(commands)),
-      Effect.scoped,
     ),
 
   start: (options) =>
-    startSession(sdk, command, options, threadSetup(options.tools, options.instructions)),
+    startSession(sdk, command, options, () => threadPolicy(options.tools, options.instructions)),
 
-  startReview: (options) => startSession(sdk, command, options, reviewSetup(options.review)),
+  startReview: (options) => startSession(sdk, command, options, () => reviewPolicy(options.review)),
 })

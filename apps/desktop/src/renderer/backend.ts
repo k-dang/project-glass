@@ -1,6 +1,6 @@
 import { RegistryContext } from "@effect/atom-react"
 import { type DesktopBridge, type GlassRpcError, GlassRpcs, TOKEN_PARAM } from "@glass/contracts"
-import { Context, Effect, type Exit, Layer } from "effect"
+import { Context, Duration, Effect, type Exit, Layer, Stream } from "effect"
 import { Atom, AtomRegistry } from "effect/reactivity"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
@@ -23,7 +23,12 @@ const rpcUrl = Effect.promise(() => window.glass.backendEndpoint()).pipe(
 
 export type BackendError = GlassRpcError | RpcClientError.RpcClientError
 
-export const backendReachableAtom = Atom.make(true).pipe(Atom.keepAlive)
+export const backendConnectedAtom = Atom.make<boolean | undefined>(undefined).pipe(Atom.keepAlive)
+
+export const backendReachableAtom = Atom.map(
+  backendConnectedAtom,
+  (connected) => connected !== false,
+)
 
 const connectionHooks = Layer.effect(
   RpcClient.ConnectionHooks,
@@ -31,11 +36,13 @@ const connectionHooks = Layer.effect(
     const registry = yield* AtomRegistry.AtomRegistry
 
     return {
-      onConnect: Effect.sync(() => registry.set(backendReachableAtom, true)),
-      onDisconnect: Effect.sync(() => registry.set(backendReachableAtom, false)),
+      onConnect: Effect.sync(() => registry.set(backendConnectedAtom, true)),
+      onDisconnect: Effect.sync(() => registry.set(backendConnectedAtom, false)),
     }
   }),
 )
+
+const PING_SECONDS = 5
 
 export class Backend extends Context.Service<
   Backend,
@@ -45,8 +52,8 @@ export class Backend extends Context.Service<
     Layer.provide(
       RpcClient.layerProtocolSocket({
         retryTransientErrors: true,
-        // WARNING: Effect's pingTimeout defaults to its 5 s pingInterval, which timer drift can trip.
-        pingTimeout: "15 seconds",
+        pingInterval: Duration.seconds(PING_SECONDS),
+        pingTimeout: Duration.seconds(3 * PING_SECONDS),
       }).pipe(Layer.provide(connectionHooks)),
     ),
     Layer.provide(Socket.layerWebSocket(rpcUrl)),
@@ -60,6 +67,13 @@ export const backendLayerAtom = Atom.make<Layer.Layer<Backend, never, AtomRegist
 ).pipe(Atom.keepAlive)
 
 export const backendRuntime = Atom.runtime((get) => get(backendLayerAtom)).pipe(Atom.keepAlive)
+
+export const watchBackend = <A, E>(
+  watch: (backend: Backend["Service"]) => Stream.Stream<A, E, Backend>,
+) =>
+  backendRuntime.atom((get) =>
+    get(backendReachableAtom) ? Stream.unwrap(Backend.useSync(watch)) : Stream.never,
+  )
 
 export interface BackendRuntime {
   readonly runPromiseExit: <A, E>(

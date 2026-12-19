@@ -5,13 +5,14 @@ import {
   ThreadChanges,
   ThreadError,
   TranscriptSnapshot,
+  type TranscriptUpdate,
   TurnDone,
   TurnEnded,
 } from "@glass/contracts"
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent, { PointerEventsCheckLevel } from "@testing-library/user-event"
 import { DateTime, Deferred, Effect, Exit, Stream } from "effect"
-import { afterEach, expect, it } from "vite-plus/test"
+import { afterEach, expect, it, vi } from "vite-plus/test"
 import { FeedbackNotes, threadNotes } from "../../../server/test/desktopTests"
 import { thread } from "../../test/thread"
 import { mount } from "../../test/threadApp"
@@ -393,6 +394,48 @@ it("selects lines with Shift+Arrow keys and starts a Feedback note on them with 
   await user.click(within(region).getByRole("button", { name: "Add note" }))
 
   expect(await within(region).findByText("Rename A")).toBeTruthy()
+})
+
+it("reads Changes once when opening a Thread with a finished Turn", async () => {
+  const snapshot = Deferred.makeUnsafe<TranscriptUpdate>()
+  const read = vi.fn<Handlers["GetThreadChanges"]>(() => Effect.succeed(oneFile))
+
+  const finished = {
+    ...runningTurn("Finished work"),
+    ended: { at: sentAt, ending: TurnDone.make({}) },
+  }
+
+  const { user } = mountThread({
+    handlers: {
+      WatchTranscript: () => Stream.fromEffect(Deferred.await(snapshot)),
+      GetThreadChanges: read,
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  await screen.findByRole("button", { name: "Changes" })
+  expect(read).not.toHaveBeenCalled()
+
+  Deferred.doneUnsafe(
+    snapshot,
+    Exit.succeed(TranscriptSnapshot.make({ turns: [finished], queued: [], status: null })),
+  )
+  await screen.findByText("Finished work")
+  await screen.findByRole("button", { name: "Changes 1 line added, 1 line removed" })
+  expect(read).toHaveBeenCalledTimes(1)
+})
+
+it("still reads Changes when the transcript fails to load", async () => {
+  const { user } = mountThread({
+    handlers: {
+      WatchTranscript: () => Stream.fail(new ThreadError({ message: "Transcript unavailable" })),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  expect(
+    await screen.findByRole("button", { name: "Changes 1 line added, 1 line removed" }),
+  ).toBeTruthy()
 })
 
 it("counts the Thread's changed lines on its Changes action, again each time a Turn ends", async () => {

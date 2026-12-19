@@ -1,6 +1,7 @@
 import { ThreadError, FeedbackNote } from "@glass/contracts"
 import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+import { warn } from "./diagnosticLog"
 
 export type NotesOwner = `thread:${string}` | `folder:${string}`
 
@@ -27,7 +28,7 @@ const guarded =
   (doing: "read" | "save" | "remove" | "send" | "restore") =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
-      Effect.tapError((cause) => Effect.logWarning(`Couldn't ${doing} Feedback notes`, cause)),
+      Effect.tapError((cause) => warn(`Couldn't ${doing} Feedback notes`, cause)),
       Effect.mapError(
         () => new ThreadError({ message: `Couldn't ${doing} your Feedback notes. Try again.` }),
       ),
@@ -54,7 +55,6 @@ export class FeedbackNotes extends Context.Service<
       owner: NotesOwner,
       notes: ReadonlyArray<FeedbackNote>,
     ) => Effect.Effect<void, ThreadError>
-    readonly removeAll: (owner: NotesOwner) => Effect.Effect<void, ThreadError>
   }
 >()("@glass/server/FeedbackNotes") {
   static readonly layer = Layer.effect(
@@ -121,12 +121,6 @@ export class FeedbackNotes extends Context.Service<
                 INSERT INTO feedback_note ${sql.insert(notes.map((note) => row(owner, note)))}
                 ON CONFLICT (owner, id) DO NOTHING
               `.pipe(Effect.asVoid, guarded("restore")),
-        ),
-        removeAll: Effect.fn("FeedbackNotes.removeAll")((owner) =>
-          sql`DELETE FROM feedback_note WHERE owner = ${owner}`.pipe(
-            Effect.asVoid,
-            guarded("remove"),
-          ),
         ),
       })
     }),

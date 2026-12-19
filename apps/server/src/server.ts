@@ -1,13 +1,14 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { GlassRpcs, RPC_PATH, TOKEN_PARAM } from "@glass/contracts"
-import { Effect, type FileSystem, Layer } from "effect"
+import { Context, Effect, type FileSystem, Layer } from "effect"
 import { HttpRouter, HttpServer, HttpServerResponse, UrlParams } from "effect/http"
 import type { ChildProcessSpawner } from "effect/process"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { createServer } from "node:http"
-import { flushCompileCache } from "node:module"
-import { RendererAccess } from "./access"
+import type { Socket } from "node:net"
+import { listening } from "./diagnosticLog"
+import { CliAccess, OwnerAccess, publishCliEndpoint } from "./access"
 import { ActivityLog } from "./ActivityLog"
 import { EventLog } from "./EventLog"
 import { AgentReviews } from "./AgentReviews"
@@ -27,7 +28,6 @@ import { ThreadTurns } from "./ThreadTurns"
 import { FeedbackNotes } from "./FeedbackNotes"
 import { LeadNotes } from "./LeadNotes"
 import { DatabaseLive } from "./Database"
-import { reportReady } from "./desktopMain"
 import { Changes } from "./Changes"
 import { CheckIns } from "./CheckIns"
 import { Git } from "./git"
@@ -57,6 +57,7 @@ import { AgentInputs } from "./AgentInputs"
 import { FollowedRepositories } from "./FollowedRepositories"
 import { PullRequestLists } from "./PullRequestLists"
 import { PullRequestMirror } from "./PullRequestMirror"
+import { PullRequestStatuses } from "./pullRequestStatus"
 import { PullRequestWorkspaces } from "./PullRequestWorkspaces"
 import { Queue } from "./Queue"
 import { SettingsStore } from "./SettingsStore"
@@ -72,26 +73,33 @@ import { ThreadNames } from "./ThreadNames"
 import { Tours } from "./Tours"
 import { Transcripts } from "./Transcripts"
 import { ScheduleList } from "./ScheduleList"
+import { SubscribeToOpenedPullRequests } from "./SubscribeToOpenedPullRequests"
 import { Subscriptions } from "./Subscriptions"
 import { Updates } from "./Updates"
 
-const RendererRoutes = Layer.mergeAll(
+const OwnerRoutes = Layer.mergeAll(
   RpcServer.layerHttp({ group: GlassRpcs, path: RPC_PATH, protocol: "websocket" }),
   HttpRouter.add("GET", "/health", HttpServerResponse.empty()),
   ThreadFileRoutes,
   SandboxTunnelRoutes,
   VisualizationRoutes,
-).pipe(Layer.provide(RendererAccess.layer))
+).pipe(Layer.provide(OwnerAccess.layer))
 
-// WARNING: server.close only drops the connections idle when it is called. One still answering stays open until its client lets go, so drop each as its response ends.
-const closingAnsweredConnections = () => {
+export const createDrainingServer = () => {
   const server = createServer()
 
-  server.on("request", (request, response) =>
+  const active = new WeakMap<Socket, { replies: number }>()
+
+  server.on("request", ({ socket }, response) => {
+    const connection = active.get(socket) ?? { replies: 0 }
+    active.set(socket, connection)
+    connection.replies++
     response.once("close", () => {
-      if (!server.listening) request.socket.destroy()
-    }),
-  )
+      connection.replies--
+
+      if (!server.listening && connection.replies === 0 && !socket.destroyed) socket.end()
+    })
+  })
 
   return server
 }
@@ -100,7 +108,7 @@ const NodeServerLive = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig
 
-    return NodeHttpServer.layer(closingAnsweredConnections, {
+    return NodeHttpServer.layer(createDrainingServer, {
       port: config.port,
       host: "127.0.0.1",
     })
@@ -144,6 +152,7 @@ const services = (
   agentRunners: AgentRunnersLayer,
   mcpTools: McpToolsLayer,
   checkouts: CheckoutsLayer,
+  git: typeof Git.layer,
 ) =>
   Layer.mergeAll(
     GlassRpcHandlers,
@@ -152,6 +161,7 @@ const services = (
     ClockSource,
     CompleteToDosOnMerge,
     CompleteIssuesOnMerge,
+    SubscribeToOpenedPullRequests,
     Updates,
   )
     .pipe(
@@ -180,9 +190,10 @@ const services = (
       Layer.provideMerge(
         CheckIns.layer.pipe(Layer.provide(Changes.layer), Layer.provide(FeedbackNotes.layer)),
       ),
-      Layer.provide(Git.layer),
+      Layer.provide(git),
     )
     .pipe(
+      Layer.provide(PullRequestStatuses.layer),
       Layer.provide(ThreadNames.layer),
       Layer.provide(agentRunners),
       Layer.provide(Layer.mergeAll(ActivityLog.layer, EventLog.layer, Storage.layer)),
@@ -198,23 +209,27 @@ const services = (
       Layer.provideMerge(AgentInputs.layer),
     )
 
-const releaseAskers = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const inputs = yield* AgentInputs
-    const checkIns = yield* CheckIns
+const listener = HttpRouter.serve(Layer.mergeAll(OwnerRoutes, McpRoutes, OAuthRoutes), {
+  disableLogger: true,
+  disableListenLog: true,
+}).pipe(
+  Layer.provideMerge(NodeServerLive),
+  Layer.tap((context) =>
+    Effect.gen(function* () {
+      const { address } = Context.get(context, HttpServer.HttpServer)
 
-    // WARNING: Acquired after the listener so this runs before server.close waits on open responses.
-    yield* Effect.addFinalizer(() =>
-      Effect.all([inputs.cancelAll(), checkIns.cancelAll()], { concurrency: "unbounded" }),
-    )
-  }),
-)
+      if ("port" in address) {
+        yield* publishCliEndpoint(address.port)
+        yield* listening(address.port)
+      }
 
-const reportListening = Layer.effectDiscard(
-  HttpServer.HttpServer.pipe(
-    Effect.andThen(reportReady),
-    // WARNING: Node writes the compile cache only on a clean exit, and dev launchers kill the backend.
-    Effect.andThen(Effect.sync(flushCompileCache)),
+      const inputs = yield* AgentInputs
+      const checkIns = yield* CheckIns
+
+      yield* Effect.addFinalizer(() =>
+        Effect.all([inputs.close, checkIns.close], { concurrency: "unbounded" }),
+      )
+    }),
   ),
 )
 
@@ -222,20 +237,14 @@ export const serve = (
   agentRunners: AgentRunnersLayer,
   mcpTools: McpToolsLayer,
   checkouts: CheckoutsLayer,
+  git: typeof Git.layer = Git.layer,
 ) =>
-  Layer.merge(releaseAskers, reportListening).pipe(
-    Layer.provideMerge(
-      HttpRouter.serve(Layer.mergeAll(RendererRoutes, McpRoutes, OAuthRoutes), {
-        disableLogger: true,
-      }).pipe(
-        // WARNING: Provided first so it listens last: Effect's Node server leaves connections hanging until it serves.
-        Layer.provideMerge(NodeServerLive),
-        Layer.provideMerge(services(agentRunners, mcpTools, checkouts)),
-        Layer.provide(RpcSerialization.layerJson),
-        Layer.provide(NodeServices.layer),
-        Layer.provide(Layer.succeed(UrlParams.CurrentRedactedNames)([TOKEN_PARAM])),
-      ),
-    ),
+  listener.pipe(
+    Layer.provideMerge(services(agentRunners, mcpTools, checkouts, git)),
+    Layer.provide(CliAccess.layer),
+    Layer.provide(RpcSerialization.layerJson),
+    Layer.provide(NodeServices.layer),
+    Layer.provide(Layer.succeed(UrlParams.CurrentRedactedNames)([TOKEN_PARAM])),
   )
 
 export const ServerLive = serve(AgentRunners.layer, GlassMcpTools, Checkouts.layer)

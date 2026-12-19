@@ -15,6 +15,7 @@ import desktop from "../apps/desktop/package.json" with { type: "json" }
 import {
   DEMO_SCENARIOS,
   configureDemoWindow,
+  demoWindowPreload,
   demoSeeded,
   forgetDemoFailure,
   sendEndpoint,
@@ -22,6 +23,7 @@ import {
 } from "../apps/server/test/demoHome.ts"
 
 import { devBuild } from "./devBuild.ts"
+import { electronArgs } from "./electronLaunch.ts"
 
 const root = join(import.meta.dirname, "..")
 
@@ -116,7 +118,6 @@ const retireWorkspace = async () => {
 
   fakeHome = undefined
 
-  // WARNING: On Windows the old CLI can keep its checkout locked for seconds after shutdown.
   const removal = import("../apps/server/test/glassHome.ts")
     .then(({ removeGlassHome }) => removeGlassHome(home))
     .catch((error: Error) => {
@@ -156,8 +157,9 @@ process.on("SIGINT", () => void shutdown(0))
 
 process.on("SIGTERM", () => void shutdown(0))
 
-// WARNING: verify-glass's dev-baseline runs this launcher over IPC, and disconnects to stop it.
-if (process.send && fake) process.once("disconnect", () => void shutdown(0))
+const launchedOverIpc = process.send && fake
+
+if (launchedOverIpc) process.once("disconnect", () => void shutdown(0))
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -208,7 +210,7 @@ const vp = (dir: string, args: Array<string>, env?: NodeJS.ProcessEnv) =>
     },
   )
 
-const deferred: Array<() => void> = []
+const afterFirstPaint: Array<() => void> = []
 
 const prepareBuild = async (
   build: ReturnType<typeof devBuild>,
@@ -217,7 +219,7 @@ const prepareBuild = async (
 ) => {
   const current = build.prepare()
 
-  if (fake && current) deferred.push(startWatch)
+  if (fake && current) afterFirstPaint.push(startWatch)
   else startWatch()
 
   if (current) return
@@ -335,7 +337,6 @@ const launchElectron = () => {
   if (fakeHome) {
     const visible = configureDemoWindow(fakeHome, env, {
       scenario: first ? workspace : undefined,
-      seeds: first && workspace === "permission",
       controls: workspace,
     })
 
@@ -347,9 +348,8 @@ const launchElectron = () => {
         if (shuttingDown) return
         console.log(`[dev] Demo window visible at ${Math.round(performance.now())} ms`)
 
-        // WARNING: Even warm pack watchers rebuild on startup. Give the demo window the CPU first.
-        if (deferred.length) {
-          for (const startWatch of deferred.splice(0)) startWatch()
+        if (afterFirstPaint.length) {
+          for (const startWatch of afterFirstPaint.splice(0)) startWatch()
 
           if (server.fresh() && shell.fresh()) announceReady()
         }
@@ -363,16 +363,15 @@ const launchElectron = () => {
     )
   }
 
-  const electronArgs = [
-    ...(values.background ? ["-r", join(desktopDir, "e2e", "background.cjs")] : []),
-    shell.dist,
-  ]
+  const args = electronArgs(shell.dist, {
+    background: values.background === true,
+    userData: fakeHome && join(fakeHome, "user-data"),
+    preloads: fakeHome ? [demoWindowPreload] : [],
+  })
 
   if (fake) console.log(`[dev] Starting Electron at ${Math.round(performance.now())} ms`)
 
-  if (fakeHome) electronArgs.push(`--user-data-dir=${join(fakeHome, "user-data")}`)
-
-  const child = start(electronPath, electronArgs, {
+  const child = start(electronPath, args, {
     env,
     stdio: workspace ? ["inherit", "inherit", "inherit", "ipc"] : "inherit",
   })
@@ -453,11 +452,16 @@ const resetDemo = async () => {
   }
 }
 
+const restartableElectron = () => (showing || liveSetup || shuttingDown ? undefined : electron)
+
 const scheduleRestart = () => {
-  // WARNING: Restarting before the demo window shows would strand the wait for it, and restarting during live setup would cut it off.
-  if (showing || liveSetup || shuttingDown || !electron) return
+  const previous = restartableElectron()
+
+  if (!previous) return
   clearTimeout(restartTimer)
   restartTimer = setTimeout(() => {
+    if (previous !== restartableElectron()) return
+
     const backend = server.read()
     const desktopBuild = shell.read()
 
@@ -471,9 +475,6 @@ const scheduleRestart = () => {
     }
 
     console.log("[dev] Rebuilt; restarting Electron")
-    const previous = electron
-
-    if (!previous) return
     electron = undefined
     previous.once("exit", () => {
       if (shuttingDown) return
@@ -483,12 +484,11 @@ const scheduleRestart = () => {
       scheduleRestart()
     })
 
-    // WARNING: taskkill /T also stops the agent host and cuts off every live Turn on Windows.
     previous.kill()
   }, 300)
 }
 
-if (process.send && fake)
+if (launchedOverIpc)
   process.on("message", (message) => {
     if (message === "reset") electron?.send("reset")
   })

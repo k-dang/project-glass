@@ -32,6 +32,7 @@ import {
   claimFolder,
 } from "./skillPackContents"
 import { storedOr } from "./storedOr"
+import { warn } from "./diagnosticLog"
 
 type PackFile = Omit<ArchiveFile, "contents">
 
@@ -43,6 +44,16 @@ interface PackSkill {
 
 interface ArchiveSkill extends PackSkill {
   readonly files: ReadonlyArray<ArchiveFile>
+}
+
+export const unusedPinDeletes = (sql: SqlClient.SqlClient) => {
+  const used = sql`SELECT pin_id FROM skill_pack UNION SELECT pin_id FROM thread_skill_pack`
+
+  return [
+    sql`DELETE FROM skill_pack_skill WHERE pin_id NOT IN (${used})`,
+    sql`DELETE FROM skill_pack_file WHERE pin_id NOT IN (${used})`,
+    sql`DELETE FROM skill_pack_pin WHERE id NOT IN (${used})`,
+  ]
 }
 
 const decodePacks = Schema.decodeUnknownEffect(
@@ -171,7 +182,6 @@ export class SkillPacks extends Context.Service<
       threadId: string,
       names: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyArray<ThreadSkillPack>, SkillPackNotFound | SkillPackError>
-    readonly releaseThread: (threadId: string) => Effect.Effect<void, SkillPackError>
     readonly threadPacks: Effect.Effect<
       ReadonlyMap<string, ReadonlyArray<ThreadSkillPack>>,
       SkillPackError
@@ -217,9 +227,7 @@ export class SkillPacks extends Context.Service<
         const archive = yield* github.tarball(source, commit)
 
         const files = yield* filesInArchive(archive, source.path).pipe(
-          Effect.tapError((cause) =>
-            Effect.logWarning("Couldn't read a Skill pack's archive", cause),
-          ),
+          Effect.tapError((cause) => warn("Couldn't read a Skill pack's archive", cause)),
           Effect.mapError(
             () =>
               new SkillPackNotReadable({
@@ -383,13 +391,7 @@ export class SkillPacks extends Context.Service<
         })
       })
 
-      const releaseUnusedPins = Effect.gen(function* () {
-        const used = sql`SELECT pin_id FROM skill_pack UNION SELECT pin_id FROM thread_skill_pack`
-
-        yield* sql`DELETE FROM skill_pack_skill WHERE pin_id NOT IN (${used})`
-        yield* sql`DELETE FROM skill_pack_file WHERE pin_id NOT IN (${used})`
-        yield* sql`DELETE FROM skill_pack_pin WHERE id NOT IN (${used})`
-      })
+      const releaseUnusedPins = Effect.all(unusedPinDeletes(sql), { concurrency: 1, discard: true })
 
       const sentSkills = Effect.fnUntraced(function* (name: string, pinId: number) {
         const files = yield* decodeSentFiles(
@@ -566,12 +568,6 @@ export class SkillPacks extends Context.Service<
 
           return chosen.map(({ pack }) => ({ name: pack.name, commit: pack.commit }))
         }),
-
-        releaseThread: (threadId) =>
-          Effect.gen(function* () {
-            yield* sql`DELETE FROM thread_skill_pack WHERE thread_id = ${threadId}`
-            yield* releaseUnusedPins
-          }).pipe(stored("release a Thread's Skill packs")),
 
         threadPacks: sql`
             SELECT assigned.thread_id, assigned.name, pin.commit_sha

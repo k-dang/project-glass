@@ -8,18 +8,25 @@ import {
   type PullRequestRef,
   type RequestAnswer,
 } from "@glass/contracts"
-import { Data, type DateTime, Effect, Option, Stream } from "effect"
+import { Data, type DateTime, Effect, Option } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { threadsAtom, noCommands, noFiles, TRANSCRIPT_IDLE_TTL, transcriptOf } from "./threadsArea"
-import { Backend, backendRuntime, backendRuntimeOf } from "./backend"
+import {
+  threadsAtom,
+  noCommands,
+  TRANSCRIPT_IDLE_TTL,
+  type TranscriptResult,
+  cachedTranscriptStream,
+  transcriptOf,
+} from "./threadsArea"
+import { Backend, backendRuntime, backendRuntimeOf, watchBackend } from "./backend"
 import type { ThreadAtoms } from "./thread"
 import { openWorkspaceAtom, sameRef } from "./reviewsArea"
 
 export const globalChatOpenAtom = Atom.make(false).pipe(Atom.keepAlive)
 
-export const globalUnseenAtom = backendRuntime
-  .atom(Stream.unwrap(Backend.useSync((backend) => backend.WatchGlobalUnseen())))
-  .pipe(Atom.keepAlive)
+export const globalUnseenAtom = watchBackend((backend) => backend.WatchGlobalUnseen()).pipe(
+  Atom.keepAlive,
+)
 
 export const markGlobalTurnSeenAtom = backendRuntime.fn((endedAt: DateTime.Utc) =>
   Backend.use((backend) => backend.MarkGlobalTurnSeen({ endedAt })),
@@ -40,11 +47,7 @@ export const endedSessionsAtom = backendRuntime.atom(
 )
 
 export const sessionTranscriptAtom = Atom.family((id: string) =>
-  backendRuntime.atom(
-    transcriptOf(
-      Stream.unwrap(Backend.useSync((backend) => backend.WatchGlobalChatSession({ id }))),
-    ),
-  ),
+  watchBackend((backend) => transcriptOf(backend.WatchGlobalChatSession({ id }))),
 )
 
 export const loadEarlierInSessionAtom = Atom.family((id: string) =>
@@ -102,13 +105,16 @@ const sending = ({ message, images }: MessageInput, get: Atom.FnContext) => ({
   context: get(capturedContextAtom),
 })
 
+const globalCachedTranscriptAtom = Atom.make<TranscriptResult>(AsyncResult.initial(true)).pipe(
+  Atom.setIdleTTL(TRANSCRIPT_IDLE_TTL),
+)
+
 export const globalChat: ThreadAtoms = {
   composerKey: "global-chat",
-  transcript: backendRuntime
-    .atom(
-      transcriptOf(Stream.unwrap(Backend.useSync((backend) => backend.WatchGlobalTranscript()))),
-    )
-    .pipe(Atom.setIdleTTL(TRANSCRIPT_IDLE_TTL)),
+  transcript: cachedTranscriptStream(globalCachedTranscriptAtom, (backend) =>
+    backend.WatchGlobalTranscript(),
+  ),
+  cachedTranscript: globalCachedTranscriptAtom,
   loadEarlier: backendRuntime.fn((before: string) =>
     Backend.use((backend) => backend.LoadEarlierGlobalTurns({ before })),
   ),
@@ -136,5 +142,4 @@ export const globalChat: ThreadAtoms = {
       Backend.use((backend) => backend.SaveGlobalUnsentMessage(composed)),
     ),
   commands: Atom.make(noCommands),
-  files: Atom.make(noFiles),
 }

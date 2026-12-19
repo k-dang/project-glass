@@ -1,6 +1,23 @@
+import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
+import { TestClock } from "effect/testing"
+import { SqlClient } from "effect/sql"
+import { fixedSettings } from "../test/fixedSettings"
+import { until } from "../test/until"
+import { AgentReviews } from "./AgentReviews"
+import { GitHubClient } from "./github/GitHubClient"
+import { migrationLoader } from "./Migrations"
+import { Queue } from "./Queue"
+import { Tours } from "./Tours"
 import { assert, it } from "@effect/vitest"
-import { PullRequestRef, PullRequestSummary, type Queue } from "@glass/contracts"
-import { DateTime, Effect, Stream } from "effect"
+import {
+  PullRequestRef,
+  PullRequestSummary,
+  type Queue as SavedQueue,
+  Revision,
+  GitHubUnavailable,
+  defaultHarnessSettings,
+} from "@glass/contracts"
+import { DateTime, Deferred, Effect, Fiber, Layer, Stream } from "effect"
 import { eventually } from "../test/eventually"
 import { type FakeGitHub, startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
@@ -22,7 +39,7 @@ const ref = (pr: FakePullRequest) =>
 const missing = (owner: string, repo: string, number: number) =>
   new PullRequestRef({ owner, repo, number })
 
-const titles = (queue: Queue) => queue.map((queued) => queued.pullRequest.title)
+const titles = (queue: SavedQueue) => queue.map((queued) => queued.pullRequest.title)
 
 const startSignedIn = Effect.gen(function* () {
   const github = yield* startFakeGitHub()
@@ -265,7 +282,14 @@ it.live(
   () =>
     Effect.gen(function* () {
       const { github, start } = yield* startSignedIn
-      const pr = github.seedPullRequest({ title: "Read ahead", base, head })
+
+      const pr = github.seedPullRequest({
+        title: "Read ahead",
+        base,
+        head: { ...head, files: { "index.ts": "hi" } },
+        changedFiles: [{ path: "index.ts", status: "added", additions: 1 }],
+      })
+
       const { client } = yield* start
       yield* client.AddToQueue({ references: [ref(pr)] })
       yield* eventually(Effect.sync(() => assert.include(operations(github), "PullRequest")))
@@ -275,8 +299,11 @@ it.live(
       assert.strictEqual(workspace.pullRequest.title, "Read ahead")
       assert.strictEqual(pullRequestReads(github), 1)
 
-      yield* client.LoadPullRequest({ pullRequest: ref(pr) })
+      pr.viewedPaths.add("index.ts")
+      const reopened = yield* client.LoadPullRequest({ pullRequest: ref(pr) })
 
+      assert.deepStrictEqual(reopened.viewedPaths, ["index.ts"])
+      assert.deepStrictEqual(reopened.updatedAt, workspace.updatedAt)
       assert.strictEqual(pullRequestReads(github), 2)
     }),
 )
@@ -297,4 +324,116 @@ it.live("reads a queued PR ahead again once the Queue sees it changed", () =>
     assert.strictEqual(workspace.revision.head, "h2")
     assert.strictEqual(pullRequestReads(github), 2)
   }),
+)
+
+it.effect(
+  "shares active Queue refreshes, recovers after failure and leaves passive readers idle",
+  () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const reference = missing("octo", "glass", 1)
+
+      const summary = new PullRequestSummary({
+        ref: reference,
+        url: "https://github.com/octo/glass/pull/1",
+        title: "First",
+        author: "hubot",
+        isDraft: false,
+        checks: "failing",
+        updatedAt: yield* DateTime.now,
+      })
+
+      let calls = 0
+
+      const lookup = Effect.gen(function* () {
+        calls++
+
+        if (calls === 2) {
+          yield* Deferred.succeed(started, undefined)
+          yield* Deferred.await(release)
+        }
+
+        if (calls === 3) return yield* new GitHubUnavailable({ message: "offline" })
+
+        return [
+          {
+            id: "pr",
+            summary,
+            revision: new Revision({ base: "base", head: calls < 4 ? "h1" : "h2" }),
+            state: "open" as const,
+            closedAt: null,
+            mergedAt: null,
+          },
+        ]
+      })
+
+      yield* Effect.gen(function* () {
+        const queue = yield* Queue
+        const sql = yield* SqlClient.SqlClient
+        yield* queue.add([reference])
+        const changes = sql<{ total: number }>`SELECT total_changes() AS total`
+        const before = yield* changes
+        const seen: SavedQueue[] = []
+
+        const updated = yield* until(
+          queue.watch().pipe(
+            Stream.tap((rows) =>
+              Effect.sync(() => {
+                seen.push(rows)
+              }),
+            ),
+          ),
+          (rows) => rows[0]?.revision?.head === "h2",
+          "updated Queue revision",
+        ).pipe(Effect.forkChild)
+
+        yield* TestClock.adjust("1 minute")
+        assert.strictEqual(calls, 1)
+        assert.strictEqual(yield* queue.saved(), seen[0])
+
+        const failed = yield* until(
+          queue.watchRefresh(),
+          (problem) => problem !== null,
+          "Queue refresh failure",
+        ).pipe(Effect.forkChild)
+
+        yield* Deferred.await(started)
+        const second = yield* queue.watchRefresh().pipe(Stream.runDrain, Effect.forkChild)
+        const manual = yield* Effect.forkChild(queue.refresh())
+        yield* TestClock.adjust("1 second")
+        yield* Deferred.succeed(release, undefined)
+        yield* Fiber.join(manual)
+        assert.strictEqual(calls, 2)
+        assert.deepStrictEqual(yield* changes, before)
+        yield* TestClock.adjust("30 seconds")
+        assert.strictEqual((yield* Fiber.join(failed))?._tag, "GitHubUnavailable")
+        assert.strictEqual((yield* until(queue.watchRefresh()))?._tag, "GitHubUnavailable")
+        yield* TestClock.adjust("1 second")
+        yield* Fiber.interrupt(second)
+        assert.strictEqual(calls, 3)
+        assert.strictEqual(yield* queue.saved(), seen[0])
+        yield* until(queue.watchRefresh(), (problem) => problem === null, "Queue recovery")
+        yield* Fiber.join(updated)
+        assert.strictEqual(seen.length, 2)
+        assert.strictEqual(calls, 4)
+        yield* until(queue.watchRefresh())
+        yield* TestClock.adjust("1 minute")
+        assert.strictEqual(calls, 4)
+      }).pipe(
+        Effect.provide(
+          Queue.layer.pipe(
+            Layer.provide(fixedSettings(defaultHarnessSettings)),
+            Layer.provide(Layer.mock(GitHubClient)({ queuedPullRequests: () => lookup })),
+            Layer.provide(Layer.mock(Tours)({})),
+            Layer.provide(Layer.mock(AgentReviews)({})),
+            Layer.provideMerge(
+              SqliteMigrator.layer({ loader: migrationLoader }).pipe(
+                Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
+              ),
+            ),
+          ),
+        ),
+      )
+    }),
 )

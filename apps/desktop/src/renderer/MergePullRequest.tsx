@@ -51,7 +51,7 @@ export function MergeButton({
 export function MergePullRequest(props: {
   pullRequest: Pick<PullRequest, "id" | "ref" | "mergeAction">
   revision: Revision
-  onReload: () => void
+  onReload: (reason: "stale" | "merged") => void
   onFailed?: () => void
 }) {
   const { pullRequest } = props
@@ -82,7 +82,7 @@ export function MergePullRequest(props: {
         ...(problem.fixedByReload && {
           action: {
             label: "Reload",
-            onAction: props.onReload,
+            onAction: () => props.onReload("stale"),
           },
         }),
       })
@@ -93,7 +93,7 @@ export function MergePullRequest(props: {
 
     setSent(actionKey)
     toast({ type: "success", title: `${done} #${pullRequest.ref.number}` })
-    props.onReload()
+    props.onReload("merged")
   }
 
   return (

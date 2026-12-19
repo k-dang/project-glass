@@ -28,7 +28,7 @@ import {
   type FakePullRequest,
   type TourAnswer,
 } from "../../server/test/desktopTests"
-import { emptyCheckouts } from "../../server/test/emptyCheckouts"
+import { emptyCheckouts } from "../../server/test/scriptedCheckouts"
 import { until } from "../../server/test/until"
 import { renderedRegistry } from "./registry"
 import { threadFields, turnEvents } from "./thread"
@@ -50,7 +50,6 @@ import {
 } from "./testBackend"
 import { pullRequestRef } from "./workspace"
 
-// WARNING: The PR page is a lazy route, so import it with this file: otherwise the first test to open it loads its whole module graph inside its waits.
 await import("../src/renderer/PullRequestPage")
 
 const giveDiffScrollersAViewport = () =>

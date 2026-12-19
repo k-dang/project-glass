@@ -1,15 +1,16 @@
 import {
   Activity,
-  type ActivityKind,
+  ACTIVITY_CHART_DAYS,
+  ActivityDay,
   ActivityLogError,
   ActivityPage,
-  ActivityStamp,
   LoggedActivity,
   PullRequestRef,
 } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SqlClient } from "effect/sql"
 import { GitHubClient } from "./github/GitHubClient"
+import { warn } from "./diagnosticLog"
 
 const encodeActivity = Schema.encodeEffect(Schema.fromJsonString(Activity))
 
@@ -17,7 +18,7 @@ const decodeReferences = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ ref: Schema.fromJsonString(PullRequestRef) })),
 )
 
-const decodeStamps = Schema.decodeUnknownEffect(Schema.Array(ActivityStamp))
+const decodeDays = Schema.decodeUnknownEffect(Schema.Array(ActivityDay))
 
 const decodeLogged = Schema.decodeUnknownEffect(
   Schema.Struct({ ...LoggedActivity.fields, activity: Schema.fromJsonString(Activity) }),
@@ -31,12 +32,15 @@ export class ActivityLog extends Context.Service<
     readonly touchedPullRequests: (
       login: string,
     ) => Effect.Effect<ReadonlyArray<PullRequestRef>, ActivityLogError>
-    readonly list: (login: string, limit: number) => Effect.Effect<ActivityPage, ActivityLogError>
-    readonly stamps: (
+    readonly list: (
       login: string,
-      since: DateTime.Utc,
-      kinds: ReadonlyArray<ActivityKind>,
-    ) => Effect.Effect<ReadonlyArray<ActivityStamp>, ActivityLogError>
+      limit: number,
+      beforeId?: number,
+    ) => Effect.Effect<ActivityPage, ActivityLogError>
+    readonly dailyCounts: (
+      login: string,
+      now: DateTime.Utc,
+    ) => Effect.Effect<ReadonlyArray<ActivityDay>, ActivityLogError>
   }
 >()("@glass/server/ActivityLog") {
   static readonly layer = Layer.effect(
@@ -59,7 +63,7 @@ export class ActivityLog extends Context.Service<
             login,
           })}`
         },
-        Effect.catch((cause) => Effect.logWarning("Couldn't record an Activity", cause)),
+        Effect.catch((cause) => warn("Couldn't record an Activity", cause)),
         Effect.ensuring(SubscriptionRef.update(writes, (count) => count + 1)),
       )
 
@@ -76,7 +80,7 @@ export class ActivityLog extends Context.Service<
 
           return references.map(({ ref }) => ref)
         },
-        Effect.tapError((cause) => Effect.logWarning("Couldn't read the touched PRs", cause)),
+        Effect.tapError((cause) => warn("Couldn't read the touched PRs", cause)),
         Effect.mapError(
           () =>
             new ActivityLogError({
@@ -86,24 +90,25 @@ export class ActivityLog extends Context.Service<
       )
 
       const list = Effect.fn("ActivityLog.list")(
-        function* (viewer: string, limit: number) {
-          const rows = yield* sql`
+        function* (viewer: string, limit: number, beforeId?: number) {
+          const rows = yield* sql<{ readonly id: number }>`
             SELECT id, occurred_at AS occurredAt, payload AS activity
             FROM activity
             WHERE lower(login) = lower(${viewer})
+            ${beforeId === undefined ? sql`` : sql`AND id < ${beforeId}`}
             ORDER BY id DESC
             LIMIT ${limit + 1}
           `
 
+          const scanned = rows.slice(0, limit)
+
           const logged = yield* Effect.forEach(
-            rows.slice(0, limit),
+            scanned,
             (row) =>
               decodeLogged(row).pipe(
                 Effect.map((decoded) => Option.some(new LoggedActivity(decoded))),
                 Effect.catch((cause) =>
-                  Effect.logWarning("Skipped an unreadable Activity", cause).pipe(
-                    Effect.as(Option.none()),
-                  ),
+                  warn("Skipped an unreadable Activity", cause).pipe(Effect.as(Option.none())),
                 ),
               ),
             { concurrency: 1 },
@@ -111,28 +116,50 @@ export class ActivityLog extends Context.Service<
 
           return new ActivityPage({
             activities: logged.flatMap(Option.toArray),
-            hasMore: rows.length > limit,
+            viewer,
+            nextBeforeId: rows.length > limit ? (scanned.at(-1)?.id ?? null) : null,
           })
         },
-        Effect.tapError((cause) => Effect.logWarning("Couldn't read the Activity log", cause)),
+        Effect.tapError((cause) => warn("Couldn't read the Activity log", cause)),
         Effect.mapError(
           () => new ActivityLogError({ message: "Couldn't load your Activity log. Try again." }),
         ),
       )
 
-      const stamps = Effect.fn("ActivityLog.stamps")(
-        function* (viewer: string, since: DateTime.Utc, kinds: ReadonlyArray<ActivityKind>) {
+      const dailyCounts = Effect.fn("ActivityLog.dailyCounts")(
+        function* (viewer: string, now: DateTime.Utc) {
+          const today = DateTime.toDate(now)
+
+          const midnight = (offset: number) =>
+            new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset)
+
+          const days = Array.from({ length: ACTIVITY_CHART_DAYS }, (_, index) => {
+            const offset = index + 1 - ACTIVITY_CHART_DAYS
+            const start = midnight(offset)
+
+            return sql`(${start.getTime()}, ${start.toISOString()}, ${midnight(offset + 1).toISOString()})`
+          })
+
+          const count = (kind: Activity["_tag"]) => sql`(
+            SELECT count(*) FROM activity
+            WHERE lower(login) = lower(${viewer}) AND kind = ${kind}
+              AND occurred_at >= start AND occurred_at < end
+          )`
+
           const rows = yield* sql`
-            SELECT kind, occurred_at AS occurredAt
-            FROM activity
-            WHERE lower(login) = lower(${viewer})
-              AND occurred_at >= ${DateTime.formatIso(since)}
-              AND kind IN ${sql.in(kinds)}
+            WITH days(day, start, end) AS (VALUES ${sql.csv(days)})
+            SELECT day,
+              ${count("ReviewSubmitted")} AS ReviewSubmitted,
+              ${count("ReplySent")} AS ReplySent,
+              ${count("ThreadStarted")} AS ThreadStarted,
+              ${count("ToDoDone")} AS ToDoDone
+            FROM days
+            ORDER BY day
           `
 
-          return yield* decodeStamps(rows)
+          return yield* decodeDays(rows)
         },
-        Effect.tapError((cause) => Effect.logWarning("Couldn't read the Activity stamps", cause)),
+        Effect.tapError((cause) => warn("Couldn't read daily Activity counts", cause)),
         Effect.mapError(
           () => new ActivityLogError({ message: "Couldn't load your Activity. Try again." }),
         ),
@@ -143,7 +170,7 @@ export class ActivityLog extends Context.Service<
         changes: SubscriptionRef.changes(writes),
         touchedPullRequests,
         list,
-        stamps,
+        dailyCounts,
       })
     }),
   )

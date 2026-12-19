@@ -122,7 +122,7 @@ export const devBuild = (app: string, jobs: string[], sources: string[]) => {
 
     if (!jobs.every((job) => ready.some((name) => name.startsWith(job + "-")))) return undefined
     const markers = ready.map((name) => join(staging, name))
-    const valid = () => markers.every((marker) => existsSync(marker))
+    const markersStillPresent = () => markers.every((marker) => existsSync(marker))
 
     try {
       const built: Job[] = markers.map((marker) => JSON.parse(readFileSync(marker, "utf8")))
@@ -130,8 +130,7 @@ export const devBuild = (app: string, jobs: string[], sources: string[]) => {
 
       const files = outputs.map((name) => ({ name, bytes: readFileSync(join(staging, name)) }))
 
-      // WARNING: A watcher can start another build while we read the previous one's files.
-      if (!valid()) return undefined
+      if (!markersStillPresent()) return undefined
       const next = version(files)
       const changed = installed !== next
 
@@ -154,9 +153,8 @@ export const devBuild = (app: string, jobs: string[], sources: string[]) => {
             writeFileSync(target, bytes)
           }
 
-          // WARNING: A source may change before its watcher invalidates the previous marker.
           if (
-            valid() &&
+            markersStillPresent() &&
             built.every((job) => job.config === config) &&
             built.every((job) =>
               job.inputs.every(
@@ -173,7 +171,7 @@ export const devBuild = (app: string, jobs: string[], sources: string[]) => {
         },
       }
     } catch (error) {
-      if (!valid()) return undefined
+      if (!markersStillPresent()) return undefined
       throw error
     }
   }

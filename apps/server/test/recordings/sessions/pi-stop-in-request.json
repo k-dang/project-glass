@@ -9,7 +9,7 @@
         "--session-id",
         "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
         "--glass-permission-gate",
-        "1f58d9d4-e051-4707-a676-894861fe2372",
+        "aae185a4-7fc4-4275-8927-5f706402eb0a",
         "--extension",
         "<pi-files>/permission-gate.js",
         "--extension",
@@ -25,6 +25,15 @@
           "out": {
             "type": "get_state",
             "id": "glass-1"
+          }
+        },
+        {
+          "in": {
+            "type": "extension_ui_request",
+            "id": "bd714205-e66d-4ac0-9e78-d8f38b5a2f52",
+            "method": "setStatus",
+            "statusKey": "aae185a4-7fc4-4275-8927-5f706402eb0a",
+            "statusText": "{}"
           }
         },
         {
@@ -56,7 +65,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-29-799Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T12-58-51-418Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 0,
@@ -70,6 +79,15 @@
             "message": "/reload-extensions",
             "images": [],
             "id": "glass-2"
+          }
+        },
+        {
+          "in": {
+            "type": "extension_ui_request",
+            "id": "f5e8c782-38fc-4238-879a-a3ae924bcd58",
+            "method": "setStatus",
+            "statusKey": "aae185a4-7fc4-4275-8927-5f706402eb0a",
+            "statusText": "{}"
           }
         },
         {
@@ -119,7 +137,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797469290059,
+              "timestamp": 1797512331598,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -238,7 +256,7 @@
               "role": "system",
               "content": "",
               "sections": "<redacted>",
-              "timestamp": 1797469290059,
+              "timestamp": 1797512331598,
               "toolsAdded": [
                 {
                   "name": "read",
@@ -361,7 +379,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1797469290057
+              "timestamp": 1797512331597
             }
           }
         },
@@ -376,7 +394,7 @@
                   "text": "Go"
                 }
               ],
-              "timestamp": 1797469290057
+              "timestamp": 1797512331597
             }
           }
         },
@@ -404,7 +422,7 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1797469290088
+              "timestamp": 1797512331626
             }
           }
         },
@@ -613,10 +631,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469290088,
+              "timestamp": 1797512331626,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 14,
+              "durationMs": 9,
               "thinkingLevel": "off"
             }
           }
@@ -635,10 +653,10 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "2abe61f1-a189-433b-9513-7160a5652270",
+            "id": "b88a565e-b91f-427e-8a6b-0dc3b2039eb4",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "1f58d9d4-e051-4707-a676-894861fe2372{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"first.txt\",\"content\":\"hi\"}}"
+            "placeholder": "aae185a4-7fc4-4275-8927-5f706402eb0a{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"first.txt\",\"content\":\"hi\"}}"
           }
         },
         {
@@ -669,7 +687,7 @@
         {
           "out": {
             "type": "extension_ui_response",
-            "id": "2abe61f1-a189-433b-9513-7160a5652270",
+            "id": "b88a565e-b91f-427e-8a6b-0dc3b2039eb4",
             "cancelled": true
           }
         },
@@ -710,10 +728,10 @@
         {
           "in": {
             "type": "extension_ui_request",
-            "id": "f58806ac-d66b-42b9-9a4d-94afa692fb73",
+            "id": "b09567b6-8ac7-4d93-9626-2d6842bb3e84",
             "method": "input",
             "title": "Glass permission",
-            "placeholder": "1f58d9d4-e051-4707-a676-894861fe2372{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"second.txt\",\"content\":\"hi\"}}"
+            "placeholder": "aae185a4-7fc4-4275-8927-5f706402eb0a{\"toolName\":\"write\",\"source\":\"builtin:write\",\"input\":{\"path\":\"second.txt\",\"content\":\"hi\"}}"
           }
         },
         {
@@ -748,7 +766,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797469290109
+              "timestamp": 1797512331640
             }
           }
         },
@@ -767,7 +785,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797469290109
+              "timestamp": 1797512331640
             }
           }
         },
@@ -786,8 +804,15 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797469290109
+              "timestamp": 1797512331640
             }
+          }
+        },
+        {
+          "out": {
+            "type": "extension_ui_response",
+            "id": "b09567b6-8ac7-4d93-9626-2d6842bb3e84",
+            "cancelled": true
           }
         },
         {
@@ -805,7 +830,7 @@
               ],
               "details": {},
               "isError": true,
-              "timestamp": 1797469290109
+              "timestamp": 1797512331640
             }
           }
         },
@@ -852,10 +877,10 @@
                 }
               },
               "stopReason": "toolUse",
-              "timestamp": 1797469290088,
+              "timestamp": 1797512331626,
               "responseId": "test-completion",
               "rawStopReason": "tool_calls",
-              "durationMs": 14,
+              "durationMs": 9,
               "thinkingLevel": "off"
             },
             "toolResults": [
@@ -871,7 +896,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797469290109
+                "timestamp": 1797512331640
               },
               {
                 "role": "toolResult",
@@ -885,7 +910,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797469290109
+                "timestamp": 1797512331640
               }
             ]
           }
@@ -920,7 +945,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1797469290112,
+              "timestamp": 1797512331642,
               "durationMs": 0,
               "thinkingLevel": "off"
             }
@@ -951,7 +976,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1797469290112,
+              "timestamp": 1797512331642,
               "durationMs": 0,
               "thinkingLevel": "off"
             }
@@ -982,7 +1007,7 @@
               },
               "stopReason": "aborted",
               "errorMessage": "This operation was aborted",
-              "timestamp": 1797469290112,
+              "timestamp": 1797512331642,
               "durationMs": 0,
               "thinkingLevel": "off"
             },
@@ -997,7 +1022,7 @@
                 "role": "system",
                 "content": "",
                 "sections": "<redacted>",
-                "timestamp": 1797469290059,
+                "timestamp": 1797512331598,
                 "toolsAdded": [
                   {
                     "name": "read",
@@ -1115,7 +1140,7 @@
                     "text": "Go"
                   }
                 ],
-                "timestamp": 1797469290057
+                "timestamp": 1797512331597
               },
               {
                 "role": "assistant",
@@ -1157,10 +1182,10 @@
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1797469290088,
+                "timestamp": 1797512331626,
                 "responseId": "test-completion",
                 "rawStopReason": "tool_calls",
-                "durationMs": 14,
+                "durationMs": 9,
                 "thinkingLevel": "off"
               },
               {
@@ -1175,7 +1200,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797469290109
+                "timestamp": 1797512331640
               },
               {
                 "role": "toolResult",
@@ -1189,7 +1214,7 @@
                 ],
                 "details": {},
                 "isError": true,
-                "timestamp": 1797469290109
+                "timestamp": 1797512331640
               },
               {
                 "role": "assistant",
@@ -1213,7 +1238,7 @@
                 },
                 "stopReason": "aborted",
                 "errorMessage": "This operation was aborted",
-                "timestamp": 1797469290112,
+                "timestamp": 1797512331642,
                 "durationMs": 0,
                 "thinkingLevel": "off"
               }
@@ -1270,7 +1295,7 @@
               "isCompacting": false,
               "steeringMode": "one-at-a-time",
               "followUpMode": "one-at-a-time",
-              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T01-01-29-799Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
+              "sessionFile": "<pi-home>/.pi/agent/sessions/--<folder>--/2026-12-17T12-58-51-418Z_1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d.jsonl",
               "sessionId": "1d7e4b2a-9c3f-4a5e-8b6d-2f1e0a9c8b7d",
               "autoCompactionEnabled": true,
               "messageCount": 6,

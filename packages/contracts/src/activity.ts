@@ -69,16 +69,17 @@ export const Activity = Schema.Union([
 
 export type Activity = typeof Activity.Type
 
-export const ActivityKind = Schema.Literals(
-  Activity.members.map((member) => member.fields._tag.schema.literal),
-)
+export const ACTIVITY_CHART_DAYS = 90
 
-export type ActivityKind = typeof ActivityKind.Type
+export const ActivityDay = Schema.Struct({
+  day: Schema.Int,
+  ReviewSubmitted: Schema.Int,
+  ReplySent: Schema.Int,
+  ThreadStarted: Schema.Int,
+  ToDoDone: Schema.Int,
+})
 
-export class ActivityStamp extends Schema.Class<ActivityStamp>("ActivityStamp")({
-  kind: ActivityKind,
-  occurredAt: Schema.DateTimeUtcFromString,
-}) {}
+export type ActivityDay = typeof ActivityDay.Type
 
 export class LoggedActivity extends Schema.Class<LoggedActivity>("LoggedActivity")({
   id: Schema.Int,
@@ -86,7 +87,10 @@ export class LoggedActivity extends Schema.Class<LoggedActivity>("LoggedActivity
   activity: Activity,
 }) {}
 
+export const ACTIVITY_PAGE_SIZE = 100
+
 export class ActivityPage extends Schema.Class<ActivityPage>("ActivityPage")({
   activities: Schema.Array(LoggedActivity),
-  hasMore: Schema.Boolean,
+  viewer: Schema.String,
+  nextBeforeId: Schema.NullOr(Schema.Int),
 }) {}

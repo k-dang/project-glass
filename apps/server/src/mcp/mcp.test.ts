@@ -1,7 +1,17 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Deferred, Effect, Exit, Fiber, Layer, Match, Redacted, Schema, Scope } from "effect"
+import {
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Match,
+  Option,
+  Redacted,
+  Schema,
+  Scope,
+} from "effect"
 import { McpServer, Tool, Toolkit } from "effect/ai"
-import { AgentRunners } from "../agentRunners"
 import { LAUNCH_TOKEN, RENDERER_ORIGIN, startBackend } from "../../test/harness"
 import { connectMcp, initialize, listedTools, mcpPost, toolResult } from "../../test/mcpClient"
 import { McpCaller, GlobalChatCaller } from "./McpCredentials"
@@ -46,7 +56,7 @@ const startMcpBackend = Effect.gen(function* () {
     ),
   )
 
-  const backend = yield* startBackend({}, undefined, AgentRunners.layer, tools)
+  const backend = yield* startBackend({}, undefined, { mcpTools: tools })
 
   return { ...backend, started, released, interrupted }
 })
@@ -86,7 +96,13 @@ describe("MCP endpoint", () => {
   it.live("binds a session to the credential that opened it", () =>
     Effect.gen(function* () {
       const { baseUrl, mcpCredentials } = yield* startMcpBackend
-      const mcp = yield* connectMcp(baseUrl, yield* mcpCredentials.issue(GLOBAL))
+      const bearer = yield* mcpCredentials.issue(GLOBAL)
+      const mcp = yield* connectMcp(baseUrl, bearer)
+      const owner = mcpCredentials.authenticate(bearer)
+
+      if (Option.isNone(owner)) assert.fail("missing session owner")
+
+      const { ownedSessions } = owner.value
 
       const other = yield* mcpCredentials.issue(
         GlobalChatCaller.make({
@@ -98,6 +114,12 @@ describe("MCP endpoint", () => {
       const intruding = yield* mcp.request("tools/list", {}, other).response
 
       assert.strictEqual(intruding.status, 404)
+      assert.strictEqual(yield* mcp.terminate(other), 404)
+      assert.strictEqual((yield* mcp.request("tools/list", {}).response).status, 200)
+      assert.strictEqual(ownedSessions.size, 1)
+      assert.strictEqual(yield* mcp.terminate(), 204)
+      assert.strictEqual(ownedSessions.size, 0)
+      assert.strictEqual((yield* mcp.request("tools/list", {}).response).status, 404)
 
       const otherMcp = yield* connectMcp(baseUrl, other)
 

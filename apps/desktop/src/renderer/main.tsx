@@ -12,6 +12,7 @@ import "./styles.css"
 const poolOptions: WorkerPoolOptions = {
   workerFactory: () => new DiffsWorker(),
   poolSize: Math.min(3, Math.max(1, navigator.hardwareConcurrency - 1)),
+  totalASTLRUCacheSize: 50,
 }
 
 const appearance = savedAppearance()

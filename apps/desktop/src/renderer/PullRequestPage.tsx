@@ -1,5 +1,5 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
-import type { PullRequestRef } from "@glass/contracts"
+import { type PullRequestRef, referenceText } from "@glass/contracts"
 import { getRouteApi } from "@tanstack/react-router"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -14,7 +14,6 @@ import { ProblemAlert, Problems } from "./ProblemAlert"
 import { QueueBar } from "./QueueBar"
 import { type Problem, settledProblem } from "./problems"
 import {
-  changedOnGitHubAtom,
   listSearchAtom,
   openWorkspaceAtom,
   reloadPullRequest,
@@ -28,13 +27,12 @@ const route = getRouteApi("/reviews/$owner/$repo/$number")
 export function PullRequestPage() {
   const ref = route.useParams()
 
-  useMountWatch("PullRequestPage", `${ref.owner}/${ref.repo}#${ref.number}`)
+  useMountWatch("PullRequestPage", referenceText(ref))
   const navigate = route.useNavigate()
   const registry = useContext(RegistryContext)
   const result = useAtomValue(openWorkspaceAtom)
   const resumeNotice = useAtomValue(resumeNoticeAtom)
   const list = useAtomValue(listSearchAtom)
-  const changed = Option.getOrNull(AsyncResult.value(useAtomValue(changedOnGitHubAtom)))
   const reload = () => void reloadPullRequest(registry)
 
   const back = () => void navigate({ to: "/reviews", search: list })
@@ -82,7 +80,6 @@ export function PullRequestPage() {
             reactions={open.feedback.reactions}
             viewedFiles={open.feedback.viewedFiles}
             reloading={result.waiting}
-            changedOnGitHub={changed === open.workspace}
             onReload={reload}
             onBack={back}
             onOpen={openOther}

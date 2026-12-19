@@ -4,6 +4,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Effect } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
+import { findToast } from "../../test/toast"
 import { maxToDoImageBytes } from "./pastedImages"
 import { type Client, type HeldCall, hold, next, type TestBackend } from "../../test/testBackend"
 import { mountApp } from "../../test/app"
@@ -37,15 +38,16 @@ it("confirms completion and reopening only after saving succeeds", async () => {
     within(completing).getByRole("checkbox", { name: title }).getAttribute("aria-checked"),
   ).toBe("true")
   expect(within(completing).getByText(title).classList.contains("line-through")).toBe(true)
-  expect(screen.queryByText("To-do completed")).toBeNull()
+  expect(screen.queryByRole("listitem", { name: "To-do completed" })).toBeNull()
   failed.answer(failure)
-  await screen.findByRole("alert")
-  expect(screen.queryByText("To-do completed")).toBeNull()
+  const page = await screen.findByRole("main", { name: "To-dos" })
+  expect((await within(page).findByRole("alert")).textContent).toContain("Couldn't save your to-do")
+  expect(screen.queryByRole("listitem", { name: "To-do completed" })).toBeNull()
   expect(screen.getByRole("checkbox", { name: title }).getAttribute("aria-checked")).toBe("false")
 
   await user.click(screen.getByRole("checkbox", { name: title }))
   ;(await next(changes)).proceed()
-  await screen.findByText("To-do completed")
+  await findToast("To-do completed")
   await user.click(screen.getByText("Done (1)"))
   const done = screen.getByRole("list", { name: "Done to-dos" })
   expect(within(done).getByRole("checkbox", { name: title }).getAttribute("aria-checked")).toBe(
@@ -55,9 +57,9 @@ it("confirms completion and reopening only after saving succeeds", async () => {
   await user.click(within(done).getByRole("checkbox", { name: title }))
   const reopen = await next(changes)
   expect(reopen.payload).toEqual({ id: 1, done: false })
-  expect(screen.queryByText("To-do reopened")).toBeNull()
+  expect(screen.queryByRole("listitem", { name: "To-do reopened" })).toBeNull()
   reopen.proceed()
-  await screen.findByText("To-do reopened")
+  await findToast("To-do reopened")
   const open = screen.getByRole("list", { name: "Open to-dos" })
   expect(within(open).getByText(title)).toBeTruthy()
 })
@@ -200,7 +202,7 @@ const pixel = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10])
 
 const pasteImage = async (user: ReturnType<typeof userEvent.setup>, name = "pixel.png") => {
   const clipboard = new DataTransfer()
-  clipboard.items.add(new File([pixel], name, { type: "image/png" }))
+  clipboard.items.add(new File([pixel, name], name, { type: "image/png" }))
   await user.paste(clipboard)
 }
 
@@ -228,19 +230,14 @@ it("adds a to-do with pasted images and can drop one before saving", async () =>
   await user.click(form.getByRole("button", { name: "Add" }))
   const add = await next(adds)
   expect(add.payload.title).toBe("Screenshot the dialog")
-  expect(add.payload.images ?? []).toEqual([])
-  add.proceed()
-
-  const attach = await next(attaches)
-  const images = attach.payload.images ?? []
-  expect(attach.payload.id).toBe(1)
+  const images = add.payload.images ?? []
   expect(images).toHaveLength(1)
   expect(images[0]?.mediaType).toBe("image/png")
   expect(images[0]?.data.length).toBeGreaterThan(0)
   expect(images[0]?.thumbnail).not.toBe(images[0]?.data)
 })
 
-it("sends each pasted image in its own message", async () => {
+it("saves both pasted images in the add request", async () => {
   const adds: Array<HeldCall<"AddToDo">> = []
   const attaches: Array<HeldCall<"AttachToDoImages">> = []
 
@@ -258,16 +255,9 @@ it("sends each pasted image in its own message", async () => {
   await user.click(form.getByRole("button", { name: "Add" }))
 
   const add = await next(adds)
-  expect(add.payload.images ?? []).toEqual([])
+  expect(add.payload.images).toHaveLength(2)
   add.proceed()
-
-  const first = await next(attaches)
-  expect(first.payload.images).toHaveLength(1)
-  first.proceed()
-
-  const second = await next(attaches)
-  expect(second.payload.id).toBe(1)
-  expect(second.payload.images).toHaveLength(1)
+  await waitFor(() => expect(form.queryByRole("button", { name: "Open image 1" })).toBeNull())
   expect(attaches).toHaveLength(0)
 })
 
@@ -284,23 +274,20 @@ it("keeps an image that failed to attach and retries it on the same to-do", asyn
 
   await user.click(title)
   await pasteImage(user)
+  await pasteImage(user, "second.png")
   await user.type(title, "Retry the shot")
   await user.click(form.getByRole("button", { name: "Add" }))
 
   const add = await next(adds)
-  add.proceed()
-
-  const failed = await next(attaches)
-  expect(failed.payload.images).toHaveLength(1)
-  failed.answer(failure)
+  add.answer(Effect.succeed({ id: 47, savedImages: 1 }))
 
   expect(await form.findByText("Couldn't save every image. Try again.")).toBeTruthy()
   expect(form.getByRole("button", { name: "Open image 1" })).toBeTruthy()
   await user.click(form.getByRole("button", { name: "Try again" }))
 
   const retry = await next(attaches)
-  expect(retry.payload.id).toBe(1)
-  expect(retry.payload.images).toHaveLength(1)
+  expect(retry.payload.id).toBe(47)
+  expect(retry.payload.images).toEqual([add.payload.images?.[1]])
   expect(adds).toHaveLength(0)
 })
 
@@ -316,7 +303,7 @@ it("tells you when a pasted image is too big to send and keeps the smaller ones"
   await user.click(form.getByRole("textbox", { name: "New to-do" }))
   await user.paste(clipboard)
 
-  expect(await screen.findByText("huge.png is too big to attach")).toBeTruthy()
+  expect(await findToast("huge.png is too big to attach")).toBeTruthy()
   expect(form.getByRole("button", { name: "Open image 1" })).toBeTruthy()
   expect(form.queryByRole("button", { name: "Open image 2" })).toBeNull()
 })
@@ -349,7 +336,7 @@ it("keeps a paste made while another to-do change is saving", async () => {
   expect(attach.payload.images).toHaveLength(1)
 })
 
-it("sends images pasted onto a to-do one at a time and holds them after a failure", async () => {
+it("holds images after a failure and retries the queued images together", async () => {
   const attaches: Array<HeldCall<"AttachToDoImages">> = []
 
   const { user } = mount({
@@ -377,11 +364,10 @@ it("sends images pasted onto a to-do one at a time and holds them after a failur
   expect(within(unsent).getAllByRole("listitem")).toHaveLength(2)
 
   await user.click(tryAgain)
-  ;(await next(attaches)).proceed()
-
-  const second = await next(attaches)
-  expect(second.payload.id).toBe(1)
-  second.proceed()
+  const retry = await next(attaches)
+  expect(retry.payload.id).toBe(1)
+  expect(retry.payload.images).toHaveLength(2)
+  retry.proceed()
 
   await waitFor(() =>
     expect(

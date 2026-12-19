@@ -635,6 +635,39 @@ it.effect("forgets a Thread's running Turn once its harness is removed", () =>
   }).pipe(Effect.scoped),
 )
 
+it.effect("a Thread cannot retire while its session is accepting a Turn", () =>
+  Effect.gen(function* () {
+    const accepting = yield* Deferred.make<void>()
+    const accept = yield* Deferred.make<void>()
+    const events: Array<string> = []
+
+    const { threads } = yield* hostWith(() =>
+      Effect.gen(function* () {
+        yield* Effect.addFinalizer(() => Effect.sync(() => events.push("retired")))
+
+        return {
+          ...session(Deferred.makeUnsafe<void>()),
+          startTurn: () =>
+            Deferred.succeed(accepting, undefined).pipe(
+              Effect.andThen(Deferred.await(accept)),
+              Effect.andThen(Effect.sync(() => events.push("accepted"))),
+              Effect.asVoid,
+            ),
+        }
+      }),
+    )
+
+    const start = yield* Effect.forkChild(threads.startTurn("a", "turn-1", go, defaults))
+    yield* Deferred.await(accepting)
+    const stop = yield* Effect.forkChild(threads.stop("a"), { startImmediately: true })
+
+    yield* Deferred.succeed(accept, undefined)
+    yield* Fiber.join(start)
+    yield* Fiber.join(stop)
+    assert.deepStrictEqual(events, ["accepted", "retired"])
+  }).pipe(Effect.scoped),
+)
+
 it.effect("finishes starting a Turn that Glass stops waiting for", () =>
   Effect.gen(function* () {
     const entered = yield* Deferred.make<void>()

@@ -9,8 +9,6 @@ import {
   type AgentModel,
   AgentModels,
   AgentStatusesChanged,
-  type HostAnswer,
-  RequestNotWaiting,
   type RequestPart,
   SUGGEST_DRAFT_TOOL,
   type TurnMessage,
@@ -70,41 +68,27 @@ import {
   type ReviewBrief,
   type TurnSettings,
 } from "./protocol"
+import { gateAnswer, gatedCallIn, piPermissionGate, Ruling, rulingOn } from "./piPermissionGate"
+import { denialReason, waitingRequests } from "./requests"
 import {
-  gateAnswer,
-  gatedCallIn,
-  piPermissionGateExtension,
-  piPermissionGateFlags,
-  Ruling,
-  rulingOn,
-} from "./piPermissionGate"
-import { denialReason, settleWith } from "./requests"
+  decodeEffortSettings,
+  freshThinkingLevel,
+  supportedThinkingLevels,
+  userEffortSettings,
+} from "./piEfforts"
 import { piFilesFolder, removeUnusedFiles, storedFile } from "./piFiles"
 import type { WrittenSkills } from "./sentSkills"
-import { piLoadsNothing, piTools } from "../agentTools"
+import { isolatedPiResources, piTools } from "../agentTools"
 import { piSubagentStatusExtension, piSubagentStatusKey } from "./piSubagentStatus"
 import { PI_DIFF_LINES } from "./piReviewTools"
 import { PI_QUESTION_TOOL, piQuestionExtension } from "./piQuestionTool"
-import { SUBMIT_REVIEW_TOOL } from "./submitReviewTool"
+import { SUBMIT_REVIEW_TOOL } from "./reviewTools"
 import { parsePiModelId, piModelId } from "../piModelId"
 import { permissionRequest } from "./toolCalls"
 import { runTurns } from "./turnLoop"
 import { redelivery, SessionEntries } from "./piRedelivery"
 import piReviewToolsSource from "virtual:pi-review-tools"
-
-const thinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
-
-// WARNING: Copies getSupportedThinkingLevels from pi-ai 1.5.2; pi's RPC doesn't report thinking levels per model.
-const supportedThinkingLevels = (model: PiModel) =>
-  model.reasoning === true
-    ? thinkingLevels.filter((level) => {
-        const mapped = model.thinkingLevelMap?.[level]
-
-        return (
-          mapped !== null && (level === "xhigh" || level === "max" ? mapped !== undefined : true)
-        )
-      })
-    : []
+import { warn } from "../diagnosticLog"
 
 const toModel = (model: PiModel): AgentModel => ({
   id: piModelId(model),
@@ -116,7 +100,7 @@ const inScope = (models: ReadonlyArray<PiModel>) =>
   Effect.tryPromise(async () => {
     const patterns = SettingsManager.create(homedir()).getEnabledModels() ?? []
 
-    if (patterns.length === 0) return { scoped: [], warnings: [] }
+    if (patterns.length === 0) return { scoped: [], warned: false }
 
     // SAFETY: pi-coding-agent 1.5.2's resolver reads only getAvailable() and each model's provider, id, name, and type; piAdapter.integration.test.ts catches a bump that reads more.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unsafe-class-instance-assignment -- See SAFETY above.
@@ -128,27 +112,14 @@ const inScope = (models: ReadonlyArray<PiModel>) =>
         ({ model }) =>
           models.find(({ provider, id }) => provider === model.provider && id === model.id) ?? [],
       ),
-      warnings: scope.diagnostics.map(({ message }) => message),
+      warned: scope.diagnostics.length > 0,
     }
   }).pipe(
-    Effect.tap(({ warnings }) =>
-      warnings.length === 0 ? Effect.void : Effect.logWarning("pi's model scope", warnings),
-    ),
+    Effect.tap(({ warned }) => (warned ? warn("pi reported a model scope warning") : Effect.void)),
     Effect.map(({ scoped }) => scoped),
-    Effect.tapError((error) => Effect.logWarning("pi's model scope could not be read", error)),
+    Effect.tapError((error) => warn("pi's model scope could not be read", error)),
     Effect.orElseSucceed((): ReadonlyArray<PiModel> => []),
   )
-
-// WARNING: Mirrors how pi-coding-agent 1.5.2's createAgentSession picks a fresh session's thinking level.
-const freshThinkingLevel = (folder: string, model: { provider: string; id: string }) => {
-  const settings = SettingsManager.create(folder)
-
-  return (
-    settings.getModelThinkingLevel(model.provider, model.id) ??
-    settings.getDefaultThinkingLevel() ??
-    "medium"
-  )
-}
 
 const piMessage = (type: "prompt" | "steer", delivered: DeliveredTurn) => ({
   type,
@@ -160,10 +131,8 @@ const piMessage = (type: "prompt" | "steer", delivered: DeliveredTurn) => ({
   })),
 })
 
-const refused = (what: "model" | "effort") => (error: string) =>
-  Effect.logWarning(`pi refused a ${what}`, error).pipe(
-    Effect.andThen(Effect.fail(couldNotSwitch("pi", what))),
-  )
+const refused = (what: "model" | "effort") =>
+  warn(`pi refused a ${what}`).pipe(Effect.andThen(Effect.fail(couldNotSwitch("pi", what))))
 
 const flagFile = (flag: string, name: string, source: string) =>
   storedFile(piFilesFolder, name, source).pipe(Effect.map((path) => [flag, path]))
@@ -181,7 +150,7 @@ const lockedDownFlags = (
   files: ReadonlyArray<ReturnType<typeof flagFile>>,
 ) =>
   writtenFiles(files).pipe(
-    Effect.map((flags) => ["--tools", tools.join(","), ...piLoadsNothing, ...flags]),
+    Effect.map((flags) => ["--tools", tools.join(","), ...isolatedPiResources, ...flags]),
   )
 
 const skillFlags = (skills: ReadonlyArray<WrittenSkills>) =>
@@ -192,25 +161,19 @@ const threadFlags = Effect.fnUntraced(function* (
   skills: ReadonlyArray<WrittenSkills>,
   threadInstructions: string,
 ) {
-  const token = randomUUID()
   const glassTools = yield* storedFile(piFilesFolder, "glass-tools.js", piGlassToolsExtension)
 
+  const gate = yield* piPermissionGate(glassTools)
+
   const flags = yield* writtenFiles([
-    extension("permission-gate.js", piPermissionGateExtension(glassTools)),
     extension("subagent-status.js", piSubagentStatusExtension),
     instructions(threadInstructions),
   ])
 
   return {
-    flags: [
-      ...skillFlags(skills),
-      ...piPermissionGateFlags(token),
-      ...flags,
-      "--extension",
-      glassTools,
-    ],
+    flags: [...skillFlags(skills), ...gate.flags, ...flags, "--extension", glassTools],
     env: piGlassToolsEnvironment(tools),
-    gateToken: token,
+    gateToken: gate.token,
   }
 })
 
@@ -268,7 +231,7 @@ const dialogReply = (method: string, settled: RequestPart): DialogReply => {
 
 const logProviderError = (event: PiEvent) =>
   event.type === "message_end" && event.message.stopReason === "error"
-    ? Effect.logWarning("pi's model provider returned an error", event.message.errorMessage)
+    ? warn("pi's model provider returned an error")
     : Effect.void
 
 const listCommands = (rpc: PiRpc) =>
@@ -311,37 +274,50 @@ export const piAdapter = (command: string) =>
 
       const { flags, env, gateToken } = yield* setup.launch.pipe(
         Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.tapError((error) => Effect.logWarning("Couldn't prepare pi's tools", error)),
+        Effect.tapError((error) => warn("Couldn't prepare pi's tools", error)),
         Effect.mapError(
           () => new HostThreadError({ message: "Couldn't prepare pi's tools. Try again." }),
         ),
       )
 
       const inbox = yield* Queue.unbounded<Input, Cause.Done>()
-      const dialogs = new Map<string, { readonly method: string; readonly part: RequestPart }>()
+      const dialogs = waitingRequests(inbox)
 
-      const expire = (id: string) =>
-        Effect.suspend(() =>
-          dialogs.delete(id) ? Queue.offer(inbox, Input.Expired({ requestId: id })) : Effect.void,
-        )
+      const ask = ({ id, method, timeout }: Dialog, part: RequestPart): Effect.Effect<void> =>
+        Effect.gen(function* () {
+          yield* dialogs.ask(part, (settled) =>
+            rpc.send({
+              type: "extension_ui_response",
+              id,
+              ...(settled === null ? { cancelled: true } : dialogReply(method, settled)),
+            }),
+          )
 
-      const ask = (method: string, part: RequestPart) =>
-        Effect.suspend(() => {
-          dialogs.set(part.requestId, { method, part })
-
-          return Effect.asVoid(Queue.offer(inbox, Input.Asked({ part })))
+          if (timeout !== undefined)
+            yield* dialogs.expire(part).pipe(
+              Effect.delay(Duration.millis(timeout)),
+              Effect.flatMap((expired) =>
+                expired ? Queue.offer(inbox, Input.Expired({ requestId: id })) : Effect.void,
+              ),
+              Effect.forkIn(scope),
+            )
         })
 
       let applied: TurnSettings = { model: null, effort: null, permissionMode: null }
 
-      const rule = ({ id, method }: Dialog, gatedCall: string): Effect.Effect<void> =>
+      const rule = (dialog: Dialog, gatedCall: string): Effect.Effect<void> =>
         rulingOn(gatedCall, applied.permissionMode, folder).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.flatMap(
             Ruling.$match({
               Answer: ({ refusal }) =>
-                rpc.send({ type: "extension_ui_response", id, value: gateAnswer(refusal) }),
-              Ask: ({ toolName, input }) => ask(method, permissionRequest(id, toolName, input)),
+                rpc.send({
+                  type: "extension_ui_response",
+                  id: dialog.id,
+                  ...(turns.isRunning() ? { value: gateAnswer(refusal) } : { cancelled: true }),
+                }),
+              Ask: ({ toolName, input }) =>
+                ask(dialog, permissionRequest(dialog.id, toolName, input)),
             }),
           ),
         )
@@ -349,21 +325,10 @@ export const piAdapter = (command: string) =>
       const openDialog = (dialog: Dialog) => {
         const gatedCall = gatedCallIn(dialog.placeholder, gateToken)
 
-        return gatedCall !== null
-          ? rule(dialog, gatedCall)
-          : ask(dialog.method, dialogQuestion(dialog)).pipe(
-              Effect.andThen(
-                dialog.timeout === undefined
-                  ? Effect.void
-                  : expire(dialog.id).pipe(
-                      Effect.delay(Duration.millis(dialog.timeout)),
-                      Effect.forkIn(scope),
-                      Effect.asVoid,
-                    ),
-              ),
-            )
+        return gatedCall !== null ? rule(dialog, gatedCall) : ask(dialog, dialogQuestion(dialog))
       }
 
+      let effortSettings = userEffortSettings(folder)
       const statuses = new Map<string, string>()
 
       const showStatuses = Effect.suspend(() =>
@@ -382,6 +347,14 @@ export const piAdapter = (command: string) =>
         )
           return Effect.void
 
+        if (event.statusKey === gateToken) {
+          effortSettings = Option.getOrElse(decodeEffortSettings(event.statusText), () =>
+            userEffortSettings(folder),
+          )
+
+          return Effect.void
+        }
+
         const text = stripVTControlCharacters(event.statusText ?? "").trim()
 
         if (text === "") statuses.delete(event.statusKey)
@@ -390,7 +363,64 @@ export const piAdapter = (command: string) =>
         return showStatuses
       }
 
-      const rpc = yield* startPi(folder, thread, flags, env, (event) =>
+      const turns = yield* runTurns({
+        harness: "pi",
+        machine: {
+          ...machine,
+          begin: (turnId, sent, at) => beginTurn(turnId, sent, at, retriesDelivery(sent)),
+        },
+        events: Stream.fromQueue(inbox),
+        report,
+        turnChanged,
+        cancel: Effect.fnUntraced(function* (held) {
+          const cleared = yield* rpc.request({ type: "clear_queue" }, ClearedQueue).pipe(
+            Effect.tapError((error) => warn("pi didn't clear its queue", error)),
+            Effect.orElseSucceed(() => ({ steering: [], followUp: [] })),
+          )
+
+          yield* dialogs.withdrawAll
+
+          yield* rpc.request({ type: "abort" }, Schema.Unknown).pipe(
+            Effect.catch((cause) => warn("pi didn't abort", cause)),
+            Effect.forkIn(scope),
+          )
+
+          return clearedSteers(held, cleared)
+        }),
+        run: (piCommand, offer) =>
+          Command.$match(piCommand, {
+            CheckIdle: ({ generation }) =>
+              rpc.request({ type: "get_state" }, SessionState).pipe(
+                Effect.map((state) => !state.isStreaming && !state.isCompacting),
+                Effect.orElseSucceed(() => true),
+                Effect.flatMap((idle) => offer(Input.Idle({ idle, generation }))),
+                Effect.forkIn(scope),
+                Effect.asVoid,
+              ),
+            DeclineDialog: ({ id }) => dialogs.withdraw(id),
+            Resume: ({ turnId, steers }) =>
+              Effect.gen(function* () {
+                const [first, ...rest] = steers
+
+                if (first === undefined) return
+
+                yield* rpc.request({ type: "clear_queue" }, ClearedQueue)
+                yield* rpc.request(piMessage("prompt", first), PromptAccepted)
+                yield* Effect.forEach(
+                  rest,
+                  (steer) => rpc.request(piMessage("steer", steer), PromptAccepted),
+                  { concurrency: 1, discard: true },
+                )
+              }).pipe(
+                Effect.tapError((error) => warn("pi refused a held Steer", error)),
+                Effect.catch(() => offer(Input.Refused({ turnId }))),
+                Effect.forkIn(scope),
+                Effect.asVoid,
+              ),
+          }),
+      })
+
+      const rpc: PiRpc = yield* startPi(folder, thread, flags, env, (event) =>
         isDialog(event)
           ? openDialog(event)
           : trackStatus(event).pipe(
@@ -414,75 +444,9 @@ export const piAdapter = (command: string) =>
       )
 
       const startingModel = (yield* rpc.request({ type: "get_state" }, SessionState).pipe(
-        Effect.tapError((error) => Effect.logWarning("pi didn't report its state", error)),
+        Effect.tapError((error) => warn("pi didn't report its state", error)),
         Effect.mapError(() => new HostThreadError({ message: stoppedReason })),
       )).model
-
-      const turns = yield* runTurns({
-        harness: "pi",
-        machine: {
-          ...machine,
-          begin: (turnId, sent, at) => beginTurn(turnId, sent, at, retriesDelivery(sent)),
-        },
-        events: Stream.fromQueue(inbox),
-        report,
-        turnChanged,
-        cancel: Effect.fnUntraced(function* (held) {
-          const cleared = yield* rpc.request({ type: "clear_queue" }, ClearedQueue).pipe(
-            Effect.tapError((error) => Effect.logWarning("pi didn't clear its queue", error)),
-            Effect.orElseSucceed(() => ({ steering: [], followUp: [] })),
-          )
-
-          // WARNING: An open dialog blocks its extension, and with it pi's run, until it's answered (pi docs/rpc-extension-ui.md).
-          const open = Array.from(dialogs.keys())
-          dialogs.clear()
-          yield* Effect.forEach(
-            open,
-            (id) => rpc.send({ type: "extension_ui_response", id, cancelled: true }),
-            { concurrency: 1, discard: true },
-          ).pipe(Effect.ignore)
-
-          yield* rpc
-            .request({ type: "abort" }, Schema.Unknown)
-            .pipe(Effect.ignore({ log: "Warn", message: "pi didn't abort" }), Effect.forkIn(scope))
-
-          return clearedSteers(held, cleared)
-        }),
-        run: (piCommand, offer) =>
-          Command.$match(piCommand, {
-            CheckIdle: ({ generation }) =>
-              rpc.request({ type: "get_state" }, SessionState).pipe(
-                Effect.map((state) => !state.isStreaming && !state.isCompacting),
-                Effect.orElseSucceed(() => true),
-                Effect.flatMap((idle) => offer(Input.Idle({ idle, generation }))),
-                Effect.forkIn(scope),
-                Effect.asVoid,
-              ),
-            DeclineDialog: ({ id }) =>
-              Effect.sync(() => dialogs.delete(id)).pipe(
-                Effect.andThen(rpc.send({ type: "extension_ui_response", id, cancelled: true })),
-              ),
-            Resume: ({ turnId, steers }) =>
-              Effect.gen(function* () {
-                const [first, ...rest] = steers
-
-                if (first === undefined) return
-
-                yield* rpc.request({ type: "clear_queue" }, ClearedQueue)
-                yield* rpc.request(piMessage("prompt", first), PromptAccepted)
-                yield* Effect.forEach(
-                  rest,
-                  (steer) => rpc.request(piMessage("steer", steer), PromptAccepted),
-                  { concurrency: 1, discard: true },
-                )
-              }).pipe(
-                Effect.tapError((error) => Effect.logWarning("pi refused a held Steer", error)),
-                Effect.catch(() => offer(Input.Refused({ turnId }))),
-                Effect.forkIn(scope),
-                Effect.asVoid,
-              ),
-          }),
-      })
 
       const startMessage = Effect.fnUntraced(function* (turnId: string, sent: DeliveredTurn) {
         yield* turns.begin(turnId, withContextOf(sent))
@@ -491,7 +455,7 @@ export const piAdapter = (command: string) =>
           Effect.map(({ disposition }) =>
             Input.Accepted({ turnId, handled: disposition === "handled" }),
           ),
-          Effect.tapError((error) => Effect.logWarning("pi refused a message", error)),
+          Effect.tapError((error) => warn("pi refused a message", error)),
           Effect.orElseSucceed(() => Input.Refused({ turnId })),
         )
 
@@ -502,7 +466,7 @@ export const piAdapter = (command: string) =>
         const delivery = yield* rpc.request({ type: "get_entries" }, SessionEntries).pipe(
           Effect.map((session) => redelivery(turnId, sent.prompt, session)),
           Effect.tapError((error) =>
-            Effect.logWarning("Couldn't recover what pi was sent before Glass restarted", error),
+            warn("Couldn't recover what pi was sent before Glass restarted", error),
           ),
           Effect.mapError(
             () =>
@@ -527,9 +491,7 @@ export const piAdapter = (command: string) =>
           .request(piMessage("prompt", { ...sent, prompt: delivery.prompt }), PromptAccepted)
           .pipe(
             Effect.tapError(() => Queue.offer(inbox, Input.Refused({ turnId }))),
-            Effect.tapError((error) =>
-              Effect.logWarning("Couldn't confirm pi got the Turn again", error),
-            ),
+            Effect.tapError((error) => warn("Couldn't confirm pi got the Turn again", error)),
             Effect.mapError(
               () =>
                 new HostThreadError({
@@ -544,7 +506,7 @@ export const piAdapter = (command: string) =>
       const choose = Effect.fnUntraced(function* ({ model, effort }: TurnSettings) {
         const target = model === null ? startingModel : parsePiModelId(model)
 
-        if (model !== null && target === undefined) return yield* refused("model")(model)
+        if (model !== null && target === undefined) return yield* refused("model")
 
         if (target != null)
           yield* rpc
@@ -552,14 +514,14 @@ export const piAdapter = (command: string) =>
               { type: "set_model", provider: target.provider, modelId: target.id },
               Schema.Unknown,
             )
-            .pipe(Effect.catch(refused("model")))
+            .pipe(Effect.catch(() => refused("model")))
 
-        const level = effort ?? (target == null ? null : freshThinkingLevel(folder, target))
+        const level = effort ?? (target == null ? null : freshThinkingLevel(effortSettings, target))
 
         if (level !== null)
           yield* rpc
             .request({ type: "set_thinking_level", level }, Schema.Unknown)
-            .pipe(Effect.catch(refused("effort")))
+            .pipe(Effect.catch(() => refused("effort")))
 
         return undefined
       })
@@ -575,22 +537,7 @@ export const piAdapter = (command: string) =>
         }),
         startTurn: (turnId, sent) =>
           retriesDelivery(sent) ? startRedelivered(turnId, sent) : startMessage(turnId, sent),
-        answer: Effect.fnUntraced(function* (requestId: string, answer: HostAnswer) {
-          const dialog = dialogs.get(requestId)
-
-          if (dialog === undefined) return yield* new RequestNotWaiting()
-
-          const settled = yield* settleWith(dialog.part, answer)
-          dialogs.delete(requestId)
-          yield* Queue.offer(inbox, Input.Answered({ requestId, answer }))
-          yield* rpc.send({
-            type: "extension_ui_response",
-            id: requestId,
-            ...dialogReply(dialog.method, settled),
-          })
-
-          return undefined
-        }),
+        answer: dialogs.answerWhile(turns.isRunning),
         steer: Effect.fnUntraced(function* (sent: DeliveredMessage) {
           const steer = { ...sent, id: randomUUID() }
 
@@ -598,7 +545,7 @@ export const piAdapter = (command: string) =>
 
           const accepted = yield* rpc.request(piMessage("steer", sent), PromptAccepted).pipe(
             Effect.map(({ disposition }) => disposition),
-            Effect.tapError((error) => Effect.logWarning("pi refused a Steer", error)),
+            Effect.tapError((error) => warn("pi refused a Steer", error)),
             Effect.option,
           )
 
@@ -629,7 +576,7 @@ export const piAdapter = (command: string) =>
           ],
           { concurrency: "unbounded" },
         ).pipe(
-          Effect.tapError((error) => Effect.logWarning("pi didn't list its models", error)),
+          Effect.tapError((error) => warn("pi didn't list its models", error)),
           Effect.mapError(
             () => new HostThreadError({ message: "pi didn't list its models. Try again." }),
           ),

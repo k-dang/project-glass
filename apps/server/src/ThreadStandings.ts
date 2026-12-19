@@ -3,9 +3,8 @@ import {
   KeptThread,
   type Thread,
   type ThreadPullRequest,
-  type ThreadStanding,
   ThreadsRemoved,
-  ThreadStandingList,
+  type ThreadStandingList,
 } from "@glass/contracts"
 import {
   Context,
@@ -21,12 +20,11 @@ import {
 import { Issues } from "./Issues"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
-import { isSettledBy, standingOf } from "./threadStanding"
+import { isSettledBy, standingOf, type StandingFacts } from "./threadStanding"
 import { Transcripts } from "./Transcripts"
+import { warn } from "./diagnosticLog"
 
 const sameIds = Schema.toEquivalence(Schema.Array(Schema.String))
-
-const sameStandings = Schema.toEquivalence(ThreadStandingList)
 
 type DoneIssues = ReadonlyMap<string, ReadonlyMap<number, DateTime.Utc>>
 
@@ -49,12 +47,23 @@ const doneIssues = (issues: ReadonlyArray<Issue>): DoneIssues => {
 const statesByThread = (listed: ReadonlyArray<ThreadPullRequest>) =>
   new Map(listed.map(({ threadId, state }) => [threadId, state] as const))
 
-interface ThreadWithStanding {
-  readonly thread: Thread
-  readonly standing: ThreadStanding
+interface StandingRow {
+  readonly facts: StandingFacts
+  readonly listed: ThreadStandingList[number]
 }
 
-const isSettled = ({ standing }: ThreadWithStanding) => Predicate.isTagged(standing, "Settled")
+const sameFacts = (a: StandingFacts, b: StandingFacts) =>
+  a.thread.lead === b.thread.lead &&
+  a.thread.forReview === b.thread.forReview &&
+  a.waiting === b.waiting &&
+  a.running === b.running &&
+  a.backgrounded === b.backgrounded &&
+  a.lastEnd === b.lastEnd &&
+  a.lastEndUnseen === b.lastEndUnseen &&
+  a.pullRequest === b.pullRequest &&
+  a.issueDoneAt === b.issueDoneAt &&
+  a.keptGoing === b.keptGoing &&
+  a.settledByHand === b.settledByHand
 
 export class ThreadStandings extends Context.Service<
   ThreadStandings,
@@ -76,21 +85,23 @@ export class ThreadStandings extends Context.Service<
       const transcripts = yield* Transcripts
       const issues = yield* Issues
 
-      const standings = () =>
-        Stream.zipLatestAll(
-          threads.watch().pipe(Stream.orDie),
-          pullRequests.watch().pipe(Stream.map(statesByThread)),
-          issues.watch().pipe(Stream.map(doneIssues)),
-          transcripts.running,
-          transcripts.backgrounded,
-          transcripts.waiting,
-          transcripts.unseen,
-          transcripts.ended,
-          threads.keptGoing,
-          threads.settledByHand,
-        ).pipe(
-          Stream.map(
-            ([
+      const standings = Stream.zipLatestAll(
+        threads.watch().pipe(Stream.orDie),
+        pullRequests.watch().pipe(Stream.map(statesByThread)),
+        issues.watch().pipe(Stream.map(doneIssues)),
+        transcripts.running,
+        transcripts.backgrounded,
+        transcripts.waiting,
+        transcripts.unseen,
+        transcripts.ended,
+        threads.keptGoing,
+        threads.settledByHand,
+      ).pipe(
+        Stream.mapAccum(
+          () => new Map<string, StandingRow>(),
+          (
+            previous,
+            [
               all,
               states,
               done,
@@ -101,36 +112,57 @@ export class ThreadStandings extends Context.Service<
               ended,
               keptGoing,
               settledByHand,
-            ]) =>
-              all.map((thread): ThreadWithStanding => {
-                const { id, startedBy, issue } = thread
+            ],
+          ) => {
+            const next = new Map<string, StandingRow>()
+            const settled: Thread[] = []
 
-                return {
-                  thread,
-                  standing: standingOf({
-                    thread,
-                    waiting: waiting.has(id),
-                    running: running.has(id),
-                    backgrounded: backgrounded.has(id),
-                    lastEnd: unseen.get(id) ?? ended.get(id),
-                    lastEndUnseen: unseen.has(id),
-                    pullRequest: states.get(id),
-                    issueDoneAt:
-                      startedBy === null || issue === null
-                        ? undefined
-                        : done.get(startedBy)?.get(issue),
-                    keptGoing: keptGoing.get(id),
-                    settledByHand: settledByHand.get(id),
-                  }),
-                }
-              }),
-          ),
-        )
+            const listed = all.map((thread) => {
+              const { id, startedBy, issue } = thread
 
-      const settledNow = standings().pipe(
+              const facts: StandingFacts = {
+                thread,
+                waiting: waiting.has(id),
+                running: running.has(id),
+                backgrounded: backgrounded.has(id),
+                lastEnd: unseen.get(id) ?? ended.get(id),
+                lastEndUnseen: unseen.has(id),
+                pullRequest: states.get(id),
+                issueDoneAt:
+                  startedBy === null || issue === null
+                    ? undefined
+                    : done.get(startedBy)?.get(issue),
+                keptGoing: keptGoing.get(id),
+                settledByHand: settledByHand.get(id),
+              }
+
+              const old = previous.get(id)
+
+              const row =
+                old && sameFacts(old.facts, facts)
+                  ? old
+                  : {
+                      facts,
+                      listed: { threadId: id, standing: standingOf(facts) },
+                    }
+
+              next.set(id, row)
+
+              if (Predicate.isTagged(row.listed.standing, "Settled")) settled.push(thread)
+
+              return row.listed
+            })
+
+            return [next, [{ listed, settled }]] as const
+          },
+        ),
+      )
+
+      const shared = yield* Stream.share(standings, { capacity: 1, replay: 1, strategy: "sliding" })
+
+      const settledNow = standings.pipe(
         Stream.runHead,
-        Effect.map(Option.getOrElse((): ReadonlyArray<ThreadWithStanding> => [])),
-        Effect.map((all) => all.filter(isSettled).map(({ thread }) => thread)),
+        Effect.map((current) => Option.getOrUndefined(current)?.settled ?? []),
       )
 
       const settledById = Effect.fnUntraced(function* (threadId: string) {
@@ -179,7 +211,7 @@ export class ThreadStandings extends Context.Service<
           const exit = yield* Effect.exit(threads.removeIf(id, settledById(id), force))
 
           if (Exit.isFailure(exit)) {
-            yield* Effect.logWarning("Couldn't remove a Settled Thread", id, exit.cause)
+            yield* warn("Couldn't remove a Settled Thread", exit.cause)
             failed.push(id)
           } else if (exit.value === "unwanted") skipped.push(id)
           else if (exit.value === "removed") removed.push(id)
@@ -190,16 +222,10 @@ export class ThreadStandings extends Context.Service<
       })
 
       return ThreadStandings.of({
-        watch: () =>
-          standings().pipe(
-            Stream.map((all) =>
-              all.map(({ thread, standing }) => ({ threadId: thread.id, standing })),
-            ),
-            Stream.changesWith(sameStandings),
-          ),
+        watch: () => shared.pipe(Stream.map(({ listed }) => listed)),
         watchSettled: () =>
-          standings().pipe(
-            Stream.map((all) => all.filter(isSettled).map(({ thread }) => thread.id)),
+          shared.pipe(
+            Stream.map(({ settled }) => settled.map(({ id }) => id)),
             Stream.changesWith(sameIds),
           ),
         isSettled: settledById,

@@ -18,6 +18,7 @@ import {
   type TurnEnding,
 } from "@glass/contracts"
 import { DateTime, Effect, Layer, Match, Option, Predicate, Stream } from "effect"
+import { withUnit } from "./wideEvents"
 import { AgentReviews } from "./AgentReviews"
 import { glassWentAway } from "./cutOffTurns"
 import { EventLog, KEPT_FOR, type NewEvent } from "./EventLog"
@@ -27,6 +28,7 @@ import { Subscriptions } from "./Subscriptions"
 import { ThreadPullRequests } from "./ThreadPullRequests"
 import { Threads } from "./Threads"
 import { type EndedUpdate, Transcripts } from "./Transcripts"
+import { warn } from "./diagnosticLog"
 
 const failureOf = (ending: TurnEnding) =>
   Match.value(ending).pipe(
@@ -144,7 +146,7 @@ export const GlassSource = Layer.effectDiscard(
 
     const reportAfter = (threadId: string) =>
       threads.followBranch(threadId).pipe(
-        Effect.catchCause((cause) => Effect.logWarning("Couldn't read a Thread's branch", cause)),
+        Effect.catchCause((cause) => warn("Couldn't read a Thread's branch", cause)),
         Effect.andThen(reports.standing(threadId)),
       )
 
@@ -323,7 +325,7 @@ export const GlassSource = Layer.effectDiscard(
             ]
           }).pipe(
             Effect.catch((cause) =>
-              Effect.logWarning("Couldn't read a started Agent review", cause).pipe(
+              warn("Couldn't read a started Agent review", cause).pipe(
                 Effect.as<ReadonlyArray<NewEvent>>([]),
               ),
             ),
@@ -341,8 +343,8 @@ export const GlassSource = Layer.effectDiscard(
 
       yield* eventLog.record("glass", [...fromThreads, ...fromReviews])
     }).pipe(
-      Effect.catch((cause) => Effect.logWarning("Couldn't report on started work", cause)),
-      Effect.withSpan("GlassSource.report", { root: true }),
+      Effect.catch((cause) => warn("Couldn't report on started work", cause)),
+      withUnit("GlassSource.report"),
     )
 
     const changes = subscriptions.changes.pipe(
@@ -383,9 +385,7 @@ export const GlassSource = Layer.effectDiscard(
           }),
         ),
       ),
-      Stream.catch((cause) =>
-        Stream.fromEffect(Effect.logWarning("Stopped following started work", cause)),
-      ),
+      Stream.catch((cause) => Stream.fromEffect(warn("Stopped following started work", cause))),
     )
 
     yield* changes.pipe(
@@ -409,7 +409,7 @@ export const GlassSource = Layer.effectDiscard(
         Effect.flatMap((last) =>
           Effect.forEach(toldIn(last), markSeen, { concurrency: 1, discard: true }),
         ),
-        Effect.catch((cause) => Effect.logWarning("Couldn't mark told work seen", cause)),
+        Effect.catch((cause) => warn("Couldn't mark told work seen", cause)),
       )
 
     yield* (yield* transcripts.subscribeEnded).pipe(

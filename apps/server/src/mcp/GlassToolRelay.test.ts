@@ -1,17 +1,18 @@
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { assert, it } from "@effect/vitest"
-import { Context, Effect, Layer, Predicate, Schema } from "effect"
+import { Context, Effect, Layer, Option, Predicate, Schema } from "effect"
 import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai"
 import { SqlClient } from "effect/sql"
+import { initialize } from "../../test/mcpClient"
 import { migrationLoader } from "../Migrations"
 import { Reports } from "../Reports"
 import type { RelayedToolCall } from "../agentHost/protocol"
-import { GlassToolRelay, refused, ToolCallOrigin } from "./GlassToolRelay"
+import { GlassToolRelay, refused, registerGlassTools, ToolCallOrigin } from "./GlassToolRelay"
 import { McpCaller } from "./McpCredentials"
 import { ReportToolHandlers, ReportTools } from "./reportTools"
 import { wideEvents } from "../wideEvents"
 
-const named = (text: string) => new McpSchema.CallToolResult({ content: [{ type: "text", text }] })
+const localId = "381aef83-f162-4a11-b882-7fe2b607fc57"
 
 const thread = (id: string, sandboxProvider: string | null, reviewBrief: string | null) => ({
   id,
@@ -26,7 +27,8 @@ const thread = (id: string, sandboxProvider: string | null, reviewBrief: string 
   review_brief: reviewBrief,
 })
 
-const Say = Toolkit.make(
+const TestTools = Toolkit.make(
+  Tool.make("caller", { success: Schema.String }),
   Tool.make("say", {
     parameters: Schema.Struct({ message: Schema.String }),
     success: Schema.String,
@@ -35,8 +37,22 @@ const Say = Toolkit.make(
 
 const relay = Effect.gen(function* () {
   const context = yield* Layer.build(
-    GlassToolRelay.layer.pipe(
-      Layer.provideMerge(McpServer.McpServer.layer),
+    registerGlassTools(TestTools).pipe(
+      Layer.provide(
+        TestTools.toLayer({
+          caller: () =>
+            Effect.gen(function* () {
+              const caller = yield* McpCaller.current
+              const client = yield* Effect.serviceOption(McpSchema.McpServerClient)
+
+              if (Option.isSome(client)) return "client"
+
+              return Predicate.isTagged(caller, "Thread") ? caller.threadId : caller._tag
+            }),
+          say: ({ message }) => Effect.succeed(`Said ${message.length}`),
+        }),
+      ),
+      Layer.provideMerge(GlassToolRelay.layer),
       Layer.provideMerge(
         SqliteMigrator.layer({ loader: migrationLoader }).pipe(
           Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })),
@@ -48,26 +64,10 @@ const relay = Effect.gen(function* () {
   const sql = Context.get(context, SqlClient.SqlClient)
 
   yield* sql`INSERT INTO thread ${sql.insert([
-    thread("local", null, null),
+    thread(localId, null, null),
     thread("sandboxed", "fake", null),
     thread("review", null, "{}"),
   ])}`
-
-  yield* Context.get(context, McpServer.McpServer).addTool({
-    tool: new McpSchema.Tool({ name: "caller", inputSchema: { type: "object", properties: {} } }),
-    annotations: Context.empty(),
-    handle: () =>
-      McpCaller.current.pipe(
-        Effect.map((caller) =>
-          named(Predicate.isTagged(caller, "Thread") ? caller.threadId : caller._tag),
-        ),
-      ),
-  })
-
-  yield* McpServer.registerToolkit(Say).pipe(
-    Effect.provide(Say.toLayer({ say: ({ message }) => Effect.succeed(`Said ${message.length}`) })),
-    Effect.provideContext(context),
-  )
 
   const glassToolRelay = Context.get(context, GlassToolRelay)
 
@@ -78,12 +78,36 @@ const relay = Effect.gen(function* () {
   ) => glassToolRelay.answer(origin, { callId: "call", threadId, turnId: null, ...call })
 })
 
+it.effect("dispatches with the Thread identity and no inherited session client", () =>
+  Effect.gen(function* () {
+    const answer = yield* relay
+
+    const initializePayload = Schema.decodeUnknownSync(McpSchema.Initialize.payloadSchema)(
+      initialize.params,
+    )
+
+    const result = yield* answer(ToolCallOrigin.ThisDevice(), localId).pipe(
+      Effect.provide(
+        Layer.mock(McpSchema.McpServerClient)({
+          clientId: 1,
+          protocolVersion: "2025-11-25",
+          clientCapabilities: initializePayload.capabilities,
+          clientInfo: initializePayload.clientInfo,
+          initializePayload,
+        }),
+      ),
+    )
+
+    assert.strictEqual(result.structuredContent, localId)
+  }),
+)
+
 it.effect("refuses a Sandbox's call stamped with another Thread", () =>
   Effect.gen(function* () {
     const answer = yield* relay
 
     assert.deepStrictEqual(
-      yield* answer(ToolCallOrigin.Sandbox({ threadId: "sandboxed" }), "local"),
+      yield* answer(ToolCallOrigin.Sandbox({ threadId: "sandboxed" }), localId),
       refused,
     )
   }),
@@ -113,8 +137,9 @@ it.effect(
       const said = { name: "say", arguments: { message: "the user's private words" } }
 
       yield* Effect.all([
-        answer(ToolCallOrigin.ThisDevice(), "local", said),
-        answer(ToolCallOrigin.ThisDevice(), "sandboxed", said),
+        answer(ToolCallOrigin.ThisDevice(), localId, said),
+        answer(ToolCallOrigin.ThisDevice(), "private words", said),
+        answer(ToolCallOrigin.ThisDevice(), localId, { name: "private words", arguments: {} }),
       ]).pipe(Effect.provide(wideEvents("backend", (line) => lines.push(line))))
 
       assert.notInclude(lines.join(""), "private words")
@@ -125,13 +150,13 @@ it.effect(
           return { event, tool, caller_id, tool_failed }
         }),
         [
-          { event: "GlassToolRelay.answer", tool: "say", caller_id: "local", tool_failed: false },
-          {
+          { event: "GlassToolRelay.answer", tool: "say", caller_id: localId, tool_failed: false },
+          ...Array.from({ length: 2 }, () => ({
             event: "GlassToolRelay.answer",
-            tool: "say",
-            caller_id: "sandboxed",
+            tool: undefined,
+            caller_id: undefined,
             tool_failed: true,
-          },
+          })),
         ],
       )
     }),
@@ -141,9 +166,17 @@ it.effect(
   "offers a Thread's host the tools for Threads, and neither offers nor runs a tool that isn't for Threads",
   () =>
     Effect.gen(function* () {
+      const hidden = Toolkit.make(
+        Tool.make("for_another_client", { success: Schema.String }).annotate(
+          McpSchema.EnabledWhen,
+          ({ clientInfo }) => clientInfo?.name === "another-client",
+        ),
+      )
+
       const context = yield* Layer.build(
-        GlassToolRelay.layer.pipe(
-          Layer.provideMerge(McpServer.toolkit(ReportTools)),
+        registerGlassTools(Toolkit.merge(ReportTools, hidden)).pipe(
+          Layer.provide(hidden.toLayer({ for_another_client: () => Effect.succeed("ran") })),
+          Layer.provideMerge(GlassToolRelay.layer),
           Layer.provide(ReportToolHandlers),
           Layer.provide(Layer.mock(Reports)({})),
           Layer.provideMerge(McpServer.McpServer.layer),
@@ -160,35 +193,33 @@ it.effect(
 
       yield* Context.get(context, McpServer.McpServer).addTool({
         tool: new McpSchema.Tool({
-          name: "for_another_client",
+          name: "session_only",
           inputSchema: { type: "object", properties: {} },
         }),
-        annotations: Context.make(
-          McpSchema.EnabledWhen,
-          ({ clientInfo }) => clientInfo?.name === "another-client",
-        ),
-        handle: () => Effect.succeed(named("ran")),
+        annotations: Context.empty(),
+        handle: () => Effect.succeed(new McpSchema.CallToolResult({ content: [] })),
       })
 
       const glassToolRelay = Context.get(context, GlassToolRelay)
-      yield* glassToolRelay.toolsRegistered
 
       assert.deepStrictEqual(
         (yield* glassToolRelay.tools).map(({ name }) => name),
         ["write_report"],
       )
 
-      const called = yield* glassToolRelay.answer(
-        ToolCallOrigin.Sandbox({ threadId: "sandboxed" }),
-        {
-          callId: "call",
-          threadId: "sandboxed",
-          turnId: null,
-          name: "for_another_client",
-          arguments: {},
-        },
-      )
+      for (const name of ["for_another_client", "session_only"]) {
+        const called = yield* glassToolRelay.answer(
+          ToolCallOrigin.Sandbox({ threadId: "sandboxed" }),
+          {
+            callId: "call",
+            threadId: "sandboxed",
+            turnId: null,
+            name,
+            arguments: {},
+          },
+        )
 
-      assert.isTrue(called.isError)
+        assert.isTrue(called.isError)
+      }
     }),
 )

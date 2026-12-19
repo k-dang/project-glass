@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test"
-import { REPLAYED_PREFIX } from "../server/test/replayedNames.ts"
+import { REPLAYED_PREFIX } from "../server/test/galleryReplay.ts"
+import { settledPage } from "./inPage.ts"
 
 export interface State {
   readonly area: string
@@ -73,8 +74,6 @@ export const threadsList = async (window: Page) => {
 
 const demoRows = (list: Locator) => list.getByRole("link").filter({ hasNotText: REPLAYED_PREFIX })
 
-const markers = /Finished|Working|Waiting on you|Failed/
-
 const listRow = (
   name: string,
   row: (list: Locator) => Locator,
@@ -89,8 +88,7 @@ const listRow = (
     focus: found,
     focusPadding: 0,
     reach: async (window) => {
-      await threadsList(window)
-      await setUp?.(window)
+      await (setUp ?? threadsList)(window)
       await found(window).scrollIntoViewIfNeeded()
     },
   }
@@ -99,28 +97,56 @@ const listRow = (
 const finishedRows = (list: Locator) =>
   list.getByRole("link", { description: /Finished/ }).filter({ hasNotText: REPLAYED_PREFIX })
 
-const workingRow = (list: Locator) =>
-  list.getByRole("link", { name: "Inspect the repository layout", exact: true })
+const workingThread = "Inspect the repository layout"
 
-const openRow = async (window: Page, row: (list: Locator) => Locator) => {
+const finishedThread = "Look around the repository"
+
+const threadLink = (list: Locator, name: string) => list.getByRole("link", { name, exact: true })
+
+async function* threadPages(window: Page) {
   const list = await threadsList(window)
-  const href = await row(list).getAttribute("href")
-  const opened = list.locator(`a[href="${href}"]`)
-  await opened.click()
-  await opened.and(list.locator('[aria-current="page"]')).waitFor()
+  const viewport = list.locator("..")
 
-  return { list, opened }
+  await list.getByRole("link").first().waitFor()
+  await viewport.evaluate((pane) => pane.scrollTo(0, 0))
+
+  for (;;) {
+    await window.evaluate(settledPage)
+    yield list
+
+    const moved = await viewport.evaluate((pane) => {
+      const top = pane.scrollTop
+      pane.scrollTop += pane.clientHeight
+
+      return pane.scrollTop > top
+    })
+
+    if (!moved) break
+  }
+
+  await viewport.evaluate((pane) => pane.scrollTo(0, 0))
 }
 
 const thread = async (window: Page, name: string) => {
-  await (await threadsList(window)).getByRole("link", { name, exact: true }).click()
-  await transcript(window).waitFor()
+  for await (const list of threadPages(window)) {
+    const link = threadLink(list, name)
+
+    if ((await link.count()) === 0) continue
+
+    await link.click()
+    await link.and(list.locator('[aria-current="page"]')).waitFor()
+    await transcript(window).waitFor()
+
+    return
+  }
+
+  throw new Error(`No Thread named "${name}" in the sidebar`)
 }
 
 const panePicker = (window: Page) => window.getByRole("complementary", { name: "Pane picker" })
 
 export const openPanePicker = async (window: Page) => {
-  await thread(window, "Look around the repository")
+  await thread(window, finishedThread)
   await window.keyboard.press("ControlOrMeta+D")
   await panePicker(window).waitFor()
 }
@@ -393,36 +419,30 @@ export const states: ReadonlyArray<State> = [
       await window.getByRole("alertdialog", { name: /^Remove / }).waitFor()
     },
   },
-  {
-    area: "Threads list",
-    name: "Open",
-    focus: (window) =>
-      window.getByRole("navigation", { name: "Threads list" }).locator('a[aria-current="page"]'),
-    focusPadding: 0,
-    reach: async (window) => {
-      await openRow(window, workingRow)
+  listRow(
+    "Open",
+    (list) => list.locator('a[aria-current="page"]'),
+    async (window) => {
+      await thread(window, workingThread)
       await window.mouse.move(0, 0)
     },
-  },
+  ),
   listRow(
     "Seen",
-    (list) =>
-      demoRows(list)
-        .and(list.locator('a:not([aria-current="page"])'))
-        .filter({ hasNotText: markers }),
+    (list) => threadLink(list, finishedThread),
     async (window) => {
-      const { list, opened } = await openRow(window, (rows) => finishedRows(rows).last())
-      await opened.and(list.getByRole("link", { description: /Finished/ })).waitFor({
-        state: "detached",
-      })
-      await openRow(window, workingRow)
+      await thread(window, finishedThread)
+      await window
+        .getByRole("link", { name: finishedThread, exact: true, description: /Finished/ })
+        .waitFor({ state: "detached" })
+      await thread(window, workingThread)
     },
   ),
   {
     area: "Threads",
     name: "Finished",
     focus: turns,
-    reach: (window) => thread(window, "Look around the repository"),
+    reach: (window) => thread(window, finishedThread),
   },
   {
     area: "Threads",
@@ -520,7 +540,6 @@ export const states: ReadonlyArray<State> = [
     reach: async (window) => {
       await copyPullRequestLink(window)
 
-      // WARNING: The toast dismisses itself after a few seconds; hovering it holds it open.
       await toast(window).hover()
     },
     after: async (window) => {
@@ -616,15 +635,10 @@ interface Replay {
 }
 
 const openReplayed = async (window: Page, { harness, scenario }: Replay) => {
-  const link = (await threadsList(window)).getByRole("link", {
-    name: `${REPLAYED_PREFIX}${harness}/${scenario}`,
-    exact: true,
-  })
+  await thread(window, `${REPLAYED_PREFIX}${harness}/${scenario}`)
+  const hideDetails = window.getByRole("button", { name: "Hide details", exact: true })
 
-  const href = await link.getAttribute("href")
-  await link.click()
-  await window.waitForURL((url) => href !== null && url.href.endsWith(href))
-  await transcript(window).waitFor()
+  if (await hideDetails.isVisible()) await hideDetails.click()
 }
 
 const expandAll = async (window: Page) => {
@@ -650,17 +664,18 @@ const replayOf = (label: string): ReadonlyArray<Replay> => {
 }
 
 export const replays = async (window: Page) => {
-  const links = (await threadsList(window)).getByRole("link", {
-    name: new RegExp(`^${REPLAYED_PREFIX}`),
-  })
+  const labels = new Set<string>()
 
-  await links.first().waitFor()
+  for await (const list of threadPages(window)) {
+    const links = list.getByRole("link", { name: new RegExp(`^${REPLAYED_PREFIX}`) })
 
-  const labels = await links.evaluateAll((found) => found.map((link) => link.ariaLabel))
+    for (const label of await links.evaluateAll((found) => found.map((link) => link.ariaLabel)))
+      if (label !== null) labels.add(label)
+  }
 
-  return labels
-    .flatMap((label) => (label === null ? [] : replayOf(label)))
-    .toSorted((a, b) => a.scenario.localeCompare(b.scenario))
+  if (labels.size === 0) throw new Error("No replayed Threads in the sidebar")
+
+  return [...labels].flatMap(replayOf).toSorted((a, b) => a.scenario.localeCompare(b.scenario))
 }
 
 export const replayedStates = (found: ReadonlyArray<Replay>): ReadonlyArray<State> =>

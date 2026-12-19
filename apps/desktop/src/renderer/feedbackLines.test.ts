@@ -80,7 +80,7 @@ describe("feedbackAnnotations", () => {
   const notes = [note("old-side", "read-2", "old", 2), note("older", "read-1", "new", 3)]
 
   const annotations = (path: string, extra: FeedbackExtra | null) =>
-    feedbackAnnotations(notes, "read-2", extra)(path).annotations
+    feedbackAnnotations(notes, "read-2", extra)(path)
 
   it("places notes from the displayed Changes under the last line of their range", () => {
     expect(annotations("greet.ts", null)).toEqual([

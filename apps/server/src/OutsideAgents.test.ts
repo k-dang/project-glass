@@ -1,4 +1,4 @@
-import { it } from "@effect/vitest"
+import { assert, it } from "@effect/vitest"
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { Deferred, Effect, Fiber, Layer, Option } from "effect"
 import { SqlClient } from "effect/sql"
@@ -45,7 +45,8 @@ it.effect("ends a credential whose agent is revoked while it authenticates", () 
       yield* outsideAgents.issue("Claude Code")
       yield* Deferred.succeed(resume, undefined)
 
-      const credential = Option.getOrThrow(yield* Fiber.join(authenticating))
+      const credential = Option.getOrUndefined(yield* Fiber.join(authenticating))
+      assert.isDefined(credential, "The in-flight credential should report its revocation")
 
       yield* credential.revoked
     }).pipe(

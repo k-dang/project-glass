@@ -16,6 +16,7 @@ import { Selection, TextSelection } from "@tiptap/pm/state"
 import { type EditorView } from "@tiptap/pm/view"
 import { type Content, Editor, EditorContent, type EditorEvents } from "@tiptap/react"
 import { DialogTrigger } from "@ui-sdk/react/dialog"
+import { createTriggerMenuController } from "@ui-sdk/react/trigger-menu"
 import { Predicate } from "effect"
 import { ArrowUp, LoaderCircle, Paperclip, Square, X } from "lucide-react"
 import { memo, type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
@@ -23,7 +24,7 @@ import { BorderBeam } from "@/components/border-beam/BorderBeam"
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group"
 import { Suggestion, Suggestions } from "@/components/ui/suggestion"
 import { threadColumn } from "./threadColumn"
-import { noCommands, noFiles } from "./threadsArea"
+import { noCommands, type FileSource } from "./threadsArea"
 import { CommandHighlight, useCommandSource } from "./Commands"
 import { pastedSlice, toContent, Mention, toMessage } from "./composerDocument"
 import { createImageViewer, ImageViewer, type ImageViewerController } from "./ImageViewer"
@@ -150,7 +151,7 @@ type MessageBoxProps = {
   onStop: (() => void) | null
   beam?: boolean
   commands?: ReadonlyArray<AgentCommand>
-  files?: ReadonlyArray<string>
+  fileSource?: FileSource | undefined
   pickers?: ReactNode
   suggestions?: ReadonlyArray<ComposerSuggestion>
   children?: ReactNode
@@ -180,8 +181,9 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
   const awaiting = sending === "held" || sending === "untouched"
   const blocked = props.blocked || sending !== null
 
-  const mentions = useMentionSource(!props.textOnly, props.files ?? noFiles)
+  const mentions = useMentionSource(!props.textOnly, props.fileSource)
   const commands = useCommandSource(editor, props.commands ?? noCommands)
+  const [picker] = useState(createTriggerMenuController)
   const [pickerAnchor, setPickerAnchor] = useState<HTMLDivElement | null>(null)
 
   useLayoutEffect(() => {
@@ -312,13 +314,16 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
           "data-slot": "input-group-control",
           class: "max-h-60 w-full flex-1 overflow-y-auto p-3 text-base outline-none md:text-sm",
         },
+        handleDOMEvents: {
+          keydown: (_view, event) => event.key === "Escape" && picker.isOpen(),
+        },
         handleKeyDown: (_view, event) => handlers.current.onKeyDown(event),
         handlePaste: (view, event) => handlers.current.onPaste(view, event),
         handleDrop: (view, event, _slice, moved) => handlers.current.onDrop(view, event, moved),
         clipboardTextSerializer: (slice) => toMessage(slice.content),
       },
     })
-  }, [editor, label, placeholder, awaiting])
+  }, [editor, label, placeholder, awaiting, picker])
 
   return (
     <>
@@ -353,7 +358,12 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
             </Suggestions>
           )}
           <div ref={setPickerAnchor}>
-            <ComposerPicker editor={editor} sources={[mentions, commands]} anchor={pickerAnchor} />
+            <ComposerPicker
+              menu={picker}
+              editor={editor}
+              sources={[mentions, commands]}
+              anchor={pickerAnchor}
+            />
             <InputGroup className="has-[[data-slot=input-group-control]:focus-visible]:border-foreground/25 has-[[data-slot=input-group-control]:focus-visible]:ring-0">
               {composed.images.length > 0 && (
                 <InputGroupAddon align="block-start" className="flex-wrap gap-2">

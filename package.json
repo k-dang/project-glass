@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node scripts/dev.ts",
     "dev:fake": "node scripts/dev.ts --fake",
+    "glass": "node apps/cli/dist/glass.mjs",
     "start": "pnpm build && pnpm --filter @glass/desktop start",
     "build": "pnpm -r --filter=./apps/* build",
     "dist": "pnpm build && pnpm --filter @glass/desktop dist",

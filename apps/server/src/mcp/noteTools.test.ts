@@ -181,6 +181,10 @@ describe("A Lead's Notes", () => {
         const fromSandbox = yield* call(f, sandboxed.id, "read_note", { name: "local.md" })
         const fromHere = yield* call(f, local.id, "read_note", { name: "sandbox.md" })
 
+        const [first, second] = yield* f.transcript(local.id, settled(2))
+        assert.include(promptsIn(first)[0] ?? "", "Keep PRs small.")
+        assert.deepStrictEqual(promptsIn(second), [])
+
         assert.equal(decodeNote(fromSandbox).text, "Renamed the greeting.")
         assert.equal(decodeNote(fromHere).changedBy, sandboxed.id)
         assert.deepStrictEqual(yield* listed(f, sandboxed.id), [
@@ -189,29 +193,6 @@ describe("A Lead's Notes", () => {
           ["local.md", local.id],
           ["sandbox.md", sandboxed.id],
         ])
-      }),
-  )
-
-  it.live(
-    "reach a Thread the Lead starts in its first message, the Rules with how to read the Notes",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* threadsFixture
-        const lead = yield* f.startLead("The greeting.")
-        yield* call(f, lead.id, "write_note", {
-          name: "Rules",
-          text: "Never push to main.",
-          version: 1,
-        })
-
-        const thread = yield* startFor(f, lead.id, "Rename the greeting")
-        yield* f.send(thread.id, "Again")
-        const [first, second] = yield* f.transcript(thread.id, settled(2))
-
-        const [given] = promptsIn(first)
-        assert.include(given, "Never push to main.")
-        assert.include(given, "list_notes")
-        assert.deepStrictEqual(promptsIn(second), [])
       }),
   )
 })

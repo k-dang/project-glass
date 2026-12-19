@@ -16,15 +16,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, vi } from "vite-plus/test"
 import { connectRpcClient } from "../src/rpcSocket"
-import { AgentRunners } from "../src/agentRunners"
-import { Checkouts } from "../src/Checkouts"
 import { McpCredentials } from "../src/mcp/McpCredentials"
 import { OutsideAgents } from "../src/OutsideAgents"
-import { GlassMcpTools } from "../src/mcp/server"
-import { serve } from "../src/server"
 import { startFakeGitHub } from "./fakeGitHub"
 import { removeGlassHome } from "./glassHome"
-import { testConfig, testServer } from "./testServer"
+import { testConfig, testServer, type TestServerOptions } from "./testServer"
 import { VIEWER } from "./fakePullRequest"
 import { until } from "./until.ts"
 
@@ -39,7 +35,6 @@ export const stubHome = (home: string) => {
 }
 
 export const isolatedHome = Effect.acquireRelease(
-  // WARNING: On macOS the temporary folder sits behind /private, so use the real path programs print.
   Effect.promise(() => mkdtemp(join(tmpdir(), "glass-test-")).then((made) => realpath(made))),
   (directory) => Effect.promise(() => removeGlassHome(directory)),
 )
@@ -49,9 +44,7 @@ afterEach(() => vi.unstubAllEnvs())
 export const startBackend = Effect.fnUntraced(function* (
   env: Record<string, string>,
   homeDirectory?: string,
-  agentRunners: Parameters<typeof serve>[0] = AgentRunners.layer,
-  mcpTools: Parameters<typeof serve>[1] = GlassMcpTools,
-  checkouts: Parameters<typeof serve>[2] = Checkouts.layer,
+  overrides?: TestServerOptions,
 ) {
   const webSocketConstructor = yield* Effect.serviceOption(Socket.WebSocketConstructor).pipe(
     Effect.flatMap(
@@ -72,11 +65,11 @@ export const startBackend = Effect.fnUntraced(function* (
       : { GH_TOKEN: VIEWER.token, GLASS_GITHUB_API_URL: (yield* startFakeGitHub()).url }
 
   const services = yield* Layer.build(
-    testServer(agentRunners, mcpTools, checkouts).pipe(
+    testServer(overrides).pipe(
       Layer.provide(
         testConfig({
           GLASS_TOKEN: LAUNCH_TOKEN,
-          GLASS_ALLOWED_ORIGINS: RENDERER_ORIGIN,
+          GLASS_RENDERER_ORIGIN: RENDERER_ORIGIN,
           GLASS_HOME: home,
           GLASS_GIT_REMOTE: join(home, "no-git-remote"),
           ...github,
@@ -94,9 +87,6 @@ export const startBackend = Effect.fnUntraced(function* (
     Effect.provideService(Socket.WebSocketConstructor, webSocketConstructor),
   )
 
-  // WARNING: Effect drops a connecting WebSocket's error listener, which ws then throws uncaught, so connect before returning.
-  yield* client.ListSandboxProviders()
-
   return {
     baseUrl,
     client,
@@ -111,9 +101,7 @@ export type Backend = Effect.Success<ReturnType<typeof startBackend>>
 export const restartableBackend = Effect.fnUntraced(function* (
   env: Record<string, string>,
   home: string,
-  agentRunners?: Parameters<typeof serve>[0],
-  mcpTools?: Parameters<typeof serve>[1],
-  checkouts?: Parameters<typeof serve>[2],
+  overrides?: TestServerOptions,
 ) {
   const services = yield* Effect.context()
   let running: Scope.Closeable | null = null
@@ -134,7 +122,7 @@ export const restartableBackend = Effect.fnUntraced(function* (
     const scope = yield* Scope.make()
     running = scope
 
-    return yield* startBackend(env, home, agentRunners, mcpTools, checkouts).pipe(
+    return yield* startBackend(env, home, overrides).pipe(
       Scope.provide(scope),
       Effect.provideContext(services),
     )

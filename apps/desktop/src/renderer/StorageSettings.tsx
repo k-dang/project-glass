@@ -95,8 +95,12 @@ function UsageCells(props: {
           style={{ backgroundColor: props.color, transform: `scaleX(${props.share})` }}
         />
       </span>
-      <span className="w-10 text-right text-muted-foreground">{formatShare(props.share)}</span>
-      <span className={`w-16 text-right ${variant.figure}`}>{formatBytes(props.bytes)}</span>
+      <span data-slot="storage-share" className="w-10 text-right text-muted-foreground">
+        {formatShare(props.share)}
+      </span>
+      <span data-slot="storage-size" className={`w-16 text-right ${variant.figure}`}>
+        {formatBytes(props.bytes)}
+      </span>
     </>
   )
 }
@@ -153,7 +157,7 @@ function StorageDetails({ items }: { items: ReadonlyArray<StorageItem> }) {
   return (
     <div className="flex flex-col gap-5">
       <p className="text-2xl font-medium tracking-tight tabular-nums">
-        {formatBytes(total)} on disk
+        <span data-slot="storage-size">{formatBytes(total)}</span> on disk
         {largest !== undefined && (
           <span className="text-muted-foreground"> · largest is {largest.label}</span>
         )}

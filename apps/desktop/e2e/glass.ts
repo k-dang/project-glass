@@ -13,6 +13,7 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { BackendFailure } from "@glass/contracts/desktop"
+import { electronArgs } from "../../../scripts/electronLaunch"
 import type { TourAnswer } from "../../server/src/tourPrompt"
 import { writeAgentCommands } from "../../server/test/agentCommands"
 import { bundledPi } from "../../server/test/demoThread"
@@ -63,8 +64,7 @@ const ready = async (app: ElectronApplication) => {
   return page
 }
 
-// WARNING: on Windows Playwright starts Electron through a shell, so killing that process alone leaves Electron running.
-const killTree = (launched: ChildProcess) => {
+const killTestApp = (launched: ChildProcess) => {
   if (process.platform === "win32" && launched.pid !== undefined)
     spawnSync("taskkill", ["/pid", String(launched.pid), "/T", "/F"], { windowsHide: true })
   else launched.kill("SIGKILL")
@@ -75,7 +75,7 @@ const close = async (app: ElectronApplication) => {
   const outcome = await Promise.race([app.close(), limit.passed]).finally(limit.clear)
 
   if (outcome !== "late") return
-  killTree(app.process())
+  killTestApp(app.process())
   throw new Error(`Glass didn't close within ${CLOSE_LIMIT / 1000}s, so it was killed`)
 }
 
@@ -113,12 +113,7 @@ const launch = (glass: Pick<Glass, "github" | "claude" | "pi" | "home">) => {
 
   return _electron.launch({
     executablePath: electronPath,
-    args: [
-      "-r",
-      join(import.meta.dirname, "background.cjs"),
-      desktopDir,
-      `--user-data-dir=${join(home, "user-data")}`,
-    ],
+    args: electronArgs(desktopDir, { userData: join(home, "user-data") }),
     env: {
       ...Object.fromEntries(inherited),
       HOME: home,

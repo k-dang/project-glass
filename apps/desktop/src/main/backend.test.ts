@@ -1,7 +1,7 @@
 import type { BackendEndpoint } from "@glass/contracts/desktop"
 import { assert, describe, expect, it } from "@effect/vitest"
 import { Effect, Fiber, Queue } from "effect"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, rm } from "node:fs/promises"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -120,7 +120,7 @@ const launches = Effect.gen(function* () {
     note: (_, message) => Effect.sync(() => notes.push(message)),
   }).pipe(Effect.forkChild)
 
-  return { launch, forked, endpoints, notes }
+  return { launch, forked, endpoints, notes, dataDirectory }
 })
 
 const squat = (port: number) => {
@@ -138,6 +138,18 @@ const squat = (port: number) => {
 }
 
 describe("launchBackend", () => {
+  it.effect("keeps the data directory out of restart notes when the port cannot be saved", () =>
+    Effect.gen(function* () {
+      const { launch, dataDirectory, forked } = yield* launches
+      yield* Effect.promise(() => mkdir(join(dataDirectory, "backend-port")))
+
+      const error = yield* Effect.flip(Fiber.join(yield* launch))
+
+      assert.strictEqual(error.message, "Couldn't prepare the backend port")
+      assert.strictEqual(yield* Queue.size(forked), 0)
+    }),
+  )
+
   it.effect("mints a new token each launch", () =>
     Effect.gen(function* () {
       const { launch, forked, endpoints } = yield* launches

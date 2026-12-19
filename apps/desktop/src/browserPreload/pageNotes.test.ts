@@ -1,10 +1,5 @@
-import {
-  PageElement,
-  type PageEvent,
-  type PagePart,
-  type PageState,
-  PageText,
-} from "@glass/contracts"
+import { PageElement, PageEvent, type PagePart, type PageState, PageText } from "@glass/contracts"
+import { Schema } from "effect"
 import { type HTMLElement as HappyElement, Window } from "happy-dom"
 import { expect, it } from "vite-plus/test"
 import { eventually } from "../../test/eventually"
@@ -30,6 +25,8 @@ const limits: PagePart = PageText.make({
   excerpt: "five per minute",
 })
 
+const decodeEvent = Schema.decodeUnknownSync(PageEvent)
+
 const openPage = () => {
   const window = new Window()
   const events: Array<PageEvent> = []
@@ -45,7 +42,7 @@ const openPage = () => {
     // SAFETY: happy-dom's Window implements the DOM the script uses.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- See SAFETY above.
     window as unknown as typeof globalThis,
-    { post: (event) => void events.push(event), onState: (next) => (receive = next) },
+    { post: (event) => void events.push(decodeEvent(event)), onState: (next) => (receive = next) },
   )
 
   const { document } = window

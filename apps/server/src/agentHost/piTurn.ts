@@ -2,11 +2,10 @@ import {
   type AgentEvent,
   applyThreadEvent,
   endTurnEvents,
+  isWaiting,
   PartAppended,
   PartSet,
   QuestionPart,
-  type HostAnswer,
-  type RequestPart,
   SteerPart,
   TextPart,
   ThinkingPart,
@@ -21,22 +20,22 @@ import {
 import { Data, type DateTime, Predicate } from "effect"
 import type { AssistantUpdate, ClearedQueue, PiEvent, ToolResult } from "./piRpc"
 import { saysSignInFailed } from "../agentFailure"
-import { answeredEvent, expiredEvent } from "./requests"
+import { type RequestInputs, answeredEvent, expiredEvent } from "./requests"
 import type { Cancelled } from "./turnLoop"
 import type { Steer, Steering, StopEnding, TurnMachine } from "./turnPhase"
 import { runningToolCall, type ToolInput, toolOutput } from "./toolCalls"
 
-export type Input = Data.TaggedEnum<{
-  Event: { readonly event: PiEvent }
-  Asked: { readonly part: RequestPart }
-  Accepted: { readonly turnId: string; readonly handled: boolean }
-  Refused: { readonly turnId: string }
-  Idle: { readonly idle: boolean; readonly generation: number }
-  Answered: { readonly requestId: string; readonly answer: HostAnswer }
-  Expired: { readonly requestId: string }
-  SteerHandled: { readonly steer: Steer }
-  Exited: {}
-}>
+export type Input = Data.TaggedEnum<
+  RequestInputs & {
+    Event: { readonly event: PiEvent }
+    Accepted: { readonly turnId: string; readonly handled: boolean }
+    Refused: { readonly turnId: string }
+    Idle: { readonly idle: boolean; readonly generation: number }
+    Expired: { readonly requestId: string }
+    SteerHandled: { readonly steer: Steer }
+    Exited: {}
+  }
+>
 
 export const Input = Data.taggedEnum<Input>()
 
@@ -227,7 +226,6 @@ export const step = (
       case "agent_start":
         state = { ...turn, generation: turn.generation + 1 }
         break
-      // WARNING: pi's agent_end closes one run that retries, queued work, or an extension can follow, so settling asks whether pi is idle.
       case "agent_settled":
         commands.push(Command.CheckIdle({ generation: turn.generation }))
         break
@@ -276,7 +274,8 @@ export const step = (
       if (state !== null) onEvent(state, event)
     },
     Asked: ({ part }) => {
-      if (state === null) commands.push(Command.DeclineDialog({ id: part.requestId }))
+      if (state === null || stopping !== null)
+        commands.push(Command.DeclineDialog({ id: part.requestId }))
       else setPart(state, state.turn.parts.length, part)
     },
     Answered: ({ requestId, answer }) => {
@@ -319,6 +318,11 @@ export const step = (
       if (state !== null) loseDelivery(state, TurnFailed.make({ reason: stoppedReason }))
     },
   })
+
+  if (current !== null && state === null) {
+    for (const part of current.turn.parts)
+      if (isWaiting(part)) commands.push(Command.DeclineDialog({ id: part.requestId }))
+  }
 
   return { state, events, commands }
 }

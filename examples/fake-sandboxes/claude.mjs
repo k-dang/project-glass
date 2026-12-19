@@ -1,4 +1,3 @@
-// WARNING: Speaks just enough of the Agent SDK's private stream-json protocol; a Glass pinning a newer SDK may need more.
 import { randomUUID } from "node:crypto"
 import { createInterface } from "node:readline"
 

@@ -8,7 +8,15 @@ import {
   type Subscription,
 } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Predicate } from "effect"
-import { fail, failed, subscribe, subscribeArguments } from "../test/pullRequestUpdates"
+import { VIEWER } from "../test/fakePullRequest"
+import {
+  fail,
+  failed,
+  kindsTold,
+  minutesFromNow,
+  subscribe,
+  subscribeArguments,
+} from "../test/pullRequestUpdates"
 import {
   calledBy,
   callsFrom,
@@ -26,7 +34,11 @@ import {
   startUsersTurn,
   subscriptionServices,
 } from "../test/subscriptionStore"
-import { greeterPullRequest } from "../test/threadWithPullRequest"
+import {
+  greeterPullRequest,
+  pullRequestFor,
+  threadWithPullRequest,
+} from "../test/threadWithPullRequest"
 import { EventLog } from "./EventLog"
 import { Subscriptions } from "./Subscriptions"
 import { Continues } from "./updateDelivery"
@@ -50,6 +62,35 @@ const followingGreeter = Effect.gen(function* () {
 
   return f
 })
+
+it.live(
+  "subscribes a Thread once to the PR it opens, so the user's comment there reaches it, but not to one opened before the Thread began",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadWithPullRequest
+      const [own] = yield* subscriptionsOf(f, f.thread.id, (all) => all.length === 1)
+
+      f.pullRequest.addComment({
+        author: VIEWER.login,
+        bodyHtml: "Add a test",
+        createdAt: yield* minutesFromNow(1),
+      })
+      yield* f.client.ListPullRequests()
+      const [, update] = yield* f.transcript(f.thread.id, settled(2))
+
+      yield* f.client.EndSubscription({ subscriber: f.thread.id, subscriptionId: own?.id ?? "" })
+      const earlier = yield* pullRequestFor(f, 8, undefined, { createdAt: "2026-01-01T00:00:00Z" })
+
+      for (const number of [9, 10]) {
+        const { thread } = yield* pullRequestFor(f, number)
+        yield* subscriptionsOf(f, thread.id, (all) => all.length === 1)
+      }
+
+      assert.deepStrictEqual(kindsTold(update), [["greeter#7", "UserComment"]])
+      assert.deepStrictEqual(yield* subscriptionsOf(f, f.thread.id, () => true), [])
+      assert.deepStrictEqual(yield* subscriptionsOf(f, earlier.thread.id, () => true), [])
+    }),
+)
 
 it.live("ends a Thread's Subscriptions when the user settles it", () =>
   Effect.gen(function* () {

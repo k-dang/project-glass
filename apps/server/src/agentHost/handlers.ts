@@ -45,9 +45,16 @@ export const AgentHostHandlers = AgentHostRpcs.toLayer(
       UseBranch: ({ folder, from, branch }) =>
         changes
           .useBranch(folder, from, branch)
-          .pipe(failure(`Couldn't rename the Thread's branch to ${branch}.`)),
-      ListFiles: ({ folder }) =>
-        changes.files(folder).pipe(failure("Couldn't list the files in the Thread's folder.")),
+          .pipe(
+            failure(
+              "Couldn't rename the Thread's branch.",
+              `Couldn't rename the Thread's branch to ${branch}.`,
+            ),
+          ),
+      SearchFiles: ({ folder, query }) =>
+        changes
+          .searchFiles(folder, query)
+          .pipe(failure("Couldn't list the files in the Thread's folder.")),
       ExistingFiles: ({ folder, paths }) => folderFiles.existing(folder, paths),
       ReadFile: ({ folder, path }) => folderFiles.read(folder, path),
       WatchJournal: ({ host, after }) => journal.watch(host, after),

@@ -29,7 +29,6 @@ import {
   Schedule,
   Schema,
   Scope,
-  Semaphore,
   Stream,
   SubscriptionRef,
 } from "effect"
@@ -38,7 +37,7 @@ import { Socket } from "effect/socket"
 import { RpcClientError } from "effect/rpc"
 import { newHostToken } from "./agentHost/protocol"
 import { GitHubClient } from "./github/GitHubClient"
-import { followHost, greet, type JournalPosition } from "./hostJournal"
+import { followHost, greet } from "./hostJournal"
 import { harnessProbes } from "./harnessStatus"
 import { GlassToolRelay, ToolCallOrigin } from "./mcp/GlassToolRelay"
 import type { HostClient, LostThreadIds, PlacedThread, Placement, SubscribeLost } from "./Placement"
@@ -70,6 +69,9 @@ import { skillCommands } from "./skillCommands"
 import { storedOr } from "./storedOr"
 import { Transcripts } from "./Transcripts"
 import { WriteLock } from "./writeLock"
+import { warn } from "./diagnosticLog"
+
+const connectLock = WriteLock.keyed("Sandboxes.connect")
 
 const recordLock = WriteLock.keyed("Sandboxes.record")
 
@@ -86,8 +88,6 @@ const decodeStored = Schema.decodeUnknownEffect(
       id: Schema.String,
       provider: Schema.String,
       sandbox: RecordJson,
-      journalHost: Schema.NullOr(Schema.String),
-      journalSaved: Schema.Int,
     }),
   ),
 )
@@ -106,7 +106,7 @@ const providerHarnesses = Effect.fnUntraced(function* (provider: SandboxProvider
       Effect.flatMap((models) =>
         decodeModels(models).pipe(
           Effect.tapError((cause) =>
-            Effect.logWarning(`${provider.name} listed models Glass can't read`, cause),
+            warn("A Sandbox provider listed models Glass can't read", cause),
           ),
           Effect.mapError(
             () =>
@@ -196,16 +196,6 @@ const clientOf = (known: KnownSandbox) => Option.map(connectedOf(known), ({ rpc 
 const statusOf = (found: KnownSandbox) =>
   new SandboxStatus({ expiresAt: expiresAtOf(found.record) ?? null, reach: reachOf(found) })
 
-interface HostLink {
-  position: JournalPosition | null
-  readonly connectLock: Semaphore.Semaphore
-}
-
-const newLink = (position: JournalPosition | null): HostLink => ({
-  position,
-  connectLock: Semaphore.makeUnsafe(1),
-})
-
 const EXTEND_RETRY_SPACING = "1 minute"
 
 const orderedReports = Effect.gen(function* () {
@@ -241,12 +231,8 @@ const notInstalled = (providerId: string): Placement => {
     hostIfPrepared: () => Effect.succeedNone,
     connectedHost: () => Effect.succeedNone,
     baseRef: () => failure,
-    remove: ({ thread }) =>
-      Effect.logWarning(
-        "Removed a Thread whose Sandbox provider isn't installed, leaving its Sandbox",
-        thread.id,
-        providerId,
-      ),
+    remove: () =>
+      warn("Removed a Thread whose Sandbox provider isn't installed, leaving its Sandbox"),
   }
 }
 
@@ -280,33 +266,13 @@ export class Sandboxes extends Context.Service<
       const lost = yield* PubSub.unbounded<LostThreadIds>()
 
       const savedSandboxes = yield* sql`
-        SELECT id, sandbox_provider AS provider, sandbox, journal_host AS journalHost,
-          journal_saved AS journalSaved
+        SELECT id, sandbox_provider AS provider, sandbox
         FROM thread WHERE sandbox IS NOT NULL
       `.pipe(Effect.flatMap(decodeStored), Effect.orDie)
 
       const known = yield* SubscriptionRef.make<ReadonlyMap<string, KnownSandbox>>(
         new Map(savedSandboxes.map(({ id, sandbox }) => [id, withRecord(unknown, sandbox)])),
       )
-
-      const links = new Map<string, HostLink>()
-
-      for (const { id, journalHost, journalSaved } of savedSandboxes)
-        links.set(
-          id,
-          newLink(journalHost === null ? null : { host: journalHost, saved: journalSaved }),
-        )
-
-      const linkOf = (threadId: string) => {
-        const found = links.get(threadId)
-
-        if (found !== undefined) return found
-
-        const link = newLink(null)
-        links.set(threadId, link)
-
-        return link
-      }
 
       const knownOf = (threadId: string) =>
         SubscriptionRef.get(known).pipe(Effect.map((all) => all.get(threadId) ?? unknown))
@@ -366,7 +332,7 @@ export class Sandboxes extends Context.Service<
                 ? change(threadId, (before) => withRecord(before, next)).pipe(
                     Effect.andThen(
                       Predicate.isTagged(next, "Gone")
-                        ? Effect.logWarning(`A Thread's Sandbox was ${next.reason}`, threadId)
+                        ? warn(`A Thread's Sandbox was ${next.reason}`)
                         : Effect.void,
                     ),
                     Effect.as(true),
@@ -382,19 +348,25 @@ export class Sandboxes extends Context.Service<
         )
 
       const followFrom = (threadId: string, host: string) =>
-        Effect.gen(function* () {
-          const link = linkOf(threadId)
-
-          if (link.position?.host === host) return link.position
-
-          yield* sql`
-            UPDATE thread SET journal_host = ${host}, journal_saved = 0
-            WHERE id = ${threadId}
-          `.pipe(stored("save a Sandbox"))
-          link.position = { host, saved: 0 }
-
-          return link.position
-        }).pipe(Effect.uninterruptible)
+        recordLock.step(threadId, {
+          check: Effect.void,
+          save: () =>
+            holdingRecord(
+              sql<{ readonly saved: number }>`
+                UPDATE thread
+                SET journal_saved = CASE WHEN journal_host = ${host} THEN journal_saved ELSE 0 END,
+                    journal_host = ${host}
+                WHERE id = ${threadId}
+                RETURNING journal_saved AS saved
+              `.pipe(
+                stored("save a Sandbox"),
+                Effect.flatMap(([position]) =>
+                  position === undefined ? unreachable() : Effect.succeed(position.saved),
+                ),
+              ),
+            ),
+          apply: (_, saved) => holdingRecord(Effect.succeed({ host, saved })),
+        })
 
       const placeLostTurn = (threadId: string, client: HostClient) =>
         Effect.gen(function* () {
@@ -409,10 +381,7 @@ export class Sandboxes extends Context.Service<
           const placed = yield* transcripts.advance(threadId, turnId, { type: "notOnHost" })
 
           if (placed !== null && placed.before !== placed.after)
-            yield* Effect.logWarning(
-              "A Thread's Sandbox agent host doesn't have its Turn",
-              threadId,
-            )
+            yield* warn("A Thread's Sandbox agent host doesn't have its Turn")
         })
 
       const refuseIfGone = (threadId: string) =>
@@ -480,9 +449,7 @@ export class Sandboxes extends Context.Service<
               }).pipe(Effect.ensuring(reports.caughtUp))
 
               if (recorded === undefined)
-                return yield* Effect.logWarning(
-                  `${provider.name} made a Sandbox without recording it`,
-                ).pipe(
+                return yield* warn("A provider made a Sandbox without recording it").pipe(
                   Effect.andThen(
                     Effect.fail(
                       new ThreadError({ message: "Couldn't create the Sandbox. Try again." }),
@@ -560,7 +527,6 @@ export class Sandboxes extends Context.Service<
                 record.token,
               ).pipe(Effect.provideService(Socket.WebSocketConstructor, webSocketConstructor))
 
-              // WARNING: Effect's socket client reconnects in the background to whichever host answers, so journal calls name their host.
               const host = yield* greet(client)
               yield* refuseIfGone(threadId)
               yield* write(threadId, { type: "hostAnswered" })
@@ -572,12 +538,7 @@ export class Sandboxes extends Context.Service<
                 save: (journaled, events, journal) =>
                   journaled === threadId
                     ? transcripts.save(threadId, events, journal)
-                    : Effect.logWarning(
-                        "Dropped a Sandbox's journal entries for another Thread",
-                        threadId,
-                        journaled,
-                      ),
-                alreadySaved: () => position.saved,
+                    : warn("Dropped a Sandbox's journal entries for another Thread"),
                 relay,
                 origin: ToolCallOrigin.Sandbox({ threadId }),
                 calls: scope,
@@ -634,12 +595,8 @@ export class Sandboxes extends Context.Service<
             )
 
             const replacingIfIncompatible = connection.pipe(
-              Effect.catchTag("IncompatibleHost", ({ protocol }) =>
-                Effect.logWarning(
-                  "Replacing a Sandbox's agent host, which speaks another protocol",
-                  threadId,
-                  protocol,
-                ).pipe(
+              Effect.catchTag("IncompatibleHost", () =>
+                warn("Replacing a Sandbox's agent host, which speaks another protocol").pipe(
                   Effect.andThen(write(threadId, { type: "replacingHost" })),
                   Effect.andThen(afterReplacing),
                 ),
@@ -662,7 +619,7 @@ export class Sandboxes extends Context.Service<
               const next = missedConnection(following.recovery)
 
               if (next.phase === "unreachable" && following.recovery.phase !== "unreachable") {
-                yield* Effect.logWarning("Lost a Sandbox's agent host", ended.failure)
+                yield* warn("Lost a Sandbox's agent host", ended.failure)
                 yield* Deferred.fail(opened, unreachable())
               }
 
@@ -693,10 +650,9 @@ export class Sandboxes extends Context.Service<
             Effect.asVoid,
           )
 
-        const connect = (threadId: string, placed: PlacedThread | null) => {
-          const link = linkOf(threadId)
-
-          return link.connectLock.withPermits(1)(
+        const connect = (threadId: string, placed: PlacedThread | null) =>
+          connectLock.exclusive(
+            threadId,
             Effect.uninterruptibleMask((restore) =>
               Effect.gen(function* () {
                 const found = yield* knownOf(threadId)
@@ -735,7 +691,6 @@ export class Sandboxes extends Context.Service<
               }),
             ),
           )
-        }
 
         const placement: Placement = {
           ...offered,
@@ -746,14 +701,10 @@ export class Sandboxes extends Context.Service<
           files: (repository, baseBranch) =>
             github.repositoryFiles(repository, baseBranch).pipe(
               Effect.tap(({ truncated }) =>
-                truncated
-                  ? Effect.logWarning("GitHub listed only some of a branch's files", baseBranch)
-                  : Effect.void,
+                truncated ? warn("GitHub listed only some of a branch's files") : Effect.void,
               ),
               Effect.map(({ paths }) => paths),
-              Effect.tapError((cause) =>
-                Effect.logWarning("Couldn't list a branch's files", cause),
-              ),
+              Effect.tapError((cause) => warn("Couldn't list a branch's files", cause)),
               Effect.mapError(
                 () => new ThreadError({ message: `Couldn't list the files on ${baseBranch}.` }),
               ),
@@ -761,9 +712,7 @@ export class Sandboxes extends Context.Service<
           place: (repository) => Effect.succeed({ folder: repository.repo, discard: Effect.void }),
           takenBranches: (repository, prefix) =>
             github.repositoryBranches(repository, prefix).pipe(
-              Effect.tapError((cause) =>
-                Effect.logWarning("Couldn't list a repository's branches", cause),
-              ),
+              Effect.tapError((cause) => warn("Couldn't list a repository's branches", cause)),
               Effect.mapError(
                 () => new ThreadError({ message: `Couldn't check whether ${prefix} is taken.` }),
               ),
@@ -800,7 +749,6 @@ export class Sandboxes extends Context.Service<
                 yield* write(thread.id, { type: "deleted" })
               }
 
-              links.delete(thread.id)
               yield* SubscriptionRef.update(known, (all) => {
                 const left = new Map(all)
                 left.delete(thread.id)

@@ -1,9 +1,13 @@
 import {
   BinaryFile,
+  ChangedFile,
+  NoTextChanges,
   FlaggedPlace,
   LineReviewThread,
   LinePlace,
+  PullRequestRef,
   PublishedComment,
+  Revision,
   TextPatch,
 } from "@glass/contracts"
 import { DateTime } from "effect"
@@ -14,12 +18,13 @@ import {
   layOut,
   type LineNotes,
   lineNoteAnnotations,
+  pullRequestCacheScope,
   toItems,
   toNoteSections,
 } from "./changesView"
 import type { DraftView } from "./draftSync"
 import type { LineNotePlace } from "./lineNotePlace"
-import { changedFile, hunks } from "../../test/workspace"
+import { changedFile, hunks, pullRequestRef, revision } from "../../test/workspace"
 
 const comment = (id: string) =>
   new PublishedComment({
@@ -66,20 +71,72 @@ const choose = (
 const redrawn = (before: ReturnType<typeof toItems>, after: ReturnType<typeof toItems>) =>
   after.filter((item, index) => item.version !== before[index]!.version).map((item) => item.id)
 
+const rename = (patch: string | null) =>
+  new ChangedFile({
+    path: "new.ts",
+    previousPath: "old.ts",
+    changeType: "renamed",
+    additions: patch === null ? 0 : 1,
+    deletions: patch === null ? 0 : 1,
+    patch: patch === null ? NoTextChanges.make({}) : TextPatch.make({ hunks: patch }),
+  })
+
 describe("layOut", () => {
-  it("retains highlight keys through redraws and isolates files and newly loaded content", () => {
-    const { files } = layOut([changedFile("a.ts"), changedFile("b.ts")])
+  it("produces deterministic highlight keys that isolate files, edits, and scopes", () => {
+    const scope = pullRequestCacheScope(pullRequestRef, revision)
+    const { files } = layOut([changedFile("a.ts"), changedFile("b.ts")], scope)
     const keys = files.map(({ fileDiff }) => fileDiff.cacheKey)
 
     expect(keys).toEqual([expect.stringMatching(/\S/), expect.stringMatching(/\S/)])
     expect(new Set(keys).size).toBe(2)
     expect(toItems(files, notesOf(), choose())[0]!.fileDiff.cacheKey).toBe(keys[0])
 
-    const reloaded = layOut([
-      changedFile("a.ts", TextPatch.make({ hunks: hunks.replace("+B", "+C") })),
-    ])
+    const revisited = layOut([changedFile("a.ts"), changedFile("b.ts")], scope)
+
+    expect(revisited.files.map(({ fileDiff }) => fileDiff.cacheKey)).toEqual(keys)
+
+    const reloaded = layOut(
+      [changedFile("a.ts", TextPatch.make({ hunks: hunks.replace("+B", "+C") }))],
+      scope,
+    )
 
     expect(reloaded.files[0]!.fileDiff.cacheKey).not.toBe(keys[0])
+
+    const nextRevision = pullRequestCacheScope(
+      pullRequestRef,
+      new Revision({ base: revision.base, head: "h2" }),
+    )
+
+    expect(layOut([changedFile("a.ts")], nextRevision).files[0]!.fileDiff.cacheKey).not.toBe(
+      keys[0],
+    )
+
+    const otherPullRequest = pullRequestCacheScope(
+      new PullRequestRef({ owner: pullRequestRef.owner, repo: pullRequestRef.repo, number: 43 }),
+      revision,
+    )
+
+    expect(layOut([changedFile("a.ts")], otherPullRequest).files[0]!.fileDiff.cacheKey).not.toBe(
+      keys[0],
+    )
+  })
+
+  it("distinguishes a pure rename from a renamed file with GitHub hunks", () => {
+    const pure = layOut([rename(null)]).files[0]!
+    const edited = layOut([rename(hunks)]).files[0]!
+
+    expect(pure.fileDiff).toMatchObject({
+      type: "rename-pure",
+      prevName: "old.ts",
+      name: "new.ts",
+      hunks: [],
+    })
+    expect(edited.fileDiff).toMatchObject({
+      type: "rename-changed",
+      prevName: "old.ts",
+      name: "new.ts",
+    })
+    expect(inHunk(edited.fileDiff, "new", 2)).toBe(true)
   })
 
   it("orders the diffs as the tree lists them, folders first", () => {
@@ -135,6 +192,25 @@ describe("toItems", () => {
 
     expect(redrawn(plain, closed)).toEqual(["a.ts"])
     expect(closed.map((item) => item.collapsed)).toEqual([true, false, false])
+  })
+
+  it("redraws a moved annotation with the same key and a new patch with the same path", () => {
+    const place = draft("one", "b.ts")
+    const before = toItems(files, notesOf({ drafts: [place] }), choose())
+    const moved = toItems(files, notesOf({ drafts: [{ ...place, line: 3 }] }), choose())
+
+    const reloaded = layOut([
+      changedFile("a.ts", TextPatch.make({ hunks: hunks.replace("+B", "+C") })),
+    ])
+
+    const updated = toItems(
+      [...reloaded.files, ...files.slice(1)],
+      notesOf({ drafts: [place] }),
+      choose(),
+    )
+
+    expect(redrawn(before, moved)).toEqual(["b.ts"])
+    expect(redrawn(before, updated)).toEqual(["a.ts"])
   })
 
   it("places Review threads and Drafts under their lines", () => {

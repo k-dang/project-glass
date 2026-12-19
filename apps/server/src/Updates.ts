@@ -10,6 +10,7 @@ import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
 import { cursorsOf, deliveredOf, isTelling, pendingFor, type Telling } from "./updateDelivery"
 import { recordUnit } from "./wideEvents"
+import { warn } from "./diagnosticLog"
 
 const RUN_AT_ONCE = 3
 
@@ -18,7 +19,7 @@ export const changed = (changes: ReadonlyArray<Stream.Stream<unknown, unknown>>)
     changes.map((change) =>
       change.pipe(
         Stream.catch((cause) =>
-          Stream.fromEffect(Effect.logWarning("Stopped following a change Updates follow", cause)),
+          Stream.fromEffect(warn("Stopped following a change Updates follow", cause)),
         ),
         Stream.as(undefined),
       ),
@@ -203,16 +204,12 @@ export const Updates = Layer.effectDiscard(
             subscriber,
             reviews.get(subscriber) ?? [],
             Ref.update(next, Arr.append(subscriber)),
-          ).pipe(Effect.catch((cause) => Effect.logWarning("Couldn't send an Update", cause))),
+          ).pipe(Effect.catch((cause) => warn("Couldn't send an Update", cause))),
         { concurrency: 1, discard: true },
       )
 
       yield* Ref.set(waiting, yield* Ref.get(next))
-    }).pipe(
-      Effect.catch((cause: ThreadError) =>
-        Effect.logWarning("Couldn't read the Subscriptions", cause),
-      ),
-    )
+    }).pipe(Effect.catch((cause: ThreadError) => warn("Couldn't read the Subscriptions", cause)))
 
     yield* changed([
       issues.watch(),
